@@ -7,7 +7,31 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 GREEN is a standing daily job (Ev, 2026-12-22): the GREEN orchestrator
 reads each night's nightly and opens a sitting whenever a P0 or P1 row is
-open, closing it (`status: ready`) when none is. The 12-23 sitting closed
+open, closing it (`status: ready`) when none is. The 12-27 to 1-1 sitting closed every P0 and P1
+then open, across six nightlies (194, 189, 182, 156, 108 and 100 failing
+tests; the count fell by half over the week): 17, 23, 56, 35, 5 and 2
+unrowed nightly reds (PRs 11925, 11944, 11953, 11976, 11990, 12052, 12054,
+12062, 12110, 12262, 12278, 12339, 12356, 12358, 12365, 12376, 12393,
+12394, 12398, 12403, 12404, 12406, 12407, 12408, 12409, 12410), the
+teapot's Python red (the volume is right; the test's frustum oracle was
+loose since LATHE's PR 11816), and twenty P1 rows other programs filed on
+this slate (PRs 12079, 12080, 12261, 12401, 12400). Two reds judged as
+wrong answers went to their owners at P1: BOXFINISH's laundered contact
+read at the least eps (PR 11976) and NEWVERBS's draft seed that serves a
+body wound twice (PR 12407). Main's fast gate went red once (geom-brep's
+level-tilt row, from SHELL's PR 12328) and SHELL mended it (PR 12347). CI
+went from mindful to normal on the nightly's alarm (PR 12402). The 12-24 to 12-26 sitting
+closed every P0 and P1 then open, across three nightlies
+(133, 166 and 157 failing tests): the six and fourteen unrowed nightly reds
+(PRs 11054, 11198, 11266, 11275), the 29 rows filed overnight on 12-24/25
+(PRs 11093, 11187, 11220, 11173, 11277, 11304), the fourteen filed during
+12-25, the P0 among them pinned on SPLICE's PR 10816 (PRs 11320, 10793,
+11407, 11598), and the seven filed 12-26 (PRs 11615, 11632, 11633). Three
+sphere rows from NEARPOINT's PR 10193 were mended by NEARPOINT (PR 11271),
+and the impeller's one-ulp move at its PR 11180 was re-pinned. Main's build
+and lint broke several times on 12-25/26 between merges that never met each
+other's gate; the owners mended most of them, and GREEN the slow-set and
+libm-count drifts (PRs 11238, 11615). The 12-23 sitting closed
 every P1 then open: two stale rows (PR 10157), the endpoint census
 (PR 10164: interim pin until CERTREAD's PR 9946 retires it, row at P2),
 ten unrowed nightly reds (PR 10198), TESSLIE's section-end poses at 1e-12

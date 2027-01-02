@@ -121,9 +121,9 @@ fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             ((p - center).norm() - radius.get()).abs()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
-            dist_to_cone(apex, axis, slope.half_angle(), p)
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
+            dist_to_cone(apex, axis, cone.slope().half_angle(), p)
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -134,7 +134,8 @@ fn dist_to_surface(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let rho = (w - axis * h).norm();
             (((rho - major_radius).powi(2) + h * h).sqrt() - minor_radius).abs()
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => f64::NAN,
@@ -301,10 +302,10 @@ fn mesh5_cone_wedge_sweep() {
         let mut cone_tris = 0usize;
         let mut max_dev = 0.0_f64;
         for patch in &mesh.patches {
-            let Surface::Cone { frame, slope, .. } = *body.face_surface(patch.face).unwrap() else {
+            let Surface::Cone(cone) = *body.face_surface(patch.face).unwrap() else {
                 continue;
             };
-            let (apex, axis) = (frame.origin(), frame.axis());
+            let (apex, axis) = (cone.apex(), cone.axis());
             cone_tris += patch.triangles.len();
             for t in &patch.triangles {
                 let [a, b, c] = [
@@ -325,7 +326,8 @@ fn mesh5_cone_wedge_sweep() {
                             + (a - Point3::origin()) * li
                             + (b - Point3::origin()) * lj
                             + (c - Point3::origin()) * lk;
-                        max_dev = max_dev.max(dist_to_cone(apex, axis, slope.half_angle(), p));
+                        max_dev =
+                            max_dev.max(dist_to_cone(apex, axis, cone.slope().half_angle(), p));
                     }
                 }
             }

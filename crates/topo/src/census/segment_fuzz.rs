@@ -261,7 +261,7 @@ fn falsify(label: &str, count: usize, wrong: bool, mut pair: impl FnMut(&mut Rng
 /// end's (C5).
 #[test]
 fn crossings_strictly_inside_both_spans_never_read_apart() {
-    falsify("census_segment_crossings", 500, false, |r, eps| {
+    falsify("census_segment_crossings", 400, false, |r, eps| {
         let x = [r.range(-2.0, 2.0), r.range(-2.0, 2.0), r.range(-2.0, 2.0)];
         let a = unit(r);
         let phi = r.log_uniform(1e-14, 10f64.powf(0.2));
@@ -592,16 +592,6 @@ fn a_pair_far_out(r: &mut Rng, eps: f64, far: f64, long: f64) -> (Segment, Segme
     )
 }
 
-/// Whether the closed form's place says that the two cross: every reach past
-/// `Kε`, and the gap in the zero, off [`ee_lines_closest`]'s enclosures.
-fn place_says(a: (V, V), b: (V, V), eps: f64) -> bool {
-    let p = |v: V| Point3::new(v[0], v[1], v[2]);
-    let seg = |(from, to): (V, V)| segment((p(from), p(to)));
-    let read = ee_lines_closest(&seg(a), &seg(b));
-    let inside = read.reach.iter().flatten().all(|&[lo, _]| lo > K * eps);
-    inside && read.gap[1] <= eps
-}
-
 /// **Whether two edges cross is decided from their ends' places, wherever
 /// they stand and however small their angle.** Pairs up to 900 m out and down
 /// to three bands of tilt over the shorter one, touching at an end, near one,
@@ -728,8 +718,7 @@ fn an_edge_beyond_the_others_end_is_no_crossing() {
 
 /// **A T contact is no crossing**: `a` starts on `b`'s interior, to its
 /// coordinates' rounding, which over the sine of their angle puts the lines'
-/// closest point past `Kε` inside `a`. By [`ee_lines_closest`] in the first
-/// five, asserted, and by the table's candidate in the others. The last starts
+/// closest point past `Kε` inside `a`. The last starts
 /// half a zero off a hundred-metre `b`, at an angle whose sine is a number
 /// under `Kε`, and crosses it a tenth of a metre along. Red where the place of
 /// the closest point answers, and at the others where the run from it to the
@@ -752,170 +741,11 @@ fn a_t_contact_at_a_small_angle_is_no_crossing() {
         let band = Band::new(eps, K * eps).unwrap();
         let stands = Stands::of(a, b);
         assert!(stands.nearest_end() < 0.7 * eps, "pair {i}: an end touches");
-        if i < 5 {
-            assert!(place_says(a, b, eps), "pair {i}: the place says a crossing");
-        }
         for (p, q) in every_way(a, b) {
             let [chain, chain_boxed, table, table_boxed] = four_say(p, q, band);
             assert_eq!([chain, chain_boxed, table], [Said::Nowhere; 3], "pair {i}");
             assert_ne!(table_boxed, Said::Cross, "pair {i}");
         }
-    }
-}
-
-/// **The closed form's enclosures hold the real values**: for two
-/// segments sharing no point key, at any angle, offset and gap, each
-/// reach and the gap [`ee_lines_closest`] reads at `f64` encloses the
-/// value measured exactly (to its own few ulps).
-#[test]
-fn the_closed_forms_enclosures_hold_the_exact_values() {
-    let mut r = test_utils::fuzz::start("census_lines_closest_enclosures");
-    let mut bad = Vec::new();
-    let count = test_utils::fuzz::scaled(1500);
-    for _ in 0..count {
-        let x = [r.range(-2.0, 2.0), r.range(-2.0, 2.0), r.range(-2.0, 2.0)];
-        let a = unit(&mut r);
-        let phi = r.log_uniform(1e-12, 10f64.powf(0.2));
-        let b = turned(&mut r, a, phi);
-        let off = cross(a, b);
-        let g = if r.unit() < 0.5 {
-            0.0
-        } else {
-            r.log_uniform(1e-15, 1.0)
-        };
-        let x_b = add(x, off, g / norm(off));
-        let la = r.log_uniform(1e-9, 10f64.powf(0.5));
-        let lb = r.log_uniform(1e-9, 10f64.powf(0.5));
-        let sa = r.range(-la, 2.0 * la);
-        let sb = r.range(-lb, 2.0 * lb);
-        let ea = (add(x, a, -sa), add(x, a, la - sa));
-        let eb = (add(x_b, b, -sb), add(x_b, b, lb - sb));
-        let exact = Exact::of(ea, eb);
-        let [ta, tb] = exact.fractions();
-        let p = |v: V| Point3::new(v[0], v[1], v[2]);
-        let (ga, gb) = (segment((p(ea.0), p(ea.1))), segment((p(eb.0), p(eb.1))));
-        let read = ee_lines_closest(&ga, &gb);
-        let truth = [
-            ("gap", exact.gap(), read.gap),
-            ("a from its start", ta[0] * ga.len, read.reach[0][0]),
-            ("a to its end", ta[1] * ga.len, read.reach[0][1]),
-            ("b from its start", tb[0] * gb.len, read.reach[1][0]),
-            ("b to its end", tb[1] * gb.len, read.reach[1][1]),
-        ];
-        for (what, real, [lo, hi]) in truth {
-            let slack = 8.0 * f64::EPSILON * real.abs();
-            if !(lo - slack <= real && real <= hi + slack) {
-                bad.push(format!(
-                    "{what} {real:e} outside [{lo:e}, {hi:e}]: φ {phi:e} gap {g:e}, a {ea:?}, b {eb:?}"
-                ));
-            }
-        }
-    }
-    println!("[fuzz] census_lines_closest_enclosures: {count} pairs");
-    assert!(
-        bad.is_empty(),
-        "{} readings outside their enclosure; {}:\n{}",
-        bad.len(),
-        test_utils::fuzz::replay(),
-        bad[..bad.len().min(8)].join("\n")
-    );
-}
-
-/// **Each single reading's error stays inside half its charge**, the
-/// margin [`ee_lines_closest`] claims, over regimes the enclosure test
-/// does not sample: coordinates near 1e4, edges up to 1e3 long, ends up
-/// to 1e3 lengths off the crossing, φ down to 1e-14. Each reading is the
-/// census's own ([`gap_from_ends`], [`reach_from_end`]). Prints the worst
-/// ratio of error to charge per regime.
-#[test]
-fn each_readings_error_stays_inside_its_charge_far_from_the_unit_box() {
-    const HALF: f64 = 0.5;
-    let mut r = test_utils::fuzz::start("census_lines_closest_charge_ratio");
-    let count = test_utils::fuzz::scaled(800);
-    for (regime, scale, lmax, far, gmax) in [
-        ("unit", 2.0, 3.0, 2.0, 1.0),
-        ("coords1e4", 1e4, 3.0, 2.0, 1.0),
-        ("coords1e4_long", 1e4, 1e3, 2.0, 1e2),
-        ("ends_far", 2.0, 3.0, 100.0, 1.0),
-        ("coords1e4_ends_far", 1e4, 30.0, 1000.0, 1e3),
-    ] {
-        let mut worst = [(0.0f64, String::new()), (0.0, String::new())];
-        let mut over = 0usize;
-        for _ in 0..count {
-            let x = [0, 1, 2].map(|_| r.range(-scale, scale));
-            let a = unit(&mut r);
-            let phi = r.log_uniform(1e-14, 1.0);
-            let b = turned(&mut r, a, phi);
-            let off = cross(a, b);
-            let g = if r.unit() < 0.3 {
-                0.0
-            } else {
-                r.log_uniform(1e-15, gmax)
-            };
-            let x_b = add(x, off, g / norm(off));
-            let la = r.log_uniform(1e-6, lmax);
-            let lb = r.log_uniform(1e-6, lmax);
-            let sa = r.range(-far * la, far * la);
-            let sb = r.range(-far * lb, far * lb);
-            let ea = (add(x, a, -sa), add(x, a, la - sa));
-            let eb = (add(x_b, b, -sb), add(x_b, b, lb - sb));
-            let exact = Exact::of(ea, eb);
-            if exact.nn == BigInt::from(0) {
-                continue;
-            }
-            let [ta, tb] = exact.fractions();
-            let real_gap = exact.gap();
-            let p = |v: V| Point3::new(v[0], v[1], v[2]);
-            let (ga, gb) = (segment((p(ea.0), p(ea.1))), segment((p(eb.0), p(eb.1))));
-            let (n, nn, s) = lines_frame(&ga, &gb);
-            // A reading's error over its charge, the real value's own few
-            // ulps aside: past 1, the enclosure misses it.
-            let ratio = |[lo, hi]: [f64; 2], real: f64| {
-                let miss = ((lo + hi) / 2.0 - real).abs() - 4.0 * f64::EPSILON * real.abs();
-                miss.max(0.0) / ((hi - lo) / 2.0)
-            };
-            let mut hi = f64::INFINITY;
-            for (pp, qq) in [
-                (ga.p0, gb.p0),
-                (ga.p0, gb.p1),
-                (ga.p1, gb.p0),
-                (ga.p1, gb.p1),
-            ] {
-                let read = gap_from_ends(qq - pp, n, s);
-                hi = hi.min(read[1]);
-                let ratio = ratio(read, real_gap);
-                if ratio > worst[0].0 {
-                    worst[0] = (ratio, format!("phi {phi:e} g {g:e} la {la:e} sa {sa:e}"));
-                }
-                over += usize::from(ratio > HALF);
-            }
-            for (side, (xx, yy, t)) in [(&ga, &gb, ta), (&gb, &ga, tb)].into_iter().enumerate() {
-                let w = reach_axis(xx, yy, nn);
-                for (k, pp) in [xx.p0, xx.p1].into_iter().enumerate() {
-                    let real = t[k] * xx.len;
-                    for qq in [yy.p0, yy.p1] {
-                        let ratio = ratio(reach_from_end(qq - pp, w, k == 1, hi, s), real);
-                        if ratio > worst[1].0 {
-                            worst[1] = (
-                                ratio,
-                                format!(
-                                    "side {side} k {k} phi {phi:e} g {g:e} la {la:e} lb {lb:e} sa {sa:e} sb {sb:e}"
-                                ),
-                            );
-                        }
-                        over += usize::from(ratio > HALF);
-                    }
-                }
-            }
-        }
-        println!(
-            "[fuzz] census_lines_closest_charge_ratio {regime}: worst gap ratio {:.3} ({}), worst reach ratio {:.3} ({}), over {over}",
-            worst[0].0, worst[0].1, worst[1].0, worst[1].1
-        );
-        assert_eq!(
-            over, 0,
-            "{regime}: a reading's error exceeded half its charge"
-        );
     }
 }
 

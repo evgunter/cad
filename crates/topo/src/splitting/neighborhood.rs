@@ -7,8 +7,8 @@
 //! from its far vertex's record (a straight edge's interior is its
 //! chord), every other bound's through the one bound-side reading
 //! ([`crate::bound_side::read_plane_side`], with its descent), its error
-//! vocabulary, and the carriers it cuts (plane, cylinder, cone,
-//! spline).
+//! vocabulary, and the carriers it cuts (plane, cylinder of either
+//! section, cone, spline).
 //!
 //! # Sector geometry under OUR conventions (derived, mirror-checked)
 //!
@@ -24,17 +24,18 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide, Indeterminate};
+use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
 use super::rules;
-use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
+use super::{SectorReading, SplitPlane, SplitReduceError};
+use crate::PlaneSide;
 use crate::body::Body;
-use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
+use crate::plane_side::{EntryFault, bound_reading};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Bound, Datum, Star, StarFault};
+use crate::star::{Around, Datum, Star, StarFault};
 use geom_brep::sector_shape::SectorFault;
 
 impl SectorFaceError {
@@ -44,7 +45,7 @@ impl SectorFaceError {
     /// A spline wall with no one normal at the vertex, or whose image of
     /// the corner was not read, refuses as the section of that wall not
     /// read ([`super::WallSectionFault::NoNormal`]).
-    pub(crate) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
+    pub(in crate::splitting) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
         match self {
             Self::Pending { face } => SplitReduceError::PendingFace { face },
             Self::Crease {
@@ -73,7 +74,11 @@ impl SectorFaceError {
 
 impl StarFault {
     /// The split's refusal of `vertex`, whose star the walk did not read.
-    pub(crate) fn split_refusal(self, vertex: VertexKey, band: Band) -> SplitReduceError {
+    pub(in crate::splitting) fn split_refusal(
+        self,
+        vertex: VertexKey,
+        band: Band,
+    ) -> SplitReduceError {
         let sliver = |face, diag| SplitReduceError::SliverSector {
             vertex,
             face,
@@ -118,82 +123,20 @@ pub(super) fn split_star<T: Decide>(
         let kind = match s.carrier {
             SectorCarrier::Plane
             | SectorCarrier::Cylinder
+            | SectorCarrier::EllipticCylinder
             | SectorCarrier::Cone
             | SectorCarrier::Spline(geom::SurfaceKind::Nurbs) => continue,
             SectorCarrier::Sphere => geom::SurfaceKind::Sphere,
+            SectorCarrier::Spheroid => geom::SurfaceKind::Spheroid,
             SectorCarrier::Torus => geom::SurfaceKind::Torus,
             SectorCarrier::Spline(kind) => kind,
         };
         return Err(SplitReduceError::CurvedBooleanUnsupported { face: s.face, kind });
     }
+    crate::star::place(&mut [(body, &mut star)], Around::plane(normal), band);
     star.refine(&[Datum::Plane(normal)], band)
         .map_err(refused)?;
     Ok(star)
-}
-
-/// Why [`bound_side`] read no side: the far vertex's (`far`'s), or an
-/// escalated reading, which the caller names its sector for.
-#[derive(Debug)]
-pub(crate) enum EntryFault<E> {
-    /// The far vertex's side did not read.
-    Far(E),
-    /// A curved edge's or a divider's reading lies in the band.
-    Undecided(Indeterminate),
-}
-
-/// **Which side of the plane a bound of `vertex`'s star leaves into**:
-/// its class before rules (a) and (b), the one reading the split's
-/// neighbourhood and [`crate::vertex_section`] both take.
-///
-/// - A LINE edge: its far vertex's side (`far`); a straight edge's
-///   interior is the chord.
-/// - Every other bound, a curved edge or a divider: through the one
-///   reading of a bound's side ([`crate::bound_side::read_plane_side`]),
-///   at first order levered at its reach, and one order down where that
-///   ties: a curved edge by which side it bends to, a divider by its
-///   face's normal section along it. The far vertex misleads on conics:
-///   a belly arc between ON vertices departs into its own side while
-///   both endpoints read On. Post-root-insertion the interior is
-///   sign-constant (every interior crossing was split out), so the
-///   departure IS the interior side. A bound that rides the plane, or
-///   whose descent reads nothing past its tie, reads On.
-pub(crate) fn bound_side<T: Decide, E>(
-    body: &Body<T>,
-    bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
-    far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
-    band: Band,
-) -> Result<PlaneSide, EntryFault<E>> {
-    bound_reading(body, bound, reference, far, band).map(|(side, _)| side)
-}
-
-/// [`bound_side`], and whether an `On` is a descent that read nothing
-/// past its tie ([`Descent::Unresolved`]) rather than one that rides the
-/// plane: rule (b) reads such a divider as main's first order left it,
-/// by its wall.
-fn bound_reading<T: Decide, E>(
-    body: &Body<T>,
-    bound: &Bound<T>,
-    reference: geom_brep::ReferenceNormal<T>,
-    far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
-    band: Band,
-) -> Result<(PlaneSide, bool), EntryFault<E>> {
-    if let BoundSupport::Chord { .. } = bound.support() {
-        return far(body.proven_half_edge_end(bound.he))
-            .map(|side| (side, false))
-            .map_err(EntryFault::Far);
-    }
-    match crate::bound_side::read_plane_side(bound.dir.get(), bound.support(), reference, band) {
-        Ok(BoundSide::Off(Side::Below) | BoundSide::Tied(Descent::Leaves(Side::Below))) => {
-            Ok((PlaneSide::Below, false))
-        }
-        Ok(BoundSide::Off(Side::Above) | BoundSide::Tied(Descent::Leaves(Side::Above))) => {
-            Ok((PlaneSide::Above, false))
-        }
-        Ok(BoundSide::Tied(Descent::Rides)) => Ok((PlaneSide::On, false)),
-        Ok(BoundSide::Tied(Descent::Unresolved(_))) => Ok((PlaneSide::On, true)),
-        Err(fault) => Err(EntryFault::Undecided(fault.diag())),
-    }
 }
 
 /// One ON vertex's classified neighbourhood: its star, each bound's side
@@ -220,7 +163,7 @@ pub struct BoundClass {
 }
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
-/// star against the plane, each bound's side ([`bound_side`]), then rule
+/// star against the plane, each bound's side ([`crate::plane_side::bound_side`]), then rule
 /// (a) and rule (b) ([`rules`]). Public so tests and the joining step
 /// can inspect classification independently of insertion.
 ///
@@ -328,7 +271,7 @@ mod tests {
             (normal.vec(), PlaneSide::Below),
             (-normal.vec(), PlaneSide::Above),
         ] {
-            let side = bound_side(
+            let side = crate::plane_side::bound_side(
                 &body,
                 &star.bounds[k],
                 geom_brep::ReferenceNormal::of_split_plane(n),
@@ -356,10 +299,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -387,12 +330,35 @@ mod tests {
         }
     }
 
-    /// The split lane has no sphere arm and says so BY NAME, on the
-    /// shared walk's report rather than by re-matching the surface —
-    /// an arm the shared walk created and nothing covered until this
-    /// row.
+    /// The split lane has no sphere arm and no spheroid's, and names the
+    /// kind that it met, on the shared walk's report rather than by
+    /// re-matching the surface.
+    ///
+    /// Mutant: a spheroid named as a sphere.
     #[test]
-    fn a_sphere_carried_sector_refuses_by_name() {
+    fn a_sphere_or_spheroid_carried_sector_refuses_by_name() {
+        let frame = geom::Frame::new(
+            geom_core::Point3::new(2.0, 2.0, 2.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let sphere = geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(12f64.sqrt(), Tol::witness()),
+        };
+        // `(8 + 4/4)` is the square of its lesser radius, so it holds the
+        // corner that the sphere does.
+        let spheroid = geom::Surface::Spheroid {
+            frame,
+            radii: geom::SpheroidRadii::fixture(3.0, 6.0, Tol::witness()),
+        };
+        for surface in [sphere, spheroid] {
+            refuses_by_name(surface);
+        }
+    }
+
+    fn refuses_by_name(surface: geom::Surface<f64>) {
+        let kind = surface.kind();
         let mut body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let vertex = body
             .vertices()
@@ -407,14 +373,7 @@ mod tests {
         body.set_face_surface(
             face,
             crate::construction::FaceSurface::New {
-                surface: geom::Surface::Sphere {
-                    frame: geom::Frame::new(
-                        geom_core::Point3::new(2.0, 2.0, 2.0),
-                        Vec3::new(0.0, 0.0, 1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    radius: geom::Radius::fixture(12f64.sqrt(), geom_core::Tol::witness()),
-                },
+                surface,
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -422,11 +381,14 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let normal = Vec3::new(0.0, 0.0, 1.0);
         match split_star(&body, normal, vertex, &SlitTips::of(&body), band) {
-            Err(SplitReduceError::CurvedBooleanUnsupported { face: f, kind }) => {
+            Err(SplitReduceError::CurvedBooleanUnsupported {
+                face: f,
+                kind: named,
+            }) => {
                 assert_eq!(f, face);
-                assert_eq!(kind, geom::SurfaceKind::Sphere);
+                assert_eq!(named, kind);
             }
-            other => panic!("expected the typed sphere refusal, got {other:?}"),
+            other => panic!("expected the typed refusal of a {kind:?}, got {other:?}"),
         }
     }
 }
@@ -463,6 +425,31 @@ mod spline_departure_rows {
         assert!(
             matches!(departure.behind(), crate::star::Behind::CurvedEdge { .. }),
             "a curved edge carries its bend"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod star_refusal_rows {
+    use super::*;
+    use crate::entity::FaceKey;
+
+    /// **A corner refusal keeps its kind through the split**: a star fault
+    /// the section reading raises reaches the split as its own walk names
+    /// it (the Boolean's half is
+    /// `boolean::reduce::vertex_refusal_tests::a_star_fault_in_the_section_reading_is_the_booleans_own`).
+    #[test]
+    fn a_star_fault_in_the_section_reading_is_the_splits_own() {
+        let (vertex, face) = (VertexKey::default(), FaceKey::default());
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let split = StarFault::NearAxis(face).split_refusal(vertex, band);
+        assert!(
+            matches!(
+                split,
+                SplitReduceError::VertexNearConeAxis { vertex: v, face: f, .. } if v == vertex && f == face
+            ),
+            "the split's: {split:?}"
         );
     }
 }

@@ -90,7 +90,7 @@ use pncad::authoring::{p2, validated};
 use pncad::geom::{Curve3, Surface};
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::prelude::SurfaceKind;
-use pncad::prelude::{Open, Start, SurfaceKindSet, fillet_edges, query};
+use pncad::prelude::{Start, SurfaceKindSet, fillet_edges, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, Revolved, revolve};
 use pncad::topo::{Body, EdgeKey};
@@ -144,7 +144,7 @@ pub const ROLL: f64 = 0.05;
 /// refactoring's sake. The two stay separate until something else asks
 /// for the shape.
 fn meridian(tol: Tol) -> ConstructedLoop<f64> {
-    Open.at(Point2::new(BORE, 0.0))
+    start(Point2::new(BORE, 0.0))
         .line_to(Point2::new(GLOBE, 0.0), tol)
         .expect("the base annulus")
         .arc_to(
@@ -189,8 +189,7 @@ pub fn bud(tol: Tol) -> Body<f64> {
 
 /// Every edge of `body` whose two incident faces carry the surface
 /// kinds `a` and `b`, in either order — the selection said BY
-/// DESCRIPTION through the kernel query seat (finding 2;
-/// `klein::corner_edges` is the same call).
+/// DESCRIPTION through the kernel query seat (finding 2).
 pub fn rims_between(body: &Body<f64>, a: SurfaceKind, b: SurfaceKind) -> Vec<EdgeKey> {
     query::all_edges(body)
         .into_iter()

@@ -21,7 +21,7 @@
 //! its support (the clearance screen), the lune slit from `r = 2/3`
 //! (the cap-sliver screen reading an exact zero,
 //! `work/band/the-cap-sliver-screen-reads-an-exact-zero-where-a-lune-slits-wall-ends-at-its-arcs-centre.md`),
-//! and the chamfer, whose arms are not a knife's pair
+//! and the chamfer along a ruling, which no arm of it takes
 //! (`ChamferArmUnsupported`). The mirrored and rotated crescents guard
 //! the side selector: the closed form the ball's centre was picked by
 //! before read an exact zero at a knife and chose by the sign of
@@ -33,7 +33,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{End, Open, ProfileLoop, SketchPlane, Start};
+use profile::{End, ProfileLoop, SketchPlane, Start, start};
 use sweep::blend::{BlendError, KnifeRefusal, chamfer_edges, fillet_edges};
 use sweep::test_support::{corners, extruded, finished};
 use sweep::{Revolution, RevolveAxis, revolve};
@@ -580,7 +580,7 @@ fn the_valley_between_two_touching_tubes_fills() {
         .validate(tol())
         .expect("the valley validates");
     assert_eq!(
-        profile.loops()[0].cusp_joints(),
+        profile.regions()[0].outer().cusp_joints(),
         &[3],
         "the kiss is a cusp joint"
     );
@@ -714,7 +714,7 @@ fn the_valley_fills_at_interval() {
 fn crescent(phi: f64, mirror: bool) -> ProfileLoop<f64> {
     let turn = if mirror { -1.0 } else { 1.0 };
     let at = |a: f64| Point2::new(a.cos(), a.sin());
-    Open.at(at(phi))
+    start(at(phi))
         .angle(phi + turn * FRAC_PI_2, tol())
         .unwrap()
         .arc_to(
@@ -797,6 +797,33 @@ fn crescent_horn_region(r: f64) -> Margin2 {
 /// `x̄·A` is the first moment).
 fn crescent_ring(r: f64) -> f64 {
     2.0 * PI * green(&crescent_horn_pieces(r).0).1.abs()
+}
+
+/// The ring a chamfer of setback `d` takes from the crescent ring: the
+/// region between the line's foot `d` along it, the circle's foot at the
+/// chord `d`, and the segment between them, carried round the y axis.
+fn crescent_wedge_ring(d: f64) -> f64 {
+    let h = FRAC_1_SQRT_2;
+    let turn = PI / 4.0 - 2.0 * (d / 2.0).asin();
+    let (n, on_circle) = ([h, h], [turn.cos(), turn.sin()]);
+    let on_line = add(n, [h, -h], d);
+    let horn = [
+        Piece::Line {
+            from: n,
+            to: on_line,
+        },
+        Piece::Line {
+            from: on_line,
+            to: on_circle,
+        },
+        Piece::Arc {
+            c: [0.0, 0.0],
+            r: 1.0,
+            from: on_circle,
+            to: n,
+        },
+    ];
+    2.0 * PI * green(&horn).1.abs()
 }
 
 fn on_the_kiss(phi: f64, mirror: bool) -> impl Fn(&Point3<f64>) -> bool {
@@ -933,6 +960,13 @@ fn a_sphere_cone_cusp_rim_loses_its_ring() {
             -crescent_ring(r),
         );
     }
+    for d in [0.02, 0.1] {
+        let what = format!("the crescent ring chamfered at {d}");
+        let out = chamfer_edges(&operand, &[rim], d, tol()).expect("the knife rim chamfers");
+        let dv = volume(&what, &finished(&what, out.body, tol()))
+            - volume("the crescent ring", &operand);
+        assert_close(&what, dv, -crescent_wedge_ring(d));
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -942,11 +976,13 @@ fn a_sphere_cone_cusp_rim_loses_its_ring() {
 /// A predicate picking a knife's ends out of a body's points.
 type OnKnife = Box<dyn Fn(&Point3<f64>) -> bool>;
 
-/// **The chamfer meets its one arm's refusal at every knife**: its arm
-/// is plane–plane, a knife's supports are curved, and the kiss refuses
-/// `ChamferArmUnsupported` as any curved pair does.
+/// **The chamfer refuses a knife along a ruling**: its curved arm takes
+/// a pair meeting in a circle about their axis, and these meet in a
+/// line, so each refuses `ChamferArmUnsupported` as any curved pair the
+/// arm does not cover does. (The knife rim round an axis builds:
+/// [`a_sphere_cone_cusp_rim_loses_its_ring`].)
 #[test]
-fn the_chamfer_refuses_every_knife_at_its_one_arm() {
+fn the_chamfer_refuses_every_ruled_knife() {
     let [(_, cusp, _), (_, slit, _)] = lune_rows();
     let rows: [(&str, Body<f64>, OnKnife); 4] = [
         ("the lune cusp", cusp, Box::new(on_the_z_axis)),

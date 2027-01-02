@@ -20,6 +20,7 @@
 //! it read, once, and nothing of which ray read it.
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::AttemptEnd;
 use geom_core::{Band, Decide, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
@@ -409,14 +410,19 @@ type Aim<T> = (Point3<T>, Vec3<T>);
 /// the face by the turn of its loops ([`ray_crossings`]). Another planar
 /// face aims at a point certified strictly inside it
 /// ([`crate::stands::planar_interior_point`]), and offers none where no
-/// candidate certifies. A cylinder or cone face aims at its region's own
-/// aim (its boundary's middle points carried onto the surface), a
-/// trimmed sphere at its region's own (its first arc's golden-section
-/// point stepped toward the face), a torus and a closed sphere at a
-/// fixed point of their charts; none of these needs to lie inside the
+/// candidate certifies. **A face with no aim says how its ray ends**: with
+/// nothing to read at any member ([`AttemptEnd::Unread`]), or, where the search
+/// refused a point on no margin, unsettled, since nothing on the record says
+/// that every member refuses it. A cylinder or cone face aims at its region's
+/// own aim (its boundary's middle points carried onto the surface), a trimmed
+/// sphere at its region's own (its first arc's golden-section point stepped
+/// toward the face), a torus and a closed sphere at a fixed point of their
+/// charts; none of these needs to lie inside the
 /// face: the ray's start lies beyond every face whatever it aims at, so
 /// its count reads the side wherever it lands, and an aim off the face
-/// only steers it. A cylinder's or a sphere's aim lies on its surface by
+/// only steers it. A spheroid face aims as a sphere's does, a trimmed one
+/// at its image's aim carried back. A cylinder's, a sphere's or a
+/// spheroid's aim lies on its surface by
 /// construction, so its normal is the chart's, read without certifying
 /// the aim onto the surface; a torus's and a cone's are their face's
 /// reader's (below). A cylinder or cone face whose
@@ -434,30 +440,38 @@ fn aim_at<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     geo: &FaceGeo<T>,
     band: Band,
-) -> Result<Option<Aim<T>>, PointInSolidError> {
+) -> Result<Result<Aim<T>, AttemptEnd>, PointInSolidError> {
+    use AttemptEnd::{Unread, Unsettled};
     if let Some(geom_brep::PlaneDesc { normal, .. }) = crate::face_normal::face_plane(body, face) {
         if let Some(aim) = loop_aim(body, face, normal) {
-            return Ok(Some((aim, normal)));
+            return Ok(Ok((aim, normal)));
         }
-        return Ok(crate::stands::planar_interior_point(body, face, band)?.map(|aim| (aim, normal)));
+        let offered = crate::stands::planar_interior_point(body, face, band)?;
+        // What is left in band is in the attempt's own frame, which the reader
+        // door reads ahead of the claim that no member has an aim.
+        let none = match offered.left {
+            crate::stands::Left::Unshown => Unsettled,
+            crate::stands::Left::InBand | crate::stands::Left::Nothing => Unread,
+        };
+        return Ok(offered.at.map(|aim| (aim, normal)).ok_or(none));
     }
     let f = body
         .face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     // A pending face is aimed at nowhere.
     let Ok(surface) = f.surface() else {
-        return Ok(None);
+        return Ok(Err(Unread));
     };
     let aim = match *geo {
-        FaceGeo::Cylinder { ref region, .. } | FaceGeo::Cone { ref region, .. } => {
-            match region.aim() {
-                Some(aim) => aim,
-                None => return Ok(None),
-            }
-        }
+        FaceGeo::Cylinder { ref region, .. }
+        | FaceGeo::EllipticCylinder { ref region, .. }
+        | FaceGeo::Cone { ref region, .. } => match region.aim() {
+            Some(aim) => aim,
+            None => return Ok(Err(Unread)),
+        },
         FaceGeo::SpherePatch { ref region, .. } => match region.aim() {
             Some(aim) => aim,
-            None => return Ok(None),
+            None => return Ok(Err(Unread)),
         },
         // A torus face, whole or trimmed, is aimed at one point of its
         // surface: the ray starts beyond every face whatever it aims at.
@@ -476,12 +490,15 @@ fn aim_at<T: geom_brep::ScalarLanes>(
                 chart.knot_values_v().domain(),
             );
             let jet = chart.ders((u0 + u1) / two, (v0 + v1) / two);
-            let normal = geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv), f.sense());
-            return Ok(Some((jet.point, normal.vec())));
+            // The chart's normal is as long as its partials' area, and the
+            // incidence is about a unit one.
+            let normal =
+                geom_brep::OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), f.sense());
+            return Ok(Ok((jet.point, normal.vec())));
         }
-        _ => return Ok(None),
+        _ => return Ok(Err(Unread)),
     };
-    // A cylinder's or a sphere's aim lies on its surface by construction,
+    // A cylinder's, a sphere's or a spheroid's aim lies on its surface by construction,
     // where the chart's gradient is its unit normal: the aim only steers,
     // so nothing certifies it onto the surface. A torus's normal is read
     // where its chart reads it, and a cone's gradient is unit everywhere off its axis and undefined at
@@ -494,13 +511,15 @@ fn aim_at<T: geom_brep::ScalarLanes>(
     ) {
         return Ok(
             crate::face_normal::face_outward_normal_at(body, face, aim, band)
+                // A refusal is definite, or its escalation is in the attempt's frame.
                 .ok()
                 .flatten()
-                .map(|normal| (aim, normal.vec())),
+                .map(|normal| (aim, normal.vec()))
+                .ok_or(Unread),
         );
     }
     let chart = geom_brep::implicit_gradient(surface, aim);
-    Ok(Some((
+    Ok(Ok((
         aim,
         geom_brep::OutwardNormal::from_chart(chart, f.sense()).vec(),
     )))
@@ -684,7 +703,7 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
     band: Band,
     volume: impl FnOnce() -> Result<Strict, V>,
 ) -> Result<Result<Strict, SideUnread<V>>, PointInSolidError> {
-    use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
+    use geom_core::k_stats::{Ended, read_in_turn_after};
     // Each face's geometry is read once for every attempt, and in a check
     // scope: a face's chart can only make the reader refuse. A selection
     // with face boxes resolves only the faces its rays reach, as they do.
@@ -722,8 +741,9 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
                         );
                     }
                 };
-                let Some((aim, normal)) = aim_at(body, face, geo, band)? else {
-                    return ended(AttemptEnd::Unread, Kept::NoAim);
+                let (aim, normal) = match aim_at(body, face, geo, band)? {
+                    Ok(aim) => aim,
+                    Err(ending) => return ended(ending, Kept::NoAim),
                 };
                 match aimed_ray(body, &mut query, face, aim, normal, band)? {
                     Aimed::Side(side) => Ok(Ok(side.sign())),
@@ -920,11 +940,6 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     normal: Vec3<T>,
     band: Band,
 ) -> Result<Aimed, PointInSolidError> {
-    let at = crate::census::witness(aim);
-    let shell = body
-        .get_face(face)
-        .ok_or(PointInSolidError::CorruptFace { face })?
-        .shell;
     // The ray is scratch: no output keeps its aim, and only the
     // crossings it reads decide.
     let (b1, b2) = normal.orthonormal_basis();
@@ -932,10 +947,24 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
     let tangent = b1 * T::lit(turn_cos) + b2 * T::lit(turn_sin);
     let out = normal * T::lit(geom_core::lit!(AIM_INCIDENCE.0))
         + tangent * T::lit(geom_core::lit!(AIM_INCIDENCE.1));
+    ray_through(body, query, (face, aim), -UnitVec3::along(out), band)
+}
+
+/// **The ray through `aim` along `dir`**, read as [`aimed_ray`] reads its own,
+/// which this casts.
+fn ray_through<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    query: &mut QueryFaces<'_, '_, T>,
+    (face, aim): (FaceKey, Point3<T>),
+    dir: UnitVec3<T>,
+    band: Band,
+) -> Result<Aimed, PointInSolidError> {
+    let at = crate::census::witness(aim);
+    let shell = body
+        .get_face(face)
+        .ok_or(PointInSolidError::CorruptFace { face })?
+        .shell;
     let ball = query.ball(aim)?;
-    // The aim squared: the face's normal is unit only to its carrier's
-    // convention, and the ray's advance is in metres.
-    let dir = -UnitVec3::squared(out);
     // A radius before the ball's near end along the line through `aim`.
     let start = ball.radius() * T::from_f64(-2.0);
     let read = query
@@ -951,9 +980,10 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         Err(RayFault::Graze | RayFault::Unread) => return Ok(Aimed::SetAside(SetAsideWhy::Graze)),
         Err(RayFault::Unsettled) => return Ok(Aimed::SetAside(SetAsideWhy::Unplaced)),
     };
+    let along = crate::solid_contain::OnSurfaces::new(body, geom::Line { origin: aim, dir });
     Ok(
         match crossings.first_count_as(
-            AIMED_ROWS.order(),
+            (AIMED_ROWS.order(), &along),
             band,
             RayHit::count,
             |at, place| {
@@ -1080,10 +1110,10 @@ pub(crate) fn each_aim_report<T: geom_brep::ScalarLanes>(
                 .geo(face)
                 .and_then(|geo| aim_at(body, face, geo, band));
             let read = match aim {
-                Ok(Some((aim, normal))) => {
+                Ok(Ok((aim, normal))) => {
                     format!("{:?}", aimed_ray(body, &mut query, face, aim, normal, band))
                 }
-                Ok(None) => "no aim".to_owned(),
+                Ok(Err(_)) => "no aim".to_owned(),
                 Err(e) => format!("aim refuses: {e:?}"),
             };
             out.push(format!("{face:?}: {read}"));
@@ -1183,8 +1213,9 @@ pub(crate) fn edge_rays_report(body: &Body<f64>, offsets: &[f64], band: Band) ->
 }
 
 /// **One ray aimed at `aim` on `face`** of the solid holding it, at the
-/// aimed incidence to `normal`, read as an aimed ray is: the probes aim
-/// it at and about an edge.
+/// aimed incidence to `normal`, so 10° off it, read as an aimed ray is: the
+/// probes aim it at and about an edge. [`ray_along_report`] casts a ray along a
+/// direction as it is given.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1192,6 +1223,34 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     aim: Point3<T>,
     normal: Vec3<T>,
     band: Band,
+) -> String {
+    probe(body, face, band, |query| {
+        aimed_ray(body, query, face, aim, normal, band)
+    })
+}
+
+/// **The ray through `aim` along `dir`**, against the solid holding `face`, read
+/// as an aimed ray is.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn ray_along_report<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    aim: Point3<T>,
+    dir: Vec3<T>,
+    band: Band,
+) -> String {
+    probe(body, face, band, |query| {
+        ray_through(body, query, (face, aim), UnitVec3::along(dir), band)
+    })
+}
+
+/// What `cast` reads of the solid holding `face`, as text.
+#[cfg(any(test, feature = "test-support"))]
+fn probe<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    cast: impl FnOnce(&mut QueryFaces<'_, '_, T>) -> Result<Aimed, PointInSolidError>,
 ) -> String {
     let Some(solid) = body
         .get_face(face)
@@ -1205,7 +1264,7 @@ pub(crate) fn ray_at_report<T: geom_brep::ScalarLanes>(
     };
     let mut query = QueryFaces::of(&sel, band);
     match sel.faces().iter().find_map(|&f| query.geo(f).err()) {
-        None => format!("{:?}", aimed_ray(body, &mut query, face, aim, normal, band)),
+        None => format!("{:?}", cast(&mut query)),
         Some(e) => format!("no geometry: {e:?}"),
     }
 }
@@ -1557,6 +1616,29 @@ mod pre_filter_tests {
         );
     }
 
+    /// **A face whose search for an aim ran out ends its ray unsettled**, and not
+    /// as one that no member of a box aims at: a plane cap whose every point
+    /// tried is under a spline edge that outruns its halving there. The same cap
+    /// under a shorter edge is aimed at. Red where what the search left is dropped.
+    #[test]
+    fn a_face_whose_search_for_an_aim_ran_out_ends_its_ray_unsettled() {
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let ends = |spans| {
+            let (body, face) = crate::containment::spline_cap_rows::to_and_fro::<f64>(spans, false);
+            let sel = SolidFaces::select(&body, vec![face]).expect("the face selects");
+            let mut query = QueryFaces::of(&sel, band);
+            let geo = query.geo(face).expect("a plane");
+            aim_at(&body, face, geo, band)
+                .expect("the face walks")
+                .err()
+        };
+        assert_eq!(ends(10), None, "aimed at");
+        assert_eq!(
+            ends(crate::containment::spline_cap_rows::RUNS_OUT),
+            Some(AttemptEnd::Unsettled)
+        );
+    }
+
     /// **A sheet's two faces cancel on every aimed ray**: the faces of a
     /// cylinder-wall sheet, its material sides set, lie on one carrier
     /// with opposite senses over one trim, so a ray that crosses one
@@ -1601,7 +1683,7 @@ mod mark_kind_rows {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-10),
             band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band")),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
