@@ -121,9 +121,9 @@ use crate::replace_face::ReplaceFaceError;
 geom_core::decisions! {
     /// What an offset of planes together reads of its corners.
     pub enum OffsetTogetherRead {
-        /// The line of an edge between two moved planes is still its old one
-        /// carried along: it passes the far corner. A pick between two lines of
-        /// the same planes, which refuses nothing.
+        /// A moved corner is on a line offered for an edge that ends there, or
+        /// on a plane of that edge. A pick between two lines or two ways to
+        /// place the corner, which refuses nothing.
         CarriedLine,
         /// A plane is asked to move.
         Request,
@@ -346,7 +346,16 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     let mut work = crate::replace_face::group_by_point(body, asked);
     work.reverse();
     while let Some(group) = work.pop() {
-        let point = match solve(&group) {
+        use crate::replace_face::{Touching, touching};
+        let solved = match touching(body, &group, band, |part| solve(part).ok()) {
+            Touching::One(point) => Ok(point),
+            Touching::Apart(parts) => {
+                work.extend(parts.into_iter().rev());
+                continue;
+            }
+            Touching::Unread => solve(&group),
+        };
+        let point = match solved {
             Ok(point) => point,
             // Only a corner the planes definitely leave without a point
             // parts; an escalated joint solve is undecided, not refused,
@@ -569,7 +578,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
 /// where the end corner is off the carried line and `held`, the edge runs from
 /// corner to corner instead, the way the old one ran. `held` says that each
 /// corner is on both planes, and so this line is too. It is a pick between two
-/// lines of the same planes: in the band either serves.
+/// lines of the same planes: in the band either serves. Where `held` says no,
+/// neither serves: the carried line is answered although it misses the end
+/// corner, and the edge's certificate refuses it there.
 pub(crate) fn line_of_two_planes<T: Decide>(
     old: geom::Line<T>,
     at: Point3<T>,
@@ -585,15 +596,21 @@ pub(crate) fn line_of_two_planes<T: Decide>(
         origin: old.origin + through.offset(from),
         dir: old.dir,
     };
-    let gap = carried.foot(to).distance(to);
-    let agrees = decide(OffsetTogetherRead::CarriedLine, Margin::of(gap), band);
-    if matches!(agrees, Ok(Sign::Zero)) || !held() {
+    if passes(carried.foot(to).distance(to), band) || !held() {
         return carried;
     }
     geom::Line {
         origin: from,
         dir: UnitVec3::along((to - from).turned_toward(old.dir.get())),
     }
+}
+
+/// **Whether a line or a plane passes a corner that is `gap` off it**: decided
+/// zero, as the certificate of an edge on it will ask of the edge's end
+/// (`geom_brep::CertifyRead::EndpointStart`). A gap in the band does not pass.
+pub(crate) fn passes<T: Decide>(gap: T, band: Band) -> bool {
+    let read = decide(OffsetTogetherRead::CarriedLine, Margin::of(gap), band);
+    matches!(read, Ok(Sign::Zero))
 }
 
 /// Whether the moves ask the corner on `at`'s planes to move —
@@ -717,23 +734,7 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     'triples: for (i, a) in at.iter().enumerate() {
         for (j, b) in at.iter().enumerate().skip(i + 1) {
             for c in at.iter().skip(j + 1) {
-                let det = a.0.get().dot(b.0.cross(c.0));
-                let mut resolvable = true;
-                for &arm in arms {
-                    match decide(
-                        OffsetTogetherRead::Corner,
-                        Margin::levered(det.abs(), arm),
-                        band,
-                    ) {
-                        Ok(Sign::Positive) => {}
-                        Ok(_) => {
-                            resolvable = false;
-                            break;
-                        }
-                        Err(source) => return Err(CornerMiss::Undecided(source.erased())),
-                    }
-                }
-                if resolvable {
+                if corner_resolves(a.0.get().dot(b.0.cross(c.0)), arms, band)? {
                     solved = Some(UnitVec3::meet([a.0, b.0, c.0], [a.1, b.1, c.1]));
                     break 'triples;
                 }
@@ -741,63 +742,82 @@ pub(crate) fn solve_planar_corner<T: Decide>(
         }
     }
     let moved = solved.ok_or(CornerMiss::Unresolved)?;
-    // VERIFIED on every plane, never assumed: a valence-past-3 corner whose
-    // planes do not concur has no offset point at all, and guessing one is how
-    // a wrong body gets built.
-    for p in at {
-        let residual = p.0.get().dot(moved) - p.1;
-        match decide(OffsetTogetherRead::Concurrence, Margin::of(residual), band) {
-            Ok(Sign::Zero) => {}
-            Ok(_) => return Err(CornerMiss::NotConcurrent),
-            Err(source) => return Err(CornerMiss::Undecided(source.erased())),
-        }
-    }
+    on_every_plane(at, moved, band)?;
     Ok(anchor + moved)
 }
 
+/// Whether `sine`, the one that a corner's solve divides by, resolves the
+/// corner against every edge that ends at it: `arms` are those edges' lengths.
+///
+/// # Errors
+///
+/// [`CornerMiss::Undecided`] where an arm's margin is in the band.
+fn corner_resolves<T: Decide>(
+    sine: T,
+    arms: &[geom_core::Lever<T>],
+    band: Band,
+) -> Result<bool, CornerMiss> {
+    for &arm in arms {
+        let margin = Margin::levered(sine.abs(), arm);
+        match decide(OffsetTogetherRead::Corner, margin, band) {
+            Ok(Sign::Positive) => {}
+            Ok(Sign::Zero | Sign::Negative) => return Ok(false),
+            Err(source) => return Err(CornerMiss::Undecided(source.erased())),
+        }
+    }
+    Ok(true)
+}
+
+/// That a corner moved by `moved` went as far along each plane's normal as `at`
+/// asks. Verified and never assumed: where more than three planes meet they
+/// need not concur, and a guessed point there is how a wrong body gets built.
+///
+/// # Errors
+///
+/// [`CornerMiss::NotConcurrent`], and [`CornerMiss::Undecided`] where a
+/// plane's margin is in the band.
+fn on_every_plane<T: Decide>(
+    at: &[(UnitVec3<T>, T)],
+    moved: Vec3<T>,
+    band: Band,
+) -> Result<(), CornerMiss> {
+    for (normal, distance) in at {
+        let residual = Margin::of(normal.get().dot(moved) - *distance);
+        match decide(OffsetTogetherRead::Concurrence, residual, band) {
+            Ok(Sign::Zero) => {}
+            Ok(Sign::Positive | Sign::Negative) => return Err(CornerMiss::NotConcurrent),
+            Err(source) => return Err(CornerMiss::Undecided(source.erased())),
+        }
+    }
+    Ok(())
+}
+
 /// **A corner carried along an edge that stays**: `anchor` moved along `dir`
-/// until the first of `at` has moved by its distance, the other planes
-/// holding `dir`. The planes are [`solve_planar_corner`]'s, and so are `arms`
-/// and the reads.
+/// until the plane `moving` has moved by its distance, the `others` holding
+/// `dir`. The planes, `arms` and the reads are [`solve_planar_corner`]'s.
 ///
 /// # Errors
 ///
 /// [`CornerMiss::TooFewPlanes`] for fewer than three; [`CornerMiss::Unresolved`]
-/// where `dir` runs in the first plane; [`CornerMiss::NotConcurrent`] where
-/// another plane is not where the corner goes.
+/// where `dir` runs in `moving`; [`CornerMiss::NotConcurrent`] where another
+/// plane is not where the corner goes.
 pub(crate) fn carried_along<T: Decide>(
     anchor: Point3<T>,
     dir: UnitVec3<T>,
-    at: &[(UnitVec3<T>, T)],
+    (moving, distance): (UnitVec3<T>, T),
+    others: &[(UnitVec3<T>, T)],
     arms: &[geom_core::Lever<T>],
     band: Band,
 ) -> Result<Point3<T>, CornerMiss> {
-    let [(normal, distance), others @ ..] = at else {
-        return Err(CornerMiss::TooFewPlanes);
-    };
     if others.len() < 2 {
         return Err(CornerMiss::TooFewPlanes);
     }
-    let undecided =
-        |source: geom_core::decision::Escalation<_>| CornerMiss::Undecided(source.erased());
-    let sine = normal.get().dot(dir.get());
-    for &arm in arms {
-        let margin = Margin::levered(sine.abs(), arm);
-        // question-mark: not-a-search — every edge's arm must resolve the corner.
-        match decide(OffsetTogetherRead::Corner, margin, band).map_err(undecided)? {
-            Sign::Positive => {}
-            Sign::Zero | Sign::Negative => return Err(CornerMiss::Unresolved),
-        }
+    let sine = moving.get().dot(dir.get());
+    if !corner_resolves(sine, arms, band)? {
+        return Err(CornerMiss::Unresolved);
     }
-    let moved = dir.get() * (*distance / sine);
-    for (n, by) in others {
-        let residual = Margin::of(n.get().dot(moved) - *by);
-        // question-mark: not-a-search — every other plane must hold the corner.
-        match decide(OffsetTogetherRead::Concurrence, residual, band).map_err(undecided)? {
-            Sign::Zero => {}
-            Sign::Positive | Sign::Negative => return Err(CornerMiss::NotConcurrent),
-        }
-    }
+    let moved = dir.get() * (distance / sine);
+    on_every_plane(others, moved, band)?;
     Ok(anchor + moved)
 }
 
@@ -1556,7 +1576,8 @@ mod corner_solve {
         let before = Point3::new(10.0, -20.0, 15.0);
         for lean in [40.0 * eps, 1e4 * eps, 1.0] {
             let ([a, b, along], cap) = bend(lean);
-            let go = |planes: &[_]| carried_along(before, along, planes, &arms, band);
+            let go =
+                |planes: &[_]| carried_along(before, along, planes[0], &planes[1..], &arms, band);
             let Ok(placed) = go(&[(cap, 0.1), (a, 0.0), (b, 0.0)]) else {
                 panic!("lean {lean:e}: the walls hold the edge");
             };

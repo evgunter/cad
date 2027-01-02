@@ -1108,6 +1108,8 @@ mod encl_curved_loft_shell;
 mod euler_site_row_frontiers;
 #[path = "euler_site_rows_equal_the_pass.rs"]
 mod euler_site_rows_equal_the_pass;
+#[path = "every_wall_moves_where_one_is_off_its_corners.rs"]
+mod every_wall_moves_where_one_is_off_its_corners;
 #[path = "extrude_acceptance.rs"]
 mod extrude_acceptance;
 #[path = "extrude_interval.rs"]

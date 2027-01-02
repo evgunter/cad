@@ -2849,7 +2849,8 @@ struct Rim<T: geom_core::Real> {
 /// unit vectors ([`UnitVec3::cross`](geom_core::UnitVec3::cross)): taken of
 /// two vectors it is tilted by a roundoff over the caps' sine, and
 /// `VertexGlueRead::NodeCapLine` reads which way it runs. A cap's normal is its
-/// plane's stored axis, which `UnitVec3::along` answers bit for bit.
+/// plane's stored axis, which `UnitVec3::along` answers bit for bit at a point
+/// scalar; at an enclosure it may widen it by a rounding.
 fn caps_line_of<T: geom_core::Real>(a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     let [a, b] = [a, b].map(geom_core::UnitVec3::along);
     a.cross(b).normalize()

@@ -1,5 +1,6 @@
-//! **A prism with one side bent by a little is shelled and drafted as any
-//! other**, square to the axes or turned. The bend's two walls are near
+//! **A prism with one side bent by a little is shelled and drafted, and has one
+//! face moved, as any other**, square to the axes or turned, and so is a
+//! pyramid with a tip of four planes. The bend's two walls are near
 //! parallel, `m·ε` apart over the side's length, so whatever is divided by
 //! their sine is `L/(m·ε)` times as loose as what it was read from. A turned
 //! prism rounds its normals, and a square one does not.
@@ -142,6 +143,15 @@ fn every(off: f64) -> impl Iterator<Item = Bent> {
     })
 }
 
+/// `face` moved outward by `d`, as its chart states it.
+fn outward(body: &topo::Body<f64>, face: topo::FaceKey, d: f64) -> topo::ChartMove<f64> {
+    let same = body.get_face(face).unwrap().sense.same_sense();
+    topo::ChartMove {
+        faces: vec![face],
+        distance: if same { d } else { -d },
+    }
+}
+
 fn volume(body: &topo::AtRestBody<f64>) -> f64 {
     let tol = Tol::witness();
     topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
@@ -271,7 +281,7 @@ fn a_wall_of_the_bend_moves_alone() {
         bands: bent.bands.max(100.0),
         ..bent
     };
-    for bent in every(0.0).chain(every(0.45)).map(wider) {
+    for bent in [0.0, 0.45, 0.9].into_iter().flat_map(every).map(wider) {
         let body = bent.body();
         let floor = bent.floor();
         let [x, y] = [Vec3::unit_x(), -Vec3::unit_y()].map(|v| floor.transform_vec(v));
@@ -320,7 +330,7 @@ fn a_wall_of_the_bend_moves_alone() {
 #[test]
 fn an_end_that_leans_moves_along_the_ridge() {
     let tol = Tol::witness();
-    for bent in every(0.0).chain(every(0.45)) {
+    for bent in [0.0, 0.45, 0.9].into_iter().flat_map(every) {
         let operand = bent.body();
         let floor = bent.floor();
         let [x, y, up] =
@@ -370,6 +380,167 @@ fn an_end_that_leans_moves_along_the_ridge() {
                 (stays - foot).norm() < 1e-3 * tol.eps(),
                 "{bent:?}, {d}: the foot moved"
             );
+        }
+    }
+}
+
+/// **Where two planes move at a corner of four, it is held to the edge that
+/// stays.** The prism's top is a roof whose crease ends on the bend's ridge, and
+/// both slopes move as far, so the corner goes up the ridge. The ridge leans off
+/// the wall that is stored off its corners, and the corner that the planes give
+/// leaves it by more than ε over that way. It is then read on the ridge. Red
+/// where the planes' corner is taken without asking the ridge, whose certificate
+/// refuses it.
+#[test]
+fn a_roof_over_the_bend_moves_up_the_ridge() {
+    let tol = Tol::witness();
+    let mut left = 0;
+    for bent in every(0.9) {
+        let (l, floor) = (bent.long, bent.floor());
+        let side = RigidMotion::from_aim_and_reference(
+            floor.transform_point(Point3::new(0.0, l, 0.0)),
+            UnitVec3::along(floor.transform_vec(-Vec3::unit_y())),
+            floor.transform_vec(Vec3::unit_x()),
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol).unwrap(),
+        )
+        .unwrap();
+        let house = [
+            (-0.5, -0.1),
+            (1.5, -0.1),
+            (1.5, 0.0),
+            (0.5, 0.1),
+            (-0.5, 0.0),
+        ];
+        let house: Vec<(f64, f64)> = house.iter().map(|&(x, z)| (x * l, z * l)).collect();
+        let house = extruded(
+            profile::SketchPlane::from_frame(side),
+            vec![bulge_loop(corners(&house))],
+            2.0 * l,
+            tol,
+        );
+        let house = finished("the house", house, tol);
+        let body = topo::intersect(&bent.body(), &house, tol)
+            .unwrap_or_else(|e| panic!("{bent:?}: {e:?}"));
+        let body = body.body().unwrap().body.clone();
+        let up = floor.transform_vec(Vec3::unit_z());
+        let slopes: Vec<topo::FaceKey> = (body.faces().map(|(f, _)| f))
+            .filter(|&f| {
+                topo::face_normal::face_plane(&body, f).is_some_and(|p| p.normal.dot(up) > 0.9)
+            })
+            .collect();
+        assert_eq!(slopes.len(), 2, "{bent:?}");
+        for d in [0.35 * l, 0.1 * l, -0.03 * l] {
+            let moves: Vec<topo::ChartMove<f64>> =
+                (slopes.iter()).map(|&f| outward(&body, f, d)).collect();
+            let mut one = topo::Body::clone(&body);
+            let band = Band::linear(tol).unwrap();
+            let allowance = geom_core::WorkAllowance::ONE;
+            topo::offset_surfaces_together(&mut one, &moves, band, tol, allowance)
+                .unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
+            topo::validate_geometric(&one, tol).unwrap_or_else(|e| panic!("{bent:?}, {d}: {e:?}"));
+            // Two stand-offs over the ridge's height of 0.1, for the way up.
+            left += usize::from(2.0 * bent.off * d / (0.1 * l) > 1.0);
+        }
+    }
+    assert!(left > 0);
+}
+
+/// **Where a cube stands on its tip on the bend's ridge, each solid's corner
+/// goes its own way.** The cap moves up, and the cube as far up and a little
+/// along the wall, which one point within ε of all six planes could follow. The
+/// prism's corner stays on its ridge, by either offset door and with either
+/// solid first. Red where the two corners are solved on all their planes at once.
+#[test]
+fn a_cube_on_the_ridge_does_not_carry_the_prisms_corner() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    for (out, turned) in [(1.0, false), (1.0, true)] {
+        let bent = Bent {
+            long: 1.0,
+            bands: 1e3,
+            out,
+            turned,
+            off: 0.0,
+            bore: 0.0,
+        };
+        let floor = bent.floor();
+        let prism = bent.body();
+        let &(along, high) = bent.ridge(&prism, 0.0).last().unwrap();
+        let tip = Point3::new(0.5 + along, -bent.slope() / 2.0, high);
+        // Three square directions, each as steep.
+        let down = Vec3::new(1.0, 1.0, 1.0);
+        let aim = |v: Vec3<f64>| {
+            let (u, w) = UnitVec3::along(down).get().orthonormal_basis();
+            let n = UnitVec3::along(down).get();
+            floor.transform_vec(Vec3::new(v.dot(u), v.dot(w), v.dot(n)))
+        };
+        let stand = RigidMotion::from_aim_and_reference(
+            floor.transform_point(tip),
+            UnitVec3::along(aim(Vec3::unit_z())),
+            aim(Vec3::unit_x()),
+            geom_core::test_support::StandIn::Reading,
+            Band::linear(tol).unwrap(),
+        )
+        .unwrap();
+        let square = corners(&[(0.0, 0.0), (0.2, 0.0), (0.2, 0.2), (0.0, 0.2)]);
+        let cube = extruded(
+            profile::SketchPlane::from_frame(stand),
+            vec![bulge_loop(square)],
+            0.2,
+            tol,
+        );
+        let cube = finished("the cube", cube, tol);
+        let (up, rise, slide) = (floor.transform_vec(Vec3::unit_z()), 0.05, 8e-4);
+        let way = floor.transform_vec(Vec3::new(slide, 0.0, rise));
+        for (a, b) in [(&prism, &cube), (&cube, &prism)] {
+            let both = topo::union(a, b, tol).unwrap();
+            let both = both.body().unwrap().body.clone();
+            let shared = {
+                let mut points: Vec<_> = both.vertices().map(|(_, v)| v.point).collect();
+                let all = points.len();
+                points.sort_unstable();
+                points.dedup();
+                all - points.len()
+            };
+            assert_eq!(shared, 1, "{bent:?}: the two corners are on one point");
+            let moves: Vec<topo::ChartMove<f64>> = (both.faces().map(|(f, _)| f))
+                .filter_map(|f| {
+                    let normal = topo::face_normal::face_plane(&both, f)?.normal;
+                    let tilted = (normal.dot(up).abs() - 0.577).abs() < 0.01;
+                    let cap = normal.dot(up) > 0.9;
+                    let by = if cap { rise } else { normal.dot(way) };
+                    (tilted || cap).then(|| outward(&both, f, by))
+                })
+                .collect();
+            assert_eq!(moves.len(), 7, "{bent:?}");
+            for planes in [true, false] {
+                let mut one = topo::Body::clone(&both);
+                let done = if planes {
+                    topo::offset_planes_together(&mut one, &moves, band, tol).map(|_| ())
+                } else {
+                    let allowance = geom_core::WorkAllowance::ONE;
+                    topo::offset_surfaces_together(&mut one, &moves, band, tol, allowance)
+                        .map(|_| ())
+                };
+                done.unwrap_or_else(|e| panic!("{bent:?}, planes {planes}: {e:?}"));
+                topo::validate_geometric(&one, tol)
+                    .unwrap_or_else(|e| panic!("{bent:?}, planes {planes}: {e:?}"));
+                let origin = floor.transform_point(Point3::origin());
+                let x = floor.transform_vec(Vec3::unit_x());
+                let mut at: Vec<f64> = (one.vertex_points())
+                    .map(|(_, p)| p - origin)
+                    .filter(|w| (w.dot(up) - high - rise).abs() < 1e-3)
+                    .map(|w| w.dot(x) - tip.x)
+                    .filter(|along| along.abs() < 0.01)
+                    .collect();
+                at.sort_by(f64::total_cmp);
+                assert_eq!(at.len(), 2, "{bent:?}, planes {planes}: {at:?}");
+                assert!(
+                    at[0].abs() < 1e-2 * slide && (at[1] - slide).abs() < 1e-2 * slide,
+                    "{bent:?}, planes {planes}: the prism's corner and the cube's, {at:?}"
+                );
+            }
         }
     }
 }

@@ -35,5 +35,6 @@ least ε, turned or not.
 
 **The cure.** Where every wall at the corner is a plane the corner has one
 place: it is moved from where it stands by what each wall is asked to move,
-and an edge there runs between its corners. A corner that a curved wall meets
-keeps the readings along its edges.
+and an edge there runs on its two planes' own line where that passes both its
+corners to ε, and between the corners where it does not. A corner that a curved
+wall meets keeps the readings along its edges.
