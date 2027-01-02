@@ -16,7 +16,7 @@ use geom_core::{Point2, Tol};
 use profile::path::program::{Step, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
 use profile::{
-    ArcSide, ConstructedProfile, ConstructedSegment, CoordinateAxis, PartialPath, PathError,
+    ArcSide, AtY, ConstructedProfile, ConstructedSegment, CoordinateAxis, PartialPath, PathError,
     SketchPlane, Start, Sweep, start,
 };
 
@@ -66,6 +66,27 @@ fn many_short_legs_keep_the_height_they_were_written_from() {
         "a corner stands {worst:e} off its own height, a step there is {:e}",
         ulp(from)
     );
+}
+
+/// **A leg until a height reads its gap from where the tip is, and not
+/// from the corner as stored.** Two legs on one 1:100000 fall, the second
+/// until a height: it ends where the fall from the first point reaches
+/// that height. The stored corner's rounding at 600 m, divided by the
+/// fall, would be up to 5e-9 m along.
+#[test]
+fn a_leg_until_a_height_is_not_moved_by_the_stored_corners_rounding() {
+    let (from, slope, to) = (600.037_f64, 1.0e-5, 600.0382_f64);
+    let mut worst = 0.0_f64;
+    for k in 0..40 {
+        let path = start(Point2::new(0.0, from))
+            .toward(1.0, slope, tol())
+            .and_then(|p| p.line(40.0 + 1.37 * f64::from(k), tol()))
+            .and_then(|p| p.tangent().line_to(AtY(to), tol()))
+            .unwrap();
+        // `to - from` is exact.
+        worst = worst.max((tip(&path).0.x - (to - from) / slope).abs());
+    }
+    assert!(worst <= 1e-12, "a leg ends {worst:e} along from its height");
 }
 
 /// `hi + lo + by`, the rounding of the sum kept in the second part.
