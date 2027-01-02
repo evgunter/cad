@@ -7503,14 +7503,14 @@ mod tests {
             .chain((0..=8).map(|i| f64::from(i) / 8.0))
             .chain(ends(1.0))
             .collect();
-        let sites = crate::carrier_image::greville(&knots, 5);
+        let kv = KnotVector::clamped(knots, 5).unwrap();
+        let sites: Vec<f64> = kv.greville_abscissae().collect();
         let points: Vec<_> = (sites.iter())
             .map(|t| {
                 let (s, c) = libm::sincos(t * core::f64::consts::FRAC_PI_2);
                 geom_core::Point3::new(c, s, 0.0)
             })
             .collect();
-        let kv = KnotVector::clamped(knots, 5).unwrap();
         let on = geom::Collocation::on(&sites, kv).unwrap();
         NurbsCurve3::<f64>::interpolate_on(&points, &on).unwrap()
     }

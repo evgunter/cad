@@ -58,13 +58,7 @@ fn cone(alpha: f64, oblique: bool) -> Surface<f64> {
 /// `s`, held at its apex, held `0.6` up its axis instead: the same cone at
 /// its circle there.
 pub(super) fn at_a_circle(s: &Surface<f64>) -> Surface<f64> {
-    let cone = s.cone().unwrap();
-    let (frame, up) = (cone.apex_frame(), 0.6);
-    Surface::Cone(geom::Cone::at_circle(
-        frame.with_origin(frame.origin() + frame.axis() * up),
-        geom::Radius::fixture(up * cone.slope().get(), geom_core::Tol::witness()),
-        cone.slope(),
-    ))
+    crate::curve_face::conic_oracle::held_up(s, 0.6, geom_core::Tol::witness())
 }
 
 /// A cone's apex and its frame's axes.

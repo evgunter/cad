@@ -106,7 +106,6 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> BooleanBody<S> {
         check(
             try_intersect(&a_prism::<S>(tol), &z_prism::<S>(tol), tol),
             V_AZ,
-            tol,
         ),
         V_AZ,
     )
@@ -121,7 +120,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         check(
             try_intersect(&z_prism::<f64>(tol), &a_prism(tol), tol),
             V_AZ,
-            tol,
         ),
         V_AZ,
     );

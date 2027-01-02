@@ -19,7 +19,7 @@ mod the_quarter_vessel {
         let [only] = &stop.bodies[..] else {
             panic!("the stop is one body");
         };
-        let body = demo_tour::booleans::at_rest(&only.body, tol);
+        let body = demo_tour::booleans::at_rest(only.body(), tol);
         let mesh = pncad::mesh::tessellate(&body, SCENE_DELTA, tol)
             .unwrap_or_else(|e| panic!("the quarter vessel meshes: {e:?}"));
         pncad::mesh::validate::check_mesh(&mesh)
