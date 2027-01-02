@@ -165,13 +165,15 @@ fn a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides() {
     );
 }
 
-/// **A wedge that crosses at the vertex of the two faces** leaves four
+/// **A wedge that crosses at the vertex of the two faces** leaves three
 /// operations to end as the kernel's own fault
 /// (`work/pointlink/a-corner-of-a-divided-face-refuses-where-a-solid-meets-it.md`).
 /// The volumes they are to build are `union`, `both` and `29/128 - both`. Red
-/// when a cure lands, and when the two that build stop.
+/// when a cure lands, and when the three that build stop. The unions both
+/// end as `ClassificationInvariant` where a touch is read at one vertex of a
+/// solid that has two at the point.
 #[test]
-fn a_wedge_across_the_vertex_of_two_faces_builds_two_operations_of_six() {
+fn a_wedge_across_the_vertex_of_two_faces_builds_three_operations_of_six() {
     let a = touching(7.0, 2.0);
     let b = along_x(&[(5.0, 3.0), (6.0, 3.0), (5.0, 4.0)], (2.0, 5.0));
     let union = 683.0 / 2880.0;
@@ -180,8 +182,8 @@ fn a_wedge_across_the_vertex_of_two_faces_builds_two_operations_of_six() {
         "a wedge through the corner",
         (&a, &b),
         [
-            Refuses(BooleanErrorKind::ClassificationInvariant),
-            Refuses(BooleanErrorKind::ClassificationInvariant),
+            Builds(union),
+            Refuses(BooleanErrorKind::Join),
             Refuses(BooleanErrorKind::Join),
             Builds(both),
             Refuses(BooleanErrorKind::Join),
