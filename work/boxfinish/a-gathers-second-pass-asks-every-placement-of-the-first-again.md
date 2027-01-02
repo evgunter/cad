@@ -29,7 +29,7 @@ nothing. The `f64` pass repeats the same 80, for about 0.01 s.
 
 **The cure.** `record_at_rest` owns a holder of the placements for its
 loop. It borrows the body, so no edit can come between two passes, as
-`FaceBalls` does for one sweep (`crates/topo/src/face_balls.rs:38`). A
+`FaceRegions` does for one sweep (`crates/topo/src/face_regions.rs:45`). A
 later pass takes a held answer through
 `geom_core::k_stats::replay_or_derive`
 (`crates/geom-core/src/k_stats.rs:3216`), so it leaves the record that
