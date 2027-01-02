@@ -2,7 +2,7 @@
 id: finethread
 kind: program
 title: FINETHREAD — a thread cuts, splits and measures at any length, tolerance and neighbour
-status: ready
+status: active
 opened: 2027-01-02
 group: kernel/sweep/verbs
 prefix: finethread/

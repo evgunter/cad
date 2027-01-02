@@ -626,6 +626,18 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// still, with its decoration trusted; one that merely holds zero is
     /// not.
     fn known_while_still(self, gap: Self) -> Self;
+
+    /// Whether a slot of this scalar encloses its rate. One that does not
+    /// carries a rule's own rate, which has no part for what the rule
+    /// leaves out.
+    const ENCLOSES: bool;
+
+    /// What a remainder's rate takes, either way, from a number whose own
+    /// slot is `moves` where the remainder's rate in it is `|slope|` at
+    /// most, or is not bounded ([`crate::RestsOn`]). `f64`: nothing.
+    /// `Interval`: `±slope·moves`, and the entire line for no bound, but
+    /// exactly nothing for a number that stands still.
+    fn swing(slope: Option<Self>, moves: Self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -649,6 +661,12 @@ impl KinkJacobian for f64 {
 
     fn known_while_still(self, gap: Self) -> Self {
         if gap == 0.0 { self } else { f64::NAN }
+    }
+
+    const ENCLOSES: bool = false;
+
+    fn swing(_: Option<Self>, _: Self) -> Self {
+        0.0
     }
 
     type Settle = ();
@@ -1326,11 +1344,25 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         )
     }
 
-    /// The bound's value through `T`'s door, and the rule's own tangent.
-    fn left_out(self) -> Self {
+    /// The bound's value through `T`'s door, and in each slot every
+    /// number's own tangent there times its slope, either way
+    /// ([`KinkJacobian::swing`]): nothing where none of them moves.
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        let still = self.deriv.map(|_| T::zero());
+        if !T::ENCLOSES {
+            return Self {
+                value: self.value.left_out(|| rests().map(|x| x.value)),
+                deriv: still,
+            };
+        }
+        let rests = rests();
+        let deriv = rests.each().fold(still, |sum, (slope, x)| {
+            let slope = slope.map(|s| s.value);
+            sum.zip(x.deriv, |sum, moves| sum + T::swing(slope, moves))
+        });
         Self {
-            value: self.value.left_out(),
-            deriv: self.deriv.map(|_| T::zero()),
+            value: self.value.left_out(|| rests.map(|x| x.value)),
+            deriv,
         }
     }
 

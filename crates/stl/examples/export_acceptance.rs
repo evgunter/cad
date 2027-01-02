@@ -30,7 +30,10 @@ fn resolution(tol: Tol) -> topo::Question<f64> {
 }
 
 fn main() {
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let outdir = std::env::args()
         .nth(1)
         .expect("usage: export_acceptance <outdir>");
