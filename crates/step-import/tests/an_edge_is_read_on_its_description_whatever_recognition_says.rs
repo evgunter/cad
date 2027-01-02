@@ -60,14 +60,13 @@ fn a_rim_recognition_declines_imports_on_its_analytic_walls() {
     // read too nearly collinear to estimate a circle from. Either way the
     // rim stays a spline at every row.
     assert!(!promoted, "the nudged rim stays a spline");
-    // A spline is cut at its double knots before the build (the C⁰-knot
-    // split reads the printed carrier's kind), and each piece is then
-    // built on the circle: the nudged span reports its move.
+    // Between two analytic faces the rim is built on their circle, which has
+    // no crease, so its double knots cut nothing and it stays one edge.
     assert!(
-        normalizations
+        !normalizations
             .iter()
             .any(|n| matches!(n.kind, NormalizationKind::EdgeSplitAtC0Knot)),
-        "the spline rim is split at its knots: {normalizations:?}"
+        "the spline rim is not split at its knots: {normalizations:?}"
     );
     let moves: Vec<f64> = normalizations
         .iter()
@@ -78,7 +77,7 @@ fn a_rim_recognition_declines_imports_on_its_analytic_walls() {
         .collect();
     assert!(
         moves.iter().any(|&m| (5e-12..5e-11).contains(&m)),
-        "the nudged span is carried on the circle and reports its move: {moves:?}"
+        "the nudged rim is carried on the circle and reports its move: {moves:?}"
     );
 }
 
