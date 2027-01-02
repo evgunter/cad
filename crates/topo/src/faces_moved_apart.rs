@@ -67,6 +67,8 @@ geom_core::decisions! {
         /// Two rims stand apart on the way from where they were to where they
         /// are.
         OnTheWay,
+        /// A face at a rim's corner crosses the rim there.
+        EndsAcross,
         /// Two rims change more over a cell's time than they are long in it.
         HalvesTheTime,
     }
@@ -175,9 +177,22 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
     let mut geometric = None;
     let mut faces: Vec<FaceKey> = staged.face_views().map(|f| f.key()).collect();
     faces.sort_by_key(|&f| !(moved.is_moved)(f));
+    // Most pairs of a part with many holes are nowhere near each other, and each
+    // reading of a pair covers both its faces again.
+    let boxes: Vec<bvh::Aabb> = (faces.iter())
+        .map(|&f| crate::boxes::face_box(staged, f, pad, band))
+        .collect();
     for (i, &face) in faces.iter().enumerate() {
-        for &beside in &faces[i + 1..] {
-            if !asked(face, beside) || (is_flat(staged, face) && is_flat(staged, beside)) {
+        for (j, &beside) in faces.iter().enumerate().skip(i + 1) {
+            if !asked(face, beside)
+                || (is_flat(staged, face) && is_flat(staged, beside))
+                || !boxes[i].overlaps(&boxes[j])
+            {
+                continue;
+            }
+            // Asked first: it reads one face, where the others read both, and a
+            // wall with many holes is long to read beside each.
+            if crossing && one_touches(staged, [face, beside], band) {
                 continue;
             }
             // One that is passed by where it is not read, and else refused.
@@ -222,7 +237,6 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             };
             match embedded(facts, vec![face, beside], band, budgets).verdict {
                 Embedding::Embedded => {}
-                Embedding::Crosses(_) if crossing && one_touches(staged, [face, beside], band) => {}
                 Embedding::Crosses(_) => return refused(face, beside, HowFacesMeet::Meet),
                 Embedding::Refused(_) if passed_by => {}
                 Embedding::Refused(_) if crossing => {
@@ -243,7 +257,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
 /// carrier's crests with its edges, and not its corners alone
 /// ([`crate::cover::face_support_along`]): a face can bulge over a plane that
 /// all its corners are under. The engine tells a touch and a crossing alike,
-/// by two points that coincide. `false` where a side is not shown.
+/// by two points that coincide, so it is not asked of a touch. `false` where a side is not shown.
 fn one_touches<T: geom_brep::ScalarLanes>(body: &Body<T>, pair: [FaceKey; 2], band: Band) -> bool {
     let [a, b] = pair;
     [(a, b), (b, a)].into_iter().any(|(flat, other)| {
@@ -413,6 +427,18 @@ const ON_THE_WAY_STEPS: usize = 4;
 struct Rim<'a, T: Real> {
     was: RimEnd<'a, T>,
     now: RimEnd<'a, T>,
+    /// Past the rim's start and its end, the next face on the wall, which
+    /// crosses the rim there: the corner is on all three.
+    beyond: [Option<Beyond<'a, T>>; 2],
+}
+
+/// The face past a rim's corner, by its surfaces.
+struct Beyond<'a, T: Real> {
+    was: &'a Surface<T>,
+    now: &'a Surface<T>,
+    /// The corner's old place and its new one in its chart, where it is a
+    /// spline.
+    at: Option<[Vec3<T>; 2]>,
 }
 
 /// One of a rim's two places: its curve, the span that is read of it, and the
@@ -474,77 +500,168 @@ struct Stretch<T: Real> {
     bent_on_the_way: T,
 }
 
+/// What a point on the way is on, as it is then.
+enum Then<'a, T: Real> {
+    /// A surface at the level `to` of its residual
+    /// ([`geom_brep::implicit_residual`]). One that moves goes through them, an
+    /// offset's parallels. One that holds is its own level 0.
+    Level { surface: &'a Surface<T>, to: T },
+    /// The plane through a point, square to a direction.
+    Flat { through: Point3<T>, up: Vec3<T> },
+}
+
+impl<'a, T: Decide> Then<'a, T> {
+    /// `surface` a share `t` of the way to where `now` is on it.
+    fn level(surface: &'a Surface<T>, now: Point3<T>, t: T) -> Self {
+        let to = geom_brep::implicit_residual(surface, now) * t;
+        Self::Level { surface, to }
+    }
+
+    /// How far off it `p` is, and which way is off.
+    fn off(&self, p: Point3<T>) -> (T, Vec3<T>) {
+        match *self {
+            Self::Level { surface, to } => (
+                geom_brep::implicit_residual(surface, p) - to,
+                geom_brep::implicit_gradient(surface, p),
+            ),
+            Self::Flat { through, up } => ((p - through).dot(up), up),
+        }
+    }
+}
+
+/// How a place on a rim is named, and a step between two: a point of space, or
+/// where the face is a spline, a point of its chart with a last coordinate of 0.
+type Place<T> = Vec3<T>;
+
 impl<T: Decide> Rim<'_, T> {
+    /// The wall a share `t` of the way, about a share `s` along the rim, and
+    /// what that is off by.
+    ///
+    /// A spline has no residual. It is read as flat between the two places, and
+    /// charged twice what an arc that turns as it does stands off there.
+    fn wall(&self, s: T, t: T) -> (Then<'_, T>, T) {
+        let (was, now) = (self.was.at(s), self.now.at(s));
+        let wall = &self.was.wall;
+        if !wall.is_spline() {
+            return (Then::level(wall.surface, now, t), T::zero());
+        }
+        let [from, to] = [&self.was, &self.now].map(|end| end.up(s));
+        let through = was + (now - was) * t;
+        let up = (from + to).normalize();
+        let turned = (to - from).norm() * (now - was).norm() * t * (T::one() - t);
+        (Then::Flat { through, up }, turned)
+    }
+
+    /// The rim's place in the face's chart a share `t` of the way, by the mean of
+    /// its two images. `None` where either has none.
+    fn in_chart(&self, s: T, t: T) -> Option<Vec3<T>> {
+        let (from, to) = (self.was.face.image?, self.now.face.image?);
+        let at = |s: T| [from.eval(self.was.along(s)), to.eval(self.now.along(s))];
+        let [was, now] = at(s);
+        // The two images can be a turn apart. The rim's middle says by how much.
+        let [half_was, half_now] = at(T::from_f64(0.5));
+        let (u, v) = self
+            .was
+            .face
+            .surface
+            .angle_periods()
+            .unwrap_or((None, None));
+        let by = |period: Option<geom_core::period::Period<T>>, now: T, was: T| {
+            period.map_or(T::zero(), |p| p.near(now, was) - now)
+        };
+        let by = (by(u, half_now.x, half_was.x), by(v, half_now.y, half_was.y));
+        let mean = |was: T, now: T| was + (now - was) * t;
+        Some(Vec3::new(
+            mean(was.x, now.x + by.0),
+            mean(was.y, now.y + by.1),
+            T::zero(),
+        ))
+    }
+
+    /// Where the rim is sought from: a spline's place in its chart, and the
+    /// point that any other's gives there, which goes round a round face. The
+    /// mean of the rim's two points where the face keeps no image.
+    fn sought(&self, s: T, t: T) -> Place<T> {
+        let face = &self.was.face;
+        match self.in_chart(s, t) {
+            Some(at) if face.is_spline() => at,
+            Some(at) => on_chart([face.surface, self.now.face.surface], at, t).0 - Point3::origin(),
+            None if face.is_spline() => Vec3::zero() / T::zero(),
+            None => {
+                let (was, now) = (self.was.at(s), self.now.at(s));
+                was + (now - was) * t - Point3::origin()
+            }
+        }
+    }
+
+    /// How far the corner at the rim's start, or at its end, is from where the
+    /// rim is sought.
+    fn corner(&self, end: usize, t: T) -> Place<T> {
+        let Some(beyond) = &self.beyond[end] else {
+            return Vec3::zero();
+        };
+        let s = T::from_f64(if end == 0 { 0.0 } else { 1.0 });
+        let now = self.now.at(s);
+        let wall = self.wall(s, t).0;
+        let face = Then::level(self.was.face.surface, now, t);
+        let past = Then::level(beyond.was, now, t);
+        let from = self.sought(s, t);
+        match (self.was.face.is_spline(), beyond.at) {
+            // Two splines meet in an edge of both charts.
+            (true, Some(_)) => Vec3::zero(),
+            (true, None) => {
+                let on = [self.was.face.surface, self.now.face.surface];
+                corner_in_chart(on, from, t, [&wall, &past]) - from
+            }
+            (false, Some([was, to])) => {
+                let on = [beyond.was, beyond.now];
+                let at = corner_in_chart(on, was + (to - was) * t, t, [&wall, &face]);
+                on_chart(on, at, t).0 - Point3::origin() - from
+            }
+            (false, None) => {
+                let mut at = from;
+                for _ in 0..ON_THE_WAY_STEPS {
+                    let p = Point3::origin() + at;
+                    let ((f, n), (w, m), (h, g)) = (face.off(p), wall.off(p), past.off(p));
+                    let step = m.cross(g) * f + g.cross(n) * w + n.cross(m) * h;
+                    at = at - step / n.dot(m.cross(g));
+                }
+                at - from
+            }
+        }
+    }
+
     /// **Where the rim is a share `t` of the way, a share `s` along it**: a
     /// point of the face, as it is then, on the wall as it is then, and how far
     /// it was left from there.
     ///
-    /// It is sought from the mean of the old point and the new one. A surface
-    /// that moves goes through the levels of its residual
-    /// ([`geom_brep::implicit_residual`]), an offset's parallels, so the two
-    /// are where that is its share `t` of the new point's; a surface that holds
-    /// is its own level 0. A spline has no residual. As the face, it is followed
-    /// in its chart from the one image of the rim to the other. As the wall, it
-    /// is read as flat between the two points, and charged twice what an arc
-    /// that turns as it does stands off there.
-    fn at(&self, s: T, t: T) -> (Point3<T>, T) {
-        let (was, now) = (self.was.at(s), self.now.at(s));
-        let mean = was + (now - was) * t;
-        let level = |surface: &Surface<T>| {
-            let to = geom_brep::implicit_residual(surface, now) * t;
-            let surface = surface.clone();
-            move |p| {
-                let off = geom_brep::implicit_residual(&surface, p) - to;
-                (off, geom_brep::implicit_gradient(&surface, p))
-            }
-        };
-        let (wall, face) = (&self.was.wall, &self.was.face);
-        let [from, to] = [&self.was, &self.now].map(|end| {
-            if wall.is_spline() {
-                end.up(s)
-            } else {
-                Vec3::zero()
-            }
-        });
-        let up = from + to;
-        let turned = (to - from).norm() * (now - was).norm() * t * (T::one() - t);
-        let on_wall: Box<dyn Fn(Point3<T>) -> (T, Vec3<T>)> = if wall.is_spline() {
-            let up = up.normalize();
-            Box::new(move |p| ((p - mean).dot(up), up))
-        } else {
-            Box::new(level(wall.surface))
-        };
-        if !face.is_spline() {
-            let on_face = level(face.surface);
-            let mut p = mean;
+    /// It is sought from [`Self::sought`], moved as the rim's two corners are
+    /// from theirs ([`Self::corner`]), so that two rims with one corner have it
+    /// all the way. A spline face has no residual and is followed in its chart.
+    fn at(&self, s: T, t: T, corners: [Place<T>; 2]) -> (Point3<T>, T) {
+        let (wall, turned) = self.wall(s, t);
+        let mut at = self.sought(s, t) + corners[0] * (T::one() - s) + corners[1] * s;
+        if self.was.face.is_spline() {
+            let on = [self.was.face.surface, self.now.face.surface];
             for _ in 0..ON_THE_WAY_STEPS {
-                let ((f, n), (w, m)) = (on_face(p), on_wall(p));
-                let (nn, nm, mm) = (n.dot(n), n.dot(m), m.dot(m));
-                let whole = nn * mm - nm.powi(2);
-                p = p - n * ((f * mm - w * nm) / whole) - m * ((w * nn - f * nm) / whole);
+                let (p, [du, dv]) = on_chart(on, at, t);
+                let (w, m) = wall.off(p);
+                let up = Vec3::new(m.dot(du), m.dot(dv), T::zero());
+                at = at - up * (w / up.norm_squared());
             }
-            return (p, on_face(p).0.abs() + on_wall(p).0.abs() + turned);
+            let p = on_chart(on, at, t).0;
+            return (p, wall.off(p).0.abs() + turned);
         }
-        let (Some(from), Some(to)) = (face.image, self.now.face.image) else {
-            return (mean, T::zero() / T::zero());
-        };
-        let (from, to) = (from.eval(self.was.along(s)), to.eval(self.now.along(s)));
-        let way = to - from;
-        let mut share = t;
-        let place = |share: T| {
-            let uv = from + way * share;
-            let [a, b] = [face.surface, self.now.face.surface].map(|on| on.jet(uv.x, uv.y));
-            let along = |j: &geom::SurfaceJet<T>| j.du * way.x + j.dv * way.y;
-            let run = along(&a) + (along(&b) - along(&a)) * t;
-            (a.point + (b.point - a.point) * t, run)
-        };
+        let face = Then::level(self.was.face.surface, self.now.at(s), t);
         for _ in 0..ON_THE_WAY_STEPS {
-            let (p, run) = place(share);
-            let (w, m) = on_wall(p);
-            share = share - w / m.dot(run);
+            let p = Point3::origin() + at;
+            let ((f, n), (w, m)) = (face.off(p), wall.off(p));
+            let (nn, nm, mm) = (n.dot(n), n.dot(m), m.dot(m));
+            let whole = nn * mm - nm.powi(2);
+            at = at - n * ((f * mm - w * nm) / whole) - m * ((w * nn - f * nm) / whole);
         }
-        let p = place(share).0;
-        (p, on_wall(p).0.abs() + turned)
+        let p = Point3::origin() + at;
+        (p, face.off(p).0.abs() + wall.off(p).0.abs() + turned)
     }
 
     /// The part over `s` and `t`. The middles of its sides and its own say how
@@ -552,7 +669,10 @@ impl<T: Decide> Rim<'_, T> {
     fn stretch(&self, s: (T, T), t: (T, T)) -> Stretch<T> {
         let half = T::from_f64(0.5);
         let over = |(from, to)| [from, geom::mid_param(from, to), to];
-        let points = over(t).map(|t| over(s).map(|s| self.at(s, t)));
+        let points = over(t).map(|t| {
+            let corners = [0, 1].map(|end| self.corner(end, t));
+            over(s).map(|s| self.at(s, t, corners))
+        });
         let bend = |a: (usize, usize), m: (usize, usize), b: (usize, usize)| {
             let [a, m, b] = [a, m, b].map(|(t, s)| points[t][s].0);
             (m - (a + (b - a) * half)).norm()
@@ -570,6 +690,40 @@ impl<T: Decide> Rim<'_, T> {
             bent_on_the_way: most(on) * T::from_f64(2.0),
         }
     }
+}
+
+/// The point that `at` names in the charts of a surface before its move and after
+/// it, a share `t` of the way from one to the other, and its two partials.
+fn on_chart<T: Decide>(
+    [was, now]: [&Surface<T>; 2],
+    at: Vec3<T>,
+    t: T,
+) -> (Point3<T>, [Vec3<T>; 2]) {
+    let [a, b] = [was, now].map(|on| on.jet(at.x, at.y));
+    let mean = |a: Vec3<T>, b: Vec3<T>| a + (b - a) * t;
+    (
+        a.point + (b.point - a.point) * t,
+        [mean(a.du, b.du), mean(a.dv, b.dv)],
+    )
+}
+
+/// Where on a chart, near `at`, both of `others` are met.
+fn corner_in_chart<T: Decide>(
+    on: [&Surface<T>; 2],
+    mut at: Vec3<T>,
+    t: T,
+    others: [&Then<'_, T>; 2],
+) -> Vec3<T> {
+    for _ in 0..ON_THE_WAY_STEPS {
+        let (p, [du, dv]) = on_chart(on, at, t);
+        let [(w, m), (h, g)] = others.map(|other| other.off(p));
+        let (m, g) = ([m.dot(du), m.dot(dv)], [g.dot(du), g.dot(dv)]);
+        let whole = m[0] * g[1] - m[1] * g[0];
+        let u = (w * g[1] - h * m[1]) / whole;
+        let v = (h * m[0] - w * g[0]) / whole;
+        at = at - Vec3::new(u, v, T::zero());
+    }
+    at
 }
 
 /// The share that `k` of `1 << depth` parts ends the one before at, and the
@@ -744,6 +898,7 @@ struct RimOn<'a, T: Real> {
 fn rims_on_moved_walls<'a, T: geom_brep::ScalarLanes>(
     (before, staged): (&'a Body<T>, &'a Body<T>),
     cells: &MovedCells,
+    band: Band,
 ) -> BTreeMap<FaceKey, Vec<RimOn<'a, T>>> {
     let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
     let mut rims: BTreeMap<FaceKey, Vec<RimOn<'a, T>>> = BTreeMap::new();
@@ -757,20 +912,88 @@ fn rims_on_moved_walls<'a, T: geom_brep::ScalarLanes>(
             let (from, to) = crate::query::edge_ends(staged, edge);
             for face in sides.iter().copied().filter(|&f| f != wall) {
                 for &old in cells.edge(edge).edges() {
-                    let was = rim_end(before, old, [face, wall].map(|f| cells.face(f)));
-                    let now = rim_end(staged, edge, [face, wall]);
+                    let ends = rim_ends((before, staged), cells, (old, edge), [face, wall]);
                     rims.entry(face).or_default().push(RimOn {
                         wall: on,
                         ends: [from, to],
-                        followed: was
-                            .zip(now)
-                            .map(|(was, now)| Followed::new(Rim { was, now })),
+                        followed: ends.map(|[was, now]| {
+                            let beyond = [(from, T::zero()), (to, T::one())].map(|(v, s)| {
+                                past_the_rim(
+                                    (before, staged),
+                                    cells,
+                                    (v, edge, wall),
+                                    &now,
+                                    s,
+                                    band,
+                                )
+                            });
+                            Followed::new(Rim { was, now, beyond })
+                        }),
                     });
                 }
             }
         }
     }
     rims
+}
+
+/// An edge as it was and as it is, as a rim of `face` on `wall`. `None` where
+/// either wears no certified curve.
+fn rim_ends<'a, T: geom_brep::ScalarLanes>(
+    (before, staged): (&'a Body<T>, &'a Body<T>),
+    cells: &MovedCells,
+    (old, edge): (EdgeKey, EdgeKey),
+    [face, wall]: [FaceKey; 2],
+) -> Option<[RimEnd<'a, T>; 2]> {
+    let was = rim_end(before, old, [face, wall].map(|f| cells.face(f)))?;
+    Some([was, rim_end(staged, edge, [face, wall])?])
+}
+
+/// The next face on `wall` past the end `at` of `edge`, where it is shown to
+/// cross that rim: `now` is the rim, a share `s` along at the corner.
+fn past_the_rim<'a, T: geom_brep::ScalarLanes>(
+    (before, staged): (&'a Body<T>, &'a Body<T>),
+    cells: &MovedCells,
+    (at, edge, wall): (crate::entity::VertexKey, EdgeKey, FaceKey),
+    now: &RimEnd<'_, T>,
+    s: T,
+    band: Band,
+) -> Option<Beyond<'a, T>> {
+    let point = now.at(s);
+    let run = now.curve.deriv(now.along(s)) * (now.span.1 - now.span.0);
+    let others = staged.edges_of_vertex(at)?.into_iter();
+    others.filter(|&e| e != edge).find_map(|other| {
+        let sides = crate::edge_faces(staged, other);
+        let face = sides.iter().copied().find(|&f| f != wall)?;
+        if !sides.contains(&wall) {
+            return None;
+        }
+        let old = cells.edge(other).edge()?;
+        let [was, now] = rim_ends((before, staged), cells, (old, other), [face, wall])?;
+        let (from, _) = crate::query::edge_ends(staged, other);
+        let s = if from == at { T::zero() } else { T::one() };
+        // How far the rim's own length of its tangent goes off that face.
+        geom_core::k_stats::one_sided(
+            MovedRead::EndsAcross,
+            Margin::of(run.dot(now.face.square(point, now.along(s))).abs()),
+            band,
+            "a rim whose corner is on no third surface is followed from its two places alone",
+        )
+        .prunes(geom_core::SizedPass::Positive)?;
+        let in_chart = |end: &RimEnd<'_, T>| {
+            let uv = end.face.image?.eval(end.along(s));
+            Some(Vec3::new(uv.x, uv.y, T::zero()))
+        };
+        let at = match now.face.is_spline() {
+            true => Some([in_chart(&was)?, in_chart(&now)?]),
+            false => None,
+        };
+        Some(Beyond {
+            was: was.face.surface,
+            now: now.face.surface,
+            at,
+        })
+    })
 }
 
 /// **Whether a rim of one of two faces passed a rim of the other** on a wall
@@ -889,7 +1112,7 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
             Some(out)
         },
         passed: &|pair| {
-            let rims = rims.get_or_init(|| rims_on_moved_walls((before, staged), cells));
+            let rims = rims.get_or_init(|| rims_on_moved_walls((before, staged), cells, band));
             passed_on_the_way(rims, pair, band)
         },
         wanted: Wanted::NotShownToCross,
@@ -994,7 +1217,11 @@ mod rims_meet_rows {
                     image: None,
                 },
             });
-            Followed::new(Rim { was, now })
+            Followed::new(Rim {
+                was,
+                now,
+                beyond: [None, None],
+            })
         }
         let band = Band::linear(Tol::witness()).unwrap();
         rims_meet(&rim(a), &rim(b), shared, band)
