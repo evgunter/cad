@@ -355,8 +355,8 @@ fn mint_band(
     let ls = usize::from(!drawn.interior_is_on(rim[0].0));
     let le = 1 - ls;
     let (v_s, v_e) = (rim[ls].1, rim[le].1);
-    if matches!(surface, Surface::Cone(_))
-        && nappe_at(&surface, v_s) * nappe_at(&surface, v_e) <= 0.0
+    if let Surface::Cone(cone) = surface
+        && cone.radius_along(v_s) * cone.radius_along(v_e) <= 0.0
     {
         return Err(StepImportError::Topology {
             id: face_id,

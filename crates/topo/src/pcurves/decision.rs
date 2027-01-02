@@ -1677,7 +1677,7 @@ fn half_turn_off<T: Decide>(
 }
 
 /// **Which nappe of a cone an edge leaves its apex on**: `true` for
-/// the positive one (`v > 0`, along the axis), read as the side of the
+/// the positive one (the one that opens along the axis), read as the side of the
 /// apex's normal plane the edge lies on (`PcurveJointRead::SingularNappe`), at
 /// its far end or the middle of its span, whichever stands farther off
 /// that plane. A point of the cone at distance `ρ` from the axis stands

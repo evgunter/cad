@@ -223,15 +223,17 @@ impl<T: Real> Cone<T> {
     }
 
     /// **The height above the apex of a point `h` above the held point**,
-    /// `(r + k·h)/k`: positive on the nappe that opens along the axis,
+    /// `h + r/k`: positive on the nappe that opens along the axis,
     /// negative on its mirror, and the one length that a margin reads a
-    /// nappe by, wherever the cone is held. It errs by a rounding of the
-    /// apex's own height, which only a point beside a far apex feels. A
+    /// nappe by, wherever the cone is held. On a cone held at its apex it
+    /// is `h` itself, at a slope with a width too. From a circle it errs by
+    /// a rounding of the apex's own height, which only a point beside a far
+    /// apex feels, and by the slope's width over the held radius alone. A
     /// reader that wants the sign alone has it from [`Self::radius_at`].
     /// geom-brep's `Meters::above_apex` is its twin on a form's numbers.
     #[must_use]
     pub fn above_apex(&self, h: T) -> T {
-        self.radius_at(h) / self.slope.get()
+        h + self.radius() / self.slope.get()
     }
 
     /// The point at `(u, v)`.
@@ -548,6 +550,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **On a cone held at its apex a height is its own height above the
+    /// apex**, bit for bit, and at a slope with a width no wider.
+    #[test]
+    fn a_height_above_the_apex_is_itself_where_the_cone_is_held_there() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        for k in [0.1, 0.3, SLOPES[0], SLOPES[1]] {
+            let cone = Cone::at_apex(frame, ConeSlope::fixture(k));
+            for h in [0.7, -0.7, 1e-8, 1.0 / 3.0] {
+                assert_eq!(cone.above_apex(h), h, "k = {k}");
+            }
+        }
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let lifted = Frame::new(
+            Point3::new(at(0.0), at(0.0), at(0.0)),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        );
+        let wide = ConeSlope::fixture(Interval::from_bounds(0.1, 0.3));
+        let read = Cone::at_apex(lifted, wide).above_apex(at(0.7));
+        assert!(
+            read.lo() >= 0.7 - 1e-15 && read.hi() <= 0.7 + 1e-15,
+            "{read:?}"
+        );
     }
 
     /// **A cone's radius is kept by whatever hands it on.** The lift to

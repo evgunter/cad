@@ -641,6 +641,35 @@ fn a_ruling_and_a_rim_take_one_image_wherever_the_cone_is_held() {
     assert!(from_apex >= 8, "{from_apex} images from the apex");
 }
 
+/// **A ruling whose origin is the apex takes one image from each hold, and
+/// is bounded by a rounding**: its nappe is its direction's, and its foot the
+/// held circle's. Caught here: that foot read as the apex's own from a
+/// circle.
+#[test]
+fn a_ruling_from_the_apex_takes_one_image_wherever_the_cone_is_held() {
+    for k in [0.25, 0.0009765625] {
+        let t = twice(k);
+        let frame = t.circle.held_frame();
+        let (sin, cos) = t.circle.slope().sin_cos();
+        let ruling = Curve3::line(
+            t.apex.held_point(),
+            geom::stated_direction(frame.axis() * cos + frame.u_ref() * sin),
+        );
+        for (hold, cone, further) in thrice(k) {
+            let on = Surface::Cone(cone);
+            let image = super::chart_pcurve_over(&ruling, 0.5, 2.0, &on, band()).unwrap();
+            assert!(matches!(image, Pcurve::Harmonic { .. }), "{image:?}");
+            let off = image.eval(1.0).y - further - (1.0 - t.slant);
+            assert!(off.abs() <= 4.0 * t.far, "k = {k:e}, from {hold}: {off:e}");
+            let held = envelope(image, &ruling, &on, (0.5, 2.0)).unwrap();
+            assert!(
+                held <= 1e-13 + 8.0 * t.far,
+                "k = {k:e}, from {hold}: {held:e}"
+            );
+        }
+    }
+}
+
 /// **An oblique section's focal image is one from each hold, and its
 /// envelope is a rounding**, on a steep wall and on one that parts from a
 /// cylinder by a millimeter a meter: its slant counts from the held

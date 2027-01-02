@@ -3252,8 +3252,8 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
         read_over_its_span(plan, band)?;
     }
     // ---- Decide: the apex window again, on the boundary as derived. ----
-    // The window above shifts the face's old rims by the action's own
-    // shift, which is where a TRANSPORTED rim lands. A derived rim is a
+    // The window above slides the face's old rims by the action's own
+    // slide, which is where a TRANSPORTED rim lands. A derived rim is a
     // section with a neighbour and lands where that surface puts it,
     // so the window is read again off the moved cone and the carriers
     // the face now has: its near end must still clear the moved apex.
@@ -11571,6 +11571,48 @@ mod moved_radius_rows {
             matches!(got, Ok(Some(r)) if (r - (1.0 - core::f64::consts::FRAC_1_SQRT_2)).abs() < 1e-15),
             "the control: {got:?}"
         );
+    }
+
+    /// **The apex window reads one slide wherever the wall's cone is held**,
+    /// on either nappe: a band of a 45° cone between the radii 1 and 2 may
+    /// move by 0.05 either way, and by 3 one way alone. Caught here: the
+    /// window slid by the chart's own shift, which from a circle counts the
+    /// held slant too.
+    #[test]
+    fn the_apex_window_reads_one_slide_wherever_the_cone_is_held() {
+        let tol = Tol::witness();
+        let slope = geom::ConeSlope::fixture(1.0);
+        for axis in [Vec3::unit_z(), -Vec3::unit_z()] {
+            let frame =
+                |h: f64| geom::Frame::new(Point3::origin() + axis * h, axis, Vec3::unit_x());
+            let circle =
+                |h: f64| geom::Cone::at_circle(frame(h), geom::Radius::fixture(h, tol), slope);
+            for cone in [
+                geom::Cone::at_apex(frame(0.0), slope),
+                circle(1.0),
+                circle(1.5),
+            ] {
+                let (mut body, face) =
+                    crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, tol);
+                let key = body.faces.get(face).unwrap().surface;
+                *body.surfaces.get_mut(key).unwrap() =
+                    crate::SurfaceSlot::plain(Surface::Cone(cone));
+                let refused = |d: f64| {
+                    let got = super::replace_faces_offset(
+                        &mut body.clone(),
+                        &[face],
+                        d,
+                        tol,
+                        geom_core::WorkAllowance::ONE,
+                    );
+                    matches!(got, Err(super::ReplaceFaceError::ApexWindow { .. }))
+                };
+                let what = format!("axis {axis:?}, held at {:?}", cone.hold());
+                assert!(![-0.05, 0.05].into_iter().any(refused), "{what}");
+                let past = [-3.0, 3.0].map(refused);
+                assert!(past[0] != past[1], "{what}: {past:?}");
+            }
+        }
     }
 
     /// **A cone's parallel moves to one circle wherever its cone is
