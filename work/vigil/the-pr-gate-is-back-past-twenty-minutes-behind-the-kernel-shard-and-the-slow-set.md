@@ -122,3 +122,7 @@ aside, so a drift there waits for three new runs to be seen.
 A scheduled nightly whose 24 hours all follow the merge reads a median under 20
 on a day with the usual load. Programs are stopped until Jan 3, and a day of a
 few runs says nothing: at 21:40Z on 12-31 the alarm read 12.3 over 7.
+
+Read since: 13.3 minutes over 16 runs in the nightly of 1-2, and by hand at
+18:30Z that day, with programs running again and CI in busy mode, 16.4 over 64.
+The next scheduled nightly is the first over such a day.

@@ -1340,6 +1340,7 @@ jobs:
       - name: run the six rows
         run: cd benches && cargo bench
       - name: emit the history entry
+        id: emit
         env:
           CRITERION_RUNNER: ${{ runner.os }}/${{ runner.arch }} ubuntu-latest
         run: |
@@ -1355,8 +1356,12 @@ jobs:
           name: criterion-${{ github.sha }}
           path: ${{ runner.temp }}/criterion.json
           if-no-files-found: warn
+      # Before the next step, which moves the checkout to main's tip.
+      - name: clippy (benches — its own cargo root)
+        if: '!cancelled()'
+        run: cd benches && cargo clippy --benches --examples -- -D warnings
       - name: commit measurement to the benchmark history (main only)
-        if: github.ref == 'refs/heads/main' && inputs.ref == ''
+        if: '!cancelled() && steps.emit.outcome == ''success'' && github.ref == ''refs/heads/main'' && inputs.ref == '''''
         env:
           MEASUREMENT: ${{ runner.temp }}/criterion.json
           SHA: ${{ github.sha }}
@@ -1384,9 +1389,6 @@ jobs:
           done
           echo "could not land the measurement after 4 attempts" >&2
           exit 1
-      - name: clippy (benches — its own cargo root)
-        if: '!cancelled()'
-        run: cd benches && cargo clippy --benches --examples -- -D warnings
   ci-latency:
     name: PR CI latency (alarm)
     runs-on: ubuntu-latest
