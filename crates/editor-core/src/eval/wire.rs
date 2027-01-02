@@ -2527,10 +2527,18 @@ pub(crate) fn prepare_profile(
         ) {
             (Some(error), ..) => (validation_refusal(error, &resolved.written), None),
             (None, Err(short), at) => (
-                NodeErrorKind::ProfileReplay {
-                    loop_: at.loop_(),
-                    member: Box::new(at.member().clone()),
-                    error: short.refused.clone(),
+                match at.letters() {
+                    // A letter's outline is straight legs between corners
+                    // that are apart, so only its size can refuse it.
+                    Some(letters) => NodeErrorKind::Text {
+                        loop_: at.loop_(),
+                        fault: crate::TextFault::TooSmall(letters.clone()),
+                    },
+                    None => NodeErrorKind::ProfileReplay {
+                        loop_: at.loop_(),
+                        member: Box::new(at.member().clone()),
+                        error: short.refused.clone(),
+                    },
                 },
                 Some(stop),
             ),
@@ -2642,9 +2650,11 @@ impl StepsRefused {
         let named: Vec<WrittenPlace> = match &kind {
             NodeErrorKind::Profile(error) => places(error),
             NodeErrorKind::RepeatedProfile { error, .. } => places(error),
-            NodeErrorKind::ProfileReplay { .. } => {
-                stop.map(WrittenPlace::Stop).into_iter().collect()
-            }
+            NodeErrorKind::ProfileReplay { .. }
+            | NodeErrorKind::Text {
+                fault: crate::TextFault::TooSmall(_),
+                ..
+            } => stop.map(WrittenPlace::Stop).into_iter().collect(),
             // A resolve refusal is at the loops that did not resolve.
             _ => (loops.iter().enumerate())
                 .filter(|(_, lp)| matches!(lp, WrittenLoop::Unresolved { .. }))
@@ -2707,7 +2717,14 @@ fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) 
     if written.is_identity() {
         return NodeErrorKind::Profile(error);
     }
-    let at = kernel_loops_named(&error)
+    let named = kernel_loops_named(&error);
+    let letters = (named.iter())
+        .filter_map(|&kernel| {
+            let letters = written.loop_(kernel)?.letters()?.clone();
+            Some((crate::program::program_index(kernel), letters))
+        })
+        .collect();
+    let at = named
         .into_iter()
         .filter_map(|kernel| {
             let at = written.loop_(kernel)?;
@@ -2721,6 +2738,7 @@ fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) 
     NodeErrorKind::RepeatedProfile {
         error: Box::new(error),
         at,
+        letters,
     }
 }
 

@@ -40,6 +40,7 @@ pub mod formula;
 pub mod ident;
 mod kept;
 pub mod label;
+pub mod letters;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
 /// replay over samples drawn from the document's own distributions.
@@ -252,8 +253,9 @@ pub use program::{
     DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
     ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
-    StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    StepIdFault, StepSegmentsError, StraySeat, TextAcross, TextAlong, TextAnchor, TextEntry,
+    TextFault, TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault,
+    WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
@@ -261,8 +263,8 @@ pub use range::{
     certified_range,
 };
 pub use refactor::{
-    FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap, SectionMap,
-    SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
+    CharMap, FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap,
+    SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
 };
 pub use report::{
     HistogramRow, LeafHistogram, MassBasis, MassBudget, ReportCache, leaf_histogram, report_key,
@@ -273,6 +275,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use letters::{LetterFault, LetterRef, Letters};
 pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,

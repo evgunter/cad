@@ -217,6 +217,12 @@ impl Piece {
                     super::doc::piece_text(edge)?
                 )))
             }
+            pncad::select::ProfileEdgeRef::Letter { .. } => {
+                Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "{} is a side of a letter that a text drew, which a Piece does not name",
+                    super::doc::piece_text(edge)?
+                )))
+            }
             pncad::select::ProfileEdgeRef::Section { .. } => {
                 Err(pyo3::exceptions::PyValueError::new_err(format!(
                     "{} is a kernel-built section's piece, which no authored step drew",
@@ -302,7 +308,12 @@ impl AuthoredStep {
     /// or `piece` on a carrier form; an `AttributeError` naming the
     /// accessors it has otherwise.
     fn accessor(&self, py: Python<'_>, name: &str) -> PyResult<Py<PyAny>> {
-        let step = self.0.step();
+        let Some(step) = self.0.step() else {
+            return Err(PyAttributeError::new_err(format!(
+                "a text's step has no attribute {name:?}, and no role accessors, because its \
+                 sides are named by its letters"
+            )));
+        };
         if let Some(role) = step.roles().named().iter().find(|r| role_word(**r) == name) {
             return Ok(Py::new(
                 py,
@@ -330,10 +341,10 @@ impl AuthoredStep {
 
     /// The attributes this handle's role list answers.
     fn role_words(&self) -> Vec<&'static str> {
-        let list = self.0.step().roles();
-        match list {
-            pf::RoleList::Carrier => vec![role_word(pf::PieceRole::Piece(0))],
-            _ => list.named().iter().map(|r| role_word(*r)).collect(),
+        match self.0.step().map(|step| step.roles()) {
+            None => Vec::new(),
+            Some(pf::RoleList::Carrier) => vec![role_word(pf::PieceRole::Piece(0))],
+            Some(list) => list.named().iter().map(|r| role_word(*r)).collect(),
         }
     }
 }
@@ -346,17 +357,18 @@ impl AuthoredStep {
         self.0.index()
     }
 
-    /// The verb the step names, in its authoring spelling.
+    /// The verb the step names, in its authoring spelling, and `text` for
+    /// a text.
     #[getter]
     fn verb(&self) -> String {
-        self.0.step().verb().to_string()
+        (self.0.step()).map_or_else(|| "text".to_owned(), |step| step.verb().to_string())
     }
 
     fn __repr__(&self) -> String {
         format!(
             "AuthoredStep(index={}, verb={:?})",
             self.0.index(),
-            self.0.step().verb().to_string()
+            self.verb()
         )
     }
 
@@ -378,11 +390,14 @@ pub(crate) struct CarrierPieces(d::AuthoredStep);
 impl CarrierPieces {
     fn __call__(&self, py: Python<'_>, k: u32) -> PyResult<StepRole> {
         let role = pf::PieceRole::Piece(k);
-        if !self.0.step().admits(role) {
+        let Some(step) = self.0.step() else {
+            unreachable!("a handle of a text has no carrier pieces")
+        };
+        if !step.admits(role) {
             return Err(handle_err(
                 py,
                 &d::StepHandleRefusal::RoleNotDrawn {
-                    verb: self.0.step().verb(),
+                    verb: step.verb(),
                     role,
                 },
             ));
@@ -443,7 +458,9 @@ pub(crate) fn handle_err(py: Python<'_>, refusal: &d::StepHandleRefusal) -> PyEr
             Ok(role) => (None, None, role.into_any()),
             Err(failed) => return failed,
         },
-        d::StepHandleRefusal::Repeated { loop_, .. } => (Some(*loop_), None, py.None()),
+        d::StepHandleRefusal::Repeated { loop_, .. } | d::StepHandleRefusal::Text { loop_ } => {
+            (Some(*loop_), None, py.None())
+        }
         d::StepHandleRefusal::Unminted | d::StepHandleRefusal::StepIds(_) => {
             (None, None, py.None())
         }

@@ -99,7 +99,8 @@ impl From<DrawnPiece> for ProfileEdgeRef {
 }
 
 impl ProfileEdgeRef {
-    /// The piece an author drew, or `None` for a kernel-built section's.
+    /// The piece an author drew, or `None` for a kernel-built section's and
+    /// for a side of a letter, which no line of a profile runs along.
     #[must_use]
     pub fn drawn(&self) -> Option<DrawnPiece> {
         match self {
@@ -108,7 +109,7 @@ impl ProfileEdgeRef {
                 role: *role,
                 member: member.clone(),
             }),
-            Self::Section { .. } => None,
+            Self::Letter { .. } | Self::Section { .. } => None,
         }
     }
 }

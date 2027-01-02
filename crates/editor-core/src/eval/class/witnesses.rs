@@ -35,6 +35,7 @@ all_classes! {
     ProfileReplay,
     ProfileLaneReplay,
     Trace,
+    Text,
     Extrude,
     Revolve,
     Tube,
@@ -222,6 +223,7 @@ fn witness(class: C, tol: Tol) -> K {
         C::RepeatedProfile => K::RepeatedProfile {
             error: Box::new(profile::ProfileError::SliverLoop { loop_index: 1 }),
             at: vec![(1, 1, vec![(crate::VarId::new(1, 1), 0)])],
+            letters: Vec::new(),
         },
         C::ProfileReplay => K::ProfileReplay {
             loop_: 0,
@@ -246,6 +248,10 @@ fn witness(class: C, tol: Tol) -> K {
             face: Some(0),
             fault: crate::trace::TraceStepFault::NoTrace,
         }),
+        C::Text => K::Text {
+            loop_: 0,
+            fault: crate::TextFault::NoDocument,
+        },
         C::Extrude => K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
         C::Revolve => K::Revolve(sweep::RevolveError::DegenerateAxis),
         C::Tube => K::Tube(Box::new(sweep::TubeError::DegenerateWindow)),

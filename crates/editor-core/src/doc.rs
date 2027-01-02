@@ -1272,6 +1272,8 @@ impl<P> Doc<P> {
                 .find_map(|(_, read, _, _)| self.operand_space(read)),
             // A line of a profile is in the profile's coordinates.
             crate::Operand::Pose2(_) => None,
+            // A text and a font are in none.
+            crate::Operand::Text(_) | crate::Operand::Font(_) => None,
         }
     }
 
@@ -2771,9 +2773,9 @@ impl<P> Doc<P> {
             | VarDef::Defined(_)
             | VarDef::Index(_)
             | VarDef::Threads(_)
-            | VarDef::Size(_)
-            | VarDef::Text(_)
-            | VarDef::Font(_) => Some(var),
+            | VarDef::Size(_) => Some(var),
+            // Each is the value that its reader asks for.
+            VarDef::Text(_) | VarDef::Font(_) => None,
         }
     }
 

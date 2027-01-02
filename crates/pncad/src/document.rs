@@ -481,6 +481,11 @@ pub use editor_core::{
 // hold, and how an edit writes them (`VarDecl::Text`, `VarDecl::Font`).
 // `File` is a file that a document holds, named by its `FileHash`.
 pub use editor_core::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+// A text in a profile (`LoopEntry::Text`), and why one draws nothing. A
+// `LetterRef` is how a name says an outline of a letter.
+pub use editor_core::{
+    LetterFault, LetterRef, Letters, TextAcross, TextAlong, TextAnchor, TextEntry, TextFault,
+};
 
 // The content-hashing trait a scalar must satisfy to be evaluated
 // through the document layer (the memo currency's substrate).
@@ -631,9 +636,9 @@ pub use editor_core::{
 // seam's crossing-declaration record, inhabited by
 // `InterfaceCrossing::Mate`.
 pub use editor_core::{
-    FlattenError, FlattenOutcome, InlineError, InlineOutcome, InterfaceCrossing, InterfaceRecord,
-    NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried,
-    flatten, inline, split,
+    CharMap, FlattenError, FlattenOutcome, InlineError, InlineOutcome, InterfaceCrossing,
+    InterfaceRecord, NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap,
+    StrutMap, Uncarried, flatten, inline, split,
 };
 
 // The pin-update door. `DocEdit`'s

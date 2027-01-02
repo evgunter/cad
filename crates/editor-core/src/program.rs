@@ -90,7 +90,7 @@ macro_rules! document_vocabulary {
     (
         $(
             $(#[$enum_meta:meta])*
-            $vis:vis enum $name:ident $(<$slot:ident = $slot_default:ty>)? {
+            $vis:vis enum $name:ident $(<$slot:ident $(: $bound:path)? = $slot_default:ty>)? {
                 $(
                     $(#[$variant_meta:meta])*
                     $variant:ident $(( $($tuple:tt)* ))? $({ $($named:tt)* })?
@@ -100,7 +100,7 @@ macro_rules! document_vocabulary {
     ) => {
         $(
             $(#[$enum_meta])*
-            $vis enum $name $(<$slot = $slot_default>)? {
+            $vis enum $name $(<$slot $(: $bound)? = $slot_default>)? {
                 $(
                     $(#[$variant_meta])*
                     $variant $(( $($tuple)* ))? $({ $($named)* })?
@@ -531,7 +531,8 @@ pub enum LoopProgram<S = crate::VarId> {
 /// about its steps, a block answers as its body.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub enum LoopEntry<S = crate::VarId> {
+#[serde(bound = "")]
+pub enum LoopEntry<S: crate::expr::Slot = crate::VarId> {
     /// A loop drawn once.
     Drawn(LoopProgram<S>),
     /// `each k { loop }` (`docs/PATHS-DESIGN.md` §2 *Composition*):
@@ -549,10 +550,95 @@ pub enum LoopEntry<S = crate::VarId> {
         /// The loop drawn at each value.
         body: LoopProgram<S>,
     },
+    /// A text: the outlines of its letters, each a loop.
+    Text(TextEntry<S>),
 }
 }
 
-impl<S> From<LoopProgram<S>> for LoopEntry<S> {
+/// **A text in a profile** (DESIGN `[variables.text]`): one written step,
+/// which draws a loop for each outline of its letters. How many there are
+/// is the string's and the font's to say, so it draws none without their
+/// values ([`ProfileProgram::walk`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[serde(bound = "")]
+pub struct TextEntry<S: crate::expr::Slot = crate::VarId> {
+    /// The string: a `Text` read.
+    pub text: S::Read,
+    /// The font that draws it: a `Font` read.
+    pub font: S::Read,
+    /// How tall a capital is.
+    pub height: S,
+    /// Where the text's anchor stands.
+    pub at: [S; 2],
+    /// The way the line runs, of any length but 0.
+    pub along: [S; 2],
+    /// Which place of the text stands at `at`.
+    #[serde(default, skip_serializing_if = "TextAnchor::is_default")]
+    pub anchor: TextAnchor,
+}
+
+/// **Which place of a text stands where its entry says**
+/// ([`TextEntry::at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextAnchor {
+    /// Along the line.
+    pub along: TextAlong,
+    /// Across it.
+    pub across: TextAcross,
+}
+
+impl TextAnchor {
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's signature
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A place along a line of text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TextAlong {
+    /// Where the line starts.
+    #[default]
+    Start,
+    /// Half way to its end.
+    Middle,
+    /// Its end.
+    End,
+}
+
+/// A place across a line of text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TextAcross {
+    /// The line that the letters stand on.
+    #[default]
+    Baseline,
+    /// Half the height of a capital above it.
+    Middle,
+    /// The top of a capital.
+    Top,
+}
+
+impl<S: crate::expr::Slot> TextEntry<S> {
+    /// Its reads, each at its seat, as the entry `loop_` of a profile.
+    pub(crate) fn reads(&self, loop_: u32) -> [(crate::OperandSlot, &S::Read); 2] {
+        [
+            (crate::OperandSlot::Text(loop_), &self.text),
+            (crate::OperandSlot::Font(loop_), &self.font),
+        ]
+    }
+
+    /// [`Self::reads`], exclusive.
+    fn reads_mut(&mut self, loop_: u32) -> [(crate::OperandSlot, &mut S::Read); 2] {
+        [
+            (crate::OperandSlot::Text(loop_), &mut self.text),
+            (crate::OperandSlot::Font(loop_), &mut self.font),
+        ]
+    }
+}
+
+impl<S: crate::expr::Slot> From<LoopProgram<S>> for LoopEntry<S> {
     fn from(drawn: LoopProgram<S>) -> Self {
         Self::Drawn(drawn)
     }
@@ -779,6 +865,20 @@ pub struct LoopWrittenAt {
     steps: Vec<u32>,
     /// How many steps the written loop has.
     written_steps: u32,
+    /// The outline that it draws, where the written loop is a text
+    /// ([`LoopEntry::Text`]).
+    letter: Option<DrawnLetter>,
+}
+
+/// An outline of a letter, as a kernel loop draws it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DrawnLetter {
+    letter: crate::LetterRef,
+    /// Its characters, as a refusal says them.
+    said: crate::Letters,
+    /// The font's first segment in each side, in drawing order. The loop's
+    /// step 0 starts it, and step `k` after that draws side `k - 1`.
+    segments: Vec<u32>,
 }
 
 /// Why [`WrittenAt::new`] refused a map: a kernel loop or step names a
@@ -871,6 +971,7 @@ impl WrittenAt {
                 member,
                 steps,
                 written_steps,
+                letter: None,
             });
         }
         Ok(Self {
@@ -878,24 +979,6 @@ impl WrittenAt {
             loops: checked,
             blocks: Vec::new(),
         })
-    }
-
-    /// The map of written loops each drawn once, every step in order:
-    /// written loop `i` has `written[i]` steps and is drawn as kernel
-    /// loop `i` of `drawn[i]` of them (fewer where its resolution
-    /// stopped short).
-    pub(crate) fn once(written: Vec<u32>, drawn: &[usize]) -> Self {
-        let loops = written
-            .iter()
-            .zip(drawn)
-            .enumerate()
-            .map(|(li, (&steps, &n))| LoopWrittenAt::once(program_index(li), n, steps))
-            .collect();
-        Self {
-            written,
-            loops,
-            blocks: Vec::new(),
-        }
     }
 
     /// **The index written loop `written` repeats over**, where it is a
@@ -915,6 +998,7 @@ impl WrittenAt {
             && self.loops.len() == self.written.len()
             && self.loops.iter().enumerate().all(|(kernel, at)| {
                 at.loop_ as usize == kernel
+                    && at.letter.is_none()
                     && at.member.is_empty()
                     && at.steps.iter().enumerate().all(|(i, &w)| w as usize == i)
             })
@@ -991,6 +1075,26 @@ impl LoopWrittenAt {
     #[must_use]
     pub fn steps(&self) -> &[u32] {
         &self.steps
+    }
+
+    /// The outline of a letter that it draws, where its written loop is a
+    /// text.
+    #[must_use]
+    pub fn letter(&self) -> Option<&crate::LetterRef> {
+        self.letter.as_ref().map(|drawn| &drawn.letter)
+    }
+
+    /// The characters that [`Self::letter`] is of, as a refusal says them.
+    #[must_use]
+    pub fn letters(&self) -> Option<&crate::Letters> {
+        self.letter.as_ref().map(|drawn| &drawn.said)
+    }
+
+    /// [`Self::letter`], with the font's first segment in each side.
+    pub(crate) fn letter_sides(&self) -> Option<(&crate::LetterRef, &[u32])> {
+        self.letter
+            .as_ref()
+            .map(|drawn| (&drawn.letter, drawn.segments.as_slice()))
     }
 
     /// The written step kernel step `kernel` draws.
@@ -1070,11 +1174,48 @@ impl LoopWrittenAt {
     ///
     /// As [`LoopWrittenAt::minted_step`].
     #[track_caller]
-    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
-        crate::DrawnPiece {
-            step: self.minted_step(ids, drawn.step),
-            role: drawn.role,
-            member: self.member_of_step(drawn.step).clone(),
+    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::ProfileEdgeRef {
+        let step = self.minted_step(ids, drawn.step);
+        let Some(letter) = &self.letter else {
+            return crate::ProfileEdgeRef::Piece {
+                step,
+                role: drawn.role,
+                member: self.member_of_step(drawn.step).clone(),
+            };
+        };
+        let side = drawn.step.checked_sub(1);
+        let Some(&segment) = side.and_then(|side| letter.segments.get(side)) else {
+            unreachable!(
+                "kernel step {} of a letter's outline of {} sides draws none of them",
+                drawn.step,
+                letter.segments.len()
+            )
+        };
+        crate::ProfileEdgeRef::Letter {
+            step,
+            letter: letter.letter.clone(),
+            segment,
+        }
+    }
+
+    /// **The region inside the loop, as the document names it**: by the
+    /// step that opens it, and the outline where that is a letter's.
+    ///
+    /// # Panics
+    ///
+    /// As [`LoopWrittenAt::minted_step`].
+    #[track_caller]
+    pub(crate) fn region(&self, ids: &[StepId]) -> crate::RegionRef {
+        let step = self.minted_step(ids, 0);
+        match self.letter() {
+            Some(letter) => crate::RegionRef::Letter {
+                step,
+                letter: letter.clone(),
+            },
+            None => crate::RegionRef::Drawn {
+                step,
+                member: self.member_of_step(0).clone(),
+            },
         }
     }
 
@@ -1103,6 +1244,7 @@ impl LoopWrittenAt {
             member: crate::names::MemberAt::new(),
             steps: (0..steps).map(program_index).collect(),
             written_steps,
+            letter: None,
         }
     }
 }
@@ -1328,6 +1470,11 @@ pub struct ProfilePartition {
     /// it repeats over: their pieces are held once, spelled with no
     /// member, and stand for the piece of every member.
     blocks: std::collections::BTreeMap<StepId, VarId>,
+    /// The steps that write texts ([`LoopEntry::Text`]). Which letters one
+    /// draws is its string's and its font's to say, so every outline of a
+    /// text's step is held, and one that they do not draw resolves
+    /// `Vanished` at evaluation.
+    texts: std::collections::BTreeSet<StepId>,
 }
 
 /// One piece a program's walk schedules ([`ProfileProgram::drawn`]).
@@ -1393,6 +1540,18 @@ impl ProfilePartition {
         let Some(written) = self.written(referent) else {
             return false;
         };
+        // A side, a corner and a region of a letter each rest on the one
+        // step that writes the text, and a wall on sides of it alone.
+        let letters = match &written {
+            crate::names::Referent::Region(region) => {
+                matches!(region, crate::RegionRef::Letter { .. })
+            }
+            rests => (rests.pieces().iter())
+                .all(|piece| matches!(piece, crate::ProfileEdgeRef::Letter { .. })),
+        };
+        if letters {
+            return written.steps().iter().all(|step| self.texts.contains(step));
+        }
         match &written {
             crate::names::Referent::Piece(piece) => self.pieces.contains(piece),
             crate::names::Referent::Wall(run) => self.walls.contains(run),
@@ -1425,7 +1584,8 @@ impl ProfilePartition {
                     member: Vec::new(),
                 })
             }
-            section @ crate::ProfileEdgeRef::Section { .. } => Some(section),
+            other @ (crate::ProfileEdgeRef::Letter { .. }
+            | crate::ProfileEdgeRef::Section { .. }) => Some(other),
         };
         Some(match referent {
             crate::names::Referent::Piece(piece) => {
@@ -1437,7 +1597,8 @@ impl ProfilePartition {
                 // program draws, so it denotes nothing here either way.)
                 let mut members = run.pieces().iter().filter_map(|p| match p {
                     crate::ProfileEdgeRef::Piece { member, .. } => Some(member),
-                    crate::ProfileEdgeRef::Section { .. } => None,
+                    crate::ProfileEdgeRef::Letter { .. }
+                    | crate::ProfileEdgeRef::Section { .. } => None,
                 });
                 if let Some(first) = members.next()
                     && !members.all(|m| m == first)
@@ -1457,7 +1618,9 @@ impl ProfilePartition {
                             member: Vec::new(),
                         })?
                     }
-                    crate::RegionRef::Section => crate::RegionRef::Section,
+                    other @ (crate::RegionRef::Letter { .. } | crate::RegionRef::Section) => {
+                        other.clone()
+                    }
                 })
             }
         })
@@ -1561,6 +1724,13 @@ pub enum ProgramRefusal {
         /// Its index.
         index: VarId,
     },
+    /// A text ([`LoopEntry::Text`]) draws nothing that a profile holds.
+    Text {
+        /// The written loop the text is.
+        loop_: u32,
+        /// Why.
+        fault: TextFault,
+    },
     /// A block's index is no index the document declares.
     NotAnIndex {
         /// The written loop the block is.
@@ -1594,8 +1764,8 @@ pub enum PathFault {
         /// How many it holds.
         loops: usize,
     },
-    /// The one loop is a complete-loop form (`circle`, `circle_split`
-    /// or `rectangle`), which is closed.
+    /// The one loop is a complete-loop form (`circle`, `circle_split`,
+    /// `ellipse` or `rectangle`) or a text, which draws closed loops.
     CompleteLoop,
     /// The program is drawn on a frame.
     DrawnOn,
@@ -1614,8 +1784,8 @@ impl core::fmt::Display for PathFault {
                 )
             }
             Self::CompleteLoop => f.write_str(
-                "a path is an open chain of legs, and a circle, split circle or rectangle is a \
-                 closed loop",
+                "a path is an open chain of legs, and a circle, split circle, ellipse, rectangle \
+                 or text draws closed loops",
             ),
             Self::DrawnOn => f.write_str(
                 "a path is drawn on no frame: its numbers are read only against each other",
@@ -1688,6 +1858,7 @@ impl crate::Say for ProgramRefusal {
                 by.var_as("index", *index),
                 ", whose members only a document lists, and this program was resolved with none"
             ),
+            Self::Text { loop_, fault } => write!(f, "{}", TextRefused(*loop_, fault)),
             Self::NotAnIndex { loop_, var } => say!(
                 f,
                 format_args!("loop {loop_} repeats over "),
@@ -2423,6 +2594,18 @@ macro_rules! entry_roles {
                 $out.push(((0, StepArg::Index), index));
                 $out.extend(body.$reader());
             }
+            LoopEntry::Text(TextEntry {
+                height,
+                at: [x, y],
+                along: [dx, dy],
+                ..
+            }) => {
+                $out.push(((0, StepArg::CapHeight), height));
+                $out.push(((0, StepArg::CenterX), x));
+                $out.push(((0, StepArg::CenterY), y));
+                $out.push(((0, StepArg::DirX), dx));
+                $out.push(((0, StepArg::DirY), dy));
+            }
         }
     }};
 }
@@ -2493,25 +2676,30 @@ impl LoopEntry {
     /// variable, at the dimension its role reads it at.
     #[must_use]
     pub fn authored(&self) -> LoopEntry<crate::Formula> {
-        self.authored_with(&mut crate::Formula::var)
+        self.authored_with(&mut crate::Formula::var, &mut crate::Operand::Var)
     }
 
     /// [`Self::authored`], each argument written by `reader`.
     pub(crate) fn authored_with(
         &self,
         reader: &mut dyn FnMut(VarId, Dimension) -> crate::Formula,
+        operand: &mut dyn FnMut(VarId) -> crate::Operand,
     ) -> LoopEntry<crate::Formula> {
         let dims: std::collections::BTreeMap<VarId, Dimension> = self
             .rows()
             .into_iter()
             .map(|((_, arg), &var)| (var, arg.dimension()))
             .collect();
-        let Ok(authored) = self.try_map_slots(&mut |var| {
-            let Some(&dim) = dims.get(var) else {
-                unreachable!("a loop's slot walk and its roles list the same arguments")
-            };
-            Ok::<_, core::convert::Infallible>(reader(*var, dim))
-        });
+        let Ok(authored) = self.try_map_slots(
+            0,
+            &mut |var| {
+                let Some(&dim) = dims.get(var) else {
+                    unreachable!("a loop's slot walk and its roles list the same arguments")
+                };
+                Ok::<_, core::convert::Infallible>(reader(*var, dim))
+            },
+            &mut |_, &var| Ok(operand(var)),
+        );
         authored
     }
 }
@@ -2636,7 +2824,7 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
+impl<S: crate::expr::Slot> LoopEntry<S> {
     row_readers!(pub(crate) entry_roles -> (u32, StepArg), S);
 
     /// **This entry as a block** ([`LoopEntry::Each`]): the index it
@@ -2646,7 +2834,7 @@ impl<S> LoopEntry<S> {
     #[must_use]
     pub fn block(&self) -> Option<(&S, &LoopProgram<S>)> {
         match self {
-            Self::Drawn(_) => None,
+            Self::Drawn(_) | Self::Text(_) => None,
             Self::Each { index, body } => Some((index, body)),
         }
     }
@@ -2657,6 +2845,7 @@ impl<S> LoopEntry<S> {
         match self {
             Self::Drawn(drawn) => drawn.draws_a_circle(),
             Self::Each { body, .. } => body.draws_a_circle(),
+            Self::Text(_) => false,
         }
     }
 
@@ -2666,6 +2855,7 @@ impl<S> LoopEntry<S> {
         match self {
             Self::Drawn(drawn) => drawn.authored_steps(),
             Self::Each { body, .. } => body.authored_steps(),
+            Self::Text(_) => 1,
         }
     }
 
@@ -2676,6 +2866,7 @@ impl<S> LoopEntry<S> {
         match self {
             Self::Drawn(drawn) => drawn.carrier_radius(),
             Self::Each { body, .. } => body.carrier_radius(),
+            Self::Text(_) => None,
         }
     }
 
@@ -2685,6 +2876,7 @@ impl<S> LoopEntry<S> {
         match self {
             Self::Drawn(drawn) => drawn.step_radii(),
             Self::Each { body, .. } => body.step_radii(),
+            Self::Text(_) => Vec::new(),
         }
     }
 }
@@ -2977,13 +3169,83 @@ pub enum ProgramResolveFault {
         /// Why.
         fault: crate::MemberCountFault,
     },
+    /// A text ([`LoopEntry::Text`]) that draws nothing a profile holds.
+    Text {
+        /// The written loop the text is.
+        loop_: u32,
+        /// Why.
+        fault: TextFault,
+    },
 }
 
-/// **Where a block's members come from** ([`LoopEntry::Each`]): each
+/// **Why a text in a profile draws nothing** ([`LoopEntry::Text`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextFault {
+    /// What the string draws in its font.
+    Letters(Box<crate::LetterFault>),
+    /// It reads a variable that the document has no longer.
+    Gone {
+        /// The variable.
+        var: VarId,
+    },
+    /// Its height is 0 or less.
+    Height,
+    /// This letter, at the text's height, has sides or corners that the
+    /// tolerance does not tell apart, so its outline is not built. Exactly
+    /// drawn they are apart ([`crate::LetterFault`]).
+    TooSmall(crate::Letters),
+    /// The way that it runs is `(0, 0)`.
+    Along,
+    /// It was resolved with no document, which alone holds its string and
+    /// its font ([`resolve_loops`]).
+    NoDocument,
+}
+
+/// A text's refusal, with which loop of the profile the text is.
+pub(crate) struct TextRefused<'a>(pub u32, pub &'a TextFault);
+
+impl core::fmt::Display for TextRefused<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "loop {} is a text that cannot be drawn: {}",
+            self.0, self.1
+        )
+    }
+}
+
+impl core::fmt::Display for TextFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Letters(fault) => write!(f, "{fault}"),
+            Self::Gone { var } => write!(f, "{}", EvalError::UnresolvedVar { var: *var }),
+            Self::Height => f.write_str(
+                "the height of its capitals is not above 0. Recourse: give it one that is",
+            ),
+            Self::TooSmall(letters) => write!(
+                f,
+                "at its height, {letters} has sides or corners too close for the document's \
+                 tolerance to tell apart. Recourse: make the text taller"
+            ),
+            Self::Along => f.write_str(
+                "the way that it runs is (0, 0), which is no direction. Recourse: give it one, \
+                 such as (1, 0)",
+            ),
+            Self::NoDocument => f.write_str(
+                "its string and its font are in a document, and it is read here without one. \
+                 Recourse: read it in its document",
+            ),
+        }
+    }
+}
+
+/// **What a program reads of the document that holds it**: the string and
+/// the font of each text ([`LoopEntry::Text`]), and the members of each
+/// block ([`LoopEntry::Each`]), which are each
 /// value of an index, in order, with `env` at it — the index bound to
 /// the value and every definition reaching it bound again
 /// ([`crate::Doc::member_envs`]'s environments, over `env`).
-pub trait BlockMembers<T> {
+pub trait DocumentReads<T> {
     /// The members of `index` over `env`.
     ///
     /// # Errors
@@ -2995,9 +3257,17 @@ pub trait BlockMembers<T> {
         index: VarId,
         env: &VarEnv<T>,
     ) -> Result<Vec<(u32, VarEnv<T>)>, crate::MemberCountFault>;
+
+    /// The string and the font that the variables `text` and `font` hold,
+    /// or the first of the two that the document has no longer.
+    ///
+    /// # Errors
+    ///
+    /// That variable.
+    fn letters(&self, text: VarId, font: VarId) -> Result<(&crate::Text, &crate::Font), VarId>;
 }
 
-impl<P: ProfilePayload, T: Decide> BlockMembers<T> for crate::doc::Doc<P> {
+impl<P: ProfilePayload, T: Decide> DocumentReads<T> for crate::doc::Doc<P> {
     fn members(
         &self,
         index: VarId,
@@ -3038,6 +3308,14 @@ impl<P: ProfilePayload, T: Decide> BlockMembers<T> for crate::doc::Doc<P> {
         })
         .collect()
     }
+
+    fn letters(&self, text: VarId, font: VarId) -> Result<(&crate::Text, &crate::Font), VarId> {
+        let held = |var: VarId| self.var(var).map(crate::Var::def).ok_or(var);
+        let (Some(string), Some(file)) = (held(text)?.text(), held(font)?.font()) else {
+            unreachable!("the edit and load doors admit a text and a font at their seats alone")
+        };
+        Ok((string, file))
+    }
 }
 
 impl From<(SlotId, EvalError)> for ProgramResolveFault {
@@ -3059,6 +3337,7 @@ impl core::fmt::Display for ProgramResolveFault {
                 "loop {loop_} repeats over index {index}, whose members only a document lists, \
                  and this program was resolved with none"
             ),
+            Self::Text { loop_, fault } => write!(f, "{}", TextRefused(*loop_, fault)),
             Self::Members { loop_, fault } => match fault {
                 crate::MemberCountFault::Count { index, source } => write!(
                     f,
@@ -3272,6 +3551,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.reads_a_trace(),
             Self::Each { body, .. } => body.reads_a_trace(),
+            Self::Text(_) => false,
         }
     }
 
@@ -3282,6 +3562,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.runs_from_the_pen(),
             Self::Each { body, .. } => body.runs_from_the_pen(),
+            Self::Text(_) => false,
         }
     }
 
@@ -3290,6 +3571,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.writes_a_chain(),
             Self::Each { body, .. } => body.writes_a_chain(),
+            Self::Text(_) => false,
         }
     }
 
@@ -3298,6 +3580,7 @@ impl LoopEntry {
         match self {
             Self::Drawn(drawn) => drawn.chain_steps(),
             Self::Each { body, .. } => body.chain_steps(),
+            Self::Text(_) => &[],
         }
     }
 
@@ -3307,7 +3590,7 @@ impl LoopEntry {
     fn resolved_short(&self, env: &VarEnv<f64>, loop_: u32) -> LoopShort {
         match self {
             Self::Drawn(drawn) => drawn.resolved_short(env, loop_),
-            Self::Each { .. } => LoopShort {
+            Self::Each { .. } | Self::Text(_) => LoopShort {
                 steps: Vec::new(),
                 anchor: None,
             },
@@ -3342,9 +3625,12 @@ pub fn resolve_loops<
     resolve_loops_with(loops, env, None, None)
 }
 
-/// [`resolve_loops`], its trace steps reading `traces` and its blocks'
-/// members listed by `members` (`None` refuses a block,
-/// [`ProgramResolveFault::Unlisted`]): each written loop drawn once, and a
+/// The document that a program is resolved in, and its own values.
+type InDocument<'a, T> = (&'a dyn DocumentReads<T>, &'a VarEnv<f64>);
+
+/// [`resolve_loops`], its trace steps reading `traces`, and its texts and
+/// its blocks' members read of the document `held` (`None` refuses a block,
+/// [`ProgramResolveFault::Unlisted`], and a text, [`TextFault::NoDocument`]): each written loop drawn once, and a
 /// block ([`LoopEntry::Each`]) once per member, its body at the
 /// member's environment, in drawing order. The kernel loops follow the
 /// written ones, each block's copies where the block is written; a
@@ -3355,7 +3641,7 @@ fn resolve_loops_with<
     loops: &[LoopEntry],
     env: &VarEnv<T>,
     traces: Option<&crate::trace::Traces<'_, T>>,
-    members: Option<&dyn BlockMembers<T>>,
+    held: Option<InDocument<'_, T>>,
 ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
     let mut resolved = ResolvedProgram {
         loops: Vec::with_capacity(loops.len()),
@@ -3376,14 +3662,23 @@ fn resolve_loops_with<
                 continue;
             }
             LoopEntry::Each { index, body } => (index, body),
+            LoopEntry::Text(text) => {
+                let refused = |fault| ProgramResolveFault::Text { loop_, fault };
+                let held = held.ok_or_else(|| refused(TextFault::NoDocument))?;
+                for (steps, written) in text.resolve_with(env, loop_, lp, held)? {
+                    resolved.loops.push(steps);
+                    resolved.written.loops.push(written);
+                }
+                continue;
+            }
         };
-        let Some(members) = members else {
+        let Some((reads, _)) = held else {
             return Err(ProgramResolveFault::Unlisted {
                 loop_,
                 index: *index,
             });
         };
-        let listed = members
+        let listed = reads
             .members(*index, env)
             .map_err(|fault| ProgramResolveFault::Members { loop_, fault })?;
         // A count of zero draws no loop, as a family of zero members
@@ -3397,6 +3692,98 @@ fn resolve_loops_with<
         }
     }
     Ok(resolved)
+}
+
+impl TextEntry {
+    /// **The loops that the text draws** at `env`, as entry `loop_` of its
+    /// profile, which `entry` is: one for each outline of its letters, each
+    /// a chain of straight legs, with the letter that each draws.
+    ///
+    /// Whether its height and its direction are ones at all is asked first,
+    /// of the document's own values, and never of `env`, which can be at a
+    /// scalar that has no sign to read.
+    #[allow(clippy::type_complexity)]
+    fn resolve_with<T: Decide>(
+        &self,
+        env: &VarEnv<T>,
+        loop_: u32,
+        entry: &LoopEntry,
+        (reads, nominal): InDocument<'_, T>,
+    ) -> Result<Vec<(Vec<Step<T>>, LoopWrittenAt)>, ProgramResolveFault> {
+        self.stands(nominal, loop_, entry)?;
+        let refused = |fault| ProgramResolveFault::Text { loop_, fault };
+        let (text, font) = (reads.letters(self.text, self.font))
+            .map_err(|var| refused(TextFault::Gone { var }))?;
+        let drawing = crate::letters::drawing(font, text.as_str())
+            .map_err(|fault| refused(TextFault::Letters(Box::new(fault))))?;
+        let res = leaf(entry.rows(), env, loop_);
+        let at = res_point(&self.at, &res)?;
+        let along = geom_core::Vec2::new(res(&self.along[0])?, res(&self.along[1])?);
+        let along = geom_core::linalg::UnitVec2::normalized(along).get();
+        // One of what the drawing counts, in the profile's units.
+        let unit = res(&self.height)? / T::integer(drawing.capitals);
+        let half = T::lit(geom_core::lit!(0.5));
+        let origin_along = match self.anchor.along {
+            TextAlong::Start => T::zero(),
+            TextAlong::Middle => T::integer(drawing.advance) * half,
+            TextAlong::End => T::integer(drawing.advance),
+        };
+        let origin_across = match self.anchor.across {
+            TextAcross::Baseline => T::zero(),
+            TextAcross::Middle => T::integer(drawing.capitals) * half,
+            TextAcross::Top => T::integer(drawing.capitals),
+        };
+        let place = |[x, y]: [i128; 2]| {
+            let x = (T::integer(x) - origin_along) * unit;
+            let y = (T::integer(y) - origin_across) * unit;
+            geom_core::Point2::new(
+                at.x + along.x * x - along.y * y,
+                at.y + along.y * x + along.x * y,
+            )
+        };
+        Ok((drawing.outlines.iter())
+            .map(|outline| {
+                let mut corners = outline.corners.iter().map(|&p| place(p));
+                let mut steps = Vec::with_capacity(outline.corners.len() + 1);
+                steps.extend(corners.next().map(Step::Start));
+                steps.extend(corners.map(|p| Step::LineTo(profile::Target::Point(p))));
+                steps.push(Step::LineTo(profile::Target::Start));
+                let written = LoopWrittenAt {
+                    loop_,
+                    member: crate::names::MemberAt::new(),
+                    steps: vec![0; steps.len()],
+                    written_steps: 1,
+                    letter: Some(DrawnLetter {
+                        letter: outline.letter(text),
+                        said: crate::Letters::of(text.as_str(), outline.chars.clone()),
+                        segments: outline.segments.clone(),
+                    }),
+                };
+                (steps, written)
+            })
+            .collect())
+    }
+
+    /// **Whether its height and its direction are ones at all**, at the
+    /// document's own values. They are read as they stand, with no
+    /// tolerance: a height above 0 and too small to build is refused where
+    /// the loops that it draws are ([`TextFault::TooSmall`]).
+    fn stands(
+        &self,
+        env: &VarEnv<f64>,
+        loop_: u32,
+        entry: &LoopEntry,
+    ) -> Result<(), ProgramResolveFault> {
+        let refused = |fault| Err(ProgramResolveFault::Text { loop_, fault });
+        let res = leaf(entry.rows(), env, loop_);
+        if res(&self.height)? <= 0.0 {
+            return refused(TextFault::Height);
+        }
+        if res(&self.along[0])? == 0.0 && res(&self.along[1])? == 0.0 {
+            return refused(TextFault::Along);
+        }
+        Ok(())
+    }
 }
 
 /// **One loop of a profile resolved on its own**
@@ -3461,6 +3848,12 @@ pub enum WrittenLoopFault {
         /// Its index.
         index: VarId,
     },
+    /// A text ([`LoopEntry::Text`]), whose string and font only a document
+    /// holds.
+    Text {
+        /// The written loop the text is.
+        loop_: u32,
+    },
 }
 
 /// **Loops as written, resolved with no document**: each argument
@@ -3481,11 +3874,16 @@ pub fn resolve_written_loops(
         crate::Doc::empty(crate::DocumentId::derive("written-loops"), tol);
     let stored = loops
         .iter()
-        .map(|lp| {
-            lp.try_map_slots(&mut |formula| {
-                crate::edit::lower_slot_into(&mut scratch, formula)
-                    .map_err(|refusal| WrittenLoopFault::Refused(Box::new(refusal)))
-            })
+        .zip(0..)
+        .map(|(lp, loop_)| {
+            lp.try_map_slots(
+                loop_,
+                &mut |formula| {
+                    crate::edit::lower_slot_into(&mut scratch, formula)
+                        .map_err(|refusal| WrittenLoopFault::Refused(Box::new(refusal)))
+                },
+                &mut |_, _| Err(WrittenLoopFault::Text { loop_ }),
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     resolve_loops(&stored, &scratch.var_env::<f64>())
@@ -3498,6 +3896,7 @@ pub fn resolve_written_loops(
             ProgramResolveFault::Unlisted { loop_, index } => {
                 WrittenLoopFault::Block { loop_, index }
             }
+            ProgramResolveFault::Text { loop_, .. } => WrittenLoopFault::Text { loop_ },
             ProgramResolveFault::Members { .. } => {
                 unreachable!("a program resolved with no document lists no member")
             }
@@ -3528,10 +3927,11 @@ impl ProfileProgram {
         resolve_loops(&self.loops, env)
     }
 
-    /// Resolves every loop, its trace steps reading `traces` and its
-    /// blocks' members listed by `members` (a document,
-    /// [`BlockMembers`]): one kernel loop per written loop, and one per
-    /// member of a block.
+    /// Resolves every loop at `env`, its trace steps reading `traces`, and
+    /// its texts and its blocks' members read of a document (`reads`,
+    /// [`DocumentReads`]) whose own values are `nominal`: one kernel loop
+    /// per written loop, one per member of a block, and one per outline of
+    /// a text's letters.
     ///
     /// # Errors
     ///
@@ -3542,10 +3942,11 @@ impl ProfileProgram {
     >(
         &self,
         env: &VarEnv<T>,
+        nominal: &VarEnv<f64>,
         traces: Option<&crate::trace::Traces<'_, T>>,
-        members: &dyn BlockMembers<T>,
+        reads: &dyn DocumentReads<T>,
     ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
-        resolve_loops_with(&self.loops, env, traces, Some(members))
+        resolve_loops_with(&self.loops, env, traces, Some((reads, nominal)))
     }
 
     /// **Each written loop resolved on its own** at `env`, as
@@ -3559,7 +3960,7 @@ impl ProfileProgram {
         &self,
         env: &VarEnv<f64>,
         traces: Option<&crate::trace::Traces<'_, f64>>,
-        members: &dyn BlockMembers<f64>,
+        reads: &dyn DocumentReads<f64>,
     ) -> Vec<LoopResolved> {
         let mut out = Vec::with_capacity(self.loops.len());
         for (li, lp) in self.loops.iter().enumerate() {
@@ -3567,7 +3968,7 @@ impl ProfileProgram {
             let kernel_loop = out.len();
             let drawn = match lp {
                 LoopEntry::Each { index, body } => {
-                    members.members(*index, env).ok().and_then(|listed| {
+                    reads.members(*index, env).ok().and_then(|listed| {
                         (listed.iter().enumerate())
                             .map(|(k, (_, at))| {
                                 let resolved =
@@ -3581,6 +3982,10 @@ impl ProfileProgram {
                     (drawn.resolve_with(env, loop_, kernel_loop, traces).ok())
                         .map(|(steps, _)| vec![steps])
                 }
+                LoopEntry::Text(text) => text
+                    .resolve_with(env, loop_, lp, (reads, env))
+                    .ok()
+                    .map(|drawn| drawn.into_iter().map(|(steps, _)| steps).collect()),
             };
             match drawn {
                 Some(steps) => out.extend(steps.into_iter().map(Ok)),
@@ -3953,17 +4358,27 @@ impl ProfileProgram {
     /// that spell a block's pieces reconcile the two through
     /// [`WrittenAt::block`] ([`ProfilePartition::denotes`] adds the
     /// member, [`ProfilePartition::written`] takes it off).
+    ///
+    /// A text ([`LoopEntry::Text`]) has no loop here: what it draws is its
+    /// string's and its font's to say.
     #[must_use]
     pub fn walk(&self) -> (Vec<Vec<crate::StepShape>>, WrittenAt) {
         let mut shapes = Vec::with_capacity(self.loops.len());
-        let mut drawn = Vec::with_capacity(self.loops.len());
-        for lp in &self.loops {
+        let mut written = WrittenAt {
+            written: written_counts(&self.loops),
+            loops: Vec::with_capacity(self.loops.len()),
+            blocks: written_blocks(&self.loops),
+        };
+        for (li, lp) in self.loops.iter().enumerate() {
+            if let LoopEntry::Text(_) = lp {
+                continue;
+            }
             let loop_shapes = lp.shape();
-            drawn.push(loop_shapes.len());
+            let steps = program_index(lp.authored_steps());
+            let at = LoopWrittenAt::once(program_index(li), loop_shapes.len(), steps);
+            written.loops.push(at);
             shapes.push(loop_shapes);
         }
-        let mut written = WrittenAt::once(written_counts(&self.loops), &drawn);
-        written.blocks = written_blocks(&self.loops);
         (shapes, written)
     }
 
@@ -3978,8 +4393,8 @@ impl ProfileProgram {
     /// [`ProgramRefusal::Order`] or [`ProgramRefusal::Trace`], in that
     /// order.
     pub fn door_fault(&self) -> Result<(), ProgramRefusal> {
-        let written = self.shape().into_iter().zip(&self.loops);
-        for (drawn, lp) in written {
+        for drawn in self.shape() {
+            let lp = &self.loops[drawn.at.loop_ as usize];
             if let (Some(refusal), false) = (drawn.stopped, lp.writes_a_chain()) {
                 return Err(refusal);
             }
@@ -4050,6 +4465,10 @@ impl ProfileProgram {
             partition.add_loop(&drawn);
         }
         for (lp, ids) in self.loops.iter().zip(&self.ids) {
+            if let LoopEntry::Text(_) = lp {
+                partition.texts.extend(ids);
+                continue;
+            }
             partition.openings.extend(ids.first());
             if let Some((&index, _)) = lp.block() {
                 partition
@@ -4079,7 +4498,7 @@ impl ProfileProgram {
                     .zip(shape.continues())
                     .zip(&shape.straight)
                     .map(|((p, continues), &straight)| Drawn {
-                        piece: at.piece(ids, &p).into(),
+                        piece: at.piece(ids, &p),
                         continues,
                         straight,
                     })
@@ -4112,6 +4531,7 @@ impl ProfileProgram {
             ProgramResolveFault::Unlisted { loop_, index } => {
                 ProgramRefusal::Unlisted { loop_, index }
             }
+            ProgramResolveFault::Text { loop_, fault } => ProgramRefusal::Text { loop_, fault },
             ProgramResolveFault::Members { .. } => {
                 unreachable!("a program resolved with no document lists no member")
             }
@@ -4174,9 +4594,9 @@ impl ProfileProgram {
         ))
     }
 
-    /// [`ProfileProgram::pieces`] with its blocks' members listed by
-    /// `members` (a document, [`BlockMembers`]), so a program holding a
-    /// block answers as the evaluation draws it; `None` where the
+    /// [`ProfileProgram::pieces`] with its texts and its blocks' members
+    /// read of a document (`reads`, [`DocumentReads`]), so a program
+    /// holding a text or a block answers as the evaluation draws it; `None` where the
     /// program does not build at `env`, or carries no ids shaped like
     /// it. Read where the answer is only whether a piece bounds a run
     /// (`coincide`): a refusal here would name kernel loops, which only
@@ -4185,12 +4605,12 @@ impl ProfileProgram {
         &self,
         env: &VarEnv<f64>,
         tol: Tol,
-        members: &dyn BlockMembers<f64>,
+        reads: &dyn DocumentReads<f64>,
     ) -> Option<crate::eval::ProfilePieces> {
         if !self.carries_step_ids() || self.check_id_shape().is_err() {
             return None;
         }
-        let resolved = self.resolve_with(env, None, members).ok()?;
+        let resolved = self.resolve_with(env, env, None, reads).ok()?;
         let (records, canonical, written) = Self::validate_resolved(resolved, tol).ok()?;
         let naming = crate::eval::validated_naming(&canonical);
         Some(crate::eval::ProfilePieces::publish(
@@ -4341,7 +4761,10 @@ where
 fn entry_bit_eq<L: crate::expr::LeafSet>(
     a: &LoopEntry<crate::expr::ExprTree<L>>,
     b: &LoopEntry<crate::expr::ExprTree<L>>,
-) -> bool {
+) -> bool
+where
+    crate::expr::ExprTree<L>: crate::expr::Slot,
+{
     match (a, b) {
         (LoopEntry::Drawn(a), LoopEntry::Drawn(b)) => loop_bit_eq(a, b),
         (
@@ -4354,8 +4777,24 @@ fn entry_bit_eq<L: crate::expr::LeafSet>(
                 body: bb,
             },
         ) => ka.bit_eq(kb) && loop_bit_eq(ba, bb),
+        (LoopEntry::Text(a), LoopEntry::Text(b)) => {
+            let TextEntry {
+                text,
+                font,
+                height,
+                at,
+                along,
+                anchor,
+            } = a;
+            text == &b.text
+                && font == &b.font
+                && height.bit_eq(&b.height)
+                && (at.iter().zip(&b.at)).all(|(a, b)| a.bit_eq(b))
+                && (along.iter().zip(&b.along)).all(|(a, b)| a.bit_eq(b))
+                && anchor == &b.anchor
+        }
         // Spelled by first element, as `loop_bit_eq`'s last arm is.
-        (LoopEntry::Drawn(_) | LoopEntry::Each { .. }, _) => false,
+        (LoopEntry::Drawn(_) | LoopEntry::Each { .. } | LoopEntry::Text(_), _) => false,
     }
 }
 
@@ -4683,10 +5122,22 @@ macro_rules! program_rows {
 impl<S: crate::expr::Slot> SlotPayload<S> for ProfileProgram<S> {
     row_readers!(program_rows -> (u32, u32, StepArg), S);
     fn read_rows(&self) -> Vec<(crate::OperandSlot, &S::Read)> {
-        self.on.iter().flat_map(DrawnOn::rows).collect()
+        let mut out: Vec<_> = self.on.iter().flat_map(DrawnOn::rows).collect();
+        for (li, lp) in self.loops.iter().enumerate() {
+            if let LoopEntry::Text(text) = lp {
+                out.extend(text.reads(program_index(li)));
+            }
+        }
+        out
     }
     fn read_rows_mut(&mut self) -> Vec<(crate::OperandSlot, &mut S::Read)> {
-        self.on.iter_mut().flat_map(DrawnOn::rows_mut).collect()
+        let mut out: Vec<_> = self.on.iter_mut().flat_map(DrawnOn::rows_mut).collect();
+        for (li, lp) in self.loops.iter_mut().enumerate() {
+            if let LoopEntry::Text(text) = lp {
+                out.extend(text.reads_mut(program_index(li)));
+            }
+        }
+        out
     }
 }
 
@@ -4716,7 +5167,7 @@ impl ProfilePayload for ProfileProgram {
             loops: self
                 .loops
                 .iter()
-                .map(|lp| lp.authored_with(reader))
+                .map(|lp| lp.authored_with(reader, operand))
                 .collect(),
             ids: self.ids.clone(),
             on,
@@ -4746,6 +5197,7 @@ impl ProfilePayload for ProfileProgram {
                     | LoopProgram::Rectangle { .. },
                 ) => PathFault::CompleteLoop,
                 LoopEntry::Each { .. } => PathFault::Block,
+                LoopEntry::Text(_) => PathFault::CompleteLoop,
             },
             loops => PathFault::LoopCount { loops: loops.len() },
         };
@@ -5028,15 +5480,20 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
-    /// **This entry in another slot form**, a block's index first.
+impl<S: crate::expr::Slot> LoopEntry<S> {
+    /// **This entry in another slot form**, as entry `loop_` of its
+    /// profile: a block's index first, and a text's reads through `read`,
+    /// handed each seat, before its numbers.
     ///
     /// # Errors
     ///
-    /// `f`'s first.
-    pub fn try_map_slots<S2, E>(
+    /// The first of `f`'s or `read`'s.
+    #[allow(clippy::type_complexity)]
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
         &self,
+        loop_: u32,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut dyn FnMut(crate::OperandSlot, &S::Read) -> Result<S2::Read, E>,
     ) -> Result<LoopEntry<S2>, E> {
         Ok(match self {
             LoopEntry::Drawn(drawn) => LoopEntry::Drawn(drawn.try_map_slots(f)?),
@@ -5044,6 +5501,14 @@ impl<S> LoopEntry<S> {
                 index: f(index)?,
                 body: body.try_map_slots(f)?,
             },
+            LoopEntry::Text(text) => LoopEntry::Text(TextEntry {
+                text: read(crate::OperandSlot::Text(loop_), &text.text)?,
+                font: read(crate::OperandSlot::Font(loop_), &text.font)?,
+                height: f(&text.height)?,
+                at: [f(&text.at[0])?, f(&text.at[1])?],
+                along: [f(&text.along[0])?, f(&text.along[1])?],
+                anchor: text.anchor,
+            }),
         })
     }
 }
@@ -5079,7 +5544,8 @@ impl<S: crate::expr::Slot> ProfileProgram<S> {
             loops: self
                 .loops
                 .iter()
-                .map(|lp| lp.try_map_slots(f))
+                .enumerate()
+                .map(|(li, lp)| lp.try_map_slots(program_index(li), f, read))
                 .collect::<Result<_, E>>()?,
             ids: self.ids.clone(),
             on,

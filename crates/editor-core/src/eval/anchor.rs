@@ -215,12 +215,8 @@ impl ProfilePieces {
             }
             drawn_by.push(at.loop_() as usize);
             // The loop's first step opens it, whatever piece it draws.
-            regions.push(RegionRef::Drawn {
-                step: at.minted_step(steps, 0),
-                member: at.member_of_step(0).clone(),
-            });
-            let refs: Vec<ProfileEdgeRef> =
-                pieces.iter().map(|p| at.piece(steps, p).into()).collect();
+            regions.push(at.region(steps));
+            let refs: Vec<ProfileEdgeRef> = pieces.iter().map(|p| at.piece(steps, p)).collect();
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
             let piece = |kernel_segment: u32| refs[kernel_segment as usize].clone();
@@ -262,16 +258,13 @@ impl ProfilePieces {
         let legs: Vec<ProfileEdgeRef> = record
             .pieces
             .iter()
-            .map(|piece| written.piece(steps, piece).into())
+            .map(|piece| written.piece(steps, piece))
             .collect();
         Self {
             vertices: vec![legs.iter().map(ProfileEdgeRef::start).collect()],
             edges: vec![legs],
             reversed: vec![false],
-            regions: vec![RegionRef::Drawn {
-                step: written.minted_step(steps, 0),
-                member: written.member_of_step(0).clone(),
-            }],
+            regions: vec![written.region(steps)],
             written: vec![written.loop_() as usize],
         }
     }
@@ -691,7 +684,9 @@ impl<T: geom_core::Real> PieceLines<T> {
                     return None;
                 };
                 let steps = &ids[at.loop_() as usize];
-                Some((at.piece(steps, piece), (emission.start, ray)))
+                // No line runs along a side of a letter.
+                let drawn = at.piece(steps, piece).drawn()?;
+                Some((drawn, (emission.start, ray)))
             })
         });
         Self(lines.collect())

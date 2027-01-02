@@ -609,6 +609,8 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Pull => "pull",
         S::Face => "face",
         S::Traced(_) => "traced",
+        S::Text(_) => "text",
+        S::Font(_) => "font",
         S::Side { .. } => "side",
         S::Along { .. } => "along",
         S::About { .. } => "about",
@@ -1053,6 +1055,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::ProfileReplay => "profile_replay",
         C::ProfileLaneReplay => "profile_lane_replay",
         C::Trace => "trace",
+        C::Text => "text",
         C::Extrude => "extrude",
         C::Revolve => "revolve",
         // ONE tag for both tube kinds, matching every other op on
@@ -1245,6 +1248,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
             None => None,
         },
         NodeErrorKind::Trace(refusal) => Some(trace_step_fault_tag(&refusal.fault)),
+        NodeErrorKind::Text { fault, .. } => Some(text_fault_tag(fault)),
         NodeErrorKind::Extrude(inner) => Some(extrude_error_tag(inner)),
         NodeErrorKind::Revolve(inner) => Some(revolve_error_tag(inner)),
         NodeErrorKind::Tube(inner) => Some(tube_error_tag(inner)),
@@ -2349,10 +2353,33 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::Unminted => "unminted",
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
+        ProgramRefusal::Text { .. } => "text",
         ProgramRefusal::Unlisted { .. } => "unlisted",
         ProgramRefusal::NotAnIndex { .. } => "not_an_index",
         ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",
+    }
+}
+
+/// The stable tag for why a text of a profile draws nothing
+/// (`TextFault`): what its letters come to, where they are the reason.
+pub fn text_fault_tag(fault: &pncad::document::TextFault) -> &'static str {
+    use pncad::document::{LetterFault as L, TextFault as F};
+    match fault {
+        F::Letters(letters) => match &**letters {
+            L::Blank => "blank",
+            L::NoCapitals => "no_capitals",
+            L::Curved(_) => "curved",
+            L::Meet(_) => "letters_meet",
+            L::MeetsItself(_) => "outline_meets_itself",
+            L::FilledTwice { .. } => "filled_twice",
+            L::Reader { .. } => "font_reader",
+        },
+        F::Gone { .. } => "gone",
+        F::Height => "height",
+        F::TooSmall(_) => "too_small",
+        F::Along => "along",
+        F::NoDocument => "no_document",
     }
 }
 
@@ -3185,6 +3212,7 @@ pub fn split_error_tag(err: &SplitError) -> &'static str {
         SplitError::NameOnDroppedStep { .. } => "name_on_dropped_step",
         SplitError::NameOnDroppedSection { .. } => "name_on_dropped_section",
         SplitError::NameOnDroppedStrut { .. } => "name_on_dropped_strut",
+        SplitError::NameOnDroppedCharacter { .. } => "name_on_dropped_character",
         SplitError::LoftOnDroppedStep { .. } => "loft_on_dropped_step",
         SplitError::BodyNameCrossesCut { .. } => "body_name_crosses_cut",
         SplitError::NameOutsidePartWorld { .. } => "name_outside_part_world",
@@ -3221,6 +3249,7 @@ pub fn inline_error_tag(err: &InlineError) -> &'static str {
         InlineError::NameOnDroppedStep { .. } => "name_on_dropped_step",
         InlineError::NameOnDroppedSection { .. } => "name_on_dropped_section",
         InlineError::NameOnDroppedStrut { .. } => "name_on_dropped_strut",
+        InlineError::NameOnDroppedCharacter { .. } => "name_on_dropped_character",
         InlineError::LoftOnDroppedStep { .. } => "loft_on_dropped_step",
         InlineError::Edit { .. } => "inline_edit",
     }
@@ -4070,6 +4099,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
+        StepHandleRefusal::Text { .. } => "text_loop",
     }
 }
 

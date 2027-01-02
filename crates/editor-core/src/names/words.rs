@@ -977,6 +977,14 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
                 sentence!(format_args!("member {}'s ", member_values(member)), piece)
             }
         }
+        ProfileEdgeRef::Letter {
+            step,
+            letter,
+            segment,
+        } => sentence!(
+            format_args!("side {segment} of "),
+            outline(*step, letter, feature, by)
+        ),
         ProfileEdgeRef::Section { circle, role } => Sentence::from(format!(
             "{} of the {} circle",
             role_np(*role),
@@ -988,6 +996,43 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
     }
 }
 
+/// An outline of a letter, by the characters that it is of and their places
+/// in the text where the speaker's document holds them, and the loop of the
+/// profile that is the text. A glyph after the first that the characters
+/// draw is counted, as their accent can be; the first is not, since no
+/// document says without the font whether there is another.
+fn outline(
+    step: crate::StepId,
+    letter: &crate::LetterRef,
+    feature: RecipeNodeId,
+    by: Speaker<'_>,
+) -> Sentence {
+    let glyph = match letter.glyph {
+        0 => String::new(),
+        k => format!("glyph {k} of "),
+    };
+    let letters = match by.characters(&letter.chars) {
+        Some(letters) => letters.to_string(),
+        None => "a letter that is gone".to_owned(),
+    };
+    let of = format!("outline {} of {glyph}{letters}", letter.contour);
+    match by.step(step) {
+        Some(at) => {
+            let own = feature == at.profile() || by.sole_profile(feature) == Some(at.profile());
+            let text = match at.loop_() {
+                Some(l) => format!("{of} in loop {l}"),
+                None => of,
+            };
+            if own {
+                Sentence::from(text)
+            } else {
+                sentence!(text, " in ", by.node(at.profile()))
+            }
+        }
+        None => Sentence::from(of),
+    }
+}
+
 /// Which region of `feature`'s profile a cap is, after the cap's own
 /// words: ` over loop 1`, the loop that bounds it as the profile pane
 /// numbers it, with the profile as [`piece`] says it, or by the step's
@@ -996,9 +1041,13 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
 /// words are enough.
 fn over_region(r: &RegionRef, feature: RecipeNodeId, by: Speaker<'_>) -> Sentence {
     let one_region = || Sentence::from("");
-    let RegionRef::Drawn { step, member } = r else {
+    let (step, member) = match r {
+        RegionRef::Drawn { step, member } => (step, member),
+        RegionRef::Letter { step, letter } => {
+            return sentence!(" over ", outline(*step, letter, feature, by));
+        }
         // A tube's section, which the kernel builds as one region.
-        return one_region();
+        RegionRef::Section => return one_region(),
     };
     let at = by.step(*step);
     if member.is_empty() && at.is_some_and(crate::spoken::StepAt::in_the_sole_loop) {

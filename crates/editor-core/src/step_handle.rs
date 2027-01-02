@@ -252,31 +252,43 @@ impl<S> LoopProgram<S> {
     }
 }
 
-impl<S> LoopEntry<S> {
-    /// **The entry's steps, values erased** ([`LoopProgram::shape`]).
+impl<S: crate::expr::Slot> LoopEntry<S> {
+    /// **The entry's steps, values erased** ([`LoopProgram::shape`]): none
+    /// for a text, whose one step draws what its string and its font say
+    /// and is addressed as [`AuthoredStep::TEXT`].
     #[must_use]
     pub fn shape(&self) -> Vec<StepShape> {
         match self {
             LoopEntry::Drawn(drawn) => drawn.shape(),
             LoopEntry::Each { body, .. } => body.shape(),
+            LoopEntry::Text(_) => Vec::new(),
         }
     }
 }
 
 /// **An authored step's address**: its index in its loop, and the
-/// loop's shape up to and including it, values erased.
+/// loop's shape up to and including it, values erased. A text
+/// ([`LoopEntry::Text`]) is one step, and its address says that alone.
 ///
 /// An authoring call hands one back for the step it records
 /// ([`AuthoredStep::after`]); a profile's program binds it to the id it
 /// minted for that step ([`ProfileProgram::step`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct AuthoredStep {
+pub struct AuthoredStep(Address);
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Address {
     /// The shape up to and including the step; never empty, so its
     /// last entry is the step and its length one past the index.
-    prefix: Vec<StepShape>,
+    Drawn(Vec<StepShape>),
+    /// The one step of a text.
+    Text,
 }
 
 impl AuthoredStep {
+    /// **The one step of a text.**
+    pub const TEXT: Self = Self(Address::Text);
+
     /// The LAST step of `recorded`: the one an authoring call just
     /// recorded, as `profile::PartialPath::recorded` and a closed
     /// loop's `program` answer it. `None` for an empty recording.
@@ -285,9 +297,8 @@ impl AuthoredStep {
         if recorded.is_empty() {
             return None;
         }
-        Some(Self {
-            prefix: recorded.iter().map(shape_of_recorded).collect(),
-        })
+        let prefix = recorded.iter().map(shape_of_recorded).collect();
+        Some(Self(Address::Drawn(prefix)))
     }
 
     /// Step `index` of `program`, or `None` past its end.
@@ -298,35 +309,36 @@ impl AuthoredStep {
             return None;
         }
         prefix.truncate(index + 1);
-        Some(Self { prefix })
+        Some(Self(Address::Drawn(prefix)))
     }
 
     /// The step's index in its loop.
     #[must_use]
     pub fn index(&self) -> u32 {
-        program_index(self.prefix.len() - 1)
+        match &self.0 {
+            Address::Drawn(prefix) => program_index(prefix.len() - 1),
+            Address::Text => 0,
+        }
     }
 
-    /// The step itself, values erased.
+    /// The step itself, values erased, or `None` for a text.
     #[must_use]
-    pub fn step(&self) -> StepShape {
-        let Some(&last) = self.prefix.last() else {
-            unreachable!("an authored step's prefix holds the step itself")
-        };
-        last
-    }
-
-    /// The loop's shape up to and including the step.
-    #[must_use]
-    pub fn prefix(&self) -> &[StepShape] {
-        &self.prefix
+    pub fn step(&self) -> Option<StepShape> {
+        match &self.0 {
+            Address::Drawn(prefix) => prefix.last().copied(),
+            Address::Text => None,
+        }
     }
 
     /// Whether this is an address in `entry`: its prefix is that of
-    /// `entry`'s own steps.
+    /// `entry`'s own steps, or both are a text.
     #[must_use]
-    pub fn is_in<S>(&self, entry: &LoopEntry<S>) -> bool {
-        entry.shape().starts_with(&self.prefix)
+    pub fn is_in<S: crate::expr::Slot>(&self, entry: &LoopEntry<S>) -> bool {
+        match (&self.0, entry) {
+            (Address::Text, entry) => matches!(entry, LoopEntry::Text(_)),
+            (Address::Drawn(_), LoopEntry::Text(_)) => false,
+            (Address::Drawn(prefix), entry) => entry.shape().starts_with(prefix),
+        }
     }
 }
 
@@ -353,6 +365,12 @@ pub enum StepHandleRefusal {
         verb: Verb,
         /// The role asked for.
         role: PieceRole,
+    },
+    /// The stated loop is a text ([`LoopEntry::Text`]), whose sides are
+    /// its letters' and no step's pieces.
+    Text {
+        /// The loop the author stated.
+        loop_: u32,
     },
     /// The stated loop is a block ([`LoopEntry::Each`]), drawn once
     /// per value of its index: a handle names no member.
@@ -387,6 +405,12 @@ impl core::fmt::Display for StepHandleRefusal {
                     RoleWords(RoleList::of(*verb))
                 )
             }
+            Self::Text { loop_ } => write!(
+                f,
+                "loop {loop_} is a text, whose sides are named by its letters and not by a \
+                 step's role. Recourse: pick the side on the body, or select the faces that \
+                 the text draws"
+            ),
             Self::Repeated { loop_, index } => write!(
                 f,
                 "loop {loop_} repeats over index {index}, one loop per value, so a handle names \
@@ -462,7 +486,7 @@ impl ProfileProgram {
     ///
     /// Everything [`ProfileProgram::step`] refuses,
     /// [`StepHandleRefusal::RoleNotDrawn`] for a role the step's verb
-    /// never draws, and [`StepHandleRefusal::Repeated`] for a block,
+    /// never draws, [`StepHandleRefusal::Text`] for a text, and [`StepHandleRefusal::Repeated`] for a block,
     /// where a handle alone does not say which piece it means.
     pub fn piece(
         &self,
@@ -471,9 +495,12 @@ impl ProfileProgram {
         role: PieceRole,
     ) -> Result<ProfileEdgeRef, StepHandleRefusal> {
         let step = self.step(loop_, h)?;
-        if !h.step().admits(role) {
+        let Some(shape) = h.step() else {
+            return Err(StepHandleRefusal::Text { loop_ });
+        };
+        if !shape.admits(role) {
             return Err(StepHandleRefusal::RoleNotDrawn {
-                verb: h.step().verb(),
+                verb: shape.verb(),
                 role,
             });
         }
@@ -502,7 +529,7 @@ impl ProfileProgram {
 ///
 /// [`StepHandleRefusal::OffProgram`] for an address that is not a step
 /// of its loop's new program.
-pub fn keep_grid<S>(
+pub fn keep_grid<S: crate::expr::Slot>(
     loops: &[LoopEntry<S>],
     keep: &[Vec<(AuthoredStep, StepId)>],
 ) -> Result<Vec<Vec<Option<StepId>>>, StepHandleRefusal> {

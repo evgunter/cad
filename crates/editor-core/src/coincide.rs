@@ -1761,7 +1761,10 @@ fn leaves_along_a_trace(
         .enumerate()
         .find_map(|(l, ids)| ids.iter().position(|s| s == step).map(|i| (l, i)))?;
     // A block's steps are its body's, drawn once per member alike.
-    let (LoopEntry::Drawn(lp) | LoopEntry::Each { body: lp, .. }) = program.loops.get(loop_)?;
+    let (LoopEntry::Drawn(lp) | LoopEntry::Each { body: lp, .. }) = program.loops.get(loop_)?
+    else {
+        return None;
+    };
     let LoopProgram::Chain(steps) = lp else {
         return None;
     };

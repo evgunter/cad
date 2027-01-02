@@ -2294,9 +2294,12 @@ impl SeatReads {
                 pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None).through(role),
                 _ => Self::Unsaid,
             },
-            Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) | Operand::Pose2(_) => {
-                Self::Unsaid
-            }
+            Operand::Name(_)
+            | Operand::Pick { .. }
+            | Operand::Source(_)
+            | Operand::Pose2(_)
+            | Operand::Text(_)
+            | Operand::Font(_) => Self::Unsaid,
         }
     }
 

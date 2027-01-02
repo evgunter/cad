@@ -54,8 +54,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
+    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, Operand,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
     RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
     TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
     WrittenPlace, resolve_written_loops,
@@ -439,6 +439,7 @@ impl HeldStep {
                 .iter()
                 .map(|step| Self(LoopProgram::Chain(vec![step.clone()]).into()))
                 .collect(),
+            // A text is its loop's one step.
             // A block is held whole until the editor writes one
             // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
             whole @ (LoopEntry::Drawn(
@@ -447,7 +448,8 @@ impl HeldStep {
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. }) => vec![Self(whole.clone())],
+            | LoopEntry::Each { .. }
+            | LoopEntry::Text(_)) => vec![Self(whole.clone())],
         }
     }
 
@@ -467,7 +469,8 @@ impl HeldStep {
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
                 )
-                | LoopEntry::Each { .. }),
+                | LoopEntry::Each { .. }
+                | LoopEntry::Text(_)),
             ),
         ] = rows
         {
@@ -485,7 +488,8 @@ impl HeldStep {
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
                 )
-                | LoopEntry::Each { .. } => {
+                | LoopEntry::Each { .. }
+                | LoopEntry::Text(_) => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }
@@ -553,17 +557,21 @@ impl HeldStep {
         Some(Self::of_node(node))
     }
 
-    /// The step's verb and structural tags, values erased.
-    fn shape(&self) -> StepShape {
+    /// The step's verb and structural tags, values erased: none for a
+    /// text, which no verb of a path writes.
+    fn shape(&self) -> Option<StepShape> {
+        if let LoopEntry::Text(_) = self.0 {
+            return None;
+        }
         let [shape] = self.0.shape()[..] else {
             unreachable!("a held step is a one-step program")
         };
-        shape
+        Some(shape)
     }
 
     /// **The path verb this step is written with** — `None` for the
     /// heading along a trace, which the editor says in words of its own
-    /// ([`Self::words`]) though it lowers to `toward`.
+    /// ([`Self::words`]) though it lowers to `toward`, and for a text.
     #[must_use]
     pub fn verb(&self) -> Option<Verb> {
         match &self.0 {
@@ -579,16 +587,18 @@ impl HeldStep {
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. } => Some(self.shape().verb()),
+            | LoopEntry::Each { .. }
+            | LoopEntry::Text(_) => Some(self.shape()?.verb()),
         }
     }
 
     /// **Whether `now` draws the pieces `self` drew**: the same verb,
-    /// whose role list it draws from, and the same piece count.
+    /// whose role list it draws from, and the same piece count. Two texts
+    /// do, whose letters keep their own identities.
     #[must_use]
     pub fn draws_as(&self, now: &Self) -> bool {
-        let (was, now) = (self.shape(), now.shape());
-        was.verb() == now.verb() && was.pieces() == now.pieces()
+        let pieces = |step: &Self| step.shape().map(|shape| (shape.verb(), shape.pieces()));
+        pieces(self) == pieces(now)
     }
 
     /// **Whether the step lowers against the pen its prefix leaves** —
@@ -597,7 +607,7 @@ impl HeldStep {
     /// evaluation replays the prefix such a step reads.
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
-        pncad::document::pen_run(self.shape()).is_some()
+        self.shape().and_then(pncad::document::pen_run).is_some()
     }
 
     /// **This step over a document that re-wrote `was` as `now`** —
@@ -704,7 +714,7 @@ impl HeldStep {
             was.expr(SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: shared_role(self.shape().verb(), step.verb(), arg)?,
+                arg: shared_role(self.shape()?.verb(), step.verb(), arg)?,
             })
         };
         let shown = |arg| {
@@ -738,7 +748,10 @@ impl HeldStep {
     /// ([`shared_role`]).
     fn shared_with(&self, now: &Self, keeps: impl Fn(StepArg) -> bool) -> Self {
         let (was, mut now) = (self.node(), now.clone());
-        let verbs = (self.shape().verb(), now.shape().verb());
+        let (Some(had), Some(has)) = (self.shape(), now.shape()) else {
+            return now;
+        };
+        let verbs = (had.verb(), has.verb());
         for (arg, _) in now.args() {
             if !keeps(arg) {
                 continue;
@@ -813,6 +826,10 @@ impl HeldStep {
                 | LoopProgram::Rectangle { .. },
             )
             | LoopEntry::Each { .. } => String::new(),
+            LoopEntry::Text(entry) => match string_read(doc, &entry.text) {
+                Some(string) => format!("text {}", pncad::geom_core::prose::Quoted(string)),
+                None => "text".to_owned(),
+            },
         };
         for (arg, formula) in self.args() {
             let label = arg.label();
@@ -899,6 +916,18 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         }
         _ => Vec::new(),
     }
+}
+
+/// The string that `read` reads in `doc`, `None` where it reads none that
+/// stands there.
+fn string_read<'a>(doc: &'a Doc<ProfileProgram>, read: &'a Operand) -> Option<&'a str> {
+    let var = match read {
+        Operand::Text(text) => return Some(&text.chars),
+        Operand::Var(var) => *var,
+        Operand::Name(name) => doc.var_named(name.as_str())?,
+        _ => return None,
+    };
+    Some(doc.var(var)?.def().text()?.as_str())
 }
 
 /// The words for a target the pen's run finds: a trace's crossing.
@@ -2323,6 +2352,9 @@ fn written_steps(
         }
         WrittenLoopFault::Block { loop_, .. } => {
             unreachable!("steps lowered one loop each hold no block, yet loop {loop_} is one")
+        }
+        WrittenLoopFault::Text { loop_ } => {
+            unreachable!("steps lowered one loop each hold no text, yet loop {loop_} is one")
         }
     })
 }

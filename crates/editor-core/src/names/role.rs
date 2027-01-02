@@ -43,6 +43,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use super::canonical;
 use super::nest::{Descent, Kept, Stopped, descend};
+use crate::LetterRef;
 use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 use crate::var::VarId;
 
@@ -722,6 +723,17 @@ pub enum ProfileEdgeRef {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         member: MemberAt,
     },
+    /// Side `segment` of a letter's outline, which the text that the step
+    /// `step` writes draws ([`crate::LoopEntry::Text`]).
+    Letter {
+        /// The step's minted id.
+        step: StepId,
+        /// Which outline.
+        letter: LetterRef,
+        /// Which of its sides: the number of the font's first segment in
+        /// it.
+        segment: u32,
+    },
     /// Piece `role` of one circle of a kernel-built section.
     Section {
         /// Which circle.
@@ -875,6 +887,17 @@ pub enum ProfileVertexRef {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         member: MemberAt,
     },
+    /// Where side `segment` of a letter's outline starts, which the text that the step
+    /// `step` writes draws ([`crate::LoopEntry::Text`]).
+    Letter {
+        /// The step's minted id.
+        step: StepId,
+        /// Which outline.
+        letter: LetterRef,
+        /// Which of its corners: the one where the side starts that has this
+        /// number, of the font's first segment in it.
+        segment: u32,
+    },
     /// Where piece `role` of one circle of a kernel-built section
     /// starts.
     Section {
@@ -904,6 +927,14 @@ pub enum RegionRef {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         member: MemberAt,
     },
+    /// The region inside an outline of a letter that the text written by
+    /// the step `step` draws.
+    Letter {
+        /// The step's minted id.
+        step: StepId,
+        /// The outline.
+        letter: LetterRef,
+    },
     /// A kernel-built section's region: it has one.
     Section,
 }
@@ -914,7 +945,7 @@ impl RegionRef {
     #[must_use]
     pub fn step(&self) -> Option<StepId> {
         match self {
-            Self::Drawn { step, .. } => Some(*step),
+            Self::Drawn { step, .. } | Self::Letter { step, .. } => Some(*step),
             Self::Section => None,
         }
     }
@@ -938,6 +969,16 @@ macro_rules! piece_debug {
                         }
                         s.finish()
                     }
+                    Self::Letter {
+                        step,
+                        letter,
+                        segment,
+                    } => f
+                        .debug_struct("Letter")
+                        .field("step", step)
+                        .field("letter", letter)
+                        .field("segment", segment)
+                        .finish(),
                     Self::Section { circle, role } => f
                         .debug_struct("Section")
                         .field("circle", circle)
@@ -1030,7 +1071,7 @@ impl ProfileEdgeRef {
     #[must_use]
     pub fn step(&self) -> Option<StepId> {
         match self {
-            Self::Piece { step, .. } => Some(*step),
+            Self::Piece { step, .. } | Self::Letter { step, .. } => Some(*step),
             Self::Section { .. } => None,
         }
     }
@@ -1040,6 +1081,15 @@ impl ProfileEdgeRef {
     pub fn start(&self) -> ProfileVertexRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileVertexRef::Piece { step, role, member },
+            Self::Letter {
+                step,
+                letter,
+                segment,
+            } => ProfileVertexRef::Letter {
+                step,
+                letter,
+                segment,
+            },
             Self::Section { circle, role } => ProfileVertexRef::Section { circle, role },
         }
     }
@@ -1050,7 +1100,7 @@ impl ProfileVertexRef {
     #[must_use]
     pub fn step(&self) -> Option<StepId> {
         match self {
-            Self::Piece { step, .. } => Some(*step),
+            Self::Piece { step, .. } | Self::Letter { step, .. } => Some(*step),
             Self::Section { .. } => None,
         }
     }
@@ -1060,6 +1110,15 @@ impl ProfileVertexRef {
     pub fn piece(&self) -> ProfileEdgeRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
+            Self::Letter {
+                step,
+                letter,
+                segment,
+            } => ProfileEdgeRef::Letter {
+                step,
+                letter,
+                segment,
+            },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
         }
     }

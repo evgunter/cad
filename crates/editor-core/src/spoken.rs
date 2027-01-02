@@ -507,6 +507,10 @@ impl HoldsNodes for SpokenNameParts {
         self.held.step(id)
     }
 
+    fn character(&self, id: crate::CharId) -> Option<(usize, char)> {
+        self.held.character(id)
+    }
+
     fn section_at(&self, loft: RecipeNodeId, id: SectionId) -> Option<(usize, usize)> {
         self.held.section_at(loft, id)
     }
@@ -838,6 +842,11 @@ trait HoldsNodes {
     /// Where the profile step `id` sits, `None` where no profile held
     /// here draws it.
     fn step(&self, id: StepId) -> Option<StepAt>;
+    /// The character that `id` identifies, and its place in its text counted
+    /// from 0, `None` where no text held here has it.
+    fn character(&self, _id: crate::CharId) -> Option<(usize, char)> {
+        None
+    }
     /// The one profile `feature` reads, or the one path where it reads no
     /// profile; `None` where it reads neither or several, or is not held
     /// here.
@@ -946,6 +955,14 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
             .iter()
             .position(|c| c.id == mate.id)
             .map(|k| k + 1)
+    }
+
+    fn character(&self, id: crate::CharId) -> Option<(usize, char)> {
+        self.vars().values().find_map(|held| {
+            let text = held.def().text()?;
+            let at = text.ids().iter().position(|held| *held == id)?;
+            Some((at, text.as_str().chars().nth(at)?))
+        })
     }
 
     fn section_at(&self, loft: RecipeNodeId, id: SectionId) -> Option<(usize, usize)> {
@@ -1236,6 +1253,8 @@ pub(crate) struct OutputOf {
 enum NodeFact {
     /// A profile step, where the document drew it.
     Step(StepId, StepAt),
+    /// A character of a text, by its identity.
+    Character(crate::CharId, usize, char),
     /// A feature, with the one profile it read.
     SoleProfile(RecipeNodeId, RecipeNodeId),
     /// A node that carries entities in, with what it makes of them.
@@ -1278,6 +1297,7 @@ impl NodeFact {
             Self::Pins(instance, _) => (6, instance.0, None),
             Self::Site(var, _) => (7, var.0, None),
             Self::Strut(_, id, _) => (9, id.0, None),
+            Self::Character(id, ..) => (10, id.0, None),
             Self::Slot(node, slot, _) => (8, node.0, Some(FactOf::Slot(*slot))),
         }
     }
@@ -1414,6 +1434,13 @@ impl HoldsNodes for HeldNodes {
         })
     }
 
+    fn character(&self, id: crate::CharId) -> Option<(usize, char)> {
+        self.facts.iter().find_map(|fact| match *fact {
+            NodeFact::Character(held, at, character) if held == id => Some((at, character)),
+            _ => None,
+        })
+    }
+
     fn section_at(&self, loft: RecipeNodeId, id: SectionId) -> Option<(usize, usize)> {
         self.facts.iter().find_map(|fact| match *fact {
             NodeFact::Section(of, held, at) if of == loft && held == id => Some(at),
@@ -1533,6 +1560,11 @@ impl<P: ProfilePayload> HoldsNodes for Recording<'_, P> {
         let at = self.doc.constraint_at(mate)?;
         self.said.borrow_mut().keep(NodeFact::Constraint(mate, at));
         Some(at)
+    }
+    fn character(&self, id: crate::CharId) -> Option<(usize, char)> {
+        let (at, character) = self.doc.character(id)?;
+        (self.said.borrow_mut()).keep(NodeFact::Character(id, at, character));
+        Some((at, character))
     }
     fn section_at(&self, loft: RecipeNodeId, id: SectionId) -> Option<(usize, usize)> {
         let at = self.doc.section_at(loft, id)?;
@@ -2032,6 +2064,12 @@ impl<'a> Speaker<'a> {
                 out.append(self.operand(&body.read));
                 Ok(())
             }
+            Operand::Text(text) => write!(
+                out,
+                "the text {}",
+                geom_core::prose::Quoted(text.chars.as_str())
+            ),
+            Operand::Font(_) => out.write_str("a font written here"),
             Operand::Pose2(def) => match &**def {
                 crate::Pose2Def::Along { piece } => {
                     write!(out, "the line along a {} of the profile", piece.role)
@@ -2297,6 +2335,20 @@ impl<'a> Speaker<'a> {
     /// `None` by tag or where the document draws no such step.
     pub(crate) fn step(self, id: StepId) -> Option<StepAt> {
         self.doc?.step(id)
+    }
+
+    /// The characters that `ids` identify, with their places in the text,
+    /// `None` by tag or where a text of this speaker's document lacks one.
+    pub(crate) fn characters(self, ids: &[crate::CharId]) -> Option<crate::Letters> {
+        let held = (ids.iter())
+            .map(|&id| self.doc?.character(id))
+            .collect::<Option<Vec<_>>>()?;
+        let first = held.iter().map(|&(at, _)| at).min()?;
+        let last = held.iter().map(|&(at, _)| at).max()?;
+        Some(crate::Letters {
+            at: first..last + 1,
+            chars: held.iter().map(|&(_, character)| character).collect(),
+        })
     }
 
     /// **A loft section's numeral**: its 1-based position in `loft`

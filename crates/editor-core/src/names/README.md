@@ -250,6 +250,31 @@ would rename everything after an insertion.
   section that a kernel door builds, a tube's circle or bore, has no
   authored step and is named by its place in that node's construction
   (`Section`).
+- **A letter's outline** is drawn by a text, which is one step
+  (`LoopEntry::Text`), and how many outlines there are is the string's and
+  the font's to say. So an outline is named by the step and a `LetterRef`:
+  the ids of the characters that it is of, which glyph of theirs it is in
+  (an accent can be a glyph of its own), and which contour of that glyph.
+  Its side is named by the font's first segment in it, since segments in
+  one line are one side. These are `ProfileEdgeRef::Letter`,
+  `ProfileVertexRef::Letter` and, for the region inside, `RegionRef::Letter`.
+  - An edit of the string renames nothing of a letter that keeps its
+    characters, wherever the letter moves to. A character keeps its id
+    while the string's beginning or end does, or where the edit says so
+    (`TextDecl`). A string written in place in the sketch keeps them as one
+    in a variable does, while the step that reads it is kept.
+  - A font's rules can draw a letter another way beside another neighbour,
+    as with a dot or a joined form. The letter keeps its characters, so an
+    edit of the neighbour renames nothing, and the letter's names then say
+    the outlines and the sides with those numbers in the new glyph. Where
+    the new glyph has none of that number, the name resolves `Vanished`.
+    Where the font draws the two characters as one glyph, that glyph is
+    named by both, and the names of the letter alone resolve `Vanished`.
+  - No document says without the font which outlines a text draws. So no
+    edit of a string or a font takes a name from the document, and a name
+    of a letter that is not drawn resolves `Vanished`.
+  - Another font draws other outlines. A name then says the outline and the
+    side with those numbers, where the new font has them.
 - **What cannot move it.** A value edit; a change in which loop is outer
   or which way one runs; a parameter passing through values that do not
   replay; a `SetProgram` or a pin update that keeps the step.
@@ -295,7 +320,8 @@ author wrote one thing, the loop, and the body says what is in it.
   (`crates/profile/README.md`, V3), and each sweeps a cap at each end.
   `Cap(end, region)` and `RevolveCap(end, region)` hold the region, by
   the id and the member of the step that opens its outer loop
-  (`RegionRef`). A tube's section is one region, `Section`. A cap holds
+  (`RegionRef`), or by the letter's outline, where a text draws it. A
+  tube's section is one region, `Section`. A cap holds
   its region even where the profile has only one, because NS3 lets no
   name read how many siblings there are. So:
   - **A cap is there while its loop opens a region**, which is while an

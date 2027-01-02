@@ -1807,7 +1807,9 @@ pub fn read_output(
         | Operand::Pose(_)
         | Operand::Pose2(_)
         | Operand::Pick { .. }
-        | Operand::Source(_) => None,
+        | Operand::Source(_)
+        | Operand::Text(_)
+        | Operand::Font(_) => None,
     }
 }
 
@@ -1832,7 +1834,9 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
         | Operand::Pose(_)
         | Operand::Pose2(_)
         | Operand::Pick { .. }
-        | Operand::Source(_) => None,
+        | Operand::Source(_)
+        | Operand::Text(_)
+        | Operand::Font(_) => None,
     }
 }
 

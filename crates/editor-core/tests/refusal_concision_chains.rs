@@ -737,7 +737,7 @@ test_utils::f6_variants! {
     /// census rows are checked against, so an arm with no row reds and
     /// an arm added to the enum stops this compiling until it is here.
     const NODE_ERROR_KIND: NodeErrorKind = [
-        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
+        Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, Text, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, ScrewSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
         NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
@@ -771,7 +771,7 @@ mod kernel {
     use sweep::blend::BlendError;
     pub(super) type ReplayErrorKind = profile::ReplayErrorKind<f64>;
     pub(super) type PathError = profile::path::PathError<f64>;
-    use editor_core::TraceStepFault;
+    use editor_core::{LetterFault, TextFault, TraceStepFault};
     use profile::StructureRefusalKind;
     use topo::JoinError;
     use topo::SplitError;
@@ -941,6 +941,18 @@ mod kernel {
     }
 
     test_utils::f6_variants! {
+        /// `TextFault`'s arms, for the `Text/` rows.
+        pub(super) const TEXT_FAULT: TextFault = [Letters, Gone, Height, TooSmall, Along, NoDocument];
+    }
+
+    test_utils::f6_variants! {
+        /// `LetterFault`'s arms, for the `Text/Letters/` rows.
+        pub(super) const LETTER_FAULT: LetterFault = [
+            Blank, NoCapitals, Curved, Meet, MeetsItself, FilledTwice, Reader,
+        ];
+    }
+
+    test_utils::f6_variants! {
         /// `TraceFault`'s arms, for the `Trace/Carrier/` rows.
         pub(super) const TRACE_FAULT: TraceFault = [
             Unsupported, Unbounded, Grazing, Apex, OnCarrier, Escalated, Unsettled, Frame,
@@ -1102,6 +1114,8 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("ReplayErrorKind", REPLAY_ERROR_KIND.identifiers()),
         ("PathError", PATH_ERROR.identifiers()),
         ("StructureRefusalKind", STRUCTURE_REFUSAL_KIND.identifiers()),
+        ("TextFault", TEXT_FAULT.identifiers()),
+        ("LetterFault", LETTER_FAULT.identifiers()),
         ("TraceStepFault", TRACE_STEP_FAULT.identifiers()),
         ("TraceFault", TRACE_FAULT.identifiers()),
         ("SplitError", SPLIT_ERROR.identifiers()),
@@ -1208,6 +1222,13 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             Some(s) => one("StructureRefusalKind", &s.kind),
             None => welded(Vec::new()),
         },
+        NodeErrorKind::Text { fault, .. } => {
+            let mut levels = vec![level("TextFault", fault)];
+            if let editor_core::TextFault::Letters(letters) = fault {
+                levels.push(level("LetterFault", letters));
+            }
+            welded(levels)
+        }
         NodeErrorKind::Trace(refusal) => {
             let mut levels = vec![level("TraceStepFault", &refusal.fault)];
             if let editor_core::TraceStepFault::Carrier(fault) = &refusal.fault {
@@ -1779,6 +1800,7 @@ fn node_refusals() -> Vec<(String, NodeErrorKind)> {
     rows.extend(profile());
     rows.extend(profile_replay());
     rows.extend(trace());
+    rows.extend(text());
     rows.extend(editor_payloads());
     rows.extend(document_arms());
     rows.extend(mate());
@@ -1837,6 +1859,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                     (0, 0, Vec::new()),
                     (3, 1, vec![(editor_core::VarId::new(4, tagged(4)), 2)]),
                 ],
+                letters: Vec::new(),
             },
         ),
         row(
@@ -6460,6 +6483,98 @@ fn uncovered_face() -> topo::FaceUncovered {
         .expect("the seed vertex-face-shell");
     let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
     topo::face_cover(&body, made.face, band).expect_err("the placeholder has no cover")
+}
+
+/// A text of a profile, refusing each way it can.
+fn text() -> Vec<(String, NodeErrorKind)> {
+    use editor_core::{LetterFault as L, Letters, TextFault as F};
+    use text_outlines::Refusal as R;
+    let of = |at| Letters::of("PN 104", at);
+    let read = |refusal: R| {
+        F::Letters(Box::new(L::Reader {
+            letters: Some(of(3..4)),
+            refusal,
+        }))
+    };
+    let faults = vec![
+        ("Letters/Blank", F::Letters(Box::new(L::Blank))),
+        ("Letters/NoCapitals", F::Letters(Box::new(L::NoCapitals))),
+        ("Letters/Curved", F::Letters(Box::new(L::Curved(of(0..1))))),
+        (
+            "Letters/Meet",
+            F::Letters(Box::new(L::Meet([of(0..1), of(1..2)]))),
+        ),
+        (
+            "Letters/Meet(one)",
+            F::Letters(Box::new(L::Meet([of(1..2), of(1..2)]))),
+        ),
+        (
+            "Letters/MeetsItself",
+            F::Letters(Box::new(L::MeetsItself(of(5..6)))),
+        ),
+        (
+            "Letters/FilledTwice",
+            F::Letters(Box::new(L::FilledTwice {
+                inner: of(4..5),
+                outer: of(4..5),
+            })),
+        ),
+        (
+            "Letters/Reader/NoCharacter",
+            read(R::NoCharacter {
+                character: '1',
+                at: 3,
+            }),
+        ),
+        (
+            "Letters/Reader/NoOutline",
+            read(R::NoOutline {
+                glyph: 9,
+                from: 3..4,
+            }),
+        ),
+        (
+            "Letters/Reader/LeavesNothing",
+            read(R::LeavesNothing { from: 3..4 }),
+        ),
+        (
+            "Letters/Reader/NumberDoesNotFit",
+            read(R::NumberDoesNotFit {
+                glyph: 9,
+                from: 3..4,
+            }),
+        ),
+        ("Letters/Reader/LineBreak", read(R::LineBreak { at: 3 })),
+        (
+            "Letters/Reader/RunsBothWays",
+            read(R::RunsBothWays { at: 3 }),
+        ),
+        (
+            "Letters/Reader/NotAFont",
+            F::Letters(Box::new(L::Reader {
+                refusal: R::NotAFont,
+                letters: None,
+            })),
+        ),
+        (
+            "Gone",
+            F::Gone {
+                var: editor_core::VarId::new(0, tagged(7)),
+            },
+        ),
+        ("Height", F::Height),
+        ("TooSmall", F::TooSmall(of(3..4))),
+        ("Along", F::Along),
+        ("NoDocument", F::NoDocument),
+    ];
+    (faults.into_iter())
+        .map(|(name, fault)| {
+            row(
+                &format!("Text/{name}"),
+                NodeErrorKind::Text { loop_: 0, fault },
+            )
+        })
+        .collect()
 }
 
 /// A profile step reading a trace, refusing each way it can.

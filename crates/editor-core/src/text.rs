@@ -373,12 +373,15 @@ pub(crate) mod whole {
         .serialize(ser)
     }
 
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Font, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>, F: From<Font>>(
+        de: D,
+    ) -> Result<F, D::Error> {
         let Whole { reader, bytes } = Whole::deserialize(de)?;
         Ok(Font {
             reader: ReaderId(reader.0),
             file: File::new(bytes),
-        })
+        }
+        .into())
     }
 }
 

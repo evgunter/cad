@@ -2312,6 +2312,7 @@ fn node_error_tags_are_the_published_words() {
         RepeatedProfile => "repeated_profile",
         ProfileReplay => "profile_replay",
         Trace => "trace",
+        Text => "text",
         ProfileLaneReplay => "profile_lane_replay",
         Extrude => "extrude",
         Revolve => "revolve",
@@ -4485,9 +4486,10 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
             // position, a constraint's side by its constraint and which
             // side, a value's direction or axis by its constraint, an
             // indexed read's index by its seat, a left-out member's by
-            // its entry and its key, and a drawn
+            // its entry and its key, a drawn
             // profile's traced face by its place among the faces it
-            // reads, none of which the word carries.
+            // reads, and a text's string and font by the loop that
+            // writes it, none of which the word carries.
             None => assert!(
                 matches!(
                     word,
@@ -4508,6 +4510,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "along"
                         | "about"
                         | "traced"
+                        | "text"
+                        | "font"
                 ),
                 "`{word}` is a slot a caller can read off a refusal and cannot write back at"
             ),

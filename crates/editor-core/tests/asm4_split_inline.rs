@@ -2069,6 +2069,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
         &out.step_map,
         &out.section_map,
         &out.strut_map,
+        &out.char_map,
         &reds,
     )
     .expect("the split's maps cover the run");
@@ -2091,6 +2092,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &out.step_map,
             &out.section_map,
             &out.strut_map,
+            &out.char_map,
             &reds,
         )
         .expect("covered"),
@@ -2122,6 +2124,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &inlined.step_map,
             &inlined.section_map,
             &inlined.strut_map,
+            &inlined.char_map,
             &reds,
         )
         .expect("the inline's maps cover the run"),
@@ -2478,6 +2481,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &out.step_map,
         &out.section_map,
         &out.strut_map,
+        &out.char_map,
         &reds,
     )
     .expect("the split's maps cover the wall");
@@ -2508,6 +2512,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &inlined.step_map,
         &inlined.section_map,
         &inlined.strut_map,
+        &inlined.char_map,
         &reds,
     )
     .expect("the inline's maps cover the wall");

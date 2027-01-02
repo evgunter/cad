@@ -47,7 +47,6 @@ resolved.
     once beside it, and a store has it once for every version that names
     it. Neither the edit door nor a load asks whether a font reads: that
     is found when something is drawn with it (DESIGN `[recipe.doors]`).
-  exact integer, and may be a binder's index.
 - Two kinds hold threads (DESIGN `[variables.threads]`). `Threads` is a
   table: its rows as they were written, and what they were taken from.
   `Size` is a row of a table by its name, or a diameter and a pitch as two

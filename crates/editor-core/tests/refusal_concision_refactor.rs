@@ -53,7 +53,7 @@ test_utils::f6_variants! {
         EmptyCut, UnknownCutNode, CutsTheWorld, PartIdCollides, RemainderReadUncarried,
         ProductReadSevered, NamedReadUncarried, SeveredEdge, NoMaterial, UncutVarReference, SpaceStraddlesCut, DefinitionStraddlesCut,
         UnresolvedVarCrossesCut, PartNameReachesRemainder, NameStraddlesCut, NameOnDroppedStep,
-        NameOnDroppedSection, NameOnDroppedStrut, LoftOnDroppedStep, BodyNameCrossesCut, NameOutsidePartWorld, Pin, PartEdit,
+        NameOnDroppedSection, NameOnDroppedStrut, NameOnDroppedCharacter, LoftOnDroppedStep, BodyNameCrossesCut, NameOutsidePartWorld, Pin, PartEdit,
         RemainderEdit, Stopped,
     ];
 }
@@ -64,7 +64,7 @@ test_utils::f6_variants! {
         EpsilonSeam, PartCarriesMetadata, VarNameConflict, UnreadInPart, UnreadUncarried,
         UnresolvedVarCrossesCut, SelectionSpansMembers, InstanceBodyNameReferenced,
         NameOnDroppedStep,
-        NameOnDroppedSection, NameOnDroppedStrut, LoftOnDroppedStep, StrandedPartName,
+        NameOnDroppedSection, NameOnDroppedStrut, NameOnDroppedCharacter, LoftOnDroppedStep, StrandedPartName,
         StrandedPartRead, Edit,
     ];
 }
@@ -190,6 +190,10 @@ fn split_refusals() -> Vec<SplitError> {
             name: name(),
             section: editor_core::SectionId::new(0, 4),
         },
+        SplitError::NameOnDroppedCharacter {
+            name: name(),
+            character: editor_core::CharId(editor_core::MintId::new(4, 9)),
+        },
         SplitError::NameOnDroppedStrut {
             name: name(),
             strut: editor_core::StrutId::new(0, 4),
@@ -282,6 +286,10 @@ fn inline_refusals() -> Vec<InlineError> {
         InlineError::NameOnDroppedSection {
             name: name(),
             section: editor_core::SectionId::new(0, 4),
+        },
+        InlineError::NameOnDroppedCharacter {
+            name: name(),
+            character: editor_core::CharId(editor_core::MintId::new(4, 9)),
         },
         InlineError::NameOnDroppedStrut {
             name: name(),

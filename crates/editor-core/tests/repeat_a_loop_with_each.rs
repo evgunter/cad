@@ -376,7 +376,7 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
                         [(index, value)] if *index == p.k => Some((*value, lp.vertices().to_vec())),
                         _ => None,
                     },
-                    ProfileEdgeRef::Section { .. } => None,
+                    ProfileEdgeRef::Letter { .. } | ProfileEdgeRef::Section { .. } => None,
                 })
                 .collect(),
             other => panic!("a profile, got {}", other.kind_name()),
@@ -678,7 +678,7 @@ fn the_block_lowers_to_flat_loops_its_map_agreeing_with_the_walk() {
         panic!("a profile")
     };
     let resolved = program
-        .resolve_with(&p.doc.var_env::<f64>(), None, &p.doc)
+        .resolve_with::<f64>(&p.doc.var_env(), &p.doc.var_env(), None, &p.doc)
         .expect("the plate resolves");
     assert_eq!(resolved.loops.len(), 7, "seven kernel loops");
     assert!(

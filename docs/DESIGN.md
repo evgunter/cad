@@ -1658,9 +1658,8 @@ Turing-complete stays out of a document ([recipe]).
 A letter's outline is built as the font states it and never fitted
 ([surfaces]).
 
-A document holds texts and fonts. *Not yet*: a sketch that draws one
-(`work/newverbs/a-sketch-holds-text-in-a-font-that-the-document-carries.md`),
-a letter with a curve
+A document holds texts and fonts, and a sketch draws them. *Not yet*: a
+letter with a curve, and letters that meet
 (`work/lettering/a-letter-of-curves-is-drawn-as-its-font-states-it.md`),
 and a font cut down to the characters asked for
 (`work/lettering/a-persons-own-font-comes-in-cut-down-to-its-characters.md`):

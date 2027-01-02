@@ -1634,6 +1634,10 @@ BOUND_AS = {
     # Why the identities stated for a text's characters were refused
     # crosses there too (`count`, `not_this_texts`, `repeated`).
     "TextIdFault": "EditError.inner_variant",
+    # A text that draws nothing refuses its profile as `text`, and what
+    # its letters come to is at the same word.
+    "TextFault": "EvaluationError.inner_kind",
+    "LetterFault": "EvaluationError.inner_kind",
     # Why a family's members could not be listed: the evaluator turns
     # it into its node refusal (`MemberCountFault::node_error`), so it
     # crosses as the tags `index_count` / `index_count_out_of_range`.
@@ -2796,10 +2800,17 @@ NOT_BOUND = {
     "node_text": SHAPE,
     "var_text": SHAPE,
     "CharId": f"{GAP}: B-TEXT the identity of one character of a text",
+    "CharMap": f"{GAP}: B-TEXT what a split or an inline makes of each `CharId`",
     "File": f"{GAP}: B-TEXT a font file that a document holds",
     "FileHash": f"{GAP}: B-TEXT the name of a font file",
     "Font": f"{GAP}: B-TEXT a font: its file and its reader",
     "ReaderId": f"{GAP}: B-TEXT the version of the font reader",
+    "LetterRef": f"{GAP}: B-TEXT how a name says an outline of a letter",
+    "Letters": f"{GAP}: B-TEXT the characters that a refusal is about",
+    "TextAcross": f"{GAP}: B-TEXT a place of a text's anchor",
+    "TextAlong": f"{GAP}: B-TEXT a place of a text's anchor",
+    "TextAnchor": f"{GAP}: B-TEXT which place of a text stands where it says",
+    "TextEntry": f"{GAP}: B-TEXT a text among a profile's loops",
     "Text": f"{GAP}: B-TEXT a string and the identities of its characters",
     "TextDecl": f"{GAP}: B-TEXT a text as an edit writes it",
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
@@ -4652,6 +4663,8 @@ MEMBERS_NOT_BOUND = {
     # mechanical. It waits on the shape of its address, which is still
     # a slot and is to change:
     # `work/refs/set-expression-is-still-slot-addressed.md`.
+    "InlineOutcome::char_map": f"{GAP}: B-TEXT `CharMap` is not bound",
+    "SplitOutcome::char_map": f"{GAP}: B-TEXT `CharMap` is not bound",
     "VarDecl::Text": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
     "VarDecl::Font": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",

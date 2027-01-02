@@ -419,6 +419,16 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
                 index: Formula::count(2),
                 body: LoopProgram::circle(7.0, 7.0, 0.25).unwrap(),
             },
+            // A text. Only its document holds its letters, so the corpus
+            // is resolved without it too.
+            LoopEntry::Text(editor_core::TextEntry {
+                text: editor_core::VarId::new(0, 9_003).into(),
+                font: editor_core::VarId::new(0, 9_004).into(),
+                height: editor_core::test_support::len(0.5),
+                at: [8.0, 8.0].map(editor_core::test_support::len),
+                along: [1.0, 0.0].map(editor_core::test_support::scl),
+                anchor: editor_core::TextAnchor::default(),
+            }),
         ],
         ids: Vec::new(),
         on: None,
@@ -443,9 +453,9 @@ fn lowered(program: &ProfileProgram<Formula>) -> (ProfileProgram, VarEnv<f64>) {
 /// corpus is resolved and serialized directly, never inserted.
 fn corpus_lowered() -> (ProfileProgram, VarEnv<f64>) {
     let (mut program, env) = corpus_whole();
-    program
-        .loops
-        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. }));
+    program.loops.retain(|lp| {
+        !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. } | LoopEntry::Text(_))
+    });
     program.on = None;
     (program, env)
 }
@@ -590,10 +600,11 @@ fn position_label<S: std::fmt::Debug>(loop_: usize, step: usize, what: &ProgramS
 }
 
 /// An entry's own label: the loop it draws, and whether it repeats it.
-fn entry_label<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> String {
+fn entry_label<S: editor_core::Slot>(entry: &LoopEntry<S>) -> String {
     match entry {
         LoopEntry::Drawn(drawn) => loop_label(drawn),
         LoopEntry::Each { body, .. } => format!("Each of {}", loop_label(body)),
+        LoopEntry::Text(_) => "Text".to_owned(),
     }
 }
 
@@ -1028,7 +1039,9 @@ fn corpus_vocabulary() -> CorpusVocabulary {
         // An entry's own forms are lowered by `resolve_loops`, which
         // reads each member of a block out of the loop it repeats.
         seen.entries.push(variant_name(&format!("{entry:?}")));
-        let (LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. }) = entry;
+        let (LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. }) = entry else {
+            continue;
+        };
         // The loop forms are a vocabulary in their own right, and
         // `LoopProgram::resolve` is their construct hop: it matches
         // this enum and builds `Step::Circle` / `Step::CircleSplit`, so
@@ -1244,7 +1257,8 @@ fn literal_count(program: &ProfileProgram) -> usize {
                     // A split circle's piece count and a trace target's
                     // face and crossing count are structural fields, not
                     // slots.
-                    if !matches!(key.as_str(), "n" | "face" | "nth") {
+                    // A text's string and font are reads, and no slots.
+                    if !matches!(key.as_str(), "n" | "face" | "nth" | "text" | "font") {
                         walk(value, out);
                     }
                 }
@@ -1311,7 +1325,8 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. } => {
+            | LoopEntry::Each { .. }
+            | LoopEntry::Text(_) => {
                 vec![(format!("loop {l} ({})", entry_label(loop_)), loop_.clone())]
             }
         };
@@ -1444,6 +1459,10 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
                 "{} refuses at {}",
                 slot.label(profile::ReadAs::Loops),
                 reported.label(profile::ReadAs::Loops)
+            )),
+            Err(ProgramResolveFault::Text { fault, .. }) => misplaced.push(format!(
+                "{} refuses at a text: {fault}",
+                slot.label(profile::ReadAs::Loops)
             )),
             Err(ProgramResolveFault::Trace(refusal)) => misplaced.push(format!(
                 "{} refuses at a trace: {refusal}",
@@ -1828,7 +1847,27 @@ const PERSISTED_SPELLING: &[&str] = &[
     "sense",
     "With",
     "Against",
+    // An entry that draws a text (`TextEntry`). Its anchor is written only
+    // where it is not the start of the baseline, and has its own row below.
+    "Text",
+    "at",
+    "font",
+    "text",
 ];
+
+#[test]
+fn the_persisted_spelling_of_a_texts_anchor_is_pinned() {
+    use editor_core::{TextAcross, TextAlong, TextAnchor};
+    for (along, across, want) in [
+        (TextAlong::Start, TextAcross::Top, ["Start", "Top"]),
+        (TextAlong::Middle, TextAcross::Middle, ["Middle", "Middle"]),
+        (TextAlong::End, TextAcross::Baseline, ["End", "Baseline"]),
+    ] {
+        let spelled = serde_json::to_value(TextAnchor { along, across }).unwrap();
+        let want = serde_json::json!({ "along": want[0], "across": want[1] });
+        assert_eq!(spelled, want);
+    }
+}
 
 #[test]
 fn the_persisted_spelling_of_the_program_is_pinned() {

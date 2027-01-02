@@ -79,6 +79,25 @@ pub enum Operand {
     /// so a body placed at two seats this way is two sources; two
     /// placements share one by reading it by id or name.
     Source(Box<BodyRead<crate::Formula>>),
+    /// **A string written at this seat** (DESIGN `[variables.text]`),
+    /// minted there as an anonymous text variable
+    /// ([`crate::VarDef::Text`]), as a selection is.
+    Text(Box<crate::TextDecl>),
+    /// **A font written at this seat**, minted there as an anonymous font
+    /// variable ([`crate::VarDef::Font`]), its file's bytes included.
+    Font(#[serde(with = "crate::text::whole")] Box<crate::Font>),
+}
+
+impl From<crate::TextDecl> for Operand {
+    fn from(text: crate::TextDecl) -> Self {
+        Self::Text(Box::new(text))
+    }
+}
+
+impl From<crate::Font> for Operand {
+    fn from(font: crate::Font) -> Self {
+        Self::Font(Box::new(font))
+    }
 }
 
 impl From<RecipeNodeId> for Operand {
@@ -131,9 +150,13 @@ impl Operand {
                 .collect(),
             Self::Pick { placement, .. } => placement.selected_names(),
             Self::Source(body) => body.read.selected_names(),
-            Self::Pose2(_) | Self::Node(_) | Self::Output { .. } | Self::Var(_) | Self::Name(_) => {
-                Vec::new()
-            }
+            Self::Pose2(_)
+            | Self::Node(_)
+            | Self::Output { .. }
+            | Self::Var(_)
+            | Self::Name(_)
+            | Self::Text(_)
+            | Self::Font(_) => Vec::new(),
         }
     }
 
@@ -207,6 +230,12 @@ impl core::fmt::Display for Operand {
                 0 => write!(f, "a source of {}", body.read),
                 _ => write!(f, "a source of a member of {}", body.read),
             },
+            Self::Text(text) => write!(
+                f,
+                "the text {}",
+                geom_core::prose::Quoted(text.chars.as_str())
+            ),
+            Self::Font(_) => f.write_str("a font written here"),
             Self::Pose2(def) => write!(f, "a {} defined here", def.kind()),
             Self::Pose(def) => match def.kind() {
                 Some(kind) => write!(
@@ -270,6 +299,12 @@ pub enum OperandSlot {
     /// Traced face `i` of a profile drawn on a frame
     /// ([`crate::program::DrawnOn::faces`]).
     Traced(usize),
+    /// The string of the text that is loop `i` of a profile
+    /// ([`crate::TextEntry::text`]).
+    Text(u32),
+    /// The font of the text that is loop `i` of a profile
+    /// ([`crate::TextEntry::font`]).
+    Font(u32),
     /// One side of a placement's constraint: the face it is read off.
     Side {
         /// The constraint.
@@ -364,6 +399,8 @@ impl OperandSlot {
             Self::Pull => "pull".to_owned(),
             Self::Face => "face".to_owned(),
             Self::Traced(i) => format!("traced face {}", ordinal(i)),
+            Self::Text(i) => format!("loop {i} text"),
+            Self::Font(i) => format!("loop {i} font"),
             Self::Side { constraint, side } => {
                 format!("constraint {constraint} side {}", side.name())
             }
@@ -408,6 +445,8 @@ impl OperandSlot {
             Self::Selection => SlotKind::Is(VarKind::Edges),
             Self::Open | Self::Walls => SlotKind::Is(VarKind::Faces),
             Self::Face | Self::Traced(_) => SlotKind::Is(VarKind::Face),
+            Self::Text(_) => SlotKind::Is(VarKind::Text),
+            Self::Font(_) => SlotKind::Is(VarKind::Font),
             // A mate's pose, of whichever kind; the door asks that its
             // two sides agree (`MateFault::KindsDiffer`).
             Self::Side { .. } => SlotKind::Pose(crate::pose::PoseAdmits::Any),

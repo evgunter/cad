@@ -2970,8 +2970,9 @@ pub enum NodeErrorKind {
     /// Profile validation refused the replayed loops.
     Profile(ProfileError),
     /// Profile validation refused the replayed loops of a program with
-    /// a block ([`crate::LoopEntry::Each`]), whose kernel loops are
-    /// not its written ones: `error` counts loops as the kernel draws
+    /// a block ([`crate::LoopEntry::Each`]) or a text
+    /// ([`crate::LoopEntry::Text`]), whose kernel loops are not its
+    /// written ones: `error` counts loops as the kernel draws
     /// them, and `at` gives each kernel loop it names its written
     /// address.
     RepeatedProfile {
@@ -2980,6 +2981,9 @@ pub enum NodeErrorKind {
         /// Each kernel loop `error` names, ascending: its index, the
         /// written loop it draws, and the member it draws.
         at: Vec<(u32, u32, crate::names::MemberAt)>,
+        /// The letter that each of those loops draws, by the loop's index,
+        /// where its written loop is a text.
+        letters: Vec<(u32, crate::Letters)>,
     },
     /// A profile loop's program refused at REPLAY (LIB-SWITCH §4b) —
     /// the driver's typed refusal carried unaltered, with the loop
@@ -3024,6 +3028,13 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
+    /// A text of the profile ([`crate::LoopEntry::Text`]) draws nothing.
+    Text {
+        /// The written loop the text is.
+        loop_: u32,
+        /// Why.
+        fault: crate::TextFault,
+    },
     /// The extrude op refused. A loop it names is the profile's written
     /// one ([`ProfilePieces::written_loop`]).
     Extrude(ExtrudeError),
@@ -3786,6 +3797,28 @@ pub(crate) fn member_at(at: &[(crate::VarId, i64)], by: crate::Speaker<'_>) -> c
     )
 }
 
+/// Whether `slot` is a text's seat, which a value fills and no operation
+/// defines.
+fn is_lettering(slot: crate::OperandSlot) -> bool {
+    matches!(
+        slot,
+        crate::OperandSlot::Text(_) | crate::OperandSlot::Font(_)
+    )
+}
+
+/// What a person does about a deleted read at `slot`.
+fn point_again(slot: crate::OperandSlot) -> String {
+    match slot {
+        crate::OperandSlot::Text(_) => {
+            "write a string there, or read a text variable that is still there".to_owned()
+        }
+        crate::OperandSlot::Font(_) => {
+            "write a font there, or read a font variable that is still there".to_owned()
+        }
+        _ => format!("point the {slot} at a live operation"),
+    }
+}
+
 // LIB-DOORS F6 (reopened on review): the human-readable rendering the
 // bindings' exception messages consume. Each arm names the failing op
 // and then FORWARDS its payload's own sentence — the kernel refusal
@@ -3832,20 +3865,39 @@ impl crate::spoken::Say for NodeErrorKind {
                 Said(source, by)
             ),
             Self::Profile(e) => write!(f, "the replayed profile failed validation: {e}"),
-            Self::RepeatedProfile { error, at } => {
+            Self::RepeatedProfile { error, at, letters } => {
                 write!(f, "the replayed profile failed validation: {error}")?;
                 if !at.is_empty() {
                     f.write_str(", counting loops as drawn")?;
                 }
                 for (i, (kernel, loop_, member)) in at.iter().enumerate() {
                     let lead = if i == 0 { ", where" } else { "," };
-                    write!(
-                        f,
-                        "{lead} loop {kernel} is written loop {loop_}{}",
-                        AtMember(member)
-                    )?;
+                    match letters.iter().find(|(drawn, _)| drawn == kernel) {
+                        Some((_, letters)) => write!(
+                            f,
+                            "{lead} loop {kernel} is {letters} of the text at written loop {loop_}"
+                        )?,
+                        None => write!(
+                            f,
+                            "{lead} loop {kernel} is written loop {loop_}{}",
+                            AtMember(member)
+                        )?,
+                    }
                 }
-                Ok(())
+                if letters.is_empty() {
+                    return Ok(());
+                }
+                // The outlines of one text are apart as they are drawn, so
+                // only its size brings them together.
+                let one_text =
+                    letters.len() == at.len() && at.iter().all(|(_, loop_, _)| *loop_ == at[0].1);
+                let recourse = if one_text {
+                    "make the text taller"
+                } else {
+                    "set the text apart from the loop that it meets, or cut or join the two as \
+                     bodies"
+                };
+                write!(f, ". {}", crate::sentence::Recourse(recourse))
             }
             Self::ProfileLaneReplay {
                 loop_,
@@ -3895,6 +3947,9 @@ impl crate::spoken::Say for NodeErrorKind {
                 say!(f, format_args!("{chain} refused at "), told)
             }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
+            Self::Text { loop_, fault } => {
+                write!(f, "{}", crate::program::TextRefused(*loop_, fault))
+            }
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
                 f,
@@ -4102,9 +4157,20 @@ impl crate::spoken::Say for NodeErrorKind {
                     | crate::SlotKind::Leaning => "a body or a source",
                     crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
                     crate::SlotKind::Is(crate::VarKind::Path) => "a path",
+                    crate::SlotKind::Is(crate::VarKind::Text) => "a string",
+                    crate::SlotKind::Is(crate::VarKind::Font) => "a font",
                     _ => "something",
                 },
-                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+                crate::sentence::Recourse(point_again(*slot))
+            ),
+            Self::UnresolvedRead { slot, var } if is_lettering(*slot) => say!(
+                f,
+                format_args!("its {slot} {} ", slot.agree("reads", "read")),
+                by.said_var(*var),
+                format_args!(
+                    ", which was deleted. {}",
+                    crate::sentence::Recourse(point_again(*slot))
+                )
             ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
@@ -4112,7 +4178,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 by.said_var(*var),
                 format_args!(
                     ", which no live operation defines: what it read was deleted. {}",
-                    crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+                    crate::sentence::Recourse(point_again(*slot))
                 )
             ),
             Self::SelectResolve {
@@ -4589,6 +4655,7 @@ impl NodeErrorKind {
             | Self::ProfileReplay { .. }
             | Self::ProfileLaneReplay { .. }
             | Self::Trace(_)
+            | Self::Text { .. }
             | Self::Extrude(_)
             | Self::Revolve(_)
             | Self::Tube(_)
@@ -8443,6 +8510,9 @@ fn resolve_refusal(fault: crate::program::ProgramResolveFault) -> NodeErrorKind 
             NodeErrorKind::Expr { slot, source }
         }
         crate::program::ProgramResolveFault::Trace(refusal) => NodeErrorKind::Trace(refusal),
+        crate::program::ProgramResolveFault::Text { loop_, fault } => {
+            NodeErrorKind::Text { loop_, fault }
+        }
         // A block's count, refused as every reader's of its index is.
         crate::program::ProgramResolveFault::Members { fault, .. } => fault.node_error(),
         crate::program::ProgramResolveFault::Unlisted { .. } => {
@@ -9246,8 +9316,9 @@ where
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
             let first_pass = T::is_first_pass(op_env.lane.params, op_env.lane.nominal);
+            let nominal = op_env.lane.nominal;
             let resolved =
-                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                match program.resolve_with(nominal, nominal, nominal_traces.as_ref(), doc) {
                     Ok(r) => r,
                     Err(fault) => {
                         let kind = resolve_refusal(fault);
@@ -9292,7 +9363,7 @@ where
                         band,
                     };
                     let lane_traces = program.runs_from_the_pen().then_some(lane_traces);
-                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
+                    match program.resolve_with(env, nominal, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::ProfileForm::Lane(r),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
@@ -9322,8 +9393,9 @@ where
                 tol,
                 band,
             });
+            let nominal = op_env.lane.nominal;
             let resolved =
-                match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
+                match program.resolve_with(nominal, nominal, nominal_traces.as_ref(), doc) {
                     Ok(r) => r,
                     Err(fault) => {
                         let kind = resolve_refusal(fault);
@@ -9346,7 +9418,7 @@ where
                         tol,
                         band,
                     });
-                    match program.resolve_with(env, lane_traces.as_ref(), doc) {
+                    match program.resolve_with(env, nominal, lane_traces.as_ref(), doc) {
                         Ok(r) => wire::PathForm::Lane(r.loops),
                         Err(fault) => return fail(bracket, resolve_refusal(fault)),
                     }
@@ -10448,6 +10520,18 @@ where
                     h.write_u64(at.steps().len() as u64);
                     for &step in at.steps() {
                         h.write_u64(u64::from(step));
+                    }
+                    // What a letter's outline is named by.
+                    if let Some((letter, segments)) = at.letter_sides() {
+                        h.write_u64(letter.chars.len() as u64);
+                        for id in &letter.chars {
+                            h.write_id(id.0);
+                        }
+                        h.write_u64(u64::from(letter.glyph));
+                        h.write_u64(u64::from(letter.contour));
+                        for &segment in segments {
+                            h.write_u64(u64::from(segment));
+                        }
                     }
                 }
             }
@@ -12067,7 +12151,27 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             feed_member_at(h, at);
         }
     };
+    // An outline of a letter, under a tag that no other locator starts
+    // with.
+    let letter = |h: &mut SegFeed<'a>, step: crate::StepId, l: &crate::LetterRef| {
+        h.write_tag(5);
+        h.write_id(step.0);
+        h.write_u64(l.chars.len() as u64);
+        for id in &l.chars {
+            h.write_id(id.0);
+        }
+        h.write_u64(u64::from(l.glyph));
+        h.write_u64(u64::from(l.contour));
+    };
     let pe = |h: &mut SegFeed<'a>, e: &crate::names::ProfileEdgeRef| match e {
+        crate::names::ProfileEdgeRef::Letter {
+            step,
+            letter: l,
+            segment,
+        } => {
+            letter(h, *step, l);
+            h.write_u64(u64::from(*segment));
+        }
         crate::names::ProfileEdgeRef::Piece {
             step,
             role: r,
@@ -12090,6 +12194,7 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(1);
             h.write_id(step.0);
         }
+        crate::names::RegionRef::Letter { step, letter: l } => letter(h, *step, l),
         crate::names::RegionRef::Section => h.write_tag(2),
     };
     // A run of pieces: one piece feeds as that piece, so a one-piece
@@ -12106,6 +12211,14 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
     };
     let pv = |h: &mut SegFeed<'a>, v: &crate::names::ProfileVertexRef| match v {
+        crate::names::ProfileVertexRef::Letter {
+            step,
+            letter: l,
+            segment,
+        } => {
+            letter(h, *step, l);
+            h.write_u64(u64::from(*segment));
+        }
         crate::names::ProfileVertexRef::Piece {
             step,
             role: r,
@@ -13218,6 +13331,57 @@ mod name_feed_tests {
             })
             .collect();
         assert_eq!(keys.len(), 2 * regions.len());
+    }
+
+    /// **Each part of a letter's name is in its key**, for its wall, its
+    /// corner and its cap: every character, the glyph and the contour.
+    #[test]
+    fn a_letters_name_is_in_its_key() {
+        use crate::{CharId, LetterRef, ProfileEdgeRef, ProfileVertexRef, RegionRef};
+        let step = crate::node::StepId::new(0, 3);
+        let letter = |chars: &[u64], glyph, contour| LetterRef {
+            chars: chars
+                .iter()
+                .map(|&n| CharId(crate::MintId::new(0, n)))
+                .collect(),
+            glyph,
+            contour,
+        };
+        let letters = [
+            letter(&[1], 0, 0),
+            letter(&[2], 0, 0),
+            letter(&[1, 2], 0, 0),
+            letter(&[1], 1, 0),
+            letter(&[1], 0, 1),
+        ];
+        let segs = |letter: &LetterRef| {
+            let (letter, segment) = (letter.clone(), 0);
+            let wall = ProfileEdgeRef::Letter {
+                step,
+                letter: letter.clone(),
+                segment,
+            };
+            let corner = ProfileVertexRef::Letter {
+                step,
+                letter: letter.clone(),
+                segment,
+            };
+            [
+                RoleSeg::Lateral(wall.into()),
+                RoleSeg::LateralEdge(corner),
+                RoleSeg::Cap(CapEnd::End, RegionRef::Letter { step, letter }),
+            ]
+        };
+        let keys: std::collections::BTreeSet<ContentKey> = (letters.iter())
+            .flat_map(segs)
+            .map(|seg| {
+                key(&StableName {
+                    path: vec![seg],
+                    ..leaf(1)
+                })
+            })
+            .collect();
+        assert_eq!(keys.len(), 3 * letters.len());
     }
 
     /// `name` one level deeper, held in turn by each shape a segment

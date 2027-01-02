@@ -253,7 +253,8 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
         | E::NameOutsidePartWorld { name }
         | E::NameOnDroppedStep { name, .. }
         | E::NameOnDroppedSection { name, .. }
-        | E::NameOnDroppedStrut { name, .. } => {
+        | E::NameOnDroppedStrut { name, .. }
+        | E::NameOnDroppedCharacter { name, .. } => {
             (none(), none(), none(), none(), named(name), none())
         }
         E::Pin { .. } | E::PartEdit { .. } | E::RemainderEdit { .. } => {
@@ -574,7 +575,8 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
         | E::StrandedPartRead { name, .. }
         | E::NameOnDroppedStep { name, .. }
         | E::NameOnDroppedSection { name, .. }
-        | E::NameOnDroppedStrut { name, .. } => {
+        | E::NameOnDroppedStrut { name, .. }
+        | E::NameOnDroppedCharacter { name, .. } => {
             (none(), named(name), none(), none(), none(), none())
         }
         E::Edit { .. } => (none(), none(), none(), none(), none(), none()),
