@@ -143,11 +143,8 @@ impl Net {
     /// The Greville abscissae: a linear function's controls, so at height
     /// zero the net is the ruling parameterised by `t`.
     fn greville(&self) -> Vec<f64> {
-        let (p, knots) = (self.degree, self.knots());
-        #[allow(clippy::cast_precision_loss)]
-        (0..knots.len() - p - 1)
-            .map(|i| knots[i + 1..=i + p].iter().sum::<f64>() / p as f64)
-            .collect()
+        let knots = KnotVector::clamped(self.knots(), self.degree).unwrap();
+        knots.greville_abscissae().collect()
     }
 
     fn curve(&self, chart: Ruled) -> NurbsCurve3<f64> {
@@ -175,7 +172,7 @@ impl Net {
     }
 
     /// The bumped control's basis function's largest value, by a dense
-    /// walk: the net's distance from every ruled chart is `|height|`
+    /// walk of each knot span: the net's distance from every ruled chart is `|height|`
     /// times it.
     fn peak(&self) -> f64 {
         let unit = Self {
@@ -183,10 +180,10 @@ impl Net {
             ..self.clone()
         }
         .curve(Ruled::Plane);
-        let n = 1u32 << 14;
-        (0..=n)
-            .map(|i| f64::from(i) / f64::from(n))
-            .chain(self.greville())
+        let n = 1u32 << 12;
+        self.knots()
+            .windows(2)
+            .flat_map(|w| (0..=n).map(move |i| w[0] + (w[1] - w[0]) * f64::from(i) / f64::from(n)))
             .map(|t| unit.eval(t).z.abs())
             .fold(0.0, f64::max)
     }

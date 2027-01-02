@@ -890,6 +890,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                     },
                 ],
                 radius_lever_of: Some(0),
+                asked: None,
             },
         ),
     ]
