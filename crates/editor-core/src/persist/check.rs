@@ -450,7 +450,7 @@ fn read_refusal(
             slot,
             var: Box::new(snapshot.spoken_var(var)),
             found: declared,
-            expected: crate::SlotKind::Is(VarKind::from(referenced)),
+            expected: crate::SlotKind::Is(referenced),
         },
         (
             ReadAddress::Payload,

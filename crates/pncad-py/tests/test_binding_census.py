@@ -3822,6 +3822,9 @@ NOT_BOUND = {
     "ThreadLength": SHAPE,
     "ThreadLengths": SHAPE,
     "ThreadTableFault": SHAPE,
+    # What one leaf of a formula reads; a Python formula is read back as
+    # its text (`Doc.unparse`).
+    "VarRead": SHAPE,
     "SizeDef": SHAPE,
     # B-FACE-FRAME IS GONE FROM THIS ROSTER, closed at
     # LIB-B-FACE-FRAME, and the id left `FAMILIES` with it. It cited

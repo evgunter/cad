@@ -2751,7 +2751,7 @@ fn read_refusal<P>(
             node,
             slot,
             found: declared,
-            expected: crate::SlotKind::Is(VarKind::from(referenced)),
+            expected: crate::SlotKind::Is(referenced),
         },
         (
             ExprSite::Payload,
