@@ -2,10 +2,12 @@
 id: a-rays-torus-quartic-is-formed-twice-and-its-turns-have-a-cubic-solver-of-their-own
 kind: issue
 title: A ray's torus quartic is formed twice, and its turns have a cubic solver beside the resolvent's
-status: open
+status: closed
 opened: 2027-01-02
 priority: P3
 cost: E
+closed: 2027-01-02
+pr: 12486
 ---
 
 Found by both first reviews of PR 11880, in code that it adds.
@@ -26,3 +28,12 @@ dozen operations a ray.
 **Closes when** one door hands a line's roots and its turns off one quartic, or the
 doc says why two are wanted. `oneround/torus-root-place` changes the same doors, so
 it is done after that, or there.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+One door, `line_torus_crossings`, hands back each crossing with the turns about
+it, and both cubic readings of the line's turns are gone with the quartic.

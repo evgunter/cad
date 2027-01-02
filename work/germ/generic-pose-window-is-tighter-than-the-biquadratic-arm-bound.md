@@ -2,10 +2,12 @@
 id: generic-pose-window-is-tighter-than-the-biquadratic-arm-bound
 kind: issue
 title: the ray-torus generic-pose sweep holds roots to an absolute 1e-6 while the biquadratic arm documents a K*eps error, 1e-5 at eps 1e-6
-status: open
+status: closed
 opened: 2026-09-25
 priority: P4
 cost: E
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -36,3 +38,11 @@ window could also TIGHTEN off the arm. That needs the arm's `Zero` to
 be visible to the tally.
 
 Moved from GERMCERT to GERM on 2026-11-02, by `git mv`, when GERMCERT merged into GERM: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so GERM, GERMCERT, ROOTS and APEX came in under one budget.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+No arm drops a term, and each crossing stands on the tube to its rounding.

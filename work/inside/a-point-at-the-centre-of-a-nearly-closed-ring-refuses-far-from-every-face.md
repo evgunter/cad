@@ -2,11 +2,13 @@
 id: a-point-at-the-centre-of-a-nearly-closed-ring-refuses-far-from-every-face
 kind: issue
 title: Point-in-solid refuses at the centre of a ring whose tube nearly reaches its axis, though the kept face is far away
-status: open
+status: closed
 opened: 2026-12-27
 priority: P2
 cost: M
 refs: [11758]
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -41,3 +43,14 @@ outer side, that have to be kept.
 A stretch of the ray whose roots the door cannot count is dropped where the
 face is clear of it, as `spline_crossings` drops one by `none_within`, and
 the roots elsewhere are read.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+A line through the centre comes to the tube's inner side by the gap that is left
+there, and reads past the band as soon as the gap does. The centre of this row's
+body reads outside from a gap of 12 ε
+(`bool3_torus_doors::the_centre_of_a_nearly_closed_ring_reads_outside`, `sweep`).

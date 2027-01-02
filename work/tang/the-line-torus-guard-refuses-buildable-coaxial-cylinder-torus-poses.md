@@ -78,3 +78,10 @@ holds: its carriers cross off the circle, so `coaxial_tangent` gives none.
 ## Merged from `a-rim-locus-tangency-through-two-faces-interiors-mints-no-face-face-row`
 
 The torus in a bore of radius `R + r` (`a_torus_in_a_bore_refuses_typed`) is this row's too. When the guard admits a ruling that crosses the circle, that pose must also mint the face–face row for the circle running through both faces' interiors, as the ball in a bore and the torus on a plate do (C7, `crates/topo/README.md`), and `census`'s `tangent_pair_at_rest` must read the same circle.
+
+## 2027-01-02: what PR 12486 changes here
+
+The line × torus door has no silent answer within the band any more: a line
+within 9 ε of the tube is refused on either side of it. So the guard in `glue.rs`
+can admit lines, and the poses here can be built and pinned at their closed
+forms. That PR leaves the guard as it is.

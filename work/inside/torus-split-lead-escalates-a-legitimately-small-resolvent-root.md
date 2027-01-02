@@ -2,10 +2,12 @@
 id: torus-split-lead-escalates-a-legitimately-small-resolvent-root
 kind: issue
 title: line_torus_roots' rung 3 (line_quadric_torus_split_lead) escalates every ray whose odd coefficient is small but decided nonzero, not only a rounding-scale contradiction
-status: open
+status: closed
 opened: 2026-09-25
 priority: P2
 cost: M
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -57,3 +59,11 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
 
 - 2026-12-24 — Cost `D` becomes M. The ladder is now `geom_brep::quartic::depressed_quartic_roots`, whose doc states that a legitimate small root reaches rung 3 and cites this row, so the wrong story is fixed and the abstention is what remains. `line_torus_roots` is in `crates/geom-brep/src/curve_face/line_quadric.rs`.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+The ladder with its resolvent is left to the circle's half-angle quartic alone.

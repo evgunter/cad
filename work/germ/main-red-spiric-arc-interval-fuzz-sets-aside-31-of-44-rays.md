@@ -2,10 +2,12 @@
 id: main-red-spiric-arc-interval-fuzz-sets-aside-31-of-44-rays
 kind: issue
 title: main-red (ε 1e-6): topo's splitting::spiric_arc::fuzz::random_arcs_at_interval sets aside 31 of 44 rays at seed 0xeae65a327c6e4602
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
+closed: 2027-01-02
+pr: 12486
 ---
 
 Found by LATHE's `lathe/skin-sub-arc-walls` on PR 7478's gate (run 45189986017, `test (kernel)`, the ε 1e-6 leg), and reproduced on `main`.
@@ -44,3 +46,13 @@ Bisect at this seed. Either the rays set aside are honest refusals and the fuzz'
 - So this row is likely the same failure and already repaired. Seed
   `0xeae65a327c6e4602` is not named in that file.
 - Next step: one replay of the seed at ε 1e-6 at the new path, then close.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+At this row's seed, at ε 1e-6, 4 of the 44 rays are set aside, where 31 were. The
+rays were refused by the quartic's wide band, and the ceiling had been put right
+before (`main-red-spiric-arc-interval-fuzz-fails-at-1e-6-on-seed-0x139cdf42d954efca`).

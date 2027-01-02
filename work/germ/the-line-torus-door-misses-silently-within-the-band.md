@@ -2,11 +2,13 @@
 id: the-line-torus-door-misses-silently-within-the-band
 kind: issue
 title: The line × torus root door answers a silent Miss on a line passing within the zero band of the torus: its count-0 Miss is decided on the quartic's discriminant, not on a clearance
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [a-torus-touch-at-a-definite-non-elliptic-point-refuses-r-tan, line-torus-roots-may-certify-noise-when-the-line-origin-is-far]
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -124,3 +126,15 @@ The margin reads the gap about 16 times too long (at 1e-9, 9.5e-9 for a gap of
 a body whose edge stands within ε of the torus with no contact on record
 (`ContactRecords` is empty at +0.9 ε in ∪ and ∩). The same dip off a plane
 puts its touch on record in ∪, and off a cone refuses.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+So a silent answer is a clearance in metres, decided at the line's nearest turn.
+Over the three directions of this row's first table, 400 lines each, a line
+within 9 ε of the tube is refused on either side of it, and from 12 ε every one
+is answered. The guard in `glue.rs` is not lifted here: that is
+`the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses`.

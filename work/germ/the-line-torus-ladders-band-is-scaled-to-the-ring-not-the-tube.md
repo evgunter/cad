@@ -2,10 +2,12 @@
 id: the-line-torus-ladders-band-is-scaled-to-the-ring-not-the-tube
 kind: issue
 title: The line × torus ladder refuses over a band growing as √(ε·R), so rays across a thin tube (r a few hundred ε at R = 1) are set aside even when they lie hundreds of ε clear of the oval
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-11-23
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -73,3 +75,12 @@ in a plane that cuts the torus.
   scale: dividing by the tube's scale alone would leave it `d²`. Next step:
   see whether the `q̂ = 0` count can be read from `p`, `s` and `p² − 4s`,
   where `Δ = 16·s·(p² − 4s)²`, before `Δ` is asked.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+Each margin is a distance to the tube, so the band is `Kε` on every ring, and the
+level lines of this row's table are answered from 12 ε.

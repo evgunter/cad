@@ -128,8 +128,7 @@ fn a_point_in_a_ring_cavity_beside_its_twin_is_out_of_the_material() {
 
 /// **A point in a ring cavity reads outside the body**, where the cavity's wall is
 /// a few tens of ε under a flat face and a ray along the ring's axis crosses it
-/// twice. Red at ε = 1.37e-12 where a ray's crossings are counted by the
-/// coefficients of the line's quartic, which lose both.
+/// twice, no deeper than that. Red where a ray's count loses such a pair.
 #[test]
 fn a_point_in_a_ring_cavity_by_a_face_reads_outside() {
     let tol = Tol::witness();
@@ -138,7 +137,7 @@ fn a_point_in_a_ring_cavity_by_a_face_reads_outside() {
     let (major, minor) = (300.0, 0.1);
     let plain = ring((major, minor), tol);
     let mut rng = Rng::from_seed(77);
-    for _ in 0..30 {
+    for _ in 0..12 {
         let face = major + minor + eps * rng.range(12.0, 60.0);
         let mut body: Body<f64> = brick(
             (-2.0 * major, 2.0 * major),

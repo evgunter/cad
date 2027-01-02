@@ -2,10 +2,12 @@
 id: line-torus-quartic-reads-its-closest-approach-off-an-offset-that-counts-the-start-twice
 kind: issue
 title: LineTorusQuartic::of reads the ray's closest approach to the torus centre off w0 − d·(w0·d), which over a box counts the start twice
-status: open
+status: closed
 opened: 2026-11-28
 priority: P2
 cost: E
+closed: 2027-01-02
+pr: 12486
 ---
 
 
@@ -34,3 +36,11 @@ The wall's `c` before PR 7724 read `[-1.4e-6, 4.0e-4]` against a true
 The torus's `m` has the same shape. There is no run clamp here, so the
 single-read form is exact in every regime. At `f64` it changes the bits
 by rounding: say what moved, as PR 7724 did for the wall.
+
+## Closed 2027-01-02
+
+A line's crossings of a torus are now read on the line's own distance to the
+tube (`crates/geom-brep/src/curve_face/torus_turns.rs`): the places where it
+turns, three at most, and the side of the tube at each, a decided length. No
+quartic is formed.
+`LineTorusQuartic` is gone.
