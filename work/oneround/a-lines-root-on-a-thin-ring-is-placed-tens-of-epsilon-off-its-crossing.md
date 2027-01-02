@@ -2,12 +2,14 @@
 id: a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing
 kind: issue
 title: A line's root on a thin ring is placed tens of epsilon off its crossing, so a point beside the ring reads on the wrong side
-status: dispatched
+status: closed
 opened: 2026-12-27
 priority: P0
 cost: H
 branch: oneround/torus-root-place
 refs: [11880, line-torus-coefficients-lose-a-shallow-crossing-to-their-formation, solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish]
+closed: 2027-01-02
+pr: 12435
 ---
 
 
