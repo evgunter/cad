@@ -130,3 +130,18 @@ document's node (`export/import-node`), dual, letter H.
   cell's placement now, since that is file data.
 - `the-viewer-cannot-place-a-step-file` stays P1: reading another tool's
   file is interop and not authoring.
+
+## 2027-01-02: PR 11679's fixes read, and the file's saved form
+
+- The fix pass is read and approved. Each planted fault now reds a named
+  test, apart from two that change nothing: the file's hash and the
+  written uncertainty in the node's key, which the file id and the slot
+  cover.
+- **An imported file will be held as a font's file is**: named by its
+  hash, its bytes once. `[import.document]` asks for that already, so it
+  is no design question. It is a unit of its own, stacked on PR 11679
+  (`export/import-file-by-hash`), because that PR is reviewed and every
+  week of main costs it a hard merge. The alternative was to grow PR 11679
+  so that no pin moves later; no document is saved yet outside this
+  repository, so nothing is owed. Tier: single, full.
+- EXPORT takes the store row from VERSIONS with it.
