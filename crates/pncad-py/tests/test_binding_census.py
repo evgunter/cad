@@ -3561,9 +3561,13 @@ NOT_BOUND = {
     # wheel is never built with it.
     "cap_role": INTERIOR,
     "swept_region": INTERIOR,
+    "ProgramArcArrival": INTERIOR,
     "ProgramArcData": INTERIOR,
     "ProgramDirectedTarget": INTERIOR,
     "ProgramDirection": INTERIOR,
+    "ProgramFilletTo": INTERIOR,
+    "ProgramLineArrival": INTERIOR,
+    "ProgramRounding": INTERIOR,
     "ProgramStep": INTERIOR,
     "ProgramTarget": INTERIOR,
     "Revolution": INTERIOR,

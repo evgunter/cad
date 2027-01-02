@@ -1771,19 +1771,19 @@ class Line:
     """The lines a fillet arrives on."""
 
     @staticmethod
-    def along(line: tuple[_Pt, Direction], /) -> Along:
+    def along(line: tuple[_Pt, Direction]) -> Along:
         """The line through a point along a direction. The fillet ends at
         its tangent point on it. The point only fixes the line: it need not
         be on the path."""
     @overload
     @staticmethod
-    def ends_at(end: tuple[_Pt, Direction], /) -> EndsAt[_Pt]:
+    def ends_at(end: tuple[_Pt, Direction]) -> EndsAt[_Pt]:
         """The line that ends at a point along a direction. At
         `Start(direction)` it closes the loop at a corner, and at
         `Start.arrives_tangent()` smoothly, along the entry's own line."""
     @overload
     @staticmethod
-    def ends_at(end: _OntoClose, /) -> EndsAt[StartToken]: ...
+    def ends_at(end: _OntoClose) -> EndsAt[StartToken]: ...
 
 class Arc:
     """The arcs a fillet arrives on."""
