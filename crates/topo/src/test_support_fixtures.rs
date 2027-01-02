@@ -2893,7 +2893,7 @@ pub fn certified_again(mut body: Body<f64>, tol: Tol) -> Result<Body<f64>, Strin
             // period: fixture — a turn to bring that parameter by its old one
             let turn = core::f64::consts::TAU;
             // atan2: turn — a conic's parameter at a vertex, about its own diameters
-            let t = (w.dot(v) / v.norm_squared()).atan2(w.dot(u) / u.norm_squared());
+            let t = Real::atan2(w.dot(v) / v.norm_squared(), w.dot(u) / u.norm_squared());
             t + turn * ((near - t) / turn).round()
         };
         let (t0, t1) = old.params();
