@@ -223,8 +223,8 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             Some(_) => (carrier.eval(t), None),
             None => {
                 let p = carrier.eval(t);
-                // question-mark: not-a-search — a landing that is not decided off the face is asked
-                // again at the node's own point, which answers or refuses for it.
+                // One that is not decided off the face is asked again at the
+                // node's own point, which answers or refuses for it.
                 if matches!(landing(y, face, p, band), Ok(Landing::Out)) {
                     continue;
                 }
