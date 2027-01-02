@@ -327,3 +327,5 @@ PR 12471: the author reported at 2027-01-02T16:55Z, while both reviews ran, a de
 PR 12452: R1 (r1) delivered 2027-01-02T17:39Z, APPROVE-WITH-FIXES 0/3/8, b9dd55c6e2. Sent to the lane at once, with the order to push nothing while R2 reads the frozen head.
 
 PR 12474: x3 delivered 2027-01-02T18:40Z, APPROVE-WITH-FIXES 0/5/7, 1a076d33ff.
+
+PR 12453 merged 2027-01-02T18:46Z (892a302a8e), check, demos, gates clean at da26778777.
