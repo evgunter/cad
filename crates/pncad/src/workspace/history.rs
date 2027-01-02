@@ -24,9 +24,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::store::{self, Area, Backend, DirBackend, MemoryBackend};
-use super::{WorkspaceError, check_format, write_format_if_absent};
-use crate::document::{ContentPin, DocumentId, ProfileDoc, canonical_bytes};
-use editor_core::persist::load_canonical;
+use super::{
+    Version, WorkspaceError, check_format, with_files, write_format_if_absent, write_version,
+};
+use crate::document::{ContentPin, DocumentId, ProfileDoc};
 use geom_core::Tol;
 
 /// **A history node's name**: the SHA-256 of its bytes.
@@ -120,51 +121,6 @@ impl HistoryNode {
     }
 }
 
-/// **A version's canonical bytes and its pin**, hashed once.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Version {
-    pin: ContentPin,
-    bytes: Vec<u8>,
-}
-
-impl Version {
-    /// The version `bytes` are.
-    #[must_use]
-    pub fn of_bytes(bytes: Vec<u8>) -> Self {
-        Self {
-            pin: ContentPin::of_bytes(&bytes),
-            bytes,
-        }
-    }
-
-    /// The version `doc` is.
-    ///
-    /// # Errors
-    ///
-    /// [`WorkspaceError::Save`] for a document the shared validator
-    /// refuses.
-    pub fn of(doc: &ProfileDoc, tol: Tol) -> Result<Self, WorkspaceError> {
-        canonical_bytes(doc, tol)
-            .map(Self::of_bytes)
-            .map_err(|error| WorkspaceError::Save {
-                id: doc.id(),
-                error: Box::new(error),
-            })
-    }
-
-    /// The version's pin.
-    #[must_use]
-    pub fn pin(&self) -> ContentPin {
-        self.pin
-    }
-
-    /// The version's canonical bytes.
-    #[must_use]
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes
-    }
-}
-
 /// **Where a reopened document's history attaches.**
 #[derive(Debug)]
 pub struct Attached {
@@ -190,7 +146,8 @@ pub struct Nodes {
 enum Held {
     /// In this area, read whole.
     At(Area, Version),
-    /// Nowhere whole: a file under its name holds other bytes.
+    /// Nowhere whole: a file under its name holds other bytes, or names a
+    /// file the store does not have.
     Bad(WorkspaceError),
     /// In neither area.
     Nowhere,
@@ -260,11 +217,14 @@ impl HistoryArea {
     ///
     /// Where `state` is not the version `node` pins.
     pub fn write(&self, node: &HistoryNode, state: &Version) -> Result<NodeId, WorkspaceError> {
-        assert_eq!(node.pin, state.pin, "a node is written with its own state");
+        assert_eq!(
+            node.pin,
+            state.pin(),
+            "a node is written with its own state"
+        );
         self.formatted()?;
-        if !matches!(self.held_state(state.pin)?, Held::At(..)) {
-            self.store
-                .write_version(Area::History, state.pin, &state.bytes)?;
+        if !matches!(self.held_state(state.pin())?, Held::At(..)) {
+            write_version(&*self.store, Area::History, state)?;
         }
         let bytes = node.bytes();
         let name = NodeId::of_bytes(&bytes);
@@ -304,13 +264,13 @@ impl HistoryArea {
         tol: Tol,
     ) -> Result<ProfileDoc, WorkspaceError> {
         let (area, version) = self.find_state(id, pin)?;
-        load_canonical(&version.bytes, id, tol).map_err(|error| WorkspaceError::Load {
+        version.load(id, tol).map_err(|error| WorkspaceError::Load {
             path: area.path(self.root(), pin),
             error: Box::new(error),
         })
     }
 
-    /// The bytes of state `pin`, as [`Self::state`] finds them.
+    /// State `pin` as [`Self::state`] finds it.
     ///
     /// # Errors
     ///
@@ -347,15 +307,21 @@ impl HistoryArea {
             let Some(bytes) = self.store.version(area, pin)? else {
                 continue;
             };
-            let version = Version::of_bytes(bytes);
-            if version.pin == pin {
-                return Ok(Held::At(area, version));
-            }
+            let path = || area.path(self.root(), pin);
+            let found = ContentPin::of_bytes(&bytes);
+            let bad = if found == pin {
+                match with_files(&*self.store, path, bytes)? {
+                    Ok(version) => return Ok(Held::At(area, version)),
+                    Err(error) => error,
+                }
+            } else {
+                WorkspaceError::VersionHash {
+                    path: path(),
+                    found,
+                }
+            };
             if let Held::Nowhere = held {
-                held = Held::Bad(WorkspaceError::VersionHash {
-                    path: area.path(self.root(), pin),
-                    found: version.pin,
-                });
+                held = Held::Bad(bad);
             }
         }
         Ok(held)

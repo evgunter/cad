@@ -28,3 +28,12 @@ CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_SEED=0x931b0e19f09c1358 CAD_FUZZ_EFFORT=1 \
 **Owed.** Say which side is wrong, the trace's or the arm's, and pin the
 pose. If it is the arm's classification, this is P0: the arm then answers
 wrongly.
+
+## 2026-12-29: another seed at 1e-6 (SECTARMS, the run on two nets)
+
+`CAD_FUZZ_SEED=0x80ac1c03b039a55e CAD_FUZZ_EFFORT=1` fails with 3 mismatches on
+one "cone near an apex" draw: apexes about `(1.656, 0.571, 1.568)` and
+`(2.963, -2.329, -0.267)`, slopes 0.1238 and 0.1434, margin −0.1951. On the
+partner's chart it traced `[Essential, Essential]` and classified
+`[Null, Null]`. At 1e-9 and at 1e-12 the seed passes. That branch changes no
+section code, and main was not run on the seed.

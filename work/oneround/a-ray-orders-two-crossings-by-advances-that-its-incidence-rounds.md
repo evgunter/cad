@@ -2,11 +2,13 @@
 id: a-ray-orders-two-crossings-by-advances-that-its-incidence-rounds
 kind: issue
 title: A ray orders two faces' crossings by advances that a small incidence rounds, so a point metres outside a thin wedge reads inside
-status: dispatched
+status: closed
 opened: 2026-12-27
 priority: P0
 cost: H
 branch: oneround/solid-contain-quotients
+closed: 2026-12-27
+pr: 11880
 ---
 
 

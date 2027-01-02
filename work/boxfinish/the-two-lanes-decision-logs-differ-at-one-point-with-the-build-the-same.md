@@ -288,7 +288,7 @@ The probes are on the never-merged branch
 | `axis_projection` (3) | `geom-brep`'s `pose::Polish::closest`: a margin built onto the band's edge | — | filed: `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md` |
 | `revolves_on_one_axis` | `geom-brep`'s `polish::pair_held` clamp: at an enclosure it did not return the run's end itself, so `walk::held` read no end and the pose took another path | one fact, read by an exact identity the box lane loses | built here |
 | `path_sweeps` | `geom-brep`'s `cylinder_rim_axial` skipped its decision on exact zeros, which only `f64` sees | one lane skipping a same-named decision | built here |
-| `vessel`, `cup` | `topo`'s `shell::CavityGate::at`: `cavity_embedded` runs at the box lane alone | a pass one scalar runs alone | `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` |
+| `vessel`, `cup` | `topo`'s `shell::CavityGate::at`: `cavity_embedded` runs at the box lane alone | a pass one scalar runs alone | `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` |
 | `die_composed`, `die_composed_tour`, behind the foot | `sweep`'s `Link::minted`: the box lane's Fillet fails at the mint (`Unminted::Unregulated`, "no spine-regularity token") where `f64` builds | a build the box lane refuses | `work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md` (PR 8474). With that branch merged, both documents build, and `die_composed_tour` records alike |
 
 ## Closed (PR 9112, 2026-12-13)
