@@ -2,10 +2,12 @@
 id: a-cut-by-a-tool-of-two-solids-that-touch-short-of-the-target-parts-over-a-box
 kind: issue
 title: The names of a cut by a tool of overlapping solids move as the target does, since the tool is joined only where the target's box reaches the overlap
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
+closed: 2027-01-02
+pr: 11337
 ---
 
 **Two faults were found here.** The box that parts though no member differs is
@@ -62,5 +64,21 @@ PRs 11316 and 11337 name each edge that a cut keeps of a joined tool by where it
 the names of the document above and of three like it, in both orders of the solids, are right near and far, and the same: 0 of
 51 differ in all eight.
 
-**Done when** the two are on main, and a wider draw of such documents, near and far, finds no name that turns on where the
-target stands.
+## Closed
+
+PRs 11316 and 11337 are on main. **The wider draw** (main f563aab9b16, `f64`): a bar and one or two more parts across its far
+end, each a wedge, a triangle, a hooked prism or a rod, flush with the bar or not, in every order of the parts, cut from a
+block that ends at 1.999 and at 2.001. 1,600 documents, 6,292 cuts:
+
+| | Before the two PRs (main 405b44efc9d) | Main f563aab9b16 |
+|---|---|---|
+| the same names near and far | 5,884 | 6,266 |
+| other names | 352 | **0** |
+| builds far and refuses near | 26 | 26 |
+| refuses both | 30 | 0 |
+
+No cut's names follow the order of the parts. The draw says that near and far agree. That the names are right was held against
+coordinates for the eight documents above, and for what the two PRs changed in BORDERS' 1,130 scenes.
+
+The 26 are one refusal of the uniting, in 13 documents:
+`a-union-refuses-with-the-bar-last-where-a-rod-touches-the-plane-of-a-prisms-bottom`.
