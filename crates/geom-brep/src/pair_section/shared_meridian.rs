@@ -379,7 +379,7 @@ impl SharedMeridian<f64> {
         let Ok(SectionRead::Built(section)) = pair else {
             return Err(not_one_loop);
         };
-        let domain = section.pose().domain();
+        let (searched, extent) = crate::ssi::searched_over(section.pose().domain());
         let carried = section.carry(Some(SsiLane::marched()), band)?;
         let ([branch], &[first, second]) = (carried.components(), nodes) else {
             return Err(not_one_loop);
@@ -389,7 +389,7 @@ impl SharedMeridian<f64> {
         };
         let foot = |node: SectionNode<f64>| match carried.site(node.point, band)? {
             SiteReading::OnArc(foot) => Ok(foot.t),
-            SiteReading::AtNode(_) => Err(CarryError::Desync(
+            SiteReading::AtNode(_) | SiteReading::AtJoint(_) => Err(CarryError::Desync(
                 "a cylinder and its cofactor list a node, and cross at every point they share",
             )),
         };
@@ -416,9 +416,9 @@ impl SharedMeridian<f64> {
                 .map_err(refused)?;
                 let lane = Lane::Spatial {
                     pair: (cylinder, cofactor),
-                    slab: domain.slab(),
+                    searched,
                 };
-                let locus = LocusCertificate::searched(net, lane, domain.extent, band)
+                let locus = LocusCertificate::searched(net, lane, extent, band)
                     .map_err(|located| refused(located.error))?;
                 Ok(BranchArc {
                     locus,

@@ -28,7 +28,8 @@ use crate::shared::patch::{QUAD_TARGET_LEN_FACTOR, Unmet, at_target, patch_net, 
 use core::num::NonZeroUsize;
 use geom_brep::props::PropsError;
 use geom_brep::props::quad::{
-    LaneEnd, LaneRun, LaneStop, mean_boundary_displacement, nurbs_patch_face,
+    LaneEnd, LaneRun, LaneStop, RoundWindow, mean_boundary_displacement, nurbs_patch_face,
+    nurbs_patch_face_rounds,
 };
 use geom_core::Interval;
 use geom_core::Tol;
@@ -67,6 +68,12 @@ const CORPUS_EPS: f64 = 1e-9;
 // under the run's target certifies instead, and the pin stands down
 // (see `pin_floor`).
 //
+// The number is the flux enclosure's width over three times the area
+// enclosure's LOWER end (`mean_boundary_displacement`), so it bounds
+// the true length whatever the true area. The two widest carriers were
+// once pinned over the middle of the area, at 2.47e-6 and 1.59e5, and
+// neither was a bound: the square's own area of 1 m² gives 9.9e15.
+//
 // They are pinned because "it refused, typed" is a contract a broken
 // engine also satisfies: without a number, a refusal that got 10×
 // worse still reads as green.
@@ -78,25 +85,25 @@ const CORPUS_EPS: f64 = 1e-9;
 // kernel's budget stops a lane at (`props::quad`'s
 // `KERNEL_QUESTION_WORK`) where no floor stops it first.
 
-/// Möbius-reparameterized quarter cylinder (weight ratio 100), exact-v.
-const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
-/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, read
-/// against the area pass's 32 cells a span: the meter divides the flux
-/// width by the area's midpoint, which that pass sets.
-const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
-/// Quarter torus, R = 2 m, r = 0.5 m. Its stopping width, measured at
-/// ε 1e-12 with the torus's composites posed per span
-/// (`geom_core::canonical_form::TorusPose`).
-const QUARTER_TORUS_FLOOR: f64 = 2.475_933_777_350e-8;
+/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, 4.36e-5 m³
+/// of flux, at the least area that the area pass's 32 cells a span enclose:
+/// `[0.238, 11.5]` m².
+const HYPAR_FLOOR: f64 = 6.104_244_289_052e-5;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
-/// the row for why). Round 8's own width.
-const SQUARE_FLOOR: f64 = 1.589_454_812_150e5;
-/// Unit sphere octant (degenerate pole row). Round 7's own width.
-const SPHERE_OCTANT_FLOOR: f64 = 5.794_444_984_153e-8;
-/// Quarter cylinder at r = 1 km: the floor is a LENGTH, so it scales
-/// with the part (1e3 × the metre-scale quarter cylinder's).
-const HUGE_CYLINDER_FLOOR: f64 = 3.298_068_401_329e-8;
+/// the row for why). Round 8's own width, 2.98e16 m³ of flux, at the least
+/// area enclosed: `[3.98e-6, 1.25e11]` m².
+const SQUARE_FLOOR: f64 = 2.493_670_766_062e21;
+
+// The carriers whose weights move both ways and that meet the target at every
+// ε the repo runs have no refusal to pin: each is pinned at the width of its
+// first answer, round 0 read alone, which no ε moves either (`pin_first`). A
+// rule that got ten times worse would still certify them.
+
+/// Quarter torus, R = 2 m, r = 0.5 m.
+const QUARTER_TORUS_FIRST: f64 = 4.522_501_372_547e-8;
+/// Unit sphere octant (degenerate pole row).
+const SPHERE_OCTANT_FIRST: f64 = 2.925_041_262_341e-8;
 /// The outcomes a probe is allowed to have on the run's ε — two
 /// honest postures plus the degenerate-face refusal, which is sound
 /// but is a capability gap and so is pinned per carrier.
@@ -150,6 +157,37 @@ fn pin_floor(name: &str, posture: Posture, floor: f64) {
              regression, not an ε row"
         ),
     }
+}
+
+/// Pin the width of one carrier's first answer: its round 0 read alone,
+/// against the width measured by this suite.
+#[track_caller]
+fn pin_first(
+    name: &str,
+    (ku, kv): (&KnotVector, &KnotVector),
+    net: &[[Interval; 3]],
+    weights: &[f64],
+    perimeter: f64,
+    first: f64,
+) {
+    let run = nurbs_patch_face_rounds::<f64>(
+        &patch_net(ku, kv, net, weights),
+        (0.0, 1.0, 0.0, 1.0),
+        perimeter,
+        0.0,
+        crate::shared::tol::band(),
+        RoundWindow::at(0),
+        &mut |_, _| Ok(false),
+    )
+    .expect("the carrier has an enclosure at round 0");
+    let width = mean_boundary_displacement(run.bounds.flux, run.bounds.area).unwrap();
+    println!("FIRST {name} {width:.12e}");
+    assert!(
+        (width - first).abs() <= 1e-3 * first,
+        "{name}: the first answer's width MOVED: {width:e} against the pinned {first:e}. \
+         No ε moves it, so it is a changed enclosure — re-measure and re-pin deliberately, \
+         never widen this bound"
+    );
 }
 
 // NOTE: there is no `pin_degenerate` helper any more. No carrier in
@@ -543,7 +581,15 @@ fn probe_sphere_octant() {
         None,
         Some(PI / 2.0),
     );
-    pin_floor("sphere-octant", posture, SPHERE_OCTANT_FLOOR);
+    assert_eq!(posture, Posture::Certified, "sphere-octant");
+    pin_first(
+        "sphere-octant",
+        (&kv2, &kv2),
+        &net,
+        &weights,
+        3.0 * PI / 2.0,
+        SPHERE_OCTANT_FIRST,
+    );
 }
 
 /// Quarter torus patch (R=2, r=0.5): dense oracle only.
@@ -574,7 +620,15 @@ fn probe_quarter_torus() {
         None,
         None,
     );
-    pin_floor("quarter-torus", posture, QUARTER_TORUS_FLOOR);
+    assert_eq!(posture, Posture::Certified, "quarter-torus");
+    pin_first(
+        "quarter-torus",
+        (&kv2, &kv2),
+        &net,
+        &weights,
+        2.0 * (PI / 2.0) * (rr + r) + 2.0 * (PI / 2.0) * r,
+        QUARTER_TORUS_FIRST,
+    );
 }
 
 /// Moebius-reparameterized quarter cylinder (weights scaled by
@@ -604,7 +658,8 @@ fn probe_moebius_quarter_cylinder() {
         Some(PI),
         Some(PI),
     );
-    pin_floor("moebius-quarter-cylinder", posture, MOEBIUS_FLOOR);
+    // Its weights stand still along `v`, so it is read once, by its strips.
+    assert_eq!(posture, Posture::Certified, "at every ε");
 }
 
 /// Bilinear rational reparameterized unit square at z=1 with EXTREME
@@ -702,9 +757,8 @@ fn quarter_cylinder_probe(name: &str, r: f64, h: f64) -> Posture {
 /// Scale extremes: quarter cylinders at r = 1e-6 and r = 1e3 — the two
 /// ends of the LENGTH meter.
 ///
-/// The 1 µm carrier's convergence floor scales with the part (1e-9× the
-/// metre-scale quarter cylinder's), so convergence is never its
-/// problem. What it runs into instead is the FACE-EXTENT gate, whose
+/// The 1 µm carrier's width scales with the part, so convergence is never
+/// its problem. What it runs into instead is the FACE-EXTENT gate, whose
 /// lever is also a length: the face's mean width is `area/perimeter` ≈
 /// 0.22 µm, which is above ε = 1e-9 but BELOW ε = 1e-6 — so at the
 /// coarse row the run's own tolerance says this face is degenerate,
@@ -712,8 +766,8 @@ fn quarter_cylinder_probe(name: &str, r: f64, h: f64) -> Posture {
 /// ε-keyed rather than waived here, and it predates the meter guard
 /// (verified: the pre-guard engine refuses the same row identically).
 ///
-/// The 1 km carrier's width is 1e3× the metre-scale one's: it
-/// certifies at 1e-6 and 1e-9 and stops short at 1e-12.
+/// The 1 km carrier's width is 1e3× the metre-scale one's, which is a
+/// few roundings: it certifies on every ε row.
 #[test]
 fn probe_scale_extremes() {
     let tiny = quarter_cylinder_probe("tiny-cylinder", 1e-6, 2e-6);
@@ -730,11 +784,8 @@ fn probe_scale_extremes() {
          own tolerance there) — got {tiny:?} at ε = {:e}",
         Tol::witness().get().eps
     );
-    pin_floor(
-        "huge-cylinder",
-        quarter_cylinder_probe("huge-cylinder", 1e3, 2e3),
-        HUGE_CYLINDER_FLOOR,
-    );
+    let huge = quarter_cylinder_probe("huge-cylinder", 1e3, 2e3);
+    assert_eq!(huge, Posture::Certified, "at every ε");
 }
 
 /// ANTI-VACUITY: a probe in this suite must still CERTIFY on the run's
@@ -752,11 +803,9 @@ fn probe_scale_extremes() {
 ///   ε in the matrix; if it ever refuses, the engine has stopped being
 ///   able to answer at all.
 /// - **At the corpus ε and coarser**: the rational quarter cylinder
-///   must certify, so the rational lane is covered too. Below the
-///   corpus ε this is not available and pretending otherwise would be
-///   the ε-blindness the [`Posture`] docs describe: the rational
-///   target is ε-coupled against a stop that is not, so at ε = 1e-12
-///   a rational carrier here may honestly stop short.
+///   must certify, so the rational lane is covered too. (It is read by its
+///   strips to its rounding, so it does below the corpus ε as well; the
+///   carriers whose weights vary along `v` may stop short there.)
 ///
 /// (Containment is checked inside [`probe`]: certifying with a bracket
 /// that excluded the truth fails there, not here.)
@@ -828,8 +877,8 @@ fn probe_half_cylinder_interior_knot() {
         Some(2.0 * PI),
         Some(2.0 * PI),
     );
-    // Its exact-v arm reaches 4.27e-10 m at the budget, under the
-    // tightest row's 1.024e-9 m target, so it certifies on every row.
+    // Its weights stand still along `v`, so it is read once along its
+    // strips, to its rounding, and certifies on every row.
     assert_eq!(posture, Posture::Certified, "half-cylinder-2span");
 }
 
@@ -1154,13 +1203,13 @@ fn quarter_torus_closed(rr: f64, r: f64) -> (f64, f64) {
     (flux, area)
 }
 
-/// **The 9×9 conic torus meets its target at round 3.** The quarter
+/// **The 9×9 conic torus meets its target at its first round.** The quarter
 /// torus at 12× (R = 24 m, r = 6 m) on 9×9 conic spans (PR 5589's first
 /// reviewer's witness) stopped at the budget after round 6 while its
 /// schedule was laid over the face, each span getting about a ninth of the
-/// cells a one-span patch gets. Laid per span, its round 3 meets the
-/// reporting target, with round 4 inside the kernel's budget
-/// (`KERNEL_QUESTION_WORK`); that round's bracket holds the closed-form
+/// cells a one-span patch gets. Read a span at a time by the high-order
+/// rule, round 0 meets the reporting target, and its bracket holds the
+/// closed-form
 /// flux and area. The flux is read about the origin with the patch's
 /// normal inward, so its value is `−∫ S·n dA`. Whole against its tiles,
 /// under one budget: `topo`'s `a_conic_torus_whole_and_as_tiles_spend_alike`.
@@ -1181,7 +1230,7 @@ fn a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_f
     .expect("the conic torus has an enclosure");
     assert_eq!(
         (run.end, run.rounds),
-        (LaneEnd::Accepted(LaneStop::Refinable), 4),
+        (LaneEnd::Accepted(LaneStop::Refinable), 1),
         "{run:?}"
     );
     assert!(

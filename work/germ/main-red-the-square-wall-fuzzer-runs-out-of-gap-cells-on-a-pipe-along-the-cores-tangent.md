@@ -41,3 +41,6 @@ Neither was replayed on the other.
 Two more, 2026-12-26 (SECTARMS, PR 10955), each with 2 mismatches on that PR's
 branch and the same 2 on main alone at `361b92a4ee`: `0x305335c5fb177649` at
 ε 1e-9 and `0x0dc4be562db20ac6` at ε 1.37e-12.
+
+That branch at `2f19e55219` drew two more, 2 mismatches each, not replayed on
+main: `0x12afbfd6f641d63c` at ε 1e-9 and `0xfc9c056ff2e37fad` at ε 1e-6.

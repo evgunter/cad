@@ -70,7 +70,7 @@ fn line_to(x: f64, y: f64) -> ProgramStep<Formula> {
 /// solid lid, [`R_VENT`] its annular twin.
 fn lid_meridian(bore: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(lpt(bore, LID_BASE)),
+        ProgramStep::Start(lpt(bore, LID_BASE)),
         line_to(R_FLANGE, LID_BASE),
         line_to(R_NECK, Y_FLANGE),
         ProgramStep::ArcTo(ProgramArcData::Center {
@@ -317,7 +317,7 @@ fn two_slits_on_one_meridian_carry_the_band_that_made_each() {
             .iter()
             .filter_map(|(n, _)| match (role, &n.path[..]) {
                 ("slit", [RoleSeg::BandSlit { edge, band }])
-                | ("cross", [RoleSeg::BandCross { edge, band }])
+                | ("cross", [RoleSeg::BandCross { edge, band, .. }])
                     if **edge == seam =>
                 {
                     Some(band.clone())
@@ -428,7 +428,7 @@ fn one_request_builds_the_kernels_body() {
                 }
                 Ok(Surface::Plane { .. }) => "plane".to_owned(),
                 Ok(Surface::Cylinder { .. }) => "cylinder".to_owned(),
-                Ok(Surface::Cone { .. }) => "cone".to_owned(),
+                Ok(Surface::Cone(_)) => "cone".to_owned(),
                 Ok(Surface::Sphere { .. }) => "sphere".to_owned(),
                 _ => "?".to_owned(),
             })

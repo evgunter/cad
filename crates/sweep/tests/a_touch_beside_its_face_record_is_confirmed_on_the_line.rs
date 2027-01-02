@@ -664,7 +664,7 @@ fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
         let plane = topo::splitting::SplitPlane { origin, normal };
         topo::split(body, &plane, tol())
     };
-    let tilted = UnitVec3::squared(Vec3::new(0.0, c, c));
+    let tilted = UnitVec3::along(Vec3::new(0.0, c, c));
     for (what, body, [lo, hi]) in touching() {
         for (cut, z, normal, above) in [
             ("through the end", hi, tilted, vec![hi]),
@@ -723,7 +723,7 @@ fn a_split_across_a_seams_touch_records_the_new_end_on_each_side() {
     let part = (0.2, 0.6);
     let [boss, turned] = [0.0, PI / 2.0].map(|at| done(boss(vec![rim(at)], 1.0)));
     let c = core::f64::consts::FRAC_1_SQRT_2;
-    let normal = UnitVec3::squared(Vec3::new(0.0, c, c));
+    let normal = UnitVec3::along(Vec3::new(0.0, c, c));
     let union = |a, b| match topo::union(a, b, tol()) {
         Ok(BooleanResult::Body(u)) => u.body,
         other => panic!("the two touch: {other:?}"),
@@ -826,7 +826,7 @@ fn a_side_left_only_the_end_of_a_seams_touch_records_it() {
                 let origin = Point3::new(1.0, 0.0, z);
                 // Out of the touch, past its end.
                 let out = Vec3::new(0.0, tilt, 1.0) * past;
-                let normal = UnitVec3::squared(out);
+                let normal = UnitVec3::along(out);
                 let plane = topo::splitting::SplitPlane { origin, normal };
                 let sides = topo::split(&touching, &plane, tol())
                     .unwrap_or_else(|e| panic!("{what}: {e:?}"));

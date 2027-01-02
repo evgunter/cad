@@ -195,7 +195,7 @@ fn first_pinch<R, D: geom_core::decision::Names, const N: usize>(
             }
             Ok(Sign::Negative) => continue,
             Ok(Sign::Zero) => (name, None),
-            Err(diag) => (diag.predicate.unwrap_or(name), Some(diag)),
+            Err(diag) => (diag.predicate, Some(diag)),
         };
         return Err(Pinch {
             name,

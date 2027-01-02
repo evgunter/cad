@@ -82,7 +82,7 @@ fn faces(
 
 /// `body`'s vertices, each read at `body`.
 fn vertices(ev: &Evaluation<f64>, body: RecipeNodeId) -> Vec<(RecipeNodeId, StableName)> {
-    let mut v = editor_core::select(
+    let mut v = editor_core::test_support::selected(
         ev,
         body,
         &Selector::of(NamePat::of_kind(EntityKind::Vertex)),
@@ -232,7 +232,7 @@ fn sphere(
     cz: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(-r)]),
+        ProgramStep::Start([len(0.0), len(-r)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(r)]),
             b: scl(1.0),

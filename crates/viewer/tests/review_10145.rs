@@ -13,7 +13,7 @@ use pncad::document::{
     SlotId,
 };
 use pncad::geom_core::Tol;
-use pncad::select::{EntityKind, NamePat, Selector, select};
+use pncad::select::{EntityKind, NamePat, Selector};
 use viewer::combine::{AssertionMeasure as M, AssertionTool, LOOK_AWAY, PairReads};
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 use viewer::test_support::{inserted, len, placed, rectangle, tube_section};
@@ -57,7 +57,7 @@ fn faces(session: &DocSession, node: RecipeNodeId, body: u32) -> Vec<FaceSelecti
     let (_, eval) = session.landed_pair().expect("landed");
     let doc = session.committed_doc();
     let read = doc.read_of_body(node, body).expect("a body");
-    select(
+    editor_core::test_support::selected(
         eval,
         read,
         &Selector::of(NamePat::of_kind(EntityKind::Face)),
@@ -869,7 +869,7 @@ mod driven {
         d.settle().expect("settles");
         click(&mut d, "Require");
         click(&mut d, "Assertion tool…");
-        let top = seen(&mut d, |name| name.contains("Cap(End)"));
+        let top = seen(&mut d, |name| name.contains("Cap(End, "));
         pick(&mut d, top);
         let first = d.session().selection().clone();
         let viewer::session::Selection::Face(first) = first else {
@@ -889,7 +889,7 @@ mod driven {
         }
         let owner = format!("{:?}", first.name.node);
         let bottom = seen(&mut d, |name| {
-            name.contains("Cap(Start)") && name.contains(&owner)
+            name.contains("Cap(Start, ") && name.contains(&owner)
         });
         pick(&mut d, bottom);
         click(&mut d, "gap");
@@ -968,7 +968,7 @@ fn the_edges_where_fused_copies_meet_can_be_rounded() {
     session.pump();
     common::assert_every_row_built(&session, "fused");
     let (_, eval) = session.landed_pair().expect("landed");
-    let edges = select(
+    let edges = editor_core::test_support::selected(
         eval,
         fused,
         &Selector::of(NamePat::of_kind(EntityKind::Edge)),

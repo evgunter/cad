@@ -1,7 +1,7 @@
 ---
 id: a-hyperbolas-arc-is-not-minted-at-an-enclosure-scalar
 kind: issue
-title: A plane x cone hyperbola is not built at Interval: its arc's weights are enclosures, and a spline holds its weights as single numbers
+title: A plane x cone hyperbola's arc mints at Interval, and whether the Boolean and the offset door build on it there is not driven
 status: open
 opened: 2026-12-24
 priority: P2
@@ -20,10 +20,9 @@ lists the branch with that refusal, and the Boolean and the axial offset
 door end typed ("the Boolean cannot yet write its arc there"). No branch
 is lost: `f64` and `Interval` list the same.
 
-The row `plane_cone_arc::an_enclosure_mints_the_parabola_and_refuses_the_hyperbola`
-pins it.
+**2026-12-26: the arc mints.** A curve holds a weight that is an interval (`work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`), and the row, now `plane_cone_arc::an_enclosure_mints_the_parabola_and_the_hyperbola`, asks that both branches build. What is left here is the door past it: whether the Boolean and the axial offset door build the section on such an arc at `Interval` has not been driven.
 
-## Fix, to weigh
+## If the arc's width refuses there
 
 The arc need not end where the region does, only past it. A window whose
 ends are chosen numbers (`e^η` a power of two on each side, outside the

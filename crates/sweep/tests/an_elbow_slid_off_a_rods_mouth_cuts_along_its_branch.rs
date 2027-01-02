@@ -155,9 +155,12 @@ fn builds(pose: Pose, at: Affine3<f64>, orders: &[bool], what: &str) {
             None,
             "{what}, {name}: tier 3′"
         );
-        let got = topo::test_support::volume_at(name, &out.body, tol, 1e-6 * v_rod).volume;
+        // No finer than the tolerance, which is the most a body is measured to.
+        let to = (1e-6 * v_rod).max(tol.eps());
+        let read = topo::test_support::volume_at(name, &out.body, tol, to);
+        let got = read.volume;
         assert!(
-            (got - want).abs() < 2e-5 * v_rod,
+            (got - want).abs() < 2e-5 * v_rod + to * read.surface_area,
             "{what}, {name}: volume {got}, the quadrature's {want}"
         );
     }

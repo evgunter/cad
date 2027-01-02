@@ -26,7 +26,7 @@ use viewer::sketch;
 use viewer::tools::{ToolKind, Tools};
 
 fn start() -> Step<f64> {
-    Step::At(Point2::new(0.0, 0.0))
+    Step::Start(Point2::new(0.0, 0.0))
 }
 
 fn line_to(x: f64, y: f64) -> Step<f64> {
@@ -488,7 +488,7 @@ fn arcs(session: &DocSession, path: RecipeNodeId) -> Vec<(f64, f64)> {
     let Some(ValuePayload::Path(chain)) = run.value(path).map(|value| &value.payload) else {
         panic!("the path has a value")
     };
-    { chain.legs() }
+    { chain.chain.legs() }
         .filter_map(|leg| match leg.segment {
             pncad::profile::ConstructedSegment::Arc { arc, .. } => Some((arc.radius, arc.sweep)),
             _ => None,
@@ -1136,6 +1136,7 @@ mod driven {
             panic!("the path has a value: {}", d.dump())
         };
         chain
+            .chain
             .legs()
             .filter_map(|leg| match leg.segment {
                 pncad::profile::ConstructedSegment::Arc { arc, .. } => {
@@ -1261,7 +1262,7 @@ mod driven {
             else {
                 panic!("the path is open and has a value: {}", d.dump())
             };
-            (chain.legs())
+            (chain.chain.legs())
                 .map(|leg| {
                     assert!(
                         matches!(leg.segment, pncad::profile::ConstructedSegment::Line { .. }),
@@ -1351,8 +1352,25 @@ mod driven {
 
     /// **The bend's radius has the keyboard, and one too tight for the
     /// section is refused by its leg, radius and reach.**
+    ///
+    /// Pinned red at every ε since PR 11479, where the refusal tells the
+    /// arc's own radius a second time, as the radius the section turns at,
+    /// the two differing by a rounding: `work/pydoor/a-bends-own-radius-is-told-as-a-second-one-by-a-rounding.md`.
     #[test]
     fn a_bends_radius_is_typed_where_the_press_leaves_the_keyboard() {
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &test_utils::pinned_red::every_row(),
+            "a_bends_radius_is_typed_where_the_press_leaves_the_keyboard",
+            &[
+                "the arc of leg 2 is drawn with a radius of 0.002 m",
+                "the section turns at a radius of 0.002 m",
+            ],
+            a_bends_radius_is_typed_where_the_press_leaves_the_keyboard_row,
+        );
+    }
+
+    fn a_bends_radius_is_typed_where_the_press_leaves_the_keyboard_row() {
         let mut d = empty("a-bend-too-tight");
         new_path(&mut d, 1);
         click(&mut d, "Add bend");

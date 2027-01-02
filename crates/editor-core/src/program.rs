@@ -207,6 +207,47 @@ pub enum ProgramTarget<S = crate::VarId> {
     AtY(S),
 }
 
+/// A direction as a step writes it, mirroring [`profile::Direction`]: an
+/// angle, or the exact components of a ray.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramDirection<S = crate::VarId> {
+    /// The direction at an angle from the profile's +x.
+    Angle(S),
+    /// A ray's components (Scalar — ratio only).
+    Toward {
+        /// x component.
+        dx: S,
+        /// y component.
+        dy: S,
+    },
+}
+
+/// Where `arc_onto` ends and the direction it arrives along. Mirrors
+/// [`profile::DirectedTarget`]. A target found from the pen
+/// ([`ProgramTarget::OnTrace`] and its like) is no form here: it is read
+/// along a heading that the arc does not have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum ProgramDirectedTarget<S = crate::VarId> {
+    /// An authored point, arrived at along `dir`.
+    Point {
+        /// The point.
+        p: [S; 2],
+        /// The direction the arc arrives along.
+        dir: ProgramDirection<S>,
+    },
+    /// The entry vertex, arrived at along `dir`: this step closes the
+    /// loop.
+    Start {
+        /// The direction the arc arrives along.
+        dir: ProgramDirection<S>,
+    },
+    /// The entry vertex, arrived at along its own direction, the seam's
+    /// tangent joint declared.
+    StartArriving,
+}
+
 /// One Expr-bearing recorded verb — the document-layer mirror of
 /// [`profile::Step`], structural tags literal, continuous args [`Expr`](crate::expr::Expr)
 /// (V2's table: coordinates/lengths/radii `Length`, angle/turn/phase
@@ -243,7 +284,9 @@ pub enum ProgramTarget<S = crate::VarId> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ProgramStep<S = crate::VarId> {
-    /// `.at(p)`.
+    /// `start(p)`: the chain's first step.
+    Start([S; 2]),
+    /// `.at(p)`: a fillet's arrival anchor.
     At([S; 2]),
     /// `.angle(θ)` (radians).
     Angle(S),
@@ -284,9 +327,8 @@ pub enum ProgramStep<S = crate::VarId> {
         /// The authored endpoint (`Start` closes).
         target: ProgramTarget<S>,
     },
-    /// `arc_onto(target)` — the arc whose END tangent the following
-    /// director names; `Start.arrives_tangent()` closes at the verb.
-    ArcOnto(ProgramTarget<S>),
+    /// `arc_onto(target)` — the arc whose END tangent its target names.
+    ArcOnto(ProgramDirectedTarget<S>),
     /// `.fillet(r)` — the tangent arc at the corner between the
     /// incoming line and the arrival line. The corner is never
     /// authored: the incoming leg ends at a point on its line short of
@@ -581,8 +623,11 @@ pub struct DrawnOn<R = VarId> {
     pub faces: Vec<R>,
 }
 
-/// The profile node's payload: its loops, outer first then holes in
-/// description order.
+/// The profile node's payload: its loops, in any order.
+///
+/// Which loops bound material and which bound holes is read off how the
+/// loops nest (`profile::ValidatedProfile::regions`), never off where
+/// one stands in this list.
 ///
 /// # A profile is 2-D
 ///
@@ -995,9 +1040,8 @@ impl LoopWrittenAt {
         &self.member
     }
 
-    /// **The piece the kernel loop calls `drawn`, as the document names
-    /// it**: by the minted id of the written step that owns it, out of
-    /// `ids`, the written loop's, and the member it is drawn at.
+    /// **The minted id of the written step kernel step `kernel` draws**,
+    /// out of `ids`, the written loop's.
     ///
     /// # Panics
     ///
@@ -1005,19 +1049,30 @@ impl LoopWrittenAt {
     /// fewer ids than steps, which every door that writes ids refuses
     /// (`ProfileProgram::check_id_shape`).
     #[track_caller]
-    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
-        let written = self.written_step(drawn.step);
+    pub(crate) fn minted_step(&self, ids: &[StepId], kernel: usize) -> StepId {
+        let written = self.written_step(kernel);
         let Some(&step) = ids.get(written as usize) else {
             unreachable!(
-                "kernel step {} draws written step {written} of loop {}, which has only {} \
+                "kernel step {kernel} draws written step {written} of loop {}, which has only {} \
                  minted step ids: there is one id per written step",
-                drawn.step,
                 self.loop_,
                 ids.len()
             )
         };
+        step
+    }
+
+    /// **The piece the kernel loop calls `drawn`, as the document names
+    /// it**: by the minted id of the written step that owns it, out of
+    /// `ids`, the written loop's, and the member it is drawn at.
+    ///
+    /// # Panics
+    ///
+    /// As [`LoopWrittenAt::minted_step`].
+    #[track_caller]
+    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
         crate::DrawnPiece {
-            step,
+            step: self.minted_step(ids, drawn.step),
             role: drawn.role,
             member: self.member_of_step(drawn.step).clone(),
         }
@@ -1248,8 +1303,9 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
 
 /// **The partition a program's structure draws at generic values**
 /// (REFERENCES.md DM7): its pieces, the walls a sweep builds over its
-/// runs (`names/README.md`, N1 "Swept walls over a run"), and the
-/// corners between them, where the sweep's struts and vertices are.
+/// runs (`names/README.md`, N1 "Swept walls over a run"), the corners
+/// between them, where the sweep's struts and vertices are, and the
+/// steps that open its loops, which its caps are named by.
 /// It is read off the program's shape ([`profile::ChainShape`]) and no
 /// value: a run is a maximal chain of pieces each of which continues
 /// the one before by construction, spelled in drawing order, and a
@@ -1264,6 +1320,10 @@ pub struct ProfilePartition {
     straight: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
+    /// The step that opens each loop. Which loops bound a region from
+    /// outside is their values' to say, so a cap over a loop drawn inside
+    /// another is held here and resolves `Vanished` at evaluation.
+    openings: std::collections::BTreeSet<StepId>,
     /// The steps of each block ([`LoopEntry::Each`]), with the index
     /// it repeats over: their pieces are held once, spelled with no
     /// member, and stand for the piece of every member.
@@ -1337,6 +1397,9 @@ impl ProfilePartition {
             crate::names::Referent::Piece(piece) => self.pieces.contains(piece),
             crate::names::Referent::Wall(run) => self.walls.contains(run),
             crate::names::Referent::Corner(vertex) => self.corners.contains(vertex),
+            crate::names::Referent::Region(region) => region
+                .step()
+                .is_some_and(|step| self.openings.contains(&step)),
         }
     }
 
@@ -1346,14 +1409,17 @@ impl ProfilePartition {
     /// step is drawn under (a member on a step drawn once, a block's
     /// step under another index or none).
     fn written(&self, referent: &crate::names::Referent) -> Option<crate::names::Referent> {
+        let fits = |step: StepId, member: &crate::names::MemberAt| match (
+            self.blocks.get(&step),
+            member.as_slice(),
+        ) {
+            (None, []) => true,
+            (Some(&index), &[(k, _)]) => k == index,
+            _ => false,
+        };
         let bare = |piece: crate::ProfileEdgeRef| match piece {
             crate::ProfileEdgeRef::Piece { step, role, member } => {
-                let fits = match (self.blocks.get(&step), member.as_slice()) {
-                    (None, []) => true,
-                    (Some(&index), &[(k, _)]) => k == index,
-                    _ => false,
-                };
-                fits.then_some(crate::ProfileEdgeRef::Piece {
+                fits(step, &member).then_some(crate::ProfileEdgeRef::Piece {
                     step,
                     role,
                     member: Vec::new(),
@@ -1382,6 +1448,17 @@ impl ProfilePartition {
             }
             crate::names::Referent::Corner(vertex) => {
                 crate::names::Referent::Corner(bare(vertex.piece())?.start())
+            }
+            crate::names::Referent::Region(region) => {
+                crate::names::Referent::Region(match region {
+                    crate::RegionRef::Drawn { step, member } => {
+                        fits(*step, member).then_some(crate::RegionRef::Drawn {
+                            step: *step,
+                            member: Vec::new(),
+                        })?
+                    }
+                    crate::RegionRef::Section => crate::RegionRef::Section,
+                })
             }
         })
     }
@@ -1432,9 +1509,9 @@ pub enum ProgramRefusal {
     },
     /// The steps walk the lattice, and the replay refuses their order
     /// at every value (`profile::OrderFault`): an arc leg off a
-    /// fillet's open arrival, a far-end anchor with none open, a seam
-    /// fillet over an arc first side, a chain closed by its first leg,
-    /// a `circle_split` count outside `2..=u32::MAX`.
+    /// fillet's open arrival, a seam fillet over an arc first side, a
+    /// chain closed by its first leg, a `circle_split` count outside
+    /// `2..=u32::MAX`.
     Order {
         /// The loop.
         loop_: u32,
@@ -1713,8 +1790,8 @@ pub(crate) struct CheckedRecords<'p, 'r> {
 struct AnchoredRecords<'p, 'r> {
     /// The loop's records, checked for shape.
     records: CheckedRecords<'p, 'r>,
-    /// The loop's position in the CANONICAL loop order (outer first,
-    /// then holes in authored order) — the loop index published names
+    /// The loop's position in the CANONICAL loop order (region by
+    /// region, each outer loop and then its holes) — the loop index published names
     /// carry.
     canonical_loop: u32,
     /// The loop's naming anchor, kernel segment ↔ canonical segment,
@@ -1897,12 +1974,12 @@ pub enum StepSegmentsError {
         /// How many the record, or its map, describes on the same side.
         recorded: usize,
     },
-    /// The structure record does not call exactly one loop outer, so
-    /// it orders no canonical loops and nothing says which refs the
-    /// walls were named with.
+    /// The structure record's containments nest no profile, so it orders
+    /// no canonical loops and nothing says which refs the walls were
+    /// named with.
     LoopOrder {
-        /// How many loops the record calls outer.
-        outer_loops: usize,
+        /// The first loop whose containers do not nest.
+        loop_index: usize,
     },
     /// The record credits a segment to a radius argument the step it
     /// names does not hold — a `CarrierRadius` on a step whose spec
@@ -1994,14 +2071,14 @@ impl core::fmt::Display for StepSegmentsError {
                 ),
                 loop_, authored, recorded
             ),
-            Self::LoopOrder { outer_loops } => write!(
+            Self::LoopOrder { loop_index } => write!(
                 f,
                 concat!(
-                    "the structure record calls {} loops outer where a profile has ",
-                    "exactly one, so it orders no loops and nothing says which refs ",
-                    "its entities were named with"
+                    "the structure record puts loop {} inside loops that do not nest, ",
+                    "so it orders no loops and nothing says which refs its entities ",
+                    "were named with"
                 ),
-                outer_loops
+                loop_index
             ),
             // `StepArg::label()` already says the word "radius" where
             // the role has one ("radius", "carrier radius", "arrival
@@ -2142,6 +2219,20 @@ macro_rules! target_roles {
     }};
 }
 
+/// The role-table rows of a direction: the roles of the director of the
+/// same form.
+macro_rules! direction_roles {
+    ($dir:expr, $out:expr) => {{
+        match $dir {
+            ProgramDirection::Angle(e) => $out.push((StepArg::AngleVal, e)),
+            ProgramDirection::Toward { dx, dy } => {
+                $out.push((StepArg::DirX, dx));
+                $out.push((StepArg::DirY, dy));
+            }
+        }
+    }};
+}
+
 /// The role-table rows of one arc spec; `second` selects the arrival
 /// twins ([`twin`]).
 macro_rules! spec_roles {
@@ -2187,7 +2278,7 @@ macro_rules! step_roles {
         use ProgramStep as P;
         use StepArg as A;
         match $step {
-            P::At([x, y]) | P::FarEndTo([x, y]) => {
+            P::Start([x, y]) | P::At([x, y]) | P::FarEndTo([x, y]) => {
                 $out.push((A::PointX, x));
                 $out.push((A::PointY, y));
             }
@@ -2199,9 +2290,16 @@ macro_rules! step_roles {
             P::Tangent | P::Cusp | P::CloseTo | P::AlongTrace { .. } => {}
             P::Turn(e) => $out.push((A::TurnVal, e)),
             P::Line(e) => $out.push((A::Length, e)),
-            P::LineTo(t) | P::ArcOnto(t) => {
-                target_roles!(t, false, $out)
-            }
+            P::LineTo(t) => target_roles!(t, false, $out),
+            P::ArcOnto(t) => match t {
+                ProgramDirectedTarget::Point { p: [x, y], dir } => {
+                    $out.push((A::TargetX, x));
+                    $out.push((A::TargetY, y));
+                    direction_roles!(dir, $out);
+                }
+                ProgramDirectedTarget::Start { dir } => direction_roles!(dir, $out),
+                ProgramDirectedTarget::StartArriving => {}
+            },
             P::ArcTo(spec) => spec_roles!(spec, false, $out),
             P::EllipseTo {
                 c: [x, y],
@@ -2685,6 +2783,44 @@ where
     })
 }
 
+/// Resolves a direction to its scalar-valued mirror, in the form it was
+/// written.
+fn res_direction<T: Decide, R>(
+    dir: &ProgramDirection,
+    res: &R,
+) -> Result<profile::Direction<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match dir {
+        ProgramDirection::Angle(e) => profile::Direction::Angle(res(e)?),
+        ProgramDirection::Toward { dx, dy } => profile::Direction::Toward {
+            dx: res(dx)?,
+            dy: res(dy)?,
+        },
+    })
+}
+
+/// Resolves an `arc_onto`'s target to its scalar-valued mirror.
+fn res_directed_target<T: Decide, R>(
+    t: &ProgramDirectedTarget,
+    res: &R,
+) -> Result<profile::DirectedTarget<T>, (SlotId, EvalError)>
+where
+    R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
+{
+    Ok(match t {
+        ProgramDirectedTarget::Point { p, dir } => profile::DirectedTarget::Point {
+            p: res_point(p, res)?,
+            dir: res_direction(dir, res)?,
+        },
+        ProgramDirectedTarget::Start { dir } => profile::DirectedTarget::Start {
+            dir: res_direction(dir, res)?,
+        },
+        ProgramDirectedTarget::StartArriving => profile::DirectedTarget::StartArriving,
+    })
+}
+
 /// Resolves one chain step to its scalar-valued mirror.
 ///
 /// This is the direction the compiler cannot check: it MATCHES
@@ -2696,6 +2832,7 @@ where
     R: Fn(&VarId) -> Result<T, (SlotId, EvalError)>,
 {
     Ok(match s {
+        ProgramStep::Start(p) => Step::Start(res_point(p, res)?),
         ProgramStep::At(p) => Step::At(res_point(p, res)?),
         ProgramStep::Angle(e) => Step::Angle(res(e)?),
         ProgramStep::Toward { dx, dy } => Step::Toward {
@@ -2729,7 +2866,7 @@ where
             winding: *winding,
             target: res_target(target, res)?,
         },
-        ProgramStep::ArcOnto(t) => Step::ArcOnto(res_target(t, res)?),
+        ProgramStep::ArcOnto(t) => Step::ArcOnto(res_directed_target(t, res)?),
         ProgramStep::Fillet(e) => Step::Fillet { radius: res(e)? },
         ProgramStep::FilletArc { radius, spec } => Step::FilletArc {
             radius: res(radius)?,
@@ -3605,7 +3742,7 @@ impl ProfileProgram {
         // The shape check is `CheckedRecords::new`'s.
         let checked = CheckedRecords::new(program, at, replay, canonical.segments.len())?;
         let naming = crate::eval::derive_naming(&structure.canonical)
-            .map_err(|outer_loops| StepSegmentsError::LoopOrder { outer_loops })?;
+            .map_err(|loop_index| StepSegmentsError::LoopOrder { loop_index })?;
         let Some((canonical_loop, anchor)) = naming
             .loops
             .iter()
@@ -3913,6 +4050,7 @@ impl ProfileProgram {
             partition.add_loop(&drawn);
         }
         for (lp, ids) in self.loops.iter().zip(&self.ids) {
+            partition.openings.extend(ids.first());
             if let Some((&index, _)) = lp.block() {
                 partition
                     .blocks
@@ -4335,6 +4473,35 @@ fn target_bit_eq<L: crate::expr::LeafSet>(
     }
 }
 
+fn direction_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramDirection<crate::expr::ExprTree<L>>,
+    b: &ProgramDirection<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramDirection as D;
+    match (a, b) {
+        (D::Angle(x), D::Angle(y)) => x.bit_eq(y),
+        (D::Toward { dx: xa, dy: ya }, D::Toward { dx: xb, dy: yb }) => {
+            xa.bit_eq(xb) && ya.bit_eq(yb)
+        }
+        (D::Angle(_) | D::Toward { .. }, _) => false,
+    }
+}
+
+fn directed_target_bit_eq<L: crate::expr::LeafSet>(
+    a: &ProgramDirectedTarget<crate::expr::ExprTree<L>>,
+    b: &ProgramDirectedTarget<crate::expr::ExprTree<L>>,
+) -> bool {
+    use ProgramDirectedTarget as D;
+    match (a, b) {
+        (D::Point { p: pa, dir: da }, D::Point { p: pb, dir: db }) => {
+            pair_bit_eq(pa, pb) && direction_bit_eq(da, db)
+        }
+        (D::Start { dir: da }, D::Start { dir: db }) => direction_bit_eq(da, db),
+        (D::StartArriving, D::StartArriving) => true,
+        (D::Point { .. } | D::Start { .. } | D::StartArriving, _) => false,
+    }
+}
+
 fn spec_bit_eq<L: crate::expr::LeafSet>(
     a: &ProgramArcData<crate::expr::ExprTree<L>>,
     b: &ProgramArcData<crate::expr::ExprTree<L>>,
@@ -4404,7 +4571,9 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
 ) -> bool {
     use ProgramStep as P;
     match (a, b) {
-        (P::At(x), P::At(y)) | (P::FarEndTo(x), P::FarEndTo(y)) => pair_bit_eq(x, y),
+        (P::Start(x), P::Start(y)) | (P::At(x), P::At(y)) | (P::FarEndTo(x), P::FarEndTo(y)) => {
+            pair_bit_eq(x, y)
+        }
         (P::Angle(x), P::Angle(y))
         | (P::Turn(x), P::Turn(y))
         | (P::Line(x), P::Line(y))
@@ -4414,7 +4583,8 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
         }
         (P::Tangent, P::Tangent) | (P::Cusp, P::Cusp) | (P::CloseTo, P::CloseTo) => true,
         (P::AlongTrace { sense: a }, P::AlongTrace { sense: b }) => a == b,
-        (P::LineTo(x), P::LineTo(y)) | (P::ArcOnto(x), P::ArcOnto(y)) => target_bit_eq(x, y),
+        (P::LineTo(x), P::LineTo(y)) => target_bit_eq(x, y),
+        (P::ArcOnto(x), P::ArcOnto(y)) => directed_target_bit_eq(x, y),
         (P::ArcTo(x), P::ArcTo(y)) => spec_bit_eq(x, y),
         (
             P::EllipseTo {
@@ -4471,7 +4641,8 @@ fn step_bit_eq<L: crate::expr::LeafSet>(
             },
         ) => spec_bit_eq(sa, sb) && ra.bit_eq(rb) && spec_bit_eq(s2a, s2b),
         (
-            P::At(_)
+            P::Start(_)
+            | P::At(_)
             | P::Angle(_)
             | P::Toward { .. }
             | P::Tangent
@@ -4646,6 +4817,50 @@ impl<S> ProgramTarget<S> {
     }
 }
 
+impl<S> ProgramDirection<S> {
+    /// **This direction in another slot form**, `dx` first.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramDirection<S2>, E> {
+        Ok(match self {
+            Self::Angle(a) => ProgramDirection::Angle(f(a)?),
+            Self::Toward { dx, dy } => ProgramDirection::Toward {
+                dx: f(dx)?,
+                dy: f(dy)?,
+            },
+        })
+    }
+}
+
+impl<S> ProgramDirectedTarget<S> {
+    /// **This target in another slot form**, its point's coordinates
+    /// before its direction.
+    ///
+    /// # Errors
+    ///
+    /// `f`'s first.
+    pub fn try_map_slots<S2, E>(
+        &self,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+    ) -> Result<ProgramDirectedTarget<S2>, E> {
+        Ok(match self {
+            Self::Point { p, dir } => ProgramDirectedTarget::Point {
+                p: crate::node::map_array(p, f)?,
+                dir: dir.try_map_slots(f)?,
+            },
+            Self::Start { dir } => ProgramDirectedTarget::Start {
+                dir: dir.try_map_slots(f)?,
+            },
+            Self::StartArriving => ProgramDirectedTarget::StartArriving,
+        })
+    }
+}
+
 impl<S> ProgramArcData<S> {
     /// **This arc mode in another slot form**, its slots in field order.
     ///
@@ -4704,6 +4919,7 @@ impl<S> ProgramStep<S> {
     ) -> Result<ProgramStep<S2>, E> {
         use crate::node::map_array;
         Ok(match self {
+            ProgramStep::Start(p) => ProgramStep::Start(map_array(p, f)?),
             ProgramStep::At(p) => ProgramStep::At(map_array(p, f)?),
             ProgramStep::Angle(a) => ProgramStep::Angle(f(a)?),
             ProgramStep::Toward { dx, dy } => ProgramStep::Toward {
@@ -4995,6 +5211,36 @@ fn target_lit(t: &Target<f64>) -> Result<ProgramTarget<Formula>, DimensionError>
         Target::Point(p) => ProgramTarget::Point(pt_lit(p)?),
         Target::Start => ProgramTarget::Start,
         Target::StartArriving => ProgramTarget::StartArriving,
+    })
+}
+
+/// A recorded direction, lifted in the form it was recorded in.
+fn direction_lit(
+    dir: &profile::Direction<f64>,
+) -> Result<ProgramDirection<Formula>, DimensionError> {
+    Ok(match dir {
+        profile::Direction::Angle(theta) => ProgramDirection::Angle(ang_lit(*theta)?),
+        profile::Direction::Toward { dx, dy } => ProgramDirection::Toward {
+            dx: scalar_lit(*dx)?,
+            dy: scalar_lit(*dy)?,
+        },
+    })
+}
+
+/// A recorded `arc_onto` target, lifted.
+fn directed_target_lit(
+    t: &profile::DirectedTarget<f64>,
+) -> Result<ProgramDirectedTarget<Formula>, DimensionError> {
+    use profile::DirectedTarget;
+    Ok(match t {
+        DirectedTarget::Point { p, dir } => ProgramDirectedTarget::Point {
+            p: pt_lit(p)?,
+            dir: direction_lit(dir)?,
+        },
+        DirectedTarget::Start { dir } => ProgramDirectedTarget::Start {
+            dir: direction_lit(dir)?,
+        },
+        DirectedTarget::StartArriving => ProgramDirectedTarget::StartArriving,
     })
 }
 
@@ -5347,7 +5593,7 @@ fn spec_lit(spec: &profile::ArcData<f64>) -> Result<ProgramArcData<Formula>, Rec
 }
 
 impl LoopProgram<Formula> {
-    /// A polygon over EXPRESSION corners: `At(p0)`, `LineTo(p1)`, …,
+    /// A polygon over EXPRESSION corners: `Start(p0)`, `LineTo(p1)`, …,
     /// `LineTo(Start)` — the VQ5 expansion of the polygon builder, at
     /// arbitrary points, so a document whose corners are driven by
     /// document parameters reaches the builder rather than spelling
@@ -5363,7 +5609,7 @@ impl LoopProgram<Formula> {
         let mut steps = Vec::new();
         for (i, p) in points.into_iter().enumerate() {
             steps.push(if i == 0 {
-                ProgramStep::At(p)
+                ProgramStep::Start(p)
             } else {
                 ProgramStep::LineTo(ProgramTarget::Point(p))
             });
@@ -5476,6 +5722,7 @@ impl LoopProgram<Formula> {
         let mut out = Vec::with_capacity(steps.len());
         for step in steps {
             out.push(match step {
+                Step::Start(p) => ProgramStep::Start(pt_lit(p)?),
                 Step::At(p) => ProgramStep::At(pt_lit(p)?),
                 Step::Angle(theta) => ProgramStep::Angle(ang_lit(*theta)?),
                 Step::Toward { dx, dy } => ProgramStep::Toward {
@@ -5508,7 +5755,7 @@ impl LoopProgram<Formula> {
                     winding: *winding,
                     target: target_lit(target)?,
                 },
-                Step::ArcOnto(t) => ProgramStep::ArcOnto(target_lit(t)?),
+                Step::ArcOnto(t) => ProgramStep::ArcOnto(directed_target_lit(t)?),
                 Step::Fillet { radius } => ProgramStep::Fillet(len_lit(*radius)?),
                 Step::FilletArc { radius, spec } => ProgramStep::FilletArc {
                     radius: len_lit(*radius)?,

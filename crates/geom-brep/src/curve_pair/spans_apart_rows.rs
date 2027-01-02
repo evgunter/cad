@@ -26,7 +26,7 @@ use test_utils::fuzz::{self, Rng};
 use super::either_way_rows::by_the_picks_way;
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
 use super::pose::{
-    EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
+    EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, feet, pose, spans_apart,
 };
 use super::{MeetFault, Meetings, Span, meet};
 
@@ -49,7 +49,7 @@ fn read<T: StoresFoot>(
     let shape = |m: Meetings<T>| (m.points.len(), m.shared.is_some());
     let got = meet(&Span::new(a.0, a.1), &Span::new(b.0, b.1), band());
     let got = got.map(shape).map_err(|r| match r.fault {
-        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or_default(),
+        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate,
         other => panic!("{order}: {other:?}"),
     });
     (order.to_owned(), got)
@@ -287,7 +287,7 @@ fn posed<'s, 'c, T: StoresFoot>(
 fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
     let (sa, sb) = (Span::new(a.0, a.1), Span::new(b.0, b.1));
     let (pa, pb) = posed(&sa, &sb);
-    apart_bounds(pa, pb, &end_candidates(&sa, &sb, band()))
+    apart_bounds(pa, pb, &feet(&end_candidates(&sa, &sb, &[], band())))
 }
 
 /// [`bounds`] of a pair at `f64`, and the low ends of those at `Interval`.
@@ -311,7 +311,7 @@ fn staged<T: StoresFoot>(
 ) -> (bool, Recorded) {
     let (sa, sb) = (Span::new(a.0, a.1), Span::new(b.0, b.1));
     let (pa, pb) = posed(&sa, &sb);
-    let ends = end_candidates(&sa, &sb, band);
+    let ends = feet(&end_candidates(&sa, &sb, &[], band));
     let bracket = Bracket::open();
     let apart = spans_apart(pa, pb, &ends, band);
     (apart, bracket.finish())
@@ -945,9 +945,7 @@ fn a_window_that_does_not_hold_leaves_what_was_open() {
     );
     let open = PairWindowRead::Recedes.erased();
     assert!(
-        left.escalations
-            .iter()
-            .any(|e| e.source.predicate == Some(open)),
+        left.escalations.iter().any(|e| e.source.predicate == open),
         "nothing on the record says why"
     );
 }

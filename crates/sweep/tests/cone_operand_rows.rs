@@ -471,10 +471,10 @@ fn bite_overlap() -> f64 {
 fn the_bite_rides_the_carried_cone_cylinder_section() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
-    let wall = geom::Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 1.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(PI / 4.0),
-    };
+    let wall = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 1.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(PI / 4.0),
+    ));
     let rod = geom::Surface::Cylinder {
         frame: geom::Frame::new(p(0.0, 0.45, 0.8), Vec3::unit_x(), Vec3::unit_y()),
         radius: geom::Radius::fixture(0.3, geom_core::Tol::witness()),
