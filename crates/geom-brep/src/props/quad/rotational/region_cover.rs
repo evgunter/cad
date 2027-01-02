@@ -543,6 +543,26 @@ mod tests {
         }
     }
 
+    /// Reviewer's probe: three faces of 40, 40 and 50 of 100 claim the surface
+    /// twice. The third is read wide, and a later round would narrow it.
+    #[test]
+    fn review_a_wide_face_is_left_out_of_the_count() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let edges: Vec<Vec<Edge>> = (0..3)
+            .map(|i| (0..3).filter(|&j| j != i).map(Some).chain([None]).map(|a| (a, pt(10.0))).collect())
+            .collect();
+        for wide in [0.5, 20.0, 49.0, 51.0, 60.0, 200.0] {
+            let ends = [(39.5, 40.5), (39.5, 40.5), (50.0 - wide, 50.0 + wide)];
+            let areas: Vec<(Interval, &[Edge])> = ends.iter().zip(&edges)
+                .map(|(&(lo, hi), e)| (Interval::from_bounds(lo, hi), e.as_slice())).collect();
+            let said = match told(&areas, pt(WHOLE), &|| false, band).unwrap() {
+                Told::Cover(c) => format!("{c:?}"),
+                Told::Open { refinable } => format!("open, refinable {refinable}"),
+            };
+            println!("third face 50 ± {wide}: {said}");
+        }
+    }
+
     /// A face's area is read up to whole tori, on whichever turns its images
     /// are stored: a band between two loops that wind reads so.
     #[test]
