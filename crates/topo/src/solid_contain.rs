@@ -3560,7 +3560,8 @@ pub(crate) struct RayHit<T> {
     /// The rounding a crossing read off its carrier is charged: `pair`
     /// orders two crossings only past both. A torus's root carries the moving
     /// back of the depressed quartic's. Zero for a plane's, a wall's, a
-    /// sphere's and a cone's, each read on its pose's definite arm, for an edge's passage, which its span holds, and for a mark.
+    /// sphere's and a cone's, each read on its pose's definite arm, for an
+    /// edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
     /// a mark counts nothing and is sideless, so it matters only where
@@ -4686,8 +4687,9 @@ impl RayFault<PointInSolidError> {
 /// # Errors
 ///
 /// A graze: a ray needs an outward side at each crossing, so what the
-/// door leaves undecided (a tangency, a line along a generator)
-/// grazes. A rung in band, escalated at `face`.
+/// door leaves undecided (a tangency, a line along a generator, an apex
+/// past the rounding reach of the run) grazes. A rung in band, escalated at
+/// `face`.
 fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     (cone, face): ((geom::Line<T>, geom::ConeSlope<T>), FaceKey),

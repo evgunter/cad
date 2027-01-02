@@ -444,6 +444,80 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
     tally.holds("a line across a cone over a box", 20);
 }
 
+/// **A box near a generator's direction reads a root as near as its members
+/// do**: lines a hundredth to a ten-thousandth of a radian off a generator of a
+/// right cone, crossing it a metre from its apex, with a coordinate of either end
+/// moved by a millionth. The root on the run holds every member's, and is as
+/// wide as they stand apart, to a factor of ten, or as the coordinate moves:
+/// across the plane of the line and the axis the members' root moves by less.
+/// Red where no root is read again at its own place: the first reading's roots
+/// are over the leading term, whose box is wide against its size there.
+#[test]
+fn a_box_near_a_generators_direction_reads_a_root_as_its_members_do() {
+    /// The roots on the run, two metres of the line about its crossing.
+    fn read<T: crate::ScalarLanes>(
+        (off, turn): (f64, f64),
+        (moves, by): (usize, T),
+    ) -> Option<Vec<T>> {
+        let f = T::from_f64;
+        let add = |k: usize, x: f64| if k == moves { f(x) + by } else { f(x) };
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        // Off the generator through `(s, 0, s)`: across the wall, and round it.
+        let d = [s - off * s, turn * off, s + off * s];
+        let from = [s - d[0], -d[1], s - d[2]];
+        let to = [s + d[0], d[1], s + d[2]];
+        let foot = Point3::new(add(0, from[0]), add(1, from[1]), add(2, from[2]));
+        let head = Point3::new(add(3, to[0]), add(4, to[1]), add(5, to[2]));
+        let along = head - foot;
+        let line = geom::Line {
+            origin: foot,
+            dir: UnitVec3::along(along),
+        };
+        let cone = geom::Line {
+            origin: Point3::new(T::zero(), T::zero(), T::zero()),
+            dir: UnitVec3::exact_z(),
+        };
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let slope = geom::ConeSlope::fixture(f(1.0));
+        match line_cone_roots(line, (cone, slope), (T::zero(), along.norm()), band) {
+            Ok(Ok(ConeRoots::Two(ts))) => Some(ts.to_vec()),
+            Ok(Ok(ConeRoots::One(t))) => Some(vec![t]),
+            _ => None,
+        }
+    }
+    let half = 1e-6;
+    let (mut judged, mut wide) = (0, Vec::new());
+    for off in [1e-2, 1e-3, 1e-4] {
+        for turn in [0.0, 0.5, 2.0] {
+            for moves in 0..6 {
+                let pose = (off, turn);
+                let Some(over) = read(pose, (moves, Interval::from_bounds(-half, half))) else {
+                    continue;
+                };
+                // The crossing a metre along the run.
+                let near = |t: &f64| (t - 1.0).abs() < 0.3;
+                let members: Vec<f64> = [-1.0, -0.5, 0.0, 0.5, 1.0]
+                    .into_iter()
+                    .filter_map(|k| read(pose, (moves, k * half))?.into_iter().find(near))
+                    .collect();
+                let held = |t: f64| over.iter().find(|o| o.lo() <= t && t <= o.hi());
+                let root = held(members[0]).expect("the box holds its members' root");
+                for &t in &members {
+                    assert!(root.lo() <= t && t <= root.hi(), "{pose:?} {moves}: {t}");
+                }
+                let apart = members.iter().fold(f64::MIN, |a, t| a.max(*t))
+                    - members.iter().fold(f64::MAX, |a, t| a.min(*t));
+                judged += 1;
+                if root.hi() - root.lo() > 10.0 * apart + 4.0 * half {
+                    wide.push((pose, moves, root.hi() - root.lo(), apart));
+                }
+            }
+        }
+    }
+    assert!(judged >= 30, "the boxes are answered: {judged}");
+    assert!(wide.is_empty(), "roots wider than their members: {wide:?}");
+}
+
 /// Which turn a box is laid over: of the test that the run goes one way, or of
 /// the one that it stands clear.
 #[derive(Clone, Copy, Debug)]

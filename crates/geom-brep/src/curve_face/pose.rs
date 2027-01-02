@@ -1154,7 +1154,9 @@ pub(super) fn within<T: ScalarLanes>(
 /// surface by more than the band, so a reading on or off it reads that
 /// rounding. The session box's diagonal: the farthest two points of the box
 /// stand apart, and the least rounding reach of an admitted run
-/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A
+/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A cone's
+/// apex is asked against the run's own reach instead, where a line is read
+/// beside it ([`crate::implicit::apex_within_reach`]). A
 /// lever is read from above, off the span's cover, so a conic or a spiric
 /// whose cover stands past its points can be refused short of the reach. A
 /// surface stored farther off than that is admitted at a larger ε and is
@@ -2588,9 +2590,9 @@ pub(super) fn line_cone_read<T: Decide>(
     let centred = line_cone_quadratic(line, cone, slope, (lo, hi));
     let [a2, b2, _] = centred.coeffs;
     // The lead is the quadratic's wherever it is read from, so what it moves
-    // the run by is levered at the run's reach from there; a line's
-    // cover is its own, so that reach is exact, as both of the lead's
-    // signs, acted on, need.
+    // the run by is levered at the run's reach from where the line passes
+    // nearest to the apex; a line's cover is its own, so that reach is exact,
+    // as both of the lead's signs, acted on, need.
     // cover-reader: two-sided — the line run's reach from the apex's foot levers the cone lead, both of whose signs are acted on: a line's cover is exact, so the one reading is both bounds
     let crate::LeverBounds::Exact(run) =
         crate::span_reach_bounds(&geom::Curve3::Line(line), (lo, hi), line.at(foot))

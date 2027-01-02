@@ -199,7 +199,8 @@ pub(crate) struct ApexPastReach {
 /// ([`crate::session_box::stored_past_reach`]), and each reading that uses it
 /// asks here. The reach is the diagonal of the box that a stored extent is asked
 /// against, whose half-extent is one coordinate's: this is a length between two
-/// points.
+/// points. The within-band reader asks a shorter one of every stored frame, the
+/// least reach of any run (`curve_face::pose`'s `STORED_FRAME_REACH`).
 ///
 /// The question is off the record where the apex is shown within the reach, and
 /// on it where a refusal rests on it.
