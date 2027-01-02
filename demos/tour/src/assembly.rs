@@ -1515,16 +1515,16 @@ fn points(body: &Body<f64>) -> Vec<[f64; 3]> {
 }
 
 /// The product at rest, as it stands in the world, and its record set.
-struct AtRest {
-    body: Body<f64>,
-    contacts: pncad::topo::ContactRecords,
+pub(crate) struct AtRest {
+    pub(crate) body: Body<f64>,
+    pub(crate) contacts: pncad::topo::ContactRecords,
 }
 
 /// Gathers a stand the scene means to be at rest and runs the at-rest
 /// check over it, and panics on any finding: every caller (the stand,
 /// the instanced stand, and the updated bench the update walk re-seats)
 /// asserts it is at rest.
-fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
+pub(crate) fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
     let product = product_recorded(doc, ev, tol)
         .unwrap_or_else(|e| panic!("the stand gathers: {}", e.spoken(doc)));
     let at_rest_only = ChecksConfig {

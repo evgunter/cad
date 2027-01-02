@@ -209,6 +209,22 @@ mod tests {
                       follows a path that leaves its plane, which no document holds",
             },
             Shape {
+                name: "stool",
+                doc: demo_tour::stool::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The seat's top and its two islands, its underside and its
+                // rim's two halves; five to each screw's hole and pocket;
+                // three letters' floors and 43 walls. Each leg: two ends and
+                // the floor of its hole, and two walls of two halves.
+                product: Some(Product {
+                    solids: 5,
+                    faces: (1 + 2 + 1 + 2) + 4 * 5 + (3 + 43) + 4 * (3 + 4),
+                }),
+                why: "one placement of the seat and its ring of legs, assembled: the legs' tops \
+                      rest on the seat's underside, which is no finding",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,

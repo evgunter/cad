@@ -2,10 +2,11 @@
 id: features-that-landed-in-the-last-week-of-2026-have-no-scene
 kind: unit
 title: Text, thread sizes, mould claims and several regions in one sketch have no scene
-status: open
+status: closed
 opened: 2027-01-02
 priority: P1
 cost: M
+closed: 2027-01-02
 ---
 
 Read from the titles of what merged between 2026-12-26 and 2027-01-02, and not yet against the tour's code, so the lane that takes this checks each first:
@@ -26,4 +27,10 @@ An existing scene comes before a new one (`work/demos/plan.md`).
 - **A loft that ends at a point is a design and no door** (PR 12194 changed `crates/sweep/README.md` alone). The feature is `work/loftmatch/a-loft-cannot-end-at-a-point.md`.
 - **A screw thread itself**, as a rod swept around its axis, has no scene either, and the row above did not name it: `no-scene-has-a-screw-thread`.
 
-Done so far: the mould claims, in `heatsink`. The rest go into a stool of their own, since no scene has a leaning leg, a screw hole written in a document, or a mark.
+## Closed 2027-01-02
+
+The mould claims are made by `heatsink`. The table of threads, a profile of
+several regions and the leaning extrusion went into `stool`, a stop of its
+own, since no scene had a leaning leg, a screw hole written in a document,
+or a mark. Its letters are drawn by hand, and cite the row above: a sketch
+that holds text comes with its own demo.

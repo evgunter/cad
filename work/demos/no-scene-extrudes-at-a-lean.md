@@ -2,10 +2,11 @@
 id: no-scene-extrudes-at-a-lean
 kind: unit
 title: No scene extrudes along a leaning direction (Node::Extrude's slide)
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: E
+closed: 2027-01-02
 ---
 
 
@@ -40,3 +41,10 @@ Of the scenes that other lanes held, or that are plainly no place for it, read b
 ## What to do with it
 
 The bench (`assembly.rs`) has posts that could splay, once PR 11609 has landed, but splaying them only for the feature would be the same bend. So a small stool with splayed legs, a stop of its own, is the likelier home. Whoever takes this row decides that against what a new stop costs (`work/demos/plan.md`, "How a unit works").
+
+## Closed 2027-01-02
+
+`demos/tour/src/stool.rs` is that stool, with round legs: each is a disc
+extruded by `slide: [leg_height * tan(splay), 0]`, drilled, and rung about
+the seat's axis. It is an assembly of a seat and legs that touch, and not
+one body, so no leaning wall is united with anything.

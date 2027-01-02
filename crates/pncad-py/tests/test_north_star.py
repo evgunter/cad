@@ -63,6 +63,7 @@ from pncad import (
     StationMove,
     SurfaceKind,
     SweepMotion,
+    ThreadTable,
     TubeWindow,
     Via,
     circle,
@@ -2573,6 +2574,126 @@ class TestSprings(unittest.TestCase):
         self.assertLess(props.volume_pad, 1e-5 * want)
         # The wire's four walls and its two flat ends.
         self.assertEqual(len(ev.all_faces(spring)), 6)
+
+
+class TestStool(unittest.TestCase):
+    """Tour scene `stool` (demos/tour/src/stool.rs, row 60): a round seat
+    on a ring of leaning legs, its screw holes worked out from one
+    thread's size, with a word cut into its top.
+
+    The holes and the pockets are one circle to a leg, written out here
+    at numbers worked out for the count, where the scene repeats one
+    circle inside each profile: Python has no door for that
+    (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`). So a
+    count of legs is a document of its own, and the screw is one edit.
+    The ring turns about the axis of the seat's rim, where the scene names
+    its space's own `z` (`work/pydoor/pythons-ring-takes-no-target-axis.md`)."""
+
+    SEAT, THICK, CIRCLE = 320.0, 30.0, 105.0
+    LEG, HEIGHT, SPLAY = 34.0, 420.0, 10.0
+    DEEP, UNIT, MIDDLE = 2.0, 9.0, (7.0, 2.5)
+    # The O, the A and the K, each hole after its letter.
+    MARK: ClassVar = [
+        [(1, 0), (3, 0), (4, 1), (4, 4), (3, 5), (1, 5), (0, 4), (0, 1)],
+        [(1.5, 1), (2.5, 1), (3, 1.5), (3, 3.5), (2.5, 4), (1.5, 4), (1, 3.5), (1, 1.5)],
+        [
+            (5, 0), (6, 0), (6, 1.5), (8, 1.5), (8, 0),
+            (9, 0), (9, 4), (8, 5), (6, 5), (5, 4),
+        ],
+        [(6, 2.5), (8, 2.5), (8, 3.5), (7.5, 4), (6.5, 4), (6, 3.5)],
+        [
+            (10, 0), (11, 0), (11, 2), (12.7, 0), (14, 0), (11.9, 2.5),
+            (14, 5), (12.7, 5), (11, 3), (11, 5), (10, 5),
+        ],
+    ]
+    # Each letter's area in squares of the grid, its hole taken out.
+    MARK_AREA = (18 - 5.5) + (16 - 2.75) + 11.35
+
+    def build(self, legs):
+        doc = Doc()
+        threads, screw = VarName("threads"), VarName("screw")
+        doc.apply(DocEdit.declare_var(threads, VarDecl.threads(ThreadTable.iso_metric_coarse())))
+        doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M8")))
+        doc.apply(DocEdit.declare_var(VarName("legs"), FreeVar.count(legs)))
+        formula = doc.parse_formula
+        centre = (0 * mm, 0 * mm)
+
+        def prism(loops, depth, slide=None):
+            return doc.insert(Node.extrude(doc.insert(Node.profile(loops)), depth, slide))
+
+        def polyline(points):
+            path = start(points[0])
+            for point in points[1:]:
+                path = path.line_to(point)
+            return path.line_to(Start)
+
+        def over_each_leg(radius):
+            turns = [math.tau * k / legs for k in range(legs)]
+            return [
+                circle((self.CIRCLE * math.cos(t) * mm, self.CIRCLE * math.sin(t) * mm), radius)
+                for t in turns
+            ]
+
+        holes = over_each_leg(formula("0.55 * screw.diameter"))
+        blank = prism([circle(centre, self.SEAT / 2 * mm), *holes], -self.THICK * mm)
+        pockets = prism(
+            over_each_leg(formula("0.9 * screw.diameter")), formula("-1.1 * screw.diameter")
+        )
+        (x0, y0), unit = self.MIDDLE, self.UNIT
+        word = [
+            polyline([((x - x0) * unit * mm, (y - y0) * unit * mm) for x, y in outline])
+            for outline in self.MARK
+        ]
+        mark = prism(word, -self.DEEP * mm)
+        seat = blank
+        for tool in (pockets, mark):
+            seat = doc.insert(Node.subtract(seat, against(doc, blank, tool, 0)))
+
+        out = self.HEIGHT * math.tan(math.radians(self.SPLAY))
+        drawn = prism([circle(centre, self.LEG / 2 * mm)], -self.HEIGHT * mm, (out * mm, 0 * mm))
+        hole = prism(
+            [circle(centre, formula("(screw.diameter - screw.pitch) / 2"))],
+            formula("-2.5 * screw.diameter"),
+        )
+        leg = doc.insert(Node.subtract(drawn, against(doc, drawn, hole, 0)))
+        under = slid(self.CIRCLE * 1e-3, 0, -self.THICK * 1e-3)
+        ev = evaluate(doc)
+        walls = ev.select_where(
+            blank,
+            Selector.of(NamePat.of_kind(EntityKind.Face)),
+            [GeomPred.surface_kind(SurfaceKind.Cylinder)],
+        )
+        rim = next(
+            wall
+            for wall in walls
+            if math.hypot(*(c.meters for c in ev.face_frame(blank, wall).origin[:2])) < 1e-9
+        )
+        ring = doc.bolt_circle(
+            formula("legs"), joined(doc, blank, leg, under), doc.space(blank),
+            PoseDef.axis(blank, rim),
+        )
+        return doc, doc.assemble([seat, ring.less()])
+
+    def test_the_stool_follows_its_screw_and_its_legs(self):
+        def disc(d):
+            return math.pi * d**2 / 4
+
+        for legs in (4, 3):
+            doc, stool = self.build(legs)
+            for name, d, pitch in (("M8", 8.0, 1.25), ("M10", 10.0, 1.5)):
+                with self.subTest(legs=legs, screw=name):
+                    size = VarDecl.thread_size(VarName("threads"), name)
+                    doc.apply(DocEdit.define_var(VarName("screw"), size))
+                    head = 1.1 * d
+                    screw = disc(1.1 * d) * (self.THICK - head) + disc(1.8 * d) * head
+                    seat = (
+                        disc(self.SEAT) * self.THICK
+                        - legs * screw
+                        - self.MARK_AREA * self.UNIT**2 * self.DEEP
+                    )
+                    leg = disc(self.LEG) * self.HEIGHT - disc(d - pitch) * 2.5 * d
+                    want = (seat + legs * leg) * 1e-9
+                    self.assertAlmostEqual(volume_of(doc, stool) / want, 1.0, delta=1e-9)
 
 
 class TestKlein(unittest.TestCase):

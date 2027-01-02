@@ -19,8 +19,9 @@ of `demos/tour/src/springs.rs`, which stands beside its axis
 
 **The natural part is a bolt and its nut**: a hexagonal head on a shank,
 plain under the head and threaded to its end, the nut set on the sweep's
-own axis, and both cut to one `VarDecl::Size`. A thumbscrew or a levelling
-foot would do as well.
+own axis, and both cut to one `VarDecl::Size`, as the holes of
+`demos/tour/src/stool.rs` are. A thumbscrew or a levelling foot would do as
+well, and the stool could take its screws from here.
 
 `work/newverbs/a-thread-is-written-by-its-standard-size.md` is building the
 call that threads a shank from a size. A scene written before it lands

@@ -64,6 +64,8 @@ mod snowman;
 mod soapdish;
 #[path = "springs.rs"]
 mod springs;
+#[path = "stool.rs"]
+mod stool;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]

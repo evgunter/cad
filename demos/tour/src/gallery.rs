@@ -15,7 +15,7 @@
 //! The document-authored scenes are the ones that build a `Doc` and
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
 //! impeller, plate, chain, clevis, soapdish, s_duct, duct_adapter,
-//! spring**, plus **assembly**, whose documents are a workspace of several
+//! spring, stool**, plus **assembly**, whose documents are a workspace of several
 //! files and are written by that scene's own store. `plate` is the document the
 //! tolerance and plate-density cells share, and `chain` the one the
 //! chain-density and certified chain cells share, at its four links.
@@ -63,6 +63,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("s_duct", crate::skinned::s_duct_gallery_document(tol)),
         ("duct_adapter", crate::adapter::gallery_document(tol)),
         ("spring", crate::springs::document(tol).0),
+        ("stool", crate::stool::gallery_document(tol)),
     ];
     for (name, _) in &documents {
         let last = dir.join(format!("{name}.pncad"));
