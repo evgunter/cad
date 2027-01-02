@@ -465,17 +465,18 @@ fn corner_passes<T: Decide>(
 }
 
 /// **The refusal of a side that lies in the plane only by its shortness**, one of
-/// `body`'s that bounds a face of `among`, or any where that is `None`: both its ends
+/// `body`'s whose ends and whose two faces are `asked` for: both its ends
 /// are on the plane, `sides`' records, and its line leaves it at the reach of a plane
 /// face beside it. Which of its two ends the plane goes by is then in the band, and a
 /// corner under half a turn does not ask ([`crate::corner_pass`]), so the join may
-/// find a crossing that has no partner, or a section with no area. Asked only there.
+/// find a crossing that has no partner, or a section with no area, and the finish a
+/// shell that no section cut ([`changes_between`]). Asked only there.
 /// `None` where there is no such side.
 pub(super) fn short_side<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
-    among: Option<crate::entity::FaceKey>,
+    asked: impl Fn([VertexKey; 2], [crate::entity::FaceKey; 2]) -> bool,
     band: Band,
 ) -> Option<SplitReduceError> {
     let normal = plane.normal.get();
@@ -495,7 +496,7 @@ pub(super) fn short_side<T: crate::props::AtRestPolicy>(
             body.face_of_half_edge(he)?,
             body.face_of_half_edge(body.mate(he)?)?,
         ];
-        if among.is_some_and(|face| !faces.contains(&face)) {
+        if !asked([vertex, far], faces) {
             return None;
         }
         let rise = leaves.dir().get().dot(normal);
@@ -525,6 +526,29 @@ pub(super) fn short_side<T: crate::props::AtRestPolicy>(
             reading: SectorReading::Escalated(held.erased()),
         })
     })
+}
+
+/// **Whether the side of the plane changes between `ends`, and at neither**: the two
+/// ends of an edge of `body`, both on the plane in `sides`, where every other edge of
+/// the one goes to a vertex over the plane, and of the other to one under it. The
+/// section crosses the edge between them, and neither vertex has a crossing
+/// (`link/README.md`, "An edge that a plane holds"). An edge to a third vertex on
+/// the plane says nothing.
+pub(super) fn changes_between<T: geom_core::Real>(
+    body: &Body<T>,
+    sides: &SecondaryMap<VertexKey, PlaneSide>,
+    ends: [VertexKey; 2],
+) -> bool {
+    let goes = |v: VertexKey| {
+        let mut off = body
+            .vertex_orbit_linked(v)
+            .into_iter()
+            .filter_map(|he| sides.get(body.half_edge_end(he)?).copied())
+            .filter(|&side| side != PlaneSide::On);
+        let first = off.next()?;
+        off.all(|side| side == first).then_some(first)
+    };
+    matches!(ends.map(goes), [Some(a), Some(b)] if a != b)
 }
 
 #[cfg(test)]

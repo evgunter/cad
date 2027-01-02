@@ -364,3 +364,80 @@ fn a_box_over_which_a_short_side_leaves_the_plane_is_left_open() {
     assert!(read(3.0, 3.0), "one lean");
     assert!(!read(3.0, 200.0), "the side leaves it");
 }
+
+/// The slab of 2 `reach` a side whose top is the least of `faces`, each a height
+/// `a + b x + c y` in the band's zeros, about half a metre up.
+fn terrain(faces: &[[f64; 3]], reach: f64) -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let square = [
+        [-reach, -reach],
+        [reach, -reach],
+        [reach, reach],
+        [-reach, reach],
+    ];
+    faces.iter().fold(prism::<f64>(&square, 1.0), |body, face| {
+        let [a, b, c] = face.map(|k| k * tol.eps());
+        let normal = Vec3::new(-b, -c, 1.0).normalize();
+        let plane = fx::split_plane(Point3::new(0.0, 0.0, 0.5 + a), normal, tol);
+        match topo::split(&body, &plane, tol)
+            .expect("the terrain's faces")
+            .below
+        {
+            SplitPart::Body(body) => body,
+            SplitPart::Empty => panic!("the slab is under the face"),
+        }
+    })
+}
+
+/// **A plane that crosses a side it holds between the side's two ends refuses, and
+/// names an end.** A crease 0.1 long goes from 0.3 of the band's zero over the plane
+/// to 0.3 under it, and every other edge of its upper end goes up, and of its lower
+/// end down. So each end is on one side whole, and neither has the section's
+/// crossing. On a roof the section's other crossings are left without a partner. On a
+/// three-sided hill every crossing of the section is such a one, so nothing
+/// cuts the body, and the finish finds vertices of both sides in one part. Red, as
+/// `CellOffItsSide`, where the finish's refusal is not asked for its cause.
+/// *Not yet*: the cut is well posed and should be made
+/// (`work/pointlink/a-crossing-between-the-two-ends-of-an-edge-that-the-plane-holds-is-read-at-neither.md`).
+#[test]
+fn a_crossing_between_a_held_sides_two_ends_refuses_by_name() {
+    let tol = Tol::witness();
+    // The crease's fall a metre, and its two ends on the plane to the band.
+    let fall = 6.0;
+    let (up, down) = (0.5 * fall, 40.0 * fall);
+    let roof = [
+        [0.0, -fall, -1.5 * fall],
+        [0.0, -fall, 1.5 * fall],
+        [0.3 - 0.05 * up, -up, 0.0],
+        [-0.3 + 0.05 * down, -down, 0.0],
+    ];
+    let way = |k: f64| (k * std::f64::consts::TAU / 3.0 + 0.2).sin_cos();
+    let mut hill: Vec<[f64; 3]> = [0.5, 1.5, 2.5]
+        .map(|k| {
+            let (s, c) = way(k);
+            [10.0 * fall, -2.0 * fall * c, -2.0 * fall * s]
+        })
+        .to_vec();
+    for k in [0.0, 1.0, 2.0] {
+        let (s, c) = way(k);
+        hill.push([0.3 + 9.95 * up, -up * c, -up * s]);
+        hill.push([-0.3 + 10.05 * down, -down * c, -down * s]);
+    }
+    for (what, faces, reach) in [("roof", &roof[..], 20.0), ("hill", &hill[..], 30.0)] {
+        let body = terrain(faces, reach);
+        let near = |p: Point3<f64>| (p.z - 0.5).abs() <= 0.5 * tol.eps();
+        let held = body.vertex_points().filter(|&(_, p)| near(p)).count();
+        assert_eq!(held, if what == "roof" { 2 } else { 6 }, "{what}: the ends");
+        for sign in [1.0, -1.0] {
+            let plane = fx::split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::unit_z() * sign, tol);
+            match topo::split(&body, &plane, tol) {
+                Err(SplitError::Reduce(SplitReduceError::SliverSector { vertex, .. })) => {
+                    let at = body.vertex_points().find(|&(v, _)| v == vertex);
+                    let (_, at) = at.expect("the refusal's vertex");
+                    assert!(near(at), "{what}, {sign}: an end of a crease: {at:?}");
+                }
+                other => panic!("{what}, {sign}: {:?}", other.map(|_| ())),
+            }
+        }
+    }
+}

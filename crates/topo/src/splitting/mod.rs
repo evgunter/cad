@@ -1420,7 +1420,8 @@ pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::A
             JoinError::DegenerateSection { .. } | JoinError::PartedCrossings { .. } => None,
             _ => return refused.into(),
         };
-        neighborhood::short_side(operand, plane, &red.sides, among, band)
+        let asked = |_, faces: [_; 2]| among.is_none_or(|face| faces.contains(&face));
+        neighborhood::short_side(operand, plane, &red.sides, asked, band)
             .or_else(|| {
                 classify::leaves_past_the_band(operand, plane, &red.sides, among?, band).err()
             })
@@ -1740,6 +1741,30 @@ impl OperandSolids {
     }
 }
 
+/// [`finish::split_finish`] of `operand`'s cut by `plane`, naming the vertex where a
+/// cell off its side ([`SplitFinishError::CellOffItsSide`]) is the pose's doing: the
+/// section crosses a side that the plane holds between its two ends, and neither
+/// reads the change ([`neighborhood::changes_between`]). Where every crossing of a
+/// shell is such a one, nothing cuts it, and the join has nothing to refuse.
+fn finish_cut<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    operand: &Body<T>,
+    plane: &SplitPlane<T>,
+    (red, completed, rows): (SplitReduction<T>, &[join::CompletedSection], join::JoinRows),
+    solids: Option<&OperandSolids>,
+    tol: Tol,
+) -> Result<finish::RawSplit<T>, SplitError> {
+    let band = geom_core::Band::linear(tol).map_err(SplitReduceError::from)?;
+    let sides = red.sides.clone();
+    finish::split_finish(red, completed, rows, solids, tol).map_err(|refused| {
+        if !matches!(refused, SplitFinishError::CellOffItsSide { .. }) {
+            return refused.into();
+        }
+        let asked = |ends, _| neighborhood::changes_between(operand, &sides, ends);
+        neighborhood::short_side(operand, plane, &sides, asked, band)
+            .map_or_else(|| refused.into(), SplitError::Reduce)
+    })
+}
+
 /// One run of the split pipeline over an operand read as one solid.
 fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
     operand: &Body<T>,
@@ -1748,7 +1773,7 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<finish::RawSplit<T>, SplitError> {
     let (red, completed, rows) = split_scratch(operand, plane, tol)?;
-    let mut result = finish::split_finish(red, &completed, rows, solids, tol)?;
+    let mut result = finish_cut(operand, plane, (red, &completed, rows), solids, tol)?;
     for (side, part) in [
         (PlaneSide::Above, &mut result.above),
         (PlaneSide::Below, &mut result.below),
@@ -1765,6 +1790,50 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(result)
+}
+
+/// **A cell off its side keeps its own name where no edge is the cause.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod a_cell_off_its_side {
+    use super::{PlaneSide, SplitError, SplitFinishError, finish_cut, split_scratch};
+    use crate::test_support_fixtures::{prism, split_plane};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// A slab with a side 0.1 long that the plane holds by its shortness, and one
+    /// corner's recorded side turned over after the join. The part it is in then
+    /// holds a cell off its side, which is the kernel's fault and none of the short
+    /// side's: the plane goes by the side, and does not cross it between its ends.
+    /// Red where any short side in the body is taken for the cause.
+    #[test]
+    fn a_side_turned_over_is_refused_as_the_cell_that_it_is() {
+        let tol = Tol::witness();
+        let corners = [
+            (0.0, 0.0),
+            (0.1, 0.0),
+            (20.0, -15.0),
+            (20.0, 15.0),
+            (0.0, 15.0),
+        ];
+        let body = prism::<f64>(&corners, 1.0, tol).body;
+        let lean = Vec3::new(3.0 * tol.eps(), 5.0 * tol.eps(), 1.0);
+        let plane = split_plane(Point3::new(0.0, 0.0, 1.0), lean.normalize(), tol);
+        let run = |turned: bool| {
+            let (mut red, completed, rows) = split_scratch(&body, &plane, tol).unwrap();
+            if turned {
+                let side = |v| red.sides.get(v) == Some(&PlaneSide::Above);
+                let v = body.vertices().map(|(v, _)| v).find(|&v| side(v));
+                red.sides
+                    .insert(v.expect("a corner over the plane"), PlaneSide::Below);
+            }
+            finish_cut(&body, &plane, (red, &completed, rows), None, tol)
+        };
+        run(false).expect("the slab is cut");
+        match run(true) {
+            Err(SplitError::Finish(SplitFinishError::CellOffItsSide { .. })) => {}
+            other => panic!("the cell is named: {:?}", other.map(|_| ())),
+        }
+    }
 }
 
 /// **The split accounts for every cell its sides hold.**

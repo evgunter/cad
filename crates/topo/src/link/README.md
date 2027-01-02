@@ -184,6 +184,15 @@ plane.
   outside the corner, and there alone each edge's side is read at the reach at
   which the corner is.
 
+**Each side of the plane is read at one of the edge's ends; the change between the
+two may be read at neither, and then the cut refuses, by name.** On a plane face a
+point across from a corner's off edge lies past the far end, and the corner there
+has it. But where every other edge of one end goes up, and every other edge of the
+other goes down, the section crosses the edge between them, and no vertex has the
+crossing (`splitting::neighborhood::changes_between`). *Not yet*: such a cut is well
+posed and should be made
+([row](../../../../work/pointlink/a-crossing-between-the-two-ends-of-an-edge-that-the-plane-holds-is-read-at-neither.md)).
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to
