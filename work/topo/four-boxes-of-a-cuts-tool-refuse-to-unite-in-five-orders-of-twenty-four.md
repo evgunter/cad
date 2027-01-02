@@ -2,7 +2,7 @@
 id: four-boxes-of-a-cuts-tool-refuse-to-unite-in-five-orders-of-twenty-four
 kind: issue
 title: A cut whose tool is four boxes refuses in 5 of the 24 orders: a flat face's boundary runs the wrong way round
-status: open
+status: dispatched
 opened: 2026-12-29
 priority: P1
 cost: M
