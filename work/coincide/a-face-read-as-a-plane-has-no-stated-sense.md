@@ -46,8 +46,11 @@ undercut by 2° or more, and fails on one that is drafted. This is by reading
 the code (`Carrier::Plane.normal` in `fn angle`), and no such face was
 measured.
 
-`demos/tour/src/heatsink.rs` makes that claim, and cites this row at it. Its
-fin is an extrude, on which the two senses agree. Until `angle` reads the
+`demos/tour/src/heatsink.rs` made that claim, and cited this row at it. Its
+fin is an extrude, on which the two senses agree. `Node::least_draft` with
+`Node::releases` has since replaced it there (PR 12535), and neither asks a
+face's angle: the first reads a lean either way, and the second says which
+way is an undercut. Until `angle` reads the
 outward normal, the two texts should say what it does read.
 
 ## Measured on a washer (TOPO, 2026-12-26)
