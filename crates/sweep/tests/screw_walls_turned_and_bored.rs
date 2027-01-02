@@ -104,8 +104,9 @@ fn many_turns() -> f64 {
 /// The body that `op` makes, or `None` where the tolerance is [`loose`] and
 /// `op` refuses for that: undecided, by which side an edge leaves the
 /// cylinder on, how the cylinder stands to a wall, where a point of one lies
-/// in a face of the other, where an edge meets a face's boundary, or whether the
-/// sides of two corners coincide. At any other tolerance `op` makes its body.
+/// in a face of the other, where an edge meets a face's boundary, whether the
+/// sides of two corners coincide, or whether a crest's rim and a shank's are one
+/// circle. At any other tolerance `op` makes its body.
 fn tried(
     what: &str,
     op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
@@ -122,7 +123,7 @@ fn tried(
                     | BooleanDecision::ScrewStand
                     | BooleanDecision::BoundaryMeeting
                     | BooleanDecision::Containment { .. }
-                    | BooleanDecision::Coincidence(Coincide::SectorSide, _)
+                    | BooleanDecision::Coincidence(Coincide::SectorSide | Coincide::Rim, _)
             ) =>
         {
             None
@@ -257,42 +258,24 @@ fn starts_at(angles: core::ops::Range<u8>, whole: u8) {
     }
 }
 
-/// `row` pinned red at 1e-6, where since NEWVERBS PR 11577 added these rows
-/// the body made at the `whole` angle has a face whose area is not decided
-/// positive against the band, so its mass properties refuse
-/// (`work/newverbs/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide.md`).
-fn pinned_at_loose(row: impl FnOnce() + std::panic::UnwindSafe) {
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-6],
-        "twenty turns at a loose tolerance",
-        &[
-            " of 24: ",
-            "a face's share of the volume and surface area cannot be computed: whether the \
-             face's area is positive is undecided",
-        ],
-        row,
-    );
-}
-
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_first_quarter() {
-    pinned_at_loose(|| starts_at(0..6, 5));
+    starts_at(0..6, 5);
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_second_quarter() {
-    pinned_at_loose(|| starts_at(6..12, 8));
+    starts_at(6..12, 8);
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_third_quarter() {
-    pinned_at_loose(|| starts_at(12..18, 15));
+    starts_at(12..18, 15);
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_last_quarter() {
-    pinned_at_loose(|| starts_at(18..24, 22));
+    starts_at(18..24, 22);
 }
 
 /// A radius whose column stands beside a knot of the section's, so that a cut
