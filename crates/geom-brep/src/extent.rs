@@ -72,7 +72,9 @@ use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Sit
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{Band, CertifiedBounds, Ends, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{
+    Band, CertifiedBounds, Ends, Lever, Margin, Point3, Real, Vec3, is_finite_length, poison,
+};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
