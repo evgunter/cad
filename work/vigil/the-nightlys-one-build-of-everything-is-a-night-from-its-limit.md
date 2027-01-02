@@ -2,12 +2,13 @@
 id: the-nightlys-one-build-of-everything-is-a-night-from-its-limit
 kind: issue
 title: The nightly's one build of every test took 216 of its 240 minutes, and every eps leg runs from it
-status: open
+status: closed
 opened: 2027-01-01
 priority: P1
 cost: M
 branch: vigil/daily-0101
 pr: 12413
+closed: 2027-01-02
 ---
 
 `nightly.yml`'s `full-suite-build` compiles every test binary of the workspace
@@ -70,3 +71,11 @@ in 21 to 24 (`die_composed_tour`,
 
 A scheduled nightly has an archive from all three builds, with an hour to spare
 on each, and `full suite coverage` is green.
+
+## Closed (2027-01-02)
+
+Nightly 53253741203, the first with it: the builds took 96, 54 and 39 minutes,
+each at least 143 under the limit, and `full suite coverage` read all 36,327
+tests in every row. The suite took 3.2 hours from its first build to that check,
+where the night before took 5.8. The attribution retried nine of its ten reds,
+each from the archive that holds it.

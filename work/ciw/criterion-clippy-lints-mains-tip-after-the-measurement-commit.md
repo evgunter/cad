@@ -2,10 +2,11 @@
 id: criterion-clippy-lints-mains-tip-after-the-measurement-commit
 kind: issue
 title: The nightly criterion job lints benches at main's tip, not at the commit it ran, once its measurement is committed
-status: open
+status: closed
 opened: 2026-12-25
 priority: P4
 cost: C
+closed: 2027-01-02
 ---
 
 
@@ -25,3 +26,9 @@ commit step and is not affected.
 nothing there is misread.
 
 The fix: put the clippy step before the commit step.
+
+## Closed (2027-01-02, VIGIL)
+
+The clippy step now goes back to the commit that was run before it lints. It stays
+after the commit step, so a job that runs out of time has still committed its
+measurement, as the nightly of that day did.

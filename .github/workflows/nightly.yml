@@ -1040,6 +1040,9 @@ jobs:
       CARGO_PROFILE_TEST_STRIP: debuginfo
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      # Crate-local ThinLTO off, as in ci.yml's test job, which says why.
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
       HELD_OUT_FEATURES: topo/per-op-postcondition
       # As in ci.yml's test job: integration tests and four unit-test
       # harnesses build at opt-level 0 (the wrapper says which and why).
@@ -1278,7 +1281,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    timeout-minutes: 30
+    # The build takes 20 to 28 minutes of it, most of them editor-core at opt 3.
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -1341,9 +1345,15 @@ jobs:
           done
           echo "could not land the measurement after 4 attempts" >&2
           exit 1
+      # Without a ref, the step above left the checkout at main's tip: back to
+      # the commit that was run.
       - name: clippy (benches — its own cargo root)
         if: '!cancelled()'
-        run: cd benches && cargo clippy --benches --examples -- -D warnings
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          [ -n "$REF" ] || git checkout -q --detach "$GITHUB_SHA"
+          cd benches && cargo clippy --benches --examples -- -D warnings
   ci-latency:
     name: PR CI latency (alarm)
     runs-on: ubuntu-latest
