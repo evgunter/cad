@@ -69,9 +69,11 @@ fn many_short_legs_keep_the_height_they_were_written_from() {
     );
 }
 
-/// The angle of `k` steps of 2⁻²⁰ radians: sums of these are exact.
-fn fine(k: i32) -> f64 {
-    f64::from(k) / f64::from(1 << 20)
+/// `hi + lo + by`, the rounding of the sum kept in the second part.
+fn two_sum((hi, lo): (f64, f64), by: f64) -> (f64, f64) {
+    let sum = hi + by;
+    let took = sum - hi;
+    (sum, lo + ((hi - (sum - took)) + (by - took)))
 }
 
 /// **A nearly level outline folded back by turns** keeps its corners.
@@ -79,38 +81,42 @@ fn fine(k: i32) -> f64 {
 /// by two turns of about a right angle and a leg of 1.5 m down, from a
 /// written height near 600 m. Drawn with every height written, and with
 /// none but the first and the last. A corner is where the written heights
-/// and the angles' exact sums put it.
+/// and the angles, written to 1e-7 and summed in two parts, put it.
 ///
 /// Every turn is one of a heading near 0, −π/2 or −π, where a ray keeps
 /// its slope's own last places. A heading read off the angles' sum is
 /// rounded at π's, which the fall then divides by 1e-4.
 #[test]
 fn a_nearly_level_outline_folded_back_by_turns_keeps_its_corners() {
-    const RIGHT: i32 = 1_647_099; // π/2 in steps of 2⁻²⁰
+    const RIGHT: i32 = 15_707_963; // π/2 in steps of 1e-7
     const LEGS: i32 = 40 * 4 - 1;
     let from = 600.037_f64;
     for (what, every, bound) in [
-        ("every height written", true, 0.0),
-        ("a height at the start and at the close", false, 0.0),
+        ("every height written", true, 5e-10),
+        ("a height at the start and at the close", false, 3e-9),
     ] {
         let mut steps = vec![Step::Start(Point2::new(0.0, from))];
-        // The heading in steps of 2⁻²⁰, and the corner that the numbers
-        // fix: its `x`, and its height over `from`.
-        let (mut at, mut x, mut y, mut worst) = (0_i32, 0.0_f64, 0.0_f64, 0.0_f64);
+        // The heading aimed at in steps of 1e-7, the written angles' sum,
+        // and the corner that the numbers fix: its `x`, and its height
+        // over `from`.
+        let (mut at, mut sum) = (0_i32, (0.0, 0.0));
+        let (mut x, mut y, mut worst) = (0.0_f64, 0.0_f64, 0.0_f64);
         for k in 0..LEGS {
-            let (fall, folds) = (105 + (7 * k) % 31, k % 4 == 3);
+            let (fall, folds) = (1000 + (70 * k) % 310, k % 4 == 3);
             let (to, len) = match (folds, (k / 4) % 2) {
-                (true, _) => (-RIGHT + (k % 5) * 500, 1.5),
+                (true, _) => (-RIGHT + (k % 5) * 5000, 1.5),
                 (false, 0) => (-fall, 50.0),
                 (false, _) => (fall - 2 * RIGHT, 50.0),
             };
+            let by = f64::from(to - at) / 1e7;
             steps.push(if k == 0 {
-                Step::Angle(fine(to))
+                Step::Angle(by)
             } else {
-                Step::Turn(fine(to - at))
+                Step::Turn(by)
             });
-            at = to;
-            let (s, c) = fine(to).sin_cos();
+            (at, sum) = (to, two_sum(sum, by));
+            let (s, c) = sum.0.sin_cos();
+            let (s, c) = (s + sum.1 * c, c - sum.1 * s);
             if every || k == LEGS - 1 {
                 let written = from + y + len * s;
                 steps.push(Step::LineToCoordinate {
@@ -131,7 +137,6 @@ fn a_nearly_level_outline_folded_back_by_turns_keeps_its_corners() {
                 .at;
             worst = worst.max((tip.x - x).abs().max((tip.y - from - y).abs()));
         }
-        println!("{what}: {worst:e}");
         assert!(
             worst <= bound,
             "{what}: a corner stands {worst:e} off the one its numbers fix"
