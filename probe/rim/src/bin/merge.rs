@@ -18,16 +18,21 @@ impl P {
 }
 fn cells(b: &B) -> (usize, usize, usize) { (b.vertices().count(), b.edges().count(), b.faces().count()) }
 fn main() {
-    std::panic::set_hook(Box::new(|_| {})); let a: Vec<String> = std::env::args().collect(); let mut r = R(0x9e3779b97f4a7c15 ^ a[1].parse::<u64>().unwrap().wrapping_mul(0x2545F4914F6CDD1D)); let lim: u64 = a[2].parse().unwrap();
+    std::panic::set_hook(Box::new(|_| {})); let a: Vec<String> = std::env::args().collect(); let only: usize = a.get(3).map_or(0, |x| x.parse().unwrap()); let mut drawn = 0usize; let mut r = R(0x9e3779b97f4a7c15 ^ a[1].parse::<u64>().unwrap().wrapping_mul(0x2545F4914F6CDD1D)); let lim: u64 = a[2].parse().unwrap();
     let t0 = std::time::Instant::now(); let mut tab: BTreeMap<String, usize> = BTreeMap::new();
+    // `merge x y 0 <file> <boss>`: the poses of a file in place of the draw.
+    let mut listed: Vec<Vec<f64>> = a.get(4).map_or(vec![], |f| std::fs::read_to_string(f).unwrap().lines().filter(|l| l.starts_with("POSE")).map(|l| l.split(' ').skip(1).map(|x| x.parse().unwrap()).collect()).collect()); let from_list = !listed.is_empty(); listed.reverse();
     while t0.elapsed().as_secs() < lim {
+        if from_list && listed.is_empty() { break }
         let d = Vec3::new(r.r(-1., 1.), r.r(-1., 1.), r.r(-1., 1.)); if d.norm() > 1. || d.norm() < 0.1 { continue }
         let mut by = [0.0; 3]; for b in &mut by { if r.u() < 0.75 { *b = 10f64.powf(r.r(-2.3, -0.5)) * if r.u() < 0.5 { 1. } else { -1. } } }
         let p = P { o: Vec3::new(r.r(-1.6, 1.6), r.r(-1.6, 1.6), r.r(-1.6, 1.6)), a: d.normalize(), r: r.r(0.2, 1.3), by, boss: r.u() < 0.3 };
-        let (old, new) = (p.stretches(0.), p.stretches(1.)); if old == 0 || new == 0 { continue }
+        let mut p = p; let mut by = by; if let Some(v) = listed.pop() { by = [v[9], v[10], v[11]]; p = P { o: Vec3::new(v[2], v[3], v[4]), a: Vec3::new(v[5], v[6], v[7]), r: v[8], by, boss: a[5] == "1" }; } let p = p;
+        let (old, new) = (p.stretches(0.), p.stretches(1.)); if (old == 0 || new == 0) && !from_list { continue }
         // Two stretches that become one or the other way, or one stretch whose ends went far.
         let far = { let n = 400; let inside = |s: f64| (0..n).filter(|&k| p.f(s, 2. * PI * k as f64 / n as f64) < 0.).collect::<Vec<_>>(); let (x, y) = (inside(0.), inside(1.)); x.iter().filter(|k| y.contains(k)).count() * 4 < x.len().min(y.len()) };
-        if old == new && !far { continue }
+        if old == new && !far && !from_list { continue }
+        drawn += 1; if only > 0 && drawn > only { break }
         let Ok(Some(body)) = catch_unwind(AssertUnwindSafe(|| p.drawn([0.; 3]))) else { continue };
         PROBE[2].store(0, Relaxed);
         let got = catch_unwind(AssertUnwindSafe(|| -> Result<B, String> { let t = tol(); let mut ch: Vec<(_, ChartMove<f64>)> = vec![];
@@ -42,7 +47,7 @@ fn main() {
         let what = match (&got, &fresh) { (Err(e), _) => { let w: String = e.find("verdict: ").map_or(e.as_str(), |i| &e[i + 9..]).chars().take_while(|c| c.is_alphanumeric()).collect(); format!("refuse {w}") }
             (Ok(b), Some(f)) => { let (x, y) = (vol(b), vol(f)); let ok = topo::validate_pseudomanifold(b, &topo::ContactRecords::default(), tol()).is_ok(); format!("{}{}", if (x.0 - y.0).abs() < 1e-9 + x.1 + y.1 { "RIGHT" } else { "WRONG" }, if ok { "" } else { " INVALID" }) } (Ok(b), None) => "BUILT no fresh".into() };
         let key = format!("{old} -> {new}{} {} {what}", if far { " far" } else { "" }, if asked { "asked" } else { "-" });
-        if !what.starts_with("refuse") { println!("{key} | {p:?} | cells {:?} of {:?} vol {:?} {:?}", got.as_ref().ok().map(cells), fresh.as_ref().map(cells), got.as_ref().ok().map(vol), fresh.as_ref().map(vol)); }
+        if !what.starts_with("refuse") { println!("#{drawn} {key} | {p:?} | cells {:?} of {:?} vol {:?} {:?}", got.as_ref().ok().map(cells), fresh.as_ref().map(cells), got.as_ref().ok().map(vol), fresh.as_ref().map(vol)); }
         *tab.entry(key).or_default() += 1;
     }
     println!("---"); for (k, n) in tab { println!("{n:5} {k}"); }
