@@ -292,8 +292,8 @@ fn a_letter_in_two_parts_has_a_cap_for_each() {
     assert_eq!([caps(chars[0]), caps(chars[1]), caps(chars[2])], [2, 2, 1]);
 }
 
-/// A name that an author holds follows its letter, and goes when the letter
-/// does.
+/// A name that an author holds follows its letter, also when letters are
+/// put in before it, and goes when the letter does.
 #[test]
 fn a_held_face_of_a_letter_follows_the_letter() {
     let (doc, _, extrude) = raised("held", "104", 0.001);
@@ -311,6 +311,10 @@ fn a_held_face_of_a_letter_follows_the_letter() {
         ev.node_error(shell).is_some()
     };
     assert!(!refused(&doc));
+    for middle_edited in ["1X4", "1i774", "14"] {
+        let edited = rewritten(&doc, middle_edited).doc;
+        assert!(!refused(&edited), "the 4 of {middle_edited} is there");
+    }
     assert!(!refused(&rewritten(&doc, "A-4").doc), "the 4 is there");
     assert!(refused(&rewritten(&doc, "107").doc), "the 4 went");
 }
