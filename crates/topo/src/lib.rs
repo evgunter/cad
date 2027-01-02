@@ -387,6 +387,7 @@ pub mod separation;
 #[cfg(test)]
 pub(crate) mod seqgen;
 pub(crate) mod session_box;
+mod shadow;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
