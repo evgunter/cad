@@ -56,9 +56,11 @@ and `Sym<Interval>`, each loop first (`c4_dump::dump_wide_full_turn`).
 `round_legs` changes `loop_segs` in place (a nearly round ellipse arc becomes a circle's)
 and `Regions::of` has to come after it. The code is right. A mutant that builds `Regions`
 before the joint pass stays green in all 1,076 tests of the per-PR set and in the 25
-slow ones of `tests/all.rs`. It is not equivalent: it changes the record of each of 9
-sketches with a whole ellipse of semi-axes `1` and `1 + 1e-10` to `1 + 1e-3`, another
-ellipse and a square (`c4_dump::dump_rounded`). The order mattered at the base too. Now the
+slow ones of `tests/all.rs`. It is not equivalent. In each of 6
+sketches with a whole ellipse of semi-axes `1` and `1 + 1e-10` or `1 + 4e-10`, which the
+pass makes a circle, another ellipse and a square, four answers to `Gate::SegmentsMeet`
+drop off the record and three readings of a frame come onto it (`c4_dump::dump_rounded`).
+No answer changed in those. The order mattered at the base too. Now the
 spans that are read depend on it as well as the boxes, and no comment there says so.
 
 ### NOTE 1: the refusal is not the kernel fault that its doc says. DEMONSTRATED, older than this change
@@ -101,8 +103,8 @@ in some seconds.
    At `Sym<Interval>`, 35 are (points, and sizes known to a thousandth). That run was
    stopped there, for memory. Pair by pair, past the first refusal, held against freshly
    lowered: 9,420 reads at `f64` and 1,908 at `Interval`, both ways round, 5,630 of
-   them across two loops, no difference. The same at `Sym` did not finish: the machine
-   ran out of memory after one sketch at a point.
+   them across two loops, no difference. The same at `Sym` was
+   killed after one sketch at a point, I think for memory.
 2. **The record does not move: broken** for a lowering left undecided (MINOR 1). Held for
    a segment in several pairs that are read (the dumps above, 544 guided passes at `f64`, 154 at
    `Interval` and 4 at `Sym`). A reading left undecided always refuses the lowering (by
