@@ -1,0 +1,15 @@
+== 1e-9
+# boxes 60000: {'E': 13693, 'T': 21813, 'X': 13694, 'r': 10800}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 2889
+# boxes 60000: {'E': 13650, 'T': 21822, 'X': 13794, 'r': 10734}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 2993
+# boxes 60000: {'E': 13669, 'T': 22027, 'X': 13647, 'r': 10657}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 2821
+# duals 60000: other than the plain read 0
+== 1e-6
+# boxes 60000: {'E': 10943, 'T': 30118, 'X': 10834, 'r': 8105}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 51
+# boxes 60000: {'E': 10965, 'T': 29854, 'X': 10995, 'r': 8186}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 45
+# boxes 60000: {'E': 10960, 'T': 30115, 'X': 10834, 'r': 8091}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 51
+# duals 60000: other than the plain read 0
+== 1.37e-12
+# boxes 60000: {'E': 15546, 'T': 12399, 'X': 15441, 'r': 16614}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 11135
+# boxes 60000: {'E': 15271, 'T': 12465, 'X': 15515, 'r': 16749}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 11146
+# boxes 60000: {'E': 15477, 'T': 12226, 'X': 15648, 'r': 16649}, member against its box 0, member says otherwise 0, answered but not tied over the whole box 11165
+# duals 60000: other than the plain read 0

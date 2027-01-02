@@ -1,0 +1,117 @@
+diff --git a/crates/geom-brep/src/conic_bend.rs b/crates/geom-brep/src/conic_bend.rs
+index 1732741d332..b1b27ef030d 100644
+--- a/crates/geom-brep/src/conic_bend.rs
++++ b/crates/geom-brep/src/conic_bend.rs
+@@ -226,14 +226,14 @@ impl<T: Decide> ConicBend<T> {
+                     _ => deriv.norm() * T::from_f64(2.0),
+                 };
+                 let speed = deriv.norm();
+-                let turned = span.min(T::pi());
++                let turned = if geom_core::f3_mut(1) { span } else { span.min(T::pi()) };
+                 let versed = (turned * T::from_f64(0.5)).sin().powi(2) * T::from_f64(2.0);
+-                let slid = (deriv2.dot(deriv) / speed).abs() * versed;
++                let slid = if geom_core::f3_mut(4) { T::zero() } else { (deriv2.dot(deriv) / speed).abs() * versed };
+                 let quarter = T::pi() * T::from_f64(0.5);
+                 BendBounds::Planar {
+-                    reach: (speed * turned.min(quarter).sin() + slid).min(longest),
+-                    rise: curvature.norm() * speed.powi(2) * versed,
+-                    along: (speed * turned.sin().abs() + slid).min(longest),
++                    reach: (speed * if geom_core::f3_mut(3) { turned.sin() } else { turned.min(quarter).sin() } + slid).min(longest),
++                    rise: curvature.norm() * speed.powi(2) * versed * T::from_f64(if geom_core::f3_mut(5) { 2.0 } else { 1.0 }),
++                    along: if geom_core::f3_mut(2) { T::zero() } else { (speed * turned.sin().abs() + slid).min(longest) },
+                 }
+             }
+             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+@@ -332,6 +332,9 @@ pub fn conic_bend_side<T: Decide>(
+         }
+         BendBounds::Unbounded => (T::zero(), extent),
+     };
++    if geom_core::f3_mut(6) {
++        return Ok(match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(normal_part), band)? { NonzeroSign::Negative => EntersMaterial::Enters, NonzeroSign::Positive => EntersMaterial::Exits });
++    }
+     crate::dihedral::decide_positive(
+         ConicBendRead::Bend,
+         Margin::of(lift.abs() - residue(l).abs()),
+diff --git a/crates/geom-brep/src/curvature_arm.rs b/crates/geom-brep/src/curvature_arm.rs
+index 9ec2894adb6..90a44f920e8 100644
+--- a/crates/geom-brep/src/curvature_arm.rs
++++ b/crates/geom-brep/src/curvature_arm.rs
+@@ -189,7 +189,7 @@ impl<T: Real> BesideSpheroid<T> {
+         let step = read * T::from_f64(1.12);
+         let inner = spheroid_radius(radii, (rho - step).max(T::zero()));
+         let outer = spheroid_radius(radii, (rho + step).min(radii.equatorial_radius()));
+-        self.radius().max(inner.min(outer))
++        if geom_core::f3_mut(7) { own } else if geom_core::f3_mut(8) { inner } else if geom_core::f3_mut(9) { outer } else if geom_core::f3_mut(10) { self.radius() } else { self.radius().max(inner.min(outer)) }
+     }
+ }
+ 
+diff --git a/crates/geom-brep/src/curve_face/carrier_distance.rs b/crates/geom-brep/src/curve_face/carrier_distance.rs
+index af6ea39280b..3aea397fff8 100644
+--- a/crates/geom-brep/src/curve_face/carrier_distance.rs
++++ b/crates/geom-brep/src/curve_face/carrier_distance.rs
+@@ -1911,7 +1911,7 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
+     surface: &geom::Surface<T>,
+     band: Band,
+ ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+-    if reach(surface).is_none() && surface.kind() != geom::SurfaceKind::Spheroid {
++    if reach(surface).is_none() && (geom_core::f3_mut(11) || surface.kind() != geom::SurfaceKind::Spheroid) {
+         return Err(DepartureRefusal::Unread);
+     }
+     let (read, side) = k_stats::step(
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 95fc7cc875a..21332b787eb 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -27,6 +27,12 @@ pub mod canonical_form;
+ pub mod certify_half;
+ pub mod constant;
+ pub mod decision;
++/// A reviewer's planted mutant.
++#[must_use]
++pub fn f3_mut(k: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("F3_MUT").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == k
++}
+ pub mod descent;
+ pub mod dual;
+ mod ends;
+diff --git a/crates/topo/src/census/point.rs b/crates/topo/src/census/point.rs
+index 3d2974ba01d..854a214917e 100644
+--- a/crates/topo/src/census/point.rs
++++ b/crates/topo/src/census/point.rs
+@@ -316,7 +316,7 @@ impl<T: Real> Toward<T> {
+     pub(crate) fn reach(&self) -> T {
+         match self.ball {
+             Ball::Sphere(r) => r,
+-            Ball::Spheroid { axis, radii } => self.stretched(axis, radii, 1).norm() / self.d,
++            Ball::Spheroid { axis, radii } => if geom_core::f3_mut(14) { radii.least() } else { self.stretched(axis, radii, 1).norm() / self.d },
+         }
+     }
+ 
+@@ -332,7 +332,7 @@ impl<T: Real> Toward<T> {
+         match self.ball {
+             Ball::Sphere(r) => self.c + self.w * (r / self.d),
+             Ball::Spheroid { axis, radii } => {
+-                self.c + self.stretched(axis, radii, 2) / (self.d * self.reach())
++                if geom_core::f3_mut(15) { self.c + self.w * (self.reach() / self.d) } else { self.c + self.stretched(axis, radii, 2) / (self.d * self.reach()) }
+             }
+         }
+     }
+@@ -346,7 +346,7 @@ impl<T: Real> Toward<T> {
+         T::one()
+             / match self.ball {
+                 Ball::Sphere(r) => r,
+-                Ball::Spheroid { radii, .. } => radii.least(),
++                Ball::Spheroid { radii, .. } => if geom_core::f3_mut(18) { radii.greatest() } else { radii.least() },
+             }
+     }
+ 
+@@ -368,7 +368,7 @@ impl<T: Real> Toward<T> {
+                 let (a, h) = (radii.equatorial_radius(), self.reach());
+                 let widest = a.max(a * radii.polar_radius() / h);
+                 let off = (self.at() - self.c) - self.w * (h / self.d);
+-                (widest.powi(2) / h, Some(off.norm() / h))
++                (if geom_core::f3_mut(17) { radii.least() } else { widest.powi(2) / h }, if geom_core::f3_mut(16) { None } else { Some(off.norm() / h) })
+             }
+         }
+     }

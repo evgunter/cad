@@ -1,0 +1,384 @@
+egg-pole-end-0.3|uni|OK 4.23925268031909184e1 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+egg-pole-end-0.3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-end-0.3|int|EMPTY
+egg-pole-plate-0.3|uni|OK 3.51252680319092780e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+egg-pole-plate-0.3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-plate-0.3|int|EMPTY
+egg-pole-end-0.5|uni|OK 4.47925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-end-0.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-end-0.5|int|EMPTY
+egg-pole-plate-0.5|uni|OK 4.79252680319092672e0 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-plate-0.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+egg-pole-plate-0.5|int|EMPTY
+egg-pole-end-0.9|uni|OK 4.95925268031909141e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-end-0.9|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-end-0.9|int|EMPTY
+egg-pole-plate-0.9|uni|OK 9.27252680319092626e0 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-plate-0.9|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+egg-pole-plate-0.9|int|EMPTY
+egg-pole-end-1.1|uni|OK 5.19925268031909198e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-end-1.1|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-end-1.1|int|EMPTY
+egg-pole-plate-1.1|uni|OK 1.24725268031909291e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-plate-1.1|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+egg-pole-plate-1.1|int|EMPTY
+egg-pole-end-1.5|uni|OK 5.67925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-end-1.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-end-1.5|int|EMPTY
+egg-pole-plate-1.5|uni|OK 2.07925268031909276e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-plate-1.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-plate-1.5|int|EMPTY
+egg-pole-end-3|uni|OK 7.47925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-end-3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-end-3|int|EMPTY
+egg-pole-plate-3|uni|OK 7.47925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-pole-plate-3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-pole-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-pole-plate-3|int|EMPTY
+egg-equator-end-0.3|uni|OK 4.23925268031909184e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-end-0.3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-end-0.3|int|EMPTY
+egg-equator-plate-0.3|uni|OK 3.51252680319092780e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+egg-equator-plate-0.3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-plate-0.3|int|EMPTY
+egg-equator-end-0.5|uni|OK 4.47925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-end-0.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-end-0.5|int|EMPTY
+egg-equator-plate-0.5|uni|OK 4.79252680319092672e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+egg-equator-plate-0.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+egg-equator-plate-0.5|int|EMPTY
+egg-equator-end-0.9|uni|OK 4.95925268031909141e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-end-0.9|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-end-0.9|int|EMPTY
+egg-equator-plate-0.9|uni|OK 9.27252680319092626e0 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-plate-0.9|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+egg-equator-plate-0.9|int|EMPTY
+egg-equator-end-1.1|uni|OK 5.19925268031909198e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-end-1.1|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-end-1.1|int|EMPTY
+egg-equator-plate-1.1|uni|OK 1.24725268031909291e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-plate-1.1|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+egg-equator-plate-1.1|int|EMPTY
+egg-equator-end-1.5|uni|OK 5.67925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-end-1.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-end-1.5|int|EMPTY
+egg-equator-plate-1.5|uni|OK 2.07925268031909276e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-plate-1.5|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-plate-1.5|int|EMPTY
+egg-equator-end-3|uni|OK 7.47925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-end-3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-end-3|int|EMPTY
+egg-equator-plate-3|uni|OK 7.47925268031909241e1 0.00e0 f7 e13 Assembly valid:touch
+egg-equator-plate-3|sub|OK 2.79252680319092716e0 0.00e0 f1 e1 OperandA valid:0
+egg-equator-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+egg-equator-plate-3|int|EMPTY
+long-pole-end-0.3|uni|OK 4.14616845354606127e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-end-0.3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-end-0.3|int|EMPTY
+long-pole-plate-0.3|uni|OK 2.58168453546061771e0 0.00e0 f7 e13 Assembly valid:touch
+long-pole-plate-0.3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+long-pole-plate-0.3|int|EMPTY
+long-pole-end-0.5|uni|OK 4.38616845354606184e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-end-0.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-end-0.5|int|EMPTY
+long-pole-plate-0.5|uni|OK 3.86168453546061841e0 0.00e0 f7 e13 Assembly valid:touch
+long-pole-plate-0.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+long-pole-plate-0.5|int|EMPTY
+long-pole-end-0.9|uni|OK 4.86616845354606085e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-end-0.9|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-end-0.9|int|EMPTY
+long-pole-plate-0.9|uni|OK 8.34168453546061883e0 0.00e0 f7 e13 Assembly valid:touch
+long-pole-plate-0.9|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+long-pole-plate-0.9|int|EMPTY
+long-pole-end-1.1|uni|OK 5.10616845354606141e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-end-1.1|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-end-1.1|int|EMPTY
+long-pole-plate-1.1|uni|OK 1.15416845354606181e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-plate-1.1|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+long-pole-plate-1.1|int|EMPTY
+long-pole-end-1.5|uni|OK 5.58616845354606184e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-end-1.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-end-1.5|int|EMPTY
+long-pole-plate-1.5|uni|OK 1.98616845354606184e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-plate-1.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-plate-1.5|int|EMPTY
+long-pole-end-3|uni|OK 7.38616845354606113e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-end-3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-end-3|int|EMPTY
+long-pole-plate-3|uni|OK 7.38616845354606113e1 0.00e0 f7 e13 Assembly valid:touch
+long-pole-plate-3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-pole-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-pole-plate-3|int|EMPTY
+long-equator-end-0.3|uni|OK 4.14616845354606127e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-end-0.3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-end-0.3|int|EMPTY
+long-equator-plate-0.3|uni|OK 2.58168453546061771e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+long-equator-plate-0.3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+long-equator-plate-0.3|int|EMPTY
+long-equator-end-0.5|uni|OK 4.38616845354606184e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-end-0.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-end-0.5|int|EMPTY
+long-equator-plate-0.5|uni|OK 3.86168453546061841e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(4v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+long-equator-plate-0.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+long-equator-plate-0.5|int|EMPTY
+long-equator-end-0.9|uni|OK 4.86616845354606085e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-end-0.9|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-end-0.9|int|EMPTY
+long-equator-plate-0.9|uni|OK 8.34168453546061883e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(6v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+long-equator-plate-0.9|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+long-equator-plate-0.9|int|EMPTY
+long-equator-end-1.1|uni|OK 5.10616845354606141e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-end-1.1|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-end-1.1|int|EMPTY
+long-equator-plate-1.1|uni|OK 1.15416845354606181e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-plate-1.1|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+long-equator-plate-1.1|int|EMPTY
+long-equator-end-1.5|uni|OK 5.58616845354606184e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-end-1.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-end-1.5|int|EMPTY
+long-equator-plate-1.5|uni|OK 1.98616845354606184e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-plate-1.5|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-plate-1.5|int|EMPTY
+long-equator-end-3|uni|OK 7.38616845354606113e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-end-3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-end-3|int|EMPTY
+long-equator-plate-3|uni|OK 7.38616845354606113e1 0.00e0 f7 e13 Assembly valid:touch
+long-equator-plate-3|sub|OK 1.86168453546061818e0 0.00e0 f1 e1 OperandA valid:0
+long-equator-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+long-equator-plate-3|int|EMPTY
+flat10-pole-end-0.3|uni|OK 4.00188790204786358e1 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+flat10-pole-end-0.3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-end-0.3|int|EMPTY
+flat10-pole-plate-0.3|uni|OK 1.13887902047863920e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(1v3)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+flat10-pole-plate-0.3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-plate-0.3|int|EMPTY
+flat10-pole-end-0.5|uni|OK 4.24188790204786415e1 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+flat10-pole-end-0.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-end-0.5|int|EMPTY
+flat10-pole-plate-0.5|uni|OK 2.41887902047863923e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(1v3)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+flat10-pole-plate-0.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-plate-0.5|int|EMPTY
+flat10-pole-end-0.9|uni|OK 4.72188790204786315e1 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(7v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+flat10-pole-end-0.9|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-end-0.9|int|EMPTY
+flat10-pole-plate-0.9|uni|OK 6.89887902047863921e0 0.00e0 f7 e13 Assembly INVALID [CensusUndecidable { a: Face(FaceKey(2v1)), b: Face(FaceKey(5v1)), what: "a curved face of one is within reach of the other, and the kernel cannot yet tell whether curved faces of two parts touch. There is no way through yet for a designed contact; otherwise m
+flat10-pole-plate-0.9|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-plate-0.9|int|EMPTY
+flat10-pole-end-1.1|uni|OK 4.96188790204786301e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-pole-end-1.1|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-end-1.1|int|EMPTY
+flat10-pole-plate-1.1|uni|OK 1.00988790204786412e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-pole-plate-1.1|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-plate-1.1|int|EMPTY
+flat10-pole-end-1.5|uni|OK 5.44188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-pole-end-1.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-end-1.5|int|EMPTY
+flat10-pole-plate-1.5|uni|OK 1.84188790204786379e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-pole-plate-1.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-plate-1.5|int|EMPTY
+flat10-pole-end-3|uni|OK 7.24188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-pole-end-3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-end-3|int|EMPTY
+flat10-pole-plate-3|uni|OK 7.24188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-pole-plate-3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-pole-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-pole-plate-3|int|EMPTY
+flat10-equator-end-0.3|uni|OK 4.00188790204786358e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-end-0.3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-end-0.3|int|EMPTY
+flat10-equator-plate-0.3|uni|OK 1.13887902047863920e0 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-plate-0.3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-plate-0.3|int|EMPTY
+flat10-equator-end-0.5|uni|OK 4.24188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-end-0.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-end-0.5|int|EMPTY
+flat10-equator-plate-0.5|uni|OK 2.41887902047863923e0 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-plate-0.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-plate-0.5|int|EMPTY
+flat10-equator-end-0.9|uni|OK 4.72188790204786315e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-end-0.9|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-end-0.9|int|EMPTY
+flat10-equator-plate-0.9|uni|OK 6.89887902047863921e0 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-plate-0.9|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-plate-0.9|int|EMPTY
+flat10-equator-end-1.1|uni|OK 4.96188790204786301e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-end-1.1|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-end-1.1|int|EMPTY
+flat10-equator-plate-1.1|uni|OK 1.00988790204786412e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-plate-1.1|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-plate-1.1|int|EMPTY
+flat10-equator-end-1.5|uni|OK 5.44188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-end-1.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-end-1.5|int|EMPTY
+flat10-equator-plate-1.5|uni|OK 1.84188790204786379e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-plate-1.5|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-plate-1.5|int|EMPTY
+flat10-equator-end-3|uni|OK 7.24188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-end-3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-end-3|int|EMPTY
+flat10-equator-plate-3|uni|OK 7.24188790204786415e1 0.00e0 f7 e13 Assembly valid:touch
+flat10-equator-plate-3|sub|OK 4.18879020478639064e-1 0.00e0 f1 e1 OperandA valid:0
+flat10-equator-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+flat10-equator-plate-3|int|EMPTY
+ball-pole-end-0.3|uni|OK 4.37887902047863804e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-end-0.3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-end-0.3|int|EMPTY
+ball-pole-plate-0.3|uni|OK 4.90879020478639116e0 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-plate-0.3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-plate-0.3|int|EMPTY
+ball-pole-end-0.5|uni|OK 4.61887902047863932e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-end-0.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-end-0.5|int|EMPTY
+ball-pole-plate-0.5|uni|OK 6.18879020478639053e0 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-plate-0.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+ball-pole-plate-0.5|int|EMPTY
+ball-pole-end-0.9|uni|OK 5.09887902047863903e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-end-0.9|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-end-0.9|int|EMPTY
+ball-pole-plate-0.9|uni|OK 1.06687902047863901e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-plate-0.9|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+ball-pole-plate-0.9|int|EMPTY
+ball-pole-end-1.1|uni|OK 5.33887902047863818e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-end-1.1|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-end-1.1|int|EMPTY
+ball-pole-plate-1.1|uni|OK 1.38687902047863911e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-plate-1.1|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+ball-pole-plate-1.1|int|EMPTY
+ball-pole-end-1.5|uni|OK 5.81887902047863932e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-end-1.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-end-1.5|int|EMPTY
+ball-pole-plate-1.5|uni|OK 2.21887902047863896e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-plate-1.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-plate-1.5|int|EMPTY
+ball-pole-end-3|uni|OK 7.61887902047864003e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-end-3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-end-3|int|EMPTY
+ball-pole-plate-3|uni|OK 7.61887902047864003e1 0.00e0 f7 e13 Assembly valid:touch
+ball-pole-plate-3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-pole-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-pole-plate-3|int|EMPTY
+ball-equator-end-0.3|uni|OK 4.37887902047863804e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-end-0.3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-end-0.3|rsub|OK 3.95999999999999943e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-end-0.3|int|EMPTY
+ball-equator-plate-0.3|uni|OK 4.90879020478639116e0 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-plate-0.3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-plate-0.3|rsub|OK 7.20000000000000084e-1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-plate-0.3|int|EMPTY
+ball-equator-end-0.5|uni|OK 4.61887902047863932e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-end-0.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-end-0.5|rsub|OK 4.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-end-0.5|int|EMPTY
+ball-equator-plate-0.5|uni|OK 6.18879020478639053e0 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-plate-0.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-plate-0.5|rsub|OK 2.00000000000000000e0 0.00e0 f6 e12 OperandA valid:0
+ball-equator-plate-0.5|int|EMPTY
+ball-equator-end-0.9|uni|OK 5.09887902047863903e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-end-0.9|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-end-0.9|rsub|OK 4.67999999999999901e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-end-0.9|int|EMPTY
+ball-equator-plate-0.9|uni|OK 1.06687902047863901e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-plate-0.9|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-plate-0.9|rsub|OK 6.48000000000000043e0 0.00e0 f6 e12 OperandA valid:0
+ball-equator-plate-0.9|int|EMPTY
+ball-equator-end-1.1|uni|OK 5.33887902047863818e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-end-1.1|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-end-1.1|rsub|OK 4.91999999999999957e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-end-1.1|int|EMPTY
+ball-equator-plate-1.1|uni|OK 1.38687902047863911e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-plate-1.1|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-plate-1.1|rsub|OK 9.68000000000000149e0 0.00e0 f6 e12 OperandA valid:0
+ball-equator-plate-1.1|int|EMPTY
+ball-equator-end-1.5|uni|OK 5.81887902047863932e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-end-1.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-end-1.5|rsub|OK 5.40000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-end-1.5|int|EMPTY
+ball-equator-plate-1.5|uni|OK 2.21887902047863896e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-plate-1.5|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-plate-1.5|rsub|OK 1.80000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-plate-1.5|int|EMPTY
+ball-equator-end-3|uni|OK 7.61887902047864003e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-end-3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-end-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-end-3|int|EMPTY
+ball-equator-plate-3|uni|OK 7.61887902047864003e1 0.00e0 f7 e13 Assembly valid:touch
+ball-equator-plate-3|sub|OK 4.18879020478639053e0 0.00e0 f1 e1 OperandA valid:0
+ball-equator-plate-3|rsub|OK 7.20000000000000000e1 0.00e0 f6 e12 OperandA valid:0
+ball-equator-plate-3|int|EMPTY

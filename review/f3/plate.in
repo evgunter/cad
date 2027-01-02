@@ -1,0 +1,96 @@
+egg-pole-end-0.3 | egg 1 0.6666666666666666 brick -0.3 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-pole-plate-0.3 | egg 1 0.6666666666666666 brick -0.3 0.3 0.6666666666666666 2.6666666666666665 -0.3 0.3 ops
+egg-pole-end-0.5 | egg 1 0.6666666666666666 brick -0.5 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-pole-plate-0.5 | egg 1 0.6666666666666666 brick -0.5 0.5 0.6666666666666666 2.6666666666666665 -0.5 0.5 ops
+egg-pole-end-0.9 | egg 1 0.6666666666666666 brick -0.9 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-pole-plate-0.9 | egg 1 0.6666666666666666 brick -0.9 0.9 0.6666666666666666 2.6666666666666665 -0.9 0.9 ops
+egg-pole-end-1.1 | egg 1 0.6666666666666666 brick -1.1 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-pole-plate-1.1 | egg 1 0.6666666666666666 brick -1.1 1.1 0.6666666666666666 2.6666666666666665 -1.1 1.1 ops
+egg-pole-end-1.5 | egg 1 0.6666666666666666 brick -1.5 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-pole-plate-1.5 | egg 1 0.6666666666666666 brick -1.5 1.5 0.6666666666666666 2.6666666666666665 -1.5 1.5 ops
+egg-pole-end-3 | egg 1 0.6666666666666666 brick -3 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-pole-plate-3 | egg 1 0.6666666666666666 brick -3 3 0.6666666666666666 2.6666666666666665 -3 3 ops
+egg-equator-end-0.3 | egg 1 0.6666666666666666 brick -0.3 3 -3 3 1.0 3.0 ops
+egg-equator-plate-0.3 | egg 1 0.6666666666666666 brick -0.3 0.3 -0.3 0.3 1.0 3.0 ops
+egg-equator-end-0.5 | egg 1 0.6666666666666666 brick -0.5 3 -3 3 1.0 3.0 ops
+egg-equator-plate-0.5 | egg 1 0.6666666666666666 brick -0.5 0.5 -0.5 0.5 1.0 3.0 ops
+egg-equator-end-0.9 | egg 1 0.6666666666666666 brick -0.9 3 -3 3 1.0 3.0 ops
+egg-equator-plate-0.9 | egg 1 0.6666666666666666 brick -0.9 0.9 -0.9 0.9 1.0 3.0 ops
+egg-equator-end-1.1 | egg 1 0.6666666666666666 brick -1.1 3 -3 3 1.0 3.0 ops
+egg-equator-plate-1.1 | egg 1 0.6666666666666666 brick -1.1 1.1 -1.1 1.1 1.0 3.0 ops
+egg-equator-end-1.5 | egg 1 0.6666666666666666 brick -1.5 3 -3 3 1.0 3.0 ops
+egg-equator-plate-1.5 | egg 1 0.6666666666666666 brick -1.5 1.5 -1.5 1.5 1.0 3.0 ops
+egg-equator-end-3 | egg 1 0.6666666666666666 brick -3 3 -3 3 1.0 3.0 ops
+egg-equator-plate-3 | egg 1 0.6666666666666666 brick -3 3 -3 3 1.0 3.0 ops
+long-pole-end-0.3 | egg 0.6666666666666666 1 brick -0.3 3 1.0 3.0 -3 3 ops
+long-pole-plate-0.3 | egg 0.6666666666666666 1 brick -0.3 0.3 1.0 3.0 -0.3 0.3 ops
+long-pole-end-0.5 | egg 0.6666666666666666 1 brick -0.5 3 1.0 3.0 -3 3 ops
+long-pole-plate-0.5 | egg 0.6666666666666666 1 brick -0.5 0.5 1.0 3.0 -0.5 0.5 ops
+long-pole-end-0.9 | egg 0.6666666666666666 1 brick -0.9 3 1.0 3.0 -3 3 ops
+long-pole-plate-0.9 | egg 0.6666666666666666 1 brick -0.9 0.9 1.0 3.0 -0.9 0.9 ops
+long-pole-end-1.1 | egg 0.6666666666666666 1 brick -1.1 3 1.0 3.0 -3 3 ops
+long-pole-plate-1.1 | egg 0.6666666666666666 1 brick -1.1 1.1 1.0 3.0 -1.1 1.1 ops
+long-pole-end-1.5 | egg 0.6666666666666666 1 brick -1.5 3 1.0 3.0 -3 3 ops
+long-pole-plate-1.5 | egg 0.6666666666666666 1 brick -1.5 1.5 1.0 3.0 -1.5 1.5 ops
+long-pole-end-3 | egg 0.6666666666666666 1 brick -3 3 1.0 3.0 -3 3 ops
+long-pole-plate-3 | egg 0.6666666666666666 1 brick -3 3 1.0 3.0 -3 3 ops
+long-equator-end-0.3 | egg 0.6666666666666666 1 brick -0.3 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+long-equator-plate-0.3 | egg 0.6666666666666666 1 brick -0.3 0.3 -0.3 0.3 0.6666666666666666 2.6666666666666665 ops
+long-equator-end-0.5 | egg 0.6666666666666666 1 brick -0.5 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+long-equator-plate-0.5 | egg 0.6666666666666666 1 brick -0.5 0.5 -0.5 0.5 0.6666666666666666 2.6666666666666665 ops
+long-equator-end-0.9 | egg 0.6666666666666666 1 brick -0.9 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+long-equator-plate-0.9 | egg 0.6666666666666666 1 brick -0.9 0.9 -0.9 0.9 0.6666666666666666 2.6666666666666665 ops
+long-equator-end-1.1 | egg 0.6666666666666666 1 brick -1.1 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+long-equator-plate-1.1 | egg 0.6666666666666666 1 brick -1.1 1.1 -1.1 1.1 0.6666666666666666 2.6666666666666665 ops
+long-equator-end-1.5 | egg 0.6666666666666666 1 brick -1.5 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+long-equator-plate-1.5 | egg 0.6666666666666666 1 brick -1.5 1.5 -1.5 1.5 0.6666666666666666 2.6666666666666665 ops
+long-equator-end-3 | egg 0.6666666666666666 1 brick -3 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+long-equator-plate-3 | egg 0.6666666666666666 1 brick -3 3 -3 3 0.6666666666666666 2.6666666666666665 ops
+flat10-pole-end-0.3 | egg 1 0.1 brick -0.3 3 0.1 2.1 -3 3 ops
+flat10-pole-plate-0.3 | egg 1 0.1 brick -0.3 0.3 0.1 2.1 -0.3 0.3 ops
+flat10-pole-end-0.5 | egg 1 0.1 brick -0.5 3 0.1 2.1 -3 3 ops
+flat10-pole-plate-0.5 | egg 1 0.1 brick -0.5 0.5 0.1 2.1 -0.5 0.5 ops
+flat10-pole-end-0.9 | egg 1 0.1 brick -0.9 3 0.1 2.1 -3 3 ops
+flat10-pole-plate-0.9 | egg 1 0.1 brick -0.9 0.9 0.1 2.1 -0.9 0.9 ops
+flat10-pole-end-1.1 | egg 1 0.1 brick -1.1 3 0.1 2.1 -3 3 ops
+flat10-pole-plate-1.1 | egg 1 0.1 brick -1.1 1.1 0.1 2.1 -1.1 1.1 ops
+flat10-pole-end-1.5 | egg 1 0.1 brick -1.5 3 0.1 2.1 -3 3 ops
+flat10-pole-plate-1.5 | egg 1 0.1 brick -1.5 1.5 0.1 2.1 -1.5 1.5 ops
+flat10-pole-end-3 | egg 1 0.1 brick -3 3 0.1 2.1 -3 3 ops
+flat10-pole-plate-3 | egg 1 0.1 brick -3 3 0.1 2.1 -3 3 ops
+flat10-equator-end-0.3 | egg 1 0.1 brick -0.3 3 -3 3 1.0 3.0 ops
+flat10-equator-plate-0.3 | egg 1 0.1 brick -0.3 0.3 -0.3 0.3 1.0 3.0 ops
+flat10-equator-end-0.5 | egg 1 0.1 brick -0.5 3 -3 3 1.0 3.0 ops
+flat10-equator-plate-0.5 | egg 1 0.1 brick -0.5 0.5 -0.5 0.5 1.0 3.0 ops
+flat10-equator-end-0.9 | egg 1 0.1 brick -0.9 3 -3 3 1.0 3.0 ops
+flat10-equator-plate-0.9 | egg 1 0.1 brick -0.9 0.9 -0.9 0.9 1.0 3.0 ops
+flat10-equator-end-1.1 | egg 1 0.1 brick -1.1 3 -3 3 1.0 3.0 ops
+flat10-equator-plate-1.1 | egg 1 0.1 brick -1.1 1.1 -1.1 1.1 1.0 3.0 ops
+flat10-equator-end-1.5 | egg 1 0.1 brick -1.5 3 -3 3 1.0 3.0 ops
+flat10-equator-plate-1.5 | egg 1 0.1 brick -1.5 1.5 -1.5 1.5 1.0 3.0 ops
+flat10-equator-end-3 | egg 1 0.1 brick -3 3 -3 3 1.0 3.0 ops
+flat10-equator-plate-3 | egg 1 0.1 brick -3 3 -3 3 1.0 3.0 ops
+ball-pole-end-0.3 | ball 1 brick -0.3 3 1.0 3.0 -3 3 ops
+ball-pole-plate-0.3 | ball 1 brick -0.3 0.3 1.0 3.0 -0.3 0.3 ops
+ball-pole-end-0.5 | ball 1 brick -0.5 3 1.0 3.0 -3 3 ops
+ball-pole-plate-0.5 | ball 1 brick -0.5 0.5 1.0 3.0 -0.5 0.5 ops
+ball-pole-end-0.9 | ball 1 brick -0.9 3 1.0 3.0 -3 3 ops
+ball-pole-plate-0.9 | ball 1 brick -0.9 0.9 1.0 3.0 -0.9 0.9 ops
+ball-pole-end-1.1 | ball 1 brick -1.1 3 1.0 3.0 -3 3 ops
+ball-pole-plate-1.1 | ball 1 brick -1.1 1.1 1.0 3.0 -1.1 1.1 ops
+ball-pole-end-1.5 | ball 1 brick -1.5 3 1.0 3.0 -3 3 ops
+ball-pole-plate-1.5 | ball 1 brick -1.5 1.5 1.0 3.0 -1.5 1.5 ops
+ball-pole-end-3 | ball 1 brick -3 3 1.0 3.0 -3 3 ops
+ball-pole-plate-3 | ball 1 brick -3 3 1.0 3.0 -3 3 ops
+ball-equator-end-0.3 | ball 1 brick -0.3 3 -3 3 1.0 3.0 ops
+ball-equator-plate-0.3 | ball 1 brick -0.3 0.3 -0.3 0.3 1.0 3.0 ops
+ball-equator-end-0.5 | ball 1 brick -0.5 3 -3 3 1.0 3.0 ops
+ball-equator-plate-0.5 | ball 1 brick -0.5 0.5 -0.5 0.5 1.0 3.0 ops
+ball-equator-end-0.9 | ball 1 brick -0.9 3 -3 3 1.0 3.0 ops
+ball-equator-plate-0.9 | ball 1 brick -0.9 0.9 -0.9 0.9 1.0 3.0 ops
+ball-equator-end-1.1 | ball 1 brick -1.1 3 -3 3 1.0 3.0 ops
+ball-equator-plate-1.1 | ball 1 brick -1.1 1.1 -1.1 1.1 1.0 3.0 ops
+ball-equator-end-1.5 | ball 1 brick -1.5 3 -3 3 1.0 3.0 ops
+ball-equator-plate-1.5 | ball 1 brick -1.5 1.5 -1.5 1.5 1.0 3.0 ops
+ball-equator-end-3 | ball 1 brick -3 3 -3 3 1.0 3.0 ops
+ball-equator-plate-3 | ball 1 brick -3 3 -3 3 1.0 3.0 ops

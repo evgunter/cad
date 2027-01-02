@@ -1,0 +1,68 @@
+### mutant 0
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 171.12s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 1
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 171.64s
+WRONG 0 said T: heights [0.0000, 76084.0022] eps; a 8.773636204500527e-3 b 3.8126063301465875e-2 from 4.517356188008337 span 6.280190207649068 plus false slope 3.090185248468837e-9 (rho 0.23150106533655188) q 1.2900780177866513e-3 extent 7.491494739716943e-2
+WRONG 1 said T: heights [-83784.3302, 0.0000] eps; a 3.589237022770436e-3 b 1.8815850492859985e0 from 1.2402601844457328 span 6.2820821737256995 plus true slope -2.613684014180716e-10 (rho -0.9816949616846025) q -3.7881230308278186e-3 extent 3.7559818109547725e0
+WRONG 6 said T: heights [-13.0719, 0.0007] eps; a 1.526093160383934e-4 b 3.8703044646822907e-3 from 0.000012353574733328991 span 6.282730525159559 plus false slope 2.5471460409288674e-8 (rho 0.19716460695630444) q -4.2825723666776627e-5 extent 7.740608657225028e-3
+### mutant 2
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 170.54s
+WRONG 316 said E: heights [-9.9516, 0.0021] eps; a 3.921659124276604e1 b 1.7189047073157207e-1 from 4.415407867248286 span 2.376018086323925 plus true slope 4.130336039102805e-12 (rho 0.20906060088484446) q -3.277848069316492e-8 extent 5.061588183276652e1
+WRONG 4881 said X: heights [-0.0163, 9.6903] eps; a 1.980324532025442e-6 b 1.7003640780869056e-3 from 0 span 0.10311361564143041 plus false slope -4.73182185492942e-6 (rho -0.828164195713794) q 9.99999999988805e-1 extent 1.7502015526029286e-4
+WRONG 9694 said X: heights [-0.0197, 9.8748] eps; a 7.6392344862366155e0 b 3.697310935109583e1 from 6.023623078679754 span 6.021673555459606 plus true slope -1.231091342155198e-11 (rho -0.9083158781981916) q 6.385145263847461e-10 extent 7.378135537920828e1
+### mutant 3
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 172.13s
+WRONG 1041 said T: heights [0.0000, 1.0594] eps; a 4.766263805232298e-3 b 4.2507452444712655e-3 from 0.8457106564142929 span 4.859465653220248 plus true slope 6.620769510094845e-8 (rho 0.6138081061429981) q 1.0173771182162646e-7 extent 9.27094811573051e-3
+WRONG 1350 said T: heights [0.0000, 1.0745] eps; a 1.621857994530161e-1 b 4.49058556315905e-4 from 4.715345448415745 span 3.141592653589793 plus false slope 2.1876586464877037e-9 (rho 0.35585593838508783) q 1.0635815895906387e-6 extent 1.6266520325573472e-1
+WRONG 2274 said T: heights [0.0000, 1.0407] eps; a 3.810919890658104e-4 b 9.740554083621471e-2 from 0.010672006817907633 span 4.994555591683591 plus false slope 3.0203505357492687e-9 (rho 0.5880916972957024) q 1.247951145593601e-6 extent 1.947097498568366e-1
+### mutant 4
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 177.19s
+WRONG 43 said T: heights [-0.0001, 1.3342] eps; a 6.073465665674501e-2 b 6.506526299558044e-4 from 6.2611441628238005 span 4.045786218689473 plus true slope -6.624861627939479e-9 (rho -0.8015518936469646) q 1.1497815695389159e-8 extent 1.2099149214928888e-1
+WRONG 316 said E: heights [-9.9516, 0.0021] eps; a 3.921659124276604e1 b 1.7189047073157207e-1 from 4.415407867248286 span 2.376018086323925 plus true slope 4.130336039102805e-12 (rho 0.20906060088484446) q -3.277848069316492e-8 extent 5.061588183276652e1
+WRONG 1168 said T: heights [-1.2149, 0.0006] eps; a 1.789758568475099e-2 b 2.34250650699679e-5 from 6.16865744706392 span 2.769992207302535 plus true slope 1.390936875380547e-8 (rho 0.4686204117147732) q -1.8878331473926678e-6 extent 3.369099058406681e-2
+### mutant 5
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 183.80s
+WRONG 34 said X: heights [-0.0000, 9.2201] eps; a 2.164766571307017e-2 b 5.0670715529526e-1 from 2.250176251036986 span 6.283183678375465 plus false slope -4.446166874386212e-11 (rho -0.04480557095055009) q 1.3348265350590492e-7 extent 1.007734802053183e0
+WRONG 48 said E: heights [-5.6832, 0.0000] eps; a 6.6977047813935e-2 b 1.5855361310105195e-1 from 4.5567410859906685 span 0.00027486399444612454 plus false slope 0e0 (rho 0) q -1e0 extent 1.940298414641727e-5
+WRONG 61 said X: heights [0.0000, 6.4086] eps; a 1.0559157320471014e1 b 1.2672628985311162e1 from 0.8965784276822879 span 0.00009625749316736931 plus false slope 9.967537580776621e-8 (rho 0.10966054857790963) q 1.1613365425270347e-1 extent 1.1001769262390423e-3
+### mutant 6
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 175.28s
+WRONG 3 said E: heights [-4.9317, 0.0000] eps; a 1.3485883658932396e-1 b 7.456124423752143e-2 from 3.089324498488836 span 3.41442281521754 plus true slope -1.4633753775443285e-9 (rho -0.39445430280213056) q -1.8428044744528698e-8 extent 2.69551004380065e-1
+WRONG 20 said X: heights [-0.0247, 1.5193] eps; a 2.2658956427039405e-2 b 1.8733840549032946e-2 from 4.7108831386221635 span 6.086700144568825 plus true slope -8.540940940785736e-9 (rho -0.38598368575627007) q 3.989720241417075e-8 extent 4.519217360619766e-2
+WRONG 30 said E: heights [-0.9190, 0.0000] eps; a 6.048418065806324e-4 b 9.549977976275634e-3 from 3.569330030256601 span 3.4490952838192612 plus false slope -6.656958447750693e-8 (rho -0.899020092653799) q -2.215179135964848e-8 extent 1.3504967767337759e-2
+### mutant 7
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 175.58s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 8
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 179.23s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 9
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 163.93s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 10
+test a_spheroid_meets_a_plane_wherever_a_sphere_does::a_brick_whose_edge_nicks_the_wall_builds ... FAILED
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 126.17s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 11
+test a_spheroid_meets_a_plane_wherever_a_sphere_does::a_brick_whose_edge_nicks_the_wall_builds ... FAILED
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 137.83s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 14
+test a_spheroid_meets_a_plane_wherever_a_sphere_does::a_plane_inside_the_wall_builds_at_interval ... FAILED
+test a_spheroid_meets_a_plane_wherever_a_sphere_does::a_plane_that_touches_the_wall_meets_it_at_one_point ... FAILED
+test result: FAILED. 23 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 120.54s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 15
+test a_spheroid_meets_a_plane_wherever_a_sphere_does::a_plane_that_touches_the_wall_meets_it_at_one_point ... FAILED
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 117.11s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 16
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 123.37s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 17
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 120.62s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
+### mutant 18
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 137.61s
+# 60000 drawn, wrong 0, worst far-side excursion of a told side 0.06869801131351717 eps, tallest told Tangent 0.9994989970044458 eps, refused though one-sided and 30 eps clear 0; {(false, 'E'): 12237, (false, 'T'): 21349, (false, 'X'): 12387, (false, 'r'): 7655, (true, 'E'): 1548, (true, 'T'): 2365, (true, 'X'): 1570, (true, 'r'
