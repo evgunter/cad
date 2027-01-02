@@ -831,7 +831,9 @@ fn a_flatten_reads_the_member_that_the_copy_is_of() {
     ];
     for (what, of, at) in cases {
         let (doc, _, _, xs) = in_a_space();
-        let (doc, i, ps) = copies(doc, (xs, VarId::WORLD), ("i", 2), of);
+        let (doc, apart) = insert(doc, Node::Space);
+        let apart = doc.output(apart, 0).expect("a space");
+        let (doc, i, ps) = copies(doc, (xs, apart), ("i", 2), of);
         let member = || BodyRead::member(ps, &[1]);
         let (doc, list) = insert(doc, listing(vec![Spell::One(member())]));
         let ev = run(&doc);

@@ -206,10 +206,18 @@ impl<'a> MovedReads<'a> {
         }
     }
 
-    /// `body` as it was written, over what it reads now.
+    /// `body` as it was written, over what it reads now. A plain read of the
+    /// copies is a plain read of what they copy, whose readers each have a
+    /// key that says more ([`Self::untold`]).
     pub(super) fn written(&self, body: &BodyRead<VarId>) -> BodyRead<Formula> {
-        let written = self.doc.written_body(body, Operand::Var(body.read));
-        BodyRead::keyed(self.body(body.read), self.key(body.read, written.at))
+        let key = match body.is_indexed() {
+            true => {
+                let written = self.doc.written_body(body, Operand::Var(body.read));
+                self.key(body.read, written.at)
+            }
+            false => Vec::new(),
+        };
+        BodyRead::keyed(self.body(body.read), key)
     }
 
     /// **The first reader of the copies whose key says no member of what
