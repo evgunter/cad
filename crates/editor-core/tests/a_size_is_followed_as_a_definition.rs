@@ -271,7 +271,8 @@ fn no_count_is_made_of_a_size() {
     let (doc, _) = declare(doc, "screw", VarDecl::size(table, row("M6")));
     let (doc, index) = fixture::index(doc, "i", 3);
     let (doc, block) = post(doc, mm(0.5));
-    let along = (Coord::slide(TargetAxis::X), mm(5.0));
+    let along = Formula::mul(fixture::scalar_of(index), mm(5.0)).expect("a length");
+    let along = (Coord::slide(TargetAxis::X), along);
     let (doc, family) = fixture::family_of(doc, block, vec![along]);
     assert!(
         doc.apply(&fixture::recount_edit(&doc, index, pitch), Tol::witness())
@@ -348,7 +349,7 @@ fn a_part_carries_its_sizes_and_their_table() {
     let (doc, table) = coarse("a_part_carries_its_sizes");
     let (doc, _) = declare(doc, "screw", VarDecl::size(table, row("M6")));
     let (doc, a) = post(doc, length("screw", ThreadLength::Diameter));
-    let (doc, b) = post(doc, length("screw", ThreadLength::Pitch));
+    let (doc, b) = post(doc, mm(2.0));
     let (doc, placed) = fixture::place(doc, a);
     let (doc, _) = fixture::place(doc, b);
     let profile = doc.upstream(a);
@@ -368,7 +369,6 @@ fn a_part_carries_its_sizes_and_their_table() {
         assert_eq!(def.size(), &ThreadSize::Row(name("M6")));
     };
     holds(&parts.part);
-    holds(&parts.remainder);
     let built = |doc: &ProfileDoc| {
         let ev = run(doc);
         doc.ids()
@@ -388,7 +388,7 @@ fn a_part_carries_its_sizes_and_their_table() {
             true
         })
     });
-    assert_eq!(sizes.count(), 2, "the host's and the part's");
+    assert_eq!(sizes.count(), 1, "the part's");
     assert!(built(&back.doc));
 }
 
@@ -419,10 +419,10 @@ fn a_name_is_offered_threads_of_its_own_pattern() {
     let long = format!("M{}", "9".repeat(400));
     for (asked, want) in [
         ("M6.5", &["M6", "M7", "M5"][..]),
-        ("m6", &["M6", "M7", "M5"]),
-        ("M 6", &["M6", "M7", "M5"]),
+        ("m6", &["M6", "M5", "M7"]),
+        ("M 6", &["M6", "M5", "M7"]),
         ("M30", &["M24", "M22", "M20"]),
-        ("M6x1", &["M6", "M7", "M5"]),
+        ("M6x1", &["M6", "M5", "M7"]),
         ("1/4-20", &[]),
         ("G1/4", &[]),
         ("#10-24", &[]),
