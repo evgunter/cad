@@ -421,18 +421,18 @@ impl<T: Decide> Carrier<T> {
         (held + self.axis * h, self.cone.radius_at(h))
     }
 
-    /// **The apex within the run's rounding reach of every place the region
-    /// holds**: past it the circle beside the region stands no nearer its place
+    /// **The apex within the run's rounding reach of every place the section is
+    /// listed over**: past it the circle beside the region stands no nearer its place
     /// than the apex's own rounding. It is asked of the distance of the farthest
-    /// place, since a region can be centred on the apex itself
+    /// place, since a ball can be centred on the apex itself
     /// ([`whole_ball`]). It goes with the apex, once a cone is held at a circle
     /// of the piece it serves.
     ///
     /// # Errors
     ///
     /// [`SectionError::ApexPastReach`] where it is not shown within.
-    fn within_reach(&self, region: ExtentBall<T>, band: Band) -> Result<(), SectionError> {
-        let farthest = (region.center() - self.apex).norm() + region.radius();
+    fn within_reach(&self, domain: SectionDomain<T>, band: Band) -> Result<(), SectionError> {
+        let farthest = (domain.center() - self.apex).norm() + domain.radius();
         crate::implicit::apex_within_reach(&self.cone, self.apex + self.axis * farthest, band)
             .map_err(|past| SectionError::ApexPastReach { reach: past.reach })
     }
@@ -749,7 +749,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // The circles a closed form lists are read from no apex's rounding.
         if circles.is_none() {
             for cone in [one, two].iter().flatten() {
-                cone.within_reach(region, band)?;
+                cone.within_reach(domain, band)?;
             }
         }
         let stance = match apex.sign {
