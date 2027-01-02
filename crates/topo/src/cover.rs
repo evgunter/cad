@@ -26,7 +26,7 @@ use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 mod cut_net;
 mod row_allowance;
 mod stretches;
@@ -2338,8 +2338,28 @@ pub(crate) fn closed_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<V
 /// working copies, whose links hold by
 /// [`crate::live::OPERATORS_KEEP_LINKS`].
 pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<WindowLoop<T>> {
+    window_steps(body, face, |_| true)
+}
+
+/// The loops of `face` that bound area, as [`face_window_steps`] reads them: a
+/// ring that is one point bounds none. `None` for a face with no outline.
+fn area_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<WindowLoop<T>>> {
+    let area = body.proven_face(face).area_loops().ok()?;
+    let points = area.point_rings();
+    Some(window_steps(body, face, |lp| {
+        points.iter().all(|ring| ring.r#loop != lp)
+    }))
+}
+
+/// [`face_window_steps`] over the loops that `keep` takes.
+fn window_steps<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    keep: impl Fn(LoopKey) -> bool,
+) -> Vec<WindowLoop<T>> {
     body.proven_face(face)
         .boundary_by_loop()
+        .filter(|(lk, ..)| keep(*lk))
         .map(|(lk, members, _)| {
             let cycle: Vec<(HalfEdgeKey, &Edge)> = members
                 .into_iter()
@@ -2444,9 +2464,9 @@ fn turns_to_enclose<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> boo
 fn by_area<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> Option<FaceRegion> {
     let view = body.proven_face(face);
     let tube = Tube::of(view.surface().ok()?, band.escalate())?;
-    let loops = face_window_steps(body, face);
-    let loops = loops.iter().filter(|lp| !lp.steps.is_empty());
-    let read = area_sense(loops.map(LoopRead::of).collect::<Option<_>>()?, &tube)?;
+    let loops = area_window_steps(body, face)?;
+    let loops = loops.iter().map(LoopRead::of).collect::<Option<_>>()?;
+    let read = area_sense(loops, &tube)?;
     Some(if read == view.sense() {
         FaceRegion::Enclosed
     } else {
@@ -2639,15 +2659,10 @@ pub(crate) fn bounded_chart_window<T: Decide>(
     band: Band,
 ) -> Option<ChartWindow<T>> {
     let channels = ChartChannels::of(body.proven_face(face).surface().ok()?)?;
-    let loops = face_window_steps(body, face);
-    if loops.first()?.steps.is_empty() {
-        return None;
-    }
+    let loops = area_window_steps(body, face)?;
     if loops.iter().all(WindowLoop::closes) {
-        // A ring that is one point bounds nothing.
-        let cycles = loops.iter().filter(|lp| !lp.steps.is_empty());
         return is_enclosed(body, face, &loops, band)
-            .then(|| periodic_chart_window(cycles.map(LoopRead::of), channels, allowance))
+            .then(|| periodic_chart_window(loops.iter().map(LoopRead::of), channels, allowance))
             .flatten();
     }
     channels.ends?;

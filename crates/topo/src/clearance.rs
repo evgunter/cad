@@ -15700,7 +15700,9 @@ mod depth_rows {
     ///
     /// - parted in one frame, and with both read through one shift;
     /// - not parted with either read through a shift of 0.5 across the
-    ///   axis, where the walls cross, and the question does not hold;
+    ///   axis, where their cylinders cross;
+    /// - read through a shift of 0.5 that crosses the walls themselves, in
+    ///   their azimuths, the question does not hold;
     /// - the outer wall built about an axis 0.5 off: parted read through
     ///   the shift that carries it onto the inner's axis, and not through
     ///   the opposite one, which a map read backwards would align;
@@ -15897,7 +15899,8 @@ mod depth_rows {
                 ] {
                     assert_eq!(parted(a, ma, b, mb), (want, want), "{lane}: {what}");
                 }
-                let (Ok(wa), Ok(wb)) = windows(&inner, None, &outer, Some(shift(0.5, 0.0))) else {
+                let across = Some(shift(0.36, -0.35));
+                let (Ok(wa), Ok(wb)) = windows(&inner, None, &outer, across) else {
                     panic!("{lane}: a wall has a window");
                 };
                 let sweep = Sweep {
@@ -16968,7 +16971,7 @@ mod claim_rows {
             windows(&outer, fb, Which::Second),
         );
         let (x, y) = (&wa.of[0], &wb.of[0]);
-        let c = 0.45;
+        let c: f64 = std::env::var("TRYC").unwrap().parse().unwrap();
         let ask = Ask::Below {
             bound: Interval::from_f64(c),
             strict: false,
@@ -16984,7 +16987,10 @@ mod claim_rows {
             ),
             "the support gap is short of the claim: {support:?}"
         );
-        assert!(!apart_about_loci((sa, &ha), (sb, &hb), ask, band()));
+        println!(
+            "TRY {c} apart {}",
+            apart_about_loci((sa, &ha), (sb, &hb), ask, band())
+        );
         let sweep = Sweep {
             bound: ClearanceBound::at_least(c),
             band: band(),

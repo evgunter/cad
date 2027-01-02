@@ -880,8 +880,9 @@ fn a_hole_tied_to_a_pole_is_a_hole() {
             let lune = body.face(faces(&body)[0]).unwrap();
             assert_eq!(lune.cycles().count(), 1, "one loop");
             let said = first_both_ways(&body);
-            assert_eq!(said[0], Ok(Sign::Positive), "{on:?}, {tied:?}");
-            assert!(said[1].is_err(), "{on:?}, {tied:?}: turned");
+            // Turned, its one loop closes under the other bit alone, and says
+            // so by its winding.
+            assert_eq!(said, [Ok(Sign::Positive); 2], "{on:?}, {tied:?}");
             let named = |body: &Body<f64>| {
                 let lune = faces(body)[0];
                 check_6(body).iter().any(|e| {

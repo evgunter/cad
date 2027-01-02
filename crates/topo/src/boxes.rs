@@ -2301,7 +2301,7 @@ pub(crate) mod tests {
         (body, seed.face)
     }
 
-    /// **The two guards, on the fixture that needs them.** A face of
+    /// **The wrap guard, on the fixture that needs it.** A face of
     /// lone full circles gets NO window in either orientation, and its
     /// box is exactly the whole tube — which contains both annuli, as
     /// no windowed box could.
@@ -2309,10 +2309,8 @@ pub(crate) mod tests {
     /// The fixture and its measurement are the R1 review arm's (P6);
     /// what it found is that the hull `[0, 22°] × [0, 2π]` leaves 1591
     /// of 1681 sampled surface points outside the box in the
-    /// complementary orientation. Both guards fire here — the face
-    /// carries a RING, and each loop WRAPS the `v` channel — so either
-    /// alone would close it, and the row asserts the outcome rather
-    /// than which guard spoke.
+    /// complementary orientation. What refuses it is that each loop WRAPS the
+    /// `v` channel. That there are two does not.
     #[test]
     fn a_torus_face_of_lone_circle_loops_gets_no_window() {
         let (major, minor) = (2.0, 0.5);
@@ -2329,9 +2327,8 @@ pub(crate) mod tests {
                 read_window(&body, face, major, minor).is_none(),
                 "a face of lone full circles must get no window (forward={forward})"
             );
-            // **Each guard, separately.** On this face both fire, so
-            // the assertion above outlives either one; these two pin
-            // them one at a time, on real caches.
+            // The guard by itself, on real caches: one loop that wraps has no
+            // window, and two that close have.
             let steps = face_window_steps(&body, face);
             assert!(
                 window_over(
@@ -2346,24 +2343,18 @@ pub(crate) mod tests {
             let (wall, wall_face) =
                 torus_wall(center, axis, u_ref, major, minor, (0.3, 1.9), (-0.7, 0.8));
             let ok = face_window_steps(&wall, wall_face);
-            assert!(
-                window_over(
-                    &[ok[0].clone()],
-                    ChartChannels::ring(major, minor),
-                    band_allowance()
-                )
-                .is_some(),
-                "that same wall windows as ONE loop"
-            );
-            assert!(
-                window_over(
-                    &[ok[0].clone(), ok[0].clone()],
-                    ChartChannels::ring(major, minor),
-                    band_allowance()
-                )
-                .is_none(),
-                "the RING guard alone must refuse it as TWO — a second loop can be \
-                 pinned on another branch, and the hull would bound neither"
+            let window = |loops: &[crate::cover::WindowLoop<f64>]| {
+                let channels = ChartChannels::ring(major, minor);
+                let window = window_over(loops, channels, band_allowance())?;
+                let ends = |w: crate::cover::ParamWindow<f64>| (w.lo, w.hi);
+                Some((ends(window.u?.turn.window()), ends(window.v?.window())))
+            };
+            let one = window(&[ok[0].clone()]);
+            assert!(one.is_some(), "a wall's loop that closes has a window");
+            assert_eq!(
+                window(&[ok[0].clone(), ok[0].clone()]),
+                one,
+                "and a second loop that closes is joined to it"
             );
             let b = face_box(&body, face, pad(), witness_band());
             // `|axis × ê|` off the other two components: `1 − a²` cancels

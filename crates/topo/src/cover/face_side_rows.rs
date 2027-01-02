@@ -286,7 +286,7 @@ fn a_patch_is_enclosed_and_the_rest_of_its_surface_is_not() {
 
 /// **The loops' area, where it says a face's region, says what the point
 /// does, and says none of a strip narrower than the tolerance**: patches of a
-/// random torus or sphere from a quarter of the tolerance across up to a tenth of
+/// random torus or sphere from the thinnest whose edges mint up to a tenth of
 /// the surface, in either direction, and their rest (a counterexample search: the
 /// seed varies and is logged, the count rides `CAD_FUZZ_EFFORT`).
 ///
@@ -296,12 +296,12 @@ fn a_patch_is_enclosed_and_the_rest_of_its_surface_is_not() {
 #[test]
 fn the_area_says_what_the_point_does_or_nothing() {
     let mut rng = fuzz::start("cover::face_side_rows area");
-    let eps = Tol::witness().get().eps;
+    let least = band().escalate();
     for case in 0..fuzz::scaled(48) {
         let on = Round::drawn(&mut rng, case % 2);
         // Across in space, so that no corner is within the tolerance of
         // another along the strip.
-        let (thin, long) = (rng.log_uniform(0.25 * eps, 0.1 * on.minor), 0.9);
+        let (thin, long) = (rng.log_uniform(1.5 * least, 0.1 * on.minor), 0.9);
         let (u0, v0) = (rng.range(-3.0, 3.0), rng.range(-0.6, -0.4));
         let round = on.major + on.minor * v0.cos();
         let of = if case / 2 % 2 == 0 {
@@ -314,11 +314,11 @@ fn the_area_says_what_the_point_does_or_nothing() {
         let enclosed = [FaceRegion::Enclosed, FaceRegion::Rest];
         for (&face, want) in faces.iter().zip(enclosed) {
             let area = by_area(&body, face, band());
-            if thin < 2.0 * eps {
+            if thin < 4.0 * least {
                 assert_eq!(area, None, "{what}");
             }
             // Wide enough that the area alone must do.
-            if thin > 1e5 * eps {
+            if thin > 1e4 * least {
                 assert_eq!(area, Some(want), "{what}");
             }
             if let Some(area) = area {

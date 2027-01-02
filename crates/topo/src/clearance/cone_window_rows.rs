@@ -471,14 +471,18 @@ macro_rules! windows {
     }};
 }
 
+/// How much wider than its patch a window may be where every image is read by its
+/// rate.
+const HAIR: f64 = 1e-6;
+
 /// Every sampled point of the patch lies in the window `u`, its azimuth read
 /// off the point itself, and the window is no wider than the patch by more
-/// than a hair.
-fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64)) {
+/// than `hair`: a spline rim's image is read by its boxes, which stand off it.
+fn holds_the_patch(what: &str, wall: &Wall, u: (f64, f64), hair: f64) {
     let (u0, u1) = wall.us;
     let band = Band::linear(Tol::witness()).unwrap().zero();
     assert!(
-        u.1 - u.0 < u1 - u0 + 1e-6_f64.max(200.0 * band) && u.1 - u.0 < TURN,
+        u.1 - u.0 < u1 - u0 + hair.max(200.0 * band) && u.1 - u.0 < TURN,
         "{what}: the window ends where the face does: {u:?}"
     );
     let v_ref = wall.axis.cross(wall.u_ref);
@@ -514,7 +518,7 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
                 for (lane, (ellipse, u)) in windows!(wall, patch, revert, Rim::Ellipse) {
                     let what = format!("{lane} {wall:?} patch {patch} reverted {revert}");
                     assert_eq!(ellipse, wall.tilt != 0.0, "{what}: the rim");
-                    holds_the_patch(&what, &wall, u);
+                    holds_the_patch(&what, &wall, u, HAIR);
                 }
             }
         }
@@ -542,7 +546,7 @@ fn a_cone_face_with_a_spline_rim_keeps_its_span() {
         ),
     ] {
         assert!(spline, "{what}: a spline's image");
-        holds_the_patch(what, &wall, u);
+        holds_the_patch(what, &wall, u, 0.05);
     }
 }
 
@@ -559,7 +563,7 @@ macro_rules! holds_the_patch_within {
         let rings = body.get_face(face).unwrap().rings.len();
         assert_eq!((rings, edges), $loops, "{wall:?}: the loops");
         let w = window_of(&body, face, Which::First, None).unwrap();
-        holds_the_patch(&format!("{wall:?}"), &wall, w.u);
+        holds_the_patch(&format!("{wall:?}"), &wall, w.u, HAIR);
         // The same face with a hole in the slot of its outer loop.
         let record = body.get_face_mut(face).unwrap();
         if let Some(ring) = record.rings.pop() {
@@ -567,7 +571,7 @@ macro_rules! holds_the_patch_within {
                 .rings
                 .push(core::mem::replace(&mut record.outer, ring));
             let w = window_of(&body, face, Which::First, None).unwrap();
-            holds_the_patch(&format!("{wall:?}, its hole first"), &wall, w.u);
+            holds_the_patch(&format!("{wall:?}, its hole first"), &wall, w.u, HAIR);
         }
     };
 }
@@ -732,11 +736,16 @@ fn a_cones_wall_lies_in_the_rectangle_its_first_question_reads() {
     ] {
         let wall = Wall::upright(0.6, us, vs).turned();
         let turn = second_reader!(f64, wall, revert).chart.turn;
-        holds_the_patch(&format!("{wall:?}"), &wall, turn);
+        holds_the_patch(&format!("{wall:?}"), &wall, turn, HAIR);
         let (lo, hi) = second_reader!(Interval, wall, revert).chart.turn;
         // The turn that every member's holds.
         let end = |x: Interval| x.certified_bracket().unwrap().pair();
-        holds_the_patch(&format!("Interval {wall:?}"), &wall, (end(lo).1, end(hi).0));
+        holds_the_patch(
+            &format!("Interval {wall:?}"),
+            &wall,
+            (end(lo).1, end(hi).0),
+            HAIR,
+        );
     }
 }
 
