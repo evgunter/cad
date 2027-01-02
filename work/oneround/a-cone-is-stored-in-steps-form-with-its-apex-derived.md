@@ -108,88 +108,96 @@ Of these, `face_nappe`, `face_ends`, `generators_through` and the covers also ru
 
 **A line's two readers ask for the reach** (`geom_brep::implicit`'s `apex_within_reach`, for an edge and for a ray), and refuse past it. None below asks.
 
+**For whoever reads this later: a boss of 100 m with 2.5 cm of draft a metre is an ordinary body at the least ε, and no answer on it was found wrong.**
+
 **Reached.** Eight such bosses at 1.37e-12, their apexes 3.5 to 10 km off, went through every operation named here, and each ask of a cone's numbers was logged by its caller. *Most* stands for eight operations or more, the revolve that makes the boss among them, so every such body reaches the reader. The splits are by a plane, the rim blends a fillet and a chamfer, `STEP` a round trip, `separation` the least distance from a second boss, `stacked` a union with the next length of one wall, and the rest are tools cut from the boss.
 
-| Reader | Reached by |
-|---|---|
-| `geom-brep/chart_singularity`: `analytic_points` | most |
-| `geom-brep/chart_singularity`: `g` | STEP |
-| `geom-brep/chart_singularity`: `nappe_at` | STEP |
-| `geom-brep/chart_singularity`: `step_bound` | STEP |
-| `geom-brep/contact`: `gradient` | most |
-| `geom-brep/contact`: `gradient_piece` | ball, split off-axis |
-| `geom-brep/curvature_arm`: `arms_along` | most |
-| `geom-brep/curve_face/carrier_distance`: `cone_reach` | coaxial ball, torus |
-| `geom-brep/curve_face/conic_quadric`: `conic_quadric_method` | ball, coaxial ball, torus |
-| `geom-brep/curve_face/pose`: `conic_quadric` | ball, coaxial ball, stacked, torus |
-| `geom-brep/curve_face/pose`: `culled` | ball, coaxial ball, stacked, torus |
-| `geom-brep/curve_face/pose`: `quadric_harmonics` | most |
-| `geom-brep/curve_pair/on_surface`: `from_apex` | most |
-| `geom-brep/curve_pair/on_surface`: `parallel` | most |
-| `geom-brep/curve_pair/on_surface`: `section_side_as` | most |
-| `geom-brep/implicit`: `cone_elevation` | most |
-| `geom-brep/implicit`: `cone_gradient` | most |
-| `geom-brep/implicit`: `implicit_hessian_form` | most |
-| `geom-brep/intersect`: `cone_cylinder_section` | cross rod, upright rod |
-| `geom-brep/intersect`: `cone_sphere_section_read` | ball, coaxial ball |
-| `geom-brep/intersect`: `cone_torus_section_read` | torus |
-| `geom-brep/intersect`: `plane_cone_section_read` | STEP, ball, bar, coaxial cone, cross rod, crossed cone, split flat, split oblique, split off-axis, split upright, stacked, upright rod |
-| `geom-brep/intersect/section_bounds`: `of` | ball, split off-axis |
-| `geom-brep/offset`: `apex` | shell |
-| `geom-brep/offset`: `cone` | shell |
-| `geom-brep/pair_section/cone_torus`: `coaxial_touches` | torus |
-| `geom-brep/pair_section/cone_torus`: `decide` | torus |
-| `geom-brep/pair_section/cones`: `carrier` | ball, coaxial ball, coaxial cone, cross rod, crossed cone, stacked, upright rod |
-| `geom-brep/pair_section/ruling`: `of` | ball |
-| `geom-brep/pcurve_cache`: `azimuth_lever` | most |
-| `geom-brep/pcurve_cache`: `azimuth_lever_inf` | ball, split off-axis |
-| `geom-brep/pcurve_cache`: `cone_conic_incidence` | most |
-| `geom-brep/pcurve_cache`: `derive_class_zero` | most |
-| `geom-brep/pcurve_cache`: `focal_cone_vertex_envelope` | split oblique |
-| `geom-brep/pcurve_cache`: `focal_section_envelope` | split oblique |
-| `geom-brep/pcurve_cache`: `incidence` | most |
-| `geom-brep/pcurve_cache/closed_bound`: `chart_image` | most |
-| `geom-brep/pcurve_cache/line_incidence`: `critical_fractions` | most |
-| `geom-brep/pcurve_cache/projected`: `nappe_of` | ball, fillet, revolve, separation, split oblique, split off-axis |
-| `geom-brep/pcurve_cache/projected`: `projected_envelope` | ball, split off-axis |
-| `geom-brep/props/curved`: `boundary_material_sign_holding` | most |
-| `geom-brep/props/curved`: `curved_face_read` | most |
-| `geom-brep/shared_ruling`: `of` | STEP |
-| `geom-brep/ssi/crossing`: `of` | ball |
-| `geom-brep/ssi/enclose`: `cone_apex` | ball, split off-axis |
-| `geom-brep/ssi/enclose`: `implicit_enclosure` | ball, split off-axis |
-| `geom-brep/ssi/enclose`: `implicit_gradient_enclosure` | ball, split off-axis |
-| `geom-brep/ssi/enclose`: `implicit_sign_enclosure` | ball, split off-axis |
-| `geom-brep/ssi/jet`: `implicit_path_jet` | ball |
-| `geom-brep/tangent`: `circle_span_bounds` | fillet, stacked |
-| `geom/chart_point`: `channels` | most |
-| `geom/chart_point`: `foot` | most |
-| `geom/cover/readings`: `with` | most |
-| `mesh/chart_table`: `of` | tessellate |
-| `step-import/build`: `generators_through` | STEP |
-| `step-import/build`: `posed` | STEP |
-| `step-import/normalize/singularity`: `of` | STEP |
-| `sweep/blend/arms`: `trace` | chamfer, fillet |
-| `sweep/blend/reach`: `sheet_fn` | chamfer, fillet |
-| `topo/chart`: `poles` | tessellate |
-| `topo/clearance`: `cone_slants` | separation |
-| `topo/clearance`: `singular_lines` | separation |
-| `topo/cover`: `cone` | separation |
-| `topo/cover`: `cone_hull_may_miss_apex` | most |
-| `topo/cover`: `cone_region_reach` | split flat, split oblique, split off-axis, split upright |
-| `topo/cover`: `face_cover_in` | most |
-| `topo/face_normal`: `carrier_desc_on` | most |
-| `topo/face_normal`: `cone_point` | most |
-| `topo/offset_axial`: `classify` | shell |
-| `topo/offset_axial`: `rigid_shift` | shell |
-| `topo/offset_axial`: `surface_residual` | shell |
-| `topo/offset_nappe`: `face_nappe_reading` | most |
-| `topo/pcurves/decision`: `azimuth_rate_at` | most |
-| `topo/props/quad_lane`: `rim_face` | ball, split off-axis |
-| `topo/props/quad_lane`: `translated_surface` | most |
-| `topo/replace_face`: `tips_outside` | shell |
-| `topo/ruled_region`: `of` | most |
-| `topo/solid_contain`: `face_geo_arms` | most |
+*From a circle* says what each reads once a cone is held at a circle beside its wall. It is told from the code and the families above, and nothing was run for it.
+
+- **held** (24): the held point, or a radius there, and no apex. The mint alone takes it off the far apex.
+- **moves** (32): the apex as a datum that the circle can give (families B, C and D). It asks a derived apex until the reader is moved.
+- **apex** (22): the apex itself, as a point of the piece or as where a height's sign turns (family A, and the nappes). It still reads a derived one after the mint, so these are the ones to read then. Those that ask only which nappe a height is on have that from `Cone::radius_at`, but decide it as a length from the apex.
+
+| Reader | Reached by | From a circle |
+|---|---|---|
+| `geom-brep/chart_singularity`: `analytic_points` | most | apex |
+| `geom-brep/chart_singularity`: `g` | STEP | held |
+| `geom-brep/chart_singularity`: `nappe_at` | STEP | held |
+| `geom-brep/chart_singularity`: `step_bound` | STEP | held |
+| `geom-brep/contact`: `gradient` | most | moves |
+| `geom-brep/contact`: `gradient_piece` | ball, split off-axis | held |
+| `geom-brep/curvature_arm`: `arms_along` | most | held |
+| `geom-brep/curve_face/carrier_distance`: `cone_reach` | coaxial ball, torus | moves |
+| `geom-brep/curve_face/conic_quadric`: `conic_quadric_method` | ball, coaxial ball, torus | moves |
+| `geom-brep/curve_face/pose`: `conic_quadric` | ball, coaxial ball, stacked, torus | moves |
+| `geom-brep/curve_face/pose`: `culled` | ball, coaxial ball, stacked, torus | moves |
+| `geom-brep/curve_face/pose`: `quadric_harmonics` | most | moves |
+| `geom-brep/curve_pair/on_surface`: `from_apex` | most | apex |
+| `geom-brep/curve_pair/on_surface`: `parallel` | most | held |
+| `geom-brep/curve_pair/on_surface`: `section_side_as` | most | apex |
+| `geom-brep/implicit`: `cone_elevation` | most | held |
+| `geom-brep/implicit`: `cone_gradient` | most | held |
+| `geom-brep/implicit`: `implicit_hessian_form` | most | held |
+| `geom-brep/intersect`: `cone_cylinder_section` | cross rod, upright rod | moves |
+| `geom-brep/intersect`: `cone_sphere_section_read` | ball, coaxial ball | moves |
+| `geom-brep/intersect`: `cone_torus_section_read` | torus | moves |
+| `geom-brep/intersect`: `plane_cone_section_read` | STEP, ball, bar, coaxial cone, cross rod, crossed cone, split flat, split oblique, split off-axis, split upright, stacked, upright rod | moves |
+| `geom-brep/intersect/section_bounds`: `of` | ball, split off-axis | moves |
+| `geom-brep/offset`: `apex` | shell | moves |
+| `geom-brep/offset`: `cone` | shell | held |
+| `geom-brep/pair_section/cone_torus`: `coaxial_touches` | torus | moves |
+| `geom-brep/pair_section/cone_torus`: `decide` | torus | moves |
+| `geom-brep/pair_section/cones`: `carrier` | ball, coaxial ball, coaxial cone, cross rod, crossed cone, stacked, upright rod | moves |
+| `geom-brep/pair_section/ruling`: `of` | ball | moves |
+| `geom-brep/pcurve_cache`: `azimuth_lever` | most | held |
+| `geom-brep/pcurve_cache`: `azimuth_lever_inf` | ball, split off-axis | held |
+| `geom-brep/pcurve_cache`: `cone_conic_incidence` | most | apex |
+| `geom-brep/pcurve_cache`: `derive_class_zero` | most | apex |
+| `geom-brep/pcurve_cache`: `focal_cone_vertex_envelope` | split oblique | held |
+| `geom-brep/pcurve_cache`: `focal_section_envelope` | split oblique | held |
+| `geom-brep/pcurve_cache`: `incidence` | most | held |
+| `geom-brep/pcurve_cache/closed_bound`: `chart_image` | most | held |
+| `geom-brep/pcurve_cache/line_incidence`: `critical_fractions` | most | moves |
+| `geom-brep/pcurve_cache/projected`: `nappe_of` | ball, fillet, revolve, separation, split oblique, split off-axis | apex |
+| `geom-brep/pcurve_cache/projected`: `projected_envelope` | ball, split off-axis | held |
+| `geom-brep/props/curved`: `boundary_material_sign_holding` | most | apex |
+| `geom-brep/props/curved`: `curved_face_read` | most | apex |
+| `geom-brep/shared_ruling`: `of` | STEP | moves |
+| `geom-brep/ssi/crossing`: `of` | ball | moves |
+| `geom-brep/ssi/enclose`: `cone_apex` | ball, split off-axis | apex |
+| `geom-brep/ssi/enclose`: `implicit_enclosure` | ball, split off-axis | moves |
+| `geom-brep/ssi/enclose`: `implicit_gradient_enclosure` | ball, split off-axis | moves |
+| `geom-brep/ssi/enclose`: `implicit_sign_enclosure` | ball, split off-axis | moves |
+| `geom-brep/ssi/jet`: `implicit_path_jet` | ball | moves |
+| `geom-brep/tangent`: `circle_span_bounds` | fillet, stacked | held |
+| `geom/chart_point`: `channels` | most | apex |
+| `geom/chart_point`: `foot` | most | held |
+| `geom/cover/readings`: `with` | most | apex |
+| `mesh/chart_table`: `of` | tessellate | apex |
+| `step-import/build`: `generators_through` | STEP | apex |
+| `step-import/build`: `posed` | STEP | moves |
+| `step-import/normalize/singularity`: `of` | STEP | apex |
+| `sweep/blend/arms`: `trace` | chamfer, fillet | moves |
+| `sweep/blend/reach`: `sheet_fn` | chamfer, fillet | moves |
+| `topo/chart`: `poles` | tessellate | apex |
+| `topo/clearance`: `cone_slants` | separation | held |
+| `topo/clearance`: `singular_lines` | separation | apex |
+| `topo/cover`: `cone` | separation | held |
+| `topo/cover`: `cone_hull_may_miss_apex` | most | apex |
+| `topo/cover`: `cone_region_reach` | split flat, split oblique, split off-axis, split upright | apex |
+| `topo/cover`: `face_cover_in` | most | apex |
+| `topo/face_normal`: `carrier_desc_on` | most | moves |
+| `topo/face_normal`: `cone_point` | most | held |
+| `topo/offset_axial`: `classify` | shell | moves |
+| `topo/offset_axial`: `rigid_shift` | shell | moves |
+| `topo/offset_axial`: `surface_residual` | shell | moves |
+| `topo/offset_nappe`: `face_nappe_reading` | most | moves |
+| `topo/pcurves/decision`: `azimuth_rate_at` | most | held |
+| `topo/props/quad_lane`: `rim_face` | ball, split off-axis | apex |
+| `topo/props/quad_lane`: `translated_surface` | most | held |
+| `topo/replace_face`: `tips_outside` | shell | apex |
+| `topo/ruled_region`: `of` | most | apex |
+| `topo/solid_contain`: `face_geo_arms` | most | moves |
 
 **What came of it.** No wrong answer was found. Volumes, meshes, a point in a solid (12 and 100 ε to either side of the wall) and a STEP round trip answered on each, and the volumes agree with the closed form. Flat splits built up to 6.7 km, and shells and every rim blend up to 4 km. Four bosses, of 3.5 and 4 km, took a ball out of the wall, and each volume agrees with an integral taken outside the kernel. Oblique splits and those through the axis, rods, bars, coaxial balls and cones, tori and the stacked union were refused on every one. Main (4abfca0055) refuses each of these too, and answers no point in a solid there.
 
