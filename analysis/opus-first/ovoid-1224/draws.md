@@ -317,3 +317,5 @@ PR 12459: byte 191, 2027-01-02T14:38:52Z, arm OF. Protocol 1a8bbd3642. R1 lane f
 PR 12471 (two lines are parted by the sides of their ends; before the switch, P0): letter M, tier **dual**, as the dispatch said; logged 2027-01-02T15:58:23Z, before any draw. Frozen head 01b2a0b6bf, base main at 431b877c07.
 
 PR 12471: byte 173, 2027-01-02T15:58:40Z, arm OF. Protocol 1a8bbd3642. R1 lane k4, R2 lane j7, local agents.
+
+PR 12474 (the subdivision stops sooner): letter M, tier single, one Opus reviewer (x3), no draw. Frozen head 6a79578bc1. 2027-01-02T16:23Z
