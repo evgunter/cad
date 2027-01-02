@@ -599,8 +599,11 @@ fn a_seam_cut_wall_with_arcs_off_the_axis_measures() {
 /// a parallel on the outer equator swept back closes it: the loop turns
 /// zero times. Read with its meridians as no azimuth turn, it turned a
 /// whole turn back, and beside a whole parallel turning the other way
-/// the face measured. Counted whole, the zig-zag alone bounds nothing and
-/// with a whole parallel either way refuses ([`PropsError::LoopsWindChart`]).
+/// the face measured. Counted whole, the zig-zag alone bounds the slivers
+/// between its leaning meridians and the parallel, whose mean breadth,
+/// twice their area over the loop's length, is `1.2ε`: in the band, so its
+/// side is not decided. With a whole parallel either way it refuses
+/// ([`PropsError::LoopsWindChart`]).
 #[test]
 fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
     fn parallel<T: geom_core::Decide>(
@@ -703,14 +706,19 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             "with a whole parallel (up: {up}) at the interval scalar"
         );
     }
-    // Alone it closes, and bounds nothing.
-    let nothing = Err(PropsError::DegenerateFace);
-    assert_eq!(measure::<f64>(None), nothing, "the zig-zag alone at f64");
-    assert_eq!(
-        measure::<geom_core::Interval>(None),
-        nothing,
-        "the zig-zag alone at the interval scalar"
-    );
+    // Alone it closes, on slivers as broad as the band.
+    for (scalar, read) in [
+        ("f64", measure::<f64>(None)),
+        ("the interval scalar", measure::<geom_core::Interval>(None)),
+    ] {
+        let Err(PropsError::Escalated { cause, .. }) = &read else {
+            panic!("the zig-zag alone at {scalar}: {read:?}")
+        };
+        assert!(
+            format!("{cause:?}").contains("geom_brep::FaceRead::AreaSide"),
+            "the zig-zag alone at {scalar}: {cause:?}"
+        );
+    }
 }
 
 /// **A torus loop's turns count every parallel's own tube turn**

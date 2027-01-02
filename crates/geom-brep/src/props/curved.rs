@@ -8067,7 +8067,7 @@ fn torus_chart<T: Decide>(
         let reach = LoopReach {
             length,
             least,
-            gaps: junction_paths(edges),
+            gap: junction_path(edges),
             apex: steps
                 .iter()
                 .any(|step| matches!(step, TorusStep::Rim(TorusRim { circle: None, .. })))
@@ -8226,7 +8226,15 @@ fn torus_loop<T: Decide>(
         starts.push((TubeSums::to(s, (rho, minor), (cos_q, sin_q)), past));
     }
 
-    let (mut area, mut bend, mut stands) = (zero, zero, reach.gaps);
+    let (mut area, mut bend) = (zero, zero);
+    // How far each step's edge stands from the polygon, and its length.
+    let mut stands: Vec<(T, T)> = walk
+        .iter()
+        .map(|(_, step)| match step {
+            TorusStep::Rim(rim) => (zero, rim.rho * rim.du.abs()),
+            TorusStep::Meridian { dv, .. } => (zero, minor * dv.abs()),
+        })
+        .collect();
     // A turn `du` along a parallel between two directions from the axis:
     // the polygon's part, and `ΔU − Δsin U`.
     let along = |sums: &TubeSums<T>, du: T, ways: (Vec3<T>, Vec3<T>)| {
@@ -8288,12 +8296,13 @@ fn torus_loop<T: Decide>(
                 let lifted = feet.lifted();
                 let outward = swung + off * cos_v * du;
                 let upward = lifted + off * sin_v * du;
-                let swept = lifted - feet.lifted_cos(axis, e) + off * sin_v * versine;
+                let tipped = lifted_past_cos(axis, e, circle, &feet, rim.du);
+                let swept = tipped + off * sin_v * versine;
                 let (out, rise) = (minor * sums.out, minor * sums.rise);
                 let here = rho + out;
                 area = area - one + here * (sin_v * swung - cos_v * lifted);
                 bend = bend - curved + here * (rise * outward - out * upward - rho * swept);
-                stands = stands + feet.stand(circle.radius) + off.abs();
+                stands[i].0 = feet.stand(circle.radius) + off.abs();
             }
             TorusStep::Meridian { .. } => {
                 let Some(plane) = &planes[i] else {
@@ -8302,7 +8311,7 @@ fn torus_loop<T: Decide>(
                 // Two meridians that meet stand on two half-planes, a turn
                 // of the second order of nothing apart: a rim between them.
                 if let Some(last) = &planes[before] {
-                    let du = axis.cross(last.way).dot(plane.way);
+                    let du = axis.cross(last.way).dot(plane.way - last.way);
                     let (one, curved, _) = along(sums, du, (last.way, plane.way));
                     (area, bend) = (area - one, bend - curved);
                 }
@@ -8321,22 +8330,53 @@ fn torus_loop<T: Decide>(
                 let lean = plane.lean * minor;
                 area = area + minor * (plane.aside * turned + lean * out);
                 bend = bend + minor * (plane.aside * by_one - lean * by_sine - rho * sin_u * off);
-                stands = stands
-                    + plane.aside.abs()
-                    + lean.abs()
-                    + grown.abs()
-                    + reach.abs()
-                    + plane.up.abs();
+                stands[i].0 =
+                    plane.aside.abs() + lean.abs() + grown.abs() + reach.abs() + plane.up.abs();
             }
         }
     }
-    let (area_missed, bend_missed) = reach.missed(stands);
+    let (area_missed, bend_missed) = reach.missed(&stands);
     TorusLoop {
         from: first.p,
         to_foot: e * out + axis * up,
         area: area + area_missed.left_out(),
         bend: bend + bend_missed.left_out(),
     }
+}
+
+/// **`∫(z − z_c)·(1 − cos U) du` of a torus rim**, `z − z_c` what its tip
+/// lifts it by and `U` its azimuth from the unit `e` across `axis`: with `m`
+/// its normal, `z − z_c = −ρ·(m·e·cos U + m·(k × e)·sin U)`, whose primitives
+/// both vanish to the third order in `U`. Where the rim's ends stand on `e`'s
+/// side of the axis and it turns under a half it is read by those, so that
+/// the tip a unit normal's own rounding gives a short rim on a large torus is
+/// weighed by how little the rim sweeps. Elsewhere, where nothing cancels, it
+/// is what [`RimFeet`] reads, `∫(z − z_c) du − ∫(z − z_c)·cos U du`.
+fn lifted_past_cos<T: Decide>(
+    axis: Vec3<T>,
+    e: Vec3<T>,
+    circle: &StoredRim<T>,
+    feet: &RimFeet<T>,
+    du: T,
+) -> T {
+    let (half, quarter) = (T::from_f64(0.5), T::from_f64(0.25));
+    let (c0, s0) = turn_arms(axis, e, circle.arms.0);
+    let (c1, s1) = turn_arms(axis, e, circle.arms.1);
+    let front = c0.min(c1).min(T::pi() - du.abs());
+    let (along, across) = (
+        circle.normal.dot(e) / circle.normal.dot(axis),
+        circle.normal.dot(axis.cross(e)) / circle.normal.dot(axis),
+    );
+    let swept = |c: T, s: T| {
+        // atan2: turn — an end arm's angle from `e`, atan2(cross, dot)
+        let u = s.atan2(c);
+        let vers = (u * half).sin_cos().0.powi(2) * T::from_f64(2.0);
+        let squares = (u + u).less_sin() * quarter - u.less_sin();
+        along * squares + across * vers.powi(2) * half
+    };
+    let ahead = circle.radius * (swept(c0, s0) - swept(c1, s1));
+    let past = feet.lifted() - feet.lifted_cos(axis, e);
+    front.select_le_zero(past, ahead)
 }
 
 /// **The corners a torus rim turns between** ([`torus_loop`]): the
@@ -8363,7 +8403,7 @@ impl<T: Real> RimEnds<T> {
     /// own direction by what [`RimFeet`] reads.
     fn turn(&self, axis: Vec3<T>, own: T) -> T {
         let on = |from: Vec3<T>, to: Option<Vec3<T>>| {
-            to.map_or_else(T::zero, |to| axis.cross(from).dot(to))
+            to.map_or_else(T::zero, |to| axis.cross(from).dot(to - from))
         };
         own + on(self.own.1, self.after) - on(self.own.0, self.before)
     }
@@ -8419,56 +8459,70 @@ struct LoopReach<T: Real> {
     /// The least radius it bends by: the tube's, and the distance from the
     /// axis of its parallels.
     least: T,
-    /// The length of the paths that join its edges at their vertices.
-    gaps: T,
+    /// The longest path that joins two of its edges at their vertex.
+    gap: T,
     /// The tube's radius where the loop passes a sheet's apex.
     apex: Option<T>,
 }
 
 impl<T: Real> LoopReach<T> {
     /// **Bounds on what the first order leaves out of a loop's area and of
-    /// its curvature term**, `stands` the sum of how far each edge and each
-    /// junction's path stand from the polygon the loop is read by.
+    /// its curvature term**, `steps` how far each edge stands from the
+    /// polygon the loop is read by and how long it is.
     ///
-    /// With `d` a piece's displacement at its longest, `l` its length and `b`
-    /// the least radius, the area leaves out of the piece at most
-    /// `7/2·d²·l/b`: a half for how the torus widens over the displacement, one
-    /// for the displacement's own rate along the piece, and two for its
-    /// being read at the circle's own angles; and at a corner, the region
-    /// between the polygon's and the stored path, `4·d²` at most. So a loop
-    /// leaves out at most `4·d²·(L/b + 1)`, `d` the `stands`, read with
-    /// [`second_order`]'s divisor. The flux weighs each part by its distance
-    /// from `q`, at most the loop's length, and adds three times the volume
-    /// between the strip and the displacement's ruled surface, under
-    /// `d²·L`: the area's bound times `L + b` holds both.
+    /// Both are sums over the edges, and each edge's displacement is read
+    /// beside its own neighbours' alone. With `d` an edge's displacement at
+    /// its longest, `l` its length and `b` the least radius, the area leaves
+    /// out of the edge at most `7/2·d²·l/b`: a half for how the torus widens
+    /// over the displacement, one for the displacement's own rate along the
+    /// edge, and two for its being read at the circle's own angles. At the
+    /// corner that it ends at it leaves out the region between the polygon's
+    /// and the stored path, `4·d²` at most, `d` what the two edges and the
+    /// path that joins them stand by together. So an edge leaves out at most
+    /// `4·d²·(l/b + 1)` with that `d`, read with [`second_order`]'s divisor.
+    /// The flux weighs each part by its distance from `q`, at most the loop's
+    /// length, and adds three times the volume between the strip and the
+    /// displacement's ruled surface, under `d²·l`: the area's bound times
+    /// `L + b` holds both.
     ///
     /// **At an apex** the distance from the axis falls to nothing, and the
     /// feet of a meridian `d` aside go round it: what the polygon then
     /// misreads is the sheet within `d` of the axis. Its area is the most on a
     /// horn, whose cusp is `√(2·d·r)` long there, under `4·d·√(d·r)`.
-    fn missed(&self, stands: T) -> (T, T) {
-        let four = T::from_f64(4.0);
-        let size = self.length + self.least;
-        let corners = four * second_order(stands, self.least) * self.least * size;
+    fn missed(&self, steps: &[(T, T)]) -> (T, T) {
+        let (b, four) = (self.least, T::from_f64(4.0));
+        let next = steps.iter().cycle().skip(1);
+        let corners =
+            steps
+                .iter()
+                .zip(next)
+                .fold(T::zero(), |sum, (&(stand, length), &(beside, _))| {
+                    sum + second_order(stand + beside + self.gap, b) * (length + b)
+                });
+        let corners = four * b * corners;
         let area = self.apex.map_or(corners, |minor| {
+            let stands = steps.iter().fold(self.gap, |sum, &(stand, _)| sum + stand);
             corners + four * stands * (stands * minor).sqrt()
         });
-        (area, area * size)
+        (area, area * (self.length + b))
     }
 }
 
-/// The length of the paths that join a loop's edges at their vertices:
-/// through each vertex's stored point where the loop states one
+/// The longest path that joins two of a loop's edges at their vertex:
+/// through the vertex's stored point where the loop states one
 /// ([`LoopEdge::closure_path`]), and from an edge's end to the next one's
 /// start where it does not.
-fn junction_paths<T: Decide>(edges: &[LoopEdge<T>]) -> T {
+fn junction_path<T: Decide>(edges: &[LoopEdge<T>]) -> T {
     let next = edges.iter().cycle().skip(1);
-    edges.iter().zip(next).fold(T::zero(), |sum, (e, next)| {
-        sum + match e.closure_path() {
-            Some([from, start, end, to]) => (start - from).norm() + (to - end).norm(),
-            None => (next.traversal_ends().0 - e.traversal_ends().1).norm(),
-        }
-    })
+    edges
+        .iter()
+        .zip(next)
+        .fold(T::zero(), |longest, (e, next)| {
+            longest.max(match e.closure_path() {
+                Some([from, start, end, to]) => (start - from).norm() + (to - end).norm(),
+                None => (next.traversal_ends().0 - e.traversal_ends().1).norm(),
+            })
+        })
 }
 
 /// The primitives a torus loop is summed by ([`torus_loop`]):

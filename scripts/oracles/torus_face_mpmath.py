@@ -13,7 +13,8 @@ exactly), and the code's `f64` and interval readings.
 
 The reference is the definition (`[geom-brep.face-anchored.strip]`) integrated
 over the stored boundary: each stored circle over its span, joined to its
-vertices' stored points by straight segments. A boundary point `x` at `rho`
+vertices' stored points by straight segments, or to the next circle where the
+loop states no vertices. A boundary point `x` at `rho`
 from the axis and `z` along it from the centre, `D` from the core circle, has
 its foot at the tube angle `v = atan2(z, rho - R)` and at its own azimuth `u`.
 With
@@ -162,7 +163,7 @@ def integrate(d):
             top = acos(-t.big / t.r) * (1 if apexes[0] > 0 else -1)
             base = t.forms(top, t.r * sin(top), mpf(0))
         level = None
-        for e in lp:
+        for e, after in zip(lp, lp[1:] + lp[:1], strict=True):
             at, rate, turn = arc(e)
             # How fast the edge climbs the tube: a meridian's whole span, a
             # rim's nothing.
@@ -179,6 +180,8 @@ def integrate(d):
                     paths[0],
                     (*segment(at(mpf(1)), v1), mpf(0)),
                 ]
+            else:
+                paths.append((*segment(at(mpf(1)), arc(after)[0](mpf(0))), mpf(0)))
             for x_of, dx_of, rise in paths:
                 ends = [t.read(x_of(s)) for s in (mpf(0), mpf(1))]
                 if level is None:

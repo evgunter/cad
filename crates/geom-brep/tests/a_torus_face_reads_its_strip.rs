@@ -27,7 +27,7 @@ use geom_brep::props::{
 };
 use geom_core::scalar_map::Reads as _;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Tol, Vec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
 
 /// The band the faces are read in, pinned to how far their records stand
 /// off rather than to the run's ε.
@@ -165,6 +165,16 @@ impl Ring {
         ]
     }
 
+    /// A point about a metre off the torus at the azimuth `0.4`, where
+    /// every record has boundary.
+    fn about(self) -> Point3<f64> {
+        let (v, u) = (0.7f64, 0.4f64);
+        let out = self.major + self.minor * v.cos();
+        let z = self.minor * v.sin();
+        self.pose
+            .at(out * u.cos() + 0.5, out * u.sin() - 0.7, z + 0.4)
+    }
+
     fn face(self, name: &str, loops: Vec<Vec<LoopEdge<f64>>>, width: f64) -> Face {
         let place = match self.pose {
             Pose::Home => "home",
@@ -175,7 +185,7 @@ impl Ring {
             name: format!("{name}, {place}"),
             surface: self.surface(),
             loops,
-            about: self.pose.at(self.major + self.minor, -0.7, 0.4),
+            about: self.about(),
             width,
         }
     }
@@ -267,7 +277,7 @@ fn faces() -> Vec<Face> {
         out.push(round.face(
             "patch",
             vec![closed(round.patch((0.2, 1.2), (0.3, 1.3)), &SQUARE, 2.0)],
-            [1e-9, 1e-9][far],
+            [6e-11, 7e-11][far],
         ));
         out.push(round.face(
             "throat, half round",
@@ -276,7 +286,7 @@ fn faces() -> Vec<Face> {
                 &SQUARE,
                 -1.0,
             )],
-            [1e-9, 1e-9][far],
+            [4e-11, 5e-11][far],
         ));
         out.push(round.face(
             "seamed",
@@ -285,7 +295,7 @@ fn faces() -> Vec<Face> {
                 &[0, 0, 1, 1],
                 1.5,
             )],
-            [1e-9, 1e-9][far],
+            [3e-10, 3e-10][far],
         ));
         // The hole's own patch, walked the other way round.
         let mut hole = round.patch((0.5, 0.9), (0.6, 1.0));
@@ -297,7 +307,7 @@ fn faces() -> Vec<Face> {
                 closed(round.patch((0.2, 1.2), (0.3, 1.3)), &SQUARE, 1.0),
                 closed(hole, &SQUARE, -2.0),
             ],
-            [1e-9, 1e-9][far],
+            [8e-11, 1e-10][far],
         ));
         let wide = ring(700.0, 50.0);
         out.push(wide.face(
@@ -307,37 +317,57 @@ fn faces() -> Vec<Face> {
                 &SQUARE,
                 1.0,
             )],
-            [1e-9, 1e-9][far],
+            [1e-9, 2e-9][far],
         ));
         let apple = ring(0.5, 1.0);
         out.push(apple.face(
             "apple",
             vec![closed(apple.patch((0.2, 1.5), (-0.4, 1.9)), &SQUARE, -1.5)],
-            [1e-9, 1e-9][far],
+            [1e-10, 9e-11][far],
         ));
         let lemon = ring(-0.5, 1.0);
         out.push(lemon.face(
             "lemon",
             vec![closed(lemon.patch((0.2, 1.5), (-0.6, 0.7)), &SQUARE, 1.0)],
-            [1e-9, 1e-9][far],
+            [8e-11, 9e-11][far],
         ));
         // Up to the apex: a rim, and two meridians that meet on the axis.
         let apex = 0.5f64.acos();
-        let [rim, up, _, down] = <[Bare; 4]>::try_from(lemon.patch((0.2, 1.5), (0.5, apex)))
-            .expect("a patch has four edges");
-        let mut tip = closed(vec![rim, up, down], &[0, 1, 2], 1.0);
+        let tip = vec![
+            lemon.rim(0.5, (0.2, 1.5), [2.0, -1.0, 1.0, 2.0, -3.0, 2.0, 1.0]),
+            lemon.meridian(1.5, (0.5, apex), [1.0, -2.0, 1.0, -2.0, 1.5, -1.0, 2.0]),
+            lemon.meridian(0.2, (apex, 0.5), [2.0, 1.0, -1.0, 1.0, 2.5, 2.0, -1.0]),
+        ];
+        let mut tip = closed(tip, &[0, 1, 2], 1.0);
         tip[1] = tip[1].clone().lifted_at(LiftedEnd {
             exit: apex,
             tip: None,
         });
-        out.push(lemon.face("lemon's tip", vec![tip], [1e-9, 1e-9][far]));
+        out.push(lemon.face("lemon's tip", vec![tip], [4e-8, 4e-8][far]));
     }
     out
 }
 
 /// The 50-digit flux about each record's `about` and its area, in
 /// [`faces`]' order.
-const REFERENCES: [[f64; 2]; 0] = [];
+const REFERENCES: [[f64; 2]; 16] = [
+    [0.11980884400406386, 3.668037988333571],
+    [-18.75013980269254, 23.32562791823839],
+    [53.718811980711216, 23.046962672656957],
+    [0.17441527581508556, 3.077306565819673],
+    [-0.4139767526343044, 1.0335380490022341],
+    [0.9757040552697619, 3.231433823506964],
+    [0.3340245310984333, 0.7265181649202045],
+    [-0.010504044422258954, 0.1469013897414096],
+    [0.11980884400402265, 3.668037988333527],
+    [-18.750139802691482, 23.32562791823844],
+    [53.71881198070941, 23.046962672657013],
+    [0.17441527581505217, 3.077306565819634],
+    [-0.41397675263423617, 1.03353804900223],
+    [0.9757040552698049, 3.2314338235070132],
+    [0.3340245310984325, 0.7265181649202335],
+    [-0.010504044422259086, 0.14690138974140374],
+];
 
 /// **Every record reads its strip**, at `f64` within what the second order
 /// leaves and a rounding, and at the interval scalar enclosed. Read with no
