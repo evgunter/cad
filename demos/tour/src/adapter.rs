@@ -30,10 +30,6 @@
 //! surface it is 2.96 mm on the flat triangles, for their slope, and
 //! 3.78 mm at the square end of the corner cones: there the bore's corner
 //! is a mitre, which stands `√2` times 3 mm in along the diagonal.
-//!
-//! **The size** is a small port's, and partly for speed: the larger the
-//! wrap, the slower it builds at the least ε
-//! (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -49,7 +45,7 @@ use pncad::geom_brep::offset_meters::MeterError;
 use pncad::geom_core::Tol;
 use pncad::quantity::Length;
 use pncad::select::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
-use pncad::topo::{ReplaceFaceError, Settle, ShellError, mass_properties};
+use pncad::topo::{Opening, OpeningMode, ReplaceFaceError, Settle, ShellError, mass_properties};
 
 use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
@@ -161,16 +157,19 @@ fn shelled_doc(tol: Tol) -> Result<(ProfileDoc, RecipeNodeId), Box<dyn Error>> {
     let mut rec = Recording::start(&empty, tol);
     let solid = loft(&mut rec, vec![square(SIDE)], vec![circle(RADIUS)])?;
     let ends = Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap)));
-    let ends = select(&evaluated(rec.doc(), tol), solid, &ends);
+    let ends = select(&evaluated(rec.doc(), tol), solid, &ends)?;
     assert_eq!(ends.len(), 2, "a loft has two caps; got {ends:?}");
-    let shelled = rec.insert(Node::shell(solid, len(WALL), ends))?;
+    let shelled = rec.insert(Node::shell(
+        solid,
+        len(WALL),
+        Opening::of_list(ends, OpeningMode::Flat),
+    ))?;
     Ok((rec.finish()?.doc, shelled))
 }
 
 /// **Wall 1**: the solid adapter hollowed by `Node::Shell`, open at both
 /// ends, attempted and pinned by its refusal. The tour's suite runs it
-/// (`tests/adapter.rs`) and not the walk: at the least ε it takes 15 s
-/// (`work/loftmatch/random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search.md`).
+/// (`tests/adapter.rs`).
 // GAP (work/shell/offset-derive-meets-an-undefined-normal-at-a-collapsed-side.md):
 // the shell moves a wall along its normal, and a wall that runs to a
 // point, as each of the transition's does, has none there.
@@ -189,7 +188,7 @@ pub fn wall_probe(tol: Tol) {
         "the solid adapter shelled, both ends open",
         outcome,
         |e| {
-            let NodeErrorKind::Shell(e) = e else {
+            let NodeErrorKind::Shell { error: e, .. } = e else {
                 return false;
             };
             let ShellError::Face { error, .. } = &**e else {

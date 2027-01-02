@@ -124,7 +124,7 @@ impl<T: Decide> ConicDeparture<T> {
             bend.bounds = within(curve.carrier(), (t0, t1), he_plus, tangent);
         }
         Self {
-            tangent: geom_core::UnitVec3::squared(tangent),
+            tangent: geom_core::UnitVec3::along(tangent),
             extent,
             bend,
         }

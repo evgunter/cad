@@ -56,7 +56,7 @@
 use crate::interval::Interval;
 use crate::linalg::Vec3;
 use crate::real::Real;
-use core::ops::Neg;
+use core::ops::{Add, Mul, Neg};
 
 /// **A polynomial along a carrier, in some basis, with coefficients at the
 /// scalar `S`.** An implementor's operations are those of the functions it
@@ -158,7 +158,7 @@ impl<S: Neg<Output = S>, P: Constants<S>> Weight<S, P> for Unweighted {
 }
 
 /// An analytic implicit surface in its own **canonical chart frame** —
-/// origin at the chart's origin, apex or centre, the axis along the
+/// origin at the chart's origin, held point or centre, the axis along the
 /// third coordinate — with its scalars at `S`: as certification
 /// enclosures, a chart whose radius or angle is itself a bracket composes
 /// without being refused as a widened family
@@ -179,13 +179,24 @@ pub enum CanonicalSurface<S = Interval> {
         /// The radius `r`.
         radius: S,
     },
-    /// `f = cos²α·(x² + y²) − sin²α·z²` (metres²): the double cone of
-    /// half-angle `α` about the third axis, apex at the origin.
+    /// `f = x² + y² + (a/c)²·z² − a²` (metres²): the sphere of radius `a`,
+    /// read with its heights scaled by `a/c`.
+    Spheroid {
+        /// The equatorial radius `a`.
+        equatorial: S,
+        /// The polar radius `c`.
+        polar: S,
+    },
+    /// `f = cos²α·(x² + y²) − (z·sin α + r·cos α)²` (metres²): the double
+    /// cone of half-angle `α` about the third axis, of radius `r` at the
+    /// origin, which is its apex where `r` is zero.
     Cone {
-        /// `cos²α`.
-        cos2: S,
-        /// `sin²α`.
-        sin2: S,
+        /// The radius `r` at `z = 0`.
+        radius: S,
+        /// `sin α`.
+        sin: S,
+        /// `cos α`.
+        cos: S,
     },
     /// `f = (x² + y² + z² + R² − r²)² − 4R²·(x² + y²)` (metres⁴), which
     /// factors as `((ρ − R)² + z² − r²)·((ρ + R)² + z² − r²)`.
@@ -266,11 +277,41 @@ pub fn round<S, P: FormTerm<S>, W: Weight<S, P>>(r2: S, square: &P, w2: &W) -> P
     w2.less(square, r2)
 }
 
-/// **The cone's form**: `cos²α·radial − sin²α·z2`, `radial = x² + y²` and
-/// `z2 = z²`.
+/// **A cone by the numbers its form reads**: its radius where it is held
+/// (`z = 0` in its frame), and its half-angle's sine and cosine.
+#[derive(Clone, Copy, Debug)]
+pub struct ConeShape<S> {
+    /// The radius at `z = 0`.
+    pub radius: S,
+    /// The half-angle's sine.
+    pub sin: S,
+    /// The half-angle's cosine.
+    pub cos: S,
+}
+
+/// **A cone's axial part at the height `z`**, `z·sin α + r·cos α`, for one
+/// of radius `r` at `z = 0`: how far the point of the axis there stands
+/// from the generator line, positive on the nappe that opens along the
+/// axis and negative on its mirror. It is `sin α` times the height above
+/// the apex, formed with no quotient by the slope, so it is good to a
+/// rounding of the radius beside a wall whose apex is kilometres off.
+/// [`CanonicalSurface::along`] forms the same part of a carrier's channel,
+/// and so does the error-bounded form of a section's residual (`value_at`
+/// of geom-brep's `ImplicitForm`).
 #[must_use]
-pub fn cone<S, P: FormTerm<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
-    radial.scaled(cos2).minus(&z2.scaled(sin2))
+pub fn cone_axial<S: Copy + Add<Output = S> + Mul<Output = S>>(
+    ConeShape { radius, sin, cos }: ConeShape<S>,
+    z: S,
+) -> S {
+    z * sin + radius * cos
+}
+
+/// **The cone's form**: `cos²α·radial − axial2`, `radial = x² + y²` and
+/// `axial2` the square of the axial part ([`cone_axial`]) along the
+/// carrier, `sin²α·z²` where `z` is the height above the apex.
+#[must_use]
+pub fn cone<S, P: FormTerm<S>>(cos2: S, radial: &P, axial2: &P) -> P {
+    radial.scaled(cos2).minus(axial2)
 }
 
 /// **The torus's form by its centre** (module docs):
@@ -323,9 +364,11 @@ impl<S: Real> CanonicalSurface<S> {
     pub fn pose(&self, g: [&[f64]; 3], w: &[f64], value: impl Fn(S) -> f64) -> TorusPose {
         match *self {
             Self::Torus { major, minor } => TorusPose::of(g, w, (value(major), value(minor))),
-            Self::Plane | Self::Cylinder { .. } | Self::Sphere { .. } | Self::Cone { .. } => {
-                TorusPose::Centre
-            }
+            Self::Plane
+            | Self::Cylinder { .. }
+            | Self::Sphere { .. }
+            | Self::Spheroid { .. }
+            | Self::Cone { .. } => TorusPose::Centre,
         }
     }
 
@@ -341,9 +384,15 @@ impl<S: Real> CanonicalSurface<S> {
             Self::Plane => Vec3::new(S::zero(), S::zero(), S::one()),
             Self::Cylinder { .. } => Vec3::new(two * q.x, two * q.y, S::zero()),
             Self::Sphere { .. } => Vec3::new(two * q.x, two * q.y, two * q.z),
-            Self::Cone { cos2, sin2 } => {
-                let (across, along) = (two * cos2, two * sin2);
-                Vec3::new(across * q.x, across * q.y, -(along * q.z))
+            Self::Spheroid { equatorial, polar } => Vec3::new(
+                two * q.x,
+                two * q.y,
+                two * (equatorial / polar).powi(2) * q.z,
+            ),
+            Self::Cone { radius, sin, cos } => {
+                let across = two * cos.powi(2);
+                let axial = cone_axial(ConeShape { radius, sin, cos }, q.z);
+                Vec3::new(across * q.x, across * q.y, -(two * sin * axial))
             }
             Self::Torus { major, minor } => {
                 let shifted =
@@ -372,7 +421,16 @@ impl<S: Real> CanonicalSurface<S> {
             Self::Plane => return (z.clone(), w.clone()),
             Self::Cylinder { radius } => round(radius.powi(2), &radial(), &w2),
             Self::Sphere { radius } => round(radius.powi(2), &radial().plus(&z.squared()), &w2),
-            Self::Cone { cos2, sin2 } => cone((cos2, sin2), &radial(), &z.squared()),
+            Self::Spheroid { equatorial, polar } => round(
+                equatorial.powi(2),
+                &radial().plus(&z.squared().scaled((equatorial / polar).powi(2))),
+                &w2,
+            ),
+            Self::Cone { radius, sin, cos } => {
+                // [`cone_axial`], of a channel.
+                let axial = w.more(&z.scaled(sin), radius * cos);
+                cone(cos.powi(2), &radial(), &axial.squared())
+            }
             Self::Torus { major, minor } => {
                 let radii = (major, minor);
                 let z2 = z.squared();
@@ -550,9 +608,14 @@ mod tests {
             CanonicalSurface::Plane,
             CanonicalSurface::Cylinder { radius: 0.6 },
             CanonicalSurface::Sphere { radius: 0.9 },
+            CanonicalSurface::Spheroid {
+                equatorial: 0.9,
+                polar: 1.7,
+            },
             CanonicalSurface::Cone {
-                cos2: 0.75,
-                sin2: 0.25,
+                radius: 0.7,
+                sin: 0.5,
+                cos: 0.75_f64.sqrt(),
             },
             CanonicalSurface::Torus {
                 major: 1.3,

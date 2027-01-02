@@ -196,6 +196,19 @@ mod tests {
                 why: "one placement, the loft, its bore a hole in every section",
             },
             Shape {
+                name: "spring",
+                doc: demo_tour::springs::document(tol).0,
+                placements: 1,
+                at_rest: 0,
+                // The square wire's four walls and its two flat ends.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 4 + 2,
+                }),
+                why: "one placement, the spring swept along a screw; the scene's other spring \
+                      follows a path that leaves its plane, which no document holds",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,

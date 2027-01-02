@@ -2,8 +2,9 @@
 //! calls its site's own generic formula, at `f64` and at `Interval`, on
 //! inputs a diagonal apart, and holds the `f64` value within the
 //! admission floor of both ends of the enclosure (the geom-core README,
-//! "Float rounding"). The draws, the measure and the budget are the
-//! shared harness's ([`test_utils::admission`]); a change at a site moves
+//! "Float rounding"). Two crossing lines' gap is held against exact
+//! arithmetic instead ([`crossing_gap`]). The draws, the measure and the
+//! budget are the shared harness's ([`test_utils::admission`]); a change at a site moves
 //! its row.
 //!
 //! Each family is drawn by the session-box door's own predicate
@@ -194,9 +195,10 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
 /// (axis `a`, radii `l0` and `l1`), circle at `q` (axis `b`, radius
 /// `l1`).
 fn circle_torus_meridian<T: geom_core::Decide>(circle: &geom::Circle<T>, d: &Draw) -> Vec<T> {
-    use crate::curve_face::circle_torus::{axes, meridian_deviation};
+    use crate::circle_distance::axes;
+    use crate::curve_face::circle_torus::meridian_deviation;
     // The torus's stored axis, lifted as its frame lifts it.
-    let t_axis = UnitVec3::checked(Vec3::new(d.a[0], d.a[1], d.a[2])).fixture_at(T::from_f64);
+    let t_axis = UnitVec3::along(Vec3::new(d.a[0], d.a[1], d.a[2])).fixture_at(T::from_f64);
     let (major, minor) = (T::from_f64(d.lengths[0]), T::from_f64(d.lengths[1]));
     let x = axes(circle, (point::<T>(d.p), t_axis));
     let dev = meridian_deviation(
@@ -263,6 +265,7 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
         cos: T::zero(),
         beta: T::one(),
         lever: geom_core::Lever::<T>::session_box(),
+        lean: None,
     };
     let cell = Cell {
         lo: 0.0,
@@ -276,8 +279,9 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
 
 /// **Two crossing cylinders' gap** ([`crate::Reach::common_perpendicular`],
 /// by [`crate::pair_section::CylinderCylinderPose::decide`]): axes through
-/// `p` along `a` and `q` along `b`, radii `l0`, `l1`. A draw whose pose
-/// does not decide at both scalars reads nothing.
+/// `p` along `a` and `q` along `b`, radii `l0`, `l1`, against the stored
+/// axes' own in exact arithmetic ([`geom_core::test_support::exact_pass`]).
+/// Where a decision on the gap is in band the draw reads nothing.
 fn crossing_gap(d: &Draw) -> Vec<Reading> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -289,37 +293,21 @@ fn crossing_gap(d: &Draw) -> Vec<Reading> {
         }
     };
     let (a, b) = (wall(d.p, d.a, d.lengths[0]), wall(d.q, d.b, d.lengths[1]));
-    let (ai, bi) = (
-        a.fixture_at(geom_core::lift::Stated(iv)),
-        b.fixture_at(geom_core::lift::Stated(iv)),
-    );
-    let whole = floor().diagonal;
-    let region = crate::ExtentBall::fixture(Point3::origin(), whole);
-    let region_i = crate::ExtentBall::fixture(Point3::origin(), iv(whole));
-    let ruled = crate::pair_section::CylinderCylinderPose::decide(
-        &a,
-        &b,
-        &crate::Reach::Ball(region),
-        band,
-    )
-    .and_then(Result::ok)
-    .and_then(|p| p.ruled());
-    let ruled_i = crate::pair_section::CylinderCylinderPose::decide(
-        &ai,
-        &bi,
-        &crate::Reach::Ball(region_i),
-        band,
-    )
-    .and_then(Result::ok)
-    .and_then(|p| p.ruled());
-    let (Some(f), Some(i)) = (ruled, ruled_i) else {
+    let region = crate::ExtentBall::fixture(Point3::origin(), floor().diagonal);
+    let reach = crate::Reach::Ball(region);
+    let Some(Ok(pose)) = crate::pair_section::CylinderCylinderPose::decide(&a, &b, &reach, band)
+    else {
         return Vec::new();
     };
-    vec![Reading {
-        value: f.gap,
-        lo: i.gap.lo(),
-        hi: i.gap.hi(),
-    }]
+    let crate::pair_section::CcStance::Crossing { gap, .. } = pose.stance() else {
+        return Vec::new();
+    };
+    let [one, other] = pose.axes().map(|axis| {
+        let axis = axis.get();
+        [axis.x, axis.y, axis.z]
+    });
+    let [(lo, hi), ..] = geom_core::test_support::exact_pass((d.p, one), (d.q, other), 0.0);
+    vec![Reading { value: gap, lo, hi }]
 }
 
 /// **The sites' families hold the floor at the diagonal**, each read by
@@ -428,14 +416,12 @@ fn every_family_holds_its_reading_within_the_floor_at_the_diagonal() {
                 .collect()
         },
     );
-    // The gap the discriminant is read off is printed, not held: it
-    // divides by the axes' sine.
-    print(
-        "crossing_gap",
-        |rng| [tilt(rng), tilt(rng), 0.0],
-        |[one, other, _]| [one, other],
-        crossing_gap,
-    );
+    let walls = |rng: &mut test_utils::fuzz::Rng| [tilt(rng), tilt(rng), 0.0];
+    let kept: Radii = |[one, other, _]| [one, other];
+    read("crossing_gap", walls, kept, crossing_gap);
+    read("crossing_gap near parallel", walls, kept, |d| {
+        crossing_gap(&d.leaned(band().escalate() / floor().diagonal))
+    });
 }
 
 /// **Each site reads its exact pose**: at integer poses whose readings
@@ -515,6 +501,7 @@ fn each_site_reads_its_exact_pose() {
             cos: at(0.0),
             beta: at(1.0),
             lever: geom_core::Lever::<T>::session_box(),
+            lean: None,
         };
         let cell = Cell {
             lo: 0.0,
@@ -563,11 +550,9 @@ fn each_site_reads_its_exact_pose() {
     );
     let lifted = circle.fixture_at(|f| f.fixture_at(iv), &geom_core::lift::Stated(iv));
     let z = UnitVec3::exact_z();
-    let a = crate::curve_face::circle_torus::axes(&circle, (Point3::origin(), z));
-    let b = crate::curve_face::circle_torus::axes(
-        &lifted,
-        (Point3::origin(), UnitVec3::<Interval>::exact_z()),
-    );
+    let a = crate::circle_distance::axes(&circle, (Point3::origin(), z));
+    let b =
+        crate::circle_distance::axes(&lifted, (Point3::origin(), UnitVec3::<Interval>::exact_z()));
     for (what, got, enclosed, want) in [
         ("axes tilt", a.tilt, b.tilt, 2.0),
         ("axes h0", a.h0, b.h0, 4.0),

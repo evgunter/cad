@@ -661,6 +661,7 @@ fn a_projected_line_holds_the_closed_form() {
     framed_holds(chart, us, vs, 1, line, "a projected line");
 }
 
+mod elliptic;
 mod framed;
 mod pads;
 mod sphere;

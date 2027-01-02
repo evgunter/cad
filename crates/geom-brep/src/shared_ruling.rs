@@ -10,13 +10,14 @@
 //! plane wall's normal, in place of an axis) and one line in it is a
 //! ruling of both.
 //!
-//! **The ruling says nothing of sides.** A plane tangent to a cone lies on
-//! one side of it, but two cones, or a cone and a cylinder, part at second
-//! order by the difference of their curvatures across the ruling, which
-//! can turn along it, and they part to either side past an apex, where a
-//! cone goes on to its other nappe. So this is no
-//! [`crate::tangent_locus`], whose contract gives each carrier one closed
-//! side of the other: a reader that needs a side takes none from here.
+//! **The ruling says nothing of sides.** A plane tangent to a cone has each
+//! nappe on one side of it, the two on opposite sides. Two cones, or a cone
+//! and a cylinder, part at second order by the difference of their
+//! curvatures across the ruling, which can turn along it, and they part to
+//! either side past an apex, where a cone goes on to its other nappe. So
+//! this is no [`crate::tangent_locus`], whose contract gives each carrier
+//! one closed side of the other: a reader that needs a side takes none from
+//! here.
 
 use geom::{Line, Surface};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec3, Vec3};
@@ -24,6 +25,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, UnitVec
 use crate::dihedral::decide;
 use crate::extent::ExtentBall;
 use crate::section_circle::pick;
+use crate::shared_curves::Beside;
 
 geom_core::decisions! {
     /// Whether two walls share a ruling they are tangent along.
@@ -65,10 +67,10 @@ impl<T: Real> Wall<T> {
                 axis: frame.axis_line(),
                 radius: radius.get(),
             }),
-            Surface::Cone { frame, slope } => Some(Self::Cone {
-                apex: frame.origin(),
-                axis: frame.axis(),
-                sin_cos: slope.sin_cos(),
+            Surface::Cone(cone) => Some(Self::Cone {
+                apex: cone.apex(),
+                axis: cone.axis(),
+                sin_cos: cone.slope().sin_cos(),
             }),
             _ => None,
         }
@@ -102,21 +104,29 @@ impl<T: Real> Wall<T> {
     }
 
     /// Its ruling, or its line, in the plane through `through` square to
-    /// `m`: of a surface of revolution's two, the one nearer `at`.
-    fn ruling(&self, m: Vec3<T>, through: Point3<T>, at: Point3<T>) -> Line<T> {
+    /// `m`: of a surface of revolution's two, the one that stands nearer the
+    /// printed line, or the edge's middle where none is printed. A
+    /// cylinder's two are parallel, and are told apart by where they run; a
+    /// cone's two meet at its apex, and are told apart by which way.
+    fn ruling(&self, m: Vec3<T>, through: Point3<T>, beside: &Beside<T>) -> Line<T> {
+        let off = |ruling: &Line<T>| match (beside.line, self) {
+            (None, _) => ruling.distance(beside.middle),
+            (Some(line), Self::Cone { .. }) => ruling.dir.get().cross(line.dir.get()).norm(),
+            (Some(line), _) => ruling.distance(line.foot(through)),
+        };
         let two = |of: &dyn Fn(Vec3<T>) -> Line<T>, out: Vec3<T>| {
             let (a, b) = (of(out), of(-out));
-            let d = a.distance(at) - b.distance(at);
+            let d = off(&a) - off(&b);
             Line {
                 origin: Point3::origin()
                     + pick(d, a.origin - Point3::origin(), b.origin - Point3::origin()),
-                dir: UnitVec3::squared(pick(d, a.dir.get(), b.dir.get())),
+                dir: UnitVec3::along(pick(d, a.dir.get(), b.dir.get())),
             }
         };
         match self {
             Self::Plane { origin, normal } => Line {
                 origin: through - *normal * (through - *origin).dot(*normal),
-                dir: UnitVec3::squared(m.cross(*normal)),
+                dir: UnitVec3::along(m.cross(*normal)),
             },
             Self::Cylinder { axis, radius } => {
                 let foot = axis.foot(through);
@@ -133,7 +143,7 @@ impl<T: Real> Wall<T> {
             } => {
                 let of = |out: Vec3<T>| Line {
                     origin: *apex,
-                    dir: UnitVec3::squared(*axis * *cos + out * *sin),
+                    dir: UnitVec3::along(*axis * *cos + out * *sin),
                 };
                 two(&of, m.cross(*axis))
             }
@@ -142,12 +152,10 @@ impl<T: Real> Wall<T> {
 }
 
 /// **The ruling a cone and its partner touch along if they touch along any
-/// there** ([`shared_ruling`]): the cone's own, placed and not yet read. A
-/// reader that holds an edge asks first whether the edge lies on it, so
-/// that a pair in the band refuses no edge that runs elsewhere, and only
-/// then whether the walls share it ([`Self::shared`]).
+/// there** ([`shared_ruling`]): the cone's own, placed and not yet read.
+/// Whether the walls share it is [`Self::shared`]'s to answer.
 #[derive(Clone, Copy, Debug)]
-pub struct TouchingRuling<T: Real> {
+pub(crate) struct TouchingRuling<T: Real> {
     line: Line<T>,
     /// How well the meridian plane that places it is named.
     plane: T,
@@ -157,8 +165,7 @@ pub struct TouchingRuling<T: Real> {
 
 impl<T: Real> TouchingRuling<T> {
     /// The line, which the cone holds.
-    #[must_use]
-    pub const fn line(&self) -> Line<T> {
+    pub(crate) const fn line(&self) -> Line<T> {
         self.line
     }
 
@@ -168,7 +175,7 @@ impl<T: Real> TouchingRuling<T> {
     /// # Errors
     ///
     /// A reading in the band.
-    pub fn shared(self, band: Band) -> Result<Option<Line<T>>, Indeterminate>
+    pub(crate) fn shared(self, band: Band) -> Result<Option<Line<T>>, Indeterminate>
     where
         T: Decide,
     {
@@ -193,10 +200,11 @@ impl<T: Real> TouchingRuling<T> {
 /// it is [`TouchingRuling::shared`]'s to answer.
 ///
 /// Two walls can share two rulings (cones through one apex, their axes
-/// square and their half-angles summing to a right angle), and a point `at`
-/// says which is asked for: each wall's own ruling nearest it. It chooses
-/// and is read for nothing else, so the line is built from the surfaces
-/// alone, anchored at its own point nearest the world's origin.
+/// square and their half-angles summing to a right angle), and `beside` says
+/// which is asked for: each wall's own ruling nearest the line printed. It
+/// chooses, and its middle weighs how well the plane is named there; it is
+/// read for nothing else, so the line is built from the surfaces alone,
+/// anchored at its own point nearest the world's origin.
 ///
 /// The ruling is decided across `reach` as one reading
 /// (`SharedRulingRead::Rulings`): how far the two walls' rulings stand
@@ -208,10 +216,10 @@ impl<T: Real> TouchingRuling<T> {
 /// undecided, or as holding none, and which of the two can turn on the
 /// operands' order
 /// (`work/importgate/walls-that-share-a-ruling-within-eps-read-undecided-or-apart.md`).
-pub fn shared_ruling<T: Real>(
+pub(crate) fn shared_ruling<T: Real>(
     a: &Surface<T>,
     b: &Surface<T>,
-    at: Point3<T>,
+    beside: &Beside<T>,
     reach: ExtentBall<T>,
 ) -> Option<TouchingRuling<T>> {
     let (one, two) = (Wall::of(a)?, Wall::of(b)?);
@@ -223,7 +231,7 @@ pub fn shared_ruling<T: Real>(
     // The meridian plane holds both axes and what joins them, so any two
     // of those directions name it, and the longest product names it best.
     let (axis, held) = (cone.held(), other.held());
-    let turned = axis.cross(held) * at.distance(apex);
+    let turned = axis.cross(held) * beside.middle.distance(apex);
     let normal = match other {
         Wall::Plane { .. } => turned,
         Wall::Cylinder { axis: line, .. } => longest([
@@ -236,8 +244,8 @@ pub fn shared_ruling<T: Real>(
         }
     };
     let m = normal.normalize();
-    let ruling = cone.ruling(m, apex, at);
-    let partner = other.ruling(m, apex, at);
+    let ruling = cone.ruling(m, apex, beside);
+    let partner = other.ruling(m, apex, beside);
     // Read where the edge is: an apex may stand far off it.
     let foot = reach.foot_on(ruling);
     let turn =
@@ -306,10 +314,10 @@ mod tests {
     }
 
     fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
-        let (seam, _) = UnitVec3::squared(axis).orthonormal_basis();
+        let (seam, _) = UnitVec3::along(axis).orthonormal_basis();
         Frame::of_motion(&RigidMotion::squared_about_stated(
             Point3::origin() + at,
-            UnitVec3::squared(axis),
+            UnitVec3::along(axis),
             seam,
         ))
     }
@@ -325,10 +333,10 @@ mod tests {
                 radius: Radius::fixture(at.x.abs(), Tol::witness()),
             };
         }
-        Surface::Cone {
-            frame: frame(at - axis * (at.x / axis.x), axis),
-            slope: ConeSlope::fixture_half_angle(axis.x.abs().atan2(axis.z.abs())),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            frame(at - axis * (at.x / axis.x), axis),
+            ConeSlope::fixture_half_angle(axis.x.abs().atan2(axis.z.abs())),
+        ))
     }
 
     fn flat(at: f64, lean: f64) -> Surface<f64> {
@@ -349,7 +357,12 @@ mod tests {
         at: Point3<f64>,
         reach: ExtentBall<f64>,
     ) -> Result<Option<Line<f64>>, Indeterminate> {
-        shared_ruling(a, b, at, reach).map_or(Ok(None), |ruling| ruling.shared(band()))
+        let beside = Beside {
+            center: at,
+            line: None,
+            middle: at,
+        };
+        shared_ruling(a, b, &beside, reach).map_or(Ok(None), |ruling| ruling.shared(band()))
     }
 
     fn both_ways(
@@ -399,9 +412,11 @@ mod tests {
     /// rulings, and the point says which.
     #[test]
     fn the_point_chooses_between_two_shared_rulings() {
-        let cone = |axis| Surface::Cone {
-            frame: frame(v(0.0, 0.0, 0.0), axis),
-            slope: ConeSlope::fixture_half_angle(FRAC_PI_4),
+        let cone = |axis| {
+            Surface::Cone(geom::Cone::at_apex(
+                frame(v(0.0, 0.0, 0.0), axis),
+                ConeSlope::fixture_half_angle(FRAC_PI_4),
+            ))
         };
         let (a, b) = (cone(Vec3::unit_x()), cone(Vec3::unit_z()));
         for side in [1.0, -1.0] {
@@ -431,10 +446,7 @@ mod tests {
             let placed =
                 |f: Frame<f64>| frame(turned(f.origin() - Point3::origin()), turned(f.axis()));
             match s {
-                Surface::Cone { frame, slope } => Surface::Cone {
-                    frame: placed(frame),
-                    slope,
-                },
+                Surface::Cone(cone) => Surface::Cone(cone.placed(placed(cone.held_frame()))),
                 Surface::Cylinder { frame, radius } => Surface::Cylinder {
                     frame: placed(frame),
                     radius,
@@ -459,13 +471,14 @@ mod tests {
             ("a plane beside it", first(), flat(1e3 * band().zero(), 0.0)),
             ("a plane through the axis", first(), flat(0.0, FRAC_PI_2)),
             ("cones of one apex on one axis", first(), {
-                let Surface::Cone { frame, .. } = first() else {
+                let Surface::Cone(cone) = first() else {
                     panic!("a cone")
                 };
-                Surface::Cone {
+                let frame = cone.held_frame();
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: ConeSlope::fixture_half_angle(0.7),
-                }
+                    ConeSlope::fixture_half_angle(0.7),
+                ))
             }),
             ("a cylinder and a plane", rod(), flat(0.0, 0.0)),
             (
@@ -493,15 +506,11 @@ mod tests {
                 }
             }),
             ("a cone moved", {
-                let Surface::Cone { frame, slope } = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0))
-                else {
+                let Surface::Cone(cone) = wall(v(-1.0, 0.0, 0.0), v(0.4, 0.0, 1.0)) else {
                     panic!("a cone")
                 };
-                let origin = frame.origin() + Vec3::unit_x() * e;
-                Surface::Cone {
-                    frame: frame.with_origin(origin),
-                    slope,
-                }
+                let moved = cone.held_point() + Vec3::unit_x() * e;
+                Surface::Cone(cone.placed(cone.held_frame().with_origin(moved)))
             }),
         ] {
             for line in both_ways(&first(), &b) {
@@ -523,10 +532,10 @@ mod tests {
     #[test]
     fn walls_cross_on_a_ruling_through_an_apex_alone() {
         let one = first();
-        let Surface::Cone { frame: at, .. } = one else {
+        let Surface::Cone(cone) = one else {
             panic!("a cone")
         };
-        let apex = at.origin() - Point3::origin();
+        let apex = cone.apex() - Point3::origin();
         let through = |off: f64| Surface::Plane {
             frame: frame(apex + Vec3::unit_y() * off, Vec3::unit_y()),
         };
@@ -534,14 +543,14 @@ mod tests {
             frame: frame(apex + Vec3::unit_x() * (0.5 + off), Vec3::unit_z()),
             radius: Radius::fixture(0.5, Tol::witness()),
         };
-        let next = Surface::Cone {
-            frame: frame(apex, Vec3::unit_z()),
-            slope: ConeSlope::fixture_half_angle(0.3),
-        };
-        let aside = Surface::Cone {
-            frame: frame(apex + Vec3::unit_y() * 0.3, Vec3::unit_z()),
-            slope: ConeSlope::fixture_half_angle(0.3),
-        };
+        let next = Surface::Cone(geom::Cone::at_apex(
+            frame(apex, Vec3::unit_z()),
+            ConeSlope::fixture_half_angle(0.3),
+        ));
+        let aside = Surface::Cone(geom::Cone::at_apex(
+            frame(apex + Vec3::unit_y() * 0.3, Vec3::unit_z()),
+            ConeSlope::fixture_half_angle(0.3),
+        ));
         let e = 3.0 * band().zero();
         for (name, other, want) in [
             ("a plane through it", through(0.0), Some(true)),

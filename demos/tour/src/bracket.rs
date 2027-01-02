@@ -54,7 +54,7 @@ use core::f64::consts::{PI, SQRT_2};
 use std::error::Error;
 
 use pncad::document::pose::{PoseRole, RoleRead};
-use pncad::document::{Coord, EditError, Operand, Placed, Recording, TargetAxis, VarId};
+use pncad::document::{Coord, Operand, Placed, Recording, TargetAxis, VarId};
 use pncad::geom_core::Tol;
 use pncad::prelude::{
     AuthoredNode, Dimension, Doc, EntityKind, Evaluation, Formula, LoopProgram, NamePat, Node,
@@ -169,7 +169,7 @@ fn build_trim(
     doc: &Doc<ProfileProgram>,
     body: RecipeNodeId,
     tol: Tol,
-) -> Result<Trimmed, EditError> {
+) -> Result<Trimmed, Box<dyn Error>> {
     let mut rec = Recording::start(doc, tol);
     // The plane `x + y = CUT`, set up as a datum in the bracket's space:
     // its `z` turned a quarter turn about `y` onto `+x` and an eighth
@@ -189,7 +189,7 @@ fn build_trim(
         &evaluated(rec.doc(), tol),
         half_read(rec.doc(), split, SplitHalf::Below),
         &chord_selector(),
-    );
+    )?;
     let corner = half(split, SplitHalf::Below);
     let chamfer = rec.insert(Node::chamfer(corner, len(SETBACK), chords.clone()))?;
     Ok(Trimmed {
@@ -286,7 +286,8 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
             &ev,
             half_read(doc, split, SplitHalf::Below),
             &edges(vec![SegPat::tag(SegTag::SectionEdge)]),
-        ),
+        )
+        .expect("a pattern that can match here"),
     ]
     .concat();
     rim.sort();
@@ -295,7 +296,8 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
         &ev,
         half_read(doc, split, SplitHalf::Above),
         &chord_selector(),
-    );
+    )
+    .expect("a pattern that can match here");
 
     // Each chord's chamfer, ending on the leg's two parallel side walls
     // a unit apart, is a right-angle prism of section d²/2 that a 45°

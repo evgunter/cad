@@ -243,6 +243,9 @@ fn every_image_of_a_face_minted_near_eps_re_derives() {
                 band,
             )
             .unwrap_or_else(|e| panic!("d = {d}: the meters read: {e:?}"))
+            .offset()
+            .copied()
+            .expect("an offset's certificate")
         };
         let source = read(face.description(), face.fit());
         let mut worst_hull = 0.0f64;
@@ -325,7 +328,10 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
             let record = moved.get_face(key).unwrap().surface;
             assert_eq!(
                 format!("{:?}", moved.surface_slot(record).unwrap().certificate()),
-                format!("{:?}", Some(face.certificate())),
+                format!(
+                    "{:?}",
+                    Some(geom::FitCertificate::Offset(*face.certificate()))
+                ),
                 "d = {d}, {name}: the certificate is carried"
             );
             lane.recertify(&after, tol).unwrap_or_else(|e| {
@@ -365,7 +371,7 @@ fn a_planted_face_is_moved_and_refused_by_the_finishs_door() {
         fit: nudged,
         window: face.window(),
     };
-    let stale = *face.certificate();
+    let stale = geom::FitCertificate::Offset(*face.certificate());
     let planted = topo::SurfaceSlot::stale_for_tests(
         spec.clone(),
         stale,

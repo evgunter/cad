@@ -2,11 +2,14 @@
 id: solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish
 kind: issue
 title: Two rounding charges in solid_contain cover quotients the admission floor does not: a torus root over its vanishing incidence, and a reach's incidence over a carrier's least radius
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
+branch: oneround/solid-contain-quotients
+closed: 2026-12-27
+pr: 11880
 ---
 
 
@@ -57,3 +60,13 @@ smaller and was not measured.
 - Then the two charges go, and `ray_reach incidence, rise`
   (`crates/topo/src/admission_family_rows.rs`), which is printed today, is
   held.
+
+## 2026-12-27: what closed it, and what did not
+
+The reach's rise is read without its division, and `ray_reach climb, clearance`
+is held (`admission_family_rows.rs`). The two charges are gone.
+
+**The torus's half is not closed here.** The count of a ray's crossings is read
+on the surface, but where each root stands is the quartic's word, off by more
+than the band at a thin tube or a large ring. That is
+`a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing` (P0).

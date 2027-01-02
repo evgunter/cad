@@ -275,3 +275,51 @@ fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
         }
     }
 }
+
+/// **A sketch with an ellipse arc certifies whole**: an ellipse whose long
+/// semi-axis moves. Its form was asked where the sketch was drawn, and a
+/// replay keeps the ellipse arc with nothing asked. Red where the two do not
+/// log alike.
+#[test]
+fn a_sketch_with_an_ellipse_arc_certifies_whole() {
+    let outline = LoopProgram::Ellipse {
+        centre: [len(0.0), len(0.0)],
+        along: [scl(1.0), scl(0.0)],
+        a: at(s(2.0)),
+        b: len(1.0),
+    };
+    for half in [1e-6, 1e-3, 0.1] {
+        let verdict = driven(&[outline.clone().into()], half);
+        let refused: Vec<_> = verdict.refused().iter().map(|r| &r.reason).collect();
+        assert!(refused.is_empty(), "±{half}: {refused:?}");
+    }
+}
+
+/// **A half ellipse on two walls that lean certifies whole**, its floor moving under it.
+/// Its corners are read past a leg that no half plane holds whole. Red where a pair found
+/// clear leaves that on the record.
+#[test]
+fn a_half_ellipse_on_leaning_walls_certifies_whole() {
+    let to = |x: C, y: C| ProgramStep::LineTo(ProgramTarget::Point([at(x), at(y)]));
+    let outline = LoopProgram::Chain(vec![
+        ProgramStep::Start([len(-2.5), at(s(-1.0))]),
+        to(k(2.5), s(-1.0)),
+        to(k(2.0), k(0.0)),
+        ProgramStep::EllipseTo {
+            c: [len(0.0), len(0.0)],
+            along: [scl(1.0), scl(0.0)],
+            factor: scl(2.0),
+            winding: geom_core::ArcSweep::Ccw,
+            target: ProgramTarget::Point([len(-2.0), len(0.0)]),
+        },
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    for half in [1e-6, 1e-3, 0.1] {
+        let receipt = driven(&[outline.clone().into()], half).receipt();
+        assert_eq!(
+            (receipt.certified, receipt.splits),
+            (1, 0),
+            "±{half:e}: {receipt:?}"
+        );
+    }
+}
