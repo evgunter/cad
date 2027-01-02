@@ -59,34 +59,51 @@ walks of 0.2 s and more, four seeds of the test above, with cause 1 cured):
 
 Cut the other way, 60 s of the 165 are a second walk of the same turn:
 `certified_subdivision_touching` walks until a piece refuses, and then walks again from the start to
-read past it.
+read past it. Half of that second walk's pieces (6,516 of 12,155) were read by the first, and the
+session remembers their forms, so the repeat itself is cheap: 4% of the joints' time. What costs is
+the rest of the turn, which is read to its end though a refused piece on the arc has settled the
+answer.
 
-## What would cure it
+**Why one walk reads up to 1,900 pieces.** The 26 walks of more than 100 pieces hold 17,584 of the
+18,980 traced. In the five largest, one conic is of metres and the other a circle of 1e-7 to 1e-6 m whose size is
+known to a quarter of itself. The circle's own axes run from its centre to its start, so their
+direction is known to half a radian or so, and `level_at` reads a place by its parts along them. An
+offset of metres that is known to 1e-7 is then uncertain by metres along each axis, and the level
+`F` by a factor of 20 to 25, where the radius alone would leave 2.8. So a piece clears the circle only once it is
+some twenty times narrower than its distance asks, at each of some 23 doublings from the
+circle's size to a metre: some 40 pieces at each.
+
+A circle's level does not turn on its axes. Read as `|w|²/r² − 1`, the pieces fall from 37,611 to 8,798
+over the 180 joints below. **It does not pay as tried**: each reading costs so much more that the joints
+go from 150 s to 185 s, and one of them answers where it refused. The form of that reading is what a
+cure would have to find.
+
+## What cures it
 
 - **Cause 1**: its own row's cure.
-- **Cause 2**: stop moving an end once it is within a share of the bracket of the undecided middle.
-  Each end still stands where its side is proved, so the bracket holds every member's change
-  as it does now, and is wider by that share at most.
-- **The second walk**: keep what the first walk settled, and go on past the refused piece from there.
-  What each walk leaves on the record has to be looked at first. Not tried.
-- **The pieces**: a walk that reads past a refusal reads up to 1,900. Why so many are neither clear
-  nor monotone is not known.
+- **The bisections** (built): an end is brought to within a 64th of its way to the undecided middle,
+  and no nearer. It stands where its side is proved, so the bracket holds every member's change
+  as before. Only the subdivision's bisections do so. `curve_face/composite/walk.rs` bisects a side that
+  the band decides, at `f64` too, where the stretch's edge is a place that is stored, and
+  `pair_section/gap.rs` is left as it was.
+- **The refused turn** (built): one walk, which reads past a refused piece clear of the arc and ends at
+  the first that may be on it.
+- **The circle's axes**: not built, as above.
 
-**Tried and not kept**, on 180 joints (six seeds), with a share of 1/64:
+180 joints (six seeds), release, cause 1 not cured, four runs at once:
 
-| | all joints | the slowest |
-|---|---|---|
-| today | 296 s | 12.7 s |
-| cause 1 cured | 222 s | 11.8 s |
-| causes 1 and 2 cured | 149 s | 10.9 s |
+| | all joints | the slowest | verdicts, places, records |
+|---|---|---|---|
+| today | 297 s | 11.7 s | |
+| bisections | 227 s | 11.2 s | 23 joints' numbers move, by 2e-4 at most; no answer, refusal or reading changes its kind |
+| refused turn | 233 s | 8.9 s | identical, byte for byte |
+| both | 185 s | 6.9 s | as the bisections' |
 
-Every joint ended in the same kind of answer or refusal in all three. Places, bounds and records were
-not compared, and no other suite was run. `sign_change` also serves `curve_face/spiric_plane.rs` and
-`pair_section/gap.rs`, whose answers a wider bracket can move.
+Ten sketches with ellipse arcs, at `f64`, `Interval` and `Sym<Interval>`, stored and over a box, free
+and guided, leave 84 records and 282 readings that are identical under either and under both.
 
-**Its band.** P2 stands, for cause 2 and the second walk: they are paid by the joints
-under "Where" above, and the slot hardly pays them. What a sketch pays is cause 1, whose row
-is P1.
+**Its band.** P2 stands: what is left is paid by the joints under "Where" above, and a sketch pays
+cause 1, whose row is P1.
 
-**Done when** an end is moved no further than its bracket asks, a refused turn is not walked from
-the start again, and a row counts the readings.
+**Done when** both are in, with the rows that count their readings, and the circle's axes have a row
+of their own or a cure.

@@ -5227,25 +5227,28 @@ mod ellipse_seg_tests {
     /// alone is there.
     #[test]
     fn a_meeting_is_excused_only_at_the_named_ends() {
-        use crate::meeting::spans;
+        use crate::meeting::Lowered;
         use crate::validate::{Meeting, meeting};
-        let host = arc((2.0, 1.0), 0.0, 1.0);
-        let out = host.b + (host.b - Point2::new(0.0, 0.0));
-        let read = |leg: &Seg<f64>, shared: &[SharedEnds]| {
-            meeting((&host, leg), || spans(&host, leg), shared, band())
+        let host = || arc((2.0, 1.0), 0.0, 1.0);
+        let (from, to) = (host().a, host().b);
+        let out = to + (to - Point2::new(0.0, 0.0));
+        let read = |leg: [Point2<f64>; 2], shared: &[SharedEnds]| {
+            let leg = line(leg[0], leg[1]);
+            let loops = [vec![host(), leg]];
+            meeting(&Lowered::of(&loops), [(0, 0), (0, 1)], shared, band())
                 .unwrap_or_else(|e| panic!("{shared:?}: {e:?}"))
         };
         let (named, other) = (SharedEnds::EndToStart, SharedEnds::StartToEnd);
-        let leaving = line(host.b, out);
-        assert_eq!(read(&leaving, &[named]), Meeting::Clear);
-        assert_eq!(read(&leaving, &[]), Meeting::Touch);
-        let closing = line(host.b, host.a);
-        assert_eq!(read(&closing, &[named, other]), Meeting::Clear);
-        assert_eq!(read(&closing, &[named]), Meeting::Touch);
-        assert_eq!(read(&closing, &[other]), Meeting::Touch);
+        let leaving = [to, out];
+        assert_eq!(read(leaving, &[named]), Meeting::Clear);
+        assert_eq!(read(leaving, &[]), Meeting::Touch);
+        let closing = [to, from];
+        assert_eq!(read(closing, &[named, other]), Meeting::Clear);
+        assert_eq!(read(closing, &[named]), Meeting::Touch);
+        assert_eq!(read(closing, &[other]), Meeting::Touch);
         // The arc's end inside the leg, whose own start is off the arc.
-        let past = line(host.b.mid(Point2::new(0.0, 0.0)), out);
-        assert_eq!(read(&past, &[]), Meeting::Touch);
+        let past = [to.mid(Point2::new(0.0, 0.0)), out];
+        assert_eq!(read(past, &[]), Meeting::Touch);
     }
 
     /// **A crossing names the pair before an end on the other segment does**,
@@ -5253,20 +5256,23 @@ mod ellipse_seg_tests {
     /// to its end on the arc's far side.
     #[test]
     fn a_crossing_names_a_pair_that_also_touches() {
-        use crate::meeting::spans;
+        use crate::meeting::Lowered;
         use crate::validate::{Meeting, meeting};
-        let host = arc((2.0, 1.0), 0.0, core::f64::consts::PI);
+        let host = || arc((2.0, 1.0), 0.0, core::f64::consts::PI);
         let on = |t: f64| Point2::new(2.0 * t.cos(), t.sin());
         let (near, far) = (on(0.8), on(2.5));
         let outside = near + (near - far);
         for leg in [line(outside, far), line(far, outside)] {
-            for pair in [(&host, &leg), (&leg, &host)] {
-                let read = meeting(pair, || spans(pair.0, pair.1), &[], band());
+            let loops = [vec![host(), leg]];
+            let lowered = Lowered::of(&loops);
+            for pair in [[(0, 0), (0, 1)], [(0, 1), (0, 0)]] {
+                let read = meeting(&lowered, pair, &[], band());
                 assert!(matches!(read, Ok(Meeting::Crossing)), "{read:?}");
             }
         }
         let short = line(near.mid(far), far);
-        let read = meeting((&host, &short), || spans(&host, &short), &[], band());
+        let loops = [vec![host(), short]];
+        let read = meeting(&Lowered::of(&loops), [(0, 0), (0, 1)], &[], band());
         assert!(matches!(read, Ok(Meeting::Touch)), "{read:?}");
     }
 
@@ -5277,7 +5283,7 @@ mod ellipse_seg_tests {
     /// (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
     #[test]
     fn a_boxed_vertex_is_excused_by_its_name() {
-        use crate::meeting::spans;
+        use crate::meeting::Lowered;
         use crate::validate::{Meeting, meeting};
         use geom_core::Interval;
         let f = |x: f64| Interval::from_bounds(x, x);
@@ -5299,8 +5305,8 @@ mod ellipse_seg_tests {
             let arc = built(at(2.0, f(0.0)), corner, half);
             let leg = built(corner, at(0.0, f(-3.0)), Segment::Line);
             let read = meeting(
-                (&arc, &leg),
-                || spans(&arc, &leg),
+                &Lowered::of(&[vec![arc, leg]]),
+                [(0, 0), (0, 1)],
                 &[SharedEnds::EndToStart],
                 band(),
             );

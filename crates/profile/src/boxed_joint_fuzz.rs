@@ -29,7 +29,7 @@ use geom_core::{
 use test_utils::fuzz;
 
 use crate::Segment;
-use crate::meeting::{read, spans};
+use crate::meeting::{Lowered, read};
 use crate::plane_differential::stored_apart;
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
 use crate::validate::Meeting;
@@ -375,11 +375,10 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
             } else {
                 SharedEnds::EndToStart
             };
-            let met = if swapped {
-                spans(&other, &arc).and_then(|two| read(two, &[ends], band))
-            } else {
-                spans(&arc, &other).and_then(|two| read(two, &[ends], band))
-            };
+            let pair = if swapped { [other, arc] } else { [arc, other] };
+            let met = Lowered::of(&[pair.into()])
+                .spans([(0, 0), (0, 1)])
+                .and_then(|two| read(two, &[ends], band));
             Some(matches!(met, Ok(Meeting::Clear)))
         });
         let Some(clear) = clear else { continue };
@@ -525,6 +524,8 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
             built(a, b, segment, band).unwrap_or_else(|| panic!("segment {i} is none"))
         })
         .collect();
+    let loops = [segs];
+    let lowered = Lowered::of(&loops);
     let mut left = Vec::new();
     for i in 0..n {
         for j in i + 1..n {
@@ -535,7 +536,10 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
             if (j + 1) % n == i {
                 ends.push(SharedEnds::StartToEnd);
             }
-            match spans(&segs[i], &segs[j]).and_then(|two| read(two, &ends, band)) {
+            match lowered
+                .spans([(0, i), (0, j)])
+                .and_then(|two| read(two, &ends, band))
+            {
                 Ok(Meeting::Clear) => {}
                 other => left.push(format!("{i} and {j}: {other:?}")),
             }

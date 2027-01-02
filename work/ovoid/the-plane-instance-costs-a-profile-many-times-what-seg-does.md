@@ -36,7 +36,7 @@ that it need not be.
 ## Closed on 2026-12-27
 
 The table above is the reader asked of every pair. The pass has a screen since
-(`meeting::Regions`, `SpanRegion::parts_from`): two segments whose boxes stand
+(`meeting::Lowered`, `SpanRegion::parts_from`): two segments whose boxes stand
 past the escalation of each other are not read. It covers the pairs with an
 ellipse arc, and the switch turns it on for all. Each segment is now lowered to
 its span once, held there, and no longer once for every pair that it is in.
@@ -44,7 +44,8 @@ its span once, held there, and no longer once for every pair that it is in.
 **Measured** with the switch simulated on 5016b6549a and this change, release
 with debug assertions on, one box, ε = 1e-9, µs for the whole pair pass.
 
-Sixty sides at stored points, before each span was held:
+Sixty sides at stored points, **before each span was held**, so these are upper bounds on what
+lands:
 
 | | `seg` | the reader, no screen | with the screen |
 |---|---|---|---|
@@ -67,8 +68,10 @@ What holding each span takes off, `Sym<Interval>`, sizes known to a millimetre:
 | a slot, turned | 96 | 1,685 | 1,082 |
 | a D | 17 | 2,689 | 2,566 |
 
-So sixty sides are within 1.1 to 2.2 times `seg`'s at stored points, and four times it
-over a box. **A small sketch is not**: nearly all its pairs are corners. On
+So sixty sides are within 1.1 to 2.2 times `seg`'s at stored points, and sixty lines four times it
+over a box. **A smaller sketch is not**: more of its pairs are corners. The review's own run has 24 sides,
+every third an arc, at 4.9 times `seg` at a `Sym` point and 7.7 to 9.6 over a box, and nine lines at 12
+and 19 to 23. All are one day's figures on one machine, taken by scratch probes that are not kept. On
 `editor-core`'s suite, by the lane that measures the switch, without the held spans, a
 guided `validate` at `Sym<Interval>` goes from 0.10 ms to 0.98 at the median and from
 0.8 to 12.7 at the most (460 of them). The suite itself takes 39.2 s for 38.8.
