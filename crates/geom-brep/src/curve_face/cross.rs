@@ -1539,9 +1539,9 @@ impl<T: Decide> Walked<T> {
     }
 
     /// **Each touch of `roots` the window again that it was read in**, as the walk
-    /// left it. Over a box a touch's place can reach further than the band, so
-    /// that it is an end's at one member and not at another, and is then no one
-    /// place. The window holds it wherever it is, and says more of it: that the
+    /// left it. Over a box a touch's place can reach further than the band, and so
+    /// it can by rounding alone at a fine one, so that it is an end's at one
+    /// member and not at another, and is then no one place. The window holds it wherever it is, and says more of it: that the
     /// curve keeps to one side there.
     fn take_back(&mut self, roots: &[usize]) {
         let (back, kept) = core::mem::take(&mut self.touches)
@@ -2038,10 +2038,10 @@ fn met<T: crate::ScalarLanes>(
     let mut placed = geom_core::k_stats::step(
         "the placement is read again with a touch's own window in its place",
         || placed_on(&walked),
-        |placed| walked.has_touch(&placed.unreached),
+        |placed| walked.has_touch(&placed.unplaced),
     );
-    if walked.has_touch(&placed.unreached) {
-        walked.take_back(&placed.unreached);
+    if walked.has_touch(&placed.unplaced) {
+        walked.take_back(&placed.unplaced);
         placed = placed_on(&walked);
     }
     let windows = walked
@@ -2621,9 +2621,9 @@ pub(super) struct Placed<T: Real> {
     /// index in [`Self::refused`], the root's index among the roots
     /// placed, and its parameter and point.
     end_roots: Vec<(usize, usize, T, Point3<T>)>,
-    /// The roots whose place against an end is not every candidate's
-    /// ([`PlaceWhy::Reach`]), by their index among the roots placed.
-    unreached: Vec<usize>,
+    /// The roots that the end rule placed nowhere, by their index among the
+    /// roots placed.
+    unplaced: Vec<usize>,
     /// Each located root [`place_past`] read as an end's meeting, by its
     /// index among the roots placed: its holder ([`Held::Located`]).
     located: Vec<(usize, crate::half_angle::Located<T>)>,
@@ -2773,7 +2773,7 @@ impl<T: Decide> Placed<T> {
 /// (`reaches`, each root's by its index; empty for closed forms, which
 /// are the model's own parameters). The end rule's answer at the
 /// proposed candidate stands only where it is every candidate's
-/// ([`every_candidates`]), and two roots are apart, or one, only where
+/// ([`every_end`], [`every_candidates`]), and two roots are apart, or one, only where
 /// every pair of their candidates is ([`Along::decide_every`]); a reading that
 /// is not is a window ([`PlaceWhy::Reach`]).
 pub(super) fn place<T: Decide>(
@@ -2823,7 +2823,7 @@ pub(super) fn place_past<T: Decide>(
     let mut refused = Vec::new();
     let on_the_record = Left::on_the_record();
     let mut end_roots = Vec::new();
-    let mut unreached = Vec::new();
+    let mut unplaced = Vec::new();
     // Each end's run: the first root it joins, the hull of every joined
     // root's parameter, and that root's parameter while it is the only
     // one.
@@ -2874,7 +2874,8 @@ pub(super) fn place_past<T: Decide>(
                 PAST_THE_SPAN,
                 || {
                     place_by_runs(span, t, on, band).and_then(|at| match stated {
-                        Some(along) => every_candidates(span, (t, at), along, band),
+                        Some(along) => every_end(at, along, &read)
+                            .map_or_else(|| every_candidates(span, (t, at), along, band), Ok),
                         None => Ok(at),
                     })
                 },
@@ -2913,9 +2914,7 @@ pub(super) fn place_past<T: Decide>(
                 if matches!(why, PlaceWhy::End(_)) {
                     end_roots.push((refused.len(), index, t, carrier.eval(t)));
                 }
-                if matches!(why, PlaceWhy::Reach) {
-                    unreached.push(index);
-                }
+                unplaced.push(index);
                 // Named on the turn from the start, as the end rule reads it;
                 // an unjoined root's window reaches over its run to the end.
                 let a = span.on_turn(t);
@@ -3055,7 +3054,7 @@ pub(super) fn place_past<T: Decide>(
         refused,
         roots,
         end_roots,
-        unreached,
+        unplaced,
         located,
     }
 }
@@ -3230,6 +3229,36 @@ fn every_candidates<T: Decide>(
     }
 }
 
+/// **The end that every candidate of a root is at, by its chord or its run**,
+/// where the candidates stand further along than the band: `read` places each end
+/// of the reach `along`, and both are at the end `at` that the proposed one's
+/// chord puts it at. A touch has such a reach, over a box or by rounding alone at
+/// a fine band: what is within the zero there is a stretch, longer than the band.
+fn every_end<T: Decide>(
+    at: RootPlace<T>,
+    along: Along<T>,
+    read: &impl Fn(T) -> Result<RootPlace<T>, RootUnplaced<T>>,
+) -> Option<RootPlace<T>> {
+    let RootPlace::End(end) = at else {
+        return None;
+    };
+    geom_core::k_stats::step(
+        "the root is placed by its reach where its two ends are not both at one end",
+        || {
+            let (lo, hi) = along.over();
+            let both = [read(lo).ok()?, read(hi).ok()?];
+            let at_end = |at: &RootPlace<T>| match at {
+                RootPlace::End(held) => *held == end,
+                RootPlace::Joined(joins) => joins.ends().all(|(held, _)| held == end),
+                RootPlace::Inside | RootPlace::Past => false,
+            };
+            let by_run = |at: &RootPlace<T>| matches!(at, RootPlace::Joined(_));
+            (both.iter().all(at_end)).then(|| both.into_iter().find(by_run).unwrap_or(at))
+        },
+        Option::is_none,
+    )
+}
+
 /// **A carried root is joined to its own window by index**
 /// ([`Placed::beside_ends`] against [`finish_beside`]): the walk's own
 /// windows come first among the windows handed in, so the end window's
@@ -3281,7 +3310,7 @@ mod beside_end_index_rows {
             )],
             roots: Vec::new(),
             end_roots: vec![(0, 0, t, line.eval(t))],
-            unreached: Vec::new(),
+            unplaced: Vec::new(),
             located: Vec::new(),
         }
     }

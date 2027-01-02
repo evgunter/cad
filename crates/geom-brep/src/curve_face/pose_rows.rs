@@ -217,17 +217,22 @@ fn each_rung_escalates_on_itself() {
 }
 
 /// **A near-circle on a sphere that crosses it four times within the gap is
-/// counted**: an ellipse about the centre, its semi-axes three zeros over the
-/// radius and three under, so no point of it is clear of the sphere.
+/// refused where it turns, by the walk**: an ellipse about the centre, its
+/// semi-axes three zeros over the radius and three under, so no point of it is
+/// clear of the sphere. It reads no one distance, so the pose refuses nothing.
 #[test]
-fn a_near_circle_crosses_a_sphere_four_times_within_the_gap() {
+fn a_near_circle_that_crosses_a_sphere_within_the_gap_is_refused_at_its_turns() {
     let delta = 3.0 * band().zero();
     let ellipse = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         geom_core::Size::fixture(1.0 + delta),
         geom_core::Size::fixture(1.0 - delta),
     ));
-    assert_eq!(class(&ellipse, &sphere(1.0)), "Isolated(4)");
+    let said = class(&ellipse, &sphere(1.0));
+    assert!(
+        said.starts_with("Method { door: ConicQuadric, fault: Touch("),
+        "{said}"
+    );
 }
 
 /// **`Through` on both arms that have a singular point**: a line through

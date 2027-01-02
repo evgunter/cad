@@ -29,7 +29,10 @@
 //! # What the turning point's distance says
 //!
 //! Faced the way of the bend, with `d` the distance there, its least over the
-//! window:
+//! window. It is read at the middle of the bracket that the turning point was
+//! closed on, and over a box each member turns at its own place in that bracket.
+//! So `d` is at most what the middle reads, and at least that less what the
+//! distance can fall by within the bracket (Taylor's theorem again):
 //!
 //! - **past the band's escalation, positive**: no point of the window meets the
 //!   surface;
@@ -100,13 +103,24 @@ pub(crate) enum Turned<T> {
     },
 }
 
-/// A sign read on the way, which leaves nothing where it is not proved: a
-/// search goes on past it, and the answer rests on the signs that are.
+/// A sign read on the way, which leaves nothing: the answer rests on the
+/// distance where it turns, and on the walk's refusal where the turn is not
+/// shown, and not on the places that the turn was sought at.
 fn read<T: Decide>(name: TurnedRead, x: T) -> Result<Sign, Indeterminate> {
     step(
-        "the search goes on past a sign that is not proved",
+        "the answer rests on the distance at the turn, and not on where it was sought",
         || prove(name, Margin::sign_of(x)).map_err(Escalation::erased),
-        Result::is_err,
+        |_| true,
+    )
+}
+
+/// The bracket about the change of `side` on `(l, r)`, which leaves nothing, as
+/// [`read`] does.
+fn closed<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) -> (T, T) {
+    step(
+        "the answer rests on the distance at the turn, and not on where it was sought",
+        || sign_change(side, (l, r)),
+        |_| true,
     )
 }
 
@@ -153,6 +167,16 @@ impl<T: Decide> ConicDistance<'_, T> {
                 d2.abs() * w + d3.abs() * w.powi(2) * half + top * w.powi(3) * sixth,
             ),
         }
+    }
+
+    /// The most that the distance moves by within `w` of `m`, `None` where the
+    /// fourth derivative has no bound there.
+    fn moves(&self, m: T, w: T) -> Option<T> {
+        let top = self.fourth(m, w)?;
+        let [_, d1, d2, d3] = self.jet(m);
+        let over = |n: f64| T::one() / T::from_f64(n);
+        let most = d2.abs() * over(2.0) + d3.abs() * w * over(6.0) + top * w.powi(2) * over(24.0);
+        Some(d1.abs() * w + most * w.powi(2))
     }
 
     /// The window's cells in order, `None` where one is shown neither.
@@ -216,9 +240,6 @@ pub(crate) fn turned<T: Decide>(
     (l, r): (T, T),
     band: Band,
 ) -> Option<Turned<T>> {
-    if surface.step().is_some() {
-        return None;
-    }
     let d = ConicDistance::new(conic, surface);
     let cells = d.cells((l, r))?;
     let bend = [Sign::Positive, Sign::Negative]
@@ -230,25 +251,32 @@ pub(crate) fn turned<T: Decide>(
     let ends = match (at_end(l), at_end(r)) {
         (Some(Sign::Positive), _) => (l, l),
         (_, Some(Sign::Negative)) => (r, r),
-        _ => sign_change(
+        _ => closed(
             &|t| side(TurnedRead::TurnSlope, slope(t), Sign::Negative),
             (l, r),
         ),
     };
     let at = geom::mid_param(ends.0, ends.1);
     let off = |t: T| facing(residual(t));
+    let falls = d.moves(at, (ends.1 - ends.0) * T::from_f64(0.5))?;
+    // `δ·(1 + δ/2r)` has the slope `1 + δ/r` in `δ`.
+    let (Surface::Sphere(_, radius) | Surface::Wall(_, radius)) = surface else {
+        return None;
+    };
+    let steepest = T::one() + (d.jet(at)[0].abs() + falls) / radius;
+    let least = T::between(off(at) - falls * steepest, off(at));
     // The run about the turning point that is at most `level` off, each end
     // the last parameter that is not.
     let run = |level: T| {
         let past = |t: T, start| side(TurnedRead::RunEdge, off(t) - level, start);
         (
-            sign_change(&|t| past(t, Sign::Positive), (l, at)).0,
-            sign_change(&|t| past(t, Sign::Negative), (at, r)).1,
+            closed(&|t| past(t, Sign::Positive), (l, at)).0,
+            closed(&|t| past(t, Sign::Negative), (at, r)).1,
         )
     };
     let turning = step(
         "the refused window carries it, and puts it on the record where it is rested on",
-        || decide(TurnedRead::TurningPoint, Margin::of(off(at)), band).map_err(Escalation::erased),
+        || decide(TurnedRead::TurningPoint, Margin::of(least), band).map_err(Escalation::erased),
         Result::is_err,
     );
     let mut open = Wanting::default();
