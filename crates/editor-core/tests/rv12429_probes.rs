@@ -114,6 +114,8 @@ fn p_identities() {
 fn p_doors() {
     let d = declare(&declare(&empty(), "w", VarDecl::text("aab")), "f", VarDecl::Font(font(b"x")));
     let v = d.var_named("w").unwrap();
+    let gone = apply(&d, &DocEdit::<ProfileProgram>::DeleteVar { var: v.into() }, tol()).unwrap().doc;
+    println!("log after the text is deleted {}", String::from_utf8(canonical_bytes(&gone, tol()).unwrap()).unwrap().split("\"nodes\"").next().unwrap());
     for (l, e) in [
         ("unname", DocEdit::<ProfileProgram>::RenameVar { var: v.into(), name: None }),
         ("rename", DocEdit::RenameVar { var: v.into(), name: Some(n("z")) }),
