@@ -7997,6 +7997,62 @@ fn angle_windings<T: Real>(u: Channel<T>, v: Channel<T>) -> Option<ChartWindings
     })
 }
 
+/// The image in a plane's chart of a carrier's `{1, cos, sin, t}` form,
+/// coefficient by coefficient, since the chart is affine.
+fn form_on_plane<T: Real>(form: &Harmonic3<T>, frame: geom::Frame<T>) -> Pcurve<T> {
+    let (origin, u_ref) = (frame.origin(), frame.u_ref());
+    let v_ref = frame.axis().cross(u_ref);
+    let chart = |v: Vec3<T>| Vec2::new(v.dot(u_ref), v.dot(v_ref));
+    let w = form.c - origin;
+    Pcurve::free_harmonic(
+        Point2::new(w.dot(u_ref), w.dot(v_ref)),
+        chart(form.a),
+        chart(form.b),
+        chart(form.l),
+    )
+}
+
+/// **A line's image in a plane's chart**: its foot there at each parameter,
+/// with no reading of how far it stands off. `None` for any other carrier or
+/// surface.
+pub(crate) fn line_on_plane<T: Real>(
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+) -> Option<Pcurve<T>> {
+    let (Curve3::Line(_), Surface::Plane { frame }) = (carrier, surface) else {
+        return None;
+    };
+    Some(form_on_plane(&carrier_harmonic(carrier)?, *frame))
+}
+
+/// **How far `image`, drawn on a plane, is from a line `carrier` at `t`**:
+/// across the plane from the carrier's foot there, and off it by the
+/// carrier's height. Both are linear in `t`, so over a span the distance is
+/// most at one of its ends. Read in the chart, where the image that the
+/// carrier's own foot draws is no distance from it at any size. `None` as
+/// [`line_on_plane`], and for an image that is no closed form.
+pub(crate) fn line_image_miss<T: SpanLocate>(
+    image: &Pcurve<T>,
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+    t: T,
+) -> Option<geom_core::Margin<T>> {
+    let (Pcurve::Harmonic { u, v }, Surface::Plane { frame }) = (image, surface) else {
+        return None;
+    };
+    let Pcurve::Harmonic { u: fu, v: fv } = line_on_plane(carrier, surface)? else {
+        return None;
+    };
+    let off = |stated: Channel<T>, foot: Channel<T>| {
+        let ([c, a, b, l], [fc, _, _, fl]) = (stated.stated()?, foot.stated()?);
+        Some((c - fc + (l - fl) * t).abs() + a.abs() + b.abs())
+    };
+    let height = frame.height(carrier.eval(t));
+    Some(geom_core::Margin::of(
+        Vec3::new(off(*u, fu)?, off(*v, fv)?, height).norm(),
+    ))
+}
+
 /// A plane chart's image of a harmonic form: the map is affine, so the
 /// coefficients map through one by one. Total.
 fn plane_image<T: Real>(
@@ -14839,17 +14895,7 @@ fn derive_class_zero<T: Decide>(
                     Derivation::Plane,
                 ));
             }
-            let chart = |v: Vec3<T>| Vec2::new(v.dot(u_ref), v.dot(v_ref));
-            let w = form.c - origin;
-            Ok((
-                Pcurve::free_harmonic(
-                    Point2::new(w.dot(u_ref), w.dot(v_ref)),
-                    chart(form.a),
-                    chart(form.b),
-                    chart(form.l),
-                ),
-                Derivation::Plane,
-            ))
+            Ok((form_on_plane(&form, frame), Derivation::Plane))
         }
         Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
             let shown = incidence::incident_as(carrier, surface, place, band)?;

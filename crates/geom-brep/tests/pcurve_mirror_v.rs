@@ -634,24 +634,22 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
     }
 }
 
-/// A description with no chart image is invariant under the door: the
-/// intrinsic arms state nothing in chart coordinates, so the curve
-/// comes back `Debug`-identical.
+/// A witness states nothing in chart coordinates, so the curve comes back
+/// `Debug`-identical.
 #[test]
 fn a_description_without_a_chart_image_is_invariant_under_the_door() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let carrier = Curve3::line(
-        Point3::new(0.1, 0.2, 0.0),
-        geom::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+    let carrier = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
     );
     let mut arena: SlotMap<SurfaceKey, Surface<f64>> = SlotMap::with_key();
     let a = arena.insert(plane(Vec3::unit_z()));
-    let b = arena.insert(Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(0.1, 0.2, 0.0),
-            Vec3::new(0.8, -0.6, 0.0),
-            Vec3::unit_z(),
-        ),
+    let b = arena.insert(Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
     });
     let (start, end) = (carrier.eval(0.0), carrier.eval(1.0));
     let edge = EdgeCurve::certify(
@@ -671,7 +669,7 @@ fn a_description_without_a_chart_image_is_invariant_under_the_door() {
         band,
         geom_brep::NurbsLane::certified(),
     )
-    .expect("the line is the two planes' intersection");
+    .expect("the circle is where the wall crosses the plane");
     assert_eq!(
         format!(
             "{:?}",

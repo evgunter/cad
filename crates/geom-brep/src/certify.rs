@@ -165,6 +165,8 @@ geom_core::decisions! {
         TangentNormalParallel,
         /// A spline carrier's span has a length.
         NurbsSpanMeter,
+        /// A line's stated image in a plane is the carrier.
+        PlaneImage,
         /// The witness lies on the first surface.
         WitnessOnSurface1,
         /// The witness lies on the second surface.
@@ -6464,6 +6466,12 @@ fn row_certificate<T: Decide>(
     )
 }
 
+/// Whether `carrier` is a line between two planes, whose images in them are
+/// closed forms.
+fn line_of_planes<T: Real>(carrier: &Curve3<T>, walls: [&Surface<T>; 2]) -> bool {
+    matches!(carrier, Curve3::Line(_)) && Surface::are_planes(walls)
+}
+
 /// **Check 1 and the description's resolution**: whether the
 /// carrier's class certifies under its description at all, and the
 /// description's surfaces resolved, in key order. Construction, at any
@@ -6540,8 +6548,17 @@ fn resolve_spec<T: Decide>(
                 }
             };
             let [ia, ib] = row.images();
-            Resolved::SharedRow {
-                walls: Box::new([wall(k1, s1, ia)?, wall(k2, s2, ib)?]),
+            let walls = [wall(k1, s1, ia)?, wall(k2, s2, ib)?];
+            if line_of_planes(&spec.carrier, walls.each_ref().map(|(_, s, _)| s)) {
+                let [(_, s1, _), (_, s2, _)] = walls;
+                Resolved::PlanesLine {
+                    surfs: [(k1, s1), (k2, s2)],
+                    line: PlanesLine::Stated,
+                }
+            } else {
+                Resolved::SharedRow {
+                    walls: Box::new(walls),
+                }
             }
         }
         EdgeDescriptionSpec::Intersection {
@@ -6596,7 +6613,14 @@ fn resolve_spec<T: Decide>(
                 Resolved::PairNurbs { a, b, witness }
             } else {
                 let surfs = [(k1, resolve(k1)?), (k2, resolve(k2)?)];
-                Resolved::Intersection { surfs, witness }
+                if line_of_planes(&spec.carrier, surfs.each_ref().map(|(_, s)| s)) {
+                    Resolved::PlanesLine {
+                        surfs,
+                        line: PlanesLine::Through(witness),
+                    }
+                } else {
+                    Resolved::Intersection { surfs, witness }
+                }
             }
         }
         EdgeDescriptionSpec::TangentIntersection { pair, witness } => {
@@ -6863,7 +6887,27 @@ fn canonical_of<T: Decide>(
                 selector: CurveSelector::Witness(*witness),
             }
         }
-        Resolved::SharedRow { .. } | Resolved::BandRow { .. } => {
+        Resolved::PlanesLine {
+            surfs: [(k1, s1), (k2, s2)],
+            line: PlanesLine::Through(_),
+        } => {
+            let pair = SurfacePair::new(*k1, *k2);
+            let image = |plane: &Surface<T>| crate::pcurve_cache::line_on_plane(&spec.carrier, plane);
+            let row = image(s1)
+                .zip(image(s2))
+                .and_then(|(a, b)| crate::description::SharedRow::new(pair, (*k1, a), (*k2, b)))
+                .ok_or(CertifyError::Unimplemented)?;
+            EdgeDescription::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            }
+        }
+        Resolved::SharedRow { .. }
+        | Resolved::BandRow { .. }
+        | Resolved::PlanesLine {
+            line: PlanesLine::Stated,
+            ..
+        } => {
             let EdgeDescriptionSpec::Intersection { pair, ref selector } = spec.description else {
                 return Err(CertifyError::Unimplemented);
             };
@@ -7536,13 +7580,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         record_limb(envelope);
     }
 
-    // That a line lies on two planes is all the certificate asks of it, at
-    // any angle, zero included (C2): whether two faces are one is no question
-    // of the edge between them.
-    let line_of_planes = matches!(spec.carrier.curve(), Curve3::Line(_))
-        && matches!(&resolved, Resolved::Intersection { surfs, .. }
-            if Surface::are_planes(surfs.each_ref().map(|(_, wall)| wall)));
-
     // ---- Check 4: per-sample description residuals. ----
     // Jet-schedule accumulators (TangentIntersection only): the weakest
     // sampled second-order data for the tube statement.
@@ -7558,6 +7595,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         // a tangent that is then discarded.
         match &resolved {
             Resolved::Intersection {
+                surfs: [(k1, surf1), (k2, surf2)],
+                ..
+            }
+            | Resolved::PlanesLine {
                 surfs: [(k1, surf1), (k2, surf2)],
                 ..
             } => {
@@ -7578,7 +7619,11 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     band,
                     &mut max_residual,
                 )?;
-                if !line_of_planes && i > 0 && i < CERT_SAMPLES - 1 {
+                // That a line lies on two planes is all the certificate asks
+                // of it, at any angle, zero included (C2): whether two faces
+                // are one is no question of the edge between them.
+                let asks_how_they_meet = matches!(&resolved, Resolved::Intersection { .. });
+                if asks_how_they_meet && i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, zero)) => {
@@ -8233,6 +8278,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         Resolved::Intersection {
             surfs: [named1, named2],
             ..
+        }
+        | Resolved::PlanesLine {
+            surfs: [named1, named2],
+            ..
         } => {
             // The limbs read the pair by kind, and as named between two
             // of one kind; a certificate covers its pair in either order.
@@ -8270,7 +8319,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         surfs: [(_, surf1), (_, surf2)],
         ..
     } = &resolved
-        && !line_of_planes
     {
         contact = edge_contact(
             &kept.contacts,
@@ -8283,6 +8331,35 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
     }
 
+    // ---- A line in two planes: each image the edge stores, against its own
+    // plane and the carrier. ----
+    if let (Resolved::PlanesLine { surfs, .. }, Some((_, row))) =
+        (&resolved, canonical.shared_row())
+    {
+        for ((key, plane), image) in surfs.iter().zip(row.images()) {
+            for t in [t0, t1] {
+                let miss = crate::pcurve_cache::line_image_miss(image, &spec.carrier, plane, t)
+                    .ok_or(CertifyError::Unimplemented)?;
+                max_residual = max_residual.max(miss.value());
+                let check = crate::pcurve_cache::PcurveCheck::MapResidual;
+                let refusal = match decide_reported(CertifyRead::PlaneImage, miss, band) {
+                    Ok(Decided {
+                        sign: Sign::Zero, ..
+                    }) => continue,
+                    Ok(_) => RowRefusal::Image(Some(check)),
+                    Err(e) => RowRefusal::ImageEscalated {
+                        check,
+                        cause: e.erased(),
+                    },
+                };
+                return Err(CertifyError::Row {
+                    surface: *key,
+                    refusal,
+                });
+            }
+        }
+    }
+
     // ---- Check 5: witness residuals + mid-parameter pin
     // (Intersection and TangentIntersection; see the check-sequence
     // docs for the witness contract: the witness IS the edge's
@@ -8290,7 +8367,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     if let Resolved::Intersection {
         surfs: [(k1, surf1), (k2, surf2)],
         witness,
-        ..
+    }
+    | Resolved::PlanesLine {
+        surfs: [(k1, surf1), (k2, surf2)],
+        line: PlanesLine::Through(witness),
     }
     | Resolved::Tangent {
         surfs: [(k1, surf1), (k2, surf2)],
@@ -8383,6 +8463,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     })
 }
 
+/// How a spec says which line of two planes its edge is. A construction
+/// holds keys, and not the planes, so it can't always tell that its edge is
+/// one: a witness there asks the door for the carrier's own line, as a chart
+/// image that is not stated does, and the door stores the row.
+enum PlanesLine<T: Real> {
+    /// The carrier, whose middle is this point.
+    Through(Point3<T>),
+    /// The line whose image in each plane the spec states.
+    Stated,
+}
+
 /// A wall of a shared row: its key, its surface and its row image.
 type RowWall<T> = (SurfaceKey, Surface<T>, Pcurve<T>);
 
@@ -8392,6 +8483,12 @@ enum Resolved<T: Real> {
     Intersection {
         surfs: [(SurfaceKey, Surface<T>); 2],
         witness: Point3<T>,
+    },
+    /// A line in two planes: a closed form, so what is stored is its image
+    /// in each ([`PlanesLine`]), at whatever angle the two meet.
+    PlanesLine {
+        surfs: [(SurfaceKey, Surface<T>); 2],
+        line: PlanesLine<T>,
     },
     Tangent {
         surfs: [(SurfaceKey, Surface<T>); 2],
@@ -10721,18 +10818,13 @@ mod tests {
             .with_remapped_surfaces(bridge)
             .expect("every named surface has a destination");
 
-        // The handles moved.
-        match *moved.description() {
-            EdgeDescription::Intersection {
-                pair,
-                selector: CurveSelector::Witness(witness),
-            } => {
-                assert_eq!(pair, SurfacePair::new(dst_keys[0], dst_keys[1]));
-                // ...and the witness, a POINT, did not.
-                assert!((witness.x - 0.5).abs() < 1e-15);
-            }
-            ref other => panic!("the description class changed: {other:?}"),
-        }
+        // The handles moved, each with its own image, and no image did.
+        let images = |curve: &EdgeCurve<f64>, keys: [SurfaceKey; 2]| {
+            let (pair, row) = curve.description().shared_row().expect("a line in two planes");
+            assert_eq!(pair, SurfacePair::new(keys[0], keys[1]));
+            keys.map(|k| format!("{:?}", row.image_on(pair, k)))
+        };
+        assert_eq!(images(&moved, [dst_keys[0], dst_keys[1]]), images(&certified, [src_keys[0], src_keys[1]]));
         // Nothing else did.
         assert_eq!(
             format!("{:?}", moved.carrier()),
