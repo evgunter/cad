@@ -37,10 +37,7 @@ and follow it.
 (`tier3-lane-side-reading-costs-a-second-per-transversal-body`) is
 independent of the rest.
 
-`sweep-dihedral-readers-drop-the-arm-rung` and
-`a-smooth-joint-whose-walls-part-in-band-refuses-sliver-join` read the same
-dihedral arms at the same sites, and the second carries a design question.
-The refusal-text rows (the shape guard, the tube's word budget, the
+`sweep-dihedral-readers-drop-the-arm-rung` stands alone. The refusal-text rows (the shape guard, the tube's word budget, the
 revolve angle's recourse) can run together.
 
 ## Waiting on another track

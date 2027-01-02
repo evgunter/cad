@@ -2,12 +2,14 @@
 id: a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run
 kind: issue
 title: A corner where two spline edges meet square to a face's chart axes is read at no depth, so a plate with a lofted boss or pocket cannot be drafted and a cut loft is refused at rest
-status: dispatched
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
 refs: [a-planar-corner-of-two-straight-nets-is-presented-at-no-depth, a-boolean-plane-cut-along-a-walls-level-row-is-marched-and-its-image-misses]
 branch: embedcorner/spline-corner
+closed: 2026-12-28
+pr: 11539
 ---
 
 ## Finding
@@ -75,3 +77,40 @@ gives a plane face nothing, and a boolean's cut makes no such statement.
 The straight vertex between two halves of one straight spline is another
 corner with the same edges:
 `embedgate/a-planar-corner-of-two-straight-nets-is-presented-at-no-depth`.
+
+## Measured again, and the corner read (2026-12-26, `embedcorner/spline-corner`)
+
+On main `c10d6c7bd07` (after `192ae4d98a`, a spline wall's corner at a
+vertex alone read as its quadrant), at `f64`, ε 1e-9, the bodies built as
+above (`sweep::all a_square_cornered_loft_is_read_at_its_corners`):
+
+| body | on main | with the fold-back |
+|---|---|---|
+| plate less `P`, its `+x` side drafted | the draft builds | builds |
+| plate with `P`, the same | the draft builds | builds |
+| both, asked whole, five poses | `Embedded` | `Embedded` |
+| `P` cut level, below and above, five poses | `Embedded` | `Embedded` |
+| `P` cut leaning 0.3 rad, the same | `Embedded` | `Embedded` |
+| `P` bitten, five poses | `Departure` across a wall edge | the same, but turned: another wall pair |
+
+So five of the six bodies were `Embedded` already on that main, and the
+corner this row names was still read by no run: those pairs were certified
+another way (not traced to the arm; the plane's carrier signing the wall's
+presentation, `signing_carrier`, is the likely one), and no verdict waited on
+it. At `Interval` every boolean refuses at its own door
+before the gate (`GermSectionUnbuilt` with `NoMarch`; the bite
+`CurvedPierceUnsupported`).
+
+The lane reads the corner: a curve with no form past its vertex now folds
+back past a curved next edge, as past a straight one, where the run is not
+read (`graph_read`'s fold-back past a curved `O`, `leaves_curve_as`). Traced,
+it presents the level and leaning caps' corners and the loft walls' convex
+corners. The bite's refusal is the wall's reflex corner, filed on
+`embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading`.
+
+## Closed (2026-12-28)
+
+PR 11539 merged as `8460d1c22c6`: `graph_read` folds a stopped curve back past a curved next edge, so the spline
+corner square to the chart is read. The square loft bitten at a corner still refuses `Departure` across four pairs
+(each where a box face leaves a loft wall); that is EMBEDSMOOTH's
+`a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading`, where the PR wrote the four pairs down.

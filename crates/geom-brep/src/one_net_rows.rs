@@ -611,3 +611,32 @@ fn the_nets_read_alike_at_every_scalar() {
     reads_at::<Interval>(|x| Interval::from_bounds(x, x));
     reads_at::<Dual64>(|x| Dual64::new(x, 1.0));
 }
+
+/// **Two walls of one net whose weights are intervals are not decided
+/// one**: a member may give each its own numbers from the same brackets.
+/// With weights that are numbers, the net's points as wide, they are.
+/// *Breaks if* two weights are read as one by their brackets.
+#[test]
+fn walls_of_equal_weight_brackets_are_not_decided_one() {
+    let s = wall(true);
+    let hold = |half: f64| {
+        let knots = |k: &Knots<f64>| {
+            Knots::from(KnotVector::clamped(k.values().to_vec(), k.degree()).unwrap())
+                .fixture_at(<Interval as geom_core::Real>::from_f64)
+        };
+        let about = |x: f64, half: f64| Interval::from_bounds(x - half, x + half);
+        NurbsSurface::new(
+            knots(s.knot_values_u()),
+            knots(s.knot_values_v()),
+            (s.control().iter())
+                .map(|p| p.map(|x| about(x, 1e-3 * eps())))
+                .collect(),
+            s.weights().iter().map(|&w| about(w, half)).collect(),
+        )
+        .unwrap()
+    };
+    let (numbers, wide) = (hold(0.0), hold(1e-3 * eps()));
+    let read = |a: &NurbsSurface<Interval>| one_surface(a, &a.clone(), band());
+    assert!(read(&numbers).is_ok(), "{:?}", read(&numbers));
+    assert_eq!(read(&wide), Err(NetsUndecided::NoBasis));
+}
