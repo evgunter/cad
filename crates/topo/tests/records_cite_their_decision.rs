@@ -708,12 +708,12 @@ fn a_pinch_records_the_vertex_identity_that_made_it() {
 
 /// **Two blocks touching along a line cut out of a slab refuse.** The
 /// slab would hold the contact as two coincident edges with their
-/// edge-edge record; the complement of the two blocks inside the slab
-/// pairs one block's faces with the other's, and ∖ does not build that
-/// re-pairing, so the result's two edges bound 270° each, overlapping
-/// by 180°, and the result gate refuses `CoincidentWedges`. The record's lineage at a
-/// plate's pierce through that slab returns with the re-pairing
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+/// edge-edge record. One block's edge runs past the other's end (`z = 2`
+/// against `1.73`), where the sheets are not paired again
+/// (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`),
+/// so the result's two edges bound 270° each, overlapping by 180°, and
+/// the result gate refuses `CoincidentWedges`. The record's lineage at a
+/// plate's pierce through that slab returns with that case.
 #[test]
 fn cutting_a_touching_pair_out_of_a_slab_refuses_its_revert() {
     let slab = box_of((-1.0, 4.0), (-1.0, 3.0), (0.5, 2.5), "the slab");

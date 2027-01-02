@@ -426,33 +426,15 @@ fn builds_along(
 /// The cells that refuse, by scene label and op, at every pose, and the
 /// kind each refuses; every other cell builds.
 ///
-/// - `CoincidentWedges`: the result gate refuses coincident edges whose
-///   wedges overlap, which every tier passed. They return with the
-///   re-pairing
-///   (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
 /// - `EdgeInFace`: an edge lies in a face whose material parts it, and
 ///   the parting is not built. The pyramid out the bottom of the glued
 ///   blocks: `y − x` leaves an edge in the glued face, which its
 ///   material divides, and an end of it touches another edge
 ///   (`DividedEndTouched`).
-const REFUSING: &[(&str, BooleanErrorKind)] = &[
-    (
-        "around the lying pyramid, x − y",
-        BooleanErrorKind::CoincidentWedges,
-    ),
-    (
-        "inside the lying pyramid, y − x",
-        BooleanErrorKind::CoincidentWedges,
-    ),
-    (
-        "on the lying pyramid's ray, beside it, mirrored into the void, y − x",
-        BooleanErrorKind::CoincidentWedges,
-    ),
-    (
-        "a pyramid through the glued faces, out the bottom, y − x",
-        BooleanErrorKind::EdgeInFace,
-    ),
-];
+const REFUSING: &[(&str, BooleanErrorKind)] = &[(
+    "a pyramid through the glued faces, out the bottom, y − x",
+    BooleanErrorKind::EdgeInFace,
+)];
 
 /// **A cut whose parting puts its edge on the top carries every record
 /// on the top through it**: the plate and a lying pyramid (or a pyramid
