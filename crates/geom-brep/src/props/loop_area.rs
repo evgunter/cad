@@ -422,6 +422,7 @@ pub fn planar_moment<T: SpanLocate>(
 
 /// The equal stretches [`planar_moment`] sums a carrier with no knot spans
 /// over.
+// work-bound: construction — the sum over them is the centroid that is read, and a finer one is another number
 const PIECES: u32 = 16;
 
 /// [`nurbs_gauss`] over [`PIECES`] equal stretches of `[t0, t1]`, by
@@ -431,12 +432,13 @@ fn pieces_gauss<T: SpanLocate, S>(
     start: S,
     mut step: impl FnMut(S, Point3<T>, Vec3<T>, T) -> S,
 ) -> S {
-    let half = (t1 - t0) * T::from_f64(0.5 / f64::from(PIECES));
+    let half = T::from_f64(0.5);
     (0..PIECES).fold(start, |acc, i| {
-        let mid = t0 + half * T::from_f64(f64::from(2 * i + 1));
+        let end = |i: u32| T::station(t0, t1, i, PIECES);
+        let (lo, hi) = (end(i), end(i + 1));
+        let (mid, half) = ((lo + hi) * half, (hi - lo) * half);
         OCTET.nodes::<T>().fold(acc, |acc, (x, w)| {
-            let t = mid + half * x;
-            let (p, d) = curve.ders1(t);
+            let (p, d) = curve.ders1(mid + half * x);
             step(acc, p, d, half * w)
         })
     })

@@ -74,12 +74,14 @@ fn plate(doc: ProfileDoc, outline: LoopProgram<Formula>) -> (ProfileDoc, RecipeN
     )
 }
 
-fn cap(ev: &Evaluation<f64>, node: RecipeNodeId, end: CapEnd) -> SitedRef {
-    use editor_core::{EntityKind, NamePat, SegPat, SegTag, Selector, select};
+/// The one `end` cap of the prism `of`, read at `site`, a copy of it, which
+/// carries the prism's own names.
+fn cap(ev: &Evaluation<f64>, site: RecipeNodeId, of: RecipeNodeId, end: CapEnd) -> SitedRef {
+    use editor_core::{EntityKind, NamePat, SegPat, SegTag, Selector};
     let own = NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end));
-    let mut found = select(ev, node, &Selector::of(own)).expect("the cap is named");
+    let mut found = editor_core::test_support::selected(ev, of, &Selector::of(own));
     assert_eq!(found.len(), 1, "one {end:?} cap");
-    SitedRef::new(node, found.remove(0))
+    SitedRef::new(site, found.remove(0))
 }
 
 fn run<T: AnyEvaluate>(doc: &ProfileDoc, o: &EvalOptions) -> Evaluation<T> {
@@ -111,8 +113,8 @@ fn facing(
     );
     let (doc, a) = plate(doc, lower);
     let (doc, b) = plate(doc, upper);
-    let (doc, a) = fixture::in_world(doc, a, &geom_core::RigidMotion::identity());
-    let (doc, b) = fixture::in_world_by(
+    let (doc, lower) = fixture::in_world(doc, a, &geom_core::RigidMotion::identity());
+    let (doc, upper) = fixture::in_world_by(
         doc,
         b,
         vec![
@@ -128,7 +130,10 @@ fn facing(
         ],
     );
     let ev = run::<f64>(&doc, &EvalOptions::default());
-    let refs = vec![cap(&ev, a, CapEnd::End), cap(&ev, b, CapEnd::Start)];
+    let refs = vec![
+        cap(&ev, lower, a, CapEnd::End),
+        cap(&ev, upper, b, CapEnd::Start),
+    ];
     let (doc, m) = fixture::measure_node(&doc, primitive, refs);
     let var = fixture::output(&doc, m);
     (doc, var)
@@ -190,19 +195,19 @@ fn disc_and_plate(
     let (doc, b) = plate(doc, square(0., 0., half));
     // Turned about its own y, the disc is stood up along the world's z.
     let stand = if turned { ang(FRAC_PI_2) } else { ang(0.0) };
-    let (doc, a) = fixture::in_world_by(
+    let (doc, disc) = fixture::in_world_by(
         doc,
         a,
         fixture::turned_to([0.; 3], &[(TargetAxis::X, stand)]),
     );
     let lean = Formula::named(VarName::from_static(LEAN), Dimension::Angle);
-    let (doc, b) = fixture::in_world_by(
+    let (doc, leant) = fixture::in_world_by(
         doc,
         b,
         fixture::turned_to([0., 0., THICK + APART], &[(TargetAxis::Y, lean)]),
     );
     let ev = run::<f64>(&doc, &EvalOptions::default());
-    let under = cap(&ev, b, CapEnd::Start);
+    let under = cap(&ev, leant, b, CapEnd::Start);
     let planes = {
         use editor_core::{EntityKind, GeomPred, NamePat, Selector, SurfaceKindSet, select_where};
         select_where(
@@ -219,7 +224,7 @@ fn disc_and_plate(
     };
     // The disc's face that stands `APART` from the plate, and not a thickness more.
     planes.into_iter().find_map(|name| {
-        let mut refs = vec![SitedRef::new(a, name), under.clone()];
+        let mut refs = vec![SitedRef::new(disc, name), under.clone()];
         if disc_inner {
             refs.reverse();
         }
@@ -342,6 +347,80 @@ fn a_face_drawn_far_from_its_origin_reads_where_it_is() {
         assert!(
             (read.deriv + off).abs() < 1e-6,
             "drawn {off} m off: {read:?}"
+        );
+    }
+}
+
+/// The gap from a 10 mm wall drawn along a 3-4-5 slope to the cap of a 10 mm
+/// block turned to face it across [`APART`], both drawn `drawn` along the
+/// slope from their sketches' origin, the block turned `lean` past the slope.
+fn cap_over_a_slope(drawn: f64, lean: f64) -> Option<f64> {
+    const SIDE: f64 = 0.01;
+    let ((ux, uy), (nx, ny)) = ((0.8, 0.6), (-0.6, 0.8));
+    let along = |s: f64, n: f64| (s * ux + n * nx, s * uy + n * ny);
+    let (x0, x1) = (drawn, drawn + SIDE);
+    let doc = ProfileDoc::empty(DocumentId::derive("flat-faces-slope"), Tol::witness());
+    // The slope's wall is the run from the second corner to the third.
+    let corners = [
+        along(x1, -SIDE),
+        along(x1, 0.0),
+        along(x0, 0.0),
+        along(x0, -SIDE),
+    ];
+    let (doc, slope) = plate(doc, polygon(&corners));
+    let wall = fixture::fname(slope, fixture::wall(&doc, slope, 1));
+    let (doc, block) = plate(
+        doc,
+        polygon(&[(x0, 0.0), (x1, 0.0), (x1, SIDE), (x0, SIDE)]),
+    );
+    let (doc, lower) = fixture::in_world(doc, slope, &geom_core::RigidMotion::identity());
+    // Stood up, its end cap looks along -y, and turned by the slope's angle
+    // it looks at the wall. The lean is taken about the sketch's origin, so
+    // the slide takes back what it lifts the cap by.
+    let lifted = THICK + APART - (drawn + 0.5 * SIDE) * lean;
+    let (doc, upper) = fixture::in_world_by(
+        doc,
+        block,
+        vec![
+            (
+                Coord::Spin(Some(TargetAxis::X)),
+                ang(core::f64::consts::FRAC_PI_2),
+            ),
+            (Coord::Spin(Some(TargetAxis::Y)), ang(0.0)),
+            (Coord::Spin(Some(TargetAxis::Z)), ang(uy.atan2(ux) + lean)),
+            (Coord::slide(TargetAxis::X), len(lifted * nx)),
+            (Coord::slide(TargetAxis::Y), len(lifted * ny)),
+            (Coord::slide(TargetAxis::Z), len(0.0)),
+        ],
+    );
+    let end = cap(
+        &run::<f64>(&doc, &EvalOptions::default()),
+        upper,
+        block,
+        CapEnd::End,
+    );
+    let (doc, m) = fixture::measure_node(&doc, GAP, vec![SitedRef::new(lower, wall), end]);
+    let m = fixture::output(&doc, m);
+    fixture::reading(&doc, &run::<f64>(&doc, &EvalOptions::default()), m)
+}
+
+/// **Two faces at a slope no axis runs along are parallel at the faces**,
+/// wherever their sketches' origins are: a cap that leans by a tenth of ε over
+/// itself reads its 5 mm, and one that leans by 100 ε is not parallel.
+#[test]
+fn a_cap_is_read_against_a_slope_where_the_faces_are() {
+    let eps = Tol::witness().eps();
+    for drawn in [0.0, 0.1, 0.3, 1.0] {
+        let gap = cap_over_a_slope(drawn, 10.0 * eps);
+        let gap = gap.unwrap_or_else(|| panic!("drawn {drawn} m off"));
+        assert!(
+            (gap - APART).abs() < 0.2 * eps,
+            "drawn {drawn} m off: {gap}"
+        );
+        assert_eq!(
+            cap_over_a_slope(drawn, 1e4 * eps),
+            None,
+            "drawn {drawn} m off"
         );
     }
 }

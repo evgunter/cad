@@ -97,8 +97,8 @@ file holds it, as `min_clearance` is.
 
 - **Why 1 comes first.** It ends the refusals that depend on where a sketch was
   drawn, and needs no new word, since `gap(outer, inner)` already has a direction.
-- **The leaning pins read 0 until PR 3.** That is the worse half of this P1, so 3
-  could go before 2 if you prefer. Then `project` arrives with `offset` from an
+- **PR 3 goes before PR 2** (the orchestrator, 2027-01-02): the leaning pins read a
+  wrong 0 without a word until it lands. `project` arrives with `offset` from an
   axis only, and `gap` stays beside it for faces.
 - **Several faces have to come in PR 2, not 5.** A bore's wall is two halves, and a
   pin's tightest line lies over one. `gap` reads the whole carrier, so without

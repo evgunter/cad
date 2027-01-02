@@ -90,6 +90,9 @@ the code does instead.
 **Not covered**: two large faces that touch over a small overlap, and lean
 by more than ε over each whole face, are found as a contact that no form
 says. Main has this too.
+An edge over a face has it as well, by arithmetic and not run: a 1 m edge
+that lies 1 mm over a face and leans by 2e-9 rad is found as lying on it at ε
+1e-9, and its least offset is about −2ε.
 
 **Rows it has to carry**: a turned and an extruded disc, alike in verdict,
 number and rate; a chamfered corner; a turned 100 mm flange over a 1 mm

@@ -42,7 +42,8 @@ pub enum MeasurePrimitive<R = SitedRef> {
     /// The distance between two referenced entities → [`Dimension::Length`]:
     /// a face, an edge or a vertex, or a pose (a point, an axis, a plane,
     /// a frame as its xy plane) read off a cell or a split's tool. Two
-    /// axes read as one scalar, zero where they are one line or meet.
+    /// axes read as one scalar, zero where they are one line or meet. Two
+    /// flat faces read as their [`Self::Gap`], without its sign.
     Distance {
         /// The first entity.
         a: R,
@@ -65,7 +66,9 @@ pub enum MeasurePrimitive<R = SitedRef> {
     /// Two faces are read by both material sides: an opposed pair (a
     /// rod on a plate, two rods side by side, a pin in a bore) reads the
     /// same in either order, and an aligned one (a flush pair, two
-    /// coaxial rods end to end) negates.
+    /// coaxial rods end to end) negates. Two flat faces are read over
+    /// `inner` alone, as its mean height over `outer`'s whole plane, and
+    /// refuse where its heights differ by more than the band.
     ///
     /// Each reference is a face, an edge or a vertex, so a gap is taken
     /// between two cells at whatever dimension they are
