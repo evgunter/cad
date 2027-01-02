@@ -1956,9 +1956,11 @@ fn a_puck_on_a_torus_parallel_holds_every_op() {
 /// edge (its meridian at azimuth 0) at `(1, 0, 0)`, the rim's vertex
 /// there. The rim does not wind round the sphere, so it must not reach
 /// the join's one-site table as a loop on the wrap edge: the crossing
-/// layer escalates the tangent touch first, in every op.
+/// layer reads the tangent touch first, and its pierce door carries none
+/// (`work/germ/an-elliptic-edge-that-touches-a-round-wall-refuses-the-pierce.md`),
+/// in every op.
 #[test]
-fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
+fn a_boss_rim_tangent_to_a_beads_wrap_edge_refuses_before_the_join() {
     let alpha = 0.4f64;
     let rim = (1.0f64 - 0.09).sqrt();
     let sweep_angle = 2.0 * 0.3f64.acos();
@@ -1985,7 +1987,7 @@ fn a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::CurvedPierceEscalated { asked, .. }) if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
+                Err(BooleanError::CurvedPierceUnsupported { trim: None, .. })
             ),
             "{op}: {:?}",
             got.map(|_| "a body")
