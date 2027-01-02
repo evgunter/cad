@@ -287,46 +287,88 @@ fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
 }
 
 /// A triangular prism whose long edges start half a zero band under the plane
-/// of a brick's face `y = 0` and cross it at a sine of `10⁻²`, `run` along,
-/// with the brick's side half way between; and `run`.
-fn prism_beside_a_side() -> ([Body<f64>; 2], f64) {
+/// of a brick's face `y = 0` and cross it at `sine`, `run` along, with the
+/// brick's side at a `share` of the run back from the crossing; and `run`.
+fn prism_beside_a_side(sine: f64, share: f64) -> ([Body<f64>; 2], f64) {
     let tol = Tol::witness();
-    let (zero, sine) = (band().zero(), 1e-2);
+    let zero = band().zero();
     let run = 0.5 * zero / sine;
     let e = Vec3::new(1.0, sine, 0.0).normalize();
     let at = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
     let corners = [at(-run, 0.0), at(0.27, 0.0), at(0.0, 0.2)];
     let prism = prism_z::<f64>(&corners, -0.3, 0.3, tol).body;
     let brick = crate::test_support_fixtures::brick::<f64>;
-    let brick = brick((-0.5 * run, 1.0), (0.0, 1.0), (-1.0, 1.0), tol);
+    let brick = brick((-share * run, 1.0), (0.0, 1.0), (-1.0, 1.0), tol);
     ([prism, brick], run)
 }
 
-/// **Its operations refuse as a kernel fault**, a germ's record lying on both
-/// its bounds, whether or not the long edges are split at the side
-/// (`work/splitdoor/a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant.md`).
-/// The row pins what the kernel says, and moves with that row.
+/// **Every operation on it holds what clipping the prism's section by the
+/// brick's two planes gives**, wherever the side stands between the corner and
+/// the crossing.
+///
+/// The brick's upright edge lies in the prism's long face, which the split at
+/// the side parts into two: the piece back to the corner is so short that all
+/// of it is within the band of the brick's face, and the piece past it is not.
+/// The crossing along the upright edge is of the second. Red where it is
+/// recorded on the first, both of whose bounds lie in the brick's face.
 #[test]
-fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
+fn a_prism_starting_in_band_beside_a_side_builds() {
     let tol = Tol::witness();
-    let (bodies, _) = prism_beside_a_side();
-    let [a, b] = bodies.map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
-    for got in [
-        crate::union(&a, &b, tol),
-        crate::subtract(&a, &b, tol),
-        crate::subtract(&b, &a, tol),
-        crate::intersect(&a, &b, tol),
-    ] {
-        let why = got.expect_err("refused");
-        assert!(
-            matches!(
-                why,
-                crate::boolean::BooleanError::ClassificationInvariant { what }
-                    if what.starts_with("germ record without a clean")
+    for (sine, share) in [(1e-2, 0.5), (1e-2, 0.3), (1e-3, 0.8)] {
+        let (bodies, run) = prism_beside_a_side(sine, share);
+        let [a, b] = bodies.map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        // The section's corners as built, its area, and its part in the
+        // brick, whose two far sides it does not reach.
+        let e = Vec3::new(1.0, sine, 0.0).normalize();
+        let corners = [(-run, 0.0), (0.27, 0.0), (0.0, 0.2)]
+            .map(|(s, o)| (e.x * s - e.y * o, e.y * s + e.x * o));
+        let inside = clipped(&corners, |q| q.0 + share * run);
+        let common = 0.6 * area(&clipped(&inside, |q| q.1));
+        let (ours, theirs) = (0.6 * area(&corners), 2.0 * (1.0 + share * run));
+        for (op, got, owed) in [
+            ("union", crate::union(&a, &b, tol), ours + theirs - common),
+            ("subtract", crate::subtract(&a, &b, tol), ours - common),
+            (
+                "the brick less it",
+                crate::subtract(&b, &a, tol),
+                theirs - common,
             ),
-            "{why:?}"
-        );
+            ("intersect", crate::intersect(&a, &b, tol), common),
+        ] {
+            let got = held(got);
+            assert!(
+                got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+                "sine {sine}, the side {share} along, {op}: {got:?}, not {owed}"
+            );
+        }
     }
+}
+
+/// A convex polygon's part where `side` is not negative.
+fn clipped(polygon: &[(f64, f64)], side: impl Fn((f64, f64)) -> f64) -> Vec<(f64, f64)> {
+    let mut kept = Vec::new();
+    for (k, &q) in polygon.iter().enumerate() {
+        let r = polygon[(k + 1) % polygon.len()];
+        let (a, b) = (side(q), side(r));
+        if a >= 0.0 {
+            kept.push(q);
+        }
+        if a * b < 0.0 {
+            let s = a / (a - b);
+            kept.push((q.0 + s * (r.0 - q.0), q.1 + s * (r.1 - q.1)));
+        }
+    }
+    kept
+}
+
+/// A polygon's area.
+fn area(polygon: &[(f64, f64)]) -> f64 {
+    let n = polygon.len();
+    let twice = |k: usize| {
+        let (q, r) = (polygon[k], polygon[(k + 1) % n]);
+        q.0 * r.1 - q.1 * r.0
+    };
+    (0..n).map(twice).sum::<f64>().abs() / 2.0
 }
 
 /// **A line split on a face's boundary beside its end is read against that
@@ -339,7 +381,7 @@ fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
 fn both_pieces_of_a_line_split_beside_its_end_are_read_against_the_face_again() {
     use crate::boolean::Operand;
     let (tol, zero) = (Tol::witness(), band().zero());
-    let ([prism, brick], run) = prism_beside_a_side();
+    let ([prism, brick], run) = prism_beside_a_side(1e-2, 0.5);
     let low = brick
         .faces()
         .map(|(k, _)| k)
@@ -1085,6 +1127,303 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
                 "{what}, {op}: {got:?}, not {owed}"
             );
         }
+    }
+}
+
+/// A bar whose ridge starts in band under the top of a plate, passes over a
+/// notch in the plate's side and rises off the plane past it. Lengths are in
+/// zero bands.
+struct OverANotch {
+    /// The way the ridge heads, an angle in the top's plane.
+    heading: f64,
+    /// How far along itself the ridge passes the notch's corner, how far along
+    /// its line crosses the top's plane, and how far under it it starts.
+    corner: f64,
+    root: f64,
+    under: f64,
+    /// The bar's section, as [`OverACorner`]'s.
+    section: (f64, f64),
+    /// The notch: its opening's distance from the corner, and its width.
+    opening: f64,
+    width: f64,
+}
+
+/// **Every operation on a bar whose ridge rises off a plate's top beside a
+/// notch's corner holds the volumes that clipping by half-spaces gives.**
+///
+/// The ridge leaves the top's plane so slowly that its two faces cross the
+/// top along rays that part by less than the band over the short piece of the
+/// notch's rim at the corner; along the ridge's own length it is far off the
+/// plane.
+///
+/// - `one half`: both rays lie in one half of the top's corner. Red where
+///   their order is read by their directions alone.
+/// - `on the bisector`: both lie on the corner's bisector. Red where one of
+///   the two crossings is taken for the bisector's only one.
+#[test]
+fn a_ridge_rising_off_a_face_beside_a_notchs_corner_builds() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let at = |turn: f64, r: f64| (r * turn.cos(), r * turn.sin());
+    for (what, pose, [ours, common]) in [
+        (
+            "one half",
+            OverANotch {
+                heading: 2.405_663_7,
+                corner: 213.281,
+                root: 232.863,
+                under: 0.192_352,
+                section: (-2.522_622_7, 1.570_536),
+                opening: 79.752_8,
+                width: 151.418,
+            },
+            [0.006_2, 0.005_626_375],
+        ),
+        (
+            "on the bisector",
+            OverANotch {
+                heading: 1.565_075_29,
+                corner: 274.328,
+                root: 374.679,
+                under: 0.415_242,
+                section: (-1.110_961_2, 0.517_687),
+                opening: 122.357,
+                width: 155.957,
+            },
+            [0.003_068_204, 0.003_067_985],
+        ),
+    ] {
+        let (x, y) = at(pose.heading, 1.0);
+        let (ahead, up) = (Vec3::new(x, y, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let along = (ahead + up * (pose.under / pose.root)).normalize();
+        let start = ahead * (-pose.corner * zero) + up * (0.5 - pose.under * zero);
+        let (first, past) = pose.section;
+        let section = [(0.0, 0.0), at(first, 0.2), at(first + past, 0.2)];
+        let bar = bar(start, along, section, 0.31);
+        let (open, wide) = (pose.opening * zero, pose.width * zero);
+        let plate = prism_z::<f64>(
+            &[
+                (-0.5, -0.5),
+                (open, -0.5),
+                (open, 0.0),
+                (-0.3, 0.0),
+                (-0.3, wide),
+                (open, wide),
+                (open, 0.5),
+                (-0.5, 0.5),
+            ],
+            -0.5,
+            0.5,
+            tol,
+        )
+        .body;
+        let theirs = open + 0.5 - (open + 0.3) * wide;
+        let [bar, plate] =
+            [bar, plate].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        for (op, got, owed) in [
+            (
+                "union",
+                crate::union(&bar, &plate, tol),
+                ours + theirs - common,
+            ),
+            (
+                "subtract",
+                crate::subtract(&bar, &plate, tol),
+                ours - common,
+            ),
+            (
+                "the plate less it",
+                crate::subtract(&plate, &bar, tol),
+                theirs - common,
+            ),
+            ("intersect", crate::intersect(&bar, &plate, tol), common),
+        ] {
+            let got = held(got);
+            assert!(
+                got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+                "{what}, {op}: {got:?}, not {owed}"
+            );
+        }
+    }
+}
+
+/// A pyramid whose one edge passes a plate's top within the band beside a
+/// corner of its outline. Lengths are in metres, but for the two shifts, in
+/// zero bands.
+struct PyramidOverAPlate {
+    /// The pyramid's apex, and its base counterclockwise about its outward
+    /// normal (four corners to the last bit, so that they lie in one plane).
+    apex: [f64; 3],
+    base: &'static [[f64; 3]],
+    shift: [f64; 3],
+    /// The plate's outline, counterclockwise, each corner with its shift.
+    outline: &'static [[f64; 4]],
+}
+
+/// **Every operation on a pyramid whose edge rises off a plate's top beside a
+/// corner holds the volumes that clipping by half-spaces gives**: the ridge
+/// of three or four faces that meet at a point, and not of a bar.
+///
+/// - `a wedge's corner`: both of the edge's faces cross the top along the
+///   corner's bisector, though the outline has no notch.
+/// - `a reflex edge`: the pyramid's section has a dent there, so the faces'
+///   germs turn the other way about it.
+/// - `a notch's tip`: the corner is reflex, and the apex is the end in band.
+///
+/// The unions of the last two are built, and the finish refuses them: whether
+/// each crosses itself at the corner reads in band
+/// (`work/censusread/a-ridge-in-band-over-a-corner-leaves-a-union-whose-touch-of-itself-the-gate-reads-in-band.md`).
+/// The row pins that refusal, and moves with it.
+#[test]
+fn a_pyramids_edge_rising_off_a_face_beside_a_corner_builds() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let poses = [
+        (
+            "a wedge's corner",
+            PyramidOverAPlate {
+                apex: [0.017_163_355, 0.309_524_155, 0.499_534_469],
+                base: &[
+                    [-0.098_293_32, 0.005_541_512, 0.560_552_019],
+                    [-0.137_998_176, 0.007_692_579, 0.526_909_558],
+                    [0.0, 0.0, 0.5],
+                ],
+                shift: [-33.0235, -229.3193, 0.4404],
+                outline: &[
+                    [0.0, 0.0, 47.1675, -26.2533],
+                    [0.340_795_676, 0.493_820_116, 47.1675, -26.2533],
+                    [-0.599_081_959, 0.033_178_395, 47.1675, -26.2533],
+                ],
+            },
+            [2.955_239e-4, 0.153_572_888, 3.834_2e-8],
+        ),
+        (
+            "a reflex edge",
+            PyramidOverAPlate {
+                apex: [0.046_256_63, -0.306_529_108, 0.500_479_717],
+                base: &[
+                    [0.0, 0.0, 0.5],
+                    [
+                        -0.019_629_571_969_284_7,
+                        -0.003_205_546_680_996_6,
+                        0.344_501_093_025_413_2,
+                    ],
+                    [
+                        -0.056_619_137_783_085_1,
+                        -0.008_392_413_361_238_0,
+                        0.596_914_377_392_570_4,
+                    ],
+                    [
+                        0.211_084_813_187_934_2,
+                        0.031_721_530_012_721_9,
+                        0.415_575_833_605_841_7,
+                    ],
+                ],
+                shift: [18.904, 85.2501, -0.6087],
+                outline: &[
+                    [0.0, 0.0, 6.4608, -166.7174],
+                    [-0.267_218_491, -0.537_209_715, 6.4608, -166.7174],
+                    [0.419_482_453, -0.428_992_391, 6.4608, -166.7174],
+                ],
+            },
+            [1.378_594_8e-3, 0.169_992_374, 4.010_499e-4],
+        ),
+        (
+            "a notch's tip",
+            PyramidOverAPlate {
+                apex: [0.0, 0.0, 0.5],
+                base: &[
+                    [0.289_815_03, -0.110_032_357, 0.499_641_354],
+                    [0.359_785_842, 0.073_924_908, 0.603_759_418],
+                    [0.232_625_402, -0.261_045_875, 0.616_635_506],
+                ],
+                shift: [-295.7455, 76.3721, 0.3961],
+                outline: &[
+                    [-0.171_141_889, 0.686_083_416, 0.0, 0.0],
+                    [-0.564_697_478, 0.030_929_787, 0.0, 0.0],
+                    [-0.285_043_603, -0.137_060_347, -38.8175, 23.318],
+                    [0.0, 0.0, -4.4215, 80.5773],
+                    [-0.096_708_865, -0.250_194_405, -38.8175, 23.318],
+                    [0.292_527_827, -0.484_011_74, 0.0, 0.0],
+                    [0.686_083_416, 0.171_141_889, 0.0, 0.0],
+                ],
+            },
+            [2.058_358_7e-3, 0.735_241_704, 2.173_5e-8],
+        ),
+    ];
+    for (what, pose, [ours, theirs, common]) in poses {
+        let outline: Vec<_> = pose
+            .outline
+            .iter()
+            .map(|&[x, y, dx, dy]| (x + dx * zero, y + dy * zero))
+            .collect();
+        let plate = prism_z::<f64>(&outline, -0.5, 0.5, tol).body;
+        let [a, b] = [pose.pyramid(), plate]
+            .map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        for (op, got, owed) in [
+            ("union", crate::union(&a, &b, tol), ours + theirs - common),
+            ("subtract", crate::subtract(&a, &b, tol), ours - common),
+            (
+                "the plate less it",
+                crate::subtract(&b, &a, tol),
+                theirs - common,
+            ),
+            ("intersect", crate::intersect(&a, &b, tol), common),
+        ] {
+            let got = held(got);
+            if op == "union" && what != "a wedge's corner" {
+                assert!(
+                    got.as_ref().is_err_and(|why| matches!(
+                        why,
+                        crate::BooleanError::ResultInvalid { .. }
+                    ) && format!("{why:?}")
+                        .contains("BoundaryCrossesItselfUndecided")),
+                    "{what}, {op}: the gate's reading of the touch has moved: {got:?}"
+                );
+                continue;
+            }
+            assert!(
+                got.as_ref()
+                    .is_ok_and(|v| *v > 0.0 && (v - owed).abs() < 1e-5),
+                "{what}, {op}: {got:?}, not {owed}"
+            );
+        }
+    }
+}
+
+impl PyramidOverAPlate {
+    fn pyramid(&self) -> Body<f64> {
+        use crate::polyhedron_by_euler_ops::{Faces, topology};
+        use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
+        let (tol, zero) = (Tol::witness(), band().zero());
+        let on = |p: [f64; 3]| core::array::from_fn(|i| p[i] + self.shift[i] * zero);
+        let names = ["b0", "b1", "b2", "b3"];
+        let corners: Vec<(&'static str, [f64; 3])> = core::iter::once(("apex", on(self.apex)))
+            .chain(names.into_iter().zip(self.base.iter().map(|&p| on(p))))
+            .collect();
+        let faces: &Faces = if self.base.len() == 3 {
+            &[
+                ("base", &["b0", "b1", "b2"]),
+                ("0", &["apex", "b1", "b0"]),
+                ("1", &["apex", "b2", "b1"]),
+                ("2", &["apex", "b0", "b2"]),
+            ]
+        } else {
+            &[
+                ("base", &["b0", "b1", "b2", "b3"]),
+                ("0", &["apex", "b1", "b0"]),
+                ("1", &["apex", "b2", "b1"]),
+                ("2", &["apex", "b3", "b2"]),
+                ("3", &["apex", "b0", "b3"]),
+            ]
+        };
+        let at = |name: &str| {
+            let &(_, [x, y, z]) = corners.iter().find(|(n, _)| *n == name).unwrap();
+            Point3::new(x, y, z)
+        };
+        let (built, _) = topology(&corners, faces, &|a, b| line(at(a), at(b)));
+        let mut body = built.body;
+        plane_every_face(&mut body, tol);
+        describe_as_intersections(&mut body, tol);
+        body
     }
 }
 

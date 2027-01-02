@@ -51,3 +51,5 @@ would have rewritten, born `(Out, Out)` on one side, is therefore no
 longer there to rewrite. That is unreachable today: `require_same`
 refuses a near-coplanar pair, and a declared pair's codes read `On`. If
 either door loosens, it becomes a lost crossing.
+
+**2026-12-26 (`splitdoor/germ-in-band`):** the prism that starts in band beside a brick's side reached this refusal by a third road, a record that `resolve_edge_sector` made with one side `(On, On)`. That one is closed, and it does not cover this row: `find_on_record` is as it was. A bisector's graze by a second face now reaches it too, but only for a face with a surviving record on the bisector.

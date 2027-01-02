@@ -34,7 +34,7 @@ fn plans<T: Decide>(p: T, runs: &[Run]) -> Vec<NullPlan<T>> {
         };
         let face = FaceKey::default();
         let cells = ((face, face), (Locus::InFace(face), Locus::InFace(face)));
-        let mut cut = Cut::apart(at.entry, line);
+        let mut cut = Cut::beside_none(at.entry, line);
         if at.beside != 0 {
             let side = ray(turns + 0.5 * f64::from(at.beside), T::zero());
             cut.beside = Some([side, Vec3::new(T::zero(), T::zero(), T::one())]);
