@@ -82,7 +82,7 @@ cure would have to find.
 
 ## What cures it
 
-- **Cause 1**: its own row's cure.
+- **Cause 1** (built, PR 11952): its own row's cure.
 - **The bisections** (built): an end is brought to within a 64th of its way to the undecided middle,
   and no nearer. It stands where its side is proved, so the bracket holds every member's change
   as before. Only the subdivision's bisections do so. `curve_face/composite/walk.rs` bisects a side that
@@ -92,34 +92,32 @@ cure would have to find.
   the first that may be on it.
 - **The circle's axes**: not built, as above.
 
-180 joints (six seeds), release, cause 1 not cured, four runs at once:
+252 readings of a joint over a box (six seeds of the test above), release, four runs at once, with cause 1
+cured on both sides (PR 11952):
 
-| | all joints | the slowest | verdicts, places, records |
+| | all readings | the slowest | verdicts, places, records |
 |---|---|---|---|
-| today | 297 s | 11.7 s | |
-| bisections | 227 s | 11.2 s | 28 joints' numbers move, as below; no answer, refusal or reading changes its kind |
-| refused turn | 233 s | 8.9 s | identical, byte for byte |
-| both | 185 s | 6.9 s | as the bisections' |
+| neither | 420 s | 33.9 s | |
+| refused turn | 322 s | 32.2 s | identical, byte for byte |
+| both | 251 s | 32.3 s | the numbers of 39 move, as below; no answer, refusal or reading changes its kind |
 
-**What moves under the bisections.** Each new bracket holds the old one and is at most 1.4% wider (the
-742 brackets of these joints, each closed both ways and compared). The numbers read from them:
+**Neither cure helps the slowest**, which is refused once a walk's pieces are spent
+(`Unsettled::Exhausted`). The next goes from 16.5 s to 8.4 s.
 
-- The largest move is 1.8e-4 m. It is one end of a refusal's margin (`EdgePairPose::CoplanarSubSide`)
-  that straddles zero by far more than the band either way. Most moved enclosures hold the old one and
-  are at most 1% wider.
-- Four do not hold the old one: a root's parameter, by 6.4e-13, and three distances between two
-  meetings (`MeetRead::Same`), by up to 2.1e-13 m. A root is reported as the end of its bracket whose
-  residual is nearer zero (`placed_between`), and a touch as its bracket's middle. Each is one place in
-  the bracket and no enclosure of every member's root, before as now, so another bracket gives another
-  place.
-- `MeetRead::Same` is decided against the band's far edge, so a decision does read a moved number, here
-  moved by 2e-4 of ε. In these joints no moved end changes its side of ±ε or of the escalation width.
+**What moves under the bisections.** Each new bracket holds the old one and is at most 1.4% wider (742
+brackets, each closed both ways and compared, before PR 11952). The root reported is the end of its
+bracket whose residual is nearer zero (`placed_between`), and a touch is its bracket's middle. Each is one
+place in the bracket, so another bracket gives another place, and what is measured from it moves.
+
+Every decision of these readings was logged with the refused turn alone and with both, but for a
+bisection's own: 706,155 of them, one for one. None changes its sign, and none goes from decided to undecided or back.
+The distance between two meetings (`MeetRead::Same`) moves in 61 of them, by 4.7e-11 m at most, where it is 0.25 m.
+The nearest that a moved one comes to an edge of the band is 6.5e-12 m, and there it moves by 1.4e-13 m.
 
 Ten sketches with ellipse arcs, at `f64`, `Interval` and `Sym<Interval>`, stored and over a box, free
 and guided, leave 84 records and 282 readings that are identical under either and under both.
 
-**Its band.** P2 stands: what is left is paid by the joints under "Where" above, and a sketch pays
-cause 1, whose row is P1.
+**Its band.** P2 stands: what is left is paid by the joints under "Where" above.
 
-**Done when** both are in, with the rows that count their readings, and the circle's axes have a row
-of their own or a cure.
+**Done when** the circle's axes have a row of their own or a cure, and the reading of half a minute has its
+cause.
