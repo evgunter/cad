@@ -394,7 +394,8 @@ fn ray<T: Decide>(frame: &geom::Frame<T>, edge: &geom::Curve3<T>, span: (T, T)) 
 /// a point of the wall**: whether along `outward`, the wall's normal there that
 /// the caller names, or against it. For an edge that keeps one distance from
 /// the axis, a circle about it or a ruling beside it, which is what a cylinder
-/// about the axis has; `None` for any other.
+/// about the axis has. A line that is no ruling is read as a ray
+/// ([`screw_ray_departure`]); `None` for any other.
 ///
 /// The wall's section says it ([`ScrewNet::leaves`]), and the edge is shown to
 /// get past the band off the wall, over every turn of it, before it meets it
@@ -417,10 +418,50 @@ pub fn screw_departure<N: geom_core::Names, T: Decide<Value: Decide>>(
 ) -> Option<bool> {
     let approx = wall.approx()?;
     let (stated, net) = (approx.screw()?, approx.screw_net()?);
-    let run = round_run(stated, span, from)?;
+    let Some(run) = round_run(stated, span, from, band) else {
+        let Curve3::Line(line) = span.carrier() else {
+            return None;
+        };
+        let (t0, t1) = span.params();
+        let (start, reach) = match from {
+            crate::curve_pair::SpanEnd::Start => (t0, t1 - t0),
+            crate::curve_pair::SpanEnd::Stop => (t1, t0 - t1),
+        };
+        let way = T::one().copysign(reach);
+        let ray = (line.at(start), line.dir.get() * way);
+        return screw_ray_departure(name, ray, reach.abs(), wall, outward, band);
+    };
     let outward = Vec3::new(held(outward.x)?, held(outward.y)?, held(outward.z)?);
     let left = net.leaves(&run, outward, band.zero())?;
     // Undecided is an answer here, and leaves the side to another reading.
+    let off = decide(name, Margin::<T>::at_least(left.off), band);
+    off.is_ok_and(|s| s == Sign::Positive).then_some(left.along)
+}
+
+/// **[`screw_departure`] of a straight ray** out of the wall at a point, by
+/// that and its unit direction, as far as `reach`: a line, or a divider of a flat
+/// face ([`ScrewNet::ray_leaves`]).
+///
+/// It answers what a charge for the wall's bend leaves in the band. The charge
+/// has shown there that the ray gets past the band's zero, and the distance
+/// from the whole wall is followed from that to past the band. A charge within
+/// the zero shows no side, and none is read.
+#[must_use]
+pub fn screw_ray_departure<N: geom_core::Names, T: Decide<Value: Decide>>(
+    name: N,
+    (from, dir): (Point3<T>, Vec3<T>),
+    reach: T,
+    wall: &Surface<T>,
+    outward: Vec3<T::Value>,
+    band: Band,
+) -> Option<bool> {
+    let net = wall.approx()?.screw_net()?;
+    let from = Point3::new(held(from.x)?, held(from.y)?, held(from.z)?);
+    let dir = Vec3::new(held(dir.x)?, held(dir.y)?, held(dir.z)?);
+    let outward = Vec3::new(held(outward.x)?, held(outward.y)?, held(outward.z)?);
+    let reach = certified_lo(held(reach)?);
+    let asked = (band.zero(), band.escalate());
+    let left = net.ray_leaves((from, dir), reach, outward, asked)?;
     let off = decide(name, Margin::<T>::at_least(left.off), band);
     off.is_ok_and(|s| s == Sign::Positive).then_some(left.along)
 }
@@ -435,6 +476,7 @@ fn round_run<T: Decide>(
     stated: &SweptByScrew<T>,
     span: &Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
+    band: Band,
 ) -> Option<RoundRun> {
     let point = |p: Point3<T>| Some(Point3::new(held(p.x)?, held(p.y)?, held(p.z)?));
     let vec = |v: Vec3<T>| Some(Vec3::new(held(v.x)?, held(v.y)?, held(v.z)?));
@@ -480,6 +522,10 @@ fn round_run<T: Decide>(
         Curve3::Line(line) => {
             let dir = vec(line.dir.get())?;
             let lean = by.abs() * dir.cross(axis).norm();
+            // One that leaves its radius by what a side is read to is no ruling.
+            if certified_hi(lean) > band.zero() {
+                return None;
+            }
             Some(RoundRun {
                 from: at,
                 radius: (at - origin).cross(axis).norm(),

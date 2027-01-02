@@ -75,6 +75,10 @@ pub(super) struct Beside {
     /// `x`, `y`, `z`, then along `y + z`, `z + x`, `x + y`; zero for an
     /// edge, a flat face, and a spline's, whose bend is not certified.
     bend: [f64; 6],
+    /// The most that the face of a plane curves any way, where its reader
+    /// charges that and not the bend at the point: a screw's wall's bound
+    /// ([`curves`]), and zero for any other.
+    most: f64,
 }
 
 impl Beside {
@@ -103,9 +107,22 @@ impl Beside {
     }
 
     /// How far the tip of a divider along the unit `dir`, out at the
-    /// shorter reach of the two, stands off this plane.
+    /// shorter reach of the two, stands off this plane, or off its face at
+    /// the least where that is charged ([`Self::charged`]).
     fn off_plane(&self, dir: Vec3<f64>, reach: f64) -> f64 {
-        self.dir.dot(dir).abs() * self.reach.min(reach)
+        self.charged(self.dir.dot(dir), self.reach.min(reach))
+    }
+
+    /// What a side read at `slope` off the plane, out to `reach`, stands off
+    /// by once the most that the face curves is charged, as its reader
+    /// charges it ([`crate::bound_side::sagitta_charge`]).
+    fn charged(&self, slope: f64, reach: f64) -> f64 {
+        let slope = slope.abs();
+        if self.most == 0.0 {
+            return slope * reach;
+        }
+        let l = (0.5 * slope / self.most).min(reach);
+        slope * l - self.most * l.powi(2)
     }
 
     /// How far apart this edge and a divider along the unit `dir` stand as
@@ -132,7 +149,7 @@ pub(crate) fn place<T: Decide>(
     around: Around,
     band: Band,
 ) {
-    let around = (stars.iter()).fold(around, |around, (_, star)| around.with(star));
+    let around = (stars.iter()).fold(around, |around, (body, star)| around.with(body, star));
     let doubted: Vec<Vec<usize>> = (stars.iter())
         .map(|(_, star)| star.doubted(&around, band))
         .collect();
@@ -151,22 +168,36 @@ pub(crate) fn place<T: Decide>(
 /// `None` at a cone's apex.
 pub(super) fn plane<T: Decide>(sector: &super::walk::Sector<T>) -> Option<Beside> {
     match sector.at {
-        super::StarFace::Tangent(normal) => beside(normal.vec(), sector.seam, [0.0; 6]),
+        super::StarFace::Tangent(normal) => beside(normal.vec(), sector.seam, ([0.0; 6], 0.0)),
         super::StarFace::Apex(_) => None,
     }
 }
 
 /// A bound as a line beside a divider.
 fn line<T: Decide>(bound: &super::Bound<T>) -> Option<Beside> {
-    beside(bound.dir.get(), bound.support().lever(), [0.0; 6])
+    beside(bound.dir.get(), bound.support().lever(), ([0.0; 6], 0.0))
 }
 
-/// The direction `dir` read out to `reach`, `bend` its face's.
-fn beside<T: Decide>(dir: Vec3<T>, reach: geom_core::Lever<T>, bend: [f64; 6]) -> Option<Beside> {
+/// The most that a screw's wall curves, a bound over the whole of it; zero for
+/// any other surface, whose bend a reader takes at the point, and where none is
+/// read.
+pub(crate) fn curves<T: Decide>(surface: &geom::Surface<T>) -> f64 {
+    let net = surface.approx().and_then(|a| a.screw_net());
+    net.and_then(|net| net.bend()).unwrap_or(0.0)
+}
+
+/// The direction `dir` read out to `reach`, `bend` its face's, at the point and
+/// at the most ([`Beside`]).
+fn beside<T: Decide>(
+    dir: Vec3<T>,
+    reach: geom_core::Lever<T>,
+    (bend, most): ([f64; 6], f64),
+) -> Option<Beside> {
     Some(Beside {
         dir: value(dir)?,
         reach: reach.length().middle()?,
         bend,
+        most,
     })
 }
 
@@ -180,10 +211,17 @@ impl Around {
     /// what is read against it: a splitting plane, a pierced face's
     /// tangent plane.
     pub(crate) fn plane<T: Decide>(normal: Vec3<T>) -> Self {
+        Self::face(normal, 0.0)
+    }
+
+    /// [`Self::plane`] of a pierced face that curves no more than `most`, where
+    /// its reader charges that ([`curves`]).
+    pub(crate) fn face<T: Decide>(normal: Vec3<T>, most: f64) -> Self {
         let plane = value(normal).map(|dir| Beside {
             dir,
             reach: f64::INFINITY,
             bend: [0.0; 6],
+            most,
         });
         Self {
             planes: plane.into_iter().collect(),
@@ -195,7 +233,7 @@ impl Around {
     /// read. A face whose bend reads no value is taken as flat: a cut it
     /// bends from may then be kept or placed where its reader refuses, and
     /// no answer hangs on it.
-    fn with<T: Decide>(mut self, star: &super::Star<T>) -> Self {
+    fn with<T: Decide>(mut self, body: &crate::body::Body<T>, star: &super::Star<T>) -> Self {
         let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
         let axes = [x, y, z, y + z, z + x, x + y];
         for (bound, sector) in star.bounds.iter().zip(&star.sectors) {
@@ -211,7 +249,9 @@ impl Around {
             {
                 let section = |axis| sector.bend.section(axis, normal.vec())?.middle();
                 let bend = axes.map(|axis| section(axis).unwrap_or(0.0));
-                self.planes.extend(beside(normal.vec(), sector.seam, bend));
+                let most = body.face_surface(sector.face).map_or(0.0, curves);
+                self.planes
+                    .extend(beside(normal.vec(), sector.seam, (bend, most)));
             }
         }
         self
@@ -232,7 +272,8 @@ impl Around {
     /// `reach`, is in doubt**: a side read of it falls in band. Each is read
     /// here as its reader reads it: an edge or another divider as a line, at
     /// the shorter reach of the two, and a face at the divider's own reach,
-    /// a face having none. So one divider and one thing beside it have one
+    /// a face having none, and charged for the most that it curves where that
+    /// reader charges it. So one divider and one thing beside it have one
     /// reading, a tie, clear or in band, and no two readers part over it.
     /// `section` is how the divider's own face bends along it, which with
     /// the other face's bend sets the two apart where their directions tie;
@@ -258,7 +299,8 @@ impl Around {
         let face = |n: &Beside| {
             let (slope, bend) = (n.dir.dot(dir), n.dir.dot(section) - n.section(dir));
             let off = |r: f64| slope * r + 0.5 * bend * r.powi(2);
-            decided(slope * reach) && (bend == 0.0 || tie(off(far)) || clear(off(near)))
+            let first = tie(slope * reach) || clear(n.charged(slope, reach));
+            first && (bend == 0.0 || tie(off(far)) || clear(off(near)))
         };
         !(lines().all(|e| decided(e.off_line(dir, reach))) && self.planes.iter().all(face))
     }
@@ -317,7 +359,7 @@ fn wave<T: Decide>(ray: impl Fn(f64) -> Vec3<T>) -> Option<impl Fn(&Vec3<f64>) -
 /// where a corner near a whole turn leaves one no room: whichever stand
 /// clearer. The corner is read out to `reach`. `None` where a divider would
 /// not read clear of the band, or a component reads no value. Clear is at
-/// first order: a face tangent to the corner's own turns no divider, so one
+/// first order, less what a screw's wall is charged for its bend: a face tangent to the corner's own turns no divider, so one
 /// placed beside it stands as far off it as the two bend apart, which may
 /// be in band.
 pub(super) fn dividers<T: Decide>(
@@ -405,7 +447,12 @@ mod tests {
     /// `dir` read out to `reach`, unbent.
     fn at(dir: Vec3<f64>, reach: f64) -> Beside {
         let bend = [0.0; 6];
-        Beside { dir, reach, bend }
+        Beside {
+            dir,
+            reach,
+            bend,
+            most: 0.0,
+        }
     }
 
     fn around(edges: &[f64], planes: &[Vec3<f64>]) -> Around {
@@ -677,6 +724,46 @@ mod tests {
                 dividers: Vec::new(),
             };
             assert_eq!(doubts(around, section), want, "bent {k:e}, {own:e}");
+        }
+    }
+
+    /// **A divider is cut clear of a screw's wall by what its reader charges
+    /// that for its bend**: one that leaves it at a slope that reads clear as a
+    /// length, and not once the most that the wall curves is charged, is in
+    /// doubt, and the new one is not.
+    #[test]
+    fn a_divider_stands_clear_of_a_walls_charged_bend() {
+        let clear = band().escalate();
+        let reach = geom_core::test_support::fixture_lever(1.0);
+        // A wall that leans off the corner's plane, and crosses it at `t`.
+        let wall = |t: f64, most: f64| {
+            let across = ray(t + FRAC_PI_2);
+            Around {
+                planes: vec![Beside {
+                    most,
+                    ..at((across + Vec3::unit_z()).normalize(), f64::INFINITY)
+                }],
+                ..Around::default()
+            }
+        };
+        // At the charge's peak a slope `s` stands `s²/4k` off.
+        let k = 2000.0;
+        for (off, want) in [(0.9, true), (1.1, false)] {
+            let slope = off * (4.0 * k * clear).sqrt();
+            let t = -(slope * 2.0_f64.sqrt()).asin();
+            let doubts = |most| wall(t, most).doubts(ray(0.0), None, reach, band());
+            assert!(!doubts(0.0), "{off}");
+            assert_eq!(doubts(k), want, "{off}");
+        }
+        for turn in [0.0, 0.4, 1.3, 2.9] {
+            let around = wall(turn, k);
+            let cut = dividers(&around, ray, ray(PI), unit()).expect("a clear place");
+            for angle in cut {
+                assert!(
+                    !around.doubts(ray(angle), None, reach, band()),
+                    "{turn}: {angle}"
+                );
+            }
         }
     }
 }

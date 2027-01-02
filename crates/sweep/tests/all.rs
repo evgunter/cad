@@ -167,6 +167,8 @@ mod a_cut_by_a_curved_seat_refuses_its_material;
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cut_ins_rows_name_the_inputs_edges.rs"]
 mod a_cut_ins_rows_name_the_inputs_edges;
+#[path = "a_cylinder_meets_a_screws_wall_at_a_small_angle.rs"]
+mod a_cylinder_meets_a_screws_wall_at_a_small_angle;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_described_edge_leaves_no_stale_row.rs"]

@@ -79,7 +79,7 @@ impl Size {
 }
 
 /// [`Size::within`] of the M6 thread.
-fn climb_within(radius: f64) -> f64 {
+pub(super) fn climb_within(radius: f64) -> f64 {
     M6.within(radius)
 }
 
@@ -761,7 +761,7 @@ fn a_cylinder_and_a_thread_agree_either_way_round_row() {
 
 /// What a circle of radius `wire` about a point `about` from an axis holds
 /// past `radius` from it, carried once round: `2π∫ r·2√(wire² − (r − about)²)`.
-fn wire_past((about, wire): (f64, f64), radius: f64) -> f64 {
+pub(super) fn wire_past((about, wire): (f64, f64), radius: f64) -> f64 {
     let s = (radius - about) / wire;
     let (root, angle) = ((1.0 - s * s).sqrt(), s.acos());
     let area = wire * wire * (angle - s * root);

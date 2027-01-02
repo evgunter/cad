@@ -1024,12 +1024,13 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         let face = glued(own).then_some(contact.face);
         super::sectors::PartnerGlue::of_one_carrier(face.into_iter().collect())
     };
+    let around = crate::star::Around::face(n_pierced.vec(), crate::star::curves(pierced_surface));
     let sectors = build_sectors(
         orbit_body,
         piercing,
         vertex,
         tips,
-        (&crate::star::Around::plane(n_pierced.vec()), &datum),
+        (&around, &datum),
         Some(&partners),
         band,
     )?;
@@ -1220,7 +1221,13 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     super::sectors::InBandDeparture::Refuses,
                     band,
                 )?,
-                None => None,
+                None => super::sectors::flat_divider_departure(
+                    s,
+                    super::sectors::Which::End,
+                    pierced_surface,
+                    n_pierced,
+                    band,
+                ),
             },
             _ => None,
         };

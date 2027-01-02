@@ -18,6 +18,11 @@
 //!   that over `q` and `k` is the distance from every turn of the wall at once.
 //!   It is bounded below over parts of the two.
 //!
+//! **A straight ray out of the wall** is at no one radius, and is followed
+//! instead. Near its start its slope keeps it off the wall against the most
+//! that the wall bends; and from a point that is `d` off the whole wall, nothing
+//! of the wall is within `d`, so it has met none of it `d` farther on.
+//!
 //! What is stored is a fit, and all of this is read of its section and of a true
 //! turn. So both the radius that a column may be at and the distance are
 //! charged the whole of what the fit is off the screw ([`super`], "The
@@ -97,6 +102,11 @@ const SHARES: [f64; 4] = [0.5, 1.0, 0.25, 0.75];
 /// most: the nearest is halved until it says the distance to a tenth.
 // work-bound: cap — the bound in hand is the answer, and it is under the distance
 const PARTS_READ: usize = 2048;
+
+/// The most steps that a ray is followed in: each is nine parts in ten of what
+/// the last was off the wall by, so they grow with the slope.
+// work-bound: cap — a ray that is not clear of the wall by then reads no side
+const STEPS: usize = 512;
 
 /// How many times the run of the section that may be at a radius is halved
 /// toward where it is.
@@ -227,6 +237,69 @@ impl ScrewNet {
             along: along == forward,
             off: most,
         })
+    }
+
+    /// **Where a straight ray goes from `from`, a point of the wall**, as
+    /// [`Self::leaves`] says it of a curve round the axis: to which side of it,
+    /// and how far off it is shown to get, which is no farther than `enough`
+    /// asks. `dir` is a unit vector, and the ray runs for `reach`.
+    ///
+    /// The start may be `near` off the wall, and so the ray is shown to be past
+    /// it on the side that it slopes to only where its slope, less the bend,
+    /// takes it farther than that. `None` where it does not, or where the ray
+    /// comes back to the wall or ends before it is `enough` off.
+    #[must_use]
+    pub fn ray_leaves(
+        &self,
+        (from, dir): (Point3<Interval>, Vec3<Interval>),
+        reach: f64,
+        outward: Vec3<Interval>,
+        (near, enough): (f64, f64),
+    ) -> Option<WallLeft> {
+        let off = point(self.hull_sup()?) * Interval::integer(2);
+        let bend = point(self.bend()?);
+        let slope = dir.dot(outward) / (dir.norm() * outward.norm());
+        let along = if certified_lo(slope) > 0.0 {
+            true
+        } else if certified_hi(slope) < 0.0 {
+            false
+        } else {
+            return None;
+        };
+        // `s·l − k·l²` is what it keeps off by within a bend of `k`, and most at
+        // `s/2k`, where the charge of a bend reads it too.
+        let steep = point(certified_lo(slope.abs()));
+        let peak = if bend.lo() > 0.0 {
+            certified_lo(steep / (bend * Interval::integer(2)))
+        } else {
+            reach
+        };
+        let mut at = peak.min(reach);
+        let keeps = certified_lo(steep * point(at) - bend * point(at).powi(2) - off);
+        if keeps.partial_cmp(&near) != Some(core::cmp::Ordering::Greater) {
+            return None;
+        }
+        let kept = certified_lo(point(keeps) - point(near));
+        if kept > enough {
+            return Some(WallLeft { along, off: kept });
+        }
+        let (frame, rate) = (&self.of.screw.frame, self.of.screw.rate());
+        let spans = self.section_spans();
+        for _ in 0..STEPS {
+            let (x, y, h) = frame.local(from + dir * point(at));
+            let (sin, cos) = (rate * h).sin_cos();
+            let image = (x * cos + y * sin, y * cos - x * sin);
+            let clear = point(off_wall(&spans, image, rate));
+            let clear = certified_lo(clear * (Interval::one() - point(self.skew)) - off);
+            if clear > enough {
+                return Some(WallLeft { along, off: clear });
+            }
+            if clear.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) || at >= reach {
+                return None;
+            }
+            at = (at + 0.9 * clear).min(reach);
+        }
+        None
     }
 
     /// Whether the section has a point at each turn from none to `past`, as

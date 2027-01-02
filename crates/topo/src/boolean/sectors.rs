@@ -4649,8 +4649,9 @@ pub(super) fn touch_side<T: geom_brep::ScalarLanes>(
 }
 
 /// **A bound's departure against another sector's face**
-/// ([`departure_code`]): `None` where the bound is no edge, the face is
-/// at a cone's apex or has no carrier the departure reads.
+/// ([`departure_code`], and of a flat face's divider against a screw's wall
+/// [`flat_divider_departure`]): `None` where the bound is no such curve, the
+/// face is at a cone's apex or has no carrier the departure reads.
 pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
@@ -4658,10 +4659,49 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     in_band: InBandDeparture,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    match bound_and_face(s, which, other) {
-        Some((edge, surface, normal)) => departure_code(edge, surface, normal, in_band, band),
-        None => Ok(None),
+    if let Some((edge, surface, normal)) = bound_and_face(s, which, other) {
+        return departure_code(edge, surface, normal, in_band, band);
     }
+    let theirs = other.carried.as_deref().and_then(|c| c.face.as_ref());
+    let (StarFace::Tangent(normal), Some(surface)) = (other.at_vertex, theirs) else {
+        return Ok(None);
+    };
+    let normal = normal.projected();
+    Ok(flat_divider_departure(s, which, surface, normal, band))
+}
+
+/// **The side of a screw's wall that a divider of a flat face leaves to**
+/// ([`geom_brep::screw_stand::screw_ray_departure`]). A divider there is a
+/// straight ray, and none stands off the wall by more than the two faces tilt
+/// apart, which for a screw's end is its lead: no place for the divider clears
+/// the charge for the wall's bend where the lead does not. `None` for any other
+/// bound or face, and where nothing is shown.
+pub(super) fn flat_divider_departure<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    which: Which,
+    surface: &geom::Surface<T>,
+    normal: OutwardNormal<T::Value>,
+    band: Band,
+) -> Option<SideCode> {
+    surface.screw()?;
+    let carried = s.carried.as_deref()?;
+    let (curve, dir, reach) = match which {
+        Which::Start => (&carried.start, s.start, s.start_reach),
+        Which::End => (&carried.end, s.end, s.end_reach),
+    };
+    let flat = matches!(carried.face, Some(geom::Surface::Plane(_)));
+    if curve.is_some() || !flat || !matches!(reach, BoundSupport::Bisector { .. }) {
+        return None;
+    }
+    let along = geom_brep::screw_stand::screw_ray_departure(
+        SectorPairRead::FaceDeparture,
+        (carried.at, dir),
+        reach.lever().length(),
+        surface,
+        normal.vec(),
+        band,
+    )?;
+    Some(if along { SideCode::Out } else { SideCode::In })
 }
 
 /// A bound's edge, with the other sector's carrier and its outward normal at
