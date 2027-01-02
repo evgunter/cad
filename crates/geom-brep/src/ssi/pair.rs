@@ -96,7 +96,7 @@
 
 use std::cell::OnceCell;
 
-use geom::{NurbsSurface, Surface};
+use geom::{NurbsCurve3, NurbsSurface, Surface};
 use geom_core::k_stats::proved;
 use geom_core::{Band, Margin, Point3, SupSpeed};
 
@@ -516,6 +516,30 @@ impl Section<'_> {
         self
     }
 
+    /// **Whether `carrier` over `params` runs beside the branch that `seed`
+    /// names** ([`Section::branch_at`]), as
+    /// [`super::ImplicitSection::runs_beside`] reads it on two charts.
+    ///
+    /// # Errors
+    ///
+    /// The seed's refusals ([`Section::branch_at`]), and the certificate's of
+    /// `carrier`.
+    pub fn runs_beside(
+        &self,
+        (carrier, params): (&NurbsCurve3<f64>, (f64, f64)),
+        seed: Point3<f64>,
+    ) -> Result<bool, SsiError> {
+        let lane = &self.lane;
+        let (fa, fb) = (
+            foot(lane.a.surface(), seed, lane.band)?,
+            foot(lane.b.surface(), seed, lane.band)?,
+        );
+        let ends = lane.ends();
+        let x = ends.settle([fa.0, fa.1, fb.0, fb.1])?;
+        self.banked
+            .runs_beside(&ends, x, super::printed_piece(carrier, params)?)
+    }
+
     /// **The branch through `seed` of `s1` and `s2`, read about the
     /// pair's own point** (`pose`): where the anchor of the two nets is
     /// not the world's, the nets are re-posed exactly about it, each chart
@@ -704,7 +728,7 @@ impl PairLane<'_> {
         let (root_cell, speed) = self.root_cell();
         let floor = SweepFloor::pair(
             root_cell,
-            self.domain.floor(self.band),
+            self.domain.scale().floor(self.band),
             speed,
             FloorKind::Accounting,
         )?;
@@ -1157,7 +1181,7 @@ impl Section<'_> {
         let (root_cell, speed) = lane.root_cell();
         let seed_floor = SweepFloor::pair(
             root_cell,
-            lane.domain.seed_floor(),
+            lane.domain.scale().seed_floor(),
             speed,
             FloorKind::Seeding,
         )?;
@@ -1249,7 +1273,7 @@ impl PairLane<'_> {
         let (root_cell, speed) = self.root_cell();
         let floor = SweepFloor::pair(
             root_cell,
-            self.domain.floor(self.band),
+            self.domain.scale().floor(self.band),
             speed,
             FloorKind::Accounting,
         )?;
@@ -2159,7 +2183,7 @@ mod r2_ellipse_rows {
             Err(
                 SsiError::TubeStraddles { .. }
                 | SsiError::TubeNotOneArc { .. }
-                | SsiError::SelfCrossingLocus { .. },
+                | SsiError::LocusNearItself { .. },
             ) => {}
             Err(ref e) if e.tube_enclosure_undecided() => {}
             Err(e) => panic!("the ellipse is traced, listed or its tube refused: {e:?}"),

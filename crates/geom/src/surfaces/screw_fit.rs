@@ -63,6 +63,7 @@ mod line;
 mod measure;
 mod span;
 mod stand;
+mod straight;
 
 use core::num::NonZeroUsize;
 use std::sync::OnceLock;
@@ -70,6 +71,7 @@ use std::sync::OnceLock;
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
 pub use stand::{ColumnsUnshown, RadiusColumn, WallRadii};
+pub use straight::StraightWall;
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
@@ -1067,6 +1069,45 @@ impl ScrewNet {
     }
 }
 
+impl ScrewNet {
+    /// How far the net is from the screw that it is read against, by part
+    /// (module docs, "The certificate"), whatever the run's ε.
+    ///
+    /// # Errors
+    ///
+    /// [`ScrewFitError::NotFinite`], and [`ScrewFitError::Shape`] past the
+    /// count of spans that a certificate states.
+    fn strays(&self) -> Result<ScrewCertificate, ScrewFitError> {
+        let reach = max_size(&self.section);
+        let turn_sup = up_mul(turn_strays(self.theta, self.centre), reach);
+        let section_sup = section_strays(&self.of, &self.section)?;
+        let net_sup = self.net_sup;
+        // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
+        // with `|E|` at most the skew, a point's coordinates are off by
+        // `|E|` of how far it stands from the frame's origin, and a length read
+        // in them is the world's over `√(1 − |E|)`.
+        let far = up(up(reach, section_sup), certified_hi(self.of.rise.abs()));
+        let frame_sup = up_mul(self.skew, far);
+        let told = up(up(up(section_sup, turn_sup), net_sup), frame_sup);
+        let hull_sup = if self.skew <= 0.5 {
+            up_mul(told, up(1.0, self.skew))
+        } else {
+            f64::NAN
+        };
+        if !hull_sup.is_finite() {
+            return Err(ScrewFitError::NotFinite);
+        }
+        Ok(ScrewCertificate {
+            spans: u32::try_from(self.spans).map_err(|_| ScrewFitError::Shape)?,
+            section_sup,
+            turn_sup,
+            net_sup,
+            frame_sup,
+            hull_sup,
+        })
+    }
+}
+
 /// How far a frame's three vectors are from unit and square: a bound on
 /// `|RᵀR − 1|`, which bounds by how much of a length the coordinates in it
 /// err.
@@ -1135,40 +1176,16 @@ pub fn certify_screw<T: CertifiedBounds>(
         return Err(ScrewFitError::Window);
     }
     let net = ScrewNet::read(stated, fit)?;
-    let reach = max_size(&net.section);
-    let turn_sup = up_mul(turn_strays(net.theta, net.centre), reach);
-    let section_sup = section_strays(&net.of, &net.section)?;
-    let net_sup = net.net_sup;
-    // All of that is read in the frame's coordinates. Of `RᵀR = 1 + E`
-    // with `|E|` at most the skew, a point's coordinates are off by
-    // `|E|` of how far it stands from the frame's origin, and a length read
-    // in them is the world's over `√(1 − |E|)`.
-    let far = up(up(reach, section_sup), certified_hi(net.of.rise.abs()));
-    let frame_sup = up_mul(net.skew, far);
-    let told = up(up(up(section_sup, turn_sup), net_sup), frame_sup);
-    let hull_sup = if net.skew <= 0.5 {
-        up_mul(told, up(1.0, net.skew))
-    } else {
-        f64::NAN
-    };
-    if !hull_sup.is_finite() {
-        return Err(ScrewFitError::NotFinite);
-    }
+    let strays = net.strays()?;
+    let hull_sup = strays.hull_sup;
     if hull_sup > tol.eps() {
         return Err(ScrewFitError::Strays {
             bound: hull_sup,
             tolerance: tol.eps(),
-            cause: stray_cause(&net.of, reach, hull_sup),
+            cause: stray_cause(&net.of, max_size(&net.section), hull_sup),
         });
     }
-    Ok(ScrewCertificate {
-        spans: u32::try_from(net.spans).map_err(|_| ScrewFitError::Shape)?,
-        section_sup,
-        turn_sup,
-        net_sup,
-        frame_sup,
-        hull_sup,
-    })
+    Ok(strays)
 }
 
 // ------------------------------------------------------------ the lane
@@ -1973,6 +1990,93 @@ mod tests {
                     .along_strut(&read(&leant, far), (1.0, 0.0))
                     .expect("one screw");
                 assert!(strut.sine_sup > 1e-4, "{name}: {strut:?}");
+            }
+        }
+    }
+
+    /// **A line's wall is straight along `u` on its leaning chart, and turns
+    /// along `w` as the bounds say**, and the product of the two ways is what it
+    /// says. Against the described wall, differenced:
+    /// each bound is above what is found at every place and at most a
+    /// hundredth over the most that is, the run along `u` is straight to
+    /// rounding, and the fit is within the stray. An arc's wall has no such
+    /// chart. Red where the lean, a bound's factor or the hand is wrong.
+    #[test]
+    fn a_lines_wall_is_straight_along_its_leaning_chart() {
+        // Every section there lies in a half-plane of the axis. A bar's side
+        // lies in none: its line passes the axis on one side or the other.
+        let bar = cases().into_iter().filter(|(name, _)| *name == "flank");
+        let bar = bar.map(|(_, s)| {
+            let at = |y: f64, z: f64| s.screw.frame.at_local((2.0e-3, y, z));
+            let (a, b) = (at(-1.0e-3, 0.0), at(1.5e-3, 0.2e-3));
+            let curve = Curve3::line(a, UnitVec3::along(b - a));
+            let span = (0.0, long(b - a));
+            ("bar", SweptByScrew { curve, span, ..s })
+        });
+        for (name, s) in cases().into_iter().chain(bar) {
+            let s = SweptByScrew {
+                rise: s.screw.climb.abs() * 1.7,
+                ..s
+            };
+            let fit = built(&s, tol()).fit;
+            let net = ScrewNet::read(&s, &fit).expect("a screw's net");
+            let Some(wall) = net.straight() else {
+                assert!(matches!(s.curve, Curve3::Circle(_)), "{name}");
+                continue;
+            };
+            assert!(wall.stray <= tol().eps() / 4.0, "{name}: {wall:?}");
+            let own = |u: f64, w: f64| (u, w + wall.slope * u);
+            let on = |u: f64, w: f64| {
+                let (u, v) = own(u, w);
+                s.at(u, v * s.rise / wall.end)
+            };
+            let (du, dw) = (1.0e-2, 1.0e-4 * wall.end);
+            let mut most = [0.0_f64; 5];
+            for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (i, j))) {
+                let u = du + (1.0 - 2.0 * du) * f64::from(i) / 8.0;
+                let w = wall.end * f64::from(j) / 8.0;
+                let at = |a: f64, b: f64| on(u + a * du, w + b * dw);
+                let mid = at(0.0, 0.0);
+                let bent = |p: Point3<f64>, q: Point3<f64>| long((p - mid) + (q - mid));
+                let across = (at(1.0, 1.0) - at(1.0, -1.0)) - (at(-1.0, 1.0) - at(-1.0, -1.0));
+                let (along, by) = (at(1.0, 0.0) - at(-1.0, 0.0), at(0.0, 1.0) - at(0.0, -1.0));
+                let product = along.dot(by) / (4.0 * du * dw);
+                assert!(
+                    (product - wall.across).abs() <= 1.0e-5 * wall.first.0 * wall.first.1,
+                    "{name}: {product:e} for {:e}",
+                    wall.across
+                );
+                let found = [
+                    long(at(1.0, 0.0) - at(-1.0, 0.0)) / (2.0 * du),
+                    long(at(0.0, 1.0) - at(0.0, -1.0)) / (2.0 * dw),
+                    bent(at(1.0, 0.0), at(-1.0, 0.0)),
+                    long(across) / (4.0 * du * dw),
+                    bent(at(0.0, 1.0), at(0.0, -1.0)) / dw.powi(2),
+                ];
+                for (m, x) in most.iter_mut().zip(found) {
+                    *m = m.max(x);
+                }
+                let (u, v) = own(u, w);
+                if (0.0..=wall.end).contains(&v) {
+                    assert!(long(fit.eval(u, v) - on(u, w)) <= wall.stray, "{name}");
+                }
+            }
+            assert!(most[2] < 1.0e-15, "{name}: bent by {:e} m", most[2]);
+            assert!(wall.second.0 < 1.0e-12, "{name}: {wall:?}");
+            let bounds = [
+                (wall.first.0, most[0]),
+                (wall.first.1, most[1]),
+                (wall.second.1, most[3]),
+                (wall.second.2, most[4]),
+            ];
+            for (k, (bound, found)) in bounds.into_iter().enumerate() {
+                // Of the differences, what rounding and the steps leave.
+                let by = 1.0e-5 * bound + 1.0e-9;
+                assert!(found <= bound + by, "{name}, {k}: {found:e} over {bound:e}");
+                assert!(
+                    bound <= 1.01 * found + 1.0e-9,
+                    "{name}, {k}: {bound:e} for {found:e}"
+                );
             }
         }
     }

@@ -289,7 +289,7 @@ pub enum CornerFault {
     /// No three of them meet in one point: two have become one plane, or
     /// all share a direction.
     NoPoint,
-    /// Three of them meet in a point that another misses: the vertex
+    /// Three of them meet in a point that is off one of them: the vertex
     /// would split.
     Splits,
 }
@@ -924,18 +924,21 @@ struct Wall<T: Real> {
     was: Vec3<T>,
     /// The outward normal after.
     outward: UnitVec3<T>,
+    /// How far along `outward` the turn takes a point of the wall, for each
+    /// unit that the point stands above the neutral plane.
+    by_height: T,
     /// The plane after, oriented as the stored chart was.
     surface: geom::Surface<T>,
 }
 
-/// A plane at a corner: its outward normal and a point of it, and what
-/// tells it from another plane at the same corner.
+/// A plane at a corner: its outward normal, how far it asks the corner to
+/// move along that, and what tells it from another plane at the same corner.
 struct Plane<T: Real> {
     key: SurfaceKey,
     /// The drafted wall it is, in the plan's list.
     wall: Option<usize>,
-    normal: Vec3<T>,
-    at: Point3<T>,
+    normal: UnitVec3<T>,
+    by: T,
 }
 
 /// [`draft_faces`] at its scalar: the body of the door
@@ -1210,7 +1213,10 @@ fn turned<T: geom_brep::ScalarLanes>(
 
     // ---- The pivot line, and how far the wall reaches from it. ----
     let (t, slope) = n.cross(m).direction_and_length();
-    let near = point_at(body, vertices_of(body, wall)[0]);
+    // The wall's own plane, near a corner that the body holds on it to ε: a
+    // line through the corner itself would shift the wall by what it is off.
+    let corner = point_at(body, vertices_of(body, wall)[0]);
+    let near = corner + n * n.dot(frame.origin() - corner);
     let pivot = near - (m - n * n.dot(m)) * ((near - o).dot(m) / slope.powi(2));
     // The distance to the line, and not to a point of it: a long low wall
     // does not reach far. The wall is bounded by lines, so a vertex is its
@@ -1277,11 +1283,7 @@ fn turned<T: geom_brep::ScalarLanes>(
     }
 
     let outward = UnitVec3::along(after);
-    let axis = if record.sense.same_sense() {
-        outward
-    } else {
-        outward.reversed()
-    };
+    let axis = crate::face_normal::plane_outward_direction(record, outward);
     // The chart turns with the wall: its first axis keeps its part along
     // the pivot line, and its part square to that turns with the normal.
     let u = frame.u_ref();
@@ -1289,12 +1291,16 @@ fn turned<T: geom_brep::ScalarLanes>(
     let surface = geom::Surface::Plane {
         frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(pivot, axis, turned_u)),
     };
+    // A point of the wall stands on `climb` from the pivot line, whose rise
+    // over the neutral plane the wall's own rise has decided is not zero.
+    let climb = t.cross(n);
     Ok(Wall {
         faces,
         pivot,
         along: t,
         was: n,
         outward,
+        by_height: -(outward.get().dot(climb) / m.dot(climb)),
         surface,
     })
 }
@@ -1402,25 +1408,36 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             changed: Vec::new(),
         };
         let wall_index = |face: FaceKey| plan.walls.iter().position(|w| w.faces.contains(&face));
-        let plane = |face: FaceKey| {
+        // The plane of `face` as the draft leaves it, at a corner `height` over
+        // the neutral plane. A plane that holds asks nothing of the corner. A
+        // wall that turned asks what its turn does at that height, and so
+        // nothing on the neutral plane, where the corner stays. What the corner
+        // stood off the wall is no part of that: two near-parallel walls that
+        // turn alike would each ask a part of it, and their sine would divide
+        // the difference. So the corner's distance from the wall goes with the
+        // cosine of the wall's lean, and past ε the edge's certificate refuses.
+        let plane = |face: FaceKey, height: T| {
             let record = proven(&body.faces, face, EntityId::Face);
-            if let Some(i) = wall_index(face) {
-                let wall = &plan.walls[i];
-                return Plane {
-                    key: record.surface,
-                    wall: Some(i),
-                    normal: wall.outward.get(),
-                    at: wall.pivot,
-                };
-            }
             let geom::Surface::Plane { frame } = body.proven_face(face).expect_described() else {
                 unreachable!("{face:?} meets a drafted wall, and every such face was read a plane")
             };
+            let wall = wall_index(face);
+            let (normal, by) = wall.map_or_else(
+                || {
+                    let axis = frame.axis_unit();
+                    let held = crate::face_normal::plane_outward_direction(record, axis);
+                    (held, T::zero())
+                },
+                |i| {
+                    let wall = &plan.walls[i];
+                    (wall.outward, wall.by_height * height)
+                },
+            );
             Plane {
                 key: record.surface,
-                wall: None,
-                normal: crate::face_normal::plane_outward_normal(record, frame.axis()).vec(),
-                at: frame.origin(),
+                wall,
+                normal,
+                by,
             }
         };
 
@@ -1436,18 +1453,19 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             if drafted.is_empty() {
                 continue;
             }
+            let here = point_at(body, vertex);
+            let height = (here - neutral.origin).dot(neutral.normal.get());
             let mut planes: Vec<Plane<T>> = Vec::new();
             for &face in &faces {
-                let p = plane(face);
+                let p = plane(face, height);
                 if !planes.iter().any(|q| q.key == p.key && q.wall == p.wall) {
                     planes.push(p);
                 }
             }
-            let here = point_at(body, vertex);
             let arms = corner_arms(body, vertex).unwrap_or_else(|edge| {
                 unreachable!("{edge:?} is an edge of a body at rest, so it has a curve")
             });
-            let rows: Vec<(Vec3<T>, Point3<T>)> = planes.iter().map(|p| (p.normal, p.at)).collect();
+            let rows: Vec<(UnitVec3<T>, T)> = planes.iter().map(|p| (p.normal, p.by)).collect();
             let point = solve_planar_corner(here, &rows, &arms, band).map_err(|miss| {
                 let fault = match miss {
                     CornerMiss::TooFewPlanes | CornerMiss::Unresolved => CornerFault::NoPoint,
@@ -1568,7 +1586,7 @@ const CLIMB_WEIGHT: f64 = 1_048_576.0;
 /// backwards. **It refuses more than it need**: where a wall passes its
 /// neighbour's plane, the corner goes from the one to the other and a
 /// sound edge climbs the other way too
-/// (`work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
+/// (`work/demould/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
 ///
 /// # Errors
 ///

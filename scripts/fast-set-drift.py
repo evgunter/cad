@@ -390,13 +390,27 @@ def selftest() -> int:
     import tempfile
 
     root = Path(__file__).resolve().parent.parent
-    matrix = re.search(
-        r"^ +shard: \[(.*)\]$", (root / ".github/workflows/fast-set-drift.yml").read_text(), re.M
-    )
-    assert matrix, "fast-set-drift.yml lists the shards it times"
-    assert set(matrix[1].split(", ")) == set(shard_scopes()), (
-        f"fast-set-drift.yml times {matrix[1]}; the gate's shards are {', '.join(shard_scopes())}"
-    )
+    for name in ("fast-set-drift.yml", "nightly.yml"):
+        workflow = (root / ".github/workflows" / name).read_text()
+        matrix = re.search(r"^ +shard: \[(.*)\]$", workflow, re.M)
+        assert matrix, f"{name} lists the shards it builds"
+        assert set(matrix[1].split(", ")) == set(shard_scopes()), (
+            f"{name} builds {matrix[1]}; the gate's shards are {', '.join(shard_scopes())}"
+        )
+    # `workflow` is the nightly's: each shard it builds is listed for
+    # full-suite-coverage, and run whole at every eps, by legs it expects.
+    listed = re.findall(r"test-list-(\w+)\.json", workflow[workflow.index("jq -s") :])
+    assert set(listed) == set(shard_scopes()), f"full-suite-coverage joins the listings of {listed}"
+    legs = re.findall(r"\{eps: (\S+), shard: (\w+), partition: 'hash:(\d+)/(\d+)', part: (\w+)\}", workflow)
+    runs: dict[tuple[str, str], list[tuple[int, int]]] = {}
+    for eps, shard, k, n, _ in legs:
+        runs.setdefault((eps, shard), []).append((int(k), int(n)))
+    rows = {eps for eps, *_ in legs}
+    assert set(runs) == {(eps, shard) for eps in rows for shard in shard_scopes()}, f"a row lacks a shard: {runs}"
+    assert all(sorted(r) == [(k + 1, len(r)) for k in range(len(r))] for r in runs.values()), f"parts missing: {runs}"
+    expects = re.findall(r" (default|1E-06|least)-(\d+of\d+)\b", workflow[workflow.index("scripts/full-suite-coverage.py \"") :])
+    want = [({"1e-6": "1E-06"}.get(eps, eps), part) for eps, *_, part in legs]
+    assert sorted(expects) == sorted(want), f"full-suite-coverage expects {expects}; the legs are {want}"
 
     assert SCREEN == BAR * alone.FASTEST == 0.1875, (
         "a contended reading is no faster than the test alone on its runner, and no runner is "

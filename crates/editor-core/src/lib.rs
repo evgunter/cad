@@ -49,6 +49,7 @@ pub mod mc;
 pub mod measure;
 pub mod meta;
 pub mod mint;
+pub mod mould;
 pub mod names;
 pub mod node;
 mod opening;
@@ -98,6 +99,8 @@ pub mod take_over;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_support;
+pub mod text;
+pub mod threads;
 pub mod trace;
 mod tree;
 pub mod update;
@@ -177,8 +180,8 @@ pub use spoken::{
 
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
-    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count, eval_var,
-    eval_var_count, unparse,
+    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, VarRead, eval, eval_count,
+    eval_var, eval_var_count, unparse,
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
 pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
@@ -210,7 +213,7 @@ pub use names::{
     InterrogateError, JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, LoftFacing,
     LoftRim, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
     NamingError, NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun, PlacedPart, ProfileEdgeRef,
-    ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
+    ProfileVertexRef, RegionRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
     SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead,
     Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, TurnUnread,
     UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band,
@@ -276,6 +279,11 @@ pub use step_handle::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
+pub use text::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+pub use threads::{
+    NoThread, SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    ThreadTableFault,
+};
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,

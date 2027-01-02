@@ -814,6 +814,17 @@ BOUND_AS = {
     "BuriedWitness": "Verdict.buried",
     # A crossing told by a change of side reads on `Verdict.side_change`.
     "SideChangeWitness": "Verdict.side_change",
+    # A claim about a mould reads through the one `Verdict` too: its state,
+    # why it was not decided on `reason`, and the evidence against it, whose
+    # faces are names (`Undercut.leaves`, `ShortFace.face`).
+    "ReleaseVerdict": "Verdict.status",
+    "DraftVerdict": "Verdict.status",
+    "ReleaseUndercut": "Verdict.undercut",
+    "DraftShort": "Verdict.short",
+    "ReleaseUnproven": "Verdict.reason",
+    "ClaimedFace": "ShortFace.face",
+    # Why a least draft asks nothing: the refusal's second word.
+    "LeastDraftRefusal": "EvaluationError.inner_kind",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -1618,9 +1629,11 @@ BOUND_AS = {
     # the index it follows (`VarDecl.index`'s `within`).
     "IndexSeat": "VarDecl.index",
     # Why a source is refused as declared crosses at the carrier's second
-    # word (`unresolved`, `written_in_place`, `kind`, `index_not_count`,
-    # `fresh`).
+    # word (`unresolved`, `written_in_place`, `kind`, `index_not_count`).
     "SourceFault": "EditError.inner_variant",
+    # Why the identities stated for a text's characters were refused
+    # crosses there too (`count`, `not_this_texts`, `repeated`).
+    "TextIdFault": "EditError.inner_variant",
     # Why a family's members could not be listed: the evaluator turns
     # it into its node refusal (`MemberCountFault::node_error`), so it
     # crosses as the tags `index_count` / `index_count_out_of_range`.
@@ -2016,6 +2029,14 @@ FAMILIES: dict[str, str] = {
         "cusp). Closing it needs a Python shape for the value and one "
         "test row per `FailureLever` arm."
     ),
+    "B-TEXT": (
+        "a text and a font as Python writes and reads them: "
+        "`VarDecl.text`, `VarDecl.font`, the font that ships, and what a "
+        "held variable of either kind answers. It is the third PR of "
+        "`work/newverbs/"
+        "a-sketch-holds-text-in-a-font-that-the-document-carries.md`, "
+        "with the sketch's entry that draws one."
+    ),
 }
 
 #: Curated names with no Python spelling at all, by family.
@@ -2188,7 +2209,8 @@ FAMILIES: dict[str, str] = {
 #: Rust, so no Python value is ever one of these. The naming table and
 #: its provenance payloads (`NameTable`, `SeatingRefusal`,
 #: `DuplicateName`, `EntityNamed`, `KindMismatch`, `ShortTie`,
-#: `ProfileEdgeRef`, `ProfileVertexRef`, `edge_name`, `face_name` —
+#: `ProfileEdgeRef`, `ProfileVertexRef`, `RegionRef`, `edge_name`,
+#: `face_name` —
 #: key-to-name inversions with no key to invert), the declared-contact
 #: interior (`ContactPair`, `ContactRefusal`,
 #: `ContactRecords` — `ContactRecords` is behind
@@ -2773,6 +2795,13 @@ NOT_BOUND = {
     "load_refusal_said": SHAPE,
     "node_text": SHAPE,
     "var_text": SHAPE,
+    "CharId": f"{GAP}: B-TEXT the identity of one character of a text",
+    "File": f"{GAP}: B-TEXT a font file that a document holds",
+    "FileHash": f"{GAP}: B-TEXT the name of a font file",
+    "Font": f"{GAP}: B-TEXT a font: its file and its reader",
+    "ReaderId": f"{GAP}: B-TEXT the version of the font reader",
+    "Text": f"{GAP}: B-TEXT a string and the identities of its characters",
+    "TextDecl": f"{GAP}: B-TEXT a text as an edit writes it",
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "node_kind_noun": SHAPE,
@@ -3524,6 +3553,14 @@ NOT_BOUND = {
     "ConstructedLoop": INTERIOR,
     "ProfileProgram": INTERIOR,
     "ProfileVertexRef": INTERIOR,
+    # Which region of a profile a cap's name says it closes: provenance
+    # inside a name, as `ProfileVertexRef` is.
+    "RegionRef": INTERIOR,
+    # Test doors behind `pncad`'s `test-support` feature: a cap's role
+    # and region, for a suite that spells a name without evaluating. The
+    # wheel is never built with it.
+    "cap_role": INTERIOR,
+    "swept_region": INTERIOR,
     "ProgramArcData": INTERIOR,
     "ProgramDirectedTarget": INTERIOR,
     "ProgramDirection": INTERIOR,
@@ -3812,6 +3849,21 @@ NOT_BOUND = {
     # crosses, for `NotAFaceName`'s reason.
     "Label": SHAPE,
     "LabelFault": SHAPE,
+    # A table of threads crosses as `ThreadTable`, its rows as tuples and
+    # its names as `str`, and a size as `VarDecl.thread_size` and
+    # `Doc.thread_size`. A formula writes a size's length as text
+    # (`screw.pitch`), and the constructors' refusals are
+    # `EditError.variant`.
+    "ThreadName": SHAPE,
+    "ThreadRow": SHAPE,
+    "ThreadLength": SHAPE,
+    "ThreadLengths": SHAPE,
+    "NoThread": SHAPE,
+    "ThreadTableFault": SHAPE,
+    # What one leaf of a formula reads; a Python formula is read back as
+    # its text (`Doc.unparse`).
+    "VarRead": SHAPE,
+    "SizeDef": SHAPE,
     # B-FACE-FRAME IS GONE FROM THIS ROSTER, closed at
     # LIB-B-FACE-FRAME, and the id left `FAMILIES` with it. It cited
     # exactly ONE name here — `face_carrier_kind` — which is now in
@@ -4181,6 +4233,10 @@ NOT_BOUND = {
 #: reach what that member is about, at that spelling. Not the same shape, not
 #: the same receiver, and nothing about semantics.
 MEMBERS_BOUND_AS = {
+    # --- a thread's size, one class whose attributes say which arm ---
+    "ThreadSize::Row": "ThreadSize.name",
+    "ThreadSize::Written": ("ThreadSize.diameter", "ThreadSize.pitch"),
+    "VarDecl::Size": "VarDecl.thread_size",
     # --- an interference finding's overlap and quieting assertion ---
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
@@ -4596,6 +4652,8 @@ MEMBERS_NOT_BOUND = {
     # mechanical. It waits on the shape of its address, which is still
     # a slot and is to change:
     # `work/refs/set-expression-is-still-slot-addressed.md`.
+    "VarDecl::Text": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
+    "VarDecl::Font": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitness": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitnessBulk": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",

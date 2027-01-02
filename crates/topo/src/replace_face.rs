@@ -984,8 +984,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// than three distinct planes meet there, or every triple of them
     /// is singular, or — the valence-past-3 shape — the planes do not
     /// concur after the offset, so no point satisfies them all. Refused
-    /// rather than solved on a subset and hoped over: a corner placed
-    /// off one of its own planes is a wrong body no tier catches.
+    /// here, by name, rather than solved on a subset for tier 3 to find
+    /// the corner off one of its own planes.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     TogetherCorner {
@@ -1023,19 +1023,15 @@ pub enum ReplaceFaceError<T: Real> {
     /// disagrees with a moved surface or carrier by `gap`.** Distinct
     /// from [`ReplaceFaceError::VertexDisagreement`], which is the
     /// per-face door's finding about one corner's candidates. This one
-    /// is the simultaneous door's verification net over every edge it re-derives, and THREE
-    /// meters raise it — two about an endpoint, one about the carrier
-    /// itself:
+    /// is the axial door's verification net over every edge it
+    /// re-derives, and TWO meters raise it — one about an endpoint, one
+    /// about the carrier itself. (The planar door runs an edge through
+    /// its two corners, so it has none to disagree.)
     ///
-    /// - `OffsetTogetherRead::EdgeAgreement` (the planar door): the far
-    ///   endpoint — solved independently, against a different triple
-    ///   of planes — read onto the carried line; `gap` is its distance
-    ///   off that line. Two solves agreeing is the claim; this is it
-    ///   failing.
-    /// - `OffsetAxialRead::EdgeAgreement` (the axial door's `param_on`):
-    ///   a moved endpoint read onto the minted carrier; `gap` is the
-    ///   endpoint's distance off it — the same two-solves claim, one
-    ///   carrier kind wider.
+    /// - `OffsetAxialRead::EdgeAgreement` (`param_on`):
+    ///   a moved endpoint, solved independently, read onto the minted
+    ///   carrier; `gap` is the endpoint's distance off it. Two solves
+    ///   agreeing is the claim; this is it failing.
     /// - `OffsetAxialRead::EdgeOnSurface` (the axial door): the minted
     ///   carrier's own MIDPOINT metered against each of the two moved
     ///   surfaces the edge separates; `gap` is the midpoint's residual
@@ -5824,7 +5820,14 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
     let region = region_reach(inc.edge, crate::cover::arc_cover(&inc.carrier, inc.span))?;
     let traced = |over: (T, T)| -> Result<Option<Result<_, CornerVerdict<T>>>, _> {
         let pair = (&line.through, wall);
-        let read = section_near(rooting.lane, pair, (&seed, over), &region, arm, band);
+        let read = section_near(
+            rooting.lane,
+            pair,
+            (&seed, over),
+            (&region).into(),
+            arm,
+            band,
+        );
         let path = match read.map_err(esc)? {
             Ok(path) => path,
             Err(why) => return Ok(Some(Err(CornerVerdict::PathUnread { why: Box::new(why) }))),
@@ -6838,12 +6841,7 @@ fn read_across<T: Decide>(
         _ => false,
     };
     let ruled = |s: &Surface<T>| !matches!(s, Surface::Plane { .. });
-    let widths = [
-        T::one(),
-        T::from_f64(1.25),
-        T::from_f64(1.75),
-        T::from_f64(3.0),
-    ];
+    let widths = geom_brep::section_domain::section_widths();
     let widths = if ruled(a) && ruled(b) {
         &widths[..]
     } else {
