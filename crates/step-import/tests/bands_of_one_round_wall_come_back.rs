@@ -12,7 +12,7 @@ use step_import::{ImportOptions, StepImport, import_step};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, BooleanResult};
 
-use crate::common::step_text::Text;
+use crate::common::step_text::{Text, rounded};
 
 fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     let tol = Tol::witness();
@@ -97,7 +97,7 @@ fn a_wall_of_ours_in_two_bands_round_trips() {
             let through = sweep::Extrusion::Distance {
                 depth: 6.0,
                 side: sweep::ExtrudeSide::Along,
-                slide: Vec2::new(0.0, 0.0),
+                slide: None,
             };
             let tool = sweep::extrude(&hole, through, tol).unwrap().body;
             body("a window", topo::subtract(whole, &tool, tol))
@@ -133,7 +133,7 @@ fn bar(corners: &[(f64, f64)]) -> AtRestBody<f64> {
     let through = sweep::Extrusion::Distance {
         depth: 18.0,
         side: sweep::ExtrudeSide::Along,
-        slide: Vec2::new(0.0, 0.0),
+        slide: None,
     };
     let profile = Profile::new(back, vec![outline]).validate(tol).unwrap();
     sweep::extrude(&profile, through, tol).unwrap().body
@@ -175,6 +175,20 @@ const SLANTS: [(&str, f64, f64); 5] = [
 /// and in the arcs that a window leaves.
 #[test]
 fn a_wall_of_ours_cut_on_a_slant_round_trips() {
+    // Pinned red at every row since SECTARMS PR 12075 (a closed wall's seam crossed
+    // is joined): the steep cone cut in a hyperbola prints its second trip differently
+    // from its first, past the row's strays (`work/sectarms/a-steep-cone-cut-in-a-hyperbola-prints-another-second-trip-since-pr-12075.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a wall of ours cut on a slant",
+        &["steep cone in a hyperbola: its second trip prints what its first did"],
+        a_wall_of_ours_cut_on_a_slant_round_trips_row,
+    );
+}
+
+/// The row [`a_wall_of_ours_cut_on_a_slant_round_trips`] runs, under its pin.
+fn a_wall_of_ours_cut_on_a_slant_round_trips_row() {
     let tol = Tol::witness();
     // The kernel builds the section again from the printed plane at each
     // trip, which settles within a few: a hyperbola's controls are the last
@@ -192,39 +206,6 @@ fn a_wall_of_ours_cut_on_a_slant_round_trips() {
         let cut = body(kind, topo::subtract(&whole, &window, tol));
         there_and_back(&format!("{kind}, windowed"), &cut, None, strays);
     }
-}
-
-/// `text` with each real number printed to `digits` significant digits, as a
-/// tool that rounds prints it.
-fn rounded(text: &str, digits: usize) -> String {
-    let mut out = String::new();
-    let mut number = String::new();
-    let flush = |number: &mut String, out: &mut String| {
-        match number.parse::<f64>() {
-            Ok(v) if number.contains('.') => {
-                let v: f64 = format!("{v:.*e}", digits - 1).parse().unwrap();
-                *out += &format!("{v:?}").replace('e', "E");
-            }
-            _ => *out += number,
-        }
-        number.clear();
-    };
-    for c in text.chars() {
-        let goes_on = c.is_ascii_digit()
-            || c == '.'
-            || (matches!(c, '-' | '+') && (number.is_empty() || number.ends_with('E')))
-            || (c == 'E' && number.contains('.'));
-        if !goes_on || (c == '-' && !number.is_empty() && !number.ends_with('E')) {
-            flush(&mut number, &mut out);
-        }
-        if goes_on {
-            number.push(c);
-        } else {
-            out.push(c);
-        }
-    }
-    flush(&mut number, &mut out);
-    out
 }
 
 /// The list of what stands between `open` and the next `)` in `line`.

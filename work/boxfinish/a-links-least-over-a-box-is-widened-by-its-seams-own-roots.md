@@ -2,10 +2,13 @@
 id: a-links-least-over-a-box-is-widened-by-its-seams-own-roots
 kind: issue
 title: A link's least over a box is widened by the roots of seams, rays that part one face's wedges
-status: open
+status: closed
 opened: 2026-12-27
 priority: P2
 cost: E
+closed: 2026-12-27
+branch: boxfinish/a-seam-ties-nothing
+pr: 11868
 ---
 
 
@@ -20,11 +23,18 @@ the segment `(-0.1, -0.2, -9)` to `(-0.1, -0.2, -1)` turned with it, every coord
 
 The edge's is the link that a gap of two edges reads.
 
-**Likely cause, by reading.** An edge's faces are half-planes, each held as two wedges with a ray between them, a seam.
-`lowest_on` ties every seam with the planes and rays that it does not lie in. A seam is nowhere nearer than its own
-plane, so none of its roots is ever the least, but over a box a root with a wide place is read over all of it. A
-vertex's faces here are one wedge each and have none. Not tried: leaving the seams out of the ties.
+**The cause.** A face at a link is held as wedges with rays between them, seams: at an edge its half-plane is cut
+towards the face's other corners, and at a vertex too where the face has more than three. `lowest_on` tied every seam
+with the planes and rays that it does not lie in. A seam is nowhere nearer than its own plane, so none of its ties is
+ever the least, but over a box a tie with a wide place is read over all of it.
 
 `lowest_on` tells the seams from the edges already (`seams`), for the bound on lost roots.
 
 **Done when** the edge's reading in the table is as near as the vertex's, or the cause is shown to be another.
+
+## Closed (2026-12-27)
+
+The seams tie nothing (`ties` in `Link::lowest_on`), and a line ties once. Over 27 poses at four widths, at edge and
+vertex links, the block as laid and turned, 432 readings: 127 stand nearer their members' least, none farther. The seven
+that refused all answer, and 72 more derivatives have a bound. The table's edge reads 9.4e-6 at 1e-6 and 0.011 at 1e-3.
+Row: `a_long_edge_beside_a_long_edge_keeps_its_least_and_its_derivative`, at both links.

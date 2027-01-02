@@ -167,6 +167,23 @@ impl<T: geom_core::Real> Read<T> {
         &self.cover
     }
 
+    /// The axis of the first circle or ellipse on the boundary: the normal of
+    /// the plane that a rim of the face lies in.
+    pub(super) fn rim(&self) -> Option<geom::Line<T>> {
+        self.depths.iter().find_map(|p| match (p.depth, p.source) {
+            (Around::Line(line), Source::Arc(..)) => Some(line),
+            _ => None,
+        })
+    }
+
+    /// The two ends of that circle's or ellipse's arc.
+    pub(super) fn rim_ends(&self) -> Option<(Point3<T>, Point3<T>)> {
+        self.depths.iter().find_map(|p| match p.source {
+            Source::Arc(p, q) => Some((p, q)),
+            Source::Cover => None,
+        })
+    }
+
     /// The depths the face's cover proposes ([`Source::Cover`]).
     fn cover_sites(&self) -> Vec<Around<T>> {
         self.depths
@@ -340,29 +357,34 @@ struct Carried<T: geom_core::Real> {
     in_b: Around<T>,
 }
 
-/// **Each gap in depth between two faces**, read as `ra`, `rb`
-/// ([`face_read`]) off the bodies of their seats, each in its body's
-/// coordinates.
-///
-/// For each depth either proposes and each order of the two, one face's
-/// least depth less the other's greatest, less `allowed`, where both are
-/// read; each face's depth about the site is read in its own
-/// coordinates, a site of `b`'s carried into `a`'s through the seats'
-/// relative motion ([`Seat::relative`]) and one of `a`'s into `b`'s
-/// through its inverse. A gap that is positive bounds
-/// the faces' separation from below; any other says nothing of the
-/// pair, and a relative motion that does not hold finite numbers
-/// yields no gap.
-///
-/// # Panics
-///
-/// As [`face_read`].
-pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
-    (seat_a, a, ra): (Seat<'r, T>, FaceKey, &'r Read<T>),
-    (seat_b, b, rb): (Seat<'r, T>, FaceKey, &'r Read<T>),
-    allowed: BandWidth,
-    band: Band,
-) -> impl Iterator<Item = T> + 'r {
+/// A face of a body, as the depth gap reads it.
+type Seated<'r, T> = (Seat<'r, T>, FaceKey, &'r Read<T>);
+
+/// **One depth to read two faces in**: a site either proposes, in the
+/// coordinates of each, and which of the two is the farther out.
+struct Order<'r, T: geom_core::Real> {
+    outer: (&'r Body<T>, FaceKey, &'r Read<T>, Around<T>),
+    inner: (&'r Read<T>, Around<T>),
+}
+
+impl<T: geom_brep::ScalarLanes> Order<'_, T> {
+    /// The outer face's least depth less the inner's greatest, less
+    /// `allowed`, where both are read. A least bound costs a point
+    /// placement, so it is read only against a greatest that there is.
+    fn gap(&self, allowed: BandWidth, band: Band) -> Option<T> {
+        let (body, f, read, at) = &self.outer;
+        let hi = greatest_on(self.inner.0, &self.inner.1)?;
+        let lo = least_on(body, *f, read, at, band)?;
+        Some(gap(hi, lo, allowed))
+    }
+}
+
+/// **Every depth to read two faces in** ([`gaps_in_depth`]): each site
+/// either proposes, in both orders of the two.
+fn orders<'r, T: geom_brep::ScalarLanes>(
+    (seat_a, a, ra): Seated<'r, T>,
+    (seat_b, b, rb): Seated<'r, T>,
+) -> impl Iterator<Item = Order<'r, T>> {
     let (body_a, body_b) = (seat_a.body(), seat_b.body());
     let carry =
         |into: Option<RigidMotion<T>>, site: Around<T>| into.map_or(site, |m| site.moved(&m));
@@ -383,25 +405,51 @@ pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
         of_a.chain(of_b)
     });
     sites.flat_map(move |Carried { in_a, in_b }| {
-        // A least bound costs a point placement, so it is read only
-        // against a greatest the other face has.
         [
-            ((body_b, b, rb, in_b), (ra, in_a)),
-            ((body_a, a, ra, in_a), (rb, in_b)),
+            Order {
+                outer: (body_b, b, rb, in_b),
+                inner: (ra, in_a),
+            },
+            Order {
+                outer: (body_a, a, ra, in_a),
+                inner: (rb, in_b),
+            },
         ]
-        .into_iter()
-        .filter_map(move |((body, f, lo, lo_at), (hi, hi_at))| {
-            let hi = greatest_on(hi, &hi_at)?;
-            let lo = least_on(body, f, lo, &lo_at, band)?;
-            Some(gap(hi, lo, allowed))
-        })
     })
+}
+
+/// **Each gap in depth between two faces**, read as `ra`, `rb`
+/// ([`face_read`]) off the bodies of their seats, each in its body's
+/// coordinates.
+///
+/// For each depth either proposes and each order of the two, one face's
+/// least depth less the other's greatest, less `allowed`, where both are
+/// read; each face's depth about the site is read in its own
+/// coordinates, a site of `b`'s carried into `a`'s through the seats'
+/// relative motion ([`Seat::relative`]) and one of `a`'s into `b`'s
+/// through its inverse. A gap that is positive bounds
+/// the faces' separation from below; any other says nothing of the
+/// pair, and a relative motion that does not hold finite numbers
+/// yields no gap.
+///
+/// # Panics
+///
+/// As [`face_read`].
+pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
+    a: Seated<'r, T>,
+    b: Seated<'r, T>,
+    allowed: BandWidth,
+    band: Band,
+) -> impl Iterator<Item = T> + 'r {
+    orders(a, b).filter_map(move |order| order.gap(allowed, band))
 }
 
 /// **Whether the faces `a` of `x` and `b` of `y`, read as `ra`, `rb`
 /// ([`face_read`]) in one frame, are apart in some depth** either
 /// proposes (module docs): whether a gap of [`gaps_in_depth`], less
-/// `allowed`, shows it.
+/// `allowed`, shows it. Each gap is a proof by itself, so each is an attempt
+/// at one question: one that clears leaves nothing of the others open,
+/// whichever of the two faces is handed in first.
 ///
 /// # Panics
 ///
@@ -412,8 +460,11 @@ pub(super) fn apart_in_depth<T: geom_brep::ScalarLanes>(
     allowed: BandWidth,
     band: Band,
 ) -> bool {
-    let (x, y) = ((Seat::own(x), a, ra), (Seat::own(y), b, rb));
-    gaps_in_depth(x, y, allowed, band).any(|gap| clears(gap, band))
+    let orders = orders((Seat::own(x), a, ra), (Seat::own(y), b, rb));
+    crate::separating::any_parts(orders, |order| {
+        let gap = order.gap(allowed, band);
+        Some(gap.is_some_and(|gap| clears(gap, band)))
+    }) == Some(true)
 }
 
 /// [`toward`], then [`across`].
@@ -444,7 +495,7 @@ pub(super) fn proposed<T: Decide>(
 /// keep the first at every scalar (ledger row F91). A member may take
 /// another segment than its box did, and two things are true of it all the
 /// same: the gap along the box's aim is decided for every member, and what
-/// the record says ([`DepthGapRead::Toward`]) is of the distance of the
+/// it leaves undecided ([`DepthGapRead::Toward`]) is of the distance of the
 /// nearest segment, whichever that is, and not of the one kept
 /// ([`off_all`]).
 ///

@@ -38,7 +38,7 @@ fn validated(lp: ProfileLoop<f64>) -> ValidatedProfile<f64> {
 
 /// Whether a validated profile holds an ellipse arc, which no sweep takes.
 fn holds_an_ellipse(profile: &ValidatedProfile<f64>) -> bool {
-    let mut segments = profile.loops().iter().flat_map(|lp| lp.segments());
+    let mut segments = profile.loops().flat_map(|lp| lp.segments());
     segments.any(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
 }
 
@@ -50,7 +50,7 @@ fn sound(body: &topo::Body<f64>, what: &str) {
 fn extruded(lp: ProfileLoop<f64>, what: &str) {
     let pull = Extrusion::Distance {
         depth: 1.0,
-        slide: Vec2::new(0.0, 0.0),
+        slide: None,
         side: ExtrudeSide::Along,
     };
     let built = sweep::extrude(&validated(lp), pull, Tol::witness())
@@ -82,7 +82,7 @@ fn past_the_circle_only_the_unbuilt_wall_refuses() {
     for step in [-20.0, -3.0, -0.51, 0.51, 3.0, 20.0] {
         let pull = Extrusion::Distance {
             depth: 1.0,
-            slide: Vec2::new(0.0, 0.0),
+            slide: None,
             side: ExtrudeSide::Along,
         };
         let got = sweep::extrude(&validated(whole(0.0, step)), pull, Tol::witness());
@@ -133,7 +133,11 @@ fn a_round_leg_between_walls_builds_smooth() {
         ]);
         let what = format!("{step} from a circle, turned {turn}");
         assert_eq!(
-            validated(lp.clone()).loops()[0].tangent_joints(),
+            validated(lp.clone())
+                .loops()
+                .next()
+                .unwrap()
+                .tangent_joints(),
             [1, 2],
             "{what}"
         );

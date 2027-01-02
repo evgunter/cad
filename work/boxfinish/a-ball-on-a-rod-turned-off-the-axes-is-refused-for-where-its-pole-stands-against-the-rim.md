@@ -2,11 +2,12 @@
 id: a-ball-on-a-rod-turned-off-the-axes-is-refused-for-where-its-pole-stands-against-the-rim
 kind: issue
 title: A half ball on a rod turned off the coordinate axes is refused at every width: f64 reads the pole's nearest point on the rim off rounding noise, and the box reads the pole on the rim's axis
-status: dispatched
+status: closed
+pr: 11855
 opened: 2026-12-27
+closed: 2026-12-27
 priority: P1
 cost: M
-branch: boxfinish/a-pole-is-read-off-the-whole-circle-first
 refs: [a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame, which-conic-is-read-across-the-other-parts-a-box-from-its-members]
 ---
 
@@ -38,3 +39,28 @@ must not start to refuse.
 **Not looked for**: why the two oblique frames take about six times as long as the others.
 
 **Done when** the seven frames certify in one leaf, with the refused one as a row.
+
+## Closed (2026-12-27)
+
+Whether a chart's singular point is on an edge is asked in one search
+(`chart_singularity`'s `EDGES_THROUGH`, over `k_stats::read_candidate`), by both of its readers:
+`place_on_boundary`, and `walk_loop`, which asks through it. An edge that the point is off leaves
+nothing on the record, whichever reading said so. The distance to the whole carrier is read first.
+Where that leaves the edge open its two ends are asked, and an end left open is an answer of its own,
+which a split settles.
+
+**What makes the drop sound**: an end is off at a box only where it is at every member. A box that is
+named as far as a turn past an arc's start holds members on the copy before, inside the arc, so a gap
+from an end is read on both copies (`Span::end_gap`, `Period::copies_from`). The review of the first
+form of this cure found a box certified over such a member, wider than the documents' by far.
+
+**The point, printed**: the pole stands 6.1e-17 m off the rim's axis, and `f64` read an angle of
+-2.76 rad off that, inside the arc.
+
+Driven at a half width of 1e-5, all seven frames certified in one leaf before the review's fixes, the
+refused one in 560 s alone, too dear for a row. With them the refused frame and the upright one were
+driven again, and certify in one leaf. The other five were not. The row is the union alone, at `f64` and over a thin box, in five
+frames (`sweep`'s `a_half_ball_on_a_turned_rod_unites_by_one_record_over_a_thin_box`): on main it
+parts in four of them, this one included, at the readings of the document.
+
+**Still not looked for**: why the two oblique frames take about six times as long as the others.

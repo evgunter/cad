@@ -11,7 +11,7 @@ use geom_brep::curve_face::{CrossWhy, Undecided};
 use geom_brep::curve_pair::MeetFault;
 use geom_core::{Band, Indeterminate, Point3};
 
-use crate::offset_derive::CornerVerdict;
+use crate::offset_derive::{CornerVerdict, sine_between};
 
 /// **What the curve × face table reads of a surface along a carrier's span**:
 /// the crossings it proposes, and the stretches it leaves unread.
@@ -20,6 +20,10 @@ use crate::offset_derive::CornerVerdict;
 ///
 /// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
 /// - a reading in the band escalates (the outer `Err`);
+/// - a touch the table proved along a spline is no root, and is read after
+///   the stretches it did not read: [`CornerVerdict::Graze`]. Against a
+///   spline wall, which has no implicit form to read the sine in, it is one
+///   of those;
 /// - a carrier the pose reads lying in the surface has no root along it
 ///   ([`CornerVerdict::Unsupported`]);
 /// - a window over the whole span that the composite reads as unsettled
@@ -40,13 +44,15 @@ pub(crate) struct Crossings {
     windows: Vec<Undecided<f64, CrossWhy>>,
     beside: Vec<geom_brep::curve_face::BesideEnd<f64>>,
     domain: (f64, f64),
+    /// The touches' arcs, each with its sine.
+    grazed: Vec<((f64, f64), f64)>,
 }
 
 /// An answer of a reading of the table: a verdict, or a reading in the band.
 type Read<R> = Result<Result<R, CornerVerdict<f64>>, Indeterminate>;
 
 /// Why a window was not read, as the verdict it is.
-pub(crate) fn unread<R>(why: CrossWhy) -> Read<R> {
+fn unread<R>(why: CrossWhy) -> Read<R> {
     match (why.fault(), why.diag()) {
         (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
         (None, Some(diag)) => Err(diag),
@@ -65,8 +71,8 @@ impl Crossings {
         surface: &Surface<f64>,
         band: Band,
     ) -> Read<Self> {
-        use geom_brep::curve_face::{Pose, cross};
-        let (found, windows, beside) = match cross(span, surface, band) {
+        use geom_brep::curve_face::{Pose, cross, crossings_alone};
+        let (mut found, mut windows, beside) = match cross(span, surface, band) {
             Ok(read) => match read.pose {
                 Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
                 Pose::Lies(_) => {
@@ -90,11 +96,26 @@ impl Crossings {
             },
             Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
         };
+        let carrier = span.carrier();
+        let mut grazed = Vec::new();
+        if matches!(carrier, Curve3::Nurbs(_)) {
+            if !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_)) {
+                grazed.extend(found.iter().filter_map(|m| {
+                    let (arc, t) = (m.touch()?, m.place.value());
+                    let sine = sine_between(surface, carrier.eval(t), carrier.deriv(t));
+                    Some((arc, sine))
+                }));
+            }
+            let touches;
+            (found, touches) = crossings_alone(found);
+            windows.extend(touches);
+        }
         let read = Self {
             found,
             windows,
             beside,
             domain: span.params(),
+            grazed,
         };
         if let Some(fault) = read.windows.iter().find(|w| w.why.fault().is_some()) {
             return unread(fault.why);
@@ -104,14 +125,30 @@ impl Crossings {
                 CrossWhy::Method {
                     fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                     ..
-                } => Ok(Err(CornerVerdict::Unsupported {
+                } if read.graze(whole).is_none() => Ok(Err(CornerVerdict::Unsupported {
                     what: "the edge is not told apart from the moved surface along its whole \
                            carrier",
                 })),
-                why => unread(why),
+                _ => read.unread(whole),
             };
         }
         Ok(Ok(read))
+    }
+
+    /// The sine of the touch that `w` is, where it is one.
+    fn graze(&self, w: &Undecided<f64, CrossWhy>) -> Option<f64> {
+        let mut grazed = self.grazed.iter();
+        grazed
+            .find(|(arc, _)| *arc == w.window)
+            .map(|&(_, sine)| sine)
+    }
+
+    /// Why window `w` carries no root, as the verdict it is.
+    pub(crate) fn unread<R>(&self, w: &Undecided<f64, CrossWhy>) -> Read<R> {
+        match self.graze(w) {
+            Some(sine) => Ok(Err(CornerVerdict::Graze { sine })),
+            None => unread(w.why),
+        }
     }
 
     /// Which ends of the span `w` reaches.
@@ -119,18 +156,22 @@ impl Crossings {
         [w.window.0 <= self.domain.0, w.window.1 >= self.domain.1]
     }
 
-    /// Why a stretch away from the ends was not read, of those whose window
+    /// A stretch away from the ends that was not read, of those whose window
     /// is `among`.
-    pub(crate) fn unread_inside(&self, among: impl Fn(&(f64, f64)) -> bool) -> Option<CrossWhy> {
+    pub(crate) fn unread_inside(
+        &self,
+        among: impl Fn(&(f64, f64)) -> bool,
+    ) -> Option<&Undecided<f64, CrossWhy>> {
         let mut windows = self.windows.iter().filter(|w| among(&w.window));
-        windows
-            .find(|w| self.ends(w) == [false, false])
-            .map(|w| w.why)
+        windows.find(|w| self.ends(w) == [false, false])
     }
 
-    /// Why a stretch at an end that carries no root was not read, of those
+    /// A stretch at an end that was not read and carries no root, of those
     /// whose window is `among`.
-    pub(crate) fn unread_at_an_end(&self, among: impl Fn(&(f64, f64)) -> bool) -> Option<CrossWhy> {
+    pub(crate) fn unread_at_an_end(
+        &self,
+        among: impl Fn(&(f64, f64)) -> bool,
+    ) -> Option<&Undecided<f64, CrossWhy>> {
         let carries = |w: &Undecided<f64, CrossWhy>| {
             self.beside.iter().any(|b| {
                 let (lo, hi) = b.window();
@@ -138,9 +179,7 @@ impl Crossings {
             })
         };
         let mut windows = self.windows.iter().filter(|w| among(&w.window));
-        windows
-            .find(|w| self.ends(w) != [false, false] && !carries(w))
-            .map(|w| w.why)
+        windows.find(|w| self.ends(w) != [false, false] && !carries(w))
     }
 
     /// The roots read, the found meetings and the carried ones, each by its
@@ -210,16 +249,16 @@ fn crossing_by_the_table(
         Err(verdict) => return Ok(Err(verdict)),
     };
     let every = |_: &(f64, f64)| true;
-    if let Some(why) = read.unread_inside(every) {
-        return unread(why);
+    if let Some(stretch) = read.unread_inside(every) {
+        return read.unread(stretch);
     }
     let mut roots: Vec<_> = read.roots().collect();
     roots.sort_by(|a, b| (a.0 - seed).abs().total_cmp(&(b.0 - seed).abs()));
     let Some((&(_, nearest), others)) = roots.split_first() else {
         return Ok(Ok(None));
     };
-    if let Some(why) = read.unread_at_an_end(every) {
-        return unread(why);
+    if let Some(stretch) = read.unread_at_an_end(every) {
+        return read.unread(stretch);
     }
     Ok(read.stored(nearest, &span, surface, band)?.map(|stored| {
         let (t, _, _) = stored.into_parts();

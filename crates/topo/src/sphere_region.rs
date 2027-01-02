@@ -207,6 +207,11 @@ geom_core::decisions! {
         SplineOn,
         /// A piece of a spline edge is a point within the band.
         SplineLeaf,
+        /// One edge of a spheroid face is alone near a point, and the point
+        /// is off it to one side (`spheroid_region`).
+        Beside,
+        /// A spheroid face's point has its image clear of every edge's.
+        ImageClear,
     }
 }
 
@@ -254,7 +259,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// neither a circle nor a spline — a line, an ellipse or a spiric, none
 /// of which lies on a sphere — or is a gap in the boundary
 /// ([`region::boundary`]). A spline is read on
-/// its certified carrier (a periodic cubic's clamped view over the
+/// its certified carrier (a periodic spline's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed by the curve × face table's ring
 /// composite at the region's scalar ([`region::meetings`]).

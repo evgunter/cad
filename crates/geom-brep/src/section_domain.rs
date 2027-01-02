@@ -24,11 +24,16 @@
 //! ([`read_widening`]), and so it is where a carrier's cut falls within a
 //! span of its fit of the edge ([`clears_its_cuts`]). The sphere is not
 //! geometry, so neither reading says anything about the section. Where no
-//! wider ball answers, the edge's own does ([`read_past_an_edge`]). That is no retry: each ball is another
-//! question, whose answer is proved whole on its own, and neither a refusal
-//! that a ball does decide nor a miss of the printed edge is asked again. `geom-brep`'s "nothing is
-//! retried" is about the locus certificate, which halves its spans until
-//! one rule stops it.
+//! wider ball answers, the edge's own does ([`read_past_an_edge`]). That is
+//! no retry: each ball is another question, whose answer is proved whole on
+//! its own, and neither a refusal that a ball does decide nor a miss of the
+//! printed edge is asked again. `geom-brep`'s "nothing is retried" is about
+//! the locus certificate, which halves its spans until one rule stops it.
+//!
+//! **A spline wall's section takes no ball**: its two charts bound it, and it
+//! is marched from a point of the edge. The place of that point is the
+//! caller's choice as a ball is, so a march whose step lands in the band is
+//! asked from the next of [`seed_shares`].
 //!
 //! **A curve read over a wider ball is the one a narrower ball holds.** The
 //! two surfaces alone fix the section, and a ball only says which of it is
@@ -121,6 +126,20 @@ pub fn widths_past_an_edge<T: Real>() -> [T; 3] {
     [near, middle, far]
 }
 
+/// **Where on an edge a spline wall's section is marched from, in turn**
+/// ([`read_widening`]), as shares of the edge's parameter: its middle, then
+/// places apart from it and from the edge's ends. *Today's means*, as the
+/// widths are.
+#[must_use]
+pub fn seed_shares<T: Real>() -> [T; 4] {
+    [
+        T::from_f64(0.5),
+        T::from_f64(0.375),
+        T::from_f64(0.625),
+        T::from_f64(0.25),
+    ]
+}
+
 /// Whether `source` is the ruling sweep's reading of a cell against the
 /// sphere of its [`SectionDomain`], which another domain may decide. Every
 /// other reading is of the two surfaces, and stands on any domain.
@@ -143,11 +162,9 @@ pub fn reads_the_domain(source: &Indeterminate) -> bool {
 pub enum Width {
     /// The first.
     First,
-    /// A wider one, read because no narrower one answered.
-    Wider,
-    /// A wider one, read because a narrower one's answer is cut beside what
-    /// is asked for ([`Standing::Cut`]).
-    PastACut,
+    /// A later one, read because none before it answered or its answer is cut
+    /// beside what is asked for ([`Standing::Cut`]).
+    Later,
     /// The edge's own, read last ([`read_past_an_edge`]).
     Own,
 }
@@ -181,13 +198,10 @@ pub fn read_widening<T: Real, R>(
     let climbed = climb(Answering::First, widths.iter().copied(), |wide| {
         let got = read(wide);
         let stands = standing(width, &got);
-        if width == Width::First {
-            width = Width::Wider;
-        }
+        width = Width::Later;
         match stands {
             Standing::Answers => Rung::Answers(got),
             Standing::Cut => {
-                width = Width::PastACut;
                 cut = Some(got);
                 Rung::Passes
             }
@@ -298,7 +312,7 @@ mod tests {
         band: Band,
     ) -> Read {
         let march = Some(SsiLane::marched());
-        match crate::pair_section_over(a, b, (region, domain), march, band)? {
+        match crate::pair_section_listed(a, b, (region, domain), march, band)? {
             SectionRead::Built(section) => Ok(section
                 .carry(march, band)
                 .expect("the section is carried")
@@ -415,14 +429,9 @@ mod tests {
                 wide
             },
             |width, wide| {
-                let cut = section_widths()
-                    .into_iter()
-                    .take_while(|w| w < wide)
-                    .any(|w| stands(w) == Standing::Cut);
-                let expected = match cut {
-                    true => Width::PastACut,
-                    false if *wide == 1.0 => Width::First,
-                    false => Width::Wider,
+                let expected = match *wide == 1.0 {
+                    true => Width::First,
+                    false => Width::Later,
                 };
                 assert_eq!(width, expected);
                 stands(*wide)

@@ -86,12 +86,14 @@
 //!   reading of a spiric edge ([`PiecedArc::contact`] on a
 //!   [`SpiricArc`]) — the distance to an end, a piece's ball's clearance
 //!   from the point, the distance to a point of the arc, and a piece's
-//!   own radius, which ends the halving.
+//!   own radius, or a multiple of it, which ends the halving
+//!   (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{end,clear,on,leaf}`**: the boundary
 //!   reading of a spline edge ([`PiecedArc::contact`] on a
 //!   [`SplineArc`]) — the distance to an end, a piece's control ball's
 //!   clearance from the point, the distance to the piece's start point,
-//!   and the control ball's own radius, which ends the halving.
+//!   and the control ball's own radius, or a multiple of it, which ends
+//!   the halving (`rows::ArcRows`).
 //! - **`point_in_arc_loop_spline_{side,turn,advance}`**: a ray's
 //!   crossing of a spline piece ([`PiecedCrossing::crossings`]) — a control
 //!   point's offset from the ray line, a step of those offsets along the
@@ -140,7 +142,7 @@ use crate::entity::{EdgeKey, EntityId, LoopKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{AreaCycle, NoArea};
-use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
+use crate::pieced_arc::{ArcHit, ArcRefusal, OnEdgeAt, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault, SegmentRows};
 use crate::read_as::{AsStored, AsValue, ReadAs};
 use crate::spiric_arc::SpiricArc;
@@ -1139,7 +1141,7 @@ pub(crate) enum OffEdge {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum OnEdge {
     /// [`EdgeContact::On`].
-    On(MarginDiag),
+    On(OnEdgeAt),
     /// [`EdgeContact::End`].
     End,
 }
@@ -1165,7 +1167,7 @@ pub(crate) enum EdgeContact {
     Off,
     /// On the edge, clear of a conic's ends, by the margin that decided
     /// the point on it.
-    On(MarginDiag),
+    On(OnEdgeAt),
     /// Within the band of one of a curved edge's two carrier ends.
     End,
     /// The reading could not place the point: a spiric's or a spline's
@@ -1213,13 +1215,13 @@ impl<T: Decide> LoopEdge<T> {
             Self::Straight(read) => {
                 let rows = rows.line().segment_rows();
                 match on_straight_edge(*read, (a, b), q, &rows, band)? {
-                    Some(on) => EdgeContact::On(on),
+                    Some(on) => EdgeContact::On(on.into()),
                     None => EdgeContact::Off,
                 }
             }
             Self::Conic(k) => match k.hit(q, band)? {
                 ConicHit::Off => EdgeContact::Off,
-                ConicHit::On(on) => EdgeContact::On(on),
+                ConicHit::On(on) => EdgeContact::On(on.into()),
                 ConicHit::End => EdgeContact::End,
                 ConicHit::Unsettled => EdgeContact::Unread,
             },

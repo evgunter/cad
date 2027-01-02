@@ -959,7 +959,7 @@ fn split_face_once(
         .iter()
         .zip(&corners(&hi, false))
         .all(|(&l, &h)| near(l, h));
-    let up_is_low = up_is_below(sense, along_v);
+    let up_is_low = up_is_below(solid.faces[fi].drawn(), along_v);
     let cut = children
         .line(solid, face_id, parent, knot, along_v)
         .ok_or(refuse(
@@ -1099,7 +1099,7 @@ fn split_face_once(
                      at the file's band",
                 )
             })?;
-        if met.shared.is_some() {
+        if let curve_pair::AsOne::One { .. } = met.as_one() {
             return Err(refuse(
                 "a boundary edge shares a run with the knot's iso line",
             ));

@@ -25,9 +25,10 @@ kept at `x ≤ 0.3`, united with the brick
 |---|---|---|
 | 0.97 | `EdgeUndescribed` | builds at 1e-6 and 1e-9, `Escalated` at 1.37e-12 |
 | -0.97 | builds at 1e-6 and 1e-9 | `OneRecordUncertified` at 1e-6 and 1e-9, `Escalated` at 1.37e-12 |
-| 0.99, -0.99 | `Join`, by the vertex's margin | `Escalated` |
+| 0.99 | `Join`, by the vertex's margin | `ResultInvalid` (`FitGap`, a limit); `Escalated` before PR 11224 |
+| -0.99 | `Join`, by the vertex's margin | `OneRecordUncertified` (`TubeNotOneArc`); `Escalated` before PR 11224 |
 
-The last line is the same at 1e-6, 1e-9 and 1.37e-12, and
+The last two lines are the same at 1e-6 and 1e-9, and
 `a_brick_just_inside_the_band_off_a_round_lofts_cut_joins_it` holds it.
 -0.97 with the loft first was not run at 1.37e-12.
 
@@ -68,3 +69,8 @@ defect.
 
 No pose here ends in an abort or an invalid result. The edge at 0.97 stays
 open as its own row, above.
+
+**2026-12-27, the brick first at ±0.99** no longer reads `Escalated`: the edge is
+read on the rim, at every ε, and the pose refuses later, as a limit. So does
+-0.97 at 1.37e-12. The table above is as it was at the closing; what stands is in
+`a-brick-just-inside-the-band-off-a-cut-loft-is-refused-by-its-results-checks-in-one-order`.

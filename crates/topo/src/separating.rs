@@ -379,6 +379,63 @@ pub(crate) fn every(readings: impl IntoIterator<Item = Option<bool>>) -> Option<
         .unwrap_or(Some(true))
 }
 
+/// **Whether one of `proofs` shows a pair apart**, each a proof by itself and
+/// so an attempt at one question ([`SeparatingRead::Apart`]): one that shows
+/// it leaves nothing that the others left undecided. Where none does, one
+/// escalation stands for all of them, or, with nothing undecided and none
+/// refused, the answer that nothing parts the two. `None` where none
+/// parts them and one refused.
+pub(crate) fn any_parts<P>(
+    proofs: impl IntoIterator<Item = P>,
+    parts: impl FnMut(P) -> Option<bool>,
+) -> Option<bool> {
+    any_shows(SeparatingRead::Apart, proofs, parts)
+}
+
+/// [`any_parts`]' reading of any `question` that each of `proofs` answers yes
+/// by itself.
+pub(crate) fn any_shows<P>(
+    question: impl geom_core::decision::Names,
+    proofs: impl IntoIterator<Item = P>,
+    mut shows: impl FnMut(P) -> Option<bool>,
+) -> Option<bool> {
+    // An attempt that fails reports whether it was refused. A smaller box may
+    // read what was (a cover whose points are no numbers over this one), so
+    // beside a refusal nothing is final.
+    let read = read_in_turn(question, proofs, |proof| {
+        let shows = shows(proof);
+        let ended = |ending, refused| {
+            Err(Ended {
+                ending,
+                report: refused,
+            })
+        };
+        Ok::<_, core::convert::Infallible>(match shows {
+            Some(true) => Ok(Sign::Positive),
+            Some(false) => ended(AttemptEnd::Unread, false),
+            None => ended(AttemptEnd::Unsettled, true),
+        })
+    });
+    let left = |attempts: Vec<(AttemptEnd, bool)>| {
+        let refused = attempts.iter().any(|(_, refused)| *refused);
+        (!refused).then_some(false)
+    };
+    match read {
+        Ok(Ok(_)) => Some(true),
+        // reader_door: door — the question's own escalation is on the record, and the caller reads the pair on
+        Ok(Err(Unanswered::Escalated { attempts, .. })) => left(attempts),
+        // reader_door: door — nothing shows it: that answer is recorded here, unless a reading refused, which is no answer
+        Ok(Err(Unanswered::Unrecorded { attempts })) => {
+            let left = left(attempts);
+            if left.is_some() {
+                answered(question, Sign::Negative);
+            }
+            left
+        }
+        Err(never) => match never {},
+    }
+}
+
 /// One item's cover, read along an aim: its plain cover ([`cover`]), or
 /// for a face one that reads one more constraint off the aim
 /// ([`crate::cover::face_cover_toward`]). `None` for an item with none.

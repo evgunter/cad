@@ -258,8 +258,22 @@ fn imported(what: &str, text: &str, want: f64) -> topo::AtRestBody<f64> {
 /// and the wedge's volume both times, and its arc on a carrier that
 /// stands on the edge's own start and end vertices, run back outside the
 /// drum and as it was marched inside it.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_section_edge_imports_in_either_sense() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_section_edge_imports_in_either_sense",
+        &[
+            "outside the drum, the arc printed along the azimuth: volume",
+            "mm³ over",
+        ],
+        a_section_edge_imports_in_either_sense_row,
+    );
+}
+
+fn a_section_edge_imports_in_either_sense_row() {
     for (inside, against) in [(false, false), (false, true), (true, false), (true, true)] {
         let what = format!(
             "{} the drum, the arc printed {} the azimuth",
@@ -311,8 +325,22 @@ fn a_section_edge_imports_in_either_sense() {
 /// the arc printed on a spline that runs two spans past it at each end,
 /// with a crease knot out there. The crease is off the edge, so it splits
 /// nothing: the wedge keeps the file's census and its volume.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_section_edge_inside_its_printed_spline_imports() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_section_edge_inside_its_printed_spline_imports",
+        &[
+            "inside false, against false, stated past its ends: volume",
+            "mm³ over",
+        ],
+        a_section_edge_inside_its_printed_spline_imports_row,
+    );
+}
+
+fn a_section_edge_inside_its_printed_spline_imports_row() {
     for (inside, against) in [(false, false), (true, true)] {
         let what = format!("inside {inside}, against {against}, stated past its ends");
         let printed = Printed {
@@ -328,8 +356,22 @@ fn a_section_edge_inside_its_printed_spline_imports() {
 /// section, which has no crease. A cut there would leave a sliver as short as
 /// the crease is near, from a tenth of the file's uncertainty to a thousand
 /// of it, and the band at its vertex would read it.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_crease_beside_a_section_edges_end_splits_nothing() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_crease_beside_a_section_edges_end_splits_nothing",
+        &[
+            "inside false, against false, creases 0.000001 mm off: volume",
+            "mm³ over",
+        ],
+        a_crease_beside_a_section_edges_end_splits_nothing_row,
+    );
+}
+
+fn a_crease_beside_a_section_edges_end_splits_nothing_row() {
     for (inside, against) in [(false, false), (true, true)] {
         for slide in [1e-6, 1e-4, 5e-4, 1e-2, -1e-4, -3e-4] {
             let what = format!("inside {inside}, against {against}, creases {slide} mm off");
@@ -348,8 +390,19 @@ fn a_crease_beside_a_section_edges_end_splits_nothing() {
 /// carried on a section that has none, so an arc whose crease stands off it by
 /// more than the file's uncertainty refuses by that distance, and one whose
 /// crease stands within it imports whole.
+/// Pinned red at the least ε since SECT's PR 11224: `work/sect/two-step-import-read-backs-turned-at-pr-11224.md`.
 #[test]
 fn a_printed_corner_off_the_section_refuses_as_a_miss() {
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_printed_corner_off_the_section_refuses_as_a_miss",
+        &["inside false, against false: volume", "mm³ over"],
+        a_printed_corner_off_the_section_refuses_as_a_miss_row,
+    );
+}
+
+fn a_printed_corner_off_the_section_refuses_as_a_miss_row() {
     for (inside, against) in [(false, false), (true, true)] {
         let cornered = |off: f64| {
             let printed = Printed {

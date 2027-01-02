@@ -2,8 +2,9 @@
 id: a-smooth-joint-whose-two-bends-agree-is-refused-with-an-ellipse-arc
 kind: issue
 title: An ellipse arc that runs smoothly into a curve of its own bend is refused
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P2
 ---
 
@@ -41,3 +42,18 @@ change a radius there or draw the two as one arc.
 
 **Closes when** the input above validates at each ε, and a loop whose arcs cross again
 beside such a joint does not.
+
+## Closed (2026-12-27)
+
+The two legs run on through their corner, on two sides of a line across it, and the
+reader asks that of a pair it refuses (`InOnePlane::meet`,
+`crates/geom-brep/src/curve_pair/plane.rs`). The input validates at each ε, and so does
+every cell of 1 cm to 10 m, ratios 0.9 to 0.001 and radii of 0.5 to 1.1 of the ellipse's
+own, and from an end radius of 40 ε, down to an arc that bows by 10.5 ε. Each leg is
+halved by its own bend, so a short one beside a long one is read. A circle that runs round
+and crosses the arc again is refused
+(`a_smooth_joint_of_any_two_bends_validates_unless_its_arcs_cross_again`,
+`crates/profile/tests/ellipse_pairs.rs`).
+
+A joint still comes to the refusal's words where its two arcs come near each other again
+farther along, so they speak of that as well as of the fold.
