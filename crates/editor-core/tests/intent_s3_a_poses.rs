@@ -49,10 +49,13 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)].into(),
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)].into(),
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -696,7 +699,7 @@ fn a_pose_trees_leaves_are_keyed_by_the_port_they_read() {
         &DocEdit::SetParam {
             node: split,
             slot: editor_core::SlotId::Operand(OperandSlot::Tool),
-            value: editor_core::SlotValue::Read(meet_through_tool(&f1, &f2, &f2)),
+            value: editor_core::SlotValue::from(meet_through_tool(&f1, &f2, &f2)),
             fresh: Vec::new(),
         },
         Tol::witness(),

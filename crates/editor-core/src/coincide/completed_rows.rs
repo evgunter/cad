@@ -111,7 +111,7 @@ fn scene(rng: &mut Rng, copies: usize) -> Scene {
             radius: len(0.5),
         };
         let profile = Node::Profile(crate::ProfileProgram {
-            loops: vec![circle],
+            loops: vec![circle.into()],
             ids: Vec::new(),
             on: None,
         });

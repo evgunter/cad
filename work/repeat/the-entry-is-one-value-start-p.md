@@ -2,13 +2,14 @@
 id: the-entry-is-one-value-start-p
 kind: unit
 title: The entry is one value, start(p), in place of Open and its three directors
-status: review
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: M
 parent: the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to
 branch: repeat/start
 pr: 11400
+closed: 2026-12-26
 ---
 
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2 *The state* and

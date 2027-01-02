@@ -96,7 +96,7 @@ fn loft_doc_of(
     let (doc, lower) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lower],
+            loops: vec![lower.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -104,7 +104,7 @@ fn loft_doc_of(
     let (doc, upper) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![upper],
+            loops: vec![upper.into()],
             ids: Vec::new(),
             on: None,
         }),

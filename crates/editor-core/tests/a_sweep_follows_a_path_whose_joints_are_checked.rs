@@ -12,8 +12,8 @@ use core::f64::consts::FRAC_PI_2;
 
 use editor_core::test_support::AnyEvaluate;
 use editor_core::{
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, ValuePayload,
+    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
+    ProgramDirection, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Sym, Tol, Vec2};
@@ -121,9 +121,9 @@ fn drawn((far, near): (f64, f64), steps: Steps) -> (ProfileDoc, RecipeNodeId, Re
         "a_sweep_follows_a_path_whose_joints_are_checked",
         Tol::witness(),
     );
-    let program = |lp| {
+    let program = |lp: LoopProgram<Formula>| {
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         })
@@ -134,7 +134,7 @@ fn drawn((far, near): (f64, f64), steps: Steps) -> (ProfileDoc, RecipeNodeId, Re
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -346,8 +346,10 @@ fn rows() -> Vec<(&'static str, Steps, f64)> {
             "an arc onto a direction that its chord runs along",
             vec![
                 ProgramStep::Start(len2([0.0, 0.0]).into()),
-                ProgramStep::ArcOnto(ProgramTarget::Point(len2([short(), slack()]).into())),
-                ProgramStep::Angle(ang(0.0)),
+                ProgramStep::ArcOnto(ProgramDirectedTarget::Point {
+                    p: len2([short(), slack()]).into(),
+                    dir: ProgramDirection::Angle(ang(0.0)),
+                }),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(LONG)),
             ],

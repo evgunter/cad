@@ -54,8 +54,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, Evaluation, Expr, Formula, LoopProgram, Node, Operand,
-    OperandSlot, PointArg, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    Dimension, DimensionError, Doc, Evaluation, Expr, Formula, LoopEntry, LoopProgram, Node,
+    Operand, OperandSlot, PointArg, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
     RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId, SlotPayload, StepArg, StepId,
     StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
     WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
@@ -67,10 +67,10 @@ use pncad::profile::path::program::{
 };
 use pncad::profile::path::words::Order;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, PathErrorKind,
-    PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane,
-    SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open,
-    replay_recording,
+    ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, DirectedTarget,
+    Direction, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind,
+    ReplayStructure, SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb,
+    arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -140,7 +140,7 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             winding: ArcSweep::Ccw,
             target,
         },
-        Verb::ArcOnto => Step::ArcOnto(target),
+        Verb::ArcOnto => Step::ArcOnto(ending(target, fresh_direction())),
         Verb::Fillet => Step::Fillet { radius: 0.001 },
         Verb::FilletArc => Step::FilletArc {
             radius: 0.001,
@@ -253,6 +253,55 @@ pub fn fresh_target(kind: TargetKind) -> Target<f64> {
     }
 }
 
+/// **The direction a fresh `arc onto` arrives along**: across the leg to
+/// [`fresh_target`]'s point, so the arc bends.
+pub(crate) fn fresh_direction() -> Direction<f64> {
+    Direction::Angle(core::f64::consts::FRAC_PI_2)
+}
+
+/// **`dir` written in the other form**, the same direction. A component
+/// that is nothing but an angle's rounding is written as zero.
+pub(crate) fn in_the_other_form(dir: Direction<f64>) -> Direction<f64> {
+    match dir {
+        Direction::Angle(theta) => {
+            let (dy, dx) = pncad::geom_core::Real::sin_cos(theta);
+            let whole = |c: f64| if c.abs() < 1.0e-15 { 0.0 } else { c };
+            Direction::Toward {
+                dx: whole(dx),
+                dy: whole(dy),
+            }
+        }
+        Direction::Toward { dx, dy } => {
+            Direction::Angle(pncad::geom::Azimuth::of(dy, dx).near(0.0))
+        }
+    }
+}
+
+/// Where an `arc onto`'s target ends.
+fn end_of(target: &DirectedTarget<f64>) -> Target<f64> {
+    match *target {
+        DirectedTarget::Point { p, .. } => Target::Point(p),
+        DirectedTarget::Start { .. } => Target::Start,
+        DirectedTarget::StartArriving => Target::StartArriving,
+    }
+}
+
+/// An `arc onto`'s target ending at `end`, arrived at along `dir` where
+/// `end` leaves that open.
+fn ending(end: Target<f64>, dir: Direction<f64>) -> DirectedTarget<f64> {
+    match end {
+        Target::Point(p) => DirectedTarget::Point { p, dir },
+        Target::Start => DirectedTarget::Start { dir },
+        Target::StartArriving => DirectedTarget::StartArriving,
+    }
+}
+
+/// **`target` ending at `end`**, along the direction it has, else a fresh
+/// one.
+pub(crate) fn re_ended(target: &DirectedTarget<f64>, end: Target<f64>) -> DirectedTarget<f64> {
+    ending(end, target.dir().unwrap_or_else(fresh_direction))
+}
+
 /// **`notation` over every argument `program` holds** — each argument
 /// recorded in the unit `notation` writes its dimension in (a length in
 /// its length unit, an angle in its angle unit, a bulge or a director
@@ -339,7 +388,7 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// **One step of a profile as the editor holds it**: the step as the
 /// program writes it, each argument the formula it is written as — a
 /// literal in the unit it was written in, or the expression that
-/// drives it — held as a one-step loop program, so a complete-loop
+/// drives it — held as an entry of one step, so a complete-loop
 /// carrier (`circle`, `circle_split`) is a row like any other, and one
 /// written into a chain is held until the lowering refuses it
 /// ([`Self::program`]).
@@ -352,7 +401,7 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// its heading — has no view outside an evaluation, and is held, shown
 /// and committed as written.
 #[derive(Clone, Debug, PartialEq)]
-pub struct HeldStep(LoopProgram<Formula>);
+pub struct HeldStep(LoopEntry<Formula>);
 
 /// Why a held step has no view at plain numbers ([`HeldStep::step`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -370,39 +419,43 @@ pub enum HeldStepFault {
 }
 
 impl HeldStep {
-    /// **Every step of `program`**, in authoring order.
+    /// **Every step of `loop_`**, in authoring order.
     #[must_use]
-    pub fn rows(program: &LoopProgram<Formula>) -> Vec<Self> {
-        match program {
-            LoopProgram::Chain(steps) => steps
+    pub fn rows(loop_: &LoopEntry<Formula>) -> Vec<Self> {
+        match loop_ {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => steps
                 .iter()
-                .map(|step| Self(LoopProgram::Chain(vec![step.clone()])))
+                .map(|step| Self(LoopProgram::Chain(vec![step.clone()]).into()))
                 .collect(),
             // A block is held whole until the editor writes one
             // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
-            whole @ (LoopProgram::Circle { .. }
-            | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. }
-            | LoopProgram::Each { .. }) => vec![Self(whole.clone())],
+            whole @ (LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. }) => vec![Self(whole.clone())],
         }
     }
 
-    /// **The loop program `rows` write**: a complete-loop row alone is
+    /// **The loop `rows` write**: a complete-loop row alone is
     /// its own form, and every other list is the chain of its steps.
     ///
     /// # Errors
     ///
     /// [`RecordedProgramError::CarrierInChain`] for a complete-loop row
     /// among other rows — the lift's refusal of the same list.
-    pub fn program(rows: &[Self]) -> Result<LoopProgram<Formula>, RecordedProgramError> {
+    pub fn program(rows: &[Self]) -> Result<LoopEntry<Formula>, RecordedProgramError> {
         if let [
             Self(
-                whole @ (LoopProgram::Circle { .. }
-                | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Ellipse { .. }
-                | LoopProgram::Rectangle { .. }
-                | LoopProgram::Each { .. }),
+                whole @ (LoopEntry::Drawn(
+                    LoopProgram::Circle { .. }
+                    | LoopProgram::CircleSplit { .. }
+                    | LoopProgram::Ellipse { .. }
+                    | LoopProgram::Rectangle { .. },
+                )
+                | LoopEntry::Each { .. }),
             ),
         ] = rows
         {
@@ -411,17 +464,21 @@ impl HeldStep {
         let mut chain = Vec::with_capacity(rows.len());
         for Self(row) in rows {
             match row {
-                LoopProgram::Chain(steps) => chain.extend(steps.iter().cloned()),
-                LoopProgram::Circle { .. }
-                | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Ellipse { .. }
-                | LoopProgram::Rectangle { .. }
-                | LoopProgram::Each { .. } => {
+                LoopEntry::Drawn(LoopProgram::Chain(steps)) => {
+                    chain.extend(steps.iter().cloned());
+                }
+                LoopEntry::Drawn(
+                    LoopProgram::Circle { .. }
+                    | LoopProgram::CircleSplit { .. }
+                    | LoopProgram::Ellipse { .. }
+                    | LoopProgram::Rectangle { .. },
+                )
+                | LoopEntry::Each { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }
         }
-        Ok(LoopProgram::Chain(chain))
+        Ok(LoopProgram::Chain(chain).into())
     }
 
     /// **`step` written fresh**: every argument a literal, in the unit
@@ -435,7 +492,7 @@ impl HeldStep {
         notation: Notation,
         noted: &dyn Fn(StepArg) -> Option<UnitDef>,
     ) -> Result<Self, RecordedProgramError> {
-        path_program(&[step], notation, &|_, arg| noted(arg)).map(Self)
+        path_program(&[step], notation, &|_, arg| noted(arg)).map(|step| Self(step.into()))
     }
 
     /// The step as one loop's program, its arguments addressed by role
@@ -498,12 +555,19 @@ impl HeldStep {
     #[must_use]
     pub fn verb(&self) -> Option<Verb> {
         match &self.0 {
-            LoopProgram::Chain(steps)
+            LoopEntry::Drawn(LoopProgram::Chain(steps))
                 if matches!(steps.as_slice(), [ProgramStep::AlongTrace { .. }]) =>
             {
                 None
             }
-            _ => Some(self.shape().verb()),
+            LoopEntry::Drawn(
+                LoopProgram::Chain(_)
+                | LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => Some(self.shape().verb()),
         }
     }
 
@@ -699,7 +763,7 @@ impl HeldStep {
         notation: Notation,
     ) -> String {
         let mut said = match &self.0 {
-            LoopProgram::Chain(steps) => match steps.as_slice() {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => match steps.as_slice() {
                 [ProgramStep::AlongTrace { sense }] => format!(
                     "along the trace, {}",
                     match sense {
@@ -718,7 +782,13 @@ impl HeldStep {
                 }
                 _ => unreachable!("a held step is a one-step program"),
             },
-            _ => String::new(),
+            LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. } => String::new(),
         };
         for (arg, formula) in self.args() {
             let label = arg.label();
@@ -796,9 +866,7 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         }
     }
     match step {
-        ProgramStep::LineTo(target)
-        | ProgramStep::EllipseTo { target, .. }
-        | ProgramStep::ArcOnto(target) => vec![target],
+        ProgramStep::LineTo(target) | ProgramStep::EllipseTo { target, .. } => vec![target],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => of_spec(spec).into_iter().collect(),
@@ -945,7 +1013,7 @@ pub fn declare_cusp(
     step: usize,
 ) -> Option<crate::session::SessionOp> {
     let base = written_steps_of(doc, profile)?;
-    let LoopProgram::Chain(steps) = base.loops.get(loop_ as usize)? else {
+    let LoopEntry::Drawn(LoopProgram::Chain(steps)) = base.loops.get(loop_ as usize)? else {
         return None;
     };
     if step == 0 || step >= steps.len() {
@@ -1059,7 +1127,9 @@ impl CornerArcs {
                     .collect::<Result<Vec<_>, _>>()
                     .ok()?;
                 match HeldStep::program(&bent).ok()? {
-                    LoopProgram::Chain(bent) => Some((arc.step..arc.step + 1, bent)),
+                    LoopEntry::Drawn(LoopProgram::Chain(bent)) => {
+                        Some((arc.step..arc.step + 1, bent))
+                    }
                     _ => None,
                 }
             })
@@ -1216,7 +1286,7 @@ fn steps_spliced(
 ) -> Option<crate::session::SessionOp> {
     let mut loops = base.loops.clone();
     let mut ids = base.kept_in_place();
-    let LoopProgram::Chain(steps) = loops.get_mut(loop_)? else {
+    let LoopEntry::Drawn(LoopProgram::Chain(steps)) = loops.get_mut(loop_)? else {
         return None;
     };
     let ids_of = ids.get_mut(loop_)?;
@@ -1280,7 +1350,7 @@ pub(crate) fn authored_unit<'a>(
 #[must_use]
 pub fn is_committed(
     base: &ProfileProgram<Formula>,
-    loops: &[LoopProgram<Formula>],
+    loops: &[LoopEntry<Formula>],
     ids: &[Vec<Option<StepId>>],
 ) -> bool {
     ids == base.kept_in_place().as_slice()
@@ -2222,7 +2292,7 @@ fn written_steps(
 ) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
     let mut programs = Vec::with_capacity(loops.len());
     for steps in loops {
-        programs.push(canonical(steps).map_err(PreviewError::Lowering)?);
+        programs.push(canonical(steps).map_err(PreviewError::Lowering)?.into());
     }
     // The LOOPS resolve, not a program: the plane a preview draws on
     // arrives as a placement ([`profile_plane`]). Nor a document: each
@@ -3538,10 +3608,6 @@ pub fn tip_state_words(state: TipState) -> &'static str {
         TipState::ViaArrivalStart => {
             "after a fillet onto an arc that ends at the start, with no heading yet"
         }
-        TipState::ArcOnto => "after an arc onto a point, with no heading to arrive along yet",
-        TipState::ArcOntoStart => {
-            "after an arc onto the start, with no heading to arrive along yet"
-        }
         TipState::Closed => "after the step that ends on the start",
     }
 }
@@ -3887,9 +3953,14 @@ fn leg_role(arg: StepArg) -> Option<(bool, StepArg)> {
 ///
 /// `None` where `was` has no such leg, and between a whole loop and a
 /// path's step: a circle's radius is not a corner's, nor its centre an
-/// arc's.
+/// arc's. The direction an `arc onto` arrives along is no other step's:
+/// a heading is how a leg leaves, and an ellipse's is how it stretches.
 fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
     if was.is_loop_form() != now.is_loop_form() {
+        return None;
+    }
+    let directs = matches!(arg, StepArg::AngleVal | StepArg::DirX | StepArg::DirY);
+    if directs && (was == Verb::ArcOnto) != (now == Verb::ArcOnto) {
         return None;
     }
     // No leg's.
@@ -3976,7 +4047,8 @@ fn winding_to(side: ArcSide) -> ArcSweep {
 /// The legs a step draws to an end or about a centre, in its own order.
 fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
     match *step {
-        Step::LineTo(at) | Step::ArcOnto(at) => [Some(Leg::To(at)), None],
+        Step::LineTo(at) => [Some(Leg::To(at)), None],
+        Step::ArcOnto(at) => [Some(Leg::To(end_of(&at))), None],
         Step::LineToCoordinate { axis, at } => [Some(Leg::Until(axis, at)), None],
         Step::EllipseTo {
             winding, target, ..
@@ -4275,7 +4347,12 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         }
     };
     match &mut step {
-        Step::LineTo(at) | Step::EllipseTo { target: at, .. } | Step::ArcOnto(at) => to(at),
+        Step::LineTo(at) | Step::EllipseTo { target: at, .. } => to(at),
+        Step::ArcOnto(at) => {
+            let mut end = end_of(at);
+            to(&mut end);
+            *at = re_ended(at, end);
+        }
         Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
             arc(0, spec);
         }
@@ -4412,8 +4489,8 @@ pub fn placed_step(
 /// - A direction (`angle`, `toward`, `turn`): along the leg the row
 ///   splits, so the step after it still runs along it; off an open
 ///   end, the way a placed leg would aim. An arc of any mode: turned
-///   left. An `arc_to` off a direction bound before it, in a mode that
-///   fixes its own departure: the one arc that leaves along that
+///   left, an `arc_onto` by a quarter turn. An `arc_onto` off a direction
+///   bound before it, or an `arc_to` there in a mode that fixes its own departure: the one arc that leaves along that
 ///   direction to its end ([`Site::determines`]).
 ///
 /// Each placing is previewed, and of those with which the step builds, the
@@ -5102,8 +5179,18 @@ impl Site {
                 };
             }
             Step::Line(len) => *len = size,
-            Step::LineTo(at) | Step::ArcOnto(at) => {
+            Step::LineTo(at) => {
                 point(0, at);
+            }
+            Step::ArcOnto(at) => {
+                let mut end = end_of(at);
+                let near = point(0, &mut end);
+                let to = match end {
+                    Target::Point(p) => [p.x, p.y],
+                    Target::Start | Target::StartArriving => self.start.unwrap_or(near),
+                };
+                let dir = at.dir().unwrap_or_else(fresh_direction);
+                *at = ending(end, self.arriving(to, dir, side(0), grid));
             }
             Step::LineToCoordinate { axis, at } => {
                 let end = match kept[0].end {
@@ -5184,14 +5271,60 @@ impl Site {
         unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
     }
 
+    /// **The direction an `arc onto` arrives at `to` along**, in `form`'s
+    /// form. Off a bound direction it is the one whose arc leaves along
+    /// that, the direction reflected across the chord, and stands off the
+    /// grid, whose nearest one would turn the departure; else a quarter
+    /// turn's, bending to `side`.
+    fn arriving(
+        &self,
+        to: [f64; 2],
+        form: Direction<f64>,
+        side: ArcSide,
+        grid: Grid,
+    ) -> Direction<f64> {
+        let pen = self.pen();
+        let [cx, cy] = unit([to[0] - pen[0], to[1] - pen[1]]).unwrap_or([1.0, 0.0]);
+        let bound = self.heading.filter(|_| self.bound);
+        let [dx, dy] = match bound {
+            Some([hx, hy]) => {
+                let twice = 2.0 * (hx * cx + hy * cy);
+                [twice * cx - hx, twice * cy - hy]
+            }
+            None => match side {
+                ArcSide::Left => [cx - cy, cy + cx],
+                ArcSide::Right => [cx + cy, cy - cx],
+            },
+        };
+        match form {
+            Direction::Angle(_) => {
+                let theta = pncad::geom::Azimuth::of(dy, dx).near(0.0);
+                Direction::Angle(match bound {
+                    Some(_) => theta,
+                    None => grid.angle(theta),
+                })
+            }
+            Direction::Toward { .. } => match bound {
+                Some(_) => Direction::Toward { dx, dy },
+                None => Direction::Toward {
+                    dx: grid.direction(dx),
+                    dy: grid.direction(dy),
+                },
+            },
+        }
+    }
+
     /// **Whether the direction bound here and `shape`'s end say all of
-    /// it**: an `arc_to` in a mode that fixes its own departure, which the
-    /// tip checks against that direction.
+    /// it**: an `arc_onto`, or an `arc_to` in a mode that fixes its own
+    /// departure, which the tip checks against that direction.
     fn determines(&self, shape: &Step<f64>) -> bool {
         self.bound
             && matches!(
                 shape,
-                Step::ArcTo(ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. })
+                Step::ArcOnto(_)
+                    | Step::ArcTo(
+                        ArcData::Bulge { .. } | ArcData::Via { .. } | ArcData::Center { .. }
+                    )
             )
     }
 
@@ -5579,7 +5712,8 @@ mod tests {
     use pncad::document::{EvalError, SlotId};
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{
-        ArcData, ArcSide, PathErrorKind, ProfileError, SketchPlane, Step, Target, TipState, Verb,
+        ArcData, ArcSide, DirectedTarget, Direction, PathErrorKind, ProfileError, SketchPlane,
+        Step, Target, TipState, Verb,
     };
 
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
@@ -6537,8 +6671,11 @@ mod tests {
                 | ProgramArcData::Sweep { .. }
                 | ProgramArcData::ArcLen { .. } => false,
             };
-            let said =
-                super::HeldStep(LoopProgram::Chain(steps)).words(&doc, &[], Notation::CANONICAL);
+            let said = super::HeldStep(LoopProgram::Chain(steps).into()).words(
+                &doc,
+                &[],
+                Notation::CANONICAL,
+            );
             assert_eq!(said.contains("traced face 3"), written, "{mode:?}: {said}");
         }
     }
@@ -6727,6 +6864,44 @@ mod tests {
             switched(&before, home, retargeted(home, away));
         }
 
+        // An arc known by its arrival, in either form of a direction, its
+        // end switched home and back, and its direction's form switched.
+        let dirs = [
+            Direction::Angle(1.0),
+            Direction::Toward { dx: 0.3, dy: -0.4 },
+        ];
+        let onto = |target| Step::ArcOnto(target);
+        for (before, returns, dir) in [(&turned[..], true), (&tangent, false), (&before, true)]
+            .into_iter()
+            .flat_map(|(before, returns)| dirs.map(|dir| (before, returns, dir)))
+        {
+            let ended = Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.005, 0.012)),
+            });
+            let fresh = Target::Point(p(0.001, 0.001));
+            let now = switched(before, ended, onto(super::ending(fresh, dir)));
+            let Step::ArcOnto(at) = now else {
+                panic!("an arc onto: {now:?}");
+            };
+            let written = at.dir().expect("a point is arrived at along a direction");
+            assert_eq!(
+                matches!(written, Direction::Angle(_)),
+                matches!(dir, Direction::Angle(_)),
+                "the form asked for"
+            );
+            let other = super::in_the_other_form(written);
+            clean(before, onto(super::ending(super::end_of(&at), other)));
+            // No arc leaves along the line away from the start to it.
+            if !returns {
+                continue;
+            }
+            let home = switched(before, now, onto(super::re_ended(&at, Target::Start)));
+            let Step::ArcOnto(at) = home else {
+                panic!("an arc onto: {home:?}");
+            };
+            switched(before, home, onto(super::re_ended(&at, fresh)));
+        }
+
         // An end straight ahead is a bulge of nothing.
         for (before, end) in [
             (&tangent[..], p(0.02, 0.0)),
@@ -6744,6 +6919,42 @@ mod tests {
                 "{now:?}"
             );
         }
+    }
+
+    /// **An `arc onto`'s direction outlives a switch of its end or of its
+    /// form**: the end takes it along wherever both write one, and the
+    /// other form names the same direction.
+    #[test]
+    fn an_arrival_direction_outlives_a_switch_of_its_end_or_form() {
+        use super::{in_the_other_form, re_ended};
+        let end = Target::Point(Point2::new(0.004, 0.015));
+        // These hold no equality of their own.
+        let same = |a: &dyn core::fmt::Debug, b: &dyn core::fmt::Debug| {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        };
+        for dir in [
+            Direction::Angle(-2.1),
+            Direction::Toward { dx: -3.0, dy: 4.0 },
+        ] {
+            let at = super::ending(end, dir);
+            let home = re_ended(&at, Target::Start);
+            same(&home, &DirectedTarget::Start { dir });
+            same(&re_ended(&home, end), &at);
+            let arriving = re_ended(&at, Target::StartArriving);
+            same(&arriving, &DirectedTarget::<f64>::StartArriving);
+        }
+        let Direction::Toward { dx, dy } = in_the_other_form(Direction::Angle(-2.1)) else {
+            panic!("an angle's other form is a ray");
+        };
+        assert!((dy.atan2(dx) + 2.1).abs() < 1.0e-15, "({dx}, {dy})");
+        same(
+            &in_the_other_form(Direction::Angle(core::f64::consts::FRAC_PI_2)),
+            &Direction::Toward { dx: 0.0, dy: 1.0 },
+        );
+        same(
+            &in_the_other_form(Direction::Toward { dx: -3.0, dy: 4.0 }),
+            &Direction::Angle(4.0_f64.atan2(-3.0)),
+        );
     }
 
     /// **A fresh leg to the start is shaped to the start**: an arc about a
@@ -7267,7 +7478,7 @@ mod tests {
         };
         let node = RecipeNodeId::new(0, 1);
         let base = ProfileProgram {
-            loops: vec![square(0.01)],
+            loops: vec![square(0.01).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::output(node, 0),
@@ -7280,7 +7491,7 @@ mod tests {
             "the drawn profile, unmoved, is committed"
         );
         assert!(
-            !super::is_committed(&base, &[square(0.02)], &ids),
+            !super::is_committed(&base, &[square(0.02).into()], &ids),
             "a moved loop is not"
         );
     }
@@ -8072,16 +8283,6 @@ mod tests {
             (
                 TipState::ViaArrivalStart,
                 arrival(via(Target::Start)),
-                heading,
-            ),
-            (
-                TipState::ArcOnto,
-                after(&leg, &[Step::ArcOnto(point)]),
-                either,
-            ),
-            (
-                TipState::ArcOntoStart,
-                after(&leg, &[Step::ArcOnto(Target::Start)]),
                 heading,
             ),
         ];

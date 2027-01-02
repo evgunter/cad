@@ -478,7 +478,11 @@ fn program_structure_doors_refuse_typed_at_load() {
     let (doc, circle) = insert(
         ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 0.5)
+                    .expect("finite")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -497,8 +501,8 @@ fn program_structure_doors_refuse_typed_at_load() {
     crate::wire::retype_slot_var(
         &mut v,
         |v| {
-            let loops = &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"];
-            crate::wire::coordinate(v, &loops[0]["Circle"]["centre"], 0)
+            &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"][0]["Drawn"]["Circle"]
+                ["centre"][0]
         },
         "Angle",
         "rad",
@@ -509,7 +513,9 @@ fn program_structure_doors_refuse_typed_at_load() {
     let Some(Node::Profile(program)) = doc.node(circle) else {
         panic!("the profile")
     };
-    let editor_core::LoopProgram::Circle { centre: point, .. } = program.loops[0] else {
+    let editor_core::LoopEntry::Drawn(editor_core::LoopProgram::Circle { centre: point, .. }) =
+        program.loops[0]
+    else {
         panic!("a circle")
     };
     match load(&mangled, Tol::witness()) {
@@ -553,7 +559,9 @@ fn an_unclosed_chain_in_a_file_loads_and_is_unfinished_when_evaluated() {
     let mut n_left = 0;
     let mangled = crate::wire::doctored(&text, |v| {
         let node = &mut v["snapshot"]["nodes"][chain.0.to_string()]["Profile"];
-        let steps = node["loops"][0]["Chain"].as_array_mut().expect("steps");
+        let steps = node["loops"][0]["Drawn"]["Chain"]
+            .as_array_mut()
+            .expect("steps");
         steps.pop();
         n_left = steps.len();
         let ids = node["ids"][0].as_array_mut().expect("the steps' ids");
@@ -572,7 +580,7 @@ fn a_step_that_cannot_follow_is_held_by_every_door() {
     let (doc, id) = insert(
         ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::Tangent])],
+            loops: vec![LoopProgram::Chain(vec![ProgramStep::Tangent]).into()],
             ids: Vec::new(),
             on: None,
         }),

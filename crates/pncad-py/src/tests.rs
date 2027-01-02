@@ -48,13 +48,16 @@ fn len(metres: f64) -> pncad::document::Formula {
 fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::Start([len(0.0), len(0.0)].into()),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)].into())),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)].into())),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)].into())),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)].into()),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)].into())),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)].into())),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -1223,7 +1226,8 @@ fn resolution_status_tags_are_stable() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -1739,7 +1743,7 @@ fn the_load_door_reaches_dimension_mismatch_arms_as_a_typed_dimension_refusal() 
         .expect("finite corners");
     let profile = DocEdit::InsertNode {
         node: Box::new(Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         })),

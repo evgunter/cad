@@ -46,6 +46,7 @@ from pncad import (
     Sweep,
     VarName,
     Via,
+    angle,
     circle,
     circle_split,
     ellipse,
@@ -56,6 +57,7 @@ from pncad import (
     rad,
     rectangle,
     start,
+    toward,
 )
 
 from placing import against
@@ -266,7 +268,10 @@ class TestTheLatticeWalks(unittest.TestCase):
         pole, x = (0 * m, 1 * m), (1.0, 0.0)
         self.assertEqual(variant((0.0, 0.0), 2.0, pole), "zero_direction")
         self.assertEqual(variant(x, 0.0, pole), "nonpositive_stretch_factor")
-        self.assertEqual(variant(x, 1.0, (0 * m, 2 * m)), "stretch_near_circle")
+        # A factor of 1 draws a circle's arc.
+        start((2 * m, 0 * m)).ellipse_to(
+            Stretched(ORIGIN, x, 1.0, ArcSweep.Ccw, (0 * m, 2 * m))
+        )
         self.assertEqual(variant(x, 2.0, (0 * m, 2 * m)), "stretch_end_off_ellipse")
         self.assertEqual(variant(x, 2.0, Start), "degenerate_ellipse_chord")
 
@@ -602,7 +607,6 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 0 * m, 1 * m))
         self.refuses(flat, lambda: ellipse(ORIGIN, x, 1 * m, -1 * m))
         self.refuses("zero_direction", lambda: ellipse(ORIGIN, (0, 0), 2 * m, 1 * m))
-        self.refuses("stretch_near_circle", lambda: ellipse(ORIGIN, x, 1 * m, 1 * m))
         self.refuses("zero_direction", lambda: start(ORIGIN).toward(0.0, 0.0))
         # A director past the ~1e154 overflow band is NOT a zero
         # direction and does not get that word: the norm overflows to
@@ -757,8 +761,7 @@ class TestTheSeamArrival(unittest.TestCase):
             .line(2 * m)
             .toward(1.0, 0.0)
             .arc_to(End((0.25 * m, 1 * m)))
-            .arc_onto(Start)
-            .toward(-1.0, 0.0)
+            .arc_onto(Start(toward(-1.0, 0.0)))
         )
         self.assertEqual(b.vertex_count, 3)
 
@@ -767,7 +770,7 @@ class TestTheSeamArrival(unittest.TestCase):
         # own direction: undeclared it is a tangent seam and refuses.
         tip = start(ORIGIN).toward(0.0, 1.0).line(2 * m).line_to((1 * m, 2 * m))
         with self.assertRaises(pncad.PathError) as caught:
-            tip.arc_onto(Start).toward(0.0, 1.0)
+            tip.arc_onto(Start(toward(0.0, 1.0)))
         self.assertEqual(caught.exception.variant, "seam_turn_within_tolerance")
         loop = tip.arc_onto(Start.arrives_tangent())
         self.assertEqual(loop.vertex_count, 3)
@@ -777,13 +780,45 @@ class TestTheSeamArrival(unittest.TestCase):
         # along +x: a tangent departure, refused with its spelling.
         tip = start(ORIGIN).line_to((2 * m, 0 * m))
         with self.assertRaises(pncad.PathError) as caught:
-            tip.arc_onto((3 * m, 1 * m)).toward(0.0, 1.0)
+            tip.arc_onto(((3 * m, 1 * m), toward(0.0, 1.0)))
         self.assertEqual(caught.exception.variant, "junction_turn_within_tolerance")
-        landed = tip.arc_onto((3 * m, 2 * m)).toward(0.0, 1.0)
+        landed = tip.arc_onto(((3 * m, 2 * m), toward(0.0, 1.0)))
         self.assertIsInstance(landed, pncad.PathDirectedPoint)
 
-    def test_the_token_spells_itself(self):
+    def test_arc_onto_from_a_bound_direction_checks_its_departure(self):
+        # The same arc with its departure declared: `.tangent()` agrees
+        # with it, a written direction that does not is refused, and one
+        # it reverses is a cusp.
+        end = start(ORIGIN).line_to((2 * m, 0 * m))
+        north = ((3 * m, 1 * m), toward(0.0, 1.0))
+        self.assertIsInstance(end.tangent().arc_onto(north), pncad.PathDirectedPoint)
+        for tip, target, variant in [
+            (end.toward(1.0, 1.0), north, "departure_off_direction"),
+            (end.toward(1.0, -1.0), north, "departure_off_direction"),
+            (end.tangent(), ((3 * m, 1 * m), toward(0.0, -1.0)), "junction_cusp"),
+        ]:
+            with self.assertRaises(pncad.PathError) as caught:
+                tip.arc_onto(target)
+            self.assertEqual(caught.exception.variant, variant)
+
+    def test_the_stadium_closes_on_a_declared_arrival(self):
+        stadium = (
+            start(ORIGIN)
+            .toward(1.0, 0.0)
+            .line(2 * m)
+            .tangent()
+            .arc_to(End((2 * m, 2 * m)))
+            .tangent()
+            .line(2 * m)
+            .tangent()
+            .arc_onto(Start.arrives_tangent())
+        )
+        self.assertEqual(stadium.vertex_count, 4)
+
+    def test_the_targets_spell_themselves(self):
         self.assertEqual(repr(Start.arrives_tangent()), "Start.arrives_tangent()")
+        self.assertEqual(repr(Start(toward(-1, 0))), "Start(toward(-1.0, 0.0))")
+        self.assertEqual(repr(angle(0.5 * rad)), "angle(0.5 * rad)")
 
 
 class TestTheProfileNode(unittest.TestCase):
@@ -863,6 +898,17 @@ class TestTheProfileNode(unittest.TestCase):
         half = start((0.6 * m, 0.8 * m)).ellipse_to(lid).line_to(Start)
         doc = Doc()
         doc.insert(Node.profile(half))
+        self.assertTrue(doc.bit_eq(load(doc.save())))
+
+    def test_an_ellipse_of_two_equal_semi_axes_is_a_circle(self):
+        # Drawn as an ellipse and kept as one in the document, it sweeps to
+        # a circle's wall.
+        doc = Doc()
+        sketch = doc.insert(Node.profile(ellipse(ORIGIN, (1, 0), 1 * m, 1 * m)))
+        body = doc.insert(Node.extrude(sketch, Formula.length_in(1, m)))
+        built = evaluate(doc)
+        self.assertTrue(built.succeeded(sketch))
+        self.assertTrue(built.succeeded(body))
         self.assertTrue(doc.bit_eq(load(doc.save())))
 
     def test_a_whole_ellipse_survives_persistence_and_reads_variables(self):

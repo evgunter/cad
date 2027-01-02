@@ -69,7 +69,7 @@ fn prism(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         }),

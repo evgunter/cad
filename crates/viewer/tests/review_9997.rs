@@ -296,8 +296,8 @@ mod driven {
         let tol = Tol::witness();
         let bored = |wide: f64, radius: f64| {
             vec![
-                common::rectangle_at([0.0, 0.0], wide, wide),
-                common::circle_at([0.0, 0.0], radius),
+                common::rectangle_at([0.0, 0.0], wide, wide).into(),
+                common::circle_at([0.0, 0.0], radius).into(),
             ]
         };
         let mut failed = Vec::new();

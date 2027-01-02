@@ -115,7 +115,7 @@ fn a_flat_axis_and_a_zero_direction_refuse_by_name() {
         (-2.0, 1.0, "along"),
         (2.0, 0.0, "across"),
         (2.0, -1.0, "across"),
-        // Both are bad, and equal: not a circle.
+        // Both are bad, and equal.
         (0.0, 0.0, "along"),
     ] {
         match draw((1.0, 0.0), a, b) {
@@ -147,44 +147,10 @@ fn undecided<T: Real>(got: Result<ClosedLoop<T>, PathError<T>>) -> Gate {
     }
 }
 
-/// **Two semi-axes that the tolerance does not tell apart refuse**, either
-/// way round, as `ellipse_to`'s do, and the refusal names `circle`, which
-/// draws the loop. Between, it is undecided on the one gate, and past the
-/// band an ellipse is one however round.
-#[test]
-fn a_nearly_round_one_refuses_and_names_circle() {
-    let eps = tol().eps();
-    let k = tol().k();
-    for turned in [false, true] {
-        let near = |gap: f64| {
-            let (a, b) = if turned {
-                (1.0, 1.0 + gap)
-            } else {
-                (1.0 + gap, 1.0)
-            };
-            draw((1.0, 0.0), a, b)
-        };
-        for gap in [0.0, 0.5 * eps] {
-            match near(gap) {
-                Err(refused @ PathError::StretchNearCircle { .. }) => {
-                    assert!(refused.to_string().contains("`circle`"), "{refused}");
-                }
-                other => panic!("gap {gap:e}, turned {turned}: {other:?}"),
-            }
-        }
-        assert_eq!(
-            undecided(near(0.5 * (1.0 + k) * eps)),
-            Gate::PathStretchRound
-        );
-        let past = near(4.0 * k * eps);
-        assert!(past.is_ok(), "turned {turned}: {past:?}");
-    }
-}
-
 /// The same loop at every lane scalar, off the axes: it is drawn, and it
 /// validates, at `Interval`, `Dual` and `Sym` over a box of its first
-/// semi-axis that keeps clear of the second. A box that holds a circle is
-/// undecided.
+/// semi-axis, whether or not the box holds the second. Undecided between
+/// a circle and an ellipse, it is stored as the ellipse.
 #[test]
 fn it_draws_and_validates_at_every_lane() {
     fn check<T: geom_core::Decide>(what: &str, a: T) {
@@ -215,15 +181,7 @@ fn it_draws_and_validates_at_every_lane() {
         );
         check("Sym<Interval>", a);
     });
-    let i = Interval::from_f64;
-    let round = ellipse(
-        Point2::new(i(0.0), i(0.0)),
-        Vec2::new(i(1.0), i(0.0)),
-        Interval::from_bounds(0.75, 1.5),
-        i(1.0),
-        tol(),
-    );
-    assert_eq!(undecided(round), Gate::PathStretchRound);
+    check("Interval across a circle", Interval::from_bounds(0.75, 1.5));
 }
 
 /// **With a hole, or as one, it refuses as unbuilt**, by name, and for no

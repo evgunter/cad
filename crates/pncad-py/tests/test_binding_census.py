@@ -1035,10 +1035,10 @@ BOUND_AS = {
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
-    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` and
-    # the `FaceCensus` pair a normalization maps between — is NOT
-    # mapped here and needs no entry: each crosses as a frozen row
-    # class Python spells identically, so all four are accounted for by
+    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
+    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
+    # between — is NOT mapped here and needs no entry: each crosses as a
+    # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
     # payload gets a word on the exception. Only the two discriminants
@@ -1204,6 +1204,15 @@ BOUND_AS = {
     "DrawnPiece": "Pose2Def.piece",
     "SketchAxis": "Pose2Def.axis",
     "LineMove": "EditError.slot",
+    # A number of a line's or a point's definition, named at the seat
+    # that reads it: a line's by the moves above, a point's by the words
+    # of its coordinate (`center_x`).
+    "Pose2Number": "EditError.slot",
+    # Which of a step's points an address names, the same way.
+    "PointArg": "EditError.slot",
+    # What `EditError::PointElsewhere` says of a point read in two
+    # profiles' coordinates.
+    "PointElsewhere": "EditError.variant",
     # `MetaVersionError` is the same row one arm over, and it arrives
     # by the same reading failing. It was `NOT_CARRIED` under "the
     # curated face is a different shape", qualified: it is a nested
@@ -2160,8 +2169,8 @@ FAMILIES: dict[str, str] = {
 #: profile ladder's rungs (`Profile`, `ProfileLoop`,
 #: `ValidatedLoop`, `ValidatedProfile`, `SegmentKind`,
 #: `FilletLegShape`, `validated`) and the recorded program the node
-#: stores (`ProfileProgram`, `LoopProgram`, `ProgramStep`,
-#: `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
+#: stores (`ProfileProgram`, `LoopEntry`, `LoopProgram`,
+#: `ProgramStep`, `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
 #: hands `Node.profile` a `ClosedLoop` and the program is built inside
 #: Rust, so no Python value is ever one of these. The naming table and
 #: its provenance payloads (`NameTable`, `SeatingRefusal`,
@@ -2619,13 +2628,17 @@ NOT_BOUND = {
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
+    # A read at any seat, whole, which the slot door writes: Python hands
+    # `DocEdit.set_param` what the node's constructor takes there, a
+    # `RoleRead` or `op[i]` where it reads a part.
+    "SeatRead": SHAPE,
     # The kernel's operator choice: Python picks the node instead —
     # `Node.union`, `Node.intersect`, `Node.subtract` — so there is no
     # operator value to pass.
     "BooleanOp": SHAPE,
     # What the slot door writes: Python hands `DocEdit.set_param` a
-    # formula, a value, a `Var` or a `NodeId`, and the slot's word says
-    # which the kernel lowers it to.
+    # formula, a value or a read, and the slot's word says which the
+    # kernel lowers it to.
     "SlotValue": SHAPE,
     # A pose value's subgroup, its family, and the trait that answers
     # it, which the mate solve folds and the bundle rule meets: Python
@@ -3316,6 +3329,11 @@ NOT_BOUND = {
     # The element of `Lofted::seam_edges`, behind the same door.
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
+    "LoopEntry": INTERIOR,
+    # One argument of a loop, and the walk that lists them: Python
+    # addresses an argument by its slot's word and never holds a program.
+    "ArgRow": INTERIOR,
+    "SlotPayload": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
@@ -3484,6 +3502,8 @@ NOT_BOUND = {
     "ProfileProgram": INTERIOR,
     "ProfileVertexRef": INTERIOR,
     "ProgramArcData": INTERIOR,
+    "ProgramDirectedTarget": INTERIOR,
+    "ProgramDirection": INTERIOR,
     "ProgramStep": INTERIOR,
     "ProgramTarget": INTERIOR,
     "Revolution": INTERIOR,
@@ -4128,6 +4148,9 @@ NOT_BOUND = {
 #: reach what that member is about, at that spelling. Not the same shape, not
 #: the same receiver, and nothing about semantics.
 MEMBERS_BOUND_AS = {
+    # A point's two written numbers: `Pose2Def` is a line, and a point is
+    # declared.
+    "Pose2Def::Written": "VarDecl.point2",
     # --- an interference finding's overlap and quieting assertion ---
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
@@ -4215,6 +4238,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
     "ValidationError::ApproxCertification": "ValidationFinding.variant",
+    "ValidationError::ScrewCertification": "ValidationFinding.variant",
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",

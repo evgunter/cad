@@ -12,9 +12,9 @@ use crate::fixture::{self, insert, len, len2, step};
 use editor_core::test_support::as_written;
 use editor_core::{
     AuthoredNode, Dimension, DocEdit, DrawnOn, EditError, EvalOptions, Formula, FreeValue, FreeVar,
-    LoopProgram, Maintenance, Node, Operand, OperandSlot, PersistError, PointArg, Pose2Def,
-    ProfileDoc, ProfileProgram, ProgramRefusal, RecipeNodeId, SlotId, SlotValue, SnapshotError,
-    StraySeat, VarDecl, VarId, VarKind, VarName, load, save,
+    LoopEntry, LoopProgram, Maintenance, Node, Operand, OperandSlot, PersistError, PointArg,
+    Pose2Def, ProfileDoc, ProfileProgram, ProgramRefusal, RecipeNodeId, SlotId, SlotValue,
+    SnapshotError, StraySeat, VarDecl, VarId, VarKind, VarName, load, save,
 };
 use geom_core::Tol;
 
@@ -28,14 +28,18 @@ fn name(text: &str) -> VarName {
     VarName::new(text).unwrap()
 }
 
-fn circle(centre: impl Into<Operand>, radius: f64) -> LoopProgram<Formula> {
+fn circle(centre: impl Into<Operand>, radius: f64) -> LoopEntry<Formula> {
+    circled(centre, radius).into()
+}
+
+fn circled(centre: impl Into<Operand>, radius: f64) -> LoopProgram<Formula> {
     LoopProgram::Circle {
         centre: centre.into(),
         radius: len(radius),
     }
 }
 
-fn profile(loops: Vec<LoopProgram<Formula>>, frame: Option<VarId>) -> AuthoredNode {
+fn profile(loops: Vec<LoopEntry<Formula>>, frame: Option<VarId>) -> AuthoredNode {
     Node::Profile(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -335,7 +339,7 @@ fn a_shared_point_saves_loads_and_replays_as_itself() {
     }
     assert!(
         matches!(&written, Node::Profile(p) if matches!(&p.loops[0],
-            LoopProgram::Circle { centre, .. } if centre.written_point().is_some())),
+            LoopEntry::Drawn(LoopProgram::Circle { centre, .. }) if centre.written_point().is_some())),
         "{written:?}"
     );
     assert!(insert(empty(), written).0 == doc);
@@ -451,7 +455,7 @@ fn a_coordinate_refuses_at_its_own_address() {
     let (doc, p) = insert(empty(), profile(vec![circle(len2(AT), 2.0)], None));
     let unheld = || [len(0.0), Formula::named(name("nowhere"), Dimension::Length)];
     let turned = || [fixture::ang(1.0), len(0.0)];
-    let doors = |loops: Vec<LoopProgram<Formula>>| {
+    let doors = |loops: Vec<LoopEntry<Formula>>| {
         [
             insertion(profile(loops.clone(), None)),
             DocEdit::SetProgram {
@@ -523,12 +527,12 @@ fn a_point_reading_an_index_is_shared_by_blocks_over_it_alone() {
         },
     );
     let c = doc.var_named("c").unwrap();
-    let each = |radius| LoopProgram::Each {
+    let each = |radius| LoopEntry::Each {
         index: Formula::var(k, Dimension::Count),
-        body: Box::new(circle(Operand::Var(c), radius)),
+        body: circled(Operand::Var(c), radius),
     };
     // Two blocks of one profile, and one of another on its frame.
-    let plate = || LoopProgram::rectangle(0.0, 0.0, 20.0, 20.0).unwrap();
+    let plate = || LoopEntry::Drawn(LoopProgram::rectangle(0.0, 0.0, 20.0, 20.0).unwrap());
     let (doc, on) = frame(doc);
     let mut doc = insert(doc, profile(vec![each(1.0), each(0.5)], Some(on))).0;
     for radius in [1.0, 0.5] {

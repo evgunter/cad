@@ -78,6 +78,7 @@ from pncad import (
     Body,
     CurvePromotion,
     FaceCensus,
+    HeldBy,
     ImportReport,
     MassProperties,
     PlacedInstance,
@@ -143,6 +144,7 @@ from pncad import (
     CarriedCoincidence,
     CarriedInterference,
     canonical_bytes,
+    angle,
     circle,
     content_pin,
     deg,
@@ -172,6 +174,7 @@ from pncad import (
     run_checks,
     solve_document,
     split,
+    toward,
     start,
     subject_body,
     update_references,
@@ -515,8 +518,7 @@ declared_via_arrival: ClosedLoop = (
 onto_landed: ClosedLoop = (
     start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
-    .arc_onto((3 * m, 2 * m))
-    .toward(0.0, 1.0)
+    .arc_onto(((3 * m, 2 * m), toward(0.0, 1.0)))
     .tangent()
     .line(1 * m)
     .line_to(Start)
@@ -524,8 +526,14 @@ onto_landed: ClosedLoop = (
 onto_sharp_seam: ClosedLoop = (
     start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
-    .arc_onto(Start)
-    .angle(90 * deg)
+    .arc_onto(Start(angle(90 * deg)))
+)
+onto_from_a_bound_direction: ClosedLoop = (
+    start((0 * m, 0 * m))
+    .line_to((2 * m, 0 * m))
+    .tangent()
+    .arc_onto(((3 * m, 1 * m), toward(0.0, 1.0)))
+    .line_to(Start)
 )
 onto_declared: ClosedLoop = (
     start((0 * m, 0 * m)).line_to((1 * m, 0 * m)).arc_onto(Start.arrives_tangent())
@@ -1191,6 +1199,11 @@ for _instance in _report.instances:
     transform: int | None = _i.transform
     placement: Frame | None = _i.placement
     read_at: float = _i.eps_in
+    for _holder in _i.within:
+        _h: HeldBy = _holder
+        held_through: int = _h.relationship
+        held_by_map: int = _h.transform
+        held_occurrence: int | None = _h.occurrence
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 
@@ -1220,6 +1233,7 @@ _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(
 _along: Pose2Def = Pose2Def.along(_first)
 _moved: Pose2Def = Pose2Def.moved("x", (0 * m, 1 * mm), 90 * deg)
 _edited: DocEdit = DocEdit.set_param(_revolved, "axis_line", _along)
+DocEdit.set_param(_revolved, "tool", RoleRead(_revolved, "xy"))
 _line: Pose2Def | None = _names_doc.axis_line(_revolved)
 if _line is not None:
     _of: Piece | None = _line.piece

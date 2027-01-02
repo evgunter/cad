@@ -7,9 +7,9 @@ use crate::corpus::eval;
 use crate::fixture::{self, ang, insert, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::{
-    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarName, load,
-    save,
+    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym,
+    VarName, load, save,
 };
 use geom_core::Tol;
 
@@ -36,7 +36,7 @@ fn three_sides() -> LoopProgram<Formula> {
     ])
 }
 
-fn of(loops: Vec<LoopProgram<Formula>>) -> editor_core::AuthoredNode {
+fn of(loops: Vec<LoopEntry<Formula>>) -> editor_core::AuthoredNode {
     Node::Profile(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -46,7 +46,7 @@ fn of(loops: Vec<LoopProgram<Formula>>) -> editor_core::AuthoredNode {
 
 fn path_of(steps: Vec<Step>) -> editor_core::AuthoredNode {
     Node::Path(ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: None,
     })
@@ -74,7 +74,7 @@ fn a_crossed_loop_beside_an_unfinished_one_is_not_quiet() {
         to(10.0, 2.0),
         home(),
     ]);
-    let (doc, alone) = insert(empty(), of(vec![bowtie.clone()]));
+    let (doc, alone) = insert(empty(), of(vec![bowtie.clone().into()]));
     let ev = eval::<f64>(&doc);
     assert!(
         matches!(
@@ -83,7 +83,7 @@ fn a_crossed_loop_beside_an_unfinished_one_is_not_quiet() {
         ),
         "the control: the bowtie alone is refused"
     );
-    let (doc, id) = insert(empty(), of(vec![bowtie, three_sides()]));
+    let (doc, id) = insert(empty(), of(vec![bowtie.into(), three_sides().into()]));
     assert!(
         !eval::<f64>(&doc).unfinished(id),
         "loop 0 is wrong, and it says only: {}",
@@ -105,11 +105,14 @@ fn family(wrong: u32) -> (ProfileDoc, RecipeNodeId) {
     let x = Formula::mul(x, len(1.0)).unwrap();
     let (doc, id) = insert(
         doc,
-        of(vec![LoopProgram::Chain(vec![
-            start(0.0, 0.0),
-            ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)].into())),
-            to(2.0, 2.0),
-        ])]),
+        of(vec![
+            LoopProgram::Chain(vec![
+                start(0.0, 0.0),
+                ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)].into())),
+                to(2.0, 2.0),
+            ])
+            .into(),
+        ]),
     );
     // A family is one its binder yields.
     (fixture::yielded(doc, id), id)
@@ -153,7 +156,7 @@ fn a_path_wrong_before_its_last_step_is_not_quiet() {
             ProgramStep::Line(len(1.0)),
         ],
     ] {
-        let (doc, profile) = insert(empty(), of(vec![LoopProgram::Chain(steps.clone())]));
+        let (doc, profile) = insert(empty(), of(vec![LoopProgram::Chain(steps.clone()).into()]));
         let (doc, path) = insert(doc, path_of(steps));
         let ev = eval::<f64>(&doc);
         assert_eq!(
@@ -206,7 +209,7 @@ fn an_unread_unfinished_outline_stops_no_monte_carlo() {
     };
     let doc = measured();
     assert_eq!(run(&doc).expect("the control runs"), 1);
-    let (doc, id) = insert(doc, of(vec![three_sides()]));
+    let (doc, id) = insert(doc, of(vec![three_sides().into()]));
     assert!(eval::<f64>(&doc).unfinished(id));
     match run(&doc) {
         Ok(measures) => assert_eq!(measures, 1),
@@ -222,7 +225,7 @@ fn beside_an_outline_of_x(doc: ProfileDoc) -> ProfileDoc {
     let x = Formula::named(VarName::from_static("x"), Dimension::Length);
     let third = ProgramStep::LineTo(ProgramTarget::Point([x, len(2.0)].into()));
     let steps = vec![start(1.2495, 0.0), to(1.2495, 1.0), third, to(0.0, 2.0)];
-    let (doc, id) = insert(doc, of(vec![LoopProgram::Chain(steps)]));
+    let (doc, id) = insert(doc, of(vec![LoopProgram::Chain(steps).into()]));
     assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));
     doc
 }
@@ -277,8 +280,8 @@ fn an_unread_unfinished_outline_stops_no_range() {
 #[test]
 fn every_reader_makes_it_loud_until_it_is_deleted() {
     let square = || LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap();
-    let (doc, open) = insert(empty(), of(vec![three_sides()]));
-    let (doc, whole) = insert(doc, of(vec![square()]));
+    let (doc, open) = insert(empty(), of(vec![three_sides().into()]));
+    let (doc, whole) = insert(doc, of(vec![square().into()]));
     let (doc, path) = insert(
         doc,
         path_of(vec![start(0.0, 0.0), ProgramStep::Angle(ang(0.0))]),
@@ -356,7 +359,7 @@ fn a_chain_is_offered_no_complete_loop() {
         vec![start(0.0, 0.0), ProgramStep::Fillet(len(0.1)), to(1.0, 0.0)],
         vec![],
     ] {
-        let (doc, id) = insert(empty(), of(vec![LoopProgram::Chain(steps)]));
+        let (doc, id) = insert(empty(), of(vec![LoopProgram::Chain(steps).into()]));
         let text = said(&doc, id);
         let loaded = load(&save(&doc, Tol::witness()).unwrap(), Tol::witness()).unwrap();
         assert_eq!(said(&loaded, id), text);

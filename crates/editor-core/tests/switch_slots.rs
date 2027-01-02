@@ -30,7 +30,7 @@ fn circle_doc(r: f64) -> ProfileDoc {
     doc.apply(
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::circle(0.0, 0.0, r).unwrap()],
+                loops: vec![LoopProgram::circle(0.0, 0.0, r).unwrap().into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -272,10 +272,13 @@ fn define_var_never_refuses_for_downstream_profiles() {
         .apply(
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)].into(),
-                        radius: Formula::named(VarName::from_static("r"), Dimension::Length),
-                    }],
+                    loops: vec![
+                        LoopProgram::Circle {
+                            centre: [len(0.0), len(0.0)].into(),
+                            radius: Formula::named(VarName::from_static("r"), Dimension::Length),
+                        }
+                        .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -332,11 +335,14 @@ fn insert_node_checks_program_dimensions() {
     // unresolved input — which is not the refusal this row is about.
     let doc = ProfileDoc::empty_derived("switch_slots", Tol::witness());
     let bad = ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)].into(),
-            // An Angle where the Radius role demands Length.
-            radius: ang(0.5),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)].into(),
+                // An Angle where the Radius role demands Length.
+                radius: ang(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     };
@@ -428,14 +434,17 @@ fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
             arg: arrival,
         };
         let mut program: ProfileNode = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::Start([len(0.0), len(0.0)].into()),
-                ProgramStep::ArcFilletArc {
-                    spec,
-                    radius: len(0.5),
-                    spec2,
-                },
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start([len(0.0), len(0.0)].into()),
+                    ProgramStep::ArcFilletArc {
+                        spec,
+                        radius: len(0.5),
+                        spec2,
+                    },
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });

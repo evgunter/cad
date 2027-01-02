@@ -40,9 +40,9 @@
 //! ```
 
 use editor_core::{
-    AuthoredNode, DrawnOn, EditError, Evaluation, Formula, LoopProgram, Node, NodeErrorKind,
-    Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, SlotId,
-    TracePassage, TraceSense, TraceStepFault, program::SlotPayload,
+    AuthoredNode, DrawnOn, EditError, Evaluation, Formula, LoopEntry, LoopProgram, Node,
+    NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    SlotId, TracePassage, TraceSense, TraceStepFault, program::SlotPayload,
 };
 use geom_core::{Point2, Tol};
 
@@ -258,7 +258,7 @@ pub fn drawn_profile(
     }))
 }
 
-/// **`loops` as a profile's loop programs**, outer first, each argument
+/// **`loops` as a profile's loops**, outer first, each argument
 /// checked against its slot's dimension as [`drawn_profile`] checks it:
 /// the loops a profile drawn on a face takes
 /// ([`crate::document::draw_on_face`]), tracing its faces.
@@ -266,9 +266,11 @@ pub fn drawn_profile(
 /// # Errors
 ///
 /// As [`drawn_profile`]'s.
-pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopProgram<Formula>>, EditError> {
+pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopEntry<Formula>>, EditError> {
     let mut program = ProfileProgram {
-        loops: loops.into_iter().map(Chain::into_loop).collect(),
+        loops: (loops.into_iter())
+            .map(|chain| chain.into_loop().into())
+            .collect(),
         ids: Vec::new(),
         on: None,
     };

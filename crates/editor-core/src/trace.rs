@@ -120,7 +120,7 @@ pub enum TraceStepFault {
     /// crossing runs along the direction bound before it.
     NoHeading,
     /// The verb does not run along a heading or about a centre to a
-    /// point it finds: a trace target in a tangent arc, an arc onto, a
+    /// point it finds: a trace target in a tangent arc or a
     /// fillet's spec, or a coordinate target in an arc.
     NotARun,
     /// The step heads along a trace the previous piece did not run onto.
@@ -327,9 +327,7 @@ fn targets<S: crate::expr::Slot>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>
         }
     }
     match step {
-        ProgramStep::LineTo(t)
-        | ProgramStep::EllipseTo { target: t, .. }
-        | ProgramStep::ArcOnto(t) => vec![t],
+        ProgramStep::LineTo(t) | ProgramStep::EllipseTo { target: t, .. } => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
         | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
@@ -348,6 +346,8 @@ fn targets<S: crate::expr::Slot>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
+        // Its target is written, never found from the pen.
+        | ProgramStep::ArcOnto(_)
         | ProgramStep::CloseTo => Vec::new(),
     }
 }
@@ -386,7 +386,7 @@ pub(crate) fn pen_order(
 /// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
 /// stops at the first step it refuses, so a pen step past it is not
 /// judged. Asked by the walk of a program's shape
-/// ([`crate::ProfileProgram::structure`]). `at` is the loop's written
+/// ([`crate::ProfileProgram::partition`]). `at` is the loop's written
 /// address: the answer is the kernel step that refuses, and the refusal,
 /// which names the written step it draws.
 pub(crate) fn pen_fault_at(

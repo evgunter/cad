@@ -693,7 +693,7 @@ fn half_disc_loft() -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
         let (d, p) = insert(
             doc,
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![half_disc(r)],
+                loops: vec![half_disc(r).into()],
                 ids: Vec::new(),
                 on: None,
             }),

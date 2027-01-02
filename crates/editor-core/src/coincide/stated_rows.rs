@@ -164,7 +164,7 @@ fn parts(mut doc: ProfileDoc) -> (ProfileDoc, Vec<Part>) {
         let (next, profile) = inserted(
             &doc,
             Node::Profile(crate::ProfileProgram {
-                loops: vec![program],
+                loops: vec![program.into()],
                 ids: Vec::new(),
                 on: None,
             }),

@@ -98,7 +98,7 @@ fn a_labelled_creation_is_the_insert_and_its_label_as_one_undo() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("viewer-node-labels-create", tol);
     let mut session = DocSession::inline(doc, tol);
     let creation = Creation::of(SessionOp::AddProfile {
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+        loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
     })
     .expect("adding a profile creates a node");
     let outcome = session.perform(SessionOp::CreateLabelled {
@@ -309,7 +309,7 @@ fn a_refused_creation_applies_no_label() {
             distance: common::len(0.01),
         },
         SessionOp::AddProfile {
-            loops: vec![common::one_arc_circle()],
+            loops: vec![common::one_arc_circle().into()],
         },
     ];
     for op in refused {
@@ -351,7 +351,7 @@ fn a_labelled_creation_that_takes_the_product_over_is_one_undo() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("viewer-node-labels-takeover", tol);
     let mut session = DocSession::inline(doc, tol);
     let made = session.perform(SessionOp::AddProfile {
-        loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+        loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
     });
     let [profile] = made.minted[..] else {
         panic!("one profile minted: {:?}", made.minted);
@@ -539,7 +539,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let profile = run(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02)],
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.02, 0.02).into()],
         },
         "profile",
     );
@@ -602,7 +602,11 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     let disc = run(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![pncad::document::LoopProgram::circle(0.1, 0.0, 0.01).expect("a disc")],
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.1, 0.0, 0.01)
+                    .expect("a disc")
+                    .into(),
+            ],
         },
         "disc",
     );

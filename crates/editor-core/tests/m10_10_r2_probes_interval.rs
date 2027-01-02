@@ -337,7 +337,7 @@ pub(crate) fn d_tab_at(
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -348,14 +348,17 @@ pub(crate) fn d_tab_at(
         slide: editor_core::straight(),
     });
     let hole_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [
-                Formula::named(VarName::from_static("hole_x"), Dimension::Length),
-                len(0.0),
-            ]
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [
+                    Formula::named(VarName::from_static("hole_x"), Dimension::Length),
+                    len(0.0),
+                ]
+                .into(),
+                radius: Formula::named(VarName::from_static("hole_r"), Dimension::Length),
+            }
             .into(),
-            radius: Formula::named(VarName::from_static("hole_r"), Dimension::Length),
-        }],
+        ],
         ids: Vec::new(),
         on: None,
     }));
