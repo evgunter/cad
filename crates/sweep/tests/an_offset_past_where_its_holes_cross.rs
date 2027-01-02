@@ -7,6 +7,7 @@
 
 use core::f64::consts::PI;
 
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3, Vec3, WorkAllowance};
 use sweep::test_support::crossed_run::rod_of_arcs;
 use sweep::test_support::keyed_shaft::{Shaft, keyway};
@@ -51,6 +52,61 @@ fn crossing<T: Lane>(part: &Body<T>, d: f64) -> [geom::SurfaceKind; 2] {
 }
 
 const ROUND: [geom::SurfaceKind; 2] = [geom::SurfaceKind::Cylinder; 2];
+
+/// A square pocket in the top and a slot in the `x = 4` side, both of flat
+/// faces alone, and the pocket's floor moved from `z = 1.5` to `to`. The slot
+/// starts at `x` and at `y = from`, with its top at `z = 1`, and the pocket ends
+/// at `x = 3.5` and `y = 2`.
+fn a_pocket_sunk_beside_a_slot<T: Lane>(
+    x: f64,
+    from: f64,
+    to: f64,
+) -> Result<(), ReplaceFaceError<T>> {
+    let part: Body<T> = less(
+        less(block(), boxed((2.0, 3.5), (1.0, 2.0), (1.5, 3.0))),
+        boxed((x, 5.0), (from, 2.8), (0.5, 1.0)),
+    );
+    let floor = facing::<T>(&part, [0.0, 0.0, 1.0], [2.0, 1.0, 1.5]);
+    let mut out = part.clone();
+    let by = T::from_f64(to - 1.5);
+    topo::replace_face_offset(&mut out, floor, by, tol(), WorkAllowance::ONE).map(|_| ())
+}
+
+/// **Two flat faces refuse only where they are shown to overlap.** A pocket
+/// sunk into a slot refuses, and so does one that ends on the slot's own side and
+/// shares a part of it. Where it comes within a few ε of the slot, from
+/// above or by its end, whether they meet is not decided, and it is served. So is a pocket that
+/// touches the slot at one corner.
+fn flat_faces_that_come_close<T: Lane>() {
+    let near = 3.0 * tol().eps();
+    for (from, to) in [(1.9, 0.9), (1.5, 0.7), (2.0, 0.9)] {
+        let refused = a_pocket_sunk_beside_a_slot::<T>(3.0, from, to).expect_err("they cross");
+        assert!(
+            matches!(refused, ReplaceFaceError::MovedFacesMeet { .. }),
+            "{from}, {to}: {refused:?}"
+        );
+    }
+    for (x, from, to) in [
+        (3.0, 1.9, 1.2),
+        (3.0, 1.9, 1.0 + near),
+        (3.0, 2.1, 0.9),
+        (3.0, 2.0 - near, 0.9),
+        (3.5, 2.0, 1.0),
+    ] {
+        a_pocket_sunk_beside_a_slot::<T>(x, from, to)
+            .unwrap_or_else(|e| panic!("{x}, {from}, {to}: {e}\n{e:?}"));
+    }
+}
+
+#[test]
+fn flat_faces_refuse_only_where_they_overlap() {
+    flat_faces_that_come_close::<f64>();
+}
+
+#[test]
+fn flat_faces_refuse_only_where_they_overlap_at_interval() {
+    flat_faces_that_come_close::<Interval>();
+}
 
 /// Two blind holes in the wall, one square to it and one at 45° that comes
 /// up to it and passes behind it.
@@ -363,11 +419,9 @@ fn a_void_moved_out_through_a_side_refuses_at_interval() {
     a_void_through_a_side::<Interval>();
 }
 
-/// The wide hole's wall is a spline, which the offset does not read against
-/// the thin one: it refuses where the thin one's rim slid past its own middle,
-/// and only there.
-#[test]
-fn a_hole_moved_past_one_of_splines_refuses() {
+/// A round tool of radius 1 about `(x, 2, 2)`, past `x = 0` and `x = 4`, in four
+/// walls of splines.
+fn of_splines() -> Body<f64> {
     let turn = geom_core::Affine3::rotation_about_axis(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::unit_y(),
@@ -376,10 +430,17 @@ fn a_hole_moved_past_one_of_splines_refuses() {
     let wide = lofted_cylinder(6.0, tol());
     let wide = topo::transform_rigid(&wide, &geom_core::test_support::rigid(&turn, tol())).unwrap();
     let to = geom_core::RigidMotion::translation(Vec3::new(-0.5, 2.0, 2.0)).unwrap();
-    let wide = topo::transform_rigid(&wide, &to).unwrap();
+    topo::transform_rigid(&wide, &to).unwrap()
+}
+
+/// The wide hole's wall is a spline, which the offset does not read against
+/// the thin one: it refuses where the thin one's rim slid past its own middle,
+/// and only there.
+#[test]
+fn a_hole_moved_past_one_of_splines_refuses() {
     let at = [3.8, 4.3, 2.0];
     let part = less(
-        less(boxed((0.0, 4.0), (-2.0, 6.0), (0.0, 4.0)), wide),
+        less(boxed((0.0, 4.0), (-2.0, 6.0), (0.0, 4.0)), of_splines()),
         bar(at, [at[0] + 3.0, at[1] - 9.0, 2.0], 0.2),
     );
     at_rest(moved(&part, 0.01).unwrap());
@@ -393,5 +454,70 @@ fn a_hole_moved_past_one_of_splines_refuses() {
             }
             other => panic!("{d}: {other:?}"),
         }
+    }
+}
+
+/// **A hole that opens onto a spline wall** slides with its own wall past its
+/// own middle, and is served: the spline is the face that it ends at, and not
+/// one that it could have passed.
+#[test]
+fn a_hole_that_opens_onto_splines_slides_with_its_wall() {
+    let (r, lean) = (0.05, 0.4_f64);
+    let corner = less(boxed((0.0, 4.0), (-2.0, 2.0), (0.0, 2.0)), of_splines());
+    let (from, to) = ([5.0, 0.5, 0.5], [2.25, 1.6, 1.6]);
+    let part = less(corner, bar(from, to, r));
+    let volume = |body: Body<f64>| {
+        let body = at_rest(body);
+        topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap()
+            .enclosure
+            .volume_bracket()
+    };
+    let before = volume(part.clone());
+    // The wall, less the spline's quarter of it and the hole's mouth.
+    let wall = 8.0 - PI / 4.0 - PI * r * r * (1.0 + 2.0 * lean * lean).sqrt();
+    for d in [0.1, 0.3] {
+        let after = volume(moved(&part, d).unwrap());
+        let (lo, hi) = (after.lo() - before.hi(), after.hi() - before.lo());
+        assert!(lo <= wall * d && wall * d <= hi, "{d}: [{lo}, {hi}]");
+        // At ε 1e-6 a spline wall's own flux is read this wide.
+        assert!(hi - lo < 0.04, "{d}: [{lo}, {hi}]");
+    }
+}
+
+/// **A leaning hole of splines that passes a thin one is not served on the
+/// strength of a third hole.** How far the splines' rim slid is not read. Alone
+/// that is passed by. Beside a round hole that slid past its own middle, whose
+/// cut the offset lays again, the pair refuses, and that hole by itself is
+/// served.
+#[test]
+fn a_hole_of_splines_moved_past_another_refuses_beside_a_hole_that_slid() {
+    let eighth = core::f64::consts::FRAC_PI_4;
+    // Runs along `(1, -1, 0)` and crosses `x = 4` about `y = 1.585`.
+    let leaning = || {
+        let o = Point3::new(0.0, 0.0, 0.0);
+        let turned = |body: &Body<f64>, axis, by| {
+            let turn = geom_core::Affine3::rotation_about_axis(o, axis, by);
+            topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap()
+        };
+        let splines = turned(&lofted_cylinder(40.0, tol()), Vec3::unit_z(), 0.3);
+        let splines = turned(&splines, Vec3::unit_y(), 2.0 * eighth);
+        let splines = turned(&splines, Vec3::unit_z(), -eighth);
+        let to = geom_core::RigidMotion::translation(Vec3::new(2.9, 2.685, 0.0)).unwrap();
+        topo::transform_rigid(&splines, &to).unwrap()
+    };
+    let wall = || boxed((0.0, 4.0), (-10.0, 10.0), (-3.0, 9.0));
+    let thin = || bar([-0.5, 0.0, 0.0], [20.0, 0.0, 0.0], 0.1);
+    let far = || bar([3.3, 0.0, 6.0], [13.3, 5.0, 6.0], 0.2);
+    let d = 3.4;
+    let alone = less(wall(), far());
+    at_rest(moved(&alone, d).unwrap());
+    let part = less(less(less(wall(), thin()), leaning()), far());
+    match moved(&part, d).map(|_| ()) {
+        Err(ReplaceFaceError::MovedFacesUnread { face, other }) => {
+            let kinds = [face, other].map(|f| part.face_surface(f).unwrap().kind());
+            assert!(kinds.contains(&geom::SurfaceKind::Nurbs), "{kinds:?}");
+        }
+        other => panic!("{other:?}"),
     }
 }

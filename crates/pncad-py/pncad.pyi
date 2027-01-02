@@ -88,7 +88,7 @@ edit by edit.
 """
 
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, Union, overload
+from typing import Any, Final, Generic, Literal, NoReturn, Optional, TypeAlias, TypeVar, Union, overload
 
 # --- errors -----------------------------------------------------------
 # Every subclass carries its refusal as ATTRIBUTES, never as parsed
@@ -3237,6 +3237,50 @@ class Node:
         state: `Value.assertion` answers status `"Refused"`, `holds`
         None, `refusal` `"needs_certifying_lane"`, and a `reason` naming
         the lane that answers. The node evaluates; it is not failed."""
+
+    @staticmethod
+    def releases(body: _BodyArg, pull: _PoseRead) -> Node:
+        """A recorded requirement that `body` releases along `pull`: some
+        mould in two parts, opening along the pull, lets it go.
+
+        `body` and `pull` are read as `draft` reads its target and its
+        pull. The claim has no bound. Whether the body releases does not
+        turn on which way the pull runs, but whether it is decided can: a
+        claim left `"NotDecided"` along a pull may be `"Violated"` along
+        its flip.
+
+        `Value.assertion` answers it: status `"Holds"`; `"Violated"`,
+        with the line that shows it on `undercut`; or `"NotDecided"`,
+        with `holds` None and why on `reason`."""
+
+    @staticmethod
+    def least_draft(
+        body: _BodyArg,
+        faces: Optional[list[str]],
+        pull: _PoseRead,
+        angle: _AngleArg,
+    ) -> Node:
+        """A recorded requirement that faces of `body` lean from `pull` by
+        at least `angle` at every point.
+
+        `faces` is face names as TEXT, or None for every face the body
+        has. `angle` is the angle `draft` leaves a wall at, so one
+        variable can serve both. A face square to the pull leans by 90
+        degrees, and a wall parallel to it by none.
+
+        `Value.assertion` answers it: status `"Holds"`; `"Violated"`,
+        with a face that falls behind on `short`; or `"NotDecided"`, with
+        `holds` None and why on `reason`. Another face may fall behind by
+        more than the one told, by up to about a quarter.
+
+        A claim that asks nothing has no verdict. One of no faces is
+        refused when the node is inserted (`selection_shape`). One at an
+        angle that is not from 0 to below 90 degrees fails its node
+        (`least_draft`).
+
+        `angle` is the node's `least_draft` slot, `faces` its `leaning`
+        slot and `pull` its `pull` slot, all moved by
+        `DocEdit.set_param`."""
 
 _SlotArg: TypeAlias = Var | Formula | WrittenLength | WrittenAngle | Length | Angle | float | int
 """What a slot takes: a variable the document holds (every slot handed
@@ -6960,23 +7004,80 @@ class ClearancePair:
     @property
     def distance(self) -> Length: ...
 
+class Undercut:
+    """A line along a claim's pull that leaves the body and enters it
+    again, in the pull's direction, in the body's space."""
+
+    @property
+    def leaves(self) -> Optional[str]:
+        """The name of the face it leaves by. None for a face with no
+        name."""
+    @property
+    def enters(self) -> Optional[str]:
+        """The name of the face it enters again by. None for a face with
+        no name."""
+    @property
+    def start(self) -> tuple[Length, Length, Length]:
+        """Where it leaves."""
+    @property
+    def end(self) -> tuple[Length, Length, Length]:
+        """Where it enters again."""
+    @property
+    def gap(self) -> Length:
+        """At least how far apart the two are. It is the overhang on this
+        one line: the part may overhang by much more elsewhere."""
+    @property
+    def reach(self) -> Length:
+        """A distance within which every other line along the pull leaves
+        and enters again too."""
+
+class ShortFace:
+    """A face that leans by less than a claim asks, in the body's
+    space."""
+
+    @property
+    def face(self) -> Optional[str]:
+        """The face's name. None for a face with no name."""
+    @property
+    def at(self) -> tuple[Length, Length, Length]:
+        """The point of it that leans the least, of those read."""
+    @property
+    def lean(self) -> Angle:
+        """The angle it leans by there."""
+    @property
+    def behind(self) -> tuple[Length, Length]:
+        """How far sideways it falls behind the asked angle: at least the
+        first and at most the second."""
+    @property
+    def tall(self) -> tuple[Length, Length]:
+        """How tall the part of it that falls behind is, along the pull:
+        at least the first and at most the second."""
+
 class Verdict:
     """An `Assertion` node's verdict — REPORT ONLY: reading it changes
     nothing about the document, and a violated assertion gates no
     build. Three states, kept three: `holds` is None where there is no
     verdict — a value claim the run's tolerance could not separate from
-    its bound (`"Unevaluated"`), or a clearance the engine refused
-    (`"Refused"`).
+    its bound (`"Unevaluated"`), a clearance the engine refused
+    (`"Refused"`), or a release or a least draft that was not decided
+    (`"NotDecided"`). None of the three is a pass.
+
+    A verdict has no truth value: `bool(verdict)`, and so `if verdict:`
+    and `assert verdict`, raises TypeError. Read `holds`.
 
     A value claim carries `measured` and `bound`. A clearance claim
     carries neither, since no clearance value exists: it carries the
     `pair` that decided it when one did, and a refusal's class as
-    `refusal`. `reason` says why there is no verdict, with its
-    recourse."""
+    `refusal`. A release that does not hold carries its `undercut`, and a
+    least draft its `short` face. `reason` says why there is no verdict,
+    with its recourse."""
+
+    def __bool__(self) -> NoReturn: ...
 
     @property
     def status(self) -> str:
-        """`"Holds"`, `"Violated"`, `"Unevaluated"` or `"Refused"`."""
+        """`"Holds"`, `"Violated"`, `"Unevaluated"`, `"Refused"` or
+        `"NotDecided"`."""
     @property
     def holds(self) -> Optional[bool]: ...
     @property
@@ -7006,6 +7107,14 @@ class Verdict:
         """Where the body crosses itself, a face passing through
         another from one side of it to the other (`"Violated"`). None
         otherwise."""
+    @property
+    def undercut(self) -> Optional[Undercut]:
+        """The line that shows a body does not release (`"Violated"`).
+        None otherwise."""
+    @property
+    def short(self) -> Optional[ShortFace]:
+        """The face that shows a least draft does not hold
+        (`"Violated"`). None otherwise."""
 
 class Value:
     """A node's successful value."""

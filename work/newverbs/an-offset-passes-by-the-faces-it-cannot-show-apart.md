@@ -14,7 +14,9 @@ unless every pair is shown to meet only where it is joined. An offset
 refuses only a pair that is shown to cross
 (`ReplaceFaceError::MovedFacesMeet`), and passes the others by, unless they
 share no edge and a rim of one of the two slid along its wall past its own
-middle (`MovedFacesUnread`):
+middle (`MovedFacesUnread`). The slide of an open arc, as the rim of a hole of
+splines has, is not read, and it counts as such a slide where another rim of the
+same move is read and slid so:
 
 - a pair with a spline or fitted face, which is not asked. One such pair
   costs the engine up to 17 s, and none of the suite's answered that it
@@ -50,6 +52,12 @@ tier 3 passes it. Two such bodies, both served on main before the reading too:
   one of splines it refuses.
 - **A crossing too small to show.** A ball-shaped void of radius 0.1 that pokes
   1e-7 through a wall that moved in over it, at ε 1e-9.
+
+The other way about, `MovedFacesUnread` refuses right bodies. A thin round
+hole that opens into the hole of splines, from the wall `x = 4`, shares an edge
+with one of its four walls and not with the others, so it refuses once its rim
+has slid past its own middle: 17 of 30 such moves (2027-01-02). Main refused the
+same 17 at a corner or an edge.
 
 Asked as a draft asks, the offset and shell rows of `sweep` lost 14 right
 answers (2026-12-27): fitted rims, a curved loft's walls, a saddle's fit, a

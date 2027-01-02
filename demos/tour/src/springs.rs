@@ -185,7 +185,7 @@ pub fn document(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     let doc = doc.finish().expect("every edit applied").doc;
     let mut stood = slides([SCREW_AXIS.0, SCREW_AXIS.1, 0.0]);
     stood.push((Coord::spin(TargetAxis::X), turn(4, false)));
-    let placed = in_world_by(&doc, coil, stood, tol);
+    let placed = in_world_by(&doc, Operand::output(coil, 0), stood, tol);
     let doc = set_product(&placed.doc, &[Operand::Node(placed.placement)], tol);
     (doc, placed.placement)
 }

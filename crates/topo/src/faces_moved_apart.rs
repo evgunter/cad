@@ -25,7 +25,9 @@
 //! all, and offsets serve such bodies. So an offset can still make a body that
 //! crosses itself where nothing shows it. Two holes cross behind a wall that
 //! moved out where a rim of one slid past the other's, so a pair that is not
-//! read refuses where a rim of either slid past its own middle ([`slid`])
+//! read refuses where a rim of either slid past its own middle. Where one rim
+//! of the move did, a rim whose slide is not read counts as one that did
+//! ([`slid`])
 //! (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 
 use std::collections::BTreeSet;
@@ -145,13 +147,6 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
     band: Band,
     tol: Tol,
 ) -> Result<(), FacesMeet> {
-    if crate::review_hooks::NOCHECK.load(core::sync::atomic::Ordering::Relaxed) {
-        return Ok(());
-    }
-    #[allow(clippy::print_stderr)]
-    if std::env::var("REVIEW_LOUD").is_ok() {
-        eprintln!("changed {:?} slid {:?}", moved.changed, moved.slid);
-    }
     let changed: BTreeSet<FaceKey> = moved.changed.iter().copied().collect();
     let asked = |a: FaceKey, b: FaceKey| {
         (changed.contains(&a) || changed.contains(&b))
@@ -196,7 +191,6 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             // within the budget.
             let spline = [face, beside].iter().any(|&f| is_spline(staged, f));
             if passed_by && spline {
-                crate::review_hooks::hit(3);
                 continue;
             }
             // Either shows the pair clear. What the walls swept is one conic's
@@ -213,10 +207,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
             // The engine reads the finish's facts of the whole body.
             let facts = match geometric.get_or_insert_with(|| crate::geometric(staged, tol)) {
                 Ok(facts) => facts,
-                Err(_) if passed_by => {
-                    crate::review_hooks::hit(4);
-                    continue;
-                }
+                Err(_) if passed_by => continue,
                 Err(_) if crossing => return refused(face, beside, HowFacesMeet::SlidUnread),
                 Err(findings) => {
                     let findings = crate::NotFinished::new(core::mem::take(findings));
@@ -238,7 +229,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
                 Embedding::Embedded => {}
                 Embedding::Crosses(_) if crossing && one_touches(staged, [face, beside], band) => {}
                 Embedding::Crosses(_) => return refused(face, beside, HowFacesMeet::Meet),
-                Embedding::Refused(_) if passed_by => crate::review_hooks::hit(5),
+                Embedding::Refused(_) if passed_by => {}
                 Embedding::Refused(_) if crossing => {
                     return refused(face, beside, HowFacesMeet::SlidUnread);
                 }
@@ -415,6 +406,18 @@ fn share_no_edge<T: Real>(body: &Body<T>, pair: [FaceKey; 2]) -> bool {
     })
 }
 
+/// How far a rim slid along a wall that moved ([`slid`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slide {
+    /// By no more than half its own width.
+    Within,
+    /// Not shown to be [`Slide::Within`].
+    PastItsMiddle,
+    /// Its curve does not say how far it moved
+    /// ([`crate::offset_derive::CentreMoved::Unread`]).
+    Unread,
+}
+
 /// **The curved faces with a rim that slid along a moved wall past its own
 /// middle**: the centre of the curve it is now is not shown to stand within
 /// half the width that the old one has that way.
@@ -422,6 +425,11 @@ fn share_no_edge<T: Real>(body: &Body<T>, pair: [FaceKey; 2]) -> bool {
 /// For two rims that stand apart to have passed each other, one of them must
 /// have slid so: what the two slid by together is more than both whole widths.
 /// A rim that slid less passed nothing.
+///
+/// A rim whose slide is not read, as an open arc of splines, may have slid by
+/// any amount. It counts as slid where the slide of another rim is read and is
+/// so. With none, the body is one that the offset made before such a rim was
+/// read, and its pairs are passed by as they were.
 fn slid<T: geom_brep::ScalarLanes>(
     before: &Body<T>,
     staged: &Body<T>,
@@ -429,39 +437,54 @@ fn slid<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> BTreeSet<FaceKey> {
     let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
-    let past_its_middle = |edge: EdgeKey| -> Option<bool> {
+    let slide_of = |edge: EdgeKey| -> Option<Slide> {
         let old = *cells.edge(edge).edges().first()?;
         let (was, now) = (before.get_edge(old)?, staged.proven_edge(edge));
         if was.curve == now.record().curve {
             return None;
         }
-        let was = before.proven_edge(old).certified()?;
+        let moved_walls: Vec<(FaceKey, FaceKey)> = crate::edge_faces(staged, edge)
+            .into_iter()
+            .map(|f| (cells.face(f), f))
+            .filter(|&(was, now)| worn(before, was) != worn(staged, now))
+            .collect();
+        if moved_walls.is_empty() {
+            return None;
+        }
+        // An edge that wears no certified curve says nothing either.
+        let worn = (before.proven_edge(old).certified()).zip(now.certified());
+        let Some((was, now)) = worn else {
+            return Some(Slide::Unread);
+        };
         let (carrier, span) = (was.carrier(), was.params());
-        let by =
-            crate::offset_derive::centre_moved((carrier, span), now.certified()?.carrier(), band);
+        let by = crate::offset_derive::centre_moved((carrier, span), now.carrier(), band);
+        let Some(by) = by.slid_by() else {
+            return Some(Slide::Unread);
+        };
         // What an open arc of a rim has that way, which is less than the rim.
         let (part, over) = match carrier.period() {
             Some(turn) => (T::from_f64(0.5), (T::zero(), turn.length())),
             None => (T::one(), span),
         };
         // cover-reader: refuses — the old rim's width: a bigger cover lets a rim slide a little farther, and two rims that pass slide twice as far
-        let width = carrier
-            .cover_over(geom::cover::ParamWindow::new(over.0, over.1))
-            .ok()?;
+        let Ok(width) = carrier.cover_over(geom::cover::ParamWindow::new(over.0, over.1)) else {
+            return Some(Slide::Unread);
+        };
         let at = carrier.eval(geom::mid_param(span.0, span.1));
-        let moved_walls = crate::edge_faces(staged, edge)
-            .into_iter()
-            .map(|f| (cells.face(f), f))
-            .filter(|&(was, now)| worn(before, was) != worn(staged, now));
         // Along each wall that moved: what it moved by itself is no slide.
-        let slides = moved_walls.map(|(wall, _)| {
+        let mut slides = moved_walls.into_iter().map(|(wall, _)| {
             let wall = before.proven_face(wall).expect_described();
             let up = geom_brep::implicit_gradient(wall, at).normalize();
             by - up * by.dot(up)
         });
-        let mut slides = slides.peekable();
-        slides.peek()?;
-        Some(slides.into_iter().all(|slide| {
+        let past = slides.all(|slide| {
+            #[allow(clippy::print_stderr)]
+            if std::env::var("REVIEW_LOUD").is_ok() {
+                let way = slide * (T::one() / slide.norm());
+                let whole = width.support_from(at, way) + width.support_from(at, -way);
+                let open = carrier.period().is_none();
+                eprintln!("  {edge:?} open {open} slide {:?} whole {:?} part {:?}", slide.norm(), whole, part);
+            }
             let moves = geom_core::k_stats::one_sided(
                 MovedRead::Slides,
                 Margin::of(slide.norm()),
@@ -471,7 +494,7 @@ fn slid<T: geom_brep::ScalarLanes>(
             if moves.prunes(geom_core::SizedPass::Positive).is_none() {
                 return false;
             }
-            let way = slide * (T::one() / slide.norm());
+            let way = slide.normalize();
             let whole = width.support_from(at, way) + width.support_from(at, -way);
             let left = Margin::of(whole * part - slide.norm());
             geom_core::k_stats::one_sided(
@@ -483,13 +506,33 @@ fn slid<T: geom_brep::ScalarLanes>(
             )
             .prunes(geom_core::SizedPass::Positive)
             .is_none()
-        }))
+        });
+        Some(if past {
+            Slide::PastItsMiddle
+        } else {
+            Slide::Within
+        })
     };
-    staged
+    let slides: Vec<(EdgeKey, Slide)> = staged
         .edges()
-        .map(|(edge, _)| edge)
-        .filter(|&edge| past_its_middle(edge) == Some(true))
-        .flat_map(|edge| crate::edge_faces(staged, edge))
+        .filter_map(|(edge, _)| Some((edge, slide_of(edge)?)))
+        .collect();
+    // A review's hooks.
+    let slides: Vec<(EdgeKey, Slide)> = slides
+        .into_iter()
+        .filter(|(_, s)| *s != Slide::Unread || std::env::var("REVIEW_NORULE").is_err())
+        .collect();
+    #[allow(clippy::print_stderr)]
+    if std::env::var("REVIEW_LOUD").is_ok() {
+        eprintln!("slides {slides:?}");
+    }
+    if !slides.iter().any(|(_, s)| *s == Slide::PastItsMiddle) {
+        return BTreeSet::new();
+    }
+    slides
+        .into_iter()
+        .filter(|(_, s)| *s != Slide::Within)
+        .flat_map(|(edge, _)| crate::edge_faces(staged, edge))
         .filter(|&f| !is_flat(staged, f))
         .collect()
 }

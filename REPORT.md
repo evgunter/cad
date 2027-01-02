@@ -1,3 +1,59 @@
+# Round 6, at b9e0f601f5948878d4aaf02f1ab7c52fcca7e3ab: NOT MERGEABLE, two MAJOR
+
+Read: 33e5f80cfc3 and its row. Main below is the merge base, bc601286bf3. Lines are of the head.
+Probes: `crates/sweep/tests/review_dc5.rs`, by the names given.
+
+## MAJOR 1: a crossed body that main refuses is still served (claim 2)
+
+`faces_moved_apart.rs:513`: with no rim shown past its own middle, an unread rim is passed by. But the head
+also newly serves moves of a rim that is read `Within`: a leaning cone that closes as the wall goes out.
+Main refuses it `CornerSection`.
+Body: the block of the PR's row, x 0..4, y -12..12, z -3..30, its thin hole and its leaning
+`lofted_cylinder`, and for the far bore a cone with its apex at (9, 0, 21), axis (-1, 0, -0.6), slope 0.4.
+The wall x = 4 moves out by 3.4. Main refuses; the head serves and finishes it, 148 of 2730 points wrong.
+The cone alone is served right. The same for two more cones. Head at ε 1e-9, 1e-6 and 1.37e-12, main at
+1e-9 and 1e-6 (`a_cone_for_the_far_bore`). Of 33 cones that main refuses and the head serves alone, 5 let
+the splines pass (`cones`).
+
+## MAJOR 2: right bodies that main serves are refused by the rule (claim 3)
+
+An unread rim need not have moved. A straight hole of splines does not slide, and the straight edges of a
+groove are lines, which have no centre, so `offset_derive.rs:1308` says `Unread` of both, and a rim
+elsewhere that slid past its middle makes both count.
+Body: a block x 0..4, y -8..8, z -4..8, less a straight `lofted_cylinder` along x at y = z = 0, a groove
+(a cylinder of radius 1.25 along y about x = 5, z = 2.4, which clears it by 0.15), and a notch of radius 0.3
+in the top edge, its axis through (4, -3, 8) along (1, 3, 0). The wall x = 4 moves out by 0.5. Main serves
+it right at 1e-9 and 1e-6; the head refuses `MovedFacesUnread` at the three tolerances. With the rule taken
+out the head served the two smaller leans right. The same with the groove along z (`lost`).
+In a sweep, 20 of 20 such bodies with a groove, and 0 of 20 with a thin round hole there (`kept`).
+
+One mend for both may be to read an open arc's slide, and a line's, off its two corners: the straight one
+stood still, and the leaning one slid.
+
+## Met, not of this commit: a notch that all but leaves its edge
+
+Main serves and the head refuses `MovedCornersPass` 13 of 21 such moves (`leaving`), with the rule or
+without. Block x 0..4, y -8..8, z 4..8; a notch of radius 0.2, axis through (4, 0, 7.8) along (1, 0, 1), still
+0.083 deep after; wall out by 0.4. Main's body agrees with the formula at the points sampled.
+
+## Held
+
+- Claim 1. The 26 bodies of round 5 refuse at the three tolerances. Those with an upright far hole stay
+  served crossed, as on main. The row passes at the three, and goes red with the rule taken out.
+- Claim 3, by chance draws: 161 moves of the earlier walls and 51 with grooves, every one that main serves is
+  served. Of 1742 that main serves in a broader draw, 8 refuse, all `MovedFacesMeet`. Four of them are a
+  ball that the wall moved in over; the other four were not checked by hand.
+- Claim 4. No sweep met an open arc of a loop, so this was read in a copy of the formula and not in the
+  kernel. On a rim as long the way it slides as across, or longer, cut in two or more, no slide past the
+  whole rim was read `Within`. On a rim much shorter that way it can be (231 of 6000), so "errs only towards
+  refusing" is not so in general. A leaning bore slides along its long way. No body was found.
+- Claim 5. Only null scaffolding has no certified curve, by the type's documentation, so no finished body
+  reaches that arm. What does reach `Unread` on right bodies is lines: MAJOR 2.
+- The PR's rows in the offset and draft modules: 139 passed.
+
+Not run: Interval, `sweep --test all`, the doors that move many charts at once, and all 171 moves of round 5
+(the time limit stopped the draw at 161).
+
 # Round 5, at 5f91998e9c30a40c641e4a7a25d37243bed86aa0: NOT MERGEABLE, one MAJOR
 
 Round 4's MAJOR is mended. The spline skip is mended for a round hole that slides past a spline, and not

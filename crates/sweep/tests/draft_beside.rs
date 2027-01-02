@@ -271,8 +271,9 @@ fn a_ball_that_dips_into_the_wedge_does_not_go_unsaid() {
 
 /// **A wall with a round hole that leans out**: the draft changes the bore
 /// too, and what the two add together is the wedge less the bore. A box over
-/// the hole is in the wedge, one past the wedge is clear of it, and one in the
-/// bore's own way is never said to be in the material.
+/// the hole is in the wedge, one past the wedge is clear of it, a plate across
+/// the bore is in the wedge though its middle is not, and one in the bore's
+/// own way is never said to be in the material.
 #[test]
 fn a_holed_wall_that_leans_out_is_read_with_its_bore() {
     fn at<T: Lane>(other: [(f64, f64); 3]) -> Said {
@@ -285,7 +286,12 @@ fn a_holed_wall_that_leans_out_is_read_with_its_bore() {
     let over = [(4.1, 4.2), (1.4, 1.6), (1.5, 1.6)];
     let past = [(5.1, 6.0), (1.4, 1.6), (0.5, 1.6)];
     let within = [(4.1, 4.2), (1.45, 1.55), (0.95, 1.05)];
-    for (other, want) in [(over, Said::Overlap), (past, Said::Clear)] {
+    let across = [(4.1, 4.2), (0.5, 2.5), (0.5, 1.5)];
+    for (other, want) in [
+        (over, Said::Overlap),
+        (past, Said::Clear),
+        (across, Said::Overlap),
+    ] {
         assert_eq!(at::<f64>(other), want, "{other:?}");
         assert_eq!(at::<Interval>(other), want, "{other:?} at Interval");
     }

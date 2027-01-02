@@ -130,8 +130,8 @@
 // doc comment merges into the module's own `//!` docs and makes rustdoc
 // resolve their intra-doc links in this file's scope instead of theirs.
 /// The seal of the lane traits (`QuadLaneOf`, `RegionLaneOf`,
-/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`, `DraftDoorOf`): each is
-/// implemented by its lane and by [`geom_core::NoLane`], and by nothing
+/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`, `DraftDoorOf`,
+/// `ReleaseDoorOf`): each is implemented by its lane and by [`geom_core::NoLane`], and by nothing
 /// else.
 mod lane_seal {
     pub trait Sealed {}
@@ -172,6 +172,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::SectionLane<T> {}
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::DraftDoor<T> {}
+    impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ReleaseDoor<T> {}
 }
 
 #[cfg(test)]
@@ -2304,10 +2305,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
 }
 pub use props::{
     AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, Mass, MassMeasurement,
-    MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
-    ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
-    ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,
-    classify_shells_of, classify_shells_structural, mass_properties, mass_properties_structural,
+    MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, ReleaseDoor, ReleaseDoorOf,
+    Settle, SettleVerdict, ShellClassification, ShellClassifyError, ShellClassifyPayload,
+    ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure,
+    classify_shells, classify_shells_of, classify_shells_structural, mass_properties,
+    mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -2375,6 +2377,7 @@ pub use geom_core::Reflection;
 pub use graft::PlacedGraftError;
 pub use held::HeldRead;
 pub use injective::InjectiveRead;
+pub use lean::{Bracket, LeanUnread};
 pub use least_draft::{
     AskedDraft, DraftUndecided, LeastDraft, LeastDraftRead, ShortFace, least_draft,
 };
@@ -2481,15 +2484,3 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
-
-/// A review's hooks: they never merge.
-#[allow(missing_docs, clippy::all, clippy::disallowed_methods)]
-pub mod review_hooks {
-    use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
-    /// 3 spline passed, 4 no facts, 5 engine refused.
-    pub static HITS: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
-    pub static NOCHECK: AtomicBool = AtomicBool::new(false);
-    pub fn hit(i: usize) {
-        HITS[i].fetch_add(1, Relaxed);
-    }
-}
