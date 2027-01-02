@@ -8958,9 +8958,8 @@ impl DocSession {
 
     /// **The way out of `tool`'s two refused mates**
     /// ([`crate::one_mate::WayOut::find`]), kept per landed generation
-    /// and draft. Judged by the door's own judgement of the change
-    /// ([`Self::bundle_judgement`]), which the press then lands with.
-    /// While a value is dragged it is the answer last given for the
+    /// and draft. Each change it asks of is judged by where it stands the
+    /// copy alone ([`Self::copy_stands`]). While a value is dragged it is the answer last given for the
     /// draft, neither solved again at each landing nor taken away; asked
     /// otherwise while the picture answers an older document than the
     /// committed one, which it would be judged against, it is empty.
@@ -8976,17 +8975,44 @@ impl DocSession {
             return crate::one_mate::WayOut::default();
         };
         self.ways_out.get_or(landed, &key, || {
-            crate::one_mate::WayOut::find(doc, ev, self.tol, tool, |op| {
-                let SessionOp::SetBundle { placement, .. } = op else {
-                    return None;
-                };
-                match self.bundle_judgement(op).ok()? {
-                    Some(stood) => Some(stood.copies.get(placement)?.1),
-                    // The document's own bundle: the copy stays put.
-                    None => pncad::document::SolvedPoses::of(doc, ev).relative(*placement),
-                }
-            })
+            crate::one_mate::WayOut::find(doc, ev, self.tol, tool, |op| self.copy_stands(op))
         })
+    }
+
+    /// **Where the door would stand `op`'s own copy**, `op` a
+    /// [`SessionOp::SetBundle`]: the pose that [`Self::bundle_judgement`]
+    /// gives it, read off a scratch run of the copy's reads alone over the
+    /// landed run, so nothing that only reads the copy, such as the
+    /// product, is made again for it. `None` where the door refuses `op`.
+    /// It keeps nothing for the press, which is judged whole.
+    fn copy_stands(&self, op: &SessionOp) -> Option<pncad::geom_core::RigidMotion<f64>> {
+        let SessionOp::SetBundle {
+            placement,
+            base,
+            target,
+            constraints,
+        } = op
+        else {
+            return None;
+        };
+        let doc = self.committed_doc();
+        self.bundle_fresh(*placement, base).ok()?;
+        if bundle_writes_nothing(doc, *placement, base, target, constraints) {
+            // The copy stays put.
+            let (doc, ev) = self.landed_pair()?;
+            return pncad::document::SolvedPoses::of(doc, ev).relative(*placement);
+        }
+        let mut run = Recording::start(doc, self.tol);
+        bundle_run(&mut run, *placement, target, constraints.clone()).ok()?;
+        savable(run.doc(), self.tol).ok()?;
+        let prior = match &self.derived.landed {
+            Some(landed) if landed.owed(*placement).is_some() => {
+                (self.derived.whole.as_ref()).map(|(_, evaluation)| &**evaluation)
+            }
+            _ => self.landed_evaluation(),
+        };
+        let evaluation = self.read_run(run.doc(), prior, &[*placement]).ok()?;
+        pncad::document::SolvedPoses::of(run.doc(), &evaluation).relative(*placement)
     }
 
     /// **Where the last `SetBundle` committed stands every copy, until
@@ -11715,6 +11741,103 @@ mod tests {
     use super::{DocSession, Refusal};
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::Tol;
+
+    /// **The offer stands the copy where the door's whole trial does**, bit
+    /// for bit: the offer of one mate for two refused reads its pose off a
+    /// run of the copy's reads alone (`DocSession::copy_stands`), and the
+    /// press is judged whole (`DocSession::bundle_judgement`), so a pose
+    /// that moved between the two would offer a press that lands
+    /// elsewhere. Two tubes in the world, so the whole trial assembles the
+    /// product and the copy's run does not; the refused draft is refused by
+    /// both.
+    #[test]
+    fn the_offer_stands_the_copy_where_the_door_does() {
+        use crate::placement::{MatePick, PlacementEditor};
+        use crate::test_support::{MATING_HEIGHT, inserted, len, placed, tube_section};
+        use pncad::document::{RecipeNodeId, VarKind};
+        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+
+        let tol = Tol::witness();
+        let mut doc = Doc::empty_derived("two tubes", tol);
+        let mut bodies = [RecipeNodeId::WORLD; 2];
+        let mut copies = [RecipeNodeId::WORLD; 2];
+        for (i, at) in [0.1, 0.15].into_iter().enumerate() {
+            let (with, profile) = inserted(&doc, tube_section([at, 0.0]), tol);
+            let (with, body) = inserted(
+                &with,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(MATING_HEIGHT[i]),
+                    slide: pncad::document::straight(),
+                },
+                tol,
+            );
+            (doc, copies[i]) = placed(&with, body, tol);
+            bodies[i] = body;
+        }
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let rim = |session: &DocSession, at: usize| -> MatePick {
+            let (_, ev) = session.landed_pair().expect("landed");
+            let name = pncad::select::all_edges(ev, bodies[at])
+                .into_iter()
+                .find(|name| {
+                    pncad::select::edge_carrier_kind(ev, bodies[at], name)
+                        .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle)
+                })
+                .expect("a rim");
+            let node = copies[at];
+            super::EdgeSelection { name, node, body: 0 }.into()
+        };
+        let end = |at: usize, end| -> MatePick {
+            let path = vec![RoleSeg::Cap(end)];
+            let (kind, node) = (EntityKind::Face, bodies[at]);
+            let name = StableName { kind, node, path };
+            let node = copies[at];
+            super::FaceSelection { name, node, body: 0 }.into()
+        };
+        let mut tool = PlacementEditor::edit(session.committed_doc(), copies[1]).expect("a copy");
+        let offer = |session: &mut DocSession, tool: &mut PlacementEditor| {
+            let s = &*session;
+            let op = tool.offer_proposed(|tool| s.placement_proposal(tool), |op| s.bundle_door(op));
+            if let Some(op) = op {
+                assert_eq!(session.perform(op).refusal, None);
+                session.pump();
+                let _ = tool.landed(session.committed_doc());
+            }
+        };
+        let mate = |session: &DocSession, tool: &mut PlacementEditor, kind, picks: [MatePick; 2]| {
+            tool.add_mate(kind);
+            for pick in picks {
+                assert!(tool.pick(session.committed_doc(), pick).is_none());
+            }
+        };
+        let rims = [rim(&session, 1), rim(&session, 0)];
+        mate(&session, &mut tool, VarKind::Axis, rims);
+        offer(&mut session, &mut tool);
+        let ends = [end(1, CapEnd::Start), end(0, CapEnd::End)];
+        mate(&session, &mut tool, VarKind::Plane, ends);
+        offer(&mut session, &mut tool);
+        assert!(tool.pending().is_some(), "the plane mate is refused");
+
+        let judged = |tool: &PlacementEditor| {
+            let (doc, ev) = session.landed_pair().expect("landed");
+            let op = tool.proposal(doc, ev, tol).expect("a bundle").op();
+            let stood = session.bundle_judgement(&op).map(|stood| {
+                let stood = stood.expect("the bundle writes something");
+                stood.copies.get(&copies[1]).expect("the copy stands").1
+            });
+            (session.copy_stands(&op), stood)
+        };
+        let (copy, whole) = judged(&tool);
+        assert!(copy.is_none() && whole.is_err(), "the refused draft: {copy:?}");
+        let one = session.way_out(&tool).one.expect("the offer");
+        let mut taken = tool.clone();
+        one.put(&mut taken);
+        let (copy, whole) = judged(&taken);
+        let (copy, whole) = (copy.expect("the offer's pose"), whole.expect("lands"));
+        assert!(copy.bit_eq(&whole), "the offer's {copy:?}, the door's {whole:?}");
+    }
 
     /// **An action that swallows a refusal commits nothing.** The
     /// action lands a square profile, has another refused (a circle split
