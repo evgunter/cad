@@ -4121,7 +4121,8 @@ fn carried_arc<T: geom::StoresFoot>(
 /// nothing**, as hundredths of its span: one of [`OFF_THE_MIDDLE`]. A segment may
 /// touch the run between its ends, and says nothing where it does. A drawn fit is
 /// symmetric, so that is its middle: the half of a round plug in a square hole
-/// touches a side there.
+/// touches a side there. This one can be a touch too, and then says nothing
+/// either.
 // work-bound: unspendable — no loop: a share of a span, and any point off a touch says one side
 const PAST_THE_MIDDLE: u32 = OFF_THE_MIDDLE[1];
 

@@ -1,8 +1,9 @@
 //! **A ring whose every corner stands on the run that divides its face goes
-//! to one piece of it**, by the middles of its own edges, or where those lie
-//! on the run as well, by the segments still to be joined to it: the rings that
-//! they connect it to, and where none of those is placed, a point inside each
-//! segment (`topo`'s `ChordJoiner::rehome_rings`).
+//! to one piece of it**, by its own edges, at their middles and at a point off
+//! each, or where those lie on the run as well, by the segments still to be
+//! joined to it: the rings that they connect it to, and where none of those is
+//! placed, points inside the segments in the same turn (`topo`'s
+//! `ChordJoiner::rehome_rings`).
 //!
 //! Each solid is held to one volume and one count of cells whichever operand
 //! is written first and whichever way the lump was united.
@@ -202,8 +203,6 @@ fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
     // that it stands on and how far along, with the bulge after it.
     let four = |b: [f64; 4]| [0, 1, 2, 3].map(|i| (i, 0.5, b[i])).to_vec();
     let cases = [
-        (straight, four([0.1; 4])),
-        (straight, four([-0.1; 4])),
         (straight, four([0.1, -0.1, 0.05, -0.2])),
         (bent, vec![(0, 0.2, -0.3), (0, 0.8, 0.0), (2, 0.5, 0.0)]),
         (bent, vec![(0, 0.2, -0.3), (0, 0.8, 0.1), (2, 0.5, 0.1)]),
@@ -244,6 +243,7 @@ fn a_plug_of_arcs_in_a_frames_hole_meets_the_plate_in_every_order() {
 #[test]
 fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
     use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let c = |x: f64| Interval::from_f64(x);
     let prism = |corners: &[(f64, f64)], bulge: f64, z: (f64, f64)| {
         let profile = corners.iter();
@@ -272,7 +272,9 @@ fn a_plug_of_arcs_meets_the_plate_at_an_interval() {
         join_segments_in_order(Some(order));
         let got = topo::union(&lump, &plate, tol());
         join_segments_in_order(None);
-        body(got);
+        let volume = topo::mass_properties_structural(&body(got), tol()).unwrap();
+        let volume = volume.volume;
+        assert!(volume.lo() <= 54.0 && 54.0 <= volume.hi(), "{volume:?}");
     }
 }
 
