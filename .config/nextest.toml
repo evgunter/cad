@@ -52,6 +52,9 @@ failure-output = "immediate-final"
 # A leaned extrusion and a body of plane faces combined beside their upright
 # twins (this box, dev, four rows beside each other):
 #   0.3 to 104 s  sweep::all a_box_and_a_leaned_wall_combine_as_their_twins (all its rows)
+# A split through a union's pinch whose section has a hole there, in six poses
+# each (a shared box, opt 1):
+#   0.4 to 1.8 s  topo::all split_through_a_union_pinch (three rows)
 # Rows of the files that these edit, over the bar by the kernel job's time
 # alone (run 52161986044):
 #   2.9 s  sweep::all a_leaning_arcs_wall_across_the_choice_of_form::a_round_post_builds_over_a_slide_boxed_about_zero
@@ -7814,7 +7817,7 @@ not (
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame)) |
   (binary_id(geom-brep) & test(=pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube)) |
   (binary_id(sweep::all) & (test(=snowman::a_coaxial_torus_across_the_ball_builds_under_every_boolean) | test(=snowman::a_coaxial_rod_through_the_ball_builds_under_every_boolean) | test(=tilted_sphere_pair::a_section_through_a_pole_joins_under_every_op))) |
-  (binary_id(topo::all) & (test(=split_through_a_union_pinch::the_l_tops_plane_records_the_cubes_vertex_on_the_section_under_it) | test(=split_through_a_union_pinch::a_tilt_placing_the_pinch_on_a_section_vertex_builds_clean) | test(=a_figure_eight_hole_cut_through_its_pinch::a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side) | test(=review_m3_pr55::e_eight_collinear_sites) | test(=union_flush_onto_edge_contact::every_order_folds_a_flush_partner_onto_the_edge_contact) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op) | test(=union_flush_onto_edge_contact::a_dangling_null_edge_holding_another_pairs_cut_builds_in_every_op) | test(=union_flush_onto_edge_contact::three_crossings_at_one_corner_build_in_every_op) | test(=union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op))) |
+  (binary_id(topo::all) & (test(=split_through_a_union_pinch::the_l_tops_plane_records_the_cubes_vertex_on_the_section_under_it) | test(=split_through_a_union_pinch::a_hole_that_touches_the_outline_at_the_pinch_splits) | test(=split_through_a_union_pinch::two_holes_that_touch_each_other_at_the_pinch_split) | test(=split_through_a_union_pinch::a_hole_whose_rim_passes_the_pinch_twice_leaves_an_island) | test(=split_through_a_union_pinch::a_tilt_placing_the_pinch_on_a_section_vertex_builds_clean) | test(=a_figure_eight_hole_cut_through_its_pinch::a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side) | test(=review_m3_pr55::e_eight_collinear_sites) | test(=union_flush_onto_edge_contact::every_order_folds_a_flush_partner_onto_the_edge_contact) | test(=union_flush_onto_edge_contact::two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op) | test(=union_flush_onto_edge_contact::a_dangling_null_edge_holding_another_pairs_cut_builds_in_every_op) | test(=union_flush_onto_edge_contact::three_crossings_at_one_corner_build_in_every_op) | test(=union_flush_onto_edge_contact::three_pieces_two_of_whose_cuts_tie_build_in_every_op))) |
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |
   (binary_id(sweep::all) & test(=review_curved_sign::a_box_of_rays_about_an_edges_end_holds_its_members)) |
   (binary_id(sweep::all) & test(=review_curved_sign::a_box_of_rays_at_a_slight_sine_to_a_curved_edge_holds_its_members)) |
