@@ -9,7 +9,7 @@ Head `63e2b1cab41` (`newverbs/thread-by-size`), merge base with main `34abbac723
 ## Findings
 
 **A. MAJOR for the merge, trivial to fix: a census test of `editor-core` is red, and the unit did it.** DEMONSTRATED, here and on the hosted run at all three tolerances.
-`crates/editor-core/src/eval/wire.rs:2112` adds the decision `EvalRead::ThreadLength`, and `:2128` gives it words. `decision::census::every_rendered_decision_has_a_row_and_words` (`decision.rs:159`) wants a row in `Decision` for everything worded: "`editor_core::EvalRead::ThreadLength` is worded and has no row". The doc at `wire.rs:2109-2111` says that no refusal ever renders this decision, so its words are never read. It is red on no check run of the merge base.
+`crates/editor-core/src/eval/wire.rs:2112` adds the decision `EvalRead::ThreadLength`, and `:2128` gives it words. `decision::census::every_rendered_decision_has_a_row_and_words` (`decision.rs:159`) wants a row in `Decision` for everything worded: "`editor_core::EvalRead::ThreadLength` is worded and has no row". The doc at `wire.rs:2109-2111` says that no refusal ever renders this decision, so its words are never read. The merge base has no such decision.
 
 **B. MAJOR for the merge, trivial to fix: a viewer test is red, and the unit did it.** Seen on the hosted run (`test (app)`, default eps), not run here.
 `nodes::plain_text_tests::no_production_code_spells_a_sentence_by_the_kernels_door` refuses `.sentence().to_string()` in `crates/viewer/src/props.rs:2171-2174`. The merge base does not have that line. It came with the unit (`a2bb753469`) and not with the mends, so the head that I reviewed first had it too. **My first report missed it**: I ran the viewer's `all` binary and not its unit tests, and did not say so.
