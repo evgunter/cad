@@ -2285,6 +2285,13 @@ fn side_left<N: geom_core::Names, T: crate::ScalarLanes>(
     }
 }
 
+/// [`left_past`]'s answer: a departure read short of every window or over one,
+/// or why it was not read.
+type LeftPast<N, T, W> = Result<
+    super::cross::Past<Departed<<T as Real>::Value>, W>,
+    DepartureRefusal<<N as geom_core::Names>::Escalation>,
+>;
+
 /// **[`departed`]'s answer**, off the meetings the crossing reading found and the
 /// `windows` it could not read, none where it answered. The meetings are exact
 /// outside the windows: the stretch is read up to the nearest window, and
@@ -2297,7 +2304,7 @@ fn left_past<N, T, W>(
     meetings: Vec<super::Meeting<T>>,
     windows: &[W],
     band: Band,
-) -> Result<super::cross::Past<Departed<T::Value>, W>, DepartureRefusal<N::Escalation>>
+) -> LeftPast<N, T, W>
 where
     N: geom_core::Names,
     T: crate::ScalarLanes,

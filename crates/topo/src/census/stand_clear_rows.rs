@@ -139,22 +139,28 @@ fn over_box<R>((lo, hi): (f64, f64), read: impl FnOnce(Sym<Interval>) -> R) -> R
 }
 
 /// **Two faces that stand clear leave nothing on the record**, no verdict and
-/// no escalation: one leaning over the other by more than the band at every
-/// point they share, and one beside the other, on its plane or through it.
-/// Red where anything that Door 1 or the proof read stays.
+/// no escalation: one beside the other, on its plane or through it. Red where
+/// anything that Door 1 or the proof read stays.
 #[test]
 fn two_faces_that_stand_clear_leave_nothing() {
-    let leaning = [(-1.0, 2.0), (0.4, 0.6)];
-    let point = |h: f64| h * EPS;
-    assert_clear(both_orders(&SQUARE, leaning, [5.0, 22.0].map(point)));
-    assert_clear(over_box((21.0, 24.0), |far| {
-        both_orders(&SQUARE, leaning, [Sym::from_f64(point(5.0)), far])
-    }));
-
-    assert_clear(both_orders(&HALF, BESIDE, [point(5.0); 2]));
+    assert_clear(both_orders(&HALF, BESIDE, [5.0 * EPS; 2]));
     for slid in [(-60.0, 60.0), (-3.0, 3.0), (4.0, 6.0)] {
         assert_clear(over_box(slid, |h| both_orders(&HALF, BESIDE, [h; 2])));
     }
+}
+
+/// **A flat face that leans clear over another is two by its far end**: past
+/// the band at every point they share, it has a corner that is further still,
+/// so Door 1 decides the pair and the proof is not asked. Red where Door 1
+/// leaves anything undecided beside the point.
+#[test]
+fn a_face_that_leans_clear_over_another_is_two() {
+    let leaning = [(-1.0, 2.0), (0.4, 0.6)];
+    let near = 5.0 * EPS;
+    assert_two_by_door_one(both_orders(&SQUARE, leaning, [near, 22.0 * EPS]));
+    assert_two_by_door_one(over_box((21.0, 24.0), |far| {
+        both_orders(&SQUARE, leaning, [Sym::from_f64(near), far])
+    }));
 }
 
 /// **A direction square to a side of either parts two faces beside each
@@ -214,13 +220,13 @@ fn a_corner_that_is_not_past_the_band_shows_nothing() {
 }
 
 /// **What a smaller box may show clear speaks ahead of Door 1**: the leaning
-/// face over a box that is clear in part, whose planes' tilt is in the band
-/// at every member, so that Door 1 says for good that it is undecided. Red
-/// where the proof leaves nothing, or leaves it after Door 1's.
+/// face over a box that is clear in part, over all of which Door 1 knows no
+/// point past the band. Red where the proof leaves nothing, or leaves it
+/// after Door 1's.
 #[test]
 fn a_proof_that_a_smaller_box_may_close_speaks_first() {
     let leaning = [(-1.0, 2.0), (0.4, 0.6)];
-    let read = over_box((18.0, 24.0), |far| {
+    let read = over_box((9.0, 24.0), |far| {
         both_orders(&SQUARE, leaning, [Sym::from_f64(5.0 * EPS), far])
     });
     for (one, left, _) in read {
@@ -231,7 +237,8 @@ fn a_proof_that_a_smaller_box_may_close_speaks_first() {
         let ours = CensusRead::CornerOffPlane.erased();
         assert_eq!(first.source.predicate, ours, "{left:?}");
         assert!(!first.source.terminal_sliver, "{left:?}");
-        assert!(rest.iter().any(|e| e.source.terminal_sliver), "{left:?}");
+        let door_ones = |e: &k_stats::Escalation| e.source.predicate != ours;
+        assert!(rest.iter().any(door_ones), "{left:?}");
     }
 }
 

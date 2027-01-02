@@ -5047,7 +5047,7 @@ failure-output = "immediate-final"
 #   0.282 s  sweep::all a_closed_conic_in_the_partners_face::a_plug_in_an_annulus_bore
 #   0.282 s  sweep::all band_ruled_cap_ring::a_bore_on_the_arc_just_past_a_foot_carves_at_the_closed_form
 #   1.8 s    sweep::all split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step
-#   0.50 s  sweep::all split_tangent_edge_curved::a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement
+#   0.50 s  sweep::all split_tangent_edge_curved::a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_goes_by_the_flat
 #   0.47 s  sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_conical_pits_short_ruling_is_a_knife_edge
 #   1.0 s   sweep::all a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_leaves_it_whole
 #   0.273 s  sweep::all band_planar_consume::a_tilted_bore_leaving_the_chamfers_prism_refuses
@@ -7630,7 +7630,7 @@ not (
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_concave_graze_of_a_revolved_hole_refuses)) |
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from)) |
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step)) |
-  (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement)) |
+  (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_goes_by_the_flat)) |
   (binary_id(sweep::all) & test(=a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_conical_pits_short_ruling_is_a_knife_edge)) |
   (binary_id(sweep::all) & test(=a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::a_plane_grazing_a_convex_cones_short_ruling_leaves_it_whole)) |
   (binary_id(sweep::all) & test(=a_plane_a_loft_only_touches::a_drum_touched_down_its_side_stays_whole)) |
