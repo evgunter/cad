@@ -608,7 +608,8 @@ fn shortest_within(corners: &[Vec3<f64>]) -> Option<Vec3<f64>> {
             let (u, v, w) = (b - a, c - a, d - a);
             let whole = u.dot(v.cross(w));
             let sides = [v.cross(w), w.cross(u), u.cross(v)];
-            inside(&sides.map(|side| -a.dot(side) / whole)).then(|| a - a)
+            let holds = inside(&sides.map(|side| -a.dot(side) / whole));
+            holds.then(|| Vec3::zero())
         }
         _ => None,
     }
