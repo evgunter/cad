@@ -12,10 +12,6 @@ use crate::euler::MefSite;
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use crate::{Body, ValidationError, validate_geometric};
 
-/// The degree along the axis that [`square`]'s chart is written at: 3 or more,
-/// the same surface at each.
-const ALONG: usize = 3;
-
 /// How far short of 1 `side` is, by its powers of `x` ([`square`]), where it is 1
 /// at both ends and least, `−dip`, at `x = 0.44`: `side(x) = 1 − x(1 − x)(p + q x)`,
 /// by its value and slope there.
@@ -32,15 +28,16 @@ fn dipping(dip: f64) -> [f64; 4] {
 /// is 1 less `fall`, by its powers of `x`: in the chart, `y` is
 /// `s·side(x) + s²(1 − side(x))`. Where `side` is negative the chart runs back
 /// over the axis first, by at most `side²/4`. Its rows weigh `weights`: where they are
-/// 1, `w` and `w²`, or one number, they move no point of it.
-fn square(fall: [f64; 4], weights: [f64; 3]) -> NurbsSurface<f64> {
-    // Powers `x^i s^j` to the Bernstein form of degree (`ALONG`, 2).
+/// 1, `w` and `w²`, or one number, they move no point of it. It is written at the
+/// degree `degree` along the axis: 3 or more, the same surface at each.
+fn square(degree: usize, fall: [f64; 4], weights: [f64; 3]) -> NurbsSurface<f64> {
+    // Powers `x^i s^j` to the Bernstein form of degree (`degree`, 2).
     let choose =
         |n: usize, k: usize| (0..k).fold(1.0, |c, i| c * (n as f64 - i as f64) / (i + 1) as f64);
-    let along = |i: usize, a: usize| choose(i, a) / choose(ALONG, a);
+    let along = |i: usize, a: usize| choose(i, a) / choose(degree, a);
     let across = |j: usize, b: usize| choose(j, b) / choose(2, b);
     let mut control = Vec::new();
-    for i in 0..=ALONG {
+    for i in 0..=degree {
         for j in 0..3 {
             let fallen: f64 = (0..4).map(|a| fall[a] * along(i, a)).sum();
             let bulge = 0.5 * (along(i, 1) - along(i, 2));
@@ -59,17 +56,22 @@ fn square(fall: [f64; 4], weights: [f64; 3]) -> NurbsSurface<f64> {
         KnotVector::clamped(knots.collect(), n).unwrap()
     };
     NurbsSurface::new(
-        clamped(ALONG),
+        clamped(degree),
         clamped(2),
         control,
-        weights.repeat(ALONG + 1),
+        weights.repeat(degree + 1),
     )
     .unwrap()
 }
 
 /// A slab of height 1 whose top is two unit squares either side of the `x` axis,
-/// the one below it on a plane and the one above on [`square`].
+/// the one below it on a plane and the one above on a cubic [`square`].
 fn slab(fall: [f64; 4], weights: [f64; 3]) -> Body<f64> {
+    slab_at(3, fall, weights)
+}
+
+/// [`slab`] with its [`square`] at the degree `degree` along the axis.
+fn slab_at(degree: usize, fall: [f64; 4], weights: [f64; 3]) -> Body<f64> {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
     let outline = [
@@ -105,7 +107,7 @@ fn slab(fall: [f64; 4], weights: [f64; 3]) -> Body<f64> {
         .set_face_surface_unvouched_for_tests(
             upper,
             FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(square(fall, weights))),
+                surface: Surface::Nurbs(std::sync::Arc::new(square(degree, fall, weights))),
                 sense: FaceSense::ALONG,
             },
         )
@@ -166,6 +168,20 @@ fn is_folded(got: &Result<(), Vec<ValidationError>>) -> bool {
 fn a_face_folded_back_over_its_neighbour_between_two_stations_is_refused() {
     let got = validate_geometric(&slab(dipping(0.02), [1.0; 3]), Tol::witness());
     assert!(is_folded(&got), "{got:?}");
+}
+
+/// **The degree that a face's chart is written at is no part of its body's
+/// verdict**: the slab whose face folds back is refused, and the one whose face
+/// runs on from its neighbour passes, past the degree whose products are of exact
+/// binomials (14 here) as below it.
+#[test]
+fn a_fold_is_refused_at_every_degree_its_chart_is_written_at() {
+    for (degree, dip) in [(14, 0.02), (15, 0.02), (15, 0.3), (20, 0.02)] {
+        let got = validate_geometric(&slab_at(degree, dipping(dip), [1.0; 3]), Tol::witness());
+        assert!(is_folded(&got), "degree {degree}, dip {dip}: {got:?}");
+    }
+    let got = validate_geometric(&slab_at(15, dipping(-0.5), [1.0; 3]), Tol::witness());
+    assert_eq!(got, Ok(()));
 }
 
 /// **What a face's rows weigh is no part of its body's verdict where it moves no
