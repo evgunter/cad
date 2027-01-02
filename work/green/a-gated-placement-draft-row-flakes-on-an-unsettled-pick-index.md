@@ -2,8 +2,9 @@
 id: a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index
 kind: issue
 title: app::properties_pane_tests::an_offered_placement_draft_is_drawn_where_it_stands_until_its_run_lands fails intermittently: the settled app draws from no index
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2027-01-02
 priority: P3
 cost: E
 ---
@@ -33,3 +34,17 @@ same panic: `plane_marks::a_re_pick_of_a_draft_draws_its_pull`. It failed in
 two of three suite runs. With 12 of it running at once it failed 65 of 200
 runs on main at 9268d56f647, and 55 of 200 on that branch. Run alone on a quiet
 machine, it passed 25 of 25.
+
+## Cured in the harness (2027-01-02, GREEN lane A)
+
+`Driven::quiet` settled the app and then drew two frames, and those frames could start
+work of their own. Read when the re-pick row fails, the app holds a picture and no pick
+index and no refusal: the re-pick's preview landed in the two frames, changed the picture,
+and dropped the index until the worker answered for the new one. `quiet` now settles again
+until the app is still quiescent after its two frames (16 rounds at most, then it panics
+by name). With 12 at once on a debug build at opt-level 1,
+`plane_marks::a_re_pick_of_a_draft_draws_its_pull` failed 80 of 200 runs before and passes
+200 of 200 after; the placement-draft row and the undo-and-redo row pass 100 of 100 each,
+and the viewer's library suite with `--features app` passes but for its four GPU rows,
+which need a device this machine lacks.
+

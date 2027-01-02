@@ -8500,10 +8500,23 @@ mod properties_pane_tests {
         /// The app once [`quiescent`], in two frames with the
         /// pointer parked away from everything: the second is what the
         /// app draws when nothing is hovered.
+        ///
+        /// The two frames can start work of their own: a re-pick's preview
+        /// lands in them and changes the picture, which drops the pick
+        /// index until the worker answers for the new one. So the app is
+        /// settled again until it is still [`quiescent`] after its two
+        /// frames
+        /// (`work/green/a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index.md`).
         fn quiet(&mut self) -> Vec<(String, egui::Rect)> {
-            self.settle();
-            self.frame(vec![egui::Event::PointerMoved(Self::ELSEWHERE)]);
-            self.frame(vec![egui::Event::PointerMoved(Self::ELSEWHERE)])
+            for _ in 0..16 {
+                self.settle();
+                self.frame(vec![egui::Event::PointerMoved(Self::ELSEWHERE)]);
+                let painted = self.frame(vec![egui::Event::PointerMoved(Self::ELSEWHERE)]);
+                if quiescent(&self.app) {
+                    return painted;
+                }
+            }
+            panic!("the app is not quiescent after its two quiet frames, 16 times over")
         }
 
         /// Two frames with the pointer resting on `at`: egui decides
