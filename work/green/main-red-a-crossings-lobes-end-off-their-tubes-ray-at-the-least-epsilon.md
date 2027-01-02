@@ -18,7 +18,7 @@ closed: 2026-12-28
 
 It fails in the same words on main `c1b0de8e9ad` with the march's settle as it was
 before PR 11815 and with that PR's. `a_cone_pairs_crossing_is_carried_to_it` (its
-narrow cone) and `a_turned_graze_carries_or_refuses_its_seed_in_a_node` (its graze
+narrow cone) and `a_turned_graze_is_carried_to_its_crossings` (its graze
 under motion 0) fail at that ε in the same words, on both sides too.
 
 `work/sectcone/a-crossing-tangent-within-the-band-names-no-ray-of-its-node.md` has
@@ -36,7 +36,7 @@ fails in the row's words and passes at the default ε.
 - `a_crossings_lobes_are_carried_to_it` was pinned in round 13 (PR 11953) on
   `work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`.
 - `a_cone_pairs_crossing_is_carried_to_it` and
-  `a_turned_graze_carries_or_refuses_its_seed_in_a_node` are pinned at the least ε
+  `a_turned_graze_is_carried_to_its_crossings` are pinned at the least ε
   on `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`,
   whose five cone rows give the same desync there.
 

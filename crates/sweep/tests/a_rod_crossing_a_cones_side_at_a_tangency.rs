@@ -774,14 +774,14 @@ fn off_frame() -> Affine3<f64> {
 /// builds every op**, each body past tier 3 and of the oracle's volume.
 #[test]
 fn a_thin_rod_beside_the_tangency_builds() {
-    // Pinned red at the least ε, where the union's cone and cylinder section runs
-    // out of its ruling's cells, as since LATHE PR 10976 landed it
-    // (`work/lathe/a-thin-rod-beside-a-cones-tangency-runs-out-of-ruling-cells-at-the-least-eps.md`).
+    // Pinned red at the least ε, where the section's two loops pass each other
+    // within microns and the march does not certify its tube there
+    // (`work/ssi/a-section-a-hair-off-a-tangency-refuses-its-marchs-tube.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &[test_utils::least_eps()],
         "a thin rod beside the tangency",
-        &["GermSectionUnbuilt", "ruling_cells"],
+        &["GermSectionUnbuilt", "TubeTransversalityStraddle"],
         a_thin_rod_beside_the_tangency_builds_row,
     );
 }
@@ -849,9 +849,9 @@ fn a_rod_turned_in_the_tangent_plane_builds_in_every_order() {
 /// escalates a ruling's cut ([`escalates_at_the_finest`]).
 #[test]
 fn a_rod_near_the_generator_builds_in_every_order() {
-    // Pinned red at the least ε since LATHE PR 10976 (a leaned extrusion's wall
-    // combines with round holes and the rest): the union's join finds a marched
-    // arc ending on another ray than its tube's last box
+    // Pinned red at the least ε, where the march's last samples before the node
+    // are turned off their arc by rounding, so the union's join finds the arc
+    // ending on another ray than its tube's last box
     // (`work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),

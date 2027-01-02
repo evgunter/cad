@@ -41,6 +41,29 @@ pub fn row(
     });
 }
 
+/// **A whole row that stops in other words at other ε**: [`row`] at the ε of
+/// `stops` that is `eps`, with the pieces beside it, and as written at any
+/// other.
+///
+/// # Panics
+///
+/// As [`row`].
+#[track_caller]
+pub fn rows(
+    eps: f64,
+    stops: &[(f64, &[&str])],
+    what: &str,
+    f: impl FnOnce() + std::panic::UnwindSafe,
+) {
+    let here = stops
+        .iter()
+        .find(|(at, _)| crate::kernel_limit::at_row(eps, &[*at]));
+    let (at, says) = here.map_or((&[][..], &[][..]), |(at, says)| {
+        (std::slice::from_ref(at), *says)
+    });
+    row(eps, at, what, says, f);
+}
+
 /// The row `f` run under a pin: at a pinned ε its panic message must
 /// satisfy `holds`; at any other it runs as written.
 #[track_caller]

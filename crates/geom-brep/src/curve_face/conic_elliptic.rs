@@ -41,18 +41,17 @@ const CLEAR_BUDGET: Cap = Cap::new(
     512,
 );
 
-/// The most times a span is halved. Beside a wall that bends to the radius
-/// `ρ`, a piece of length `ℓ` stands off its own bound by `ℓ²/2ρ` at most,
-/// and a turn halved so often is `6e-12` of its radius long: `2e-17` m for a
-/// rim of a metre beside a sharp end of a micrometre, far inside any band.
-/// So a piece that is not clear there is not going to be.
-// work-bound: floor — a piece not clear at this length is not going to be
+/// The most times a span is halved: a double's mantissa, past which a piece
+/// has no middle of its own. No lesser count would do at every `ε`: a piece of
+/// a span that crosses the wall speaks for its points only where it is short
+/// beside the band.
+// work-bound: floor — a piece this short has no point that was not asked
 const HALVINGS: Cap = Cap::new(
     &Counted {
         name: "clear_of_an_elliptic_wall_halvings",
         unit: "halvings of a round span against an elliptic wall",
     },
-    40,
+    52,
 );
 
 /// `2G` and `|∇G|²` along a conic (module docs).
@@ -195,7 +194,7 @@ fn clear<T: Decide>(
     let mut wanting = Wanting::default();
     let mut gap: Option<OneSided> = None;
     let (mut outside, mut inside, mut on) = (false, false, false);
-    for _ in 0..=Allowed::fixed(HALVINGS).limit() {
+    for halved in 0..=Allowed::fixed(HALVINGS).limit() {
         read += level.len();
         let mut next = Vec::new();
         for (a, b) in level {
@@ -205,12 +204,16 @@ fn clear<T: Decide>(
             }
             wanting.note(&shown);
             let mid = geom::mid_param(a, b);
-            let point = test(form.at(mid));
-            match point.prunes(SizedPass::AnySign) {
-                Some(Sign::Positive) => outside = true,
-                Some(Sign::Negative) => inside = true,
-                Some(Sign::Zero) => on = true,
-                None => gap = gap.or(Some(point)),
+            // A cut edge ends on the wall, which no middle does.
+            let ends = (halved == 0).then_some([a, b]);
+            for t in ends.into_iter().flatten().chain([mid]) {
+                let point = test(form.at(t));
+                match point.prunes(SizedPass::AnySign) {
+                    Some(Sign::Positive) => outside = true,
+                    Some(Sign::Negative) => inside = true,
+                    Some(Sign::Zero) => on = true,
+                    None => gap = gap.or(Some(point)),
+                }
             }
             next.extend([(a, mid), (mid, b)]);
         }

@@ -380,6 +380,11 @@ pub(crate) mod metric {
                 arm.length(),
             ))
         }
+
+        /// The larger of two charges of one ray, each under its separation.
+        pub(crate) fn max(self, other: Charge<T>) -> Charge<T> {
+            Charge(geom_core::Arithmetic::max(self.0, other.0))
+        }
     }
 
     impl<T: Decide> Distance<T> {

@@ -8230,9 +8230,9 @@ mod wiring {
     /// the rod, where the rod's rulings meet the cone all but twice at one point
     /// and their discriminant is read off its slope.
     ///
-    /// The gap is never under 3e-8. *Not yet*: nearer than that the section's
-    /// own sweep can run out of cells, which is not what this row asks
-    /// (`work/lathe/a-cones-sweep-runs-out-of-cells-beside-a-tangency.md`).
+    /// The gap is never under 3e-8. *Not yet*: from 1e-9 down the march's tube
+    /// does not certify, which is not what this row asks
+    /// (`work/ssi/a-section-a-hair-off-a-tangency-refuses-its-marchs-tube.md`).
     ///
     /// Mutants, each red: the discriminant's two terms read by their own hulls
     /// alone, and so on the rod's rulings alone.

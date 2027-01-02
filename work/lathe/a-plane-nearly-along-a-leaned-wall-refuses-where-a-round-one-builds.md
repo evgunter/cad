@@ -51,11 +51,11 @@ A block with a side along the wall meets the same readings.
 
 - At 1e-6, the obround along `(-3, 2, -0.65)` and a block whose side runs
   along its wall, 0.21 off the axis: `PierceCurvature` in the band, all four
-  operations. It is the one pose of 154 at that ε that refuses beside a twin
-  that builds, and
-  `an_obround_leaned_shallow_combines_as_its_twin`
-  (`crates/sweep/tests/a_box_and_a_leaned_wall_combine_as_their_twins.rs`)
-  holds it.
+  operations. It was the one pose of 154 at that ε that refused beside a twin
+  that builds. It builds as its twin since 2027-01-02, when the charge for the
+  wall's bend came to read the bend along the side
+  (`an_obround_leaned_shallow_combines_as_its_twin`,
+  `crates/sweep/tests/a_box_and_a_leaned_wall_combine_as_their_twins.rs`).
 - At `Interval` and 1e-9, a side **along** the wall: the disc along
   `(0.7, -0.4, 2)` refuses all four such blocks that could be built there, and
   the obround one of the four, where the round twin builds each. What the containment and the at-rest gate
