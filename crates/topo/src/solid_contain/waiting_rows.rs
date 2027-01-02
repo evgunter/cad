@@ -364,6 +364,7 @@ fn waiting_end<T: Decide>(gap: [T; 2], band: Band) -> Waiting<T> {
     Waiting {
         faces: [FaceKey::default(); 2],
         start: read(1.0, SolidPointRead::Advance),
+        runs: [None; 2],
         what: Place::End {
             short: Box::new([in_band(), in_band()]),
             gap,
