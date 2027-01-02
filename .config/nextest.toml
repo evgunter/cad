@@ -5627,8 +5627,8 @@ failure-output = "immediate-final"
 #    8 s  editor-core::all a_bell_on_a_rod_interval::a_bell_on_a_rod_certifies_in_one_leaf
 #    8 s  editor-core::all a_bell_on_a_rod_interval::a_half_ball_on_a_rod_certifies_in_one_leaf
 # Two overlapping discs, one's place boxed (a local run, the box shared with other work):
-#   70 s    editor-core::all two_discs_that_overlap_certify_over_where_one_stands::two_discs_certify_in_one_leaf_however_their_rims_are_drawn
-#  114 s    editor-core::all two_discs_that_overlap_certify_over_where_one_stands::two_discs_over_a_wider_box_certify_in_a_few_leaves
+#   61 s    editor-core::all two_discs_that_overlap_certify_over_where_one_stands::two_discs_certify_in_one_leaf_however_their_rims_are_drawn
+#   96 s    editor-core::all two_discs_that_overlap_certify_over_where_one_stands::two_discs_over_a_wider_box_certify_in_a_few_leaves
 # A block slid along a rod, driven to six cuts (cloud box, opt 1, alone):
 #   14 s  editor-core::all a_block_beside_a_rod_interval::the_part_that_is_clear_certifies
 # The two reviews' own scenes of the same cuts, each a family of whole
