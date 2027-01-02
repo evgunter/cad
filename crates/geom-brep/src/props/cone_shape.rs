@@ -278,7 +278,7 @@ impl<T: Decide> Frame<T> {
         // form; the far one is still evaluated, at a direction the face has.
         let across = first.p0() - face.apex;
         // Every vertex of a face can stand at its apex, and its anchor then.
-        let inside = first.carrier.eval((first.t0 + first.t1) * T::from_f64(0.5)) - face.apex;
+        let inside = first.carrier.eval(geom::mid_param(first.t0, first.t1)) - face.apex;
         let e = pick(rho, across - k * across.dot(k), radial).normalize();
         // `ρₐ − R_b`, off the two stands and the heights between: on a flat
         // cone with a rim, whose cosine vanishes, off the radii.

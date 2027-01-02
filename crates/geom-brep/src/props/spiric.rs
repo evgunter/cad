@@ -651,7 +651,7 @@ impl ConeCapQ {
         let below = pt(max_bound(-certified_lo(range(&at.0, &over.0)), 0.0));
         let widest = (gap.sqrt() + pt(2.0) * below * sin_a) * weight;
         #[allow(clippy::cast_precision_loss)]
-        let turn = <Interval as geom_core::Real>::pi() * pt(degree as f64);
+        let turn = pt(OVER_PI) * pt(degree as f64);
         let short = rate.abs_enclosure() * pt(piece.length);
         let turn = if certified_hi(short) < certified_hi(turn) {
             short
@@ -663,6 +663,9 @@ impl ConeCapQ {
         [most, most * slant].map(certified_hi)
     }
 }
+
+/// Over `π`.
+const OVER_PI: f64 = 22.0 / 7.0;
 
 /// How a cap reads its boundary: a plane through its record, its area
 /// `|A⃗·N|/|N|` and its flux less its strip's; a cone's area is
