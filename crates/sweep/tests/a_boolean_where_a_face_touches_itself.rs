@@ -13,10 +13,10 @@ use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session;
 use geom_core::test_support::rigid;
 use geom_core::{
-    Affine3, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real as _, RigidMotion, Sym,
-    SymBudget, Tol, Vec3,
+    Affine3, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, RigidMotion, Sym, SymBudget,
+    Tol, Vec3,
 };
-use sweep::test_support::{at_rest, ball_poled_z_at, prism_at};
+use sweep::test_support::{at_rest, ball_poled_z, prism_at};
 use topo::test_support::{self as fx, finished};
 use topo::{
     AtRestBody, Body, BooleanError, BooleanErrorKind, BooleanOp, BooleanResult, EdgePieceClass,
@@ -494,25 +494,22 @@ fn a_crescent_beside_the_faces_own_edge_is_an_overlap() {
     );
 }
 
-/// A slab under a block and a corner that spans `span` degrees, the slab's top
-/// a face that touches itself at (0, 0, 1), where the block's edge runs through
+/// A slab under a block and a corner that spans 225° to 315°, the slab's top a
+/// face that touches itself at (0, 0, 1), where the block's edge runs through
 /// along `x`.
-fn beside_a_line<T: Scalar>(span: [f64; 2]) -> AtRestBody<T> {
-    let k = T::from_f64;
+fn beside_a_line() -> AtRestBody<f64> {
     let raise = |base: &[(f64, f64)], (from, to): (f64, f64)| {
-        let at = |&(x, y): &(f64, f64)| [k(4.0 * x), k(4.0 * y), k(4.0 * from)];
-        let base: Vec<_> = base.iter().map(at).collect();
-        prism(&base, [T::zero(), T::zero(), k(4.0 * (to - from))])
-    };
-    let ray = |degrees: f64| {
-        let (sin, cos) = degrees.to_radians().sin_cos();
-        (0.5 * cos, 0.5 * sin)
+        let base: Vec<_> = base
+            .iter()
+            .map(|&(x, y)| [4.0 * x, 4.0 * y, 4.0 * from])
+            .collect();
+        prism(&base, [0.0, 0.0, 4.0 * (to - from)])
     };
     let block = raise(
         &[(-0.9, 0.0), (0.9, 0.0), (0.9, 1.2), (-0.9, 1.2)],
         (1.0, 2.0),
     );
-    let corner = raise(&[(0.0, 0.0), ray(span[0]), ray(span[1])], (1.0, 2.0));
+    let corner = raise(&[(0.0, 0.0), (-0.35, -0.35), (0.35, -0.35)], (1.0, 2.0));
     let slab = raise(
         &[(-0.6, -0.15), (0.6, -0.15), (0.6, 0.6), (-0.6, 0.6)],
         (0.0, 1.0),
@@ -521,31 +518,26 @@ fn beside_a_line<T: Scalar>(span: [f64; 2]) -> AtRestBody<T> {
 }
 
 /// A ball of radius 0.12 through (0, 0, 1) whose seam leaves that point along
-/// `x` both ways, turned by `turn` about `z`. Its centre is `lean` about `x`
-/// from 252° off straight above the point: behind the block's wall, and below
-/// the slab's top.
-fn ball_along_x<T: Scalar>(lean: T, turn: T) -> AtRestBody<T> {
-    let r = T::from_f64(0.12);
-    let (o, one) = (T::zero(), T::one());
-    let (x, y, z) = (
-        Vec3::new(one, o, o),
-        Vec3::new(o, one, o),
-        Vec3::new(o, o, one),
-    );
-    let about = |body: &Body<T>, axis, by| {
-        let turned = Affine3::rotation_about_axis(Point3::new(o, o, o), axis, by);
+/// `x` both ways. Its centre is 252° about `x` from straight above the point:
+/// behind the block's wall, and below the slab's top.
+fn ball_along_x() -> AtRestBody<f64> {
+    let (o, r) = (Point3::new(0.0, 0.0, 0.0), 0.12);
+    let about = |body: &Body<f64>, axis, degrees: f64| {
+        let turned = Affine3::rotation_about_axis(o, axis, degrees.to_radians());
         topo::transform_rigid(body, &rigid(&turned, tol())).unwrap()
     };
-    let moved = |body: &Body<T>, by| {
-        topo::transform_rigid(body, &RigidMotion::translation(by).unwrap()).unwrap()
+    let raised = |body: &Body<f64>, by| {
+        let by = RigidMotion::translation(Vec3::new(0.0, 0.0, by)).unwrap();
+        topo::transform_rigid(body, &by).unwrap()
     };
-    // The seam's middle, at `r·x`, comes to the origin with the poles along `x`,
-    // the centre above it.
-    let ball = ball_poled_z_at(r, Vec3::new(o, o, o), tol());
-    let ball = about(&ball, y, T::from_f64(std::f64::consts::FRAC_PI_2));
-    let ball = moved(&ball, z * r);
-    let ball = about(&ball, x, T::from_f64(252.0_f64.to_radians()) + lean);
-    at_rest(&moved(&about(&ball, z, turn), z), tol())
+    // The seam's middle, at (r, 0, 0), comes to the origin with the poles along
+    // `x`, the centre above it.
+    let ball = ball_poled_z(r, Vec3::new(0.0, 0.0, 0.0), tol());
+    let ball = raised(&about(&ball, Vec3::new(0.0, 1.0, 0.0), 90.0), r);
+    at_rest(
+        &raised(&about(&ball, Vec3::new(1.0, 0.0, 0.0), 252.0), 1.0),
+        tol(),
+    )
 }
 
 /// **An edge that leaves along the partner's own edge is read off both faces
@@ -557,8 +549,8 @@ fn ball_along_x<T: Scalar>(lean: T, turn: T) -> AtRestBody<T> {
 /// share is not placed: each refuses `VertexReadTwice`.
 #[test]
 fn a_ball_whose_edge_leaves_along_the_partners_is_read_off_both_faces() {
-    let a = beside_a_line([225.0, 315.0]);
-    let b = ball_along_x(0.0, 0.0);
+    let a = beside_a_line();
+    let b = ball_along_x();
     // What the ball has in common with each of the three pieces, summed.
     let both = 0.007_238_229_473_870_88;
     let (va, vb) = (volume(&a), volume(&b));
@@ -569,6 +561,11 @@ fn a_ball_whose_edge_leaves_along_the_partners_is_read_off_both_faces() {
         };
         assert!((v - want).abs() < 1e-9, "{}: {v}, want {want}", OPS[k].0);
     }
+    // One of the seam's two ways goes into the solid. Taken by the corner's
+    // whole span, both are read on the face, and the volumes are right by luck.
+    let reduced = topo::boolean_reduce(BooleanOp::Union, &b, &a, tol()).unwrap();
+    let mut classes = reduced.edge_classes.iter().map(|row| row.class);
+    assert!(classes.any(|class| class == SideCode::In));
 }
 
 /// A partner of the least document whose pose moves by one amount.
@@ -685,28 +682,4 @@ fn a_box_of_poses_records_what_its_members_do() {
         assert!(closed >= close, "{moved:?}: {closed} close");
         assert!(inside > 0, "{moved:?}: no edge is read inside");
     }
-}
-
-/// **A box of balls along the partner's edge records what its members do.** The
-/// ball leans about the block's edge, its seam leaving along it at every member;
-/// and it turns about the point, its seam leaving along that edge at one member and
-/// beside it at the others, which no reading of the box can place, so the box
-/// does not close.
-#[test]
-fn a_box_of_balls_along_an_edge_records_what_its_members_do() {
-    let line = || beside_a_line([225.0, 315.0]);
-    let (closed, inside) = as_its_members(
-        "leaning",
-        (0.0, 1e-3),
-        |by| (beside_a_line([225.0, 315.0]), ball_along_x(by, Sym::zero())),
-        |by| (line(), ball_along_x(by, 0.0)),
-    );
-    assert!(closed > 0 && inside > 0, "{closed} close, {inside} inside");
-    let (closed, _) = as_its_members(
-        "turning",
-        (0.0, 1e-3),
-        |by| (beside_a_line([225.0, 315.0]), ball_along_x(Sym::zero(), by)),
-        |by| (line(), ball_along_x(0.0, by)),
-    );
-    assert_eq!(closed, 0, "the turn is left open");
 }

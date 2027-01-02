@@ -7733,12 +7733,20 @@ mod tests {
     /// (`1`) or all but it (`-1`), counterclockwise about their outward
     /// normals: the top `z = 0` and the wall `y = 0`, which share the edge
     /// along `−x`, and the wall `x = 0`.
-    fn cube_corner(sign: f64) -> [Sector<f64, Dir<f64>>; 3] {
-        let ray = |x: f64, y: f64, z: f64| point_ray(O, p(-x, -y, -z));
-        let (x, y, z) = (ray(1.0, 0.0, 0.0), ray(0.0, 1.0, 0.0), ray(0.0, 0.0, 1.0));
-        let face = |outward: Vec3<f64>, (a, b)| Sector {
-            outward: outward * sign,
-            apex: O,
+    /// Its edge along `−x` is `long`.
+    fn cube_corner<T: Decide>(sign: f64, long: T) -> [Sector<T, Dir<T>>; 3] {
+        let k = T::from_f64;
+        let o = Point3::new(k(0.0), k(0.0), k(0.0));
+        let v = |x, y, z| Vec3::new(k(x), k(y), k(z));
+        let ray = |x: T, y: f64, z: f64| point_ray(o, Point3::new(-x, k(-y), k(-z)));
+        let (x, y, z) = (
+            ray(long, 0.0, 0.0),
+            ray(k(0.0), 1.0, 0.0),
+            ray(k(0.0), 0.0, 1.0),
+        );
+        let face = |outward: Vec3<T>, (a, b)| Sector {
+            outward: outward * k(sign),
+            apex: o,
             wedges: vec![if sign > 0.0 { (a, b) } else { (b, a) }],
             closed: false,
         };
@@ -7769,7 +7777,7 @@ mod tests {
         ];
         let strict = [Sign::Negative, Sign::Positive];
         for sign in [1.0, -1.0] {
-            let faces = cube_corner(sign);
+            let faces = cube_corner(sign, 1.0);
             for (top, wall) in strict.into_iter().flat_map(|s| strict.map(|t| (s, t))) {
                 let behind = [top, wall].map(|s| s == Sign::Negative);
                 let inside = if sign > 0.0 {
@@ -7797,6 +7805,47 @@ mod tests {
         }
     }
 
+    /// The class of an edge that leaves a cube's corner along `(−1, by, 0)`, for
+    /// first-order readings that its bend gives sides of, behind the top and the
+    /// wall; with what went on the record.
+    fn along_the_cubes_edge<T: Decide>(
+        long: T,
+        by: T,
+    ) -> (Option<Material>, geom_core::k_stats::Recorded) {
+        let k = T::from_f64;
+        let o = Point3::new(k(0.0), k(0.0), k(0.0));
+        let cone = Cone::of(o, cube_corner(-1.0, long).to_vec()).expect("a cone");
+        let q = point_ray(o, Point3::new(k(-1.0), by, k(0.0)));
+        // In front of both faces of a notch: out of it.
+        let given = [(0, Sign::Positive), (1, Sign::Positive)];
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = cone.reads_given(q, &given, Reading::plain(band()).into());
+        (got.ok(), bracket.finish())
+    }
+
+    /// **A box of edges is placed at a shared ray as its members are.** Where
+    /// the cone's edge is longer or shorter, each member's crossing is on the
+    /// ray, and the box reads and records what they do. Where the other edge
+    /// turns, it is on the ray at one member and beside it at the others: the
+    /// box does not place it, and says so on the record.
+    #[test]
+    fn a_box_of_edges_is_placed_at_a_shared_ray_as_its_members_are() {
+        let half = 1e-3;
+        let about = |mid: f64| geom_core::Interval::from_bounds(mid - half, mid + half);
+        let point = |x: f64| geom_core::Interval::from_bounds(x, x);
+        let over = along_the_cubes_edge(about(1.0), point(0.0));
+        assert!(over.1.escalations.is_empty());
+        for long in [1.0 - half, 1.0, 1.0 + half] {
+            let member = along_the_cubes_edge(long, 0.0);
+            assert_eq!(member.0, Some(Material::Out), "{long}");
+            assert_eq!(over.0, member.0, "{long}");
+            assert_eq!(over.1.verdicts, member.1.verdicts, "{long}");
+        }
+        let turned = along_the_cubes_edge(point(1.0), about(0.0));
+        assert_eq!(turned.0, None);
+        assert!(!turned.1.escalations.is_empty(), "left open on the record");
+    }
+
     /// **A ray that more than two faces end on places no crossing**, nor one
     /// whose two faces lie in one plane: beside the top and the wall of a
     /// cube's corner, a thin fin's two faces end on the same edge; and a top in
@@ -7811,7 +7860,7 @@ mod tests {
             cone.crossing_at_a_shared_ray(k, sides, q, end, rd.into())
         };
         let back = Some(Sign::Negative);
-        let [top, wall, side] = cube_corner(1.0);
+        let [top, wall, side] = cube_corner(1.0, 1.0);
         let two = vec![top.clone(), wall.clone(), side.clone()];
         assert_eq!(at(0, two.clone(), &[back, back, back]), Some(1));
         // The same two faces and a third: the fin's side in `y + z = 0`.
