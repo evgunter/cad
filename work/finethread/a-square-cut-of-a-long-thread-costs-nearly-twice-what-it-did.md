@@ -24,6 +24,5 @@ Each test alone, one run, opt 1, on a 4-core box. "Now" is main at
 **Not bisected.** Of 70 samples of the stack of the second test at 1e-9, 10
 stand under `topo::census::spline_apart::spline_faces_apart`, which the
 Boolean asks of its pairs of spline faces (`section_pairs`, `walk_pairs` in
-`crates/topo/src/boolean/ops.rs`); it is not among the 51 functions seen most
-in the samples of 2026-12-27. The rest is spread over the stages as it was. So
+`crates/topo/src/boolean/ops.rs`); none of 70 samples of 2026-12-27 do. The rest is spread over the stages as it was. So
 that reader is a lead, and by its share not the whole.
