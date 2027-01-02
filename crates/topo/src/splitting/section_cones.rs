@@ -132,7 +132,7 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
 /// The joint across `face` between its corners at `ends`, the first at
 /// `vertex`, and the loop of the first, which a joint across one loop
 /// parts: a hole's rim into the hole, which keeps the loop, and the island.
-fn joint_across<T: Decide>(
+fn joint_across<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     ends: [HalfEdgeKey; 2],

@@ -401,7 +401,8 @@ const FRAME: [Ranges; 5] = [
 
 impl Joined {
     fn body(&self) -> AtRestBody<f64> {
-        let brick = |[x, y, z]: Ranges| finished(self.label, common::brick(x, y, z, t()), t());
+        let brick =
+            |[x, y, z]: Ranges| finished(self.label, common::brick::<f64>(x, y, z, t()), t());
         let bars = (self.bars.iter()).fold(united(&ell(), &cube()).body, |body, &bar| {
             united(&body, &brick(bar)).body
         });
@@ -413,39 +414,36 @@ impl Joined {
         })
     }
 
-    /// Its volume on each side of x = 1, `[x ≥ 1, x ≤ 1]`: the volume of a
-    /// union of convex pieces, by inclusion and exclusion, less the voids'.
-    fn volumes(&self) -> [f64; 2] {
-        let halves = |r: Ranges| box_halves(r.map(|(lo, _)| lo), r.map(|(_, hi)| hi));
+    /// Its volume within `cut`: that of a union of convex pieces, by
+    /// inclusion and exclusion, less the voids'.
+    fn volume_within(&self, cut: &[Half]) -> f64 {
+        /// `sign` times the volume of `held`, less what each of `rest` takes
+        /// of it in turn.
+        fn more(held: &[Half], rest: &[Vec<Half>], sign: f64) -> f64 {
+            let mut total = 0.0;
+            for (i, piece) in rest.iter().enumerate() {
+                let both = [held, piece].concat();
+                let volume = convex_volume(&both);
+                if volume > 0.0 {
+                    total += sign * volume + more(&both, &rest[i + 1..], -sign);
+                }
+            }
+            total
+        }
+        let halves = |&r: &Ranges| box_halves(r.map(|(lo, _)| lo), r.map(|(_, hi)| hi));
         let mut pieces = vec![
             box_halves([0.0, 0.0, 0.0], [2.0, 1.0, 1.0]),
             box_halves([0.0, 1.0, 0.0], [1.0, 2.0, 1.0]),
             cube_halves(),
         ];
-        pieces.extend(self.bars.iter().map(|&bar| halves(bar)));
-        [([-1.0, 0.0, 0.0], -1.0), ([1.0, 0.0, 0.0], 1.0)].map(|cut: Half| {
-            let mut total = 0.0;
-            for some in 1..1_u32 << pieces.len() {
-                let mut all = vec![cut];
-                for (i, piece) in pieces.iter().enumerate() {
-                    if some & (1 << i) != 0 {
-                        all.extend_from_slice(piece);
-                    }
-                }
-                let sign = if some.count_ones() % 2 == 1 {
-                    1.0
-                } else {
-                    -1.0
-                };
-                total += sign * convex_volume(&all);
-            }
-            let void = |&void: &Ranges| {
-                let mut all = halves(void);
-                all.push(cut);
-                convex_volume(&all)
-            };
-            total - self.voids.iter().map(void).sum::<f64>()
-        })
+        pieces.extend(self.bars.iter().map(halves));
+        let void = |r| convex_volume(&[cut, &halves(r)].concat());
+        more(cut, &pieces, 1.0) - self.voids.iter().map(void).sum::<f64>()
+    }
+
+    /// Its volume on each side of x = 1, `[x ≥ 1, x ≤ 1]`.
+    fn volumes(&self) -> [f64; 2] {
+        [([-1.0, 0.0, 0.0], -1.0), ([1.0, 0.0, 0.0], 1.0)].map(|cut| self.volume_within(&[cut]))
     }
 }
 
@@ -479,7 +477,7 @@ fn splits_whole(joined: &Joined) {
         let corner = map.transform_point(Point3::new(x, y, z));
         for up in [1.0, -1.0] {
             let what = format!("{}, {pose}, the normal {up:+}x", joined.label);
-            let plane = split_plane(corner, map.transform_vector(Vec3::new(up, 0.0, 0.0)), t());
+            let plane = split_plane(corner, map.transform_vec(Vec3::new(up, 0.0, 0.0)), t());
             let r = match split(&body, &plane, t()) {
                 Ok(r) => r,
                 Err(e) => {
@@ -586,6 +584,84 @@ fn a_hole_whose_rim_passes_the_pinch_twice_leaves_an_island() {
         });
     }
 }
+
+/// **The section query places the holes that the split does**: one region,
+/// with each hole that touches its outline or another at the pinch, and the
+/// area of a thin slab about x = 1 over its thickness.
+///
+/// Red where the query refuses such a hole (`UnplacedHole`).
+#[test]
+fn the_section_through_the_pinch_places_the_holes_that_touch_there() {
+    let plane = split_plane(Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), t());
+    for (label, bars, holes) in [
+        ("a bar beside", &[BESIDE][..], 1),
+        ("both bars", &[BESIDE, OVER], 2),
+    ] {
+        let voids = &[];
+        let joined = Joined { label, bars, voids };
+        let section = topo::plane_section(&joined.body(), &plane, t())
+            .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let [region] = &section.regions[..] else {
+            panic!("{label}: {} regions", section.regions.len());
+        };
+        assert_eq!(region.holes.len(), holes, "{label}: its holes");
+        let h = 1e-3;
+        let slab = [([-1.0, 0.0, 0.0], h - 1.0), ([1.0, 0.0, 0.0], 1.0 + h)];
+        let (area, want) = (region.area(), joined.volume_within(&slab) / (2.0 * h));
+        assert!((area - want).abs() < 1e-4, "{label}: {area}, not {want}");
+    }
+}
+
+// PROBE-BEGIN
+#[test]
+#[ignore = "probe"]
+fn probe_sweep() {
+    let seed: u64 = std::env::var("PSEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let mut rnd = move |lo: f64, hi: f64| {
+        state ^= state << 13; state ^= state >> 7; state ^= state << 17;
+        lo + (hi - lo) * ((state >> 11) as f64 / (1u64 << 53) as f64)
+    };
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let n: usize = std::env::var("PN").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    for k in 0..n {
+        let beside: Ranges = [(rnd(0.3,0.9), rnd(1.1,1.9)), (rnd(0.5,0.95), rnd(1.6,2.2)), (rnd(0.05,0.3), rnd(0.35,0.6))];
+        let over: Ranges = [(rnd(0.3,0.9), rnd(1.1,1.9)), (rnd(0.05,0.3), rnd(0.35,0.6)), (rnd(0.5,0.95), rnd(2.3,2.9))];
+        let mut bars: Vec<Ranges> = match k % 5 { 0 => vec![beside], 1 => vec![over], 2 => vec![beside, over], 3 => FRAME.to_vec(), _ => { let mut f = FRAME.to_vec(); f.push(beside); f } };
+        if k % 2 == 1 { bars.reverse(); }
+        let voids: &'static [Ranges] = if k % 3 == 0 { &[IN_PRISM, IN_CUBE] } else { &[] };
+        let bars: &'static [Ranges] = Vec::leak(bars);
+        let joined = Joined { label: "probe", bars, voids };
+        let Ok(body) = std::panic::catch_unwind(|| joined.body()) else {
+            *tally.entry("no operand".into()).or_default() += 1; continue;
+        };
+        for m in 0..6 {
+            let nrm = if m == 0 { [1.0, 0.0, 0.0] } else if m == 1 { [-1.0, 0.0, 0.0] } else if m == 2 { [0.0,1.0,0.0] } else {
+                unit([rnd(-1.0,1.0), rnd(-1.0,1.0), rnd(-1.0,1.0)]) };
+            let at = Point3::new(1.0,1.0,1.0);
+            let plane = split_plane(at, Vec3::new(nrm[0],nrm[1],nrm[2]), t());
+            let c = nrm[0]+nrm[1]+nrm[2];
+            let kind = format!("{} m{}", k % 5, m.min(3));
+            match split(&body, &plane, t()) {
+                Err(e) => { let d = format!("{e:?}"); let d: String = d.chars().take(70).collect();
+                    println!("REFUSED {k} {nrm:?} {d}");
+                    *tally.entry(format!("{kind} refused {d}")).or_default() += 1; }
+                Ok(r) => {
+                    for (part, cut) in [(&r.above, (nrm.map(|x| -x), -c)), (&r.below, (nrm, c))] {
+                        let SplitPart::Body(b) = part else { println!("WRONG empty {k}"); continue };
+                        let want = joined.volume_within(&[cut]);
+                        let v = topo::test_support::pinned_volume("s", b, t()).volume;
+                        let ok = (v-want).abs() < 1e-8*want + 100.0*t().eps() && validate_geometric(b,t()).is_ok() && validate_pseudomanifold(b,b.records(),t()).is_ok();
+                        if !ok { println!("WRONG {k} {bars:?} {nrm:?} {v} {want}"); }
+                        *tally.entry(format!("{kind} {}", if ok {"ok"} else {"WRONG"})).or_default() += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("{tally:#?}");
+}
+// PROBE-END
 
 /// **No tilt in the band reaches the fusion's escalation**
 /// (`SplitFinishError::ConeCornerEscalated`'s doc). The cube's normal

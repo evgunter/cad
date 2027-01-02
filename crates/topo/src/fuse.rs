@@ -85,7 +85,7 @@ impl Joint {
     /// # Errors
     ///
     /// The half-edge that the run from the first never reaches.
-    pub(crate) fn dividing_off_the_island<T: Decide>(
+    pub(crate) fn dividing_off_the_island<T: Decide + crate::props::AtRestPolicy>(
         self,
         body: &Body<T>,
         normal: geom_core::Vec3<T>,
