@@ -1257,6 +1257,9 @@ pub(super) struct Walked<T> {
     /// Whether the walk read a point of the whole carrier on the surface
     /// ([`crate::half_angle::ReadPast::touched`]).
     touched: bool,
+    /// Each touch read in a window that the walk refused, by its root's index,
+    /// with that window ([`Self::take_back`]).
+    touches: Vec<(usize, WalkWindow<T>)>,
 }
 
 /// A window of [`Walked`]: where its meetings lie, whose it is, and what its
@@ -1498,6 +1501,7 @@ impl<T: Decide> Walked<T> {
             held: Vec::new(),
             windows: Vec::new(),
             touched: false,
+            touches: Vec::new(),
         }
     }
 
@@ -1516,6 +1520,42 @@ impl<T: Decide> Walked<T> {
     pub(super) fn propose(&mut self, t: T, bracket: super::composite::Bracket<T>) {
         self.roots.push(t);
         self.held.push(Held::Composite(bracket));
+    }
+
+    /// A touch read at `t` in the walk's refused `window`.
+    pub(super) fn touch(
+        &mut self,
+        t: T,
+        bracket: super::composite::Bracket<T>,
+        window: WalkWindow<T>,
+    ) {
+        self.touches.push((self.roots.len(), window));
+        self.propose(t, bracket);
+    }
+
+    /// Whether any of `roots`, by index, is a touch with a window to go back to.
+    fn has_touch(&self, roots: &[usize]) -> bool {
+        self.touches.iter().any(|(i, _)| roots.contains(i))
+    }
+
+    /// **Each touch of `roots` the window again that it was read in**, as the walk
+    /// left it. Over a box a touch's place can reach further than the band, so
+    /// that it is an end's at one member and not at another, and is then no one
+    /// place. The window holds it wherever it is, and says more of it: that the
+    /// curve keeps to one side there.
+    fn take_back(&mut self, roots: &[usize]) {
+        let (back, kept) = core::mem::take(&mut self.touches)
+            .into_iter()
+            .partition::<Vec<_>, _>(|(i, _)| roots.contains(i));
+        self.touches = kept;
+        for (i, window) in back.into_iter().rev() {
+            self.roots.remove(i);
+            self.held.remove(i);
+            for (j, _) in &mut self.touches {
+                *j -= usize::from(*j > i);
+            }
+            self.windows.push(window);
+        }
     }
 
     /// **Each root's reach, as its door states it to the placement**
@@ -1541,6 +1581,7 @@ impl<T: Decide> Walked<T> {
             held: Vec::new(),
             windows: vec![(super::ascending(params), of, Left::on_the_record())],
             touched: false,
+            touches: Vec::new(),
         }
     }
 
@@ -1619,6 +1660,7 @@ impl<T: Decide> Walked<T> {
         match found {
             Ok(walk) => Ok(Self {
                 touched: walk.touched,
+                touches: Vec::new(),
                 roots: walk.roots,
                 held: walk.brackets.into_iter().map(Held::Bisected).collect(),
                 windows: walk
@@ -1990,7 +2032,18 @@ fn met<T: crate::ScalarLanes>(
         },
     };
     *touched = walked.touched;
-    let (walked, past) = walked.past_ends(span, band);
+    let (mut walked, past) = walked.past_ends(span, band);
+    let placed_on =
+        |walked: &Walked<T>| place_past(span, (&walked.roots, &walked.reaches()), &past, &on, band);
+    let mut placed = geom_core::k_stats::step(
+        "the placement is read again with a touch's own window in its place",
+        || placed_on(&walked),
+        |placed| walked.has_touch(&placed.unreached),
+    );
+    if walked.has_touch(&placed.unreached) {
+        walked.take_back(&placed.unreached);
+        placed = placed_on(&walked);
+    }
     let windows = walked
         .widened(span, band)
         .map(|(window, of, left)| Standing {
@@ -2001,7 +2054,6 @@ fn met<T: crate::ScalarLanes>(
             left,
         })
         .collect::<Vec<_>>();
-    let placed = place_past(span, (&walked.roots, &walked.reaches()), &past, &on, band);
     let beside = placed.beside_ends(door, &walked.held, windows.len());
     let (meetings, placed) = placed.read(door, None, &walked.held);
     let mut windows: Vec<_> = windows.into_iter().chain(placed).collect();
@@ -2569,6 +2621,9 @@ pub(super) struct Placed<T: Real> {
     /// index in [`Self::refused`], the root's index among the roots
     /// placed, and its parameter and point.
     end_roots: Vec<(usize, usize, T, Point3<T>)>,
+    /// The roots whose place against an end is not every candidate's
+    /// ([`PlaceWhy::Reach`]), by their index among the roots placed.
+    unreached: Vec<usize>,
     /// Each located root [`place_past`] read as an end's meeting, by its
     /// index among the roots placed: its holder ([`Held::Located`]).
     located: Vec<(usize, crate::half_angle::Located<T>)>,
@@ -2768,6 +2823,7 @@ pub(super) fn place_past<T: Decide>(
     let mut refused = Vec::new();
     let on_the_record = Left::on_the_record();
     let mut end_roots = Vec::new();
+    let mut unreached = Vec::new();
     // Each end's run: the first root it joins, the hull of every joined
     // root's parameter, and that root's parameter while it is the only
     // one.
@@ -2856,6 +2912,9 @@ pub(super) fn place_past<T: Decide>(
             Err(why) => {
                 if matches!(why, PlaceWhy::End(_)) {
                     end_roots.push((refused.len(), index, t, carrier.eval(t)));
+                }
+                if matches!(why, PlaceWhy::Reach) {
+                    unreached.push(index);
                 }
                 // Named on the turn from the start, as the end rule reads it;
                 // an unjoined root's window reaches over its run to the end.
@@ -2996,6 +3055,7 @@ pub(super) fn place_past<T: Decide>(
         refused,
         roots,
         end_roots,
+        unreached,
         located,
     }
 }
@@ -3221,6 +3281,7 @@ mod beside_end_index_rows {
             )],
             roots: Vec::new(),
             end_roots: vec![(0, 0, t, line.eval(t))],
+            unreached: Vec::new(),
             located: Vec::new(),
         }
     }

@@ -13571,8 +13571,10 @@ mod line_root_lane_tests {
 mod conic_root_lane_tests {
     //! Each surface arm of the conic × quadric door escalates as its own
     //! decision (`cross`'s refusal through [`super::crossing_mapped`]): a circle
-    //! coaxial with the surface, whose residual is a constant the band
-    //! reads in its gap at its extremes (`geom_brep::EdgeFacePose::Extreme`).
+    //! coaxial with the surface, whose distance from it is one value in the
+    //! band's gap. The within-band reader refuses it on a sphere and a round
+    //! wall (`geom_brep::SectionLimbRead::HullValue`), and a cone's own lane
+    //! does (`geom_brep::EdgeFacePose::Constant`).
 
     use super::{BooleanDecision, BooleanError, crossing_mapped};
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -13606,7 +13608,7 @@ mod conic_root_lane_tests {
     }
 
     /// **The sphere arm**: a circle on the unit sphere's equator plane
-    /// whose residual `(ρ² − 1)/2` is in the gap.
+    /// whose distance `ρ − 1` is in the gap.
     #[test]
     fn the_sphere_arc_lane_escalates_as_its_own_decision() {
         let sphere = geom::Surface::Sphere {
@@ -13617,12 +13619,12 @@ mod conic_root_lane_tests {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let rho = (1.0 + 2.0 * in_the_gap()).sqrt();
+        let rho = 1.0 + in_the_gap();
         assert_eq!(
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                geom_brep::EdgeFacePose::Constant.erased()
+                geom_brep::SectionLimbRead::HullValue.erased()
             )
         );
     }
@@ -13638,12 +13640,12 @@ mod conic_root_lane_tests {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let rho = (1.0 + 2.0 * in_the_gap()).sqrt();
+        let rho = 1.0 + in_the_gap();
         assert_eq!(
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                geom_brep::EdgeFacePose::Constant.erased()
+                geom_brep::SectionLimbRead::HullValue.erased()
             )
         );
     }

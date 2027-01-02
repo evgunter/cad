@@ -227,7 +227,7 @@ fn a_near_circle_crosses_a_sphere_four_times_within_the_gap() {
         geom_core::Size::fixture(1.0 + delta),
         geom_core::Size::fixture(1.0 - delta),
     ));
-    println!("DBG4 {}", class(&ellipse, &sphere(1.0)));
+    assert_eq!(class(&ellipse, &sphere(1.0)), "Isolated(4)");
 }
 
 /// **`Through` on both arms that have a singular point**: a line through

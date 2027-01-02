@@ -443,13 +443,14 @@ fn settled<T: Decide>(
                 let gap = WindowOf::Stretch(MeetFault::Touch(why));
                 walked.windows.push((run, gap, left.resting_on(open)));
             }
-            Some(Turned::Touch { at, ends, run }) => walked.propose(
+            Some(Turned::Touch { at, ends, run }) => walked.touch(
                 at,
                 super::composite::Bracket::Touch {
                     ends,
                     length: about.1 * (ends.1 - ends.0),
                     run,
                 },
+                (window, of, left),
             ),
             Some(Turned::Across(stretches)) => {
                 let stretches: Vec<_> = stretches.into_iter().flatten().collect();

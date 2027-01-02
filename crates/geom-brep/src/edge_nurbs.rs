@@ -5648,14 +5648,12 @@ mod tests {
 
     /// The same over a curved carrier, where no end rule applies: a
     /// circle of radius `a` about the axis of a cylinder of radius `a`
-    /// certifies the box, by one of two readings. The closed form ahead
-    /// of limb 2 asks for the residual's constant, `a` in two spellings
-    /// one less the other, under a bound on the frame's rounding, so no
-    /// identity is asked of it. The read door finds it zero over the whole
-    /// box ([`crate::WithinBandRead::Constant`], a measured zero). With the door
-    /// shut it is left undecided, and limb 2 answers on the residual
-    /// `(ρ² − a²)/2a`, which is `a²(cos² t + sin² t) − a²` over `2a` — the
-    /// zero form, a theorem.
+    /// certifies the box by limb 2, on the residual `(ρ² − a²)/2a`. That is
+    /// `a²(cos² t + sin² t) − a²` over `2a`, the zero form, a theorem. The
+    /// whole turn's reading ahead of it
+    /// ([`crate::WithinBandRead::Constant`]) is left undecided, the read door
+    /// open or shut: it bounds the distance by lengths, and no identity holds
+    /// one length less another over the box.
     #[test]
     fn a_parameter_derived_circle_on_its_cylinder_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
@@ -5692,13 +5690,13 @@ mod tests {
             };
             let (result, decided) = decided_over_the_box(rules, &[limb2, constant], edge);
             assert_eq!(result, Ok(()), "the door open: {read_door}");
-            let theorem = decided.iter().any(|d| d.predicate == limb2 && d.proven);
-            let measured = decided
-                .iter()
-                .any(|d| d.predicate == constant && d.sign == Some(Sign::Zero) && !d.proven);
-            assert_eq!(
-                (theorem, measured),
-                (!read_door, read_door),
+            assert!(
+                decided.iter().any(|d| d.predicate == limb2 && d.proven),
+                "the door open: {read_door}: {decided:?}"
+            );
+            let whole = decided.iter().filter(|d| d.predicate == constant);
+            assert!(
+                whole.clone().count() > 0 && whole.clone().all(|d| d.sign.is_none()),
                 "the door open: {read_door}: {decided:?}"
             );
         }
