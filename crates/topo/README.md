@@ -682,12 +682,13 @@ parallel axes, and a plane with a sphere or a cylinder.
 - For a pin in a bore, the gap has no single derivative where the two
   axes coincide. There the derivative is enclosed as the whole unit
   ball.
-- **A vertex or an edge** has a gap too: how far it stands out of the
-  other's material.
+- **A vertex or an edge** has a gap from a face too: how far it stands
+  out of that face's material. Two cells of which neither is a face have a
+  distance, which has no sign.
 
 A document measures it as an offset of the inner from the outer: the bare
 offset between two flat faces, and otherwise the `min` or the `max`
-(ERROR-DESIGN E3). The author says which is the outer, and nothing infers
+(ERROR-DESIGN E3), and as a `min distance` where neither is a face. The author says which is the outer, and nothing infers
 it. *Not yet:* all are `MeasurePrimitive::Gap { outer, inner }`
 (`crates/editor-core/src/measure.rs`,
 `work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
