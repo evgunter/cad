@@ -18,7 +18,7 @@ test_utils::gated_to![
     "crates/geom-brep/tests/shared/"
 ];
 
-use core::f64::consts::FRAC_PI_2;
+use core::f64::consts::{FRAC_PI_2, PI};
 
 use crate::shared::tol::band;
 use geom::{NurbsCurve3, Surface};
@@ -131,7 +131,7 @@ impl Seam {
         let there = analytic_rung3(c, c.domain(), &a, &b, band());
         let back = analytic_rung3(c, c.domain(), &b, &a, band());
         assert_eq!(there.is_ok(), back.is_ok(), "{there:?} against {back:?}");
-        there
+        there.map(|_| ())
     }
 }
 
@@ -323,5 +323,83 @@ fn a_coaxial_circle_certifies_from_its_end() {
                 panic!("r {r}, rod {rho}: {e}");
             }
         }
+    }
+}
+
+/// Two arc rims, one inside the other, that cross on the face at `alpha`,
+/// their tangent there `along` a quarter turn or less from the frame's `u`,
+/// in a plane tipped by `tip` about the world's x.
+fn crossing_at(alpha: f64, [big, r2, r]: [f64; 3], (along, tip): (f64, f64)) -> Seam {
+    let d = (big * big + r2 * r2 - 2.0 * big * r2 * alpha.cos()).sqrt();
+    let x = (big * big - r2 * r2 + d * d) / (2.0 * d);
+    let turn = along - (big * big - x * x).sqrt().atan2(x);
+    let ((sin, cos), (st, ct)) = (turn.sin_cos(), tip.sin_cos());
+    let tipped = |x: f64, y: f64, z: f64| Vec3::new(x, y * ct - z * st, y * st + z * ct);
+    let place = Place {
+        c: Point3::origin(),
+        u: tipped(cos, sin, 0.0),
+        v: tipped(-sin, cos, 0.0),
+        n: tipped(0.0, 0.0, 1.0),
+    };
+    let rim = Rim::Arc { d, r2 };
+    Seam { place, big, r, rim }
+}
+
+/// A seam this near tangent certifies at the usual tolerance. At one coarse
+/// against the angle, and at the finest, where the boxes run out first, the
+/// tube may say that it cannot tell.
+fn certifies_where_it_can_be_told(what: &str, seam: &Seam, c: &NurbsCurve3<f64>) {
+    let usual = (1e-10..1e-8).contains(&Tol::witness().eps());
+    match seam.certify(c) {
+        Err(
+            AnalyticRung3Refusal::Escalated {
+                limb: Rung3Limb::Tube,
+                ..
+            }
+            | AnalyticRung3Refusal::TubeNotOneArc { .. },
+        ) if !usual => {}
+        other => other.unwrap_or_else(|e| panic!("{what}: {e}")),
+    }
+}
+
+/// **How a pair stands in the world does not decide its seam**, down to rims
+/// that cross at 0.005 rad. Along the world's axes the first and the fourth
+/// pose alone certify there, and all of them in the pair's own frame.
+#[test]
+fn a_seam_near_tangent_certifies_at_every_turn() {
+    for (alpha, pair, along, tip) in [
+        (0.02, [1.0, 0.3, 0.07], 0.78, 0.0),
+        (0.01, [3.0, 0.8, 0.2], 0.52, 0.7),
+        (0.005, [1.0, 0.6, 0.07], 0.0, 0.0),
+        (0.005, [1.0, 0.6, 0.07], 1.56, 0.0),
+        (0.005, [1.0, 0.6, 0.07], 0.52, 0.0),
+        (0.005, [1.0, 0.6, 0.07], 0.39, 0.7),
+    ] {
+        let seam = crossing_at(alpha, pair, (along, tip));
+        let what = format!("{alpha}, {pair:?}, {along} and {tip}");
+        certifies_where_it_can_be_told(&what, &seam, &seam.carrier(0.0, FRAC_PI_2));
+    }
+}
+
+/// **A seam as near tangent at one end as at the other**, a plate's rim
+/// rounded all the way through: which of the two its frame is taken at can
+/// change with the pose, and it certifies from either. The last two poses do
+/// not certify along the world's axes.
+#[test]
+fn a_seam_with_two_like_ends_certifies_at_several_turns() {
+    let mut both: Vec<f64> = grades()
+        .into_iter()
+        .flat_map(|t| [0.5 * t, 1.0 - 0.5 * t])
+        .collect();
+    both.sort_by(f64::total_cmp);
+    for (alpha, along, tip) in [
+        (0.1, 0.0, 0.0),
+        (0.1, 0.39, 0.7),
+        (0.02, 0.78, 0.0),
+        (0.02, 0.13, 0.7),
+    ] {
+        let seam = crossing_at(alpha, [1.0, 0.3, 0.07], (along, tip));
+        let c = fitted(|t| seam.point(0.5 * PI * (1.0 - (PI * t).cos())), &both);
+        certifies_where_it_can_be_told(&format!("{alpha}, {along} and {tip}"), &seam, &c);
     }
 }

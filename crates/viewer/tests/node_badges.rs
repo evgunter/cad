@@ -503,9 +503,11 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     let boolean = common::asm::store_union(&bench, &[bench.post_a, bench.shelf_i], tol);
     let mut session = common::asm::open_bench(&bench, tol);
 
-    // A face of post_a, selected and held while it still resolves.
+    // A face of post_a, selected and held while it still resolves: the
+    // post's top under post_a's mark, since PERF PR 11250 has an instance
+    // mark every name of its copy.
     let face = FaceSelection {
-        name: bench.post_top.clone(),
+        name: crate::fixture::marked(bench.post_a, bench.post_top.clone()),
         node: bench.post_a,
         body: 0,
     };
@@ -857,7 +859,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     // A shell of the empty value reads its faces, which ∅ has none of:
     // `EmptyOperand`.
     let shell_of = |doc: &Doc<ProfileProgram>, input: pncad::document::Operand| {
-        common::inserted(doc, Node::shell(input, common::len(0.001), Vec::new()), tol)
+        common::inserted(doc, Node::shell(input, common::len(0.001), None), tol)
     };
     let (doc, moved) = shell_of(&doc, apart.into());
 
@@ -1201,7 +1203,9 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     };
     let doc = Doc::empty_derived("vnews-undone-stand-in", tol);
     let (doc, plain) = block(&doc, [0.02, 0.02], 0.02);
-    let (doc, raw) = block(&doc, [0.004, 0.004], 0.01);
+    // Its walls are splines, so its rim says no side of the block's face.
+    let outline = vec![(0.0, 0.0), (0.004, 0.0), (0.004, 0.004), (0.0, 0.004)];
+    let (doc, raw) = crate::fixture::spline_walled(doc, outline, 0.01);
     let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
     let (doc, kept) = common::inserted(
         &doc,

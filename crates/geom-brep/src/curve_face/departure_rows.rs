@@ -45,15 +45,15 @@ fn quadratic(control: [Point3<f64>; 3]) -> Curve3<f64> {
 }
 
 fn line(from: Point3<f64>, along: Vec3<f64>) -> Curve3<f64> {
-    Curve3::line(from, UnitVec3::squared(along))
+    Curve3::line(from, UnitVec3::along(along))
 }
 
 /// The cone about `z` from the origin, its rulings at 45°.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// Both ends of a span: the span over `[0, t]` from its start, and the
@@ -418,10 +418,10 @@ fn an_edge_that_starts_within_the_band_of_a_cone_leaves_past_its_crossing() {
     // read on the wall over runs of about this size, and not on longer ones.
     let size = 1e6 * band().zero();
     let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-    let cone = Surface::Cone {
+    let cone = Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(half),
-    };
+        geom::ConeSlope::fixture_half_angle(half),
+    ));
     let cylinder = Surface::Cylinder {
         frame,
         radius: geom::Radius::fixture(size * half.sin(), geom_core::Tol::witness()),

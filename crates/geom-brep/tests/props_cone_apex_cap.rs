@@ -45,10 +45,10 @@ const PI: f64 = core::f64::consts::PI;
 const TAU: f64 = core::f64::consts::TAU;
 
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// The rim at signed slant `v`, traversed in azimuth from `u0` to
@@ -579,8 +579,8 @@ struct GCone {
 
 impl GCone {
     fn surface(self) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 self.apex,
                 self.axis,
                 if self.axis.x.abs() < 0.9 {
@@ -589,8 +589,8 @@ impl GCone {
                     v3(0.0, 1.0, 0.0)
                 },
             ),
-            slope: geom::ConeSlope::fixture_half_angle(self.alpha),
-        }
+            geom::ConeSlope::fixture_half_angle(self.alpha),
+        ))
     }
 
     /// The rim at signed slant `v`, traversed `u0 -> u1`.

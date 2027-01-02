@@ -44,12 +44,12 @@
 //! apart, as the chart image does not tell them.
 
 use geom::{Curve3, NurbsSurface, Surface};
-use geom_core::k_stats::one_sided;
+use geom_core::k_stats::{self, one_sided};
 use geom_core::{
     Arithmetic, Band, CertifiedBounds, Held, Margin, MarginTerms, Point3, Sign, SizedPass, Vec3,
 };
 
-use super::carrier_distance::{Leaves, WallRead, recorded_run};
+use super::carrier_distance::{Leaves, WallRead};
 use crate::carrier_image::{WallFoot, wall_foot};
 use crate::curve_pair::SpanEnd;
 
@@ -358,7 +358,11 @@ pub(crate) fn departure<N: geom_core::Names, T: geom_core::Certifies + Certified
     // answer by that rests on no step here. A box's does: a member may prove a
     // side that the box did not, so what was left undecided stays.
     let of_a_box = T::WITNESS == geom_core::Witness::Exact;
-    recorded_run(read, |read| read.is_none() && of_a_box)
+    k_stats::step(
+        "a side that a step proves rests on no other step, and a point's answer where none does on no step",
+        read,
+        |read| read.is_some() || !of_a_box,
+    )
 }
 
 /// Whether the span's chart image certifies all of it within the band's

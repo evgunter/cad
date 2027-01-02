@@ -86,10 +86,10 @@ fn face<T: geom_core::Decide>(f: &Face) -> Surface<T> {
             frame,
             radius: geom::Radius::fixture(k(f.r), tol),
         },
-        2 => Surface::Cone {
+        2 => Surface::Cone(geom::Cone::at_apex(
             frame,
-            slope: geom::ConeSlope::fixture_half_angle(k(f.r)),
-        },
+            geom::ConeSlope::fixture_half_angle(k(f.r)),
+        )),
         _ => Surface::Torus {
             frame,
             ring: geom::RingTorus::fixture(k(f.r), k(f.small), tol),
@@ -580,7 +580,7 @@ fn leaves_from<T: geom_brep::ScalarLanes>(
     let span = Span::new(c, (T::from_f64(span.0), T::from_f64(span.1)));
     let (t0, t1) = span.params();
     let at = c.eval(if from == SpanEnd::Start { t0 } else { t1 });
-    let own = carrier_distance::foot(s, at).unwrap().2;
+    let own = carrier_distance::foot(s, at).unwrap().normal;
     let facing = (s, own.map(geom_core::Real::without_tangent));
     let reads = [CrossRead::Apart; 2];
     recorded(

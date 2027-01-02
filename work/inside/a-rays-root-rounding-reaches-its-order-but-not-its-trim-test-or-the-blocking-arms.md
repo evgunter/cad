@@ -1,7 +1,7 @@
 ---
 id: a-rays-root-rounding-reaches-its-order-but-not-its-trim-test-or-the-blocking-arms
 kind: issue
-title: A ray's root rounding reaches its order decision but not its trim test, the partial arms' reach, or the torus quartic's roots
+title: A ray's trim test and the partial arms' reach read a root as if it were exact
 status: open
 opened: 2026-10-31
 priority: P3
@@ -12,10 +12,9 @@ cost: M
 Found by FLUSH's `flush/aimed-ray-reach` (the aimed rays' reach and
 re-centred ray × quadric roots). That branch reads each ray × wall,
 sphere and cone root about the line's closest approach and gives it a
-first-order rounding bound (`geom_brep::curve_face::line_quadric::Centred::roots`); a
-plane crossing gets one too (`PlaneCross::slack`). The bound reaches
-the count's order (each hit's span, and `RayHit::pair`'s margin), and
-nothing else. Three readers of the same roots still take them as exact:
+first-order rounding bound (`geom_brep::curve_face::line_quadric::Centred::roots`).
+That bound is gone but on a cone, and the count's order does not rest on it
+(the dated notes below). Two readers take a root as exact:
 
 - **The trim test at a root.** `root_held` (`solid_contain.rs:4103`)
   places `q + d·t` against the face's region on the band alone. A ray
@@ -29,17 +28,6 @@ nothing else. Three readers of the same roots still take them as exact:
   (`solid_contain.rs:4525`) decide `|q + d·t − anchor| − reach` with
   the root taken as exact. They only decide whether to block a ray, so
   an error here costs a ray rather than a verdict.
-- **The torus quartic's roots.** These are depressed about `(q − c)·d`,
-  already the closest approach. Their slack on that branch is the
-  shift back alone (`rounding_charge(|t|)`, `solid_contain.rs:3958`).
-  The depressed quartic's own root error is its ladder's to state
-  (`depressed_quartic_roots`), and nothing carries it to the count.
-
-- **A met edge's far root** (PR 6168). `reach_margin`
-  (`solid_contain.rs:4171`, read by `reaches_root_in_band`) reads a curved
-  face's root's offset from the passage (`off`) and its rise off the
-  carrier (`rise`) with the root taken as exact. It does not read
-  `RayHit::slack`.
 - **A premise the `Interval` lane can break.** `curved_edges.rs:182`
   decides `hi − lo` (the extremes of the passages along the ray) through
   `decide_magnitude`, whose premise is "nonnegative by construction".
@@ -48,8 +36,8 @@ nothing else. Three readers of the same roots still take them as exact:
   below zero by the passages' widths, and past `−escalate` it panics.
   It was not reached.
 
-Owed: fold each root's slack into the readers that place its point, or
-state for each why its error cannot move a verdict. Decide `hi − lo`
+Owed: re-pose each reader, or state for each why a root's error cannot move
+its verdict. Decide `hi − lo`
 signed, or clamp it at zero.
 
 ## 2026-12-11: the wall's, sphere's and plane's slack is gone (`oneround/line-foot`)
@@ -67,3 +55,4 @@ and `curved_edges`' `hi − lo` premise at `Interval`, which is not a
 rounding charge.
 
 - 2026-12-24 — P3, cost M, where it had no band: latent, about a nanometre at a grazing root, and no wrong answer is known. DESIGN `[simple.conditioned]` rules out adding a charge, so the fix is to re-pose each reading, not to carry the slack further.
+- 2026-12-27 — **PR 11880**: which of two crossings comes first is read off the carriers (`solid_contain/along.rs`), and the reach of a met edge's root reads its climb with no slope at the root, so both leave this row. Where a torus's root stands is `a-lines-root-on-a-thin-ring-is-placed-tens-of-epsilon-off-its-crossing`.
