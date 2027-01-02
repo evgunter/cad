@@ -469,7 +469,7 @@ pub fn search<V: Decide<Value = V>>(
     geom_core::k_stats::unlogged_but_escalations(
         "F55",
         || match V::WITNESS {
-            geom_core::Witness::Exact => proved(reads, q, t, hold),
+            geom_core::Witness::Exact => before_q3::compared(reads, q, t, hold),
             geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
         },
         |found| {
@@ -528,7 +528,7 @@ fn proved<V: Decide<Value = V>>(
             )
         });
         if r != Ok(Sign::Negative) {
-            splice_superseded(record);
+            if mutant_no() == 15 { splice(record) } else { splice_superseded(record) }
             return None;
         }
         let falls = prove(FootRead::Bracket, Margin::sign_of(residual(a))) == Ok(Sign::Positive);
@@ -537,10 +537,12 @@ fn proved<V: Decide<Value = V>>(
     // Whether every bracket about `t` ends at `t` itself, a held end, with the
     // residual's sign open there: no width settles that one.
     let end_open = |t: f64| {
-        let held = hold.is_some_and(|(lo, hi)| t == lo || t == hi);
+        let held = hold.is_some_and(|(lo, hi)| t == lo || t == hi) || mutant_no() == 10;
+        if mutant_no() == 4 { return false; }
+        if mutant_no() == 5 { return held; }
         held && {
             let (r, record) = detached(|| prove(FootRead::Bracket, Margin::sign_of(residual(t))));
-            splice_superseded(record);
+            if mutant_no() == 16 { splice(record) } else { splice_superseded(record) }
             !matches!(r, Ok(Sign::Positive | Sign::Negative))
         }
     };
@@ -548,17 +550,21 @@ fn proved<V: Decide<Value = V>>(
     // `t` leaves room for, down while it is still proved, or up until it is.
     let bracket_about = |t: f64| {
         let first = first_widening(foot_equation(q, (reads.jet)(t)), t);
+        let first = match mutant_no() { 1 => 0, 2 => BRACKET_TRIES - 1, 13 => (first + 3).min(BRACKET_TRIES - 1), 14 => first.saturating_sub(3), _ => first };
         let Some(mut narrowest) = bracket_at(t, first) else {
             if end_open(t) {
                 return None;
             }
-            return (first + 1..BRACKET_TRIES).find_map(|w| bracket_at(t, w));
+            return (first + if mutant_no() == 9 { 2 } else { 1 }..BRACKET_TRIES).find_map(|w| bracket_at(t, w));
         };
         for narrower in (0..first).rev() {
+            if mutant_no() == 3 { break; }
             let Some(proved) = bracket_at(t, narrower) else {
+                if mutant_no() == 8 { continue; }
                 break;
             };
-            splice_superseded(core::mem::replace(&mut narrowest, proved).1);
+            let left = core::mem::replace(&mut narrowest, proved).1;
+            if mutant_no() == 11 { splice(left) } else { splice_superseded(left) }
         }
         Some(narrowest)
     };
@@ -605,10 +611,10 @@ fn first_widening<V: Decide>((along, fall): (V, V), t: f64) -> usize {
     let far = along
         .structure_ends()
         .map(geom_core::Ends::pair)
-        .map_or(f64::NAN, |(lo, hi)| lo.abs().max(hi.abs()));
-    let root = far / mid(fall).abs();
+        .map_or(f64::NAN, |(lo, hi)| if mutant_no() == 6 { lo.abs().min(hi.abs()) } else { lo.abs().max(hi.abs()) });
+    let root = if mutant_no() == 7 { far / mid(fall) } else { far / mid(fall).abs() };
     if root.is_nan() {
-        return 0;
+        return if mutant_no() == 12 { BRACKET_TRIES - 1 } else { 0 };
     }
     (0..BRACKET_TRIES - 1)
         .find(|&w| half_width(t, w) > root)
@@ -1236,6 +1242,12 @@ mod rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod exact_rows;
+
+#[cfg(test)]
+mod review_q3;
+
+mod before_q3;
+use before_q3::mutant_no;
 
 /// The variable names a site of [`MUTANT_SITES`].
 #[test]
