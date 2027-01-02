@@ -170,6 +170,10 @@
 //!   the sphere, a structure test as the rectangle's is: the crossing is
 //!   found by bisecting the step that leaves, wherever that step lands,
 //!   and the carry matches it to a cut end the ruling sweep certified.
+//!   Where a cone pair read over a cover has its sweep cut by the cover's
+//!   window along the ruled cone's axis too ([`WindowExit`]), a branch
+//!   ends the same way at whichever of the window's ends and the sphere
+//!   it crosses first.
 //!
 //! A settled seed outside its lane's domain is no branch
 //! ([`super::SsiError::SeedOffDomain`]): on a chart lane it lies on a
@@ -183,6 +187,7 @@ use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::{decide, decide_nonzero, decide_positive};
+use crate::pair_section::ruling::Window;
 use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
@@ -1227,6 +1232,97 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
     /// A step is as long as the locus lets it be, wherever the sphere
     /// falls along it: one held to the part inside would shrink into the
     /// band where a state lands just short of the sphere.
+    fn reads_at(&self, _x: &[f64; 3], _ctx: &MarchContext<3>) -> bool {
+        true
+    }
+
+    fn unsettled(
+        &self,
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
+        _inside: [f64; 3],
+        _predicted: [f64; 3],
+        _ctx: &MarchContext<3>,
+    ) -> Result<Option<Self::End>, SsiError> {
+        Ok(None)
+    }
+}
+
+/// **The ℝ³ lane's exit at a window along an axis**
+/// (`pair_section::ruling::Window`), with the ball of the operation's
+/// region where that cuts the section too: a cone pair read over a cover,
+/// whose sweep the cover's window along the ruled cone's axis cuts with the
+/// ball ([`BallExit`]'s), or with none where a sphere partner's own ball
+/// holds every meeting ([`HeldExit`]'s). The march leaves whichever it
+/// reaches first, by [`BallExit`]'s structure test on the settled state,
+/// never a decision, and the branch's end is the crossing
+/// [`push_boundary`] finds on the step that leaves.
+pub(crate) struct WindowExit {
+    /// The ball that cuts the section with the window, where one does.
+    pub(crate) ball: Option<crate::SectionDomain<f64>>,
+    /// The window.
+    pub(crate) window: Window<f64>,
+}
+
+impl WindowExit {
+    /// How far inside the window, and the ball where there is one, `x`
+    /// stands, in metres: the lesser of the two.
+    fn margin(&self, x: &[f64; 3]) -> f64 {
+        let p = Point3::from_array(*x);
+        let window = -self.window.past_point(p);
+        self.ball
+            .map_or(window, |b| window.min(b.radius() - (p - b.center()).norm()))
+    }
+
+    fn inside(&self, x: &[f64; 3]) -> bool {
+        self.margin(x) >= 0.0
+    }
+}
+
+impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for WindowExit {
+    type End = SpaceEnd<()>;
+    const CLOSED: Self::End = SpaceEnd::Closed;
+
+    fn seed(
+        &self,
+        _sys: &S,
+        x: &[f64; 3],
+        _ctx: &MarchContext<3>,
+        mode: StepperMode,
+        _band: Band,
+    ) -> Result<(), SsiError> {
+        if self.inside(x) {
+            Ok(())
+        } else {
+            Err(SsiError::SeedOffDomain {
+                mode: mode.name(),
+                margin: self.margin(x),
+            })
+        }
+    }
+
+    fn after_step(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        inside: [f64; 3],
+        next: [f64; 3],
+        ctx: &MarchContext<3>,
+        _band: Band,
+    ) -> Result<Option<Self::End>, SsiError> {
+        if self.inside(&next) {
+            return Ok(None);
+        }
+        push_boundary(sys, states, inside, next, ctx, |x| self.inside(x))?;
+        Ok(Some(SpaceEnd::Cut(())))
+    }
+
+    fn holds(&self, x: &[f64; 3], _ctx: &MarchContext<3>) -> bool {
+        self.inside(x)
+    }
+
+    /// As [`BallExit`]'s: the surfaces run on past the window's ends and
+    /// the ball's sphere, so a step is as long as the locus lets it be.
     fn reads_at(&self, _x: &[f64; 3], _ctx: &MarchContext<3>) -> bool {
         true
     }

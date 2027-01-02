@@ -393,7 +393,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::Closed,
             implemented: true,
             note: "every pose on the section value (geom_brep::pair_section), its pose \
-                   read over the operation's region at the apex: a cylinder sharing the \
+                   read over the pair's own region from the apex: a cylinder sharing the \
                    cone's axis cuts each nappe in a closed-form Circle of the CYLINDER's \
                    own radius, at ±R·cot α from the apex (cone_cylinder_section's rows), \
                    each listed unless the region's window along the cone's axis is \
@@ -431,7 +431,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "classified by the section value (geom_brep::pair_section) on the \
-                   sweep along one cone's rulings over the operation's region, its \
+                   sweep along one cone's rulings over the pair's own region, its \
                    tangency the sweep's double root decided on the rulings' clearance \
                    ceiling, and marched in ℝ³ on the IMPLICIT PAIR from the count's \
                    witnesses (geom_brep::PairSection::carry), both cones read through \
@@ -447,8 +447,9 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "classified by the section value (geom_brep::pair_section) on the \
-                   sweep along the cone's rulings against the sphere's own ball, its \
-                   tangencies decided in closed form first (the centre's distance from \
+                   sweep along the cone's rulings against the sphere's own ball, cut \
+                   by the cover's window along the cone's axis where the pair's own \
+                   region is a cover, its tangencies decided in closed form first (the centre's distance from \
                    each of the cone's lines in its meridian plane against the radius), \
                    and marched in ℝ³ on the IMPLICIT PAIR from the count's witnesses \
                    (geom_brep::PairSection::carry); an apex on the sphere is \
@@ -608,7 +609,7 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "classified on the section value (pair_section) by the ruling sweep over the \
-                   operation's region, the cone's rulings read on the round image of the wall, \
+                   pair's own region, the cone's rulings read on the round image of the wall, \
                    each component marched from its witness",
         },
         (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
@@ -4616,6 +4617,24 @@ pub fn cone_cylinder_section<T: Decide>(
     cone: &Surface<T>,
     cyl: &Surface<T>,
     region: ExtentBall<T>,
+    band: Band,
+) -> Result<ConeCylinderSection<T>, SectionError> {
+    cone_cylinder_section_over(cone, cyl, &Reach::Ball(region), band)
+}
+
+/// [`cone_cylinder_section`] over a region its reader holds ([`Reach`]):
+/// a ball, or the cover of where the pair's faces can share, whose
+/// window along the cone's axis from its apex then picks the circles and
+/// whose reach from the apex levers every row (a cone pair read over its
+/// own region, `pair_section::cones`).
+///
+/// # Errors
+///
+/// As [`cone_cylinder_section`].
+pub(crate) fn cone_cylinder_section_over<T: Decide>(
+    cone: &Surface<T>,
+    cyl: &Surface<T>,
+    region: &Reach<T>,
     band: Band,
 ) -> Result<ConeCylinderSection<T>, SectionError> {
     let wrong = || SectionError::WrongLane {

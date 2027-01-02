@@ -2,11 +2,12 @@
 id: the-cone-pairs-decide-their-apex-where-no-face-holds-it
 kind: issue
 title: The cone pairs (cones.rs ConeRuledPose) read a region only as a ball and decide the apex's stance and lever every clause from it, whether or not a face of the pair holds the apex
-status: dispatched
+status: review
 opened: 2026-12-24
 priority: P2
 cost: H
 branch: sectcone/cone-pairs-own-region
+pr: 12227
 ---
 
 
@@ -31,3 +32,7 @@ The touch, measured on `sweep` `a_cone_apex_on_a_plane_through_it::a_cylinder_re
 
 So reading the cover as plane × cone does (each clause levered at the cover's reach from the apex, and the sweep cut by the cover's window along the cone's axis, which here stands clear of the far nappe) is what reading the cone pairs over their own region needs; their ball alone puts a section no face reaches on the region's boundary. Rows: both cylinder-on-apex rows keep their named refusal when the cone pairs move, and `a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op` still builds every op.
 
+
+## Review fix pass (2027-01-01, PR 12227)
+
+The review of PR 12227's frozen head found the stance decided on the cover's nearest from the apex in space while the window is cut on its range along the axis: a cover clear of the apex in space whose window still reaches it read `ConeStance::Clear` with the apex inside the sweep's domain (a whole cone against rods cut short of its apex refused `BranchStraddle` where main builds, and its touch panicked at the debug coverage). The stance now reads the domain's own measure (`Over::excludes_apex`): the cover's ball clear of the apex, or its window with an end the apex stands past. "Only where the cover does not stand clear of the apex" above is read so: a cover stands clear of the apex where the domain its sweep is cut by excludes it. The window's end the apex stands past is applied where the cover puts it (no longer halfway to the apex). Rows, mutants and the items the pass filed are in the PR body and `log.md`.

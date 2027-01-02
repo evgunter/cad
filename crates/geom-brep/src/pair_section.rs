@@ -169,7 +169,7 @@ pub use coaxial::{
     coaxial_touch_sites, tangent_curve,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
-pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
+pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance, cone_window_apex_reach};
 pub use conic_pairs::{
     PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, PlaneSpheroidPose, SphereSpherePose,
 };
@@ -1887,14 +1887,23 @@ pub fn pair_section_listed<T: Decide>(
 ///   ([`crate::Reach::Region`]): plane × cone its window along the cone's
 ///   axis from its apex, so an apex no face of the pair reaches is not
 ///   read; two cylinders, of either kind, their window along each axis
-///   ([`crate::Reach::foot_on`], [`crate::Reach::lever_from`]). Each cuts
-///   its components by the cover's ball, as over a ball;
+///   ([`crate::Reach::foot_on`], [`crate::Reach::lever_from`]); a plane
+///   and a cylinder of either kind, its window along the wall's axis
+///   ([`PlaneCylinderPose`], [`PlaneEllipticPose`]). Each cuts its
+///   components by the cover's ball, as over a ball;
+/// - the cone pairs, a cone against a cylinder of either kind, a cone or
+///   a sphere ([`ConeRuledPose::decide_over`],
+///   [`ConeRuledPose::decide_sphere_over`]): every clause levered at the
+///   cover's reach, the apex's form read only where the cover is not
+///   decided clear of the apex, and the ruling sweep and its march cut by
+///   the cover's window along the ruled cone's axis from its apex with
+///   the ball (the cover's own, or the sphere's);
 /// - every other pair that reads a region, the cover's ball
 ///   ([`crate::Reach::ball`]): the sphere and torus arms, which read it
 ///   only to list a tangent locus, and a cone and a torus, likewise.
 ///
-/// The table hands it to every pair that [`reads_its_own_region`], whose
-/// doc names the kinds it hands none yet.
+/// The table hands it to every pair that [`reads_its_own_region`]: every
+/// pair traced in ℝ³.
 ///
 /// # Errors
 ///
@@ -1928,13 +1937,12 @@ fn pair_section_read<T: Decide>(
     let wrong = |expected| Err(SectionError::WrongLane { expected });
     let (region, domain) = over.unzip();
     // The region's ball, for every arm that reads a ball: a placement or
-    // a cut, and the levers of the cone pairs' and the closed forms'
-    // poses. The arms levered from a foot on an axis (plane × cone, two
-    // cylinders, a plane and a cylinder of either kind) read the region
-    // itself, a cover by its window along that axis.
+    // a cut, and the levers of the closed forms' poses. The arms levered
+    // from a foot on an axis (plane × cone, two cylinders, a plane and a
+    // cylinder of either kind) and the cone pairs read the region itself,
+    // a cover by its window along that axis (a cone's from its apex).
     let ball = region.as_ref().map(crate::Reach::ball);
-    // A ball alone (`ball_of`), or the region as handed (`whole_of`).
-    let ball_of = |pair| ball.ok_or(SectionError::NoRegion { pair });
+    // The region as handed (`whole_of`).
     let whole_of = |pair| region.clone().ok_or(SectionError::NoRegion { pair });
     // The ball a ruled pair's section is listed over.
     let listed_in = |pair| domain.ok_or(SectionError::NoRegion { pair });
@@ -1981,8 +1989,8 @@ fn pair_section_read<T: Decide>(
         }
         Arm::ConeRuled => {
             const PAIR: &str = "a cone against a cylinder or a cone";
-            let (region, domain) = (ball_of(PAIR)?, listed_in(PAIR)?);
-            match ConeRuledPose::decide_over(a, b, region, domain, band) {
+            let (reach, domain) = (whole_of(PAIR)?, listed_in(PAIR)?);
+            match ConeRuledPose::decide_over(a, b, &reach, domain, band) {
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
                 }
@@ -1992,7 +2000,7 @@ fn pair_section_read<T: Decide>(
             }
         }
         // A sphere on the cone's axis is the closed form's.
-        Arm::ConeSphere => match ConeRuledPose::decide_sphere(a, b, band) {
+        Arm::ConeSphere => match ConeRuledPose::decide_sphere_over(a, b, region.as_ref(), band) {
             Some(Ok(ConeRead::Pose(pose))) => cones::cone_ruled(pose, band).map(SectionRead::Built),
             Some(Ok(ConeRead::Elsewhere(door))) => Ok(SectionRead::Elsewhere(door)),
             Some(Err(e)) => Err(e),
@@ -2223,13 +2231,16 @@ pub fn whole_section_ball<T: Decide>(
 /// bounded side, a plane, cylinder or cone against another (the value's
 /// two cylinders, plane and cylinder, plane and cone, and cone pairs). A pair with a sphere or a torus side
 /// is read over that side's own ball, plane × plane over its line, and a
-/// spline pair over its knot rectangle, none of them across the region.
+/// spline pair over its knot rectangle, none of them needing the region: a
+/// cone against a sphere is cut by the region too where its reader hands a
+/// cover ([`ConeRuledPose::decide_sphere_over`]), and reads the sphere's
+/// ball alone where it hands a ball, so it is not listed here.
 #[must_use]
 pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
         // Kept by hand beside the dispatch it mirrors: the arms that
-        // refuse without a region in `pair_section_read` (`ball_of`,
-        // `whole_of`: cylinder×cylinder, a cone against a cylinder or a
+        // refuse without a region in `pair_section_read` (`whole_of`:
+        // cylinder×cylinder, a cone against a cylinder or a
         // cone, plane×cylinder of either kind, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
         Arm::CylinderCylinder
@@ -2285,15 +2296,9 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 
 /// **Whether a pair of kinds `a` and `b` is read over the region its own
 /// faces can share** (C3, [`pair_section_over`]): every pair traced in
-/// ℝ³ ([`traced_in_r3`]) but one kind, each arm reading off that region
-/// the bound it needs ([`pair_section_over`]). A pair with a chart side
+/// ℝ³ ([`traced_in_r3`]), each arm reading off that region the bound it
+/// needs ([`pair_section_over`]). A pair with a chart side
 /// is bounded by its knot rectangle instead, and no region cuts it.
-///
-/// The cone pairs, a cone against a cylinder of either kind or another
-/// cone ([`ConeRuledPose`]), are read over the operation's region for now:
-/// they read a region only as a ball, and over their own a cylinder
-/// resting on a cone's apex escalates and a cone × cone build is lost
-/// (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`).
 ///
 /// A plane and a cylinder of either kind read their own region's cover by
 /// its window along the wall's axis. The tilted conic is anchored at that
@@ -2305,7 +2310,7 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 /// the curve starts.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)
+    traced_in_r3(a, b)
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
