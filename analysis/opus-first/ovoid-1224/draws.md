@@ -345,3 +345,5 @@ PR 12471: coded blind, no candidate in the tally (the one MAJOR is in both). Cod
 PR 12459: R1 (f3) delivered 2027-01-02T21:00Z, APPROVE-WITH-FIXES 1/3/5, 9b7897545d. Coder byte 209: A=R2, B=R1.
 
 PR 12459: coded blind; one candidate, R1`s MAJOR (unilateral unless one census repair mends R2`s NOTE 3 too: decided when the cause is known). In pr-12459/.
+
+PR 12474 merged 2027-01-02T21:55Z; check, demos, gates clean.
