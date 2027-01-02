@@ -80,3 +80,8 @@ geom-brep = { path = ".", features = ["test-support", "read-pins-testing"] }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probe only.
+[[test]]
+name = "review_t6"
+path = "tests/review_t6/main.rs"
