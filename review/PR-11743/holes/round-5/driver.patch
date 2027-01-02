@@ -1,0 +1,21 @@
+# the edits to opened() in crates/step-import/src/build.rs that print each loop's offset and let RVSHARE set the share of eps
+python3 - <<'P'
+p='crates/step-import/src/build.rs';t=open(p).read()
+a="            let knots = turn.knot_values().breakpoints();\n            knots\n"
+assert t.count(a)==1
+t=t.replace(a,'''            let share = std::env::var("RVSHARE").ok().and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0 / 16.0);
+            if std::env::var_os("RVD").is_some() {
+                let mut near: Vec<f64> = turn.knot_values().breakpoints().collect();
+                near.sort_by(|a, b| (a - from).abs().total_cmp(&(b - from).abs()));
+                let (lo, hi) = turn.domain();
+                for k in near.iter().take(3) {
+                    let q = turn.eval(*k);
+                    eprintln!("CUT #{id} from {from:?} of {lo:?} {hi:?} knot {k:?} off {:e} signed {:e} at {:?} {:?} {:?}", off(*k), k - from, q.x, q.y, q.z);
+                }
+            }
+            let knots = turn.knot_values().breakpoints();
+            knots
+''')
+t=t.replace("off(knot) <= file.run_eps() / 16.0)","off(knot) <= file.run_eps() * share)")
+open(p,'w').write(t)
+P

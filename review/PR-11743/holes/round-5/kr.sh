@@ -1,0 +1,1 @@
+f=$2; RVD=1 NOVOL=1 CAD_TOLERANCE_EPS=$1 timeout 100 rv5-dbg read $f 2>&1 | grep "^CUT\|^ERR\|^OK" | awk -v f=$f -v e=$3 '/^CUT/&&$2=="#"e&&!x{split($0,a," off ");split(a[2],b," ");x=b[1]" "b[3]} /^OK|^ERR/{print f, x, $1, ($1=="ERR"? substr($0,40,330):"")}'
