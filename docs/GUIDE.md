@@ -2367,8 +2367,8 @@ doc.apply(DocEdit.define_var(screw, VarDecl.thread_size(threads, "M8")))
 assert abs(doc.eval(height).in_unit(mm) - 6.4) < 1e-9
 
 # A size that the table does not list is written out.
-doc.apply(DocEdit.define_var(screw, VarDecl.thread_size(
-    threads, diameter=doc.parse_formula("6 mm"), pitch=doc.parse_formula("0.75 mm"))))
+fine = VarDecl.thread_size(threads, diameter=6 * mm, pitch=0.75 * mm)
+doc.apply(DocEdit.define_var(screw, fine))
 assert abs(doc.eval(doc.parse_formula("screw.pitch")).in_unit(mm) - 0.75) < 1e-9
 ```
 

@@ -50,8 +50,8 @@ class AThreadsSize(unittest.TestCase):
         self.assertEqual(lengths(doc), (8.0, 1.25))
         fine = VarDecl.thread_size(
             THREADS,
-            diameter=doc.parse_formula("6 mm"),
-            pitch=doc.parse_formula("0.75 mm"),
+            diameter=6.0 * mm,
+            pitch=WrittenLength.in_unit(0.75, mm),
         )
         doc.apply(DocEdit.define_var(SCREW, fine))
         self.assertEqual(lengths(doc), (6.0, 0.75))

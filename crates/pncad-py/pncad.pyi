@@ -4384,7 +4384,9 @@ class VarDecl:
         pitch that is no length refuses here in the edit."""
     @overload
     @staticmethod
-    def thread_size(table: Var | VarName, *, diameter: Formula, pitch: Formula) -> VarDecl: ...
+    def thread_size(
+        table: Var | VarName, *, diameter: _LengthArg, pitch: _LengthArg
+    ) -> VarDecl: ...
     @property
     def expr(self) -> Formula | None:
         """The defining expression, or None for any other declaration
