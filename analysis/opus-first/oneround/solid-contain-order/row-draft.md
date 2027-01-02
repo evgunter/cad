@@ -69,7 +69,7 @@ Adjudicated by the orchestrator, **unblinded**.
 | R2 | 360 min |
 | Fix pass | 2026-12-27 18:16Z to 2027-01-02 02:42Z, with an account outage of about five days in it that is not subtracted |
 | R1, the later read | 105 min |
-| Dispatch of the pair to merge | 2026-12-27 11:06Z to MERGE |
+| Dispatch of the pair to merge | 2026-12-27 11:06Z to about 2027-01-02 13:13Z, the same outage in it |
 
 Both reviewers shared one machine and its one build slot.
 
