@@ -4143,7 +4143,7 @@ fn vec_of<T: Real>(p: Point3<T>) -> Vec3<T> {
 }
 
 /// A plane surface's stored normal.
-fn plane_normal<T: Real>(s: &Surface<T>) -> Option<UnitVec3<T>> {
+pub(crate) fn plane_normal<T: Real>(s: &Surface<T>) -> Option<UnitVec3<T>> {
     match s {
         Surface::Plane { frame, .. } => Some(frame.axis_unit()),
         _ => None,
