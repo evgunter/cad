@@ -27,7 +27,7 @@ use profile::{
 
 /// Whether segment 0 of `steps`' loop is the straight segment, at `T`;
 /// `None` when the replay escalated.
-fn first_leg_is_a_line<T: profile::ArcCarrierScalar>(
+fn first_leg_is_a_line<T: profile::ArcCarrierScalar + geom::StoresFoot>(
     steps: &[Step<f64>],
 ) -> Result<Option<bool>, String> {
     match try_replay_at::<T>(steps) {
@@ -46,7 +46,9 @@ fn first_leg_is_a_line<T: profile::ArcCarrierScalar>(
     }
 }
 
-fn validates<T: profile::ArcCarrierScalar>(lp: &ConstructedLoop<T>) -> Result<(), String> {
+fn validates<T: profile::ArcCarrierScalar + geom::StoresFoot>(
+    lp: &ConstructedLoop<T>,
+) -> Result<(), String> {
     ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
         .validate(tol())
         .map(|_| ())

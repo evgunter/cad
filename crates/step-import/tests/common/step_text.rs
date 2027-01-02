@@ -128,3 +128,36 @@ impl Text {
         out + "ENDSEC;\nEND-ISO-10303-21;\n"
     }
 }
+
+/// `text` with each real number printed to `digits` significant digits, as a
+/// tool that rounds prints it.
+pub fn rounded(text: &str, digits: usize) -> String {
+    let mut out = String::new();
+    let mut number = String::new();
+    let flush = |number: &mut String, out: &mut String| {
+        match number.parse::<f64>() {
+            Ok(v) if number.contains('.') => {
+                let v: f64 = format!("{v:.*e}", digits - 1).parse().unwrap();
+                *out += &format!("{v:?}").replace('e', "E");
+            }
+            _ => *out += number,
+        }
+        number.clear();
+    };
+    for c in text.chars() {
+        let goes_on = c.is_ascii_digit()
+            || c == '.'
+            || (matches!(c, '-' | '+') && (number.is_empty() || number.ends_with('E')))
+            || (c == 'E' && number.contains('.'));
+        if !goes_on || (c == '-' && !number.is_empty() && !number.ends_with('E')) {
+            flush(&mut number, &mut out);
+        }
+        if goes_on {
+            number.push(c);
+        } else {
+            out.push(c);
+        }
+    }
+    flush(&mut number, &mut out);
+    out
+}

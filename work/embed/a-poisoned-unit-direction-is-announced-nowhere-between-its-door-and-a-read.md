@@ -1,7 +1,7 @@
 ---
 id: a-poisoned-unit-direction-is-announced-nowhere-between-its-door-and-a-read
 kind: issue
-title: A poisoned UnitVec3 is announced nowhere between checked and a read: the embedding certificate's line readers refuse it one by one, by their own comparisons, and no other reader was audited
+title: A poisoned UnitVec3 is announced nowhere between its door and a read: the embedding certificate's line readers refuse it one by one, by their own comparisons, and no other reader was audited
 status: open
 opened: 2026-11-23
 priority: P3
@@ -13,13 +13,12 @@ cost: E
 
 From lane `embed/tangent-corner` (PR 7320, 2026-11-23).
 
-`geom_core::UnitVec3::checked` answers a direction every component of
-which is poison (NaN) where its measurement refutes the vector, in a
-release build as in a debug one, and says nothing. At an enclosure
-scalar that is any box whose bracket of `v·v − 1` does not hold zero,
-which a point box of a rounded quotient usually is. Nothing between
-that door and a read announces it: a `geom::Line` is built on it and
-handed on.
+`geom_core::UnitVec3::along` takes any vector, and a zero or non-finite
+one reads as poison (NaN) in every component, in a release build as in a
+debug one. Nothing between that door and the read announces it: a
+`geom::Line` is built on it and handed on. (Until 2026-12-26 the door was
+`checked`, which refuted any vector off unit, and the trace below is
+that door's.)
 
 ## The trace
 
@@ -89,13 +88,13 @@ would accept.
 - No reader of a line's direction outside the embedding certificate
   (the boolean, the band, props, the pcurve mint) was audited.
 - Test sites elsewhere that pass `T::from_f64(..)` components to
-  `checked` at a generic scalar were not classified by instantiation;
+  the door at a generic scalar were not classified by instantiation;
   each is the same shape where `T` is `Interval`:
   `crates/sweep/src/blend/reach.rs` (about 3557),
   `crates/sweep/src/blend/surgery.rs` (about 6947),
   `crates/geom-brep/tests/iso_parse_incidence.rs` (370, 382),
   `crates/geom-brep/tests/closed_form_limb2.rs` (197).
-- The 12 production `checked` sites
+- The 12 production sites that called `checked`, now `along`
   (`editor-core/src/trace.rs`, `geom-brep/src/curve_face/pose.rs`,
   `geom-brep/src/intersect.rs` ×6, `geom-brep/src/pair_section/cones.rs`
   ×2, `topo/src/boolean/section_cert.rs`, `…/section_cert/ruling.rs`)

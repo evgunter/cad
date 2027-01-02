@@ -382,13 +382,15 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
                 | VarDef::Pose2(_)
                 | VarDef::Select(_)
                 | VarDef::Pick(_)
-                | VarDef::Source(_),
+                | VarDef::Source(_)
+                | VarDef::Size(_),
             ) => {
                 for read in doc.definition_reads(var) {
                     out.extend(self.of_read(read));
                 }
             }
-            Some(VarDef::Free(_)) | None => {}
+            Some(VarDef::Free(_) | VarDef::Threads(_) | VarDef::Text(_) | VarDef::Font(_))
+            | None => {}
         }
         // A yield is one member per value of its binder's every index.
         if self.yield_edges
@@ -686,7 +688,10 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
             let reaches = &self.kept_reaches().vars;
             let mut reaching: BTreeMap<VarId, Vec<(usize, VarId)>> = BTreeMap::new();
             for (place, id) in self.definition_order().into_iter().enumerate() {
-                if self.var(id).and_then(|v| v.def().defined()).is_none() {
+                if !self
+                    .var(id)
+                    .is_some_and(|v| v.def().computed() == Some(crate::var::Computed::ByFormula))
+                {
                     continue;
                 }
                 for &index in reaches.get(&id).into_iter().flatten() {
@@ -707,8 +712,8 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         expr.var_reads(&mut reads);
         let set: BTreeSet<VarId> = reads
             .into_iter()
-            .filter(|&(read, _)| binders.yielding(read).is_none())
-            .filter_map(|(read, _)| reaches.vars.get(&read))
+            .filter(|read| binders.yielding(read.var).is_none())
+            .filter_map(|read| reaches.vars.get(&read.var))
             .flatten()
             .copied()
             .collect();

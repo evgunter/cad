@@ -65,7 +65,7 @@ about 0.75 s per operand for a 265-point arc, 0.55–1.6 s per chord over
 the fixture's poses (the dual review's range). Nothing bounds it: the
 fitted loop's density sets the net, and a union pays it again at the
 at-rest gate's re-certification. Cutting the chord from the loop
-(`chord_join::cut_arc`) rather than carrying the whole loop with an
+(as `geom::NurbsCurve3::cut_to` cuts an open conic's) rather than carrying the whole loop with an
 interval took a segment from 18 s to 3.5 s; the fixture's 54 runs still
 take 3–120 s each in debug (8–80 s per pose on CI).
 

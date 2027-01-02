@@ -4,16 +4,15 @@
 //! angle's share, a zone on its two caps `π·a²·(h − (z₁³ − z₀³)/(3c²))`, and
 //! a wedge of that, prolate and oblate to 10:1 and round.
 //!
-//! No door mints a spheroid, so each body is a sphere's stretched
-//! (`topo::test_support::stretched_along`), and is measured unvalidated.
+//! Each body is one that the revolve builds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{PI, TAU};
-use geom_core::{Bounds, Decide, Interval, Point2, Point3, RigidMotion, Tol, Vec3};
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::{Bounds, Decide, Interval, Point3, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
-use sweep::test_support::revolved_about_y_at;
+use sweep::test_support::spheroid_zone;
+use topo::AtRestPolicy;
 use topo::test_support as ts;
-use topo::{AtRestPolicy, Body};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -24,73 +23,59 @@ fn between((a, c): (f64, f64), (z0, z1): (f64, f64)) -> f64 {
     PI * a * a * ((z1 - z0) - (z1.powi(3) - z0.powi(3)) / (3.0 * c * c))
 }
 
-/// A sphere's body on `y` by its name, and its volume stretched by a ratio.
-type Case<T> = (&'static str, Body<T>, fn(f64) -> f64);
+/// A body by its name: its latitudes, its turn, and its volume at a polar
+/// radius.
+type Case = (&'static str, (f64, f64), Revolution<f64>, fn(f64) -> f64);
 
-fn bodies<T: Decide + AtRestPolicy>() -> Vec<Case<T>> {
-    let at = |x: f64| T::from_f64(x);
-    let p = |x: f64, y: f64| Point2::new(at(x), at(y));
-    let half_disc = || vec![(p(0.0, -1.0), at(1.0)), (p(0.0, 1.0), at(0.0))];
-    let (sin, cos) = 0.6f64.sin_cos();
-    let zone = vec![
-        (p(0.0, -sin), at(0.0)),
-        (p(cos, -sin), at((0.6f64 / 4.0).tan())),
-        (p(1.0, 0.0), at(0.0)),
-        (p(0.0, 0.0), at(0.0)),
-    ];
-    let turned = |profile, turn| revolved_about_y_at(profile, turn, tol());
-    vec![
-        ("whole", turned(half_disc(), Revolution::Full), |c| {
-            4.0 / 3.0 * PI * c
-        }),
-        (
-            "wedge of 1 rad",
-            turned(half_disc(), Revolution::Partial(at(1.0))),
-            |c| 2.0 / 3.0 * c,
-        ),
-        (
-            "wedge of 4 rad",
-            turned(half_disc(), Revolution::Partial(at(4.0))),
-            |c| 8.0 / 3.0 * c,
-        ),
-        ("zone", turned(zone.clone(), Revolution::Full), |c| {
-            between((1.0, c), (-c * 0.6f64.sin(), 0.0))
-        }),
-        (
-            "wedge of a zone",
-            turned(zone, Revolution::Partial(at(2.0))),
-            |c| between((1.0, c), (-c * 0.6f64.sin(), 0.0)) / PI,
-        ),
-    ]
-}
+const WHOLE: (f64, f64) = (-FRAC_PI_2, FRAC_PI_2);
+const ZONE: (f64, f64) = (-0.6, 0.0);
+const CASES: [Case; 5] = [
+    ("whole", WHOLE, Revolution::Full, |c| 4.0 / 3.0 * PI * c),
+    ("wedge of 1 rad", WHOLE, Revolution::Partial(1.0), |c| {
+        2.0 / 3.0 * c
+    }),
+    ("wedge of 4 rad", WHOLE, Revolution::Partial(4.0), |c| {
+        8.0 / 3.0 * c
+    }),
+    ("zone", ZONE, Revolution::Full, |c| {
+        between((1.0, c), (-c * 0.6f64.sin(), 0.0))
+    }),
+    ("wedge of a zone", ZONE, Revolution::Partial(2.0), |c| {
+        between((1.0, c), (-c * 0.6f64.sin(), 0.0)) / PI
+    }),
+];
 
 /// Each body at each ratio, at home and then turned and moved 600 m, with
 /// its volume read through the measure door and its closed form.
 fn each_body<T: Decide + AtRestPolicy + Bounds>(
     mut row: impl FnMut(&str, f64, (f64, f64), f64, f64),
 ) {
-    let axis = (Point3::origin(), Vec3::unit_y());
     let at = |x: f64| T::from_f64(x);
     let turn = geom_core::Affine3::rotation_about_axis(
         Point3::new(at(3.0), at(1.0), at(2.0)),
         Vec3::new(at(2.0), at(-3.0), at(6.0)) / at(7.0),
         at(1.3),
     );
-    let away = geom_core::test_support::rigid(&turn, tol());
+    // An enclosed turn is wider than a fine ε reads as rigid.
+    let away = (tol().eps() >= 1e-10).then(|| geom_core::test_support::rigid(&turn, tol()));
     let out = RigidMotion::translation(Vec3::new(at(600.0), at(-200.0), at(90.0))).unwrap();
-    for (name, body, volume) in bodies::<T>() {
-        for ratio in [1.0, 10.0, 0.1, 2.0, 0.5, 1.0 + 1e-8] {
-            let body = ts::stretched_along(&body, axis, ratio, tol());
-            let moved = topo::transform_rigid(&body, &away)
-                .and_then(|turned| topo::transform_rigid(&turned, &out))
-                .unwrap();
-            for (place, body) in [("at home", body), ("moved", moved)] {
+    for (name, latitudes, turned, volume) in CASES {
+        for ratio in [1.0, 10.0, 0.1, 2.0, 0.5, 1.0 + 100.0 * tol().eps()] {
+            let body = spheroid_zone::<T>((1.0, ratio), latitudes, turned, tol());
+            let mut places = vec![("at home", body)];
+            if let Some(away) = &away {
+                let moved = topo::transform_rigid(&places[0].1, away)
+                    .and_then(|turned| topo::transform_rigid(&turned, &out))
+                    .unwrap();
+                places.push(("moved", moved));
+            }
+            for (place, body) in places {
                 let name = format!("{name}, ratio {ratio}, {place}");
-                // Raw door: tier 3 refuses a body with a spheroid face
-                // (EdgeCertification), and its measure is the subject.
                 let (_, held) = ts::measure_to(
                     &body,
-                    topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9)),
+                    topo::Settle::Resolution(geom_core::quantity::Length::from_meters(
+                        tol().eps().max(1e-9),
+                    )),
                     tol(),
                 )
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -125,7 +110,7 @@ fn a_spheroids_body_is_enclosed_with_its_closed_form() {
 /// the whole spheroid the oracle's. This is a number and no enclosure: a
 /// closed form's ends at `f64` are the one value, which rounds: it is held to
 /// what an ulp of a coordinate at the body's place moves the boundary of a
-/// body of its size by.
+/// body of its size by, and to its own ulp.
 #[test]
 fn a_spheroids_body_measures_its_closed_form() {
     each_body::<f64>(|name, ratio, (value, _), want, surface| {
@@ -133,7 +118,7 @@ fn a_spheroids_body_measures_its_closed_form() {
         let reach = size + if name.ends_with("moved") { 640.0 } else { 0.0 };
         let miss = (value - want).abs();
         assert!(
-            miss <= f64::EPSILON * reach * size,
+            miss <= f64::EPSILON * (reach * size + want),
             "{name}: {value} against {want}"
         );
         // The oracle's areas of the two slenderest, whole

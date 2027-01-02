@@ -730,16 +730,16 @@ fn halved(
 /// its seam: the ball's two lunes (`sweep::test_support::two_lunes`), a
 /// D-section torus and a frustum, each halved ([`halved`]), one half
 /// re-homed onto a key of its own. Each pair is one run closing its
-/// carrier's full period: the record is that `PeriodClosure`, naming both
-/// faces. (After the R1 review probe.)
+/// carrier's full period. The torus's and the cone's record is that
+/// `PeriodClosure`, and the ball's `ChartVertex`, each naming both faces. (After the R1 review probe.)
 ///
 /// A sphere's carrier is simply connected, so a run on it bridges
 /// (`a_sphere_zone_halved_by_two_meridians_bridge_merges`); the lunes
 /// record all the same, and for a reason the carrier's kind does not
 /// reach. Their union is the WHOLE sphere, so the last meridian the
 /// absorption leaves is a strut with both ends free — the two poles — and
-/// pruning a strut off a curved face would unbuild it (`strut`'s `Curved`
-/// refusal), leaving a sphere face with no seam at all.
+/// pruning it would leave a sphere face that holds its poles at no vertex
+/// (`strut`'s `Singular` refusal), with no seam at all.
 #[test]
 fn sphere_torus_and_cone_pairs_record_their_period_closure() {
     let mut ball = revolved_profile(vec![
@@ -778,7 +778,7 @@ fn sphere_torus_and_cone_pairs_record_their_period_closure() {
         SurfaceKind::Cone,
         |a, b| {
             (
-                geom::Curve3::line(a, geom_core::UnitVec3::squared(b - a)),
+                geom::Curve3::line(a, geom_core::UnitVec3::along(b - a)),
                 0.0,
                 (b - a).norm(),
             )
@@ -799,11 +799,11 @@ fn sphere_torus_and_cone_pairs_record_their_period_closure() {
         let [skip] = &outcome.skipped[..] else {
             panic!("{label}: one record: {:?}", outcome.skipped);
         };
-        assert!(
-            matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. }),
-            "{label}: {:?}",
-            skip.reason
-        );
+        let as_read = match kind {
+            SurfaceKind::Sphere => matches!(skip.reason, MergeCoplanarError::ChartVertex { .. }),
+            _ => matches!(skip.reason, MergeCoplanarError::PeriodClosure { .. }),
+        };
+        assert!(as_read, "{label}: {:?}", skip.reason);
         assert_eq!(sorted(skip.faces.clone()), pair);
     }
 }

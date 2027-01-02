@@ -1,11 +1,11 @@
 //! **A coaxial pair touches along the circle its meridian profiles are
 //! tangent at** (`geom_brep::coaxial_tangent`,
-//! `geom_brep::coaxial_tangent_circle_by`), for a cone against a sphere or
+//! `geom_brep::shared_curves`), for a cone against a sphere or
 //! a torus and for two tori, in either order.
 //!
 //! The first promises that the circle is all of where the two whole
-//! surfaces meet; the second gives the circle they touch along by a point,
-//! and promises nothing past it. They part where a torus touches one nappe
+//! surfaces meet; the second lists each circle they touch along, and of a
+//! cone promises nothing past it. They part where a torus touches one nappe
 //! of a cone and meets the other.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -13,8 +13,8 @@
 use crate::shared::tol::band;
 use geom::{ConeSlope, Curve3, Frame, Radius, RingTorus, Surface};
 use geom_brep::{
-    CoaxialTangent, SectionError, coaxial_tangent, coaxial_tangent_circle_by, coaxial_touch_sites,
-    implicit_residual,
+    Beside, CoaxialTangent, CurveKind, CurveUnread, ExtentBall, SectionError, SharedCurve,
+    SharedCurveTag, coaxial_tangent, coaxial_touch_sites, implicit_residual, shared_curves,
 };
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, Tol, Vec3};
@@ -25,10 +25,10 @@ fn at(x: f64, z: f64) -> Frame<f64> {
 
 /// The cone of half angle `degrees` with its apex at the origin.
 fn cone(degrees: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: at(0.0, 0.0),
-        slope: ConeSlope::fixture_half_angle(degrees.to_radians()),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        at(0.0, 0.0),
+        ConeSlope::fixture_half_angle(degrees.to_radians()),
+    ))
 }
 
 fn ball((x, z): (f64, f64), r: f64) -> Surface<f64> {
@@ -55,16 +55,43 @@ fn beside(degrees: f64, along: f64, off: f64) -> (f64, f64) {
 }
 
 fn alone(a: &Surface<f64>, b: &Surface<f64>) -> Result<Option<CoaxialTangent<f64>>, SectionError> {
-    coaxial_tangent(a, b, fixture_lever(10.0), band())
+    Ok(coaxial_tangent(a, b, fixture_lever(10.0), band())?.along())
 }
 
-/// The circle by the point `(x, z)` of the half-plane.
+/// The circle by the point `(x, z)` of the half-plane: the parallel listed
+/// nearest it, read.
 fn by(
     a: &Surface<f64>,
     b: &Surface<f64>,
     (x, z): (f64, f64),
-) -> Result<Option<Curve3<f64>>, SectionError> {
-    coaxial_tangent_circle_by(a, b, Point3::new(0.0, x, z), fixture_lever(10.0), band())
+) -> Result<Option<Curve3<f64>>, CurveUnread> {
+    let at = Point3::new(0.0, x, z);
+    let beside = Beside {
+        center: at,
+        line: None,
+        middle: at,
+    };
+    let off = |curve: &SharedCurve<'_, f64>| {
+        let (radius, height) = station(curve.curve());
+        (radius - x).hypot(height - z)
+    };
+    let parallel = |curve: &SharedCurve<'_, f64>| matches!(curve.kind(), CurveKind::Parallel(_));
+    let nearest = shared_curves(a, b, &beside, ExtentBall::point(at), fixture_lever(10.0))
+        .into_iter()
+        .filter(parallel)
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .expect("a pair about one axis lists its parallels");
+    let read = nearest.read(band())?;
+    Ok(read.map(|(circle, meeting)| {
+        let coned = [a, b].iter().any(|s| matches!(s, Surface::Cone(_)));
+        let sided = if coned {
+            SharedCurveTag::SidedBeside
+        } else {
+            SharedCurveTag::Sided
+        };
+        assert_eq!(meeting, sided, "a cone's other nappe is not read");
+        circle
+    }))
 }
 
 /// A circle's `(radius, height)`.
@@ -286,7 +313,7 @@ fn a_pair_off_its_kiss_has_no_circle_and_one_in_the_band_escalates() {
                     "{name}, {what}: escalates, got {got:?}"
                 );
                 assert!(
-                    matches!(by(a, b, (1.0, 1.0)), Err(SectionError::Escalated(_))),
+                    matches!(by(a, b, (1.0, 1.0)), Err(CurveUnread::Undecided(_))),
                     "{name}, {what}: escalates"
                 );
             }
@@ -397,7 +424,7 @@ fn a_ring_in_the_band_of_one_nappe_keeps_its_circle_on_the_other() {
             "the circle on the upper wall"
         );
         assert!(
-            matches!(by(a, b, (0.5, -0.5)), Err(SectionError::Escalated(_))),
+            matches!(by(a, b, (0.5, -0.5)), Err(CurveUnread::Undecided(_))),
             "an edge on the lower wall is not decided"
         );
     }

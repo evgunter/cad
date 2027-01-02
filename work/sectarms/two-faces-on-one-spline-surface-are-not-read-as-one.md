@@ -27,7 +27,7 @@ glued.
   (`crates/topo/README.md`, `[topo.one-record.withheld]`).
 - **A loft cut by one plane, level or upright, unites again**, and one cut
   by a notch does not yet: the table is in
-  `work/splice/a-loft-cut-in-two-does-not-unite-again.md` (*What unites
+  `work/sectarms/a-loft-cut-in-two-does-not-unite-again.md` (*What unites
   now*).
 - Tier 3 and the merge refuse two neighbours that the door leaves undecided
   (`merge_faces::pair_continues`), in band by the pair's own margin and else
@@ -49,7 +49,7 @@ glued.
 
 - An edge that bounds a glued face, which the crossing stage searches for
   crossings with the partner's surface (`SplineCrossingUnsettled`,
-  `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1). It stops
+  `work/sectarms/a-loft-cut-in-two-does-not-unite-again.md`, under 1). It stops
   two lofts built apart that share a wall too, where an edge of one runs
   inside the other's wall. Where none does, their union builds
   (`work/sectarms/two-lofts-side-by-side-refuse-an-edge-their-join-makes.md`).

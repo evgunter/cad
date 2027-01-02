@@ -15,7 +15,7 @@ Filed by SEAL's lane on `a-cut-across-its-tools-seat-leaves-a-sliver-between-the
 
 ## What
 
-A cut by a tool read as its material is restated in the tool's cells (`crates/topo/src/boolean/material.rs`, `Through`). A face of the material that holds several of the tool's faces is the merge of flush faces of two pieces: the stacked plate's and base's sides in `a_tool_of_three_stacked_solids_is_one_material`. The holdings state it whole, so the editor names it `Merged`.
+A cut by a tool read as its material is restated in the tool's cells (`crates/topo/src/boolean/material.rs`, `Through`). A face of the material that holds several of the tool's faces is the merge of flush faces of two pieces: the stacked plate's and base's sides in `a_tool_of_three_stacked_solids_is_one_material`. The holdings of a region under it name each tool face that the region meets, so the editor names one that meets several `Merged`.
 
 A row of the cut that names that face as an operand-B cell is restated on one of those faces (`Through::input_cell`): the face's own key where it kept one of the tool's, else the first face it holds. A point decided on that face's carrier lies on each tool face's carrier, since they are flush. But a row that decides the face pair itself would name one face of the several.
 
@@ -30,6 +30,7 @@ A row on a merged face of a cut's material is stated by the faces that hold it, 
   - A seam the union minted with no split parent (`Through::seam_faces`) is restated, in a row, as the meeting of the first tool face on each side.
 
   The editor names a face holding several tool faces from its holdings (`Merged`), not from that root. Not measured: whether any name reads the root of such a face's division row; the editor's fragment grouping (`descend_face`) is the reader to check.
+  - 2026-12-26: answered, no name reads it. `descend_face` (`crates/editor-core/src/names/emit_topo.rs`) reads what the face holds and no fragment row, and is asked only of a face that holds one operand face. That the holdings of such a face name every tool face it was made of, met or not, is `a-cut-by-tools-that-touch-names-every-tool-face-of-a-merged-one` (boxfinish).
 
 ## Evidence (2026-11-23, ORBIT `orbit/one-sphere-escape-cut`, PR 7602)
 
@@ -43,3 +44,7 @@ From the delta review of PR 6860, read from code and not measured:
   - 2026-12-25: tested, and it refuses. The row is `a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named` (borders), which takes this point over.
 
 Done when a three-solid fused group with a seam beside a merged face is built and the seam is spelled by a face that reaches it, chosen by no arena order.
+
+## The fields that still name one (2026-12-27, the review of PR 11914)
+
+The holdings read each region against the tool's own faces (`Through::read_regions`). Four fields that `Through::restate` rewrites still name a merged face by one tool face, `Through::face`'s pick or its like: `BooleanNaming::substituted`, `uncut` and `discards`, by the face of each row, and `BooleanBody::verdicts`, by the B face of each verdict. A discard row's holding is read, and its `face` is not. No name is known to read which face it is.

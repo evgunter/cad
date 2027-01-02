@@ -147,7 +147,7 @@ impl Sector {
             RunEdge::new(
                 Curve3::line(
                     Point3::new(at(p.x), at(p.y), at(p.z)),
-                    geom_core::UnitVec3::checked(Vec3::new(at(d.x), at(d.y), at(d.z))),
+                    geom_core::UnitVec3::along(Vec3::new(at(d.x), at(d.y), at(d.z))),
                 ),
                 (iv0(0.0), iv0(d.norm())),
             )
@@ -213,6 +213,7 @@ impl Sector {
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             walk: None,
             facts: None,
+            posed: false,
         }
         .with_tier_3_read()
     }
@@ -586,7 +587,7 @@ fn a_quadrants_side_along_a_coordinate_line_is_read_off_the_lines_net() {
                 },
                 x: (0.0, run),
                 y: (0.0, 0.1),
-                zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+                zero: Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(vertex(1))),
                 corner: true,
                 cache: Cache::default(),
                 origin: None,

@@ -35,8 +35,14 @@ there `R`'s partials are carried over the gap.
   readings had the other edge's end outside `R`, and 11 of those read
   one point. On its cylinder that is harmless.
 
+- `grows_off_line` walks a corner's other edge over its reach widened to
+  that edge's own start (PR 12100), and still metres by the partials over
+  the reach as it was: the gap (`on_vertex` in `leaves_line`), and the
+  depth at order two (`bends_onto_face`), whose piece at the vertex may
+  start past the reach's side by the gap.
+
 A fix would read the partials over `R` widened to both points (as
 `graph_read` already widens its cell to the vertex and to the other
-edge's end where the curve stops there), or refuse a gap whose end lies
+edge's start), or refuse a gap whose end lies
 past `R`. Either changes which cells present, so it wants a row on a
 creased net through a caller first.
