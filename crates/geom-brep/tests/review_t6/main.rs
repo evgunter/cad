@@ -2,8 +2,14 @@
 //! each at `f64`, `Interval`, `Dual64` and `DualInterval`, and writes what
 //! each reads to `T6_OUT`. The judge is `review/oracle.py`.
 #![allow(clippy::all, clippy::disallowed_methods)]
+#[path = "../shared/mod.rs"]
+mod shared;
 #[path = "../a_spheroid_face_carries_its_rates.rs"]
 mod author_rows;
+#[path = "../a_spheroid_face_measures_its_closed_form.rs"]
+mod closed_rows;
+#[path = "../a_spheroid_face_with_an_edge_aslant.rs"]
+mod aslant_rows;
 
 use geom::{Curve3, Ellipse, Frame, SpheroidRadii, Surface};
 use geom_brep::FaceSense;
@@ -170,11 +176,32 @@ fn t6_faces() {
             Err(e) => writeln!(out, "d64 ERR {e}").unwrap(),
         }
         let w = Interval::from_bounds(-f.w, f.w);
-        match read(f, |n| DualInterval::new(Interval::from_f64(n.0) + w * Interval::from_f64(n.1), Interval::from_f64(n.1))) {
+        let boxed = || read(f, |n| DualInterval::new(Interval::from_f64(n.0) + w * Interval::from_f64(n.1), Interval::from_f64(n.1)));
+        // A wide box may be refused by a fixture's own assertion.
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(boxed)).unwrap_or_else(|_| Err("panic".into())) {
             Ok([a, b]) => writeln!(out, "div {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}", a.value.lo(), a.value.hi(), a.deriv.lo(), a.deriv.hi(),
                 b.value.lo(), b.value.hi(), b.deriv.lo(), b.deriv.hi()).unwrap(),
             Err(e) => writeln!(out, "div ERR {e}").unwrap(),
         }
     }
     std::fs::write(std::env::var("T6_OUT").unwrap(), out).unwrap();
+}
+
+/// Which scalars the closed-form doors take.
+#[test]
+fn t6_scalars() {
+    fn takes<T: EdgeRule>() {}
+    takes::<f64>();
+    takes::<Interval>();
+    takes::<geom_core::Sym<f64>>();
+    takes::<geom_core::Sym<Interval>>();
+    takes::<geom_core::Sym<geom_core::Sym<f64>>>();
+    takes::<Dual64>();
+    takes::<DualInterval>();
+    takes::<geom_core::Dual<f64, geom_core::Slots<f64, 8>>>();
+    // No dual is over a `Sym` or over a dual. A `Sym` over a dual is, and
+    // decides, and does not take the doors: this line does not compile.
+    //     takes::<geom_core::Sym<Dual64>>();
+    fn decides<T: geom_core::Decide>() {}
+    decides::<geom_core::Sym<Dual64>>();
 }

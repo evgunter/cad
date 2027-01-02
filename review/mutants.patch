@@ -1,0 +1,132 @@
+diff --git a/crates/geom-brep/src/props/curved/spheroid.rs b/crates/geom-brep/src/props/curved/spheroid.rs
+index cfe2d1291ce..51f3d35cb9b 100644
+--- a/crates/geom-brep/src/props/curved/spheroid.rs
++++ b/crates/geom-brep/src/props/curved/spheroid.rs
+@@ -222,7 +222,7 @@ impl<T: Decide> Stretch<T> {
+             let great = |frame| Round::great(&image, frame);
+             let own = frame.turned_onto(image.p).with_origin(self.center);
+             (
+-                great(Frame::new(self.center, image.axis(), image.p)),
++                if rule::mutant("own-axis") { great(own) } else { great(Frame::new(self.center, image.axis(), image.p)) },
+                 great(own),
+             )
+         } else {
+@@ -745,6 +745,10 @@ impl<T: Decide> IsoFace<T> {
+         let second = second.unwrap_or([flux, area]);
+         read.flux = T::meet_readings(flux, || second[0]);
+         let area = T::meet_readings(area, || second[1]);
++        if rule::mutant("read-exactly") {
++            [read.area] = T::read_exactly([area], || [self.on.by_the_rule(&region, sense)]);
++            return Ok(read);
++        }
+         read.area = T::with_the_rate_of(area, || self.on.by_the_rule(&region, sense));
+         Ok(read)
+     }
+diff --git a/crates/geom-brep/src/props/curved/spheroid/apart.rs b/crates/geom-brep/src/props/curved/spheroid/apart.rs
+index dd802a159a6..88d95eaf7ce 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/apart.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/apart.rs
+@@ -449,6 +449,9 @@ impl<T: Decide> OnSphere<T> {
+     /// corner on an edge, two along one circle, and a crossing by so little,
+     /// or at so small an angle, that no piece is past the band on both sides.
+     pub(super) fn edges_apart(&self, band: Band, pairs: &mut usize) -> Result<(), PropsError> {
++        if super::rule::mutant("apart") {
++            return Ok(());
++        }
+         let by = self.by;
+         let mut edges: Vec<(usize, Edge<T>)> = Vec::new();
+         for (i, lp) in self.loops.iter().enumerate() {
+@@ -457,7 +460,7 @@ impl<T: Decide> OnSphere<T> {
+                 for (j, other) in &edges {
+                     let (p, q) = (&e.arc, &other.arc);
+                     let joined = other.tags.iter().any(|v| e.tags.contains(v));
+-                    if i != *j || !joined {
++                    if (i != *j && !super::rule::mutant("apart-two")) || (i == *j && !joined && !super::rule::mutant("apart-one")) {
+                         by.pair_apart(p, q, band, pairs)?;
+                     } else if let Some(at) = shared(e.tags, other.tags) {
+                         by.part_once(p, q, at, band, pairs)?;
+diff --git a/crates/geom-brep/src/props/curved/spheroid/rule.rs b/crates/geom-brep/src/props/curved/spheroid/rule.rs
+index 74f3d8b2a62..3d3253b1609 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/rule.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/rule.rs
+@@ -29,6 +29,16 @@ use super::{OnSphere, Stretch, over_the_axis, whole_mean, with_vertices};
+ use crate::props::loop_area::OCTET;
+ use crate::props::{FaceContribution, LoopEdge, PropsError};
+ 
++pub(super) fn mutant(name: &str) -> bool {
++    std::env::var("T6_MUT").is_ok_and(|m| m == name)
++}
++fn still<T: Decide>(x: T) -> T {
++    x.middle().map_or(x, T::from_f64)
++}
++fn still3<T: Decide>(v: Vec3<T>) -> Vec3<T> {
++    Vec3::new(still(v.x), still(v.y), still(v.z))
++}
++
+ mod sealed {
+     pub trait Sealed {}
+ }
+@@ -82,6 +92,12 @@ where
+         // Its number moves as the area that the rule reads: the closed form
+         // is that area's at the value alone, and reads an edge that turns
+         // off its iso circle as it was.
++        if mutant("closed-rate") {
++            return closed;
++        }
++        if mutant("rule-value") {
++            return rule();
++        }
+         Self {
+             value: closed.value,
+             deriv: rule().deriv,
+@@ -165,10 +181,10 @@ impl Branches {
+         // period: angle — an angle by construction at f64, where a panel's
+         // length is chosen and no value is read
+         let turn = core::f64::consts::TAU;
+-        h <= LONGEST
++        h <= (if mutant("longest") { 4.0 } else { LONGEST })
+             && !self.at.iter().any(|&(re, im)| {
+                 let off = (x - re) - turn * ((x - re) / turn).round();
+-                libm::hypot(off, im) < CLEAR * h
++                libm::hypot(off, im) < (if mutant("clear2") { 2.0 } else if mutant("clear4") { 4.0 } else { CLEAR }) * h
+             })
+     }
+ }
+@@ -189,6 +205,10 @@ fn along<T: Decide>(
+         round.frame.u_ref() * round.radius,
+         round.frame.v_ref() * round.radius,
+     );
++    let axis = if mutant("axis-still") { still3(axis) } else { axis };
++    let up = if mutant("height-still") { round.frame.axis() * still(round.height) } else { up };
++    let (t0, t1) = if mutant("ends-still") { (still(t0), still(t1)) } else { (t0, t1) };
++    let (ratio, whole) = if mutant("ratio-still") { (still(ratio), still(whole)) } else { (ratio, whole) };
+     let half = T::lit(geom_core::lit!(0.5));
+     let form = |t: T| {
+         let (sin, cos) = t.sin_cos();
+@@ -237,11 +257,11 @@ impl<T: Decide> OnSphere<T> {
+         let ratio = by.ratio();
+         let whole = whole_mean(ratio);
+         let edges = self.loops.iter().flatten().zip(&self.rounds);
+-        let sum = edges.fold(self.joins(region).sum, |sum, (e, round)| {
++        let sum = edges.fold(if mutant("joins") { T::zero() } else { self.joins(region).sum }, |sum, (e, round)| {
+             let read = along((ratio, whole), by.axis.get(), round, (e.t0, e.t1));
+-            if e.forward { sum + read } else { sum - read }
++            if e.forward || mutant("forward") { sum + read } else { sum - read }
+         });
+-        whole * region.area - by.radius.get().powi(2) * sense.signed(sum)
++        whole * region.area - by.radius.get().powi(2) * if mutant("sense") { sum } else { sense.signed(sum) }
+     }
+ }
+ 
+@@ -263,7 +283,10 @@ pub(in crate::props) fn face<T: Decide>(
+     if !reads_by_quadrature(surface, loops.iter().copied().flatten(), band) {
+         return None;
+     }
+-    let by = Stretch::of(frame, radii);
++    let mut by = Stretch::of(frame, radii);
++    if mutant("centre-still") {
++        by.center = Point3::new(still(by.center.x), still(by.center.y), still(by.center.z));
++    }
+     let unread = || PropsError::QuadratureUnsupported {
+         what: "a spheroid face with a number that has no bracket",
+     };
