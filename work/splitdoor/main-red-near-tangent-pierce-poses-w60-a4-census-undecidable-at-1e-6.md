@@ -116,3 +116,5 @@ as "the containment door refused", it reads a real pierce as nothing at
 lies short of the band's escalation, so that no member is decided inside.
 
 **The undecided sides at 1e-6** (CENSUSREAD, PR 11081). The test stops before it counts its `UNREAD` poses, so no run checks that count at 1e-6. Read off the poses' census findings directly it was 7 on main `e5036646f6`, and is 1 with PR 11081 (`w345 nt e1 a12 d1e-7, cube ∖ prism`).
+
+**The stop has moved again** (2027-01-02, ε 1e-6, main `00023a7daf5` and `f4e1aa9ab2c` alike): both unions now read `CensusUndecidable` between the two solids with `MayOverlap`, where the pin wants `ThinInBand`. A third run is counted wrong for having nothing to report: `w345 nt e1 a3.8 d1e-7, prism ∪ cube` reads 0 findings, where 1 is pinned.
