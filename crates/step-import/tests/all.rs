@@ -73,12 +73,20 @@ mod a_files_solids_are_the_operands_of_an_assemble;
 mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_grooved_block_read_back_shells.rs"]
+mod a_grooved_block_read_back_shells;
+#[path = "a_joint_a_hair_off_tangent_round_trips.rs"]
+mod a_joint_a_hair_off_tangent_round_trips;
+#[path = "a_leaning_round_body_crosses_the_wire.rs"]
+mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
 #[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
 mod a_lofts_cap_rim_is_its_walls_row;
+#[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
+mod a_moved_spline_edge_that_crosses_itself_refuses;
 #[path = "a_pipe_is_cut_across_its_joint.rs"]
 mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
@@ -89,6 +97,8 @@ mod a_printed_rim_is_read_on_its_own_stretch;
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
 mod a_promotion_no_edge_carries_is_not_reported;
+#[path = "a_read_back_body_whose_seam_slides_shells.rs"]
+mod a_read_back_body_whose_seam_slides_shells;
 #[path = "a_relation_the_file_band_reads_zero_is_snapped.rs"]
 mod a_relation_the_file_band_reads_zero_is_snapped;
 #[path = "a_retimed_straight_rim_imports_on_its_wall.rs"]
@@ -101,14 +111,24 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_rod_joint_read_back_moves_its_flat.rs"]
+mod a_rod_joint_read_back_moves_its_flat;
+#[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
+mod a_round_section_is_read_by_how_the_file_writes_it;
+#[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]
+mod a_rounded_rim_is_told_how_far_it_is_off;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
+#[path = "a_screw_round_trips.rs"]
+mod a_screw_round_trips;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
 mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
+#[path = "a_smooth_joint_read_back_shells.rs"]
+mod a_smooth_joint_read_back_shells;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
@@ -121,12 +141,16 @@ mod a_straight_seam_on_a_retimed_column_imports;
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_threads_flank_is_stated_in_patches.rs"]
+mod a_threads_flank_is_stated_in_patches;
 #[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
 mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_is_stated_longer_than_its_face.rs"]
+mod a_wall_is_stated_longer_than_its_face;
 #[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
 mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
@@ -251,6 +275,8 @@ mod roundtrip;
 mod rw2_probes;
 #[path = "s58_iso_rectangle.rs"]
 mod s58_iso_rectangle;
+#[path = "shell_openings_read_back.rs"]
+mod shell_openings_read_back;
 #[path = "shell_reads_a_chart_worn_both_ways.rs"]
 mod shell_reads_a_chart_worn_both_ways;
 #[path = "spiric_roundtrip.rs"]
@@ -266,6 +292,8 @@ mod tier_gate;
 #[path = "two_records_of_one_round_surface_become_one.rs"]
 mod two_records_of_one_round_surface_become_one;
 
+#[path = "a_file_whose_wall_folds_over_its_cap_does_not_import.rs"]
+mod a_file_whose_wall_folds_over_its_cap_does_not_import;
 #[path = "verbs_chamfer_roundtrip.rs"]
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]

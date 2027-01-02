@@ -284,6 +284,79 @@ fn halves_with_one_of_their_two_touches_on_record_refuse() {
     one_sound_solid("both on record", both);
 }
 
+/// **A record of one touch says nothing of a second that the census cannot
+/// see.** A rod lies along x on a ring and touches it at two places: at the
+/// ridge its end is cut to, whose lowest corner is a vertex on the ring's wall,
+/// and across the ring from there, inside both walls. The first is on record.
+/// An op refuses that makes one solid of the two and keeps the second touch on
+/// faces that hold nothing of the first. One that keeps both touches on one
+/// pair of faces builds
+/// (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
+#[test]
+fn a_ring_and_a_rod_with_one_of_their_two_touches_on_record_refuse() {
+    let turned = |body: &Body<f64>, about: Vec3<f64>, by: f64| {
+        let turn = Affine3::rotation_about_axis(Point3::origin(), about, by);
+        moved(body, &rigid(&turn, tol()))
+    };
+    let tube = [0.7, 1.3].map(|x| (Point2::new(x, 0.0), 1.0));
+    let upright = revolved_about_y(tube.to_vec(), sweep::Revolution::Full, tol());
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let flat = turned(&upright, Vec3::unit_x(), quarter);
+    let ring = turned(&flat, Vec3::unit_z(), 0.4);
+    let ridge = [
+        (-1.6, -0.5),
+        (0.5, -0.5),
+        (1.0, 0.0),
+        (0.5, 0.5),
+        (-1.6, 0.5),
+    ]
+    .map(|(x, y)| (Point2::new(x, y), 0.0));
+    let ends = finished(sweep::test_support::prism_at(
+        ridge.to_vec(),
+        0.0,
+        1.0,
+        tol(),
+    ));
+    let long = finished(along_x(0.25, 0.55));
+    let rod = built("the rod", op(BooleanOp::Intersect, &long, &ends)).into_body();
+
+    let mut raw = ring;
+    topo::graft_disjoint_all_keyed(&mut raw, &rod).unwrap();
+    let at = Point3::new(1.0, 0.0, 0.3);
+    let corner = (raw.vertex_points()).find(|(_, p)| (*p - at).norm() < 1e-6);
+    let (corner, _) = corner.expect("the ridge's lowest corner");
+    let on_ring: Vec<_> = (raw.faces().map(|(f, _)| f))
+        .filter(|&f| raw.face_surface(f).unwrap().kind() == geom::SurfaceKind::Torus)
+        .filter_map(|f| Contact::new(&raw, Cell::Vertex(corner), Cell::Face(f)).ok())
+        .collect();
+    let both = (on_ring.iter())
+        .find_map(|&touch| {
+            let records = [Cited::new(touch, Cites::decided(0))].into_iter().collect();
+            let body = Built::of(raw.clone()).recording(records);
+            topo::finish(body, tol()).ok()
+        })
+        .expect("the record names the wall that holds the corner");
+
+    // The host's sides at y ±0.6 cut the ring's walls between the two touches.
+    let host = block((-2.0, 2.0), (-0.6, 0.6), (-0.7, 1.2));
+    let deep = block((-2.0, 2.0), (-0.6, 0.6), (-1.4, 1.2));
+    let gap = block((-0.3, 0.3), (-1.0, 1.0), (-0.7, 2.0));
+    let bent = finished(built("the bent host", op(BooleanOp::Subtract, &deep, &gap)).into_body());
+    for (what, host) in [("a block", &host), ("a bent block", &bent)] {
+        let cut = op(BooleanOp::Subtract, host, &both);
+        refuses_the_touch(what, Operand::B, &both, false, cut);
+    }
+    for (what, over) in [
+        ("a slab", block((-0.3, 0.3), (-2.0, 2.0), (-1.0, 0.5))),
+        ("a tall slab", block((-0.3, 0.3), (-2.0, 2.0), (-1.0, 1.5))),
+        ("a low slab", block((-0.3, 0.3), (-2.0, 2.0), (-1.0, 0.31))),
+        ("an arm", block((-0.4, -0.2), (-1.0, 0.5), (0.0, 0.9))),
+    ] {
+        let joined = op(BooleanOp::Union, &both, &over);
+        refuses_the_touch(what, Operand::A, &both, false, joined);
+    }
+}
+
 /// The two ways out that the refusal names.
 #[test]
 fn halves_moved_apart_or_whose_touch_is_taken_in_are_joined() {
@@ -293,6 +366,41 @@ fn halves_moved_apart_or_whose_touch_is_taken_in_are_joined() {
     let over = block((-2.0, 2.0), (-2.0, 2.0), (-0.3, 0.3));
     let taken_in = op(BooleanOp::Union, &halves(0.0), &over);
     one_sound_solid("both points taken in", taken_in);
+}
+
+/// **Two pieces whose touch an op takes in are joined, though faces of theirs
+/// elsewhere are twenty tolerances apart.** Each is a rod, the two touching along
+/// a line, with a neck up to a head, and the heads all but meet. That gap is past
+/// the band and what the two faces can be off by, so the touch, which the operand
+/// left open, is the only place that it was. Red where the heads are asked to be
+/// clear by the boxes' pads as well.
+#[test]
+fn pieces_near_each_other_beside_a_touch_that_is_taken_in_are_joined() {
+    let half_gap = 10.0 * tol().eps();
+    // The heads share no plane but the two that face each other.
+    let piece = |side: f64, y: (f64, f64), z: (f64, f64)| {
+        let across = |near: f64, far: f64| {
+            (
+                f64::min(side * near, side * far),
+                f64::max(side * near, side * far),
+            )
+        };
+        let neck = block(across(0.2, 0.8), (-0.2, 0.2), (0.5, 1.7));
+        let head = block(across(half_gap, 0.9), y, z);
+        let rod = finished(rod(0.5, (side * 0.5, 0.0), (0.0, 1.0)));
+        [neck, head].into_iter().fold(rod, |all, part| {
+            built("a piece", op(BooleanOp::Union, &all, &part))
+        })
+    };
+    let two = assembled(
+        [
+            piece(-1.0, (-0.3, 0.3), (1.5, 2.0)),
+            piece(1.0, (-0.4, 0.4), (1.4, 2.1)),
+        ]
+        .map(AtRestBody::into_body),
+    );
+    let over = block((-2.0, 2.0), (-1.0, 1.0), (-0.5, 1.2));
+    one_sound_solid("the rods taken in", op(BooleanOp::Union, &two, &over));
 }
 
 /// Two walls that touch at a point inside both leave no edge or vertex for the
@@ -439,7 +547,7 @@ fn the_other_doors_keep_two_pieces_that_touch_two_solids() {
 
     let round = fillet_edges(&of, &[edge], 0.1, tol()).unwrap();
     two("a fillet", &round.body);
-    let hollow = topo::shell_open(&of, 0.05, &[far], tol(), WorkAllowance::ONE);
+    let hollow = crate::common::shell_flat(&of, 0.05, &[far], tol(), WorkAllowance::ONE);
     two("a shell", &hollow.unwrap().body);
     let mut pushed = Body::clone(&of);
     topo::replace_face_offset(&mut pushed, far, 0.1, tol(), WorkAllowance::ONE).unwrap();

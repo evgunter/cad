@@ -285,10 +285,9 @@ pub enum ConicArcError {
     /// not read under what [`MAX_SPANS`] spans hold: infinite, or an
     /// enclosure reaching that far.
     SpansUnsettled,
-    /// The NURBS constructor refused the minted net: at a point scalar a
-    /// fault of the closed form, and at an enclosure a weight wider than
-    /// a point, which a carrier does not hold yet
-    /// ([`SplineError::CarrierWeightNotAPoint`]).
+    /// The NURBS constructor refused the minted net: a fault of the closed
+    /// form, or, at an enclosure, a weight not shown positive for every
+    /// member ([`SplineError::WeightSignUndecided`]).
     Carrier(Built<SplineError>),
 }
 
@@ -319,10 +318,10 @@ impl core::fmt::Display for ConicArcError {
                  apart its ends stand on the branch did not read as a finite ratio"
             ),
             Self::Carrier(e) => match e.refusal() {
-                SplineError::CarrierWeightNotAPoint { .. } => write!(
+                SplineError::WeightSignUndecided { margin, .. } => write!(
                     f,
-                    "a weight of its arc is an enclosure wider than a point, and a curve holds \
-                     its weights as single numbers"
+                    "a weight of its arc is {margin}, not shown positive for every value it \
+                     stands for"
                 ),
                 _ => write!(f, "its arc refused as a NURBS curve: {e}"),
             },
@@ -344,7 +343,7 @@ impl ConicArcError {
             | Self::NotFinite
             | Self::SpansUnsettled => geom_core::KERNEL_LIMIT_RECOURSE,
             Self::Carrier(e) => match e.refusal() {
-                SplineError::CarrierWeightNotAPoint { .. } => geom_core::NOT_YET_ENDING,
+                SplineError::WeightSignUndecided { .. } => geom_core::KERNEL_LIMIT_RECOURSE,
                 _ => geom_core::KERNEL_DEFECT_ENDING,
             },
         }
@@ -367,7 +366,7 @@ impl ConicArcError {
             | Self::NotFinite
             | Self::SpansUnsettled => Ok(Refusal::Limit),
             Self::Carrier(e) => match e.refusal() {
-                SplineError::CarrierWeightNotAPoint { .. } => Ok(Refusal::Limit),
+                SplineError::WeightSignUndecided { .. } => Ok(Refusal::Limit),
                 _ => Err(Aborts),
             },
         }
@@ -550,6 +549,25 @@ impl<T: Decide> OpenConicSection<T> {
             Sign::Negative => Ok(self.far()),
             Sign::Zero => Err(ConicArcError::SeedBetweenBranches),
         }
+    }
+
+    /// **The section's arc from `from` to `to`, on the branch `seed`
+    /// stands beside** ([`Self::branch_at`], [`ConicBranch::arc`]), and the
+    /// parameters it runs over. An open curve has one arc between two of
+    /// its points, so the seed names a branch and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::branch_at`]'s and [`ConicBranch::arc`]'s.
+    pub fn arc_beside(
+        &self,
+        seed: Point3<T>,
+        (from, to): (Point3<T>, Point3<T>),
+        band: Band,
+    ) -> Result<(Curve3<T>, (T, T)), ConicArcError> {
+        let arc = self.branch_at(seed, band)?.arc_spline(from, to, band)?;
+        let ends = arc.knot_values().domain();
+        Ok((Curve3::Nurbs(std::sync::Arc::new(arc)), ends))
     }
 }
 
@@ -803,12 +821,8 @@ impl<T: Decide> ConicBranch<T> {
         Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
     }
 
-    /// [`Self::arc`] as the spline it is, for a reader of its domain.
-    ///
-    /// # Errors
-    ///
-    /// [`Self::arc`]'s.
-    pub fn arc_spline(
+    /// [`Self::arc`] as the spline it is.
+    fn arc_spline(
         &self,
         from: Point3<T>,
         to: Point3<T>,

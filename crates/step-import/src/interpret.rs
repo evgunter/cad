@@ -110,6 +110,18 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
+        /// How far an edge runs round a recognized kind past one whole turn, in
+        /// metres along it: Zero keeps the kind, whose chart has one period to
+        /// image the edge on.
+        RecognizedPeriod,
+        /// Whether an edge's printed points fix a plane: the farthest that any
+        /// stands off the line from its start to the farthest,
+        /// read at the file's band. Only apart fixes one.
+        PrintedPlane,
+        /// Whether an edge's printed plane, put through its built start, holds
+        /// its built end: the end's distance off it, read at the run's band.
+        /// Zero keeps the plane; otherwise it is leaned to hold both.
+        PrintedPlaneAtTheEnd,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
         RecognizedResidual,
@@ -458,12 +470,23 @@ impl FileBand {
     }
 
     /// **The cylinder a conic sweeps**, stated by the file at `id`: minted
-    /// by the kernel's one door for a cylinder over a conic
-    /// ([`geom::Surface::swept_from_conic`]) on the file's band, which
-    /// decides whether it is stored circular or elliptic and its semi-axes'
-    /// signs. The file may draw the conic anywhere along the wall, so the
-    /// point that its axis is held at is brought into the session box, as a
-    /// stated cylinder's is ([`geom_core::stored_point`]).
+    /// by the kernel's door for a cylinder over a conic on the file's band.
+    ///
+    /// **A circle, written as one or as an ellipse whose semi-axes the file
+    /// states equal**, sweeps a wall that is circular or elliptic as that
+    /// door reads it ([`geom::Surface::swept_from_conic`]): square to its
+    /// plane it is a circular cylinder, and leaned by so little that the
+    /// circle still rises by at most half of ε along it, one that the wall
+    /// leaves by the square of that rise over four radii.
+    ///
+    /// **Any other ellipse's is elliptic**, however nearly round
+    /// ([`geom::Surface::elliptic_from_conic`]). A circular stand-in may
+    /// leave it by up to a quarter of ε, and the edges of the faces on it
+    /// are not read here, so nothing shows that the stand-in holds them.
+    ///
+    /// The file may draw the conic anywhere along the wall, so the point that
+    /// its axis is held at is brought into the session box, as a stated
+    /// cylinder's is ([`geom_core::stored_point`]).
     ///
     /// # Errors
     ///
@@ -477,13 +500,18 @@ impl FileBand {
     ) -> Result<geom::Surface<f64>, crate::StepImportError> {
         const WHAT: &str = "the narrow half-width of an extruded conic's wall, which must be \
                             positive: the extrusion runs along the conic's own plane";
-        let mut wall =
-            geom::Surface::swept_from_conic(conic, along, geom_core::SizeRole::Computed, self.band)
-                .map_err(|_| {
-                    let (a, b) = conic.semi_axes();
-                    let lean = conic.axis().dot(along.get()).abs();
-                    self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
-                })?;
+        let (a, b) = conic.semi_axes();
+        // The file's own two numbers, compared as it states them.
+        let door = if a == b {
+            geom::Surface::swept_from_conic
+        } else {
+            geom::Surface::elliptic_from_conic
+        };
+        let swept = door(conic, along, geom_core::SizeRole::Computed, self.band);
+        let mut wall = swept.map_err(|_| {
+            let lean = conic.axis().dot(along.get()).abs();
+            self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
+        })?;
         if let geom::Surface::Cylinder { frame, .. }
         | geom::Surface::EllipticCylinder { frame, .. } = &mut wall
         {
@@ -922,6 +950,20 @@ impl Refusal {
                 ..
             }
         )
+    }
+
+    /// The distance of such a miss, and what is said of the ε_in that reads
+    /// it as one.
+    pub(crate) fn printed_miss(&self) -> Option<(f64, AgreesAt)> {
+        match *self {
+            Self::EvidenceMiss {
+                miss, agrees_at, ..
+            }
+            | Self::MissInBand {
+                miss, agrees_at, ..
+            } if self.is_printed_miss() => Some((miss, agrees_at)),
+            _ => None,
+        }
     }
 
     /// The ε_in found for a miss, and what it stands before

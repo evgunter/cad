@@ -43,7 +43,7 @@ tier 3 passes it. No such body is known: it follows from the reading.
 Asked as a draft asks, the offset and shell rows of `sweep` lost 14 right
 answers (2026-12-27): fitted rims, a curved loft's walls, a saddle's fit, a
 hollow frustum. They wait on the engine's own rows, as the shell's switch
-does (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`,
+does (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`,
 whose rows are the first to try again here). The at-rest gate
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`) would refuse the
 rest at the finish.

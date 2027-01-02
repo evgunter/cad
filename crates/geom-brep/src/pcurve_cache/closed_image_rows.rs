@@ -554,10 +554,10 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
         }
         Kind::Cone => {
             let alpha = g.range(0.1, 1.2);
-            let surface = Surface::Cone {
-                frame: geom::Frame::new(o, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(alpha),
-            };
+            let surface = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(o, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(alpha),
+            ));
             let slant = sign(g) * g.range(0.5, 5.0);
             if g.below(2) == 0 {
                 // A ruling from slant `s₀`, clear of the apex: moving away
@@ -685,19 +685,9 @@ impl Mirror {
                     radius,
                 }
             }
-            Surface::Cone {
-                frame: carrier_frame,
-                slope,
-            } => {
-                let (apex, axis, u_ref) = (
-                    carrier_frame.origin(),
-                    carrier_frame.axis(),
-                    carrier_frame.u_ref(),
-                );
-                Surface::Cone {
-                    frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                    slope,
-                }
+            Surface::Cone(cone) => {
+                let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
+                Surface::Cone(cone.placed(geom::Frame::new(p(held), v(axis), v(u_ref))))
             }
             Surface::Sphere {
                 frame: carrier_frame,
@@ -1681,10 +1671,10 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let (axis, u_ref) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
     let apex = Point3::new(0.0, 0.0, 0.0);
     let half_angle = 0.5;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(apex, axis, u_ref),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ));
     let tilt = (1.0 - 1e3 * band().zero()) * (core::f64::consts::FRAC_PI_2 - half_angle);
     let normal = (axis * tilt.cos() + axis.cross(u_ref) * tilt.sin()).normalize();
     let plane = Surface::Plane {
@@ -2082,10 +2072,15 @@ fn patch_holds(
 #[test]
 fn an_enclosing_patch_holds_its_chart() {
     let at = |eps: f64| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.6),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.6),
+    ));
+    let held_at_a_circle = Surface::Cone(geom::Cone::at_circle(
+        geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
+        geom::Radius::fixture(1.5, geom_core::Tol::witness()),
+        geom::ConeSlope::fixture(1e-4),
+    ));
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
         radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
@@ -2115,6 +2110,11 @@ fn an_enclosing_patch_holds_its_chart() {
             ((0.0, 3.0), (-1e-3, 1e-3)),
         ),
         ("a wide cone window", cone, ((-9.0, 9.0), (2.0, 5.0))),
+        (
+            "a slender cone about the circle it is held at",
+            held_at_a_circle,
+            ((0.0, TAU), (-1.0, 1.0)),
+        ),
         (
             "a sphere's pole",
             sphere.clone(),

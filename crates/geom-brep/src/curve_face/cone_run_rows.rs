@@ -31,10 +31,10 @@ fn frame() -> Frame<f64> {
 }
 
 fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        frame(),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 /// The ruling at `u` of the nappe `way` (1 the opening one, -1 the other),
@@ -677,7 +677,8 @@ fn a_cones_reach_over_a_run_is_under_the_reach_at_each_foot() {
                     assert!(rho.is_finite(), "{label}: {rho}");
                     for k in 0..=20 {
                         let q = c.eval(lo + (hi - lo) * f64::from(k) / 20.0);
-                        let (dist, at, unit) = foot(&surface, q).unwrap();
+                        let near = foot(&surface, q).unwrap();
+                        let (dist, at, unit) = (near.least, near.foot, near.normal);
                         assert!(
                             crate::implicit_residual(&surface, at).abs() < 1e-15,
                             "{label}"
@@ -720,7 +721,7 @@ fn a_cones_reach_holds_at_the_foot_of_a_point_the_escalation_off() {
             let Some(MedialDistance::Bounded(rho)) = read else {
                 panic!("{half_angle} rad, {side}: {read:?}");
             };
-            let (_, at, _) = foot(&surface, from).unwrap();
+            let at = foot(&surface, from).unwrap().foot;
             let reach = (at - apex).norm() * half_angle.tan();
             assert!(
                 0.0 < rho && rho <= reach,
@@ -750,10 +751,10 @@ fn a_line_level_with_the_apexs_plane_is_read() {
     let point = |x: f64| Interval::from_bounds(x, x);
     let along_z = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let read = |half_angle: f64, from: Point3<f64>, dir: (f64, (f64, f64)), end: f64| {
-        let surface = Surface::Cone {
-            frame: along_z,
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+        let surface = Surface::Cone(geom::Cone::at_apex(
+            along_z,
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
         let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
         let (across, (low, high)) = dir;
         let up = Interval::from_bounds(low, high);
@@ -825,10 +826,10 @@ fn a_line_not_told_from_a_ruling_is_read_by_its_falls() {
     // on a cone by its half angle's sine squared: a narrow cone's by less
     // than the band.
     for half_angle in [0.1, 0.2] {
-        let surface = Surface::Cone {
-            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+        let surface = Surface::Cone(geom::Cone::at_apex(
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
         .fixture_at(geom_core::lift::Stated(&point));
         let (sin, cos) = half_angle.sin_cos();
         let round = (0.763 * eps / (sin * cos)).sqrt();
@@ -871,10 +872,10 @@ fn a_run_on_a_cone_to_an_end_in_the_gap_joins_neither_way() {
     let apex = Point3::origin();
     let (n, u, v) = (Vec3::unit_z(), Vec3::unit_x(), Vec3::unit_y());
     for half_angle in NEEDLES.into_iter().chain(HALF_ANGLES) {
-        let surface = Surface::Cone {
-            frame: Frame::new(apex, n, u),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        };
+        let surface = Surface::Cone(geom::Cone::at_apex(
+            Frame::new(apex, n, u),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
         let boxed = surface.fixture_at(geom_core::lift::Stated(&point));
         let (sin, cos) = half_angle.sin_cos();
         let (ruling, normal) = (n * cos + u * sin, u * cos - n * sin);
@@ -1015,10 +1016,10 @@ fn a_level_run_whose_end_is_not_read_on_joins_neither_way() {
         Vec3::new(p(0.0), p(0.0), p(1.0)),
         Vec3::new(p(1.0), p(0.0), p(0.0)),
     );
-    let surface = Surface::Cone {
+    let surface = Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(p(0.2)),
-    };
+        geom::ConeSlope::fixture_half_angle(p(0.2)),
+    ));
     let w = 0.3 * eps;
     let from = Point3::new(iv(0.0, w), iv(0.430_867_248_570_956_6 * eps, w), iv(0.0, w));
     let dir = UnitVec3::along(Vec3::new(p(1.0), p(0.0), iv(0.0, 1e-18)));

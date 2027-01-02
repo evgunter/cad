@@ -623,6 +623,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (a seam's arcs unjoined)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::SeamUnjoined(geom_brep::Unjoined::Partner),
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             BooleanError::NonFiniteSectorChord {
                 vertex: VertexKey::default(),
@@ -754,7 +762,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 shell: topo::ShellKey::default(),
                 on_boundary: 26,
                 in_band: 0,
-                first_in_band: None,
+                open: topo::ShellOpen::Witnesses(None),
             },
         ),
         (
@@ -764,7 +772,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 shell: topo::ShellKey::default(),
                 on_boundary: 20,
                 in_band: 6,
-                first_in_band: Some(topo::PointInSolidError::RayExhausted),
+                open: topo::ShellOpen::Witnesses(Some(topo::PointInSolidError::RayExhausted)),
             },
         ),
         (
@@ -789,6 +797,12 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 operand: Operand::A,
                 shell: topo::ShellKey::default(),
                 orientation: topo::ShellOrientation::Same,
+            },
+        ),
+        (
+            "TouchEndsBesideEdge",
+            BooleanError::TouchEndsBesideEdge {
+                faces: [topo::FaceKey::default(); 2],
             },
         ),
         (
@@ -1036,6 +1050,24 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                         member_face: (0, FaceKey::default()),
                     },
                 }),
+            },
+        ),
+        (
+            "RunBetweenVertices",
+            BooleanError::RunBetweenVertices {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+            },
+        ),
+        (
+            "SelfTouchUnread",
+            BooleanError::SelfTouchUnread {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+                why: topo::TouchUnread::InBand,
+                predicate: None,
             },
         ),
         (

@@ -12,7 +12,7 @@ use sweep::test_support::ball_poled_y;
 use topo::{Body, FaceKey, ReplaceFaceError};
 
 use super::draft_curved_neighbours::{bar, ends, volume_is};
-use super::draft_plane_walls::{Lane, at_rest, block, facing, less, tol};
+use crate::common::draft_scene::{Lane, at_rest, block, facing, less, tol};
 
 /// The part with its `x = 4` wall moved out by `d`.
 fn moved<T: Lane>(part: &Body<T>, d: f64) -> Result<Body<T>, ReplaceFaceError<T>> {

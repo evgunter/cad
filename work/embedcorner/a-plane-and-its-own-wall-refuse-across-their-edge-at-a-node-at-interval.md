@@ -2,9 +2,9 @@
 id: a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval
 kind: issue
 title: At Interval, a plane face through a rods' node and the wall beside it refuse Uncertified across their edge, in one of two mirror solids
-status: parked
-blocked_on: [9588]
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: M
 branch: embed/plane-and-wall-at-a-node
@@ -95,23 +95,31 @@ rounding, and the cut with it.
 **It needs no node.** A rod with half its top cut away, turned about a generic
 axis before the cut, refuses the same way at `Interval`.
 
-## What it waits for
+## Closed
 
-**PR 9588 frees both poses** (ONEROUND, "What an enclosure lets a reader
-claim"): its code cuts a cell on a line's bound however wide the line is, so
-the walk makes no such cell. Both rows below hold at ε 1e-6, 1e-9 and
-`1.37e-12` on `oneround/corner-readings-main` at `1f3cb68e80` merged with this
-branch, whose main is of 2026-12-24.
+By ONEROUND's corner-readings unit, PR 9588. The body holds at `Interval` at
+ε 1e-12, 1e-9 (the default), 1e-6 and 1e-5. Its body row asks every solid
+of the grid to hold at both scalars and passes at the first three; the
+list `ACROSS_THE_PLANES_EDGE`, which named both poses, is gone.
 
-*Not taken*: growing the cell to the line and reading it there, which freed
-both poses too (`17709dc5b6`, undone on this branch). PR 9588 would leave it
-idle.
+**What refused**, as built. `27v1` is the arc the wall `12v3` shares with the plane
+face `13v3`: in the wall's chart the line `v = 1`, enclosed as
+`[0.999999999999997, 1.0000000000000038]`, the face below it. The wall
+has a reflex corner on that line. The walk cut a cell there only where the
+line was enclosed no wider than `few_ulps` (`1.8e-15`), so it halved the
+window at its middle instead, at `v = 1.0000000000000102`. The part above
+holds none of the face, but its side stood `6.4e-15` past the line, further
+than the touch reads. No deeper cut closes that gap, so every cell there
+beside the arc went to the depth floor.
 
-**PR 10463 rests on a claim that this cell breaks on main.** The doc of its
-`empty_out_to_a_line` says why it asks only at a vertex the chart collapses
-to: "Anywhere else a smaller cell is clear of the lines, or touches one." This
-cell is at no such vertex, and no smaller cell on its cut is either.
+**What answers now.** The corner is cut at the line's own bounds, whatever
+its width (`corner_cut`). The part above starts at `1.0000000000000038`:
+every value of the line is at or below its side, away from the face, so it
+holds none of the face. The part below ends at `0.999999999999997`, where
+no value of the line lies inside it. The thin part between is read with the
+line on its side.
 
-**Done when** two rows of `self_intersection_proves_injectivity` are green on
-main: `a_node_of_one_shared_arc_is_parted_by_its_pencil`, with no list of
-bodies that refuse, and `a_half_cut_rods_floor_holds_wherever_its_wall_is_cut`.
+**What was measured.** With the width limit put back on that cut alone, the
+same two faces refuse again. With both allowances the empty reading still
+carries taken away (the touch's and the cover's), the answer and the
+walk's counts are the same, so the answer does not rest on them.

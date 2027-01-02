@@ -268,10 +268,7 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: frame_of(frame),
-                slope: slope.lifted(w),
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.lifted(w, frame_of)),
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
@@ -334,7 +331,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     }
 }
 
-/// The NURBS nets and a periodic cubic in a record map: each by its own
+/// The NURBS nets and a periodic spline in a record map: each by its own
 /// structural walk.
 macro_rules! walked_by_walk_by {
     ($($family:ident),* $(,)?) => {$(
@@ -554,7 +551,7 @@ mod tests {
         let knots = geom_core::KnotVector::clamped(knots, 7).unwrap();
         let clamped = crate::NurbsCurve3::new(knots, points.clone(), vec![1.0; 8]).unwrap();
         let on = (0..8).map(f64::from).collect();
-        let lap = crate::PeriodicNurbs3::new(on, points, 8.0).unwrap();
+        let lap = crate::PeriodicNurbs3::new(3, on, points, 8.0).unwrap();
         let at = |p: Point3<Interval>| Point3::new(x(p.x.ends().unwrap().lo()), p.y, p.z);
         [
             Curve3::Nurbs(Arc::new(

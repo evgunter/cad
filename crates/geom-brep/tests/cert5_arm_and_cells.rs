@@ -1,7 +1,7 @@
 //! **The two things the rational lane's shipped rows could not see**
 //! (CERT-5 review pass): whether the cells are really knot-aligned,
-//! and whether the `w`-uniform-in-v exact arm is really the arm being
-//! taken.
+//! and whether a wall whose weights stand still along `v` is really read
+//! along its strips.
 //!
 //! Both gaps were found the same way — by planting the mutation and
 //! watching nothing go red — so both rows here are written against a
@@ -50,13 +50,13 @@ fn drive(
 /// A rational wall whose u direction is a quarter-arc (so the weights
 /// are non-unit and vary in u ONLY) and whose v direction is a cubic
 /// with a deliberate S-bend, so the v curvature — and with it the v
-/// Taylor remainder the exact arm removes — is what dominates the
+/// Taylor remainder the strips remove — is what dominates the
 /// composite's enclosure.
 ///
 /// `perturb` breaks the v-uniformity of the weight net by ONE ulp on a
 /// single entry. That is a change of 1 part in 10^16 to the surface and
 /// no change at all to its shape, but it is exactly the hypothesis the
-/// exact arm rests on, so the engine must fall back to the composite.
+/// strips rest on, so the engine must fall back to the composite.
 fn s_bend_wall(perturb: bool) -> (KnotVector, KnotVector, Vec<[Interval; 3]>, Vec<f64>) {
     let c = std::f64::consts::FRAC_1_SQRT_2;
     let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
@@ -91,27 +91,16 @@ fn s_bend_wall(perturb: bool) -> (KnotVector, KnotVector, Vec<[Interval; 3]>, Ve
 /// algorithm, and nothing else.
 ///
 /// That is what this row pins, and it is why it pins a ratio rather
-/// than a width: if the exact arm stops being taken, both rows run the
-/// composite and their brackets agree to roundoff; if it is ever taken
-/// where its hypothesis fails, both run the exact arm and they agree
-/// again. Either way this goes red. The direction is deliberately NOT
-/// asserted — see the measurement note below, which is a finding
-/// rather than a baseline.
+/// than a width: if the strips stop being taken, both rows run the
+/// composite and their brackets agree to roundoff; if they are ever taken
+/// where their hypothesis fails, both are read along them and they agree
+/// again. Either way this goes red.
 ///
-/// **Measured, and not what the arm was expected to buy:** at
-/// `eps = 1e-6` the v-uniform (exact-arm) bracket is WIDER than its
-/// composite twin — width 2.07e-2 against 7.45e-3. The arm removes the
-/// v truncation error completely, but it pays a full Newton–Cotes node
-/// set per knot span per u-cell where the composite pays one midpoint,
-/// and each of those is a de Boor recurrence contributing its own ring
-/// rounding. Once the schedule has refined far enough that the
-/// composite's v remainder is already negligible, the arm's extra
-/// rounding is the larger term. What the arm buys unconditionally is
-/// COST (the v cell count drops to the block count) and exactness in v
-/// on carriers the schedule cannot refine into; it is not a uniform
-/// tightening, and the unit's PR body says so.
+/// Measured at `eps = 1e-6`: the v-uniform bracket is 1.1e-13 wide, being
+/// read along its strips to its rounding, and its composite twin 5.6e-3,
+/// which is where the round that meets the target leaves it.
 #[test]
-fn the_exact_arm_is_taken_exactly_where_its_hypothesis_holds() {
+fn the_strips_are_taken_exactly_where_their_hypothesis_holds() {
     let (ku, kv, cp, ws) = s_bend_wall(false);
     let uniform = drive(&ku, &kv, &cp, &ws, 1e-6).expect("the v-uniform wall certifies");
     let (ku, kv, cp, ws) = s_bend_wall(true);
@@ -129,9 +118,9 @@ fn the_exact_arm_is_taken_exactly_where_its_hypothesis_holds() {
         ratio > 1.5,
         "one ulp on one weight cannot change an enclosure width by itself, so \
          these two rows differing only in roundoff means ONE arm ran for both: \
-         either the `w`-uniform-in-v exact arm stopped being taken, or it was \
+         either the strips stopped being taken, or they were \
          taken on the perturbed net, whose weights are not constant along v and \
-         for which its exactness argument is simply false. widths {wu:e} vs \
+         for which their exactness argument is simply false. widths {wu:e} vs \
          {wp:e} (ratio {ratio})"
     );
 }
@@ -147,9 +136,9 @@ fn the_exact_arm_is_taken_exactly_where_its_hypothesis_holds() {
 /// direction the block hull of `f_vv` is a control-net fact that does
 /// not assume smoothness, so it bounds the jump anyway and the mutant
 /// merely widens — which is why the C0 probes at degree 2 do not catch
-/// it.) And the weights VARY IN V, so the `w`-uniform-in-v exact arm
-/// is not taken: that arm integrates v per knot span whatever the cut
-/// list says, so under it the mutation is invisible in v by
+/// it.) And the weights VARY IN V, so the strips
+/// are not taken: they integrate v per knot span whatever the cut
+/// list says, so under them the mutation is invisible in v by
 /// construction.
 fn c0_jump_composite_arm() -> (KnotVector, KnotVector, Vec<[Interval; 3]>, Vec<f64>) {
     let c = std::f64::consts::FRAC_1_SQRT_2;

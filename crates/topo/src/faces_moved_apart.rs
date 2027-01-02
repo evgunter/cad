@@ -8,7 +8,10 @@
 //! cross has two rims that stand apart, and bores that cross behind them.
 //! Tier 3 does not read that either.
 //!
-//! Every changed face is read against every other. **A flat pair** is cut by
+//! Every changed face is read against every other of its solid. Two solids of
+//! one body are not read against each other: each is moved by itself
+//! (`docs/DESIGN.md` `[operations.operators]`), and the pieces of an assembly
+//! may overlap before the operation does. **A flat pair** is cut by
 //! the line that its planes share ([`crate::shell::walls_cross`]), which is
 //! right for faces no two of whose edges cross. **A pair with a curved face**
 //! is clear where the walls swept nothing near what the two have in common
@@ -31,7 +34,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use crate::body::Body;
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
-use crate::live::{linked, proven};
+use crate::live::proven;
 
 /// The cell pairs the clearance engine may read for one pair of faces: a
 /// recorded run dial, and exhausting it refuses.
@@ -77,8 +80,6 @@ pub(crate) struct Moved<'a, T: Real> {
     pub(crate) swept: &'a dyn Fn(FaceKey) -> Option<Vec<Swept<T>>>,
     /// What the operation is made on.
     pub(crate) wanted: Wanted,
-    /// Whether two faces are read against each other at all.
-    pub(crate) together: &'a dyn Fn(FaceKey, FaceKey) -> bool,
 }
 
 /// What an operation is made on.
@@ -130,7 +131,8 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
 ) -> Result<(), FacesMeet> {
     let changed: std::collections::BTreeSet<FaceKey> = moved.changed.iter().copied().collect();
     let asked = |a: FaceKey, b: FaceKey| {
-        (changed.contains(&a) || changed.contains(&b)) && (moved.together)(a, b)
+        (changed.contains(&a) || changed.contains(&b))
+            && staged.solid_of_face(a) == staged.solid_of_face(b)
     };
     let refused = |a: FaceKey, b: FaceKey, how| Err(FacesMeet { faces: [a, b], how });
     let crossing = moved.wanted == Wanted::NotShownToCross;
@@ -373,8 +375,7 @@ fn clear_of_the_swept<T: Decide>(
 
 /// **[`faces_moved_apart`] of what an offset door made**, `before` its
 /// operand and `written` the edges that it wrote. A face moved where it
-/// wears another surface. Two solids of one body are not read against each
-/// other: the pieces of an assembly may overlap before the offset does.
+/// wears another surface.
 // bounds: at-rest — 2026-12-27, the certified at-rest validator: asks the clearance verdict door of
 // the staged clone; the bound is the door's own and reads no bracket
 pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -409,17 +410,6 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
             .filter(|&f| is_moved(f)),
     );
     let changed: Vec<FaceKey> = changed.into_iter().collect();
-    let solid = |f: FaceKey| {
-        let shell = proven(&staged.faces, f, EntityId::Face).shell;
-        linked(
-            &staged.shells,
-            shell,
-            EntityId::Shell,
-            EntityId::Face(f),
-            "shell",
-        )
-        .solid
-    };
     let moved = Moved {
         changed: &changed,
         is_moved: &is_moved,
@@ -447,7 +437,6 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
             Some(out)
         },
         wanted: Wanted::NotShownToCross,
-        together: &|a, b| solid(a) == solid(b),
     };
     faces_moved_apart(staged, &moved, band, tol)
 }

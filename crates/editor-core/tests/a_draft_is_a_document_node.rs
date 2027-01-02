@@ -571,18 +571,18 @@ fn a_neutral_plane_off_another_part_refuses_at_the_door() {
 
 // ---- What it refuses. ----
 
-/// No wall is the kernel's own refusal, and a wall the part does not hold
+/// A draft of no wall is not written, and a wall the part does not hold
 /// stops at the selection, as it does for every verb.
 #[test]
 fn an_empty_and_a_stale_selection_refuse() {
     let (doc, block) = block();
-    let (none, draft) = fixture::insert(doc.clone(), from_level(&doc, block, Vec::new(), 1.0, TWO));
-    let (error, cited) = draft_refusal(&none, draft);
-    assert!(matches!(error, DraftError::NoWalls), "{error:?}");
-    assert!(cited.is_empty());
-    assert_eq!(
-        refusal(&none, draft).to_string(),
-        "the draft op refused: no wall was selected to draft. Recourse: select at least one wall"
+    let none = fixture::insert_refused(&doc, from_level(&doc, block, Vec::new(), 1.0, TWO));
+    assert!(
+        matches!(none, EditError::SelectionShape { .. })
+            && none
+                .to_string()
+                .contains("Recourse: name at least one face"),
+        "{none}"
     );
 
     let ghost = fname(block, RoleSeg::Lateral(fixture::no_piece_of(&doc).into()));
@@ -607,7 +607,11 @@ fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
     );
     let (doc, shell) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![top]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![top]),
+        ),
     );
     let gone = apply(&doc, &DocEdit::DeleteNode { id: block }, Tol::witness());
     let doc = gone.expect("the kernel's delete strands").doc;
@@ -658,7 +662,11 @@ fn a_box_too_thin_for_the_angle_refuses_of_no_one_wall() {
     let open = caps(block)[1].clone();
     let (doc, part) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![open]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![open]),
+        ),
     );
     let walls = upright(&eval::<f64>(&doc), part);
     assert_eq!(walls.len(), 8);

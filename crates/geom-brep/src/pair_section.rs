@@ -5,8 +5,10 @@
 //!
 //! # The value
 //!
-//! [`pair_section`] reads two surfaces, over the operation's region and
-//! with the march door where the caller holds them, and answers either
+//! [`pair_section`] reads two surfaces, over a region its caller hands
+//! (the operation's ball, or, through [`pair_section_over`], the cover of
+//! where the pair's own faces can share, C3) and with the march door
+//! where the caller holds them, and answers either
 //! the section ([`SectionRead::Built`]) or that the pair is read
 //! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
 //! [`ClosedDoor`], which lists a coaxial cone pair's circles and two
@@ -28,7 +30,20 @@
 //!   rulings) keeps the tangency only where the region reaches that
 //!   locus, by the one test that lists it (`where_reached`): one the
 //!   region is decided clear of lies past every face the operation
-//!   holds, so the pair cannot meet there;
+//!   holds, so the pair cannot meet there. An arm read over a bounded
+//!   side's ball lists a tangent circle or loop (a coaxial pair's tangent
+//!   circle or parallel, a plane's cap circle on a torus, cylinder ×
+//!   sphere's figure-eight, cone × torus's tangent component) the same
+//!   way, by the closed form's own ball against the region
+//!   (`locus_listed`). Clear is decided at the band's scale (the
+//!   placement reads `Outside` once the region stands a band past the
+//!   locus or its ball), while two surfaces tangent along a locus stay
+//!   within ε of each other over a strip about `√(2ρε)` wide about it
+//!   (`ρ` the radius of their relative curvature across it): a region a
+//!   few bands clear of the locus reads the pair apart though the
+//!   surfaces pass within ε of each other inside it. That is the reading
+//!   chosen: a tangency stands among the verdicts where the surfaces
+//!   meet inside the region;
 //! - **its components, where a closed form counts them**
 //!   ([`Components::Counted`]): each a loop, a point, or a curve or region
 //!   that reaches a surface's chart boundary ([`ComponentShape`]),
@@ -83,7 +98,7 @@
 //! sphere, a cylinder or another ring torus, [`torus`], against a cone
 //! off its axis, [`cone_torus`], and against a plane in every pose,
 //! [`plane_torus`]), two cylinders ([`cylinders`]),
-//! which have no bounded side and are read over the operation's region,
+//! which have no bounded side and are read over the region,
 //! and the closed-form conic pairs ([`conic_pairs`]): plane × sphere and
 //! sphere × sphere, read over a sphere's ball, and a plane against a
 //! cylinder of either kind, read over the region; and, through the march door, a plane,
@@ -127,6 +142,7 @@ use crate::locus_certificate::LocusCertificate;
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 use crate::stated_curve::StatedCurve;
 
+mod abreast;
 mod cells;
 pub mod closed_door;
 pub mod coaxial;
@@ -135,6 +151,7 @@ pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
 pub mod door_value;
+pub mod elliptic_marched;
 pub mod gap;
 pub mod plane_cone;
 pub mod plane_torus;
@@ -149,13 +166,18 @@ pub mod winds;
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use coaxial::{
     CoaxialRead, CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_kinds,
-    coaxial_touch_sites,
+    coaxial_touch_sites, tangent_curve,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
-pub use conic_pairs::{PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, SphereSpherePose};
-pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
+pub use conic_pairs::{
+    PlaneCylinderPose, PlaneEllipticPose, PlaneSpherePose, PlaneSpheroidPose, SphereSpherePose,
+};
+pub use cylinders::{
+    CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement, Silhouette,
+};
 pub use door_value::{DoorForm, DoorPose};
+pub use elliptic_marched::EllipticMarchedPose;
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
@@ -170,6 +192,8 @@ pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,
     TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, axis_pose,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use torus::{shown_off_every_tube_circle, tangent_nowhere};
 pub use torus_arms::{Pinch, SquareWall, signs_across, signs_as};
 pub use torus_coincidence::{
     TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, tori_coincide,
@@ -190,6 +214,13 @@ geom_core::decisions! {
         CutEndAtEnd,
         /// A site stands off a node.
         SiteAtNode,
+        /// A site stands off a joint.
+        SiteAtJoint,
+        /// Which of a joint's two ends a direction leaves along.
+        JointHeading,
+        /// A foot on an arc is within the band of its end at a joint, along
+        /// the arc.
+        SiteByJointEnd,
         /// A site's residual along its carrier is zero.
         SiteFootAlong,
         /// A site's foot settled within reach of its witness.
@@ -226,7 +257,8 @@ geom_core::decisions! {
         GeneratorSpan,
         /// Whether an open conic's branch enters the region.
         OpenArc,
-        /// Whether a cone × cylinder circle is clear of the region.
+        /// Whether a cone × cylinder circle, or a coaxial cone pair's, is
+        /// clear of the region.
         CircleReach,
     }
 }
@@ -235,6 +267,21 @@ impl SectionChoice {
     /// The pick by a length against `band`.
     pub(crate) fn by_length<T: Decide>(self, length: T, band: Band) -> Pick {
         steer_at(self, Margin::of(length), "F72", band)
+    }
+
+    /// **Whether a circle at `station` along an axis is shown clear of a
+    /// region's window `(lo, hi)` along it** ([`Self::CircleReach`]), the
+    /// window widened by `pad` either way: the most the section's own
+    /// circle may stand off `station` along the axis, which each caller
+    /// argues for its pose (a coaxial wall's, a coaxial cone pair's).
+    pub(crate) fn station_clear<T: Decide>(
+        (lo, hi): (T, T),
+        station: T,
+        pad: T,
+        band: Band,
+    ) -> bool {
+        let reached = (hi - station).min(station - lo) + pad;
+        Self::CircleReach.by_length(reached, band) == Pick::Negative
     }
 
     /// Whether some member may hold more of `length` than the band's
@@ -700,6 +747,40 @@ pub(crate) fn where_reached(tangency: Option<ZeroVerdict>, listed: bool) -> Opti
     tangency.filter(|_| listed)
 }
 
+/// **Whether an arm lists a closed-form locus held in `ball`** (module
+/// docs): `false` only where `region` is decided clear of `ball`
+/// (`cylinders::placement` reads it `Outside`), the one placement test
+/// every closed form's listing takes: a crossing circle or ellipse the
+/// region is clear of is not listed, and an arm read over a bounded
+/// side's ball lists its tangent locus nowhere there, so
+/// [`where_reached`] drops the tangency with it. A pair asked with no
+/// region lists it, as it lists every closed form over that side's ball.
+/// A choice of listing, so it records no margin.
+pub(crate) fn locus_listed<T: Decide>(
+    region: Option<ExtentBall<T>>,
+    ball: ExtentBall<T>,
+    band: Band,
+) -> bool {
+    region.is_none_or(|region| {
+        cylinders::placement(cylinders::Occupant::ball(ball), region, band)
+            != RegionPlacement::Outside
+    })
+}
+
+/// **A tangent locus as an arm lists it, beside whether it is listed**
+/// ([`locus_listed`]): the one component `locus` builds where `region` is
+/// not decided clear of `ball`, and none past it, so that the flag the
+/// arm hands [`where_reached`] is the reading that listed the locus.
+pub(crate) fn listed_locus<T: Decide, C>(
+    region: Option<ExtentBall<T>>,
+    ball: ExtentBall<T>,
+    band: Band,
+    locus: impl FnOnce() -> C,
+) -> (Vec<C>, bool) {
+    let listed = locus_listed(region, ball, band);
+    (listed.then(locus).into_iter().collect(), listed)
+}
+
 /// Whether a component is a closed curve, one point, or a curve with
 /// ends (C3: a component is closed, ends on the domain's boundary, or
 /// ends at a node).
@@ -730,7 +811,7 @@ impl ComponentShape {
 
 /// **Where an open component ends**: the sides of each surface's
 /// parameter rectangle it reaches (rim ends, in the order the section was
-/// asked of), whether it reaches the operation's region (a cut end), and
+/// asked of), whether it reaches the region it is read over (a cut end), and
 /// the nodes it ends at ([`NodeEnds`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ComponentEnds {
@@ -1370,7 +1451,47 @@ pub struct PairSection<T: Real> {
     components: Components<T>,
     nodes: Vec<SectionNode<T>>,
     node_sets: Vec<NodeSet>,
+    joints: Vec<SectionJoint<T>>,
     lever: geom_core::Lever<T>,
+}
+
+/// **A point of the section on the seam of a closed wall.** The wall's
+/// chart has two sides there and the wall one line, so the section runs
+/// on through the point and an arc's end at it is no end of the section:
+/// the two arc ends that are the one point are listed joined. One arc
+/// may hold both, a section that goes once round.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionJoint<T: Real> {
+    /// The point: the end on the low side of the chart, where one stands
+    /// there.
+    pub point: Point3<T>,
+    /// The ends joined, or why they are not.
+    pub joined: Result<JoinedEnds<T>, Unjoined>,
+}
+
+/// **Two arc ends that are one point of the section**
+/// ([`SectionJoint`]).
+#[derive(Clone, Copy, Debug)]
+pub struct JoinedEnds<T: Real> {
+    /// Each end: its component and the end of its span.
+    pub ends: [(usize, SpanEnd); 2],
+    /// The unit direction the first end leaves the point in; the second
+    /// leaves in the opposite one.
+    pub dir: Vec3<T>,
+}
+
+/// **Why an arc's end on a closed wall's seam is joined to no other**
+/// ([`SectionJoint`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unjoined {
+    /// Not exactly one end stands at the point on the seam's other side,
+    /// or in the band of it.
+    Partner,
+    /// The two ends' directions are not decided one.
+    Bend,
+    /// The section leaves along the seam, or in the band of it, so the
+    /// side it leaves on is not read.
+    Along,
 }
 
 /// **A node-joined set of a counted section's components** (C5): arcs
@@ -1435,7 +1556,7 @@ pub enum PairPose<T: Real> {
     ConeTorus(ConeTorusPose<T>),
     /// Plane × torus, tilted against the axis.
     PlaneTorus(PlaneTorusPose<T>),
-    /// Cylinder × cylinder.
+    /// Cylinder × cylinder, either of them round or elliptic.
     CylinderCylinder(CylinderCylinderPose<T>),
     /// A cone and a cylinder.
     ConeCylinder(ConeRuledPose<T>),
@@ -1449,12 +1570,16 @@ pub enum PairPose<T: Real> {
     SplinePair(Box<SplinePairPose<T>>),
     /// Plane × sphere.
     PlaneSphere(PlaneSpherePose<T>),
+    /// Plane × spheroid.
+    PlaneSpheroid(PlaneSpheroidPose<T>),
     /// Sphere × sphere.
     SphereSphere(SphereSpherePose<T>),
     /// Plane × cylinder.
     PlaneCylinder(PlaneCylinderPose<T>),
     /// Plane × elliptic cylinder.
     PlaneElliptic(PlaneEllipticPose<T>),
+    /// Elliptic cylinder × sphere or torus.
+    EllipticMarched(EllipticMarchedPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
     /// A cone pair the value reads elsewhere, listed through its door
@@ -1480,9 +1605,11 @@ impl<T: Real> PairPose<T> {
             | Self::SplineImplicit(_)
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
+            | Self::PlaneSpheroid(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
             | Self::PlaneElliptic(_)
+            | Self::EllipticMarched(_)
             | Self::PlaneCone(_)
             | Self::Door(_) => None,
         }
@@ -1494,8 +1621,11 @@ impl<T: Decide> PairPose<T> {
     /// along**, where it decided them coaxial: a cylinder and a sphere of
     /// one radius, or a sphere, a cylinder or a ring torus against a ring
     /// torus whose coaxial tube or wall row reads `Zero`. The same circle
-    /// [`coaxial_tangent`] builds from the surfaces, read off the
-    /// pose a held section already decided. `None` for every other pose.
+    /// [`coaxial_tangent`] builds from the surfaces, read off the pose a
+    /// held section already decided, and answered whether or not the
+    /// section lists it: past the region the section lists no tangent
+    /// circle and records no tangency (`locus_listed`), and the pose still
+    /// names its parallel. `None` for every other pose.
     ///
     /// # Errors
     ///
@@ -1525,9 +1655,11 @@ impl<T: Decide> PairPose<T> {
             Self::SplineImplicit(p) => p.operands(),
             Self::SplinePair(p) => p.operands(),
             Self::PlaneSphere(p) => p.operands(),
+            Self::PlaneSpheroid(p) => p.operands(),
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
             Self::PlaneElliptic(p) => p.operands(),
+            Self::EllipticMarched(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
             Self::Door(p) => p.operands(),
         }
@@ -1562,9 +1694,11 @@ impl<T: Decide> PairPose<T> {
             Self::SplineImplicit(p) => p.ball(),
             Self::SplinePair(p) => p.ball(),
             Self::PlaneSphere(p) => p.ball(),
+            Self::PlaneSpheroid(p) => p.ball(),
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
             Self::PlaneElliptic(p) => p.region(),
+            Self::EllipticMarched(p) => p.ball(),
             Self::PlaneCone(p) => p.region(),
             Self::Door(p) => p.ball(),
         }
@@ -1588,9 +1722,11 @@ impl<T: Decide> PairPose<T> {
             | Self::SplineImplicit(_)
             | Self::SplinePair(_)
             | Self::PlaneSphere(_)
+            | Self::PlaneSpheroid(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
             | Self::PlaneElliptic(_)
+            | Self::EllipticMarched(_)
             | Self::PlaneCone(_)
             | Self::Door(_) => false,
         }
@@ -1725,11 +1861,15 @@ pub enum SectionRead<T: Real> {
 /// ([`SectionError::NoMarch`]), and with one, the pass's and the whole
 /// reading's refusals, mapped by name ([`spline_implicit`]).
 ///
-/// `region` is the operation's (C5): the ball about the overlap of the
-/// two operands' boxes, padded, which holds every section point the
-/// operation can use. A pair with no bounded side (two cylinders, a
+/// `region` is a ball holding every section point the reader can use:
+/// the operation's (C5), the ball about the overlap of the two operands'
+/// covers, padded, or a reader's own. A pair with no bounded side (two cylinders, a
 /// plane and a cylinder) is read over it; a pair with a sphere or a
-/// torus side is read over that side's own ball and does not read it.
+/// torus side is read over that side's own ball, and reads `region` only
+/// to list a tangent circle or loop where it is not decided clear of it
+/// (module docs, `locus_listed`). A reader that holds the region the
+/// pair's own faces can share ([`pair_section_over`]) hands it as a cover
+/// instead.
 ///
 /// `lane` is the march door: a spline wall (an approximating surface read
 /// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
@@ -1742,24 +1882,76 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+    pair_section_read(a, b, region.map(crate::Reach::Ball), lane, band)
+}
+
+/// **[`pair_section`] over the region the pair's own faces can share**
+/// (C3): `region` held as a cover, every point where a face on one
+/// carrier can meet a face on the other in the operation, padded by the
+/// band (the section table's door builds it, `topo`'s
+/// `glue::section_door`). Each arm reads off it the bound it needs:
+///
+/// - levered from a foot on an axis, the cover itself
+///   ([`crate::Reach::Region`]): plane × cone its window along the cone's
+///   axis from its apex, so an apex no face of the pair reaches is not
+///   read; two cylinders, of either kind, their window along each axis
+///   ([`crate::Reach::foot_on`], [`crate::Reach::lever_from`]). Each cuts
+///   its components by the cover's ball, as over a ball;
+/// - every other pair that reads a region, the cover's ball
+///   ([`crate::Reach::ball`]): the sphere and torus arms, which read it
+///   only to list a tangent locus, and a cone and a torus, likewise.
+///
+/// The table hands it to every pair that [`reads_its_own_region`], whose
+/// doc names the kinds it hands none yet.
+///
+/// # Errors
+///
+/// As [`pair_section`].
+pub fn pair_section_over<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    region: Option<geom::cover::Cover<T>>,
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
+    pair_section_read(a, b, region.map(crate::Reach::Region), lane, band)
+}
+
+/// [`pair_section`] and [`pair_section_over`]: `region` a ball or a
+/// cover ([`crate::Reach::Ball`], [`crate::Reach::Region`]).
+fn pair_section_read<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    region: Option<crate::Reach<T>>,
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
-    let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
+    // The region's ball, for every arm that reads a ball: a placement or
+    // a cut, and the levers of the cone pairs' and the closed forms'
+    // poses. The arms levered from a foot on an axis (plane × cone, two
+    // cylinders, a plane and a cylinder of either kind) read the region
+    // itself, a cover by its window along that axis.
+    let ball = region.as_ref().map(crate::Reach::ball);
+    // A ball alone (`ball_of`), or the region as handed (`whole_of`).
+    let ball_of = |pair| ball.ok_or(SectionError::NoRegion { pair });
+    let whole_of = |pair| region.clone().ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
-            Some(pose) => cylinder_sphere(pose?, band).map(SectionRead::Built),
+            Some(pose) => cylinder_sphere(pose?, ball, band).map(SectionRead::Built),
             None => wrong("a cylinder and a sphere"),
         },
         Arm::SphereTorus => match SphereTorusPose::decide(a, b, band) {
-            Some(pose) => torus::sphere_torus(pose?, band).map(SectionRead::Built),
+            Some(pose) => torus::sphere_torus(pose?, ball, band).map(SectionRead::Built),
             None => wrong("a sphere and a torus"),
         },
         Arm::CylinderTorus => match CylinderTorusPose::decide(a, b, band) {
-            Some(pose) => torus::cylinder_torus(pose?, band).map(SectionRead::Built),
+            Some(pose) => torus::cylinder_torus(pose?, ball, band).map(SectionRead::Built),
             None => wrong("a cylinder and a torus"),
         },
         Arm::TorusTorus => match TorusTorusPose::decide(a, b, band) {
-            Some(pose) => torus::torus_torus(pose?, band).map(SectionRead::Built),
+            Some(pose) => torus::torus_torus(pose?, ball, band).map(SectionRead::Built),
             None => wrong("two tori"),
         },
         // A coaxial cone is the closed form's.
@@ -1769,22 +1961,22 @@ pub fn pair_section<T: Decide>(
                     cone: cone_side(ka),
                 }))
             }
-            Some(pose) => cone_torus::cone_torus(pose?).map(SectionRead::Built),
+            Some(pose) => cone_torus::cone_torus(pose?, ball, band).map(SectionRead::Built),
             None => wrong("a cone and a torus"),
         },
         Arm::PlaneTorus => match PlaneTorusPose::decide(a, b, band) {
-            Some(pose) => plane_torus::plane_torus(pose?).map(SectionRead::Built),
+            Some(pose) => plane_torus::plane_torus(pose?, ball, band).map(SectionRead::Built),
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
-            let region = region_of("cylinder×cylinder")?;
-            match CylinderCylinderPose::decide(a, b, &crate::Reach::Ball(region), band) {
+            let reach = whole_of("cylinder×cylinder")?;
+            match CylinderCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
         }
         Arm::ConeRuled => {
-            let region = region_of("a cone against a cylinder or a cone")?;
+            let region = ball_of("a cone against a cylinder or a cone")?;
             match ConeRuledPose::decide(a, b, region, band) {
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
@@ -1805,24 +1997,32 @@ pub fn pair_section<T: Decide>(
             Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_sphere(pose?))),
             None => wrong("a plane and a sphere"),
         },
+        Arm::PlaneSpheroid => match PlaneSpheroidPose::decide(a, b, band) {
+            Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_spheroid(pose?))),
+            None => wrong("a plane and a spheroid"),
+        },
         Arm::SphereSphere => match SphereSpherePose::decide(a, b, band) {
             Some(pose) => Ok(SectionRead::Built(conic_pairs::sphere_sphere(pose?))),
             None => wrong("two spheres"),
         },
         Arm::PlaneCylinder => {
-            let region = region_of("plane×cylinder")?;
-            match PlaneCylinderPose::decide(a, b, region, band) {
+            let reach = whole_of("plane×cylinder")?;
+            match PlaneCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_cylinder(pose?, band))),
                 None => wrong("a plane and a cylinder"),
             }
         }
         Arm::PlaneElliptic => {
-            let region = region_of("plane×elliptic cylinder")?;
-            match PlaneEllipticPose::decide(a, b, region, band) {
+            let reach = whole_of("plane×elliptic cylinder")?;
+            match PlaneEllipticPose::decide(a, b, &reach, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
                 None => wrong("a plane and an elliptic cylinder"),
             }
         }
+        Arm::EllipticMarched => match EllipticMarchedPose::of(a, b) {
+            Some(pose) => Ok(SectionRead::Built(elliptic_marched::elliptic_marched(pose))),
+            None => wrong("an elliptic cylinder and a sphere or a torus"),
+        },
         Arm::SplineImplicit => {
             spline_implicit::classified(a, b, lane, band).map(SectionRead::Built)
         }
@@ -1832,8 +2032,8 @@ pub fn pair_section<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone => {
-            let region = region_of("plane×cone")?;
-            match PlaneConePose::decide(a, b, region, band) {
+            let reach = whole_of("plane×cone")?;
+            match PlaneConePose::decide(a, b, reach, band) {
                 Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
                 None => wrong("a plane and a cone"),
             }
@@ -1868,9 +2068,11 @@ enum Arm {
     ConeRuled,
     ConeSphere,
     PlaneSphere,
+    PlaneSpheroid,
     SphereSphere,
     PlaneCylinder,
     PlaneElliptic,
+    EllipticMarched,
     SplineImplicit,
     SplinePair,
     /// Two planes, the value's door elsewhere ([`ClosedDoor::PlanePlane`]).
@@ -1893,10 +2095,13 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
         (Torus, Torus) => Arm::TorusTorus,
         (Cone, Torus) | (Torus, Cone) => Arm::ConeTorus,
         (Plane, Torus) | (Torus, Plane) => Arm::PlaneTorus,
-        (Cylinder, Cylinder) => Arm::CylinderCylinder,
-        (Cone, Cylinder | Cone) | (Cylinder, Cone) => Arm::ConeRuled,
+        (Cylinder | EllipticCylinder, Cylinder | EllipticCylinder) => Arm::CylinderCylinder,
+        (Cone, Cylinder | EllipticCylinder | Cone) | (Cylinder | EllipticCylinder, Cone) => {
+            Arm::ConeRuled
+        }
         (Cone, Sphere) | (Sphere, Cone) => Arm::ConeSphere,
         (Plane, Sphere) | (Sphere, Plane) => Arm::PlaneSphere,
+        (Plane, Spheroid) | (Spheroid, Plane) => Arm::PlaneSpheroid,
         (Sphere, Sphere) => Arm::SphereSphere,
         (Plane, Cylinder) | (Cylinder, Plane) => Arm::PlaneCylinder,
         (Plane | Cylinder | Cone | Sphere | Torus, Nurbs | Approx)
@@ -1909,21 +2114,16 @@ fn arm(ka: SurfaceKind, kb: SurfaceKind) -> Arm {
             Arm::Unlaned("spindle×any")
         }
         (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => Arm::PlaneElliptic,
-        (
-            EllipticCylinder,
-            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
-            | Approx,
-        )
-        | (
-            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-            EllipticCylinder,
-        ) => Arm::Unlaned("elliptic cylinder×curved"),
-        (
-            Spheroid,
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-        )
-        | (Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
-            Arm::Unlaned("spheroid×any")
+        (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => {
+            Arm::EllipticMarched
+        }
+        (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
+        | (Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => {
+            Arm::Unlaned("elliptic cylinder×curved")
+        }
+        (Spheroid, Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => {
+            Arm::Unlaned("spheroid×curved")
         }
     }
 }
@@ -1972,14 +2172,45 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::PlaneTorus
         | Arm::CylinderCylinder
         | Arm::PlaneSphere
+        | Arm::PlaneSpheroid
         | Arm::SphereSphere
         | Arm::PlaneCylinder
         | Arm::PlaneElliptic
+        | Arm::EllipticMarched
         | Arm::PlaneCone
         | Arm::ConeRuled
         | Arm::ConeSphere => true,
         Arm::SplineImplicit | Arm::SplinePair | Arm::PlanePlane | Arm::Unlaned(_) => false,
     }
+}
+
+/// **A ball that holds the whole section of two ruled walls**, each a
+/// cylinder of either kind or a cone, where the section is bounded; `None`
+/// for any other pair, and where it is not read as bounded over `reach`.
+///
+/// A section runs off without bound only along a direction that a ruling of
+/// each wall has. Two cylinders have none where their axes cross, and lie
+/// in the ball of their two slabs
+/// ([`ExtentBall::of_crossing_cylinders`]). With a cone, the least angle `δ`
+/// between a ruling of the one and a ruling of the other bounds how far from
+/// the cone's apex they meet ([`cones::whole_ball`]).
+///
+/// A reader that asks for a loop of the section reads it over this ball, and
+/// no loop is then cut. It is a quarter wider than what it holds, so the
+/// section stands clear of its edge.
+#[must_use]
+pub fn whole_section_ball<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    reach: &crate::Reach<T>,
+    band: Band,
+) -> Option<ExtentBall<T>> {
+    let ball = match arm(a.kind(), b.kind()) {
+        Arm::CylinderCylinder => cylinders::whole_ball(a, b, reach, band),
+        Arm::ConeRuled => cones::whole_ball(a, b, reach, band),
+        _ => None,
+    }?;
+    Some(ball.widened(T::from_f64(1.25)))
 }
 
 /// **Whether the section of kinds `a` and `b` is read across the region
@@ -1991,9 +2222,10 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
 #[must_use]
 pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
-        // Kept by hand beside the dispatch it mirrors: the arms that ask
-        // `region_of` in `pair_section` (cylinder×cylinder, a cone against
-        // a cylinder or a cone, plane×cylinder of either kind, plane×cone). An arm that
+        // Kept by hand beside the dispatch it mirrors: the arms that
+        // refuse without a region in `pair_section_read` (`ball_of`,
+        // `whole_of`: cylinder×cylinder, a cone against a cylinder or a
+        // cone, plane×cylinder of either kind, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
         Arm::CylinderCylinder
         | Arm::ConeRuled
@@ -2006,8 +2238,10 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
         | Arm::TorusTorus
         | Arm::ConeTorus
         | Arm::PlaneTorus
+        | Arm::EllipticMarched
         | Arm::ConeSphere
         | Arm::PlaneSphere
+        | Arm::PlaneSpheroid
         | Arm::SphereSphere
         | Arm::SplineImplicit
         | Arm::SplinePair
@@ -2018,30 +2252,55 @@ pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
 
 /// **Whether [`pair_section`] builds the section of kinds `a` and `b` at
 /// all**: by classification ([`serves`]), or through its march door, a
-/// spline wall against an implicit surface ([`SplineImplicitPose`]). Two
-/// spline walls are not among them: their section is read whole with
-/// the rows and corners they share handed in ([`spline_pair_section`]),
-/// by the reader that holds them. Read off the one dispatch ([`arm`]).
+/// spline wall against an implicit surface ([`SplineImplicitPose`]) or
+/// another spline wall ([`SplinePairPose`]), whose section is read whole
+/// with the rows and corners the two share handed in
+/// ([`spline_pair_section`]). Read off the one dispatch ([`arm`]).
 #[must_use]
 pub fn builds(a: SurfaceKind, b: SurfaceKind) -> bool {
-    serves(a, b) || arm(a, b) == Arm::SplineImplicit
+    serves(a, b) || matches!(arm(a, b), Arm::SplineImplicit | Arm::SplinePair)
 }
 
 /// **Whether a pair of kinds `a` and `b` is traced in ℝ³** (C3): each
 /// side enters the section through its implicit residual where the ℝ³
 /// tube and exhaustion enclose it
 /// ([`crate::ssi::enclose::has_implicit_enclosure`]: a plane, a
-/// cylinder, a sphere, a cone, a torus), else through its chart. So
+/// cylinder of either kind, a sphere, a cone, a torus), else through its chart. So
 /// "traced in ℝ³" means exactly that both sides have a residual
 /// enclosure, and the roster is read from there rather than kept here:
 /// a kind gains the region the day it gains its enclosure, and not
 /// before (a spindle sheet, enclosed by neither, is traced by neither).
-/// Only such a pair is read over the operation's region; a chart side's
+/// Only such a pair is read over a region (C3); a chart side's
 /// knot rectangle bounds the pair, and the region never cuts it.
 #[must_use]
 pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
     use crate::ssi::enclose::has_implicit_enclosure;
     has_implicit_enclosure(a) && has_implicit_enclosure(b)
+}
+
+/// **Whether a pair of kinds `a` and `b` is read over the region its own
+/// faces can share** (C3, [`pair_section_over`]): every pair traced in
+/// ℝ³ ([`traced_in_r3`]) but one kind, each arm reading off that region
+/// the bound it needs ([`pair_section_over`]). A pair with a chart side
+/// is bounded by its knot rectangle instead, and no region cuts it.
+///
+/// The cone pairs, a cone against a cylinder of either kind or another
+/// cone ([`ConeRuledPose`]), are read over the operation's region for now:
+/// they read a region only as a ball, and over their own a cylinder
+/// resting on a cone's apex escalates and a cone × cone build is lost
+/// (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`).
+///
+/// A plane and a cylinder of either kind read their own region's cover by
+/// its window along the wall's axis. The tilted conic is anchored at that
+/// window's middle ([`crate::plane_cylinder_section`]), so another region
+/// starts the same closed curve elsewhere, and the tilt row's lever is
+/// read from there: the pair's own, which may be longer or shorter than
+/// the operation's was. `topo`'s Boolean reads both sides of a whole
+/// turn's seam, so what it reads of a closed edge does not turn on where
+/// the curve starts.
+#[must_use]
+pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
+    traced_in_r3(a, b) && !matches!(arm(a, b), Arm::ConeRuled)
 }
 
 impl<T: Decide> CylinderSpherePose<T> {
@@ -2078,9 +2337,15 @@ impl<T: Decide> CylinderSpherePose<T> {
     }
 }
 
-/// The cylinder × sphere arm over its decided pose.
+/// **The cylinder × sphere arm over its decided pose**, read over the
+/// sphere's own ball: every component is listed whatever the region but
+/// the tangent ones, the coaxial pose's tangent circle and the far
+/// ruling's figure-eight, which are listed, and their tangency stands
+/// among the verdicts, only where `region` is not decided clear of them
+/// ([`locus_listed`], [`PairSection::decided`]).
 fn cylinder_sphere<T: Decide>(
     pose: CylinderSpherePose<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     // `winds` is read in the order the pose was asked of.
@@ -2096,7 +2361,10 @@ fn cylinder_sphere<T: Decide>(
     let ring = |carrier| {
         SectionComponent::closed_form(ComponentShape::Loop, order(true, false), None, carrier)
     };
-    let components = match pose.stance {
+    // Each arm answers its components beside whether its tangent locus,
+    // where the pose stands on one, is listed: a tangent component past
+    // the region is none of the section's (`listed_locus`).
+    let (components, listed) = match pose.stance {
         CsStance::Coaxial { coaxial, wall } => {
             decided.push(ZeroVerdict {
                 decision: SectionDecision::Coincidence(Coincident::CylinderSphere),
@@ -2108,23 +2376,34 @@ fn cylinder_sphere<T: Decide>(
                 // factored form keeps an interval evaluation tight.
                 Sign::Positive => {
                     let station = ((pose.big_r - pose.r) * (pose.big_r + pose.r)).sqrt();
-                    vec![
-                        ring(ClassCarrier::Closed(circle(station))),
-                        ring(ClassCarrier::Closed(circle(T::zero() - station))),
-                    ]
+                    (
+                        vec![
+                            ring(ClassCarrier::Closed(circle(station))),
+                            ring(ClassCarrier::Closed(circle(T::zero() - station))),
+                        ],
+                        true,
+                    )
                 }
-                Sign::Zero => vec![ring(ClassCarrier::Tangent(circle(T::zero())))],
-                Sign::Negative => Vec::new(),
+                Sign::Zero => {
+                    let equator = circle(T::zero());
+                    listed_locus(region, cylinders::closed_form_ball(&equator), band, || {
+                        ring(ClassCarrier::Tangent(equator))
+                    })
+                }
+                Sign::Negative => (Vec::new(), true),
             }
         }
         CsStance::Apart { toward, near, far } => match (near.sign, far.map(|f| f.sign)) {
-            (Sign::Negative, _) => Vec::new(),
-            (Sign::Zero, _) => vec![SectionComponent::closed_form(
-                ComponentShape::Point,
-                [false, false],
-                Some(pose.nearest_ruling(toward)),
-                ClassCarrier::Unminted(NoCarrier::Tangent),
-            )],
+            (Sign::Negative, _) => (Vec::new(), true),
+            (Sign::Zero, _) => (
+                vec![SectionComponent::closed_form(
+                    ComponentShape::Point,
+                    [false, false],
+                    Some(pose.nearest_ruling(toward)),
+                    ClassCarrier::Unminted(NoCarrier::Tangent),
+                )],
+                true,
+            ),
             // One loop, or two past the far ruling: the ruling sweep
             // counts them and witnesses each. The sphere's ball holds the
             // section, so a swept component with a cut end is a sweep
@@ -2146,7 +2425,7 @@ fn cylinder_sphere<T: Decide>(
                      pose's far reach counts: one arc bounded by two branch points where the \
                      sphere crosses the wall in one loop, the whole turn past the far ruling"
                 );
-                swept
+                let loops = swept
                     .components
                     .into_iter()
                     .map(|c| match c.cut_ends() {
@@ -2162,20 +2441,24 @@ fn cylinder_sphere<T: Decide>(
                             ClassCarrier::General,
                         )),
                     })
-                    .collect::<Result<_, _>>()?
+                    .collect::<Result<_, _>>()?;
+                (loops, true)
             }
             // The figure-eight through the far ruling's node, witnessed on
             // the ruling nearest the centre, `√((R − |d − r|)(R + |d − r|))`
             // above the foot.
+            // The loop lies on the sphere, so its ball is the sphere's.
             (Sign::Positive, Some(Sign::Zero)) => {
                 let q = (pose.offset - pose.r).abs();
                 let t = ((pose.big_r - q) * (pose.big_r + q)).sqrt();
-                vec![SectionComponent::closed_form(
-                    ComponentShape::Loop,
-                    [false, false],
-                    Some(pose.nearest_ruling(toward) + pose.axis * t),
-                    ClassCarrier::Unminted(NoCarrier::Tangent),
-                )]
+                listed_locus(region, pose.ball(), band, || {
+                    SectionComponent::closed_form(
+                        ComponentShape::Loop,
+                        [false, false],
+                        Some(pose.nearest_ruling(toward) + pose.axis * t),
+                        ClassCarrier::Unminted(NoCarrier::Tangent),
+                    )
+                })
             }
             (Sign::Positive, None) => unreachable!(
                 "the pose reads the far reach wherever the near reach is positive \
@@ -2183,7 +2466,7 @@ fn cylinder_sphere<T: Decide>(
             ),
         },
     };
-    decided.extend(pose.tangency());
+    decided.extend(where_reached(pose.tangency(), listed));
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.cylinder),
         pose: PairPose::CylinderSphere(pose),
@@ -2191,6 +2474,7 @@ fn cylinder_sphere<T: Decide>(
         components: Components::Counted(components),
         nodes: Vec::new(),
         node_sets: Vec::new(),
+        joints: Vec::new(),
     })
 }
 
@@ -2323,7 +2607,7 @@ impl PairSection<f64> {
     /// pass is carried on `world`, its key the re-posed reading's, which
     /// the whole reading runs on again. A carried component's proof moves
     /// with its carrier ([`LocusCertificate::chart_proof_moved`]), between
-    /// `pair`, the pair that was proved as it stands in the world, in the
+    /// the one of `pairs` that it names, as it stands in the world, in the
     /// search's order.
     ///
     /// # Errors
@@ -2334,7 +2618,7 @@ impl PairSection<f64> {
     pub(super) fn written_back(
         self,
         world: PairPose<f64>,
-        pair: &[Surface<f64>; 2],
+        pairs: &[[Surface<f64>; 2]],
         grid: crate::ssi::pose::Anchor,
     ) -> Result<Self, SectionError> {
         let world = match (world, &self.pose) {
@@ -2351,7 +2635,11 @@ impl PairSection<f64> {
             let locus = c
                 .certificate
                 .as_ref()
-                .and_then(|held| held.chart_proof_moved(grid, pair.clone()))
+                .and_then(|held| {
+                    pairs
+                        .iter()
+                        .find_map(|pair| held.chart_proof_moved(grid, pair.clone()))
+                })
                 .ok_or(SsiError::UnsupportedCertificate {
                     what: crate::ssi::pose::PROOF_NOT_MOVED,
                 })
@@ -2432,6 +2720,25 @@ impl PairSection<f64> {
             ..self
         })
     }
+
+    /// **The section with each carried proof naming `plane`**, the plane it
+    /// was asked of, where the search read it from another origin
+    /// ([`LocusCertificate::naming`]); a proof that cannot is kept as it is,
+    /// and covers what it read.
+    pub(super) fn naming(mut self, plane: &Surface<f64>, band: Band) -> Self {
+        if let Components::Counted(listed) = &mut self.components {
+            for component in listed {
+                if let ClassCarrier::Fitted(fitted) = &mut component.carrier
+                    && let Ok(carried) = &mut **fitted
+                    && let Some(named) =
+                        (carried.certificate.as_ref()).and_then(|c| c.naming(plane, band))
+                {
+                    carried.certificate = Some(named);
+                }
+            }
+        }
+        self
+    }
 }
 
 impl<T: Decide> PairSection<T> {
@@ -2441,10 +2748,19 @@ impl<T: Decide> PairSection<T> {
     }
 
     /// Every `Zero` verdict that chose the arm, less a tangency whose
-    /// locus the arm lists over the region and the region is decided
-    /// clear of (module docs).
+    /// locus the arm does not list because the region is decided clear of
+    /// it: the locus itself where the arm lists over the region, or the
+    /// ball that holds it where the arm lists over a bounded side's ball
+    /// (`locus_listed`; module docs).
     pub fn decided(&self) -> &[ZeroVerdict] {
         &self.decided
+    }
+
+    /// **Whether a pole of the pair's spline wall is on its plane**: the
+    /// section is then whole lines of the wall's chart that end at the pole, or
+    /// the pole alone (`spline_implicit::pole_lines`).
+    pub fn through_a_pole(&self) -> bool {
+        matches!(&self.pose, PairPose::SplineImplicit(pose) if pose.through_a_pole())
     }
 
     /// The components, as classified.
@@ -2471,6 +2787,12 @@ impl<T: Decide> PairSection<T> {
     /// every arc that ends at a node is in exactly one.
     pub fn node_sets(&self) -> &[NodeSet] {
         &self.node_sets
+    }
+
+    /// **The section's points on the seams of a closed wall**
+    /// ([`SectionJoint`]).
+    pub fn joints(&self) -> &[SectionJoint<T>] {
+        &self.joints
     }
 
     /// The components a closed form counts, where one does.
@@ -2598,6 +2920,11 @@ impl<T: Decide> PairSection<T> {
             }
             Components::Counted(listed) => {
                 for c in listed {
+                    // A refused arc carries its own cause, which `matched`
+                    // answers.
+                    if matches!(c.carrier, ClassCarrier::ArcRefused { .. }) {
+                        continue;
+                    }
                     if let Some(why) = c.carrier.unminted() {
                         return Err(CarryError::Refused(CarryRefusal::Unminted(why)));
                     }
@@ -2614,6 +2941,7 @@ impl<T: Decide> PairSection<T> {
         Ok(CarriedSection {
             components,
             nodes: self.nodes.clone(),
+            joints: self.joints.clone(),
             lever: self.lever,
         })
     }
@@ -2768,6 +3096,7 @@ impl<T: Decide> PairSection<T> {
                         "a component the classification closes on a carrier that does not repeat",
                     )),
                 (ClassCarrier::Span { curve, span }, _) => Ok(CarriedComponent {
+                    line: None,
                     carrier: StatedCurve::new(curve.clone()),
                     span: *span,
                     shape: c.shape,
@@ -2808,7 +3137,7 @@ impl<T: Decide> PairSection<T> {
     /// end, the two at its two ends.
     ///
     /// Why the branch is that one: every point of a component lies within
-    /// its branch's pad, in its tube's pieces ([`CarriedComponent::pad`],
+    /// its branch's pad, in its pieces ([`CarriedComponent::pad`],
     /// closeness), and each cut end and the witness is a point of the
     /// component (the witness decided inside the ball, a cut end within the
     /// band's escalation edge of its boundary, where an open branch's end
@@ -2948,8 +3277,8 @@ impl<T: Decide> PairSection<T> {
     /// carrier, so that no chord cut from it straddles its span's ends:
     /// the span is `at` to `at` plus a turn, and the carrier is as it
     /// is. A circle, an ellipse or a spiric, whose parameter is an angle,
-    /// takes its witness at the new span's middle; a fitted loop, a periodic cubic
-    /// with no start, keeps its own, which its reach is read about. A
+    /// takes its witness at the new span's middle; a fitted loop, a periodic
+    /// spline with no start, keeps its own, which its reach is read about. A
     /// component that is open is returned as it is.
     ///
     /// # Errors
@@ -2969,6 +3298,7 @@ impl<T: Decide> PairSection<T> {
             Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
                 let span = (at, at + turn);
                 Ok(CarriedComponent {
+                    line: None,
                     span,
                     witness: component.carrier.mid_point(span.0, span.1),
                     ..component.clone()
@@ -2981,6 +3311,7 @@ impl<T: Decide> PairSection<T> {
                 let (base, _) = p.base_span_in();
                 let at = geom_core::period::Period::new(p.period()).at_or_above(at, base);
                 Ok(CarriedComponent {
+                    line: None,
                     span: (at, at + turn),
                     ..component.clone()
                 })
@@ -3037,7 +3368,7 @@ pub struct FittedCarrier<T: Real> {
     /// How far the witness may stand from the loop, in metres
     /// ([`CarriedComponent::reach`]).
     pub reach: f64,
-    /// Its tube's pieces with the carrier's run over each
+    /// Its pieces with the carrier's run over each
     /// ([`CarriedComponent::runs`]).
     pub runs: Vec<TubeRun>,
     /// The node ends of a branch the march ended at a node
@@ -3103,6 +3434,7 @@ impl<T: Decide> FittedCarrier<T> {
             }
         };
         Ok(CarriedComponent {
+            line: None,
             carrier: StatedCurve::new(self.proved.carrier),
             span: self.proved.span,
             shape,
@@ -3423,7 +3755,15 @@ fn march_over_the_ball(
     let pose = section.pose();
     let domain = pose.domain();
     let branches = |o: crate::ssi::SsiOutcome| o.branches;
-    let out = match pose {
+    let swept = matches!(
+        pose,
+        PairPose::SphereTorus(_)
+            | PairPose::CylinderTorus(_)
+            | PairPose::TorusTorus(_)
+            | PairPose::ConeTorus(_)
+            | PairPose::PlaneTorus(_)
+    );
+    let mut out = match pose {
         PairPose::CylinderSphere(p) => {
             crate::ssi::march_cylinder_sphere(p, &section.seeds(), domain, band)
         }
@@ -3432,6 +3772,7 @@ fn march_over_the_ball(
             crate::ssi::march_cylinder_torus(p, domain, band).map(branches)
         }
         PairPose::TorusTorus(p) => crate::ssi::march_torus_torus(p, domain, band).map(branches),
+        PairPose::EllipticMarched(p) => crate::ssi::march_elliptic(p, domain, band).map(branches),
         PairPose::ConeTorus(p) => crate::ssi::march_cone_torus(p, domain, band).map(branches),
         PairPose::PlaneTorus(p) => crate::ssi::march_plane_torus(p, domain, band).map(branches),
         PairPose::CylinderCylinder(p) => {
@@ -3459,6 +3800,7 @@ fn march_over_the_ball(
         }
         // Every component is a closed form, so none asks the march.
         PairPose::PlaneSphere(_)
+        | PairPose::PlaneSpheroid(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
         | PairPose::PlaneElliptic(_)
@@ -3477,62 +3819,77 @@ fn march_over_the_ball(
         }
         _ => None,
     };
-    out.into_iter()
-        .map(|br| {
-            let closed = matches!(br.end, BranchEnd::Closed);
-            // The carry is the reader of the narrow rung, so it asks it.
-            let locus = br.locus().narrowed().ok_or(CarryError::Desync(
-                "an ℝ³ march's certificate proved no spatial tube",
-            ))?;
-            let certificate = locus.limbs().ok_or(CarryError::Desync(
-                "an ℝ³ march's certificate left no limbs' numbers",
-            ))?;
-            let (carrier, params) = (br.carrier(), br.params());
-            let net = locus.net();
-            let tube = Tube::of(
-                (&net, closed),
+    let carry = |br: &crate::ssi::SsiBranch| -> Result<FittedCarrier<f64>, CarryError> {
+        let closed = matches!(br.end, BranchEnd::Closed);
+        // The carry is the reader of the narrow rung, so it asks it.
+        let locus = br.locus().narrowed().ok_or(CarryError::Desync(
+            "an ℝ³ march's certificate proved no spatial tube",
+        ))?;
+        let certificate = locus.limbs().ok_or(CarryError::Desync(
+            "an ℝ³ march's certificate left no limbs' numbers",
+        ))?;
+        let (carrier, params) = (br.carrier(), br.params());
+        let net = locus.net();
+        let tube = Tube::of(
+            (&net, closed),
+            (a, b),
+            certificate,
+            geom::mid_param(params.0, params.1),
+        )?;
+        let winding = if closed {
+            let read = |s| winds::winding(s, carrier, params, &tube.narrow, &[]);
+            [read(a), read(b)]
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(CarryRefusal::Winds)?
+                .try_into()
+                .map_err(|_| CarryError::Desync("a branch's winding is read per operand"))?
+        } else {
+            [Winding::default(); 2]
+        };
+        let nodes = match (br.end, lever) {
+            (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
+                (carrier, params),
                 (a, b),
-                certificate,
-                geom::mid_param(params.0, params.1),
-            )?;
-            let winding = if closed {
-                let read = |s| winds::winding(s, carrier, params, &tube.narrow);
-                [read(a), read(b)]
-                    .into_iter()
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(CarryRefusal::Winds)?
-                    .try_into()
-                    .map_err(|_| CarryError::Desync("a branch's winding is read per operand"))?
-            } else {
-                [Winding::default(); 2]
-            };
-            let nodes = match (br.end, lever) {
-                (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
-                    (carrier, params),
-                    (a, b),
-                    (&net, certificate),
-                    ([from, to], section.nodes()),
-                    (lever, band),
-                )?,
-                (BranchEnd::Node { .. }, None) => {
-                    return Err(CarryError::Desync(
-                        "a march ended a branch at a node of a pose that lists none",
-                    ));
-                }
-                _ => NodeEnds::default(),
-            };
-            Ok(FittedCarrier {
-                proved: Proved::of(locus),
-                end: br.end,
-                witness: br.witness,
-                winding,
-                pad: tube.pad,
-                reach: tube.reach,
-                runs: tube.runs,
-                nodes,
-            })
+                (&net, certificate),
+                ([from, to], section.nodes()),
+                (lever, band),
+            )?,
+            (BranchEnd::Node { .. }, None) => {
+                return Err(CarryError::Desync(
+                    "a march ended a branch at a node of a pose that lists none",
+                ));
+            }
+            _ => NodeEnds::default(),
+        };
+        Ok(FittedCarrier {
+            proved: Proved::of(locus),
+            end: br.end,
+            witness: br.witness,
+            winding,
+            pad: tube.pad,
+            reach: tube.reach,
+            runs: tube.runs,
+            nodes,
         })
-        .collect()
+    };
+    // A branch a reading here refuses is read again on shorter spans, and
+    // the refusal stands once it has none left to halve (`ssi::refine`).
+    loop {
+        let carried: Vec<_> = out.iter().map(carry).collect();
+        let refused = |k: usize| matches!(&carried[k], Err(e) if e.spans_may_answer());
+        if (0..carried.len()).any(refused)
+            // question-mark: not-a-search — every refused branch is asked, and one that does
+            //   not certify on shorter spans leaves no section to carry.
+            && let Some(finer) =
+                crate::ssi::finer_marched(out.clone(), refused, (a, b), (domain, swept), band)
+                    .map_err(CarryRefusal::March)?
+        {
+            out = finer;
+            continue;
+        }
+        return carried.into_iter().collect();
+    }
 }
 
 /// Whether a listed component and the branch holding its witness end
@@ -3646,22 +4003,24 @@ fn carried_node_ends(
 /// - **the tube**, the widest rung's chain: the cover the march's
 ///   exhaustiveness accounts the section to. Every point of the section
 ///   in it is on this arc, but in a node's cube at an end (C2's node
-///   end), where the node's other arcs meet it, so its boxes are the runs
-///   a site's foot is sought over ([`CarriedComponent::runs`]);
+///   end), where the node's other arcs meet it. Its boxes are as long as
+///   the carrier's spans, so no reader takes them for where the arc is;
 /// - **the narrow chain**, the narrowest proving rung's: the same arc,
 ///   a piece of it in every box, from one end of the carrier to the
 ///   other. The witness's reach ([`CarriedComponent::reach`]) is read
 ///   off it, its boxes are the winding's pieces ([`winds`]), which read
-///   a loop whose boxes meet only their neighbours, and the pad
-///   ([`CarriedComponent::pad`]) is read off it and, on an open arc,
-///   off the tube's two end boxes with it.
+///   a loop whose boxes meet only their neighbours. It and, on an open
+///   arc, the tube's two end boxes with it hold every point of the
+///   component: the pad ([`CarriedComponent::pad`]) is read off them, and
+///   they are the runs a site's foot is sought over
+///   ([`CarriedComponent::runs`]).
 struct Tube {
     /// The narrow chain, the winding's pieces.
     narrow: Vec<winds::Piece>,
     pad: f64,
     reach: f64,
-    /// The tube's boxes with the carrier's span over each
-    /// ([`CarriedComponent::runs`]).
+    /// The boxes that hold the component, with the carrier's span over
+    /// each ([`CarriedComponent::runs`]).
     runs: Vec<TubeRun>,
 }
 
@@ -3685,7 +4044,7 @@ impl Tube {
         certificate: &SsiCertificate,
         at: f64,
     ) -> Result<Self, CarryError> {
-        use crate::ssi::certify::counted_chain;
+        use crate::ssi::certify::{counted_chain, counted_narrow};
         let crate::ssi::SsiTube::Spatial {
             radius,
             narrow: Some(narrow),
@@ -3696,35 +4055,31 @@ impl Tube {
                 "a carried branch's certificate holds no narrow rung of a spatial tube",
             ));
         };
-        let counted = |rung, boxes, what| {
-            counted_chain(net, pair, (rung, boxes), nodes).ok_or(CarryError::Desync(what))
-        };
-        let chain = counted(
-            radius,
-            certificate.tube_boxes,
-            "a marched branch's tube is not the chain its certificate counted",
+        let chain = counted_chain(net, pair, (radius, certificate.tube_boxes), nodes).ok_or(
+            CarryError::Desync("a marched branch's tube is not the chain its certificate counted"),
         )?;
         // One rung, one chain: no narrower rung proved.
         let narrow = if narrow.rung == radius && narrow.boxes == certificate.tube_boxes {
             None
         } else {
-            Some(counted(
-                narrow.rung,
-                narrow.boxes,
-                "a marched branch's narrow chain is not the one its certificate counted",
-            )?)
+            Some(
+                counted_narrow(net, pair, narrow, nodes).ok_or(CarryError::Desync(
+                    "a marched branch's narrow chain is not the one its certificate counted",
+                ))?,
+            )
         };
         let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
-        let ends = match (closed, chain.first(), chain.last()) {
-            (false, Some(&(first, _, from)), Some(&(last, _, to))) => {
-                vec![(first, from), (last, to)]
-            }
-            _ => Vec::new(),
+        let end = |b: Option<&(crate::ssi::enclose::Box3, _, (f64, f64))>| {
+            b.filter(|_| !closed).map(|&(b, _, span)| (b, span))
         };
-        let pieces: Vec<TubePiece> = narrow
+        let held: Vec<_> = end(chain.first())
+            .into_iter()
+            .chain(narrow.iter().map(|&(b, _, span)| (b, span)))
+            .chain(end(chain.last()))
+            .collect();
+        let pieces: Vec<TubePiece> = held
             .iter()
-            .map(|&(b, _, span)| (b, span))
-            .chain(ends)
+            .copied()
             .map(|(b, span)| TubePiece {
                 boxes: vec![b],
                 span,
@@ -3732,9 +4087,9 @@ impl Tube {
             })
             .collect();
         let TubeRead { pad, reach } = pad_and_reach(net, &pieces, certificate.hull_sup, at)?;
-        let runs = chain
+        let runs = held
             .iter()
-            .map(|&(b, _, span)| TubeRun::of(b, span))
+            .map(|&(b, span)| TubeRun::of(b, span))
             .collect::<Option<Vec<_>>>()
             .ok_or(CarryError::Refused(CarryRefusal::TubeUnread(
                 LoopTubeRefusal::NotFinite,
@@ -3997,7 +4352,7 @@ pub enum CarryRefusal {
     /// ([`geom::PieceWalkRefusal::refusal`]).
     Unwalked(geom::PieceWalkRefusal),
     /// A listed component's two cut ends, and its witness where it lists
-    /// one, lie on two marched arcs, each within its pad and in its tube's
+    /// one, lie on two marched arcs, each within its pad and in its
     /// pieces (`PairSection::ended_by`), so no reading tells which arc is
     /// the component's: near a grazing crossing the ball cuts the section
     /// twice within an arc's pad, and a component whose two cut ends both
@@ -4136,6 +4491,22 @@ impl CarryError {
     /// The refusal of a carry an undecided reading leaves open.
     pub(crate) const fn undecided(reading: Indeterminate) -> Self {
         Self::Escalated(CarryMargin::of(reading))
+    }
+
+    /// **Whether a carrier on shorter spans may be carried where this one
+    /// is refused**: a loop's boxes too wide to tell its turns, two arcs'
+    /// too wide to stand apart, or a reading in the band. What a branch is
+    /// read in is as wide as its spans are long; every other refusal is of
+    /// the section, or a fault.
+    pub(crate) const fn spans_may_answer(&self) -> bool {
+        matches!(
+            self,
+            Self::Escalated(_)
+                | Self::Refused(
+                    CarryRefusal::Winds(WindsRefusal::Unseparated | WindsRefusal::Unordered)
+                        | CarryRefusal::PadsMeet { .. }
+                )
+        )
     }
 }
 
@@ -4332,6 +4703,8 @@ pub struct CarriedComponent<T: Real> {
     /// is an exact smooth arc: a plane × cone parabola's or hyperbola's
     /// ([`crate::ConicBranch::arc`]).
     certificate: Option<T::Carries<LocusCertificate<T>>>,
+    /// [`Self::chart_line`]'s answer.
+    line: Option<(crate::ssi::ChartAxis, f64)>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
@@ -4417,13 +4790,14 @@ pub struct CarriedComponent<T: Real> {
     /// not at the node escalates ([`CarriedSection::site`]).
     /// [`Self::pad`] is the widest of them.
     pub boxes: Vec<PadBox>,
-    /// **The tube's pieces with the carrier's run over each** (C2 limb
-    /// 3), in the tube's order; empty for a closed form, whose foot is
-    /// found in closed form. A site's foot is read over the run of every
-    /// piece it lies in, the least gap kept, and a site in none is not on
-    /// the component ([`Self::witness`]), so its parameter is the
-    /// certificate's place for it and the sites' order along the
-    /// component follows from the pieces'.
+    /// **The pieces that hold the component, with the carrier's run over
+    /// each** (C2 limb 3), in the carrier's order: a marched branch's narrow
+    /// chain, with an open arc's two end boxes of the tube; empty for a closed form,
+    /// whose foot is found in closed form. A site's foot is read over the run
+    /// of every piece it lies in, the least gap kept, and a site in none is
+    /// not on the component ([`Self::witness`]), so its parameter is the
+    /// certificate's place for it and the sites' order along the component
+    /// follows from the pieces'.
     pub runs: Vec<TubeRun>,
 }
 
@@ -4444,6 +4818,7 @@ impl geom_core::OverScalar for Branches {
                 span: c.span.projected(),
                 shape: c.shape,
                 certificate: None,
+                line: c.line,
                 winds: c.winds,
                 pad: c.pad,
                 reach: c.reach,
@@ -4610,6 +4985,15 @@ impl<T: Real> CarriedComponent<T> {
         self.certificate.as_ref()
     }
 
+    /// **The line of a spline wall's chart that the component is**, where it was
+    /// known as one ([`crate::screw_stand`], and a plane through a pole): the parameter
+    /// that it holds, and where. Its carrier runs along it at the chart's
+    /// own parameter.
+    #[must_use]
+    pub fn chart_line(&self) -> Option<(crate::ssi::ChartAxis, f64)> {
+        self.line
+    }
+
     /// **The carrier, where the component's certificate covers it over
     /// `span`** ([`LocusCertificate::covers_curve`]): the evidence that
     /// the piece lies on both surfaces. Refused for a closed form, which
@@ -4674,6 +5058,7 @@ impl<T: Decide> CarriedComponent<T> {
     pub fn closed_loop(curve: &Curve3<T>, winds: [bool; 2]) -> Option<Self> {
         let turn = curve.period()?;
         Some(CarriedComponent {
+            line: None,
             carrier: StatedCurve::new(curve.clone()),
             span: (T::zero(), turn.length()),
             shape: ComponentShape::Loop,
@@ -4693,6 +5078,7 @@ impl<T: Decide> CarriedComponent<T> {
     #[must_use]
     pub fn uncertified(carrier: Curve3<T>, span: (T, T), shape: ComponentShape) -> Self {
         CarriedComponent {
+            line: None,
             witness: carrier.mid_point(span.0, span.1),
             carrier: StatedCurve::new(carrier),
             span,
@@ -4734,7 +5120,7 @@ impl<T: Decide> CarriedComponent<T> {
     /// site's orthogonal foot within the band's zero, its place along the
     /// component, or the span's end of an open one it stands past;
     /// otherwise the reading escalates. A point in no piece is not on the component: every point
-    /// of it lies in its tube's pieces. A component with no runs (a closed
+    /// of it lies in its pieces. A component with no runs (a closed
     /// form) reads its foot on the whole carrier. Where the component is
     /// read by its cells ([`Self::boxes`]) the pad is the widest of the
     /// boxes `p` lies in, each widened by the band's escalation, and
@@ -4796,7 +5182,7 @@ impl<T: Decide> CarriedComponent<T> {
                 .foot_within(p, (r0, r1), geom::mid_param(r0, r1), padded);
             foot = Some(foot.map_or(at, |f| f.least(at)));
         }
-        // Every point of the component lies in its tube's pieces: a point
+        // Every point of the component lies in its pieces: a point
         // in none is not on it, as a point in none of its boxes is not.
         // A closed form has no pieces, and reads its foot on the whole
         // carrier, in closed form.
@@ -5311,8 +5697,67 @@ impl<T: Decide> CarriedComponent<T> {
             ))
     }
 
+    /// **The foot of a site that stands beside this arc's end `end`**, a
+    /// joint's, `beside` its open distance from the joint. A site in the band
+    /// of a joint may be the joint or a point beside it, and where it lies on
+    /// the arc its germ leaves the joint along, both readings name that arc
+    /// and this one place, so nothing rests on which it is. Where the site
+    /// stands past the arc's end instead, one of them runs a stretch of the
+    /// other arc and one does not.
+    ///
+    /// The place is by `end`: an arc that goes once round has both its ends
+    /// at one joint, and a site by its other end lies on it as well.
+    ///
+    /// **The direction picks the end, and the foot is read by that end.** Two
+    /// readers keep that order, each with its own decision of the direction:
+    /// [`CarriedSection::left`] for a germ (`SectionSiteRead::JointHeading`),
+    /// and `topo`'s `chord_join` for a chord's end, through
+    /// [`EndsAt::foot`] (`ChordJoinRead::CarriedLeave`). A change to the one
+    /// is owed to the other.
+    ///
+    /// # Errors
+    ///
+    /// `beside`, where the arc does not hold the site by `end`; a desync of
+    /// its reading.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the arc's reading of the site is spliced where it answers, and superseded where the site refuses by its distance from the joint"
+    )]
+    fn beside_end(
+        &self,
+        p: Point3<T>,
+        end: SpanEnd,
+        beside: BesideJoint,
+        band: Band,
+    ) -> Result<T, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        use geom_core::k_stats::{BandSide, decide_past, sealed};
+        let read = sealed(|| {
+            let Some(t) = self.reads(p, band)? else {
+                return Ok(None);
+            };
+            let from = match end {
+                SpanEnd::Start => self.span.0,
+                SpanEnd::End => self.span.1,
+            };
+            let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, from);
+            let along = Margin::metered_sup((t - from).abs(), sup);
+            let by_end = decide_past(SectionSiteRead::SiteByJointEnd, along, band)
+                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+            Ok(matches!(by_end, BandSide::Within(_)).then_some(t))
+        })
+        .splice_where(|read| matches!(read, Ok(Some(_))));
+        match read {
+            Ok(Some(t)) => Ok(t),
+            Ok(None) | Err(SiteRefusal::Escalated(_)) => Err(beside.refuse()),
+            Err(desync) => Err(desync),
+        }
+    }
+
     /// **Whether `w` lies on this component, as the carry reads it**
-    /// ([`Self::witness`]): within its pad and in its tube's pieces. The
+    /// ([`Self::witness`]): within its pad and in its pieces. The
     /// carry matches a listed component's cut ends and witness to a
     /// marched branch by this reading alone.
     ///
@@ -5391,6 +5836,7 @@ fn distinct<T: geom::StoresFoot>(
 pub struct CarriedSection<T: Real> {
     components: Vec<CarriedComponent<T>>,
     nodes: Vec<SectionNode<T>>,
+    joints: Vec<SectionJoint<T>>,
     lever: geom_core::Lever<T>,
 }
 
@@ -5412,8 +5858,21 @@ pub struct SiteFoot<T: Real> {
 pub enum SiteReading<T: Real> {
     /// The node with this index ([`CarriedSection::nodes`]).
     AtNode(usize),
+    /// The point two arc ends are joined at ([`SectionJoint`]): which of
+    /// them a germ there rides is the direction it leaves in
+    /// ([`CarriedSection::left`]).
+    AtJoint(JoinedEnds<T>),
     /// A point of one component, off every node.
     OnArc(SiteFoot<T>),
+}
+
+/// A site as [`CarriedSection::site_or_beside`] reads it.
+enum Placed<T: Real> {
+    /// Its reading.
+    Read(SiteReading<T>),
+    /// Beside one joint, decided off every other: the arcs' ends there, and
+    /// the open distance.
+    Beside(JoinedEnds<T>, BesideJoint),
 }
 
 /// **A pick of one branch of a face pair's section**: which loop or
@@ -5577,6 +6036,195 @@ fn at_node<T: Decide>(
     Ok((found, apart))
 }
 
+/// **How a site stands to a joint**, or an arc's end at one
+/// ([`joint_stand`]).
+#[derive(Clone, Debug)]
+enum JointStand {
+    /// It is the joint.
+    At,
+    /// Within the band of it and not decided at it.
+    Beside(BesideJoint),
+    /// Decided off it, or there is no joint.
+    Off,
+}
+
+/// The open sign of a site's distance from a joint, for a reader that finds
+/// the site no other place to refuse with ([`Self::refuse`]).
+#[derive(Clone, Debug)]
+struct BesideJoint(geom_core::k_stats::InBandSign);
+
+impl BesideJoint {
+    /// The refusal of a site that may be the joint or a point beside it,
+    /// where the two readings differ.
+    fn refuse(self) -> SiteRefusal {
+        self.0.escalate().map_or(
+            SiteRefusal::Desync("a site decided at a joint is read beside it"),
+            SiteRefusal::undecided,
+        )
+    }
+}
+
+/// How `p` stands to the joint at `point`: the one reading of whether a site
+/// stands at a joint. It asks only whether the two are within the band of
+/// each other, and leaves an open sign to its reader.
+fn joint_stand<T: Decide>(
+    point: Point3<T>,
+    p: Point3<T>,
+    band: Band,
+) -> Result<JointStand, SiteRefusal> {
+    use geom_core::k_stats::{BandSide, decide_past};
+    let off = Margin::norm3(p - point);
+    match decide_past(SectionSiteRead::SiteAtJoint, off, band)
+        .map_err(|e| SiteRefusal::undecided(e.erased()))?
+    {
+        BandSide::Past => Ok(JointStand::Off),
+        BandSide::Within(sign) if sign.is_zero() => Ok(JointStand::At),
+        BandSide::Within(sign) => Ok(JointStand::Beside(BesideJoint(sign))),
+    }
+}
+
+/// How far `p` and `q` stand apart by their values, last where a scalar holds
+/// none: the order a refusal names the nearest of several points by. It
+/// decides nothing.
+fn apart_by_value<T: Decide>(p: Point3<T>, q: Point3<T>) -> f64 {
+    (p - q).norm().point_value().unwrap_or(f64::INFINITY)
+}
+
+/// **The refusal of a site read on both arcs `(i, j)` of a joint and not at
+/// it**: the distance of the site `p` from the nearest such joint, rejected,
+/// of `off`, the points of the joints it is decided off. `None` where the two
+/// are joined nowhere.
+fn beside_joint<T: Decide>(
+    p: Point3<T>,
+    off: &[(Point3<T>, JoinedEnds<T>)],
+    (i, j): (usize, usize),
+    band: Band,
+) -> Option<SiteRefusal> {
+    let joins = |ends: &JoinedEnds<T>| {
+        let [(a, _), (b, _)] = ends.ends;
+        (a, b) == (i, j) || (b, a) == (i, j)
+    };
+    let (nearest, _) = (off.iter().filter(|(_, ends)| joins(ends)))
+        .min_by(|(a, _), (b, _)| apart_by_value(p, *a).total_cmp(&apart_by_value(p, *b)))?;
+    let nearest = geom_core::k_stats::decide_reported(
+        SectionSiteRead::SiteAtJoint,
+        Margin::norm3(p - *nearest),
+        band,
+    );
+    let nearest = match nearest {
+        Ok(decided) => decided,
+        Err(e) => return Some(SiteRefusal::undecided(e.erased())),
+    };
+    let rejected = geom_core::k_stats::gate_rejection(
+        SectionSiteRead::SiteAtJoint,
+        nearest,
+        band,
+        geom_core::SizedPass::Zero,
+    );
+    Some(SiteRefusal::undecided(rejected.erased()))
+}
+
+/// The joints a component's start and its end stand at, where they do
+/// ([`CarriedSection::joints_of`]).
+#[derive(Clone, Copy, Debug)]
+pub struct EndJoints<T: Real>([Option<Point3<T>>; 2]);
+
+impl<T: Decide> EndJoints<T> {
+    /// Of a component neither of whose ends is joined.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self([None; 2])
+    }
+
+    /// How the component's start and its end stand to the site `p`.
+    ///
+    /// # Errors
+    ///
+    /// A distance that is not decided past the band or within it.
+    pub fn at(&self, p: Point3<T>, band: Band) -> Result<EndsAt, SiteRefusal> {
+        let stands = |joint: Option<Point3<T>>| {
+            joint.map_or(Ok(JointStand::Off), |q| joint_stand(q, p, band))
+        };
+        let [start, end] = self.0;
+        Ok(EndsAt([stands(start)?, stands(end)?]))
+    }
+}
+
+/// **How a component's two ends stand to one site** ([`EndJoints::at`]).
+#[derive(Clone, Debug)]
+pub struct EndsAt([JointStand; 2]);
+
+impl EndsAt {
+    /// Whether the start and whether the end stand at the site.
+    #[must_use]
+    pub fn at(&self) -> [bool; 2] {
+        [0, 1].map(|i| matches!(self.0[i], JointStand::At))
+    }
+
+    /// The first end in the band of the site and not decided at it.
+    #[must_use]
+    pub fn beside(&self) -> Option<SpanEnd> {
+        let beside = |i: usize| matches!(self.0[i], JointStand::Beside(_));
+        match [beside(0), beside(1)] {
+            [true, _] => Some(SpanEnd::Start),
+            [false, true] => Some(SpanEnd::End),
+            [false, false] => None,
+        }
+    }
+
+    /// **The foot on `component` of a site beside a joint**, which a germ
+    /// leaves `up` the component or down it: the site's own place by the end
+    /// that such a germ leaves a joint from
+    /// ([`CarriedComponent::beside_end`]).
+    ///
+    /// # Errors
+    ///
+    /// The site's distance from the joint, where it has no such place: the
+    /// joint is the component's other end, or the site stands off the arc.
+    pub fn foot<T: geom::StoresFoot>(
+        self,
+        component: &CarriedComponent<T>,
+        p: Point3<T>,
+        up: bool,
+        band: Band,
+    ) -> Result<T, SiteRefusal> {
+        let [start, end] = self.0;
+        let (own, other, which) = if up {
+            (start, end, SpanEnd::Start)
+        } else {
+            (end, start, SpanEnd::End)
+        };
+        match (own, other) {
+            (JointStand::Beside(beside), JointStand::Off | JointStand::Beside(_)) => {
+                component.beside_end(p, which, beside, band)
+            }
+            (_, JointStand::Beside(beside)) | (JointStand::Beside(beside), _) => {
+                Err(beside.refuse())
+            }
+            _ => Err(SiteRefusal::Desync(
+                "a site beside no joint is read beside one",
+            )),
+        }
+    }
+}
+
+/// **The arc a germ leaves its site along** ([`CarriedSection::left`]).
+#[derive(Clone, Copy, Debug)]
+pub enum LeftAlong<T: Real> {
+    /// The site is the node with this index, whose arcs its rays tell
+    /// apart ([`CarriedSection::end_at`]).
+    Node(usize),
+    /// One arc, and the site's foot on it.
+    Arc {
+        /// The foot: at a joint, the end of the arc that leaves it.
+        foot: SiteFoot<T>,
+        /// Whether the arc leaves a joint forward, at a site at the joint or
+        /// in the band of it; `None` off every joint, where the caller reads
+        /// it ([`CarriedSection::heading`]).
+        up: Option<bool>,
+    },
+}
+
 impl<T: Decide> CarriedSection<T> {
     /// The components.
     pub fn components(&self) -> &[CarriedComponent<T>] {
@@ -5609,17 +6257,55 @@ impl<T: Decide> CarriedSection<T> {
     /// # Errors
     ///
     /// [`SiteRefusal`]: a site on no component, or on two that share no
-    /// node, is a desync; one on two arcs that share a node it is not
-    /// decided at escalates on its distance from that node, an in-band
-    /// reading near a crossing, and so does one in a node's own box
-    /// ([`PadBox::node`]) that it is not decided at.
+    /// node and no joint, is a desync; one on two arcs that share a node or
+    /// a joint it is not decided at escalates on its distance from that
+    /// point, an in-band reading near a crossing, and so does one in a node's
+    /// own box ([`PadBox::node`]) that it is not decided at.
     pub fn site(&self, p: Point3<T>, band: Band) -> Result<SiteReading<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        match self.site_or_beside(p, band)? {
+            Placed::Read(read) => Ok(read),
+            Placed::Beside(_, beside) => Err(beside.refuse()),
+        }
+    }
+
+    /// [`Self::site`], a site beside a joint handed back for a reader that
+    /// knows which way it leaves.
+    fn site_or_beside(&self, p: Point3<T>, band: Band) -> Result<Placed<T>, SiteRefusal>
     where
         T: geom::StoresFoot,
     {
         let (node, apart) = at_node(&self.nodes, p, band)?;
         if let Some(n) = node {
-            return Ok(SiteReading::AtNode(n));
+            return Ok(Placed::Read(SiteReading::AtNode(n)));
+        }
+        let mut off_joints = Vec::new();
+        let mut beside_one = None;
+        for joint in &self.joints {
+            let Ok(ends) = joint.joined else {
+                continue;
+            };
+            // question-mark: which — the answer names the joint the site stands at.
+            match joint_stand(joint.point, p, band)? {
+                JointStand::At => return Ok(Placed::Read(SiteReading::AtJoint(ends))),
+                JointStand::Beside(beside) => {
+                    // No section known to be carried has two joints this
+                    // near: the arc between them is too short to march, or
+                    // the two arcs stand too near to be held apart.
+                    if beside_one.replace((ends, beside.clone())).is_some() {
+                        return Err(beside.refuse());
+                    }
+                }
+                JointStand::Off => off_joints.push((joint.point, ends)),
+            }
+        }
+        if let Some((ends, beside)) = beside_one {
+            // No section known to be carried has a node this near a joint:
+            // the listing refuses the pose.
+            self.off_node_boxes(p, &apart, band)?;
+            return Ok(Placed::Beside(ends, beside));
         }
         let mut found: Option<(usize, Reaching<T>)> = None;
         for (k, c) in self.components.iter().enumerate() {
@@ -5635,12 +6321,7 @@ impl<T: Decide> CarriedSection<T> {
                     .flatten()
                     .filter(|n| c.shape.nodes().contains(&Some(*n)))
                     .min_by(|&m, &n| {
-                        let d = |k: usize| {
-                            (p - self.nodes[k].point)
-                                .norm()
-                                .point_value()
-                                .unwrap_or(f64::INFINITY)
-                        };
+                        let d = |k: usize| apart_by_value(p, self.nodes[k].point);
                         d(m).total_cmp(&d(n))
                     });
                 return Err(match shared {
@@ -5656,7 +6337,9 @@ impl<T: Decide> CarriedSection<T> {
                         )
                         .erased(),
                     ),
-                    None => SiteRefusal::Desync("a site lies on two components of its section"),
+                    None => beside_joint(p, &off_joints, (first, k), band).unwrap_or(
+                        SiteRefusal::Desync("a site lies on two components of its section"),
+                    ),
                 });
             }
             found = Some((k, t));
@@ -5664,6 +6347,24 @@ impl<T: Decide> CarriedSection<T> {
         let (component, witness) = found.ok_or(SiteRefusal::Desync(
             "a site lies on no component of its section",
         ))?;
+        self.off_node_boxes(p, &apart, band)?;
+        let on = &self.components[component];
+        let t = on.foot_along(p, witness, band)?;
+        Ok(Placed::Read(SiteReading::OnArc(SiteFoot {
+            component,
+            t,
+            tangent: on.carrier.ders1(t).1,
+        })))
+    }
+
+    /// Refuses a site off every node, `apart` its distances from them, that
+    /// lies in a node's own box.
+    fn off_node_boxes(
+        &self,
+        p: Point3<T>,
+        apart: &[Decided],
+        band: Band,
+    ) -> Result<(), SiteRefusal> {
         // A site in a node's own box and not at the node: within the
         // node's settle reach of it, where no reading at the band tells
         // its arcs apart (C2's node end), though it read on one arc alone.
@@ -5693,13 +6394,7 @@ impl<T: Decide> CarriedSection<T> {
                 .erased(),
             ));
         }
-        let on = &self.components[component];
-        let t = on.foot_along(p, witness, band)?;
-        Ok(SiteReading::OnArc(SiteFoot {
-            component,
-            t,
-            tangent: on.carrier.ders1(t).1,
-        }))
+        Ok(())
     }
 
     /// **Which way `dir`, a direction the section leaves the site of
@@ -5721,6 +6416,192 @@ impl<T: Decide> CarriedSection<T> {
         let tangent = foot.tangent.map(Real::without_tangent);
         let cos = dir.dot(tangent) / tangent.norm();
         geom_core::k_stats::decide(read, Margin::levered(cos, self.lever.projected()), band)
+    }
+
+    /// The joints component `k`'s start and its end stand at, where they
+    /// do ([`SectionJoint`]).
+    #[must_use]
+    pub fn joints_of(&self, k: usize) -> EndJoints<T> {
+        EndJoints([SpanEnd::Start, SpanEnd::End].map(|end| {
+            self.joints.iter().find_map(|joint| {
+                let ends = joint.joined.as_ref().ok()?;
+                ends.ends.contains(&(k, end)).then_some(joint.point)
+            })
+        }))
+    }
+
+    /// **The line of a wall's chart that leaves `p` along `dir`**, where two
+    /// or more of them end at `p`, a pole of the wall on the plane: its foot
+    /// there, and whether it leaves `p` forward. At a pole with a tangent
+    /// plane the lines in one plane leave opposite ways, so the sign of `dir`
+    /// against each tells them apart. `None` anywhere else, and where the
+    /// signs name no one line.
+    ///
+    /// # Errors
+    ///
+    /// Whether `p` is on a line, or at an end of it, and which way it leaves,
+    /// undecided.
+    fn leaving_a_pole(
+        &self,
+        p: Point3<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<Option<(SiteFoot<T>, bool)>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        // Which of the lines hold `p` is asked of every one, and a line that
+        // the band does not place leaves the site unread.
+        let mut here = Vec::new();
+        for (k, c) in self.components.iter().enumerate() {
+            if c.chart_line().is_some() && c.witness(p, band)?.is_some() {
+                here.push((k, c));
+            }
+        }
+        if here.len() < 2 {
+            return Ok(None);
+        }
+        let mut leaving = None;
+        for (component, c) in here {
+            let (lo, hi) = c.span();
+            let end = |t: T| {
+                let off = Margin::norm3(p - c.carrier().eval(t));
+                geom_core::k_stats::decide(SectionSiteRead::SiteFootAtEnd, off, band)
+                    .map(|s| s == Sign::Zero)
+                    .map_err(|e| SiteRefusal::undecided(e.erased()))
+            };
+            let (t, up) = if end(lo)? {
+                (lo, true)
+            } else if end(hi)? {
+                (hi, false)
+            } else {
+                return Ok(None);
+            };
+            let tangent = c.carrier.ders1(t).1;
+            let along = (if up { tangent } else { -tangent }).map(Real::without_tangent);
+            let cos = Margin::levered(dir.dot(along) / along.norm(), self.lever.projected());
+            // question-mark: not-a-search — every line's heading is needed: a site is on the one
+            // that leaves its way only where the others do not.
+            let heads = geom_core::k_stats::decide(SectionSiteRead::NodeRaySense, cos, band)
+                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+            if heads == Sign::Positive {
+                if leaving.is_some() {
+                    return Ok(None);
+                }
+                let foot = SiteFoot {
+                    component,
+                    t,
+                    tangent,
+                };
+                leaving = Some((foot, up));
+            }
+        }
+        Ok(leaving)
+    }
+
+    /// **The arc a germ at `p` leaves along**, in the direction `dir`: the
+    /// one the site lies on ([`Self::site`]), and at a joint, where two
+    /// arc ends are one point, the one `dir` leaves it along, as at a pole
+    /// that lines of a wall's chart run from. The one place a joint, or a
+    /// pole, is told from a point of an arc for a reader of germs.
+    ///
+    /// A site in the band of a joint may be the joint or a point beside it.
+    /// Where it stands on the arc that `dir` leaves the joint along, the two
+    /// readings name one arc and one place, and that is the answer
+    /// ([`CarriedComponent::beside_end`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Self::site`]'s; at a joint or beside one, the direction's side of
+    /// the seam undecided, or the direction across the section (a desync);
+    /// beside one, the site's distance from it where the site does not stand
+    /// on that arc, or stands on a third as well.
+    pub fn left(
+        &self,
+        p: Point3<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<LeftAlong<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        if let Some((foot, up)) = self.leaving_a_pole(p, dir, band)? {
+            return Ok(LeftAlong::Arc { foot, up: Some(up) });
+        }
+        let (ends, beside) = match self.site_or_beside(p, band)? {
+            Placed::Read(SiteReading::AtNode(n)) => return Ok(LeftAlong::Node(n)),
+            Placed::Read(SiteReading::OnArc(foot)) => {
+                return Ok(LeftAlong::Arc { foot, up: None });
+            }
+            Placed::Read(SiteReading::AtJoint(ends)) => (ends, None),
+            Placed::Beside(ends, beside) => (ends, Some(beside)),
+        };
+        let (mut foot, up) = self.leaving(&ends, dir, band)?;
+        if let Some(beside) = beside {
+            let joined = ends.ends.map(|(k, _)| k);
+            // No section known to be carried has a third arc this near: the
+            // carry holds an arc that shares neither joint nor node with
+            // these two apart from them, and one that shares another joint
+            // comes this near only past an arc too short to march.
+            for (k, c) in self.components.iter().enumerate() {
+                if !joined.contains(&k) && c.witness(p, band)?.is_some() {
+                    return Err(beside.refuse());
+                }
+            }
+            let on = &self.components[foot.component];
+            let end = if up { SpanEnd::Start } else { SpanEnd::End };
+            foot.t = on.beside_end(p, end, beside, band)?;
+            foot.tangent = on.carrier.ders1(foot.t).1;
+        }
+        Ok(LeftAlong::Arc { foot, up: Some(up) })
+    }
+
+    /// **The arc end of `ends` that leaves the joint along `dir`**, a
+    /// direction the section leaves it in: the end's foot, and whether the
+    /// arc leaves it forward.
+    ///
+    /// # Errors
+    ///
+    /// [`SiteRefusal`]: the direction's side of the seam undecided, or the
+    /// direction across the section (a desync).
+    pub(crate) fn leaving(
+        &self,
+        ends: &JoinedEnds<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<(SiteFoot<T>, bool), SiteRefusal> {
+        let along = Margin::levered(
+            dir.dot(ends.dir.map(Real::without_tangent)),
+            self.lever.projected(),
+        );
+        let which = match geom_core::k_stats::decide(SectionSiteRead::JointHeading, along, band)
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?
+        {
+            Sign::Positive => 0,
+            Sign::Negative => 1,
+            Sign::Zero => {
+                return Err(SiteRefusal::Desync(
+                    "a germ leaves a joint across the section, not along it",
+                ));
+            }
+        };
+        let (component, end) = ends.ends[which];
+        let c = self
+            .components
+            .get(component)
+            .ok_or(SiteRefusal::Desync("a joint's arc is not in its section"))?;
+        let t = match end {
+            SpanEnd::Start => c.span.0,
+            SpanEnd::End => c.span.1,
+        };
+        Ok((
+            SiteFoot {
+                component,
+                t,
+                tangent: c.carrier.ders1(t).1,
+            },
+            end == SpanEnd::Start,
+        ))
     }
 
     /// **Component `k`'s end at the node `n`** ([`ArcPlace::AtEnd`]),
@@ -5864,6 +6745,7 @@ mod wiring {
         .unwrap();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let component = super::CarriedComponent {
+            line: None,
             witness: at,
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -5915,6 +6797,7 @@ mod wiring {
     fn a_site_past_an_arcs_end_is_excluded_only_past_the_witness_reach() {
         use geom_core::{Band, Point3, Vec3};
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -5982,6 +6865,7 @@ mod wiring {
         fn on_a_ruling<T: geom::StoresFoot>(scalar: &str) {
             use geom_core::{Band, Point3, Tol};
             let component = super::CarriedComponent {
+                line: None,
                 witness: Point3::new(T::zero(), T::zero(), T::from_f64(0.5)),
                 boxes: Vec::new(),
                 runs: Vec::new(),
@@ -6051,6 +6935,7 @@ mod wiring {
             node,
         };
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(0.5, 0.0, 0.0),
             boxes: vec![
                 pad_box(-1e-3, 1e-3, Some(0)),
@@ -6074,6 +6959,7 @@ mod wiring {
         let carried = super::CarriedSection {
             components: vec![component],
             nodes: vec![node],
+            joints: Vec::new(),
             lever: geom_core::test_support::fixture_lever(1.0),
         };
         let at = |x: f64, y: f64| carried.site(Point3::new(x, y, 0.0), band());
@@ -6112,6 +6998,7 @@ mod wiring {
         use geom_core::{Point3, Vec3};
         let turn = band().zero();
         let arc = |along: Vec3<f64>, node: usize| super::CarriedComponent {
+            line: None,
             witness: Point3::origin() + along * 0.5,
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6148,6 +7035,7 @@ mod wiring {
         let section = |order: [usize; 2], nodes: [usize; 2]| super::CarriedSection {
             components: order.map(|k| arc(rays[k], nodes[k])).to_vec(),
             nodes: vec![node(Point3::origin()), node(Point3::new(0.0, 0.0, 1.0))],
+            joints: Vec::new(),
             lever: geom_core::test_support::fixture_lever(1.0),
         };
         let site = Point3::new(0.5, 0.25 * turn, 0.0);
@@ -6187,6 +7075,7 @@ mod wiring {
         use geom_core::Point3;
         let origin = Point3::new(2000.0, 0.0, 0.0);
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(2000.5, 0.0, 0.0),
             boxes: vec![super::PadBox {
                 lo: [2000.4, -1e-2, -1e-2],
@@ -6232,6 +7121,7 @@ mod wiring {
     ) {
         use geom_core::{Point3, Vec3};
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6384,6 +7274,7 @@ mod wiring {
                     1.01,
                 );
                 let component = super::CarriedComponent {
+                    line: None,
                     witness: Point3::new(Boxed::one(), Boxed::zero(), Boxed::zero()),
                     boxes: Vec::new(),
                     runs: Vec::new(),
@@ -6419,6 +7310,7 @@ mod wiring {
     fn a_site_at_its_arcs_start_with_no_reach_is_inside() {
         use geom_core::{Point3, Size, Vec3};
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(1.0, 0.0, 0.0),
             boxes: Vec::new(),
             runs: Vec::new(),
@@ -6478,6 +7370,7 @@ mod wiring {
                 let (s, c) = turn.sin_cos();
                 let site = Point3::new(c, s, Boxed::zero());
                 let component = super::CarriedComponent {
+                    line: None,
                     witness: site,
                     boxes: Vec::new(),
                     runs: Vec::new(),
@@ -6570,6 +7463,7 @@ mod wiring {
             node: None,
         };
         let component = super::CarriedComponent {
+            line: None,
             witness: Point3::new(0.5, 0.0, 0.0),
             boxes: vec![pad_box(0.4, 0.6, 1e-3), pad_box(0.45, 0.55, 5e-3)],
             runs: Vec::new(),
@@ -6637,6 +7531,7 @@ mod wiring {
         };
         let (near, far) = (piece((0.0, 0.3)), piece((0.7, 1.0)));
         let component = super::CarriedComponent {
+            line: None,
             witness: carrier.eval(0.5),
             boxes: Vec::new(),
             runs: vec![near, far],
@@ -6683,7 +7578,7 @@ mod wiring {
     /// whose pieces run over `(0, 0.3)` and `(0.7, 1)`, the carrier's
     /// point at `t = 0.5` lies in neither, so it is not on the component,
     /// though it is on the carrier: every point of the component lies in
-    /// its tube's pieces. Red where a point in no piece falls back to the
+    /// its pieces. Red where a point in no piece falls back to the
     /// foot on the whole carrier, seeded at the span's start: the walk's
     /// restart reads it on, at `0.5`.
     #[test]
@@ -6731,6 +7626,7 @@ mod wiring {
             piece((joint, 1.0 + 1e-3), (0.5, 1.0)),
         );
         let component = super::CarriedComponent {
+            line: None,
             witness: carrier.eval(0.25),
             boxes: Vec::new(),
             runs: vec![first, second],
@@ -6800,6 +7696,7 @@ mod wiring {
         .unwrap();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let component = super::CarriedComponent {
+            line: None,
             witness: carrier.eval(c(0.25)),
             boxes: Vec::new(),
             runs: vec![super::TubeRun {
@@ -6855,6 +7752,7 @@ mod wiring {
             }
         }
         super::CarriedComponent {
+            line: None,
             witness: carrier.eval(0.5),
             boxes: Vec::new(),
             runs: vec![super::TubeRun { lo, hi, run }],
@@ -7214,41 +8112,44 @@ mod wiring {
         }
     }
 
+    /// The boxes of `branches`' tubes, as the march counted them.
+    fn tubes(
+        branches: &[super::FittedCarrier<f64>],
+        pair: (&geom::Surface<f64>, &geom::Surface<f64>),
+    ) -> Vec<crate::ssi::enclose::Box3> {
+        branches
+            .iter()
+            .flat_map(|b| {
+                let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
+                    b.carrier().clamped_net(b.span()),
+                    b.certificate().limbs().unwrap().tube,
+                ) else {
+                    panic!("a fitted ℝ³ branch");
+                };
+                crate::ssi::certify::counted_chain(
+                    &net,
+                    pair,
+                    (radius, b.certificate().limbs().unwrap().tube_boxes),
+                    [None, None],
+                )
+                .expect("the chain the certificate counted")
+                .into_iter()
+                .map(|(bx, _, _)| bx)
+            })
+            .collect()
+    }
+
     /// **The coverage keeps its calibrated headroom** (the row-5
     /// `debug_assert` in `ssi::march_cylinder_cylinder`): over the two
     /// cut arcs and the march's own branches it covers the ruling angle
     /// within a third of its halvings and a sixty-fourth of its cells,
-    /// and with one branch's tubes dropped it does not.
+    /// and with one branch's tubes dropped a meeting is missed.
     #[test]
     fn the_ruling_coverage_keeps_its_headroom() {
         use super::ruling::{COVERAGE_CELLS, COVERAGE_DEPTH, coverage};
         let (section, fitted) = two_cut_arcs();
         let super::PairPose::CylinderCylinder(pose) = section.pose() else {
             panic!("a cylinder pair");
-        };
-        let tubes = |branches: &[super::FittedCarrier<f64>],
-                     pair: (&geom::Surface<f64>, &geom::Surface<f64>)|
-         -> Vec<_> {
-            branches
-                .iter()
-                .flat_map(|b| {
-                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
-                        b.carrier().clamped_net(b.span()),
-                        b.certificate().limbs().unwrap().tube,
-                    ) else {
-                        panic!("a fitted ℝ³ branch");
-                    };
-                    crate::ssi::certify::counted_chain(
-                        &net,
-                        pair,
-                        (radius, b.certificate().limbs().unwrap().tube_boxes),
-                        [None, None],
-                    )
-                    .expect("the chain the certificate counted")
-                    .into_iter()
-                    .map(|(bx, _, _)| bx)
-                })
-                .collect()
         };
         let (a, b) = pose.operands();
         let read = coverage(a, b, pose.region(), &tubes(&fitted, (a, b))).expect("covered");
@@ -7257,9 +8158,128 @@ mod wiring {
             "headroom: {read:?}"
         );
         assert!(
-            coverage(a, b, pose.region(), &tubes(&fitted[..1], (a, b))).is_err(),
-            "a branch's tubes dropped: a cell uncovered"
+            matches!(
+                coverage(a, b, pose.region(), &tubes(&fitted[..1], (a, b))),
+                Err(super::ruling::Uncovered::Missed(_))
+            ),
+            "a branch's tubes dropped: its meetings missed"
         );
+    }
+
+    /// **A thin drill along a wide wall's flat is covered on the drill**
+    /// ([`super::ruling::coverage_of_either`]): a wall eight times as wide as
+    /// thick, elliptic, and a round one as wide, each with a drill of 0.15 of
+    /// the half thickness, 0.87 of it off the axis. The coverage closes within
+    /// the headroom, in either order, and with one loop's tubes dropped a
+    /// meeting is missed.
+    ///
+    /// Mutant, red: the wide wall ruled first, whose cells have to be cut to
+    /// the drill's breadth over the wall's.
+    #[test]
+    fn a_thin_drill_through_a_wide_wall_is_covered_on_the_drill() {
+        use super::ruling::{COVERAGE_CELLS, Uncovered, coverage_of_either};
+        use geom_core::{Point3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let (half, r) = (0.125, 0.15 / 8.0);
+        let (up, along) = (Vec3::unit_z(), Vec3::unit_x());
+        let across = Vec3::new(0.7f64.cos(), 0.7f64.sin(), 0.0);
+        let frame = geom::Frame::new(Point3::origin() - along * 5.0, along, up);
+        let flat = geom::Surface::EllipticCylinder {
+            frame,
+            section: geom::SectionAxes::fixture(half, 1.0, tol),
+        };
+        let round = geom::Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        for (what, wall, reach) in [("elliptic", flat, half), ("round", round, 1.0)] {
+            let drill = geom::Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::origin() + up * (reach - r + 0.02 * half) - across * 5.0,
+                    across,
+                    up,
+                ),
+                radius: geom::Radius::fixture(r, tol),
+            };
+            let region = crate::ExtentBall::fixture(Point3::origin(), 8.0);
+            let section = match super::pair_section(
+                &wall,
+                &drill,
+                Some(region),
+                None::<geom_core::NoLane>,
+                band(),
+            ) {
+                Ok(super::SectionRead::Built(s)) => s,
+                other => panic!("{what}: {other:?}"),
+            };
+            let super::PairPose::CylinderCylinder(pose) = section.pose() else {
+                panic!("{what}: a cylinder pair");
+            };
+            let fitted = march_over_the_ball(&section, band())
+                .unwrap_or_else(|e| panic!("{what}: the march: {e:?}"));
+            let (a, b) = pose.operands();
+            for pair in [(a, b), (b, a)] {
+                let read = coverage_of_either(pair, pose.region(), &tubes(&fitted, (a, b)))
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                assert!(read.cells <= COVERAGE_CELLS / 64, "{what}: {read:?}");
+                let missed = coverage_of_either(pair, pose.region(), &tubes(&fitted[1..], (a, b)));
+                assert!(
+                    matches!(missed, Err(Uncovered::Missed(_))),
+                    "{what}: {missed:?}"
+                );
+            }
+        }
+    }
+
+    /// **A thin rod thirty `ε` off a tangency with a cone carries**, turned in
+    /// the tangent plane: its arcs run beside a ruling of the cone tangent to
+    /// the rod, where the rod's rulings meet the cone all but twice at one point
+    /// and their discriminant is read off its slope.
+    ///
+    /// The gap is never under 3e-8. *Not yet*: nearer than that the section's
+    /// own sweep can run out of cells, which is not what this row asks
+    /// (`work/lathe/a-cones-sweep-runs-out-of-cells-beside-a-tangency.md`).
+    ///
+    /// Mutants, each red: the discriminant's two terms read by their own hulls
+    /// alone, and so on the rod's rulings alone.
+    #[test]
+    fn a_thin_rod_beside_a_cones_tangency_carries() {
+        use geom_core::{Point3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(0.0, 2.0, 0.0), -Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5f64.atan()),
+        ));
+        let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
+        let generator = Vec3::new(1.0, -2.0, 0.0).normalize();
+        let axis = Vec3::unit_z() * 0.6f64.cos() + generator * 0.6f64.sin();
+        let r = 0.05;
+        let foot = Point3::new(0.5, 1.0, 0.0) - normal * (r + (30.0 * tol.eps()).max(3e-8));
+        let rod = geom::Surface::Cylinder {
+            frame: geom::Frame::new(foot - axis, axis, axis.orthonormal_basis().0),
+            radius: geom::Radius::fixture(r, tol),
+        };
+        let region = crate::ExtentBall::fixture(Point3::new(0.0, 1.0, 0.0), 1.5);
+        let section =
+            match super::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band())
+            {
+                Ok(super::SectionRead::Built(s)) => s,
+                other => panic!("{other:?}"),
+            };
+        let fitted = march_over_the_ball(&section, band()).expect("the march");
+        let super::PairPose::ConeCylinder(pose) = section.pose() else {
+            panic!("a cone and a rod");
+        };
+        let pair = pose.operands();
+        let got = super::ruling::coverage_of_either(pair, pose.region(), &tubes(&fitted, pair));
+        let read = got.unwrap_or_else(|e| panic!("covered: {e:?}"));
+        assert!(read.cells <= super::ruling::COVERAGE_CELLS / 4, "{read:?}");
+        // Neither wall's rulings leave it to the other's.
+        for (ruled, partner) in [pair, (pair.1, pair.0)] {
+            let got = super::ruling::coverage(ruled, partner, pose.region(), &tubes(&fitted, pair));
+            let read = got.unwrap_or_else(|e| panic!("covered on {ruled:?}: {e:?}"));
+            assert!(read.cells <= super::ruling::COVERAGE_CELLS / 4, "{read:?}");
+        }
     }
 
     /// **The cylinder × sphere coverage keeps its headroom** (the row-5
@@ -7268,36 +8288,12 @@ mod wiring {
     /// turned wall, read in both orders, each march's coverage closes
     /// within a third of `COVERAGE_DEPTH`'s halvings and a sixty-fourth of
     /// `COVERAGE_CELLS`'s cells, and with any one branch's tubes dropped
-    /// a cell is uncovered: no meeting lies outside the sphere's ball, so
+    /// a meeting is missed: no meeting lies outside the sphere's ball, so
     /// every one needs a tube. The calibration it measures is printed.
     #[test]
     fn the_cylinder_sphere_coverage_keeps_its_headroom() {
         use super::ruling::{COVERAGE_CELLS, COVERAGE_DEPTH, coverage};
         use geom_core::{Point3, Vec3};
-        let tubes = |branches: &[super::FittedCarrier<f64>],
-                     pair: (&geom::Surface<f64>, &geom::Surface<f64>)|
-         -> Vec<_> {
-            branches
-                .iter()
-                .flat_map(|b| {
-                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
-                        b.carrier().clamped_net(b.span()),
-                        b.certificate().limbs().unwrap().tube,
-                    ) else {
-                        panic!("a fitted ℝ³ branch");
-                    };
-                    crate::ssi::certify::counted_chain(
-                        &net,
-                        pair,
-                        (radius, b.certificate().limbs().unwrap().tube_boxes),
-                        [None, None],
-                    )
-                    .expect("the chain the certificate counted")
-                    .into_iter()
-                    .map(|(bx, _, _)| bx)
-                })
-                .collect()
-        };
         let turned = Vec3::new(0.3, -0.2, 1.0).normalize();
         let turned_wall = geom::Surface::Cylinder {
             frame: geom::Frame::new(
@@ -7360,15 +8356,15 @@ mod wiring {
                 for k in 0..fitted.len() {
                     let mut kept = fitted.clone();
                     kept.remove(k);
+                    let missed = coverage(
+                        pose.cylinder(),
+                        pose.sphere(),
+                        pose.ball(),
+                        &tubes(&kept, (pose.cylinder(), pose.sphere())),
+                    );
                     assert!(
-                        coverage(
-                            pose.cylinder(),
-                            pose.sphere(),
-                            pose.ball(),
-                            &tubes(&kept, (pose.cylinder(), pose.sphere()))
-                        )
-                        .is_err(),
-                        "{label}: branch {k}'s tubes dropped: a cell uncovered"
+                        matches!(missed, Err(super::ruling::Uncovered::Missed(_))),
+                        "{label}: branch {k}'s tubes dropped: {missed:?}"
                     );
                 }
             }
@@ -7539,7 +8535,8 @@ mod wiring {
     /// carrier points, within their spacing), and the pad stands well
     /// inside the hull-diameter bound; the witness lies in every such
     /// box whose span holds it, and its reach is no wider than one. The
-    /// winding's pieces are that chain, box for box. The tube is a
+    /// winding's pieces are that chain, box for box, and so are a loop's
+    /// runs. The tube is a
     /// second claim: its chain is the one the certificate counted, its
     /// rung is wider than the narrow one, and read off it the pad would
     /// be wider. A certificate whose limb-2 bound stands past the pad
@@ -7548,7 +8545,7 @@ mod wiring {
     #[test]
     fn a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound() {
         use super::{CarryError, Tube};
-        use crate::ssi::certify::counted_chain;
+        use crate::ssi::certify::{counted_chain, counted_narrow};
         use crate::ssi::{NarrowRung, SsiTube};
 
         use geom_core::test_support::RawEnds as _;
@@ -7598,9 +8595,9 @@ mod wiring {
                     [None, None],
                 )
                 .expect("the tube's chain is the one the certificate counted");
-                assert_eq!(tube.runs.len(), wide.len(), "{what}: a run a tube box");
-                let chain = counted_chain(&net, pair, (narrow.rung, narrow.boxes), [None, None])
+                let chain = counted_narrow(&net, pair, narrow, [None, None])
                     .expect("the narrow chain is the one the certificate counted");
+                assert_eq!(tube.runs.len(), chain.len(), "{what}: a run a narrow box");
                 assert_eq!(
                     tube.narrow.iter().map(sides).collect::<Vec<_>>(),
                     chain.iter().map(sides).collect::<Vec<_>>(),
@@ -7757,8 +8754,9 @@ mod wiring {
     /// The chain a reader re-derives at the certificate's rung is that
     /// cover: it has the boxes the certificate counted, its spans tile
     /// the carrier's without a gap, and it is the same chain with the
-    /// pair in either order. The march's accounting closed on it, and
-    /// the carry reads it.
+    /// pair in either order. The march's accounting closed on it. A site
+    /// is sought over the narrow rung's boxes, which the certificate
+    /// counted beside it.
     #[test]
     fn a_halved_cover_is_the_chain_its_readers_bank() {
         use super::Tube;
@@ -7817,7 +8815,11 @@ mod wiring {
             let mid = 0.5 * (br.span().0 + br.span().1);
             let tube = Tube::of((&net, true), pair, br.certificate().limbs().unwrap(), mid)
                 .expect("the carry reads the tube");
-            assert_eq!(tube.runs.len(), chain.len(), "and reads that chain");
+            assert_eq!(
+                tube.runs.len(),
+                narrow.boxes as usize,
+                "and seats a site on the narrow rung's boxes"
+            );
         }
     }
 
@@ -8074,6 +9076,7 @@ mod end_at_rows {
             }),
         };
         CarriedComponent {
+            line: None,
             carrier: crate::StatedCurve::new(Curve3::Line(Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -8337,6 +9340,7 @@ mod ended_by_rows {
     fn arc(origin: Point3<f64>, dir: Vec3<f64>, len: f64) -> CarriedComponent<f64> {
         let end = len / 10.0;
         CarriedComponent {
+            line: None,
             carrier: crate::StatedCurve::new(Curve3::Line(Line {
                 origin,
                 dir: geom::stated_direction(dir),
@@ -8519,6 +9523,66 @@ mod ended_by_rows {
         assert!(matches!(
             read(&a, [p(1.0, 0.0), p(0.99, 0.0)]),
             Err(CarryError::Desync(_))
+        ));
+    }
+}
+
+/// A component listed with a refused arc.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod arc_refused_rows {
+    use super::*;
+    use crate::{ConicArcError, OpenConic};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **An arc that does not mint refuses the carry with its own cause**:
+    /// a hyperbola's first branch listed with its arc refused, beside one
+    /// that minted. A reading in band escalates. Red where the carry answers
+    /// that the kernel mints no such carrier ([`NoCarrier`]).
+    #[test]
+    fn a_refused_arc_refuses_the_carry_with_its_cause() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let axis = Vec3::unit_z();
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x(), axis),
+        };
+        let region = ExtentBall::fixture(Point3::origin(), 3.0);
+        let read = pair_section(&plane, &cone, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("the hyperbola lists")
+        };
+        let with = |source: ConicArcError| {
+            let mut section = section.clone();
+            let Components::Counted(listed) = &mut section.components else {
+                panic!("a closed form counts")
+            };
+            assert_eq!(listed.len(), 2, "both branches");
+            listed[0].carrier = ClassCarrier::ArcRefused {
+                conic: OpenConic::Hyperbola,
+                source,
+            };
+            section.carry(None::<geom_core::NoLane>, band)
+        };
+        assert!(matches!(
+            with(ConicArcError::SpansUnsettled),
+            Err(CarryError::Refused(CarryRefusal::OpenArc {
+                conic: OpenConic::Hyperbola,
+                source: ConicArcError::SpansUnsettled,
+            }))
+        ));
+        let diag = geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(2.0 * band.zero()),
+            band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+            terminal_sliver: false,
+        };
+        assert!(matches!(
+            with(ConicArcError::Escalated(diag)),
+            Err(CarryError::Escalated(_))
         ));
     }
 }

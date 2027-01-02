@@ -19,11 +19,11 @@ use geom_core::{Interval, Point2, Point3, Vec3};
 use sweep::test_support::{
     ball_poled_y, extruded, finished, lofted_cylinder, revolved_about_y_at, sketch_from_axes,
 };
-use topo::{Body, DraftError, DraftQuestion, FaceKey, NeighbourLimit, SectionVerdict, draft_faces};
+use topo::{Body, DraftError, DraftQuestion, FaceKey, NeighbourLimit, draft_faces};
 
-use super::draft_plane_walls::{
-    DEG, Done, Lane, TWO, at_rest, block, block_volume, facing, from_level, keys, less, normal_of,
-    rect, slab, tol, upright,
+use super::draft_plane_walls::{TWO, block_volume, keys, normal_of, upright};
+use crate::common::draft_scene::{
+    DEG, Done, Lane, at_rest, block, facing, from_level, less, rect, slab, tol,
 };
 
 /// The round bar of radius `r` whose axis runs from `from` to `to`.
@@ -745,8 +745,9 @@ fn a_wall_that_leaves_a_dimple_behind_refuses() {
 }
 
 /// **A cone the turned wall would cut in an open curve**: past the angle
-/// of the cone's own side the section is a hyperbola, which the draft makes
-/// no edge of. A cut makes one, so drafting first is the way through.
+/// of the cone's own side the section is a hyperbola, which does not close
+/// round the pocket's mouth as the old edge does, so no key could carry over.
+/// A cut makes the edges anew, so drafting first is the way through.
 #[test]
 fn a_cone_cut_in_a_hyperbola_refuses() {
     let body = less(block::<f64>(), cone(0.9));
@@ -759,7 +760,7 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
             error,
             DraftError::NeighbourUnserved {
                 kind: geom::SurfaceKind::Cone,
-                why: NeighbourLimit::Section(SectionVerdict::OpenConic { .. }),
+                why: NeighbourLimit::Method(_),
                 ..
             }
         ),

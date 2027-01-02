@@ -115,7 +115,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
         surface,
         geom::Surface::Cylinder { .. }
             | geom::Surface::Sphere { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Torus { .. }
     ) {
         return Ok(None);
@@ -198,18 +198,11 @@ pub(super) fn line_method<T: Decide>(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
         )),
-        (
-            Formed::LineCone { parallel: false },
-            geom::Surface::Cone {
-                frame: cone_frame,
-                slope,
-                ..
-            },
-        ) => {
-            let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
+        (Formed::LineCone { parallel: false }, geom::Surface::Cone(cone)) => {
+            let slope = cone.slope();
             let cone = geom::Line {
-                origin: apex,
-                dir: axis,
+                origin: cone.apex(),
+                dir: cone.axis_unit(),
             };
             let mut walked = Walked::closed(Vec::new());
             for (t, slack, held) in cone_roots_read(line, (cone, slope), (t0, t1), band) {
@@ -616,21 +609,13 @@ impl<T: Decide> Moved<T> {
 
 /// **The line × sphere quadratic** `|d|²s² + 2(w·d)s + (|w|² − r²)`,
 /// read from the line's datum, its closest approach to the centre
-/// ([`Moved`], [`Centred`]).
-pub(super) fn sphere_quadratic<T: Decide>(
-    line: geom::Line<T>,
-    (center, radius): (Point3<T>, T),
-) -> Centred<T> {
-    let geom::Line { origin: q, dir: d } = line;
-    let w0 = q - center;
-    let moved = Moved::nearest(w0, d.get(), None);
+/// ([`Moved`], [`Centred`]): `w0` the line's origin from the centre and `d`
+/// its direction, of any length.
+pub(super) fn sphere_quadratic<T: Decide>((w0, d): (Vec3<T>, Vec3<T>), radius: T) -> Centred<T> {
+    let moved = Moved::nearest(w0, d, None);
     Centred {
         shift: moved.shift,
-        coeffs: [
-            d.get().norm_squared(),
-            moved.slope,
-            moved.square - radius.powi(2),
-        ],
+        coeffs: [d.norm_squared(), moved.slope, moved.square - radius.powi(2)],
     }
 }
 
@@ -818,8 +803,42 @@ pub fn line_sphere_roots<T: Decide>(
     radius: T,
     band: Band,
 ) -> Result<WallRoots<T>, geom_core::Indeterminate> {
+    ball_roots((line.origin - center, line.dir.get()), radius, band)
+}
+
+/// **The certified roots of a line against the spheroid on `frame` of
+/// `radii`**, as [`line_sphere_roots`] answers them, in the line's own
+/// parameter: the roots of the line's image against the sphere
+/// [`geom::ToSphere`] maps the spheroid onto, which is run at the line's
+/// parameter.
+///
+/// The discriminant is the image's, as a length, and no more than the
+/// body's: the line reaches as deep inside the spheroid as its image
+/// reaches inside the sphere, or deeper, and stands as far outside, or
+/// farther. So a crossing and a miss are each certified, and a line that
+/// passes the spheroid near the band may read a touch or refuse.
+///
+/// # Errors
+///
+/// As [`line_sphere_roots`].
+pub fn line_spheroid_roots<T: Decide>(
+    line: geom::Line<T>,
+    (frame, radii): (geom::Frame<T>, geom::SpheroidRadii<T>),
+    band: Band,
+) -> Result<WallRoots<T>, geom_core::Indeterminate> {
+    let onto = geom::ToSphere::of(frame, radii);
+    ball_roots(onto.line(line), onto.radius(), band)
+}
+
+/// The roots of a line against a sphere, stated from its centre
+/// ([`sphere_quadratic`]).
+fn ball_roots<T: Decide>(
+    line: (Vec3<T>, Vec3<T>),
+    radius: T,
+    band: Band,
+) -> Result<WallRoots<T>, geom_core::Indeterminate> {
     use super::pose::LineQuadric;
-    match super::pose::line_sphere_read(line, (center, radius), band) {
+    match super::pose::line_sphere_read(line, radius, band) {
         LineQuadric::Apart => Ok(WallRoots::Miss),
         // The sphere's read decides no axis-parallel rung.
         LineQuadric::Parallel { .. } => {
@@ -1092,14 +1111,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     // The cone as a surface for the within-band reader, which reads it by
     // its apex and axis alone: the frame stands about the cone's decided
     // axis, its reference any direction squared to it, no decision.
-    let surface = geom::Surface::Cone {
-        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+    let surface = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             cone.origin,
             cone.dir,
             cone.dir.get().orthonormal_basis().0,
         )),
         slope,
-    };
+    ));
     let carrier = geom::Curve3::Line(line);
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
@@ -1550,6 +1569,81 @@ mod wall_root_rows {
             t0 < -1.0 && t1.abs() < 1e-6,
             "one root is the ray's start and the other lies behind: {t0}, {t1}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod line_spheroid_rows {
+    use super::*;
+    use geom_core::{Point3, Tol};
+
+    /// **A line near a long spheroid's pole is not called a miss where it
+    /// crosses, nor a crossing where it misses**, from a band off it to ten
+    /// thousand: between the two it may touch or refuse, its image's depth
+    /// being the lesser.
+    ///
+    /// Mutant: a depth in the band read as a miss.
+    #[test]
+    fn a_line_by_a_spheroids_pole_is_read_on_its_side_or_refused() {
+        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let long = (frame, geom::SpheroidRadii::fixture(1.0, 100.0, tol));
+        let (mut crossed, mut missed, mut refused) = (0, 0, 0);
+        for step in 0..=80 {
+            let off = tol.eps() * 10f64.powf(f64::from(step) / 20.0);
+            for side in [1.0, -1.0] {
+                let line = geom::Line {
+                    origin: Point3::new(0.0, 0.0, 100.0 + side * off),
+                    dir: geom_core::UnitVec3::exact_x(),
+                };
+                match line_spheroid_roots(line, long, band) {
+                    Ok(WallRoots::Two(_)) => {
+                        assert!(side < 0.0, "{off} off reads a crossing");
+                        crossed += 1;
+                    }
+                    Ok(WallRoots::Miss) => {
+                        assert!(side > 0.0, "{off} deep reads a miss");
+                        missed += 1;
+                    }
+                    Ok(_) => {}
+                    Err(_) => refused += 1,
+                }
+            }
+        }
+        assert!(crossed > 0 && missed > 0 && refused > 0);
+    }
+
+    /// **A line's roots near the pole of a long body, wherever it lies**, are
+    /// the crossings to the rounding of the body's lesser radius: a height's
+    /// rounding, of the greater, is not in them.
+    ///
+    /// Mutant: the line's image taken in world coordinates, eight times past
+    /// the bound.
+    #[test]
+    fn a_lines_roots_near_a_moved_pole_keep_the_heights_rounding_out() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+        let across = Vec3::new(3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0);
+        let frame = geom::Frame::new(Point3::new(3.0, -2.0, 5.0), axis, across);
+        let radii = geom::SpheroidRadii::fixture(1.0, 100.0, tol);
+        let deep = 1e-4_f64;
+        let half = (deep * (2.0 - deep)).sqrt();
+        for step in 0..200 {
+            let turn = f64::from(step) * 0.031;
+            let way = frame.u_ref() * turn.cos() + frame.v_ref() * turn.sin();
+            let line = geom::Line {
+                origin: frame.origin() + frame.axis() * (100.0 * (1.0 - deep)) - way * 3.0,
+                dir: geom_core::UnitVec3::along(way),
+            };
+            let read = line_spheroid_roots(line, (frame, radii), band);
+            let Ok(WallRoots::Two([near, far])) = read else {
+                panic!("turned {turn}: {read:?}");
+            };
+            let off = (0.5 * (far - near) - half).abs();
+            assert!(off < 2e-13, "turned {turn}: {off:e} off");
+        }
     }
 }
 

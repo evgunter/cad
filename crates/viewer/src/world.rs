@@ -33,8 +33,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    BodyRead, Doc, Evaluation, KeptMember, Node, Operand, PortKind, ProfileProgram, RecipeNodeId,
-    Spell, VarDef, VarId, VarKind,
+    BodyRead, Constraint, ConstraintKind, Doc, Evaluation, KeptMember, Node, Operand, PortKind,
+    ProfileProgram, RecipeNodeId, Spell, VarDef, VarId, VarKind,
 };
 
 use pncad::select::SplitHalf;
@@ -436,6 +436,31 @@ fn is_tool(seat: pncad::document::OperandSlot) -> bool {
     matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
 }
 
+/// Each seat of `node` that takes a body's material, with the entry there: one
+/// read, or a family spliced in.
+fn material_seats(
+    node: &Node<ProfileProgram>,
+) -> impl Iterator<Item = (pncad::document::OperandSlot, Spell<VarId>)> + '_ {
+    let rows = node.operand_rows().into_iter();
+    let rows = rows.filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material);
+    rows.map(|(seat, var)| {
+        let read = node.body_read(seat).cloned();
+        let read = read.unwrap_or_else(|| BodyRead::plain(var));
+        let entry = match node.family_read(seat) {
+            Some(less) => Spell::less(read, less.to_vec()),
+            None => Spell::One(read),
+        };
+        (seat, entry)
+    })
+}
+
+/// The entries of the bodies that the feature `node` puts in what it makes: each
+/// seat's that takes material, but a subtract's tools.
+pub(crate) fn operands(node: &Node<ProfileProgram>) -> impl Iterator<Item = Spell<VarId>> + '_ {
+    let seats = material_seats(node).filter(|&(seat, _)| !is_tool(seat));
+    seats.map(|(_, entry)| entry)
+}
+
 /// The bodies `id` reads at the seats that `of` admits.
 fn reads(
     doc: &Doc<ProfileProgram>,
@@ -452,20 +477,9 @@ fn reads(
             .filter_map(|entry| crate::lists::shows(doc, id, entry))
             .collect();
     }
-    node.operand_rows()
-        .into_iter()
-        .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material && of(seat))
-        .filter_map(|(seat, var)| {
-            let read = node
-                .body_read(seat)
-                .cloned()
-                .unwrap_or_else(|| BodyRead::plain(var));
-            let entry = match node.family_read(seat) {
-                Some(less) => Spell::less(read, less.to_vec()),
-                None => Spell::One(read),
-            };
-            crate::lists::shows(doc, id, &entry)
-        })
+    material_seats(node)
+        .filter(|&(seat, _)| of(seat))
+        .filter_map(|(_, entry)| crate::lists::shows(doc, id, &entry))
         .collect()
 }
 
@@ -1991,6 +2005,36 @@ pub fn world_copy(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<VarId
     }
     doc.output(node, 0)
         .filter(|&copy| doc.space_of(copy) == Some(VarId::WORLD))
+}
+
+/// **Whether the copies `a` and `b` stand at one place as they are written**: two
+/// placements into one space by the same constraints, each value the same
+/// variable or the same formula. Two that are not written alike may stand at one
+/// place at today's values, and at two places after an edit.
+pub(crate) fn placed_alike(doc: &Doc<ProfileProgram>, a: VarId, b: VarId) -> bool {
+    let bundle = |copy| match doc.node(doc.operation_of(copy)?)? {
+        Node::Place {
+            target,
+            constraints,
+            ..
+        } => Some((*target, constraints)),
+        _ => None,
+    };
+    let Some(((into_a, a), (into_b, b))) = bundle(a).zip(bundle(b)) else {
+        return a == b;
+    };
+    let formula = |var| match doc.var(var)?.def() {
+        VarDef::Defined(by) => Some(by),
+        _ => None,
+    };
+    let alike = |a: &Constraint, b: &Constraint| match (&a.kind, &b.kind) {
+        (ConstraintKind::Value(a), ConstraintKind::Value(b)) => {
+            let same = formula(a.by).is_some_and(|by| Some(by) == formula(b.by));
+            a.coord == b.coord && (a.by == b.by || same)
+        }
+        (a, b) => a == b,
+    };
+    into_a == into_b && a.len() == b.len() && a.iter().zip(b).all(|(a, b)| alike(a, b))
 }
 
 /// **Where the picture shows the space `space`** — the ONE walk of

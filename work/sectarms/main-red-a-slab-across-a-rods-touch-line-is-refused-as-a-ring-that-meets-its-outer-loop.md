@@ -2,8 +2,9 @@
 id: main-red-a-slab-across-a-rods-touch-line-is-refused-as-a-ring-that-meets-its-outer-loop
 kind: issue
 title: Main red: a slab across a rod's touch line is refused as a ring that meets its outer loop
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 ---
 
 Two slow rows of `crates/editor-core/tests/union_fold_face_face_touch.rs`
@@ -25,3 +26,9 @@ between edges there is the scene's own. Not read further: whether the
 body is one that `[topology.tiers]` refuses, and the rows are to expect
 that, or the check reads a meeting that is not one. PR 10215's body
 says its slow set was measured only in part.
+
+## Closed 2026-12-28
+
+The same finding as
+`work/sectarms/main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop.md`,
+closed with it.

@@ -103,3 +103,69 @@ face's sense before the volume is asked. Both write the same finding, so the
 refusal in this row does not say which of the two spoke. The first thing to
 print is the solid's `PlusVVerdict`: `Refuse` puts the fault in the loops or
 their integral, `Pass` puts it in the senses or the ray's reading.
+
+## The cause, and a trial of the cure (BORDERS, 2026-12-29; not landed)
+
+Nobody has this row. The trial below was stopped by the wind-down of that day, not by a fault that it met.
+
+**Why the circle is not cut in.** With crossings elsewhere, the cap's circle is cut in by `closing_meridians`
+(`crates/topo/src/boolean/ops/interior_cuts.rs`). It takes a meridian that no first-pass section on the ball's face runs
+along. It reads the sections with planes and with balls, and gives up on any other partner. The rod's own wall crosses
+the ball's face, so it gives up on every rod whose cap the ball comes through. With the pole on the rod's axis the
+operation builds.
+
+**PR 12306 changes none of these poses**: 54 results of rods and a post against a ball answer alike with and without it.
+
+**The cure for a cylinder's wall.** Its section runs along a meridian only where the wall holds a great circle of the
+ball. An arc of one that lies on the wall lies there whole, since the plane cuts the wall in a conic, so the cylinder is
+of the ball's radius about an axis through its centre. So where the distance from the centre to the axis, plus the
+difference of the radii, is decidedly positive, the wall is no hindrance. In the match over the partner's surface, before
+`_ => return Ok(None)`, with `WallMeridian` a new variant of `InteriorCutRead`:
+
+```rust
+geom::Surface::Cylinder { frame: wall, radius: wall_radius } => {
+    let line = wall.axis().normalize();
+    let aside = (center - wall.origin()).cross(line).norm();
+    let wider = (wall_radius.get() - radius.get()).abs();
+    if sign(InteriorCutRead::WallMeridian, aside + wider)? != Sign::Positive {
+        return Ok(None);
+    }
+    continue; // no plane to stand clear of
+}
+```
+
+**Tried** on PR 12306's head, through Python, ε 1e-9: 98 rods, each with the ball's seam at two places, in six
+results: 1,176. 341 that refused build, none is lost, every new body is valid, and the new volumes agree with a
+quadrature to 1.1e-4, which is about what the quadrature is good to. 170 still refuse.
+
+**Does it end the negative volume?** For a rod whose axis passes through the ball's centre, yes: a rod of radius 0.8, from
+−0.8 to 0.8, square to the ball's poles, less the ball of radius 1 refused `NegativeVolume` and builds. The post of
+radius 0.3 above was not run. Eleven rods beside the centre refused `NegativeVolume` and refuse `CutOutlineUndecided`
+now. Six results with tapered rods still refuse `NegativeVolume`.
+
+**What it does not cure**
+
+- A rod whose axis passes beside the ball's centre: 51 results refuse with "a cut the Boolean made across a sphere face
+  closes into a face with two boundaries, and nothing the Boolean reads says which of them is its outside"
+  (`CutOutlineUndecided`), where they refused before too.
+- A tapered rod: the cone's section is not read. The same argument should hold: a cone holds a great circle only about
+  an axis through the centre, with the ball's radius there. Not tried.
+
+**Not done**: a test, the suites, other ε, a wall within the band of the ball's radius.
+
+## `TornComponent` on a tube is this cause (SECTARMS, 2026-12-30)
+
+The tube about `y` of radii 0.3 and 0.8 from `y` = 0.2 to 0.7, and the ball of radius 0.806225774829855 about
+(0, 0.6, 0), at ε 1e-9. The ball crosses the tube's base in the circle of radius 0.7. The tube less the ball and
+their meet:
+
+| the ball | the interior-loop guard | answer |
+|---|---|---|
+| poled on `x`, on `y` or aslant | finds nothing | builds |
+| poled on `z`, its seam through (`r`, 0.6, 0) | holds the ball's face against the base | `TornComponent` |
+| the same, turned a quarter about `z` | the same | `TornComponent` |
+| the same, turned a quarter the other way: the seam crosses the circle | finds nothing | builds, at the volumes of `x` and `y` |
+
+With the tube's base moved down to `y` = −0.5, out of the ball, each of these builds at one volume (aslant not run).
+The torn shell is the whole tube: its base is still one face, and joins the wall's upper part to its lower one
+through the bore. The ring on the ball winds as the join read it, checked against its points in the first torn pose.
