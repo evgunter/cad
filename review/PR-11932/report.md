@@ -171,3 +171,15 @@ At 1e-9: `step-import`'s lib in full (245) and 249 of the 584 in `all`, by name.
   reasons, so those say nothing of the new check. Only 113 of the 1,367 files
   at 7 digits import. Near the apex, 16 readings of cuts within 300 ε import,
   and 153 of cuts and holes 1e-7 to 1e-3 from it, nearly all at 1e-9.
+
+**Correction, after the merge.** The tips above never reached the new check
+with the apex inside the face: our export always states a strut edge to the
+apex, so the apex is a vertex there. I took the struts out, as other writers
+do, and ran again: 1,135 readings at 1e-9 and 1e-6, the same 456 import on both
+heads, **none lost**. (1.37e-12 was not run on these.) But 67 of them, all with
+a hole labelled as the outer bound beside a cut near the apex, now read
+`ORIENTATION-INVERTED`. `d92a27fa5df` refused them too, for the ring beside the
+apex. The wall is not inside out there; the label is wrong. I had told you that
+no hole reaches the check as the outer bound, and that is not so.
+
+Why sound cones are refused at all: `sound-cones.md`, beside this.
