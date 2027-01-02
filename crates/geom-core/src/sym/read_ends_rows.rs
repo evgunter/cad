@@ -236,7 +236,10 @@ fn a_remainder_is_bounded_by_the_arm_every_member_takes() {
             assert!(lo > -1.0 - 1e-12 && hi < 1.0 + 1e-12, "[{lo}, {hi}]");
         }
         let nowhere = (-x - lit(1.0)).sqrt();
-        assert_eq!(certified_reads(nowhere.left_out(|| RestsOn::unbounded([x]))), [None; 4]);
+        assert_eq!(
+            certified_reads(nowhere.left_out(|| RestsOn::unbounded([x]))),
+            [None; 4]
+        );
     });
 }
 

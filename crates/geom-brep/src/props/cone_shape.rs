@@ -450,20 +450,25 @@ fn arc_rests<T: Decide>(
         frame.level,
         frame.radius,
     ]);
-    [face.apex, face.anchor.lever, frame.base, edge.carrier.eval(zero)]
-        .into_iter()
-        .map(point)
-        .chain(
-            [
-                face.axis,
-                face.anchor.offset,
-                frame.e,
-                edge.carrier.deriv(zero),
-                edge.carrier.deriv2(zero),
-            ]
-            .map(along),
-        )
-        .fold(rests, RestsOn::and)
+    [
+        face.apex,
+        face.anchor.lever,
+        frame.base,
+        edge.carrier.eval(zero),
+    ]
+    .into_iter()
+    .map(point)
+    .chain(
+        [
+            face.axis,
+            face.anchor.offset,
+            frame.e,
+            edge.carrier.deriv(zero),
+            edge.carrier.deriv2(zero),
+        ]
+        .map(along),
+    )
+    .fold(rests, RestsOn::and)
 }
 
 /// **An ellipse arc's closed form**, in its stored sense: with `F⃗` the

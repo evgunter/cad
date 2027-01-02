@@ -7,7 +7,9 @@
 use geom_core::interval::Interval;
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds;
-use geom_core::{Dual, DualInterval, Expression, ParamSymbol, Real, RestsOn, Sym, SymBudget, SymRules};
+use geom_core::{
+    Dual, DualInterval, Expression, ParamSymbol, Real, RestsOn, Sym, SymBudget, SymRules,
+};
 
 /// What a remainder rests on at a scalar that carries no tangent, which
 /// does not ask.

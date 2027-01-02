@@ -388,7 +388,10 @@ impl<T: Decide> Stretch<T> {
             let [a, b, c] = v.map(|v| v + k * (v.dot(k) * (ratio - one)));
             [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]
         };
-        let (curve, offset) = (all([up, x, y]), all([up - image.c, x - image.p, y - image.q]));
+        let (curve, offset) = (
+            all([up, x, y]),
+            all([up - image.c, x - image.p, y - image.q]),
+        );
         let of = |field: T, slope: T, by_ratio: T, own: T| {
             let (long, stray) = (grown * long, grown * stray);
             let by_offset = field * (long + two * stray);
@@ -531,7 +534,11 @@ mod tests {
                     // twice over: three volumes.
                     let cone = core::f64::consts::PI * (2.0 * radius + off * out);
                     let cone = polar * cone * (radius * z - x * sin).abs();
-                    let held = by.slack(by.strip(pt(off), pt(radius), Interval::tau()));
+                    let held = by.slack(
+                        by.strip(pt(off), pt(radius), Interval::tau()),
+                        &[],
+                        Point3::origin(),
+                    );
                     assert!(
                         moved <= held.area.hi() * (1.0 + 1e-6),
                         "{polar} {radius} {turn}: {moved:e} past {:e}",
