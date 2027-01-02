@@ -28,3 +28,32 @@ With the cone's charge deleted and the apex form kept, `sweep::revolve` of the p
 Re-poses the cone's quadratic, deletes `ConeCharge` and the cone slack, counts what moves on the lane's battery (`analysis/oneround/line-foot/battery` on the PR's branch) with narrow cones added, and reports a class of valid bodies that newly refuses before it lands.
 
 **Order, 2026-12-24 (orchestrator).** Parked on the cone's storage. A point of the cone's own beside the run, computed from a stored apex 1e7 m away, rounds at the apex's scale, so this re-posing is only as good as what is stored. A cone stored at the piece has that point.
+
+## 2027-01-02, subtracts that it refuses
+
+On main `7be8f2974de`, at ε 1e-9, `topo::subtract` of a round rod of radius
+0.3 m from a frustum of radius 1 m at its mid-height refuses
+`CurvedPierceUnsupported` in 8 poses of 72. In all 8 the rod's axis passes
+0.69 m from the frustum's, so that the rod's side is 1 cm inside the wall:
+
+| draft | height | rod's angle to the axis |
+|---|---|---|
+| 0.2° | 1 m, 4 m | 25° |
+| 0.1° | 1 m, 4 m | 75°, 45°, 25° |
+
+The edge refused is the rod's seam, which crosses the wall twice at that
+depth. Read alone through `curve_face::cross`, lines in those poses refuse
+`LineQuadricRead::ConeRootSlack`: the slack that `ConeCharge::slack_at` charges
+grows with the apex's distance, 573 m at 0.1°, and with the root's nearness to
+a tangency.
+
+Lines over five drafts, at 75°, 45° and 25° to the axis and 0.35 m to 0.999 m
+off it, 15 to a draft, each crossing the cone twice, and how many refuse:
+
+| draft | ε 1e-9 | ε 2e-12 |
+|---|---|---|
+| 1° | 0 | 15 |
+| 0.5° | 0 | 15 |
+| 0.3° | 2 | 15 |
+| 0.2° | 4 | 15 |
+| 0.1° | 7 | 15 |
