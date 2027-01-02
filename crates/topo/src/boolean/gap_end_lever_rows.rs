@@ -298,13 +298,19 @@ fn a_partner_edges_gap_end_off_a_bisector_plane_is_its_vertexs() {
         })
         .map(|(k, _)| k)
         .expect("the rim arc at the corner");
-    let planes = [plane, Vec3::new(1.0, 0.0, 1.0) / 2f64.sqrt()].map(|n| (Point3::origin(), n));
+    let planes =
+        [plane, Vec3::new(1.0, 0.0, 1.0) / 2f64.sqrt()].map(|normal| geom_brep::NodePlane {
+            origin: Point3::origin(),
+            normal,
+            along: [Vec3::unit_z(); 2],
+            lever: [2.0 * Vec3::unit_z().cross(normal).norm(); 2],
+        });
     let partner = FaceKey::default();
     let err = factored_crossing::passes(
         (&y, Operand::B, partner),
         rim,
         Point3::new(0.0, 1.0, 0.0),
-        (planes, Vec3::unit_z()),
+        planes,
         band(),
     )
     .err()

@@ -2221,6 +2221,8 @@ mod two_lofts_cross_at_a_corner_edge;
 mod two_solids_apart_on_one_carrier_are_joined;
 #[path = "two_walls_leaned_one_way_combine.rs"]
 mod two_walls_leaned_one_way_combine;
+#[path = "walls_as_wide_as_each_other_cross_at_two_nodes.rs"]
+mod walls_as_wide_as_each_other_cross_at_two_nodes;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 

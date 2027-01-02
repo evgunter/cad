@@ -138,9 +138,8 @@ fn a_pin_along_a_posts_own_lean_runs_through_it() {
 }
 
 /// **Walls that are proved apart combine, whatever their section**: a leaned
-/// post and an upright one as wide, whose axes meet far above them both, a pose
-/// that has no section yet
-/// (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`).
+/// post and an upright one as wide but for a few ε, whose axes meet far above
+/// them both, a pose that the band leaves undecided.
 ///
 /// Mutant: the interior-loop guard asking the pair's section ahead of the proof
 /// that the faces are apart (`ops::walk_pairs`), which refuses.
@@ -148,9 +147,10 @@ fn a_pin_along_a_posts_own_lean_runs_through_it() {
 fn a_post_beside_a_leaned_one_as_wide_combines() {
     let [post, _] = both::<f64>(&[DISC], LEAN);
     let (x, y) = (5.0 * LEAN[0], 5.0 * LEAN[1]);
-    let beside: Loop = vec![(x + 1.0, y, 1.0), (x - 1.0, y, 1.0)];
+    let r = 1.0 + 3.0 * tol().eps();
+    let beside: Loop = vec![(x + r, y, 1.0), (x - r, y, 1.0)];
     let beside = solid::<f64>(&[beside], 0.0, [0.0, 0.0, LEAN[2]]);
     let got = combine(0, &post, &beside).unwrap_or_else(|e| panic!("{e}"));
-    let want = 2.0 * PI * LEAN[2];
+    let want = (1.0 + r * r) * PI * LEAN[2];
     same("the two", held("the two", got).volume, (want, 0.0));
 }

@@ -160,16 +160,19 @@ fn placed<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// Whether a face's surface is a cylinder wall: the faces whose pairs
+/// Whether a face's surface is a cylinder wall, round or elliptic: the faces whose pairs
 /// [`bisectors`] reads as the bisector pose. The faces whose
 /// overlapping pairs [`mint_nodes`] reads are [`holds_nodes`]'.
 pub(super) fn is_wall<T: Decide>(s: &geom::Surface<T>) -> bool {
-    matches!(s, geom::Surface::Cylinder { .. })
+    matches!(
+        s,
+        geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }
+    )
 }
 
 /// Whether a face's surface is a side of some pair whose nodes
 /// [`mint_nodes`] reads: a kind some [`NodePair::of`] names, either way
-/// round (today a cylinder wall, a cone's side or a sphere). It is read
+/// round (today a cylinder wall of either kind, a cone's side or a sphere). It is read
 /// off that one list, so no node pair's face is filtered out before its
 /// pair is asked.
 pub(super) fn holds_nodes<T: Decide>(s: &geom::Surface<T>) -> bool {
@@ -193,9 +196,9 @@ impl NodePair {
     /// The kind of node pair A's face of kind `a` and B's of kind `b`
     /// form, if any.
     fn of((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> Option<Self> {
-        use geom::SurfaceKind::{Cone, Cylinder, Sphere};
+        use geom::SurfaceKind::{Cone, Cylinder, EllipticCylinder, Sphere};
         match (a, b) {
-            (Cylinder, Cylinder) => Some(Self::Walls),
+            (Cylinder | EllipticCylinder, Cylinder | EllipticCylinder) => Some(Self::Walls),
             (Cone, Cylinder | Cone | Sphere) | (Cylinder | Sphere, Cone) => Some(Self::Cone),
             _ => None,
         }
@@ -480,13 +483,20 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             }
             // Faces of one wall share its carrier, so this pair's value
             // lists the same node, its rays the same four: the one along
-            // `ray`, the bisector pose's rays being square to each other.
+            // `ray`. Two neighbouring rays may lean toward each other, so
+            // `along` is read on each ray's part square to the next one's
+            // line, which is square to the one before's as well: the ray
+            // itself where the rays are square to each other, as round
+            // walls' are.
             let along = node.rays()[ray];
+            let theirs = here.rays();
             let mut same = (0..4).filter(|&j| {
+                let next = theirs[(j + 1) % 4];
+                let square = theirs[j] - next * theirs[j].dot(next);
                 matches!(
                     crate::validate::decide(
                         NodeUnraisedRead::Ray,
-                        geom_core::Margin::levered(along.dot(here.rays()[j]), held.lever()),
+                        geom_core::Margin::levered(along.dot(square), held.lever()),
                         band,
                     ),
                     Ok(geom_core::Sign::Positive)
@@ -553,7 +563,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             for (n, node) in held.nodes().iter().enumerate() {
                 let arcs = node_arcs(listed.iter().map(|c| c.shape), n)?;
                 // A node the sweep recorded a vertex at is minted above.
-                if let Some(planes) = planes {
+                if let Some(planes) = &planes {
                     let tag = NodeTag {
                         a_face: fa,
                         b_face: fb,
@@ -983,14 +993,16 @@ fn node_arcs(
     }
 }
 
-/// One bisector plane of an equal cylinder pair with meeting axes:
-/// through the axes' meeting point, with a unit normal.
-pub(super) type Bisector<T> = (geom_core::Point3<T>, geom_core::Vec3<T>);
+/// One of the two planes that the section of two walls as wide as each other
+/// on meeting axes lies in: a bisector plane of the axes, for round walls.
+pub(super) type Bisector<T> = geom_brep::NodePlane<T>;
 
-/// **The bisector planes of the pair `wall`, a cylinder wall of `x`,
-/// makes with `face` of `y`**, normal to `â₁ − â₂` first, then
-/// `â₁ + â₂`: on either wall the other's residual is the product of the
-/// two planes' distances (`reduce::factored_crossing`). `None` where the
+/// **The two planes of the section of the pair `wall`, a cylinder wall of
+/// `x`, makes with `face` of `y`**, in the value's order
+/// (`geom_brep::CylinderCylinderPose::node_planes`; for round walls normal to
+/// `â₁ − â₂` first, then `â₁ + â₂`): on either wall the other's residual is
+/// the product of the two planes' distances (`reduce::factored_crossing`), by
+/// a factor that is constant there. `None` where the
 /// pair's section, held by the operation's table, is not the bisector
 /// pose, or refused.
 pub(super) fn bisectors<T: crate::props::AtRestPolicy>(
@@ -1014,7 +1026,7 @@ pub(super) fn bisectors<T: crate::props::AtRestPolicy>(
     // not is a desync. A sweep-only door's table holds none, and its
     // crossing keeps the quadric's route.
     match held {
-        Some(Ok(held)) => Ok(planes_of(held)),
+        Some(Ok(held)) => Ok(planes_of(held).map(|both| both.planes)),
         Some(Err(_)) => Ok(None),
         None if !sections.unheld_is_desync() => Ok(None),
         None => Err(BooleanError::JoinDesync {
@@ -1034,44 +1046,42 @@ pub(super) struct NodeTag {
     pub up: bool,
 }
 
-/// **Which node a point on both bisector planes stands at**: whether it
-/// lies along `n̂₀ × n̂₁` from the axes' meeting point (`true`) or against
-/// it. The planes meet in the line through that point along `n̂₀ × n̂₁`,
-/// which leaves the walls at the two nodes, a radius either side.
+/// **Which node a point on both planes stands at**: whether it
+/// lies along their `up` from the axes' meeting point (`true`) or against
+/// it. The planes meet in the line through that point along it,
+/// which leaves the walls at the two nodes, one either side.
 ///
 /// # Errors
 ///
 /// [`BooleanError::ClassificationInvariant`] where the point reads at the
 /// meeting point, which lies on neither wall.
 fn node_side<T: Decide>(
-    [(centre, n0), (_, n1)]: [Bisector<T>; 2],
+    both: &geom_brep::NodePlanes<T>,
     p: geom_core::Point3<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_core::{Margin, Sign};
     match crate::validate::decide(
         NodeUnraisedRead::Side,
-        Margin::of((p - centre).dot(n0.cross(n1))),
+        Margin::of((p - both.planes[0].origin).dot(both.up)),
         band,
     ) {
         Ok(Sign::Positive) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) | Err(_) => Err(BooleanError::ClassificationInvariant {
-            what: "a point on both bisector planes of an equal cylinder pair reads at the axes' \
-                   meeting point",
+            what: "a point on both planes of an equally wide cylinder pair's section reads at \
+                   the axes' meeting point",
         }),
     }
 }
 
-/// The bisector planes of a held section's pose, where it is the
+/// The two planes of a held section's pose, where it is the
 /// bisector one ([`bisectors`]' order).
 fn planes_of<T: crate::props::AtRestPolicy>(
     held: &geom_brep::PairSection<T>,
-) -> Option<[Bisector<T>; 2]> {
+) -> Option<geom_brep::NodePlanes<T>> {
     match held.pose() {
-        geom_brep::PairPose::CylinderCylinder(pose) => pose
-            .bisector_planes()
-            .map(|(centre, [n1, n2])| [(centre, n1), (centre, n2)]),
+        geom_brep::PairPose::CylinderCylinder(pose) => pose.node_planes(),
         _ => None,
     }
 }
@@ -1090,7 +1100,7 @@ fn listed_node<T: Decide + crate::props::AtRestPolicy>(
     for (n, node) in held.nodes().iter().enumerate() {
         // question-mark: which — names which listed node stands on a side of the axes' meeting
         // point, a radius off it; it refuses only an invariant, no band reading.
-        if node_side(planes, node.point, band)? == up {
+        if node_side(&planes, node.point, band)? == up {
             return Ok((n, node));
         }
     }
@@ -1125,7 +1135,7 @@ pub(super) fn node_at<T: Decide + crate::props::AtRestPolicy>(
     let planes = planes_of(held).ok_or(desync(
         "a node is read on a pair that is not the bisector pose",
     ))?;
-    let up = node_side(planes, p, band)?;
+    let up = node_side(&planes, p, band)?;
     let (_, node) = listed_node(held, up, band)?;
     let tag = NodeTag {
         a_face: on_a.1,
@@ -1217,10 +1227,10 @@ pub(super) fn bisector_datum<T: Decide>(
             });
         }
     };
-    let side = |(origin, normal): Bisector<T>| {
+    let side = |plane: Bisector<T>| {
         crate::validate::decide(
             FactoredCrossingRead::PlaneSide,
-            Margin::of(geom::plane_offset(origin, normal, p)),
+            Margin::of(geom::plane_offset(plane.origin, plane.normal, p)),
             band,
         )
         .map_err(|undecided| BooleanError::with_read(undecided, None))
@@ -1238,28 +1248,37 @@ pub(super) fn bisector_datum<T: Decide>(
             });
         }
     };
-    let &geom::Surface::Cylinder {
-        frame: carrier_frame,
-        ..
-    } = pierced
-    else {
-        return Err(BooleanError::ClassificationInvariant {
-            what: "an equal cylinder pair's pierced face is no cylinder",
-        });
+    // The way the pierced wall's residual grows, and the arm its sense is read
+    // at: away from the axis for a round wall, along its gradient for an
+    // elliptic one, whose bend is not uniform.
+    let (grows_along, arm) = match pierced {
+        &geom::Surface::Cylinder { frame, .. } => {
+            let axis = geom::Line {
+                origin: frame.origin(),
+                dir: frame.axis_unit(),
+            };
+            let (radial, _) = axis.offset(p).direction_and_length();
+            (radial, geom_brep::uniform_curvature_arm(pierced))
+        }
+        geom::Surface::EllipticCylinder { .. } => (
+            geom_brep::implicit_gradient(pierced, p).normalize(),
+            geom_brep::curvature_lever_arm(pierced, p),
+        ),
+        _ => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "an equally wide cylinder pair's pierced face is no cylinder",
+            });
+        }
     };
-    let (origin, axis) = (carrier_frame.origin(), carrier_frame.axis_unit());
-    // The pierced wall's residual grows radially, away from its axis.
-    let radial = geom::Line { origin, dir: axis }.offset(p);
-    let (radial_hat, _) = radial.direction_and_length();
     let outward = wall_sense(
         n_pierced.vec(),
-        radial_hat.map(geom_core::Real::without_tangent),
-        geom_brep::uniform_curvature_arm(pierced).projected(),
+        grows_along.map(geom_core::Real::without_tangent),
+        arm.projected(),
         band,
     )?;
     let grows = (other == Sign::Positive) == (piercing == Operand::A);
     Ok(Some(geom_brep::OutwardNormal::from_chart(
-        on.1,
+        on.normal,
         geom_brep::FaceSense::of_same_sense(grows == outward),
     )))
 }
@@ -1387,10 +1406,12 @@ mod tests {
             frame: geom::Frame::new(o, axis, Vec3::new(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        (
-            [(o, (a1 - a2).normalize()), (o, (a1 + a2).normalize())],
-            [wall(a1), wall(a2)],
-        )
+        let walls = [wall(a1), wall(a2)];
+        let region = geom_brep::Reach::Ball(geom_brep::ExtentBall::fixture(o, 4.0));
+        let pose = geom_brep::CylinderCylinderPose::decide(&walls[0], &walls[1], &region, band())
+            .unwrap()
+            .unwrap();
+        (pose.node_planes().unwrap().planes, walls)
     }
 
     fn band() -> Band {

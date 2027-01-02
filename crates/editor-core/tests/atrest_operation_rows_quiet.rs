@@ -802,10 +802,22 @@ fn two_rods_side_by_side_read_a_gap_of_zero() {
 /// construction.
 fn rod(
     doc: ProfileDoc,
+    centre: (f64, f64),
+    r: f64,
+    start: f64,
+    h: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    leaned_rod(doc, centre, r, start, h, 0.0)
+}
+
+/// [`rod`], its top slid `lean` along x.
+fn leaned_rod(
+    doc: ProfileDoc,
     (cx, cy): (f64, f64),
     r: f64,
     start: f64,
     h: f64,
+    lean: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
@@ -824,7 +836,7 @@ fn rod(
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
-            slide: editor_core::straight(),
+            slide: [len(lean), len(0.0)],
         },
     )
 }
@@ -1229,8 +1241,40 @@ fn crossing_axes_are_quiet_under_their_distance_and_a_radius_is_not() {
             .compose(down)
             .unwrap(),
     );
-    let (doc, union) = union_over(doc, &[a_copy, b]);
-    let offers = law("crossing axes", &doc);
+    meeting_axes_are_quiet("crossing axes", doc, [a_copy, b], Relation::SameRadius);
+}
+
+/// **A leaned post's axis is quiet as a rod's is**: a post of one circle slid
+/// sideways, its wall elliptic, and a level rod as wide through its middle.
+/// `SameWidth` stands for the rods' `SameRadius`.
+///
+/// *Breaks if* a measure reads no axis off an elliptic wall that a row cites.
+#[test]
+fn a_leaned_posts_axis_is_quiet_under_its_distance_to_a_rods() {
+    let doc = ProfileDoc::empty_derived("atrest-op-leaned-crossing", Tol::witness());
+    let (doc, a) = leaned_rod(doc, (0.0, 0.0), 0.5, 0.0, 2.4, 0.6);
+    let (doc, b) = rod(doc, (0.0, 0.0), 0.5, 0.0, 3.4);
+    let middle = editor_core::test_support::shift([-0.3, 0.0, -1.2]);
+    let (doc, a_copy) = against(doc, a, a, &middle);
+    let level = editor_core::rotate_then_translate(
+        [0.0, 1.0, 0.0],
+        std::f64::consts::FRAC_PI_2,
+        [0.0; 3],
+        crate::fixture::band(),
+    )
+    .expect("a literal axis")
+    .compose(editor_core::test_support::shift([0.0, 0.0, -1.7]))
+    .unwrap();
+    let (doc, b) = against(doc, a, b, &level);
+    meeting_axes_are_quiet("a leaned post", doc, [a_copy, b], Relation::SameWidth);
+}
+
+/// Unites `walls`, two cylinders as wide as each other on meeting axes, and
+/// holds the axes' row quiet under a `Distance = 0` between them and the
+/// `size` row loud under it.
+fn meeting_axes_are_quiet(what: &str, doc: ProfileDoc, walls: [RecipeNodeId; 2], size: Relation) {
+    let (doc, union) = union_over(doc, &walls);
+    let offers = law(what, &doc);
     assert!(offers >= 1, "the document offers an assertion: {offers}");
     let ev = run(&doc);
     let meet = row_at(
@@ -1239,12 +1283,7 @@ fn crossing_axes_are_quiet_under_their_distance_and_a_radius_is_not() {
         DecisionSite::CrossingCylinders,
         Relation::AxesMeet,
     );
-    let radius = row_at(
-        &ev,
-        union,
-        DecisionSite::CrossingCylinders,
-        Relation::SameRadius,
-    );
+    let radius = row_at(&ev, union, DecisionSite::CrossingCylinders, size);
     let [wa, wb] = sites(&doc, &meet);
     quiet_only_under(
         &doc,
@@ -1255,7 +1294,7 @@ fn crossing_axes_are_quiet_under_their_distance_and_a_radius_is_not() {
             crate::fixture::axis(wa.clone()),
             crate::fixture::axis(wb.clone()),
         ],
-        "crossing axes",
+        what,
     );
     let (doc, assertion) = measured_by(
         &doc,

@@ -26,9 +26,21 @@
 //! each wall is a strip, and the walls stand clear, cross in one loop or
 //! cross in two as the strips do, whatever the sections. With an elliptic
 //! wall parallel axes are read by the two sections in the plane square to
-//! them (`super::abreast`), and the inner level's equal half-widths on meeting
-//! axes have no reading yet and refuse by name (*Not yet*:
-//! `work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`).
+//! them (`super::abreast`).
+//!
+//! **At the inner level's equal half-widths `h` on meeting axes** the section
+//! is two plane conics through two nodes, whatever the walls' sections. With
+//! `n` the common perpendicular, `z` the height along it and
+//! `vᵢ = aᵢ × n`, a wall is `Lᵢ² + (z/h)² = 1`, `Lᵢ = (w·vᵢ − pᵢ z/h)/qᵢ`
+//! linear in the place `w` from the axes' meeting point ([`Silhouette`]). So on
+//! the first wall the second's residual is `(L₁ + L₂)(L₂ − L₁)`, and the
+//! walls meet in the planes where a factor is nothing. Both hold the node
+//! `N`, `Lᵢ = 0` at the height `h`, and in them the section is
+//! `N·cos ψ + S∓·sin ψ` with `L₁ = 1` and `L₂ = ∓1` at `S∓` ([`Conjugates`]).
+//! **For two round walls the planes bisect the axes, the nodes stand on the
+//! common perpendicular and the planes are square to each other.** With an
+//! elliptic wall none of the three holds, and a plane can be square to an axis:
+//! a leaned post and an upright one drawn from one circle share that circle.
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
@@ -168,8 +180,9 @@ pub(crate) enum ParallelSection<T: Real> {
 /// **The node pose at the inner level.**
 #[derive(Clone, Copy, Debug)]
 pub enum CcNode {
-    /// Equal radii, meeting axes: the two bisector-plane ellipses,
-    /// crossing at two nodes.
+    /// Equal radii, or half-widths along the common perpendicular, and
+    /// meeting axes: two plane conics crossing at two nodes (module docs),
+    /// for round walls the bisector-plane ellipses.
     Bisector {
         /// `CcDecision::RadiusEquality`'s margin, a coincidence (D10).
         radii: MarginDiag,
@@ -281,12 +294,86 @@ impl<T: Real> Section<T> {
     }
 }
 
-/// The refusal of a pose with an elliptic wall that no reading here has.
-fn oval_unread(why: &'static str) -> SectionError {
-    SectionError::RoutesToGeneralRung {
-        pair: "elliptic cylinder×cylinder",
-        why,
+/// **The section of two walls as wide as each other on meeting axes** (module
+/// docs), by vectors from the axes' meeting point: its two conics are
+/// `N·cos ψ + S₋·sin ψ` and `−(N·cos ψ + S₊·sin ψ)`, each a conjugate pair.
+/// Signed as the round pair's ellipses are: the nodes are `−N` and `N`, in
+/// [`CylinderCylinderPose::nodes`]' order, and the conics leave them along
+/// `S₋` and `−S₊`, the second counterclockwise of the first about `−n` at the
+/// first node.
+#[derive(Clone, Copy, Debug)]
+struct Conjugates<T: Real> {
+    /// `N`.
+    node: Vec3<T>,
+    /// `[S₋, −S₊]`.
+    sweeps: [Vec3<T>; 2],
+    /// `∇L₁` and `∇L₂`.
+    slopes: [Vec3<T>; 2],
+}
+
+impl<T: Real> Conjugates<T> {
+    fn of([a1, a2]: [Vec3<T>; 2], n: Vec3<T>, [s1, s2]: [Silhouette<T>; 2]) -> Self {
+        let (v1, v2) = (a1.cross(n), a2.cross(n));
+        // The vector of the axes' plane whose heights along `v₁` and `v₂` are
+        // these: `v₁·v₂ = a₁·a₂` and `a₁·v₂ = −a₂·v₁`.
+        let (cos, sin) = (a1.dot(a2), a2.dot(v1));
+        let within = |x: T, y: T| v1 * x + a1 * ((x * cos - y) / sin);
+        let ((p1, q1), (p2, q2)) = (s1.across(), s2.across());
+        let half = (s1.half + s2.half) / T::from_f64(2.0);
+        let slope = |v: Vec3<T>, p: T, q: T| (v - n * (p / half)) / q;
+        Self {
+            node: n * half + within(p1, p2),
+            sweeps: [within(q1, T::zero() - q2), -within(q1, q2)],
+            slopes: [slope(v1, p1, q1), slope(v2, p2, q2)],
+        }
     }
+
+    /// Each conic's conjugate pair, from its node along its sweep, and wound
+    /// about the plane's normal ([`NodePlane::normal`]).
+    fn pairs(&self) -> [[Vec3<T>; 2]; 2] {
+        [[self.node, self.sweeps[0]], [-self.node, self.sweeps[1]]]
+    }
+}
+
+/// **One plane of the section of two walls as wide as each other on meeting
+/// axes** ([`CylinderCylinderPose::node_planes`]).
+#[derive(Clone, Copy, Debug)]
+pub struct NodePlane<T: Real> {
+    /// The axes' meeting point, on both planes.
+    pub origin: Point3<T>,
+    /// The unit normal. Along both, `d₀` and `d₁` a place's distances from
+    /// the two, the second wall's residual on the first is `c·d₀·d₁`, `c > 0`.
+    pub normal: Vec3<T>,
+    /// By the wall that a curve lies on, a direction the plane does not stand
+    /// square to: the wall's axis for round walls, and the node's own
+    /// direction with an elliptic one, whose plane may be square to an axis.
+    pub along: [Vec3<T>; 2],
+    /// By the wall that a curve lies on, how far the other stands from it per
+    /// metre off the plane, at the most and to first order: that factor's
+    /// slope, by the other factor's `2` at the most, over the slope of the
+    /// other wall's own form, `2` over its farthest reach at the least. For
+    /// round walls it is `2|a × normal|`.
+    pub lever: [T; 2],
+}
+
+/// **The two planes, and the way to the second node from the axes' meeting
+/// point** along the line that they share, unit.
+#[derive(Clone, Copy, Debug)]
+pub struct NodePlanes<T: Real> {
+    /// The first conic's plane and the second's.
+    pub planes: [NodePlane<T>; 2],
+    /// Toward the second of [`CylinderCylinderPose::nodes`].
+    pub up: Vec3<T>,
+}
+
+/// The two conics of the bisector pose, each over its two arcs' spans, and
+/// the way each leaves the first node.
+struct NodeSection<T: Real> {
+    curves: [Curve3<T>; 2],
+    /// Each conic's first arc and its second: the first conic's first runs
+    /// from the second node to the first, and the second's the other way.
+    spans: [(T, T); 2],
+    leaving: [Vec3<T>; 2],
 }
 
 /// **How the two axes stand**, decided.
@@ -396,8 +483,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
     /// # Errors
     ///
     /// [`SectionError::CoincidentSurfaces`] for one surface;
-    /// [`SectionError::RoutesToGeneralRung`] for a pose of an elliptic
-    /// wall that has no reading yet (module docs);
+    /// [`SectionError::Pinched`] for widths that agree as lengths and not
+    /// over an elliptic wall's farthest reach (module docs);
     /// [`SectionError::Escalated`] for a question in the band.
     pub fn decide(
         a: &Surface<T>,
@@ -533,12 +620,29 @@ impl<T: Decide> CylinderCylinderPose<T> {
         };
         let node = match nest.map(|n| n.sign) {
             Some(Sign::Zero) => {
-                let radii = read(CcDecision::RadiusEquality, r1 - r2, band)?;
-                if radii.sign == Sign::Zero && strips.iter().any(|s| s.lean.is_some()) {
-                    return Err(oval_unread(
-                        "an elliptic cylinder and a cylinder of its width across their meeting \
-                         axes have no section yet",
-                    ));
+                // Where the half-widths are off by `d`, the two conics stand
+                // within `d` of both walls. A point of one wall in a conic's
+                // plane does not: it stands off the other wall by up to about
+                // `d` times that wall's farthest reach over its half-width,
+                // once `d` for a round one and up to the ratio of the
+                // semi-axes for an elliptic one. An edge is read against the
+                // planes, so that is what has to be in the band.
+                let oval = strips.iter().any(|s| s.lean.is_some());
+                let off = if oval {
+                    (r1 - r2) * (s1.greatest() / r1).max(s2.greatest() / r2)
+                } else {
+                    r1 - r2
+                };
+                let radii = read(CcDecision::RadiusEquality, off, band)?;
+                // Definite there and not as widths: neither the conics lie on
+                // both walls nor is the side the thinner one touches on told.
+                if oval
+                    && radii.sign != Sign::Zero
+                    && read(CcDecision::RadiusEquality, r1 - r2, band)?.sign == Sign::Zero
+                {
+                    return Err(SectionError::Pinched {
+                        predicate: CcDecision::RadiusEquality.erased(),
+                    });
                 }
                 if radii.sign == Sign::Zero {
                     let meet = read(CcDecision::AxesMeet, gap, band)?;
@@ -781,7 +885,8 @@ impl<T: Decide> CylinderCylinderPose<T> {
     }
 
     /// **The nodes the pose places in closed form**: the bisector's two,
-    /// `p ∓ r·n̂` about the axes' meeting point `p`, or the pinch's one
+    /// `p ∓ r·n̂` about the axes' meeting point `p` for round walls and
+    /// `p ∓ N` with an elliptic one (module docs), or the pinch's one
     /// `r₁` off the first axis along the common perpendicular, on the side
     /// the fatter wall's axis stands for an outer, against it for an
     /// inner wall ([`Self::strips_touch`]).
@@ -800,7 +905,10 @@ impl<T: Decide> CylinderCylinderPose<T> {
         let [r1, r2] = strips.map(Silhouette::half);
         match node {
             CcNode::Bisector { .. } => {
-                let off = normal * r1.abs();
+                let off = match self.conjugates() {
+                    Some(c) => c.node,
+                    None => normal * r1.abs(),
+                };
                 vec![foot - off, foot + off]
             }
             CcNode::Pinch => {
@@ -812,23 +920,110 @@ impl<T: Decide> CylinderCylinderPose<T> {
         }
     }
 
-    /// **The bisector planes of the node pose**: the axes' meeting point,
-    /// which both pass through, and their unit normals, along `a₁ − a₂`
-    /// (the first ellipse's) and `a₁ + a₂` (the second's), where the pose
-    /// is the bisector one; `None` otherwise. The planes the counted
-    /// ellipses lie in, and the one reading of them every consumer of the
-    /// pair takes.
-    pub fn bisector_planes(&self) -> Option<(Point3<T>, [Vec3<T>; 2])> {
+    /// The bisector pose's conjugate pairs with an elliptic wall among the
+    /// two, `None` in any other pose: two round walls' closed form is its own
+    /// ([`bisector_ellipses`]).
+    fn conjugates(&self) -> Option<Conjugates<T>> {
         let CcStance::Crossing {
-            foot,
+            normal,
+            strips,
             node: Some(CcNode::Bisector { .. }),
             ..
         } = self.stance
         else {
             return None;
         };
-        let (normals, _) = bisector_normals(((self.lines[0].dir).get(), (self.lines[1].dir).get()));
-        Some((foot, normals))
+        strips
+            .iter()
+            .any(|s| s.lean.is_some())
+            .then(|| Conjugates::of(self.axes().map(geom_core::UnitVec3::get), normal, strips))
+    }
+
+    /// **The planes the section lies in**, where the walls are as wide as
+    /// each other on meeting axes ([`CcNode::Bisector`], module docs); `None`
+    /// otherwise. For two round walls they are the axes' bisector planes, the
+    /// first's normal along `a₁ − a₂` and the second's along `a₁ + a₂`. The
+    /// planes the counted conics lie in, and the one reading of them every
+    /// consumer of the pair takes.
+    pub fn node_planes(&self) -> Option<NodePlanes<T>> {
+        let CcStance::Crossing {
+            foot: origin,
+            node: Some(CcNode::Bisector { .. }),
+            ..
+        } = self.stance
+        else {
+            return None;
+        };
+        let axes = self.axes().map(geom_core::UnitVec3::get);
+        let Some(c) = self.conjugates() else {
+            let (normals, _) = bisector_normals((axes[0], axes[1]));
+            return Some(NodePlanes {
+                planes: normals.map(|normal| NodePlane {
+                    origin,
+                    normal,
+                    along: axes,
+                    lever: axes.map(|a| a.cross(normal).norm() * T::from_f64(2.0)),
+                }),
+                up: normals[0].cross(normals[1]),
+            });
+        };
+        let [l1, l2] = c.slopes;
+        let [w1, w2] = self.sections.map(Section::greatest);
+        let [first, second] = c.pairs().map(|[a, b]| a.cross(b).normalize());
+        let plane = |normal, slope: Vec3<T>| NodePlane {
+            origin,
+            normal,
+            along: [c.node; 2],
+            lever: [slope.norm() * w2, slope.norm() * w1],
+        };
+        Some(NodePlanes {
+            planes: [plane(first, l1 + l2), plane(second, l2 - l1)],
+            up: c.node.normalize(),
+        })
+    }
+
+    /// The bisector pose's two conics ([`NodeSection`]), `None` in any other
+    /// pose.
+    fn node_section(&self, band: Band) -> Result<Option<NodeSection<T>>, SectionError> {
+        let CcStance::Crossing {
+            foot,
+            node: Some(CcNode::Bisector { .. }),
+            ..
+        } = self.stance
+        else {
+            return Ok(None);
+        };
+        let half = T::pi() * T::from_f64(0.5);
+        if let Some(c) = self.conjugates() {
+            let [first, second] = c.pairs();
+            return Ok(Some(NodeSection {
+                curves: [
+                    crate::elliptic_wall::conjugate_conic(foot, first, band)?,
+                    crate::elliptic_wall::conjugate_conic(foot, second, band)?,
+                ],
+                spans: [(T::zero(), T::pi()), (T::pi(), T::tau())],
+                leaving: c.sweeps.map(Vec3::normalize),
+            }));
+        }
+        let [size, _] = self
+            .sizes()
+            .unwrap_or_else(|| unreachable!("a pose with no conjugate pairs is two round walls'"));
+        let [a1, a2] = self.axes().map(geom_core::UnitVec3::get);
+        let curves = bisector_ellipses(foot, (a1, a2), size)?;
+        let leaving = [&curves[0], &curves[1]].map(|e| match e {
+            Curve3::Ellipse(e) => e.plane_basis().0,
+            _ => unreachable!("two round walls' bisector sections are ellipses"),
+        });
+        Ok(Some(NodeSection {
+            curves,
+            spans: [(T::zero() - half, half), (half, half + T::pi())],
+            leaving,
+        }))
+    }
+
+    /// The bisector pose's two conics, `None` in any other pose.
+    pub(crate) fn node_conics(&self, band: Band) -> Result<Option<[Curve3<T>; 2]>, SectionError> {
+        Ok(self.node_section(band)?.map(|section| section.curves))
     }
 
     /// The point where the walls touch at an outer touch, `r₁` along the
@@ -977,7 +1172,7 @@ pub(super) fn region_span<T: Decide>(
 /// **The bisector planes' unit normals** `[n₁, n₂]`, along `a₁ − a₂` and
 /// `a₁ + a₂`, with the half-angle's sine and cosine (module docs of
 /// [`bisector_ellipses`]): the one reading of the two planes, which the
-/// ellipses and [`CylinderCylinderPose::bisector_planes`] both take.
+/// ellipses and [`CylinderCylinderPose::node_planes`] both take.
 fn bisector_normals<T: Real>((a1, a2): (Vec3<T>, Vec3<T>)) -> ([Vec3<T>; 2], [T; 2]) {
     let two = T::from_f64(2.0);
     let (d, s) = (a1 - a2, a1 + a2);
@@ -1052,18 +1247,20 @@ pub(crate) fn bisector_ellipses<T: Decide>(
 /// `u₁ × u₂ = n₂ × n₁ = −ν̂` turning counterclockwise about each node's
 /// `n̂`; the first sector, from `u₁` to `±u₂`, holds `−a₁` at node 0 and
 /// `−a₂` at node 1.
+///
+/// **With an elliptic wall** the nodes are `p ∓ N` and the lines the sweeps'
+/// ([`Conjugates`]). There `Q` is `L₁² − L₂²` on the tangent plane, by a
+/// positive factor, and the lines are where `L₁ = ∓L₂`: the round pair's
+/// picture by the linear map that takes its `(L₁, L₂)` to these, which keeps
+/// the plane's sense (each `vᵢ` keeps its side, `qᵢ > 0`), so the turns, the
+/// sectors and the arc ends below are the same ones.
 fn bisector_nodes<T: Decide>(
     pose: &CylinderCylinderPose<T>,
     normal: Vec3<T>,
-    [e1, e2]: [&Curve3<T>; 2],
+    [u1, u2]: [Vec3<T>; 2],
     against: &dyn Fn(Occupant<T>) -> RegionPlacement,
     band: Band,
 ) -> (Vec<SectionNode<T>>, [NodeEnds; 4]) {
-    let u = |e: &Curve3<T>| match e {
-        Curve3::Ellipse(e) => e.plane_basis().0,
-        _ => unreachable!("the bisector pose's sections are ellipses"),
-    };
-    let (u1, u2) = (u(e1), u(e2));
     let points = pose.nodes();
     let mut nodes = Vec::new();
     let mut index = [None, None];
@@ -1073,22 +1270,22 @@ fn bisector_nodes<T: Decide>(
         if against(Occupant::point(point)) == RegionPlacement::Outside {
             continue;
         }
-        // At a node the section lists, each wall's outward radial, `r`-long,
-        // is `r·n̂` to within the band: the walls agree on the normal the
-        // node carries. A node the region does not hold is read nowhere, and
-        // where the axes meet at a hair's angle it stands far past the
-        // region, its coordinates rounding by more than the band.
+        // At a node the section lists each wall reaches its half-width
+        // along `n̂` to within the band, which is where its outward normal is
+        // `n̂`: the walls agree on the normal the node carries. A node the
+        // region does not hold is read nowhere, and where the axes meet at a
+        // hair's angle it stands far past the region, its coordinates
+        // rounding by more than the band.
         debug_assert!(
-            pose.lines
-                .iter()
-                .zip(pose.radii().into_iter().flatten())
-                .all(|(line, r)| {
-                    (line.offset(point) - n_hat * r.abs())
-                        .norm()
-                        .point_value()
-                        .is_none_or(|d| d <= band.escalate())
-                }),
-            "both walls' outward radials at a bisector node are its common normal"
+            pose.lines.iter().zip(pose.sections).all(|(line, section)| {
+                let off = line.offset(point);
+                let off = match section.round() {
+                    Some(r) => (off - n_hat * r.get().abs()).norm(),
+                    None => (off.dot(n_hat) - section.along(normal).half).abs(),
+                };
+                off.point_value().is_none_or(|d| d <= band.escalate())
+            }),
+            "both walls' outward normals at a bisector node are its common normal"
         );
         index[i] = Some(nodes.len());
         nodes.push(SectionNode {
@@ -1273,30 +1470,26 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             }
             (Sign::Negative, Some(Sign::Zero)) => match node {
                 Some(CcNode::Bisector { radii, meet }) => {
-                    for (c, margin) in [
-                        (Coincident::CylinderRadii, radii),
-                        (Coincident::CylinderAxesMeet, meet),
-                    ] {
+                    let sizes = match pose.sizes() {
+                        Some(_) => Coincident::CylinderRadii,
+                        None => Coincident::CylinderWidths,
+                    };
+                    for (c, margin) in [(sizes, radii), (Coincident::CylinderAxesMeet, meet)] {
                         decided.push(ZeroVerdict {
                             decision: SectionDecision::Coincidence(c),
                             margin,
                         });
                     }
-                    let [size, _] = pose
-                        .sizes()
-                        .unwrap_or_else(|| unreachable!("the bisector pose is two round walls'"));
-                    let [e1, e2] =
-                        bisector_ellipses(foot, (axis.get(), (pose.lines[1].dir).get()), size)?;
-                    let (bisector, ends) =
-                        bisector_nodes(&pose, normal, [&e1, &e2], &against, band);
+                    let NodeSection {
+                        curves: [e1, e2],
+                        spans: [near, far],
+                        leaving,
+                    } = pose
+                        .node_section(band)?
+                        .unwrap_or_else(|| unreachable!("the stance is the bisector pose"));
+                    let (bisector, ends) = bisector_nodes(&pose, normal, leaving, &against, band);
                     nodes = bisector;
-                    let half = T::pi() * T::from_f64(0.5);
-                    let arcs = [
-                        (&e1, (T::zero() - half, half)),
-                        (&e1, (half, half + T::pi())),
-                        (&e2, (T::zero() - half, half)),
-                        (&e2, (half, half + T::pi())),
-                    ];
+                    let arcs = [(&e1, near), (&e1, far), (&e2, near), (&e2, far)];
                     let mut listed = Vec::new();
                     for ((curve, span), at) in arcs.into_iter().zip(ends) {
                         let placed = against(Occupant::ball(closed_form_ball(curve)));

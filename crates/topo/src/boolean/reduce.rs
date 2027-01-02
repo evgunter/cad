@@ -735,7 +735,7 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 /// kind, a cone, a sphere and a torus.** Those sections are section values, and a straight edge
 /// meets the wall by certified roots. Its section with any other
 /// curved surface
-/// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`)
+/// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-spline.md`)
 /// is not built, so that pair refuses here and no later door is asked of
 /// it.
 ///
@@ -4505,12 +4505,12 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             tol,
         );
     }
-    // **An edge on a wall of an equal cylinder pair with meeting axes,
-    // against the pair's other wall**: read through the two bisector
-    // planes, whose crossings are first order where the quadric's are
+    // **An edge on a wall of an equally wide cylinder pair with meeting
+    // axes, against the pair's other wall**: read through the two planes of
+    // their section, whose crossings are first order where the quadric's are
     // not ([`factored_crossing`]).
     if !covered
-        && matches!(surface, geom::Surface::Cylinder { .. })
+        && super::node::is_wall(&surface)
         && let Some(event) = factored_crossing::factored_crossing(
             (x, x_is),
             (edge_key, edge, curve.carrier(), curve.params()),
@@ -4599,7 +4599,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 pose: geom_brep::curve_face::Pose::Lies(_),
                 ..
             })) = &crossed
-                && parents_distinct_from(x, edge, y, face, band)
+                && parents_distinct_from(x, edge, y, face, &|_| false, band)
             {
                 let arc = ArcOnCarrier {
                     x,
@@ -5197,7 +5197,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     let hv = vertex_on_curved_face(x_is, y, v, pv, face, m2, contacts, band, tol)?;
                     Placement::undeclared_no_interior([Some(hu), Some(hv)]).ok_or_else(frontier)
                 }
-                SpanVerdict::LiesOn if parents_distinct_from(x, edge, y, face, band) => {
+                SpanVerdict::LiesOn
+                    if parents_distinct_from(x, edge, y, face, &|_| false, band) =>
+                {
                     let arc = ArcOnCarrier {
                         x,
                         x_is,
@@ -6955,12 +6957,15 @@ fn boundary_meets_circle_only_at<T: geom::StoresFoot>(
 /// distinct from `face`'s carrier, read undeclared: by the carrier ladder,
 /// or, for a spline parent the ladder has no description for, by
 /// [`spline_off_carrier`]. One carrier, a refusal (an offset in band), a
-/// spline not read off, or an `Approx` parent answers false.
+/// spline not read off, or an `Approx` parent answers false. A parent that the
+/// caller has decided apart by another reading is `known`, and stands for a
+/// pair the ladder has no description for.
 fn parents_distinct_from<T: geom_brep::ScalarLanes>(
     x: &Body<T>,
     edge: &crate::entity::Edge,
     y: &Body<T>,
     face: FaceKey,
+    known: &dyn Fn(FaceKey) -> bool,
     band: Band,
 ) -> bool {
     [
@@ -6977,7 +6982,7 @@ fn parents_distinct_from<T: geom_brep::ScalarLanes>(
                         geom::Surface::Nurbs(sheet) => {
                             spline_off_carrier(sheet, y.proven_face(face).expect_described(), band)
                         }
-                        _ => false,
+                        _ => known(pf),
                     }
                 }
                 _ => false,
@@ -11441,7 +11446,7 @@ mod lying_on_rows {
         let edge = x.get_edge(bottom).unwrap();
         let (same, same_face) = sheet(FRAC_PI_2);
         assert!(
-            !parents_distinct_from(&x, edge, &same, same_face, band()),
+            !parents_distinct_from(&x, edge, &same, same_face, &|_| false, band()),
             "one carrier, undeclared: no decision"
         );
         let mut wide = Body::new();
@@ -11453,7 +11458,7 @@ mod lying_on_rows {
             Tol::witness(),
         );
         assert!(
-            parents_distinct_from(&x, edge, &wide, wide_face, band()),
+            parents_distinct_from(&x, edge, &wide, wide_face, &|_| false, band()),
             "a radius-2 wall is decided distinct"
         );
     }

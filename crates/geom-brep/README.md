@@ -490,7 +490,12 @@ kinds its rung, and the pose then says whether a closed form serves.
   elliptic cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
   parallel to it and nearer than the inner equator; two spheres; the
   coaxial pairs that cut circles; and two cylinders that are parallel,
-  or equal with axes that meet.
+  or as wide as each other along the common perpendicular of axes that meet.
+  Those cross in two plane conics through two nodes. For round walls the planes
+  bisect the axes, and with an elliptic wall they need not, and one can be
+  square to an axis: whoever reads the pair takes both planes, how each leans
+  and what a step off it is worth from the value
+  (`CylinderCylinderPose::node_planes`), and derives none of it from the axes.
 - **Rung 3**: every other pose of the analytic kinds, and a spline with
   anything. Two cylinders whose axes cross, round or elliptic, are read by
   how wide each is along the common perpendicular: seen along it each is a
@@ -510,9 +515,7 @@ kinds its rung, and the pose then says whether a closed form serves.
   a spheroid with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
   an elliptic cylinder with a spline
-  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`),
-  or with a cylinder of its own width across axes that meet
-  (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`);
+  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-spline.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
   (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one

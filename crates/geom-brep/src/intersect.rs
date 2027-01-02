@@ -2458,7 +2458,12 @@ pub enum EqualCylinderSection<T: Real> {
     /// (normals ∝ `a1 − a2` and `a1 + a2`). Each is exactly the tilted
     /// plane×cylinder ellipse of cylinder 1 with that bisector plane —
     /// on cylinder 2 by the mirror symmetry, so the residual is
-    /// identically zero in ℝ against both.
+    /// identically zero in ℝ against both. With an elliptic wall among the
+    /// two, of one width along the common perpendicular, they are the two
+    /// plane conics of [`crate::CylinderCylinderPose::node_planes`], a circle
+    /// among them where one reads round, each at the parameter zero at a node;
+    /// what is said below of parameters, squareness and the axes' sum and
+    /// difference is the round pair's.
     TwoEllipses {
         /// The ellipse in the `a1 − a2`-normal bisector plane.
         e1: Curve3<T>,
@@ -2515,14 +2520,14 @@ pub fn cylinder_cylinder_section<T: Decide>(
     region: &ExtentBall<T>,
     band: Band,
 ) -> Result<EqualCylinderSection<T>, SectionError> {
-    use crate::pair_section::cylinders::{ParallelSection, bisector_ellipses};
+    use crate::pair_section::cylinders::ParallelSection;
     use crate::{CcNode, CcStance, CylinderCylinderPose};
     let pose = CylinderCylinderPose::decide(c1, c2, &Reach::Ball(*region), band).ok_or(
         SectionError::WrongLane {
             expected: "cylinder×cylinder",
         },
     )??;
-    let [a1, a2] = pose.axes();
+    let [a1, _] = pose.axes();
     if let Some((parallel, zero)) = pose.parallel_section() {
         let line = |origin| resting_on(&Curve3::Line(geom::Line { origin, dir: a1 }), zero);
         return Ok(match parallel {
@@ -2536,14 +2541,12 @@ pub fn cylinder_cylinder_section<T: Decide>(
     }
     match pose.stance() {
         CcStance::Crossing {
-            foot,
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
-            let [size, _] = pose
-                .sizes()
-                .unwrap_or_else(|| unreachable!("the bisector pose is two round walls'"));
-            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), size)?;
+            let [e1, e2] = pose
+                .node_conics(band)?
+                .unwrap_or_else(|| unreachable!("the stance is the bisector pose"));
             let nodes = pose.nodes();
             Ok(EqualCylinderSection::TwoEllipses {
                 e1,
