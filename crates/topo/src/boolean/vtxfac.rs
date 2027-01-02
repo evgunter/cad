@@ -4603,18 +4603,23 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// with no node where that region stands clear of it (a frustum's virtual
 /// apex). Its callers read which from the section's nodes
 /// ([`super::node::apex_node`]).
+///
+/// Only a plane and a cone are asked for their section: a pair of two
+/// spline walls, or of one and an implicit partner, is held unread, and its
+/// reading is a march that answers nothing here.
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,
 ) -> bool {
-    matches!(
-        sections.held(a, b),
-        Some(Ok(section)) if matches!(
-            section.pose(),
-            geom_brep::PairPose::PlaneCone(pose)
-                if matches!(pose.section(), geom_brep::PlaneConeSection::ApexLinePair { .. })
+    super::join::plane_and_cone(a, b)
+        && matches!(
+            sections.held(a, b),
+            Some(Ok(section)) if matches!(
+                section.pose(),
+                geom_brep::PairPose::PlaneCone(pose)
+                    if matches!(pose.section(), geom_brep::PlaneConeSection::ApexLinePair { .. })
+            )
         )
-    )
 }
 
 /// A germ's direction with its lean, and its arm, as [`germ_order`]

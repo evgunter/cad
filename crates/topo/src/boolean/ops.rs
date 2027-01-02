@@ -3679,11 +3679,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // (`section_cert::cone_pair`): the value's touch at an apex in band of
     // the plane is no component count the certificate can clear with no
     // crossing event.
-    let plane_cone = matches!(
-        (fa.surface.kind(), fb.surface.kind()),
-        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone)
-            | (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane)
-    );
+    let plane_cone = super::join::plane_cone(fa.surface.kind(), fb.surface.kind());
     // A cone pair the value reads elsewhere and the table holds through
     // its door (`geom_brep::ClosedDoor::on_the_value`) is read on that
     // section, the one the join carries: its circles, or the parallel
