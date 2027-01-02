@@ -1,0 +1,9 @@
+# Draws, 2027-01-02T14:38:30Z (`od -An -N2 -tu1 /dev/urandom`)
+
+Protocol dbffa431845.
+
+| fork | arm byte | designers | label byte | A | B | C |
+|---|---|---|---|---|---|---|
+| offset-from-an-edge | 34 | three | 1 | Opus | Fable | Opus |
+
+Exact versions and tokens are added when the reports arrive.
