@@ -145,55 +145,59 @@ pub(super) fn spline_face_placement<T: Decide>(
     })
 }
 
-/// **A point of a spline face's chart, against the face's trim**: the
-/// chart point `(u, v)` a meeting was found at, placed by the trim alone
-/// ([`Trim::place`]), so it is read on the sheet it lies on. A point
-/// read in space, as [`spline_face_placement`] reads one, is in where any
-/// sheet within the band of it is, and a meeting's own sheet may be
-/// outside the trim where another passing within the band is inside it.
+/// **Where a place of a spline face's chart lies against its trim**
+/// ([`spline_chart_placement`]): what the chart alone says, and no more. What to make of
+/// a place it gives no side is each caller's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ChartSide {
+    /// Inside the trim, decided clear of it.
+    In,
+    /// Outside it, decided clear of it.
+    Out,
+    /// Not decided clear of the trim: the decision in band. The chart meters
+    /// the gap by its slowest speed over a window about the place, so the
+    /// place may stand off the trim in space by many times the band.
+    Near(Indeterminate),
+    /// No side, and no decision to name: the trim is not read, or the place is
+    /// on it, where no halving parts the two.
+    Unread,
+}
+
+/// **A place `(u, v)` of a spline face's chart, against the face's trim**,
+/// placed by the trim alone ([`Trim::place`]), so it is read on the sheet it
+/// lies on. A point read in space, as [`spline_face_placement`] reads one, is
+/// in where any sheet within the band of it is, and the place's own sheet may
+/// be outside the trim where another passing within the band is inside it.
 ///
 /// `bands` says what the chart is decided at and how far off the trim the
-/// point must lie ([`ChartBands`]).
-///
-/// `None` where the trim is not read, or the point lies within the band
-/// of it along the chart with no decision to name.
-///
-/// # Errors
-///
-/// [`ContainError::Escalated`] where the trim's reading stopped on an
-/// in-band decision.
+/// place must lie ([`ChartBands`]).
 pub(super) fn spline_chart_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
     bands: ChartBands,
-) -> Result<Option<FaceContainment>, ContainError> {
+) -> ChartSide {
     // Reached on a finished body's spline face: a boolean operand's, or one
-    // the clearance engine places a station of (`cell_region::witness`,
-    // `cell_region::path_on_face`).
+    // the clearance engine places a station of (`cell_region`).
     let linked = body.proven_face(face).expect_described();
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
     let Some(cells) = ChartCells::of(linked, chart) else {
-        return Ok(None);
+        return ChartSide::Unread;
     };
     if let ChartCells::Every(_) = cells {
         geom::surfaces::screw::screw_took_general_route(linked, "a chart point against a face");
     }
     let cells = cells.for_trim();
     let Some(trim) = Trim::of(body, face, chart, cells, PIECE_VISITS, bands.chart) else {
-        return Ok(None);
+        return ChartSide::Unread;
     };
     match trim.place_at(cells, Rect::point(u, v), bands) {
-        Side::In => Ok(Some(FaceContainment::In)),
-        Side::Out => Ok(Some(FaceContainment::Out)),
-        Side::Near(ChainSideUnread::Stopped(_)) => Ok(None),
-        Side::Near(ChainSideUnread::InBand(diag)) => Err(ContainError::Escalated {
-            decision: None,
-            escalation: Escalation::Margin,
-            diag,
-        }),
+        Side::In => ChartSide::In,
+        Side::Out => ChartSide::Out,
+        Side::Near(ChainSideUnread::Stopped(_)) => ChartSide::Unread,
+        Side::Near(ChainSideUnread::InBand(diag)) => ChartSide::Near(diag),
     }
 }
 
@@ -338,17 +342,9 @@ pub(crate) fn farthest_inside<T: Decide>(
         let Some(Rect { u, v }) = cell.rect.overlap(window) else {
             continue;
         };
-        let mut grid = Vec::new();
-        for i in 1..cell.pu + 2 {
-            for j in 1..cell.pv + 2 {
-                let at = (
-                    u.0 + (u.1 - u.0) * (i as f64 / (cell.pu + 2) as f64),
-                    v.0 + (v.1 - v.0) * (j as f64 / (cell.pv + 2) as f64),
-                );
-                let p = chart.eval(grid_place(at.0), grid_place(at.1));
-                grid.push((at, off(p)));
-            }
-        }
+        let mut grid: Vec<((f64, f64), T)> = grid_over(cell, (u, v))
+            .map(|at| (at, off(chart.eval(grid_place(at.0), grid_place(at.1)))))
+            .collect();
         // The farthest first, so the trim is asked of no more points than
         // it takes to find one inside.
         grid.sort_by(|(_, a), (_, b)| b.value_channel().total_cmp(&a.value_channel()));
@@ -365,7 +361,52 @@ pub(crate) fn farthest_inside<T: Decide>(
     far
 }
 
-/// A coordinate of [`farthest_inside`]'s grid, a place it chose, at the
+/// The chart points tried over the part `[u, v]` of a cell: a grid of one
+/// more point a side than the chart's degree, none on the part's own edge.
+fn grid_over<T: Decide>(
+    cell: &Patch<T>,
+    (u, v): ((f64, f64), (f64, f64)),
+) -> impl Iterator<Item = (f64, f64)> + use<T> {
+    let (nu, nv) = (cell.pu + 2, cell.pv + 2);
+    let at = |(lo, hi): (f64, f64), i: usize, n: usize| lo + (hi - lo) * (i as f64 / n as f64);
+    (1..nu).flat_map(move |i| (1..nv).map(move |j| (at(u, i, nu), at(v, j, nv))))
+}
+
+/// **A point of a spline face inside its trim**: the first of the grid
+/// [`farthest_inside`] asks that the trim places `In`, so past the band from
+/// every edge along the chart, evaluated on the chart. Beside it, whether a
+/// point tried ahead of it was left undecided. `None` where the trim itself
+/// is not read ([`Trim::of`]).
+pub(crate) fn point_inside<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+) -> Option<(Option<Point3<T>>, bool)> {
+    let Some(chart) = body.proven_face(face).expect_described().spline_chart() else {
+        unreachable!("the spline arm is reached on a spline chart")
+    };
+    let cells = bezier_cells(&chart.value_view())?;
+    let trim = Trim::of(body, face, chart, &cells, PIECE_VISITS, band)?;
+    let window = trim.window();
+    let mut open = false;
+    for cell in &cells {
+        let Some(Rect { u, v }) = cell.rect.overlap(window) else {
+            continue;
+        };
+        for (u, v) in grid_over(cell, (u, v)) {
+            match trim.place(&cells, Rect::point(u, v), band) {
+                Side::In => {
+                    return Some((Some(chart.eval(grid_place(u), grid_place(v))), open));
+                }
+                Side::Out => {}
+                Side::Near(_) => open = true,
+            }
+        }
+    }
+    Some((None, open))
+}
+
+/// A coordinate of a chart grid ([`grid_over`]), a place it chose, at the
 /// chart's scalar.
 fn grid_place<T: Decide>(x: f64) -> T {
     T::from_place(x)
@@ -516,7 +557,8 @@ fn carrier_walk<T: Decide<Value = T>>(
         let extent = cell.extent();
         // A cell no wider than the band is not placed, a bound on the
         // work: its window's way out is no longer than the cell, so its
-        // placement could read nothing but near.
+        // placement could read nothing but near. Over a box, one no wider at
+        // some member is not either, as that member's walk does not place it.
         let placeable = extent > band.escalate();
         let inside = known.or_else(|| {
             if !placeable {
@@ -592,7 +634,9 @@ const BALL_VISITS: usize = 1 << 10;
 ///
 /// `true` is a proof and `false` is none. A cell neither shows is
 /// quartered to half the ball's radius and no further, so what the
-/// walk costs goes by the ball and not by the band; one left there, or
+/// walk costs goes by the ball and not by the band. Over a box it is
+/// quartered to where some member's walk may stop ([`Patch::extent`]), at
+/// the ball's largest radius. One left there, or
 /// the visits spent, is `false`. The carrier is not placed: whether `c`
 /// is on it is no question about the face. A caller refuses on `false`,
 /// so what the cells were quartered for want of is on the record then
@@ -603,7 +647,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
     (c, r): (Point3<T>, T),
     band: Band,
 ) -> bool {
-    let least = (r.value_channel() + band.escalate()) / 2.0;
+    // The ball's largest radius at any member, whose walk stops first: where
+    // the walk stops, and no part of a reading.
+    let most = r.structure_ends().map_or(f64::NAN, geom_core::Ends::hi);
+    let least = (most + band.escalate()) / 2.0;
     let mut open: Vec<Patch<T>> = cells.to_vec();
     let mut visits = 0;
     let mut wanting = Wanting::default();
@@ -643,3 +690,7 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
 #[cfg(test)]
 #[path = "spline_region_rows.rs"]
 pub(crate) mod rows;
+
+#[cfg(test)]
+#[path = "spline_region_member_rows.rs"]
+mod member_rows;

@@ -549,7 +549,7 @@ fn binom_row(n: usize) -> Vec<Interval> {
 /// at the tensor powers. Taking this one in `product` widens its area
 /// and cross terms by up to 1470×. Both enclose the exact rational
 /// product (`derivative`'s
-/// `both_bernstein_products_enclose_the_exact_rational_product`); the
+/// `every_bernstein_product_encloses_the_exact_rational_product`); the
 /// measurement is in
 /// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 pub(super) fn bern_mul_row(a: &[Interval], b: &[Interval]) -> Vec<Interval> {
@@ -1643,11 +1643,12 @@ mod tests {
             ),
             (
                 CanonicalSurface::Cone {
-                    cos2: Interval::point(ang.cos().powi(2)),
-                    sin2: Interval::point(ang.sin().powi(2)),
+                    radius: Interval::point(big),
+                    sin: Interval::point(ang.sin()),
+                    cos: Interval::point(ang.cos()),
                 },
                 Box::new(move |x, y, z| {
-                    ang.cos().powi(2) * (x * x + y * y) - ang.sin().powi(2) * z * z
+                    ang.cos().powi(2) * (x * x + y * y) - (ang.sin() * z + big * ang.cos()).powi(2)
                 }),
             ),
             (
@@ -2256,8 +2257,9 @@ mod tests {
         let ring = lift(&coords);
         let data = CurveCertData::new(&kv, &w, &ring).unwrap();
         let cone = CanonicalSurface::Cone {
-            cos2: Interval::one(),
-            sin2: Interval::point(tg).sqr(),
+            radius: Interval::zero(),
+            sin: Interval::point(tg),
+            cos: Interval::one(),
         };
         let form = canonical_composite(&data, &cone).unwrap();
         let worst = assert_sound(&form, &kv, &w, &coords, |p| {
@@ -2517,7 +2519,7 @@ mod tests {
             // would pass every assertion above and fail this one. Past
             // the rows that loop read, the product's enclosure is
             // `derivative`'s
-            // `both_bernstein_products_enclose_the_exact_rational_product`.
+            // `every_bernstein_product_encloses_the_exact_rational_product`.
             if da + db > 56 {
                 continue;
             }
@@ -2774,8 +2776,9 @@ mod tests {
             CanonicalSurface::Cylinder { radius: at(0.9) },
             CanonicalSurface::Sphere { radius: at(1.1) },
             CanonicalSurface::Cone {
-                cos2: at(0.75),
-                sin2: at(0.25),
+                radius: at(0.7),
+                sin: at(0.6),
+                cos: at(0.8),
             },
             CanonicalSurface::Torus {
                 major: at(1.5),

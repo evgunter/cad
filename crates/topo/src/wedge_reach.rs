@@ -151,6 +151,65 @@ pub(crate) fn reach_from_vertex<T: geom_core::Real>(
     geom_brep::points_lever_from(vertex, faces)
 }
 
+/// **How far planar `face` runs off a line in its plane**, along `sheet`,
+/// the unit direction out of `at`, a point of the line, square to it and
+/// into the face: what a turn of that sheet about the line is levered at.
+///
+/// The face lies in the hull of its boundary, so its farthest point along
+/// `sheet` is one of its boundary's: exact where every edge is a line, a
+/// vertex's; else between the edges' own points and their covers. The whole
+/// face is read, and not the part of it beside one run of the line: where
+/// the face runs farther beside another part, the length is longer than the
+/// run there, and a turn in band can read as definite. `None` where an edge
+/// has no certified curve or no cover.
+///
+/// **For a direction out of the face's plane** it answers how far the face
+/// runs along that direction's foot in the plane, times the cosine between
+/// the two. That is less than the part of the ray that stands over the face,
+/// so by itself it would weigh a lean too lightly. The one reader that asks it
+/// of a wall (`census::edge_in_face_sides`) adds how far the wall rises over
+/// its whole run ([`geom_brep::extent::wall_run_over_face`]), and the sum is
+/// never less than that part, so no overlap is weighed short.
+///
+/// [`WedgeReach`] answers two other questions: its reach is from a point of
+/// the edge, so a face's run along the edge counts, and its run is from the
+/// line whole, on either side of it and from below alone.
+pub(crate) fn sheet_run<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: Point3<T>,
+    sheet: geom_core::Vec3<T>,
+) -> Option<geom_brep::LeverBounds<T>> {
+    let points = |points: &[Point3<T>]| {
+        geom_brep::extent::points_run_from(points.iter().copied(), at, sheet)
+    };
+    let mut run = geom_brep::LeverBounds::Exact(points(&[]));
+    for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+        for member in members {
+            let edge = match member {
+                BoundaryMember::Isolated { point, .. } => {
+                    run = run.max(geom_brep::LeverBounds::Exact(points(&[point])));
+                    continue;
+                }
+                BoundaryMember::Edge { edge, .. } => edge,
+            };
+            let curve = edge.certified()?;
+            let below = points(&crate::cover::quarters(curve));
+            run = run.max(if curve.carrier().as_line().is_some() {
+                geom_brep::LeverBounds::Exact(below)
+            } else {
+                // cover-reader: from above — a planar face's bounding curve reaches no farther along a sheet than its cover: a looser cover lengthens the run from above alone, and a sign the two bounds do not share is refused
+                let cover = crate::cover::edge_cover_linked(body, edge).ok()?;
+                geom_brep::LeverBounds::Between {
+                    below,
+                    above: geom_brep::extent::cover_run_from(&cover, at, sheet),
+                }
+            });
+        }
+    }
+    Some(run)
+}
+
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
 /// carrier; `None` where the edge carries no certified curve (null
 /// scaffolding, mid-op).

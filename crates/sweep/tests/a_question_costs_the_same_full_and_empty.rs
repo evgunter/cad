@@ -45,8 +45,11 @@ fn asks_alike<B: Send>(least: u64, build: impl Fn() -> B + Sync, ask: impl Fn(&B
     let first = count(&bodies);
     let again = count(&bodies);
     let apart = count(&build());
-    let elsewhere =
-        std::thread::scope(|s| s.spawn(|| count(&build())).join().expect("the same operation"));
+    let elsewhere = std::thread::scope(|s| {
+        s.spawn(|| count(&build()))
+            .join()
+            .expect("the same operation")
+    });
     let dearest = first.iter().map(|(_, work)| *work).max().unwrap_or(0);
     assert!(dearest >= least, "the dearest question costs {dearest}");
     for (how, now) in [("again", again), ("apart", apart), ("elsewhere", elsewhere)] {

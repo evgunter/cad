@@ -27,9 +27,9 @@ The cylinder's offset circle at that corner is radius 0.49 about the
 same axis, and the wall's plane `x = 2` is tangent to the radius-0.5
 circle, so it either grazes the offset circle or misses it. The gate
 measures the two roots' separation `2ρ·sin Δ`, finds it at or below
-the band, and refuses. Unlike the pair solve's tangency fallback
-(`tangent_foot`, in `axial-corner-nearly-tangent-refusal-has-no-row`),
-this step has none. It is not settled here what the corner should
+the band, and refuses. A corner that both its walls' moves carry is
+answered before that gate, and here one wall stands
+still. It is not settled here what the corner should
 become: the open wall's boundary on the offset cylinder, or a
 recognised "the opening runs into a tangent blend" class.
 
@@ -75,3 +75,9 @@ axis, tops out `t` short of it, and refuses as a moved surface that only
 touches its neighbour. A side of a box with all four vertical edges round,
 and the top of a box with all twelve, are the same case
 (`a-box-with-rounded-bottom-edges-cannot-be-shelled-open`, "What is left").
+
+- 2026-12-29 — opening that wall now refuses with `ShellError::NoFlatEnd` and
+  `NoFlatEnd::Smooth` (PR 12068), whose words name the wall and the opened
+  face, and say that the two run smoothly together. The square end is what
+  opens it (`work/shell/a-wall-does-not-end-square-at-an-opening.md`). Where
+  the wall uses up the round's radius, the refusal is still the radius's.

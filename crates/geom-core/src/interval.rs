@@ -977,6 +977,11 @@ impl Real for Interval {
         crate::real::plain_cross(u, v)
     }
 
+    /// Cramer's rule, which encloses it.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        crate::real::plain_meet_of_planes(normals, sides)
+    }
+
     /// **The exact foot at the inputs' middles, and each input's width once.**
     /// At the middles the exact expansions are enclosed
     /// ([`stated_axis_foot`]), which is the whole reading where every

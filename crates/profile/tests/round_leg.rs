@@ -46,7 +46,7 @@ fn validated(lp: &ConstructedLoop<f64>) -> Result<ValidatedProfile<f64>, Profile
 
 /// Whether a validated profile holds an ellipse arc.
 fn holds_an_ellipse(v: &ValidatedProfile<f64>) -> bool {
-    let mut segments = v.loops().iter().flat_map(|lp| lp.segments());
+    let mut segments = v.loops().flat_map(|lp| lp.segments());
     segments.any(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
 }
 
@@ -89,7 +89,7 @@ fn a_whole_ellipse_passes_through_a_circle() {
             let closed = at(step, turned);
             assert_eq!(closed.structure.pieces, pieces, "{what}");
             let v = validated(&closed.loop_).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let out = &v.loops()[0];
+            let out = v.loops().next().unwrap();
             assert!(
                 out.vertices()[0].same_bits(closed.loop_.vertices()[0]),
                 "{what}"
@@ -149,7 +149,7 @@ fn a_leg_passes_through_a_circles_arc_beside_its_neighbours() {
             let got = beside(validated(&closed.loop_), &what);
             assert_eq!(got.is_some(), round_at(step), "{what}");
             let Some(v) = got else { continue };
-            let out = &v.loops()[0];
+            let out = v.loops().next().unwrap();
             assert_eq!(out.segments().len(), closed.loop_.segments().len());
             assert!(
                 (out.segments().iter()).all(|s| !matches!(s.kind, SegmentKind::Ellipse { .. })),
@@ -216,7 +216,11 @@ fn a_turn_at_a_smooth_joint_keeps_the_ellipse() {
             let what = format!("gap {gap}, turn {turn}, reversed {reversed}");
             let got = beside(table(lp), &what);
             if let Some(v) = &got {
-                assert_eq!(v.loops()[0].tangent_joints().len(), 1, "{what}");
+                assert_eq!(
+                    v.loops().next().unwrap().tangent_joints().len(),
+                    1,
+                    "{what}"
+                );
             }
             got.is_some()
         };
@@ -480,7 +484,7 @@ fn a_corner_near_the_band_keeps_the_ellipse() {
         let lp = left_at(gap * eps, FRAC_PI_2, -(k + past) * eps, false);
         let got = beside(table(lp), &format!("gap {gap}, {past} past the band"));
         if let Some(v) = &got {
-            assert!(v.loops()[0].tangent_joints().is_empty());
+            assert!(v.loops().next().unwrap().tangent_joints().is_empty());
         }
         got.is_some()
     };
@@ -504,7 +508,7 @@ fn two_round_halves_continue_one_circle() {
     };
     let halves = [0.0, PI].map(|e| (arc.on_phase(UnitVec2::of_angle(e)), Segment::Ellipse(arc)));
     let v = table(RawLoop::new(halves)).expect("a circle in two halves");
-    let out = &v.loops()[0];
+    let out = v.loops().next().unwrap();
     assert_eq!(out.tangent_joints(), [0, 1]);
     assert!(
         (out.decided_joints().iter()).all(|j| j.carriers == JointCarriers::Same),
@@ -537,7 +541,7 @@ fn a_clockwise_leg_takes_the_same_form() {
     };
     assert_eq!(structure.loops[0].segments[3], turned);
     assert!(matches!(
-        v.loops()[0].segments()[3].kind,
+        v.loops().next().unwrap().segments()[3].kind,
         SegmentKind::Arc { arc, .. } if arc.sweep == PI && arc.radius == 1.0
     ));
     let again = profile.validate_guided(tol(), &structure);
@@ -563,7 +567,10 @@ fn recorded(a: f64) -> CanonicalStructure {
 }
 
 fn is_circle<T: Real>(v: &ValidatedProfile<T>) -> bool {
-    matches!(v.loops()[0].segments()[0].kind, SegmentKind::Arc { .. })
+    matches!(
+        v.loops().next().unwrap().segments()[0].kind,
+        SegmentKind::Arc { .. }
+    )
 }
 
 /// **A replay takes the form its record names.** A recorded ellipse is
@@ -688,7 +695,7 @@ fn a_circles_slope_is_known_only_along_what_keeps_it_one() {
         let v = ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
             .validate_guided(tol(), &circle)
             .expect("a dual replays its value's form");
-        let out = &v.loops()[0];
+        let out = v.loops().next().unwrap();
         let SegmentKind::Arc { arc, .. } = out.segments()[0].kind else {
             panic!("a circle's arc");
         };
@@ -733,7 +740,7 @@ fn a_circles_arc_rests_on_its_semi_axes_being_one() {
             let v = ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
                 .validate(tol())
                 .unwrap();
-            let SegmentKind::Arc { arc, .. } = v.loops()[0].segments()[0].kind else {
+            let SegmentKind::Arc { arc, .. } = v.loops().next().unwrap().segments()[0].kind else {
                 panic!("a circle's arc");
             };
             let got = rests_or_why(Rests::of_all(&arc)).is_ok();
@@ -843,10 +850,13 @@ fn a_round_leg_lifts_to_the_step_that_drew_it() {
         assert_eq!(forms(&program), forms(&closed.program), "{program:?}");
         let (one, two) = (validated(&closed.loop_), validated(&again));
         let (one, two) = (one.unwrap(), two.unwrap());
-        for (s, t) in one.loops()[0]
+        for (s, t) in one
+            .loops()
+            .next()
+            .unwrap()
             .segments()
             .iter()
-            .zip(two.loops()[0].segments())
+            .zip(two.loops().next().unwrap().segments())
         {
             let same = match (&s.kind, &t.kind) {
                 (SegmentKind::Arc { arc: a, .. }, SegmentKind::Arc { arc: b, .. }) => {
@@ -872,8 +882,10 @@ fn the_written_leg_stands_within_the_tolerance_of_its_circle() {
         for sweep in [FRAC_PI_4, FRAC_PI_2, PI] {
             let lp = left_at(gap * eps, sweep, 0.0, false);
             let v = table(lp.clone()).unwrap_or_else(|e| panic!("gap {gap}: {e}"));
-            let k = usize::from(v.loops()[0].vertices()[0].distance(lp.vertices()[0]) > 0.0);
-            let SegmentKind::Arc { arc, .. } = v.loops()[0].segments()[k].kind else {
+            let k = usize::from(
+                v.loops().next().unwrap().vertices()[0].distance(lp.vertices()[0]) > 0.0,
+            );
+            let SegmentKind::Arc { arc, .. } = v.loops().next().unwrap().segments()[k].kind else {
                 panic!("gap {gap}: a circle's arc");
             };
             let Segment::Ellipse(ellipse) = lp.segments()[0] else {

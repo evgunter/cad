@@ -34,8 +34,8 @@
 //!
 //! The file is also the per-scalar POLICY home: [`AtRestPolicy`], which
 //! says for each scalar which at-rest gates it runs and which injected
-//! doors it holds, beside three of those door values
-//! ([`QuadLane`], [`ShellDoor`], [`DraftDoor`]).
+//! doors it holds, beside the values of some of those doors
+//! ([`QuadLane`], [`ShellDoor`], [`DraftDoor`], [`ReleaseDoor`]).
 
 use core::fmt;
 
@@ -61,7 +61,7 @@ use crate::body::Body;
 use crate::draft::{Draft, DraftError, Drafted};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey, VertexKey};
 use crate::live::{AreaLoops, AreaMiss, CycleLoop, FaceView};
-use crate::shell::{ShellError, Shelled};
+use crate::shell::{Opening, ShellError, Shelled};
 use crate::validate::ValidationError;
 
 /// A volume and the surface area beside it: of a walk's closed-form faces,
@@ -109,8 +109,9 @@ pub struct MassProperties<T: Real> {
     pub closed: Mass<T>,
     /// The quadrature faces' certified enclosures summed; `None` where
     /// every face took a closed form. Always `None` at a dual, which has no
-    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a face that needs one
-    /// refuses there, and no volume leaves it out.
+    /// quadrature lane ([`AtRestPolicy::quad_lane`]): a spheroid's face is
+    /// in [`Self::closed`] there, by its edges' own rule, and any other that
+    /// needs one refuses, so no volume leaves it out.
     pub quadrature: Option<Mass<Interval>>,
     /// The signed volume as a number to report (m³): each face's value,
     /// or its enclosure's midpoint, summed in the walk's order. `NaN`
@@ -431,6 +432,8 @@ impl MassPropsError {
                                 "an approximating surface the base fits no offset of",
                             geom::DescribedKind::Screw =>
                                 "a screw's wall, which the base does not certify",
+                            geom::DescribedKind::Blend =>
+                                "a blend's surface, which the base does not certify",
                         },
                         geom_core::NOT_YET_ENDING
                     ),
@@ -7792,7 +7795,7 @@ fn cover_by_area<T: AtRestPolicy>(
 fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Band) -> bool {
     use crate::census::{MeetingAsked, edge_span, meet_unlogged, runs_along_whole};
     use crate::{entity::EntityId, live::proven};
-    use geom_brep::curve_pair::Sense;
+    use geom_brep::curve_pair::{AsOne, Sense};
     let read = |&he: &HalfEdgeKey| {
         let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
         let forward = proven(&body.edges, edge, EntityId::Edge).he_plus == he;
@@ -7808,7 +7811,12 @@ fn rim_closes<T: geom::StoresFoot>(body: &Body<T>, rim: &[HalfEdgeKey], band: Ba
             let (a, b) = own.joined_with(theirs, band);
             match meet_unlogged(&a, &b, MeetingAsked::Whether, band) {
                 Ok(met) if !met.shares_a_run() => {}
-                Ok(met) if (forward == runs) == (met.shared == Some(Sense::Opposite)) => {
+                // What they meet at beside the run is no part of how they lie
+                // along each other, which is all that is asked.
+                Ok(met)
+                    if matches!(met.as_one(), AsOne::One { sense, .. }
+                        if (forward == runs) == (sense == Sense::Opposite)) =>
+                {
                     back[i].push(*other);
                     back[k].push(*edge);
                 }
@@ -8130,7 +8138,7 @@ fn curved_rim<T: Decide>(carrier: &geom::Curve3<T>) -> bool {
     match carrier {
         geom::Curve3::Spiric { .. } => true,
         geom::Curve3::Nurbs(c) => geom_brep::props::is_rational(c),
-        // A periodic cubic is polynomial.
+        // A periodic spline is polynomial.
         geom::Curve3::Line(_)
         | geom::Curve3::Circle(..)
         | geom::Curve3::Ellipse(..)
@@ -8926,7 +8934,7 @@ pub enum ShellClassifyError {
         shell: ShellKey,
         /// The ray's pair: the face it was aimed at, the two faces it
         /// met, and their gap along it.
-        pair: Box<crate::boolean::AimedPair>,
+        pair: Box<crate::AimedPair>,
     },
     /// No aimed ray read the shell's side, one was set aside at a mark in
     /// band (a corner, a wedge or an unordered crossing,
@@ -10354,7 +10362,13 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
 pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     /// [`ShellDoor::open`]'s body — `crate::shell_open`, and nothing
     /// else can be written here (`wiring_rows` pins the pointer).
-    open: fn(&T::Finished, T, &[FaceKey], Tol, WorkAllowance) -> Result<Shelled<T>, ShellError<T>>,
+    open: fn(
+        &T::Finished,
+        T,
+        Option<&Opening>,
+        Tol,
+        WorkAllowance,
+    ) -> Result<Shelled<T>, ShellError<T>>,
 }
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
@@ -10362,8 +10376,8 @@ pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
 impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ShellDoor<T> {
     /// The certified hollowing door — the whole inventory of this
     /// door, and the only constructor there is. Its body is
-    /// [`crate::shell_open`], so the sealed hollow ([`crate::shell()`],
-    /// an empty designation) is reached through the same door.
+    /// [`crate::shell_open`]'s, so the sealed hollow ([`crate::shell()`],
+    /// no opening) is reached through the same door.
     #[must_use]
     pub const fn certified() -> Self {
         Self {
@@ -10389,7 +10403,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///
 /// ```compile_fail,E0277
 /// use geom_core::{Tol, WorkAllowance};
-/// use topo::{AtRestBody, FaceKey, ShellError, Shelled};
+/// use topo::{AtRestBody, Opening, ShellError, Shelled};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl topo::ShellDoorOf<f64> for Mine {
@@ -10397,7 +10411,7 @@ impl<T: geom_core::Certifies + AtRestPolicy> Copy for ShellDoor<T> {}
 ///         self,
 ///         _body: &AtRestBody<f64>,
 ///         _thickness: f64,
-///         _open: &[FaceKey],
+///         _opening: Option<&Opening>,
 ///         _tol: Tol,
 ///         _allowance: WorkAllowance,
 ///     ) -> Result<Shelled<f64>, ShellError<f64>> {
@@ -10415,7 +10429,7 @@ pub trait ShellDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send +
         self,
         body: &T::Finished,
         thickness: T,
-        open_faces: &[FaceKey],
+        opening: Option<&Opening>,
         tol: Tol,
         allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>>;
@@ -10426,11 +10440,11 @@ impl<T: geom_core::Certifies + AtRestPolicy> ShellDoorOf<T> for ShellDoor<T> {
         self,
         body: &T::Finished,
         thickness: T,
-        open_faces: &[FaceKey],
+        opening: Option<&Opening>,
         tol: Tol,
         allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
-        (self.open)(body, thickness, open_faces, tol, allowance)
+        (self.open)(body, thickness, opening, tol, allowance)
     }
 }
 
@@ -10439,7 +10453,7 @@ impl<T: AtRestPolicy> ShellDoorOf<T> for geom_core::NoLane {
         self,
         _body: &T::Finished,
         _thickness: T,
-        _open_faces: &[FaceKey],
+        _opening: Option<&Opening>,
         _tol: Tol,
         _allowance: WorkAllowance,
     ) -> Result<Shelled<T>, ShellError<T>> {
@@ -10531,9 +10545,87 @@ impl<T: AtRestPolicy> DraftDoorOf<T> for geom_core::NoLane {
     }
 }
 
+/// **The release question's door**, as a value: [`ShellDoor`]'s shape.
+/// [`crate::releases_along`] is asked at the certified lanes' bound, so the
+/// call is formed only at a scalar with certification rights, and
+/// [`ReleaseDoor::certified`] is the only way to hold it. The seam that
+/// answers it is [`AtRestPolicy::release_door`].
+///
+/// ```compile_fail,E0277
+/// use geom_core::Dual64;
+/// use topo::ReleaseDoor;
+/// let _ = ReleaseDoor::<Dual64>::certified();
+/// ```
+pub struct ReleaseDoor<T: geom_core::Certifies + AtRestPolicy> {
+    /// [`ReleaseDoorOf::releases_along`]'s body: `crate::releases_along`,
+    /// and nothing else can be written here (`wiring_rows` pins the
+    /// pointer).
+    release: fn(&T::Finished, geom_core::UnitVec3<T>, Band, Tol) -> crate::Release<T>,
+}
+
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ReleaseDoor's constructor,
+// QuadLane::certified's header for the same reason; reads no bracket
+impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ReleaseDoor<T> {
+    /// The certified release door, the only constructor there is. Its body
+    /// is [`crate::releases_along`].
+    #[must_use]
+    pub const fn certified() -> Self {
+        Self {
+            release: crate::releases_along::<T::Finished>,
+        }
+    }
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> Clone for ReleaseDoor<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> Copy for ReleaseDoor<T> {}
+
+/// **A [`ReleaseDoor`] as a pass that runs at every scalar holds it**: the
+/// door at a scalar that certifies, [`geom_core::NoLane`] (no values) at
+/// one that does not. Sealed, as [`ShellDoorOf`] is.
+pub trait ReleaseDoorOf<T: AtRestPolicy>: crate::lane_seal::Sealed + Copy + Send + Sync {
+    /// [`crate::releases_along`].
+    fn releases_along(
+        self,
+        body: &T::Finished,
+        pull: geom_core::UnitVec3<T>,
+        band: Band,
+        tol: Tol,
+    ) -> crate::Release<T>;
+}
+
+impl<T: geom_core::Certifies + AtRestPolicy> ReleaseDoorOf<T> for ReleaseDoor<T> {
+    fn releases_along(
+        self,
+        body: &T::Finished,
+        pull: geom_core::UnitVec3<T>,
+        band: Band,
+        tol: Tol,
+    ) -> crate::Release<T> {
+        (self.release)(body, pull, band, tol)
+    }
+}
+
+impl<T: AtRestPolicy> ReleaseDoorOf<T> for geom_core::NoLane {
+    fn releases_along(
+        self,
+        _body: &T::Finished,
+        _pull: geom_core::UnitVec3<T>,
+        _band: Band,
+        _tol: Tol,
+    ) -> crate::Release<T> {
+        match self {}
+    }
+}
+
 /// **The doors' WIRING** — the rows that say which free function
-/// [`QuadLane::certified`], [`ShellDoor::certified`] and
-/// [`DraftDoor::certified`] hold, rather than what they answered.
+/// [`QuadLane::certified`], [`ShellDoor::certified`],
+/// [`DraftDoor::certified`] and [`ReleaseDoor::certified`] hold, rather than
+/// what they answered.
 ///
 /// Why a wiring row compares pointers rather than outputs:
 /// `certified_enclosure_impl_census`'s module doc.
@@ -10544,7 +10636,7 @@ impl<T: AtRestPolicy> DraftDoorOf<T> for geom_core::NoLane {
 /// and counts the tree's door values against its roster of helpers.
 #[cfg(test)]
 mod wiring_rows {
-    use super::{AtRestPolicy, DraftDoor, QuadLane, ShellDoor, quad_lane};
+    use super::{AtRestPolicy, DraftDoor, QuadLane, ReleaseDoor, ShellDoor, quad_lane};
 
     /// `Ok(())` when the quadrature door holds
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form`,
@@ -10643,6 +10735,21 @@ mod wiring_rows {
             crate::draft::draft_faces_at::<T> as fn(_, _, _, _) -> _,
         ) {
             return Err("draft is not `draft_faces`");
+        }
+        Ok(())
+    }
+
+    /// `Ok(())` when the release door holds `releases_along`; otherwise the
+    /// name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
+    fn holds_the_certified_release_door<
+        T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
+    >() -> Result<(), &'static str> {
+        if !std::ptr::fn_addr_eq(
+            ReleaseDoor::<T>::certified().release,
+            crate::releases_along::<T::Finished> as fn(_, _, _, _) -> _,
+        ) {
+            return Err("release is not `releases_along`");
         }
         Ok(())
     }
@@ -10780,6 +10887,36 @@ mod wiring_rows {
             Ok(())
         );
     }
+
+    #[test]
+    fn f64_is_wired_to_the_certified_release_door() {
+        assert_eq!(holds_the_certified_release_door::<f64>(), Ok(()));
+    }
+
+    #[test]
+    fn sym_over_f64_is_wired_to_the_certified_release_door() {
+        assert_eq!(
+            holds_the_certified_release_door::<geom_core::Sym<f64>>(),
+            Ok(())
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_certified_release_door() {
+        assert_eq!(
+            holds_the_certified_release_door::<geom_core::Probe>(),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_certified_release_door() {
+        assert_eq!(
+            holds_the_certified_release_door::<geom_core::interval::Interval>(),
+            Ok(())
+        );
+    }
 }
 
 /// The **scalar policy for the certified at-rest gates**
@@ -10808,7 +10945,7 @@ mod wiring_rows {
 /// bounds admit; this trait only decides which scalars'
 /// evaluation-service gates consult them.
 ///
-/// The trait also carries the ten INJECTED DOORS whose presence is a
+/// The trait also carries the INJECTED DOORS whose presence is a
 /// per-scalar fact, for the same reason it carries the gates: it is
 /// the per-scalar policy home. [`AtRestPolicy::offset_fit_lane`] is
 /// the offset fit's, [`AtRestPolicy::screw_lane`] is a screw wall's
@@ -10817,6 +10954,7 @@ mod wiring_rows {
 /// re-anchor's, [`AtRestPolicy::section_lane`] and
 /// [`AtRestPolicy::ssi_lane`] are the two marches', [`AtRestPolicy::shell_door`]
 /// is the hollowing verb's, [`AtRestPolicy::draft_door`] the draft's,
+/// [`AtRestPolicy::release_door`] the release question's,
 /// [`AtRestPolicy::quad_lane`] the
 /// quadrature's, [`AtRestPolicy::region_lane`] the chart-region
 /// doors', and [`AtRestPolicy::clearance_lane`] the clearance engine's;
@@ -10868,7 +11006,7 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: twelve doors, one policy. No door is a
+    /// of every door beside it: many doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
     /// [`geom_core::NoLane`], except the anchor's place
@@ -11015,6 +11153,15 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`] is and for its reason: a draft
     /// finishes what it built with a certified claim.
     fn draft_door() -> Option<Self::DraftDoor>;
+
+    /// What this scalar holds [`AtRestPolicy::release_door`]'s door as: the
+    /// door where the scalar certifies, [`geom_core::NoLane`] at a dual.
+    type ReleaseDoor: ReleaseDoorOf<Self>;
+
+    /// **This scalar's door to whether a body releases**, `Some` exactly
+    /// where the scalar certifies: the question is asked at the certified
+    /// lanes' bound.
+    fn release_door() -> Option<Self::ReleaseDoor>;
 
     /// What this scalar holds [`AtRestPolicy::quad_lane`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -11204,7 +11351,6 @@ pub trait AtRestPolicy:
     /// As [`AtRestPolicy::finish_made`], completion's aside.
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11436,8 +11582,8 @@ pub trait AtRestPolicy:
 /// those two lanes by their constructors and hands them to passes and
 /// certificates that hold [`AtRestPolicy::QuadLane`] and
 /// [`AtRestPolicy::RegionLane`]; this bound says the two spellings are
-/// one type. It equates two of the eleven doors, the two a certified door
-/// constructs; the other nine are read from the policy wherever they
+/// one type. It equates two of the doors, the two a certified door
+/// constructs; the others are read from the policy wherever they
 /// are held.
 pub trait CertifiedPolicy:
     geom_core::Certifies + AtRestPolicy<QuadLane = QuadLane<Self>, RegionLane = crate::RegionLane<Self>>
@@ -11504,7 +11650,6 @@ mod certifying {
     // the bound to call the validator's door
     pub(super) fn census<T>(
         body: &AtRestBody<T>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         contacts: &crate::ContactRecords,
         tol: Tol,
     ) -> Vec<ValidationError>
@@ -11603,6 +11748,12 @@ impl AtRestPolicy for f64 {
         Some(DraftDoor::certified())
     }
 
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -11638,7 +11789,6 @@ impl AtRestPolicy for f64 {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11782,6 +11932,12 @@ impl AtRestPolicy for geom_core::Probe {
         Some(DraftDoor::certified())
     }
 
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -11817,7 +11973,6 @@ impl AtRestPolicy for geom_core::Probe {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -11956,6 +12111,12 @@ impl AtRestPolicy for geom_core::interval::Interval {
         Some(DraftDoor::certified())
     }
 
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -11995,7 +12156,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12153,6 +12313,12 @@ where
         Some(DraftDoor::certified())
     }
 
+    type ReleaseDoor = ReleaseDoor<Self>;
+
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        Some(ReleaseDoor::certified())
+    }
+
     type QuadLane = QuadLane<Self>;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -12193,7 +12359,6 @@ where
 
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12368,6 +12533,13 @@ where
         None
     }
 
+    type ReleaseDoor = geom_core::NoLane;
+
+    /// `None`: a dual does not certify.
+    fn release_door() -> Option<Self::ReleaseDoor> {
+        None
+    }
+
     type QuadLane = geom_core::NoLane;
 
     fn quad_lane() -> Option<Self::QuadLane> {
@@ -12433,7 +12605,6 @@ where
     /// gate, whose keys the copy keeps.
     fn finish_made_completed(
         body: crate::Completed<Self>,
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: crate::ContactRecords,
         made: &crate::Made,
         tol: Tol,
@@ -12872,6 +13043,7 @@ mod at_rest_policy_tests {
                 Finished = AtRestBody<T>,
                 ShellDoor = super::ShellDoor<T>,
                 DraftDoor = super::DraftDoor<T>,
+                ReleaseDoor = super::ReleaseDoor<T>,
             > + geom_core::CertifiedBounds,
     >() {
         let tol = Tol::witness();
@@ -12922,6 +13094,11 @@ mod at_rest_policy_tests {
         assert!(
             std::ptr::fn_addr_eq(door.draft, super::DraftDoor::<T>::certified().draft),
             "the certifying arm hands out something other than `DraftDoor::certified()`"
+        );
+        let door = T::release_door().expect("a certifying scalar holds the release door");
+        assert!(
+            std::ptr::fn_addr_eq(door.release, super::ReleaseDoor::<T>::certified().release),
+            "the certifying arm hands out something other than `ReleaseDoor::certified()`"
         );
         // The fitted door's fields are private to `geom_brep`, so the
         // arm cannot spell a literal: its `Some` is
@@ -13026,6 +13203,10 @@ mod at_rest_policy_tests {
         assert!(
             <geom_core::Dual64 as AtRestPolicy>::draft_door().is_none(),
             "a dual may not certify, so it holds no draft door"
+        );
+        assert!(
+            <geom_core::Dual64 as AtRestPolicy>::release_door().is_none(),
+            "a dual may not certify, so it holds no release door"
         );
         assert!(
             <geom_core::Dual64 as AtRestPolicy>::region_lane().is_none(),

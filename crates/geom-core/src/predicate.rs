@@ -1362,12 +1362,19 @@ enum Term {
 /// **A margin's bound, on its way into the decision that reads it**
 /// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`],
 /// [`TwoEnds`], [`Margin::between_with_identity`] and [`Held::bound`],
-/// none of which hands out the scalar it forms, so a scalar's `from_bound`
-/// has no other caller.
+/// none of which hands out the scalar it forms, and by
+/// [`Reach::along`](crate::solved::Reach::along), which hands out the places
+/// within one, an enclosure about a place and not the bound. So a scalar's
+/// `from_bound` has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
 
 impl HeldBound {
+    /// A reach's, for [`Reach::along`](crate::solved::Reach::along) alone.
+    pub(crate) const fn of_a_reach(reach: crate::solved::Reach) -> Self {
+        Self(reach.get())
+    }
+
     /// The bound, for a scalar's `from_bound`.
     pub(crate) const fn get(self) -> f64 {
         self.0
@@ -3250,10 +3257,12 @@ impl MarginDiag {
 
     /// The reading's bounds, `(x, x)` for a value and `(lo, hi)` for an
     /// enclosure, exactly as classified; `None` where it was poisoned.
-    /// Read only by the margin watch ([`crate::k_stats::margin_watch`]) and by
-    /// the K samples ([`crate::k_stats::search_step`]).
+    /// Read by the margin watch ([`crate::k_stats::margin_watch`]), by the K
+    /// samples ([`crate::k_stats::search_step`]), and by a test that says how
+    /// wide a refusal's enclosure is.
     #[cfg(any(feature = "test-support", feature = "probe"))]
-    pub(crate) fn bounds(self) -> Option<(f64, f64)> {
+    #[must_use]
+    pub fn bounds(self) -> Option<(f64, f64)> {
         match self.0 {
             Reading::Value(x, ..) => Some((x, x)),
             Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),

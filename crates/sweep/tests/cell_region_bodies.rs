@@ -546,7 +546,10 @@ fn extrude_oracles(
     let outer = segs_of(&loops[0]);
     let holes: Vec<Vec<Seg>> = loops[1..].iter().map(|l| segs_of(l)).collect();
     let mut out: Vec<(FaceKey, Oracle, &'static str)> = Vec::new();
-    for (face, z, name) in [(t.bottom, 0.0, "bottom"), (t.top, h, "top")] {
+    for (face, z, name) in [
+        (t.regions[0].bottom, 0.0, "bottom"),
+        (t.regions[0].top, h, "top"),
+    ] {
         let outer = outer.clone();
         let holes = holes.clone();
         out.push((
@@ -865,7 +868,7 @@ fn a_plate_with_a_round_hole_drops_the_cells_in_the_hole() {
         Tol::witness(),
     )
     .unwrap();
-    let s = surface_f64(&face_surface(&t.body, t.bottom));
+    let s = surface_f64(&face_surface(&t.body, t.regions[0].bottom));
     let Surface::Plane { frame } = s else {
         panic!("the bottom cap is a plane")
     };
@@ -878,13 +881,13 @@ fn a_plate_with_a_round_hole_drops_the_cells_in_the_hole() {
     let cell = |(u, v): (f64, f64), r: f64| ((u - r, u + r), (v - r, v + r));
     let (hu, hv) = cell(chart(1.0, 1.0), 0.1);
     assert_eq!(
-        cell_region(&t.body, t.bottom, hu, hv, band()),
+        cell_region(&t.body, t.regions[0].bottom, hu, hv, band()),
         CellRegion::Outside,
         "a cell at the hole's centre is out of the plate"
     );
     let (mu, mv) = cell(chart(0.3, 0.3), 0.1);
     assert_eq!(
-        cell_region(&t.body, t.bottom, mu, mv, band()),
+        cell_region(&t.body, t.regions[0].bottom, mu, mv, band()),
         CellRegion::Inside,
         "a cell deep in the material is in the plate"
     );
@@ -964,11 +967,12 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
         unreachable!("a cone")
     };
     let apex = cone.apex();
-    // A cell straddling the slant origin, at the far side of the turn
-    // from the wall's quarter: the apex is its only feature.
-    let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (-0.2, 0.2), band());
+    // A cell straddling the apex, at the far side of the turn from the
+    // wall's quarter: the apex is its only feature.
+    let v = |from_apex: f64| cone.apex_v() + from_apex;
+    let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (v(-0.2), v(0.2)), band());
     assert!(
-        s.eval(PI + 0.2, 0.0).distance(apex) < 1e-9,
+        s.eval(PI + 0.2, v(0.0)).distance(apex) < 1e-9,
         "the cell holds the apex"
     );
     assert_eq!(
@@ -976,7 +980,7 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
         CellRegion::Undecided,
         "a cell round the apex is kept"
     );
-    let off = cell_region(&t.body, face, (PI, PI + 0.4), (0.6, 1.0), band());
+    let off = cell_region(&t.body, face, (PI, PI + 0.4), (v(0.6), v(1.0)), band());
     assert_eq!(
         off,
         CellRegion::Outside,

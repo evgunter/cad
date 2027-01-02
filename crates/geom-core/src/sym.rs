@@ -3808,8 +3808,8 @@ pub fn table() -> Option<u64> {
 /// it proves nothing, and nothing built over it is shared), so
 /// whatever keeps a `Sym` value across calls reads this
 /// before it serves one: [`decisions_are_thread_portable`] does, and so
-/// does the NURBS speed meter's memo, which serves and fills only while
-/// it is false.
+/// do `geom`'s memos of a spline's readings and of a cover's, which serve
+/// and fill only while it is false.
 #[must_use]
 pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())
@@ -6226,6 +6226,10 @@ impl<T: Real> Real for Sym<T> {
 
     fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
         Self::posed_cross_of_units(u, v)
+    }
+
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        Self::posed_meet_of_planes(normals, sides)
     }
 
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
@@ -10247,6 +10251,13 @@ mod reading_rows {
                     Sym::cross_of_units(turn[0], turn[1])
                         .into_iter()
                         .zip(crate::real::plain_cross(turn[0], turn[1]))
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
+                    "meet_of_planes",
+                    Sym::meet_of_planes(turn, q)
+                        .into_iter()
+                        .zip(crate::real::plain_meet_of_planes(turn, q))
                         .all(|(r, m)| proven_zero(r - m)),
                 ),
                 (

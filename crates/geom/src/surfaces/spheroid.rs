@@ -344,6 +344,12 @@ impl<T: Real> ToSphere<T> {
         }
     }
 
+    /// The centre, which the map keeps.
+    #[must_use]
+    pub fn centre(&self) -> Point3<T> {
+        self.frame.origin()
+    }
+
     /// The sphere's radius, the spheroid's lesser.
     #[must_use]
     pub fn radius(&self) -> T {

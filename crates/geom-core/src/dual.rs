@@ -1019,6 +1019,17 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         })
     }
 
+    /// The value `T`'s ([`Real::meet_of_planes`]); the derivative Cramer's
+    /// rule's own.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_meet_of_planes(normals, sides);
+        let value = T::meet_of_planes(normals.map(|n| n.map(|x| x.value)), sides.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
     /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
     /// formulas' chain rule.
     fn axis_foot(

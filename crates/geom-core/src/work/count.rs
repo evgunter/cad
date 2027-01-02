@@ -390,8 +390,10 @@ impl Cost {
     }
 }
 
-/// An identity that no other entry has: a cell's.
-pub(crate) fn fresh_id() -> u128 {
+/// An identity that no other entry has: a cell's, or a table's whose entries
+/// may be let go and read again inside one operation, which writes it into
+/// each one's content ([`Held::of`]).
+pub fn fresh_id() -> u128 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let mut cell = Content::of("a cell");
     cell.word(NEXT.fetch_add(1, Ordering::Relaxed));
@@ -568,6 +570,15 @@ macro_rules! once {
             /// What it holds, charged, or `None` where nothing asked yet.
             pub fn get(&self) -> Option<&V> {
                 self.0.get().map(Held::read)
+            }
+
+            /// What it holds, charged, the cell let go: who keeps the value
+            /// past the operation keeps its cost with it.
+            pub fn into_inner(self) -> Option<V> {
+                self.0.into_inner().map(|held| {
+                    held.cost.charge();
+                    held.value
+                })
             }
 
             /// [`Self::get_or_init`] of a reading that may refuse: a refusal
@@ -834,14 +845,13 @@ mod tests {
     fn a_kept_results_own_question_is_told_at_a_hit() {
         let cell: OnceLock<Held<()>> = OnceLock::new();
         let get = || {
-            cell
-                .get_or_init(|| {
-                    Held::here(|| {
-                        let _q = Search::open();
-                        sums(6);
-                    })
+            cell.get_or_init(|| {
+                Held::here(|| {
+                    let _q = Search::open();
+                    sums(6);
                 })
-                .read();
+            })
+            .read();
         };
         for _ in 0..2 {
             assert_eq!(asked(get), [6]);

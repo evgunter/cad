@@ -91,13 +91,18 @@ pub(super) struct Walk {
 }
 
 impl Walk {
-    /// **The face of the member's source the reference names** — the
-    /// name the walk reached at the member, which a copy carries
-    /// verbatim from its source, in the source's own coordinates.
+    /// **The face of the part the reference names** — the name the walk
+    /// reached at the member, without the mark of the instance that placed
+    /// the part, so spelled as the part spells it, in the part's own
+    /// coordinates; the name as it is where no instance marked it.
     ///
     /// `None` when that name is no face's.
     pub(super) fn part_face(&self) -> Option<crate::FaceName> {
-        crate::FaceName::new(self.placed.clone()).ok()
+        let name = match self.placed.copied() {
+            Some((instance, _)) => crate::names::PlacedPart { instance }.unmarked(&self.placed)?,
+            None => self.placed.clone(),
+        };
+        crate::FaceName::new(name).ok()
     }
 }
 
@@ -143,9 +148,8 @@ pub(super) fn walk<P: crate::program::ProfilePayload>(
             name = of;
             continue;
         }
-        // A placement's copy, an instance's or a `Place`'s, carries its
-        // source's names verbatim: the member the solve poses, whoever
-        // minted the name.
+        // A placement's copy, an instance's or a `Place`'s: the member the
+        // solve poses, whoever minted the name.
         if matches!(
             doc.node(at),
             Some(node) if node.makes_a_copy()
@@ -345,9 +349,9 @@ pub fn member_reading<P: crate::program::ProfilePayload>(
     walked(doc, head).map(|w| (w.member, w.placed))
 }
 
-/// **The face of the member's source a side names** — the side walked
-/// to its member, and the name the walk reached there, which a copy
-/// carries verbatim, in the source's own coordinates.
+/// **The face of the part a side names** — the side walked to its member,
+/// and the name the walk reached there as the part spells it, without the
+/// mark of the instance that placed it.
 ///
 /// `None` when the side is outside A11's member vocabulary
 /// ([`member_of`] answers `None`), or when that name is no face's.

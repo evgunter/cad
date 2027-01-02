@@ -860,6 +860,36 @@ impl<'a, S: Decide<Value = S>, C: Chart<S>> Sheet<'a, S, C> {
         Some(if up == 1 { -sum } else { sum })
     }
 
+    /// **Whether the loops bound the one point that a side of the chart is**,
+    /// `along` some places of that side, where every edge stands off the point
+    /// ([`Self::stands_off`]); `None` where no place is read.
+    ///
+    /// No image reaches the side then, so the loops wind one number of times
+    /// round every place of it, and any one that is read says it. An image
+    /// stands within ε of its carrier at one parameter, and the carrier more
+    /// than 3ε from the point. The run of an iso image past its carrier's end
+    /// to its meet is not measured (*not yet*, the module docs); the meet is
+    /// within 2ε of that end, so off the point, and an iso line touches an end
+    /// of the chart only where it ends itself.
+    pub(super) fn holds_a_point(&self, along: impl IntoIterator<Item = [f64; 2]>) -> Option<bool> {
+        let winds = along.into_iter().find_map(|at| self.winds_round(at));
+        winds.map(|n| n != 0)
+    }
+
+    /// Whether every edge stands more than 3ε from `point`, a point of the
+    /// sheet that no one normal is read at ([`Self::stands_clear`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Self::stands_clear`]'s.
+    pub(super) fn stands_off(&self, point: Point3<S>, band: Band) -> Result<bool, SideUnread> {
+        let spot = Spot {
+            point,
+            normal: None,
+        };
+        self.stands_clear(&spot, band, &mut Counter::new(Allowed::fixed(PIECES)))
+    }
+
     /// The certificate's reading of the place `at`.
     fn spot(&self, at: [f64; 2]) -> Spot<S> {
         let (point, du, dv) = self.chart.frame(at.map(at_a_searched_point));

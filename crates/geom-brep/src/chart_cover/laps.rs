@@ -15,6 +15,10 @@
 //!   cut there and each piece laid in its own lap ([`between_seams`]);
 //! - the edge lanes' transversality sweep, which reads the wall's partials
 //!   at the image's chart points ([`named`]);
+//! - a station in the cover read on the stored chart
+//!   ([`crate::eval_at_in_cover`], by [`named`]);
+//! - a net repeated past its seam, and the laps a face touches
+//!   ([`super::repeated`]);
 //! - [`super::by_lap`], which numbers the ends of a coordinate's enclosure.
 
 use geom::{NurbsCurve2, NurbsSurface};

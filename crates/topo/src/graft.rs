@@ -57,7 +57,6 @@ use std::collections::BTreeMap;
 
 use slotmap::{Key, SecondaryMap, SlotMap};
 
-// engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 use crate::BooleanError;
 use crate::body::Body;
 use crate::entity::{
@@ -209,7 +208,6 @@ pub(crate) fn graft_solid<T: crate::props::AtRestPolicy>(
     dst_solid: SolidKey,
     src: &Body<T>,
     tol: Tol,
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 ) -> Result<GraftMap, BooleanError> {
     graft_staged(
         dst,
@@ -237,7 +235,9 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     kept: &[geom_brep::Kept<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
-    crate::policy_lane::attach(origin, spec, start, end, surfaces, reach, band, None, kept)
+    crate::policy_lane::attach_as_stated(
+        origin, spec, start, end, surfaces, reach, band, None, kept,
+    )
 }
 
 /// [`Bridge::Recertify`]'s door: the scalar's edge door, monomorphised.
@@ -340,7 +340,6 @@ pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 ) -> Result<GraftMap, BooleanError> {
     graft_staged(dst, Targets::Existing(dst_solids), src, Bridge::RemapKeys).map(|(map, _)| map)
 }
@@ -354,7 +353,6 @@ pub enum PlacedGraftError {
     /// refuses ([`crate::MoveError`]).
     Move(crate::MoveError),
     /// The graft refused ([`crate::graft_disjoint_all_keyed`]).
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     Graft(BooleanError),
 }
 
@@ -365,7 +363,6 @@ pub enum PlacedGraftError {
 pub(crate) fn graft_solids_minted<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
     graft_staged(dst, Targets::Minted, src, Bridge::RemapKeys)
 }
@@ -387,7 +384,6 @@ fn graft_staged<T: geom_brep::ScalarLanes>(
     targets: Targets<'_>,
     src: &Body<T>,
     bridge: Bridge<T>,
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
     #[cfg(any(test, feature = "test-support"))]
     BRIDGES.with(|b| b.borrow_mut().push(bridge.kind()));
@@ -432,7 +428,6 @@ pub(crate) fn graft_unstaged<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     src: &Body<T>,
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
     let targets = if dst_solids.is_empty() {
         Targets::Minted
@@ -500,12 +495,10 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     targets: Targets<'_>,
     src: &Body<T>,
     bridge: Bridge<T>,
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
 ) -> Result<(GraftMap, Vec<SolidKey>), BooleanError> {
     // Arity is this door's precondition, distinct from corruption: the
     // caller states which destination each source solid lands in, so a
     // count mismatch is a caller error, never a thing to guess at.
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     let arity = || BooleanError::JoinDesync {
         what: "graft needs exactly one destination solid per source solid",
     };
@@ -539,7 +532,6 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
         }
     }
     if pairs.is_empty() && minted.is_empty() {
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         return Err(BooleanError::JoinDesync {
             what: "graft source holds no solid to graft",
         });
@@ -962,7 +954,6 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
             band,
             &[geom_brep::Kept::of_edge(curve)],
         )
-        // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
         .map_err(BooleanError::GraftRecertify)?;
         *proven_mut(&mut dst.curves, dk, GeomRef::Curve) = CurveGeom::Certified(recert);
     }
