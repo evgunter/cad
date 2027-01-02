@@ -212,6 +212,8 @@ geom_core::decisions! {
         Beside,
         /// A spheroid face's point has its image clear of every edge's.
         ImageClear,
+        /// A spheroid face's edges have circles for images.
+        ImageRound,
     }
 }
 

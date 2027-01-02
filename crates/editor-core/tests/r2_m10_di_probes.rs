@@ -426,6 +426,11 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                                     d.u64(u64::from(b));
                                 }
                             }
+                            AssertionVerdict::Releases(_) | AssertionVerdict::LeastDraft(_) => {
+                                for b in format!("{verdict:?}").bytes() {
+                                    d.u64(u64::from(b));
+                                }
+                            }
                         }
                     }
                 }
