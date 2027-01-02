@@ -13455,9 +13455,7 @@ mod line_root_lane_tests {
     //! decision (`cross`'s refusal through [`super::crossing_mapped`]).
 
     use super::{BooleanDecision, BooleanError, crossing_mapped};
-    use geom_brep::curve_face::line_quadric::fixtures::{
-        THIN_TUBE, oblique_through_the_tube, torus_about_y,
-    };
+    use geom_brep::curve_face::line_quadric::fixtures::torus_about_y;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The decision `line`'s run `span` against `surface` escalates as.
@@ -13479,17 +13477,20 @@ mod line_root_lane_tests {
         (band.zero() + band.escalate()) / 2.0
     }
 
-    /// **The torus arm**: the door's thin-tube pose ([`THIN_TUBE`]),
-    /// whose quartic count is in band at `ε = 10⁻⁶`.
+    /// **The torus arm**: a line along the axis, off the tube's outer equator
+    /// by a distance in the gap.
     #[test]
     fn the_torus_root_lane_escalates_as_its_own_decision() {
-        let (rr, rm) = THIN_TUBE;
-        let band = Band::new(1e-6, 1e-5).expect("the band");
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        let line = geom::Line {
+            origin: Point3::new(1.3 + in_the_gap(band), 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
+        };
         assert_eq!(
             escalated_as(
-                oblique_through_the_tube(rr, rm),
+                line,
                 (-1.0, 1.0),
-                &torus_about_y(rr, rm, geom_core::Tol::witness()),
+                &torus_about_y(1.0, 0.3, Tol::witness()),
                 band
             ),
             BooleanDecision::TorusRoots

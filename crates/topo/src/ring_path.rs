@@ -2804,7 +2804,6 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::Spent(_)
                 | Unsettled::Floor
                 | Unsettled::Resolvent
-                | Unsettled::Unparted
                 | Unsettled::CountDisagrees { .. }
                 | Unsettled::AtApex
                 | Unsettled::Crease

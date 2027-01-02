@@ -22,7 +22,8 @@
 
 use geom_core::{Band, Decide, Vec3, bracket_mid};
 
-use crate::roots::{RootRefusal, Roots, Unsettled};
+use super::line_quadric::TorusCrossing;
+use crate::roots::{RootRefusal, Unsettled};
 
 /// A line stated from a torus's centre, against the torus: each part of it
 /// along the axis and across it by itself, so that a stretch of the line is no
@@ -97,23 +98,29 @@ impl<T: Decide> LineOnTorus<T> {
         }
     }
 
-    /// **The line's crossings with the torus**, ascending: one in each part of
-    /// the line that [`Self::parts`] says holds one.
+    /// **The line's crossings with the torus**, in order: one in each part of the
+    /// line that [`Self::parts`] says holds one.
     ///
     /// # Errors
     ///
     /// Those of [`Self::parts`]. [`Unsettled::Reach`]: the crossing in one is
     /// not shown to be anywhere in it.
-    pub(super) fn crossings<const N: usize>(&self, band: Band) -> Result<Roots<T, N>, RootRefusal> {
-        let mut held = Vec::with_capacity(N);
-        for (near, window) in self.parts(band)? {
+    pub(super) fn crossings(&self, band: Band) -> Result<Vec<TorusCrossing<T>>, RootRefusal> {
+        let (parts, clear) = self.parts(band)?;
+        let mut crossings = Vec::with_capacity(parts.len());
+        for (near, window) in parts {
             let at = sought(near, window, |t| {
                 let here = self.standing(placed(t));
                 Told::of(here.off, here.rate)
             });
-            held.push(self.held(at, window).ok_or(Unsettled::Reach)?);
+            let inner = |end: f64, clear: f64| end.total_cmp(&clear).is_ne().then(|| placed(end));
+            crossings.push(TorusCrossing {
+                t: self.held(at, window).ok_or(Unsettled::Reach)?,
+                enters: window.falls,
+                between: (inner(window.ends.0, clear.0), inner(window.ends.1, clear.1)),
+            });
         }
-        Ok(Roots::of(&held).unwrap_or_else(|| unreachable!("three turns part four crossings")))
+        Ok(crossings)
     }
 
     /// The point at `t` as it stands off the axis.

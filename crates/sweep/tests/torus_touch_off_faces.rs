@@ -217,9 +217,8 @@ fn the_same_touches_on_both_faces_refuse() {
 /// **A block in the hole whose top touches the inner equator at a
 /// saddle keeps R-tan**, though its face does not hold the touch: the
 /// plane meets the torus in a figure eight there, a saddle of its
-/// height, and a touch at a saddle leans on the line × torus door outside
-/// the solid, which is silent within the band
-/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// height, and a touch at a saddle is not read by its near band
+/// (`work/orbit/torus-saddle-touches-are-read-by-their-near-band.md`).
 #[test]
 fn a_block_at_the_inner_equators_saddle_refuses_off_its_face() {
     assert_every_op_refuses(
@@ -272,9 +271,8 @@ fn moved(b: &Body<f64>, turn: &Affine3<f64>) -> Body<f64> {
 /// `y = 0.5` on the top parallel's plane). The near band about a parallel
 /// is one annulus, but in a pose the band admits, the axis moved or tilted,
 /// the partner dips into the tube on one side only, and the edges that part
-/// the dip from a point read off the exact pose stand outside the solid,
-/// where the line × torus door is silent
-/// (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`).
+/// the dip from a point read off the exact pose stand outside the solid
+/// (`work/orbit/torus-parallel-touches-wait-on-the-line-torus-door.md`).
 /// The glue door does not glue the circle (`glue::decided_glue`): it lies
 /// on the donut's own top seam.
 #[test]

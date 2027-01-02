@@ -13,7 +13,7 @@ use geom_core::{Band, Dual64, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 use test_utils::fuzz::Rng;
 
 use super::line_quadric::line_torus_roots;
-use crate::roots::{RootRefusal, Roots, Unsettled};
+use crate::roots::{RootRefusal, Roots};
 
 /// A line against a torus: its centre and axis, and its radii.
 #[derive(Clone, Copy, Debug)]
@@ -278,11 +278,11 @@ fn a_roots_tangent_is_its_crossings() {
 /// **Beside a tangency a line is answered by what it is, or refused**: lines
 /// square to the radius they pass the tube's outer equator at, from deep
 /// inside the tube to clear of it, by steps through the band. Every answer's
-/// roots are crossings, and none is a pair that the quartic does not part.
+/// roots are crossings, each there once.
 #[test]
 fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
     let mut rng = Rng::from_seed(17);
-    let (mut miss, mut two, mut touch, mut escalated, mut unparted) = (0, 0, 0, 0, 0);
+    let (mut miss, mut two, mut touch, mut escalated) = (0, 0, 0, 0);
     for ratio in [3.0, 100.0] {
         for depth in [
             -1000.0, -30.0, -11.0, -9.0, -2.0, -0.9, 0.0, 0.9, 2.0, 9.0, 11.0, 30.0, 1000.0, 1e5,
@@ -328,7 +328,6 @@ fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
                             }
                         }
                     }
-                    Err(RootRefusal::Unsettled(Unsettled::Unparted)) => unparted += 1,
                     Err(RootRefusal::Unsettled(_)) => touch += 1,
                     Err(_) => escalated += 1,
                 }
@@ -337,7 +336,6 @@ fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
     }
     let seen = [miss, two, touch, escalated];
     assert!(seen.iter().all(|&n| n > 20), "{seen:?}");
-    assert_eq!(unparted, 0);
 }
 
 /// **A box that holds a line off the tube beside one that crosses it is

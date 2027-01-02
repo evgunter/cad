@@ -371,11 +371,6 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             edge: Default::default(),
         },
         S::WallOutlineUnsupported { face },
-        S::RootCountDisagrees {
-            face,
-            certified: 2,
-            constructed: 4,
-        },
         S::NoSuchSolid {
             solid: SolidKey::default(),
         },

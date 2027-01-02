@@ -2,8 +2,8 @@
 //! band: an edge standing within the band of the other carrier, on the
 //! side a touch's parting edge stands (the module docs, "A touch"),
 //! refuses or names its roots, and goes silent only on a clearance
-//! decided past the band. A torus point touch reads line × torus inside
-//! the solid (a plane's or a wall's straight edge), circle × torus (a
+//! decided past the band. A torus point touch reads line × torus (a
+//! plane's or a wall's straight edge), circle × torus (a
 //! partner's rim) and circle × plane, sphere and wall (a torus face's
 //! circles); the one-point touches of a sphere or a wall against a plane,
 //! a sphere or a wall read line × sphere and line × wall (the reduction's
@@ -123,6 +123,18 @@ fn doors_at(g: f64) -> Vec<(&'static str, Read)> {
             line_read(Point3::new(0.0, 0.0, 1.5 + g), y, inside, &donut()),
         ),
         (
+            "line × torus outside, along the axis",
+            line_read(top(-g), y, 1.0, &donut()),
+        ),
+        (
+            "line × torus outside, generic",
+            line_read(top(-g), Vec3::new(1.0, 0.6, 0.0), 1.0, &donut()),
+        ),
+        (
+            "line × torus in the hole, along the axis beside the inner equator",
+            line_read(Point3::new(0.0, 0.0, 1.5 - g), y, 1.0, &donut()),
+        ),
+        (
             "circle × torus outside",
             circle_torus(&circle(Point3::new(0.0, 0.0, 2.8 + g), y, 0.3)),
         ),
@@ -198,12 +210,10 @@ fn doors_at(g: f64) -> Vec<(&'static str, Read)> {
 /// silent**: each answers a tangency, escalates, or names a root, at
 /// gaps of `ε/100`, `ε/2` and `2ε` (the reach an extreme's parting edge
 /// needs is the touch's margin, at most `2ε`); and past `3Kε` each
-/// answers decided, a miss or a root. The line × torus door is read on
-/// the solid's side only, where a torus point touch's parting line
-/// stands (the module docs), along the axis beside both equators and in a
-/// generic direction; line × sphere and line × wall on both sides, the
-/// inside the side a one-point touch's parting line stands at sphere ×
-/// plane or wall × plane.
+/// answers decided, a miss or a root. The line × torus door is read along
+/// the axis beside both equators and in a generic direction. It and line ×
+/// sphere and line × wall are read on both sides, the inside the side a
+/// one-point touch's parting line stands at sphere × plane or wall × plane.
 /// Mutant: any door's silent answer read on a margin that is no
 /// clearance in metres.
 #[test]
@@ -217,29 +227,6 @@ fn within_the_band_no_door_an_extreme_leans_on_goes_silent() {
     let far = 3.0 * band().escalate();
     for (door, read) in doors_at(far) {
         assert_ne!(read, Read::Refused, "{door} at 3Kε");
-    }
-}
-
-/// **The line × torus door goes silent within the band outside the
-/// solid** (`work/germ/the-line-torus-door-misses-silently-within-the-band.md`):
-/// a line along the torus's axis `ε/2` beside the outer equator, outside
-/// the tube, and one `ε/2` beside the inner equator, in the hole, each
-/// answer a certified miss, decided on the quartic's discriminant, not on
-/// a clearance. A touch at a point extreme does not lean on that side; a
-/// touch at a saddle or along a parallel would, and their admission waits
-/// on this row turning red.
-#[test]
-fn the_line_torus_door_misses_silently_outside_the_solid_within_the_band() {
-    let eps = band().zero();
-    for (side, at) in [
-        ("the outer equator", Point3::new(0.0, 0.0, 2.5 + 0.5 * eps)),
-        ("the inner equator", Point3::new(0.0, 0.0, 1.5 - 0.5 * eps)),
-    ] {
-        assert_eq!(
-            line_read(at, Vec3::unit_y(), 1.0, &donut()),
-            Read::Silent,
-            "beside {side}"
-        );
     }
 }
 

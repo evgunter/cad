@@ -136,6 +136,9 @@ struct Concave {
     middle: f64,
 }
 
+/// What [`LineOnTorus::parts`] answers.
+type Parts = (Vec<(f64, Window)>, (f64, f64));
+
 impl<T: Decide> LineOnTorus<T> {
     /// `D′` and `D″` at `t`.
     fn lean(&self, t: T) -> Lean<T> {
@@ -381,8 +384,9 @@ impl<T: Decide> LineOnTorus<T> {
         T::meet_readings(here.off + wide.rate * (over - placed(at)), || wide.off)
     }
 
-    /// **The parts of the line that hold one crossing each**, in order, and a
-    /// place to look from in each (module docs).
+    /// **The parts of the line that hold one crossing each**, in order, a place
+    /// to look from in each, and the two places that the line crosses nowhere
+    /// past (module docs).
     ///
     /// # Errors
     ///
@@ -390,7 +394,7 @@ impl<T: Decide> LineOnTorus<T> {
     /// [`RootRefusal::Escalated`]: one is in the band's gap, or its side is not
     /// the same at every member. [`Unsettled::Reach`]: the box is as wide as the
     /// torus.
-    pub(super) fn parts(&self, band: Band) -> Result<Vec<(f64, Window)>, RootRefusal> {
+    pub(super) fn parts(&self, band: Band) -> Result<Parts, RootRefusal> {
         let shape = self.shape().ok_or(Unsettled::Reach)?;
         let (lo, hi) = shape.clear();
         if !self.ends_clear((lo, hi)) {
@@ -419,14 +423,15 @@ impl<T: Decide> LineOnTorus<T> {
         if !outside {
             parts.push((inside, (from, hi), false));
         }
-        Ok(parts
+        let parts = parts
             .into_iter()
             .map(|(about, ends, falls)| {
                 let near = about.and_then(|about| self.near(about, falls));
                 let near = near.unwrap_or_else(|| bracket_mid(ends));
                 (near, Window { ends, falls })
             })
-            .collect())
+            .collect();
+        Ok((parts, (lo, hi)))
     }
 
     /// **About where the line leaves the tube to one side of `turn`**, a least

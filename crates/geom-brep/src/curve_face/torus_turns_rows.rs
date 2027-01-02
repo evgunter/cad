@@ -54,9 +54,9 @@ fn minus(a: &Poly, b: &Poly) -> Poly {
 
 impl Pose {
     /// **How many times the line crosses the torus, exactly**; `None` where the
-    /// quartic has a repeated root, real or not. Each direction is the one along what is stored, and the
-    /// signs are those of the quartic's discriminant and of the two minors
-    /// that tell none from four.
+    /// quartic has a repeated root, real or not. Each direction is the one along
+    /// what is stored, and the signs are those of the quartic's discriminant and
+    /// of the two minors that tell none from four.
     fn crossings(&self) -> Option<usize> {
         let n = |x: f64| Dyadic::of(x).unwrap();
         let (q, o) = (self.line.origin, self.torus.origin);
@@ -420,7 +420,6 @@ fn a_boxs_count_is_every_members() {
                     assert!(pair[0].hi() < pair[1].lo(), "{stand:?} {wide:e}: {held:?}");
                 }
             }
-            println!("ZZ {stand:?} {wide:e}: {answered} of {alone}");
             assert!(
                 wide > 1e-9 || answered == alone,
                 "{stand:?} {wide:e}: {answered} of {alone}"

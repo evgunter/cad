@@ -1173,14 +1173,6 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             PointInSolidError::WallOutlineUnsupported { face },
         ),
         (
-            "Containment(RootCountDisagrees)",
-            PointInSolidError::RootCountDisagrees {
-                face,
-                certified: 2,
-                constructed: 4,
-            },
-        ),
-        (
             "Containment(NoSuchSolid)",
             PointInSolidError::NoSuchSolid {
                 solid: SolidKey::default(),

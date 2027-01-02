@@ -207,12 +207,6 @@ impl Tally {
                     ));
                 }
             }
-            Err(RootRefusal::Unsettled(Unsettled::CountDisagrees { .. })) => {
-                self.bad.push(format!(
-                    "COUNT [{regime}] R={rr} r={r} o={o:?} d={d:?}: the constructed roots \
-                     disagree with the certified count"
-                ));
-            }
             Err(_) => {
                 self.undecided.push(format!("[{regime}] R={rr} r={r}"));
             }
@@ -409,6 +403,42 @@ fn r1_the_hole_ray_certifies_exactly_four_roots() {
     }
 }
 
+/// The depressed quartic `y⁴ + p y² + q̂ y + s` of the line `o + t·d` against
+/// the torus of radii `rr` and `r` about `+y`, and the shift `b` it was depressed
+/// by (`t = y − b`).
+fn quartic_of<T: geom_core::Real>(o: [T; 3], d: [T; 3], rr: T, r: T) -> ([T; 3], T) {
+    let dot = |x: [T; 3], y: [T; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
+    let b = dot(o, d);
+    let perp = [o[0] - d[0] * b, o[1] - d[1] * b, o[2] - d[2] * b];
+    let (m, n, e) = (dot(perp, perp), perp[1], d[1]);
+    let big_m = m + rr.powi(2) - r.powi(2);
+    let p = two * big_m - four * rr.powi(2) * (T::one() - e.powi(2));
+    let q_hat = T::from_f64(8.0) * rr.powi(2) * e * n;
+    let s = big_m.powi(2) - four * rr.powi(2) * (m - n.powi(2));
+    ([p, q_hat, s], b)
+}
+
+/// The line's crossings with the torus about `+y` by its quartic
+/// ([`quartic_of`]), for the rows on how that one is solved: lines are where
+/// its hard coefficients come from.
+fn through_the_quartic<T: geom_core::Decide>(
+    line: geom::Line<T>,
+    rr: T,
+    r: T,
+    band: Band,
+) -> Result<QuarticRoots<T>, RootRefusal> {
+    let (o, d) = (line.origin, line.dir.get());
+    let ([p, q_hat, s], b) = quartic_of([o.x, o.y, o.z], [d.x, d.y, d.z], rr, r);
+    let rows = geom_brep::rows::CONIC_QUADRIC_LADDER.quartic();
+    Ok(
+        match geom_brep::quartic::depressed_quartic_roots(p, q_hat, s, rr + r, rows, band)? {
+            QuarticRoots::Certified(found) => QuarticRoots::Certified(found.map(|y| y - b)),
+            QuarticRoots::Miss => QuarticRoots::Miss,
+        },
+    )
+}
+
 /// The pose the generic-pose sweep found (seed `0x2ce3095461764e3a`, at
 /// ε = 1e-12): a ray all but perpendicular to the axis, whose odd
 /// coefficient `q̂ ≈ −1.2e-4` is decided nonzero, so the resolvent's one
@@ -434,13 +464,11 @@ fn r1_the_near_perpendicular_ray_keeps_its_roots() {
         -0.6266073573218832,
     ];
     let pinned = Band::new(1e-12, 1e-11).unwrap();
-    let axis = torus_axis();
-    let f64_roots = match line_torus_roots(
+    let f64_roots = match through_the_quartic(
         geom::Line {
             origin: Point3::from_array(o),
             dir: geom::stated_direction(Vec3::from_array(d)),
         },
-        axis,
         1.0,
         0.9,
         pinned,
@@ -462,14 +490,10 @@ fn r1_the_near_perpendicular_ray_keeps_its_roots() {
         );
     }
     let iv = Interval::from_f64;
-    match line_torus_roots(
+    match through_the_quartic(
         geom::Line {
             origin: Point3::new(iv(o[0]), iv(o[1]), iv(o[2])),
             dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
-        },
-        geom::Line {
-            origin: Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-            dir: geom_core::UnitVec3::exact_y(),
         },
         iv(1.0),
         iv(0.9),
@@ -518,14 +542,10 @@ fn r1_a_ray_on_the_resolvents_q_zero_surface_still_certifies_at_interval() {
         ],
     );
     let iv = Interval::from_f64;
-    match line_torus_roots(
+    match through_the_quartic(
         geom::Line {
             origin: Point3::new(iv(o[0]), iv(o[1]), iv(o[2])),
             dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
-        },
-        geom::Line {
-            origin: Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-            dir: geom_core::UnitVec3::exact_y(),
         },
         iv(1.0),
         iv(0.9),
@@ -552,19 +572,12 @@ fn r1_a_ray_on_the_resolvents_q_zero_surface_still_certifies_at_interval() {
 }
 
 /// The resolvent's depressed constant `Q`, spelled as
-/// `cubic_largest_real_root` spells it from `line_torus_roots`'
+/// `cubic_largest_real_root` spells it from that quartic's
 /// coefficients — here only to check the walk below crosses `Q = 0`,
 /// which is that row's premise rather than its claim.
 fn resolvent_q<T: geom_core::Real>(o: [T; 3], d: [T; 3], rr: T, r: T) -> T {
-    let dot = |x: [T; 3], y: [T; 3]| x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
     let (two, three, four) = (T::from_f64(2.0), T::from_f64(3.0), T::from_f64(4.0));
-    let b = dot(o, d);
-    let perp = [o[0] - d[0] * b, o[1] - d[1] * b, o[2] - d[2] * b];
-    let (m, n, e) = (dot(perp, perp), perp[1], d[1]);
-    let big_m = m + rr.powi(2) - r.powi(2);
-    let p = two * big_m - four * rr.powi(2) * (T::one() - e.powi(2));
-    let q_hat = T::from_f64(8.0) * rr.powi(2) * e * n;
-    let s = big_m.powi(2) - four * rr.powi(2) * (m - n.powi(2));
+    let ([p, q_hat, s], _) = quartic_of(o, d, rr, r);
     let (c2, c1, c0) = (two * p, p.powi(2) - four * s, T::zero() - q_hat.powi(2));
     c2.powi(3) * two / T::from_f64(27.0) - c2 * c1 / three + c0
 }
@@ -643,12 +656,11 @@ fn r1_the_q_zero_surface_certifies_on_both_sides() {
                 "PREMISE: base {k} step {h:e} is a two-root ray"
             );
             let at = format!("base {k}, step {h:e}");
-            match line_torus_roots(
+            match through_the_quartic(
                 geom::Line {
                     origin: Point3::from_array(o),
                     dir: geom::stated_direction(Vec3::from_array(d)),
                 },
-                axis,
                 1.0,
                 0.9,
                 pinned,
@@ -667,14 +679,10 @@ fn r1_the_q_zero_surface_certifies_on_both_sides() {
                 }
                 other => panic!("F64 at {at} did not certify: {other:?}"),
             }
-            match line_torus_roots(
+            match through_the_quartic(
                 geom::Line {
                     origin: Point3::new(iv(o[0]), iv(o[1]), iv(o[2])),
                     dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
-                },
-                geom::Line {
-                    origin: Point3::new(iv(0.0), iv(0.0), iv(0.0)),
-                    dir: geom_core::UnitVec3::exact_y(),
                 },
                 iv(1.0),
                 iv(0.9),
