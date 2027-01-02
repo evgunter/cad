@@ -360,13 +360,19 @@ mod tests {
 
     /// **A loop read over its own ball and over a wider one is one loop**,
     /// to the band, wherever both are read; and a loop no ball reads is
-    /// undecided for the ball's sphere alone.
+    /// undecided for the ball's sphere alone. At ε 1e-8 **every loop is answered
+    /// over one of its balls**, the edge's own or a wider one. Which of them
+    /// answers first is the march's: a loop that runs along a ball's own sphere
+    /// has a crossing in the band of it, and where its samples fall moves which
+    /// ball that is.
     #[test]
     fn a_loop_is_the_same_over_its_own_ball_and_a_wider_one() {
         for eps in [1e-8, 1e-6, 3e-6] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             for (what, a, b) in &walls() {
                 for (edge, read) in loops_read((a, b), band) {
+                    let answered = read.iter().any(|(_, got)| got.is_ok());
+                    assert!(answered || eps > 1e-8, "{what} at {eps:e}: {read:?}");
                     for (wide, read) in read {
                         let at = format!("{what} at {eps:e} over {wide}");
                         match read {
@@ -382,20 +388,6 @@ mod tests {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    /// **Every loop is answered over one of the balls it is asked over**, the
-    /// edge's own or a wider one. Which of them answers first is the march's:
-    /// a loop that runs along a ball's own sphere has a crossing in the band
-    /// of it, and where its samples fall moves which ball that is.
-    #[test]
-    fn a_loop_is_answered_over_one_of_its_balls() {
-        let band = Band::new(1e-8, 1e-7).unwrap();
-        for (name, a, b) in walls() {
-            for (_, read) in loops_read((&a, &b), band) {
-                assert!(read.iter().any(|(_, got)| got.is_ok()), "{name}: {read:?}");
             }
         }
     }
