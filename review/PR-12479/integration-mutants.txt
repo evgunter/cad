@@ -1,0 +1,4 @@
+0 test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 606 filtered out; finished in 233.84s | 
+5 test result: ok. 54 passed; 0 failed; 0 ignored; 0 measured; 606 filtered out; finished in 258.95s | 
+7 test result: FAILED. 50 passed; 4 failed; 0 ignored; 0 measured; 606 filtered out; finished in 244.59s | a_hyperbola_printed_past_its_ends_is_read_between_them a_bulge_past_the_files_uncertainty_refuses a_printed_curve_off_its_description_between_its_samples_refuses a_printed_curve_off_its_walls_refuses 
+14 stopped at 52 of 54: 1 failed, a_hyperbola_printed_past_its_ends_is_read_between_them
