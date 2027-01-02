@@ -67,7 +67,11 @@ fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [Recip
     });
     let shell = r.insert(Node::shell(Operand::output(cut, 0), len(t), None));
     let ends = [CapEnd::Start, CapEnd::End].map(|end| {
-        let cap = minted(EntityKind::Face, rod, RoleSeg::Cap(end));
+        let cap = minted(
+            EntityKind::Face,
+            rod,
+            editor_core::test_support::cap_role(&r.doc, rod, end, geom_core::Tol::witness()),
+        );
         minted(EntityKind::Face, shell, RoleSeg::Inner(cap.into()))
     });
     let (doc, measure) = fixture::measure_node(

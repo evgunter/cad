@@ -121,7 +121,7 @@ fn face_name() -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(7)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     }
 }
 
@@ -1613,7 +1613,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     StableName {
                         kind: EntityKind::Face,
                         node: RecipeNodeId::new(0, tagged(5)),
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
                     },
                     node(),
                 ),
@@ -1682,7 +1682,9 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                             of: StableName {
                                 kind: EntityKind::Face,
                                 node: RecipeNodeId::new(0, tagged(4)),
-                                path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+                                path: vec![editor_core::test_support::synthetic_cap(
+                                    editor_core::CapEnd::End,
+                                )],
                             }
                             .into(),
                         }],
@@ -1703,7 +1705,9 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     StableName {
                         kind: EntityKind::Face,
                         node: RecipeNodeId::new(0, tagged(5)),
-                        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+                        path: vec![editor_core::test_support::synthetic_cap(
+                            editor_core::CapEnd::End,
+                        )],
                     },
                     node(),
                 ),
@@ -1931,7 +1935,7 @@ fn a_border_delta_names_the_walls_that_moved() {
     let wall = |n| StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(n)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     assert_f6(
         &Diagnosis::BorderDelta {
@@ -2269,7 +2273,7 @@ fn an_entity_kind_carries_the_article_that_agrees_with_it() {
     let edge_name = StableName {
         kind: EntityKind::Edge,
         node: RecipeNodeId::new(0, tagged(7)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
 
     let shown = editor_core::FaceName::new(edge_name.clone())
@@ -2554,7 +2558,7 @@ fn a_second_name_on_one_entity_refuses_as_entity_named() {
     let cap = |end| StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(7)),
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::synthetic_cap(end)],
     };
     let ent = EntityRef {
         body: 0,
@@ -2626,7 +2630,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
             },
             vec!["minted twice"],
@@ -2636,12 +2640,12 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 held: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::Start)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
                 }),
             },
             vec!["seated on a face", "already names"],
@@ -2651,7 +2655,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 found: EntityKind::Vertex,
             },
@@ -2662,7 +2666,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 candidates: 0,
             },
@@ -2724,7 +2728,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Vertex,
                     node: RecipeNodeId::new(0, tagged(41)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 shape: editor_core::UnionNameShape::JunctionLinesCollide,
             },
@@ -3451,8 +3455,8 @@ fn step_segments_error_display_names_its_content_not_its_struct() {
             vec!["loop 1", "authors 5 steps", "describes 4"],
         ),
         (
-            StepSegmentsError::LoopOrder { outer_loops: 2 },
-            vec!["calls 2 loops outer", "exactly one"],
+            StepSegmentsError::LoopOrder { loop_index: 2 },
+            vec!["loop 2", "do not nest"],
         ),
         // The WHOLE sentence, not three substrings of it: every
         // radius-role label already ends in the word "radius"

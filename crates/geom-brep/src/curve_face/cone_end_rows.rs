@@ -16,7 +16,7 @@ use geom_core::{Band, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 use super::conic_oracle::{exact, settled_outside, unit};
-use super::cross::{CrossRefusal, CrossWhy, Crossings};
+use super::cross::{CrossRefusal, CrossWhy, Crossings, MeetingKind};
 use super::{Pose, cross};
 use crate::curve_pair::{Span, SpanEnd};
 
@@ -235,6 +235,57 @@ fn an_arc_aimed_at_a_crossing_of_a_cone_is_answered_truly_or_refused() {
             "{answered} answered, {refused} refused"
         );
     }
+}
+
+/// **Two crossings with less than ε between them are one touch**: a circle
+/// nearly along a cone's parallel crosses it twice, 0.0016 rad apart, and is
+/// 0.48ε past it between. The reader answers the double root that the band
+/// reads, and its stretch holds both crossings.
+///
+/// Mutant: a touch that accounts for one true root, as a crossing does, red.
+#[test]
+fn two_crossings_under_eps_apart_in_depth_are_one_touch() {
+    let eps = 1e-6;
+    let frame = |origin, axis, u| {
+        geom::Frame::new(
+            Point3::from_array(origin),
+            Vec3::from_array(axis),
+            Vec3::from_array(u),
+        )
+    };
+    let carrier = Curve3::Circle(geom::Circle::new(
+        frame(
+            [-0.4828722961419425, 0.850226146789207, 0.21488834910749643],
+            [0.5288994485223543, 0.6535053772354928, -0.5414758492094044],
+            [
+                -0.7153655726934891,
+                -2.7755575615628914e-17,
+                -0.6987503827583326,
+            ],
+        ),
+        Size::fixture(0.5656656274549028),
+    ));
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        frame(
+            [-0.22098530721187967, 0.7766134655208022, 0.5899466239993586],
+            [0.5290116597537898, 0.6533412062567221, -0.5415643378690587],
+            [-0.715348552308106, 0.0, -0.6987678074372753],
+        ),
+        geom::ConeSlope::fixture(1.0316435143793938),
+    ));
+    let arc = (3.1347264822997976, 3.532574195640327);
+    let roots = exact::truth(&carrier, &surface).roots;
+    assert_eq!(roots.len(), 2, "{roots:?}");
+    let read = cross(&Span::new(&carrier, arc), &surface, band(eps));
+    assert_eq!(judged(&read, (&carrier, &surface), arc, eps), Ok(true));
+    let met = read.unwrap().meetings;
+    let [touch] = met.as_slice() else {
+        panic!("{met:?}");
+    };
+    let MeetingKind::Touch { arc: (from, to) } = touch.kind else {
+        panic!("{touch:?}");
+    };
+    assert!(roots.iter().all(|&r| from < r && r < to), "{roots:?}");
 }
 
 /// **A closed circle through a cone's apex is answered from a seam beside
