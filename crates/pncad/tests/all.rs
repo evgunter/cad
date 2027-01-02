@@ -10170,7 +10170,7 @@ mod a_thread_is_cut_from_its_size {
     }
 
     /// What of the body `node` stands at a height and turned so far: sixteen
-    /// points on a circle about half a thread's depth from its crest, each
+    /// points on a circle half a thread's depth from its crest, each
     /// solid or not. Lengths are in millimetres and `turned` in turns.
     fn around(
         ev: &Evaluation<f64>,
@@ -10188,7 +10188,7 @@ mod a_thread_is_cut_from_its_size {
         let body = body.holding().finished(tol).expect("finished");
         move |turned, z| {
             let solid = |k: u32| {
-                let (sin, cos) = (2.0 * PI * ((f64::from(k) + 0.377) / 16.0 + turned)).sin_cos();
+                let (sin, cos) = (2.0 * PI * ((f64::from(k) + 0.3) / 16.0 + turned)).sin_cos();
                 let at = [radius * cos, radius * sin, z].map(|x| x * 1.0e-3);
                 let at = Point3::new(at[0], at[1], at[2]);
                 match point_in_solid(&*body, at, Band::linear(tol).expect("a band"), tol) {
@@ -10205,25 +10205,28 @@ mod a_thread_is_cut_from_its_size {
     /// `high` and no further, and to climb to the right: a quarter of a
     /// pitch up it is a quarter of a turn on, and is not one back.
     fn winds(ev: &Evaluation<f64>, node: RecipeNodeId, of: Threading, [low, high]: [f64; 2]) {
+        // A sixteenth of the pitch, as the points stand a sixteenth of a turn
+        // apart: so at every height they pass the flanks equally far off.
+        const STEP: f64 = 1.0 / 16.0;
         let radius = match of {
-            Threading::Shank => (6.0 - FIT - 0.93 * DEPTH) / 2.0,
-            Threading::Hole => (6.0 + FIT - 0.93 * DEPTH) / 2.0,
+            Threading::Shank => (6.0 - FIT - DEPTH) / 2.0,
+            Threading::Hole => (6.0 + FIT - DEPTH) / 2.0,
         };
         let at = around(ev, node, radius);
         let cut = |z: f64| at(0.0, z).iter().any(|&solid| !solid);
         for (z, want) in [
-            (low + 0.05, true),
+            (low + STEP, true),
             ((low + high) / 2.0, true),
-            (high - 0.05, true),
-            (low - 0.05, false),
-            (high + 0.05, false),
+            (high - STEP, true),
+            (low - STEP, false),
+            (high + STEP, false),
         ] {
             // Past the face that the thread starts at there is no body.
             if at(0.0, z).iter().any(|&solid| solid) {
                 assert_eq!(cut(z), want, "a thread at {z}, of {low} to {high}");
             }
         }
-        for z in [low + 0.1, high - 0.35] {
+        for z in [low + STEP, high - 5.0 * STEP] {
             let here = at(0.0, z);
             assert_eq!(at(0.25, z + 0.25), here, "right-handed from {z}");
             assert_ne!(at(-0.25, z + 0.25), here, "left-handed from {z}");
