@@ -173,6 +173,8 @@ mod a_cylinder_split_just_off_its_rim_vertex;
 mod a_described_edge_leaves_no_stale_row;
 #[path = "a_donut_and_a_prism_unite_in_either_order.rs"]
 mod a_donut_and_a_prism_unite_in_either_order;
+#[path = "a_draft_reads_a_hole_on_its_face.rs"]
+mod a_draft_reads_a_hole_on_its_face;
 #[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
 mod a_drafted_edge_trimmed_past_its_touch;
 #[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
@@ -471,6 +473,10 @@ mod a_sphere_moved_across_a_sphere_and_its_bore;
 mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spheroid_face_is_read_at_rest_as_its_spheres.rs"]
 mod a_spheroid_face_is_read_at_rest_as_its_spheres;
+#[path = "a_spheroid_face_whose_hole_leaves_it_is_refused.rs"]
+mod a_spheroid_face_whose_hole_leaves_it_is_refused;
+#[path = "a_spheroid_is_cut_aslant_by_a_plane_face.rs"]
+mod a_spheroid_is_cut_aslant_by_a_plane_face;
 #[path = "a_spheroid_is_cut_by_a_plane_face.rs"]
 mod a_spheroid_is_cut_by_a_plane_face;
 #[path = "a_spheroids_body_measures_its_closed_form.rs"]
@@ -2139,6 +2145,8 @@ mod a_spline_face_shows_its_inside;
 mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
+#[path = "a_wall_bent_by_a_little_moves_with_its_solid.rs"]
+mod a_wall_bent_by_a_little_moves_with_its_solid;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
 mod a_wrap_is_held_to_a_minkowski_oracle;
 #[path = "a_wrapped_loft_over_random_outlines.rs"]
