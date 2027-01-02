@@ -361,6 +361,9 @@ impl<T: Decide> Stretch<T> {
     /// and a divergence of three. That one is not closed, so its surface
     /// counts, by three times the strip's width along `X` for `Ḋ`, and for
     /// the rest by its area times three.
+    /// The ratio moves the anchor along the axis too, which adds at most the
+    /// strip's width times its length: the anchor is the mean of points of
+    /// the sphere, and so no farther out than it.
     ///
     /// What is of the second order in `D` is a few times `G·σ` of the first,
     /// times `c` or one, whichever is more. Each bound is divided by one less
@@ -491,7 +494,7 @@ mod tests {
     use super::*;
     use geom_core::interval::Interval;
     use geom_core::test_support::RawEnds as _;
-    use geom_core::{Point3, Tol};
+    use geom_core::{Dual, Dual64, Point3, Tol};
 
     fn pt(x: f64) -> Interval {
         Interval::from_f64(x)
@@ -607,6 +610,196 @@ mod tests {
                         cone <= held.flux.hi() * (1.0 + 1e-6),
                         "{polar} {radius} {turn}: a flux {cone:e} past {:e}",
                         held.flux.hi()
+                    );
+                }
+            }
+        }
+    }
+
+    /// A strip's numbers, each with its rate: the circle's axis and its
+    /// first semi-diameter's direction, its height, what the edge stands off
+    /// it by, the spheroid's axis and ratio, the arc's ends and the anchor.
+    #[derive(Clone, Copy)]
+    struct Alone {
+        round: [[f64; 2]; 7],
+        off: [[f64; 2]; 9],
+        axis: [[f64; 2]; 3],
+        ratio: [f64; 2],
+        span: [[f64; 2]; 2],
+        anchor: [[f64; 2]; 3],
+    }
+
+    impl Alone {
+        /// The strip, its spheroid and its anchor, at any scalar.
+        fn lifted<T: Decide>(&self, at: impl Fn([f64; 2]) -> T) -> (Stretch<T>, Strip<T>, Vec3<T>) {
+            let v = |of: &[[f64; 2]]| Vec3::new(at(of[0]), at(of[1]), at(of[2]));
+            let height = at(self.round[6]);
+            let radius = (T::one() - height.powi(2)).sqrt();
+            let frame = Frame::new(Point3::origin(), v(&self.round[..3]), v(&self.round[3..6]));
+            let image = Image {
+                n: frame.axis(),
+                c: frame.axis() * height + v(&self.off[..3]),
+                p: frame.u_ref() * radius + v(&self.off[3..6]),
+                q: frame.v_ref() * radius + v(&self.off[6..]),
+            };
+            let stray = image.off_the_circle(&frame, height, radius);
+            let round = Round {
+                frame,
+                height,
+                radius,
+                stray,
+            };
+            let axis = v(&self.axis);
+            let aside = Vec3::new(axis.y, axis.z, axis.x) + axis * T::from_f64(0.3);
+            let radii = geom::SpheroidRadii::fixture(T::one(), at(self.ratio), Tol::witness());
+            let by = Stretch::of(Frame::new(Point3::origin(), axis, aside), radii);
+            let strip = Strip {
+                image,
+                round,
+                span: self.span.map(&at),
+                stray,
+            };
+            (by, strip, v(&self.anchor))
+        }
+
+        /// The rates of the strip's area inside the feet and of three times
+        /// its volume out to the edge, to the first order in what the edge
+        /// stands off by.
+        fn truth(&self) -> [f64; 2] {
+            let (by, strip, anchor) = self.lifted(|[x, rate]| Dual64::new(x, rate));
+            let (k, ratio, round) = (by.axis.get(), by.ratio(), &strip.round);
+            let (image, [from, to]) = (&strip.image, strip.span);
+            let (x, y) = (
+                round.frame.u_ref() * round.radius,
+                round.frame.v_ref() * round.radius,
+            );
+            let up = round.frame.axis() * round.height;
+            let (count, half) = (512_u32, Dual64::constant(0.5));
+            let step = (to - from) / Dual64::constant(f64::from(count));
+            let sums = (0..count).fold([Dual64::zero(); 2], |[area, flux], i| {
+                let (sin, cos) = (from + step * (Dual64::constant(f64::from(i)) + half)).sin_cos();
+                let b = up + x * cos + y * sin;
+                let along = (y * cos - x * sin) * step;
+                let d = image.c + image.p * cos + image.q * sin - b;
+                let z = b.dot(k);
+                // The spheroid's normal carried back, which the feet slide by.
+                let m = b + k * (z / ratio.powi(2) - z);
+                let moved = d - m * (b.dot(d) / b.dot(m));
+                let element = (ratio.powi(2) * (Dual64::one() - z.powi(2)) + z.powi(2)).sqrt();
+                [
+                    area + element * moved.dot(along.cross(b)),
+                    flux + ratio * (b - anchor).dot(d.cross(along)),
+                ]
+            });
+            sums.map(|sum| sum.deriv)
+        }
+
+        /// The most that the strip's two rates are held to.
+        fn held(&self) -> [f64; 2] {
+            let (by, strip, anchor) = self.lifted(|[x, rate]| Dual::new(pt(x), pt(rate)));
+            let strips = by.strip(
+                strip.stray,
+                strip.round.radius,
+                strip.span[1] - strip.span[0],
+            );
+            let held = by.slack(strips, &[strip], Point3::origin() + anchor);
+            [held.area.deriv.hi(), held.flux.deriv.hi()]
+        }
+    }
+
+    /// **Each number that a strip rests on is bounded by its own term**: the
+    /// strip's rates where one of them moves and no other does, so that no
+    /// other term is there to cover it. What the edge stands off its circle by
+    /// is held still while the circle moves, which no face's own numbers do.
+    ///
+    /// Mutants, each of [`Stretch::strip_rests`]: the circle's rate across
+    /// the axis left out, and along it; the offset's; the ratio's from the
+    /// flux; the span's; the anchor's. The ratio's from the area is none, for
+    /// it moves the circle and the offset along the axis and their terms were
+    /// over it on every strip drawn. Nor is the axis's: as it
+    /// turns alone, the circle's and the offset's parts across it and along
+    /// it move by all that the edge does against the spheroid, and the flux
+    /// does not move.
+    #[test]
+    fn each_of_a_strips_numbers_has_its_own_rate() {
+        const OFF: f64 = 1e-7;
+        let still = |x: f64| [x, 0.0];
+        let (sin, cos) = 0.7_f64.sin_cos();
+        // The equator, off it along its own radii, and a section aslant, off
+        // it across the spheroid's axis.
+        let level = Alone {
+            round: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0].map(still),
+            off: [0.0, 0.0, 0.0, OFF, 0.0, 0.0, 0.0, OFF, 0.0].map(still),
+            axis: [0.0, 0.0, 1.0].map(still),
+            ratio: still(1.0),
+            span: [0.2, 1.4].map(still),
+            anchor: [0.3, 0.2, -0.9].map(still),
+        };
+        let aslant = Alone {
+            round: [sin, 0.0, cos, 0.0, 1.0, 0.0, 0.3].map(still),
+            off: [OFF, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0].map(still),
+            ..level
+        };
+        let moved = |mut of: Alone, rates: &dyn Fn(&mut Alone)| {
+            rates(&mut of);
+            of
+        };
+        let cases = [
+            // Turned about the spheroid's axis, and tipped about a diameter.
+            (
+                "the circle across",
+                moved(aslant, &|of| {
+                    (of.round[1][1], of.round[3][1]) = (sin, -1.0);
+                }),
+                [true, true],
+            ),
+            (
+                "the circle along",
+                moved(level, &|of| of.round[1][1] = -1.0),
+                [true, true],
+            ),
+            (
+                "the offset across",
+                moved(aslant, &|of| of.off[0][1] = 1.0),
+                [true, true],
+            ),
+            (
+                "the offset along",
+                moved(level, &|of| of.off[2][1] = 1.0),
+                [true, true],
+            ),
+            (
+                "the ratio",
+                moved(level, &|of| of.ratio[1] = 1.0),
+                [false, true],
+            ),
+            (
+                "the span",
+                moved(aslant, &|of| of.span[1][1] = 1.0),
+                [true, true],
+            ),
+            (
+                "the anchor",
+                moved(level, &|of| of.anchor[2][1] = 1.0),
+                [false, true],
+            ),
+            (
+                "the axis",
+                moved(aslant, &|of| (of.axis[0][1], of.axis[1][1]) = (0.6, 0.8)),
+                [true, false],
+            ),
+        ];
+        for (what, strip, moves) in cases {
+            for ratio in [0.1, 1.5, 10.0] {
+                let mut strip = strip;
+                strip.ratio[0] = ratio;
+                let (truth, held) = (strip.truth(), strip.held());
+                for k in 0..2 {
+                    let (rate, most) = (truth[k].abs(), held[k]);
+                    assert!(rate <= most, "{what}, {ratio}, {k}: {rate:e} past {most:e}");
+                    assert!(
+                        (rate > 1e-3 * OFF) == moves[k],
+                        "{what}, {ratio}, {k}: moves by {rate:e}"
                     );
                 }
             }

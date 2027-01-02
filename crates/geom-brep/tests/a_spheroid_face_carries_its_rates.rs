@@ -682,7 +682,9 @@ fn strip(face: &Face<Dual64>) -> [Dual64; 2] {
 /// slope times the strip, which is nothing on the spheroid. The circle's, the
 /// axis's, the ratio's or the span's left out alone is no mutant of this row:
 /// each is the strip's size, and the other bounds are over it here.
-/// Nor is the anchor's: about a closed rim its strip adds nothing.
+/// Nor is the anchor's: about a closed rim its strip adds nothing. Each is
+/// held where it moves alone, by the strip's own row beside it
+/// (`each_of_a_strips_numbers_has_its_own_rate`).
 #[test]
 fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
     for ratio in [0.01, 0.1, 1.5, 10.0] {
