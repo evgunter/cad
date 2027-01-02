@@ -305,3 +305,5 @@ PR 11910 landed 2027-01-02T09:56Z (75ae0b7e7e) and PR 11952 after it (dd113ab36e
 PR 11943 landed 2027-01-02T11:32Z (28c3ef3179), its row with it.
 
 PR 12452 (an ellipse corner over a box is asked of its spans first): letter M, tier **dual**, as the dispatch said; logged 2027-01-02T13:11:14Z, before any draw. Frozen head cc3d6772c6, base main at 28c3ef3179.
+
+PR 12452: byte 20, 2027-01-02T13:11:23Z, arm OO. Protocol 1a8bbd3642. R1 lane r1, R2 lane h8, local agents.
