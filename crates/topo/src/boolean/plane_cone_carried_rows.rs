@@ -314,8 +314,8 @@ fn the_apex_question_marches_no_spline_wall() {
     }
 
     let line = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
-        .map(|(x, y)| Point3::new(x, y, if x == y { 0.5 } else { -0.5 }));
+    let corners =
+        [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| Point3::new(x, y, x - 0.5));
     let wall = geom::Surface::Nurbs(std::sync::Arc::new(
         geom::NurbsSurface::new(line(), line(), corners.to_vec(), vec![1.0; 4]).unwrap(),
     ));
