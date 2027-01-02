@@ -23,6 +23,7 @@
 
 use crate::shared::point::{p3, v3};
 use crate::shared::topo::edge;
+use crate::shared::torus_dump;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
@@ -545,54 +546,16 @@ fn the_interval_lane_encloses_every_torus_face() {
 /// interval values, which the oracle meets with its 60-digit readings.
 #[test]
 #[ignore = "an oracle dump: cargo nextest run -p geom-brep --run-ignored only -E 'test(dump_for_the_torus_oracle)' --no-capture"]
-#[allow(clippy::disallowed_methods)]
 fn dump_for_the_torus_oracle() {
-    let v = |x: f64, y: f64, z: f64| format!("[{x:?},{y:?},{z:?}]");
     for (name, surface, loops) in records() {
-        let (frame, (major, minor)) = match &surface {
-            Surface::Torus { frame, ring } => (frame, (ring.major_radius(), ring.minor_radius())),
-            Surface::Spindle { frame, sheet } => (frame, sheet.radii()),
-            _ => unreachable!("a torus or a spindle sheet"),
-        };
-        let edges = |l: &Vec<LoopEdge<f64>>| {
-            let each: Vec<String> = l
-                .iter()
-                .map(|e| {
-                    let Curve3::Circle(c) = e.carrier else {
-                        unreachable!("every edge is a circle")
-                    };
-                    let (o, n, x) = (c.frame().origin(), c.frame().axis(), c.frame().u_ref());
-                    let ends = e.vertex_points().map_or("null".to_owned(), |(a, b)| {
-                        format!("[{},{}]", v(a.x, a.y, a.z), v(b.x, b.y, b.z))
-                    });
-                    format!(
-                        "{{\"ends\":{ends},\"c\":{},\"n\":{},\"x\":{},\"rad\":{:?},\"t0\":{:?},\"t1\":{:?},\"forward\":{}}}",
-                        v(o.x, o.y, o.z),
-                        v(n.x, n.y, n.z),
-                        v(x.x, x.y, x.z),
-                        c.radius(),
-                        e.t0,
-                        e.t1,
-                        e.forward
-                    )
-                })
-                .collect();
-            format!("[{}]", each.join(","))
-        };
         let (f, shape) = read(&name, &surface, &loops);
         let (i, ishape) = interval_read(&name, &surface, &loops);
         let anchor = loops_anchor(&loops).unwrap();
-        let (o, k) = (frame.origin(), frame.axis());
-        let (l, d) = (anchor.lever, anchor.offset);
         println!(
-            "TORDUMP {{\"name\":{name:?},\"c\":{},\"k\":{},\"R\":{:?},\"r\":{:?},\"loops\":[{}],\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"shape\":{shape:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}],\"ishape\":[{:?},{:?}]}}",
-            v(o.x, o.y, o.z),
-            v(k.x, k.y, k.z),
-            major,
-            minor,
-            loops.iter().map(edges).collect::<Vec<_>>().join(","),
-            v(l.x, l.y, l.z),
-            v(d.x, d.y, d.z),
+            "TORDUMP {{{},\"lever\":{},\"offset\":{},\"flux\":{:?},\"area\":{:?},\"shape\":{shape:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}],\"ishape\":[{:?},{:?}]}}",
+            torus_dump::torus_record(&name, &surface, &loops, p3(0.0, 0.0, 0.0)),
+            torus_dump::point(anchor.lever),
+            torus_dump::vector(anchor.offset),
             f.flux,
             f.area,
             i.flux.lo(),
