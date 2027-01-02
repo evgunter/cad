@@ -1576,8 +1576,8 @@ suits the slot. How variables are stored is
 - *Scalars:* `Length`, `Angle`, `Scalar`, `Count`.
 - *Discrete kinds:* a side, a half, a sense, an orientation
   ([placement.values]).
-- *Poses:* `Point`, `Direction`, `Axis`, `Plane`, `Pivot`, `Flag`,
-  `Frame`; and in one profile's coordinates `Point2`, `Direction2`,
+- *Poses:* `Point`, `Direction`, `Line`, `Axis`, `Plane`, `Pivot`,
+  `Flag`, `Frame`; and in one profile's coordinates `Point2`, `Direction2`,
   `Axis2` ([variables.poses]).
 - *Shapes:* `Body`; `Bodies`, an ordered list whose length is a `Count`;
   `Profile`; and `Path`.
@@ -1710,11 +1710,25 @@ placement's alone.
   point on it, and forgets spin: a circular edge, a cone, a torus, or a
   face with a vertex. There is a kind for each subgroup that is the
   symmetry of something a cell determines, alone or with one cell
-  incident to it, and only for those.
+  incident to it, and that a slot reads, and only for those.
+- **A reading points some way only where the part or the author says
+  which.** A face has an outside, so its plane has a normal, and a cone
+  opens one way. Nothing about a straight edge, a circular edge or a round
+  wall says which of its ends comes first. So each alone gives a **line**:
+  an axis that does not say which way it runs, and so also forgets the half
+  turns that swap its ends. No mate folds one, since two parts whose lines
+  agree can still stand two ways. A slot whose result turns on the way reads
+  an axis, a pivot or a direction, and one of those read off such a cell
+  states it. A slot whose result does not, such as a distance, reads a line
+  too. Today's means of stating it are three: along a direction read
+  elsewhere, from one of a straight edge's ends, and the way that a cone
+  opens.
+  *Not yet*
+  (`work/refs/an-axis-or-direction-read-off-an-edge-or-a-round-wall-has-a-sense-nobody-wrote.md`).
 - **A slot holds its own kind, and reads a finer value by a role** (a
   frame's x axis or origin, a plane's normal), which is part of the
   read. A face reads as a plane and a vertex as a point; no reader takes
-  a carrier's reference direction.
+  a carrier's reference direction, or the way that its line is stored.
 - **An incidence between poses is constructed, never checked**: an axis
   in a plane, or a point on an axis, is a construction over one
   variable.
@@ -2167,7 +2181,8 @@ A plate with a pocket, a rib and a hole, held by a bolt and a nut:
                                 x = hx, y = hy}
     part   = fillet((base − pocket) ∪ rib, edges, r) − hole
     p      = place part     {target world; zeros}
-    bolt   = place bolt_doc {target world; pivot ≡ p.From{hole}.rim (opposed);
+    bolt   = place bolt_doc {target world;
+                             pivot ≡ p.From{hole}.rim, along p.top (opposed);
                              spin = 0}
     nut    = place nut_doc  {target world; axis ≡ bolt.axis;
                              face ≡ p.bottom (opposed); spin = 0}
