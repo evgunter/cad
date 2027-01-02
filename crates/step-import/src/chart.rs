@@ -510,13 +510,18 @@ pub(crate) fn clear_azimuth(
 /// one is read only as well as the rim is sampled. `rings` are best finer
 /// than [`infer_outer`]'s, and are asked second.
 ///
+/// **What it finds is the outer bound, and what it refuses is no finding
+/// against a bound that the file states outer**: a refusal can be the
+/// sampling's, whatever [`OuternessRefusal::decided`] says of it.
+///
 /// # Errors
 ///
 /// [`infer_outer`]'s in that plane; [`OuternessRefusal::NotOnChart`] for a
 /// sample off the cone or a ring on both nappes, and for a surface that is
 /// no cone; [`OuternessRefusal::NoUniqueOuter`] for rings on different
 /// nappes; and [`OuternessRefusal::SeamDependent`] for one that goes round
-/// the axis, or may, inside another: the two are a band's rims.
+/// the axis inside another, or whose samples do not say that it does not: the
+/// two may be a band's rims.
 pub(crate) fn outer_along_the_axis(
     surface: &Surface<f64>,
     rings: &[Vec<Point3<f64>>],
@@ -552,23 +557,15 @@ pub(crate) fn outer_along_the_axis(
         frame: cone.held_frame().with_origin(apex),
     };
     let outer = infer_outer(&plane, &seen, file)?;
-    let winds = |i: usize| match image(surface, &rings[i], band) {
-        Ok(image) => image.winding != (0, 0),
-        Err(_) => may_wind(&plane, &seen[i], band),
+    // A winding that does not read is taken as one: two samples over a quarter
+    // turn apart have the apex within half the line between them.
+    let winds = |ring: &[Point3<f64>]| {
+        !image(surface, ring, band).is_ok_and(|image| image.winding == (0, 0))
     };
-    if (0..rings.len()).any(|i| i != outer && winds(i)) {
+    if (0..rings.len()).any(|i| i != outer && winds(&rings[i])) {
         return Err(OuternessRefusal::SeamDependent);
     }
     Ok(outer)
-}
-
-/// Whether the cone's ring `seen` along its axis
-/// ([`outer_along_the_axis`]) may go round that axis: it holds the apex, or stands nearer it than it was sampled.
-fn may_wind(plane: &Surface<f64>, seen: &[Point3<f64>], band: Band) -> bool {
-    image(plane, seen, band).is_ok_and(|Image { poly, .. }| {
-        let apex = Point2::new(0.0, 0.0);
-        contains(&poly, apex) || beside_a_side(plane, &poly, apex)
-    })
 }
 
 /// Which of `rings` is the outer bound (module docs' rule). `rings`
@@ -1270,6 +1267,12 @@ mod review_outerness {
         };
         let mut inner = about(1.0);
         inner.reverse();
+        // The same rims at twelve corners, whose winding reads.
+        let round = |r: f64, turn: f64| {
+            let at = |k: i32| turn * f64::from(k) * core::f64::consts::TAU / 12.0;
+            let at = (0..12).map(at).map(|a| (r * a.cos(), r * a.sin()));
+            ring(&at.collect::<Vec<_>>(), 1.0)
+        };
         let mut across = half.clone();
         across.push(on((-1.0, 0.5), -1.0));
         let file = crate::interpret::FileBand::new(1e-10, Tol::witness()).unwrap();
@@ -1285,6 +1288,16 @@ mod review_outerness {
                 "a band's rims",
                 [about(3.0), inner],
                 OuternessRefusal::SeamDependent,
+            ),
+            (
+                "a band's rims, each read round the axis",
+                [round(3.0, 1.0), round(1.0, -1.0)],
+                OuternessRefusal::SeamDependent,
+            ),
+            (
+                "a hole that turns as the bound does",
+                [a.clone(), b.iter().rev().copied().collect()],
+                OuternessRefusal::OrientationContradicts,
             ),
             (
                 "a hole outside",
