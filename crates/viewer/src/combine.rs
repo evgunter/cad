@@ -2340,15 +2340,18 @@ fn same_read(one: &Repicked, other: &Repicked) -> bool {
 
 /// The one member of the family `family` that `reader` reads at the
 /// indices `at`, as the body it is drawn as: the family's node, and the
-/// index of the member's body there, a split's of the half read. `None` where `reader` is itself read once per
-/// member and reads a different one in each.
+/// index of the member's body there, a split's of the half read. `None`
+/// where the indices name no member, and where `reader` is itself read once
+/// per member and reads a different one in each.
 pub(crate) fn drawn_member(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     family: VarId,
-    at: &[VarId],
+    at: &[pncad::document::KeyCount<VarId>],
 ) -> Option<crate::nodes::DrawnBody> {
-    let shown = crate::world::shown_by(doc, reader, family, at)?;
+    let (shown, true) = crate::world::found_by(doc, reader, family, at)? else {
+        return None;
+    };
     let crate::world::Covers::Only(bodies) = &shown.covers else {
         return None;
     };
@@ -4372,7 +4375,9 @@ pub(crate) fn operand_said(
     };
     // An index is an integer at every read a tool writes; the
     // per-member creation's own index names no one member.
-    let at: Vec<i64> = read.at.iter().filter_map(Formula::as_integer).collect();
+    let at: Vec<i64> = (read.at.iter())
+        .filter_map(|at| at.count.as_integer())
+        .collect();
     let member = if at.is_empty() {
         String::new()
     } else {

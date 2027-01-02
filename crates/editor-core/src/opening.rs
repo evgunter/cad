@@ -4,7 +4,7 @@
 use topo::{OpenFaces, Opening, OpeningMode};
 
 use crate::expr::Slot;
-use crate::operand::{BodyRead, OperandSlot};
+use crate::operand::{BodyRead, KeyCount, KeySeat, OperandSlot};
 
 /// **What a shell opens of its body.** The mode is the opening's own
 /// ([`topo::Opening`]), so faces opened with no mode cannot be stated, and
@@ -42,19 +42,21 @@ impl<S: Slot> ShellOpen<S> {
         }
     }
 
-    /// This in another slot form: the reads by `read`, each index by `f`.
+    /// This in another slot form: the reads by `read`, each count by `f` and
+    /// the index that it is of by `keys`.
     ///
     /// # Errors
     ///
-    /// The first refusal of `read` or `f`.
+    /// The first refusal of `read`, `f` or `keys`.
     pub fn try_map<S2: Slot, E>(
         &self,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
+        keys: &mut impl FnMut(KeySeat, &S2::Read, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<ShellOpen<S2>, E> {
         Ok(match self {
             Self::Closed { target } => ShellOpen::Closed {
-                target: target.try_map(OperandSlot::Target, f, read)?,
+                target: target.try_map(OperandSlot::Target, f, read, keys)?,
             },
             Self::Faces(Opening { faces, mode }) => ShellOpen::Faces(Opening {
                 faces: read(OperandSlot::Open, faces)?,

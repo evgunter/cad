@@ -94,10 +94,11 @@ fn rv_a_retyped_member_index_is_refused_at_both_doors() {
     // a well-formed LENGTH variable, so the only rule left to refuse it
     // is the slot's own.
     let corrupt = doctored(&text, |wire| {
-        let var = wire["snapshot"]["nodes"][pattern.0.to_string()]["Place"]["source"]["at"][0]
-            .as_str()
-            .expect("the index slot reads a variable")
-            .to_owned();
+        let var =
+            wire["snapshot"]["nodes"][pattern.0.to_string()]["Place"]["source"]["at"][0]["count"]
+                .as_str()
+                .expect("the index slot reads a variable")
+                .to_owned();
         let held = &mut wire["snapshot"]["vars"][var.as_str()];
         assert_eq!(held["kind"], serde_json::json!("Count"));
         *held = serde_json::json!({

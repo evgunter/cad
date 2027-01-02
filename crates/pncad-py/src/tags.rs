@@ -689,6 +689,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::PoseShape { .. } => "pose_shape",
         EditError::AxisLine { .. } => "axis_line",
         EditError::IndexedRead { .. } => "indexed_read",
+        EditError::KeyOfOthers { .. } => "key_of_others",
         EditError::SetMembersOnNonList { .. } => "set_members_on_non_list",
         EditError::SetLoftSectionsOnNonLoft { .. } => "set_loft_sections_on_non_loft",
         EditError::LoftShape { .. } => "loft_shape",
@@ -1138,6 +1139,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // order, and an index whose count did not evaluate or evaluated
         // outside the counts an index holds.
         C::MemberOutOfRange => "member_out_of_range",
+        C::MemberKeyUnfit => "member_key_unfit",
         C::MemberLeftOut => "member_left_out",
         C::MemberRefused => "member_refused",
         C::TwoBinders => "two_binders",
@@ -1282,7 +1284,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         // message.
         NodeErrorKind::PastSessionBox { .. } => None,
         NodeErrorKind::UnfinishedLeaf { .. } => None,
-        NodeErrorKind::MemberOutOfRange { .. } => None,
+        NodeErrorKind::MemberOutOfRange { .. } | NodeErrorKind::MemberKeyUnfit { .. } => None,
         NodeErrorKind::MemberLeftOut { .. } => None,
         // The member's own refusal crosses in the message.
         NodeErrorKind::MemberRefused { .. } => None,
@@ -1374,7 +1376,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
         EditError::AxisLine { fault, .. } => Some(line_fault_tag(fault)),
         EditError::IndexedRead { fault, .. } => Some(input_fault_tag(fault)),
-        EditError::SetMembersOnNonList { .. } => None,
+        EditError::KeyOfOthers { .. } | EditError::SetMembersOnNonList { .. } => None,
         EditError::SetLoftSectionsOnNonLoft { .. } => None,
         // What is wrong with the loft is the arm.
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),
@@ -3270,6 +3272,7 @@ pub fn flatten_error_tag(err: &FlattenError) -> &'static str {
         FlattenError::PickOfMember { .. } => "pick_of_member",
         FlattenError::PickOfNoPiece { .. } => "pick_of_no_piece",
         FlattenError::MemberNameUncarried { .. } => "member_name_uncarried",
+        FlattenError::KeyUncarried { .. } => "key_uncarried",
         FlattenError::AppearanceUncarried { .. } => "appearance_uncarried",
         FlattenError::UnreadUncarried { .. } => "unread_uncarried",
         FlattenError::Edit { .. } => "flatten_edit",

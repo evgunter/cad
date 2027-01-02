@@ -8827,7 +8827,11 @@ impl DocSession {
         let placed = match source {
             Some(source) => {
                 let through = doc.through_sources(source);
-                member_at(Operand::Var(through.read), &through.at)
+                let key = through.at.iter().map(|at| pncad::document::KeyCount {
+                    of: Some(at.of),
+                    count: Formula::var(at.count, pncad::document::Dimension::Count),
+                });
+                pncad::document::BodyRead::keyed(through.read, key.collect())
             }
             None => body.clone().into(),
         };

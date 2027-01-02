@@ -423,7 +423,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             index: operand_index(slot),
             ..none
         },
-        EditError::IndexedRead { node, .. } => EditPayload {
+        EditError::IndexedRead { node, .. } | EditError::KeyOfOthers { node, .. } => EditPayload {
             node: Some(node.id()),
             ..none
         },

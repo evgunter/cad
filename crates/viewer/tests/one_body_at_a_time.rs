@@ -635,8 +635,8 @@ fn a_cuts_tool_stays_where_the_cut_comes() {
     session.pump();
     let (doc, cut) = of_each(session.committed_doc(), f, |from| {
         let mut tool = from.at.clone();
-        tool.push(Formula::count(1));
-        let tool = BodyRead::indexed(Operand::from(copies), tool);
+        tool.push(Formula::count(1).into());
+        let tool = BodyRead::keyed(Operand::from(copies), tool);
         Node::Subtract {
             from,
             tool: Bodies::Spelled(vec![Spell::One(tool)]),
@@ -702,8 +702,8 @@ fn a_union_with_its_copy() -> (
     let copies = made[0];
     let (doc, u) = of_each(session.committed_doc(), f, |each| {
         let mut copy = each.at.clone();
-        copy.push(Formula::count(1));
-        let copy = BodyRead::indexed(Operand::from(copies), copy);
+        copy.push(Formula::count(1).into());
+        let copy = BodyRead::keyed(Operand::from(copies), copy);
         Node::Union {
             members: Bodies::Spelled(vec![Spell::One(each), Spell::One(copy)]),
         }
@@ -832,7 +832,10 @@ fn a_union_of_a_splice_takes_the_place_of_what_it_has() {
         let name = |[a, b]: &[i64; 2]| format!("the pattern of the pattern of Extrude[{a}, {b}]");
         of.iter().map(name).collect()
     };
-    let (rows, of_rows) = of_each(doc, f, |each| union(vec![spliced(copies, each.at, &[])]));
+    let (rows, of_rows) = of_each(doc, f, |each| {
+        let row = each.at.into_iter().map(|at| at.count).collect();
+        union(vec![spliced(copies, row, &[])])
+    });
     let (most, of_most) = of_each(doc, f, |each| {
         let copies = spliced(copies, Vec::new(), &[&[2, 1]]);
         union(vec![Spell::One(each), copies])

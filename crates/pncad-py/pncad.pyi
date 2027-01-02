@@ -910,7 +910,9 @@ class FlattenError(PncadError):
     of a family, and a pick reaches into the copy), `pick_of_no_piece`
     (`param` a pick into the copy that names no one piece of it),
     `member_name_uncarried` (`node` places a family, and `name` says an
-    entity as a member of it), `appearance_uncarried` (`node`'s copy has
+    entity as a member of it), `key_uncarried` (`by`, or the product where
+    it is `None`, reads copies of the family `node` by a key that says no
+    one member and no row of what they copy), `appearance_uncarried` (`node`'s copy has
     appearance and is of a pick or of one member of a family, which hold
     none),
     `unknown_node`, or `flatten_edit`."""
@@ -2292,6 +2294,12 @@ class IndexedRead:
     `slot_var_kind` at `Doc.insert`, and an index outside the family
     refuses `member_out_of_range` at `evaluate`. The index is a
     structural slot of the reading node (slot word `index`).
+
+    The document keeps which of the family's indices each count is of,
+    so a family that comes to have others, or its own in another order,
+    refuses `member_key_unfit` at `evaluate`: no edit makes the read
+    mean another member. A read of a family whose body is gone refuses
+    at the door, since nothing says what its counts are of.
 
     Fewer counts than the family has indices name a row of it, `g[i]`
     of a grid, which a list takes as `g[i].less()`."""

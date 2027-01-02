@@ -218,6 +218,18 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "KeyOfOthers",
+            EditError::KeyOfOthers {
+                node: s(5, "Union"),
+                at: editor_core::KeySeat {
+                    seat: editor_core::OperandSlot::Member(1),
+                    left_out: Some(0),
+                },
+                key: vec![spoken_var()],
+                over: vec![spoken_var(), spoken_var()],
+            },
+        ),
+        (
             "SetMembersOnNonList",
             EditError::SetMembersOnNonList {
                 node: s(5, "Extrude"),

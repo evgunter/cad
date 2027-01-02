@@ -86,7 +86,15 @@ face.
   reach one. It is a read with its index written in the slot, not a
   variable, so two readers wanting one member share the family and a
   named `Count`. An index outside the range leaves the reader
-  unresolved, never re-pointed.
+  unresolved, never re-pointed, and so does a count of an index that is
+  not the family's at that place (DESIGN `[repetition.keys]`). An edit
+  that writes a read writes its key: a count written by its place is of
+  the family's index there, and one taken off the document stays of the
+  index that it was of. Where a list's entry is pointed at another
+  family, the keys that it leaves out are not written, and keep their
+  counts there, a member's key a member's and a row's a row's; where the
+  families do not allow it, or the first is gone and the key is not as
+  long as the second's indices, the edit is refused and says which key.
 - **The index is said once.** A member read alone answers with its
   source's names, unqualified, since the read already says which. The
   names carry `Member { (i, …), of }` where the family is read whole, or
@@ -123,8 +131,12 @@ the at-rest census (DESIGN `[operations.operators]`, `[assertions]`).
 **A list is a `Bodies`**, a family a binder yields or reads written out,
 and a family is spliced into a written one as `[a, …xs]`, or as
 `[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
-as a member's is: one outside the family's range is unresolved and typed,
-and the members that stay keep their own keys and names. Every reader of
+as a member's is: one outside the family's range, or of other indices
+than the family's, is unresolved and typed, and the members that stay
+keep their own keys and names. An edit that points the entry at another
+family without writing its left-out keys keeps what each says, by its own
+indices where the new family has them, and refuses where that is not
+known. Every reader of
 a `Bodies` takes any of these. A list of one builds that body, and an
 empty one builds the typed empty body, so a family whose count reaches 1
 or 0 still builds. *Not yet:* naming a written-out list so that several

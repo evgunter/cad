@@ -217,7 +217,7 @@ fn a_source_of_a_member_is_redefined_onto_a_body() {
     let member = editor_core::BodyRead::member(out(&doc, row), &[1]);
     let doc = declared(doc, "one", VarDecl::Source(member));
     let one = doc.var_named("one").unwrap();
-    let index = doc.source(one).unwrap().at[0];
+    let index = doc.source(one).unwrap().at[0].count;
     let doc = redefine(&doc, one, VarDecl::source(Operand::Node(b))).unwrap();
     assert_eq!(doc.source(one).unwrap().read, out(&doc, b));
     assert!(doc.var(index).is_none(), "the index went with its reader");
@@ -311,10 +311,10 @@ fn a_redefinition_that_breaks_a_reader_refuses() {
                 .any(|row| matches!(row, Maintenance::StrandedSpace { .. }));
             assert_eq!(stranded, reader == "space");
             for index in &doc.source(var).unwrap().at {
-                assert!(applied.doc.var(*index).is_none());
+                assert!(applied.doc.var(index.count).is_none());
                 assert!(applied.maintenance.iter().any(|row| matches!(
                     row,
-                    Maintenance::AnonymousVarRemoved { var, .. } if var.id() == *index
+                    Maintenance::AnonymousVarRemoved { var, .. } if var.id() == index.count
                 )));
             }
         }
@@ -1062,9 +1062,19 @@ fn a_source_whose_body_is_gone_is_refused_by_name() {
     }
 
     // One member of a family is a body whatever the family holds, so its
-    // copy has a kind, and evaluation refuses it as it does a union.
+    // copy has a kind. But its key is written by position, and no family is
+    // there to say which index the count is of.
     let one = insert_placed(&doc, member).map(|_| ());
-    assert!(one.is_ok(), "{one:?}");
+    assert!(
+        matches!(
+            &one,
+            Err(EditError::OperandUnresolved {
+                slot: SlotId::Operand(OperandSlot::Source),
+                ..
+            })
+        ),
+        "{one:?}"
+    );
 
     let mended = redefine(&doc, bracket, VarDecl::source(Operand::Node(other))).expect("mends");
     for source in [bracket, spare] {

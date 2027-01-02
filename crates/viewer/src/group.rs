@@ -1840,7 +1840,15 @@ fn made_into(doc: &Doc<ProfileProgram>, (made, at): (VarId, u32)) -> BTreeSet<(V
             continue;
         };
         if entry.is_splice() {
-            let value = |key: &[VarId]| key.iter().map(|&at| doc.count_at(at, reader)).collect();
+            let value = |key: &[pncad::document::KeyCount<VarId>]| {
+                // A key that fits no member of the family names none.
+                if !doc.key_fits(read.read, key, true) {
+                    return None;
+                }
+                key.iter()
+                    .map(|at| doc.count_at(at.count, reader))
+                    .collect()
+            };
             let listed = (0u32..).zip(doc.members(family).into_iter().flatten());
             let listed = listed.filter(|(_, member)| entry.lists(&member.at, value) == Some(true));
             of.extend(listed.map(|(at, _)| (var, at)));

@@ -15,11 +15,12 @@
 //! instance, then that part's ([`walk_path`]).
 
 use super::{
-    BTreeMap, BTreeSet, DocEdit, EditError, Formula, Node, ProfileDoc, ProfileProgram, ReadMap,
-    RecipeNodeId, Recording, VarDecl, VarId, pose_def, read_at, repointed, rewritten_pose_with,
+    BTreeMap, BTreeSet, Dimension, DocEdit, EditError, Formula, Node, ProfileDoc, ProfileProgram,
+    ReadMap, RecipeNodeId, Recording, VarDecl, VarId, pose_def, read_at, repointed,
+    rewritten_pose_with,
 };
 use crate::edit::walk_path;
-use crate::{BodyRead, Operand, OperandSlot};
+use crate::{BodyRead, KeyCount, Operand, OperandSlot};
 
 /// A path in the part of the instance that goes, from the part's product,
 /// as the refactor spells it.
@@ -32,6 +33,87 @@ pub(super) type Reselect<'a, E> =
 
 /// A node, and its seats that read what moves.
 type Reader = (RecipeNodeId, Vec<(OperandSlot, VarId)>);
+
+/// A key as it is written.
+type Key = Vec<KeyCount<Formula>>;
+
+/// **How a family's placement says which member each of its copies is of**:
+/// what translates a key of the copies into one of what they copy. The
+/// placement's own read holds a key whose counts are formulas over the
+/// placement's indices, `place(xs[i + 1])`, so a reader's counts of those
+/// indices are put in for them.
+pub(super) struct CopiedKey {
+    /// The placement's indices, outermost first.
+    over: Vec<VarId>,
+    /// The key that its own read holds.
+    key: Key,
+    /// How many of the innermost of `over` are each copied one for one: the
+    /// count there is the index itself, and the index it is a count of has
+    /// as many values as it, as the two are written.
+    alike: usize,
+}
+
+impl CopiedKey {
+    /// Of the copies over the indices `over`, each of the member that the
+    /// key of `read` names.
+    pub(super) fn new(doc: &ProfileDoc, over: Vec<VarId>, read: &BodyRead<VarId>) -> Self {
+        let key = doc.written_body(read, Operand::Var(read.read)).at;
+        let pairs: Vec<(VarId, VarId)> = (over.iter().rev().zip(key.iter().rev()))
+            .filter_map(|(&index, at)| {
+                let one_for_one = at.count == Formula::var(index, Dimension::Count);
+                Some((index, at.of.filter(|_| one_for_one)?))
+            })
+            .collect();
+        // How many values an index has, an outer index as the one it stands
+        // for.
+        let values = |index: VarId| {
+            let held = doc.var(index)?.def().index()?;
+            let stands = |read: crate::expr::VarRead| {
+                let &(_, for_) = pairs.iter().find(|(own, _)| *own == read.var)?;
+                Some(Formula::var(for_, Dimension::Count))
+            };
+            doc.written(&held.count)
+                .substitute_vars(&mut { stands })
+                .ok()
+        };
+        let alike = (over.iter().rev().zip(key.iter().rev()))
+            .take_while(|&(index, at)| {
+                let stands = pairs.iter().find(|(own, _)| own == index);
+                stands.is_some_and(|&(own, for_)| {
+                    at.of == Some(for_) && (own == for_ || values(own) == values(for_))
+                })
+            })
+            .count();
+        Self { over, key, alike }
+    }
+
+    /// **`key`, of the copies, as a key of what they copy**: of the member
+    /// that the copy is of, of the row that a row of copies is of, and of
+    /// all where it is empty. `None` where it names no copy by its own
+    /// indices, or where a row of copies is of members that are no row.
+    pub(super) fn of_source(&self, key: &[KeyCount<Formula>]) -> Option<Key> {
+        if !crate::is_key_of(key.iter().map(KeyCount::index), &self.over, true) {
+            return None;
+        }
+        let (given, rest) = self.over.split_at(key.len());
+        let named = self.key.len().checked_sub(rest.len())?;
+        if rest.len() > self.alike {
+            return None;
+        }
+        (self.key[..named].iter())
+            .map(|at| {
+                let mut reads_a_row = false;
+                let count = at.count.substitute_vars(&mut |read| {
+                    reads_a_row |= rest.contains(&read.var);
+                    let place = given.iter().position(|&index| index == read.var)?;
+                    Some(key[place].count.clone())
+                });
+                let count = count.ok().filter(|_| !reads_a_row)?;
+                Some(KeyCount { of: at.of, count })
+            })
+            .collect()
+    }
+}
 
 /// **The reads a refactor moves**, and what each is now.
 ///
@@ -52,6 +134,9 @@ pub(super) struct MovedReads<'a> {
     /// Whether what takes the copy's place is no copy, so a pick of the
     /// copy is a read of the member its path starts at.
     member_wise: bool,
+    /// How a key of the copy says a member of what takes its place, where
+    /// the copy is a family.
+    keys: Option<CopiedKey>,
     part_path: PartPath<'a>,
     /// Every variable whose read reaches the copy.
     moved: BTreeSet<VarId>,
@@ -81,6 +166,7 @@ impl<'a> MovedReads<'a> {
             gone,
             onto,
             member_wise,
+            keys: None,
             part_path,
             moved: BTreeSet::from([copy]),
             now: ReadMap::new(),
@@ -101,6 +187,105 @@ impl<'a> MovedReads<'a> {
             }
             out.moved.extend(found);
         }
+    }
+
+    /// The same, a key of the copy translated by `keys`.
+    pub(super) fn keyed(self, keys: Option<CopiedKey>) -> Self {
+        Self { keys, ..self }
+    }
+
+    /// **The key `key` of `read` as what `read` reads now takes it**: of the
+    /// copy whole, translated ([`CopiedKey::of_source`]), and of anything
+    /// else as it is.
+    fn key(&self, read: VarId, key: Key) -> Key {
+        match &self.keys {
+            Some(keys) if self.reads_whole(read) => keys
+                .of_source(&key)
+                .unwrap_or_else(|| unreachable!("a flatten asks every key first (`Self::untold`)")),
+            _ => key,
+        }
+    }
+
+    /// `body` as it was written, over what it reads now. A plain read of the
+    /// copies is a plain read of what they copy, whose readers each have a
+    /// key that says more ([`Self::untold`]).
+    pub(super) fn written(&self, body: &BodyRead<VarId>) -> BodyRead<Formula> {
+        let key = match body.is_indexed() {
+            true => {
+                let written = self.doc.written_body(body, Operand::Var(body.read));
+                self.key(body.read, written.at)
+            }
+            false => Vec::new(),
+        };
+        BodyRead::keyed(self.body(body.read), key)
+    }
+
+    /// **The first reader of the copies whose key says no member of what
+    /// they copy** ([`CopiedKey::of_source`]), which no edit re-points: a
+    /// node, `None` for the product, or a named definition that no node
+    /// reads. A source in between is no reader of its own, unless a name
+    /// says it.
+    pub(super) fn untold(&self) -> Option<Result<Option<RecipeNodeId>, VarId>> {
+        let doc = self.doc;
+        let keys = self.keys.as_ref()?;
+        let told = |body: &BodyRead<VarId>, row: bool| {
+            let key = doc.written_body(body, Operand::Var(body.read)).at;
+            let said = (!self.reads_whole(body.read)).then(Vec::new);
+            let said = said.or_else(|| keys.of_source(&key));
+            // A row is read in a list alone.
+            said.is_some_and(|said| row || !key.is_empty() || said.is_empty())
+        };
+        let definition = |var: VarId| match (doc.selection(var), doc.source(var)) {
+            (Some(select), _) => told(&select.body, false),
+            (None, Some(body)) => {
+                body.is_indexed() && told(body, false)
+                    || !body.is_indexed() && (doc.var_name(var).is_none() || told(body, false))
+            }
+            (None, None) => true,
+        };
+        let own = |node: &Node<ProfileProgram>| {
+            (node.body_reads().into_iter()).all(|(seat, read)| {
+                let less = node.family_read(seat);
+                let out = less.unwrap_or_default().iter();
+                let out = out.map(|key| BodyRead {
+                    read: read.read,
+                    at: key.clone(),
+                });
+                told(
+                    read,
+                    less.is_some() && matches!(seat, OperandSlot::Member(_) | OperandSlot::Cut(_)),
+                ) && out.into_iter().all(|key| told(&key, true))
+            })
+        };
+        let bad: BTreeSet<VarId> = (self.moved.iter().copied())
+            .filter(|&var| !definition(var))
+            .collect();
+        let reaches_bad = |node: &Node<ProfileProgram>| {
+            let mut front: Vec<VarId> = node.operand_rows().iter().map(|&(_, var)| var).collect();
+            let mut seen = BTreeSet::new();
+            while let Some(var) = front.pop() {
+                if bad.contains(&var) {
+                    return true;
+                }
+                if self.moves(var) && seen.insert(var) {
+                    front.extend(doc.definition_reads(var));
+                }
+            }
+            false
+        };
+        let node = (doc.ids().into_iter())
+            .filter(|&id| id != self.gone)
+            .find(|&id| {
+                doc.node(id)
+                    .is_some_and(|node| !own(node) || reaches_bad(node))
+            });
+        let product = || {
+            let read = doc.product().filter(|&read| self.moves(read))?;
+            (bad.contains(&read) || !told(&BodyRead::plain(read), false)).then_some(Ok(None))
+        };
+        (node.map(|node| Ok(Some(node))))
+            .or_else(product)
+            .or_else(|| bad.first().map(|&var| Err(var)))
     }
 
     /// Whether `var`'s definition reads what is known to move.
@@ -233,7 +418,7 @@ impl<'a> MovedReads<'a> {
     /// `var`'s definition over what it reads now.
     fn definition(&self, var: VarId) -> Operand {
         if let Some(source) = self.doc.source(var) {
-            return Operand::source(self.doc.written_body(source, self.body(source.read)));
+            return Operand::source(self.written(source));
         }
         let Some(pick) = self.doc.pick(var) else {
             return Operand::Var(var);
@@ -274,7 +459,7 @@ impl<'a> MovedReads<'a> {
                     reselect(self, leaf, reader).map(Some)
                 } else {
                     Ok(Some(Operand::select(
-                        doc.written_body(&select.body, self.body(select.body.read)),
+                        self.written(&select.body),
                         select.names.clone(),
                     )))
                 };
@@ -443,7 +628,10 @@ impl<'a> MovedReads<'a> {
             for (slot, var) in seats {
                 self.name_under(current, var, refused)?;
                 let read = self.read(var, Some(node), reselect)?;
-                let write = repointed(current.doc(), node, slot, read);
+                let write = match self.entry_again(current.doc(), (node, slot), var, &read) {
+                    Some(list) => list,
+                    None => repointed(current.doc(), node, slot, read),
+                };
                 current.apply(write).map_err(refused)?;
                 let now = read_at(current.doc(), node, slot);
                 self.seated.insert((node, var), now);
@@ -480,6 +668,50 @@ impl<'a> MovedReads<'a> {
             )?;
         }
         link(current, core::mem::take(&mut self.over), refused)
+    }
+
+    /// **The list or the seat at `slot` of `node` written with its keys
+    /// translated** ([`Self::key`]), where it reads `var`, the copies whole:
+    /// the entry's own and each that it leaves out. `None` where no key is.
+    fn entry_again(
+        &self,
+        doc: &ProfileDoc,
+        (node, slot): (RecipeNodeId, OperandSlot),
+        var: VarId,
+        read: &Operand,
+    ) -> Option<DocEdit<ProfileProgram>> {
+        if self.keys.is_none() || !self.reads_whole(var) {
+            return None;
+        }
+        if let OperandSlot::Member(at) | OperandSlot::Cut(at) = slot
+            && let Some(mut entries) = crate::continuation::spelled(doc, node)
+        {
+            let entry = entries.get_mut(at)?;
+            let body = |held: &BodyRead<Formula>| {
+                BodyRead::keyed(read.clone(), self.key(var, held.at.clone()))
+            };
+            entry.kept = match &entry.kept {
+                crate::Spell::One(held) => crate::Spell::One(body(held)),
+                crate::Spell::All { family, less } => crate::Spell::All {
+                    family: body(family),
+                    less: (less.iter())
+                        .map(|key| self.key(var, key.clone()))
+                        .collect(),
+                },
+            };
+            let members = crate::Bodies::Spelled(entries.into_iter().map(|e| e.kept).collect());
+            return Some(DocEdit::SetMembers { node, members });
+        }
+        let held = doc.node(node)?;
+        let body = held.body_read(slot).filter(|body| body.is_indexed())?;
+        let key = doc.written_body(body, Operand::Var(body.read)).at;
+        let value = BodyRead::keyed(read.clone(), self.key(var, key));
+        Some(DocEdit::SetParam {
+            node,
+            slot: crate::SlotId::Operand(slot),
+            value: crate::SeatRead::from(value).into(),
+            fresh: Vec::new(),
+        })
     }
 
     /// Writes again each named body that moves under `var`.

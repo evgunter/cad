@@ -765,6 +765,13 @@ fn flatten_err(py: Python<'_>, err: &d::FlattenError) -> PyErr {
         E::ReadUncarried { reader } | E::SelectionSpansMembers { reader } => {
             (none(), id(reader), none(), none())
         }
+        // What reads the copies rides `by`, none for the product.
+        E::KeyUncarried { placement, reader } => (
+            id(placement),
+            reader.as_ref().map_or_else(none, id),
+            none(),
+            none(),
+        ),
         E::MemberNameUncarried { placement, name } => {
             let name = name_text(py, name.name()).map_or_else(|_| none(), |s| text(&s));
             (id(placement), none(), name, none())
@@ -855,7 +862,8 @@ impl FlattenOutcome {
 /// into such a copy (`pick_of_member`), a pick into the copy that names no
 /// piece of it (`pick_of_no_piece`, `param` it), a held name of an entity as a member
 /// of the placement's own family of copies (`member_name_uncarried`, `name`
-/// it), or appearance on the copy of a pick or of such a member
+/// it), a read of such copies that is of no one member and no row of what
+/// they copy (`key_uncarried`, `by` the reader), or appearance on the copy of a pick or of such a member
 /// (`appearance_uncarried`).
 #[pyfunction]
 pub(crate) fn flatten(py: Python<'_>, doc: &Doc, placement: &NodeId) -> PyResult<FlattenOutcome> {

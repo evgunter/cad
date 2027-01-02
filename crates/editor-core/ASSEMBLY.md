@@ -288,6 +288,11 @@ what the copy does: its name where both have one, its appearance where
 that is a pick or one member of a family, and the product's read, or a
 pick's, where it is such a member. A name that says an entity as a member
 of the placement's own family refuses too, since nothing says it after.
+A reader of one of a family's copies reads the member that the copy is
+of: the placement's own read says which, by the placement's indices
+(`place(xs[i])`), and the reader's counts are put in for those. So does a
+reader of a row of copies, where those are of a row. Any other key of the
+copies refuses, before an edit.
 
 *Acceptance.* Split-then-evaluate equals the unsplit evaluation at
 structural and name-resolution identity, up to the order of copies.

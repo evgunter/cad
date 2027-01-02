@@ -2274,7 +2274,8 @@ mod tests {
             };
             assert!(!source.is_indexed(), "it reads the source whole");
             let read = after.source(own).expect("a source");
-            let at = after.written_body(read, Operand::Var(read.read)).at;
+            let at = after.written_body(read, Operand::Var(read.read));
+            let at: Vec<Formula> = at.at.into_iter().map(|at| at.count).collect();
             assert_eq!((read.read, at), (xs, vec![Formula::count(1)]));
         }
     }

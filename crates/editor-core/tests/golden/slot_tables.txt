@@ -119,7 +119,7 @@ Datum { target: @0, constraints: [Constraint { id: ConstraintId(MintId { ordinal
   @0 Operand(Space)
 World
 Space
-Place { source: BodyRead { read: @0, at: [#0] }, target: @1, constraints: [] }
+Place { source: BodyRead { read: @0, at: [KeyCount { of: VarId(MintId { ordinal: 0, digest: 1 }), count: #0 }] }, target: @1, constraints: [] }
   #0 Index { seat: Source, k: 0 }
   @0 Operand(Source)
   @1 Operand(Space)

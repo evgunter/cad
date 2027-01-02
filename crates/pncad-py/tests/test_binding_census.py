@@ -2678,6 +2678,11 @@ NOT_BOUND = {
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,
+    # One count of a member's key, beside the index that it is of: Python
+    # writes a key by place, `op[i, j]`, and the door fills each index in.
+    "KeyCount": SHAPE,
+    # Where a key stands in a node, which a refusal's message says.
+    "KeySeat": SHAPE,
     # A read at any seat, whole, which the slot door writes: Python hands
     # `DocEdit.set_param` what the node's constructor takes there, a
     # `RoleRead` or `op[i]` where it reads a part.
@@ -3182,6 +3187,9 @@ NOT_BOUND = {
     # Whether one key of a family covers another: a list's entry in Python
     # is written by its keys, and what it lists is read off the body.
     "key_covers": INTERIOR,
+    # Whether a key's counts are of a family's indices, which `evaluate`
+    # asks of every member read (`member_key_unfit`).
+    "is_key_of": INTERIOR,
     "v2": SHAPE,
     "v3": SHAPE,
     "write_step": SHAPE,

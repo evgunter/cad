@@ -1548,11 +1548,11 @@ fn seat_said(doc: &Doc<ProfileProgram>, by: Speaker<'_>, var: pncad::document::V
         _ if doc.var_name(var).is_none() && doc.source(var).is_some() => {
             let read = doc.through_sources(var);
             let at: Vec<String> = (read.at.iter())
-                .map(|&at| {
+                .map(|at| {
                     said_in(
                         doc,
                         &pncad::document::sentence!(by.formula(&doc.written(
-                            &editor_core::Expr::var(at, pncad::document::Dimension::Count)
+                            &editor_core::Expr::var(at.count, pncad::document::Dimension::Count)
                         ),)),
                     )
                 })
@@ -3418,6 +3418,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberKeyUnfit { .. }
         | NodeErrorKind::MemberLeftOut { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
         NodeErrorKind::MissingInput { .. } => None,

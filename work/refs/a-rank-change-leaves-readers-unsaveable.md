@@ -2,11 +2,10 @@
 id: a-rank-change-leaves-readers-unsaveable
 kind: issue
 title: A door that changes a family's rank or a side index's definition admits a document the load door refuses
-status: parked
+status: open
 opened: 2026-11-10
 priority: P1
 cost: H
-blocked_on: [a-left-out-key-re-points-when-its-family-changes-shape-while-unresolved]
 ---
 
 Found by the review of PR 6555 (probes P1, P3, P5; the reviewer's `zz_review_probe.rs`).
@@ -29,3 +28,16 @@ DESIGN `[recipe.unresolved]`. The keys come first
 since a stale key has to show that it is stale. **Review tier: dual**,
 since it retires refusals at every edit door and decides what a file may
 hold.
+
+**One more thing for this row to give** (the review of PR 11510, which
+gave each count of a key its index):
+- *A key stated in an edit, of indices that are not the family's.*
+  `assemble([ys[m = 1]])`, of a family over `n`, is taken by the edit door
+  and refuses at evaluation, though DESIGN `[recipe.unresolved]` has a read
+  that an edit writes resolve. The door cannot refuse it as it stands: an
+  edit that writes one entry of a list states every other one again
+  (`crates/editor-core/src/continuation.rs` `entries`), a stale one among
+  them, and one that re-points a seat states the seat's own key again
+  (`Node::seat_read`), so it has to tell an entry that is kept from one that is written.
+  Only an API caller can write such a key: a typed or a picked one is by
+  place.

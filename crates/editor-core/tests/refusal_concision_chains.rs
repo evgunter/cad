@@ -748,7 +748,7 @@ test_utils::f6_variants! {
         Expr, Profile, RepeatedProfile, ProfileReplay, ProfileLaneReplay, Trace, FaceLoop, Extrude, Revolve, Tube, Split, ContactCarry, Blend,
         Boolean, Transform, Mirror, Motion, Skin, Loft, PathSweep, ScrewSweep, MissingInput, UnresolvedRead, AxisPiece, LoftStrut, SelectResolve,
         ToleranceConflict, ParamBox, Seed, RecordRefused, RecordMispaired, WrongOperand, EmptyOperand,
-        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberLeftOut, MemberRefused, TwoBinders,
+        NotFinished, PastSessionBox, UnfinishedLeaf, MemberOutOfRange, MemberKeyUnfit, MemberLeftOut, MemberRefused, TwoBinders,
         YieldsNothing,
         IndexCount, IndexCountOutOfRange, NoSuchPiece, PieceShape,
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
@@ -1373,6 +1373,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::EmptyOperand { .. }
         | NodeErrorKind::ContactCarry { .. }
         | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberKeyUnfit { .. }
         | NodeErrorKind::MemberLeftOut { .. }
         | NodeErrorKind::TwoBinders { .. }
         | NodeErrorKind::YieldsNothing { .. }
@@ -2065,6 +2066,48 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MemberOutOfRange {
                 input: RecipeNodeId::new(0, tagged(3)),
                 at: vec![7, 2],
+            },
+        ),
+        row(
+            "MemberKeyUnfit",
+            NodeErrorKind::MemberKeyUnfit {
+                input: RecipeNodeId::new(0, tagged(3)),
+                at: editor_core::KeySeat {
+                    seat: editor_core::OperandSlot::Member(1),
+                    left_out: Some(0),
+                },
+                held: None,
+                key: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
+                over: vec![
+                    editor_core::VarId::new(0, tagged(4)),
+                    editor_core::VarId::new(0, tagged(2)),
+                ],
+            },
+        ),
+        row(
+            "MemberKeyUnfit/Held",
+            NodeErrorKind::MemberKeyUnfit {
+                input: RecipeNodeId::new(0, tagged(3)),
+                at: editor_core::KeySeat {
+                    seat: editor_core::OperandSlot::Body,
+                    left_out: None,
+                },
+                held: Some(editor_core::VarId::new(0, tagged(5))),
+                key: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
+                over: vec![editor_core::VarId::new(0, tagged(4))],
+            },
+        ),
+        row(
+            "MemberKeyUnfit/OneBody",
+            NodeErrorKind::MemberKeyUnfit {
+                input: RecipeNodeId::new(0, tagged(3)),
+                at: editor_core::KeySeat {
+                    seat: editor_core::OperandSlot::Body,
+                    left_out: None,
+                },
+                held: None,
+                key: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
+                over: Vec::new(),
             },
         ),
         row(

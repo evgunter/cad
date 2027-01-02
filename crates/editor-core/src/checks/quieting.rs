@@ -168,7 +168,7 @@ impl QuietingRef {
                 .map(|binder| {
                     doc.binder_indices(binder)
                         .into_iter()
-                        .map(|index| Formula::var(index, crate::Dimension::Count))
+                        .map(|index| Formula::var(index, crate::Dimension::Count).into())
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -182,7 +182,7 @@ impl QuietingRef {
                     BodyRead {
                         read: Operand::Var(*read),
                         at: (member.iter())
-                            .map(|&index| Formula::count(i64::from(index)))
+                            .map(|&index| Formula::count(i64::from(index)).into())
                             .collect(),
                     }
                 };

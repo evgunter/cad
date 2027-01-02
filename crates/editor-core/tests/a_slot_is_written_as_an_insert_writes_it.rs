@@ -86,7 +86,7 @@ fn seated(
         doc.written_operand(var),
         held.seat_role(seat),
         (held.body_read(seat).into_iter().flat_map(|read| &read.at))
-            .map(|&index| doc.written(&Expr::var(index, Dimension::Count)))
+            .map(|at| doc.written(&Expr::var(at.count, Dimension::Count)))
             .collect(),
     )
 }
@@ -435,7 +435,8 @@ fn a_member_written_reads_the_edits_fresh_table() {
     let held = (applied.doc.node(split))
         .and_then(|node| node.body_read(OperandSlot::Target))
         .expect("the target");
-    assert_eq!(held.at, [index]);
+    let counts: Vec<_> = held.at.iter().map(|at| at.count).collect();
+    assert_eq!(counts, [index]);
     let refused = apply(&doc, &edit(read(single).into()), Tol::witness());
     assert!(
         matches!(refused, Err(EditError::FreshUnread { index: 0 })),
@@ -471,6 +472,8 @@ fn a_seat_read_is_serialized_as_an_inserts_is() {
         r#"{"role": "Xy"}"#,
         r#"{"read": {"Node": "3:0000000000000007"}, "at": []}"#,
         r#"{"read": {"Node": "3:0000000000000007"}, "at": [], "role": "Xy"}"#,
+        // A count's index misspelt, which would leave the count by place.
+        r#"{"read": {"Node": "3:0000000000000007"}, "at": [{"index": "4:0000000000000007", "count": {"Integer": 1}}]}"#,
     ] {
         assert!(
             serde_json::from_str::<SeatRead>(broken).is_err(),
@@ -697,7 +700,8 @@ fn a_seat_whose_index_reads_a_deleted_variable_is_re_pointed() {
     let doc = written(&gone, split, target, again).expect("it stands").doc;
     let index = doc
         .node(split)
-        .and_then(|node| Some(node.body_read(target)?.at.clone()));
+        .and_then(|node| node.body_read(target))
+        .map(|read| read.at.iter().map(|at| at.count).collect());
     assert_eq!(index, Some(vec![which]));
     let refused = written(&gone, split, target, at(other));
     assert!(

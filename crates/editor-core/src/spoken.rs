@@ -1996,15 +1996,30 @@ impl<'a> Speaker<'a> {
     /// unnamed <noun>`).
     #[must_use]
     pub fn var_as(self, noun: &'static str, var: crate::var::VarId) -> Sentence {
+        self.spoken_vars_as(noun, &[self.held_var(var)])
+    }
+
+    /// **The variables `vars`, each called by `noun`** ([`Self::var_as`]), in
+    /// their order: `index j, then index k`.
+    #[must_use]
+    pub fn vars_as(self, noun: &'static str, vars: &[crate::var::VarId]) -> Sentence {
+        let held: Vec<SpokenVar> = vars.iter().map(|&var| self.held_var(var)).collect();
+        self.spoken_vars_as(noun, &held)
+    }
+
+    /// [`Self::vars_as`], of variables as they were spoken.
+    pub(crate) fn spoken_vars_as(self, noun: &'static str, vars: &[SpokenVar]) -> Sentence {
         Sentence::written(|out| {
-            let held = self.held_var(var);
-            if held.name().is_some() {
-                write!(out, "{noun} ")?;
-                out.var(self.var(&held))
-            } else {
-                out.by_tag(ByTag::Var(noun, var));
-                Ok(())
+            for (i, var) in vars.iter().enumerate() {
+                out.write_str(if i > 0 { ", then " } else { "" })?;
+                if var.name().is_some() {
+                    write!(out, "{noun} ")?;
+                    out.var(self.var(var))?;
+                } else {
+                    out.by_tag(ByTag::Var(noun, var.id()));
+                }
             }
+            Ok(())
         })
     }
 
