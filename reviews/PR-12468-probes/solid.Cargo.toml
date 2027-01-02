@@ -1,0 +1,14 @@
+[workspace]
+[package]
+name = "solid"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+pncad = { path = "/home/user/lever-rev-b/crates/pncad" }
+[profile.release]
+debug = false
+opt-level = 1
+codegen-units = 64
+[[bin]]
+name = "solid"
+path = "/tmp/claude-0/s/322391445694/scratchpad/rev-b/solid/src/main.rs"

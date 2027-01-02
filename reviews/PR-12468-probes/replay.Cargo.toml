@@ -1,0 +1,13 @@
+[workspace]
+[package]
+name = "replay"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+profile = { path = "/home/user/lever-rev-b/crates/profile" }
+geom-core = { path = "/home/user/lever-rev-b/crates/geom-core" }
+[profile.release]
+debug = false
+[[bin]]
+name = "replay"
+path = "/tmp/claude-0/s/322391445694/scratchpad/rev-b/replay/src/main.rs"
