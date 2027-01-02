@@ -28,3 +28,7 @@ edits)", fails only this row with the same text ("at 4.949999999999999e-10
 the withdrawn offer meets MarchRefuses(\"limb 3 (uniqueness tube) is
 undecided\"): Pass"); the other 140 slow rows pass. PR 9560 runs it because
 it edits topo's boolean refusal code, not the case or the transverse frame.
+
+2027-01-02 (PR 12428, run 53347807419, slow set topo 2/2): still red, with
+the same text. The PR edits `refusal_routes.rs`, and not the case, the march
+or the transverse frame. Not replayed on main.

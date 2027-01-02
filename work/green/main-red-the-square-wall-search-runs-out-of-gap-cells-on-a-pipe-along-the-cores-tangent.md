@@ -47,3 +47,8 @@ The test is green at that seed.
 code): the same family runs out of the same 16384 gap cells at
 `CAD_FUZZ_SEED=0xf758df92580fe65a CAD_FUZZ_EFFORT=1`, 20 s. Its reviewer met the
 test red at `0x8846baf9112c59ab`, not read further.
+
+2027-01-02 (PR 12428's hosted slow set, run 53347807419; not replayed on
+main, and the branch touches no torus code): the same family, both orders out
+of the same 16384 cells, at `CAD_FUZZ_SEED=0x94da40d4db9a4f76
+CAD_FUZZ_EFFORT=1`, two poses (R 44.877, r 30.858 and R 1.830, r 1.097).
