@@ -350,7 +350,8 @@ fn a_plane_grazing_a_conical_pit_through_its_apex_refuses_the_knife_edge() {
 /// circle's second meeting is the foot's own, and the crossing at the foot has
 /// no partner
 /// (`work/pointlink/an-edge-whose-crossing-is-joined-to-its-end-is-on-one-side-for-its-vertex-and-another-for-the-join.md`).
-/// The refusal names the foot.
+/// The refusal names the foot. At the finer ε the plane is off the cone, and both
+/// sides have a body.
 #[test]
 fn a_flanged_cone_grazed_within_the_band_refuses_at_the_seams_foot() {
     let tol = Tol::witness();
@@ -386,8 +387,25 @@ fn a_flanged_cone_grazed_within_the_band_refuses_at_the_seams_foot() {
                 continue;
             }
             let plane = topo::test_support::split_plane(pose.foot, pose.normal, tol);
-            let got = split(&body, &plane, tol);
-            eprintln!("FLANGED {deg} {} {:?}", pose.label, got.map(|r| (r.above.body().is_some(), r.below.body().is_some())));
+            let what = format!("α = {deg}°, {}", pose.label);
+            match split(&body, &plane, tol) {
+                Err(SplitError::Reduce(SplitReduceError::SliverSector { vertex, .. })) => {
+                    assert_eq!(tol.eps(), 1e-6, "{what}: a sliver within the band");
+                    let named = body.vertex_points().find(|&(v, _)| v == vertex);
+                    let (_, at) = named.expect("the refusal's vertex");
+                    assert!((at - pose.foot).norm() < 1e-9, "{what}: at {at:?}");
+                }
+                // The section read off the apex, as in `near_tangent`.
+                Err(SplitError::Reduce(SplitReduceError::ApexSection { .. })) => {
+                    assert_eq!(tol.eps(), test_utils::least_eps(), "{what}");
+                }
+                Ok(cut) => {
+                    assert!(tol.eps() < 1e-6, "{what}: answered");
+                    let both = [&cut.above, &cut.below].map(|part| part.body().is_some());
+                    assert_eq!(both, [true, true], "{what}");
+                }
+                Err(e) => panic!("{what}: refused {e:?}"),
+            }
         }
     }
 }
