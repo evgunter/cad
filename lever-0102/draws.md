@@ -15,3 +15,6 @@ A, first report: served by ['claude-opus-5-6']; 2027-01-02T14:38:51.192Z to 2027
 A's first report: 309 s and 238,846 tokens as the harness reports.
 
 B, first report: served by ['claude-fable-5-2']; 2027-01-02T14:38:58.562Z to 2027-01-02T14:49:34.584Z; context at the end 162235; by message, cumulative: {'input_tokens': 32, 'output_tokens': 47627, 'cache_creation_input_tokens': 230084, 'cache_read_input_tokens': 1529374}
+B's first report: 645 s and 162,235 tokens as the harness reports.
+
+Round 2, sent after all three first reports were committed, each shown the others' by label with round-2-prompt.md. Agreed: the cone reading goes, lower contacts are min distance = 0, nothing from a vertex. Open: whether an offset from an edge is refused (A, C) or read from its curve carried on (B).
