@@ -783,6 +783,80 @@ fn zip_split_as_given<T: Decide + crate::props::AtRestPolicy>(
     glue(body, (edges, lead), 0..edges.len(), tol)
 }
 
+/// What [`reglue`] did to the vertices.
+pub(super) struct Reglued {
+    /// The vertices parted per cone, before any fusion.
+    pub(super) splits: crate::lineage::ConeCopies,
+    /// The fusions of the glue, in order.
+    pub(super) fused: Fusions,
+}
+
+/// **Glues the faces `sections` of one body to each other**, each pair of
+/// `pairs` two half-edges on one segment that run it opposite ways, and every
+/// half-edge of the faces in one pair. Of a pair the first half-edge's edge
+/// stays.
+///
+/// It is the zip of a seam whose two section faces lie in one body, so a
+/// vertex can hold corners of both. The cones of the result are read round
+/// all the corners at once: one leaves a run of the vertex's faces at a
+/// corner, over the edge glued there, and goes on into the run that starts
+/// beside that edge's partner. [`split_side`] then parts each vertex per cone,
+/// and [`glue`] does the rest.
+///
+/// # Errors
+///
+/// [`split_side`]'s and [`glue`]'s; [`BooleanError::ZipCorrespondence`] where
+/// a half-edge of the faces is in no pair.
+pub(super) fn reglue<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    pairs: &[(HalfEdgeKey, HalfEdgeKey)],
+    mut sections: Vec<FaceKey>,
+    tol: Tol,
+) -> Result<Reglued, BooleanError> {
+    let corners: Vec<HalfEdgeKey> = pairs.iter().flat_map(|&(x, y)| [x, y]).collect();
+    let corner = |k: usize| corners[k];
+    let (step, runs) = sigma(body, corners.len(), &corner)?;
+    // The corner beside the partner of corner `c`'s edge.
+    let beyond = |c: usize| {
+        let partner = corners[c ^ 1];
+        let next = proven(&body.half_edges, partner, EntityId::HalfEdge).next;
+        corners
+            .iter()
+            .position(|&h| h == next)
+            .ok_or(BooleanError::ZipCorrespondence {
+                what: "a half-edge of a face glued within a body is in no pair",
+            })
+    };
+    let mut cone_of = vec![usize::MAX; corners.len()];
+    for k0 in 0..corners.len() {
+        let mut k = k0;
+        while cone_of[k] == usize::MAX {
+            cone_of[k] = k0;
+            k = beyond(step[k])?;
+        }
+    }
+    let mut splits = crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
+    split_side(
+        body,
+        &runs,
+        &cone_of,
+        &corner,
+        &mut sections,
+        &mut splits,
+        tol,
+    )?;
+    let glued = glue(
+        body,
+        (pairs, super::glue::FIRST_WRITTEN),
+        0..pairs.len(),
+        tol,
+    )?;
+    Ok(Reglued {
+        splits,
+        fused: glued.vertex_merges,
+    })
+}
+
 /// Where a seam pair's two half-edges stand ([`glue`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pair {

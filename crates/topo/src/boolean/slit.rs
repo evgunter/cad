@@ -4121,7 +4121,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// The Euler operators'.
-fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     h: HalfEdgeKey,
     curve: NewCurve<T>,

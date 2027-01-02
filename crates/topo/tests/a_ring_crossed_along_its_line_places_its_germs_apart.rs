@@ -756,6 +756,74 @@ fn a_box_at_the_rings_tip_builds_in_every_op() {
     }
 }
 
+/// **Four sheets on the ring's line are paired as the material decides.**
+/// Each `x` leaves more than the ring's own wedge on its line, and the
+/// join alone would keep each operand's two sheets together there:
+///
+/// - a box straddling the top over the whole ring: `x − y` is the box's
+///   part above the top and the void, which touch along the line, the
+///   void's crease under a face that goes on;
+/// - two boxes flush under the top that touch along the edge through the
+///   ring's tip: `y − x` holds four sheets along that edge;
+/// - a straddling box with a groove whose reflex edge runs along the ring
+///   to 0.3 of its 0.5: in `x − y` the ring's edges part where it ends.
+///
+/// Every op builds as the closed form says, tier 3 and 3′, its edges on
+/// the ring's line the material's creases.
+#[test]
+fn four_sheets_on_the_rings_line_are_paired_by_the_material() {
+    let tip = [0, 1, 2].map(|k| MEET[k] + bearing(60.0, 0.5, 0.0)[k]);
+    let at = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55];
+    let plate = Convex::cuboid(PLATE);
+    let poses = poses();
+    for pose in [&poses[0], &poses[2], &poses[4]] {
+        let (y, void, vy) = ringed_plate(pose);
+        let bx = [(1.0, 2.0), (0.5, 1.5), (0.3, 1.5)];
+        let x = posed_box("the box", bx, pose, t());
+        let cube = Convex::cuboid(bx);
+        let vi = cube.meet(&[&plate]) - void.meet(&[&cube]);
+        six_ops(
+            "over the ring",
+            (&x, &y),
+            (cube.meet(&[]), vy, vi),
+            pose,
+            &at,
+        );
+
+        let pair = [
+            [(1.0, tip[0]), (0.5, tip[1]), (0.3, 1.0)],
+            [(tip[0], 2.2), (tip[1], 1.8), (0.3, 1.0)],
+        ];
+        let [p, q] = pair.map(|b| posed_box("a box at the tip", b, pose, t()));
+        let x = built("the two boxes", union(&p, &q, t()));
+        let (mut vx, mut vi) = (0.0, 0.0);
+        for b in pair.map(Convex::cuboid) {
+            vx += b.meet(&[]);
+            vi += b.meet(&[&plate]) - void.meet(&[&b]);
+        }
+        six_ops("two boxes at the tip", (&x, &y), (vx, vy, vi), pose, &at);
+
+        let bx = [(1.0, 2.3), (0.3, 1.9), (0.7, 1.3)];
+        let straddle = posed_box("the straddle", bx, pose, t());
+        let (groove, cut) = pyramid(
+            [0.0; 3],
+            &[
+                bearing(20.0, 0.7, -0.5),
+                bearing(100.0, 0.7, -0.5),
+                bearing(60.0, 0.3, 0.0),
+            ],
+            pose,
+        );
+        let x = built("the straddle grooved", subtract(&straddle, &groove, t()));
+        let cube = Convex::cuboid(bx);
+        let vx = cube.meet(&[]) - cut.meet(&[&cube]);
+        // Inside the plate, off the void, and off the groove.
+        let vi = cube.meet(&[&plate]) - void.meet(&[&cube]) - cut.meet(&[&cube, &plate])
+            + void.meet(&[&cube, &cut]);
+        six_ops("grooved short", (&x, &y), (vx, vy, vi), pose, &at);
+    }
+}
+
 /// **A partner whose edge lies inside the ring parts it in the union.**
 /// A pyramid with its apex on the ring's ray, one face flush with the
 /// top beside the ray and its edge along the ray from 0.1 or 0.2 to 0.3

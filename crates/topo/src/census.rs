@@ -4632,6 +4632,91 @@ pub(crate) fn line_wedges<T: Decide>(
     Ok(overlap)
 }
 
+#[allow(clippy::all)]
+pub(crate) fn rp_dump<T: geom::StoresFoot + Bounds>(
+    body: &Body<T>,
+    contacts: &crate::ContactRecords,
+    band: Band,
+) {
+    let d = |v: Vec3<T>| format!("({:.3?},{:.3?},{:.3?})", v.x, v.y, v.z);
+    let p = |v: Point3<T>| format!("({:.3?},{:.3?},{:.3?})", v.x, v.y, v.z);
+    let mut seen = std::collections::BTreeMap::new();
+    let lines = collinear_overlaps(body, band).unwrap_or_default();
+    for pair in &lines {
+        let over = line_wedges(body, core::slice::from_ref(pair), band);
+        eprintln!(
+            "RP pair {:?} {}..{} overlap {:?}",
+            pair.edges,
+            p(pair.ends[0]),
+            p(pair.ends[1]),
+            over
+        );
+        for e in pair.edges {
+            seen.insert(e, pair.ends[0].mid(pair.ends[1]));
+        }
+    }
+    let pad = sweep_pad(band);
+    let curves = curved_overlaps(body, band, |e| edge_box(body, e, pad));
+    for c in &curves {
+        let over = curved_wedges(body, core::slice::from_ref(c), band);
+        eprintln!(
+            "RP curved {:?} at {} overlap {:?}",
+            c.edges,
+            p(c.at()),
+            over
+        );
+        for (k, e) in c.edges.into_iter().enumerate() {
+            let t = if k == 0 {
+                c.met.params.0
+            } else {
+                c.met.params.1
+            };
+            if let Ok(at) = curved_edge_at(body, e, t) {
+                let w = wedge(body, &at, c.at(), band);
+                eprintln!(
+                    "RP   {e:?} ends {:?} faces {:?}/{:?} dir {} {}",
+                    body.edge_vertices(e),
+                    at.f_plus,
+                    at.f_minus,
+                    d(at.dir),
+                    w.map_or_else(
+                        |w| format!("{w:?}"),
+                        |w| format!("own {} next {}", d(w.own), d(w.next))
+                    )
+                );
+            }
+        }
+    }
+    for (e, q) in seen {
+        let g = edge_geo(body, e).unwrap();
+        let w = wedge(body, &EdgeAt::line(&g), q, band);
+        let sf = |f: FaceKey| {
+            (
+                f,
+                body.get_face(f)
+                    .map(|x| (x.surface, x.shell, x.rings.len())),
+            )
+        };
+        eprintln!(
+            "RP   {e:?} {:?}:{} -> {:?}:{} faces {:?} / {:?} dir {} {}",
+            g.v0,
+            p(g.p0),
+            g.v1,
+            p(g.p1),
+            sf(g.f_plus),
+            sf(g.f_minus),
+            d(g.dir.get()),
+            w.map_or_else(
+                |w| format!("{w:?}"),
+                |w| format!("own {} next {}", d(w.own), d(w.next))
+            )
+        );
+    }
+    for r in contacts.rows() {
+        eprintln!("RP   rec {:?}", r.record.cells());
+    }
+}
+
 /// **[`wedges_overlap`] over pairs of edges read by [`wedge`]**: `at(pair,
 /// side)` names one of a pair's two edges and the point its sheets are
 /// read at. The one wedge test of two coincident edges, lines'
@@ -13931,6 +14016,7 @@ pub use finding_solids::census_finding_solids;
 pub(crate) use made_touches::less_what_the_gate_reads_otherwise;
 pub(crate) mod depth_gap;
 mod face_pair;
+pub(crate) mod sheet_pairs;
 pub(crate) use face_pair::{
     face_own_error, faces_apart, faces_parted, faces_stand_apart, pair_own_error,
 };

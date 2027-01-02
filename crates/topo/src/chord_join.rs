@@ -4461,6 +4461,20 @@ fn run_back<T: Decide>(
     }
 }
 
+/// **The curve `spec` of an edge on `face` run back**, for a second edge beside
+/// its half-edge on `face` that runs the other way ([`run_back`]).
+pub(crate) fn along_backwards<T: Decide>(
+    body: &Body<T>,
+    spec: &EdgeCurveSpec<T>,
+    face: FaceKey,
+) -> Result<EdgeCurveSpec<T>, JoinError> {
+    let surface = body
+        .get_face(face)
+        .ok_or_else(|| corrupt_face(face))?
+        .surface;
+    run_back(spec, face, Some(surface))
+}
+
 /// `description` as a chord on the same locus may state it: one naming
 /// its surface pair, a chart image the door derives, or a scaffold
 /// (stated forward). A chord bounds two faces, so it is never a wrap
