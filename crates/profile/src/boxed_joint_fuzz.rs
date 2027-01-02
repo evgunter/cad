@@ -840,8 +840,8 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
 
 /// **Two lines that the reader clears over a box meet at no member of it**, but at the
 /// vertex that they share. Each end moves by itself, so the two turn over the box too.
-/// A half of them share a vertex; a third all but cross, one's end a few widths of the box
-/// off the other.
+/// A half of them share a vertex. A third of the rest all but touch or cross, one's end up
+/// to four widths of the box off the other.
 ///
 /// Red where one end's side alone is asked of two that share no end.
 #[test]
