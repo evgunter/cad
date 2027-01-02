@@ -204,24 +204,24 @@ fn faces() -> Vec<Face> {
         let hole = hole.into_iter().map(|(c, a, b)| (c, b, a)).collect();
         let quarter = walled(pose, 1.0, (-0.4, 1.1), (0.0, 1.0));
         let kinds = [
-            ("band", 1.0, band, [1e-9, 2e-9]),
+            ("band", 1.0, band, [2.5e-10, 7e-10]),
             (
                 "under a quarter",
                 1.0,
                 vec![closed(quarter.clone(), 2.0)],
-                [1e-9, 2e-9],
+                [5e-10, 9e-10],
             ),
             (
                 "over half",
                 1.0,
                 vec![closed(walled(pose, 1.0, (-2.0, 2.0), (0.0, 0.3)), -1.0)],
-                [2e-9, 2e-9],
+                [8e-10, 8e-10],
             ),
             (
                 "holed",
                 1.0,
                 vec![closed(quarter, 1.0), closed(hole, -2.0)],
-                [2e-9, 3e-9],
+                [9e-10, 1.3e-9],
             ),
             (
                 "a metre at 250 m",
@@ -230,7 +230,7 @@ fn faces() -> Vec<Face> {
                     walled(pose, 250.0, (-0.002, 0.002), (0.0, 1.0)),
                     1.0,
                 )],
-                [1e-7, 1e-7],
+                [5e-8, 5e-8],
             ),
         ];
         for (kind, r, loops, [home, away]) in kinds {
