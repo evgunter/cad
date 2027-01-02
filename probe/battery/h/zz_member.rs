@@ -305,3 +305,102 @@ fn zz_uses() {
         }
     }
 }
+
+/// `ZZ_CASE` boxed on one side of its nominal, `ZZ_LO` to `ZZ_HI` metres from
+/// it, each `;` side in turn, at each leaf budget of `ZZ_N`: the drive's row
+/// and what the first refused leaf leaves open.
+#[test]
+fn zz_side() {
+    use editor_core::Distribution;
+    use editor_core::analysis::{AnalysisPolicy, analyzed_box};
+    use editor_core::drive::{DriveConfig, drive};
+    use geom_core::{Interval, Sym, SymRules};
+    let tol = Tol::witness();
+    let all = crate::zz_sweep::cases();
+    let num = |k: &str| std::env::var(k).unwrap().parse::<f64>().unwrap();
+    let (lo, hi) = (num("ZZ_LO"), num("ZZ_HI"));
+    for want in std::env::var("ZZ_CASE").unwrap().split(';') {
+        let doc = all.iter().find(|(n, _)| n == want).expect("a case").1();
+        let (id, value) = doc
+            .free_vars()
+            .find_map(|(id, p)| match p {
+                FreeVar::Continuous { value, distribution: Some(_), .. } => Some((id, *value)),
+                _ => None,
+            })
+            .unwrap();
+        for side in [-1.0, 1.0] {
+            let var = || editor_core::VarRef::Id(id);
+            let mid = value + side * 0.5 * (lo + hi);
+            let h = 0.5 * (hi - lo);
+            let doc = doc
+                .apply(&DocEdit::SetVarValue { var: var(), value: FreeValue::Continuous(mid) }, tol)
+                .expect("moves")
+                .doc
+                .apply(
+                    &DocEdit::SetVarDistribution {
+                        var: var(),
+                        distribution: Some(Distribution::Uniform { lo: -h, hi: h }),
+                    },
+                    tol,
+                )
+                .expect("boxes")
+                .doc;
+            let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+            for n in std::env::var("ZZ_N").unwrap().split(',') {
+                let t = std::time::Instant::now();
+                let v = drive(
+                    &doc,
+                    &analyzed,
+                    &DriveConfig {
+                        max_leaves: n.parse().unwrap(),
+                        parallel: false,
+                        ..DriveConfig::default()
+                    },
+                    &editor_core::Stop::default(),
+                    tol,
+                )
+                .expect("drives");
+                let c = v.receipt();
+                println!(
+                    "SIDE {want}|{}|{value}|n{n}|c{} r{} s{}|{:?}|{:.1}",
+                    if side < 0.0 { "below" } else { "above" },
+                    c.certified,
+                    c.refused,
+                    c.splits,
+                    v.accounting().certified,
+                    t.elapsed().as_secs_f64()
+                );
+                let Some(leaf) = v.refused().first() else { continue };
+                println!("  WHY {:?}", leaf.reason);
+                println!("  BOX {:?}", leaf.box_);
+                let o = EvalOptions {
+                    param_box: Some(std::sync::Arc::new(leaf.box_.clone())),
+                    ..EvalOptions::default()
+                };
+                geom_core::sym::with_session_rules(
+                    DriveConfig::default().symbolic.budget(),
+                    SymRules::shipped(),
+                    || {
+                        let ev: Evaluation<Sym<Interval>> =
+                            evaluate(&doc, None, &CancelToken::new(), &o, tol);
+                        for id in &ev.order {
+                            if let Some(e) = ev.stand(*id).ok().map(|s| s.escalations()) {
+                                let mut m: BTreeMap<String, usize> = BTreeMap::new();
+                                for x in e.iter() {
+                                    *m.entry(format!("{:?}", x.predicate())).or_default() += 1;
+                                }
+                                if let Some(x) = e.iter().next() {
+                                    println!("  OPEN {id:?} {m:?} first {x:?}");
+                                }
+                            }
+                            if let Some(e) = ev.node_error(*id) {
+                                let s = format!("{} || {:?}", e.kind_spoken(&doc, &ev), e.kind);
+                                println!("  ERR {}", s.chars().take(1500).collect::<String>());
+                            }
+                        }
+                    },
+                );
+            }
+        }
+    }
+}
