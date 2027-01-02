@@ -248,11 +248,11 @@ pub use product::{
     product, product_named, product_recorded, product_underway,
 };
 pub use program::{
-    DocumentReads, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal,
-    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
-    ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat, TextAcross, TextAlong, TextAnchor,
-    TextEntry, TextFault, TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault,
+    DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
+    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
+    StepIdFault, StepSegmentsError, StraySeat, TextAcross, TextAlong, TextAnchor, TextEntry,
+    TextFault, TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault,
     WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{

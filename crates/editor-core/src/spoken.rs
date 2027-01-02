@@ -2064,7 +2064,11 @@ impl<'a> Speaker<'a> {
                 out.append(self.operand(&body.read));
                 Ok(())
             }
-            Operand::Text(text) => write!(out, "the text {:?}", text.chars),
+            Operand::Text(text) => write!(
+                out,
+                "the text {}",
+                geom_core::prose::Quoted(text.chars.as_str())
+            ),
             Operand::Font(_) => out.write_str("a font written here"),
             Operand::Pose2(def) => match &**def {
                 crate::Pose2Def::Along { piece } => {

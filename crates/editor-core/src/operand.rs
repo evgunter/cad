@@ -218,7 +218,11 @@ impl core::fmt::Display for Operand {
                 0 => write!(f, "a source of {}", body.read),
                 _ => write!(f, "a source of a member of {}", body.read),
             },
-            Self::Text(text) => write!(f, "the text {:?}", text.chars),
+            Self::Text(text) => write!(
+                f,
+                "the text {}",
+                geom_core::prose::Quoted(text.chars.as_str())
+            ),
             Self::Font(_) => f.write_str("a font written here"),
             Self::Pose2(def) => write!(f, "a {} defined here", def.kind()),
             Self::Pose(def) => match def.kind() {

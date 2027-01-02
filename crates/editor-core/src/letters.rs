@@ -45,20 +45,22 @@ pub(crate) struct Outline {
     pub(crate) chars: core::ops::Range<usize>,
     pub(crate) glyph: u32,
     pub(crate) contour: u32,
-    /// Where each side starts, in the font's units from the line's origin.
-    pub(crate) corners: Vec<[f64; 2]>,
+    /// Where each side starts, from the line's origin, as the drawing counts.
+    pub(crate) corners: Vec<[i128; 2]>,
     /// The number of the font's segment that each side starts with. A run of
     /// segments in one line is one side.
     pub(crate) segments: Vec<u32>,
 }
 
-/// **What a string draws**, in the font's units from the line's origin.
+/// **What a string draws**, from the line's origin. Every number is a whole
+/// count of one unit, a power of two of the font's own, so a length here is
+/// exact and only its share of another says how long it is.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Drawing {
     /// The height of a capital.
-    pub(crate) capitals: f64,
+    pub(crate) capitals: i128,
     /// How far the line runs.
-    pub(crate) advance: f64,
+    pub(crate) advance: i128,
     pub(crate) outlines: Vec<Outline>,
 }
 
@@ -96,7 +98,7 @@ fn places(text: &str, from: &core::ops::Range<usize>) -> core::ops::Range<usize>
 impl fmt::Display for Letters {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (first, last) = (self.at.start + 1, self.at.end.max(self.at.start + 1));
-        write!(f, "{:?} ", self.chars)?;
+        write!(f, "{} ", geom_core::prose::Quoted(self.chars.as_str()))?;
         if first == last {
             write!(f, "(character {first})")
         } else {
@@ -265,9 +267,12 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
     };
 
     let mut numbers = Numbers::default();
+    numbers.reads([capitals, 0.0]);
     let mut shapes = Vec::new();
     let mut nth: BTreeMap<(usize, usize), u32> = BTreeMap::new();
     for glyph in &line.glyphs {
+        numbers.reads(glyph.place);
+        numbers.reads(glyph.advance);
         let chars = places(text, &glyph.from);
         let count = nth.entry((chars.start, chars.end)).or_default();
         let number = *count;
@@ -276,7 +281,6 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
             let Some(points) = straight(contour) else {
                 return Err(LetterFault::Curved(Letters::of(text, chars)));
             };
-            numbers.reads(glyph.place);
             points.iter().for_each(|&p| numbers.reads(p));
             shapes.push((chars.clone(), number, at, glyph.place, points));
         }
@@ -304,7 +308,7 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
             chars,
             glyph,
             contour,
-            corners: polygon.iter().map(|&p| numbers.float(p)).collect(),
+            corners: polygon.clone(),
             segments: sides,
         });
         exact.push(polygon);
@@ -314,8 +318,10 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
     }
     fits_a_profile(text, &outlines, &exact)?;
     Ok(Drawing {
-        capitals,
-        advance: line.glyphs.iter().map(|glyph| glyph.advance[0]).sum(),
+        capitals: numbers.whole([capitals, 0.0])[0],
+        advance: (line.glyphs.iter())
+            .map(|glyph| numbers.whole(glyph.advance)[0])
+            .sum(),
         outlines,
     })
 }
@@ -362,13 +368,6 @@ impl Numbers {
             (Some((count, exponent)), Some(unit)) => i128::from(count) << (exponent - unit),
             _ => 0,
         })
-    }
-
-    /// A count of the unit as the nearest number.
-    #[allow(clippy::cast_precision_loss)] // the nearest is what is asked
-    fn float(&self, point: [i128; 2]) -> [f64; 2] {
-        let unit = self.unit.map_or(1.0, |unit| 2f64.powi(unit));
-        point.map(|count| count as f64 * unit)
     }
 }
 
@@ -697,7 +696,6 @@ mod tests {
         let points = [[0.5, -3.0], [0.0, 1024.125]];
         points.iter().for_each(|&p| numbers.reads(p));
         assert_eq!(points.map(|p| numbers.whole(p)), [[4, -24], [0, 8193]]);
-        assert_eq!(points.map(|p| numbers.float(numbers.whole(p))), points);
     }
 
     /// Every character of the font that ships with the program but the

@@ -1006,7 +1006,11 @@ fn outline(
     by: Speaker<'_>,
 ) -> Sentence {
     let of = match by.characters(&letter.chars) {
-        Some(characters) => format!("outline {} of {characters:?}", letter.contour),
+        Some(characters) => format!(
+            "outline {} of {}",
+            letter.contour,
+            geom_core::prose::Quoted(characters.as_str())
+        ),
         None => format!("outline {} of a letter that is gone", letter.contour),
     };
     match by.step(step) {

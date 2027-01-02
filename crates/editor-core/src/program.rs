@@ -3221,7 +3221,9 @@ impl core::fmt::Display for TextFault {
     }
 }
 
-/// **Where a block's members come from** ([`LoopEntry::Each`]): each
+/// **What a program reads of the document that holds it**: the string and
+/// the font of each text ([`LoopEntry::Text`]), and the members of each
+/// block ([`LoopEntry::Each`]), which are each
 /// value of an index, in order, with `env` at it — the index bound to
 /// the value and every definition reaching it bound again
 /// ([`crate::Doc::member_envs`]'s environments, over `env`).
@@ -3691,22 +3693,22 @@ impl TextEntry {
         let at = res_point(&self.at, &res)?;
         let along = geom_core::Vec2::new(res(&self.along[0])?, res(&self.along[1])?);
         let along = geom_core::linalg::UnitVec2::normalized(along).get();
-        // Of the font's units, one in the profile's.
-        let unit = res(&self.height)? / T::from_f64(drawing.capitals);
-        let half = T::from_f64(0.5);
+        // One of what the drawing counts, in the profile's units.
+        let unit = res(&self.height)? / T::integer(drawing.capitals);
+        let half = T::lit(geom_core::lit!(0.5));
         let origin_along = match self.anchor.along {
             TextAlong::Start => T::zero(),
-            TextAlong::Middle => T::from_f64(drawing.advance) * half,
-            TextAlong::End => T::from_f64(drawing.advance),
+            TextAlong::Middle => T::integer(drawing.advance) * half,
+            TextAlong::End => T::integer(drawing.advance),
         };
         let origin_across = match self.anchor.across {
             TextAcross::Baseline => T::zero(),
-            TextAcross::Middle => T::from_f64(drawing.capitals) * half,
-            TextAcross::Top => T::from_f64(drawing.capitals),
+            TextAcross::Middle => T::integer(drawing.capitals) * half,
+            TextAcross::Top => T::integer(drawing.capitals),
         };
-        let place = |[x, y]: [f64; 2]| {
-            let x = (T::from_f64(x) - origin_along) * unit;
-            let y = (T::from_f64(y) - origin_across) * unit;
+        let place = |[x, y]: [i128; 2]| {
+            let x = (T::integer(x) - origin_along) * unit;
+            let y = (T::integer(y) - origin_across) * unit;
             geom_core::Point2::new(
                 at.x + along.x * x - along.y * y,
                 at.y + along.y * x + along.x * y,
