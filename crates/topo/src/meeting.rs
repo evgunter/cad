@@ -8,9 +8,11 @@ use geom::SurfaceKind;
 
 /// The wall kinds a plane face joins against, in the order
 /// [`meeting_recourse`] names them. A plane joins a plane too.
-pub(crate) const PLANE_WALLS: [SurfaceKind; 4] = [
+pub(crate) const PLANE_WALLS: [SurfaceKind; 6] = [
     SurfaceKind::Cylinder,
+    SurfaceKind::EllipticCylinder,
     SurfaceKind::Sphere,
+    SurfaceKind::Spheroid,
     SurfaceKind::Cone,
     SurfaceKind::Torus,
 ];
@@ -94,8 +96,8 @@ mod tests {
         assert_eq!(
             said,
             "Recourse: reshape the parts so every meeting is a plane against a plane, \
-             cylinder, sphere, cone, or torus whose axis it holds or is square to, or move \
-             the spline face clear of the other solid"
+             cylinder, elliptic cylinder, sphere, spheroid, cone, or torus whose axis it \
+             holds or is square to, or move the spline face clear of the other solid"
         );
     }
 }

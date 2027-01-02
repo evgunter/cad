@@ -18,7 +18,8 @@ use core::f64::consts::PI;
 
 use pncad::authoring::{p3, v3};
 use pncad::geom_core::{RigidMotion, Vec3};
-use pncad::topo::splitting::{PlaneSide, SplitPart, SplitPlane, plane_section, split};
+use pncad::topo::PlaneSide;
+use pncad::topo::splitting::{SplitPart, SplitPlane, plane_section, split};
 
 use pncad::topo::{AtRestBody, Isometry};
 
@@ -90,8 +91,6 @@ pub(crate) struct SectionNumbers {
     /// The half-width of `area`'s certified bracket: the bores' walls
     /// are measured by quadrature.
     pub area_pad: f64,
-    /// The translation the below half took off the section plane.
-    pub below_pull: Vec3<f64>,
 }
 
 /// How far each half is pulled off the section plane, along its
@@ -212,7 +211,6 @@ pub(crate) fn build<S: Scalar>(
             gap,
             area,
             area_pad,
-            below_pull: (-n).map(Scalar::f),
         },
     )
 }
@@ -303,25 +301,8 @@ pub(crate) const SECTION_GAP: f64 = 5.0;
 /// pulled them apart along the section normal — so placing them beside
 /// the whole box is the same act again, where moving the box would put
 /// the part somewhere its own narration does not say it is.
-///
-/// `spring` is the part standing in the box. The section splits it by
-/// the same plane, which passes over it, so it is all on the below
-/// side and travels with the below half.
-pub(crate) fn sectioned_beside(
-    boxbody: &AtRestBody<f64>,
-    spring: &AtRestBody<f64>,
-    tol: Tol,
-) -> (Vec<SceneBody>, String) {
+pub(crate) fn sectioned_beside(boxbody: &AtRestBody<f64>, tol: Tol) -> (Vec<SceneBody>, String) {
     let ((moved_above, moved_below), n) = build(boxbody, tol);
-    let spring_cut = split(spring, &section_plane(tol), tol).expect("split of the spring");
-    let (SplitPart::Empty, SplitPart::Body(spring_below)) = (&spring_cut.above, &spring_cut.below)
-    else {
-        panic!("the section plane passes over the spring: all of it is below");
-    };
-    let pull = RigidMotion::translation(n.below_pull).expect("a finite pull");
-    let spring_below = spring_below
-        .moved_by(&Isometry::Proper(pull), tol)
-        .expect("pull the spring with the below half");
     let reading = read_section(boxbody, (n.area, n.area_pad), tol);
     let note = format!(
         "first `topo::split` in the tour, ON a 15-op boolean result; section plane \
@@ -356,9 +337,6 @@ pub(crate) fn sectioned_beside(
     let below = moved_below
         .moved_by(&aside, tol)
         .expect("place the below half beside the box");
-    let spring_below = spring_below
-        .moved_by(&aside, tol)
-        .expect("place the spring beside the box");
     (
         vec![
             // The plane frees the two bored bosses' tops: this half is
@@ -366,11 +344,6 @@ pub(crate) fn sectioned_beside(
             // STEP writer exports without classifying a shell.
             SceneBody::finished("cutaway_above", [0.40, 0.60, 0.72], above),
             SceneBody::finished("cutaway_below", [0.78, 0.60, 0.35], below),
-            SceneBody::finished(
-                "cutaway_spring",
-                crate::projectbox::SPRING_COLOR,
-                spring_below,
-            ),
         ],
         note,
     )

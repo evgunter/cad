@@ -69,6 +69,7 @@ use std::error::Error;
 use pncad::authoring::{p2, polygon};
 use pncad::document::{
     Doc, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
+    SweepMotion,
 };
 use pncad::geom_core::{Point2, Point3, RigidMotion, UnitVec3, Vec3};
 use pncad::prelude::{Bulge, End, Start, Via, start};
@@ -585,11 +586,13 @@ fn build_s_duct(tol: Tol) -> Result<(ProfileDoc, RecipeNodeId), Box<dyn Error>> 
     let square = rec.insert(Node::Profile(drawn(square)))?;
     let path = rec.insert(Node::Path(drawn(s)))?;
     let duct = rec.insert(Node::Sweep {
-        profile: square.into(),
-        path: path.into(),
-        // The path's left is the section's +y, so the S bends that way
-        // first.
-        heading: Formula::turn_over(4)?,
+        section: square.into(),
+        motion: SweepMotion::Path {
+            path: path.into(),
+            // The path's left is the section's +y, so the S bends that
+            // way first.
+            heading: Formula::turn_over(4)?,
+        },
     })?;
     Ok((rec.finish()?.doc, duct))
 }

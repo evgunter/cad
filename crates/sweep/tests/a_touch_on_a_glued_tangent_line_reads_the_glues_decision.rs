@@ -626,7 +626,7 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
                                 asked.decision(),
                                 topo::BooleanDecision::Census(topo::CensusDecision::Touch { .. })
                             ) && asked.predicate
-                                    == Some(topo::PointTouchRead::KappaOnLine.erased())
+                                    == topo::PointTouchRead::KappaOnLine.erased()
                     ),
                     "{label}: the rim's κ_rel in band, got {:?}",
                     got.map(|_| ())

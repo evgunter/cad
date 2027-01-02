@@ -178,7 +178,7 @@ fn the_wrapped_proofs_widened(w: &Wrapped<f64>) -> Wrapped<Interval> {
 /// `Along` derives the map, names itself to `Reads`, and its bracket
 /// read hands back each proof at `Interval`. It stops compiling when a
 /// derived record's read asks each field for the read too, the bound
-/// `work/boxfinish/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`
+/// `work/readreach/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`
 /// asks for. Kept as a pin of today's behaviour: when it stops
 /// compiling, its three functions become `compile_fail` pins.
 #[test]

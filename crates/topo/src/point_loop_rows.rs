@@ -100,11 +100,19 @@ fn carriers() -> Vec<Carried> {
             [p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.4)],
         ),
         (
-            "cone",
-            Surface::Cone {
+            "elliptic cylinder",
+            Surface::EllipticCylinder {
                 frame: frame(),
-                slope: geom::ConeSlope::fixture_half_angle(0.5),
+                section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
             },
+            [p(1.0, 0.0, 0.0), p(0.0, 0.5, 0.4)],
+        ),
+        (
+            "cone",
+            Surface::Cone(geom::Cone::at_apex(
+                frame(),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             [p(slope, 0.0, 1.0), p(0.0, 2.0 * slope, 2.0)],
         ),
         (
@@ -251,7 +259,10 @@ fn refused_by_every_area_reader(
     // elsewhere, which holds the far point.
     let cover = crate::cover::face_cover(body, face, band());
     match view.surface().unwrap() {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => assert!(
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_) => assert!(
             matches!(&cover, Err(why) if why
                 .carrier()
                 .unwrap()
@@ -402,8 +413,7 @@ fn outlined() -> Vec<Outlined> {
     // A quarter of the torus's outer side, a rectangle in its chart, whose
     // cover is short of its carrier's through its chart window.
     let quarter = [(0.0, -0.8), (1.5, -0.8), (1.5, 0.8), (0.0, 0.8)];
-    let (mut body, face) =
-        crate::boolean::section_cert::section_cert_rows::torus_sheet((2.0, 0.5), &quarter);
+    let (mut body, face) = crate::sheet_fixtures::torus_sheet((2.0, 0.5), &quarter);
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     let on = |u: f64, t: f64| {
         let rho = 2.0 + 0.5 * t.cos();

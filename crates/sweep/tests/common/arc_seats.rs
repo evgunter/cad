@@ -96,3 +96,27 @@ pub const SEATS: [(&str, Outline, Outline); 3] = [
         ],
     ),
 ];
+
+/// Two bars whose seat the at-rest census finds and does not record: the
+/// upper comes back to the lower's side with a round bump, whose rim touches
+/// that side's edge at one point away from the seat, and the check does not
+/// read such a touch.
+pub const OFF_THE_RECORD: (&str, Outline, Outline) = (
+    "a round bump touching the side",
+    &[
+        (0.0, 0.0, 0.0),
+        (10.0, 0.0, 0.0),
+        (10.0, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ],
+    &[
+        (0.5, -0.5, 0.0),
+        (1.5, -0.5, 0.0),
+        (1.5, 2.0, 0.0),
+        (3.0, 2.0, 0.0),
+        (3.0, 1.5, 1.0),
+        (4.0, 1.5, 0.0),
+        (4.0, 5.0, 0.0),
+        (0.5, 5.0, 0.0),
+    ],
+);

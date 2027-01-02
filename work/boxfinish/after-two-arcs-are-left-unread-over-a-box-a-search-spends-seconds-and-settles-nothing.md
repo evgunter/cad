@@ -2,10 +2,12 @@
 id: after-two-arcs-are-left-unread-over-a-box-a-search-spends-seconds-and-settles-nothing
 kind: issue
 title: Over a wide box, a circle's two halves left unread start a search that takes 8 seconds and settles nothing
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-27
+pr: 11702
 ---
 
 **What.** Where the walk of two edges of one loop refuses, `topo::census::curved::stands_open` asks
@@ -17,7 +19,7 @@ that and still answer nothing, and the check refuses as it would have at once.
 `0.25 ± 0.24` m and its extrude, driven with one leaf allowed. The leaf refuses after 8.5 s and 109,422 numeric decisions;
 with the box at `± 0.235`, which certifies, it takes 0.6 s. Stopped in a debugger, the stack inside the finish was each time
 
-    loop_self_meetings → meet_unlogged_past → stands_open → apart_past_ends → past_ends → bisect
+    loop_self_meetings → meet_or_apart_unlogged → stands_open → apart_past_ends → past_ends → bisect
       → clear_of / point_clear → bisect → read_in_turn → the symbolic read
 
 What the walk refused there was which way the hole's two arcs run, over a quotient of the radius by itself, and that is
@@ -47,6 +49,16 @@ is, and what their walk left unread, has not been looked for.
 The harness is `probe/cut-sketches` at `990777450902bba50347b40bb042bb42bfa0d23c` (never merge):
 `1e-3 then=cut "only=L, inner corner round, wall"`.
 
+## The second document, traced (2026-12-26)
+
+The pair is a line of the cut face and the fillet's arc that touches it at their shared vertex. Two defects, a row each:
+- the walk refuses it for want of a number for a quarter turn:
+  `an-angle-a-quarter-turn-from-its-seam-is-no-number-to-the-symbolic-tier-so-a-tangent-arcs-start-stays-as-wide-as-the-box`;
+- the search then cuts one piece over and over:
+  `a-search-past-a-shared-end-cuts-one-piece-thousands-of-times-over-a-box`.
+
+**The question above has its answer**: the search does clear pairs at widths where the walk refused them.
+
 ## Read 2026-12-26 (nothing run)
 
 **What bounds the search.** `past_ends` (`crates/geom-brep/src/curve_pair/beside.rs`) runs on
@@ -63,3 +75,38 @@ until their reach is down to a quarter of `SPARE` escalations.
 
 **Next step:** one `Budget` passed through both levels (`bisect_within` takes one) would bound time and
 expression nodes together. Whether a wide box can be cleared at all stays unanswered.
+
+**Against the measurements** (2026-12-26, main `f53f2eb43b`). It was the outer walk that ran on: more than 2,700 pieces, all but some
+forty the same piece cut again, with inner walks of about 17 and 34 pieces. Plain shares and the floor on every cut end it at 111 outer
+pieces at most, so no budget is reached, and one budget for both levels is no part of the cure. A search that shows a pair apart
+reads 2,400 to 2,700 pieces over both levels. A wide box can be cleared: a moving radius at ±1e-4 and ±3e-4, a moving wall on `[-1e-3, -5e-4]`.
+
+## A document that reaches it, and a draft that does not hold (2026-12-25)
+
+**The document.** The L `(0,0) (2,0) (2,1) (1,1) (1,2) (0,2)`, its inner corner
+filleted with radius `0.2 + s`, extruded 1 m, its lower half cut off by a slab,
+over `s = 0 ± 1e-3`. The walk refuses `geom_brep::EdgePairPose::LevelArc`, the
+search starts, and the leaf refuses by the same name when it ends.
+
+| one box, whole | time | memory |
+|---|---|---|
+| main at b523ed19dc, with PR 11263's stack | 55 s | 6.0 GB at its peak |
+| the draft on it, 430f54d90c on `boxfinish/a-search-over-a-wide-box-stops`, on an older main | 37 s | 3.6 GB or more, sampled every 10 s |
+
+**Why the draft does not hold.**
+
+- It puts one budget of 65,536 pieces on the whole search. That bounds the
+  count of the readings and not their price: each interns symbolic nodes, which
+  stay for the session. By division that is some 50 KB a piece, not measured.
+- Its early stop does not reach the walk that spends. Four stacks of five stood
+  in `clear_of`. The walk there can say that only the box is wide, and the outer
+  walk asks it only whether the piece is clear, and halves on.
+
+**The better cure**: do not start the search where the walk refused on something
+that the box's width does not decide, as `LevelArc` here. Not tried.
+
+## Closed (PR 11702)
+
+The outer walk ends at its floor. The pair of the second document, on the walk alone, takes 0.3 to 0.5 s and at most 111 MB where it ran
+out of 3 GB, and is left not shown apart. What can still take seconds is the inner walk, a point's clearance read in balls, which has its
+own row: `a-points-clearance-past-a-shared-end-is-walked-in-balls-as-short-as-the-gap-along-the-whole-box`.
