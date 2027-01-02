@@ -111,8 +111,11 @@ fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> 
 /// from its apex, levered at `lever`.
 fn window(cone: &Surface<f64>, lo: f64, hi: f64, lever: f64) -> Reach<f64> {
     let frame = cone.frame().expect("a cone has a frame");
+    let Surface::Cone(held) = cone else {
+        unreachable!("a cone")
+    };
     Reach::of_face(
-        frame.origin(),
+        held.apex(),
         (frame.axis_unit(), (-lo, hi)),
         geom_core::test_support::fixture_lever(lever),
     )

@@ -34,7 +34,7 @@ use pncad::prelude::{ConstructedLoop, circle_split};
 use pncad::profile::SketchPlane;
 use pncad::quantity::Length;
 use pncad::sweep::{LoftError, sweep_body};
-use pncad::topo::{Body, Settle, Stop, mass_properties};
+use pncad::topo::{AtRestBody, Body, Settle, Stop};
 
 use crate::scalar::frame_across;
 use crate::world::{body_of, evaluated, set_in_world, set_product, slides, turn};
@@ -138,11 +138,11 @@ pub fn on_a_path(
     wire: ConstructedLoop<f64>,
     per_turn: u32,
     tol: Tol,
-) -> Result<Body<f64>, LoftError> {
+) -> Result<AtRestBody<f64>, LoftError> {
     let path = helix(depth(tol));
     let stations = usize::try_from(TURNS * per_turn + 1).expect("a station count");
     let place = SketchPlane::from_frame(start(&path, tol));
-    sweep_body(&[wire], place, &path, stations, 3, tol).map(|l| l.body.into_body())
+    sweep_body(&[wire], place, &path, stations, 3, tol).map(|l| l.body)
 }
 
 fn zero(dimension: Dimension) -> Formula {
@@ -233,10 +233,10 @@ struct Measured {
 /// `body` read to a mean displacement of a millionth of the wire's
 /// half-side, or of ε where that is coarser: the volume then to about
 /// `2e-6` of itself.
-fn measured(what: &str, body: &Body<f64>, tol: Tol) -> Measured {
+fn measured(what: &str, body: &AtRestBody<f64>, tol: Tol) -> Measured {
     let width = Length::from_meters((1e-6 * WIRE_H).max(tol.eps()));
-    let body = crate::booleans::at_rest(body, tol);
-    let read = mass_properties(&body, tol, Settle::Resolution(width).within(crate::BUDGET))
+    let read = body
+        .measure(Settle::Resolution(width).within(crate::BUDGET))
         .unwrap_or_else(|e| panic!("{what} does not measure: {e:?}"));
     assert_eq!(read.stop, Stop::Met, "{what} is not read to {width:?}");
     let m = read.enclosure;
@@ -470,8 +470,8 @@ pub fn stop(tol: Tol) -> TourStop {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("spring_on_a_path", [0.80, 0.55, 0.30], rolled),
-            SceneBody::plain("spring_on_a_screw", [0.50, 0.62, 0.75], screwed)
+            SceneBody::finished("spring_on_a_path", [0.80, 0.55, 0.30], rolled),
+            SceneBody::finished("spring_on_a_screw", [0.50, 0.62, 0.75], screwed)
                 .named(&ev, coil)
                 .of_node(&ev, coil, tol),
         ],
