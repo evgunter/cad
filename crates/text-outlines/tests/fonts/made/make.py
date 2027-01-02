@@ -200,6 +200,76 @@ def truetype(glyphs, characters):
     return font
 
 
+def curve():
+    pen = TTGlyphPen(None)
+    pen.moveTo((0, 0))
+    pen.qCurveTo((0, 500), (300, 500))
+    pen.lineTo((300, 0))
+    pen.closePath()
+    return pen.glyph()
+
+
+def square(low, high):
+    return [(low, low), (low, high), (high, high), (high, low)]
+
+
+# How outlines stand to each other: one letter for each way.
+OUTLINES = {
+    "H": drawn(box(top=700)),
+    # A ring of straight sides, and one whose hole is listed first.
+    "O": drawn(square(0, 600), square(100, 500)[::-1]),
+    "Q": drawn(square(100, 500)[::-1], square(0, 600)),
+    # No advance, so that the letter after it stands inside. `M` runs one way
+    # and `N` the other; `R` has a hole that `N` and `P` stand in.
+    "M": drawn(square(0, 600)),
+    "R": drawn(square(0, 600), square(100, 500)[::-1]),
+    "N": drawn(square(200, 400)[::-1]),
+    "P": drawn(square(200, 400)),
+    # One outline in another that runs its way, two that touch, one that
+    # crosses itself, and a curve.
+    "D": drawn(square(0, 600), square(100, 500)),
+    "T": drawn(square(0, 300), square(300, 600)),
+    "X": drawn([(0, 0), (400, 400), (400, 0), (0, 400)]),
+    "C": curve(),
+    # `f` and `i` join. `s` before `t` has its dot above it, listed first.
+    "f": drawn(box(0, 200, 700)),
+    "i": drawn(box(0, 100), [(0, 600), (0, 700), (100, 700), (100, 600)]),
+    "s": drawn(square(0, 300)),
+    "t": drawn(square(0, 300)),
+    # A side of two segments, which are in one line.
+    "L": drawn([(0, 0), (0, 200), (0, 500), (300, 500), (300, 0)]),
+    # A letter, and an accent that is a glyph of its own.
+    "e": drawn(box(0, 400)),
+    "acute": drawn([(100, 600), (100, 700), (300, 700), (300, 600)]),
+}
+MADE_OF = {
+    "f_i": drawn(box(0, 200, 700), box(300, 400)),
+    "s_dot": drawn([(0, 400), (0, 700), (300, 700), (300, 400)], square(0, 300)),
+}
+
+
+def outlines():
+    glyphs = {".notdef": drawn(box()), **OUTLINES, **MADE_OF}
+    characters = {ord(name): name for name in OUTLINES if len(name) == 1}
+    font = truetype(glyphs, {**characters, 0x301: "acute"})
+    table = font.font["glyf"]
+    still = ("M", "R", "acute")
+    font.setupHorizontalMetrics(
+        {name: (0 if name in still else 1000, table[name].xMin) for name in glyphs}
+    )
+    finish(font, "Outlines", capitals=700)
+    addOpenTypeFeaturesFromString(
+        font.font,
+        """
+        languagesystem DFLT dflt;
+        languagesystem latn dflt;
+        feature liga { sub f i by f_i; } liga;
+        feature calt { sub s' t by s_dot; } calt;
+        """,
+    )
+    font.save(HERE / "outlines.ttf")
+
+
 def variable():
     """A box that a heavier weight makes 200 wider, and its advance as well. Its
     default is between the ends of the axis."""
@@ -256,6 +326,7 @@ def finish(font, name, capitals=0):
 def main():
     rules()
     shaper()
+    outlines()
     variable()
     fractions = postscript("Fractions", [0.001, 0, 0, 0.001, 0, 0])
     # The same outlines in the format that came after.

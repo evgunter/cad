@@ -942,7 +942,7 @@ mod kernel {
 
     test_utils::f6_variants! {
         /// `TextFault`'s arms, for the `Text/` rows.
-        pub(super) const TEXT_FAULT: TextFault = [Letters, Gone, Height, Along, NoDocument];
+        pub(super) const TEXT_FAULT: TextFault = [Letters, Gone, Height, TooSmall, Along, NoDocument];
     }
 
     test_utils::f6_variants! {
@@ -1859,6 +1859,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                     (0, 0, Vec::new()),
                     (3, 1, vec![(editor_core::VarId::new(4, tagged(4)), 2)]),
                 ],
+                letters: Vec::new(),
             },
         ),
         row(
@@ -6553,6 +6554,7 @@ fn text() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("Height", F::Height),
+        ("TooSmall", F::TooSmall(of(3..4))),
         ("Along", F::Along),
         ("NoDocument", F::NoDocument),
     ];

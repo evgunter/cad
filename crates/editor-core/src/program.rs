@@ -874,6 +874,8 @@ pub struct LoopWrittenAt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct DrawnLetter {
     letter: crate::LetterRef,
+    /// Its characters, as a refusal says them.
+    said: crate::Letters,
     /// The font's first segment in each side, in drawing order. The loop's
     /// step 0 starts it, and step `k` after that draws side `k - 1`.
     segments: Vec<u32>,
@@ -1080,6 +1082,12 @@ impl LoopWrittenAt {
     #[must_use]
     pub fn letter(&self) -> Option<&crate::LetterRef> {
         self.letter.as_ref().map(|drawn| &drawn.letter)
+    }
+
+    /// The characters that [`Self::letter`] is of, as a refusal says them.
+    #[must_use]
+    pub fn letters(&self) -> Option<&crate::Letters> {
+        self.letter.as_ref().map(|drawn| &drawn.said)
     }
 
     /// [`Self::letter`], with the font's first segment in each side.
@@ -1756,8 +1764,8 @@ pub enum PathFault {
         /// How many it holds.
         loops: usize,
     },
-    /// The one loop is a complete-loop form (`circle`, `circle_split`
-    /// or `rectangle`), which is closed.
+    /// The one loop is a complete-loop form (`circle`, `circle_split`,
+    /// `ellipse` or `rectangle`) or a text, which draws closed loops.
     CompleteLoop,
     /// The program is drawn on a frame.
     DrawnOn,
@@ -1776,8 +1784,8 @@ impl core::fmt::Display for PathFault {
                 )
             }
             Self::CompleteLoop => f.write_str(
-                "a path is an open chain of legs, and a circle, split circle or rectangle is a \
-                 closed loop",
+                "a path is an open chain of legs, and a circle, split circle, ellipse, rectangle \
+                 or text draws closed loops",
             ),
             Self::DrawnOn => f.write_str(
                 "a path is drawn on no frame: its numbers are read only against each other",
@@ -3182,6 +3190,10 @@ pub enum TextFault {
     },
     /// Its height is 0 or less.
     Height,
+    /// This letter, at the text's height, has sides or corners that the
+    /// tolerance does not tell apart, so its outline is not built. Exactly
+    /// drawn they are apart ([`crate::LetterFault`]).
+    TooSmall(crate::Letters),
     /// The way that it runs is `(0, 0)`.
     Along,
     /// It was resolved with no document, which alone holds its string and
@@ -3209,6 +3221,11 @@ impl core::fmt::Display for TextFault {
             Self::Gone { var } => write!(f, "{}", EvalError::UnresolvedVar { var: *var }),
             Self::Height => f.write_str(
                 "the height of its capitals is not above 0. Recourse: give it one that is",
+            ),
+            Self::TooSmall(letters) => write!(
+                f,
+                "at its height, {letters} has sides or corners too close for the document's \
+                 tolerance to tell apart. Recourse: make the text taller"
             ),
             Self::Along => f.write_str(
                 "the way that it runs is (0, 0), which is no direction. Recourse: give it one, \
@@ -3608,9 +3625,12 @@ pub fn resolve_loops<
     resolve_loops_with(loops, env, None, None)
 }
 
-/// [`resolve_loops`], its trace steps reading `traces` and its blocks'
-/// members listed by `members` (`None` refuses a block,
-/// [`ProgramResolveFault::Unlisted`]): each written loop drawn once, and a
+/// The document that a program is resolved in, and its own values.
+type InDocument<'a, T> = (&'a dyn DocumentReads<T>, &'a VarEnv<f64>);
+
+/// [`resolve_loops`], its trace steps reading `traces`, and its texts and
+/// its blocks' members read of the document `held` (`None` refuses a block,
+/// [`ProgramResolveFault::Unlisted`], and a text, [`TextFault::NoDocument`]): each written loop drawn once, and a
 /// block ([`LoopEntry::Each`]) once per member, its body at the
 /// member's environment, in drawing order. The kernel loops follow the
 /// written ones, each block's copies where the block is written; a
@@ -3621,7 +3641,7 @@ fn resolve_loops_with<
     loops: &[LoopEntry],
     env: &VarEnv<T>,
     traces: Option<&crate::trace::Traces<'_, T>>,
-    members: Option<&dyn DocumentReads<T>>,
+    held: Option<InDocument<'_, T>>,
 ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
     let mut resolved = ResolvedProgram {
         loops: Vec::with_capacity(loops.len()),
@@ -3644,21 +3664,21 @@ fn resolve_loops_with<
             LoopEntry::Each { index, body } => (index, body),
             LoopEntry::Text(text) => {
                 let refused = |fault| ProgramResolveFault::Text { loop_, fault };
-                let reads = members.ok_or_else(|| refused(TextFault::NoDocument))?;
-                for (steps, written) in text.resolve_with(env, loop_, lp, reads)? {
+                let held = held.ok_or_else(|| refused(TextFault::NoDocument))?;
+                for (steps, written) in text.resolve_with(env, loop_, lp, held)? {
                     resolved.loops.push(steps);
                     resolved.written.loops.push(written);
                 }
                 continue;
             }
         };
-        let Some(members) = members else {
+        let Some((reads, _)) = held else {
             return Err(ProgramResolveFault::Unlisted {
                 loop_,
                 index: *index,
             });
         };
-        let listed = members
+        let listed = reads
             .members(*index, env)
             .map_err(|fault| ProgramResolveFault::Members { loop_, fault })?;
         // A count of zero draws no loop, as a family of zero members
@@ -3678,14 +3698,19 @@ impl TextEntry {
     /// **The loops that the text draws** at `env`, as entry `loop_` of its
     /// profile, which `entry` is: one for each outline of its letters, each
     /// a chain of straight legs, with the letter that each draws.
+    ///
+    /// Whether its height and its direction are ones at all is asked first,
+    /// of the document's own values, and never of `env`, which can be at a
+    /// scalar that has no sign to read.
     #[allow(clippy::type_complexity)]
     fn resolve_with<T: Decide>(
         &self,
         env: &VarEnv<T>,
         loop_: u32,
         entry: &LoopEntry,
-        reads: &dyn DocumentReads<T>,
+        (reads, nominal): InDocument<'_, T>,
     ) -> Result<Vec<(Vec<Step<T>>, LoopWrittenAt)>, ProgramResolveFault> {
+        self.stands(nominal, loop_, entry)?;
         let refused = |fault| ProgramResolveFault::Text { loop_, fault };
         let (text, font) = (reads.letters(self.text, self.font))
             .map_err(|var| refused(TextFault::Gone { var }))?;
@@ -3730,6 +3755,7 @@ impl TextEntry {
                     written_steps: 1,
                     letter: Some(DrawnLetter {
                         letter: outline.letter(text),
+                        said: crate::Letters::of(text.as_str(), outline.chars.clone()),
                         segments: outline.segments.clone(),
                     }),
                 };
@@ -3740,8 +3766,8 @@ impl TextEntry {
 
     /// **Whether its height and its direction are ones at all**, at the
     /// document's own values. They are read as they stand, with no
-    /// tolerance: a height above 0 and too small to build is refused by the
-    /// loops that it draws, in their own words.
+    /// tolerance: a height above 0 and too small to build is refused where
+    /// the loops that it draws are ([`TextFault::TooSmall`]).
     fn stands(
         &self,
         env: &VarEnv<f64>,
@@ -3901,10 +3927,11 @@ impl ProfileProgram {
         resolve_loops(&self.loops, env)
     }
 
-    /// Resolves every loop, its trace steps reading `traces` and its
-    /// blocks' members listed by `members` (a document,
-    /// [`DocumentReads`]): one kernel loop per written loop, and one per
-    /// member of a block.
+    /// Resolves every loop at `env`, its trace steps reading `traces`, and
+    /// its texts and its blocks' members read of a document (`reads`,
+    /// [`DocumentReads`]) whose own values are `nominal`: one kernel loop
+    /// per written loop, one per member of a block, and one per outline of
+    /// a text's letters.
     ///
     /// # Errors
     ///
@@ -3915,26 +3942,11 @@ impl ProfileProgram {
     >(
         &self,
         env: &VarEnv<T>,
+        nominal: &VarEnv<f64>,
         traces: Option<&crate::trace::Traces<'_, T>>,
-        members: &dyn DocumentReads<T>,
+        reads: &dyn DocumentReads<T>,
     ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
-        resolve_loops_with(&self.loops, env, traces, Some(members))
-    }
-
-    /// **The first text that has no height or runs no way**, at the
-    /// document's own values. Asked before [`Self::resolve_with`], which
-    /// runs at every scalar and can not ask it.
-    ///
-    /// # Errors
-    ///
-    /// [`ProgramResolveFault::Text`], and an expression's.
-    pub(crate) fn texts_stand(&self, env: &VarEnv<f64>) -> Result<(), ProgramResolveFault> {
-        for (li, lp) in self.loops.iter().enumerate() {
-            if let LoopEntry::Text(text) = lp {
-                text.stands(env, program_index(li), lp)?;
-            }
-        }
-        Ok(())
+        resolve_loops_with(&self.loops, env, traces, Some((reads, nominal)))
     }
 
     /// **Each written loop resolved on its own** at `env`, as
@@ -3948,7 +3960,7 @@ impl ProfileProgram {
         &self,
         env: &VarEnv<f64>,
         traces: Option<&crate::trace::Traces<'_, f64>>,
-        members: &dyn DocumentReads<f64>,
+        reads: &dyn DocumentReads<f64>,
     ) -> Vec<LoopResolved> {
         let mut out = Vec::with_capacity(self.loops.len());
         for (li, lp) in self.loops.iter().enumerate() {
@@ -3956,7 +3968,7 @@ impl ProfileProgram {
             let kernel_loop = out.len();
             let drawn = match lp {
                 LoopEntry::Each { index, body } => {
-                    members.members(*index, env).ok().and_then(|listed| {
+                    reads.members(*index, env).ok().and_then(|listed| {
                         (listed.iter().enumerate())
                             .map(|(k, (_, at))| {
                                 let resolved =
@@ -3970,8 +3982,8 @@ impl ProfileProgram {
                     (drawn.resolve_with(env, loop_, kernel_loop, traces).ok())
                         .map(|(steps, _)| vec![steps])
                 }
-                LoopEntry::Text(text) => (text.stands(env, loop_, lp))
-                    .and_then(|()| text.resolve_with(env, loop_, lp, members))
+                LoopEntry::Text(text) => text
+                    .resolve_with(env, loop_, lp, (reads, env))
                     .ok()
                     .map(|drawn| drawn.into_iter().map(|(steps, _)| steps).collect()),
             };
@@ -4582,9 +4594,9 @@ impl ProfileProgram {
         ))
     }
 
-    /// [`ProfileProgram::pieces`] with its blocks' members listed by
-    /// `members` (a document, [`DocumentReads`]), so a program holding a
-    /// block answers as the evaluation draws it; `None` where the
+    /// [`ProfileProgram::pieces`] with its texts and its blocks' members
+    /// read of a document (`reads`, [`DocumentReads`]), so a program
+    /// holding a text or a block answers as the evaluation draws it; `None` where the
     /// program does not build at `env`, or carries no ids shaped like
     /// it. Read where the answer is only whether a piece bounds a run
     /// (`coincide`): a refusal here would name kernel loops, which only
@@ -4593,13 +4605,12 @@ impl ProfileProgram {
         &self,
         env: &VarEnv<f64>,
         tol: Tol,
-        members: &dyn DocumentReads<f64>,
+        reads: &dyn DocumentReads<f64>,
     ) -> Option<crate::eval::ProfilePieces> {
         if !self.carries_step_ids() || self.check_id_shape().is_err() {
             return None;
         }
-        self.texts_stand(env).ok()?;
-        let resolved = self.resolve_with(env, None, members).ok()?;
+        let resolved = self.resolve_with(env, env, None, reads).ok()?;
         let (records, canonical, written) = Self::validate_resolved(resolved, tol).ok()?;
         let naming = crate::eval::validated_naming(&canonical);
         Some(crate::eval::ProfilePieces::publish(

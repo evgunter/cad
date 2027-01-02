@@ -242,6 +242,14 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     /// a leg takes the leg's segment (`names/README.md`, "Undrawn pieces
     /// vanish rather than alias").
     ///
+    /// **A text's characters.** A string written in place on a kept text
+    /// step is that step's text written again, so it keeps its characters,
+    /// and their letters' names, as an edit of a text variable does
+    /// ([`crate::TextDecl::ids`]). Where the step read a text that has a
+    /// name or another reader, that text keeps its characters and the
+    /// string is a new one. [`DocEdit::SetParam`] at the text's seat does
+    /// the same.
+    ///
     /// A program byte-identical to the current one, keeping every
     /// step, is legal and reports nothing.
     ///
@@ -1666,6 +1674,31 @@ fn lower_read<P: crate::program::ProfilePayload>(
     check_read(doc, spoken, slot, var, expected, reader, unresolved)
 }
 
+/// **A string written at a seat that read the variable `held`**, where
+/// that one is the seat's own: no one has named it, and nothing but this
+/// seat reads it. It is the same text with another string, so it is written
+/// over it, and its characters keep their identities as those of a named
+/// text do ([`VarDecl::Text`]). `None` where `read` is no string, or `held`
+/// is another reader's too: a character stands in one text, so that one
+/// keeps them and the string written here is a new text.
+fn rewrite_text<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    held: VarId,
+    read: &crate::Operand,
+) -> Result<Option<VarId>, EditError> {
+    let crate::Operand::Text(text) = read else {
+        return Ok(None);
+    };
+    let var = doc.spoken_var(held);
+    let own = var.name().is_none() && doc.reader_counts().get(&held) == Some(&1);
+    if !own || doc.var(held).and_then(|held| held.def().text()).is_none() {
+        return Ok(None);
+    }
+    let def = lower_decl(doc, &Lowering::none(), &var, &VarDecl::Text((**text).clone()))?;
+    doc.vars_mut().insert(held, Var::written(def));
+    Ok(Some(held))
+}
+
 /// **A string written at a text's seat, minted** as an anonymous text, a
 /// new identity for each character.
 fn mint_text<P: crate::program::ProfilePayload>(
@@ -2699,11 +2732,16 @@ fn lower_decl<P: crate::program::ProfilePayload>(
 /// at the profile's address of its first argument, in program order,
 /// that does not. An argument no row addresses refuses at the
 /// profile's payload.
+///
+/// `held` is the text that each loop's kept step read, where that step is
+/// a text's: a string written in its place is the same text written again
+/// ([`rewrite_text`]).
 fn lower_loops<P: crate::program::ProfilePayload>(
     new: &mut Doc<P>,
     lowering: &Lowering,
     node: SpokenNode,
     loops: &[crate::LoopEntry<Formula>],
+    held: &[Option<VarId>],
 ) -> Result<Vec<crate::LoopEntry>, EditError> {
     let mut lowered = Vec::with_capacity(loops.len());
     for (li, lp) in loops.iter().enumerate() {
@@ -2727,13 +2765,14 @@ fn lower_loops<P: crate::program::ProfilePayload>(
         if let crate::LoopEntry::Text(text) = lp {
             for (seat, read) in text.reads(loop_) {
                 let slot = SlotId::Operand(seat);
-                reads.push(lower_operand(
-                    new,
-                    &|| node.clone(),
-                    slot,
-                    read,
-                    seat.kind(),
-                )?);
+                let own = match held.get(li) {
+                    Some(&Some(held)) => rewrite_text(new, held, read)?,
+                    _ => None,
+                };
+                reads.push(match own {
+                    Some(var) => var,
+                    None => lower_operand(new, &|| node.clone(), slot, read, seat.kind())?,
+                });
             }
         }
         let mut reads = reads.into_iter();
@@ -7404,6 +7443,38 @@ fn check_strut_ids(
     })
 }
 
+/// **The text that each of `loops` is written over**: the one that its kept
+/// step read in `old`, where that step is a text's, and where no loop of
+/// the new program reads the same text from elsewhere, or keeps the same
+/// step.
+fn held_texts<P: crate::program::ProfilePayload>(
+    old: &P,
+    loops: &[crate::LoopEntry<Formula>],
+    ids: &[Vec<Option<StepId>>],
+) -> Vec<Option<VarId>> {
+    use crate::{LoopEntry, Operand};
+    let text_of = |step: StepId| {
+        let entries = old.loops()?.iter().zip(old.step_ids()?);
+        let (entry, _) = entries.into_iter().find(|(_, ids)| ids[..] == [step])?;
+        match entry {
+            LoopEntry::Text(text) => Some(text.text),
+            LoopEntry::Drawn(_) | LoopEntry::Each { .. } => None,
+        }
+    };
+    let moved = |held: VarId| {
+        loops
+            .iter()
+            .any(|entry| matches!(entry, LoopEntry::Text(text) if text.text == Operand::Var(held)))
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    (ids.iter())
+        .map(|ids| match ids[..] {
+            [Some(step)] if seen.insert(step) => text_of(step).filter(|&held| !moved(held)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// **A `SetProgram`'s step ids, checked and minted** — before the
 /// program is replayed (`names/README.md`, "N1, the profile pieces"):
 /// one list per new loop and one entry per authored step; every kept
@@ -8992,7 +9063,17 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
         });
     }
     let plain = rewritten.seat_kind(slot);
-    let var = lower_seat(new, &lowering, &spoken, slot, (read, role), plain)?;
+    let seated = (rewritten.operand_rows().into_iter())
+        .find(|(at, _)| *at == slot)
+        .map(|(_, var)| var);
+    let own = match seated {
+        Some(held) if role.is_none() => rewrite_text(new, held, read)?,
+        _ => None,
+    };
+    let var = match own {
+        Some(var) => var,
+        None => lower_seat(new, &lowering, &spoken, slot, (read, role), plain)?,
+    };
     for (at, held) in rewritten.operand_rows_mut() {
         if at == slot {
             *held = var;
@@ -11275,7 +11356,8 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 Some(held) => Lowering::start(new, fresh)?.rewriting(doc, held),
                 None => Lowering::start(new, fresh)?,
             };
-            let loops = lower_loops(new, &lowering, doc.spoken(*node), loops)?;
+            let held = held_texts(payload, loops, ids);
+            let loops = lower_loops(new, &lowering, doc.spoken(*node), loops, &held)?;
             let read = doc.node(*node).and_then(Node::read_as).unwrap_or_default();
             for &(slot, formula) in &rows {
                 slot_admits(slot, read, formula)?;

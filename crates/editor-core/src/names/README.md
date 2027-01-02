@@ -261,7 +261,15 @@ would rename everything after an insertion.
   - An edit of the string renames nothing of a letter that keeps its
     characters, wherever the letter moves to. A character keeps its id
     while the string's beginning or end does, or where the edit says so
-    (`TextDecl`).
+    (`TextDecl`). A string written in place in the sketch keeps them as one
+    in a variable does, while the step that reads it is kept.
+  - A font's rules can draw a letter another way beside another neighbour,
+    as with a dot or a joined form. The letter keeps its characters, so an
+    edit of the neighbour renames nothing, and the letter's names then say
+    the outlines and the sides with those numbers in the new glyph. Where
+    the new glyph has none of that number, the name resolves `Vanished`.
+    Where the font draws the two characters as one glyph, that glyph is
+    named by both, and the names of the letter alone resolve `Vanished`.
   - No document says without the font which outlines a text draws. So no
     edit of a string or a font takes a name from the document, and a name
     of a letter that is not drawn resolves `Vanished`.

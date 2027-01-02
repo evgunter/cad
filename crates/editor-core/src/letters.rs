@@ -309,20 +309,26 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
                 return Err(LetterFault::Curved(Letters::of(text, chars)));
             };
             points.iter().for_each(|&p| numbers.reads(p));
-            shapes.push((chars.clone(), number, at, glyph.place, points));
+            shapes.push((chars.clone(), number, at, glyph, points));
         }
     }
 
     let mut outlines = Vec::new();
     let mut exact = Vec::new();
-    for (chars, glyph, contour, place, points) in shapes {
-        let place_at = numbers.whole(place);
+    for (chars, number, contour, glyph, points) in shapes {
+        let place_at = numbers.whole(glyph.place);
         let at: Vec<[i128; 2]> = (points.iter())
             .map(|&p| {
                 let [x, y] = numbers.whole(p);
                 [x + place_at[0], y + place_at[1]]
             })
             .collect();
+        // Past this an `f64` rounds a count, and no enclosure says so.
+        if at.iter().flatten().any(|count| count.abs() > 1 << 53) {
+            let (glyph, from) = (glyph.glyph, glyph.from.clone());
+            let refusal = Refusal::NumberDoesNotFit { glyph, from };
+            return Err(LetterFault::of_reader(text, refusal));
+        }
         let sides = match sides(&at) {
             Sides::Nothing => continue,
             Sides::TurnsBack => {
@@ -333,7 +339,7 @@ fn read(font: &Font, text: &str) -> Result<Drawing, LetterFault> {
         let polygon: Vec<[i128; 2]> = sides.iter().map(|&s| at[s as usize]).collect();
         outlines.push(Outline {
             chars,
-            glyph,
+            glyph: number,
             contour,
             corners: polygon.clone(),
             segments: sides,
@@ -538,8 +544,10 @@ fn direction(polygon: &[[i128; 2]]) -> i128 {
 
 /// **Whether a profile's loops fill what the font fills**: no outline meets
 /// another or itself, and what stands inside an even number of them is
-/// empty by the font's rule too. The font fills where the turns of the
-/// outlines around a place do not come to 0.
+/// empty by the font's rule too. That rule (`font-readers/CALL.md`, "The
+/// glyphs") is each glyph's own: it fills where the turns of its contours
+/// around a place do not come to 0, and the text is all of its glyphs
+/// together, so no glyph is a hole in another.
 fn fits_a_profile(
     text: &str,
     outlines: &[Outline],
@@ -565,7 +573,13 @@ fn fits_a_profile(
         let around: Vec<usize> = (0..exact.len())
             .filter(|&j| j != k && !apart(boxes[j], boxes[k]) && inside(&exact[j], polygon[0]))
             .collect();
-        let filled = turns[k] + around.iter().map(|&j| turns[j]).sum::<i128>() != 0;
+        // The turns around a place just inside this outline, by glyph.
+        let mut by_glyph: BTreeMap<(usize, u32), i128> = BTreeMap::new();
+        for &j in around.iter().chain([&k]) {
+            let of = &outlines[j];
+            *by_glyph.entry((of.chars.start, of.glyph)).or_default() += turns[j];
+        }
+        let filled = by_glyph.values().any(|&turns| turns != 0);
         if filled == around.len().is_multiple_of(2) {
             continue;
         }
@@ -614,10 +628,20 @@ mod tests {
         polygon
     }
 
-    /// The `k`th polygon as the outline of the `k`th letter of `abcd`.
+    /// The `k`th polygon as an outline of the `k`th letter of `abcd`.
     fn checked(polygons: &[Polygon]) -> Result<(), LetterFault> {
-        let outlines: Vec<Outline> = (0..polygons.len())
-            .map(|k| Outline {
+        drawn_by(&[0, 1, 2, 3][..polygons.len()], polygons)
+    }
+
+    /// The polygons as outlines of one letter.
+    fn of_one(polygons: &[Polygon]) -> Result<(), LetterFault> {
+        drawn_by(&vec![0; polygons.len()], polygons)
+    }
+
+    /// The `k`th polygon as an outline of the letter `by[k]` of `abcd`.
+    fn drawn_by(by: &[usize], polygons: &[Polygon]) -> Result<(), LetterFault> {
+        let outlines: Vec<Outline> = (by.iter())
+            .map(|&k| Outline {
                 chars: k..k + 1,
                 glyph: 0,
                 contour: 0,
@@ -637,7 +661,7 @@ mod tests {
         for turned in [false, true] {
             let run = |p: Polygon| if turned { back(p) } else { p };
             assert_eq!(
-                checked(&[run(square(0, 9)), run(back(square(2, 5)))]),
+                of_one(&[run(square(0, 9)), run(back(square(2, 5)))]),
                 Ok(())
             );
             // And an island in the hole runs as the outline does.
@@ -646,7 +670,22 @@ mod tests {
                 run(back(square(1, 7))),
                 run(square(3, 2)),
             ];
-            assert_eq!(checked(&ring), Ok(()));
+            assert_eq!(of_one(&ring), Ok(()));
+        }
+    }
+
+    /// Each glyph is filled on its own, so one in the ink of another is
+    /// filled twice, whichever way it runs, and is no hole in it. One in
+    /// the hole of another is drawn.
+    #[test]
+    fn a_glyph_inside_another_is_never_a_hole_in_it() {
+        let [inner, outer] = [letter(1), letter(0)];
+        let twice = Err(LetterFault::FilledTwice { inner, outer });
+        for turned in [false, true] {
+            let run = |p: Polygon| if turned { back(p) } else { p };
+            assert_eq!(checked(&[square(0, 9), run(square(2, 5))]), twice);
+            let ring = [square(0, 9), back(square(1, 7)), run(square(3, 2))];
+            assert_eq!(drawn_by(&[0, 0, 1], &ring), Ok(()));
         }
     }
 
@@ -659,11 +698,12 @@ mod tests {
             Err(LetterFault::FilledTwice { inner, outer })
         );
         // Found whichever is written first, and by the nearest one around:
-        // a second outline in the island of a hole.
-        let [inner, outer] = [letter(0), letter(3)];
+        // a letter in another, which stands in the hole of a third.
+        let [inner, outer] = [letter(0), letter(2)];
         let island = square(3, 3);
+        let line = [square(4, 1), square(0, 9), back(square(1, 7)), island];
         assert_eq!(
-            checked(&[square(4, 1), square(0, 9), back(square(1, 7)), island]),
+            drawn_by(&[0, 1, 1, 2], &line),
             Err(LetterFault::FilledTwice { inner, outer })
         );
     }

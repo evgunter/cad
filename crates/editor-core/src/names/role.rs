@@ -894,8 +894,8 @@ pub enum ProfileVertexRef {
         step: StepId,
         /// Which outline.
         letter: LetterRef,
-        /// Which of its sides: the number of the font's first segment in
-        /// it.
+        /// Which of its corners: the one where the side starts that has this
+        /// number, of the font's first segment in it.
         segment: u32,
     },
     /// Where piece `role` of one circle of a kernel-built section

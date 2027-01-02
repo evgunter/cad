@@ -996,23 +996,26 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
     }
 }
 
-/// An outline of a letter, by the characters that it is of where the
-/// speaker's document holds them, and the loop of the profile that is the
-/// text.
+/// An outline of a letter, by the characters that it is of and their places
+/// in the text where the speaker's document holds them, and the loop of the
+/// profile that is the text. A glyph after the first that the characters
+/// draw is counted, as their accent can be; the first is not, since no
+/// document says without the font whether there is another.
 fn outline(
     step: crate::StepId,
     letter: &crate::LetterRef,
     feature: RecipeNodeId,
     by: Speaker<'_>,
 ) -> Sentence {
-    let of = match by.characters(&letter.chars) {
-        Some(characters) => format!(
-            "outline {} of {}",
-            letter.contour,
-            geom_core::prose::Quoted(characters.as_str())
-        ),
-        None => format!("outline {} of a letter that is gone", letter.contour),
+    let glyph = match letter.glyph {
+        0 => String::new(),
+        k => format!("glyph {k} of "),
     };
+    let letters = match by.characters(&letter.chars) {
+        Some(letters) => letters.to_string(),
+        None => "a letter that is gone".to_owned(),
+    };
+    let of = format!("outline {} of {glyph}{letters}", letter.contour);
     match by.step(step) {
         Some(at) => {
             let own = feature == at.profile() || by.sole_profile(feature) == Some(at.profile());

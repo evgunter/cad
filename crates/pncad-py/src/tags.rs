@@ -2375,6 +2375,7 @@ pub fn text_fault_tag(fault: &pncad::document::TextFault) -> &'static str {
         },
         F::Gone { .. } => "gone",
         F::Height => "height",
+        F::TooSmall(_) => "too_small",
         F::Along => "along",
         F::NoDocument => "no_document",
     }
@@ -4089,6 +4090,7 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
+        StepHandleRefusal::Text { .. } => "text_loop",
     }
 }
 

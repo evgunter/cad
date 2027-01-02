@@ -40,6 +40,7 @@ pub mod formula;
 pub mod ident;
 mod kept;
 pub mod label;
+pub mod letters;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
 /// replay over samples drawn from the document's own distributions.
@@ -96,11 +97,10 @@ pub mod take_over;
 // docs. The gate is this crate's `test-support` feature, on only
 // through dev-dependency edges. `doc(hidden)` because the rustdoc gate
 // runs `--all-features`.
-pub mod letters;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_support;
-mod text;
+pub mod text;
 pub mod threads;
 pub mod trace;
 mod tree;

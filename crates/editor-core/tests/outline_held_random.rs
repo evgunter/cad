@@ -462,7 +462,7 @@ fn answers(
             let at = e.places().loops_touched();
             Some((e, at.iter().map(|&i| i as u32).collect()))
         }
-        Some(NodeErrorKind::RepeatedProfile { error, at }) => Some((
+        Some(NodeErrorKind::RepeatedProfile { error, at, .. }) => Some((
             &**error,
             at.iter().map(|(_, written, _)| *written).collect(),
         )),

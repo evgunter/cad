@@ -54,8 +54,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
+    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, Operand,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
     RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
     TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
     WrittenPlace, resolve_written_loops,
@@ -814,7 +814,10 @@ impl HeldStep {
                 | LoopProgram::Rectangle { .. },
             )
             | LoopEntry::Each { .. } => String::new(),
-            LoopEntry::Text(_) => "text".to_owned(),
+            LoopEntry::Text(entry) => match string_read(doc, &entry.text) {
+                Some(string) => format!("text {}", pncad::geom_core::prose::Quoted(string)),
+                None => "text".to_owned(),
+            },
         };
         for (arg, formula) in self.args() {
             let label = arg.label();
@@ -901,6 +904,18 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         }
         _ => Vec::new(),
     }
+}
+
+/// The string that `read` reads in `doc`, `None` where it reads none that
+/// stands there.
+fn string_read<'a>(doc: &'a Doc<ProfileProgram>, read: &'a Operand) -> Option<&'a str> {
+    let var = match read {
+        Operand::Text(text) => return Some(&text.chars),
+        Operand::Var(var) => *var,
+        Operand::Name(name) => doc.var_named(name.as_str())?,
+        _ => return None,
+    };
+    Some(doc.var(var)?.def().text()?.as_str())
 }
 
 /// The words for a target the pen's run finds: a trace's crossing.
