@@ -118,7 +118,7 @@ use geom_core::bisect::{Exhausted, Step, bisect};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::algebra::certainly_positive;
-use geom_core::spline::pieces::span_row;
+use geom_core::spline::pieces::{channel_row, span_row};
 use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point3, Vec3};
 
 use crate::ssi::enclose::Box3;
@@ -811,7 +811,7 @@ fn control_hulls<T: CertifiedBounds>(
         let window = s - p..=s;
         let rows = (
             span_row(lifted.get(window.clone())?, &knots, s - p, ends)?,
-            span_row(weights.get(window.clone())?, &knots, s - p, ends)?,
+            channel_row(weights.get(window.clone())?, &knots, s - p, ends)?,
         );
         spans.push(Span {
             whole: hull_of(&rows)?,

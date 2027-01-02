@@ -72,7 +72,7 @@
 //!
 //! The rows that pin each form's box against its image are `rate_rows`.
 
-use geom_core::spline::{ParamRange, SpanLocate};
+use geom_core::spline::{KnotPiece, ParamRange, SpanLocate};
 use geom_core::{Point2, Real, Vec2};
 
 use super::speed::NoSpeedBound;
@@ -504,11 +504,11 @@ fn net2_rate_box<T: SpanLocate>(
         let (c, w) = (image.control()[i], image.held_weights()[i]);
         [c.x * w, c.y * w, w]
     };
-    let stretches = super::projected::net_stretches_over(image.knot_values(), range, homogeneous)
-        .ok_or(NoSpeedBound::NotASpan)?;
+    let pieces = super::projected::net_pieces(image.knot_values(), range)
+        .ok_or(NoSpeedBound::OutsideDomain)?;
     let mut acc: Option<ChartWindow<T>> = None;
-    for stretch in stretches {
-        let rate = net_rate(&stretch)?;
+    for piece in pieces {
+        let rate = net_rate(&piece, homogeneous)?;
         let w = window(rate[0], rate[1]);
         acc = Some(acc.map_or(w, |o| o.hull(w)));
     }
@@ -541,7 +541,7 @@ pub(super) fn point_rate<T: SpanLocate, const N: usize>(
 /// **The rate of one Bézier stretch** of a rational net, from its
 /// homogeneous controls `(w·P, w)` and its derivative's: `C = A/w`, so
 /// `C′ = (A′ − C·w′)/w`, with `A′` and `w′` in the hull of the
-/// derivative's controls over the stretch ([`stretch_rates`]), `w` in the
+/// derivative's controls over the stretch ([`piece_rates`]), `w` in the
 /// hull of the weights and `C` in the hull of the points (the convex-hull
 /// property, each), per coordinate. A polynomial stretch has `w′ = 0` and
 /// reads its derivative's net.
@@ -551,10 +551,11 @@ pub(super) fn point_rate<T: SpanLocate, const N: usize>(
 /// span cut within a rounding of a break leaves. That happens where both the
 /// cuts and the breaks halve one length.
 pub(super) fn net_rate<T: SpanLocate, const N: usize>(
-    stretch: &super::projected::Stretch<T, N>,
+    piece: &KnotPiece<'_, T>,
+    homogeneous: impl Fn(usize) -> [T; N],
 ) -> Result<Vec<Range<T>>, NoSpeedBound> {
-    let controls = &stretch.controls;
-    let rates = stretch_rates(stretch).ok_or(NoSpeedBound::NetUnbounded)?;
+    let controls = (piece.restrict(&homogeneous)).ok_or(NoSpeedBound::NetUnbounded)?;
+    let rates = piece_rates(piece, &controls, homogeneous).ok_or(NoSpeedBound::NetUnbounded)?;
     let weight = N - 1;
     let fold = |f: &dyn Fn(usize) -> T, n: usize| {
         (1..n).fold((f(0), f(0)), |(lo, hi), i| (lo.min(f(i)), hi.max(f(i))))
@@ -577,11 +578,20 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
 /// span's own controls differenced over the span, and that net then cut to
 /// the stretch by its blossom, each step a convex combination. `None` for a
 /// constant net, and for a span with no length.
-fn stretch_rates<T: SpanLocate, const N: usize>(
-    stretch: &super::projected::Stretch<T, N>,
+fn piece_rates<T: SpanLocate, const N: usize>(
+    piece: &KnotPiece<'_, T>,
+    controls: &[[T; N]],
+    homogeneous: impl Fn(usize) -> [T; N],
 ) -> Option<Vec<[T; N]>> {
-    let whole = stretch.whole.as_ref().unwrap_or(&stretch.controls);
-    let (k0, k1) = stretch.span;
+    let span = piece.whole();
+    let part = piece.ends() != span.ends();
+    let of_span = if part {
+        Some(span.restrict(homogeneous)?)
+    } else {
+        None
+    };
+    let whole = of_span.as_deref().unwrap_or(controls);
+    let (k0, k1) = span.held_ends();
     let width = k1 - k0;
     if whole.len() < 2 || !positive(width) {
         return None;
@@ -591,11 +601,11 @@ fn stretch_rates<T: SpanLocate, const N: usize>(
         .windows(2)
         .map(|c| core::array::from_fn(|k| (c[1][k] - c[0][k]) * p / width))
         .collect();
-    if stretch.whole.is_none() {
+    if !part {
         return Some(rates);
     }
     let place = |t: T| (t - k0) / width;
-    let (from, to) = (place(stretch.ends.0), place(stretch.ends.1));
+    let (from, to) = (place(piece.held_ends().0), place(piece.held_ends().1));
     let degree = rates.len() - 1;
     // The blossom at `from`, `degree − i` times, and at `to`, `i` times.
     let cut = |i: usize| {

@@ -2491,7 +2491,7 @@ fn span_indices<T: Real>(knots: &geom_core::spline::Knots<T>) -> Vec<usize> {
 
 /// The knot span starting at knot index `k` of the homogeneous `net`, its
 /// point and weight in Bernstein form, by the blossom
-/// ([`geom_core::spline::pieces::span_row`]).
+/// ([`geom_core::spline::pieces::channel_row`]).
 fn span_row<T: Decide>(
     knots: &geom_core::spline::Knots<T>,
     net: &[[T; 4]],
@@ -2500,7 +2500,7 @@ fn span_row<T: Decide>(
     let (p, values) = (knots.degree(), knots.values());
     let channel = |c: usize| {
         let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
-        geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
+        geom_core::spline::pieces::channel_row(&active, values, k - p, (values[k], values[k + 1]))
             .map(Bern::of)
     };
     Some(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))

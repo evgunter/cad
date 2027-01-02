@@ -177,7 +177,7 @@ use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::spline::ProjectiveScalar;
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
-    self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanChannels, SpanLocate,
+    self, KnotAlgebraError, KnotPiece, KnotSpan, KnotVector, Knots, Span, SpanChannels, SpanLocate,
     SplineError, Weights, derivative_net,
 };
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
@@ -2777,7 +2777,7 @@ impl NurbsCurve3<Interval> {
             (lo, hi),
             |m| &m.derivs,
             |piece| {
-                let (a, b) = piece.over;
+                let (a, b) = piece.piece.ends();
                 let m = geom_core::mid_param(a, b);
                 let about = net::cell_origin(self.eval(Interval::from_bounds(m, m)))?;
                 let (net, slope) = piece.net_and_slope(about)?;
@@ -2787,7 +2787,8 @@ impl NurbsCurve3<Interval> {
         )
     }
 
-    /// The `hull` of `read` on each knot span's piece of `lo..hi`.
+    /// The `hull` of `read` on each knot span's piece of `lo..hi`
+    /// ([`geom_core::spline::Knots::pieces_over`]).
     ///
     /// **With a memo, a whole span inside a longer range is read once**, kept
     /// in `table` under its own two knots, which is where the span asked for
@@ -2802,37 +2803,17 @@ impl NurbsCurve3<Interval> {
         read: impl Fn(&SpanPiece<'_>) -> Option<V>,
         hull: impl Fn(V, V) -> V,
     ) -> Option<V> {
-        use geom_core::Bounds as _;
-        let (start, end) = self.domain();
-        if !(lo < hi && start <= lo && hi <= end) {
+        if lo >= hi {
             return None;
         }
-        let (s0, s1) = self.knot_values().locate(Interval::from_bounds(lo, hi))?;
-        let values = self.knot_values().values();
+        let at = |x: f64| (x, Interval::from_bounds(x, x));
         let mut acc = None;
-        for index in s0.span().index()..=s1.span().index() {
-            let Some(window) = self.span(index) else {
-                continue;
-            };
-            // The knot ends only clip: the restriction re-admits `a` and
-            // `b` to the span's own knots (`blossom`'s `admit`) and
-            // refuses one outside it.
-            let (k0, k1) = (
-                values.get(index)?.ends()?.lo(),
-                values.get(index + 1)?.ends()?.hi(),
-            );
-            let (a, b) = (lo.max(k0), hi.min(k1));
-            if a.total_cmp(&b).is_ge() {
-                continue;
-            }
-            let piece = SpanPiece {
-                curve: self,
-                window,
-                over: (a, b),
-            };
+        for piece in self.knot_values().pieces_over(at(lo), at(hi))? {
+            let (a, b) = piece.ends();
             // The range that is one span is kept by the caller.
-            let whole = lo <= k0 && k1 <= hi && (lo, hi) != (k0, k1);
+            let whole = (a, b) == piece.whole().ends() && (lo, hi) != (a, b);
             let memo = self.spans.as_deref().filter(|_| whole);
+            let piece = SpanPiece { curve: self, piece };
             let got = kept(memo, &table, [a.to_bits(), b.to_bits()], || read(&piece))?;
             acc = Some(match acc {
                 None => got,
@@ -2848,8 +2829,7 @@ impl NurbsCurve3<Interval> {
 /// `None` for a restriction the blossom door refuses.
 struct SpanPiece<'c> {
     curve: &'c NurbsCurve3<Interval>,
-    window: CurveWindow3<'c, Interval>,
-    over: (f64, f64),
+    piece: KnotPiece<'c, Interval>,
 }
 
 impl SpanPiece<'_> {
@@ -2877,7 +2857,7 @@ impl SpanPiece<'_> {
     /// The whole span's net about `origin`, channel by channel.
     fn rows(&self, origin: Point3<f64>) -> [Vec<Interval>; 4] {
         let mut rows = [const { Vec::new() }; 4];
-        for i in self.window.window() {
+        for i in self.piece.span().window() {
             let (weight, control) = (self.curve.held_weights()[i], self.curve.control()[i]);
             for (row, x) in rows
                 .iter_mut()
@@ -2890,12 +2870,11 @@ impl SpanPiece<'_> {
     }
 
     fn channels<'r>(&'r self, rows: &'r [Vec<Interval>; 4]) -> Option<SpanChannels<'r, 4>> {
-        (self.window.span()).with_channels(rows.each_ref().map(Vec::as_slice))
+        (self.piece.span()).with_channels(rows.each_ref().map(Vec::as_slice))
     }
 
     fn ends(&self) -> (Interval, Interval) {
-        let at = |x: f64| Interval::from_bounds(x, x);
-        (at(self.over.0), at(self.over.1))
+        self.piece.held_ends()
     }
 }
 
@@ -2954,28 +2933,19 @@ impl SpanDers {
     /// `None` for a range with no extent or past the domain, a span the
     /// blossom door refuses, and a weight not certified positive.
     pub fn over(&mut self, lo: f64, hi: f64) -> Option<[Vec3<Interval>; 3]> {
-        let (start, end) = self.curve.domain();
-        if !(lo < hi && start <= lo && hi <= end) {
+        if lo >= hi {
             return None;
         }
-        let range = Interval::from_bounds(lo, hi);
-        let (first, last) = self.curve.knot_values().locate(range)?;
-        let (first, last) = (first.span().index(), last.span().index());
+        let at = |x: f64| (x, Interval::from_bounds(x, x));
         let mut acc: Option<[Vec3<Interval>; 3]> = None;
-        for index in first..=last {
-            if self.curve.span(index).is_none() {
-                continue;
-            }
+        for piece in self.curve.knot_values().pieces_over(at(lo), at(hi))? {
+            let index = piece.span().index();
             if !self.spans.contains_key(&index) {
                 let nets = SpanNets::of(&self.curve, index)?;
                 self.spans.insert(index, nets);
             }
             let nets = self.spans.get(&index)?;
-            let (a, b) = (lo.max(nets.over.0), hi.min(nets.over.1));
-            if a.total_cmp(&b).is_ge() {
-                continue;
-            }
-            let piece = nets.ders((a, b))?;
+            let piece = nets.ders(piece.ends())?;
             acc = Some(acc.map_or(piece, |held| {
                 core::array::from_fn(|k| {
                     Vec3::new(

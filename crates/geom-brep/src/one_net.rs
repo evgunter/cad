@@ -29,7 +29,7 @@ use core::ops::{Add, Mul};
 use geom::NurbsSurface;
 use geom_core::k_stats::{Pick, steer};
 use geom_core::spline::Knots;
-use geom_core::spline::pieces::span_row;
+use geom_core::spline::pieces::{channel_row, span_row};
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
 
 geom_core::decisions! {
@@ -407,11 +407,13 @@ fn spans_from<T: Decide>(patch: &NurbsSurface<T>, p: Point3<T>) -> Option<Vec<Pi
                     .collect();
                 let ends = (*tv.get(j)?, *tv.get(j + 1)?);
                 piece.from.extend(span_row(&from, tv, j - pv, ends)?);
-                piece.weights.extend(span_row(weights, tv, j - pv, ends)?);
+                piece
+                    .weights
+                    .extend(channel_row(weights, tv, j - pv, ends)?);
             }
             let ends = (*tu.get(i)?, *tu.get(i + 1)?);
             piece.from = along_u(&piece.from, pv + 1, |c| span_row(c, tu, i - pu, ends))?;
-            piece.weights = along_u(&piece.weights, pv + 1, |c| span_row(c, tu, i - pu, ends))?;
+            piece.weights = along_u(&piece.weights, pv + 1, |c| channel_row(c, tu, i - pu, ends))?;
             out.push(piece);
         }
     }

@@ -618,7 +618,8 @@ fn part_stretches(
     let mut read = 0_usize;
     while let Some((part, depth)) = open.pop() {
         read += 1;
-        let controls = piece_controls(inet, part);
+        // No net where a restricted weight is not certified positive.
+        let controls = piece_controls(inet, part).ok_or(NoSpeedBound::NetUnbounded)?;
         let mut levers = hull_levers(&controls)?;
         if let Some(k) = heights_scaled(arms) {
             let mut scaled = controls.clone();
@@ -732,10 +733,8 @@ fn turning_speed(
 /// controls' convex hull has `|p| ≥ d·p/|d| ≥ minᵢ d·pᵢ/|d|`, in the
 /// plane across the axis for `ρ` and in space for the distance from the
 /// origin. That holds of the curve because a rational part with every weight positive lies in the hull of
-/// its controls, and [`piece_controls`] keeps a net's positive weights
-/// positive (each restricted weight is a combination of the span's with
-/// ratios in `[0, 1]`); a weight that does not certify positive here
-/// refuses. `d` is read twice, as the mean of the controls and as the
+/// its controls, and [`piece_controls`] answers no net where a restricted
+/// weight does not certify positive. `d` is read twice, as the mean of the controls and as the
 /// midpoint of the two end controls, at `f64`: any `d` is sound, and
 /// these turn with the part.
 ///

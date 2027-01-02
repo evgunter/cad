@@ -81,7 +81,7 @@
 use geom::surfaces::screw::screw_took_general_route;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
-use geom_core::spline::pieces::blossom;
+use geom_core::spline::pieces::channel_rows;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
@@ -569,8 +569,7 @@ pub(crate) fn bezier_cells_near<T: Decide<Value = T>>(
 }
 
 /// The control points of the Bézier piece of `row` over the knot span
-/// `span`, both ends of it among them: point `k` is the row's blossom with
-/// `k` of its arguments the span's end and the rest its start.
+/// `span`, both ends of it among them ([`channel_rows`]).
 fn span_points<T: Decide, const N: usize>(
     knots: &Knots<T>,
     row: &[Control<T, N>],
@@ -578,15 +577,7 @@ fn span_points<T: Decide, const N: usize>(
 ) -> Option<Vec<Control<T, N>>> {
     let (p, t) = (knots.degree(), knots.values());
     let first = span - p;
-    let channel = |c: usize| {
-        let active: Vec<T> = row[first..=span].iter().map(|q| q[c]).collect();
-        (0..=p)
-            .map(|k| blossom(&active, t, first, |r| t[span + usize::from(r > p - k)]))
-            .collect::<Option<Vec<T>>>()
-    };
-    let channels: Vec<Vec<T>> = (0..N).map(channel).collect::<Option<_>>()?;
-    let point = |k: usize| core::array::from_fn(|c| channels[c][k]);
-    Some((0..=p).map(point).collect())
+    channel_rows(&row[first..=span], t, first, (t[span], t[span + 1]))
 }
 
 /// [`bezier_cells`] over every `v` span, or those that meet `near`.

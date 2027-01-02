@@ -1090,23 +1090,13 @@ fn piece<T: Decide>(knots: &Knots<T>, i: usize) -> Option<(usize, (T, T))> {
 }
 
 /// The control points of that piece as a Bézier curve, from its own
-/// `poles` ([`geom_core::spline::pieces::span_row`], channel by channel).
+/// `poles` ([`geom_core::spline::pieces::channel_rows`]).
 fn piece_row<T: Decide>(
     knots: &Knots<T>,
     (first, ends): (usize, (T, T)),
     poles: &[Control<T>],
 ) -> Option<Vec<Control<T>>> {
-    let channels: Vec<Vec<T>> = (0..4)
-        .map(|c| {
-            let row: Vec<T> = poles.iter().map(|h| h[c]).collect();
-            geom_core::spline::pieces::span_row(&row, knots.values(), first, ends)
-        })
-        .collect::<Option<_>>()?;
-    Some(
-        (0..poles.len())
-            .map(|k| core::array::from_fn(|c| channels[c][k]))
-            .collect(),
-    )
+    geom_core::spline::pieces::channel_rows(poles, knots.values(), first, ends)
 }
 
 /// **The held breakpoint for a knot's `f64` value**: the first run, in

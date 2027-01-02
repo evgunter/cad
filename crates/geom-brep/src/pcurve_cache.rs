@@ -4596,11 +4596,13 @@ impl Parts {
                         if (p, q) == (a, b) {
                             return Some(Cow::Borrowed(whole.as_slice()));
                         }
-                        geom_core::spline::ParamRange::new(p, q)
-                            .map(|piece| Cow::Owned(projected::piece_controls(net, piece)))
+                        let piece = geom_core::spline::ParamRange::new(p, q)?;
+                        Some(Cow::Owned(projected::piece_controls(net, piece)?))
                     },
                     |controls, _, _| {
-                        let Some(controls) = controls.as_ref().filter(|c| !c.is_empty()) else {
+                        // A part with no net turns by no amount read here:
+                        // it is cut again.
+                        let Some(controls) = controls.as_ref() else {
                             return false;
                         };
                         let (axis, ..) = projected::part_floors(controls);

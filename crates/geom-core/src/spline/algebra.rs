@@ -1030,7 +1030,10 @@ impl RingRefinement {
 
 /// Every weight certified and its enclosure strictly positive: the
 /// weights a de-homogenization may divide by, and the convex-combination
-/// licence of a rational net's hulls. The one spelling of that guard.
+/// licence of a rational net's hulls. The one spelling of that guard at
+/// `Interval`, whose
+/// [`SpanLocate::structure_positive`](crate::spline::SpanLocate::structure_positive),
+/// the guard at every scalar, is this.
 #[must_use]
 pub fn certainly_positive(weights: &[Interval]) -> bool {
     weights
