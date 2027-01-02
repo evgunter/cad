@@ -1316,6 +1316,8 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 "is stored as a length",
                 "the body port of",
                 "defines a body",
+                "the file was written when that operation had other ports",
+                "Recourse: regenerate the file",
             ],
         ),
         (
