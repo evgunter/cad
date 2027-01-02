@@ -234,9 +234,9 @@ fn range(rng: &mut Rng, knots: &[f64]) -> (f64, f64) {
 /// The flux density of a polynomial chart is also no wider than the control
 /// net's own reading over the same box.
 ///
-/// Red with the box read at its middle alone, with a read at a point
-/// rounded to nearest, and with a knot in a box read on one side of it
-/// only.
+/// Red with each span's part of the box read at its middle alone, with
+/// the reads rounded to nearest, with a knot inside a box not cut at, and
+/// with a point on a crease read on one side of it only.
 #[test]
 fn what_a_box_reads_holds_the_chart_over_it() {
     let mut rng = fuzz::start("trim_box_read");

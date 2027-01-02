@@ -849,9 +849,6 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 enum ThinGraze {
     /// It builds, at its volume.
     Builds,
-    /// The result's volume is under what its quadrature reads, and nothing
-    /// else is found.
-    SignUnresolved,
     /// The rod's seam crosses the wall under the crossing search's floor.
     CrossingUnsettled,
     /// Where the rod's seam crosses the wall is read in band.
@@ -866,10 +863,6 @@ impl ThinGraze {
             (Self::Builds, Ok(_))
             | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. }))
             | (Self::Escalated, Err(BooleanError::Escalated(_))) => true,
-            (Self::SignUnresolved, Err(BooleanError::ResultInvalid { findings })) => matches!(
-                findings.as_slice(),
-                [topo::ValidationError::VolumeSignUnresolved { .. }]
-            ),
             _ => false,
         }
     }
@@ -883,19 +876,17 @@ impl ThinGraze {
 /// volume, which is a quarter of the depth by the lens's area.
 ///
 /// At 30 ε deep the row states what each operation answers at each ε
-/// ([`ThinGraze`]). At 1e-6 all build. The lens is asked there at ε, the
-/// finest width there is, and the budget runs out short of it
-/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
-/// so its bracket is held only to exclude an empty body. That bar is a pin,
-/// and no evidence for the lens's volume. At 1e-9 the union and the
-/// difference build, and the lens, of 8e-16 m³, is too thin for the finish to
-/// decide its volume's sign (the same row). At the least ε, 30 ε is under the crossing
-/// search's own floor, and each refuses at the rod's seam crossing the wall.
+/// ([`ThinGraze`]). At 1e-6 and 1e-9 all build, and the lens, of 8e-16 m³ at
+/// 1e-9, is asked at ε, the finest width there is, and read to a twentieth
+/// of its volume. Red with a polynomial wall's lunes padded by the flux over
+/// its whole knot span: the lens is then too thin for the finish to decide
+/// its volume's sign. At the least ε, 30 ε is under the crossing search's own
+/// floor, and each refuses at the rod's seam crossing the wall.
 #[test]
 fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
-    for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 1.0))] {
+    for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 0.05))] {
         let rod = grazing(0.2, depth, t);
         let thick = (VOLUME_WIDTH, 2e-3);
         let operands = (&host.body, &rod.body);
@@ -910,9 +901,7 @@ fn a_rod_grazing_the_bulge_builds() {
         ] {
             if depth < 1e-2 {
                 let answers = match test_utils::eps_row(t.eps()).as_str() {
-                    "1e-6" => ThinGraze::Builds,
-                    "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
-                    "1e-9" => ThinGraze::Builds,
+                    "1e-6" | "1e-9" => ThinGraze::Builds,
                     "least" => ThinGraze::CrossingUnsettled,
                     _ => {
                         test_utils::vacuity::clause_not_asked(
@@ -1300,19 +1289,17 @@ fn a_ball_with_one_pole_on_a_flat_spline_wall_builds() {
 /// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
 ///
 /// The row states what each operation answers at each ε ([`ThinGraze`]). All
-/// build at 1e-6 and 1e-9. What the two share is asked at 1e-9 only that its
-/// bracket excludes an empty body: the bracket is over half the volume wide,
-/// though its middle is the lens's own
-/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
-/// At the least ε each refuses in band, by where the rod's seam crosses the
-/// wall.
+/// build at 1e-6 and 1e-9, and what the two share is asked at ε. A rod of a
+/// radius of 0.002 is only intersected: its lens, of 9e-14 m³ at 1e-9, has no
+/// volume's sign with the wall's lunes padded by the flux over its whole knot
+/// span. At the least ε each refuses in band, by where the rod's seam crosses
+/// the wall.
 #[test]
 fn a_thin_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
     let row = test_utils::eps_row(t.eps());
-    let share = if row == "1e-9" { 1.0 } else { 1e-2 };
-    for r in [0.01, 0.02] {
+    for r in [0.002, 0.01, 0.02] {
         let rod = grazing(r, 1e3 * t.eps(), t);
         let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
         let operands = (&host.body, &rod.body);
@@ -1323,9 +1310,12 @@ fn a_thin_rod_grazing_the_bulge_builds() {
                 host.volume + rod.volume - rod.shared,
                 thick,
             ),
-            (BooleanOp::Intersect, rod.shared, (1e-6, share)),
+            (BooleanOp::Intersect, rod.shared, (t.eps(), 2e-3)),
             (BooleanOp::Subtract, host.volume - rod.shared, thick),
         ] {
+            if r < 0.01 && op != BooleanOp::Intersect {
+                continue;
+            }
             if row != "least" {
                 builds_at(asked, &what, op, operands, want, t);
                 continue;
