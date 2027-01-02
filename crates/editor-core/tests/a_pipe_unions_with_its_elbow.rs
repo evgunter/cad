@@ -804,3 +804,56 @@ fn an_elbow_drawn_with_its_rim_vertices_off_the_pipes_unions() {
         }
     }
 }
+
+/// **Two elbows off one section, their bends turned a little apart, union
+/// into one pipe** at the closed form. They part by no more than the turn of
+/// their bends, so each seam of the one keeps within the band's zero of the
+/// other's wall for some `∛ε` metres. They are revolved off the section
+/// itself, and not off a cap, and joined as bodies.
+#[test]
+fn an_elbow_unions_with_an_elbow_turned_a_little_off_its_bend() {
+    let tol = Tol::witness();
+    for turn in [0.3, 1.0].map(|share: f64| share * tol.eps().sqrt()) {
+        let doc = ProfileDoc::empty_derived("two_elbows_off_one_section", tol);
+        let profile = ProfileProgram {
+            loops: loops(true),
+            ids: Vec::new(),
+            on: None,
+        };
+        let (doc, drawn) = insert(doc, Node::Profile(profile));
+        let revolve = |(x, y): (f64, f64), heading, angle| Node::Revolve {
+            profile: drawn.into(),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(x), len(y)],
+                ang(heading),
+            )
+            .into(),
+            angle: ang(angle),
+        };
+        let (doc, ahead) = insert(doc, revolve((0.0, BEND), 0.0, 1.0));
+        let about = (-BEND * turn.sin(), BEND * turn.cos());
+        let (doc, behind) = insert(doc, revolve(about, turn, -1.0));
+        let (options, token) = (EvalOptions::default(), CancelToken::new());
+        let ev = evaluate::<f64>(&doc, None, &token, &options, tol);
+        let [ahead, behind] = [ahead, behind].map(|id| {
+            let ValuePayload::Body(held) = &ev.value(id).unwrap().payload else {
+                panic!("turned {turn:e}: an elbow is no body");
+            };
+            let body = match editor_core::in_space(held) {
+                None => topo::Body::clone(held.body()),
+                Some(moved) => topo::transform_rigid(held.body(), &moved).unwrap(),
+            };
+            topo::test_support::finished("an elbow", body, tol)
+        });
+        let union = topo::union(&ahead, &behind, tol)
+            .unwrap_or_else(|e| panic!("turned {turn:e}: refused {e:?}"));
+        let union = union.body().unwrap();
+        let volume = topo::test_support::pinned_volume("the union", &union.body, tol).volume;
+        let want = section(true) * 2.0 * BEND;
+        assert!(
+            (volume / want - 1.0).abs() < 1e-9,
+            "turned {turn:e}: {volume} for {want}"
+        );
+    }
+}
