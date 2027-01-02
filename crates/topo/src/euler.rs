@@ -2586,6 +2586,7 @@ fn past_the_endpoint_pins(error: CertifyError) -> bool {
         | E::SessionBoxUncovered { .. }
         | E::ChartImageUnavailable { .. }
         | E::FitStated
+        | E::PlanesCrossInALine { .. }
         | E::NoGeneralLane { .. }
         | E::ImageSpent { .. }
         | E::Incidence(_)

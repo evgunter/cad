@@ -643,6 +643,14 @@ pub enum CertifyError {
     /// of the edge, so no description holds one (DL5.3). The caller's
     /// error: a stated net is a [`crate::Pcurve::General`] image.
     FitStated,
+    /// **A curve other than a line stated to be the crossing of two planes.**
+    /// Two planes cross in a line, which its images state ([edges]), and a
+    /// witness selects among branches that they do not have. The caller's
+    /// error: a spline that runs straight is stated as the line it is.
+    PlanesCrossInALine {
+        /// The carrier kind offered.
+        carrier: geom::CurveKind,
+    },
     /// The carrier is not shown off the chart and no closed form images
     /// it, and its general image is not available
     /// ([`PcurveCertifyError::NoGeneralLane`]), for the reason `gap` names:
@@ -1266,6 +1274,12 @@ impl core::fmt::Display for CertifyError {
                 "a description states a fitted chart image: a fit is a stored row's, admitted \
                  by its lane, and a stated net is a general image"
             ),
+            Self::PlanesCrossInALine { carrier } => write!(
+                f,
+                "a description states a {} curve as the crossing of two planes, which is a \
+                 line: state the carrier as that line",
+                carrier.name()
+            ),
             Self::WrapOnNonPeriodic => write!(
                 f,
                 "wrap edge described on a non-periodic surface (a plane's \
@@ -1676,6 +1690,7 @@ impl CertifyError {
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
             | Self::FitStated
+            | Self::PlanesCrossInALine { .. }
             | Self::TangentCertificateUnsupported
             | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
@@ -6636,6 +6651,14 @@ fn resolve_spec<T: Decide>(
                         surfs,
                         line: PlanesLine::Through(witness),
                     }
+                } else if Surface::are_planes(surfs.each_ref().map(|(_, s)| s))
+                    && matches!(*spec.carrier, Curve3::Nurbs(_) | Curve3::Periodic(_))
+                {
+                    // A conic misses one of two crossing planes, and its own
+                    // checks say by how much.
+                    return Err(CertifyError::PlanesCrossInALine {
+                        carrier: spec.carrier.kind(),
+                    });
                 } else {
                     Resolved::Intersection { surfs, witness }
                 }
@@ -11292,11 +11315,13 @@ mod tests {
     fn a_carriers_distance_goes_with_its_surface_in_either_order() {
         use crate::locus_certificate::{Certified, counts};
         let eps = band().zero();
-        let plane = |normal, along| Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), normal, along),
+        // Two unit cylinders along `x`, which cross square to each other there.
+        let under = |normal: Vec3<f64>| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin() - normal, Vec3::unit_x(), normal),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let near = plane(Vec3::unit_z(), Vec3::unit_x());
-        let far = plane(Vec3::unit_y(), Vec3::unit_x());
+        let near = under(Vec3::unit_z());
+        let far = under(Vec3::unit_y());
         let at = |x: f64| Point3::new(x, 0.7 * eps, 0.1 * eps);
         let (p0, p1) = (at(0.0), at(1.0));
         let net = geom::NurbsCurve3::new(

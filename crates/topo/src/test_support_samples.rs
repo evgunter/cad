@@ -769,6 +769,9 @@ fn certify_errors() -> Vec<CertifyError> {
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
+        CertifyError::PlanesCrossInALine {
+            carrier: geom::CurveKind::Nurbs,
+        },
         CertifyError::OutsideSessionBox {
             margin: geom_core::MarginDiag::value(-2.5e3),
         },
@@ -4178,6 +4181,7 @@ mod tests {
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
                     | CertifyError::FitStated
+                    | CertifyError::PlanesCrossInALine { .. }
                     | CertifyError::TangentCertificateUnsupported
                     | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)

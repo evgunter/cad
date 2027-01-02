@@ -744,10 +744,7 @@ fn a_collapsed_spline_meter_refuses_as_the_meter_decision() {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
         });
         let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(s1, s2),
-                selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
-            },
+            description: EdgeDescriptionSpec::on_pair(SurfacePair::new(s1, s2)),
             carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: 0.0,
             param_end: 1.0,

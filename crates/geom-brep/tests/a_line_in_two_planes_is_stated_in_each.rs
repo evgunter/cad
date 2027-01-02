@@ -51,11 +51,20 @@ fn attach<T: Decide>(
     at: T,
     selector: impl FnOnce(&Curve3<T>) -> CurveSelector<T>,
 ) -> Result<EdgeCurve<T>, CertifyError> {
-    let (t0, t1) = (T::zero(), T::from_f64(2.0));
     let carrier = Curve3::line(
         Point3::new(at, T::zero(), T::zero()),
         geom_core::UnitVec3::exact_y(),
     );
+    attach_along(walls, carrier, selector)
+}
+
+/// The edge door on `[0, 2]` of `carrier`.
+fn attach_along<T: Decide>(
+    walls: &Walls<T>,
+    carrier: Curve3<T>,
+    selector: impl FnOnce(&Curve3<T>) -> CurveSelector<T>,
+) -> Result<EdgeCurve<T>, CertifyError> {
+    let (t0, t1) = (T::zero(), T::from_f64(2.0));
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(walls.keys[0], walls.keys[1]),
@@ -199,4 +208,24 @@ fn the_images_carry_the_planes_rates() {
             [carried.x.deriv, carried.y.deriv, carried.z.deriv]
         );
     }
+}
+
+/// **No spline is stored as two planes' crossing**, one that runs straight
+/// along it included: the crossing is a line, and is asked for as one.
+#[test]
+fn a_straight_spline_on_both_planes_is_refused() {
+    let walls = floor_and(leaning(1.0, (1.0, 0.0)));
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 2.0, 2.0], 1).expect("knots");
+    let ends = [0.0, 2.0].map(|y| Point3::new(1.0, y, 0.0));
+    let net = geom::NurbsCurve3::new(knots, ends.to_vec(), vec![1.0, 1.0]).expect("a net");
+    let refused = attach_along(&walls, Curve3::Nurbs(std::sync::Arc::new(net)), through);
+    assert!(
+        matches!(
+            refused,
+            Err(CertifyError::PlanesCrossInALine {
+                carrier: geom::CurveKind::Nurbs
+            })
+        ),
+        "{refused:?}"
+    );
 }

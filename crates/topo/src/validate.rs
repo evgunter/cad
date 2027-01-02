@@ -4367,6 +4367,7 @@ pub(crate) fn classify_certify(
         | CertifyError::IntersectionSameSurface { .. }
         | CertifyError::WrapOnNonPeriodic
         | CertifyError::FitStated
+        | CertifyError::PlanesCrossInALine { .. }
         | CertifyError::Row {
             refusal: geom_brep::RowRefusal::Image(_) | geom_brep::RowRefusal::NoBand,
             ..
@@ -4558,7 +4559,8 @@ pub(crate) fn classify_certify(
             | CertifyError::IntersectionSameSurface { .. }
             | CertifyError::PeriodicView(_)
             | CertifyError::WrapOnNonPeriodic
-            | CertifyError::FitStated => (defect_ending(at).into(), Err(Aborts)),
+            | CertifyError::FitStated
+            | CertifyError::PlanesCrossInALine { .. } => (defect_ending(at).into(), Err(Aborts)),
             // A face pending its description is scaffolding a finished body
             // never holds: definite, beside the lever a builder takes.
             CertifyError::PendingSurface { .. } => {
