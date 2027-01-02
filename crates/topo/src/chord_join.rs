@@ -132,7 +132,7 @@ use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, StatedCurve};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, ask_in_turn, read_in_turn};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
@@ -6053,6 +6053,18 @@ impl PathRefusal {
         }
     }
 
+    /// [`Self::ending`] for a question that a ladder of paths refuses: one
+    /// path that has no length at every member says that of none of the
+    /// others, and a narrower box may offer one of them. One degenerate beside
+    /// a path that passed is no refusal ([`settle_frames`]), and leaves nothing
+    /// open.
+    fn ending_of_all(&self) -> AttemptEnd {
+        match self.ending() {
+            AttemptEnd::Decided => AttemptEnd::Unsettled,
+            ending => ending,
+        }
+    }
+
     /// **This refusal as a reading's escalation, or `face`'s refusal**:
     /// an in-band reading is the reading's ([`Indeterminate`], which its
     /// caller routes), and a degenerate path refuses typed
@@ -6357,12 +6369,13 @@ enum SideReading {
 /// hole, and then no point of it is outside.
 ///
 /// **A piece of no width holds no ring** ([`LoopLegs`]), asked where no path
-/// decides, and on a spline wall before any path: every path to one of its edges arrives on the edge beside it too,
-/// and says nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
-/// ring farther from its edges than it is wide is on `oldf`, where `oldf` is not
-/// thin too. Where both are (a ball cut from pole to pole along its seam) either
-/// may be the one between the edges, and the other all the rest: a ring clear of
-/// both is [`RingSide::Tied`] between them.
+/// decides, and on a spline wall before any path: every path to one of its
+/// edges arrives on the edge beside it too, and says nothing. A tool's side on
+/// a wall's seam walls one off, or a hair from it. A ring farther from its
+/// edges than it is wide is on `oldf`, where `oldf` is not thin too. Where both
+/// are (a ball cut from pole to pole along its seam) either may be the one
+/// between the edges, and the other all the rest: a ring clear of both is
+/// [`RingSide::Tied`] between them.
 ///
 /// A path with a reading in the zero band says nothing and the next path,
 /// vertex or edge is asked: one that starts on the run does, so a ring
@@ -6370,22 +6383,38 @@ enum SideReading {
 /// a tool's corners stand inside the run's edges, and then the paths start at
 /// the middles of its own edges. A path with a reading in the escalation
 /// band says nothing either; the first escalation escalates only where
-/// nothing decides.
+/// nothing decides. After the plain paths from every point, the detours
+/// ([`Carrier::detours`]) are asked, steered by the midpoint of each run edge
+/// with a certified curve: where the ring's vertices and the loop's points
+/// share every azimuth and height with run vertices, as on coaxial revolves'
+/// walls, every plain path runs through one. A ring nothing decides is
+/// [`RingSide::Unsaid`].
 ///
-/// **The first path that decides speaks for the whole ring**, since the run
-/// does not cross it ([`paths_rung`]'s premise): the answer is the ring's and
-/// not the path's, so no other path is owed an agreement, and over a box a
-/// path left in band is passed over for one that decides. A ring that the run
-/// did cross would go by that path too, and nothing here would say so.
+/// **The ring does not cross the run**, at any member of a box. That is the
+/// division's premise ([`paths_rung`]), and nothing here checks it: a ring that
+/// did cross would go by the first path that decides, and no reading would be
+/// left open to say so. Under it the side is the ring's and not the path's, so
+/// the first path that decides speaks for the whole ring.
 ///
-/// After every pair, each pair's detours are asked
-/// ([`Carrier::detours`]), steered by the midpoint of each run edge with
-/// a certified curve: where the ring's vertices and the loop's points
-/// share every azimuth and height with run vertices, as on coaxial
-/// revolves' walls, every plain path runs through one. The decided readings
-/// agree because the ring does not cross the run ([`paths_rung`]'s
-/// premise), so a detour may decide a ring whose plain pairs only
-/// escalated. A ring nothing decides otherwise is [`RingSide::Unsaid`].
+/// **So it is one question, and the record holds its answer alone**
+/// (**`RingPathRead::RingSide`**, [`ask_in_turn`]), and not what gave it: a
+/// member decides by a path that its box leaves in band. A path left in band
+/// is dropped for the answer behind it, so that answer has to be every
+/// member's:
+///
+/// - **A side** is. A later path reads the same side, and a ring clear of a
+///   piece of no width is outside it by any path.
+/// - **A tie** is, since no path decides at any member where neither piece has
+///   width. A point of either outline is then within the zero of another of its
+///   edges, and so is the end that a path arrives at. The crossing reading gives
+///   an end within the zero of an edge's surface the meeting that a run joins to
+///   it, however aslant the path and however far back the crossing
+///   ([`geom_brep::curve_face::cross()`]'s end rule), and a meeting at an end
+///   says nothing.
+/// - **No side said** is where every path and the width passed, none in band.
+///
+/// What a path that passed left undecided on the way stays beside the answer.
+///
 /// The parity does not depend on the path on any of these kinds
 /// (`crate::ring_path`'s module docs: on a cylinder, an annulus, two closed
 /// curves cross an even number of times), so a run edge of any carrier the
@@ -6410,43 +6439,54 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         .expect_described()
         .spline_chart()
         .is_some();
-    // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
-    let side = climb(
-        Answering::Any,
-        [
-            SideReading::Sliver,
-            SideReading::Vertices,
-            SideReading::Middles,
-            SideReading::Width,
-        ],
-        |reading| {
-            let read = match reading {
-                SideReading::Sliver if !spline => return Rung::Passes,
-                SideReading::Sliver => {
-                    let read = new.side(&old, &points, band);
-                    Ok(Ok(read
-                        .ok()
-                        .flatten()
-                        .filter(|&side| side == RingSide::Out)))
-                }
-                SideReading::Vertices => paths_from(&points),
-                SideReading::Middles => {
-                    ring_middles(body, ring).and_then(|middles| paths_from(&middles))
-                }
-                SideReading::Width => Ok(new.side(&old, &points, band).map_err(PathRefusal::Band)),
-            };
-            let read = match read {
-                Ok(read) => read,
-                Err(fault) => return Rung::Aborts(Err(fault)),
-            };
-            Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
-        },
-    )
-    .into_reading();
-    match side.map(Option::transpose) {
-        Ok(side) => Ok(side?.unwrap_or(RingSide::Unsaid)),
-        Err(refusal) => Err(refusal.at(newf)),
-    }
+    let read = || {
+        // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
+        climb(
+            Answering::Any,
+            [
+                SideReading::Sliver,
+                SideReading::Vertices,
+                SideReading::Middles,
+                SideReading::Width,
+            ],
+            |reading| {
+                let read = match reading {
+                    SideReading::Sliver if !spline => return Rung::Passes,
+                    SideReading::Sliver => {
+                        let read = new.side(&old, &points, band);
+                        Ok(Ok(read
+                            .ok()
+                            .flatten()
+                            .filter(|&side| side == RingSide::Out)))
+                    }
+                    SideReading::Vertices => paths_from(&points),
+                    SideReading::Middles => {
+                        ring_middles(body, ring).and_then(|middles| paths_from(&middles))
+                    }
+                    SideReading::Width => {
+                        Ok(new.side(&old, &points, band).map_err(PathRefusal::Band))
+                    }
+                };
+                let read = match read {
+                    Ok(read) => read,
+                    Err(fault) => return Rung::Aborts(Err(fault)),
+                };
+                Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
+            },
+        )
+        .into_reading()
+    };
+    let asked = |()| match read().map(Option::transpose) {
+        Ok(Ok(side)) => Ok(Answered::<_, ()>::bare(side.unwrap_or(RingSide::Unsaid))),
+        Ok(Err(fault)) => Err((Box::new(fault), Err(Aborts))),
+        Err(refusal) => {
+            let ending = refusal.ending_of_all();
+            Err((Box::new(refusal.at(newf)), Ok(ending)))
+        }
+    };
+    ask_in_turn(RingPathRead::RingSide, [()], asked, |&(_, ending)| ending)
+        .map(|said| said.answer)
+        .map_err(|(refusal, _)| *refusal)
 }
 
 /// **Whether `ring`, a loop of `oldf`, lies on `newf`'s side** of an edge
@@ -8430,6 +8470,21 @@ enum RingSide {
     /// no width: one is empty and the other all the rest, and neither's loop
     /// says which it is ([`LoopLegs`]).
     Tied,
+}
+
+impl Answer for RingSide {
+    /// Negative inside and Positive outside. Zero where no side is said, and
+    /// then whether the ring is tied between the pieces.
+    fn says(self) -> Says {
+        let tied = |sign| [Some((RingPathRead::RingTied.erased(), sign)), None];
+        let (sign, beside) = match self {
+            Self::In => (Sign::Negative, [None, None]),
+            Self::Out => (Sign::Positive, [None, None]),
+            Self::Unsaid => (Sign::Zero, tied(Sign::Negative)),
+            Self::Tied => (Sign::Zero, tied(Sign::Positive)),
+        };
+        Says { sign, beside }
+    }
 }
 
 /// A representative point of a loop (its anchor vertex).

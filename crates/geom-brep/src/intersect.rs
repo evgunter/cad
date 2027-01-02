@@ -1910,6 +1910,43 @@ pub fn plane_plane_section<T: Decide>(
     Ok(PlanePlaneSection::Line(Curve3::line(foot, dir)))
 }
 
+/// **How far a stored vertex `p` stands from the line that two planes meet in**,
+/// unsigned, as far as the run's rounding `reach` can say
+/// ([`geom_core::Band::rounding_reach`]); `None` for a pair that is not
+/// two planes.
+///
+/// `p`'s feet on the two planes stand apart by its distance from their line
+/// times their sine, so the distance is the feet's over the sine. What rounds
+/// the feet's is where `p` was stored: a vertex cut out of an edge rounds at
+/// that edge's size, and neither `p` nor the planes say what it was. So the
+/// length is the longest that a run has, the session box's diagonal, as for any
+/// pose whose extent is not there to read (geom-core's README, "Float
+/// rounding"). Over the sine it is the quotient's lever, and past the reach the
+/// quotient is not determined at ε ("Re-posing, never charging"). So the sine is
+/// taken no smaller than puts that lever at the reach. By the reach's definition
+/// the rounding budget of a length in the box is then within `(K − 1)·ε` of what
+/// is returned, at any sine, and two planes that are parallel divide by nothing
+/// that vanishes.
+///
+/// So a reading decided past the band says that `p` is off the line, and one
+/// that is not says nothing: where the sine is cut, `p` may stand farther off
+/// than is returned.
+#[must_use]
+pub fn off_the_planes_line<T: Real>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    p: Point3<T>,
+    reach: T,
+) -> Option<T> {
+    let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
+        return None;
+    };
+    let (n1, n2) = (fa.axis(), fb.axis());
+    let feet_apart = (n1 * fa.height(p) - n2 * fb.height(p)).norm();
+    let least = T::from_f64(geom_core::tolerance::SESSION_BOX_DIAGONAL) / reach;
+    Some(feet_apart / n1.cross(n2).norm().max(least))
+}
+
 /// The classified plane×sphere section — every configuration's closed
 /// form (rung 1: the trileans run before any rung, C5; **no fitted
 /// chord anywhere in this pair** — the locus is an exact `Circle`).

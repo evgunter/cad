@@ -753,14 +753,15 @@ fn a_spline_bounded_wall_island_decides_its_bystanders() {
 /// and a piece of no width: a strut up the ruling at azimuth 0 from height 0.2
 /// to 0.8, and a chord straight back down it. Returns the body, the wall, the
 /// piece's face and the rings.
-fn sliver_beside<const N: usize>(
-    points: [Point3<f64>; N],
-) -> (Body<f64>, FaceKey, FaceKey, [LoopKey; N]) {
-    let mut body = Body::<f64>::new();
+fn sliver_beside<T: Decide + crate::props::AtRestPolicy, const N: usize>(
+    points: [Point3<T>; N],
+) -> (Body<T>, FaceKey, FaceKey, [LoopKey; N]) {
+    let mut body = Body::<T>::new();
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
     let rings = points.map(|p| ring_at(&mut body, face, p, &[]));
-    let strut = ring_at(&mut body, face, at(0.0, 0.2), &[at(0.0, 0.8)]);
+    let [foot, top] = [0.2, 0.8].map(|v| at(0.0, v).map(T::from_f64));
+    let strut = ring_at(&mut body, face, foot, &[top]);
     let LoopBoundary::Cycle { first } = body.get_loop(strut).unwrap().boundary else {
         panic!("a strut is a cycle");
     };
@@ -817,7 +818,7 @@ fn an_edge_up_and_back_alone_bounds_no_sliver() {
     let all_round = body.mfkrh_piece_minting(strut, tol()).unwrap().face;
     let width = |body: &Body<f64>, f| LoopLegs::of(body, f).unwrap().sliver_width(band());
     assert_eq!(width(&body, all_round), Ok(None), "one edge, both sides");
-    let (body, _, sliver, []) = sliver_beside([]);
+    let (body, _, sliver, []) = sliver_beside::<f64, 0>([]);
     assert!(matches!(width(&body, sliver), Ok(Some(_))), "two edges");
 }
 
@@ -1546,6 +1547,78 @@ fn a_point_inside_a_carried_segment_is_on_the_chord_its_join_makes() {
                 assert!(early.distance(made) < 1e-12, "{turn}: {early:?} {made:?}");
             }
         }
+    }
+}
+
+/// **The record holds a ring's side and no path to it, and over a box the side
+/// that every member reads**: a ring beside a piece of no width, `u` round from
+/// it, where the piece that was left has width and where it has none. A box on
+/// one side of the piece's line records what each member does, which is one
+/// answer. *Breaks if* a box says that no side is said where a member has one:
+/// from the line to clear of it, something is left open.
+#[test]
+fn a_rings_side_is_all_that_its_record_holds() {
+    fn read<T: Decide + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+        u: T,
+        thin: bool,
+    ) -> (Option<RingSide>, Vec<String>, usize) {
+        let p = Point3::new(u.cos(), u.sin(), T::from_f64(0.5));
+        let (body, face, sliver, [ring]) = sliver_beside([p]);
+        let oldf = if thin { sliver } else { face };
+        let bracket = geom_core::k_stats::Bracket::open();
+        let side = path_ring_side(&body, (oldf, sliver), ring, band());
+        let log = bracket.finish();
+        let said = |v: &geom_core::k_stats::Verdict| format!("{} {:?}", v.predicate, v.sign);
+        let said = log.verdicts.iter().map(said).collect();
+        (side.ok(), said, log.escalations.len())
+    }
+    let boxed = |lo: f64, hi: f64, thin| {
+        use geom_core::sym::{ParamSymbol, Sym, SymBudget, with_session};
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        with_session(budget, || {
+            let u = ParamSymbol::new(test_utils::symbol_id("ring_round"));
+            let range = geom_core::Interval::from_bounds(lo, hi);
+            read(Sym::param_over(u, range, lo, hi), thin)
+        })
+        .0
+    };
+    for (thin, clear) in [(false, RingSide::Out), (true, RingSide::Tied)] {
+        for (lo, hi, want) in [(0.0, 0.0, RingSide::Unsaid), (0.79, 0.81, clear)] {
+            let box_of = boxed(lo, hi, thin);
+            assert_eq!(
+                (box_of.0, box_of.2),
+                (Some(want), 0),
+                "{lo} to {hi}, {thin}"
+            );
+            for u in [lo, 0.5 * (lo + hi), hi] {
+                assert_eq!(read(u, thin), box_of, "{u} of {lo} to {hi}, {thin}");
+            }
+        }
+        let open = boxed(0.0, 0.2, thin);
+        assert!(open.2 > 0, "{thin}: {open:?}");
+    }
+}
+
+/// **Each answer on a ring's side is said apart from the others, and each
+/// decision it is said by has words** ([`crate::decision_words`]), for a side
+/// that turns between a leaf and its witness.
+#[test]
+fn each_answer_on_a_rings_side_is_said_apart_and_in_words() {
+    let answers = [
+        RingSide::In,
+        RingSide::Out,
+        RingSide::Unsaid,
+        RingSide::Tied,
+    ];
+    let says = answers.map(Answer::says);
+    for (at, one) in says.iter().enumerate() {
+        assert!(!says[..at].contains(one), "{one:?} is said twice");
+    }
+    for read in [RingPathRead::RingSide, RingPathRead::RingTied] {
+        assert!(crate::decision_words(read.erased()).is_some(), "{read:?}");
     }
 }
 

@@ -3396,6 +3396,12 @@ fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
     matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
+/// Whether kinds `a` and `b` are a plane and a cone, either way round.
+pub(super) fn plane_cone(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Cone, Plane};
+    matches!((a, b), (Plane, Cone) | (Cone, Plane))
+}
+
 /// **The section a germ rides, carried**, where the germ lies inside a
 /// face of at least one operand and rides the carried lane
 /// ([`germ_rides_carried`]); `None` otherwise, the germ read on its
@@ -3733,15 +3739,17 @@ fn plane_cone_refused<T: crate::props::AtRestPolicy>(
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
 ) -> bool {
-    use geom::SurfaceKind::{Cone, Plane};
-    matches!(sections.held(a, b), Some(Err(_)))
-        && matches!(
-            (
-                keyed_surface(a.0, a.1).1.kind(),
-                keyed_surface(b.0, b.1).1.kind()
-            ),
-            (Plane, Cone) | (Cone, Plane)
-        )
+    plane_and_cone(a, b) && matches!(sections.held(a, b), Some(Err(_)))
+}
+
+/// **Whether faces `a` and `b` are a plane and a cone** ([`plane_cone`]):
+/// asked before their section where only such a pair's is read.
+pub(super) fn plane_and_cone<T: geom_core::Real>(
+    a: (&Body<T>, FaceKey),
+    b: (&Body<T>, FaceKey),
+) -> bool {
+    let kind = |(body, f): (&Body<T>, FaceKey)| keyed_surface(body, f).1.kind();
+    plane_cone(kind(a), kind(b))
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
