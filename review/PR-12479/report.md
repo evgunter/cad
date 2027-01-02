@@ -80,7 +80,7 @@ refused, as the PR says. The unit row at 8 u holds it.
 
 ## Does the edge still get the closed form?
 
-Yes. Six read files, written and read four times (`trip9.py`): the printed
+Yes. Five of the files read (one at two ε), written and read four times (`trip9.py`): the printed
 splines come out as circles, ellipses and lines. Each conic keeps its kind, and
 its numbers move by at most 1.1e-16 m at a trip, its ends by 8.9e-16.
 Where the print is near enough for main, `own_piece` is not asked.
@@ -95,7 +95,7 @@ Where the print is near enough for main, `own_piece` is not asked.
    `run-u6-l0.3-a0.5-s0-S1.5` (`slant5.py`) goes back by centimetres in mid-edge.
    **The body is right**, and main reads the same print where it is within u of
    the ellipse, so nothing in the code needs to change. Say what is stopped: a
-   print that runs out past an end, misses a stretch, or takes the other arc.
+   print that runs on past an end or misses a stretch.
    Confidence: high.
 2. **MINOR, tests. One arm is held by no test I ran**: the band kept inside the
    printed curve's tube (`past.min(round_printed)`), though the PR says "red
