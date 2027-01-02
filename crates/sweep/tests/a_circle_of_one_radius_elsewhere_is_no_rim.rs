@@ -98,6 +98,8 @@ fn a_frustum_through_a_plate_with_a_hole_of_its_top_radius_builds() {
                         topo::RimWedgeRead::Radius
                             | topo::RimWedgeRead::Center
                             | topo::RimWedgeRead::AxisParallel
+                            | topo::RimWedgeRead::OneCircle
+                            | topo::RimWedgeRead::RimExists
                     )
                 )
             })

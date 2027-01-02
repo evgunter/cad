@@ -120,9 +120,8 @@ and the toolbar's `Open…`. Two of them need a word:
 
 - **`plate.pncad`** shows a slab with no holes. The tolerance study
   reads the web between the two holes from the extrudes that would cut
-  them, and does not cut them. *Not yet*: the certified study of the cut
-  plate
-  (`work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md`).
+  them, and does not cut them. *Not yet*: the study's document with its
+  holes cut (`work/reachhold/the-plate-document-never-cuts-its-holes.md`).
 - **`chain.pncad`** has findings from the check registry about its bars
   and pins: the bars have no bores, so each pin stands inside the ends of
   the bars that it joins.

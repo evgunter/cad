@@ -56,15 +56,15 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real};
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment, placement_on_carrier};
 use crate::{Body, FaceKey};
 use geom_brep::PairSide;
-use geom_core::ladder::{
-    Answering, IdentityLadder, Refusal, Rung, climb, climb_any, read_identity,
-};
+use geom_core::ladder::{Answering, AskedIdentity, Refusal, Rung, ask_identity, climb, climb_any};
 
 geom_core::decisions! {
     /// How two rims on one circle cover each other.
     pub enum RimWedgeRead {
         /// The two faces end on one circle, asked of every pair of theirs.
         RimExists,
+        /// Two circles are one, asked of their three data.
+        OneCircle,
         /// The two radii are one.
         Radius,
         /// The two centres are one.
@@ -244,9 +244,9 @@ pub(crate) enum RimRouting {
 /// only whether a rim exists asks [`rim_exists`] ([`Answering::Any`]): every pair decided
 /// one answers it alike, so an undecided pair ahead is superseded.
 ///
-/// **The comparison is the identity ladder's** ([`same_circle`] reads
-/// [`read_identity`], as `carrier_eq`'s curved rungs do); only the
-/// subject is local. `carrier_eq` compares SURFACE carriers for a
+/// **The comparison is the identity ladder's** ([`same_circle`] asks it
+/// through [`ask_identity`]; `carrier_eq`'s curved rungs read the same
+/// ladder); only the subject is local. `carrier_eq` compares SURFACE carriers for a
 /// material-side relation (`SameOriented` / `SameOpposite` /
 /// `Distinct`); a rim is a CURVE with no material side, so the
 /// question here is only "are these two boundary edges the same
@@ -328,8 +328,9 @@ fn rim_pairs<T: Decide>(
 }
 
 /// Whether two circles are one, on their own data at `band`: the
-/// identity ladder ([`read_identity`]), so an in-band radius never hides
-/// a centre decided elsewhere. Radius and centre first, angle last — the
+/// identity ladder asked as one question ([`ask_identity`]), so an in-band
+/// radius neither hides a centre decided elsewhere nor stays on the
+/// record beside it. Radius and centre first, angle last — the
 /// two LENGTH data separate almost every non-rim pair definitely and
 /// cheaply. [`shared_rim`]'s docs carry the rest. The circles' one
 /// margin, where every datum decides Zero: the data's, taken jointly.
@@ -338,7 +339,8 @@ fn same_circle<T: Decide>(
     rb: Rim<T>,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Escalation<RimWedgeRead>> {
-    match read_identity(
+    ask_identity(
+        RimWedgeRead::OneCircle,
         [
             (RimWedgeRead::Radius, Margin::of(ra.radius() - rb.radius())),
             (
@@ -356,11 +358,11 @@ fn same_circle<T: Decide>(
             ),
         ],
         band,
-    ) {
-        IdentityLadder::Apart { .. } => Ok(None),
-        IdentityLadder::Zero(margin) => Ok(margin),
-        IdentityLadder::Undecided(diag) => Err(diag),
-    }
+    )
+    .map(|asked| match asked {
+        AskedIdentity::One(margin) => margin,
+        AskedIdentity::Apart => None,
+    })
 }
 
 /// **The curve two faces are tangent along**: a circle (a rim both faces'

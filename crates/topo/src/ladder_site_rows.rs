@@ -1,7 +1,7 @@
 //! **Each ladder asked as one question, a box of it against its members**
 //! ([`geom_core::test_support::members`]): the boundary pre-passes of a
 //! polygon, a trimmed wall and a solid, a loop's plane and its one circle,
-//! and two faces' common rim. A pose moves with one parameter; where a box
+//! whether two circles are one, and which rim two faces share. A pose moves with one parameter; where a box
 //! of it answers with no escalation, every member answers so and leaves that
 //! record.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -292,6 +292,14 @@ fn drum<T: Decide + AtRestPolicy>() -> (Body<T>, crate::FaceKey) {
     (body, wall)
 }
 
+/// The drum with each rim's radius restated.
+fn rims_at<T: Decide + AtRestPolicy>(p: T, drum: &Body<T>, [one, two]: [Off; 2]) -> Body<T> {
+    // The stored 1.5s are one rim's radius, the strut's place and the
+    // other rim's radius.
+    let to = [off(p, one), T::from_f64(1.5), off(p, two)];
+    restated(drum.clone(), (Stored::Curve, 1.5), &to)
+}
+
 #[test]
 fn two_faces_common_rim_records_what_every_member_records() {
     fn read<T: Decide + AtRestPolicy>(
@@ -299,13 +307,8 @@ fn two_faces_common_rim_records_what_every_member_records() {
         (drum, wall): &(Body<T>, crate::FaceKey),
         [a, b]: [[Off; 2]; 2],
     ) -> Option<bool> {
-        // The stored 1.5s are one rim's radius, the strut's place and the
-        // other rim's radius.
-        let of = |[one, two]: [Off; 2]| {
-            let to = [off(p, one), T::from_f64(1.5), off(p, two)];
-            restated(drum.clone(), (Stored::Curve, 1.5), &to)
-        };
-        crate::rim_wedge::rim_exists(&of(a), *wall, &of(b), *wall, band()).ok()
+        let (a, b) = (rims_at(p, drum, a), rims_at(p, drum, b));
+        crate::rim_wedge::rim_exists(&a, *wall, &b, *wall, band()).ok()
     }
     let (tally, said) = restated_trials(
         (0x1050_2006, 1_500),
@@ -318,6 +321,116 @@ fn two_faces_common_rim_records_what_every_member_records() {
     tally.holds("rim_exists", 300);
     // Some pose reads each way and some neither, so the band is reached.
     assert_eq!(said.len(), 3, "{said:?}");
+}
+
+/// The drum's two rims on each of two copies, each rim's radius moved: which
+/// pair answers is the rim, and the record places it.
+#[test]
+fn which_rim_two_faces_share_records_what_every_member_records() {
+    fn read<T: Decide + AtRestPolicy>(
+        p: T,
+        (drum, wall): &(Body<T>, crate::FaceKey),
+        [a, b]: [[Off; 2]; 2],
+    ) -> Option<Option<bool>> {
+        let (a, b) = (rims_at(p, drum, a), rims_at(p, drum, b));
+        let shared = crate::rim_wedge::shared_rim(&a, *wall, &b, *wall, band()).ok()?;
+        // The rims are 1 apart along the drum's axis.
+        Some(shared.map(|(rim, _)| rim.center().z.lo() > 0.5))
+    }
+    let (tally, said) = restated_trials(
+        (0x1226_2003, 1_500),
+        (drum::<f64>(), drum::<geom_core::Interval>()),
+        |draw| [(); 2].map(|()| [(); 2].map(|()| moved(draw, 1.5))),
+        read,
+        read,
+    );
+    eprintln!("shared: {said:?} {tally:?}");
+    tally.holds("shared_rim", 300);
+    // Either rim, neither, and undecided.
+    assert_eq!(said.len(), 4, "{said:?}");
+}
+
+/// A circle about an axis `tilt` off `z`.
+fn circle<T: Decide>(radius: T, [x, y, z]: [T; 3], tilt: T) -> geom::Circle<T> {
+    geom::Circle::new(
+        geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            Point3::new(x, y, z),
+            geom_core::UnitVec3::along(Vec3::new(T::zero(), tilt, T::one())),
+            Vec3::unit_x(),
+        )),
+        geom_core::Size::fixture(radius),
+    )
+}
+
+/// Whether a circle of radius 1.5 is one with another, whose radius, centre
+/// and tilt are each held or moved about the band: a datum decided apart
+/// answers past one that only some members decide.
+fn one_circle<T: Decide>(p: T, [radius, x, y, z, tilt]: [Off; 5]) -> Option<bool> {
+    let still = circle(T::from_f64(1.5), [T::zero(); 3], T::zero());
+    let rim = crate::rim_wedge::Rim::of_circle(&still);
+    let at = [x, y, z].map(|o| off(p, o));
+    let other = circle(off(p, radius), at, off(p, tilt));
+    crate::rim_wedge::circle_is_rim(other, rim, band()).ok()
+}
+
+/// [`one_circle`]'s boxes, read by `over`, against their members.
+fn circles_record_alike(
+    drawn: (u64, usize),
+    over: impl Fn(geom_core::Interval, [Off; 5]) -> Option<bool>,
+) {
+    let (tally, said) = restated_trials(
+        drawn,
+        ((), ()),
+        |draw| [1.5, 0.0, 0.0, 0.0, 0.0].map(|at| draw.held_or_moved(at, Tol::witness())),
+        |p, (), pose| over(p, pose),
+        |p, (), pose| one_circle(p, pose),
+    );
+    eprintln!("circles: {said:?} {tally:?}");
+    tally.holds("same_circle", 1_000);
+    // Some pose reads each way and some neither, so the band is reached.
+    assert_eq!(said.len(), 3, "{said:?}");
+}
+
+#[test]
+fn whether_two_circles_are_one_records_what_every_member_records() {
+    circles_record_alike((0x1226_0001, 6_000), one_circle);
+}
+
+/// The same at the scalar a drive certifies on, the pose's parameter a
+/// symbol over the box.
+#[test]
+fn whether_two_circles_are_one_records_what_every_member_records_at_sym() {
+    use geom_core::Sym;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 32,
+    };
+    circles_record_alike((0x1226_1002, 2_000), |p, pose| {
+        let read = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("p"));
+            one_circle(Sym::param_over(symbol, p, p.lo(), p.hi()), pose)
+        };
+        with_session(budget, read).0
+    });
+}
+
+/// Two circles left undecided leave one escalation, under the question's
+/// name, and the refusal that comes back is the datum's: a reader of the log
+/// looks for `OneCircle`.
+#[test]
+fn two_circles_left_undecided_are_on_the_log_under_the_question() {
+    use crate::RimWedgeRead;
+    let at_origin = |radius| circle(radius, [0.0; 3], 0.0);
+    let rim = crate::rim_wedge::Rim::of_circle(&at_origin(1.5));
+    let bracket = geom_core::k_stats::Bracket::open();
+    let near = at_origin(1.5 + 5.5 * band().zero());
+    let got = crate::rim_wedge::circle_is_rim(near, rim, band());
+    let log = bracket.finish();
+    assert_eq!(got.unwrap_err().decision(), RimWedgeRead::Radius);
+    let on: Vec<Option<RimWedgeRead>> =
+        log.escalations.iter().map(|e| e.source.decided()).collect();
+    assert_eq!(on, [Some(RimWedgeRead::OneCircle)]);
 }
 
 /// **A complex read against a surface at every witness**

@@ -73,7 +73,7 @@
 //! `spacing_range` asks `certified_range` of the plate with its holes
 //! cut ([`crate::plate::cut_plate`]). The study's own document reads
 //! the web off the hole extrudes and never subtracts them; `cut_wall`
-//! holds the two to one web, over a box that both certify.
+//! holds the two to one web, over the widest box that certifies whole.
 //!
 //! Beside each certified answer the Monte-Carlo lane answers the same
 //! question advisorily, labeled, with its count and seed.
@@ -340,15 +340,15 @@ fn spacing_range(tol: Tol) {
 ///
 /// [`crate::plate::cut_plate`] is the natural spelling: the holes
 /// subtracted from the blank, the web read off the cut part's bore
-/// walls. Over the whole box at `1e-9` of the study, one leaf, it
-/// certifies, as the study's own document does.
+/// walls. Over [`CERTIFIABLE_FRACTION`] of the study, one leaf, it
+/// certifies, as the study's own document does ([`ceiling`]).
 ///
 /// It is held to the study, not only to having answered: the web read
 /// off the cut part's bores is the study's measurement, so the cut's
 /// certified worst case contains the `f64` web at the nominal and agrees
 /// with the uncut document's over the same box.
 fn cut_wall(tol: Tol) {
-    let s = 1.0e-9;
+    let s = CERTIFIABLE_FRACTION;
     let whole = DriveConfig {
         max_leaves: 1,
         ..DriveConfig::default()
@@ -421,7 +421,7 @@ fn cut_wall(tol: Tol) {
     );
     println!(
         "   the holes cut from the blank, the web read off the cut part's bore walls, over \
-         1e-9 of the study: CERTIFIED, web [{:.12}, {:.12}] mm against the study's [{:.12}, \
+         {s:.3} of the study: CERTIFIED, web [{:.12}, {:.12}] mm against the study's [{:.12}, \
          {:.12}] mm, nominal {:.12} mm",
         lo * 1e3,
         hi * 1e3,
