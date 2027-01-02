@@ -71,6 +71,7 @@ mod letterforms;
 pub mod lily;
 mod mcchain;
 pub mod mcplate;
+pub mod nameplate;
 mod oracles;
 pub mod patch_quadrature;
 pub mod plate;
@@ -1079,6 +1080,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!("\n-- two square-wire springs (one wire swept along a helix, and along a screw) --");
     visit(&springs::stop(tol));
+
+    println!("\n-- a nameplate (a text in a profile, cut into a plate and raised on one) --");
+    visit(&nameplate::stop(tol));
 }
 
 /// The certified cells: the plate's tolerance study (M10-6 §6), the

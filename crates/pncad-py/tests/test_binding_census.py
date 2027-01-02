@@ -1594,6 +1594,7 @@ BOUND_AS = {
     "StepMap": "SplitOutcome.step_map",
     "SectionMap": "SplitOutcome.section_map",
     "StrutMap": "SplitOutcome.strut_map",
+    "CharMap": "SplitOutcome.char_map",
     # A profile's pieces cross as opaque text, one per canonical
     # segment, which is what the role-name doors take.
     "ProfilePieces": "Doc.pieces",
@@ -1627,6 +1628,14 @@ BOUND_AS = {
     # its letters come to is at the same word.
     "TextFault": "EvaluationError.inner_kind",
     "LetterFault": "EvaluationError.inner_kind",
+    # Python's `Text` is the entry among a profile's loops, its anchor a
+    # pair of words; the string as the document holds it is read from its
+    # variable, by `Doc.text` and `Doc.char_ids`.
+    "TextEntry": "Text",
+    "TextAnchor": "Text",
+    "TextAlong": "Text",
+    "TextAcross": "Text",
+    "TextDecl": "VarDecl.text",
     # Why a family's members could not be listed: the evaluator turns
     # it into its node refusal (`MemberCountFault::node_error`), so it
     # crosses as the tags `index_count` / `index_count_out_of_range`.
@@ -2021,14 +2030,6 @@ FAMILIES: dict[str, str] = {
         "change and the bound that passes, `.cusp()` for a declared "
         "cusp). Closing it needs a Python shape for the value and one "
         "test row per `FailureLever` arm."
-    ),
-    "B-TEXT": (
-        "a text and a font as Python writes and reads them: "
-        "`VarDecl.text`, `VarDecl.font`, the font that ships, and what a "
-        "held variable of either kind answers. It is the third PR of "
-        "`work/newverbs/"
-        "a-sketch-holds-text-in-a-font-that-the-document-carries.md`, "
-        "with the sketch's entry that draws one."
     ),
 }
 
@@ -2787,21 +2788,16 @@ NOT_BOUND = {
     # refusal, its nodes riding the payload as `NodeId`s.
     "load_refusal_said": SHAPE,
     "node_text": SHAPE,
+    # A font file and the version of its reader are `Font`'s own, and a
+    # font is taken whole.
+    "File": SHAPE,
+    "FileHash": SHAPE,
+    "ReaderId": SHAPE,
+    # A letter in a name crosses as opaque text, and the letters that a
+    # refusal is about cross in its message.
+    "LetterRef": SHAPE,
+    "Letters": SHAPE,
     "var_text": SHAPE,
-    "CharId": f"{GAP}: B-TEXT the identity of one character of a text",
-    "CharMap": f"{GAP}: B-TEXT what a split or an inline makes of each `CharId`",
-    "File": f"{GAP}: B-TEXT a font file that a document holds",
-    "FileHash": f"{GAP}: B-TEXT the name of a font file",
-    "Font": f"{GAP}: B-TEXT a font: its file and its reader",
-    "ReaderId": f"{GAP}: B-TEXT the version of the font reader",
-    "LetterRef": f"{GAP}: B-TEXT how a name says an outline of a letter",
-    "Letters": f"{GAP}: B-TEXT the characters that a refusal is about",
-    "TextAcross": f"{GAP}: B-TEXT a place of a text's anchor",
-    "TextAlong": f"{GAP}: B-TEXT a place of a text's anchor",
-    "TextAnchor": f"{GAP}: B-TEXT which place of a text stands where it says",
-    "TextEntry": f"{GAP}: B-TEXT a text among a profile's loops",
-    "Text": f"{GAP}: B-TEXT a string and the identities of its characters",
-    "TextDecl": f"{GAP}: B-TEXT a text as an edit writes it",
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "VarRef": f"{GAP}: B-VAR-ID a variable's minted identity",
     "node_kind_noun": SHAPE,
@@ -4547,6 +4543,9 @@ ARMS_SPELLED_BY_A_PROPERTY = {
 #: findings, the two `Datum` arms, the `Mesh` field and the `Sweep` and
 #: `Path` node arms, are bound and gone from this table.
 MEMBERS_NOT_BOUND = {
+    # A font is taken whole: its file and its reader are the document's.
+    "Font::file": INTERIOR,
+    "Font::reader": INTERIOR,
     # A `⊔`'s piece as an evaluation holds it (`editor_core::Piece`),
     # which shares its name with Python's profile `Piece` and nothing
     # else: Python reads a `⊔`'s pieces as the bodies its value holds,
@@ -4633,10 +4632,6 @@ MEMBERS_NOT_BOUND = {
     # mechanical. It waits on the shape of its address, which is still
     # a slot and is to change:
     # `work/refs/set-expression-is-still-slot-addressed.md`.
-    "InlineOutcome::char_map": f"{GAP}: B-TEXT `CharMap` is not bound",
-    "SplitOutcome::char_map": f"{GAP}: B-TEXT `CharMap` is not bound",
-    "VarDecl::Text": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
-    "VarDecl::Font": f"{GAP}: B-TEXT no `VarDecl` constructor builds this arm",
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitness": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     "DocEdit::ReWitnessBulk": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",

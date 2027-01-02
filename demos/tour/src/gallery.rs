@@ -63,6 +63,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("s_duct", crate::skinned::s_duct_gallery_document(tol)),
         ("duct_adapter", crate::adapter::gallery_document(tol)),
         ("spring", crate::springs::document(tol).0),
+        ("nameplate", crate::nameplate::gallery_document(tol)),
     ];
     for (name, _) in &documents {
         let last = dir.join(format!("{name}.pncad"));

@@ -74,6 +74,7 @@ does, you can do. `demos/README.md` says more of each scene.
 | `projectbox.rs`, `cutaway.rs` | a long chain of booleans on one part, and that part cut open |
 | `letterforms.rs`, `az.rs` | solids whose shadows are letters, by intersection |
 | `bossplate.rs` | a round boss standing out of a plate |
+| `nameplate.rs` | a part number cut into a plate and raised on one, and rewritten by one edit |
 | `curvedcut.rs` | an engraved cylinder, cut by a tilted plane |
 | `snowman.rs` | two balls under all three booleans, and the waist rounded |
 | `twopeg.rs` | two plates that locate on two pegs, then become one body |
@@ -136,6 +137,7 @@ few to begin with:
 |---|---|
 | `examples/bracket.py` | the whole journey, and the STEP file read back |
 | `tests/test_paths.py`, `test_traced_profile.py` | profiles |
+| `tests/test_text.py` | a text in a profile, cut, raised and edited |
 | `tests/test_document.py`, `test_variables.py` | documents, edits and variables |
 | `tests/test_selectors.py`, `test_readback.py` | selecting, and reading geometry back |
 | `tests/test_mesh.py` | meshes and STL |

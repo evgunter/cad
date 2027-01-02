@@ -9,6 +9,8 @@ the guide's own executed blocks.
 from typing import Literal
 
 from pncad import (
+    Font,
+    Text,
     Opening,
     OpeningMode,
     Each,
@@ -803,6 +805,24 @@ on_the_face_level: NodeId = doc.draw_on_face(
     orient=Orientation.identity(),
     traced=[(upright, cap_name)],
 )
+# A text alone, or beside a loop, its string and font in place or read.
+lettered: NodeId = doc.insert(Node.profile(Text("PN 104", height=7 * m)))
+beside: NodeId = doc.insert(
+    Node.profile(
+        [
+            circle((0 * m, 0 * m), 1 * m),
+            Text(
+                VarName("word"),
+                height=Formula.length_in(7, m),
+                at=(3 * m, 0 * m),
+                along=(0, 1),
+                anchor=("middle", "top"),
+                font=Font.straight(),
+            ),
+        ]
+    )
+)
+worded: DocEdit = DocEdit.declare_var(VarName("word"), VarDecl.text("PN 104"))
 # The advisory checks: a report out of one door, a gate the caller
 # opens at the other, and the subject a finding names.
 report: ChecksReport = run_checks(doc, seamed)

@@ -50,6 +50,7 @@ from pncad import (
     CapEnd,
     LoftMatch,
     Node,
+    Text,
     NodeId,
     NodePick,
     Ray,
@@ -481,6 +482,10 @@ tag: EntityKind = evaluate(doc).resolve("a face").status  # ty: error
 # A profile drawn on a face. The SPIN is an angle slot, so a bare
 # number cannot mean radians by convention...
 doc.draw_on_face(solid, "a face", circle((0 * m, 0 * m), 1 * m), spin=0.3)  # ty: error
+
+# A text's height is a length, and its anchor one of the places it has.
+Node.profile(Text("PN", height=7))  # ty: error
+Node.profile(Text("PN", height=7 * m, anchor=("left", "baseline")))  # ty: error
 
 # ...and a length cannot stand for an angle, nor an angle for a slide.
 doc.draw_on_face(solid, "a face", circle((0 * m, 0 * m), 1 * m), spin=1 * m)  # ty: error

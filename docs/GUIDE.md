@@ -1322,6 +1322,63 @@ except EvaluationError as refusal:
     assert refusal.kind == "profile"
 ```
 
+### A text in a profile
+
+A `Text` stands in a profile's list beside its other loops, or alone. It
+says a string, the height of a capital, and where its anchor stands. A
+letter is an outline like any other, so one extrude raises the whole
+text, and one subtract cuts it.
+
+```python
+from pncad import (
+    Doc, DocEdit, EvaluationError, Node, Settle, Text, VarDecl, VarName, evaluate, load, mm, rectangle
+)
+
+doc = Doc()
+outline = doc.insert(Node.profile(rectangle((0 * mm, 0 * mm), 60 * mm, 16 * mm)))
+plate = doc.insert(Node.extrude(outline, 4 * mm))
+ev = evaluate(doc)
+top = max(ev.all_faces(plate), key=lambda f: ev.face_frame(plate, f).origin[2].meters)
+
+# The string is a variable of the document, so that one edit rewrites it.
+number = VarName("number")
+doc.apply(DocEdit.declare_var(number, VarDecl.text("PN 104-B")))
+word = Text(number, height=7 * mm, anchor=("middle", "middle"))
+drawn = doc.draw_on_face(plate, top, word)
+letters = doc.insert(Node.extrude(drawn, -0.6 * mm))
+engraved = doc.insert(Node.subtract(plate, letters))
+
+
+def volume(doc, node):
+    body = evaluate(doc).value(node).body()
+    return body.mass_properties(Settle.resolution(1e-6 * mm).within(4096.0)).met().volume
+
+
+assert abs(volume(doc, plate) - volume(doc, engraved) - volume(doc, letters)) < 1e-15
+
+doc.apply(DocEdit.define_var(number, VarDecl.text("PN 117-B")))
+assert volume(doc, engraved) < volume(doc, plate)
+
+# The file holds the font too, so it draws the same letters anywhere.
+assert volume(load(doc.save()), engraved) == volume(doc, engraved)
+
+# A character that the font does not have refuses, and says which.
+doc.apply(DocEdit.define_var(number, VarDecl.text("PN 117-☃")))
+try:
+    evaluate(doc).value(drawn)
+    raise AssertionError("no font of straight lines has a snowman")
+except EvaluationError as refusal:
+    assert "☃" in str(refusal)
+```
+
+An edit of the string keeps the names of the letters that it leaves, so a
+chamfer on the `B` above is still on the `B` after the number changed.
+
+Not yet: a font of your own, and a font whose letters have curves. What
+ships is a font of straight lines, which has the printable characters of
+ASCII, and `°`, `±`, `×`, `Ø` and `µ`. Two letters whose outlines meet
+refuse too.
+
 ### Filleting edges you name
 
 **A fillet takes the names of the edges to round.** There is no way to
