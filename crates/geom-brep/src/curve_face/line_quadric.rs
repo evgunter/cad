@@ -1016,7 +1016,9 @@ pub(super) fn apex_root_spread<T: Decide>(
 }
 
 /// **Which way a line crosses a double cone**: into it or out of it, as the
-/// residual falls or climbs there. A line has no more than one crossing of each.
+/// residual falls or climbs there. The residual is a quadratic's sign along the
+/// line, so a line has no more than one crossing of each way: one that crosses
+/// both nappes comes out of the one and goes into the other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConeWay {
     /// The residual falls.
@@ -1138,11 +1140,10 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     let read = || match super::pose::line_cone_read(line, (cone, slope), (t0, t1), &lies, band) {
         Ok(ConeRead::OneWay) => {
             let run = (t0, t1);
-            let (root, way) = (
-                cone_root(line, (cone, slope), run),
-                cone_way(line, (cone, slope), run),
-            );
-            Ok(Ok(ConeRoots::One(root, way)))
+            let root = cone_root(line, (cone, slope), run);
+            Ok(cone_way(line, (cone, slope), run)
+                .map(|way| ConeRoots::One(root, way))
+                .ok_or(Unsettled::KernelLimit))
         }
         // A ruling, or a line parallel to one that goes no one way across the
         // cone: the quadratic degenerates.
@@ -1374,18 +1375,21 @@ fn cone_root<T: Decide>(
 
 /// **Which way a run shown to go one way across the cone does** ([`one_way`]):
 /// the quadratic's slope keeps its sign over the run, so any place of the run
-/// says it, and any member of a box.
+/// says it, and any member of a box. `None` where the slope read there has no
+/// sign, which a run so shown never gives.
 fn cone_way<T: Decide>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     run: (T, T),
-) -> ConeWay {
+) -> Option<ConeWay> {
     let centred = line_cone_quadratic(line, cone, slope, super::ascending(run));
     let [a, b, _] = centred.coeffs;
     let rate = a * (run.0 - centred.shift) + b;
-    match rate.middle() {
-        Some(rate) if rate < 0.0 => ConeWay::In,
-        _ => ConeWay::Out,
+    let rate = rate.middle()?;
+    if rate < 0.0 {
+        Some(ConeWay::In)
+    } else {
+        (rate > 0.0).then_some(ConeWay::Out)
     }
 }
 

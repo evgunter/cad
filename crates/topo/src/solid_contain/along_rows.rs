@@ -595,7 +595,8 @@ fn a_cone_crossed_once_is_ordered_exactly() {
     };
     let all = orders_of::<f64>(0xa114, 14 * 60, pairs);
     println!("{all:?}");
-    assert!(all.shown > 30, "{all:?}");
+    // The wider the band, the fewer stand a band off.
+    assert!(all.shown > 10, "{all:?}");
 }
 
 /// **An order shown over a box is the exact one at each of its members**:

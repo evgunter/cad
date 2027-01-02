@@ -4788,8 +4788,8 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
             let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
             let first = roots.len();
             let line = ray.line();
-            // A cone's and a spline's are offered with a slack, and by their own
-            // arms.
+            // A cone's are offered by the way the ray makes them, and a spline's
+            // with a slack, each by its own arm.
             let through: Vec<Crossing<T>> = match *geo {
                 FaceGeo::Cylinder {
                     axis: wall, radius, ..
@@ -4862,7 +4862,9 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                             push(t, Stretch::over(cone_run(line, ball)), way as usize);
                         }
                         ConeRoots::Miss => missed.push(face),
-                        ConeRoots::Apex(t) => push(t, Stretch::whole(), 0),
+                        // Both its ways at once, where no face of the cone is
+                        // crossed at a side: one that holds the apex reads none.
+                        ConeRoots::Apex(t) => push(t, Stretch::whole(), ConeWay::In as usize),
                     }
                     return Ok(());
                 }

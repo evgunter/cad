@@ -11,7 +11,7 @@ use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3, Vec3};
 
 use super::OnSpan;
 use super::line_quadric::{
-    ConeRoots, cone_factor, cone_stand_off, line_cone_quadratic, line_cone_roots, one_way,
+    ConeRoots, ConeWay, cone_factor, cone_stand_off, line_cone_quadratic, line_cone_roots, one_way,
 };
 use crate::exact_q::Q;
 use crate::roots::Unsettled;
@@ -104,7 +104,9 @@ fn across(
 /// kilometres, on either nappe, by lines whose lead runs from nothing past the
 /// band's edge to either side, at the three ε. The form changes sign within
 /// `32u` of the apex's distance of the root, over the slope that it crosses at,
-/// and an end of the run that the root is past has the sign of the other end. A miss has one sign wherever it is read.
+/// and an end of the run that the root is past has the sign of the other end. A
+/// miss has one sign wherever it is read. The root's way is the exact form's over
+/// the run, and its place in the two that a longer run of the line reads.
 ///
 /// Mutants: the root read off the far arm; the root divided by the lead; the
 /// quadratic formed in the square of the apex's distance.
@@ -112,6 +114,7 @@ fn across(
 fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     let mut r = test_utils::fuzz::start("the one root of a line across a cone");
     let (mut one, mut on_the_run, mut past, mut parallel, mut missed) = (0, 0, 0, 0, 0);
+    let mut both = 0;
     for n in 0..test_utils::fuzz::scaled(6000) {
         let eps = [1e-6, 1e-9, 1.37e-12][n % 3];
         let size = r.log_uniform(1e-3, 1e6);
@@ -143,8 +146,8 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
             slope,
             run: (from, from + length),
         };
-        let t = match asked.read(band(eps)) {
-            Some(Ok(ConeRoots::One(root, _))) => root,
+        let (t, goes) = match asked.read(band(eps)) {
+            Some(Ok(ConeRoots::One(root, way))) => (root, way),
             Some(Ok(ConeRoots::Miss)) => {
                 missed += 1;
                 let (lo, hi) = asked.run;
@@ -169,9 +172,19 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
         let by = 32.0 * geom_core::UNIT_ROUNDOFF * reach / falls;
         let label = format!("{asked:?} ε {eps}: root {t}, within {by:e}");
         assert_eq!(asked.inward(lo), asked.inward(hi), "{label}");
+        assert_eq!(goes == ConeWay::In, asked.inward(lo), "{label}: {goes:?}");
         if t > lo - by && t < hi + by {
             on_the_run += 1;
             assert_ne!(asked.inside(t - by), asked.inside(t + by), "{label}");
+            let longer = Asked {
+                run: (lo - 40.0 * length, hi + 40.0 * length),
+                ..asked
+            };
+            if let Some(Ok(ConeRoots::Two(ts))) = longer.read(band(eps)) {
+                both += 1;
+                let nearer = (ts[1] - t).abs() < (ts[0] - t).abs();
+                assert_eq!(usize::from(nearer), goes as usize, "{label}: of {ts:?}");
+            }
         } else {
             past += 1;
             assert_eq!(asked.inside(lo), asked.inside(hi), "{label}");
@@ -179,9 +192,14 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     }
     let floor = test_utils::fuzz::scaled(6000) / 20;
     assert!(
-        one > 5 * floor && on_the_run > 5 * floor && missed > 5 * floor && parallel > floor,
+        one > 5 * floor
+            && on_the_run > 5 * floor
+            && missed > 5 * floor
+            && parallel > floor
+            && both > floor,
         "{one} one-way runs, {on_the_run} with the root on them, {past} past an end, {parallel} \
-         parallel to a generator, and {missed} misses"
+         parallel to a generator, {both} read with the other on a longer run, and {missed} \
+         misses"
     );
 }
 
@@ -420,8 +438,8 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                 &mut tally,
                 (half, tol),
                 |p| match read(p, moves)? {
-                    ConeRoots::One(t, _) => {
-                        held.set(Some(t));
+                    ConeRoots::One(t, way) => {
+                        held.set(Some((t, way)));
                         Some("one")
                     }
                     ConeRoots::Two(_) => Some("two"),
@@ -429,10 +447,11 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                     ConeRoots::Apex(_) => Some("apex"),
                 },
                 |p| {
-                    let ConeRoots::One(t, _) = read(p, moves)? else {
+                    let ConeRoots::One(t, way) = read(p, moves)? else {
                         return Some("another");
                     };
-                    let over: Interval = held.get().unwrap();
+                    let (over, goes): (Interval, _) = held.get().unwrap();
+                    assert_eq!(way, goes, "{moves} at {p:e}");
                     let (lo, hi) = (over.lo(), over.hi());
                     assert!(lo <= t && t <= hi, "{moves} at {p:e}: {t} off [{lo}, {hi}]");
                     Some("one")
