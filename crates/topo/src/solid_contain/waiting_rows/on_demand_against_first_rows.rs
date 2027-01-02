@@ -426,18 +426,19 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
 /// The band at the least ε a run admits, which these rows read by at any run's
 /// own: a rounding over a slight angle passes the band only near it.
 fn least_band() -> Band {
-    Band::new(1.37e-12, 1.37e-11).unwrap()
+    let eps = test_utils::least_eps();
+    Band::new(eps, Tol::witness().k() * eps).unwrap()
 }
 
 /// **A ray along an edge is not counted before the end that it is in band
 /// of**: through an edge's line at 5 to 5000 ε to it, 1 to 20 ε short of the
 /// end that it runs toward, across the ray: in band of that end, or inside it,
-/// where the edge is met and stands for its faces' crossings. The crossings of the edge's faces
-/// and the place where the ray passes the edge each move along the ray by a
-/// rounding over that angle, which can put a face's crossing first.
+/// where the edge is met and stands for its faces' crossings. The crossings of
+/// the edge's faces and the place where the ray passes the edge each move along
+/// the ray by a rounding over that angle, which can put a face's crossing first.
 ///
-/// Red where the end waits at the place itself
-/// ([`crate::census::RayPass::within`]).
+/// Red where they are ordered by those places, and not off the faces
+/// ([`OnSurfaces`]).
 #[test]
 fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
     let band = least_band();
@@ -494,11 +495,11 @@ fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
     assert_eq!(wrong, 0, "{}", fuzz::replay());
 }
 
-/// Six rays that start outside the L and read `In` where the end waits at the
-/// place itself: each is set aside, and its start read outside by the whole
-/// door.
+/// Six rays that start outside the L and read `In` where a face's crossing and
+/// the edge's end are ordered by their places along the ray: each is set aside,
+/// and its start read outside by the whole door.
 #[test]
-fn six_rays_along_an_edge_that_a_bare_place_misread_read_no_side_inside() {
+fn six_rays_along_an_edge_that_an_order_by_places_misread_read_no_side_inside() {
     let tol = Tol::witness();
     let band = least_band();
     let body = ell([1.0, 0.4, 0.5, 1.2, 1.0], LEVEL, tol);

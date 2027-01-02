@@ -175,7 +175,9 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     }
     let near = behind(ray, lo, rows, band);
     // No proof is given that a box whose near end is not shown behind reads as
-    // the members that end their ray here.
+    // the members that end their ray here. No box was seen to answer otherwise
+    // than its members in
+    // `a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do`.
     if near.prunes(SizedPass::Negative).is_some() {
         Start::Straddles
     } else {

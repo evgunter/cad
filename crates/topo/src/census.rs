@@ -19791,8 +19791,6 @@ pub(crate) struct RayPass<T: Real> {
     /// The advance along the ray's line, from its origin, where the lines
     /// come closest: a place, which moves by the rounding over the sine.
     pub(crate) along: T,
-    /// The sine of the two lines' angle.
-    sine: T,
 }
 
 impl<T: Real> RayPass<T> {
@@ -19827,20 +19825,7 @@ impl<T: Real> RayPass<T> {
             ahead: ray.past_start(along) * sine,
             inside: [past(q0), T::zero() - past(q1)],
             along,
-            sine,
         }
-    }
-
-    /// **The advance before which the ray lies farther than `width` from the
-    /// span's line**: a point of the ray at `t` stands `(along − t)·sine` off
-    /// it, so `t` before this is that distance past `width`, and the quotient
-    /// moves the answer by a roundoff of the coordinates across the ray, which
-    /// a band's zero is some 32 times (`geom_core::tolerance::admissible`). A
-    /// crossing of a face of the span's edge past `width` from the line lies
-    /// across the edge as it lies along the ray, where nearer than its own
-    /// rounding the two can disagree.
-    pub(crate) fn within(&self, width: T) -> T {
-        self.along - width / self.sine
     }
 }
 
@@ -19854,8 +19839,8 @@ impl<T: Real> RayPass<T> {
 /// the band's zero, which certification's endpoint check decided, and nothing
 /// read here takes an end for the vertex. Over a box, a line stored with a
 /// narrow direction then keeps it, where two vertices that share a boxed
-/// coordinate give their chord a wide one. The
-/// sweep doors store a moving edge's line as wide as its chord today
+/// coordinate give their chord a wide one. The sweep doors store a moving
+/// edge's line as wide as its chord today
 /// (`work/boxfinish/the-extrude-mints-its-plane-normals-and-a-cylinders-u-ref-through-arithmetic-over-the-box.md`),
 /// so over their bodies it changes none yet.
 pub(crate) fn line_passes<T: Real>(

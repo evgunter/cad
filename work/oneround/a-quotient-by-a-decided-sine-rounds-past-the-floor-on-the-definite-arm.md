@@ -121,7 +121,7 @@ distances would answer it.
 The ray's edge pass (`census::RayPass`) reads option (d). Whether the lines
 come closest ahead of the ray's start and inside the edge is read as how far
 the start stands off the edge's line and each end off the ray's, across the
-common normal, which is the advance times the sine: no quotient, and no
-charge. The normal is `UnitVec3::cross`'s. The advance is kept as a place
-alone. The family row `ray_pass` holds all four lengths against exact
-arithmetic at every angle, at most 7 u·D of 32.
+common normal, which is the advance times the sine: a distance, and with no
+charge. The normal is `UnitVec3::cross`'s. The advance, still a quotient by the
+sine, is kept as a place alone. The family row `ray_pass` holds all four lengths
+against exact arithmetic at every angle, at most 7 u·D of 32.

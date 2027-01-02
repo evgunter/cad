@@ -192,11 +192,11 @@
 //!   on a cone (a distance less a radius, metres).
 //! - **`SolidPointRead::Vertex`**: a ray's distance from a vertex of
 //!   an edge it is read against (metres); in band ⇒ a corner, Zero ⇒ a
-//!   graze. **`SolidPointRead::Edge`**: the gap
-//!   between the ray and a line edge's line (`census::line_passes`,
-//!   `edge_gap::Reach::of_gap`). The ray meets the edge where **`SolidPointRead::EdgeSpan`**,
-//!   how far each end of the edge stands off the ray's line, puts
-//!   the closest point definitely inside the edge.
+//!   graze. **`SolidPointRead::Edge`**: the gap between the ray and a line
+//!   edge's line (`census::line_passes`, `edge_gap::Reach::of_gap`). The ray
+//!   meets the edge where **`SolidPointRead::EdgeSpan`**, how far each end of
+//!   the edge stands off the ray's line, puts the closest point definitely
+//!   inside the edge.
 //!   **`SolidPointRead::Winding`**: the turn of a face's loops about
 //!   the ray's hit (a planar face's, or a cylinder face's on an image of
 //!   its wall), less `π`, levered by the reach; Positive ⇒ the hit is
@@ -3718,16 +3718,21 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// one that the count turns before is never asked, so an undecided
 /// reading of it is on no record.
 ///
-/// **At an edge's end it waits from where the ray comes within the band's zero
-/// of the edge's line** ([`crate::census::RayPass::within`]). A crossing of
-/// the edge's own face nearer that line than a rounding can come out on either
-/// side of the edge and on either side of the place where the lines come
-/// closest, and the two need not agree. Farther from it than the band's zero,
-/// it lies across the edge as it lies along the ray, so a face counted there is
-/// one that the ray crosses before the edge. That is the earliest the end can
-/// lie, so a count that turns before it turns before the place at
-/// every member whose place is an end too; and one reached early can only
-/// refuse, since a place that waits answers nothing.
+/// **At an edge's end it waits where the two lines come closest**, a place
+/// good to a rounding over their sine, and that is enough. Only a line edge
+/// between two planar faces waits so ([`edge_meets`]), and it is a mark only
+/// where the ray is in band of its line there. Both faces hold that line, and
+/// the ray makes no wider an angle with either than with the line. So the place
+/// as it is read is in band of each of them too, its rounding off them that of
+/// a distance:
+/// - **neither face's crossing is shown before the end**, since the order asks
+///   that the end stand past the band off the face that is crossed
+///   ([`OnSurfaces`]). A count that holds one comes to the end with it;
+/// - **a third face's** may be shown before the end where it comes after, its
+///   order resting on the place. It is still ordered against the edge's two
+///   faces as they are crossed. So where one of them is crossed first, the
+///   count comes to the end as above; and where neither is, the third is the
+///   first thing that the ray crosses.
 ///
 /// **A member may be shown inside the end where its box is not**, and then
 /// it meets the edge. A met edge stands for its two faces' crossings, wherever
@@ -4086,8 +4091,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
                     short: Box::new(short),
                     gap: value(gap),
                 };
-                let from = pass.read.within(band.zero_width().at());
-                meets.wait((faces, from), start, what);
+                meets.wait((faces, along), start, what);
             }
             continue;
         }
