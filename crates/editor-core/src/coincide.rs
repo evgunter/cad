@@ -37,11 +37,11 @@
 //! ([`crate::mate::reads_in`]), are one construction read twice, with
 //! the sense the mate's flips state, and being one construction is the
 //! equivalence the mates generate, closed over every pose kind
-//! ([`stated::Stated`]). A band a revolve mints is about the revolve's
-//! own `axis` output ([`stated::axis_of`]), so coaxiality is "one
-//! `Axis` read twice, directly or as projections of one construction":
-//! two faces whose planes are one class, or two cells whose axes are,
-//! are that rung's ([`stated_by_the_mates`]). A placed copy's frame is
+//! ([`stated::Stated`]). A band a revolve mints, or a wall a screw
+//! sweeps, is about that node's own `axis` output
+//! ([`stated::axis_of`]), so coaxiality is "one `Axis` read twice,
+//! directly or as projections of one construction": two faces whose
+//! planes are one class, or two cells whose axes are, are that rung's ([`stated_by_the_mates`]). A placed copy's frame is
 //! the construction its bundle states (`[placement.placement]`), so no
 //! replay reads the fold: the door reads what the mates state, and
 //! replays where they state nothing; the replay reads two cylinders'
@@ -806,8 +806,8 @@ pub enum MatePose {
         /// The face's name there.
         face: Box<StableName>,
     },
-    /// A pose variable: a revolve's `axis` output, or the pose another
-    /// copy is mated onto.
+    /// A pose variable: a revolve's or a screw's `axis` output, or the
+    /// pose another copy is mated onto.
     Read(crate::VarId),
 }
 
@@ -1979,9 +1979,10 @@ fn stated_by_the_mates<P: crate::program::ProfilePayload>(
 }
 
 /// **The axis the first rung reads a cell whose construction is
-/// `cell` about** ([`stated::axis_of`]): its revolve's `axis` output for
-/// a band a revolve of `doc` mints, else the cell's own. Public so the
-/// arm is checked against the symbolic evaluation as the door reads it.
+/// `cell` about** ([`stated::axis_of`]): its node's `axis` output for a
+/// band a revolve of `doc` mints or a wall a screw of it sweeps, else the
+/// cell's own. Public so the arm is checked against what an evaluation
+/// builds, as the door reads it.
 #[must_use]
 pub fn axis_of<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
