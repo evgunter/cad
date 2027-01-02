@@ -94,7 +94,8 @@ use geom_core::{
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
 use super::pose::{
-    Coplanarity, conic_of, one_curve_gap, read_first, shown_first, whether_one_left_open,
+    Coplanarity, conic_of, one_curve_gap, parted_by_sides, read_first, shown_first,
+    whether_one_left_open,
 };
 use super::span::OwnEnd;
 use super::{
@@ -610,7 +611,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// the shared vertices, whether the spans themselves stand apart past those**
     /// (module docs, "A refusal is read again from the spans").
     ///
-    /// Two circles are asked the other way round first, and two spans either way round, so
+    /// Two lines are asked first which side of each the other's ends are on
+    /// ([`parted_by_sides`]). Two circles are asked the other way round first, and two spans either way round, so
     /// that which is named first does not decide whether the two answer.
     ///
     /// An answer from either drops what the carriers left open, but whether they
@@ -663,8 +665,12 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                         })
                 })
         };
+        let by_sides = || {
+            arm == super::Arm::LineLine
+                && parted_by_sides([a, b], &self.vertices, Vec3::unit_z(), band)
+        };
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
-        if !(open && read_first(why, true, || other_way() || parted())) {
+        if !(open && read_first(why, true, || by_sides() || other_way() || parted())) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {

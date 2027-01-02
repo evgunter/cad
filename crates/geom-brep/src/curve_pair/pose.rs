@@ -2739,6 +2739,50 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) ->
     read_first(why, Ok(true), || shown_apart(row, floor, band))
 }
 
+/// **Whether two lines in the plane of normal `up` part for good, by the side of the one
+/// that the other's ends are on** (`EdgePairPose::Parallel`): each of them that is no
+/// `shared` end, past the band on one side. The whole of the one is then off the other's
+/// line, or has the end they share on it and no other point, as two lines that are not one
+/// have.
+///
+/// The distance off a line is signed here, read across the line's own chord. Over a box of
+/// a turned sketch [`Laid::offset`]'s length is wide, since each of its coordinates holds
+/// the sketch's place and every size; what the chord is not turned to cancels in this one.
+pub(super) fn parted_by_sides<T: Decide>(
+    spans: [&Span<'_, T>; 2],
+    shared: &[(SpanEnd, SpanEnd)],
+    up: Vec3<T>,
+    band: Band,
+) -> bool {
+    let (Ok(a), Ok(b)) = (line_ends(spans[0]), line_ends(spans[1])) else {
+        return false;
+    };
+    let why = "a side of either line may show the pair apart, and the carriers' refusal stands where none does";
+    let off = |(p, q): Ends<T>, other: Ends<T>, held: [bool; 2]| {
+        let across = up.cross(q - p);
+        let length = (q - p).norm();
+        let sides: Vec<T> = [other.0, other.1]
+            .into_iter()
+            .zip(held)
+            .filter(|&(_, held)| !held)
+            .map(|(r, _)| across.dot(r - p) / length)
+            .collect();
+        let shown = |least: Option<T>| {
+            least.is_some_and(|least| {
+                let floor = DistanceFloor::of(least);
+                let row = EdgePairPose::Parallel;
+                read_first(why, Ok(true), || shown_apart(row, floor, band))
+            })
+        };
+        shown(sides.iter().copied().reduce(T::min))
+            || shown(sides.iter().map(|&s| T::zero() - s).reduce(T::min))
+    };
+    let ends = [SpanEnd::Start, SpanEnd::Stop];
+    let held_a = ends.map(|end| shared.iter().any(|&(x, _)| x == end));
+    let held_b = ends.map(|end| shared.iter().any(|&(_, y)| y == end));
+    off(a, b, held_b) || off(b, a, held_a)
+}
+
 /// Two lines as their arm reads them, and where the second's span lies along
 /// the first.
 struct Laid<T: geom_core::Real> {
