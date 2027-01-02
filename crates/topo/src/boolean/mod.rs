@@ -210,6 +210,8 @@ mod discard;
 #[cfg(feature = "door-tier3-meter")]
 mod door_meter;
 #[cfg(test)]
+mod edge_class_rows;
+#[cfg(test)]
 mod face_pair_gate_rows;
 mod fan;
 mod fate;
