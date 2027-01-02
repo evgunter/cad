@@ -375,7 +375,7 @@ fn a_drawing_with_no_value_beside_it_is_no_row() {
 #[test]
 fn the_values_read_are_found_however_far_up() {
     use editor_core::pose::{PoseRole, RoleRead};
-    use editor_core::{DrawnOn, Mate, MateSense, Orientation, RoleSeg, Sensed, SignedAxis};
+    use editor_core::{DrawnOn, Mate, MateSense, Orientation, Sensed, SignedAxis};
     let doc = ProfileDoc::empty(DocumentId::derive("sketched-far-up"), Tol::witness());
     let doc = declare(&doc, "depth", length(0.5));
     let doc = declare(&doc, "base", length(1.0));
@@ -404,7 +404,12 @@ fn the_values_read_are_found_however_far_up() {
         BodyRead::plain(Operand::from(copy)),
         vec![crate::fixture::fname(
             block,
-            RoleSeg::Cap(editor_core::CapEnd::End),
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                editor_core::CapEnd::End,
+                Tol::witness(),
+            ),
         )],
     );
     let mate = Mate {

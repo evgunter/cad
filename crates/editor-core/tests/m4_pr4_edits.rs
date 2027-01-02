@@ -35,11 +35,25 @@ fn block(
     (doc, p, e)
 }
 
-fn cap(node: RecipeNodeId) -> StableName {
+/// The end cap of a node no document here has minted.
+fn unminted(node: u64) -> StableName {
+    StableName {
+        kind: EntityKind::Face,
+        node: RecipeNodeId::new(0, node),
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
+    }
+}
+
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -67,7 +81,7 @@ fn three() -> Three {
         doc.clone(),
         DocEdit::SetAppearance {
             body: crate::fixture::out(&doc, a),
-            name: cap(a),
+            name: cap(&doc, a),
             attr: red(),
         },
     );
@@ -75,7 +89,7 @@ fn three() -> Three {
         doc.clone(),
         DocEdit::SetAppearance {
             body: crate::fixture::out(&doc, b),
-            name: cap(b),
+            name: cap(&doc, b),
             attr: red(),
         },
     );
@@ -92,8 +106,8 @@ fn rebind_moves_a_reference_one_shot() {
         .apply(
             &DocEdit::Rebind {
                 body: None,
-                from: cap(t.b),
-                to: cap(t.c),
+                from: cap(&t.doc, t.b),
+                to: cap(&t.doc, t.c),
             },
             Tol::witness(),
         )
@@ -101,8 +115,18 @@ fn rebind_moves_a_reference_one_shot() {
     // The key keeps its read and takes the new name (a Rebind repairs
     // the name, never the site).
     let b_read = crate::fixture::out(&t.doc, t.b);
-    assert!(applied.doc.appearance_of(b_read, &cap(t.b)).is_none());
-    assert!(applied.doc.appearance_of(b_read, &cap(t.c)).is_some());
+    assert!(
+        applied
+            .doc
+            .appearance_of(b_read, &cap(&t.doc, t.b))
+            .is_none()
+    );
+    assert!(
+        applied
+            .doc
+            .appearance_of(b_read, &cap(&t.doc, t.c))
+            .is_some()
+    );
     // One-shot: no alias table — a SECOND rebind of the same source
     // now finds no references.
     assert_eq!(
@@ -111,19 +135,19 @@ fn rebind_moves_a_reference_one_shot() {
             .apply(
                 &DocEdit::Rebind {
                     body: None,
-                    from: cap(t.b),
-                    to: cap(t.a),
+                    from: cap(&t.doc, t.b),
+                    to: cap(&t.doc, t.a),
                 },
                 Tol::witness()
             )
             .unwrap_err(),
         EditError::RebindNoReferences {
-            name: applied.doc.spoken_name(&cap(t.b))
+            name: applied.doc.spoken_name(&cap(&t.doc, t.b))
         }
     );
     // Purity: the input document is untouched.
-    assert!(t.doc.appearance_of(b_read, &cap(t.b)).is_some());
-    assert!(t.doc.appearance_of(b_read, &cap(t.c)).is_none());
+    assert!(t.doc.appearance_of(b_read, &cap(&t.doc, t.b)).is_some());
+    assert!(t.doc.appearance_of(b_read, &cap(&t.doc, t.c)).is_none());
 }
 
 #[test]
@@ -134,7 +158,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
     let (doc, _) = step(t.doc.clone(), DocEdit::DeleteNode { id: t.b });
     let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(matches!(
-        crate::fixture::resolve_at_mint(RunCtx { doc: &doc, eval: &ev }, &cap(t.b)),
+        crate::fixture::resolve_at_mint(RunCtx { doc: &doc, eval: &ev }, &cap(&t.doc, t.b)),
         Resolution::Failed(f) if matches!(f.error, editor_core::ResolveError::NodeGone { .. })
     ));
     // A Rebind keeps a key's read, and that read is gone: the repair is
@@ -144,20 +168,20 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
         doc,
         DocEdit::SetAppearance {
             body: c_read,
-            name: cap(t.c),
+            name: cap(&t.doc, t.c),
             attr: red(),
         },
     );
     let (doc, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::ClearAppearance {
             body: b_read,
-            name: cap(t.b),
+            name: cap(&t.doc, t.b),
             kind: editor_core::AttrKind::Color,
         },
     );
-    assert!(doc.appearance_of(b_read, &cap(t.b)).is_none());
-    assert!(doc.appearance_of(c_read, &cap(t.c)).is_some());
+    assert!(doc.appearance_of(b_read, &cap(&t.doc, t.b)).is_none());
+    assert!(doc.appearance_of(c_read, &cap(&t.doc, t.c)).is_some());
     let ev = fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(ev.appearance.is_lossless(), "{:?}", ev.appearance.losses);
     assert!(matches!(
@@ -166,7 +190,7 @@ fn a_key_whose_read_went_is_repaired_by_re_attachment() {
                 doc: &doc,
                 eval: &ev
             },
-            &cap(t.c)
+            &cap(&t.doc, t.c)
         ),
         Resolution::Resolved(_)
     ));
@@ -183,14 +207,14 @@ fn rebind_refusal_doors_are_typed_and_specific() {
             .apply(
                 &DocEdit::Rebind {
                     body: None,
-                    from: cap(t.b),
-                    to: cap(t.b),
+                    from: cap(&t.doc, t.b),
+                    to: cap(&t.doc, t.b),
                 },
                 Tol::witness()
             )
             .unwrap_err(),
         EditError::RebindIdentity {
-            name: t.doc.spoken_name(&cap(t.b))
+            name: t.doc.spoken_name(&cap(&t.doc, t.b))
         }
     );
     // Kind mismatch: a face reference cannot become a body.
@@ -204,7 +228,7 @@ fn rebind_refusal_doors_are_typed_and_specific() {
             .apply(
                 &DocEdit::Rebind {
                     body: None,
-                    from: cap(t.b),
+                    from: cap(&t.doc, t.b),
                     to: body_c,
                 },
                 Tol::witness()
@@ -222,25 +246,25 @@ fn rebind_refusal_doors_are_typed_and_specific() {
             .apply(
                 &DocEdit::Rebind {
                     body: None,
-                    from: cap(t.b),
-                    to: cap(t.c),
+                    from: cap(&t.doc, t.b),
+                    to: cap(&t.doc, t.c),
                 },
                 Tol::witness()
             )
             .unwrap_err(),
         EditError::RebindTargetMissingNode {
-            name: doc_del.spoken_name(&cap(t.c))
+            name: doc_del.spoken_name(&cap(&t.doc, t.c))
         }
     );
     // Never-minted source id: a typo, not a NodeGone repair.
-    let foreign = cap(RecipeNodeId::new(0, 9999));
+    let foreign = unminted(9999);
     assert_eq!(
         t.doc
             .apply(
                 &DocEdit::Rebind {
                     body: None,
                     from: foreign.clone(),
-                    to: cap(t.c),
+                    to: cap(&t.doc, t.c),
                 },
                 Tol::witness()
             )
@@ -255,8 +279,8 @@ fn rebind_refusal_doors_are_typed_and_specific() {
             .apply(
                 &DocEdit::Rebind {
                     body: None,
-                    from: cap(t.a), // A's cap carries a colour; it IS referenced
-                    to: cap(t.c),
+                    from: cap(&t.doc, t.a), // A's cap carries a colour; it IS referenced
+                    to: cap(&t.doc, t.c),
                 },
                 Tol::witness()
             )
@@ -270,14 +294,14 @@ fn rebind_refusal_doors_are_typed_and_specific() {
             .apply(
                 &DocEdit::Rebind {
                     body: None,
-                    from: cap(t.c), // referenced nowhere
-                    to: cap(t.a),
+                    from: cap(&t.doc, t.c), // referenced nowhere
+                    to: cap(&t.doc, t.a),
                 },
                 Tol::witness()
             )
             .unwrap_err(),
         EditError::RebindNoReferences {
-            name: t.doc.spoken_name(&cap(t.c))
+            name: t.doc.spoken_name(&cap(&t.doc, t.c))
         }
     );
 }

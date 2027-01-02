@@ -45,6 +45,12 @@ impl SaidKey for crate::var::VarId {
     }
 }
 
+impl SaidKey for crate::text::FileHash {
+    fn say(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self}")
+    }
+}
+
 impl SaidKey for crate::names::StableName {
     fn say(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -247,18 +253,57 @@ pub(crate) mod vars {
         out.end()
     }
 
-    pub(crate) fn deserialize<'de, D>(de: D) -> Result<BTreeMap<crate::VarId, crate::Var>, D::Error>
+    pub(crate) fn deserialize<'de, D, V>(de: D) -> Result<BTreeMap<crate::VarId, V>, D::Error>
     where
         D: Deserializer<'de>,
+        V: Deserialize<'de>,
     {
-        let mut map: BTreeMap<crate::VarId, crate::Var> = strict_map(de, "variable")?;
+        let map: BTreeMap<crate::VarId, V> = strict_map(de, "variable")?;
         if map.contains_key(&crate::VarId::WORLD) {
             return Err(serde::de::Error::custom(
                 "the world's space is not on the wire: every document holds it from its creation",
             ));
         }
-        map.insert(crate::VarId::WORLD, crate::Var::world());
         Ok(map)
+    }
+}
+/// **The files that a document holds** (hash → bytes, in base64). One whose
+/// bytes do not hash to its name refuses.
+pub(crate) mod files {
+    use super::*;
+    use crate::text::{File, FileHash};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(transparent)]
+    struct Bytes(#[serde(with = "crate::persist::base64")] Vec<u8>);
+
+    pub(crate) fn serialize<S: Serializer>(
+        files: &BTreeMap<FileHash, File>,
+        ser: S,
+    ) -> Result<S::Ok, S::Error> {
+        ser.collect_map(
+            files
+                .iter()
+                .map(|(name, file)| (name, Bytes(file.bytes().to_vec()))),
+        )
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        de: D,
+    ) -> Result<BTreeMap<FileHash, File>, D::Error> {
+        let files: BTreeMap<FileHash, Bytes> = strict_map(de, "file")?;
+        (files.into_iter())
+            .map(|(name, Bytes(bytes))| {
+                let file = File::new(bytes);
+                if file.hash() == name {
+                    Ok((name, file))
+                } else {
+                    Err(serde::de::Error::custom(format!(
+                        "the bytes of the file {name} are not the ones that it is named by"
+                    )))
+                }
+            })
+            .collect()
     }
 }
 strict_map_section!(

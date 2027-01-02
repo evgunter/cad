@@ -79,6 +79,8 @@ pub enum NodeErrorClass {
     Loft,
     /// [`NodeErrorKind::PathSweep`].
     PathSweep,
+    /// [`NodeErrorKind::ScrewSweep`].
+    ScrewSweep,
     /// [`NodeErrorKind::MissingInput`].
     MissingInput,
     /// [`NodeErrorKind::UnresolvedRead`].
@@ -172,6 +174,8 @@ pub enum NodeErrorClass {
     Draft,
     /// [`NodeErrorKind::DraftLaneUnsupported`].
     DraftLaneUnsupported,
+    /// [`NodeErrorKind::LeastDraft`].
+    LeastDraft,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::NoResolver`].
     PartNoResolver,
     /// [`NodeErrorKind::Part`] carrying [`PartFault::Unresolved`] with
@@ -270,6 +274,7 @@ impl NodeErrorKind {
             Self::Skin { .. } => C::Skin,
             Self::Loft(_) => C::Loft,
             Self::PathSweep(_) => C::PathSweep,
+            Self::ScrewSweep(_) => C::ScrewSweep,
             Self::MissingInput { .. } => C::MissingInput,
             Self::UnresolvedRead { .. } => C::UnresolvedRead,
             Self::LooseNumbers { .. } => C::LooseNumbers,
@@ -317,10 +322,11 @@ impl NodeErrorKind {
             Self::UnschedulableCycle => C::UnschedulableCycle,
             Self::Naming(_) => C::Naming,
             Self::FoldStep { .. } => C::FoldStep,
-            Self::Shell(_) => C::Shell,
+            Self::Shell { .. } => C::Shell,
             Self::ShellLaneUnsupported { .. } => C::ShellLaneUnsupported,
             Self::Draft { .. } => C::Draft,
             Self::DraftLaneUnsupported { .. } => C::DraftLaneUnsupported,
+            Self::LeastDraft { .. } => C::LeastDraft,
             Self::Part { fault, .. } => match fault {
                 PartFault::NoResolver => C::PartNoResolver,
                 PartFault::Unresolved { fault, .. } => match fault {

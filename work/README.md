@@ -524,10 +524,9 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
 
 - **No plan or log outside `work/`.** `docs/*-PLAN.md` and
   `docs/*-LOG.md` are lint errors. The exemptions are the experiment
-  logs `docs/DUAL-REVIEW-LOG.md`, `docs/DESIGN-FORK-LOG.md` and
-  `docs/OPUS-FIRST-LOG.md`
-  (`memories/experiments.md`); each leaves
-  `docs/` when its experiment concludes.
+  logs `docs/DUAL-REVIEW-LOG.md` and `docs/DESIGN-FORK-LOG.md`
+  (`memories/experiments.md`); each leaves `docs/` when its experiment
+  concludes.
 - **A spec lives only as long as its unit.** `docs/<ID>-SPEC.md` binds
   an implementer for one unit and is deleted at merge, with a note
   under `docs/doc-ledger/`; the item file is the record that survives.

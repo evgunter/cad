@@ -33,9 +33,7 @@ fn validated(c: &ClosedLoop<f64>, what: &str) -> ValidatedProfile<f64> {
 /// came instead.
 fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> geom_core::Predicate {
     match r.map_err(|e| e.refusal().clone()) {
-        Err(PathError::Escalated { source, .. }) => source
-            .predicate
-            .unwrap_or_else(|| panic!("{what}: the escalation names its predicate")),
+        Err(PathError::Escalated { source, .. }) => source.predicate,
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }
@@ -221,7 +219,10 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
                 "{what}: no run"
             );
             let vp = validated(&c, &what);
-            assert!(vp.loops()[0].decided_joints().is_empty(), "{what}");
+            assert!(
+                vp.regions()[0].outer().decided_joints().is_empty(),
+                "{what}"
+            );
         }
         assert_eq!(
             escalated_on(

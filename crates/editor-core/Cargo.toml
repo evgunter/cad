@@ -99,6 +99,9 @@ profile = { path = "../profile" }
 # cycle: quantity sits below the whole workspace).
 quantity = { path = "../quantity" }
 sweep = { path = "../sweep" }
+# DESIGN `[variables.text]`: a `Font` names its reader, and the font of
+# straight lines ships in that crate.
+text-outlines = { path = "../text-outlines" }
 topo = { path = "../topo" }
 # The kernel's verb vocabulary. This crate is its only consumer — the
 # enum names ops that live in `sweep` and `topo`, so it sits above both

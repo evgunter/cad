@@ -16,6 +16,8 @@ the kernel sees an edit.
 import unittest
 
 from pncad import (
+    Opening,
+    OpeningMode,
     CapEnd,
     Doc,
     DocEdit,
@@ -86,7 +88,7 @@ class TestTheContinuousSlotEdit(unittest.TestCase):
 
     def cup(self, doc):
         box = blank(doc)
-        return box, doc.insert(Node.shell(box, Formula.length_in(T, m), [top_of(doc, box)]))
+        return box, doc.insert(Node.shell(box, Formula.length_in(T, m), Opening([top_of(doc, box)], OpeningMode.Flat)))
 
     def test_a_minted_literal_moves_and_the_body_follows(self):
         """The constructors take numbers, so a node arrives holding
@@ -221,14 +223,14 @@ class TestTheContinuousSlotEdit(unittest.TestCase):
         back: the rest of that address is a loop index, a step index
         and which argument, none of which the word carries. It refuses
         in its own sentence rather than as a misspelling; so do a
-        loft's `section` and a union's `member`, whose position the
-        word does not carry."""
+        loft's `section`, a union's `member` and a subtract's `cut`,
+        whose position the word does not carry."""
         doc = Doc()
         box = blank(doc)
         with self.assertRaises(ValueError) as caught:
             DocEdit.set_param(box, "program", doc.parse_formula("1 m"))
         self.assertIn("profile program", str(caught.exception))
-        for word in ["section", "member"]:
+        for word in ["section", "member", "cut"]:
             with self.assertRaises(ValueError) as caught:
                 DocEdit.set_param(box, word, box)
             self.assertIn("set_members", str(caught.exception))
@@ -286,7 +288,7 @@ class TestTheNameRepair(unittest.TestCase):
         references that name, which is what a repair rewrites."""
         box = blank(doc)
         top = top_of(doc, box)
-        return box, top, doc.insert(Node.shell(box, Formula.length_in(T, m), [top]))
+        return box, top, doc.insert(Node.shell(box, Formula.length_in(T, m), Opening([top], OpeningMode.Flat)))
 
     def test_the_repair_rewrites_the_site_and_the_body_follows(self):
         """A shell's open faces are a selection of the box's body, so
