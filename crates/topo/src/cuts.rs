@@ -162,10 +162,6 @@ pub(crate) enum Unlaid<T: geom_core::Real> {
     /// The moved wall does not have the parts the wall had: a face of it is
     /// used up, or in two pieces. What the move refused on says so.
     PartLost,
-    /// This refusal, at a corner that the cuts alone made and that is still
-    /// there ([`TakenOff::unjoined`]): another cut may come off in the place
-    /// of the one that ended there.
-    Left(ReplaceFaceError<T>, VertexKey),
 }
 
 impl<T: geom_core::Real> From<ReplaceFaceError<T>> for Unlaid<T> {
@@ -373,19 +369,15 @@ pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
     refusal: &ReplaceFaceError<T>,
 ) -> Option<EdgeKey> {
-    cuts_refused_on(body, refusal).first().copied()
-}
-
-/// Every cut that a move's refusal may be about, [`refused_on`]'s first.
-fn cuts_refused_on<T: Decide>(body: &Body<T>, refusal: &ReplaceFaceError<T>) -> Vec<EdgeKey> {
-    let edges: Vec<EdgeKey> = match refusal.may_turn_on() {
-        MayTurnOn::Edges(edges) => edges.into_iter().collect(),
-        _ => (corners_named(body, refusal).into_iter())
-            .flat_map(|v| body.vertex_orbit_linked(v))
+    if let MayTurnOn::Edges(edges) = refusal.may_turn_on() {
+        return edges.into_iter().find(|&e| is_cut(body, e));
+    }
+    corners_named(body, refusal).into_iter().find_map(|v| {
+        let around = body.vertex_orbit_linked(v).into_iter();
+        around
             .map(|he| edge_of(body, he))
-            .collect(),
-    };
-    edges.into_iter().filter(|&e| is_cut(body, e)).collect()
+            .find(|&e| is_cut(body, e))
+    })
 }
 
 /// The corners of `body` that `refusal` says have no one place on the moved
@@ -651,7 +643,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                     Unlaid::Refused(error) => {
                         Unlaid::Refused(self.as_it_was(&walls, error, &trace))
                     }
-                    unlaid @ (Unlaid::PartLost | Unlaid::Left(..)) => unlaid,
+                    Unlaid::PartLost => Unlaid::PartLost,
                 });
             done?;
         }
@@ -663,10 +655,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
             trace.joined(join);
         }
         if let Some(&v) = self.freed.iter().find(|&&v| self.is_left(body, v)) {
-            return Err(Unlaid::Left(
-                refused(self.beside(v), CutTrouble::ArcsUnjoined),
-                v,
-            ));
+            return Err(refused(self.beside(v), CutTrouble::ArcsUnjoined).into());
         }
         for l in &laid {
             let pieces = &self.lines[l.line].pieces;
@@ -1217,16 +1206,6 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
                     stands.get_or_insert(refusal.clone());
                 }
                 (last, cut) = (refusal, on);
-            }
-            // The move went through with a corner that the cut left, which
-            // stands where the walls do not say. What it refused on first may
-            // be helped by another cut.
-            Err(NotMoved::Cuts(Unlaid::Left(refusal, corner))) => {
-                spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
-                stands.get_or_insert(refusal.clone());
-                let off = |cut: &EdgeKey| lines.iter().chain(&spent).any(|l| l.holds(*cut));
-                let mut others = cuts_refused_on(body, &first).into_iter();
-                (last, cut) = (refusal, others.find(|cut| !off(cut)));
             }
             Err(NotMoved::Cuts(Unlaid::Refused(refusal))) => {
                 return Err(stands.unwrap_or(refusal));

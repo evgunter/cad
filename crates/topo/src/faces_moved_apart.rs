@@ -426,7 +426,8 @@ fn slid<T: geom_brep::ScalarLanes>(
         }
         let was = before.proven_edge(old).certified()?;
         let (carrier, span) = (was.carrier(), was.params());
-        let by = crate::offset_derive::centre_moved((carrier, span), now.certified()?.carrier());
+        let by =
+            crate::offset_derive::centre_moved((carrier, span), now.certified()?.carrier(), band);
         // What an open arc of a rim has that way, which is less than the rim.
         let (part, over) = match carrier.period() {
             Some(turn) => (T::from_f64(0.5), (T::zero(), turn.length())),
