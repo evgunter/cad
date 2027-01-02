@@ -485,7 +485,10 @@ topology never branches on `T`.
   each lane and `max` the greater, `abs` is `max(x, −x)`, a jump is
   non-finite on the side it jumps, and a slope that rests on an unknown
   one is unknown. At an `Interval` the tangent encloses the
-  subdifferential.
+  subdifferential. *Not yet* where a rule charges a bound that moves
+  (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`)
+  or reads a spheroid face's edges
+  (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
 - **What a lane scalar takes from `f64` is a choice, never a claim, and
   the same across the box.** This holds of every scalar that is not
   `f64`; at a `Dual` the box is the neighbourhood its tangent speaks
@@ -1787,10 +1790,10 @@ proof.
 *From:* [intent.statements], [pure-model], [one-way].
 
 A node is an operation: it reads variables and defines the variables its
-signature states, a fixed list of named, typed ports set by its variant.
-A split defines two bodies, a revolve its body and its axis, an
-assertion none. A mate or a value is a constraint of a placement, not an
-operation.
+signature states, a fixed list of named, typed ports set by its variant,
+and for a sweep by its motion. A split defines two bodies, a revolve or a
+sweep along a screw its body and its axis, an assertion none. A mate or a
+value is a constraint of a placement, not an operation.
 
 **Reading is the only dependency.** Nothing consumes anything, so an
 operand stays a first-class value after a boolean reads it.

@@ -30,4 +30,7 @@ box first, so it pays this once a window before it splits.
 **What would answer it:** stop halving where the piece is no longer than the box makes its middle wide, since no half of
 it can be shown clear either. That leaves the window where it is left now, refused in band.
 
+PR 11933 ends the walk where the piece's middle may be a meeting inside the face, which these windows' middles are not. The
+other windows that it leaves are in `a-window-is-halved-to-its-floor-where-the-faces-boundary-reaches-its-middles-ball`.
+
 **Closes when** a window over such a box costs what one over a narrow box does, with a row that counts pieces.

@@ -365,6 +365,8 @@ mod a_pole_and_an_apex_join_nothing;
 mod a_prism_touching_a_block_records_over_a_box_as_its_members_do;
 #[path = "a_profile_of_lines_extrudes_along_any_lean.rs"]
 mod a_profile_of_lines_extrudes_along_any_lean;
+#[path = "a_profile_of_several_regions_sweeps_one_body.rs"]
+mod a_profile_of_several_regions_sweeps_one_body;
 #[path = "a_profile_swept_along_a_chain_is_one_body.rs"]
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
@@ -411,6 +413,8 @@ mod a_rim_cut_in_two_on_a_turned_sphere;
 mod a_rim_in_a_face_beside_a_resting_ridge;
 #[path = "a_rim_notch_in_a_lofted_wall_holds_its_volume.rs"]
 mod a_rim_notch_in_a_lofted_wall_holds_its_volume;
+#[path = "a_ring_beside_a_cone_over_a_wide_box_ends_at_its_windows_middle.rs"]
+mod a_ring_beside_a_cone_over_a_wide_box_ends_at_its_windows_middle;
 #[path = "a_ring_on_a_cone_face.rs"]
 mod a_ring_on_a_cone_face;
 #[path = "a_ring_on_a_sphere_face.rs"]
@@ -469,6 +473,8 @@ mod a_sphere_moved_across_a_sphere_and_its_bore;
 mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spheroid_face_is_read_at_rest_as_its_spheres.rs"]
 mod a_spheroid_face_is_read_at_rest_as_its_spheres;
+#[path = "a_spheroid_face_whose_hole_leaves_it_is_refused.rs"]
+mod a_spheroid_face_whose_hole_leaves_it_is_refused;
 #[path = "a_spheroid_is_cut_by_a_plane_face.rs"]
 mod a_spheroid_is_cut_by_a_plane_face;
 #[path = "a_spheroids_body_measures_its_closed_form.rs"]
