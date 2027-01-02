@@ -15,7 +15,7 @@ use crate::curve_face::cross::MeetingKind;
 use crate::curve_face::{Pose, cross};
 use crate::curve_pair::Span;
 use geom::{Curve3, Surface};
-use geom_core::{Band, Point3, Size, Vec3};
+use geom_core::{Band, Point3, Size, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 test_utils::gated_to![
@@ -426,5 +426,37 @@ fn an_arc_in_the_band_of_a_wall_lies_on_it_where_its_conic_does_not() {
             }
         }
         assert!(held > 0, "ε {eps:e}: none drawn");
+    }
+}
+
+/// **A full turn whose seam lies inside a touch is read**, and the judge counts
+/// its two true roots, one to either side of the seam, by their copies nearest
+/// the end that holds them: a circle square to a wall twice as wide, which it
+/// passes by 0.3 ε at one point.
+#[test]
+fn a_full_turn_seamed_inside_a_touch_is_read() {
+    for eps in EPS {
+        let frame = |x: f64| {
+            let (z, x_axis) = (UnitVec3::unit_z(), UnitVec3::unit_x());
+            geom::Frame::new(Point3::new(x, 0.0, 0.0), z, x_axis)
+        };
+        let wall = Surface::Cylinder {
+            frame: frame(0.0),
+            radius: radius(1.0),
+        };
+        let circle = Curve3::Circle(geom::Circle::new(
+            frame(0.5 + 0.3 * eps),
+            Size::fixture(0.5),
+        ));
+        let truth = exact::truth(&circle, &wall);
+        assert_eq!(truth.roots.len(), 2, "ε {eps:e}: {:?}", truth.roots);
+        // Half the angle between the two roots.
+        let half = (2.4 * eps).sqrt();
+        for part in [-0.9, -0.3, 0.0, 0.3, 0.9] {
+            let arc = (part * half, part * half + TAU);
+            let read = judged(&circle, &wall, &truth, arc, eps);
+            assert_ne!(read.as_deref(), Ok("refused"), "ε {eps:e}, {part}");
+            assert!(read.is_ok(), "ε {eps:e}, {part}: {read:?}");
+        }
     }
 }

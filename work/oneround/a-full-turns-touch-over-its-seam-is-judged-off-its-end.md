@@ -2,8 +2,10 @@
 id: a-full-turns-touch-over-its-seam-is-judged-off-its-end
 kind: issue
 title: The conic judge calls a right answer wrong where a full-turn arc's seam lies inside a touch
-status: open
+status: closed
 opened: 2027-01-02
+closed: 2027-01-02
+branch: oneround/conic-distance-pose
 priority: P3
 ---
 
@@ -13,6 +15,6 @@ priority: P3
 
 One pose: a cone of half-angle 0.9859932228976293 with the circle's point 3.6781549458358557e-3 m from its apex, an ellipse of semi-axes 1.4142503742278743e-5 and 2.800386516346738e-6, true roots 0.1331 and 6.28319, met at 6.349 and held at the start. The draw's frame is not in this record.
 
-**`oneround/conic-distance-pose` mends the first half**: its end arm asks `joined`. Its count of the true roots still reads each by the copy nearest mid-arc. Whoever lands second closes this row, or leaves it with what is left.
+**Closed by `oneround/conic-distance-pose`.** The end arm and its count of the true roots both read the copy nearest the end, and `conic_quadric::distance_rows::a_full_turn_seamed_inside_a_touch_is_read` holds five seams inside one touch at the three ε.
 
 **Done when** the judge reads an end and its roots by the copies nearest that end, and a row of a full-turn arc seamed inside a touch is judged right.

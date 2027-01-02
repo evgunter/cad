@@ -458,7 +458,7 @@ pub fn settled_outside(
                     ));
                 }
                 for (k, &r) in on.iter().enumerate() {
-                    if within(e, r) {
+                    if within(e, by_angle(r, e)) {
                         met[k] = true;
                     }
                 }

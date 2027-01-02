@@ -231,8 +231,9 @@ fn turn_once(cells: &[Cell], bend: Sign) -> bool {
 /// and does.
 ///
 /// `None` where the window is not shown to turn once, where an end that a
-/// crossing would be told by is undecided, and on a surface whose walk steps
-/// another function than `δ`.
+/// crossing would be told by is undecided, and on a surface of another kind: a
+/// spheroid's walk steps its image's distance, which is less than `δ`, and every
+/// other walk another function.
 pub(crate) fn turned<T: Decide>(
     conic: &dyn Conic<T>,
     surface: Surface<T>,
@@ -240,6 +241,9 @@ pub(crate) fn turned<T: Decide>(
     (l, r): (T, T),
     band: Band,
 ) -> Option<Turned<T>> {
+    let (Surface::Sphere(_, radius) | Surface::Wall(_, radius)) = surface else {
+        return None;
+    };
     let d = ConicDistance::new(conic, surface);
     let cells = d.cells((l, r))?;
     let bend = [Sign::Positive, Sign::Negative]
@@ -260,9 +264,6 @@ pub(crate) fn turned<T: Decide>(
     let off = |t: T| facing(residual(t));
     let falls = d.moves(at, (ends.1 - ends.0) * T::from_f64(0.5))?;
     // `δ·(1 + δ/2r)` has the slope `1 + δ/r` in `δ`.
-    let (Surface::Sphere(_, radius) | Surface::Wall(_, radius)) = surface else {
-        return None;
-    };
     let steepest = T::one() + (d.jet(at)[0].abs() + falls) / radius;
     let least = T::between(off(at) - falls * steepest, off(at));
     // The run about the turning point that is at most `level` off, each end

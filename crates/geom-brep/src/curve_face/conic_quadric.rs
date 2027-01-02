@@ -434,7 +434,8 @@ pub(super) fn conic_quadric_method<T: Decide>(
 
 /// **The walk's windows on a sphere or a round wall, each settled where the
 /// distance turns once over it** ([`crate::conic_distance::turned`]), and left
-/// as the walk refused it where that is not shown.
+/// as the walk refused it where that is not shown, or on a spheroid, whose image's
+/// distance decides no touch.
 fn settled<T: Decide>(
     mut walked: Walked<T>,
     (conic, surface): (&dyn geom::Conic<T>, crate::conic_distance::Surface<T>),
