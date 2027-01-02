@@ -9834,10 +9834,9 @@ mod a_thread_is_cut_from_its_size {
     use pncad::tolerance::Tol;
 
     /// Whether the run's tolerance is too coarse for the cut of a tapped
-    /// hole, whose thread's root stands some 15 micrometres off the drilled
-    /// wall.
+    /// hole (`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-coarser-than-1e-8.md`).
     fn coarse() -> bool {
-        Tol::witness().eps() > 1.0e-7
+        Tol::witness().eps() > 1.0e-8
     }
 
     /// The clearance and the length of every thread here, in millimetres.
@@ -10061,8 +10060,8 @@ mod a_thread_is_cut_from_its_size {
         cut_at_two_sizes(Threading::Shank, "screw.diameter", CapEnd::End, want);
     }
 
-    /// At a tolerance of a micrometre the cut of a hole is refused, and
-    /// never a wrong body (`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-of-a-micrometre.md`).
+    /// At a [`coarse`] tolerance the cut of a hole is refused, and is never a
+    /// wrong body.
     #[test]
     fn a_hole_is_threaded_from_its_far_face_at_two_sizes() {
         let want =

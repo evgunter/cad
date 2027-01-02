@@ -2502,31 +2502,43 @@ doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M6")))
 radius = doc.parse_formula("screw.diameter / 2")
 bar = doc.insert(Node.extrude(doc.insert(Node.profile([circle((0 * mm, 0 * mm), radius)])), 12 * mm))
 
-built = evaluate(doc)
 flat, round_ = SurfaceKind.Plane, SurfaceKind.Cylinder
-ends = built.select_where(bar, Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(flat)])
-rims = built.select_where(bar, Selector.of(NamePat.of_kind(EntityKind.Edge)), [GeomPred.adjacent_kinds(flat, round_)])
-end, rim = ([name for name in names if "End" in name][0] for names in (ends, rims))
 
-stud = doc.thread(bar, end, rim, screw, length=5 * mm, fit=0.05 * mm)
+def top(body):
+    """The flat top of `body`, and the round edge of it."""
+    built = evaluate(doc)
+    ends = built.select_where(body, Selector.of(NamePat.of_kind(EntityKind.Face)), [GeomPred.surface_kind(flat)])
+    rims = built.select_where(body, Selector.of(NamePat.of_kind(EntityKind.Edge)), [GeomPred.adjacent_kinds(flat, round_)])
+    return ([name for name in names if "End" in name][0] for names in (ends, rims))
+
+stud = doc.thread(bar, *top(bar), screw, length=5 * mm, fit=0.05 * mm)
+
+# A nut for it, whose thread is longer than the nut is high. The call above
+# named its clearance `screw_fit`.
+fit = doc.parse_formula("screw_fit")
+drilled = doc.parse_formula("(screw.diameter - screw.pitch + screw_fit) / 2")
+square = rectangle((0 * mm, 0 * mm), 13 * mm, 13 * mm)
+plate = doc.insert(Node.extrude(doc.insert(Node.profile([square, circle((0 * mm, 0 * mm), drilled)])), 5 * mm))
+nut = doc.thread(plate, *top(plate), screw, length=6 * mm, fit=fit, hole=True)
 ```
 
 Make `screw` an M8 and the bar, the thread and its clearance all follow.
-A threaded hole is the same call with `hole=True`. Drill it
-`screw.diameter - screw.pitch` wide and the clearance on top: without the
-clearance, a hole for a small thread is narrower than the thread leaves it,
-and the first assertion says so. A thread through a part is written longer
+A threaded hole is the same call with `hole=True`. Drill it a diameter less a
+pitch wide, and the clearance on top, as here: without the clearance, a hole
+for a small thread is narrower than the thread leaves it, and the first
+assertion says so. A thread through a part is written longer
 than the part, so that no end of it lies in a face.
 
-A shank's thread needs a clearance above zero, and at a tolerance of 1e-6 m
-one of 0.03 mm or more (*Not yet*:
-`work/newverbs/a-thread-with-no-clearance-is-refused-in-a-bar-of-its-diameter.md`).
+A shank's thread with no clearance is refused, so write a small one, such as
+the 0.05 mm here (*Not yet*:
+`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`).
 
 **The depth of a tapped hole is not caught.** If the tap is moved and still
 crosses the face that the hole opens in, every assertion holds, whether it
 went too shallow or too deep. A shank's length is checked. A tapped hole
-also needs a tolerance finer than 1e-6 m, since at 1e-6 its cut is refused
-(`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-of-a-micrometre.md`).
+also needs a tolerance of 1e-8 m or finer, and the default is 1e-9: at 1e-7
+its cut is refused, in every size of the table
+(`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-coarser-than-1e-8.md`).
 
 ## 4. The rest of the documentation
 
