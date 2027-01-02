@@ -429,11 +429,8 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     let (doc, stand) = stood(doc, base);
     let [on, to] = front_flags(&doc, base, stand, body);
     let doc = seated(&doc, copy, on, to, 0.3);
-    // The seat has no row, a defect with one of its own
-    // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`):
-    // mending it turns this line red, to read `[SEAT, FLUSH]`.
     let rows = at_rest(&doc);
-    assert_eq!(rows, [FLUSH], "a rounded corner");
+    assert_eq!(rows, [SEAT, FLUSH], "a rounded corner");
 }
 
 /// **Two blocks flagged on one edge are level with each other wherever one
@@ -835,11 +832,15 @@ fn two_parts_seated_flush_by_a_flag_carry_no_finding() {
     let (doc, copy) = fixture::insert(doc, fixture::mated_instance(foot));
     let on = flag(
         copy,
-        &over.face([0.0; 3], DOWN),
-        &over.edge([0.0; 3], ALONG),
+        &fixture::marked(copy, over.face([0.0; 3], DOWN)),
+        &fixture::marked(copy, over.edge([0.0; 3], ALONG)),
     );
     let at = [0.0, 0.0, 1.0];
-    let to = flag(stood, &under.face(at, UP), &under.edge(at, ALONG));
+    let to = flag(
+        stood,
+        &fixture::marked(stood, under.face(at, UP)),
+        &fixture::marked(stood, under.edge(at, ALONG)),
+    );
     let doc = seated(&doc, copy, on, to, 0.5);
     let ev = fixture::run(&doc, &opts);
     let rows: Vec<_> = crate::coincidence_door::at_rest_rows(&doc, &ev)

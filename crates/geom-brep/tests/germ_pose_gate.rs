@@ -55,10 +55,10 @@ fn at_apex(lever: f64) -> Reach<f64> {
 
 /// The `z`-axis cone, apex at `(0, 0, 1)`.
 fn cone_z(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
@@ -208,10 +208,10 @@ fn each_scoped_arm_serves_its_own_poses_and_refuses_the_rest() {
 #[test]
 fn a_refused_pose_carries_the_arms_own_grounds() {
     let cone = cone_z(PI_6);
-    let through = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let through = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), Vec3::unit_y()),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let kind = route(SurfaceKind::Cone, SurfaceKind::Cone);
     for (a, b) in [(&cone, &through), (&through, &cone)] {
         let posed = route_pose(a, b, &at_apex(4.0), band()).unwrap();
@@ -301,7 +301,7 @@ fn a_right_angled_cone_refuses_the_axis_normal_division() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeCos.erased())
+        geom_brep::SectionPoseRead::PlaneConeCos.erased()
     );
 }
 
@@ -326,7 +326,7 @@ fn a_closed_cone_refuses_the_apex_lane_division() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::SectionPoseRead::PlaneConeSin.erased())
+        geom_brep::SectionPoseRead::PlaneConeSin.erased()
     );
     // A cone well inside its convention keeps its lanes.
     assert!(matches!(
@@ -350,7 +350,7 @@ fn the_pose_is_read_over_the_callers_reach() {
     let far = route_pose(&cone, &c, &at_apex(30.0), band());
     assert!(near.implemented, "within the band over a unit reach");
     assert!(
-        matches!(far, Err(SectionError::Escalated(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())),
+        matches!(far, Err(SectionError::Escalated(ref d)) if d.predicate == geom_brep::SectionPoseRead::ConeCylinderParallel.erased()),
         "in the band over a reach of thirty: {far:?}"
     );
 }
@@ -484,7 +484,7 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
             let Err(SectionError::Escalated(diag)) = read(&cone_z(angle)) else {
                 panic!("{site}: an in-band aperture escalates");
             };
-            assert_eq!(diag.predicate, Some(name), "{site}");
+            assert_eq!(diag.predicate, name, "{site}");
             let margin = geom_core::test_support::upper(diag.reading().margin);
             assert!(
                 (margin / (3.0 * eps()) - 1.0).abs() < 1e-3,

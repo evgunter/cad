@@ -1,8 +1,8 @@
 //! **A spline or spiric carrier at the sweep's two arms**: the plane
-//! arm reads a spline edge through the curve × face table's
+//! arm reads each through the curve × face table, a spline by the
 //! ring-composite arm (the curved arm's rows are
-//! `curved_lane_spline_rows`), and a spiric has no crossing lane at
-//! either and refuses.
+//! `curved_lane_spline_rows`) and a spiric by its section reduction. At
+//! the curved arm a spiric has no crossing lane and refuses.
 //!
 //! Two operands, each a planar sheet bounded by one curved edge and the
 //! chord back:
@@ -262,13 +262,13 @@ fn an_arc_crossing_a_face_on_its_trim_edge_is_split_there() {
     );
 }
 
-/// **A spiric that dips through a plane face and back refuses.** Its ends
-/// (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the brick's face
-/// `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`, above it;
-/// the closed form crosses `y = 2.5` where `ρ = √6.5`, at
-/// `z = ±√(1 − (√6.5 − 2)²) ≈ ±0.82`, inside the face.
+/// **A spiric that dips through a plane face and back is split at both
+/// crossings.** Its ends (`v = ±π/2`) lie at `y = √3.75 ≈ 1.94`, below the
+/// brick's face `y = 2.5`, and its middle (`v = 0`) at `y = √8.75 ≈ 2.96`,
+/// above it; the closed form crosses `y = 2.5` where `ρ = √6.5`, at
+/// `z = ±√(1 − (√6.5 − 2)²) ≈ ±0.84`, inside the face.
 #[test]
-fn a_spiric_dipping_through_a_plane_face_refuses() {
+fn a_spiric_dipping_through_a_plane_face_is_split_at_both_crossings() {
     let (_, y_end, _) = spiric_at(core::f64::consts::FRAC_PI_2);
     let (_, y_mid, _) = spiric_at(0.0);
     assert!(
@@ -277,22 +277,63 @@ fn a_spiric_dipping_through_a_plane_face_refuses() {
     );
     let z = (1.0 - (6.5f64.sqrt() - 2.0).powi(2)).sqrt();
     assert!(
-        z < 1.2,
+        z < 1.0,
         "the oracle's crossings land inside the face: z = ±{z}"
     );
-    let (b, _) = brick_face((0.0, 1.0), (2.5, 4.0), Vec3::new(0.0, -1.0, 0.0));
-    let (a, e) = spiric_cap(
+    let (b, face) = brick_face((0.0, 1.0), (2.5, 4.0), Vec3::new(0.0, -1.0, 0.0));
+    let (a, _) = spiric_cap(
         2.0,
         1.0,
         0.5,
         (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
         Tol::witness(),
     );
-    assert_refused(
-        sweep_a(&a, &b),
-        e,
-        [&a, &b],
-        EdgeCarrierSite::PlanarCrossing,
+    let mut got = on_face(sweep_a(&a, &b), face);
+    got.sort_by(|p, q| p.z.total_cmp(&q.z));
+    let off: Vec<f64> = (got.iter().zip([-z, z]))
+        .map(|(p, z)| (*p - Point3::new(0.5, 2.5, z)).norm())
+        .collect();
+    assert!(
+        got.len() == 2 && off.iter().all(|off| *off < 1e-9),
+        "at (0.5, 2.5, ±{z}): {got:?}"
+    );
+}
+
+/// **A spiric whose plane is the face's meets no crossing there**: it lies in
+/// the brick's face `x = ½`, and its ends are the face's to hold. The chord
+/// back lies there too and holds the same two ends, so the sweep's trace says
+/// that the arc's own reading found them.
+#[test]
+fn a_spiric_lying_in_a_plane_face_is_held_by_its_ends() {
+    let (b, face) = brick_face((0.5, 1.5), (1.0, 4.0), Vec3::new(-1.0, 0.0, 0.0));
+    let (a, arc) = spiric_cap(2.0, 1.0, 0.5, (-0.5, 0.5), Tol::witness());
+    let (mut x, mut y) = (a.clone(), b);
+    let mut acc = super::ContactAcc::default();
+    let mut trace = crate::sweep_trace::SweepPairs::default();
+    super::sweep_direction(
+        (&mut x, &crate::sector_shape::SlitTips::of(&a)),
+        &mut y,
+        crate::boolean::Operand::A,
+        &crate::boolean::GluedPairs::default(),
+        &mut acc,
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+        super::SweepStrategy::Realized,
+        &super::SweepKnobs::default(),
+        Some(&mut trace),
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        Tol::witness(),
+    )
+    .expect("the sweep reads the arc");
+    assert!(trace.accepted().contains(&(arc, face)), "{trace:?}");
+    let got = on_face(Ok((x, acc.finish().unwrap().0)), face);
+    let want = [-0.5, 0.5].map(spiric_at);
+    assert!(
+        got.len() == 2
+            && want.iter().all(|&(x, y, z)| got
+                .iter()
+                .any(|p| (*p - Point3::new(x, y, z)).norm() < 1e-9)),
+        "its two ends {want:?}: {got:?}"
     );
 }
 
@@ -336,8 +377,8 @@ fn a_spiric_crossing_a_cylinder_wall_refuses() {
 /// event there.** The arc (`mx = 1`, `h = 1`) peaks at `(1, 1)`, where it
 /// touches the plane `y = 1` from below. The brick's face on that plane
 /// spans `x ∈ [1.5, 3]`, which the arc's box reaches but the touch does
-/// not: the composite reads the touch in the band's gap, and the touch,
-/// localized, is certified off the face.
+/// not: the composite finds the touch, whose arc is certified off the
+/// face.
 #[test]
 fn an_arc_touching_a_plane_outside_the_face_is_no_event() {
     let (mx, h) = (1.0, 1.0);
@@ -348,35 +389,32 @@ fn an_arc_touching_a_plane_outside_the_face_is_no_event() {
     assert!(got.is_empty(), "nothing on the face: {got:?}");
 }
 
-/// **The same touch inside the face escalates.** The face spans
-/// `x ∈ [0.5, 3]`, which holds the peak.
+/// **The same touch inside the face is split there**, at the peak and
+/// nowhere else, as a circle's is. The face spans `x ∈ [0.5, 3]`, which
+/// holds it.
 #[test]
-fn an_arc_touching_a_plane_inside_the_face_escalates() {
+fn an_arc_touching_a_plane_inside_the_face_is_split_at_the_touch() {
     let (mx, h) = (1.0, 1.0);
-    let (b, _) = brick_face((0.5, 3.0), (1.0, 4.0), Vec3::new(0.0, -1.0, 0.0));
+    let (b, face) = brick_face((0.5, 3.0), (1.0, 4.0), Vec3::new(0.0, -1.0, 0.0));
     let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
-    match sweep_a(&a, &b) {
-        Err(BooleanError::Escalated(diag)) => assert_eq!(
-            diag.predicate,
-            Some(geom_brep::CompositeRead::PastTheBand.erased()),
-            "the composite's reading escalates"
-        ),
-        other => panic!("the arc touches the face: {other:?}"),
-    }
+    let got = on_face(sweep_a(&a, &b), face);
+    assert!(lands_at(&got, &[(1.0, 1.0)]), "at the peak: {got:?}");
 }
 
 /// **A touch inside the span of a one-sidedly covered spline that ends on
-/// the plane still refuses.** The quadratic B-spline (knots
+/// the plane is an incidence beside the end's**: both are read, and
+/// neither stands for the other. The quadratic B-spline (knots
 /// `0, 0, 0, 1, 2, 2, 2`) starts on the brick's face `y = ½`, runs below
 /// it, comes back to touch it inside its second knot span and ends `0.9`
 /// below. Its depths below the plane are `0.3·h`, `h`'s Bézier
 /// coefficients `(0, c₁, 0.02)` on the first span and `(0.02, −√0.06, 3)`
 /// on the second, whose discriminant is zero (`b₁² = b₀·b₂`): a double
 /// root at `s = (b₀ − b₁)/(b₀ − 2b₁ + b₂)`. The cover says the span
-/// stands on the face's outer side and one end is on the plane, so the
-/// event is that end's; the touch is still a window the face holds.
+/// stands on the face's outer side and one end is on the plane: a crossing
+/// inside would contradict it, and the touch does not. Red where the span
+/// is read by its end alone.
 #[test]
-fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
+fn a_covered_spline_touching_the_face_past_its_end_is_read_at_both() {
     use super::curved_lane_spline_rows::{cover_all, spline_sheet_on, sweep_declared};
     use crate::boolean::CoverSide;
     let (b0, b2) = (0.02f64, 3.0f64);
@@ -402,12 +440,15 @@ fn a_covered_spline_touching_the_face_past_its_end_on_the_plane_refuses() {
         &[1.0; 4],
         Vec3::unit_z(),
     );
-    let (b, _) = brick_face((0.2, 1.8), (0.5, 3.5), Vec3::new(0.0, -1.0, 0.0));
+    let (b, face) = brick_face((0.2, 1.8), (0.5, 3.5), Vec3::new(0.0, -1.0, 0.0));
     let declared = cover_all(&a, &b, CoverSide::Off(geom_core::Sign::Positive));
-    match sweep_declared(&a, &b, &declared) {
-        Err(BooleanError::Escalated(..) | BooleanError::SplineCrossingUnsettled { .. }) => {}
-        other => panic!("the spline {edge:?} touches the face: {other:?}"),
-    }
+    // The second span's quadratic in `x`: `(0.7 + 1.1)/2` to `1.5`.
+    let touch = 0.9 * (1.0 - at).powi(2) + 2.0 * 1.1 * at * (1.0 - at) + 1.5 * at * at;
+    let got = on_face(sweep_declared(&a, &b, &declared), face);
+    assert!(
+        lands_at(&got, &[(0.4, 0.5), (touch, 0.5)]),
+        "the end and the touch at x = {touch} of {edge:?}: {got:?}"
+    );
 }
 
 /// **A spline edge lying in a face's plane is no crossing of it**: a lens

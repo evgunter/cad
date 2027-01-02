@@ -12,96 +12,18 @@
 //!
 //! **A step of a pick's path is spelled in the ids of the document whose
 //! list it is a member of**: this document's, until the path enters an
-//! instance, then that part's, then a nested part's in turn. [`Stand`] is
-//! the walk that says which.
+//! instance, then that part's ([`walk_path`]).
 
 use super::{
     BTreeMap, BTreeSet, DocEdit, EditError, Formula, Node, ProfileDoc, ProfileProgram, ReadMap,
-    RecipeNodeId, Recording, VarDecl, VarId, pose_def, read_at, rewritten_pose_with, seat_write,
+    RecipeNodeId, Recording, VarDecl, VarId, pose_def, read_at, repointed, rewritten_pose_with,
 };
+use crate::edit::walk_path;
 use crate::{BodyRead, Operand, OperandSlot};
 
-/// **Where a path into a body stands**: whose ids its next step is in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Stand {
-    /// At a body of the document walked, which its next step lists.
-    Own(VarId),
-    /// In the part of `instance`, after the steps `inner` of it.
-    Within {
-        /// The instance entered.
-        instance: RecipeNodeId,
-        /// The steps taken in its part, from the part's product.
-        inner: Vec<VarId>,
-    },
-}
-
-impl Stand {
-    /// Where a read of `var` stands, through its sources, its picks and
-    /// the placements it copies.
-    pub(super) fn of(doc: &ProfileDoc, mut var: VarId) -> Self {
-        loop {
-            if let Some(pick) = doc.pick(var) {
-                return pick
-                    .of
-                    .iter()
-                    .fold(Self::of(doc, pick.placement), |at, &step| {
-                        at.step(doc, step)
-                    });
-            }
-            let read = doc.through_sources(var).read;
-            if read != var {
-                var = read;
-                continue;
-            }
-            match doc.operation_of(var).map(|at| (at, doc.node(at))) {
-                Some((_, Some(Node::Place { source, .. }))) => var = source.read,
-                Some((instance, Some(Node::InstantiatePart { .. }))) => {
-                    return Self::Within {
-                        instance,
-                        inner: Vec::new(),
-                    };
-                }
-                _ => return Self::Own(var),
-            }
-        }
-    }
-
-    /// Where the path stands after `step`.
-    pub(super) fn step(self, doc: &ProfileDoc, step: VarId) -> Self {
-        match self {
-            Self::Own(_) => Self::of(doc, step),
-            Self::Within {
-                instance,
-                mut inner,
-            } => {
-                inner.push(step);
-                Self::Within { instance, inner }
-            }
-        }
-    }
-
-    /// **The path `of` from `self` with each step as `to` says**, asked
-    /// with where the path stands before it.
-    pub(super) fn path(
-        mut self,
-        doc: &ProfileDoc,
-        of: &[VarId],
-        mut to: impl FnMut(&Self, VarId) -> VarId,
-    ) -> Vec<VarId> {
-        of.iter()
-            .map(|&step| {
-                let now = to(&self, step);
-                self = core::mem::replace(&mut self, Self::Own(step)).step(doc, step);
-                now
-            })
-            .collect()
-    }
-}
-
-/// What a step in an instance's part is read as, by the instance and the
-/// steps taken in its part before it: `None` where the refactor leaves
-/// that part's ids as they are.
-pub(super) type PartStep<'a> = &'a dyn Fn(RecipeNodeId, &[VarId], VarId) -> Option<VarId>;
+/// A path in the part of the instance that goes, from the part's product,
+/// as the refactor spells it.
+pub(super) type PartPath<'a> = &'a dyn Fn(&[VarId]) -> Vec<VarId>;
 
 /// The selection `var` written over what its body is read as now, for the
 /// node it is written at, or for its own name alone.
@@ -130,7 +52,7 @@ pub(super) struct MovedReads<'a> {
     /// Whether what takes the copy's place is no copy, so a pick of the
     /// copy is a read of the member its path starts at.
     member_wise: bool,
-    part_step: PartStep<'a>,
+    part_path: PartPath<'a>,
     /// Every variable whose read reaches the copy.
     moved: BTreeSet<VarId>,
     /// What each definition written again is now. The copy is no
@@ -151,7 +73,7 @@ impl<'a> MovedReads<'a> {
         (gone, copy): (RecipeNodeId, VarId),
         onto: BodyRead<VarId>,
         member_wise: bool,
-        part_step: PartStep<'a>,
+        part_path: PartPath<'a>,
     ) -> Self {
         let mut out = Self {
             doc,
@@ -159,7 +81,7 @@ impl<'a> MovedReads<'a> {
             gone,
             onto,
             member_wise,
-            part_step,
+            part_path,
             moved: BTreeSet::from([copy]),
             now: ReadMap::new(),
             seated: BTreeMap::new(),
@@ -194,17 +116,12 @@ impl<'a> MovedReads<'a> {
             return (pose.reads().iter()).any(|&(_, read, _, _)| self.moved.contains(read));
         }
         doc.pick(var).is_some_and(|pick| {
-            let mut crosses = self.moved.contains(&pick.placement);
-            Stand::of(doc, pick.placement).path(doc, &pick.of, |at, step| {
-                crosses |= match at {
-                    Stand::Own(_) => self.moved.contains(&step),
-                    Stand::Within { instance, inner } => {
-                        (self.part_step)(*instance, inner, step).is_some()
-                    }
-                };
-                step
-            });
-            crosses
+            self.moved.contains(&pick.placement)
+                || walk_path(doc, pick.placement, &pick.of).is_ok_and(|walk| {
+                    (walk.part.is_some_and(|(instance, _)| instance == self.gone))
+                        || (walk.lists.iter().zip(&pick.of))
+                            .any(|(_, step)| self.moved.contains(step))
+                })
         })
     }
 
@@ -291,6 +208,26 @@ impl<'a> MovedReads<'a> {
         self.definition(var)
     }
 
+    /// The path of `pick`, each step as the list it is a member of reads it
+    /// now. One that names no piece stays, and the door refuses it.
+    fn path(&self, pick: &crate::var::Pick) -> Vec<VarId> {
+        let Ok(walk) = walk_path(self.doc, pick.placement, &pick.of) else {
+            return pick.of.clone();
+        };
+        let (own, rest) = pick.of.split_at(walk.lists.len());
+        let mut of: Vec<VarId> = (walk.lists.iter().zip(own))
+            .map(|(&list, &step)| self.member(list, step))
+            .collect();
+        match walk.part {
+            Some((instance, inner)) if instance == self.gone => {
+                let inner = (self.part_path)(&inner);
+                of.extend_from_slice(&inner[inner.len() - rest.len()..]);
+            }
+            _ => of.extend_from_slice(rest),
+        }
+        of
+    }
+
     /// `var`'s definition over what it reads now.
     fn definition(&self, var: VarId) -> Operand {
         if let Some(source) = self.doc.source(var) {
@@ -299,15 +236,7 @@ impl<'a> MovedReads<'a> {
         let Some(pick) = self.doc.pick(var) else {
             return Operand::Var(var);
         };
-        let of =
-            Stand::of(self.doc, pick.placement).path(self.doc, &pick.of, |at, step| match at {
-                Stand::Own(list) => {
-                    (self.doc.operation_of(*list)).map_or(step, |list| self.member(list, step))
-                }
-                Stand::Within { instance, inner } => {
-                    (self.part_step)(*instance, inner, step).unwrap_or(step)
-                }
-            });
+        let of = self.path(pick);
         match self.member_landed(pick.placement, &pick.of) {
             None => Operand::pick(self.body(pick.placement), of),
             Some(at) => match (pick.of.get(at), of.get(at + 1..)) {
@@ -512,7 +441,7 @@ impl<'a> MovedReads<'a> {
             for (slot, var) in seats {
                 self.name_under(current, var, refused)?;
                 let read = self.read(var, Some(node), reselect)?;
-                let write = seat_write(current.doc(), node, slot, crate::SlotValue::Read(read));
+                let write = repointed(current.doc(), node, slot, read);
                 current.apply(write).map_err(refused)?;
                 let now = read_at(current.doc(), node, slot);
                 self.seated.insert((node, var), now);
@@ -679,7 +608,10 @@ pub(super) fn observed_by_seat<E>(
         Some(K::Faces) => (
             Node::Shell {
                 thickness: length()?,
-                open: read,
+                open: crate::ShellOpen::Faces(topo::Opening {
+                    faces: read,
+                    mode: topo::OpeningMode::Flat,
+                }),
             },
             OperandSlot::Open,
         ),

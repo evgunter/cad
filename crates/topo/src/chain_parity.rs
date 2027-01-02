@@ -8,9 +8,7 @@
 //! order alone, which this loop reads as near, so it has its own
 //! (`crate::injective`'s `SphereChain::winding`, whose docs say why).
 
-use geom_core::k_stats::{
-    AttemptEnd, Detached, Ended, Unanswered, detached, read_in_turn, splice, splice_superseded,
-};
+use geom_core::k_stats::{AttemptEnd, Ended, OpenRuns, Unanswered, read_in_turn};
 use geom_core::predicate::Band;
 use geom_core::work::{Allowed, Cap, Counted, RanOut};
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Real, Sign};
@@ -166,72 +164,25 @@ pub enum ChainSideStop {
     NoBracket,
 }
 
-/// **The steps in band a reading may yet decide past**, their runs held
-/// off the open frame until the reading says what becomes of them:
+/// The side undecided on the first of `steps`, the steps in band that nothing
+/// has decided past, which the side then rests on; `None` where none was in
+/// band.
 ///
-/// - [`Self::past`]: what replaces them has decided, so they are
-///   superseded: one channel of a piece where the other is decided, a
-///   piece where both its halves are, a window's arm or its way out where
-///   another window's are, a copy where another copy reads in;
-/// - [`Self::in_band`], [`Self::stops`]: the reading ends undecided on
-///   the first of them.
-///
-/// **One dropped with neither said goes back on the frame**, so no
-/// escalation is lost in silence: the reader door records it beside an
-/// answer, which it then does not certify, or names the side undecided on
-/// it ([`read_in_turn`]).
-#[must_use]
-#[derive(Default)]
-pub(crate) struct Pending(Vec<(Indeterminate, Detached)>);
-
-impl Pending {
-    /// What `read` reads, its run held where `in_band` says that it ended
-    /// on a decision in band.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, inside the attempt: a step in band is held until the reading decides past it or ends on it"
-    )]
-    pub(crate) fn read<R>(
-        &mut self,
-        read: impl FnOnce() -> R,
-        in_band: impl FnOnce(&R) -> Option<Indeterminate>,
-    ) -> R {
-        let (read, run) = detached(read);
-        match in_band(&read) {
-            Some(diag) => self.0.push((diag, run)),
-            None => splice(run),
-        }
-        read
-    }
-
-    /// What replaces them has decided: they are superseded.
-    pub(crate) fn past(mut self) {
-        for (_, run) in core::mem::take(&mut self.0) {
-            splice_superseded(run);
-        }
-    }
-
-    /// The side undecided on the first of them, their runs back on the
-    /// frame; `None` where nothing was in band.
-    pub(crate) fn in_band(self) -> Option<Side> {
-        let first = self.0.first().map(|&(diag, _)| diag);
-        first.map(|diag| Side::Near(ChainSideUnread::InBand(diag)))
-    }
-
-    /// The reading ended here: on the first of them, or on `stop` where
-    /// nothing was in band.
-    pub(crate) fn stops(self, stop: ChainSideStop) -> Side {
-        self.in_band()
-            .unwrap_or(Side::Near(ChainSideUnread::Stopped(stop)))
-    }
+/// A step in band is held while the reading may yet decide past it: one channel
+/// of a piece where the other is decided, a piece where both its halves are, a
+/// window's arm or its way out where another window's are, a copy where another
+/// copy reads in. One dropped unsettled stands ([`OpenRuns`]), and the reader door
+/// records it beside an answer, which it then does not certify, or names the
+/// side undecided on it ([`read_in_turn`]).
+pub(crate) fn in_band(steps: OpenRuns) -> Option<Side> {
+    let first = steps.stands();
+    first.map(|diag| Side::Near(ChainSideUnread::InBand(diag)))
 }
 
-impl Drop for Pending {
-    fn drop(&mut self) {
-        for (_, run) in core::mem::take(&mut self.0) {
-            splice(run);
-        }
-    }
+/// The reading ended here: on the first of `steps`, or on `stop` where nothing
+/// was in band.
+pub(crate) fn stops(steps: OpenRuns, stop: ChainSideStop) -> Side {
+    in_band(steps).unwrap_or(Side::Near(ChainSideUnread::Stopped(stop)))
 }
 
 /// What a parity walk has left to do.
@@ -240,17 +191,17 @@ enum Left<P> {
     Piece(P, usize),
     /// The halves of a piece whose own step was in band, both settled once
     /// this is reached.
-    Settled(Pending),
+    Settled(OpenRuns),
 }
 
 /// The side a parity walk stops on: undecided on the piece's own step in
 /// band, else on that of the nearest piece whose halves are not both
 /// settled, which nothing has decided past; else what stopped it.
-fn stopped<P>(own: Pending, left: Vec<Left<P>>, stop: ChainSideStop) -> Side {
-    own.in_band()
+fn stopped<P>(own: OpenRuns, left: Vec<Left<P>>, stop: ChainSideStop) -> Side {
+    in_band(own)
         .or_else(|| {
             left.into_iter().rev().find_map(|left| match left {
-                Left::Settled(step) => step.in_band(),
+                Left::Settled(step) => in_band(step),
                 Left::Piece(..) => None,
             })
         })
@@ -266,7 +217,7 @@ fn stopped<P>(own: Pending, left: Vec<Left<P>>, stop: ChainSideStop) -> Side {
 /// nothing: its caller is handed what stopped it, and owes a refusal, or
 /// the end of its own attempt, and never an answer that rests on it.
 ///
-/// `read` decides past its own steps in band ([`Pending`]), so its frame
+/// `read` decides past its own steps in band ([`OpenRuns`]), so its frame
 /// holds none where it answers, or stops with every one of them decided
 /// past. One it left there is recorded beside the answer, which the door
 /// does not certify, or names the side undecided on it.
@@ -414,7 +365,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
         let (piece, depth) = match left {
             Left::Piece(piece, depth) => (piece, depth),
             Left::Settled(step) => {
-                step.past();
+                step.passed("both halves of the piece are settled");
                 continue;
             }
         };
@@ -427,13 +378,13 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
         };
         visited += 1;
         if visited > visits {
-            return stopped(Pending::default(), stack, stop(&VISITED, visits));
+            return stopped(OpenRuns::default(), stack, stop(&VISITED, visits));
         }
         let Some(b) = piece.boxed(q) else {
-            return stopped(Pending::default(), stack, ChainSideStop::NoBracket);
+            return stopped(OpenRuns::default(), stack, ChainSideStop::NoBracket);
         };
-        let mut pending = Pending::default();
-        let channels = pending.read(
+        let mut pending = OpenRuns::default();
+        let channels = pending.hold_on(
             || {
                 [(b.gap[0], au), (b.gap[1], av)]
                     .map(|(g, arm)| g.decide(name, arm, band).map_err(N::erase))
@@ -443,7 +394,7 @@ pub(crate) fn ray_parity_as<N: geom_core::decision::Names, T: Decide, P: ChainPi
         let clear = channels.contains(&Ok(Sign::Positive));
         if clear {
             // The other channel, in band, is decided past by this one.
-            core::mem::take(&mut pending).past();
+            core::mem::take(&mut pending).passed("the other channel clears the piece");
         }
         let (s, e) = piece.ends();
         let extent @ [(u0, u1), (v0, v1)] = extents(&piece, &b);
@@ -712,31 +663,5 @@ mod tests {
                 "{visits} visits: {side:?}"
             );
         }
-    }
-
-    /// **A step dropped with nothing said of it stays on the frame**
-    /// ([`Pending`]).
-    #[test]
-    fn a_step_dropped_in_silence_stays_on_the_frame() {
-        let band = Band::linear(Tol::witness()).unwrap();
-        let raised = |end: fn(Pending)| {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let mut pending = Pending::default();
-            for _ in 0..2 {
-                let margin = Margin::of(0.5 * (band.zero() + band.escalate()));
-                let _ = pending.read(
-                    || {
-                        decide(geom_core::test_support::StandIn::Reading, margin, band)
-                            .map_err(geom_core::Escalation::erased)
-                    },
-                    |r| r.err(),
-                );
-            }
-            end(pending);
-            bracket.finish().escalations.len()
-        };
-        assert_eq!(raised(drop), 2);
-        assert_eq!(raised(Pending::past), 0);
-        assert_eq!(raised(|p| assert!(p.in_band().is_some())), 2);
     }
 }
