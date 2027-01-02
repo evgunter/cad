@@ -318,9 +318,10 @@ fn names_of(table: &editor_core::NameTable, key: EntityKey) -> Option<StableName
 }
 
 /// One seam: the assembly's product name for a part entity is the
-/// part's own product name, which the instance's copy carries verbatim.
+/// part's own product name under the instance's mark.
 fn unwrap_in_part(name: &StableName) -> StableName {
-    name.clone()
+    let (_, of) = name.copied().expect("the instance marks its copy's names");
+    of.name().clone()
 }
 
 // ---- Row 1: the contacts channel (D-1) ----
@@ -632,8 +633,7 @@ fn remainder_with_a_neighbour(
     let (doc, ids) = seated_pair(label, doc_ref, store);
     let neighbour = ids[0];
     let (doc, _) = seat(doc, ids[1], rest_mate(body, neighbour, ids[1], 1.0));
-    // A remainder name, spelled on the live neighbour: an instance's
-    // copy carries its part's names, in the part's id space.
+    // A remainder name, spelled on the live neighbour.
     let outer = FaceName::new(StableName {
         kind: EntityKind::Face,
         node: neighbour,

@@ -9,7 +9,8 @@
 //! A wall with a seam has loops that close, drawn on a branch of the
 //! chart each. Two of them drawn across a seam, in either channel of a
 //! torus, are read on the copies of the one a whole period over from where
-//! it is drawn, and answer.
+//! it is drawn, and answer. Two walls each a whole period round a channel,
+//! a ring's tube and the wall of its groove, are read as bands round it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -386,6 +387,52 @@ fn every_pose_of_a_pad_on_a_cut_donut_answers_right() {
     );
 }
 
+/// **A pad whose side lies on a donut's seam about its axis shares an area
+/// with the tube.** The donut's seams are at their default angles, and the
+/// pad is the quadrant from the seam, less the donut, on the tube's top: the
+/// pad's hollow has a side on the seam, where the tube, one face a whole
+/// period round, has no boundary. The tube is read as the slab it is
+/// against the hollow. Red where the hollow's side is read against the
+/// tube's seam sides, as a touch.
+#[test]
+fn a_quadrant_pad_from_a_donuts_seam_shares_an_area_with_its_tube() {
+    let whole = donut_at(0.0, 0.0);
+    let pad = less(&wedge(0.0, (0.3, 0.8)), &whole);
+    assert_eq!(facing(&whole, &pad), Ok(ChartOverlap::PositiveArea));
+}
+
+/// **Every pose of a quadrant pad from a donut's seam answers right.** The
+/// seam about the axis turned to twelve angles, the tube's to three, and
+/// against each the quadrants from that seam and to it: 72 pairs, each
+/// sharing an area, and each answering so. Red where any pair refuses or
+/// answers `Empty`.
+#[test]
+fn every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right() {
+    use core::f64::consts::{FRAC_PI_2, PI, TAU};
+    let mut tally = Tally::default();
+    for i in 0..12 {
+        let turn = f64::from(i) * TAU / 12.0;
+        for tube in [0.0, FRAC_PI_2, PI] {
+            let whole = donut_at(turn, tube);
+            for from in [turn, turn - FRAC_PI_2] {
+                let pad = less(&wedge(from, (0.3, 0.8)), &whole);
+                let pose = format!("turn {turn}, tube {tube}, from {from}");
+                tally.read(facing(&whole, &pad), true, ("a quadrant pad", &pose));
+            }
+        }
+    }
+    println!(
+        "pairs answered {} of 72; refused {:?}",
+        tally.answered, tally.refused
+    );
+    assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
+    assert_eq!(
+        tally.answered, 72,
+        "pairs answered {}; refused {:?}",
+        tally.answered, tally.refused
+    );
+}
+
 /// A groove for [`donut_at`]'s donut: a block below `z = top`, less the
 /// donut, its walls on the donut's own surface.
 fn groove(donut: &AtRestBody<f64>, top: f64) -> AtRestBody<f64> {
@@ -416,35 +463,31 @@ fn in_its_groove(
         .collect()
 }
 
-/// **A ring at rest in its groove passes the seam gate.** The tube is
+/// **A ring at rest in its groove shares an area with it.** The tube is
 /// drawn as one period of each channel, from its seams, and the groove's
-/// wall one period of the tube over from it. Read on that copy, the two
-/// share their sides on the seam about the axis, so the outlines read a
-/// touch: `work/charttail/two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching.md`.
-/// Red where the seam gate refuses the pair, or a copy reads it `Empty`.
+/// wall as one period round the axis, on the same seam about it: the two
+/// share their sides on that seam in the chart, and are read as bands round
+/// the axis, which overlap round the tube. Red where the seam gate refuses
+/// the pair, or the shared seam sides are read as a touch.
 #[test]
-fn a_ring_in_its_groove_passes_the_seam_gate() {
+fn a_ring_in_its_groove_shares_an_area_with_it() {
     let donut = donut_at(1.0, 2.0);
     let read = in_its_groove(&donut, &groove(&donut, 0.2));
-    assert_eq!(read, [Err(ChartRegionError::TouchingBoundary)]);
+    assert_eq!(read, [Ok(ChartOverlap::PositiveArea)]);
 }
 
-/// **Every pose of a ring in its groove answers right, or refuses as
-/// touching.** The ring's two seams turned to twelve angles each, in grooves
-/// of three depths: 432 poses, each pair sharing an area. Today every pair
-/// refuses `TouchingBoundary` at the seam edges the two share,
-/// `work/charttail/two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching.md`.
-/// Red where any pair answers `Empty`, or refuses another way (a pose
-/// that falls back to `SeamBranch`, or escalates).
+/// **Every pose of a ring in its groove answers right.** The ring's two
+/// seams turned to twelve angles each, in grooves of three depths: 432
+/// poses, each pair sharing an area, and each answering so. Red where any
+/// pair answers `Empty`, or refuses.
 #[test]
 fn every_pose_of_a_ring_in_its_groove_answers_right() {
     let mut tally = Tally::default();
-    let mut poses_answered = 0;
     for (turn, tube) in seams(12) {
         let donut = donut_at(turn, tube);
         for top in [-0.2, 0.0, 0.2] {
             let read = in_its_groove(&donut, &groove(&donut, top));
-            poses_answered += usize::from(read.iter().all(Result::is_ok));
+            assert_eq!(read.len(), 1, "a groove has one wall");
             for r in read {
                 tally.read(
                     r,
@@ -458,20 +501,13 @@ fn every_pose_of_a_ring_in_its_groove_answers_right() {
         }
     }
     println!(
-        "poses with every wall answered: {poses_answered} of 432; pairs answered {}; refused {:?}",
+        "pairs answered {} of 432; refused {:?}",
         tally.answered, tally.refused
     );
     assert!(tally.wrong.is_empty(), "{:#?}", tally.wrong);
-    let touching = tally
-        .refused
-        .get("a groove's wall: TouchingBoundary")
-        .copied()
-        .unwrap_or(0);
     assert_eq!(
-        (tally.answered + touching, tally.refused.len() <= 1),
-        (432, true),
+        tally.answered, 432,
         "pairs answered {}; refused {:?}",
-        tally.answered,
-        tally.refused
+        tally.answered, tally.refused
     );
 }

@@ -92,7 +92,7 @@ fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> Stable
 /// `face`, a face of a part by the part's own name, as instance
 /// `at` wears it.
 fn worn_face(at: RecipeNodeId, face: &StableName) -> editor_core::SitedFace {
-    fixture::head_at(at, face.clone())
+    fixture::worn_at(at, face.clone())
 }
 
 /// **`block_i`'s bottom cap seated on `face` of instance `at`**, the

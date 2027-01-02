@@ -278,7 +278,11 @@ fn swapping_two_letters_changes_no_name() {
 
 /// A shell open at `face`, a holder of its name.
 fn holding(doc: ProfileDoc, at: RecipeNodeId, face: &StableName) -> ProfileDoc {
-    insert(doc, Node::shell(at, len(0.01), vec![face.clone()])).0
+    insert(
+        doc,
+        Node::shell(at, len(0.01), fixture::flat(vec![face.clone()])),
+    )
+    .0
 }
 
 fn stranded(applied: &Applied<ProfileProgram>) -> Vec<String> {

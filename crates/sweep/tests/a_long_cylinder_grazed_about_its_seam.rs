@@ -1,0 +1,104 @@
+//! **A long cylinder grazed by a plane turned about its seam.**
+//!
+//! A cylinder of radius 1 and length 100, split through an end of its
+//! seam ruling by a plane that holds the ruling and is turned `c·ε`
+//! about it off the tangent plane there. No point of the wall is past the
+//! plane by more than the band's zero for `c` under a half, so the
+//! cylinder is whole on its one side.
+//!
+//! **With a collar past the plane at its far end** the body is on both sides,
+//! and the split reads the graze. It ends on the join's invariant arm: today's
+//! outcome, pinned, and not its merit
+//! (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! Rule (a) levers the turn at the wall's reach from the vertex, about
+//! 100, where `c·ε·100` is past the band: it reads the wall's normal
+//! apart from the plane's, a definite sign at a lever that is no arm of
+//! a turn about the ruling. Rule (b) acts on that reading (it sends the
+//! On entry across), the null edge is minted, and the join finds the
+//! tangent section's chord ends coinciding along the ruling
+//! (`JoinError::SectionInvariant`), where a typed refusal or the graze's
+//! answer is owed. A repair of the definite sign's lever turns it red.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
+use profile::{Profile, SketchPlane, test_support::bulge_loop};
+use topo::JoinError;
+use topo::splitting::{SplitError, SplitResult, split};
+
+/// The cylinder of radius 1 about `y`, from `y = 0` to `y = 100`, its
+/// seam ruling at `x = 1, z = 0`; `collared`, with a collar of radius 2 on it
+/// from there to `y = 101`.
+fn long_cylinder(collared: bool, tol: Tol) -> topo::AtRestBody<f64> {
+    let mut pts = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 100.0)];
+    if collared {
+        pts.extend([(2.0, 100.0), (2.0, 101.0), (0.0, 101.0)]);
+    } else {
+        pts.push((0.0, 100.0));
+    }
+    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
+    let vp = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol)
+        .unwrap();
+    let body = sweep::revolve(
+        &vp,
+        sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: Vec2::new(0.0, 1.0),
+        },
+        sweep::Revolution::Full,
+        tol,
+    )
+    .unwrap()
+    .body;
+    sweep::test_support::finished("the cylinder", body, tol)
+}
+
+/// Every pose at the seam's `ends`, with what the split answers.
+fn poses(
+    cylinder: &topo::AtRestBody<f64>,
+    ends: &[f64],
+    tol: Tol,
+) -> Vec<(String, f64, Result<SplitResult<f64>, SplitError>)> {
+    let eps = Band::linear(tol).unwrap().zero();
+    let mut out = Vec::new();
+    for &end in ends {
+        for c in [0.2, -0.2] {
+            for sense in [1.0, -1.0] {
+                let label = format!("seam end y = {end}, turned {c}·ε, normal {sense:+}");
+                let normal = (Vec3::new(1.0, 0.0, 0.0) + Vec3::new(0.0, 0.0, 1.0) * (c * eps))
+                    .normalize()
+                    * sense;
+                let at = Point3::new(1.0, end, 0.0);
+                let plane = topo::test_support::split_plane(at, normal, tol);
+                out.push((label, sense, split(cylinder, &plane, tol)));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_long_cylinder_grazed_about_its_seam_is_whole() {
+    let tol = Tol::witness();
+    for (label, sense, got) in poses(&long_cylinder(false, tol), &[0.0, 100.0], tol) {
+        let got = got.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let sides = [got.above.body().is_some(), got.below.body().is_some()];
+        assert_eq!(sides, [sense < 0.0, sense > 0.0], "{label}");
+    }
+}
+
+#[test]
+fn a_collared_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant() {
+    let tol = Tol::witness();
+    for (label, _, got) in poses(&long_cylinder(true, tol), &[0.0], tol) {
+        assert!(
+            matches!(
+                got,
+                Err(SplitError::Join(JoinError::SectionInvariant { .. }))
+            ),
+            "{label}: {:?}",
+            got.map(|_| ())
+        );
+    }
+}

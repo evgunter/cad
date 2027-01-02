@@ -3788,7 +3788,7 @@ mod tests {
             &doc,
             Node::Shell {
                 thickness: crate::test_support::len(0.001),
-                open: pncad::document::Operand::select(extrude, vec![wall.clone()]),
+                open: crate::test_support::flat(extrude, vec![wall.clone()]),
             },
             tol,
         );
@@ -4029,7 +4029,7 @@ mod tests {
             matches!(
                 session.committed_doc().node(carrier),
                 Some(Node::Shell { open, .. })
-                    if session.committed_doc().selection(*open).map(|s| s.names.clone())
+                    if session.committed_doc().selection(open.opening().expect("opened").faces).map(|s| s.names.clone())
                         == Some(vec![wall.clone()])
             ),
             "the carrier's name is untouched"
@@ -4364,11 +4364,12 @@ mod tests {
             "a removed step is said by its tag: {name}",
             name = pncad::document::Said(&name, pncad::document::Speaker::TAG).sentence()
         );
-        let Some(Node::Shell { open: face, .. }) = before.node(carrier) else {
+        let Some(Node::Shell { open, .. }) = before.node(carrier) else {
             panic!("the carrier is a shell")
         };
+        let face = open.opening().expect("the shell opens a face").faces;
         let expected = vec![Maintenance::StrandedSelection {
-            var: before.spoken_var(*face),
+            var: before.spoken_var(face),
             readers: vec![before.spoken(carrier)],
             name,
             took: pncad::document::Took::Step,
@@ -4580,7 +4581,7 @@ mod tests {
             &doc,
             Node::Shell {
                 thickness: crate::test_support::len(0.001),
-                open: pncad::document::Operand::select(extrude, vec![wall]),
+                open: crate::test_support::flat(extrude, vec![wall]),
             },
             tol,
         );

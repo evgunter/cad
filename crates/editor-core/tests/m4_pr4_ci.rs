@@ -151,11 +151,17 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// and a loop as drawn. Both are in the preimage a profile's ids are
 /// minted from, so every id minted after it moved: a spelling change.
 ///
+/// **Re-pinned for an offer that is read through later operations**
+/// (`names::shared_lines::rows_sharing`): the cascade row's refusal offered
+/// nothing, since the pattern after the cut wraps the edge's name, and now
+/// offers the edge that is there. Nothing else in a row moved: with that one
+/// offer taken out the digest is the one before.
+///
 /// RE-PINNED when a cap's name came to say its region (`Cap(end,
 /// region)`): with the region left out of the names and of the mint's
 /// preimage, this gives the value it held before, at every ε row, so
 /// nothing else moved.
-const DIAGNOSIS_DIGEST: u64 = 0xfe9d_c14a_f355_63d6;
+const DIAGNOSIS_DIGEST: u64 = 0x0ddb_ea28_e1f6_aa95;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

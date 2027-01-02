@@ -1301,7 +1301,7 @@ fn a_slab_leaning_over_a_boxed_rise_on_a_tilted_plane_finishes() {
 /// on it each carry the lean's width, and nothing shows the one on the
 /// other, so its strut is not certified, where every member builds at
 /// `f64`. Today's truth
-/// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
+/// (`work/boxwidth/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`):
 /// the disc's half goes red when it is, and is then re-cut to hold its
 /// members.
 #[test]
@@ -1518,11 +1518,18 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// Whether a line lies on a plane is then asked at the line's two ends,
 /// each a theorem, where limb 2 asked once at a free parameter: 24
 /// decisions for 12 on the partial washer, 497 → 509, and the full asks
-/// none.
+/// none. An edge that is a row of both its walls' charts is then stored as
+/// that row where the walls run on from it or cross, and certified by its
+/// incidence alone. Both washers read which charts it is a row of and
+/// whether its walls run on, 291 → 309 and 590 → 654 on the full one. On the
+/// partial, the four meridians between a cap and a cylinder were witnesses:
+/// their residuals and crossings at the stations leave, and the row's image
+/// comes, proved over the whole line (`geom_brep::RowChannel`), 509 → 595
+/// and 896 → 928.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 291, 590), "the full washer");
-    assert_eq!(washer_counts(false), (true, 509, 896), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 309, 654), "the full washer");
+    assert_eq!(washer_counts(false), (true, 595, 928), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1843,7 +1850,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// then at an edge's description, whose chart residual escalates
 /// in band. Every verb drawn beside a line stops in validation's span
 /// readers
-/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+/// (`work/boxwidth/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
 /// That includes the fillet, which since PR 8960 escalates at its first
 /// line's span where it was refused at its line and circle's carrier
 /// reading. The `Radius` arrival stops in its two circles' internal

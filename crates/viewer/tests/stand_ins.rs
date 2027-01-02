@@ -131,10 +131,11 @@ fn shelled(
     };
     common::inserted(
         doc,
-        Node::Shell {
+        Node::shell(
+            Operand::from(copy),
             thickness,
-            open: Operand::select(Operand::from(copy), vec![cap]),
-        },
+            crate::common::flat(vec![cap]),
+        ),
         tol,
     )
 }
@@ -669,13 +670,11 @@ fn shelled_member(
     };
     common::inserted(
         doc,
-        Node::Shell {
+        Node::shell(
+            BodyRead::indexed(Operand::Node(pattern), vec![Formula::count(member)]),
             thickness,
-            open: Operand::select(
-                BodyRead::indexed(Operand::Node(pattern), vec![Formula::count(member)]),
-                vec![cap],
-            ),
-        },
+            crate::common::flat(vec![cap]),
+        ),
         tol,
     )
 }

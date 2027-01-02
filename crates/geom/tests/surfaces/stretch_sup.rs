@@ -3,7 +3,10 @@
 //! dyadic pieces) dominates the true `‖S_u‖` and `‖S_v‖`, never reads
 //! above the whole-patch homogeneous recipe ([`recipe_a`], as
 //! `step-import`'s `derivative_sup` spelled it), and never above the
-//! polynomial control-difference bound at unit weights.
+//! polynomial control-difference bound at unit weights. The bound read
+//! off the net alone (`NurbsSurface::stretch_sup_of_net`), which is that
+//! recipe about a control point, dominates them too, and reads at most
+//! three times the recipe about the centroid.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -105,7 +108,11 @@ fn recipe_a(s: &NurbsSurface<f64>) -> (f64, f64) {
 
 /// One row, per direction: the `Interval` door's upper end is at least
 /// the sampled sup's certified floor, the `f64` door lies in the
-/// `Interval` door's bracket, and the bound is at most recipe A.
+/// `Interval` door's bracket, and the bound is at most recipe A. The
+/// bound off the net alone is held to the first two, and to three times
+/// recipe A: from a control point the net reaches at most twice as far as
+/// from the centroid `c`, and a difference of `w·(P − c)` moves by at most
+/// the reach times the weights' own.
 fn check(name: &str, s: &NurbsSurface<f64>) {
     let (mu, mv) = s.stretch_sup();
     let (iu, iv) = s.included::<geom_core::Interval>().stretch_sup();
@@ -124,6 +131,23 @@ fn check(name: &str, s: &NurbsSurface<f64>) {
         assert!(
             m <= a * (1.0 + 1e-12),
             "{name} ({dir}): the quotient bound {m} above recipe A's {a}"
+        );
+    }
+    let (nu, nv) = s.stretch_sup_of_net();
+    let (iu, iv) = s.included::<geom_core::Interval>().stretch_sup_of_net();
+    for (dir, m, mi, floor, a) in [
+        ("u", nu.get(), iu.get(), fu, au),
+        ("v", nv.get(), iv.get(), fv, av),
+    ] {
+        assert!(
+            mi.hi() >= floor && mi.lo() <= m && m <= mi.hi(),
+            "{name} ({dir}): the net's bound {m} / [{}, {}] under the sampled sup {floor}",
+            mi.lo(),
+            mi.hi()
+        );
+        assert!(
+            m <= 3.0 * a * (1.0 + 1e-12),
+            "{name} ({dir}): the net's bound {m} above three of recipe A's {a}"
         );
     }
 }
@@ -295,6 +319,27 @@ fn six_decades_of_weight_are_covered() {
         w.iter().flat_map(|&x| [x, x]).collect(),
     );
     check("ruled six decades of weight", &s);
+}
+
+/// **The net's bound is met**: a line a metre long whose near end weighs a
+/// thousand times its far one runs at a thousand metres a parameter at the
+/// far end. All of it is the weights' share, on a control the net's first
+/// row does not hold: without that share, or with the net's reach read off
+/// the first row, the bound reads one.
+#[test]
+fn the_nets_bound_is_met_where_the_weights_carry_the_speed() {
+    let (near, far) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let unit = (vec![0.0, 0.0, 1.0, 1.0], 1);
+    let s = surface(
+        unit.clone(),
+        unit,
+        vec![near, near, far, far],
+        vec![1000.0, 1000.0, 1.0, 1.0],
+    );
+    assert_eq!(s.ders(1.0, 0.5).du.norm(), 1000.0);
+    let (u, v) = s.stretch_sup_of_net();
+    assert_eq!((u.get(), v.get()), (1000.0, 0.0));
+    check("a line its weights carry", &s);
 }
 
 /// **The bound is local, per cell.** Two `u` cells (bilinear, the two

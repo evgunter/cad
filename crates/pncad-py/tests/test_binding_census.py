@@ -1041,6 +1041,10 @@ BOUND_AS = {
     # tolerance: the claim is that they are the same computation, and
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
+    # What a shell opens: the faces cross inside `Opening`, which refuses
+    # none of them, and the closed arm is `None`.
+    "OpenFaces": "Opening.faces",
+    "ShellOpen": "Node.shell",
     # The record vocabulary the `Solid` arm names —
     # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
     # its `HeldBy`, `PassedOver`, and the `FaceCensus` pair a normalization
@@ -1868,6 +1872,17 @@ FAMILIES: dict[str, str] = {
         "with. Closing it needs a method beside `Evaluation.face_frame`, "
         "a Python shape for the edge, a `pncad.pyi` entry and one Python "
         "row asking a box's face for its four corners."
+    ),
+    # The door came for the viewer, which asks it before it brings two
+    # sides level. The finding is in
+    # `work/pydoor/python-evaluation-has-no-edge-carrier-kind-twin`.
+    "B-FACES-SHARE-AREA": (
+        "whether two named faces would share area once the body of the "
+        "first is moved — `select::faces_share_area`, `None` where the "
+        "two do not lie on one carrier or nothing decides it. Closing it "
+        "needs a method beside `Evaluation.face_frame` that takes the "
+        "motion as a `Frame`, a `pncad.pyi` entry and one Python row asking a "
+        "box over a plate, on it and beside it."
     ),
     # THE FOURTH ARRIVED WITH THE VARIABLE TABLE (INTENT-VARS-1 PR 2):
     # a document's variables are keyed by a minted id with the name a
@@ -2711,14 +2726,7 @@ NOT_BOUND = {
     # sentence keeps to go on saying it: the speaker's own reading, which
     # every spoken message has made already.
     "held_within": SHAPE,
-    "PassedOn": SHAPE,
     "SiteSpeaker": SHAPE,
-    "Spelled": SHAPE,
-    # The same question as the document's own doors ask it, of a name and
-    # of each level it carries. Every door a script calls has asked it.
-    "Level": SHAPE,
-    "ReadIn": SHAPE,
-    "Whose": SHAPE,
     # The name tables a speaker says names within: the binding speaks
     # each door's message itself, so the table it scopes by is its own.
     "NameTables": SHAPE,
@@ -3317,6 +3325,9 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # The mark an instance puts on a part's name, which only builds a name
+    # from parts: Python asks `select` with an `OfPart` pattern instead.
+    "PlacedPart": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
     # What a wrapped loft's strut faces as, and where a part between two
@@ -3548,6 +3559,9 @@ NOT_BOUND = {
     # edge inside it.
     "UnbuiltEnd": INTERIOR,
     "OddEdge": INTERIOR,
+    # `BlendError::UnbuiltRun`'s reason, which the blend's tag
+    # (`unbuilt_run`) already names at the Python seam.
+    "UnbuiltRun": INTERIOR,
     # `BlendError::WedgeUnsettled`'s payload, which the blend's tag
     # (`wedge_unsettled`) already names at the Python seam.
     "UnsettledWedge": INTERIOR,
@@ -3563,6 +3577,12 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # `BlendError::Ungrown`'s payload, which the blend's tag already names at
+    # the Python seam: `ungrown` for a blend that does not exist, and
+    # `growth_undecided` for one the kernel could not tell of.
+    "Ungrown": INTERIOR,
+    "UngrownWhy": INTERIOR,
+    "GrowthEnd": INTERIOR,
     # Where a blend link's faces meet, an edge or a line contact: the
     # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
     # refusals, each riding inside a `BlendError` whose tag names it, and
@@ -3954,6 +3974,7 @@ NOT_BOUND = {
     "entity_pose_beside": f"{GAP}: B-ENTITY-POSE the flag or pivot a named face gives with another",
     "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
     "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
+    "faces_share_area": f"{GAP}: B-FACES-SHARE-AREA whether two faces share area once one is moved",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
     "edge_facing": f"{GAP}: B-EDGE-KIND the outward normal of the one flat face a named edge bounds",
     # --- gap: assorted single doors -------------------------------
@@ -4182,7 +4203,7 @@ MEMBERS_BOUND_AS = {
     "FreeVar::Continuous": ("FreeVar.length", "FreeVar.angle", "FreeVar.scalar"),
     "FreeValue::Continuous": ("FreeValue.length", "FreeValue.angle", "FreeValue.scalar"),
     # --- a kind no edge presents ------------------------------------
-    # An edge on a periodic cubic (a closed fitted section loop) is read
+    # An edge on a periodic spline (a closed fitted section loop) is read
     # as its clamped view over the edge's span, a spline, so a selection
     # by kind sees `Nurbs` and the periodic kind never reaches Python.
     "CurveKind::Periodic": "CurveKind.Nurbs",
@@ -4242,6 +4263,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::Frame": "SelectRefusal.reason",
     "SelectRefusal::Family": "SelectRefusal.reason",
     "SelectRefusal::NoMember": "SelectRefusal.reason",
+    "SelectRefusal::Unmarked": "SelectRefusal.reason",
     # The one door that reports MANY faults at once, so the word rides
     # the FINDING rather than the exception: `len(findings) ==
     # failure_count`, one `variant` each (`crates/pncad-py/src/
@@ -4273,6 +4295,9 @@ MEMBERS_BOUND_AS = {
     "ValidationError::NoDihedralArm": "ValidationFinding.variant",
     "ValidationError::TransverseNotIntrinsic": "ValidationFinding.variant",
     "ValidationError::MixedDihedral": "ValidationFinding.variant",
+    "ValidationError::EdgeTurnFolds": "ValidationFinding.variant",
+    "ValidationError::TurnFolds": "ValidationFinding.variant",
+    "ValidationError::TurnUndecidedAtRest": "ValidationFinding.variant",
     "ValidationError::ScaffoldAtRest": "ValidationFinding.variant",
     "ValidationError::JoinableVertexAtRest": "ValidationFinding.variant",
     "ValidationError::JoinUndecidedAtRest": "ValidationFinding.variant",
@@ -4322,6 +4347,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
     "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeIntoCornerUnparted": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",

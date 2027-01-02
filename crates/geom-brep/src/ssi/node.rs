@@ -789,6 +789,8 @@ pub(crate) struct SideEnd {
 /// beside a member's Zero. A step open between the two leaves its
 /// escalation beside what `φ` reads, since some members ask and some do
 /// not.
+/// Its one caller ([`node_end`]) takes a step within ε alone, so an end
+/// answered `None` here is one that it would leave.
 ///
 /// This places no node: how far the wall runs to `∇φ`'s zero is not read
 /// at the end, where the wall may be slow and fast beside it

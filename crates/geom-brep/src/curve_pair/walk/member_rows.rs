@@ -142,8 +142,10 @@ impl Legs {
     }
 
     /// **Whether it does, at the member `p`, by looking**: from the pair to each
-    /// place where the pieces are within the zero, both run evenly, the two stay
-    /// within the band's far edge.
+    /// place where the pieces are within the zero, some run of both parameters keeps
+    /// the two points within the band's far edge. The axis' point is free to follow the
+    /// polyline's, so one does just where the polyline stays that near the axis on the
+    /// way, which its corners there say.
     fn stands(&self, p: f64) -> bool {
         let band = band(Tol::witness());
         let ((lo, hi), from) = self.pieces;
@@ -152,17 +154,17 @@ impl Legs {
             let q = self.point(t, p);
             (q[0] - s).hypot(q[1])
         };
+        let near = |t: f64| self.point(t, p)[1].abs() <= band.escalate();
+        let joined = |t: f64| {
+            let way = t0.min(t)..=t0.max(t);
+            let corners = self.corners.iter().map(|c| c.0);
+            near(t) && corners.filter(|c| way.contains(c)).all(near)
+        };
         let even = (0..=60).map(|i| from + (self.end() - from) * f64::from(i) / 60.0);
         let corners = self.corners.iter().map(|c| c.0).filter(|&t| t >= from);
         even.chain(corners).all(|t| {
             let s = self.point(t, p)[0].clamp(lo, hi);
-            if apart(s, t) > band.zero() {
-                return true;
-            }
-            let even = (0..=40).map(|i| f64::from(i) / 40.0);
-            let corners = self.corners.iter().map(|c| (c.0 - t0) / (t - t0));
-            even.chain(corners.filter(|u| (0.0..=1.0).contains(u)))
-                .all(|u| apart(s0 + (s - s0) * u, t0 + (t - t0) * u) <= band.escalate())
+            apart(s, t) > band.zero() || (apart(s0, t0) <= band.escalate() && joined(t))
         })
     }
 }
@@ -221,7 +223,7 @@ impl Leaning {
         );
         let escalate = band(Tol::witness()).escalate_width().at::<T>();
         let span = k(4.0) * along.excess(escalate) / along.sine();
-        along.members(up.abs(), k(1.0 / self.r), span)
+        along.members(up.abs(), polish::Turns::smooth(k(1.0 / self.r)), span)
     }
 
     /// How far the member `p`'s does, along the two together: where the circle

@@ -3470,7 +3470,7 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             Seat::ShelledBody => SessionOp::AddShell {
                 target: filled(Seat::ShelledBody),
                 thickness: len(0.001),
-                open: Vec::new(),
+                open: None,
             },
             // One wall and the plane of a face of the right body, so the
             // refusal is about the body alone.
@@ -4298,7 +4298,7 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
                         || matches!(
                             read,
                             Some(NodeError {
-                                kind: NodeErrorKind::Shell(_),
+                                kind: NodeErrorKind::Shell { .. },
                                 ..
                             })
                         ))
@@ -4323,7 +4323,7 @@ fn shelled(
     pncad::document::apply(
         doc,
         &pncad::document::DocEdit::InsertNode {
-            node: Box::new(Node::shell(candidate, common::len(0.001), Vec::new())),
+            node: Box::new(Node::shell(candidate, common::len(0.001), None)),
             fresh: Vec::new(),
         },
         tol,

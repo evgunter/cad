@@ -328,7 +328,10 @@ fn press(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Press> {
         })),
         6 => Press::Edit(insert(Node::Shell {
             thickness: len(0.1),
-            open: select(rng)?,
+            open: editor_core::ShellOpen::Faces(topo::Opening {
+                faces: select(rng)?,
+                mode: topo::OpeningMode::Flat,
+            }),
         })),
         7 => {
             let pieces: Vec<VarId> = (0..=rng.below(2)).filter_map(|_| some(rng)).collect();

@@ -3007,7 +3007,7 @@ pub mod bounds_allowlist {
     //! `topo::AtRestPolicy::anchor_place` supplies it. No production site
     //! calls the slide since a cylinder's closed form reads its axis origin
     //! as stored
-    //! (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
+    //! (`work/leafrecord/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
     //!
     //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
     //! an enclosure, anchoring at it whole widens the slid datum by that

@@ -2,8 +2,9 @@
 id: the-wide-ring-attempt-asks-again-what-no-fold-of-an-arcsine-proves
 kind: issue
 title: The wide ring's attempt keeps the folds of an arcsine, and a flared rod certifies 12 % dearer: whether to shut them there
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-28
 priority: P2
 cost: E
 ---
@@ -26,3 +27,22 @@ so a zero stays a zero; but two spellings that met may not meet, and the attempt
 
 **Done** when the rod, the box and the ball and the slowest corpus rows are timed both ways, with a count of the margins that the wide
 ring proves by a fold alone, on the documents and on one drawn row, and the folds are shut there or the row says why not.
+
+## Closed 2026-12-28: the folds stay on there
+
+**Measured** on main `97ff94cf10c`, release, one leaf, ε 1e-9, processor seconds, mean of 3, nothing else on the box. "Shut" is the folds shut in the
+attempt at 1,024 bits alone.
+
+| document | on | shut | the wide ring: asked, proved, its own time, on → shut |
+|---|---|---|---|
+| the flared rod, ±1, ±3 and ±5 µm | 18.5 to 18.8 | 16.3 to 16.6 | 726, 32 → 32, 4.6 → 2.4 s |
+| `die_composed#v0` | 12.95 | 13.00 | 65, 11 → 0, 0.08 → 0.13 s |
+| ten others, eleven cases: the ball sunk in a block at two widths, `die_fillet`, `die_tool`, both hollow tubes, `boss_union`, `symmetric_plate`, `plate_param`, `heat_sink`, `kitchen_sink` | 0.5 to 13.0 | within 0.2 s | 0 to 112, none either way |
+
+- What the row did not show is so: the rod's 12 % is this attempt, asked again over the folds' longer forms, for nothing that it proves by one.
+- **It does prove by a fold elsewhere**: eleven margins of `die_composed`, lost with the folds shut. With them shut in every attempt it is asked 146 times
+  there and proves none, so those are the folds' and not the mixing's that the row warned of.
+- No outcome changed in the twelve documents, fifteen cases with their widths. The die certifies either way.
+
+2.2 s on one document do not buy the loss of eleven margins on another, and the argument of `Pass::Wider` would have to be written again. Not
+counted: how many margins of the rest of the corpus the wide ring proves by a fold.

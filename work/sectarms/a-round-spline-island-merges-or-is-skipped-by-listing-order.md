@@ -2,10 +2,11 @@
 id: a-round-spline-island-merges-or-is-skipped-by-listing-order
 kind: issue
 title: A round island in a spline face is merged or skipped by which of the two faces is listed first
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: M
+closed: 2026-12-29
 ---
 
 Found by PR 10732's pose sweep and its delta review.
@@ -60,3 +61,11 @@ The row above then asserts one body.
 
 `a-fate-cut-into-a-complete-spline-face-refuses-spline-chart` meets the same
 refusal, but its cut is a real edge that stays, so its answer is another.
+
+## Closed 2026-12-29
+
+`Body::delete_lone_ring` mints no bridge any more, so nothing asks for a row
+and the island dissolves in every listing, on two records and on one, to one
+body. The row is now
+`merge_faces::spline_rows::a_round_island_merges_whichever_face_is_listed_first`,
+and holds the five orders to one body of volume 1.

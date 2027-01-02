@@ -405,11 +405,11 @@ fn golden() -> ProfileDoc {
             node: Box::new(Node::shell(
                 block,
                 len(0.0625),
-                vec![StableName {
+                crate::fixture::flat(vec![StableName {
                     kind: EntityKind::Face,
                     node: block,
                     path: vec![top],
-                }],
+                }]),
             )),
             fresh: Vec::new(),
         },

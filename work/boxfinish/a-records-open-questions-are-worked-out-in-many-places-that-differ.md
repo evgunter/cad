@@ -2,8 +2,9 @@
 id: a-records-open-questions-are-worked-out-in-many-places-that-differ
 kind: issue
 title: What a record leaves open, and whether a smaller box may settle it, is worked out in many places, and they differ on one record
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -22,6 +23,21 @@ A record can say *open* in three ways, and no function reads all three:
 
 Findings only, on main `4af55431ce0`. "Seen" is a scratch row that put one record to each
 reader, or a count over tests; the rest is by reading.
+
+**Cured (2026-12-28).** `Recorded::left_open` is the one reading of the first question. PR 11966 put
+`open_question`, a frame's own stretch (`rests_since`, and so `read_candidate` and
+`rests_undecided`), `members::trial` and the fuzz's copy of the driver's rule on it. After it:
+
+- **2.** The reader door (`read_in_turn_with`) hands an A on beside an answer, as it does an E and a U. A
+  candidate left on an escalation it does not name again, since the escalation speaks for it.
+- **4.** An agreeing ladder passes a rung kept in band only where nothing is open on no margin beside its
+  slivers (`Run::passed`).
+- `undecided_in` keeps all three for a second asker.
+
+**Where the rest is:** `Wanting` in `a-search-refuses-on-what-it-set-aside-and-keeps-its-escalations-alone`;
+3 in `work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`;
+the second question, 4 to 9, in `whether-a-smaller-box-may-settle-what-is-open-has-many-answers`. What
+follows is as it was found.
 
 ## Who asks whether anything is open
 
@@ -73,6 +89,7 @@ seed), all under three questions of `topo`: `RuledRegionRead::Read` 433,
 `SphereRegionRead::Read` 162, `CarrierTouchRead::OffFace` 8. No other door that was counted
 (`read_candidate`, `Wanting`, `step`, `undecided_in`, an agreeing ladder, `pair_under_signs`)
 let go of a U or an A.
+(At 9b4be97cf89 it is 8 and not 603: the region readings leave no A now, and the 8 of `OffFace` stand.)
 **None that was traced is wrong.** Four of the region tests were: each A there is a leg's
 crossing reading that refused over windows (`PathMet::held`, `topo/src/region.rs`), and the
 path passed it because every window is decided off the leg. The 8 of `OffFace` certify

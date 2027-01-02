@@ -74,6 +74,20 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
     [len(v[0]), len(v[1])]
 }
 
+/// **The names of `at` that match `sel`** ([`crate::select`]), for a
+/// pattern that leaves out no instance's mark.
+///
+/// # Panics
+///
+/// Where the pattern leaves one out.
+pub fn selected<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &crate::Evaluation<T>,
+    at: impl Into<crate::At>,
+    sel: &crate::Selector,
+) -> Vec<crate::StableName> {
+    crate::select(ev, at, sel).expect("no pattern here leaves out an instance's mark")
+}
+
 /// **A straight path** ([`Node::Path`]): one line leg `metres` long,
 /// from its own origin along its own x — the least path a sweep reads.
 ///
@@ -1291,7 +1305,7 @@ pub enum VerbatimKind {
     Drafted,
     /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
     Continued,
-    /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
+    /// `VerbatimEdge::Copied`: a placement's copy.
     Copied,
 }
 

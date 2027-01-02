@@ -30,7 +30,7 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeError, ExtrudeSide, Extruded, Extrusion, extrude};
 use topo::test_support::volume_at;
-use topo::{AtRestPolicy, ContactRecords};
+use topo::{AtRestPolicy, ContactMark, ContactRecords};
 
 /// Rounding on a measure of a few units.
 const ROUNDING: f64 = 2e-12;
@@ -374,8 +374,10 @@ fn every_leaned_body_holds_its_closed_forms() {
 }
 
 /// The struts between a line's wall and an arc's of `built`, by whether
-/// each is stored as a smooth joint.
+/// tier 3 marks each a smooth joint: its stored description says only that
+/// it is a row of both walls.
 fn line_arc_struts(built: &Extruded<f64>) -> (usize, usize) {
+    let marks = topo::contact_marks(&built.body, tol()).unwrap();
     let mut struts = (0, 0);
     for walls in &built.walls {
         let n = walls.len();
@@ -389,8 +391,8 @@ fn line_arc_struts(built: &Extruded<f64>) -> (usize, usize) {
             if plane(i) == plane((i + n - 1) % n) {
                 continue;
             }
-            match description(&built.body, wall.strut) {
-                EdgeDescription::TangentIntersection { .. } => struts.0 += 1,
+            match marks.get(wall.strut) {
+                Some(ContactMark::Tangent) => struts.0 += 1,
                 _ => struts.1 += 1,
             }
         }
@@ -726,7 +728,7 @@ fn held_by_the_build<T: Decide + AtRestPolicy>(
 /// **A leaned arc builds at a point, over a box and at a symbol of one**,
 /// and each number of its walls holds the `f64` build's. A box is on every
 /// component, and no wider than a strut is shown on its wall
-/// (`work/boxfinish/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`).
+/// (`work/boxwidth/a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut.md`).
 /// The symbols, which cost far the most, are asked at one lean of each form.
 #[test]
 fn a_leaned_arc_builds_at_the_enclosure_scalars() {

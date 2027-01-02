@@ -1802,3 +1802,6 @@ pub fn apart(mut seen: viewer::evalseam::EvalSeen) -> Vec<viewer::evalseam::Eval
     let older = std::mem::take(&mut seen.older);
     std::iter::once(seen).chain(older).collect()
 }
+
+/// Faces opened flat, as an insert takes them.
+pub use pncad::topo::test_support::flat;

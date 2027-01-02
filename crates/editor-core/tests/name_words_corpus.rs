@@ -117,7 +117,7 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 // name that a cut, a blend or a shell keeps no longer says ", through read
 // … at node …" for that operation, which it is not named by (N1), and
 // `plate_param`'s caps say "over loop 0".
-const SAID_DIGEST: u64 = 0x2893_395f_305f_df14;
+const SAID_DIGEST: u64 = 0x2eff_2297_2819_bc88;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a

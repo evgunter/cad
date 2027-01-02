@@ -256,8 +256,10 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         // way round, its ends' bits unchanged).
         ("cut_cylinder", 0xb66e_5ddc_f1a2_6609),
         ("boss_union", 0x7e13_df94_66a6_b40d),
-        // Re-cut at PR 10682, as cut_cylinder above.
-        ("kitchen_sink", 0x43c7_db69_9fb3_bd54),
+        // Re-cut at PR 10682, as cut_cylinder above, and at PR 10868: the
+        // revolve's four lines between a cap and a round wall state the row
+        // that the two share, where they stored a witness.
+        ("kitchen_sink", 0x75b7_958f_1add_66ab),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {

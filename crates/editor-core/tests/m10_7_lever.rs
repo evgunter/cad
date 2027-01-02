@@ -45,7 +45,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, LoopProgram,
     MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SegPat, SegTag,
-    Selector, SitedRef, ValuePayload, apply, select,
+    Selector, SitedRef, ValuePayload, apply,
 };
 use fixture::len;
 use geom_core::Tol;
@@ -88,7 +88,7 @@ fn mint(doc: &editor_core::ProfileDoc, node: AuthoredNode) -> (ProfileDoc, Recip
 fn cap(ev: &Evaluation<f64>, site: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> SitedRef {
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let mut found = select(ev, body, &sel);
+    let mut found = editor_core::test_support::selected(ev, body, &sel);
     assert_eq!(found.len(), 1, "one {end:?} cap on node {body:?}");
     SitedRef::new(site, found.remove(0))
 }

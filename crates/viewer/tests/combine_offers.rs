@@ -109,7 +109,7 @@ fn zoo(tol: Tol) -> Zoo {
             SessionOp::AddShell {
                 target,
                 thickness: common::len(wall),
-                open: Vec::new(),
+                open: None,
             },
         )
     };
