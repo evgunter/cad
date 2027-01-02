@@ -2,10 +2,13 @@
 id: a-legal-far-wall-of-many-arcs-refuses-its-whole-turn-at-f64-on-summed-rounding
 kind: issue
 title: A legal far cylinder or torus wall of 40 to 200 arcs a rim refuses props_chart_loop_whole at f64 and eps 1e-12, definitely (LoopsWindChart) on some: each arc's rounding times the lever, summed over the loop
-status: open
+status: closed
 opened: 2026-11-14
 priority: P2
 cost: M
+closed: 2027-01-02
+pr: 12462
+branch: nearpoint/closure-turns-49xq9h
 ---
 
 
@@ -49,3 +52,21 @@ that it cannot decide.
 
 Unmeasured: whether a slack per edge (each arc's own rounding bound)
 would decide these, and what it would admit.
+
+## Closed (NEARPOINT, 2027-01-02, PR 12462)
+
+No slack is charged per arc: `[simple.conditioned]` bars it at `f64`.
+The miss is posed again instead. A rim's ends are its carrier at its
+stored parameters, so what the read checks is that the parsed turn is
+its own edge's, and it is now that turn less the edge's span
+(`closure::span_turn`), a difference of two stored numbers.
+
+- At `f64` it is exactly zero on a legal arc, at any radius and any
+  count, so every wall above measures its closed form at the least ε
+  (1.37e-12). The six `f64` pins of
+  `crates/geom-brep/tests/far_walls_of_many_arcs.rs` are gone.
+- What it admits is unchanged: a parsed turn off its edge's span by more
+  than the band is still refused, at both scalars and every ε, on the
+  cylinder and the torus (`props::curved::edge_turn_rows`).
+- At `Interval` it is the span's own width, which also clears all 17
+  pins of `a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar`.

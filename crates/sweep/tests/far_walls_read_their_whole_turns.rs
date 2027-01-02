@@ -2,7 +2,8 @@
 //! turns at the interval scalar** where each edge's miss
 //! (`geom_brep::ChartLoopRead::LoopWhole`) is stated where it is exact: a ruling's
 //! short turn misses its ends by nothing, and a rim's or a parallel's
-//! carried turn is read about its own centre. Read back about the axis,
+//! carried turn misses by its own turn against its edge's span. Read back
+//! against the ends' points about the axis,
 //! the miss carried the width of the edge's ends there, times a lever of
 //! hundreds of metres, past the loop's `3ε` at ε = 1e-12.
 //!
@@ -11,11 +12,7 @@
 //!   `0.7·(1 + segment)` at every ε.
 //! - **A tilted hollow tube** (axis `(1, 1, 1)/√3`, outer radius `2.5`,
 //!   wall `1 mm`, a full period) measures its shell at every major and
-//!   every ε. On main the majors past 900 escalate
-//!   `geom_brep::ChartLoopRead::LoopWhole` at ε 1e-12, a carried arc charged its
-//!   ends' enclosure width
-//!   (`work/nearpoint/a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar.md`);
-//!   here they build.
+//!   every ε.
 //!
 //! Both rows refused at ε 1e-12 while the mass properties' translation
 //! (`topo` `props::quad_lane::translated_surface`) re-squared each frame

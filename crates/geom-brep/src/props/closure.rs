@@ -36,8 +36,9 @@
 use geom_core::interval::{Interval, certified_hi};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point3, Real, Sign, Vec3};
 
-use super::bracket::{AbsEnclosure, lo_or_refuse, mid, pt, tau_bracket};
-use super::{PropsCheck, PropsError};
+use super::bracket::{AbsEnclosure, lo_or_refuse, mid, pt};
+use super::thin::Thin;
+use super::{LoopEdge, PropsCheck, PropsError};
 use crate::dihedral::decide;
 
 geom_core::decisions! {
@@ -146,13 +147,13 @@ pub(super) fn require_boundary_windings<const N: usize>(
 
 /// One junction of an interval lane's loop, read off its chart images,
 /// per coordinate `c`: `delta[c]`, the edge before's end less the edge
-/// after's start; `lever[c]`, an enclosure of the metres one unit of
+/// after's start, formed before it is widened; `lever[c]`, an enclosure of the metres one unit of
 /// that coordinate moves a point at the junction; `turns[c]`, the whole
 /// periods the caller reads off a periodic coordinate's gap
 /// ([`nearest_turns`]), `0` on one that is not; and `slack`, the two
 /// ends' own certified slack (metres).
 pub(super) struct IntervalJunction<const N: usize> {
-    pub(super) delta: [Interval; N],
+    pub(super) delta: [Thin; N],
     pub(super) lever: [Interval; N],
     pub(super) turns: [f64; N],
     pub(super) slack: f64,
@@ -163,8 +164,10 @@ pub(super) struct IntervalJunction<const N: usize> {
 ///
 /// At each junction each coordinate's gap is taken less the whole number
 /// `m` of periods the caller read off it, and the junction's gap is
-/// `G = Σ lever·|Δ − m·τ|` over the coordinates, an enclosure. Its two
-/// bounds' excesses over the slack `S` (the ends' own and
+/// `G = Σ lever·|Δ − m·τ|` over the coordinates, an enclosure. `Δ` and
+/// `m·τ` are read thin ([`Thin`]), so what is charged as a gap is the two
+/// ends' gap and a width in proportion to it, not to the size of the
+/// terms an end is summed from. Its two bounds' excesses over the slack `S` (the ends' own and
 /// [`VERTEX_SLACK`]`·ε`) are the two ends of the one decision
 /// ([`require_junction_closed`]). A loop's chart images are
 /// continuous along each edge, so once every junction is closed its
@@ -173,13 +176,12 @@ pub(super) fn interval_loop_turns<T: Decide, const N: usize>(
     junctions: impl IntoIterator<Item = IntervalJunction<N>>,
     band: Band,
 ) -> Result<[i64; N], PropsError> {
-    let tau = tau_bracket();
     let mut turns = [0i64; N];
     for j in junctions {
         let mut gap = pt(0.0);
         let m = j.turns;
         for (c, &mc) in m.iter().enumerate() {
-            gap = gap + j.lever[c] * (j.delta[c] - pt(mc) * tau).abs_enclosure();
+            gap = gap + j.lever[c] * (j.delta[c] - Thin::turns(mc)).enclosed().abs_enclosure();
         }
         let slack = j.slack + VERTEX_SLACK * band.zero();
         require_junction_closed(
@@ -273,25 +275,22 @@ impl<T: Real> EdgeTurn<T> {
     /// offset from the axis. That turn is read clear of the branch cut
     /// while the axis passes inside the circle, less than a quarter turn
     /// from any point of it: decided for the face by
-    /// [`require_axis_inside`]. Its miss is `own`'s against the ends about
-    /// the centre, since the carry adds to the sweep exactly what it adds
-    /// to the ends' turn and cancels. Read about the axis instead, the
-    /// miss carries the width of the ends' place against the axis's
-    /// point, which for a body far from the origin is many times the
-    /// circle's own.
+    /// [`require_axis_inside`]. Its miss is `own`'s against the turn its
+    /// edge's `span` makes ([`span_turn`]), since the carry adds to the
+    /// sweep exactly what it adds to the ends' turn and cancels.
     pub(super) fn carried(
         axis: Vec3<T>,
         origin: Point3<T>,
         centre: Point3<T>,
-        own: T,
+        (own, span): (T, T),
         (a, b): (Point3<T>, Point3<T>),
         lever: T,
     ) -> Self {
-        let from = (a - centre, b - centre);
-        let carry = |from, p: Point3<T>| turn_about(axis, from, p - origin);
+        let carry = |p: Point3<T>| turn_about(axis, p - centre, p - origin);
         Self {
-            sweep: own + carry(from.1, b) - carry(from.0, a),
-            ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
+            sweep: own + carry(b) - carry(a),
+            miss: span - own,
+            lever,
         }
     }
 
@@ -301,16 +300,39 @@ impl<T: Real> EdgeTurn<T> {
     /// alone.
     pub(super) fn carried_over(
         axis: Vec3<T>,
-        own: T,
+        (own, span): (T, T),
         from: (Vec3<T>, Vec3<T>),
         off: Vec3<T>,
         lever: T,
     ) -> Self {
         Self {
             sweep: own + turn_over(axis, from.1, off) - turn_over(axis, from.0, off),
-            ..Self::new(own, turn_arms(axis, from.0, from.1), lever)
+            miss: span - own,
+            lever,
         }
     }
+}
+
+/// **The turn a circle's edge makes by its own span**, in its traversal:
+/// its parameter's advance `t1 − t0`, taken back where the edge is walked
+/// reversed, and turned over where the circle's parameter runs against
+/// the sense it is read in, `along ≤ 0` (`along` the circle's axis
+/// against the axis turned about, off zero by the parse).
+///
+/// An edge's ends are its carrier at `t0` and `t1`, and a circle's
+/// parameter is its angle, so this is the angle between its ends about
+/// its own centre, whole turns included. It is a difference of two
+/// stored numbers: a turn read off the same span differs from it by
+/// nothing at `f64`, and by that span's own width at an enclosure.
+/// Measured off the two points instead, the angle would round by the
+/// points' place over the radius, and a loop of many arcs would sum that.
+pub(super) fn span_turn<T: Real>(edge: &LoopEdge<T>, along: T) -> T {
+    let run = if edge.forward {
+        edge.t1 - edge.t0
+    } else {
+        edge.t0 - edge.t1
+    };
+    along.select_le_zero(-run, run)
 }
 
 /// The signed angle about the unit `axis` from the offset `a` to the
@@ -484,7 +506,7 @@ pub(super) fn closed_form_windings<T: Decide, const N: usize>(
 /// **Whether `W` is that whole number is decided edge by edge**
 /// (`ChartLoopRead::LoopWhole`). Each edge's sweep carries its start's
 /// direction onto its end's up to a whole number of turns, and the angle
-/// by which it misses ([`EdgeTurn::new`]) is metered at the least radius
+/// by which it misses ([`EdgeTurn`]) is metered at the least radius
 /// the edge is read at: summed over the loop, against
 /// [`VERTEX_SLACK`]`·ε`. What is left of `W` is
 /// the short turns through the loop's vertices, a whole number of turns
@@ -498,13 +520,13 @@ pub(super) fn closed_form_windings<T: Decide, const N: usize>(
 /// **A miss is stated where it is exact.** An edge whose sweep agrees
 /// with its own ends by construction misses them by nothing, and says
 /// so ([`EdgeTurn::exact`], [`EdgeTurn::short`]); a circle's turn
-/// carried to the axis misses
-/// its ends by what its own turn misses them about its centre
-/// ([`EdgeTurn::carried`]), the carry cancelling. Read back about the
-/// axis against the very ends it was read off, a sweep is charged the
-/// interval scalar's width of those points about the axis's point as a
-/// disagreement: on a 410 m frustum wall in a generic pose that is
-/// `≈ 1e-12` an edge, past the slack at `ε = 1e-12`.
+/// carried to the axis misses its ends by what its own turn misses its
+/// edge's span ([`EdgeTurn::carried`], [`span_turn`]), the carry
+/// cancelling. What is left to miss is a turn paired with another edge's
+/// span, which reaches the loop apart from its edge. Read back against
+/// the ends' points, a sweep that agrees with them would be charged
+/// those points' rounding, edge by edge: on a 990 m wall of 400 arcs
+/// that passes the slack at `ε = 1e-12`.
 ///
 /// The interval lanes ([`interval_loop_turns`]) read each edge's own
 /// chart ends, so their turns are exact by construction and ask no such
@@ -739,11 +761,11 @@ mod tests {
             let ends = (at(0.2), at(1.4));
             let about = turn_about(axis, ends.0 - origin, ends.1 - origin);
             for (off, what) in [(0.0, "its ends' turn"), (1e-3, "a turn 1e-3 long")] {
-                let own = lit(1.2 + off);
+                let (own, span) = (lit(1.2 + off), lit(1.2));
                 let from = (ends.0 - centre, ends.1 - centre);
                 for turn in [
-                    EdgeTurn::carried(axis, origin, centre, own, ends, T::one()),
-                    EdgeTurn::carried_over(axis, own, from, centre - origin, T::one()),
+                    EdgeTurn::carried(axis, origin, centre, (own, span), ends, T::one()),
+                    EdgeTurn::carried_over(axis, (own, span), from, centre - origin, T::one()),
                 ] {
                     let (lo, hi) = read(turn.miss);
                     assert!(

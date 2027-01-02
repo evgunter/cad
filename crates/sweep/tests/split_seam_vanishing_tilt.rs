@@ -9,12 +9,12 @@
 //! ellipse whose principal vertex is `v` and whose semi-major axis is
 //! `1/sin ψ`. At small `ψ` the material is right, but the ellipse's
 //! chart image at `v` is read through its centre, about `1/sin ψ` away,
-//! so tier 3 cannot close the wall's loop there
-//! (`geom_brep::ChartLoopRead::JunctionClosed`). The split refuses such a side at its
-//! at-rest gate, `SplitFinishError::ResultNotAtRest`, with the
-//! validator's own finding and no tolerance lever: the input is
-//! `ψ·1 m` off tangency, far outside the band, and the miss is the
-//! carrier's.
+//! so tier 3 cannot certify the ellipse's pcurve there
+//! (`geom_brep::EnvelopeRead::MapResidual`, every refusal of these poses
+//! at the default ε). The split refuses such a side at its at-rest
+//! gate, `SplitFinishError::ResultNotAtRest`, with the validator's own
+//! finding and no tolerance lever: the input is `ψ·1 m` off tangency,
+//! far outside the band, and the miss is the carrier's.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::f64::consts::PI;
@@ -298,7 +298,7 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses_row() {
         }
     }
     assert!(answered >= 20, "the ψ = 10⁻³ poses answer: {answered}");
-    // Measured: 8 at ε = 1e-9. None at 1e-6, where the semi-axis's rounding
+    // Measured: 10 at ε = 1e-9. None at 1e-6, where the semi-axis's rounding
     // stays inside ε, and none at the least ε, where every smaller tilt
     // stops before a side is built.
     if tol().eps() == 1e-9 {
