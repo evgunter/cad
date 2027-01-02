@@ -589,7 +589,9 @@ fn a_circle_nearly_square_is_searched_where_it_is_shallow() {
         assert_eq!(searched(&log), want, "{x}");
         assert!(log.escalations.is_empty(), "{x}: {:?}", log.escalations);
     }
-    let (_, log) = beside(Interval::from_bounds(1.2, reach - 30.0 * eps), how, 0.0);
+    // `2·0.1ε/√(4·depth)` is `ε` at a depth of a hundredth, at every `ε`.
+    let parting = Interval::from_bounds(reach - 1.1e-2, reach - 0.9e-2);
+    let (_, log) = beside(parting, how, 0.0);
     let row = ConicQuadricRead::HarmonicShift.erased();
     let open = log.escalations.iter().find(|e| e.predicate() == row);
     assert!(
