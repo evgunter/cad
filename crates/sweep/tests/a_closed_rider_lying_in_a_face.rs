@@ -29,7 +29,12 @@
 //!   turned 0.3), the end joins at the pass of the face's loop on its
 //!   side, and the first arc leaves a slit that the later arc's reading
 //!   in the face reads through (`topo`'s `region::mark_slits`): two
-//!   edge–edge records, the face divided.
+//!   edge–edge records, the face divided. The revolved ball's keel turned
+//!   −1 or −2 about `z` puts the rim's own vertex on that meridian too,
+//!   where the rim crosses it a second time: one edge–edge record names
+//!   both meetings, and the second divides the rim. So does the keel
+//!   turned 0.3 about `y` after that, spun so that the vertex is on the
+//!   meridian, where the rim is off-centre from the meridian's plane.
 //! - **A rim whose vertex lies on a wrap edge divides its face.** The
 //!   tube of radii 1 and 2 about `y` less the full revolve of the
 //!   triangle `(1, .5), (1.2, .7), (1.2, .3)`, its apex sweeping a closed
@@ -92,14 +97,27 @@ fn refuses(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, gap: &EdgeInFac
 /// surface they lie on: the face the rim divides. *Breaks if* the
 /// parting ships them unrecorded (3′ refuses an `EdgeEdgeOverlap`), or
 /// as a zero-area ring of one face.
-fn divides(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, volume: f64, pairs: usize) {
-    holds(what, subtract(a, b, tol()), volume, pairs);
+/// Its counts of faces, edges and vertices.
+fn divides(
+    what: &str,
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+    volume: f64,
+    pairs: usize,
+) -> [usize; 3] {
+    holds(what, subtract(a, b, tol()), volume, pairs)
 }
 
 /// `r` is one body at `volume` that passes tiers 1, 3 and 3′ on its
 /// records, among them `pairs` edge–edge records, the two edges of each
-/// bounding two faces of their surface.
-fn holds(what: &str, r: Result<BooleanResult<f64>, BooleanError>, volume: f64, pairs: usize) {
+/// bounding two faces of their surface. Its counts of faces, edges and
+/// vertices.
+fn holds(
+    what: &str,
+    r: Result<BooleanResult<f64>, BooleanError>,
+    volume: f64,
+    pairs: usize,
+) -> [usize; 3] {
     let r = match r {
         Ok(BooleanResult::Body(r)) => r,
         other => panic!("{what}: {:?}, not a body", other.map(drop)),
@@ -153,6 +171,11 @@ fn holds(what: &str, r: Result<BooleanResult<f64>, BooleanError>, volume: f64, p
         (got - volume).abs() < 1e-9 * volume,
         "{what}: volume {got}, closed form {volume}"
     );
+    [
+        body.faces().count(),
+        body.edges().count(),
+        body.vertices().count(),
+    ]
 }
 
 /// **The closed rim in the block's top face divides it**, the block less
@@ -196,25 +219,37 @@ fn a_closed_rim_in_a_plane_face_divides_it() {
     );
 }
 
+/// The keel about `y` whose apex sweeps the circle of angular radius 0.4
+/// on the sphere of radius `√2`, and the volume of the ball less it, by
+/// Pappus.
+fn keel_in_the_ball() -> (AtRestBody<f64>, f64) {
+    let apex = (SQRT_2 * 0.4f64.sin(), SQRT_2 * 0.4f64.cos());
+    let (b, c) = ((0.45, 1.15), (0.7, 1.05));
+    let area = ((b.0 - apex.0) * (c.1 - apex.1) - (c.0 - apex.0) * (b.1 - apex.1)).abs() / 2.0;
+    (
+        revolved("the keel", &[apex, b, c], Revolution::Full),
+        4.0 / 3.0 * PI * SQRT_2.powi(3) - area * 2.0 * PI * (apex.0 + b.0 + c.0) / 3.0,
+    )
+}
+
+/// The ball of radius `√2` revolved about `y`: one sphere face, which
+/// wraps its seam meridian in the plane `z = 0`.
+fn spun_ball() -> AtRestBody<f64> {
+    let ball = vec![
+        (Point2::new(0.0, -SQRT_2), 1.0),
+        (Point2::new(0.0, SQRT_2), 0.0),
+    ];
+    let ball = revolved_about_y(ball, Revolution::Full, tol());
+    finished("the spun ball", ball, tol())
+}
+
 /// **A rim on the sphere divides the faces it lies in** (module docs),
 /// the ball less the keel's Pappus volume.
 #[test]
 fn a_rim_on_a_sphere_divides_its_face() {
-    let apex = (SQRT_2 * 0.4f64.sin(), SQRT_2 * 0.4f64.cos());
-    let (b, c) = ((0.45, 1.15), (0.7, 1.05));
-    let keel = revolved("the keel", &[apex, b, c], Revolution::Full);
-    let area = ((b.0 - apex.0) * (c.1 - apex.1) - (c.0 - apex.0) * (b.1 - apex.1)).abs() / 2.0;
-    let volume = 4.0 / 3.0 * PI * SQRT_2.powi(3) - area * 2.0 * PI * (apex.0 + b.0 + c.0) / 3.0;
+    let (keel, volume) = keel_in_the_ball();
     let poled = finished("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()), tol());
-    let spun = revolved_about_y(
-        vec![
-            (Point2::new(0.0, -SQRT_2), 1.0),
-            (Point2::new(0.0, SQRT_2), 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    );
-    let spun = finished("the spun ball", spun, tol());
+    let spun = spun_ball();
     // Two records where the rim crosses the face's wrap edge: its own
     // vertex and the crossing cut it into two arcs.
     for (what, ball, axis, angle, pairs) in [
@@ -260,6 +295,58 @@ fn a_rim_on_a_sphere_divides_its_face() {
     }
 }
 
+/// **A rim whose own vertex rests on the seam it crosses again divides the
+/// ball's face** (module docs) into the five faces that a rim whose vertex
+/// is clear of the seam leaves; that rim is cut into three arcs, not two,
+/// so it holds two more edges and vertices. The
+/// volume alone reads the same where the rim stays one edge. The keel is
+/// turned about `z`, its axis in the seam's plane; and then 0.3 about `y`,
+/// its axis off that plane, spun about its own axis by each of the two
+/// angles that put the vertex on the plane `z = 0`. *Breaks if*
+/// the record's meeting at the rim's own vertex hides its other one.
+#[test]
+fn a_rim_whose_vertex_rests_on_the_seam_it_crosses_again_divides_its_face() {
+    let (keel, volume) = keel_in_the_ball();
+    let spun = spun_ball();
+    let cells = |what: &str, keel: &AtRestBody<f64>, pairs: usize| {
+        divides(what, &spun, keel, volume, pairs)
+    };
+    let posed = |spin: f64, about_z: f64, about_y: f64| {
+        let keel = turned("the keel", &keel, Vec3::unit_y(), spin);
+        let keel = turned("the keel", &keel, Vec3::unit_z(), about_z);
+        turned("the keel", &keel, Vec3::unit_y(), about_y)
+    };
+    assert_eq!(
+        cells("the vertex clear", &posed(0.6, -1.0, 0.0), 3),
+        [5, 13, 10]
+    );
+    for about_z in [-1.0, -2.0] {
+        let what = format!("the keel turned {about_z} about z");
+        assert_eq!(
+            cells(&what, &posed(0.0, about_z, 0.0), 2),
+            [5, 11, 8],
+            "{what}"
+        );
+    }
+    // The vertex's height off the seam's plane as the keel spins by `s`:
+    // `a cos s + b sin s + c`, negated.
+    let (about_z, about_y) = (-1.0f64, 0.3f64);
+    let (a, b, c) = (
+        about_y.sin() * 0.4f64.sin() * about_z.cos(),
+        about_y.cos() * 0.4f64.sin(),
+        -about_y.sin() * 0.4f64.cos() * about_z.sin(),
+    );
+    let (mid, half) = (b.atan2(a), (-c / a.hypot(b)).acos());
+    for spin in [mid + half, mid - half] {
+        let what = format!("the keel spun {spin}, turned -1 about z and 0.3 about y");
+        assert_eq!(
+            cells(&what, &posed(spin, about_z, about_y), 2),
+            [5, 11, 8],
+            "{what}"
+        );
+    }
+}
+
 /// **A closed rim on a sphere divides a face that has a hole**: the ball bored
 /// through its centre, inside the rim and beside it, less the keel. Each builds at the ball less
 /// what the bore and the keel take of it, clear of each other.
@@ -267,12 +354,9 @@ fn a_rim_on_a_sphere_divides_its_face() {
 /// *Breaks if* a face with a ring is left whole by the rim: `CurvedFace`.
 #[test]
 fn a_rim_on_a_sphere_divides_a_face_with_a_hole() {
-    let apex = (SQRT_2 * 0.4f64.sin(), SQRT_2 * 0.4f64.cos());
-    let (b, c) = ((0.45, 1.15), (0.7, 1.05));
-    let keel = revolved("the keel", &[apex, b, c], Revolution::Full);
-    let area = ((b.0 - apex.0) * (c.1 - apex.1) - (c.0 - apex.0) * (b.1 - apex.1)).abs() / 2.0;
-    let kept = 4.0 / 3.0 * PI * (2.0_f64 - 0.01).powf(1.5);
-    let volume = kept - area * 2.0 * PI * (apex.0 + b.0 + c.0) / 3.0;
+    let (keel, less) = keel_in_the_ball();
+    let whole = 4.0 / 3.0 * PI * SQRT_2.powi(3);
+    let volume = less - whole + 4.0 / 3.0 * PI * (2.0_f64 - 0.01).powf(1.5);
     let ball = finished("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()), tol());
     let bore = revolved(
         "the bore",
