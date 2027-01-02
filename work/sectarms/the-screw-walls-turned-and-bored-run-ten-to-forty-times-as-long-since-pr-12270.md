@@ -2,8 +2,9 @@
 id: the-screw-walls-turned-and-bored-run-ten-to-forty-times-as-long-since-pr-12270
 kind: issue
 title: Since PR 12270 the turned and bored screw walls run ten to forty times as long, and nine rows pass the nightly's half hour
-status: open
+status: closed
 opened: 2026-12-31
+closed: 2027-01-01
 priority: P2
 cost: M
 ---
@@ -41,3 +42,23 @@ Each of the nine passes the nightly's half hour at every ε again, at about its 
 ```sh
 CAD_TOLERANCE_EPS=1.37e-12 cargo nextest run -p sweep --test all --ignore-default-filter -E 'test(=screw_walls_turned_and_bored::a_cylinder_may_stop_at_a_round_part_of_a_turn)'
 ```
+
+## Closed (2027-01-01, PERF)
+
+The cure is PR 12396 (two walls are asked whether they stand apart without
+cutting either whole), merged 12-30. The nightly of 2027-01-01 (run 53094285099,
+at `47484b3620`) has every row inside the half hour at all three ε, and all but
+the shank within about half again of its 12-29 time. Seconds, on machines that ran the suite some 1.1 times as slowly as
+12-29's:
+
+| row | default, 12-29 | 01-01 | least, 12-29 | 01-01 |
+|---|---|---|---|---|
+| a wall cut at a round part of a turn | 188 | 47 | 127 | 99 |
+| a coil of round wire | 21 | 23 | 74 | 49 |
+| a cylinder at a round part of a turn | 13 | 16 | 37 | 47 |
+| a shank nearly as wide | 4 | 10 | 24 | 42 |
+| a tool flush with the ends | 43 | 25 | 70 | 80 |
+| twenty turns, four quarters | 93 to 101 | 109 to 150 | 40 to 52 | 34 to 59 |
+
+`a_cylinder_may_stop_anywhere_along_the_thread` takes 24 and 64 s, from 21 and 51.
+The shank takes 2.5 and 1.75 times its 12-29 seconds, 10 s and 42, and is left so.
