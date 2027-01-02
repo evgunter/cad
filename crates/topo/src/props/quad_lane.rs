@@ -4701,6 +4701,9 @@ mod region_parts_rows {
     use super::*;
     use geom_brep::ChartAxis;
 
+    /// A loop by its corners, in walk order.
+    type Corners = Vec<(f64, f64)>;
+
     /// The sides of the walk through `corners`, whose first side holds `v`.
     fn walk(corners: &[(f64, f64)]) -> Vec<Side> {
         let n = corners.len();
@@ -4829,11 +4832,11 @@ mod region_parts_rows {
     }
 
     /// A rectangle's corners, counter-clockwise from its lowest.
-    fn block((u0, u1): (f64, f64), (v0, v1): (f64, f64)) -> Vec<(f64, f64)> {
+    fn block((u0, u1): (f64, f64), (v0, v1): (f64, f64)) -> Corners {
         vec![(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
     }
 
-    fn reversed(mut corners: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    fn reversed(mut corners: Corners) -> Corners {
         corners.reverse();
         corners
     }
@@ -4841,7 +4844,7 @@ mod region_parts_rows {
     /// The loops of a stepped wall with three windows in it, the outer one
     /// first. A window's corner stands at a height and over a column where the
     /// outer loop has corners too, and one window is stepped.
-    fn windowed() -> Vec<Vec<(f64, f64)>> {
+    fn windowed() -> Vec<Corners> {
         let stepped = [
             (0.0, 0.0),
             (9.0, 0.0),
@@ -4867,7 +4870,7 @@ mod region_parts_rows {
     }
 
     /// The signed sum of the parts of `loops`, and the way round that is read.
-    fn summed(loops: &[Vec<(f64, f64)>]) -> Option<(f64, Turn)> {
+    fn summed(loops: &[Corners]) -> Option<(f64, Turn)> {
         let walks: Vec<_> = loops.iter().map(|corners| walk(corners)).collect();
         region_parts(&walks).map(|(parts, turn)| {
             let area = |&(taken, r): &(bool, ChartRect)| {
@@ -4915,7 +4918,7 @@ mod region_parts_rows {
         ];
         let hole = |u, v| reversed(block(u, v));
         let one = || hole((1.0, 2.0), (1.0, 5.0));
-        let cases: [(&str, Vec<Vec<(f64, f64)>>); 11] = [
+        let cases: [(&str, Vec<Corners>); 11] = [
             ("crosses the outer", vec![hole((8.0, 10.0), (1.0, 2.0))]),
             ("touches along a side", vec![hole((8.0, 9.0), (1.0, 2.0))]),
             ("touches at a corner", vec![hole((2.0, 3.0), (1.0, 2.0))]),
