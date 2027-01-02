@@ -156,8 +156,10 @@ pub enum LaneStop {
     /// width, the rest being the part the rule does not remove (the
     /// honesty pads and the arithmetic). That rest is the round's own: it
     /// moves between rounds as the pieces move, by 1–2% on a sliver wall,
-    /// so a later round may be a little narrower or wider. A lane with no
-    /// rounds is at its floor.
+    /// so a later round may be a little narrower or wider. The width is the
+    /// flux's, and the area's too on a lane that says what a later round
+    /// removes of it ([`AreaRounds::NarrowsBy`]). A lane with no rounds is
+    /// at its floor.
     Floor,
     /// The next round would take the call past its budget
     /// ([`RoundWindow::budget`]).
@@ -336,10 +338,17 @@ pub(in crate::props) fn face_extent<T: Decide>(
 
 /// **Whether a later round of the call narrows the area** the extent
 /// gate reads, which is what makes a straddling extent refinable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::props) enum AreaRounds {
-    /// Each round reads the area again over its own pieces.
+    /// Each round reads the area again over its own pieces, off the
+    /// quadratures the flux is read off, so the flux's floor is its floor.
     Narrows,
+    /// As [`Self::Narrows`], where the flux may be at its floor while the
+    /// area is not (a plane cap whose lever lies in its own plane): the
+    /// part of the area's width a later round removes. The lane is at its
+    /// floor only once both are, since the extent gate and the convergence
+    /// meter read the area.
+    NarrowsBy(f64),
     /// No later round of the call narrows the area, so a straddle stands
     /// at once. On the patch, rational and cell lanes the area rule does
     /// not depend on the round, so that is the lane's floor. The trimmed
@@ -498,6 +507,18 @@ impl<'c> Run<'c> {
         bounds: FaceCutBounds,
         removable: f64,
     ) -> LaneStop {
+        self.stop_beside(round, bounds, removable, AreaRounds::Narrows)
+    }
+
+    /// [`Self::stop`], on a lane that says what a later round does to the
+    /// area ([`AreaRounds`]).
+    fn stop_beside(
+        &mut self,
+        round: usize,
+        bounds: FaceCutBounds,
+        removable: f64,
+        area: AreaRounds,
+    ) -> LaneStop {
         #[cfg(any(test, feature = "test-support"))]
         ROUNDS_RUN.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         let cost = (self.cost)(round);
@@ -511,7 +532,10 @@ impl<'c> Run<'c> {
         {
             self.narrowest = Some((round, bounds));
         }
-        if removable * FLOOR_SHARE_INV <= width {
+        let at_floor = |removable: f64, width: f64| removable * FLOOR_SHARE_INV <= width;
+        let area_narrows =
+            matches!(area, AreaRounds::NarrowsBy(rest) if !at_floor(rest, bounds.area.width()));
+        if at_floor(removable, width) && !area_narrows {
             LaneStop::Floor
         } else if self.work.admits((self.cost)(round + 1)) {
             LaneStop::Refinable
@@ -555,7 +579,7 @@ impl<'c> Run<'c> {
         accept: &mut Accept<'_>,
         gate: impl FnOnce() -> Result<(), PropsError>,
     ) -> Result<(LaneStop, bool), PropsError> {
-        let stop = self.stop(round, bounds, removable);
+        let stop = self.stop_beside(round, bounds, removable, area);
         if !accept(&bounds, stop)? {
             if !self.goes_on(round, stop)
                 && let Some(escalation) = self.sent_back.take()
@@ -566,7 +590,7 @@ impl<'c> Run<'c> {
         }
         match gate() {
             Err(escalation @ PropsError::Escalated { .. })
-                if area == AreaRounds::Narrows
+                if area != AreaRounds::Held
                     && self.goes_on(round, stop)
                     && matches!(&escalation, PropsError::Escalated { cause, .. } if refinable(cause)) =>
             {

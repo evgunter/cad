@@ -23,6 +23,16 @@ the PR alike, under `Stop::Met`.
 The patch lanes read a face's area once a call, by a rule that no later round
 narrows (`AreaRounds::Held`), so going on does not help there.
 
+**A flat cap's area stays at its first round** (NEARPOINT, PR 12482,
+2027-01-02). A cap's volume flux meets none of its area's width, since its
+lever lies in its own plane. Main's enclosure carried that width by mistake,
+and so refined the cap, and its area by the way. Without the mistake the walk
+ranks the cap last, and a resolution is met before it is reached. At the least
+ε `area_pad` goes from 4.86e-8 to 6.46e-6 on a turned torus cut of
+`a_spiric_cut_far_off_and_turned_reads_as_at_home.rs`, and from 3.76e-8 to
+1.196e-6 on its long prism. This lane can narrow the area
+(`AreaRounds::NarrowsBy`), so here the walk's rank is all that is missing.
+
 ## Decided (Ev, PR 11412, 2026-12-26)
 
 A question names one quantity, and its answer holds that quantity alone. An

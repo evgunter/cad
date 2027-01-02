@@ -144,12 +144,12 @@ fn every_spiric_face_meets_its_target_at_the_round_it_does_at_home() {
 /// rounding of the moved coordinates: measured at most 0.21% more at
 /// 1e-12, 2e-6 relative at 1e-9 and 1e-6.
 ///
-/// "At home" is `posed(0.0)`, turned and not moved, so the row compares
-/// a turned body with a turned body. The same cut left on the axes reads
-/// several times less (4.1e-6 against 2.0–2.8e-5 at 1e-9, `P ∪ T`), and
-/// that is luck, not a lever: a face whose normal lies on an axis has
-/// off-normal width enclosing exactly zero, which any turn ends. So an
-/// axis-aligned pad is no baseline for a turned one.
+/// "At home" is `posed(0.0)`, turned and not moved. The turn itself costs
+/// nothing either: a spiric's quadrature is one scalar along its plane's
+/// normal, and the flux dots its lever with that normal first
+/// (`geom_brep::props::spiric`), so `P ∪ T` reads 4.10e-6 at 1e-9 turned
+/// as it does left on the axes. Read component by component, the turned
+/// cut read 3.43e-5.
 #[test]
 fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
     let tol = Tol::witness();
@@ -173,32 +173,21 @@ fn every_op_far_off_and_turned_keeps_its_pads_at_home() {
 /// `T ∪ P` and `P ∪ T` are one solid in two face orders. Each face is read
 /// about the start of its shell's first quadrature face, so which vertex
 /// that is still depends on the stored order, but only among the
-/// quadrature faces: the lever is their extent, not the shell's, and that
-/// extent is unbounded (the row below). Measured:
-/// with a 900 m bar, 1.04× apart at every ε row (4.27e-6 against 4.10e-6
-/// at 1e-9); the cut far off and turned (measured at s = 100), 1.56× at
-/// 1e-9 (8.96e-6 against 1.40e-5), 1.60× at 1e-12 and 3.35× at 1e-6. Each
-/// ratio is pinned with headroom, so an order the rule starts reading
-/// across the shell turns it red, and the cut's wider pad is pinned too.
-/// Read about the shell's first face's start, the bar pair sat 14.3×
-/// apart at 1e-9, 15.9× at 1e-12 and 911× at 1e-6.
+/// quadrature faces. Measured: with a 900 m bar, 1.09× apart at every ε
+/// row (4.10e-6 against 4.45e-6); the cut far off and turned within
+/// 1.0005×, 4.10e-6 at 1e-9 and 1e-6 and 1.19e-7 at the least ε. Each
+/// ratio is pinned with headroom, and the cut's wider pad too.
 ///
-/// The cut's 1e-9 and 1e-12 readings are PR 7884's, which reads the pinned
-/// resolution over the whole measured surface, planar faces included,
-/// where it was read per curved face: 3.35× at 1e-9 (8.96e-6 against
-/// 3.01e-5), as at 1e-6, and 3.39× at 1e-12 (9.60e-8 against 2.83e-8).
-/// Its plane faces are read about their vertices' mean
-/// (`geom_brep::props::face_anchor`). Read about the first point of their
-/// loops instead, the cut reads 1.19× apart, widest 1.98e-5, at 1e-9 and
-/// 1e-6, and 5.26× apart, widest 8.15e-8, at 1e-12: under the widest-pad
-/// pin at every row, so it is the 1e-12 ratio pin that turns red on that
-/// reading.
+/// *Breaks if* the order starts reading across the shell (about the
+/// shell's first face's start the bar pair sat 14.3× apart at 1e-9), or if
+/// a spiric's width meets a lever in its own plane, which the order then
+/// picks (2.04× apart and 3.43e-5 at the widest, at 1e-9).
 #[test]
 fn one_solid_in_two_face_orders_carries_nearly_one_pad() {
     let tol = Tol::witness();
     let (bar_bound, turned_bound, turned_pin) = match test_utils::eps_row(tol.eps()).as_str() {
-        "1e-6" | "1e-9" => (1.1, 3.8, 3.2e-5),
-        "least" => (1.1, 3.8, 1.02e-7),
+        "1e-6" | "1e-9" => (1.1, 1.1, 4.51e-6),
+        "least" => (1.1, 1.1, 1.31e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -347,27 +336,21 @@ pub(crate) fn two_tori_on_a_bar() -> topo::Body<f64> {
 /// 4.10e-6, 3.69e-9 – 3.74e-9 and 4.10e-6, within 1.02× across the
 /// rotations at every ε: pinned within 1.1×, and each below 1.1× its
 /// measure, so a carry that brought the width back would turn it red. The
-/// cut far off and turned (`P ∖ T`, one shell of one region, 10 rotations)
-/// moves within its quadrature faces' extent: 2.57×, 2.52× and 3.43× at
-/// 1e-9, 1e-12 and 1e-6, from 5.4e-6, 5.3e-9 and 8.8e-6 at best and
-/// 1.40e-5, 1.33e-8 and 3.02e-5 at widest, each pinned with headroom.
+/// cut far off and turned (`P ∖ T`, one shell of one region) reads within
+/// 1.0005× across its rotations, 4.10e-6 at 1e-9 and 1e-6 and 1.19e-7 at
+/// the least ε, each pinned with headroom. With a spiric's width meeting
+/// the lever in its own plane it read 2.31× apart, the widest 3.43e-5, at
+/// 1e-9.
 ///
-/// The figures above were read per curved face. Since PR 7884 reads the
-/// pinned resolution over the whole measured surface, planar faces
-/// included, the two tori read 4.10e-6 at 1e-12 as at the other rows, and
-/// the cut reads 3.43× apart at 1e-9, widest 3.02e-5, as at 1e-6, and
-/// 1.97× at 1e-12, widest 2.40e-7. The pins are these readings'. The
-/// cut's plane faces are read about their vertices' mean
-/// (`geom_brep::props::face_anchor`); read about the first point of their
-/// loops instead, the rotations read 1.28× apart, widest 2.15e-5, at 1e-9
-/// and 1e-6, and 6.31× apart, widest 9.88e-8, at 1e-12, so the 1e-12
-/// ratio pin is the one that turns red on that reading.
+/// The two tori's figures above were read per curved face. Since PR 7884
+/// reads the pinned resolution over the whole measured surface, planar
+/// faces included, they read 4.10e-6 at the least ε as at the other rows.
 #[test]
 fn a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first() {
     let tol = Tol::witness();
     let (pin, turned, turned_pin) = match test_utils::eps_row(tol.eps()).as_str() {
-        "1e-6" | "1e-9" => (4.52e-6, 3.8, 3.2e-5),
-        "least" => (4.52e-6, 2.2, 2.6e-7),
+        "1e-6" | "1e-9" => (4.52e-6, 1.1, 4.51e-6),
+        "least" => (4.52e-6, 1.1, 1.31e-7),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -798,11 +781,13 @@ fn a_region_whose_tori_stand_together_is_read_as_one_from_every_point() {
 /// elsewhere on the plane meets it with the way between. Read about a vertex
 /// of the top the pads were 3.1e-5 at 1e-9, and about its vertices' mean
 /// 2.1e-5. About the foot of its corner
-/// (`[geom-brep.face-anchored.strip]`) every rotation reads 7.8e-7. At the
+/// (`[geom-brep.face-anchored.strip]`) every rotation reads 4.0e-7. At the
 /// least ε the way back to the shell's point is wider than ε times the area
 /// where that point is the prism's far end, so the region is read whole
-/// there, at 1.67e-6. Pinned within 1.1×. *Breaks if* a piece of planes is
-/// read about another point.
+/// there, and that one rotation of the thirteen (the eleventh) meets the
+/// resolution at 2.59e-6; the other twelve read 4.34e-7 or less. The twelve
+/// and the one are pinned apart, each within 1.1×. *Breaks if* a piece of
+/// planes is read about another point.
 #[test]
 fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
     let body = tori_on_a_prism(
@@ -824,9 +809,9 @@ fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
             Vec3::new(-60.0, 45.0, 80.0),
         ),
     );
-    let widest = match test_utils::eps_row(Tol::witness().eps()).as_str() {
-        "1e-6" | "1e-9" => 7.8e-7,
-        "least" => 1.67e-6,
+    let (shared, far_end) = match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" | "1e-9" => (4.0e-7, 4.0e-7),
+        "least" => (4.34e-7, 2.59e-6),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -836,9 +821,14 @@ fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
         }
     };
     let pads = pads_over_rotations(&body);
+    let past: Vec<f64> = pads
+        .iter()
+        .copied()
+        .filter(|&pad| pad > 1.1 * shared)
+        .collect();
     assert!(
-        pads.iter().all(|&pad| pad <= 1.1 * widest),
-        "{pads:?}, measured {widest:e}"
+        past.len() <= 1 && past.iter().all(|&pad| pad <= 1.1 * far_end),
+        "{pads:?}, measured {shared:e}, and {far_end:e} in the one read about the far end"
     );
 }
 
@@ -1299,25 +1289,23 @@ fn every_door_reads_a_carried_region_about_its_own_point() {
 /// differential over the sweep and step-import suites against the merge
 /// base shows, not this row.
 ///
-/// Pinned red at 1e-9 and 1e-12 since PR 7884: `mass_properties` reads
-/// the pinned resolution over the whole surface, and the one-point reading
+/// Pinned red at the least ε since PR 7884: `mass_properties` reads the
+/// pinned resolution over the whole surface, and the one-point reading
 /// still runs each face to it, so the two stop at different rounds and
-/// their bits differ (on `P ∪ T` at 1e-9 and at the least ε). At 1e-6
-/// both meet it where they start, and the row runs as written
+/// their bits differ (on `T ∪ P`). At 1e-9 and 1e-6 both meet it where
+/// they start, and the row runs as written
 /// (`work/measuredoor/the-one-point-reading-runs-each-face-to-its-resolution-where-mass-properties-reads-the-whole-surface-since-pr-7884.md`).
 #[test]
 fn a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit() {
     let tol = Tol::witness();
-    let stop = if tol.eps() == test_utils::least_eps() {
-        "P ∪ T: the walk's pad 2.83e-8, the one-point reading's 1.97e-8"
-    } else {
-        "P ∪ T: the walk's pad 3.01e-5, the one-point reading's 1.40e-5"
-    };
     test_utils::pinned_red::row(
         tol.eps(),
-        &[1e-9, test_utils::least_eps()],
+        &[test_utils::least_eps()],
         "a shell whose regions all lie near its point, bit for bit",
-        &["assertion `left == right` failed", stop],
+        &[
+            "assertion `left == right` failed",
+            "T ∪ P: the walk's pad 1.19e-7, the one-point reading's 3.70e-9",
+        ],
         regions_all_near_their_point_read_as_one_point,
     );
 }
