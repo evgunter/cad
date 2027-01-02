@@ -947,6 +947,8 @@ pub mod stretch;
 #[cfg(test)]
 mod clear_run_rows;
 #[cfg(test)]
+mod cone_band_rows;
+#[cfg(test)]
 mod cone_end_rows;
 #[cfg(test)]
 mod cone_run_rows;

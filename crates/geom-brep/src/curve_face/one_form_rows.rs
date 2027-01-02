@@ -340,12 +340,7 @@ fn on_a_conic(s: &Surface<f64>, c: &Curve3<f64>, theta: f64) -> Option<f64> {
             axis.origin,
             radius.get(),
         ))),
-        Surface::Cone(cone) => {
-            let slope = cone.slope();
-            Some(quadric(crate::implicit::conic_cone_form(
-                &conic, axis, slope,
-            )))
-        }
+        Surface::Cone(cone) => Some(quadric(crate::implicit::conic_cone_form(&conic, &cone))),
         Surface::Torus { ring, .. } => Some(
             crate::implicit::conic_torus_form(
                 &conic,
