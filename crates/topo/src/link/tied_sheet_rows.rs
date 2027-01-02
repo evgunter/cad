@@ -144,6 +144,76 @@ fn a_long_probe_reads_two_tied_sheets_as_one() {
     }
 }
 
+/// **A tie of two sheets neither of whose runs is known is not read**: the
+/// corners of [`a_long_probe_reads_two_tied_sheets_as_one`], how far a face runs
+/// along any of their rays not known, by both and by either. By both, no
+/// direction is read as in the wedge that the two planes make past the corners,
+/// each that is refused names why, and some are; the reference gone past is
+/// named on the record. By one, every direction reads as before. Red where a
+/// side is read at the probe's own distance.
+#[test]
+fn a_tie_whose_runs_are_both_unknown_is_refused_and_one_known_run_reads_it() {
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 30) - 1.0
+    };
+    let o = Point3::origin();
+    let mut refused = 0;
+    for depth in [-0.95, 0.95] {
+        let corners = either_side(90.0, [1.0, 1.0], depth);
+        let mut n = 0;
+        while n < 60 {
+            let q = Vec3::new(draw(), draw(), draw()).normalize();
+            let lies = corners.map(|corner| inside(corner, q));
+            if lies.iter().any(|&(_, off)| off < 0.01) {
+                continue;
+            }
+            let want = if lies.iter().any(|&(within, _)| within) {
+                Material::In
+            } else {
+                Material::Out
+            };
+            for unknown in [[true, true], [true, false], [false, true]] {
+                let mut cone = cone(&[&corners[0], &corners[1]], n % 6);
+                for sector in &mut cone.sectors {
+                    let first = corners[0].iter().filter(|&&r| {
+                        sector.wedges.iter().any(|(a, b)| {
+                            [a, b]
+                                .iter()
+                                .any(|d| (d.unit().get() - r.normalize()).norm() < 1e-12)
+                        })
+                    });
+                    if unknown[usize::from(first.count() < 2)] {
+                        for (a, b) in &mut sector.wedges {
+                            (*a, *b) = (a.of_unknown_run(), b.of_unknown_run());
+                        }
+                    }
+                }
+                let bracket = Bracket::open();
+                let got = cone.reads_tied(super::point_ray(o, o + q * 30.0), &[], band());
+                let log = bracket.finish();
+                match got {
+                    Ok(got) => assert_eq!(got, want, "{depth} ε, {unknown:?}: {q:?}"),
+                    Err(why) => {
+                        assert!(unknown == [true, true] && why.run_unknown(), "{why:?}");
+                        assert!(
+                            log.marks
+                                .iter()
+                                .any(|m| m.site == super::REFERENCES_PASSED.site())
+                        );
+                        refused += 1;
+                    }
+                }
+            }
+            n += 1;
+        }
+    }
+    assert!(refused > 0, "a tie that is not read");
+}
+
 /// **A thin corner with one short edge is read by a direction well clear of
 /// it**, from either of its long faces and from its back. The two long faces
 /// lie a thousand ε apart at their far ends, and within the band as far out
@@ -518,4 +588,209 @@ fn a_box_ending_where_the_reading_turns_answers_as_its_members() {
         answered > 0 && answered < of,
         "{answered} of {of} boxes answer"
     );
+}
+
+/// **Corners of one plane are read whatever their runs**: a side of the one's
+/// plane is nothing, at any length, for a direction of the other's. One plane in
+/// three corners, how far none of them runs known, read by directions long and
+/// short. Red where a reference is refused for a run not known alone, and not for
+/// a side that is other than zero there.
+#[test]
+fn corners_of_one_plane_are_read_with_no_run_known() {
+    let o = Point3::origin();
+    let v = Vec3::new;
+    let rays = [0.0_f64, 120.0, 240.0].map(|turn| {
+        let (sin, cos) = turn.to_radians().sin_cos();
+        super::point_ray(o, o + v(cos, sin, 0.0)).of_unknown_run()
+    });
+    for first in 0..3 {
+        let fans = (0..3).map(|k| Fan {
+            outward: v(0.0, 0.0, 1.0),
+            apex: o,
+            rays: vec![rays[(k + first) % 3], rays[(k + first + 1) % 3]],
+        });
+        let fans = fans.collect::<Vec<_>>();
+        let cone = Cone::gathered(o, fans, Vec::new()).expect("a cone of faces");
+        for (x, y) in [(0.3, 0.1), (-0.4, 0.2), (0.1, -0.5)] {
+            for (z, want) in [(0.6, Material::Out), (-0.6, Material::In)] {
+                for reach in [0.1, 30.0] {
+                    let q = super::point_ray(o, o + v(x, y, z) * reach);
+                    let got = cone.reads_tied(q, &[], band());
+                    assert_eq!(got.ok(), Some(want), "({x}, {y}, {z}) by {reach}");
+                }
+            }
+        }
+    }
+}
+
+/// One solid's edge along x between two sheets: `s` on `z = 0`, `y > 0`, and `on`
+/// at `open` from it, each cut square to the edge. `unknown` says of the edge both
+/// ways and of the cut, on each sheet, whether how far the face runs along it is
+/// not known. The answer to `q`, whether it is refused for a run, and whether the
+/// reading leaves anything open.
+fn dihedral<T: Decide>(
+    open: T,
+    unknown: [[bool; 3]; 2],
+    q: Vec3<f64>,
+) -> (Option<Material>, bool, bool) {
+    let c = fixture::<T>;
+    let o = Point3::origin();
+    let sheet = |outward, across: Vec3<T>, turned: f64, unknown: [bool; 3]| {
+        let edge = |x: f64| at(Vec3::new(x * turned, 0.0, 0.0));
+        let rays = [edge(1.0), across, edge(-1.0)].map(|r| super::point_ray(o, o + r));
+        let ray = |k: usize| {
+            if unknown[k] {
+                rays[k].of_unknown_run()
+            } else {
+                rays[k]
+            }
+        };
+        Fan {
+            outward,
+            apex: o,
+            rays: (0..3).map(ray).collect(),
+        }
+    };
+    let (sin, cos) = open.sin_cos();
+    let up = at(Vec3::new(0.0, 0.0, 1.0));
+    let s = sheet(up, at(Vec3::new(0.0, 1.0, 0.0)), 1.0, unknown[0]);
+    let down = Vec3::new(c(0.0), -sin, -cos);
+    let on = sheet(down, Vec3::new(c(0.0), cos, -sin), -1.0, unknown[1]);
+    let cone = Cone::gathered(o, vec![s, on], Vec::new()).expect("a cone of faces");
+    let bracket = Bracket::open();
+    let got = cone.reads_tied(super::point_ray(o, o + at(q)), &[], band());
+    let log = bracket.finish();
+    let passed = |m: &geom_core::k_stats::Mark| m.site == super::REFERENCES_PASSED.site();
+    let open = !log.escalations.is_empty() || log.marks.iter().any(passed);
+    let run = got.as_ref().is_err_and(super::Unread::run_unknown);
+    (got.ok(), run, open)
+}
+
+/// Whether the box `mid ± half` of an edge's opening answers and leaves nothing
+/// open, and how many of its members are refused for a run.
+///
+/// # Panics
+///
+/// Where it answers so and a member does not answer alike.
+fn held_to_members(
+    (mid, half): (f64, f64),
+    unknown: [[bool; 3]; 2],
+    q: Vec3<f64>,
+) -> (bool, usize) {
+    let (answer, _, open) = over("tied_sheets_open", (mid, half), |t| dihedral(t, unknown, q));
+    let clean = answer.is_some() && !open;
+    let mut refused = 0;
+    for k in -8_i32..=8 {
+        let t = mid + half * (1.0 - 1e-9) * f64::from(k) / 8.0;
+        let (own, run, _) = dihedral(t, unknown, q);
+        refused += usize::from(run);
+        assert!(
+            !clean || own == answer,
+            "{mid} ± {half}, {unknown:?}, {q:?}: {answer:?}, and {own:?} at {t}"
+        );
+    }
+    (clean, refused)
+}
+
+/// **A run is known over a box where it is at every member.** An edge that opens
+/// from under a right angle to over it, its lower face's run square to it not
+/// known, read by directions in the upper face's plane: past a right angle the
+/// upper face does not hold the reference, and the member is refused. Red where a
+/// sheet that some members' reference lies in gives the box its run: it then
+/// answers and leaves nothing.
+#[test]
+fn a_box_whose_reference_only_some_members_sheets_hold_leaves_it_open() {
+    let right = core::f64::consts::FRAC_PI_2;
+    let unknown = [[false; 3], [false, true, false]];
+    for x in [0.0, 0.3, -2.0] {
+        for half in [0.2, 0.01, 1e-6] {
+            let (clean, refused) = held_to_members((right, half), unknown, Vec3::new(x, -1.0, 0.0));
+            assert!(!clean && refused > 0, "{x}, ± {half}: {refused} refused");
+        }
+    }
+}
+
+/// **A box that answers with nothing open over faces of unknown run owes its answer
+/// to every member**, one that is refused for a run included: edges of any opening,
+/// any of their runs not known, read by directions of any length; and half of them
+/// about a right angle, where the upper face comes to hold the reference. Red as the
+/// row before.
+#[test]
+fn a_box_over_unknown_runs_answers_as_its_members() {
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 31)
+    };
+    let (mut clean, mut refused) = (0, 0);
+    for n in 0..240 {
+        let half = [0.2, 0.01, 1e-6][n % 3];
+        let aimed = draw() < 0.5;
+        let mid = if aimed {
+            core::f64::consts::FRAC_PI_2 + 0.9 * half * (2.0 * draw() - 1.0)
+        } else {
+            0.3 + 2.5 * draw()
+        };
+        let unknown = [(); 2].map(|()| [(); 3].map(|()| draw() < 0.4));
+        let flat = if aimed || draw() < 0.5 { 0.0 } else { 1.0 };
+        let q = Vec3::new(draw() - 0.5, 2.0 * draw() - 1.0, flat * (draw() - 0.5));
+        let q = q.normalize() * [0.3, 1.0, 30.0][(3.0 * draw()) as usize];
+        let (own, gone) = held_to_members((mid, half), unknown, q);
+        clean += usize::from(own && unknown.iter().flatten().any(|&u| u));
+        refused += usize::from(gone > 0);
+    }
+    assert!(
+        clean > 20 && refused > 20,
+        "{clean} answer, {refused} hold a refused member"
+    );
+}
+
+/// **A reference that slides over a ray two wedges share has a run at every
+/// value**, and over two rays that are merely near each other it has none: a sheet
+/// from 0° to 180° in two wedges, one ray at 90°, or two a thousandth of a radian
+/// apart, in one sector and in two. Red where a run is known over a box as soon as
+/// two wedges hold what lies on either side.
+#[test]
+fn a_reference_over_a_shared_ray_has_a_run_and_none_between_two_near_ones() {
+    fn sheets<T: Decide>(gap: f64, apart: bool) -> Vec<Sector<T, Dir<T>>> {
+        let ray = |turn: f64| {
+            let v = at::<T>(Vec3::new(turn.cos(), turn.sin(), 0.0));
+            super::point_ray(Point3::origin(), Point3::origin() + v)
+        };
+        let (quarter, half) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
+        let first = (ray(0.0), ray(quarter - gap));
+        let second = (ray(quarter + gap), ray(half));
+        let sector = |wedges| Sector {
+            outward: at(Vec3::new(0.0, 0.0, 1.0)),
+            apex: Point3::origin(),
+            wedges,
+            closed: false,
+        };
+        if apart {
+            vec![sector(vec![first]), sector(vec![second])]
+        } else {
+            vec![sector(vec![first, second])]
+        }
+    }
+    fn runs<T: Decide>(turn: T, gap: f64, apart: bool) -> bool {
+        let w = Vec3::new(turn.cos(), turn.sin(), T::zero());
+        let w = super::point_ray(Point3::origin(), Point3::origin() + w);
+        sheets::<T>(gap, apart).iter().any(|s| s.runs_throughout(w))
+    }
+    let mid = core::f64::consts::FRAC_PI_2;
+    for (gap, apart, want) in [
+        (0.0, false, true),
+        (5e-4, false, false),
+        (5e-4, true, false),
+    ] {
+        for half in [0.3, 1e-2, 1e-3] {
+            let boxed = over("tied_sheets_slide", (mid, half), |t| runs(t, gap, apart));
+            let of = |k: i32| runs(mid + half * f64::from(k) / 20.0, gap, apart);
+            let without = (-20..=20).filter(|&k| !of(k)).count();
+            assert_eq!(boxed, want, "{gap}, {apart}, ± {half}");
+            assert_eq!(without == 0, want, "{gap}, {apart}, ± {half}: {without}");
+        }
+    }
 }

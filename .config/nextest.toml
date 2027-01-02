@@ -6843,7 +6843,10 @@ failure-output = "immediate-final"
 #    1.70 s  editor-core::all a_node_failure_carries_its_site::a_pair_refusal_names_its_operands_faces (hosted gate, alone)
 #    0.60 s  editor-core::all on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell (hosted gate, alone)
 #    2.1 s  topo boolean::pinch::rows::an_overlap_is_where_both_faces_are (hosted gate, alone)
+#    0.56 s  topo boolean::pinch::rows::a_divider_along_another_passs_edge_ends_where_the_face_does (hosted gate, alone)
+#    1.2 s  topo link::tied_sheet_rows::a_box_over_unknown_runs_answers_as_its_members (hosted gate, alone)
 #    0.26 s  sweep::all a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap (hosted gate, alone)
+#    3.0 s  sweep::all a_boolean_where_a_face_touches_itself::a_turned_pair_builds_as_it_does_square (a four-core box, alone)
 #    0.5 s  sweep::all a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses (hosted probe, beside others)
 #    0.5 s  sweep::all a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike (the same)
 #    0.29 s  sweep::all a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it (hosted gate, alone)
@@ -7038,7 +7041,10 @@ not (
   (binary_id(sweep::all) & test(=a_loop_round_its_wall_bounds_no_chart_region::every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right)) |
   (binary_id(topo) & test(=chart_region::inf_arms::a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps)) |
   (binary_id(topo) & test(=boolean::pinch::rows::an_overlap_is_where_both_faces_are)) |
+  (binary_id(topo) & test(=boolean::pinch::rows::a_divider_along_another_passs_edge_ends_where_the_face_does)) |
+  (binary_id(topo) & test(=link::tied_sheet_rows::a_box_over_unknown_runs_answers_as_its_members)) |
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap)) |
+  (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_turned_pair_builds_as_it_does_square)) |
   (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_corner_at_a_horns_vertex_refuses)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_of_another_height_or_reach_parts_the_top_alike)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it)) |

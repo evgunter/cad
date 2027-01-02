@@ -722,7 +722,7 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
-            pinches.read_point(bodies, &walked, band)?;
+            pinches.read_point(bodies, &mut walked, band)?;
             stars.extend(walked);
         }
         Ok(Self(stars, pinches))

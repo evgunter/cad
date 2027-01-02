@@ -3,7 +3,7 @@
 
 use geom::cover::ParamWindow;
 use geom::{Conic as _, Curve3, Surface};
-use geom_core::{Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero};
+use geom_core::{Band, Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -14,8 +14,9 @@ use crate::live::{EdgeView, Proven};
 /// least distance at which the ray meets an edge of the face's boundary, seen
 /// square to that plane, bounded from both sides. `None` where that is not
 /// known: where the ray meets no edge of a torus or a spline, and where an edge
-/// is not read ([`Meeting::NotRead`]) or not placed ahead of the vertex for
-/// every value it stands for.
+/// is not read ([`Meeting::NotRead`]) or not placed ahead of the vertex, clear of
+/// the band, for every value it stands for: how far off that is says nothing of
+/// the face.
 ///
 /// **A run ends on the side of the face that the vertex sees.** A cylinder, a
 /// cone, a sphere or a spheroid is seen as one sheet only as far as its normal
@@ -34,17 +35,22 @@ use crate::live::{EdgeView, Proven};
 /// so does any edge of a torus or a spline, whose near side can lie in several
 /// parts.
 ///
-/// A line edge with an end at the vertex's point meets the ray there alone
-/// and is passed over, as are the null edges a Boolean has hung at it. Which
-/// edges the ray meets is structure ([`structure_ascends`]) and is decided
-/// against no band: one that some values meet and some miss bounds the run
-/// from below and not from above, and a ray through a corner of the boundary,
-/// or leaving by it, is bounded from below there.
+/// A line edge with an end at the vertex's point meets the ray there, and is passed
+/// over there. One that runs along the ray, as another pass's can, is met at its
+/// far end, where the face may end ([`Ray::leaves_along`]). The null edges that a
+/// Boolean has hung at the point are passed over whole. The ends at the point are
+/// those of the vertex's own point key and those at a vertex of `tied`, which the
+/// caller has decided to be one point with it: a face that touches itself there
+/// passes the point at each. Which edges the ray meets elsewhere is structure
+/// ([`structure_ascends`]) and is decided against no band: one that some values
+/// meet and some miss bounds the run from below and not from above, and a ray
+/// through a corner of the boundary, or leaving by it, is bounded from below there.
 pub(super) fn face_run<T: Decide>(
     body: &Body<T>,
     (face, n): (FaceKey, Vec3<T>),
-    vertex: VertexKey,
+    (vertex, tied): (VertexKey, &[VertexKey]),
     d: Vec3<T>,
+    band: Band,
 ) -> Option<geom_brep::LeverBounds<T>> {
     let zero = T::zero();
     let ray = Ray {
@@ -52,8 +58,8 @@ pub(super) fn face_run<T: Decide>(
         across: n.cross(d),
         d,
     };
-    let at = body.resolve_vertex_point_key(vertex, Proven);
     let surface = body.proven_face(face).expect_described();
+    let clear = band.escalate_width().at::<T>();
     let one_outline = matches!(
         surface,
         Surface::Cylinder { .. }
@@ -68,33 +74,27 @@ pub(super) fn face_run<T: Decide>(
     // The least the ray can run, the least of the meetings every value has,
     // and the farthest of those only some may have.
     let (mut least, mut met, mut farthest) = (None, None, None);
+    // Whether an edge along the ray ends on it, which is no exit of its own.
+    let mut ended = false;
     let keep = |held: &mut Option<T>, t: T, of: fn(T, T) -> T| {
         *held = Some(held.map_or(t, |x| of(x, t)));
     };
-    // A lone vertex bounds no part of the face, and holds no edge.
-    for he in body.face(face)?.half_edges() {
-        let half = body.resolve_half_edge(he, Proven);
-        if crate::null::is_placeholder(body, half.edge) {
-            continue;
-        }
-        let edge = body.proven_edge(half.edge);
-        let ends = [edge.record().he_plus, edge.record().he_minus]
-            .map(|he| body.half_edges.get(he).map(|half| half.start));
-        let [Some(start), Some(end)] = ends else {
-            return None;
-        };
-        let ends = [start, end].map(|v| End {
-            point: body.resolve_vertex_point(v, Proven),
-            at_start: body.resolve_vertex_point_key(v, Proven) == at,
-        });
-        let meeting = if crate::census::edge_is_line(body, half.edge) {
-            ray.meets_line(ends)
+    for Side { edge, line, ends } in sides(body, face, (vertex, tied))? {
+        let meeting = if line {
+            ray.meets_line(ends, band)
         } else {
             ray.meets_curve(edge, ends, one_sheet)
         };
         let exits = match meeting {
             Meeting::NotRead => return None,
             Meeting::NotMet => continue,
+            Meeting::Ends { along, at } => {
+                if !(one_outline && folded(at)) {
+                    keep(&mut least, along, T::min);
+                    ended = true;
+                }
+                continue;
+            }
             Meeting::At(exits) => exits,
         };
         for Exit {
@@ -107,7 +107,7 @@ pub(super) fn face_run<T: Decide>(
             if behind || structure_ascends(along.1, zero) {
                 continue;
             }
-            if !structure_ascends(zero, along.0) {
+            if !structure_ascends(clear, along.0) {
                 return None;
             }
             keep(&mut least, along.0, T::min);
@@ -122,7 +122,92 @@ pub(super) fn face_run<T: Decide>(
         let outline = geom_brep::min_radius_of_curvature(surface, ray.p);
         (least, met) = (Some(outline), Some(outline));
     }
+    // Past such an end the face may go on to what every value meets.
+    if ended {
+        farthest = farthest.or(met);
+    }
     geom_brep::LeverBounds::first_exit(least?, met, farthest)
+}
+
+/// **How far a plane face runs from the point of `vertex` along any direction
+/// that it holds there**, bounded: no less than to the nearest edge that has no
+/// end at the point, and no more than to the face's farthest point. It is what
+/// is known of a corner's divider that lies where another pass at a vertex of
+/// `tied` has ended the face, or along the tangent of a bent edge that leaves the
+/// point: a side that reads alike at both is the face's, and one that does not is
+/// refused. `None` for a face that is no plane, and where such an edge does not
+/// read or lies within the band.
+///
+/// *Not yet*: a bent edge that leaves the point crosses the directions near its
+/// own tangent sooner, and is not in the bound from below
+/// (`work/attempts/a-bent-edge-ends-a-face-sooner-than-its-bounded-run-says.md`).
+pub(super) fn bounded_run<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    (vertex, tied): (VertexKey, &[VertexKey]),
+    band: Band,
+) -> Option<geom_brep::LeverBounds<T>> {
+    let Surface::Plane { .. } = body.proven_face(face).expect_described() else {
+        return None;
+    };
+    let p = body.resolve_vertex_point(vertex, Proven);
+    let mut nearest: Option<T> = None;
+    for Side { edge, ends, .. } in sides(body, face, (vertex, tied))? {
+        if ends.iter().any(|end| end.at_start) {
+            continue;
+        }
+        let curve = edge.certified()?;
+        let off = crate::cover::arc_nearest(curve.carrier(), curve.params(), p)?;
+        nearest = Some(nearest.map_or(off, |x| x.min(off)));
+    }
+    let nearest = nearest?;
+    if !structure_ascends(band.escalate_width().at::<T>(), nearest) {
+        return None;
+    }
+    let farthest = crate::cover::face_reach_from(body, face, p, band).ok()?;
+    geom_brep::LeverBounds::first_exit(nearest, None, Some(farthest.length()))
+}
+
+/// An edge of a face's boundary, whether it is a line, and its ends, which it runs
+/// from the first of to the second.
+struct Side<'b, T: Real> {
+    edge: EdgeView<'b, T>,
+    line: bool,
+    ends: [End<T>; 2],
+}
+
+/// **`face`'s edges as the point of `vertex` sees them**: which end of each is at
+/// that point, by its point key or as a vertex of `tied`. The null edges that a
+/// Boolean has hung are left out, and a lone vertex, which bounds no part of the
+/// face, holds none. `None` where the face or an edge does not resolve.
+fn sides<'b, T: Decide>(
+    body: &'b Body<T>,
+    face: FaceKey,
+    (vertex, tied): (VertexKey, &[VertexKey]),
+) -> Option<Vec<Side<'b, T>>> {
+    let at = body.resolve_vertex_point_key(vertex, Proven);
+    let mut sides = Vec::new();
+    for he in body.face(face)?.half_edges() {
+        let half = body.resolve_half_edge(he, Proven);
+        if crate::null::is_placeholder(body, half.edge) {
+            continue;
+        }
+        let edge = body.proven_edge(half.edge);
+        let ends = [edge.record().he_plus, edge.record().he_minus]
+            .map(|he| body.half_edges.get(he).map(|half| half.start));
+        let [Some(start), Some(end)] = ends else {
+            return None;
+        };
+        sides.push(Side {
+            edge,
+            line: crate::census::edge_is_line(body, half.edge),
+            ends: [start, end].map(|v| End {
+                point: body.resolve_vertex_point(v, Proven),
+                at_start: body.resolve_vertex_point_key(v, Proven) == at || tied.contains(&v),
+            }),
+        });
+    }
+    Some(sides)
 }
 
 /// Where an edge meets the line of a [`Ray`], ahead of its start or behind.
@@ -132,6 +217,14 @@ enum Meeting<T: Real> {
     NotRead,
     /// Nowhere, but at the ray's start where the edge leaves it.
     NotMet,
+    /// The edge runs along the ray from its start, and ends there, `along` off.
+    /// The face may end there too, or go on past: it bounds the run from below and
+    /// says nothing of how far it goes at the most. A run that nothing else bounds
+    /// is not known.
+    Ends {
+        along: T,
+        at: Point3<T>,
+    },
     At(Vec<Exit<T>>),
 }
 
@@ -187,9 +280,12 @@ impl<T: Decide> Ray<T> {
     }
 
     /// The line edge between `ends`.
-    fn meets_line(&self, ends: [End<T>; 2]) -> Meeting<T> {
-        if ends.iter().any(|end| end.at_start) {
-            return Meeting::NotMet;
+    fn meets_line(&self, ends: [End<T>; 2], band: Band) -> Meeting<T> {
+        match ends.map(|end| end.at_start) {
+            [true, true] => return Meeting::NotMet,
+            [true, false] => return self.leaves_along(ends[1].point, band),
+            [false, true] => return self.leaves_along(ends[0].point, band),
+            [false, false] => {}
         }
         let zero = T::zero();
         let [u, v] = ends.map(|end| end.point);
@@ -199,7 +295,11 @@ impl<T: Decide> Ray<T> {
             return Meeting::NotMet;
         }
         let ends = (tu.min(tv), tu.max(tv));
-        let placed = structure_nonzero(sv - su);
+        // One that lies along the ray within the band leaves it at no one place:
+        // rounding alone would say where.
+        let zero_width = band.zero_width().at::<T>();
+        let lies = [left.abs(), right.abs()].map(|s| structure_ascends(s, zero_width));
+        let placed = structure_nonzero(sv - su) && lies != [true, true];
         let (along, at) = if placed {
             let t = ((tu * sv - tv * su) / (sv - su)).max(ends.0).min(ends.1);
             ((t, t), Some(u + (v - u) * (-su / (sv - su))))
@@ -211,6 +311,23 @@ impl<T: Decide> Ray<T> {
             met: placed && structure_ascends(left, zero) && structure_ascends(zero, right),
             at,
         }])
+    }
+
+    /// **A line edge from the ray's start to `far`**, met at `far` where that lies
+    /// on the ray within the band. The edges after it start there, and rounding can
+    /// put them all to one side of the ray: this end then says alone that the face
+    /// may end there ([`Meeting::Ends`]). Not met where `far` is clear of the ray, or is no
+    /// farther than the band; not read where neither is so for every value.
+    fn leaves_along(&self, far: Point3<T>, band: Band) -> Meeting<T> {
+        let (side, along) = self.sees(far);
+        let (zero, clear) = (band.zero_width().at::<T>(), band.escalate_width().at::<T>());
+        if structure_ascends(clear, side.abs()) || structure_ascends(along, clear) {
+            Meeting::NotMet
+        } else if structure_ascends(side.abs(), zero) && structure_ascends(clear, along) {
+            Meeting::Ends { along, at: far }
+        } else {
+            Meeting::NotRead
+        }
     }
 
     /// A curved edge that runs from the first of `ends` to the second.
@@ -490,7 +607,7 @@ mod tests {
     use crate::test_support_fixtures::{Prism, prism_z};
     use geom_brep::LeverBounds;
     use geom_core::test_support::{RawEnds as _, fixture};
-    use geom_core::{Band, Interval, Tol};
+    use geom_core::{Interval, Tol};
 
     /// A square of side 2 with a notch down from its top edge: 0.5 wide,
     /// from (0.5, 2) down to (0.5, 1), with a corner at (1.25, 0) in its bottom
@@ -572,6 +689,7 @@ mod tests {
         match met {
             Meeting::NotRead => None,
             Meeting::NotMet => Some(Vec::new()),
+            Meeting::Ends { along, .. } => panic!("no arc ends on the ray: {along:?}"),
             Meeting::At(exits) => Some(exits),
         }
     }
@@ -1086,6 +1204,10 @@ mod tests {
         assert!(false_met.is_empty(), "not met by all: {false_met:#?}");
     }
 
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
     /// The run of the notched prism's cap from corner `k` along `(x, y)`.
     fn from_corner<T: Decide + crate::props::AtRestPolicy>(
         p: &Prism<T>,
@@ -1094,7 +1216,55 @@ mod tests {
     ) -> Option<LeverBounds<T>> {
         let d = Vec3::new(x, y, T::zero()).normalize();
         let z = Vec3::new(T::zero(), T::zero(), T::one());
-        face_run(&p.body, (p.top_face, z), p.top[k], d)
+        face_run(&p.body, (p.top_face, z), (p.top[k], &[]), d, band())
+    }
+
+    /// **Past an edge that ends on the ray the face can go on**: a cap whose edge
+    /// runs 0.42 along the ray and turns off away from it, and whose far side stands
+    /// square across the ray 1 out. Red where that end is taken for the exit: the run
+    /// is then 0.42 exactly.
+    #[test]
+    fn a_face_goes_on_past_an_edge_that_ends_on_the_ray() {
+        // A hair off the ray, so that the edge after it is wholly to one side.
+        let off = -0.5 * band().zero();
+        let past = [
+            (0.0, 0.0),
+            (0.42, off),
+            (0.42, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+        ];
+        let p: Prism<f64> = prism_z(&past, 0.0, 1.0, Tol::witness());
+        let run = from_corner(&p, 0, (1.0, 0.0)).expect("a far side across it");
+        let (least, most) = (run.below().length(), run.above().length());
+        assert!(
+            (least - 0.42).abs() < 1e-12 && (most - 1.0).abs() < 1e-12,
+            "{run:?}"
+        );
+    }
+
+    /// **An edge met within the band of the vertex gives no run**: a cap whose
+    /// middle is five ε deep, seen from the middle of its foot. Red where any
+    /// meeting ahead is taken for the run: five ε then says how far the face goes.
+    #[test]
+    fn an_edge_within_the_band_of_the_vertex_gives_no_run() {
+        let off = 5.0 * band().zero();
+        let thin = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (2.0, 0.0),
+            (2.0, 2.0),
+            (1.5, 2.0),
+            (1.5, off),
+            (0.5, off),
+            (0.5, 2.0),
+            (0.0, 2.0),
+        ];
+        let p: Prism<f64> = prism_z(&thin, 0.0, 1.0, Tol::witness());
+        assert!(from_corner(&p, 1, (0.0, 1.0)).is_none());
+        let along = from_corner(&p, 0, (0.2, 1.0)).expect("a run beside it");
+        assert!((along.below().length() - 2.0 * 1.04_f64.sqrt()).abs() < 1e-9);
     }
 
     /// **A face runs to the first edge it meets**, past none: into the notch
@@ -1154,10 +1324,9 @@ mod tests {
     #[test]
     fn a_corners_divider_runs_as_far_as_its_face() {
         let p = notched::<f64>();
-        let band = Band::linear(Tol::witness()).unwrap();
         let tips = crate::sector_shape::SlitTips::of(&p.body);
         let runs = |k: usize| {
-            let star = Star::walk(&p.body, p.top[k], &tips, band).unwrap();
+            let star = Star::walk(&p.body, p.top[k], &tips, band()).unwrap();
             let cap = Vec3::new(0.0, 0.0, 1.0);
             star.bounds
                 .iter()
@@ -1188,7 +1357,8 @@ mod tests {
         };
         let up = Vec3::new(0.0, 0.0, 1.0);
         let into = Vec3::new(-1.0, 1.0, 0.0).normalize();
-        let run = face_run(&body, (cap, up), start(&body), into).expect("a circle's chord");
+        let run = face_run(&body, (cap, up), (start(&body), &[]), into, band())
+            .expect("a circle's chord");
         assert!(
             (run.below().length() - 2.0_f64.sqrt()).abs() < 1e-12,
             "{run:?}"
@@ -1204,7 +1374,8 @@ mod tests {
         );
         let out = Vec3::new(1.0, 0.0, 0.0);
         let along = Vec3::new(0.0, 1.0, 1.0).normalize();
-        let run = face_run(&wall, (face, out), start(&wall), along).expect("a cylinder's wall");
+        let run = face_run(&wall, (face, out), (start(&wall), &[]), along, band())
+            .expect("a cylinder's wall");
         let far = 1.0_f64.sin() * 2.0_f64.sqrt();
         assert!((run.below().length() - far).abs() < 1e-12, "{run:?}");
     }
@@ -1253,7 +1424,7 @@ mod tests {
                 .find(|(_, p)| (*p - Point3::origin() - out).norm() < 1e-9)
                 .expect("a vertex of the lower rim")
                 .0;
-            let run = face_run(&wall, (face, out), start, along);
+            let run = face_run(&wall, (face, out), (start, &[]), along, band());
             run.expect("a cylinder's run").below().length()
         };
         (0..40).map(of).collect()

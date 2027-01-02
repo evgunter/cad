@@ -15,7 +15,7 @@ use crate::live::Proven;
 
 use super::departure::Departure;
 use super::place::{Around, Beside, dividers};
-use super::run::face_run;
+use super::run::{bounded_run, face_run};
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
@@ -76,7 +76,9 @@ pub(crate) struct Divider<T: Real> {
     /// How far the face itself runs along the divider: along a corner's,
     /// which its edges say nothing of, its first exit
     /// ([`super::run::face_run`]); along a cut, as the runs of its piece's
-    /// two bounds bound it. `None` where that is not known: a face
+    /// two bounds bound it. What bounds the face's run any way from the point,
+    /// where a face that touches itself there is not read along the divider
+    /// ([`Star::run_past`]). `None` where that is not known: a face
     /// `face_run` does not read, and a cone's apex.
     run: Option<geom_brep::LeverBounds<T>>,
 }
@@ -426,13 +428,14 @@ impl<T: Decide> Orbit<T> {
                 match corner_shape(dirs, arm, normal, corner_bounds, band).map_err(shape)? {
                     CornerShape::Sector(SectorShape { bisector, .. }) => {
                         if let Some(b) = bisector {
-                            let run = face_run(body, (face, normal.vec()), vertex, b.get());
+                            let run =
+                                face_run(body, (face, normal.vec()), (vertex, &[]), b.get(), band);
                             divide(b.get(), Some(normal.vec()), run, at);
                         }
                     }
                     CornerShape::FullTurn(turn) => {
                         for q in turn.quarters(TurnOrder::FromOwn) {
-                            let run = face_run(body, (face, normal.vec()), vertex, q);
+                            let run = face_run(body, (face, normal.vec()), (vertex, &[]), q, band);
                             divide(q, Some(normal.vec()), run, at);
                         }
                     }
@@ -468,6 +471,42 @@ impl<T: Decide> Orbit<T> {
         // Every piece of the corner is the corner's own sector.
         let sectors = vec![sector(at); bounds.len()];
         Ok(Corner { bounds, sectors })
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> Star<T> {
+    /// **How far each divider's face runs, read again where the face passes the
+    /// point at other vertices too.** `passes` says of a divider of a face's
+    /// which vertices those are, and whether the face holds it: where it does, its
+    /// run is the face's first exit past their edges, and where it does not, or
+    /// that is not known, what bounds the face's run any way from the point
+    /// ([`bounded_run`]). A divider that `passes` answers nothing for keeps the run
+    /// that the walk read.
+    pub(crate) fn run_past<'a>(
+        &mut self,
+        body: &Body<T>,
+        passes: impl Fn(FaceKey, &Bound<T>) -> Option<(&'a [VertexKey], bool)>,
+        band: Band,
+    ) {
+        for (bound, sector) in self.bounds.iter_mut().zip(&self.sectors) {
+            let Some((tied, held)) = (!bound.real())
+                .then(|| passes(sector.face, bound))
+                .flatten()
+            else {
+                continue;
+            };
+            let (Leaves::Divider(divider), StarFace::Tangent(normal)) =
+                (&mut bound.leaves, sector.at)
+            else {
+                continue;
+            };
+            let (face, at) = (sector.face, (self.vertex, tied));
+            let along = || face_run(body, (face, normal.vec()), at, bound.dir.get(), band);
+            divider.run = held
+                .then(along)
+                .flatten()
+                .or_else(|| bounded_run(body, face, at, band));
+        }
     }
 }
 
@@ -567,8 +606,10 @@ impl<T: Decide> Star<T> {
                         };
                         let bound = |dir: Vec3<T>| {
                             let unit = UnitVec3::along(dir);
-                            let run = n
-                                .and_then(|n| face_run(body, (sector.face, n), vertex, unit.get()));
+                            let run = n.and_then(|n| {
+                                let at = (vertex, &[][..]);
+                                face_run(body, (sector.face, n), at, unit.get(), band)
+                            });
                             let read = (was.reach, run);
                             Bound {
                                 he: own.he,

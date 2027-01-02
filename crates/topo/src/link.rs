@@ -1553,6 +1553,16 @@ pub(crate) enum Unsettled<T> {
     /// 1(b)): it is placed at one member of a box where it is not over the
     /// box.
     Spread,
+    /// How far either of two sheets runs along a reference is not known, and they
+    /// are not one plane as far out as it is read ([`ArcEnd::runs`]). What leaves a
+    /// face's run not known is `star::run::face_run`'s to say; and over a box, a
+    /// reference that only some values' sheets hold. It is asked of any two sheets
+    /// and not of a tie alone, so a plain side is refused too, as at an obtuse edge
+    /// where one face's run is not known and the other does not hold the reference
+    /// (`work/attempts/a-plain-side-is-refused-where-one-faces-run-is-not-known.md`).
+    /// No band decides it, so a reading in band speaks ahead of it; a narrower box
+    /// may.
+    RunUnknown,
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two
     /// readings of one fact disagree (row 4).
@@ -1566,7 +1576,9 @@ impl<T> Unsettled<T> {
         match self {
             Self::InBand(why) => Some(why.predicate),
             Self::Zero(name, _) => Some(name.erased()),
-            Self::Slack | Self::Unplaced | Self::Spread | Self::Contradicted => None,
+            Self::Slack | Self::Unplaced | Self::Spread | Self::RunUnknown | Self::Contradicted => {
+                None
+            }
         }
     }
 
@@ -1590,6 +1602,7 @@ impl<T> Unsettled<T> {
         match self {
             Self::InBand(diag) => Ok(Refusal::Margin(*diag)),
             Self::Zero(..) | Self::Slack | Self::Unplaced | Self::Spread => Ok(Refusal::InBand),
+            Self::RunUnknown => Ok(Refusal::Unsettled),
             Self::Contradicted => Err(Aborts),
         }
     }
@@ -1601,6 +1614,9 @@ impl<T> Unsettled<T> {
         match self {
             // The place is taken over the box, and a member's has an extent.
             Self::Spread => true,
+            // An edge that the box does not place ahead of the vertex gives a
+            // face no run, and a member places it.
+            Self::RunUnknown => true,
             // On the record already where a member may decide it.
             Self::InBand(_) => false,
             // Decided, and so for every member. A slack is a distance
@@ -1668,6 +1684,11 @@ impl<T: Decide> Unread<T> {
         matches!(self.why(), Some(Unsettled::Contradicted))
     }
 
+    /// Whether the refusal is for want of a run ([`Unsettled::RunUnknown`]).
+    pub(crate) fn run_unknown(&self) -> bool {
+        matches!(self.why(), Some(Unsettled::RunUnknown))
+    }
+
     /// The sector the refusing reading was of, where it was one's.
     pub(crate) fn sector(&self) -> Option<usize> {
         match *self {
@@ -1709,6 +1730,7 @@ impl<T: Decide> Unread<T> {
             Unsettled::Slack
             | Unsettled::Unplaced
             | Unsettled::Spread
+            | Unsettled::RunUnknown
             | Unsettled::Contradicted => None,
         }
     }
@@ -3285,7 +3307,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// `w`'s side is read where its end says ([`ArcEnd::read_at`]). A decided
     /// side is `w`'s at every greater extent, so the arc is drawn to `w` as
     /// it stands. One read zero is within the band there alone, and the
-    /// stretch ends there.
+    /// stretch ends there. One that is not zero is not taken where the sheets
+    /// are not known to run so far ([`ArcEnd::runs`]).
     fn crossing(
         &self,
         s: &Sector<T, R>,
@@ -3297,6 +3320,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
         let at_w = self.settle_side(s, w.read_at, rd)?;
+        if at_w != Sign::Zero && !w.runs {
+            return Err(Unsettled::RunUnknown);
+        }
         let w = if at_w == Sign::Zero {
             w.read_at
         } else {
@@ -9321,6 +9347,10 @@ mod standing_rows {
     fn a_band_reading_is_in_band_and_a_contradiction_aborts() {
         assert_eq!(Unsettled::<f64>::Unplaced.refusal(), Ok(Refusal::InBand));
         assert_eq!(Unsettled::<f64>::Slack.refusal(), Ok(Refusal::InBand));
+        assert_eq!(
+            Unsettled::<f64>::RunUnknown.refusal(),
+            Ok(Refusal::Unsettled)
+        );
         assert_eq!(Unsettled::<f64>::Spread.refusal(), Ok(Refusal::InBand));
         assert_eq!(Unsettled::<f64>::Contradicted.refusal(), Err(Aborts));
         let arc = Unread::<f64>::Arc {
