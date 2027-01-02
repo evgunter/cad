@@ -1,7 +1,7 @@
 ---
 id: a-run-that-nearly-lies-on-a-surface-spends-its-pieces
 kind: issue
-title: A run within the band of a surface that nearly holds its carrier spends its 64 pieces unread, so a right answer there refuses
+title: A run within the band of a surface that nearly holds its carrier spends its 256 pieces unread, so a right answer there refuses
 status: open
 opened: 2026-12-26
 priority: P3
@@ -11,7 +11,8 @@ cost: M
 ## The finding
 
 `carrier_distance::walk_pieces` proves a run within the band of a surface by
-cutting it into at most 64 pieces (`RUN_BUDGET`). A piece's bound takes the
+cutting it into at most 256 pieces (`RUN_BUDGET`, 64 when the counts below
+were made). A piece's bound takes the
 surface's bend and the carrier's as a sum (`run_piece_bound`), though they
 cancel where the carrier nearly lies on the surface. So a long run there is
 cut until the budget is spent and reads neither way, and a root whose place

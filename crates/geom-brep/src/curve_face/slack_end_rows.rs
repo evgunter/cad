@@ -289,9 +289,9 @@ fn a_root_beside_an_end_meets_there_or_refuses() {
 /// What [`a_root_beside_an_end_meets_there_or_refuses`] reads at the
 /// start and at the stop: the same at each, the carriers' crossings being
 /// read the same way from either side.
-const MET_AT_AN_END: [usize; 2] = [39, 39];
+const MET_AT_AN_END: [usize; 2] = [74, 74];
 /// The refusals of the same row, at the start and at the stop.
-const REFUSED_AT_AN_END: [usize; 2] = [59, 59];
+const REFUSED_AT_AN_END: [usize; 2] = [24, 24];
 
 /// The circles of the first row started 0.3 rad past the crossing, the
 /// start off the surface past the band: no meeting at the start, the
