@@ -1241,14 +1241,8 @@ pub(crate) fn upper_read<T: Decide>(
     reach: crate::ExtentBall<T>,
     band: Band,
 ) -> MarginDiag {
-    let Some((_, upper)) = reading(c1, c2, reach) else {
+    let Some(((name, _), upper)) = reading(c1, c2, reach) else {
         unreachable!("a pair of one kind the data rungs read has a displacement bound")
-    };
-    let name = match c1 {
-        CarrierDesc::Plane(_) => CarrierEqRead::PlaneReach,
-        CarrierDesc::Sphere { .. } => CarrierEqRead::SphereReach,
-        CarrierDesc::Cylinder { .. } => CarrierEqRead::CylReach,
-        CarrierDesc::Cone { .. } => CarrierEqRead::ConeReach,
     };
     geom_core::k_stats::quote(name, Margin::of(upper), band, "F110")
 }
