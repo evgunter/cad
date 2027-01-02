@@ -5,7 +5,7 @@
 //! the block's upright edge, inside it. One corner of the triangle moves by
 //! `s`. Over the box the two faces' offsets run along the triangle's edge at
 //! rates whose difference holds zero, so the place where they are equal, the
-//! least's, has no bounded place on the edge (`topo::Link::lowest_on`).
+//! least's, has no bounded place on the edge (`topo::EdgeLink::lowest_on`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

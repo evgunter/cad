@@ -2212,7 +2212,7 @@ pub use entity::{
     LoopKey, LoopRole, Shell, ShellKey, Solid, SolidKey, Vertex, VertexKey,
 };
 pub use euler::{BadArgument, BandUnrestated, EdgeSubject, EulerOpError, RechartDoor};
-pub use link::{CurvedUnread, Link, LinkRefusal, Material, Round, TouchUnread};
+pub use link::{CurvedUnread, EdgeLink, Link, LinkRefusal, Material, Round, TouchUnread};
 pub use live::{
     AreaCycle, AreaLoops, CycleLoop, EdgeView, FaceView, NoCycle, NoOutline, PointRing,
 };

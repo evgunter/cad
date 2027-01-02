@@ -4,7 +4,7 @@
 //! round.
 //!
 //! The gap is read by the least of a segment about the touch
-//! (`topo`'s `Link::lowest_on`). A point at the apex has no place in a sector of
+//! (`topo`'s `EdgeLink::lowest_on`). A point at the apex has no place in a sector of
 //! the link there, and every member of the box is refused it alike; the reading
 //! goes past that and answers. Red where the refusal leaves a word on the
 //! record: the witness leaves it too, and the drive is refused before any leaf.

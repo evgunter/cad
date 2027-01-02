@@ -1,5 +1,5 @@
 //! **The least of a link along a segment that touches it, a box against its
-//! members** ([`Link::lowest_on`]): the reading goes past what no sector's place
+//! members** ([`EdgeLink::lowest_on`]): the reading goes past what no sector's place
 //! says of a point at the apex ([`super::super::Sector::place`]) and answers by
 //! the distance. That a member is refused there as the box is leaves nothing on
 //! the record, so the least certifies.

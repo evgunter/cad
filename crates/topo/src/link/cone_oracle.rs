@@ -2,7 +2,9 @@
 //! blocks' corners (one with a millimetre edge), a saddle, four knife
 //! edges (90°, 4°, 0.3°, 150°) and eight random convex cones (four with
 //! a near-duplicate ray), each turned twice at random, and every one of
-//! them complemented, so a reflex cone is read as often as a convex one.
+//! them complemented, so a reflex cone is read as often as a convex one. A
+//! point's offset is read on all of them, and a least along a segment on the
+//! knives, which are edges.
 //! The oracle reads the distance as the least over wedges of the
 //! distance from the closed planar wedge, and membership by a ray cast
 //! to a far point of known membership, in plain `f64`: nothing of the
@@ -14,6 +16,7 @@
 // Gated to the reader it checks and the band it decides with.
 test_utils::gated_to![
     "crates/topo/src/link.rs",
+    "crates/topo/src/link/edge.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
     "crates/geom/src/surfaces/cone_slope.rs",
@@ -70,6 +73,8 @@ type P = Point3<f64>;
 struct Cone {
     name: String,
     fans: Vec<(V, Vec<V>)>,
+    /// The line that bounds every fan, where the cone is an edge's.
+    edge: Option<V>,
     refd: V,
     ref_in: bool,
 }
@@ -95,6 +100,7 @@ impl Cone {
                 .iter()
                 .map(|(n, p)| (-*n, orient(-*n, p.clone())))
                 .collect(),
+            edge: self.edge,
             refd: self.refd,
             ref_in: !self.ref_in,
         }
@@ -108,6 +114,7 @@ impl Cone {
                 .iter()
                 .map(|(n, p)| (m(*n), p.iter().map(|&v| m(v)).collect()))
                 .collect(),
+            edge: self.edge.map(m),
             refd: m(self.refd),
             ref_in: self.ref_in,
         }
@@ -131,6 +138,18 @@ impl Cone {
             })
             .collect();
         Link::of(p0, sectors).unwrap_or_else(|_| panic!("a link"))
+    }
+    /// The link of a cone that is an edge's.
+    fn edge_link<T: Decide>(&self) -> EdgeLink<T> {
+        let along = self.edge.expect("an edge's cone");
+        EdgeLink::of(
+            self.link(),
+            Vec3::new(
+                T::from_f64(along.x),
+                T::from_f64(along.y),
+                T::from_f64(along.z),
+            ),
+        )
     }
     fn wedges(&self) -> Vec<(V, V, V)> {
         self.fans
@@ -213,7 +232,22 @@ fn knife(th: f64) -> Cone {
             (n1, orient(n1, vec![y(), u1, -y()])),
             (n2, orient(n2, vec![y(), u2, -y()])),
         ],
+        edge: Some(y()),
         refd: -x(),
+        ref_in: true,
+    }
+}
+
+/// The right edge along y, material where `x, z ≤ 0`, `x`'s face first.
+fn ridge() -> Cone {
+    Cone {
+        name: "ridge".into(),
+        fans: vec![
+            (x(), orient(x(), vec![-y(), -z(), y()])),
+            (z(), orient(z(), vec![y(), -x(), -y()])),
+        ],
+        edge: Some(y()),
+        refd: -(x() + z()),
         ref_in: true,
     }
 }
@@ -226,6 +260,7 @@ fn corner(s: f64) -> Cone {
             (y(), orient(y(), vec![-z(), -x() * s])),
             (z(), orient(z(), vec![-x() * s, -y()])),
         ],
+        edge: None,
         refd: -(x() + y() + z()),
         ref_in: true,
     }
@@ -239,6 +274,7 @@ fn saddle() -> Cone {
             (y(), orient(y(), vec![x(), -z()])),
             (x(), orient(x(), vec![-z(), y()])),
         ],
+        edge: None,
         refd: -(x() + y() + z()),
         ref_in: true,
     }
@@ -297,6 +333,7 @@ fn convex(r: &mut Rng, thin: bool) -> Cone {
     Cone {
         name: format!("convex{}{}", rays.len(), if thin { "t" } else { "" }),
         fans,
+        edge: None,
         refd,
         ref_in: true,
     }
@@ -423,21 +460,21 @@ fn offset_agrees_with_the_oracle_on_ninety_cones() {
 }
 
 /// **`lowest_on` agrees with the oracle's least along a segment**, on
-/// all ninety cones: segments anywhere, through a point near a ray or a
+/// the twenty-four knives: segments anywhere, through a point near a ray or a
 /// face's plane, and nearly in a face's plane. Red if a segment's least
 /// reads the wrong sign ten escalations out of the band, or its magnitude
 /// off the oracle's by more than two escalations (a candidate read within
 /// the band of another, and the in-band branch; with the sample's own
 /// resolution).
 #[test]
-fn lowest_on_agrees_with_the_oracle_on_ninety_cones() {
+fn lowest_on_agrees_with_the_oracle_on_the_knives() {
     let label = "link_cone_oracle_lowest";
     let mut r = Rng(test_utils::fuzz::start(label));
     let b = band();
     let mut bad = Vec::new();
-    for c in &cones(&mut r) {
-        let link = c.link::<f64>();
-        for i in 0..test_utils::fuzz::scaled(4) {
+    for c in cones(&mut r).iter().filter(|c| c.edge.is_some()) {
+        let link = c.edge_link::<f64>();
+        for i in 0..test_utils::fuzz::scaled(15) {
             let s = r.log(-4.0, 0.0);
             let (a, e) = match i % 4 {
                 0 => (r.v() * s, r.v() * s * 2.0),
@@ -471,9 +508,9 @@ fn lowest_on_agrees_with_the_oracle_on_ninety_cones() {
 }
 
 /// **An Interval reading over a box encloses the f64 reading at every
-/// sampled point of it, and is never of the wrong sign**, for `offset`
-/// and for `lowest_on` over a segment of boxes, on all ninety cones,
-/// with boxes from a picometre to a centimetre, some thin in one
+/// sampled point of it, and is never of the wrong sign**, for `offset` on
+/// all ninety cones, and for `lowest_on` over a segment of boxes on the
+/// knives, with boxes from a picometre to a centimetre, some thin in one
 /// coordinate. Red if an enclosure misses a point's value, or reads one
 /// sign where a point stands ten escalations to the other side.
 #[test]
@@ -498,7 +535,10 @@ fn interval_readings_enclose_their_boxes_on_ninety_cones() {
     };
     for c in &cones(&mut r) {
         let (li, lf) = (c.link::<Interval>(), c.link::<f64>());
-        for i in 0..test_utils::fuzz::scaled(4) {
+        let edge = c
+            .edge
+            .map(|_| (c.edge_link::<Interval>(), c.edge_link::<f64>()));
+        for i in 0..test_utils::fuzz::scaled(if edge.is_some() { 12 } else { 4 }) {
             let ctr = match i % 3 {
                 0 => near_plane(&mut r, c),
                 1 => near_ray(&mut r, c),
@@ -535,6 +575,7 @@ fn interval_readings_enclose_their_boxes_on_ninety_cones() {
                     }
                 }
             }
+            let Some((li, lf)) = &edge else { continue };
             let d = r.v() * r.log(-4.0, 0.0);
             let (c0, c1) = (ctr - d * 0.5, ctr + d * 0.5);
             if let Ok(got) = li.lowest_on((ib(c0, w), ib(c1, w)), b) {
@@ -574,96 +615,6 @@ fn boxed_link<T: Decide>(apex: [T; 3], fans: &[Vec<[T; 3]>]) -> Link<T> {
         })
         .collect();
     Link::of(p0, sectors).unwrap_or_else(|_| panic!("a link"))
-}
-
-/// The least over a boxed link of the exact segment, and at a member of it.
-fn least_and_a_members(
-    fans: impl Fn(
-        &dyn Fn([f64; 3], [f64; 3]) -> [Interval; 3],
-    ) -> ([Interval; 3], Vec<Vec<[Interval; 3]>>),
-    (a, b): ([f64; 3], [f64; 3]),
-) -> [Interval; 2] {
-    let hull = |p: [f64; 3], q: [f64; 3]| {
-        core::array::from_fn(|i| Interval::from_bounds(p[i].min(q[i]), p[i].max(q[i])))
-    };
-    let at = |of: &dyn Fn([f64; 3], [f64; 3]) -> [Interval; 3]| {
-        let (apex, fans) = fans(of);
-        let p = |q: [f64; 3]| Point3::from_array(hull(q, q));
-        boxed_link(apex, &fans)
-            .lowest_on((p(a), p(b)), band())
-            .expect("the segment reads")
-    };
-    // The member is at the first corner of each box.
-    [at(&hull), at(&|p, _| hull(p, p))]
-}
-
-fn opposite(v: [Interval; 3]) -> [Interval; 3] {
-    v.map(|c| -c)
-}
-
-/// **A lost tie of a ray is counted as a plane's is**: a right notch leaning
-/// on two edges with a box each, and an exact segment inside whose member's
-/// least is where a ray and another piece stand equally far. Red without the
-/// `drop` of a tie that has a ray.
-#[test]
-fn a_rays_lost_tie_is_in_the_least_over_a_boxed_notch() {
-    let segment = (
-        [
-            0.1645850926073625,
-            -0.5508232802027337,
-            -0.07940928618742751,
-        ],
-        [
-            -0.20927521187502404,
-            -0.8733684434008198,
-            0.4299047884636891,
-        ],
-    );
-    let [over, member] = least_and_a_members(
-        |of| {
-            let b0 = [-0.3622612084238123, 0.4739653432475839, 0.8025731557132467];
-            let b0 = of(b0, b0);
-            let b1 = of(
-                [-0.8851123639150327, 0.08330020949684745, -0.455588852123967],
-                [
-                    -0.8843788120010093,
-                    0.09494683283347952,
-                    -0.4659712849037656,
-                ],
-            );
-            let b2 = of(
-                [
-                    -0.2921351059288525,
-                    -0.8754095911829451,
-                    0.39063725967827106,
-                ],
-                [
-                    -0.28822923531166716,
-                    -0.8754095911829451,
-                    0.37472130341959276,
-                ],
-            );
-            let zero = Interval::from_bounds(0.0, 0.0);
-            (
-                [zero; 3],
-                vec![
-                    vec![b0, opposite(b1), opposite(b0), b1],
-                    vec![b1, b2],
-                    vec![b2, b0],
-                ],
-            )
-        },
-        segment,
-    );
-    assert!((member.lo() + 0.413_116).abs() < 1e-5, "{:e}", member.lo());
-    assert!(
-        over.lo() <= member.lo() && member.hi() <= over.hi(),
-        "[{:e}, {:e}] misses [{:e}, {:e}]",
-        over.lo(),
-        over.hi(),
-        member.lo(),
-        member.hi()
-    );
 }
 
 /// **An offset over a boxed wedge keeps its plane where the side of a ray is
@@ -758,15 +709,6 @@ fn beside_a_holes_short_ray_the_offset_reads_its_sign() {
             (got - want).abs() <= b.escalate(),
             "edge {s:e}, {q:?}: {got:e}, not {want:e}"
         );
-        let e = Vec3::new(0.0, 0.0, 1e-9);
-        let low = link
-            .lowest_on((pt(q), pt(q + e)), b)
-            .expect("the segment reads");
-        let least = least(&c, q, e).expect("the oracle reads");
-        assert!(
-            (low - least).abs() <= b.escalate(),
-            "edge {s:e}, segment at {q:?}: {low:e}, not {least:e}"
-        );
     }
 }
 
@@ -778,7 +720,7 @@ fn beside_a_holes_short_ray_the_offset_reads_its_sign() {
 /// at contact takes a face's plane, whose derivative is the face's
 /// normal along the move. The segment lies in the bisector plane of the
 /// two faces, so they stand equally far along all of it and their tie's
-/// root is rounding's ([`Link::lowest_on`]'s derivative). Red if a
+/// root is rounding's ([`EdgeLink::lowest_on`]'s derivative). Red if a
 /// derivative is not finite or not of a unit's size, or a vertex at
 /// exact contact reads a derivative no face's normal gives (a ray's norm
 /// at zero, or a root's square root at a double root).
@@ -797,7 +739,7 @@ fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
             let base = knife(th.to_radians());
             let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
             for c in [base.turned(rr), base.complement().turned(rr)] {
-                let link = c.link::<D>();
+                let edge = c.edge_link::<D>();
                 let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
                 let dv = |v: V| Vec3::new(D::from_f64(v.x), D::from_f64(v.y), D::from_f64(v.z));
                 let origin = Point3::new(D::zero(), D::zero(), D::zero());
@@ -805,7 +747,7 @@ fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
                 let dir = r.v();
                 let q = origin + dv(m(y() * 0.3)) + dv(dir) * h;
                 let normals: Vec<f64> = c.fans.iter().map(|(n, _)| n.dot(dir)).collect();
-                match link.offset(q, b) {
+                match edge.link().offset(q, b) {
                     Ok(v) if v.deriv.is_finite() && v.deriv.abs() < 10.0 => {
                         if v.value == 0.0 && !normals.iter().any(|n| (n - v.deriv).abs() < 1e-12) {
                             bad.push(format!(
@@ -818,7 +760,7 @@ fn at_contact_a_derivative_is_a_faces_on_turned_knives() {
                 }
                 let seg_d = m(y() * 0.1 + z() * 0.7);
                 let a = origin + dv(m(y() * 0.3) - seg_d) + dv(dir) * h;
-                match link.lowest_on((a, a + dv(seg_d * 2.0)), b) {
+                match edge.lowest_on((a, a + dv(seg_d * 2.0)), b) {
                     Ok(v) if v.deriv.is_finite() && v.deriv.abs() < 10.0 => {}
                     got => bad.push(format!("{} turn {k} segment: {got:?}", c.name)),
                 }
@@ -890,10 +832,10 @@ impl Tally {
     }
 }
 
-type Links = (Link<f64>, Link<Dual<f64>>, Link<Interval>);
+type Links = (EdgeLink<f64>, EdgeLink<Dual<f64>>, EdgeLink<Interval>);
 
 fn links(c: &Cone) -> Links {
-    (c.link(), c.link(), c.link())
+    (c.edge_link(), c.edge_link(), c.edge_link())
 }
 
 /// One segment `q0`–`q1`, its ends moved along `d0`, `d1`: the Dual
@@ -910,9 +852,8 @@ fn links(c: &Cone) -> Links {
 /// `(4f(h) − f(2h) − 3f(0))/2h` cancels it. Pieces tied within the band
 /// stand up to its zero apart (`1e-9`), a fraction `1e-3` of a `1e-6`
 /// step, so the next kink sits inside the step and biases its quotient
-/// by that fraction of the slope jump. The three-piece row measured
-/// `1e-4` to `3.5e-4` there, unmoved by the second order. At step `1e-4`
-/// the fraction is `1e-5`, and no other piece of these cones lies
+/// by that fraction of the slope jump, unmoved by the second order. At step
+/// `1e-4` the fraction is `1e-5`, and no other piece of these cones lies
 /// within it. A derivative outside every one of them is no side's.
 fn differentiate(
     t: &mut Tally,
@@ -938,7 +879,7 @@ fn differentiate(
     if !smooth {
         t.rough += 1;
     }
-    let ends = match (l.0.offset(pt(q0), b), l.0.offset(pt(q1), b)) {
+    let ends = match (l.0.link().offset(pt(q0), b), l.0.link().offset(pt(q1), b)) {
         (Ok(a), Ok(c)) => Some(a.min(c)),
         _ => None,
     };
@@ -1021,8 +962,8 @@ fn differentiate(
     Some(g.deriv)
 }
 
-/// **The least's derivative is its differences'**, on the ninety cones
-/// and on knives of 37°, 71° and 123° turned three ways, ten random
+/// **The least's derivative is its differences'**, on the twenty-four knives
+/// and on knives of 37°, 71° and 123° turned three ways, twenty random
 /// segments each, each end moved its own way (a fixed draw, a witness
 /// set): where the f64 least is smooth in the move, a finite Dual
 /// derivative meets its central difference, none is huge, the Dual value
@@ -1031,13 +972,14 @@ fn differentiate(
 /// as it was before ties moved, or one is not finite or lies outside its
 /// one-sided quotients.
 #[test]
-fn the_least_derivative_meets_its_differences_on_the_cones() {
+fn the_least_derivative_meets_its_differences_on_the_knives() {
     let mut r = Rng(test_utils::fuzz::pinned(
         "link_cone_oracle_differences",
         0x0f0f_1234_5678_9abc,
     ));
     let b = differences_band();
     let mut cs = cones(&mut r);
+    cs.retain(|c| c.edge.is_some());
     for th in [37.0f64, 71.0, 123.0] {
         let k = knife(th.to_radians());
         for _ in 0..3 {
@@ -1051,7 +993,7 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
     for c in &cs {
         let l = links(c);
         let mut t = Tally::default();
-        for _ in 0..10 {
+        for _ in 0..20 {
             let s = r.log(-1.5, 0.0);
             let (q0, q1) = (r.v() * s, r.v() * s);
             let (d0, d1) = (r.v(), r.v());
@@ -1094,139 +1036,13 @@ fn the_least_derivative_meets_its_differences_on_the_cones() {
     );
 }
 
-/// **Three pieces near-tied read their differences' derivative**: a
-/// block's corner, as laid and turned, a short segment through a point
-/// at or within `3e-2` of its diagonal, where its three faces stand
-/// equally far. Red if a finite derivative there is huge or off its
-/// differences where they are smooth (a pair's tangent lent at a point
-/// three pieces share), or one is not finite or lies outside its
-/// one-sided quotients.
-#[test]
-fn three_pieces_near_tied_read_their_differences_derivative() {
-    let mut r = Rng(test_utils::fuzz::pinned(
-        "link_cone_oracle_three",
-        0x7777_1234_5678_9abc,
-    ));
-    let b = differences_band();
-    let mut out = Vec::new();
-    for off in [0.0f64, 1e-12, 1e-9, 1e-7, 1e-5, 1e-3, 3e-2] {
-        let mut t = Tally::default();
-        for k in 0..6 {
-            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
-            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-            let c = corner(1.0).turned(rr);
-            let l = links(&c);
-            for _ in 0..40 {
-                let p = Vec3::new(
-                    -0.3 + off * r.r(-1.0, 1.0),
-                    -0.3 + off * r.r(-1.0, 1.0),
-                    -0.3,
-                );
-                let e = r.v() * 0.2;
-                let (q0, q1) = (m(p - e * 0.5), m(p + e * 0.5));
-                differentiate(
-                    &mut t,
-                    &format!("off {off:e} turn {k}"),
-                    &l,
-                    (q0, q1),
-                    (r.v(), r.v()),
-                    b,
-                );
-            }
-        }
-        if t.wrong > 0
-            || t.forfeit > 0
-            || t.hull > 0
-            || t.huge > 0
-            || t.ival_miss > 0
-            || t.dual_refused > 0
-            || t.value_off > 0
-            || t.interior < 100
-        {
-            out.push(format!(
-                "off {off:e}: {}\n{}",
-                t.line(),
-                t.notes[..t.notes.len().min(6)].join("\n")
-            ));
-        }
-    }
-    assert!(out.is_empty(), "{}", out.join("\n"));
-}
-
-/// **An inactive tie on the least lends it nothing**: a block's corner,
-/// the least at the `x = z` tie at a point where the far plane `y` and
-/// the edge along `y` also stand equally far (`y² = x² + z²`), a tie of
-/// two pieces that are not the nearest, beside controls off that locus.
-/// Red if the inactive pair's tie moves the least.
-#[test]
-fn an_inactive_tie_on_the_least_lends_it_nothing() {
-    let mut r = Rng(test_utils::fuzz::pinned(
-        "link_cone_oracle_inactive",
-        0x5555_1234_5678_9abc,
-    ));
-    let b = differences_band();
-    let mut out = Vec::new();
-    for (name, on, anti) in [
-        ("coincident", true, false),
-        ("coincident, e_x = -e_z", true, true),
-        ("control (y off the locus)", false, false),
-        ("control, e_x = -e_z", false, true),
-    ] {
-        let mut t = Tally::default();
-        for k in 0..5 {
-            let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
-            let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-            let c = corner(1.0).turned(rr);
-            let l = links(&c);
-            for i in 0..60 {
-                let s = 0.1 + 0.005 * f64::from(i);
-                let yy = if on { -s * 2f64.sqrt() } else { -s * 1.7 };
-                let p = Vec3::new(-s, yy, -s);
-                let ex = r.r(0.05, 0.15);
-                let ez = if anti { -ex } else { -r.r(0.05, 0.15) };
-                let e = Vec3::new(ex, r.r(-0.05, 0.05), ez);
-                let f = [0.5, 0.25][i as usize % 2];
-                let (q0, q1) = (m(p - e * f), m(p + e * (1.0 - f)));
-                differentiate(
-                    &mut t,
-                    &format!("{name} turn {k}"),
-                    &l,
-                    (q0, q1),
-                    (r.v(), r.v()),
-                    b,
-                );
-            }
-        }
-        if t.wrong > 0
-            || t.forfeit > 0
-            || t.hull > 0
-            || t.huge > 0
-            || t.ival_miss > 0
-            || t.dual_refused > 0
-            || t.value_off > 0
-            || t.interior < 200
-        {
-            out.push(format!(
-                "{name}: {}\n{}",
-                t.line(),
-                t.notes[..t.notes.len().min(6)].join("\n")
-            ));
-        }
-    }
-    assert!(out.is_empty(), "{}", out.join("\n"));
-}
-
 /// **A segment in a bisector plane reads a unit derivative**: knives of
 /// 90°, 4°, 150° and 60° and their complements, each turned 120 ways,
 /// the segment laid in each bisector plane of the two faces, across the
 /// edge at a point of it or at the apex, symmetric about the crossing or
-/// not; and a block's corner, the segment in the bisector plane of two
-/// faces, its least where the third ties. The two faces stand equally
-/// far along the whole segment, so their tie's root is rounding's. Red
-/// if that root lends its tangent: a derivative not finite or past `10`
-/// on the knives (read at the run's band: nothing there differences), or
-/// one off its differences on the block or outside their one-sided
-/// quotients.
+/// not. The two faces stand equally far along the whole segment, so their
+/// tie's root is rounding's. Red if that root lends its tangent: a
+/// derivative not finite or past `10`.
 #[test]
 fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
     type D = Dual<f64>;
@@ -1247,7 +1063,7 @@ fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
                 (false, base.turned(rr)),
                 (true, base.complement().turned(rr)),
             ] {
-                let (ld, lf) = (c.link::<D>(), c.link::<f64>());
+                let (ld, lf) = (c.edge_link::<D>(), c.edge_link::<f64>());
                 for (plane, across) in [("ext", z()), ("int", x())] {
                     for (ctr_name, ctr) in [("edge", y() * 0.3), ("apex", y() * 0.0)] {
                         for (sym, f0, f1) in
@@ -1289,39 +1105,6 @@ fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
             }
         }
     }
-    // A block's corner: the segment in the bisector plane of `x` and `y`,
-    // along `(1, 1, −1)`, through the diagonal, moved within that plane.
-    let b = differences_band();
-    let mut t = Tally::default();
-    for k in 0..200 {
-        let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
-        let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-        let c = corner(1.0).turned(rr);
-        let l = links(&c);
-        for (f0, f1) in [(1.0, 1.0), (1.0, 0.5), (0.5, 1.5)] {
-            let p = Vec3::new(-0.3, -0.3, -0.3);
-            let e = Vec3::new(0.1, 0.1, -0.1);
-            let (q0, q1) = (m(p - e * f0), m(p + e * f1));
-            // Moves within the bisector plane, and a generic one.
-            let inplane = m(Vec3::new(0.3, 0.3, 0.9));
-            differentiate(
-                &mut t,
-                &format!("block turn {k} in-plane"),
-                &l,
-                (q0, q1),
-                (inplane, inplane),
-                b,
-            );
-            differentiate(
-                &mut t,
-                &format!("block turn {k} generic"),
-                &l,
-                (q0, q1),
-                (r.v(), r.v()),
-                b,
-            );
-        }
-    }
     let rows: Vec<String> = tally
         .iter()
         .map(|(k, (n, refused, bad))| format!("{k}: n {n} refused {refused} bad {bad}"))
@@ -1329,32 +1112,19 @@ fn a_segment_in_a_bisector_plane_reads_a_unit_derivative() {
     let knives_bad: usize = tally.values().map(|&(_, _, bad)| bad).sum();
     let knives_n: usize = tally.values().map(|&(n, _, _)| n).sum();
     let knives_refused: usize = tally.values().map(|&(_, refused, _)| refused).sum();
-    // Floors on what was read, so a refusal cannot pass for a reading:
-    // nine in ten of each half.
+    // A floor on what was read, so a refusal cannot pass for a reading:
+    // nine in ten.
     assert!(
-        10 * knives_refused <= knives_n && 10 * (t.refused + t.dual_refused) <= t.n,
-        "reads: knives {knives_refused} of {knives_n} refused; block {}",
-        t.line()
+        10 * knives_refused <= knives_n,
+        "{knives_refused} of {knives_n} refused"
     );
-    assert!(
-        knives_bad == 0
-            && t.wrong == 0
-            && t.forfeit == 0
-            && t.hull == 0
-            && t.huge == 0
-            && t.ival_miss == 0,
-        "knives:\n{}\n{}\nblock: {}\n{}",
-        rows.join("\n"),
-        bad.join("\n"),
-        t.line(),
-        t.notes.join("\n")
-    );
+    assert!(knives_bad == 0, "{}\n{}", rows.join("\n"), bad.join("\n"));
 }
 
 /// The ridge fixtures: a cone, two of its faces' outward normals whose
 /// edge runs along `y`, and the `y` the tie point is laid at.
 fn ridges() -> Vec<(Cone, V, V, f64)> {
-    let mut out = vec![(corner(1.0), x(), z(), -0.7)];
+    let mut out = vec![(ridge(), x(), z(), -0.7)];
     for th in [90.0f64, 4.0, 150.0] {
         let t = th.to_radians();
         let (c, s) = ((t / 2.0).cos(), (t / 2.0).sin());
@@ -1388,27 +1158,7 @@ fn kink_truth(n1: V, n2: V, q: (V, V), d: (V, V)) -> f64 {
     -(ga0 + (ga1 - ga0) * ts + (a1 - a0) * gts)
 }
 
-/// A block's corner with its faces listed in the order `pm`.
-fn corner_in_order(pm: [usize; 3]) -> Cone {
-    let base = corner(1.0);
-    Cone {
-        name: base.name.clone(),
-        fans: pm.iter().map(|&j| base.fans[j].clone()).collect(),
-        refd: base.refd,
-        ref_in: base.ref_in,
-    }
-}
-
-const ORDERS: [[usize; 3]; 6] = [
-    [0, 1, 2],
-    [0, 2, 1],
-    [1, 0, 2],
-    [1, 2, 0],
-    [2, 0, 1],
-    [2, 1, 0],
-];
-
-/// **A ridge tie reads its closed form**: on a block's corner and on
+/// **A ridge tie reads its closed form**: on a right ridge as laid and on
 /// knives of 90°, 4° and 150°, as laid and turned, a segment through the
 /// tie of two faces at a depth from `1e-1` down to `1e-10`, one face's
 /// distance falling by `3a` along it and the other's rising by `a`
@@ -1433,7 +1183,7 @@ fn a_ridge_tie_reads_its_closed_form() {
                 for k in 0..4 {
                     let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
                     let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-                    let l: Link<Dual<f64>> = c.turned(rr).link();
+                    let l: EdgeLink<Dual<f64>> = c.turned(rr).edge_link();
                     let (q0, q1) = kink_segment(n1, n2, yl, d, ar * d);
                     for _ in 0..6 {
                         let (d0, d1) = (r.v(), r.v());
@@ -1466,7 +1216,7 @@ fn a_ridge_tie_reads_its_closed_form() {
     );
 }
 
-/// **A plateau into a tie reads its closed form**: a block's corner, as
+/// **A plateau into a tie reads its closed form**: a right ridge, as
 /// laid and turned, a segment parallel to its `z` face at depth `0.2` or
 /// `0.25` (or tilted off it by `τ`) running to the `x` face's tie, moved
 /// rigidly, read at the run's band. Tilted toward the face (`τ < 0`) the
@@ -1490,7 +1240,7 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
             for k in 0..8 {
                 let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
                 let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-                let l: Link<Dual<f64>> = corner(1.0).turned(rr).link();
+                let l: EdgeLink<Dual<f64>> = ridge().turned(rr).edge_link();
                 let (q0, q1) = (Vec3::new(-0.6, -0.5, -h), Vec3::new(-0.05, -0.5, -h + tau));
                 for _ in 0..6 {
                     let v = r.v();
@@ -1519,121 +1269,6 @@ fn a_plateau_into_a_tie_reads_its_closed_form() {
                         )),
                     }
                 }
-            }
-        }
-    }
-    assert!(
-        bad.is_empty(),
-        "n {n} bad {}:\n{}",
-        bad.len(),
-        bad[..bad.len().min(30)].join("\n")
-    );
-}
-
-/// **A grazing pair at a near-triple point reads no steep tangent**: a
-/// block's corner with its faces in each order, a segment through a
-/// point at or within `off` of its diagonal running along one edge's
-/// direction, two faces' distances running opposite ways by `a` (from
-/// `1e-8` to `1e-3`) and the third's steeply, read at the run's band.
-/// The two grazing faces' tie moves by about `1/a`, and only they may
-/// lend it. Red if a derivative is not finite or passes `2` (the tie's
-/// motion read against the steep third face).
-#[test]
-fn a_grazing_pair_at_a_near_triple_point_reads_no_steep_tangent() {
-    let b = band();
-    let mut r = Rng(test_utils::fuzz::pinned(
-        "link_cone_oracle_grazing",
-        0x6666_7777_8888_9999,
-    ));
-    let (mut n, mut bad) = (0, Vec::new());
-    for off in [0.0f64, 1e-12, 1e-10, 1e-8, 1e-6] {
-        for a in [1e-8f64, 1e-7, 1e-6, 1e-5, 1e-4, 1e-3] {
-            for (pi, &pm) in ORDERS.iter().enumerate() {
-                let l: Link<Dual<f64>> = corner_in_order(pm).link();
-                for i in 0..24 {
-                    let p = Vec3::new(
-                        -0.3 + off * r.r(-1.0, 1.0),
-                        -0.3 + off * r.r(-1.0, 1.0),
-                        -0.3 + off * r.r(-1.0, 1.0),
-                    );
-                    let s = r.sgn();
-                    let e = match i % 3 {
-                        0 => Vec3::new(a, 0.2 * s, -a),
-                        1 => Vec3::new(0.2 * s, a, -a),
-                        _ => Vec3::new(a, -a, 0.2 * s),
-                    };
-                    let f = [0.5, 0.3, 0.7][(i / 3) % 3];
-                    let (q0, q1) = (p - e * f, p + e * (1.0 - f));
-                    let (d0, d1) = (r.v(), r.v());
-                    n += 1;
-                    match l.lowest_on((dp(q0, d0), dp(q1, d1)), b) {
-                        Ok(g) if g.deriv.is_finite() && g.deriv.abs() <= 2.0 => {}
-                        got => bad.push(format!("off {off:e} a {a:e} order {pi} #{i}: {got:?}")),
-                    }
-                }
-            }
-        }
-    }
-    assert!(
-        bad.is_empty(),
-        "n {n} bad {}:\n{}",
-        bad.len(),
-        bad[..bad.len().min(30)].join("\n")
-    );
-}
-
-/// **A near-triple point reads alike in every face order**: a block's
-/// corner with its faces in each of the six orders, a segment through a
-/// point at or within `off` (to `1e-4`) of its diagonal, read at the
-/// run's band. Red if a derivative is not finite or passes the moves'
-/// size, or, off the diagonal clear of the band (`1000` escalation
-/// widths), the orders' derivatives differ (a pair chosen by list
-/// order). On the diagonal, and within the band of it, the least has
-/// one-sided derivatives and the order picks among them.
-#[test]
-fn a_near_triple_point_reads_alike_in_every_face_order() {
-    let b = band();
-    let mut r = Rng(test_utils::fuzz::pinned(
-        "link_cone_oracle_order",
-        0x4444_5555_6666_7777,
-    ));
-    let links: Vec<Link<Dual<f64>>> = ORDERS
-        .iter()
-        .map(|&pm| corner_in_order(pm).link())
-        .collect();
-    let (mut n, mut bad) = (0, Vec::new());
-    for off in [0.0f64, 1e-10, 1e-7, 1e-4] {
-        for i in 0..24 {
-            let p = Vec3::new(
-                -0.3 + off * r.r(-1.0, 1.0),
-                -0.3 + off * r.r(-1.0, 1.0),
-                -0.3,
-            );
-            let e = r.v() * 0.2;
-            let (q0, q1) = (p - e * 0.5, p + e * 0.5);
-            let (d0, d1) = (r.v(), r.v());
-            let ds: Vec<Option<f64>> = links
-                .iter()
-                .map(|l| {
-                    l.lowest_on((dp(q0, d0), dp(q1, d1)), b)
-                        .ok()
-                        .map(|g| g.deriv)
-                })
-                .collect();
-            n += 1;
-            let bound = d0.norm().max(d1.norm()) + 1e-9;
-            let finite = ds
-                .iter()
-                .all(|d| d.is_some_and(|d| d.is_finite() && d.abs() <= bound));
-            let alike = match ds[..] {
-                [Some(first), ..] if off >= 1e3 * b.escalate() => ds
-                    .iter()
-                    .all(|d| d.is_some_and(|d| (d - first).abs() <= 1e-6)),
-                _ => true,
-            };
-            let alike = finite && alike;
-            if !alike {
-                bad.push(format!("off {off:e} #{i}: by order {ds:?}"));
             }
         }
     }
@@ -1733,7 +1368,7 @@ fn a_segment_across_an_edge_reads_the_edges_derivative() {
         for k in 0..3 {
             let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
             let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-            let l: Link<Dual<f64>> = knife(th.to_radians()).turned(rr).link();
+            let l: EdgeLink<Dual<f64>> = knife(th.to_radians()).turned(rr).edge_link();
             let mut cases: Vec<(String, V, V)> = [0.0f64, 1e-12, 1e-10, 1e-8, 1e-6]
                 .iter()
                 .map(|&yc| {
@@ -1762,7 +1397,7 @@ fn a_segment_across_an_edge_reads_the_edges_derivative() {
 }
 
 /// **Where the least has two one-sided derivatives, it reads one of
-/// them**: on a block's corner, a plateau whose two ends stand equally
+/// them**: on a right ridge, a plateau whose two ends stand equally
 /// far from a face and move apart (two candidates of equal value), out
 /// of the material and in it, either end listed first, and moved
 /// rigidly; on a 90° knife, a segment whose end stands in the bisector
@@ -1785,7 +1420,7 @@ fn where_the_least_has_two_sides_it_reads_one() {
     for k in 0..3 {
         let rr = if k == 0 { [x(), y(), z()] } else { rot(&mut r) };
         let m = |v: V| rr[0] * v.x + rr[1] * v.y + rr[2] * v.z;
-        let lc = links(&corner(1.0).turned(rr));
+        let lc = links(&ridge().turned(rr));
         let lk = links(&knife(90f64.to_radians()).turned(rr));
         let mut cases: Vec<(&str, &Links, V, V, V, V)> = Vec::new();
         let (a, c) = (Vec3::new(-0.5, -0.3, 0.2), Vec3::new(-0.2, -0.6, 0.2));
@@ -1825,96 +1460,8 @@ fn where_the_least_has_two_sides_it_reads_one() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// A square pyramid's cone: four faces through the apex, its axis `−z`.
-fn pyramid() -> Cone {
-    let rays: Vec<V> = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
-        .iter()
-        .map(|&(a, c)| Vec3::new(a, c, -1.0))
-        .collect();
-    let refd = -z();
-    let fans = (0..4)
-        .map(|i| {
-            let (a, c) = (rays[i], rays[(i + 1) % 4]);
-            let mut n = a.cross(c).normalize();
-            if n.dot(refd) > 0.0 {
-                n = -n;
-            }
-            (n, orient(n, vec![a, c]))
-        })
-        .collect();
-    Cone {
-        name: "pyramid4".into(),
-        fans,
-        refd,
-        ref_in: true,
-    }
-}
-
-/// **Where four or more tangents are admissible, the one read lies
-/// between the sides**: a square pyramid's axis crossed inside it (four
-/// faces tied, four opposite pairs), square and skew, and a block's
-/// corner with the segment starting on its diagonal, its three faces'
-/// runs `(−, +, +)` (two pairs and two pieces alone at the end) and
-/// `(+, +, +)`, beside a crossing clear of the diagonal, each end moved
-/// its own way. One tangent cannot be both sides' there: it is the
-/// admissible ones' `max` (`pick_admissible`). Red if a derivative is
-/// not finite, or lies outside the one-sided quotients
-/// ([`differentiate`]'s hull), or passes the moves' size.
-#[test]
-fn four_admissible_tangents_read_one_between_the_sides() {
-    let b = differences_band();
-    let mut t = Tally::default();
-    let (d0, d1) = (Vec3::new(0.3, -0.7, 0.2), Vec3::new(-0.5, 0.4, 0.6));
-    let cases: [(&str, Cone, V, V); 5] = [
-        (
-            "pyramid axis crossing",
-            pyramid(),
-            Vec3::new(-0.1, -0.05, -0.3),
-            Vec3::new(0.1, 0.05, -0.3),
-        ),
-        (
-            "pyramid axis crossing, skew",
-            pyramid(),
-            Vec3::new(-0.1, -0.05, -0.31),
-            Vec3::new(0.1, 0.05, -0.29),
-        ),
-        (
-            "corner diagonal at start (-,+,+)",
-            corner(1.0),
-            Vec3::new(-0.3, -0.3, -0.3),
-            Vec3::new(-0.4, -0.2, -0.1),
-        ),
-        (
-            "corner diagonal at start (+,+,+)",
-            corner(1.0),
-            Vec3::new(-0.3, -0.3, -0.3),
-            Vec3::new(-0.2, -0.2, -0.1),
-        ),
-        (
-            "corner diagonal interior",
-            corner(1.0),
-            Vec3::new(-0.25, -0.35, -0.4),
-            Vec3::new(-0.35, -0.25, -0.2),
-        ),
-    ];
-    for (name, c, q0, q1) in cases {
-        differentiate(&mut t, name, &links(&c), (q0, q1), (d0, d1), b);
-    }
-    assert!(
-        t.n == 5
-            && t.refused == 0
-            && t.dual_refused == 0
-            && t.forfeit == 0
-            && t.hull == 0
-            && t.huge == 0,
-        "{}\nnotes:\n{}",
-        t.line(),
-        t.notes.join("\n")
-    );
-}
-
 /// **A least at an end moves as its end does, whichever root reads it**: a
-/// turned block's corner, a segment falling by some `1e-4` toward its top
+/// turned right ridge, a segment falling by some `1e-4` toward its top
 /// face and ending on the plane of a side one, whose crossing is a root
 /// within rounding of that end and reads the lower of the two on some
 /// turns. The derivative
@@ -1931,7 +1478,7 @@ fn a_least_at_an_end_moves_as_the_end_does() {
     for i in 0..400 {
         let turn = rot(&mut r);
         let m = |v: V| turn[0] * v.x + turn[1] * v.y + turn[2] * v.z;
-        let link: Link<Dual<f64>> = corner(1.0).turned(turn).link();
+        let link: EdgeLink<Dual<f64>> = ridge().turned(turn).edge_link();
         let (yl, low) = (r.r(-0.8, -0.2), r.r(0.1, 0.3));
         let high = low + 1e-4 * r.r(0.5, 2.0);
         let q0 = m(Vec3::new(r.r(-0.9, -0.2), yl, high));
@@ -1946,18 +1493,18 @@ fn a_least_at_an_end_moves_as_the_end_does() {
     assert!(bad.is_empty(), "{} of 400:\n{}", bad.len(), bad.join("\n"));
 }
 
-/// **A tie's share does not move with the pieces it weighs**: a block's
-/// corner with its faces in the order `x, z, y`, a segment short beside the
-/// band's inverse where `x` and `y` tie and `z` stands a quarter of the
-/// band's zero off them, falling as `y` does. The tangent read is the first
-/// pair's, `x` and `z` at their share of a half. Red if the share's own
-/// tangent reaches the least: it is the moves over the run, and what the
-/// two offsets differ by, which the band alone bounds, does not cancel it.
+/// **A tie's share does not move with the pieces it weighs**: a right ridge,
+/// a segment short beside the band's inverse that starts a quarter of the
+/// band's zero past the tie, `x`'s face falling away along it and `z`'s
+/// rising. The tangent read is the pair's at their share of a half. Red if the
+/// share's own tangent reaches the least: it is the moves over the run, and
+/// what the two offsets differ by, which the band alone bounds, does not
+/// cancel it.
 #[test]
 fn a_ties_share_is_held_as_its_root_is() {
     let b = differences_band();
     let eps = geom_core::tolerance::DEFAULT_EPS;
-    let link: Link<Dual<f64>> = corner_in_order([0, 2, 1]).link();
+    let link: EdgeLink<Dual<f64>> = ridge().edge_link();
     let mut r = Rng(test_utils::fuzz::pinned(
         "link_cone_oracle_share",
         0x0f1e_2d3c_4b5a_6978,
@@ -1965,13 +1512,12 @@ fn a_ties_share_is_held_as_its_root_is() {
     let mut bad = Vec::new();
     for i in 0..64 {
         let run = eps * r.r(2e2, 2e3);
-        let mid = Vec3::new(-0.5, -0.5, -0.5 - 0.25 * eps);
-        let half = Vec3::new(run, -run, -run) * 0.5;
+        let start = Vec3::new(-0.5, 0.3, -0.5 + 0.25 * eps);
         let (d0, d1) = (r.v(), r.v());
-        let moved = (d0 + d1) * 0.5;
-        let want = (moved.x + moved.z) * 0.5;
-        match link.lowest_on((dp(mid - half, d0), dp(mid + half, d1)), b) {
-            Ok(g) if (g.value + 0.5).abs() <= 1e-12 && (g.deriv - want).abs() <= 1e-6 => {}
+        let want = (d0.x + d0.z) * 0.5;
+        let end = start + Vec3::new(-run, 0.0, run);
+        match link.lowest_on((dp(start, d0), dp(end, d1)), b) {
+            Ok(g) if (g.value - start.z).abs() <= 1e-12 && (g.deriv - want).abs() <= 1e-6 => {}
             got => bad.push(format!("#{i}, run {run:e}: {got:?}, the tie moves {want}")),
         }
     }
@@ -1988,14 +1534,14 @@ fn di(q: V, d: V) -> Point3<Dual<Interval>> {
 
 /// **At an enclosure a least with two sides holds both** (DESIGN
 /// `[scalars]`: at an `Interval` the tangent encloses the
-/// subdifferential): a block's corner and a segment level with its top
+/// subdifferential): a right ridge and a segment level with its top
 /// face, one end rising as the other falls. The least falls at the same
 /// rate whichever way the ends are moved, so its subdifferential is
 /// `[−1, 1]`, in the face, off it and in the material. Red if one end's
 /// motion is handed out for the pair's.
 #[test]
 fn at_an_enclosure_a_plateau_holds_both_its_ends_motions() {
-    let link: Link<Dual<Interval>> = corner(1.0).link();
+    let link: EdgeLink<Dual<Interval>> = ridge().edge_link();
     let mut bad = Vec::new();
     for h in [0.0, 0.25, -0.125] {
         for s in [z(), -z()] {
@@ -2015,7 +1561,7 @@ fn at_an_enclosure_a_plateau_holds_both_its_ends_motions() {
 }
 
 /// **At an enclosure a tie's root carries its own tangent to the least**:
-/// a block's corner and a segment whose least is where `x` and `z` tie,
+/// a right ridge and a segment whose least is where `x` and `z` tie,
 /// its ends of no width. The root rounds to an enclosure of some ulps, so
 /// no point of it is held fixed, and the least moves as its closed form
 /// does: what `Dual<f64>` reads is in it and neither face's own motion
@@ -2023,8 +1569,8 @@ fn at_an_enclosure_a_plateau_holds_both_its_ends_motions() {
 #[test]
 fn at_an_enclosure_a_tie_moves_as_its_root_does() {
     let b = differences_band();
-    let at_f64: Link<Dual<f64>> = corner(1.0).link();
-    let at_box: Link<Dual<Interval>> = corner(1.0).link();
+    let at_f64: EdgeLink<Dual<f64>> = ridge().edge_link();
+    let at_box: EdgeLink<Dual<Interval>> = ridge().edge_link();
     let (q0, q1) = (
         Vec3::new(-0.31, -0.83, -0.12),
         Vec3::new(-0.13, -0.77, -0.41),
@@ -2056,8 +1602,8 @@ fn at_an_enclosure_a_tie_moves_as_its_root_does() {
 /// **`f64` decides nothing for a tangent it does not carry, and a dual
 /// only for a candidate that can be the least**: the decisions a least
 /// makes at `f64` are the first ones it makes at a dual, in order, and the
-/// dual's are 48 more. Red if `f64` is asked which pieces are nearest the
-/// least, or a dual which are nearest a candidate past it (510 more). Asked of
+/// dual's are 14 more. Red if `f64` is asked which pieces are nearest the
+/// least, or a dual which are nearest a candidate past it (94 more). Asked of
 /// `least_along`, since the door leaves nothing on the record.
 #[test]
 fn at_f64_no_decision_is_asked_for_a_tangent() {
@@ -2068,8 +1614,8 @@ fn at_f64_no_decision_is_asked_for_a_tangent() {
         Vec3::new(-0.13, -0.77, -0.41),
     );
     let still = Vec3::new(0.0, 0.0, 0.0);
-    let at_f64: Link<f64> = corner(1.0).link();
-    let at_dual: Link<Dual<f64>> = corner(1.0).link();
+    let at_f64: EdgeLink<f64> = ridge().edge_link();
+    let at_dual: EdgeLink<Dual<f64>> = ridge().edge_link();
     let names = |log: Bracket| {
         log.finish()
             .verdicts
@@ -2087,7 +1633,7 @@ fn at_f64_no_decision_is_asked_for_a_tangent() {
     let dual = names(log);
     let more = dual.len().saturating_sub(value.len());
     assert!(
-        (1..=100).contains(&more),
+        (1..=40).contains(&more),
         "a dual asks {} and f64 {}",
         dual.len(),
         value.len()

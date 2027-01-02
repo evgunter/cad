@@ -29,3 +29,7 @@ showing that no certified leaf can stand on it.
 whose fractions are one `f64` (`fractions.dedup_by`), the fractions taken
 off the brackets' middles, so two lanes can read different numbers of
 samples. Whether a sample leaves anything on the record was not traced.
+
+**2027-01-02.** `joins` is gone with the ties it pruned. `EdgeLink::lowest_on` (`crates/topo/src/link/edge.rs`) keeps the
+same rule in `Run::joined`, which only a dual asks, and only for the least's tangent: no value and no refusal rests on it.
+What is left of this row is whether the tangent's two lanes may differ so, and the neighbour above.

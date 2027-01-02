@@ -16,3 +16,12 @@ The inside case predates ONEREAD's Cone/Link split (PR #6228). The split moved t
 Filed by ONEREAD lane 1, from the dual review of PR #6228 (W4).
 
 - 2026-12-24 (tracker clean-up) — P3 E, unbanded before: an enclosure that is not one, within the band.
+
+## The derivative too (2027-01-02, POINTLINK, by a draw)
+
+The least along a segment (`EdgeLink::lowest_on`, `crates/topo/src/link/edge.rs`) reads the same `Some(false)`. Where a
+segment's end stands 3e-10 inside a face at the default ε, the end reads `+3e-10`, so the least is where the segment
+crosses the plane, 0. `Dual<Interval>` takes its slope there by the chain rule, 0 to rounding, while the signed least moves
+with the end: -0.409 at one of them, and `Dual<f64>`, which holds the root fixed, reads -0.409. Of 3,000 segments
+drawn at edges, 44 read a bounded slope there that leaves out a one-sided slope of the signed least: 38 stand on the
+boundary within the band, and 6 clear of it at a kink, where one side is given.
