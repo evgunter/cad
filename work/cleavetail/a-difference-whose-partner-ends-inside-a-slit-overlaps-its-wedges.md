@@ -2,10 +2,11 @@
 id: a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges
 kind: issue
 title: "Where four sheets meet on a line or a curve, the join does not re-pair them as the material decides, and the result refuses CoincidentWedges Overlap"
-status: open
+status: dispatched
 opened: 2026-10-25
 priority: P1
 cost: H
+branch: cleavetail/four-sheets-pair-by-material
 refs: [revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet]
 ---
 

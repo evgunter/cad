@@ -171,10 +171,8 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! A NURBS face with more than one bound refuses typed (a spline chart
-//! has no closed-form inverse to read how a bound winds), as do spline
-//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
-//! and kin).
+//! Spline sub-types the writer never emits (knots-implied
+//! `QUASI_UNIFORM_CURVE` and kin) refuse typed.
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -254,8 +252,10 @@
 //! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
 //! a sphere alone is the rim of a cap. Any of the three may hold interior
 //! rings. On a sphere no bound is outer by the geometry, so a file may state
-//! any of them outer, or none. Bounds that name no one region refuse typed,
-//! as does a spline face with more than one bound.
+//! any of them outer, or none. On a spline wall the bounds are read by their
+//! feet on it, and nest as any do. Bounds that name no one region refuse
+//! typed, and so does one that goes all the way round a spline wall closed
+//! on itself.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
