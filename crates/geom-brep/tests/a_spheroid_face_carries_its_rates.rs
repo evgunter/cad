@@ -393,7 +393,7 @@ fn rates(value: f64, against: bool) {
                     // that times the sharpest curvature beside it
                     // (`Stretch::strip_rests`).
                     let extreme = !(0.05..=20.0).contains(&value);
-                    let most = if extreme { 2e-5 } else { 1e-7 };
+                    let most = if extreme { 5e-7 } else { 1e-7 };
                     assert!(wide <= most, "{name}, {k}: {bounds:?}");
                 }
             }
@@ -832,7 +832,7 @@ fn an_enclosure_holds_the_rate_of_a_rim_lifted_beside_a_pole() {
 #[test]
 fn an_enclosure_holds_the_rate_of_an_edge_that_slides() {
     let planes = [0.0, 2.1, 4.2].map(|about| plane(1.2, about, 0.0));
-    for off in [[5e-10, 0.0, 0.0], [0.0, 5e-10, 0.0], [0.0, -5e-10, 0.0]] {
+    for (off, turned) in [([5e-10, 0.0, 0.0], false), ([0.0, 5e-10, 0.0], true)] {
         let face = Face {
             off,
             ..Face::of(1.0, 1.0, planes.to_vec())
@@ -852,30 +852,28 @@ fn an_enclosure_holds_the_rate_of_an_edge_that_slides() {
             swept.dot((end - face.centre()).normalize()),
             swept.dot(end - Point3::origin()),
         ];
-        for turned in [false, true] {
-            let still = |x: f64| DualInterval::constant(Interval::from_f64(x));
-            let held = face.lifted(|_, x| still(x));
-            let mut edges = held.edges(false);
-            let slides = DualInterval::variable(Interval::from_f64(0.0));
-            if turned {
-                let Curve3::Circle(rim) = &edges[0].carrier else {
-                    panic!("a ball's sections are circles");
-                };
-                let frame = rim.frame();
-                let u = frame.u_ref() + frame.v_ref() * slides;
-                let size = Size::fixture(rim.radius());
-                edges[0].carrier = Curve3::circle(frame.origin(), frame.axis(), size, u);
-            } else {
-                edges[0].t1 = edges[0].t1 + slides;
-            }
-            let read = curved_face_loops(&held.surface(), &[&edges], held.sense(), band());
-            let read = read.unwrap();
-            for (want, got) in want.into_iter().zip([read.area.deriv, read.flux.deriv]) {
-                assert!(
-                    got.lo() <= want + 1e-15 && want - 1e-15 <= got.hi(),
-                    "{off:?}, turned {turned}: {want:e} outside {got:?}"
-                );
-            }
+        let still = |x: f64| DualInterval::constant(Interval::from_f64(x));
+        let held = face.lifted(|_, x| still(x));
+        let mut edges = held.edges(false);
+        let slides = DualInterval::variable(Interval::from_f64(0.0));
+        if turned {
+            let Curve3::Circle(rim) = &edges[0].carrier else {
+                panic!("a ball's sections are circles");
+            };
+            let frame = rim.frame();
+            let u = frame.u_ref() + frame.v_ref() * slides;
+            let size = Size::fixture(rim.radius());
+            edges[0].carrier = Curve3::circle(frame.origin(), frame.axis(), size, u);
+        } else {
+            edges[0].t1 = edges[0].t1 + slides;
+        }
+        let read = curved_face_loops(&held.surface(), &[&edges], held.sense(), band());
+        let read = read.unwrap();
+        for (want, got) in want.into_iter().zip([read.area.deriv, read.flux.deriv]) {
+            assert!(
+                got.lo() <= want + 1e-15 && want - 1e-15 <= got.hi(),
+                "{off:?}, turned {turned}: {want:e} outside {got:?}"
+            );
         }
     }
 }

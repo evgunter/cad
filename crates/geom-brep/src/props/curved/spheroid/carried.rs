@@ -372,7 +372,9 @@ impl<T: Decide> Stretch<T> {
     /// the sphere, and so no farther out than it.
     ///
     /// What is of the second order in `D` is a few times `G·σ` of the first,
-    /// times `c` or one, whichever is more. Each bound is divided by one less
+    /// times `c` or one, whichever is more: the corner between a strip's end
+    /// and its neighbour's, and one side's rate beside the other's offset,
+    /// are of it. Each bound is divided by one less
     /// a multiple of that, which is over it. Where that is nothing or less no
     /// bound is stated: the slope is no number.
     ///
