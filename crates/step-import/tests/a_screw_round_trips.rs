@@ -216,11 +216,28 @@ fn windowed(climb: f64) -> AtRestBody<f64> {
     }
 }
 
-/// A wall with a window in it has two loops in the file, and comes back with
-/// both.
+/// **A wall with a window in it goes out to a file whole, and its import is
+/// refused by name**: in the file the wall is a spline of a degree that no lane
+/// measures with a hole in it
+/// (`work/curve/trimmed-lane-inner-rule-has-no-composite-arm.md`). Once one
+/// does, this is [`comes_back`].
 #[test]
-fn a_twisted_bar_with_windows_in_it_comes_back() {
+fn a_twisted_bar_with_windows_in_it_goes_out_and_is_refused_by_name() {
+    let tol = Tol::witness();
     for climb in [10.0e-3, -10.0e-3] {
-        comes_back("a windowed bar", &windowed(climb));
+        let body = windowed(climb);
+        let text =
+            step_export::step_string(&body, &step_export::StepOptions::default(), tol).unwrap();
+        // Each window is its wall's second bound.
+        let bounds = text.matches("FACE_BOUND(").count();
+        assert_eq!(bounds, body.faces().count() + 2, "{climb}");
+        let Err(why) = import_step(&text, &ImportOptions::default(), tol) else {
+            panic!("{climb}: a windowed wall is measured as a spline, so it comes back");
+        };
+        let says = why.render();
+        assert!(
+            says.contains("more than one bound on a spline surface of degree 5"),
+            "{climb}: {says}"
+        );
     }
 }
