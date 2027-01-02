@@ -109,6 +109,7 @@ fn span<T: Decide>(seg: &Seg<T>) -> Result<SketchSpan<T>, PairRefusal> {
         return Ok(span.endless());
     }
     Ok(match seg.landed {
+        Some(_) if geom_brep::curve_pair::g7_mut("untold") => span,
         Some(landed) => span.landing_within(landed.zeros()),
         None => span,
     })
@@ -268,7 +269,13 @@ pub(crate) fn read<T: StoresFoot>(
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
     geom_core::k_stats::sealed(|| read_whole(s1, s2, shared, band))
-        .splice_where(|read| !matches!(read, Ok(Meeting::Clear)))
+        .splice_where(|read| {
+            use geom_brep::curve_pair::g7_mut as on;
+            if on("splice") { return true; }
+            if on("dropmeet") { return read.is_err(); }
+            if on("droperr") { return matches!(read, Ok(m) if *m != Meeting::Clear); }
+            !matches!(read, Ok(Meeting::Clear))
+        })
 }
 
 /// [`read`], with every reading on the record.
@@ -290,6 +297,9 @@ fn read_whole<T: StoresFoot>(
             (refusal.so_far(), Some(fault))
         }
     };
+    if geom_brep::curve_pair::g7_mut("show") {
+        println!("SHOW fault {fault:?} met {met:?}");
+    }
     if met.shares_a_run() {
         return Ok(Meeting::Overlap);
     }

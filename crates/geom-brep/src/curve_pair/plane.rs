@@ -651,7 +651,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         // over a box either can be read where the other is not. Two conics that the
         // subdivision reads are not asked again: one reading can take a minute.
         let other_way = || {
-            arm == super::Arm::CircleCircle
+            !super::g7_mut("oneway") && arm == super::Arm::CircleCircle
                 && super::closed(arm, (b, a), Coplanarity::Given, &vertices, band).is_ok_and(|m| {
                     m.shared.is_none()
                         && m.undecided.is_none()

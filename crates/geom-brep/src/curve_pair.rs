@@ -133,6 +133,12 @@ pub use tangent::{beside_a_touch, placed};
 pub use walk::PairWalkRead;
 pub use whole::{at_an_angle, carriers_meet};
 
+/// Review probe: whether the mutant `name` is on.
+pub fn g7_mut(name: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("G7_MUT").unwrap_or_default()) == name
+}
+
 use geom::CurveKind;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, Unanswered};
@@ -3005,6 +3011,8 @@ mod answered_rows;
 mod arc_held_rows;
 #[cfg(test)]
 mod beside_box_rows;
+#[cfg(test)]
+mod g7_census;
 #[cfg(test)]
 mod either_way_rows;
 #[cfg(test)]

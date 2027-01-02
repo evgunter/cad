@@ -4469,6 +4469,12 @@ fn roots_at<T: Decide>(
         along_line(k, (at, u))
     };
     let reach = (half.abs() + (half.powi(2) + bend * level.abs()).sqrt()) / bend;
+    if super::g7_mut("rootsnever") {
+        return false;
+    }
+    if super::g7_mut("rootsalways") {
+        return true;
+    }
     match super::ring([found], at + u * reach, band) {
         super::Ring::In(_) => true,
         super::Ring::Out => false,

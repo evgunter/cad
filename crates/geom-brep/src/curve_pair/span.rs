@@ -935,7 +935,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0: T::zero() - self.t1,
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
-            own: (self.own.1, self.own.0),
+            own: if super::g7_mut("noswap") { self.own } else { (self.own.1, self.own.0) },
             ended: self.ended,
             hi: self.hi,
         }
@@ -985,6 +985,9 @@ impl<'a, T: Decide> Span<'a, T> {
     #[must_use]
     pub fn ending_at_cut(self, which: SpanEnd) -> Self {
         let (_, point) = self.end(which);
+        if super::g7_mut("cutread") {
+            return self;
+        }
         self.named(which, point, OwnEnd::Within(0))
     }
 
@@ -1009,10 +1012,17 @@ impl<'a, T: Decide> Span<'a, T> {
     /// What is known of how far the carrier's own `which` end stands from the point
     /// the span names there.
     pub(super) fn own_within(&self, which: SpanEnd) -> OwnEnd {
-        match which {
+        let own = match which {
             SpanEnd::Start => self.own.0,
             SpanEnd::Stop => self.own.1,
+        };
+        if super::g7_mut("unsaid") {
+            return OwnEnd::AsRead;
         }
+        if super::g7_mut("certify") && own == OwnEnd::AsRead {
+            return OwnEnd::Within(1);
+        }
+        own
     }
 
     /// **The part of the span from its `keep` end to its parameter `at`**:
@@ -1024,7 +1034,7 @@ impl<'a, T: Decide> Span<'a, T> {
             SpanEnd::Start => Self {
                 t1: at,
                 ends: (self.ends.0, p),
-                own: (self.own.0, OwnEnd::AsRead),
+                own: (self.own.0, if super::g7_mut("cutkeeps") { self.own.1 } else { OwnEnd::AsRead }),
                 ..*self
             },
             SpanEnd::Stop => Self {

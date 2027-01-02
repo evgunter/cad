@@ -174,6 +174,8 @@ mod plane_differential;
 // same reason.
 #[cfg(test)]
 mod boxed_joint_fuzz;
+#[cfg(test)]
+mod g7_probe;
 // The pairs' question over a box against its members, in a module of its own
 // for the same reason.
 #[cfg(test)]

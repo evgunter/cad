@@ -387,6 +387,9 @@ fn held(
             fuzz::replay()
         );
     }
+    if std::env::var("G7_HELD").is_ok() {
+        println!("HELD clear {clear} by {by:?}, members {:?}", read.iter().map(|(_, _, m)| format!("{m:?}").chars().take(40).collect::<String>()).collect::<Vec<_>>());
+    }
     let mut crosses = false;
     for ((x, y), sizes, met) in read {
         let label = || {
@@ -778,6 +781,9 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
             [(0.0, 0.1), (0.4, 0.01)],
         ),
     ] {
+        if std::env::var("G7_ONLY").is_ok_and(|only| only != name && only != format!("{name} {}", sizes.1)) {
+            continue;
+        }
         for (turn, wide) in wides {
             for wide in [0.0, 1e-3, wide] {
                 in_session(|| {
@@ -904,4 +910,39 @@ fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
             "{met:?}, {open} open"
         );
     });
+}
+
+/// Review probe: how many of an outline, turned, `seg` and the reader each clear.
+#[test]
+#[ignore = "probe"]
+fn g7_switch() {
+    let band = band();
+    let env = |n: &str, or: f64| std::env::var(n).ok().and_then(|s| s.parse().ok()).unwrap_or(or);
+    let name = std::env::var("G7_NAME").unwrap_or("L".into());
+    let (scale, wide, n) = (env("G7_SCALE", 1.0), env("G7_WIDE", 0.1), env("G7_N", 200.0) as usize);
+    let (r0, r1) = (env("G7_R0", 0.25), env("G7_R1", 0.8));
+    let mut rng = fuzz::Rng::from_seed(env("G7_SEED", 1.0) as u64);
+    let (mut seg_clear, mut reader, mut lost, mut gained) = (0, 0, 0, 0);
+    let mut why = std::collections::BTreeMap::<String, usize>::new();
+    for _ in 0..n {
+        let (l, r) = (rng.range(1.0, 2.0) * scale, rng.range(r0, r1) * scale);
+        let turn = rng.range(0.0, PI);
+        let (s, left) = in_session(|| {
+            let p = [param("l", l, wide), param("r", r, wide)];
+            let (x, y) = (param("x", 0.2, wide), param("y", -0.3, wide));
+            let moved = |q: Point2<Lane>| Point2::new(q.x + x, q.y + y);
+            let path: Outline = turned(outline(&name, &p), turn).into_iter().map(|(q, segment)| match segment {
+                Segment::Arc(a) => { let centre = moved(a.centre); (moved(q), Segment::Arc(Arc2 { centre, ..a })) }
+                other => (moved(q), other),
+            }).collect();
+            let (segs, m) = (segments(&path, band), path.len());
+            let s = (0..m).flat_map(|i| (i + 1..m).map(move |j| (i, j))).all(|(i, j)| matches!(meeting((&segs[i], &segs[j]), &shared(i, j, m), band), Ok(Meeting::Clear)));
+            (s, uncleared(&path, band))
+        });
+        seg_clear += usize::from(s);
+        reader += usize::from(left.is_empty());
+        gained += usize::from(!s && left.is_empty());
+        if s && !left.is_empty() { lost += 1; for w in left { let k = w.split("predicate: ").nth(1).unwrap_or(&w).split(' ').next().unwrap().to_string(); *why.entry(format!("{} {k}", &w[..7])).or_default() += 1; } }
+    }
+    println!("SWITCH {name} turned x{scale} ±{wide} of {n}: seg {seg_clear} reader {reader} lost {lost} gained {gained} {why:?}");
 }

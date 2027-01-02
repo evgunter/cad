@@ -79,6 +79,9 @@ pub(super) fn least_way<T: Decide>(
 /// distance between two of them far better. Where a radius is boxed too, what is near the
 /// point is known best.
 fn moves_with<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> Option<Point3<T>> {
+    if super::g7_mut("origin") {
+        return None;
+    }
     let wide = |xs: [T; 3]| {
         xs.iter().try_fold(0.0f64, |most, x| {
             let ends = x.structure_ends()?;

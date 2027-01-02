@@ -350,6 +350,9 @@ fn way_apart<T: geom::StoresFoot>(
 /// two spans are shown to run on from. One that moved with the box would be read wide of
 /// what it is, and take that into every run along it.
 fn held_still<T: geom::StoresFoot>(d: Vec3<T>) -> Vec3<T> {
+    if super::g7_mut("still") {
+        return d;
+    }
     if [d.x, d.y, d.z].iter().all(|x| x.point_value().is_some()) {
         return d;
     }

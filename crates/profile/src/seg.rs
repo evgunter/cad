@@ -98,6 +98,15 @@ impl Landed {
 
     /// The start's and the stop's.
     pub(crate) fn zeros(self) -> [u8; 2] {
+        use geom_brep::curve_pair::g7_mut as on;
+        if self == Self::LINE {
+            return if on("l11") { [1, 1] } else { self.0 };
+        }
+        for (name, z) in [("a00", [0, 0]), ("a11", [1, 1]), ("a02", [0, 2]), ("a10", [1, 0]), ("a21", [2, 1]), ("a13", [1, 3]), ("a22", [2, 2]), ("a99", [99, 99])] {
+            if on(name) {
+                return z;
+            }
+        }
         self.0
     }
 
@@ -1092,6 +1101,9 @@ fn check_carrier<T: Decide>(
 /// where that is proved and which way is decided ([`axis_of`]), and otherwise `w` over
 /// its length.
 pub(crate) fn direction_of<T: Decide>(w: Vec2<T>) -> (UnitVec2<T>, T) {
+    if geom_brep::curve_pair::g7_mut("chord") {
+        return UnitVec2::chord(w);
+    }
     match axis_of(w) {
         Ok(Some(along)) => along,
         // No axis to take. Which way along it is undecided only where the length's sign is
