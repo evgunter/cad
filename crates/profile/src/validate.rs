@@ -273,6 +273,7 @@ use geom::StoresFoot;
 use geom_brep::session_box::PastReach;
 
 use crate::meeting::{MEET_ENDING, PairUnread};
+use crate::round_leg::Round;
 use crate::seg::{
     self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
     build_loop_seg,
@@ -2220,7 +2221,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         // the joint pass refuses is held for step 3b.
         let mut input_joints: Vec<Result<JointVerdicts, ProfileError>> =
             Vec::with_capacity(loops_in.len());
-        let mut rounded: Vec<Vec<Option<Arc2<T>>>> = Vec::with_capacity(loops_in.len());
+        let mut rounded: Vec<Vec<Option<Round<T>>>> = Vec::with_capacity(loops_in.len());
         for (li, input) in loops_in.iter().enumerate() {
             let mut joints = judge_joints(input.constructed_joints(), &loop_segs[li], li, band);
             rounded.push(match &mut joints {
@@ -3112,15 +3113,15 @@ fn round_legs<T: Decide>(
     recorded: Option<&LoopCanonical>,
     loop_index: usize,
     band: Band,
-) -> Result<Vec<Option<Arc2<T>>>, ProfileError> {
-    use crate::round_leg::{Meets, as_circle, circle_for, joints_of};
+) -> Result<Vec<Option<Round<T>>>, ProfileError> {
+    use crate::round_leg::{Meets, circle_for, joints_of};
     let n = segs.len();
     let meets = |j: usize| match (joints.tangent.contains(&j), joints.cusps.contains(&j)) {
         (false, _) => Meets::Corner,
         (true, false) => Meets::Smooth,
         (true, true) => Meets::Cusp,
     };
-    let mut round: Vec<Option<Arc2<T>>> = Vec::with_capacity(n);
+    let mut round: Vec<Option<Round<T>>> = Vec::with_capacity(n);
     for (k, leg) in segs.iter().enumerate() {
         let SegKind::Ellipse(ellipse) = &leg.kind else {
             round.push(None);
@@ -3179,7 +3180,7 @@ fn round_legs<T: Decide>(
     }
     for (k, (leg, arc)) in segs.iter_mut().zip(&round).enumerate() {
         if let Some(arc) = arc {
-            *leg = as_circle(leg, *arc, band).map_err(|issue| {
+            *leg = arc.stand_in(leg, band).map_err(|issue| {
                 let at = SegmentRef {
                     loop_index,
                     segment_index: k,
@@ -3373,7 +3374,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     stored: &[S],
     segs: &[Seg<T>],
     joints: &JointVerdicts,
-    rounded: &[Option<Arc2<T>>],
+    rounded: &[Option<Round<T>>],
     role: LoopRole,
     loop_index: usize,
     consistency: Consistency,
@@ -3447,17 +3448,14 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         let c = build_loop_seg(&vertices, &chain, k, consistency, band);
         // The arc the input's leg took, turned round with the chain.
         let took = if reversed {
-            rounded[n - 1 - k].map(|arc| Arc2 {
-                sweep: -arc.sweep,
-                ..arc
-            })
+            rounded[n - 1 - k].map(Round::reversed)
         } else {
             rounded[k]
         };
         let c = match took {
             Some(arc) => c.and_then(|c| {
                 Ok(seg::Classified {
-                    seg: crate::round_leg::as_circle(&c.seg, arc, band)?,
+                    seg: arc.stand_in(&c.seg, band)?,
                     stored: c.stored,
                 })
             }),
