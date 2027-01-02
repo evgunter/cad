@@ -31,7 +31,7 @@ use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
     Formula, LoopEntry, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram,
-    RecipeNodeId, RoleSeg, StableName, ValuePayload,
+    RecipeNodeId, StableName, ValuePayload,
 };
 use geom_core::Tol;
 use topo::ContactRecords;
@@ -151,7 +151,12 @@ fn join_drawn(
     let cap = StableName {
         kind: EntityKind::Face,
         node: pipe,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            pipe,
+            end,
+            geom_core::Tol::witness(),
+        )],
     };
     let drawn = editor_core::draw_on_face(
         &doc,

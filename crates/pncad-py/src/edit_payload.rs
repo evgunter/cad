@@ -503,7 +503,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             node: Some(node.id()),
             param: var.name(),
             expected: Some(var_kind_tag(*declared)),
-            found: Some(dim(*referenced)),
+            found: Some(var_kind_tag(*referenced)),
             ..none
         },
         EditError::SlotUnknownVarName { name, node, slot } => EditPayload {
@@ -563,7 +563,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             param: var.name(),
             ..none
         },
-        EditError::NotAFreeVar { var, door: _ }
+        EditError::NotAFreeVar {
+            var,
+            kind: _,
+            door: _,
+        }
         | EditError::DefinitionCycle { var, through: _ }
         | EditError::DefinitionUnknownVarName { var, name: _ }
         | EditError::DefinitionUnresolvedVar { var, read: _ } => EditPayload {
@@ -578,7 +582,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 pncad::document::SourceFault::Unresolved { .. }
                 | pncad::document::SourceFault::IndexRank { .. }
                 | pncad::document::SourceFault::WrittenInPlace
-                | pncad::document::SourceFault::Fresh => None,
+                 => None,
             },
             ..none
         },
@@ -666,11 +670,20 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         } => EditPayload {
             param: var.name(),
             expected: Some(var_kind_tag(*declared)),
-            found: Some(dim(*referenced)),
+            found: Some(var_kind_tag(*referenced)),
             ..none
         },
         EditError::VarNameTaken { name, holder: _ } => EditPayload {
             param: Some(name),
+            ..none
+        },
+        EditError::FreshUnreadable { var, kind } => EditPayload {
+            param: var.name(),
+            found: Some(var_kind_tag(*kind)),
+            ..none
+        },
+        EditError::TextIdsRefused { var, fault: _ } => EditPayload {
+            param: var.name(),
             ..none
         },
         EditError::FreshUnheld { .. } | EditError::FreshKind { .. } | EditError::FreshUnread { .. } => {
@@ -690,6 +703,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         EditError::VarNameUnchanged { var }
         | EditError::AnonymousVarUnread { var }
         | EditError::SharedVarNeedsName { var }
+        | EditError::ThreadsUnnamed { var }
         | EditError::DeleteAnonymousVar { var } => EditPayload {
             param: var.name(),
             ..none

@@ -123,6 +123,16 @@ pub(crate) fn plane_outward_normal<T: Real>(
     OutwardNormal::from_chart(chart_normal, face.sense)
 }
 
+/// [`plane_outward_normal`] as a unit direction, for a caller that keeps the
+/// plane's normal as one: its chart's axis turned by the face's `sense`. The
+/// flip is its own inverse, so an outward direction gives the chart's axis.
+pub(crate) fn plane_outward_direction<T: Real>(
+    face: &Face,
+    axis: geom_core::UnitVec3<T>,
+) -> geom_core::UnitVec3<T> {
+    if face.sense.same_sense() { axis } else { -axis }
+}
+
 /// A face's OUTWARD normal from a chart normal its caller computed
 /// (`du × dv` of the face's chart at a station), with the face's `sense`
 /// folded in. The by-value door for a reader that holds a chart rather

@@ -242,9 +242,9 @@ fn a_wedges_caps_read_their_sections_centre_on_the_ellipse() {
     let caps = sweep::revolved_caps(&wedge).unwrap();
     let half = core::f64::consts::FRAC_1_SQRT_2;
     let (r, y) = ((a + a * half) / 4.0, (c + c * half) / 4.0);
-    let start = caps.start.origin;
+    let start = caps[0].start.origin;
     assert!(start.distance(Point3::new(r, y, 0.0)) < 1e-14, "{start:?}");
-    let end = caps.end.origin;
+    let end = caps[0].end.origin;
     let turned = Point3::new(r * 1.0f64.cos(), y, end.z);
     assert!(end.distance(turned) < 1e-14 && (end.z.abs() - r * 1.0f64.sin()).abs() < 1e-14);
 }

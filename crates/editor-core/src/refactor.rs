@@ -181,11 +181,12 @@ use std::collections::{BTreeMap, BTreeSet, btree_map};
 use crate::doc::{Doc, FreeVar, NameCarrier, ReadSite, VarName};
 use crate::edit::Maintenance;
 use crate::edit::{DocEdit, EditError, Recorded, Recording};
-use crate::expr::Dimension;
+use crate::expr::{Dimension, VarRead};
 use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
 use crate::names::{
-    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
+    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RegionRef, RoleSeg, SegRewrite,
+    StableName,
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
@@ -897,11 +898,11 @@ fn remap_with_selects(
     let mapped = |slot: crate::OperandSlot, var: VarId, formula: Formula| {
         let mut missed = None;
         let mapped = formula.substitute_vars(&mut |read| {
-            let dim = kind_of(source, read)?;
-            match vars.map.get(&read) {
-                Some(&held) => Some(Formula::from(&crate::Expr::var(held, dim))),
+            source.var(read.var)?;
+            match vars.map.get(&read.var) {
+                Some(&held) => Some(Formula::reader(read.of(held))),
                 None => {
-                    missed.get_or_insert(read);
+                    missed.get_or_insert(read.var);
                     None
                 }
             }
@@ -2458,6 +2459,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::VarNameUnchanged { .. }
             | EditError::AnonymousVarUnread { .. }
             | EditError::SharedVarNeedsName { .. }
+            | EditError::ThreadsUnnamed { .. }
             | EditError::DeleteAnonymousVar { .. }
             | EditError::AssertionDimension { .. }
             | EditError::ConstructionReadsObserved { .. }
@@ -2467,6 +2469,8 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::FreshUnheld { .. }
             | EditError::FreshKind { .. }
             | EditError::FreshUnread { .. }
+            | EditError::FreshUnreadable { .. }
+            | EditError::TextIdsRefused { .. }
             | EditError::VarKindFixed { .. }
             | EditError::Index { .. }
             | EditError::Yields { .. }
@@ -2709,6 +2713,16 @@ impl SegRewrite for Remapping<'_> {
                 member,
             },
             ProfileVertexRef::Section { .. } => v,
+        })
+    }
+
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Self::Error> {
+        Ok(match r {
+            RegionRef::Drawn { step, member } => RegionRef::Drawn {
+                step: self.step(step)?,
+                member,
+            },
+            RegionRef::Section => r,
         })
     }
 
@@ -3163,6 +3177,19 @@ fn remap_node(
                 bounds: bounds.clone(),
             })
         }
+        Node::Assertion(crate::measure::Claim::Releases { body, pull }) => {
+            Node::Assertion(crate::measure::Claim::Releases {
+                body: rd(crate::OperandSlot::Released, *body)?,
+                pull: pull.try_map(|&r| rd(crate::OperandSlot::Pull, r))?,
+            })
+        }
+        Node::Assertion(crate::measure::Claim::LeastDraft { faces, pull, angle }) => {
+            Node::Assertion(crate::measure::Claim::LeastDraft {
+                faces: rd(crate::OperandSlot::Leaning, *faces)?,
+                pull: pull.try_map(|&r| rd(crate::OperandSlot::Pull, r))?,
+                angle: *angle,
+            })
+        }
     })
 }
 
@@ -3301,16 +3328,22 @@ impl<'s> VarCarry<'s> {
     /// `anonymous[i]`, the target's id where the target holds it, and
     /// `var` itself otherwise — a reader of a variable the source no
     /// longer holds, which the target's door refuses in its words.
-    fn reader(&self, anonymous: &[VarId], var: VarId, dim: Dimension) -> Formula {
-        match anonymous.iter().position(|&held| held == var) {
+    fn reader(&self, anonymous: &[VarId], read: VarRead) -> Formula {
+        match anonymous.iter().position(|&held| held == read.var) {
             Some(index) => Formula::fresh(
                 u16::try_from(index).unwrap_or_else(|_| {
                     unreachable!("one edit's fresh table is a node's own variables")
                 }),
-                dim,
+                read.dim,
             ),
-            None => Formula::var(self.map.get(&var).copied().unwrap_or(var), dim),
+            None => Formula::reader(read.of(self.held(read.var))),
         }
+    }
+
+    /// The target's variable for the source's `var`, or `var` itself
+    /// where the target holds none for it.
+    fn held(&self, var: VarId) -> VarId {
+        self.map.get(&var).copied().unwrap_or(var)
     }
 
     /// `var`'s definition, as the carried edit declares it.
@@ -3322,9 +3355,7 @@ impl<'s> VarCarry<'s> {
             VarDef::Free(free) => VarDecl::Free(free.clone()),
             VarDef::Defined(expr) => {
                 let formula = Formula::from(expr)
-                    .substitute_vars(&mut |read| {
-                        Some(self.reader(anonymous, read, kind_of(self.source, read)?))
-                    })
+                    .substitute_vars(&mut |read| Some(self.reader(anonymous, read)))
                     .unwrap_or_else(|fault| {
                         unreachable!(
                             "a reader re-pointed at its own kind keeps every dimension: {fault}"
@@ -3333,11 +3364,10 @@ impl<'s> VarCarry<'s> {
                 VarDecl::Defined(formula)
             }
             VarDef::Index(index) => {
-                let read = |var: VarId| self.reader(anonymous, var, Dimension::Count);
+                let read =
+                    |var: VarId| self.reader(anonymous, VarRead::whole(var, Dimension::Count));
                 let count = Formula::from(&index.count)
-                    .substitute_vars(&mut |var| {
-                        Some(self.reader(anonymous, var, kind_of(self.source, var)?))
-                    })
+                    .substitute_vars(&mut |read| Some(self.reader(anonymous, read)))
                     .unwrap_or_else(|fault| {
                         unreachable!(
                             "a reader re-pointed at its own kind keeps every dimension: {fault}"
@@ -3348,6 +3378,21 @@ impl<'s> VarCarry<'s> {
                     after: index.after().map(read),
                 }
             }
+            VarDef::Threads(table) => VarDecl::Threads(table.clone()),
+            VarDef::Size(def) => {
+                let carried = def.size().try_map(|expr| {
+                    Formula::from(expr)
+                        .substitute_vars(&mut |read| Some(self.reader(anonymous, read)))
+                });
+                let size = carried.unwrap_or_else(|fault| {
+                    unreachable!(
+                        "a reader re-pointed at its own kind keeps every dimension: {fault}"
+                    )
+                });
+                VarDecl::size(self.held(def.table()), size)
+            }
+            VarDef::Text(text) => VarDecl::text(text.as_str()),
+            VarDef::Font(font) => VarDecl::Font(font.clone()),
             VarDef::Output { .. } => {
                 unreachable!("an output crosses with its node, minted by the target's insert")
             }
@@ -3389,7 +3434,7 @@ impl<'s> VarCarry<'s> {
         let carried = self.table(node.own_exprs().into_iter().copied());
         let authored = node.authored_with(
             self.source,
-            &mut |var, dim| self.reader(&carried.anonymous, var, dim),
+            &mut |var, dim| self.reader(&carried.anonymous, VarRead::whole(var, dim)),
             &mut |var| {
                 selects
                     .get(&var)
@@ -3426,10 +3471,7 @@ impl<'s> VarCarry<'s> {
         let minted = if carried.anonymous.is_empty() {
             target.declare(name, decl)?
         } else {
-            let Some(dim) = decl.dim() else {
-                unreachable!("a source crosses with its reader, never declared by the carry")
-            };
-            let minted = target.declare(name, VarDecl::Free(placeholder(dim)))?;
+            let minted = target.declare(name, placeholder(&decl))?;
             let record = target.apply_recorded(DocEdit::DefineVar {
                 var: minted.into(),
                 def: decl,
@@ -3443,18 +3485,18 @@ impl<'s> VarCarry<'s> {
     }
 }
 
-/// The dimension the source variable `var` is read at, where the
-/// source holds it.
-fn kind_of(source: &ProfileDoc, var: VarId) -> Option<Dimension> {
-    source.var(var)?.kind().dimension()
-}
-
-/// A free value of `kind`, held only until the definition that
-/// replaces it, in the same action.
-fn placeholder(dim: Dimension) -> FreeVar {
-    match dim {
-        Dimension::Count => FreeVar::Count { value: 0 },
-        dim => FreeVar::continuous(dim, 0.0),
+/// A definition of `decl`'s kind that reads no variable `decl`'s fresh
+/// table mints, held only until `decl` replaces it, in the same action.
+fn placeholder(decl: &VarDecl) -> VarDecl {
+    match (decl, decl.dim()) {
+        (VarDecl::Size { table, .. }, _) => {
+            let row = crate::ThreadName::new("carried")
+                .unwrap_or_else(|fault| unreachable!("a word is a thread's name: {fault}"));
+            VarDecl::size(table.clone(), crate::ThreadSize::Row(row))
+        }
+        (_, Some(Dimension::Count)) => VarDecl::Free(FreeVar::Count { value: 0 }),
+        (_, Some(dim)) => VarDecl::Free(FreeVar::continuous(dim, 0.0)),
+        (_, None) => unreachable!("a source crosses with its reader, never declared by the carry"),
     }
 }
 
@@ -6475,13 +6517,13 @@ mod remap_keeps_the_kind {
             kind,
             node: RecipeNodeId::new(0, 0),
             path: vec![
-                RoleSeg::Cap(CapEnd::End),
+                RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
                 RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: NameRef::new(StableName {
                         kind: EntityKind::Edge,
                         node: RecipeNodeId::new(0, 1),
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                     }),
                 },
             ],
@@ -6553,13 +6595,13 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
             kind,
             node: OUTER,
             path: vec![
-                RoleSeg::Cap(CapEnd::End),
+                RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
                 RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: NameRef::new(StableName {
                         kind: EntityKind::Edge,
                         node: INNER,
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                     }),
                 },
             ],
@@ -6638,7 +6680,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
         StableName {
             kind,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         }
     }
 
@@ -6904,7 +6946,7 @@ mod remap_a_run {
         NameRef::new(StableName {
             kind: EntityKind::Edge,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         })
     }
 

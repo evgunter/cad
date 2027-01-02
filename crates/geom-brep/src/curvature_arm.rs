@@ -118,6 +118,42 @@ fn spheroid_radius<T: Real>(radii: geom::SpheroidRadii<T>, rho: T) -> T {
     q.sqrt() * q.min(a2) / (a * c)
 }
 
+/// **A length that no radius of curvature of a spheroid is under near its
+/// point `p`**: at every point whose distance from `p` is at
+/// most `0.56` of the length answered, each principal radius is at least it.
+/// A tangent ray's sagitta charged at it is read out to half of it, where
+/// the face stands under a quarter of it off the ray, so within that
+/// distance.
+///
+/// It is never under the least radius of all
+/// ([`geom::SpheroidRadii::least_curvature_radius`]), and near `p` it is of
+/// the size of `p`'s own: with `w = √q` the meridian's rate in the latitude
+/// at `p` ([`spheroid_radius`]),
+/// - on a long spheroid the lesser radius is `a·w/c`, which moves by no more
+///   than `ρ` does and so than the point does (`(a/c)·∂w/∂ρ ≤ √(c² − a²)/c`),
+///   and at most half of it is answered;
+/// - on a flat one it is `w³/ac`, and `w` moves by at most `k =
+///   √(a² − c²)/c` of the height. At `w/2k` the rate keeps `0.72` of itself,
+///   and so the radius over `8/27`: the lesser of `w/2k` and `8/27` of the
+///   radius is answered.
+///
+/// The two are one formula, `min(8w³/27ac, w/(2·max(k, c/a)))`: a long one
+/// has no `k`.
+///
+/// `None` on any other kind.
+#[must_use]
+pub fn spheroid_radius_beside<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T> {
+    let Surface::Spheroid { radii, .. } = *s else {
+        return None;
+    };
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    let (a2, c2) = (a.powi(2), c.powi(2));
+    let w = (a2 + (c2 - a2) * (parallel_radius(s, p) / a).powi(2)).sqrt();
+    let rate = ((a2 - c2).max(T::zero()).sqrt() / c).max(c / a);
+    let near = (w.powi(3) / (a * c) * T::from_f64(8.0 / 27.0)).min(w / (T::from_f64(2.0) * rate));
+    Some(near.max(radii.least_curvature_radius()))
+}
+
 /// **A spheroid's curvature arm that no point of it is under**: its
 /// lesser principal radius where that is least, at a pole of a long one
 /// and at the equator of a flat one.
@@ -400,6 +436,50 @@ mod tests {
     use geom_core::scalar_map::Included as _;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
+
+    /// **No radius of curvature beside a point of a spheroid is under the
+    /// length answered there**, at any latitude and ratio, and on a long one
+    /// that length is near the point's own.
+    ///
+    /// Mutant: the point's own lesser radius answered.
+    #[test]
+    fn a_spheroids_radius_beside_a_point_bounds_the_ones_near_it() {
+        use core::f64::consts::FRAC_PI_2;
+        for (a, c) in [
+            (1.0, 1.5),
+            (1.5, 1.0),
+            (1.0, 3.0),
+            (3.0, 1.0),
+            (1.0, 100.0),
+            (100.0, 1.0),
+        ] {
+            let s = geom::Surface::Spheroid {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            // Finest at the poles, where a flat one's latitude runs fastest.
+            let latitudes =
+                || (0..=6000).map(|i| FRAC_PI_2 * (1.0 - (f64::from(i) / 6000.0).powi(3)));
+            for v in latitudes().step_by(37) {
+                let p = s.eval(0.4, v);
+                let own = super::principal_radius(&s, p);
+                let beside = super::spheroid_radius_beside(&s, p).unwrap();
+                assert!(beside <= own * (1.0 + 1e-12), "({a}, {c}) at {v}");
+                for near in latitudes().map(|v| s.eval(0.4, v)) {
+                    if near.distance(p) <= 0.56 * beside {
+                        let radius = super::principal_radius(&s, near);
+                        assert!(
+                            radius >= beside * (1.0 - 1e-9),
+                            "({a}, {c}) at {v}: {radius} beside {beside}"
+                        );
+                    }
+                }
+                if c > a {
+                    assert!(beside >= 0.29 * own, "({a}, {c}) at {v}: {beside} of {own}");
+                }
+            }
+        }
+    }
 
     /// **A spheroid's arms over a run hold its arm at every point of it**:
     /// along the chords of a flat and of a long one, which its arm rises

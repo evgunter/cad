@@ -18,7 +18,7 @@ Filed by STRUT's U2 lane (tier 3 checks maximal faces, Ev's ruling 1 on PR 7891)
 
 `Revolution::Partial(π)` of an axis-touching profile now ends with the merge that makes its two caps one face (`sweep/src/revolve/partial.rs`, `one_cap`). Its key bundle reads every key through the merge's lineage (`sweep::RevolvedKind::Partial`): `start_cap == end_cap`, an on-axis run's meridian is `None` (the axis edge is inside the one cap), a meridian the closing join made one with its twin across a pole names the joined edge in both chains, and that pole is `None`.
 
-The naming lane (`editor-core/src/names/emit_sweep.rs`, the `Partial` arm) now names each live entity once, by its start role: `RevolveCap(Start)` for the one cap, `Meridian(Start, run)` for a joined meridian, nothing for a merged axis edge or a joined-away pole. So on a half turn these names bind nothing: `RevolveCap(End)`, `Meridian(End, run)` of a run whose meridian was joined across a pole, `AxisEdge(run)`, and `Pole(v)` where the join took the pole.
+The naming lane (`editor-core/src/names/emit_sweep.rs`, the `Partial` arm) now names each live entity once, by its start role: `RevolveCap(Start, region)` for the one cap, `Meridian(Start, run)` for a joined meridian, nothing for a merged axis edge or a joined-away pole. So on a half turn these names bind nothing: `RevolveCap(End, region)`, `Meridian(End, run)` of a run whose meridian was joined across a pole, `AxisEdge(run)`, and `Pole(v)` where the join took the pole.
 
 ## Why it is a question
 

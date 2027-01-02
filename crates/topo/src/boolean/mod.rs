@@ -975,7 +975,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             R::RayConeIncidence
-            | R::RayTorusIncidence
+            | R::RayTorusTurn
             | R::RootOffFace
             | R::Advance
             | R::Denom
@@ -1443,7 +1443,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf
-            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            | R::ImageClear
+            | R::ImageRound => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             // `Beside` is off the log: no refusal carries it.
             R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
@@ -7594,6 +7595,7 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> std::borrow::Cow<'sta
         }
         U::Exhausted => "its crossings could not be counted within the walk's budget",
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
+        U::Unparted => "its crossings are too near one another to be told apart",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {
@@ -9000,7 +9002,7 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                "a cut the Boolean made across face {face} closes into a face with two \
                  boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),

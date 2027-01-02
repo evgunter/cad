@@ -12,7 +12,7 @@ use step_import::{ImportOptions, StepImport, import_step};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, BooleanResult};
 
-use crate::common::step_text::Text;
+use crate::common::step_text::{Text, rounded};
 
 fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     let tol = Tol::witness();
@@ -189,7 +189,6 @@ fn a_wall_of_ours_cut_on_a_slant_round_trips() {
 
 /// The row [`a_wall_of_ours_cut_on_a_slant_round_trips`] runs, under its pin.
 fn a_wall_of_ours_cut_on_a_slant_round_trips_row() {
-    let tol = Tol::witness();
     // The kernel builds the section again from the printed plane at each
     // trip, which settles within a few: a hyperbola's controls are the last
     // to, by 3e-14.
@@ -197,48 +196,45 @@ fn a_wall_of_ours_cut_on_a_slant_round_trips_row() {
     for (kind, slope, lean) in SLANTS {
         let whole = slant_cut_tube(kind, slope, lean);
         there_and_back(kind, &whole, None, strays);
-        // The window leaves pieces of a hyperbola, and import reads whether
-        // a cone's apex lies in a face with each piece's print run whole.
+        // The steep cone's window is a row of its own, below.
         if kind.ends_with("hyperbola") {
             continue;
         }
-        let window = bar(&[(0.0, 0.8), (3.0, 0.8), (3.0, 1.2), (0.0, 1.2)]);
-        let cut = body(kind, topo::subtract(&whole, &window, tol));
-        there_and_back(&format!("{kind}, windowed"), &cut, None, strays);
+        there_and_back(
+            &format!("{kind}, windowed"),
+            &windowed(kind, &whole),
+            None,
+            strays,
+        );
     }
 }
 
-/// `text` with each real number printed to `digits` significant digits, as a
-/// tool that rounds prints it.
-fn rounded(text: &str, digits: usize) -> String {
-    let mut out = String::new();
-    let mut number = String::new();
-    let flush = |number: &mut String, out: &mut String| {
-        match number.parse::<f64>() {
-            Ok(v) if number.contains('.') => {
-                let v: f64 = format!("{v:.*e}", digits - 1).parse().unwrap();
-                *out += &format!("{v:?}").replace('e', "E");
-            }
-            _ => *out += number,
-        }
-        number.clear();
-    };
-    for c in text.chars() {
-        let goes_on = c.is_ascii_digit()
-            || c == '.'
-            || (matches!(c, '-' | '+') && (number.is_empty() || number.ends_with('E')))
-            || (c == 'E' && number.contains('.'));
-        if !goes_on || (c == '-' && !number.is_empty() && !number.ends_with('E')) {
-            flush(&mut number, &mut out);
-        }
-        if goes_on {
-            number.push(c);
-        } else {
-            out.push(c);
-        }
-    }
-    flush(&mut number, &mut out);
-    out
+/// `whole`, a tube of [`SLANTS`], less a window across its cut.
+fn windowed(kind: &str, whole: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let window = bar(&[(0.0, 0.8), (3.0, 0.8), (3.0, 1.2), (0.0, 1.2)]);
+    body(kind, topo::subtract(whole, &window, Tol::witness()))
+}
+
+/// **A cone cut in a hyperbola and then slotted comes back.** The slot leaves
+/// pieces of the hyperbola, each printed as an edge on the whole of it, and
+/// whether the cone's apex lies in the face is read off the pieces. One trip:
+/// a second prints otherwise, as the cone's does before the slot
+/// (`a-steep-cone-cut-in-a-hyperbola-prints-another-second-trip-since-pr-12075`).
+#[test]
+fn a_cone_cut_in_a_hyperbola_and_slotted_comes_back() {
+    let (kind, slope, lean) = SLANTS[4];
+    let cut = windowed(kind, &slant_cut_tube(kind, slope, lean));
+    // At 1e-6 the winding of one face is still not stated
+    // (`work/importgate/a-cone-cut-by-a-slot-whose-face-turns-half-round-on-a-hyperbola-refuses-its-winding.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a slotted cone",
+        &["boundary's winding about the surface axis its own geometry cannot state"],
+        || {
+            there("a slotted cone", &cut, None);
+        },
+    );
 }
 
 /// The list of what stands between `open` and the next `)` in `line`.
@@ -499,21 +495,21 @@ fn a_wall_cut_on_a_slant_comes_in_from_a_file_that_rounds() {
     }
 }
 
-/// Exports `native` and reads it back, twice: its cells, its volume, as many
-/// curves inside one wall, and the numbers of the second file within `strays`
-/// of the first's.
-fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>, strays: f64) {
-    let tol = Tol::witness();
-    let print = |body: &AtRestBody<f64>| {
-        step_export::step_string(body, &step_export::StepOptions::default(), tol)
-            .unwrap_or_else(|e| panic!("{what}: exports: {e:?}"))
-    };
+/// The file of `body`.
+fn print(what: &str, body: &AtRestBody<f64>) -> String {
+    step_export::step_string(body, &step_export::StepOptions::default(), Tol::witness())
+        .unwrap_or_else(|e| panic!("{what}: exports: {e:?}"))
+}
+
+/// Exports `native` and reads it back: its cells, its volume, and as many
+/// curves inside one wall.
+fn there(what: &str, native: &AtRestBody<f64>, circles: Option<usize>) -> AtRestBody<f64> {
     let shared = crossings(what, native);
     match circles {
         Some(circles) => assert_eq!(shared, circles, "{what}: the native wall's circles"),
         None => assert!(shared > 0, "{what}: the native wall is two bands"),
     }
-    let text = print(native);
+    let text = print(what, native);
     let back = import(what, &text);
     assert_eq!(
         crate::common::arena_census(&back),
@@ -526,8 +522,14 @@ fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>, 
         (was - is).abs() <= pad + wide + 1e-12 * was,
         "{what}: {is} ± {wide} is {was} ± {pad}"
     );
-    let again = print(&back);
-    let second = print(&import(what, &again));
+    back
+}
+
+/// [`there`], and then once more, the numbers of the second file within
+/// `strays` of the first's.
+fn there_and_back(what: &str, native: &AtRestBody<f64>, circles: Option<usize>, strays: f64) {
+    let again = print(what, &there(what, native, circles));
+    let second = print(what, &import(what, &again));
     assert!(
         same_print(&second, &again, strays),
         "{what}: its second trip prints what its first did"

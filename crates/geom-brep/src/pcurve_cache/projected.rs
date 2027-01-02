@@ -46,6 +46,7 @@
 //! | cylinder | `α(x, y)` | `z` |
 //! | cone | `α(σx, σy)` | `z·cos α + (σ·ρ − r)·sin α` |
 //! | sphere | `α(x, y)` | `atan2(z, ρ)` |
+//! | spheroid | `α(x, y)` | `atan2(z·a/c, ρ)` |
 //! | torus | `α(x, y)` | `φ_k + atan2(R(−φ_k)·(ρ − R, z))` |
 //!
 //! `r` is the cone's radius at the held point, zero on one held at its
@@ -63,7 +64,8 @@
 //! (`axis_run`).
 //!
 //! **`S(ψ(ξ))` is the chart's nearest point to `ξ`** on the plane, the
-//! cylinder, the sphere and the torus, and on the cone the foot on the
+//! cylinder, the sphere and the torus, on the spheroid the point of the ray
+//! from the centre through `ξ`, and on the cone the foot on the
 //! generator line through the point's azimuth — the nearest point of
 //! the nappe `σ` names wherever `σ·w ≥ 0`. Per chart, in the canonical
 //! frame (`N = S∘ψ`):
@@ -75,6 +77,9 @@
 //!   on the generator in direction `(σ sin α r̂, cos α)`;
 //!   `|ξ − N(ξ)| = |ρ·cos α − σw|`;
 //! - sphere: `N(ξ) = r·ξ/|ξ|`; `|ξ − N(ξ)| = ||ξ| − r|`;
+//! - spheroid: `N(ξ) = ξ/g`, `g = |Dξ|/a` with `D` scaling heights by
+//!   `a/c`: the point of the ray from the centre, and not the nearest one;
+//!   `|ξ − N(ξ)| = ||Dξ| − a|·|ξ|/|Dξ| ≤ max(1, c/a)·||Dξ| − a|`;
 //! - torus: `N(ξ) = R·r̂ + r·unit(ρ − R, z)` in the meridian half-plane;
 //!   `|ξ − N(ξ)| = |√((ρ − R)² + z²) − r|`.
 //!
@@ -149,6 +154,7 @@
 //! stored net's distance from `ξ̂` (`max |qᵢ − q̂ᵢ|`, the partition of
 //! unity) through `N`'s Lipschitz bound on the segment between them:
 //! `max(1, R/ρ)` on the cylinder, `r/|ξ|` on the sphere,
+//! `((a² + c²)/2ac)/g` on the spheroid ([`spheroid_lipschitz`]),
 //! `1 + |r + v·sin α|/ρ` on the cone, `(R + r)/ρ + r/m` on the torus (`m`
 //! the distance to the tube's core), each with its lower bound read off
 //! the incidence term (`|ξ̂| ≥ r − incidence`, and so on) less the
@@ -369,6 +375,12 @@ pub enum ProjectedChart<T: Real> {
     },
     /// `u = α`, `v = atan2(z, ρ)`.
     Sphere,
+    /// `u = α`, `v = atan2(z·a/c, ρ)`.
+    Spheroid {
+        /// `a/c`, which takes a height on the spheroid to the height on the
+        /// sphere of radius `a` at the same latitude.
+        unstretch: T,
+    },
     /// `u = α`, `v = φ + atan2(R(−φ)·(ρ − R, z))`.
     Torus {
         /// The major radius `R`.
@@ -386,6 +398,7 @@ impl<T: Real> ProjectedChart<T> {
             Self::Cylinder => matches!(kind, K::Cylinder | K::EllipticCylinder),
             Self::Cone { .. } => kind == K::Cone,
             Self::Sphere => kind == K::Sphere,
+            Self::Spheroid { .. } => kind == K::Spheroid,
             Self::Torus { .. } => kind == K::Torus,
         }
     }
@@ -415,7 +428,23 @@ impl<T: Real> ProjectedChart<T> {
                 mirror: matches!(nappe, Nappe::Mirror),
             },
             Self::Sphere => ChartChannels::Sphere,
+            Self::Spheroid { unstretch } => ChartChannels::Spheroid { unstretch },
             Self::Torus { major } => ChartChannels::Torus { major },
+        }
+    }
+
+    /// Whether the chart closes over poles, where an image may read its
+    /// azimuth off a pole end ([`PoleEnd`]).
+    pub(super) fn has_poles(&self) -> bool {
+        matches!(self, Self::Sphere | Self::Spheroid { .. })
+    }
+
+    /// A range of heights as the latitude reads them: on a spheroid the
+    /// sphere's that it is stretched from, elsewhere as they are.
+    fn latitude_heights(&self, z: (T, T)) -> (T, T) {
+        match *self {
+            Self::Spheroid { unstretch } => scale(z, unstretch),
+            _ => z,
         }
     }
 
@@ -1156,6 +1185,9 @@ impl<T: Real> ProjectedImage<T> {
                     nappe,
                 },
                 ProjectedChart::Sphere => ProjectedChart::Sphere,
+                ProjectedChart::Spheroid { unstretch } => ProjectedChart::Spheroid {
+                    unstretch: f(unstretch),
+                },
                 ProjectedChart::Torus { major } => ProjectedChart::Torus { major: f(major) },
             },
             carrier: match &self.carrier {
@@ -1742,13 +1774,14 @@ impl<T: SpanLocate> ProjectedImage<T> {
                         let (least, most) = scale(rho, self.chart.sigma());
                         add(scale(b.z, cos), scale((least - radius, most - radius), sin))
                     }
-                    ProjectedChart::Sphere => {
+                    ProjectedChart::Sphere | ProjectedChart::Spheroid { .. } => {
+                        let z = chart.latitude_heights(b.z);
                         // atan2: chart — the chart's own closed form
                         let c = [
-                            b.z.0.atan2(rho.0),
-                            b.z.0.atan2(rho.1),
-                            b.z.1.atan2(rho.0),
-                            b.z.1.atan2(rho.1),
+                            z.0.atan2(rho.0),
+                            z.0.atan2(rho.1),
+                            z.1.atan2(rho.0),
+                            z.1.atan2(rho.1),
                         ];
                         (
                             c[1..].iter().fold(c[0], |m, &x| m.min(x)),
@@ -2106,12 +2139,14 @@ impl<T: SpanLocate> ProjectedImage<T> {
                         ProjectedChart::Cone { sin, cos, .. } => {
                             add(scale(d.z, cos), scale(rho_rate, self.chart.sigma() * sin))
                         }
-                        ProjectedChart::Sphere => {
-                            let n = add(rho_sq, sqr(b.z));
+                        ProjectedChart::Sphere | ProjectedChart::Spheroid { .. } => {
+                            let (z, dz) =
+                                (chart.latitude_heights(b.z), chart.latitude_heights(d.z));
+                            let n = add(rho_sq, sqr(z));
                             if !positive(n.0) {
                                 return Err(NoSpeedBound::ThroughSingularSet);
                             }
-                            div_pos(sub(mul(rho, d.z), mul(b.z, rho_rate)), n)
+                            div_pos(sub(mul(rho, dz), mul(z, rho_rate)), n)
                         }
                         ProjectedChart::Torus { major } => {
                             let m = (rho.0 - major, rho.1 - major);
@@ -2525,6 +2560,9 @@ pub(crate) fn chart_at<T: Decide>(
         // An elliptic cylinder's image is its round one's.
         Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => ProjectedChart::Cylinder,
         Surface::Sphere { .. } => ProjectedChart::Sphere,
+        Surface::Spheroid { radii, .. } => ProjectedChart::Spheroid {
+            unstretch: radii.equatorial_radius() / radii.polar_radius(),
+        },
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             ProjectedChart::Torus {
@@ -2541,10 +2579,7 @@ pub(crate) fn chart_at<T: Decide>(
                 nappe,
             }
         }
-        Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => {
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
             return Err(PcurveCertifyError::UnsupportedChart {
                 chart: surface.kind(),
             });
@@ -2626,7 +2661,7 @@ pub(crate) fn face_locus<T: Decide>(
 /// home of the (carrier, chart) pairs the general lane is written for,
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
 /// and by check 4's gates here. A spline net on any analytic chart but a
-/// spheroid; a circle or an ellipse on a sphere, cylinder, cone or torus, whose
+/// spheroid's; a circle or an ellipse on a sphere, spheroid, cylinder, cone or torus, whose
 /// incidence term is the chart's form along the conic, the polynomial
 /// along it, bounded by its range over the turn
 /// (`implicit::conic_form_sup`); and a line on a
@@ -2636,11 +2671,12 @@ pub(crate) fn face_locus<T: Decide>(
 /// ([`stretched_image`]), by both.
 pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Option<Lane<T>> {
     match (carrier, surface) {
-        _ if crate::edge_nurbs::unprojected(surface.kind()) => None,
+        (Curve3::Nurbs(_), Surface::Spheroid { .. }) => None,
         (Curve3::Nurbs(_), _) if crate::edge_nurbs::is_analytic(surface) => Some(Lane::Net),
         (
             Curve3::Circle(..) | Curve3::Ellipse(..),
             Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone(_)
             | Surface::Torus { .. },
@@ -2813,15 +2849,16 @@ pub(crate) fn project_ending<T: Decide>(
     // A row read off a pole end is derived off that same end, at the
     // parameter the row stores; a producer's pole end is the edge's own.
     let pole = match (&framed, &chart, span, ends) {
-        (FramedCarrier::Conic { .. }, ProjectedChart::Sphere, Some(span), EndsRead::Stated(e)) => {
+        (FramedCarrier::Conic { .. }, chart, Some(span), EndsRead::Stated(e))
+            if chart.has_poles() =>
+        {
             PoleEnd::stated(e, span)
         }
-        (
-            FramedCarrier::Conic { .. },
-            ProjectedChart::Sphere,
-            Some(_),
-            EndsRead::Row { pole, .. },
-        ) => pole,
+        (FramedCarrier::Conic { .. }, chart, Some(_), EndsRead::Row { pole, .. })
+            if chart.has_poles() =>
+        {
+            pole
+        }
         _ => None,
     };
     // A producer's apex end is read where it is the net's own end
@@ -3352,22 +3389,21 @@ impl Meters<geom_core::Interval> {
     /// it is `|q² − r²|/2r`, `q` the distance from the axis or the centre,
     /// and on a torus the same of the distance from the core circle at the
     /// tube radius: [`Self::over`]'s circle at `|q² − r²| ≤ 2r·m`, which is
-    /// `m·r/(r − m)`, read at the radius's low end, where it is greatest.
+    /// `m·r/(r − m)`, read at the radius's low end, where it is greatest. On
+    /// a spheroid the residual is the image's on the sphere of its lesser
+    /// radius, and `m` bounds it over the least that the map draws a length
+    /// by, so the same at that radius is no less.
     ///
     /// A sheet's residual is of its whole meridian circle, both sheets', so
-    /// `m` there is only a bound its reader already holds as metres. So it
-    /// is on a spheroid, whose residual no reader decides alone, and on an
-    /// elliptic cylinder, whose reader takes distances.
+    /// `m` there is only a bound its reader already holds as metres. An
+    /// elliptic cylinder's reader takes distances, and asks this of none.
     pub(crate) fn of_residual(self, m: geom_core::Interval) -> geom_core::Interval {
         use geom_core::{CertifiedEnclosure, Interval};
         let r = match self {
-            Self::Plane
-            | Self::Cone { .. }
-            | Self::Spheroid { .. }
-            | Self::Spindle { .. }
-            | Self::Elliptic { .. } => {
+            Self::Plane | Self::Cone { .. } | Self::Spindle { .. } | Self::Elliptic { .. } => {
                 return m;
             }
+            Self::Spheroid { equatorial, polar } => geom_core::Real::min(equatorial, polar),
             Self::Cylinder { radius } | Self::Sphere { radius } => radius,
             Self::Torus { minor, .. } => minor,
         };
@@ -5308,7 +5344,7 @@ pub(super) fn projected_envelope<T: Decide>(
         terms.add(EnvelopeTerm::Incidence, sup);
         return Ok((terms, super::ImageName::Derived));
     }
-    if let Surface::Spheroid { .. } | Surface::Spindle { .. } = surface {
+    if let Surface::Spindle { .. } = surface {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });
@@ -5402,7 +5438,8 @@ pub(super) fn projected_envelope<T: Decide>(
                 Meters::of(surface, image.chart.locus(), |x| x),
             ) else {
                 return Err(refuse(
-                    "a conic's projected image is written for a sphere, cylinder, cone or torus",
+                    "a conic's projected image is written for a sphere, spheroid, cylinder, cone or \
+                     torus",
                 ));
             };
             let (tc, ta, tb) = (
@@ -5438,10 +5475,11 @@ pub(super) fn projected_envelope<T: Decide>(
             let Some(f) = crate::implicit::conic_form_sup(own, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
-            // The sphere's conversion reads `|ξ|`, which the axis floor
+            // The sphere's and the spheroid's conversion reads the distance
+            // from the centre, which the axis floor
             // also bounds; it is read at `0`, its whole-turn form.
             let rho = match meters {
-                Meters::Sphere { .. } => T::zero(),
+                Meters::Sphere { .. } | Meters::Spheroid { .. } => T::zero(),
                 _ => rho_twin,
             };
             let incidence = closed_form_meters(
@@ -5515,18 +5553,18 @@ pub(super) fn projected_envelope<T: Decide>(
     let (u_arm, v_arm) = match *surface {
         Surface::Plane { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
             unreachable!(
-                "the plane, the spheroid and the spindle return before the arms, and check 1 \
-                 refuses a spline chart"
+                "the plane and the spindle return before the arms, and check 1 refuses a spline \
+                 chart"
             )
         }
         Surface::Cylinder { .. }
         | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::Spheroid { .. }
         | Surface::Torus { .. } => super::chart_sup_arms_at(surface, boxed),
     };
     // Consecutive branch centres on one branch: each piece holds its
@@ -5575,6 +5613,10 @@ pub(super) fn projected_envelope<T: Decide>(
         _ => None,
     };
     // ---- Fidelity: the stored carrier through N's Lipschitz bound. ----
+    // And, on a chart with poles, what `N` scales a point's distance from
+    // the axis by at most, which the pole term reads: on a sphere the same
+    // number.
+    let mut radially = None;
     let lipschitz = match *surface {
         Surface::Cylinder { radius, .. } => {
             let radius = Held::read(radius.get());
@@ -5584,6 +5626,12 @@ pub(super) fn projected_envelope<T: Decide>(
         Surface::Sphere { radius, .. } => {
             let radius = Held::read(radius.get());
             radius / reach(radius - incidence - d)?
+        }
+        Surface::Spheroid { radii, .. } => {
+            let least = Held::read(radii.equatorial_radius().min(radii.polar_radius()));
+            let per = least / reach(least - incidence - d)?;
+            radially = Some(per);
+            Held::read(spheroid_lipschitz(radii)) * per
         }
         // An image with an apex end reads its fidelity part by part
         // ([`apex_reading`]).
@@ -5609,13 +5657,12 @@ pub(super) fn projected_envelope<T: Decide>(
         }
         Surface::Plane { .. }
         | Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {
             unreachable!(
-                "the plane, the spheroid and the spindle return before the arms, and check 1 \
-                 refuses a spline chart"
+                "the plane and the spindle return before the arms, and check 1 refuses a spline \
+                 chart"
             )
         }
     };
@@ -5636,8 +5683,9 @@ pub(super) fn projected_envelope<T: Decide>(
     if let Some(pole) = image.pole {
         terms.add_held(
             EnvelopeTerm::Fidelity,
-            pole_term(image, pole, (t0, t1), lipschitz)
-                .ok_or_else(|| refuse("an image with a pole end is a conic's on a sphere chart"))?,
+            pole_term(image, pole, (t0, t1), radially.unwrap_or(lipschitz)).ok_or_else(|| {
+                refuse("an image with a pole end is a conic's on a chart with poles")
+            })?,
         );
     }
     // ---- The deck map and the chart scalars. ----
@@ -5646,7 +5694,7 @@ pub(super) fn projected_envelope<T: Decide>(
         Ok(Sign::Negative) if surface.closes_over_poles() => true,
         Ok(_) => {
             return Err(refuse(
-                "a reflected image on a curved chart is no deck map of it (only the sphere's surface is)",
+                "a reflected image on a curved chart is no deck map of it (only a chart's that closes over poles is)",
             ));
         }
         Err(cause) => {
@@ -5687,6 +5735,14 @@ pub(super) fn projected_envelope<T: Decide>(
     if let Some(off) = slant_off {
         terms.add_held(EnvelopeTerm::FidelityV, off);
     }
+    // `|dv/dk| = |sin 2v|/2k` of `v = atan2(k·z, ρ)`, `k = a/c`.
+    if let (ProjectedChart::Spheroid { unstretch }, Surface::Spheroid { radii, .. }) =
+        (image.chart, surface)
+    {
+        let own = radii.equatorial_radius() / radii.polar_radius();
+        let turned = (unstretch - own).abs() / (T::from_f64(2.0) * unstretch.min(own));
+        terms.add_bound(EnvelopeTerm::FidelityV, v_arm.to_meters(turned));
+    }
     if let (ProjectedChart::Torus { major }, Surface::Torus { ring, .. }) = (image.chart, surface) {
         // The tube angle turns by at most the move over the least distance
         // from the core along it, which is the start's less the move.
@@ -5701,17 +5757,36 @@ pub(super) fn projected_envelope<T: Decide>(
     Ok((terms, name))
 }
 
+/// **What a displacement at a spheroid's surface is lengthened by at
+/// most, taken along the rays from the centre** (`N`, module docs):
+/// `(a² + c²)/2ac`.
+///
+/// `N(ξ) = ξ/g`, and `g` is of degree one, so `DN(ξ) = (I − p∇gᵀ)/g` at
+/// the surface point `p = N(ξ)`, where `∇g·p = 1`. That is `1/g` times the
+/// projection along `p` onto the tangent plane, whose norm is the secant of
+/// the angle between `p` and the normal. At the latitude `v` its cosine is
+/// `1/√(1 + (a/c − c/a)²·sin²2v/4)`, least at `sin 2v = 1`, where its
+/// inverse is `(a² + c²)/2ac`. The caller divides by a floor on `g`, which
+/// moves from `1` by at most a displacement over the least radius.
+fn spheroid_lipschitz<T: Real>(radii: geom::SpheroidRadii<T>) -> T {
+    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+    (a / c + c / a) * T::from_f64(0.5)
+}
+
 /// **The pole term** (module docs, "An end on the pole"): the most the
 /// image's point moves off `N(ξ)` because its azimuth reads the reduced
-/// radial, `2·L·(|r(t_p)| + e·sup|g|)` with `L` the sphere's Lipschitz
-/// bound `r/(r − incidence − d)` (`lipschitz`), `r(t_p)` the stored
+/// radial, `2·L·(|r(t_p)| + e·sup|g|)` with `L` the most that `N` scales a
+/// distance from the axis by (`radially`): `r/(r − incidence − d)` on a
+/// sphere, and on a spheroid the same with its least radius for `r`, a
+/// bound on `N`'s `1/g`; `r(t_p)` the stored
 /// conic's radial part at the pole parameter and `e` how far `[t0, t1]`
 /// reaches past the parameters where `2·sin((t − t_p)/2)` keeps the sign
 /// the end gives it (`PoleEnd::reach_past`). `None` on any other carrier
 /// or chart.
 ///
 /// At `t` the image's point and `N(ξ(t))` share their latitude, so they lie
-/// on one circle of radius `ρ_N = r·|r(t)|/|ξ(t)| ≤ L·|r(t)|`, and their
+/// on one circle of radius `ρ_N = |r(t)|/g ≤ L·|r(t)|` (`g = |ξ|/r` on a
+/// sphere), and their
 /// distance is `ρ_N·|r̂ − ĝ|`. Write `r = r(t_p) + q`, `q = 2·sin((t −
 /// t_p)/2)·g`. Where the sine has its sign `q` points along `ĝ`, and
 /// `|r̂ − q̂| ≤ 2·|r − q|/|r| = 2·|r(t_p)|/|r|`, so the distance is at
@@ -5723,19 +5798,20 @@ fn pole_term<T: Decide>(
     image: &ProjectedImage<T>,
     pole: PoleEnd<T>,
     (t0, t1): (T, T),
-    lipschitz: Held<T>,
+    radially: Held<T>,
 ) -> Option<Held<T>> {
-    let (FramedCarrier::Conic { centre, a, b, .. }, ProjectedChart::Sphere) =
-        (&image.carrier, &image.chart)
-    else {
+    let FramedCarrier::Conic { centre, a, b, .. } = &image.carrier else {
         return None;
     };
+    if !image.chart.has_poles() {
+        return None;
+    }
     let (s, c) = pole.at.sin_cos();
     let miss = radial_of(*centre + *a * c + *b * s).norm();
     let (big_a, big_b) = pole.half_angle_pair(radial_of(*a), radial_of(*b));
     let sup_g = harmonic_sup(in_frame(big_a), in_frame(big_b));
     let excess = pole.reach_past((t0, t1));
-    Some(Held::read(T::from_f64(2.0)) * lipschitz * Held::read(miss + excess * sup_g))
+    Some(Held::read(T::from_f64(2.0)) * radially * Held::read(miss + excess * sup_g))
 }
 
 /// Check 4's terms of a projected `pcurve` over `[t0, t1]`
@@ -5920,7 +5996,7 @@ fn structure_and_interval<T: Decide>(
         why,
     };
     // ---- Check 1: the lane and the stored structure. ----
-    if !crate::edge_nurbs::is_analytic(surface) || crate::edge_nurbs::unprojected(surface.kind()) {
+    if !crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::UnsupportedChart {
             chart: surface.kind(),
         });

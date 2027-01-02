@@ -143,7 +143,8 @@ pub struct FaceMeasure {
     pub grid_cells: usize,
     /// Bands the schedule emitted.
     pub bands: usize,
-    /// Bands whose step selection the 3-D aspect cap clamped — the
+    /// Bands whose step selection a 3-D aspect bound clamped (the cap at 16,
+    /// or a leaning wall's own, `nurbs_cert::SplitSteps::cap`) — the
     /// constraint-activity indicator's A-cap kind (TESS-SPLIT D-3).
     pub cap_bands: usize,
     /// Always 0: no band schedule projects a band onto another column

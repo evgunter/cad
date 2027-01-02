@@ -254,7 +254,7 @@ mod a_mark_left_out {
         StableName {
             kind: EntityKind::Body,
             node: THEIRS,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![RoleSeg::Cap(end, crate::names::RegionRef::Section)],
         }
     }
 
