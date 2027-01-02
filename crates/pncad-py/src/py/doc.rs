@@ -3430,7 +3430,9 @@ impl Node {
     /// Sweep an upstream section by one motion (`SweepMotion`): along a
     /// path, or along a screw. The motion says what the section is: a
     /// profile, or, for a screw it stands around, a path. The body lies in
-    /// the section's coordinates.
+    /// the section's coordinates. A sweep along a screw has a second
+    /// output, `Doc.output(sweep, 1)`: the axis it turns about, which other
+    /// nodes read. One along a path has none.
     ///
     /// Nothing is pre-checked here. The motion's refusals arrive at
     /// `evaluate` as `EvaluationError` `kind` `path_sweep` or

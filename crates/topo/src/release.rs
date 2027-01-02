@@ -105,7 +105,7 @@
 //! together too much, only those that are a small share of ε each.
 //!
 //! Two shadows that none of the four parts are left undecided.
-//! *Not yet* (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`):
+//! *Not yet* (`work/demould/a-body-releases-by-the-outline-of-its-shadows.md`):
 //!
 //! - neither is convex, and one of the two faces is no plane, or they are
 //!   off one another by more than their sides bear ("By its sides", below);

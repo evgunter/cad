@@ -352,7 +352,7 @@ impl<'a> Edits<'a> {
                 face: Box::new(side.seat.name.clone()),
             })
         };
-        // The axis a revolve outputs, which its bands are about.
+        // The axis a revolve or a screw outputs, which its walls are about.
         let output = |side: &Side<'_>| match stated::axis_of(doc, side.at).origin {
             Origin::Pose(read, None) if kind == VarKind::Axis => Some(MatePose::Read(read)),
             _ => None,

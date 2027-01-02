@@ -10,8 +10,8 @@
 //!   values the op runs on and the key's lane half holds, and once at
 //!   the document's nominal, whose values the key's other half holds
 //!   (`super::tag::slot`);
-//! - a pose read of a revolve's axis output (`super::wire::pose`),
-//!   which reads the revolve's slots at the lane.
+//! - a pose read of the axis a revolve or a screw turns about
+//!   (`super::wire::pose`), which reads that node's slots at the lane.
 //!
 //! A slot's variable is read in exactly one loop
 //! ([`eval_rows`]), and a refusal at any of them arrives in one shape.
