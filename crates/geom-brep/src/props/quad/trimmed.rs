@@ -276,6 +276,15 @@ pub(super) fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
     (3 * p_v).checked_sub(1).and_then(newton_cotes_weights)
 }
 
+/// **Whether the trimmed lane has a rule for `wall` at all**, whatever trims
+/// it: a polynomial wall's inner rule is exact or none ([`TRIM_NC_WINDOW`]),
+/// and a rational one has the composite. Known of the wall alone, so a caller
+/// that will need the face measured can ask before it builds the face.
+#[must_use]
+pub fn trimmed_lane_reads(wall: &geom::NurbsSurface<f64>) -> bool {
+    wall.constant_weight().is_none() || exact_inner(wall.knot_values_v().degree()).is_some()
+}
+
 /// Pieces per `General` image at round 0, doubling per round — the
 /// lever of the lune pad, which is `O(h²)` in the piece length.
 // work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
@@ -5384,6 +5393,23 @@ mod tests {
             }
             other => panic!("Q6: degree (1, 5) is past the inner rule, got {other:?}"),
         }
+        // The wall says so without a trim, at the same degree, and a rational
+        // one has the composite rule.
+        let wall = |degree: usize, heavy: f64| {
+            let clamped =
+                |p: usize| KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p);
+            let control = (0..2 * (degree + 1)).map(|i| {
+                let j = i % (degree + 1);
+                geom_core::Point3::new(f64::from(u8::from(i > degree)), j as f64, 0.0)
+            });
+            let mut weights = vec![1.0; 2 * (degree + 1)];
+            weights[0] = heavy;
+            let (ku, kv) = (clamped(1).unwrap(), clamped(degree).unwrap());
+            geom::NurbsSurface::new(ku, kv, control.collect(), weights).unwrap()
+        };
+        assert!(trimmed_lane_reads(&wall(4, 1.0)));
+        assert!(!trimmed_lane_reads(&wall(5, 1.0)));
+        assert!(trimmed_lane_reads(&wall(5, 2.0)));
     }
 
     /// **Q7 — interior knots the chord crosses.**
@@ -6296,7 +6322,9 @@ mod tests {
         let ku = clamped(pu, &[0.25, 0.5, 0.75]);
         let kv = clamped(pv, &[0.125, 0.375, 0.5, 0.875]);
         let (nu, nv) = (ku.len() - pu - 1, kv.len() - pv - 1);
-        // The blossom of `t` and of `t²` at a control point's knots.
+        // The blossom of `t` and of `t²` at a control point's knots, both
+        // written out: this chart is a reference, and shares no code with
+        // the kernel.
         #[allow(clippy::cast_precision_loss)]
         let linear =
             |k: &[f64], p: usize, i: usize| k[i + 1..=i + p].iter().sum::<f64>() / p as f64;
@@ -7199,15 +7227,13 @@ mod tests {
             let mut knots = vec![0.0; 4];
             knots.extend(interior);
             knots.extend([1.0; 4]);
-            let kv = KnotVector::clamped(knots.clone(), 3).unwrap();
+            let kv = KnotVector::clamped(knots, 3).unwrap();
             let (a, b) = ((1.0, 0.6), (0.0, 0.4));
             // Control points at the Greville abscissae: linear precision,
             // so the image is the straight chord at uniform speed.
-            let control: Vec<RPt2> = (0..kv.control_count())
-                .map(|j| {
-                    let t = (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0;
-                    (pt(a.0 + (b.0 - a.0) * t), pt(a.1 + (b.1 - a.1) * t))
-                })
+            let control: Vec<RPt2> = kv
+                .greville_abscissae()
+                .map(|t| (pt(a.0 + (b.0 - a.0) * t), pt(a.1 + (b.1 - a.1) * t)))
                 .collect();
             let n = control.len();
             TrimChord {
@@ -7261,11 +7287,6 @@ mod tests {
     fn a_straight_image_certifies_whatever_its_parametrisation_or_size() {
         let band = Band::linear(Tol::witness()).unwrap();
         let eps = Tol::witness().get().eps;
-        let greville = |knots: &[f64]| -> Vec<f64> {
-            (0..knots.len() - 4)
-                .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
-                .collect()
-        };
         let clamped = |interior: &[f64]| -> Vec<f64> {
             let mut knots = vec![0.0; 4];
             knots.extend_from_slice(interior);
@@ -7274,34 +7295,34 @@ mod tests {
         };
         // Area over boundary of the unit row's trapezoid.
         let mean_width = 0.5 / (2.0 + 1.04f64.sqrt());
-        let rows: [(&str, f64, Vec<f64>, Vec<f64>); 5] = [
-            ("from rest", 0.027, clamped(&[]), vec![0.0, 0.0, 0.5, 1.0]),
+        // Where each control point stands along the chord: at its Greville
+        // abscissa where the row states none.
+        type Row = (&'static str, f64, Vec<f64>, Option<Vec<f64>>);
+        let rows: [Row; 5] = [
+            (
+                "from rest",
+                0.027,
+                clamped(&[]),
+                Some(vec![0.0, 0.0, 0.5, 1.0]),
+            ),
             (
                 "knots 4e-16 apart",
                 0.027,
                 clamped(&[0.5, 0.5 + 4e-16]),
-                greville(&clamped(&[0.5, 0.5 + 4e-16])),
+                None,
             ),
-            (
-                "a 1e-7 span",
-                0.027,
-                clamped(&[0.3, 0.3 + 1e-7]),
-                greville(&clamped(&[0.3, 0.3 + 1e-7])),
-            ),
+            ("a 1e-7 span", 0.027, clamped(&[0.3, 0.3 + 1e-7]), None),
             (
                 "a face twice the band wide",
                 2.0 * band.escalate() / mean_width,
                 clamped(&[0.25, 0.5, 0.75]),
-                greville(&clamped(&[0.25, 0.5, 0.75])),
+                None,
             ),
-            (
-                "a 10 µm face",
-                1e-5,
-                clamped(&[0.25, 0.5, 0.75]),
-                greville(&clamped(&[0.25, 0.5, 0.75])),
-            ),
+            ("a 10 µm face", 1e-5, clamped(&[0.25, 0.5, 0.75]), None),
         ];
         for (label, s, knots, along) in rows {
+            let knots = KnotVector::clamped(knots, 3).unwrap();
+            let along = along.unwrap_or_else(|| knots.greville_abscissae().collect());
             let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let control: Vec<RVec3> = (0..2)
                 .flat_map(|i| {
@@ -7318,10 +7339,7 @@ mod tests {
             let line = TrimChord {
                 a: (pt(a.0), pt(a.1)),
                 b: (pt(b.0), pt(b.1)),
-                piece: Some(
-                    TrimPiece::new(KnotVector::clamped(knots, 3).unwrap(), image, vec![1.0; n])
-                        .unwrap(),
-                ),
+                piece: Some(TrimPiece::new(knots, image, vec![1.0; n]).unwrap()),
                 forward: true,
                 env: pt(0.0),
             };

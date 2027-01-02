@@ -54,6 +54,9 @@ geom_core::decisions! {
         /// Whether a rim vertex already sits at a band's seam azimuth: Zero uses
         /// it, apart splits the rim there.
         BandSeamVertex,
+        /// How far a point of a face's bound stands off the face's spline
+        /// wall, in metres, read at the file's band.
+        BoundOnWall,
         /// The cosine between a built carrier and the printed one at the printed
         /// middle: its sign is the built carrier's sense.
         BuiltSense,
@@ -68,6 +71,10 @@ geom_core::decisions! {
         /// stand to each other, where the section is cut), read at the file's
         /// band: a length of the surfaces' own, and no gap of the edge's.
         EdgeSection,
+        /// Whether an end of a loop's cut stands at the edge's printed vertex: the
+        /// distance between them, read at the run's band, as the built edge's own
+        /// end is.
+        EndAtVertex,
         /// Whether a wall's column lies on the arc of an edge's printed circle (a
         /// promoted spline's, or a stated `CIRCLE`) that it covers: the column's
         /// `recognize_curve::arc_residual` against that circle's frame,

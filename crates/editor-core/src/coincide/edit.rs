@@ -167,21 +167,28 @@ pub(super) struct Edits<'a> {
 fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
     use crate::mint::Minted;
     let mut doc = cut.clone();
-    let nodes = (cut.nodes.iter())
-        .flat_map(|(&id, node)| core::iter::once(Minted::Node(id)).chain(node.mints()));
-    let vars = cut.vars.keys().map(|&var| Minted::Var(var));
-    let held: Vec<Minted> = nodes.chain(vars).collect();
-    // A kind of id added compiles only once it is said here that it is
-    // among those: a door that drew one again would write it twice.
-    held.iter().for_each(|minted| match minted {
-        Minted::Node(_)
-        | Minted::Var(_)
-        | Minted::Step(_)
-        | Minted::Constraint(_)
-        | Minted::Section(_)
-        | Minted::Strut(_) => {}
-    });
-    doc.mint = crate::mint::Mint::holding(held);
+    // Where the cut holds the ids of each kind, since a door that drew one
+    // again would write it twice.
+    let of_kind = |kind: &fn(crate::MintId) -> Minted| -> Vec<Minted> {
+        let kind = kind(crate::MintId::new(0, 0));
+        match kind {
+            Minted::Node(_) => cut.nodes.keys().copied().map(Minted::Node).collect(),
+            Minted::Var(_) => cut.vars.keys().copied().map(Minted::Var).collect(),
+            Minted::Step(_) | Minted::Constraint(_) | Minted::Section(_) | Minted::Strut(_) => {
+                let one = core::mem::discriminant(&kind);
+                (cut.nodes.values().flat_map(crate::Node::mints))
+                    .filter(|minted| core::mem::discriminant(minted) == one)
+                    .collect()
+            }
+            Minted::Char(_) => (cut.vars.values())
+                .filter_map(|var| var.def().text())
+                .flat_map(crate::Text::ids)
+                .copied()
+                .map(Minted::Char)
+                .collect(),
+        }
+    };
+    doc.mint = crate::mint::Mint::holding(Minted::KINDS.iter().flat_map(of_kind));
     let names = doc.var_names_mut();
     for &var in named {
         let (ordinal, digest) = (var.0.ordinal(), var.0.digest());
@@ -927,20 +934,17 @@ mod tests {
             v_degree: Formula::count(1),
         };
         let (doc, _) = inserted(doc, loft);
-        use crate::mint::Minted;
+        let declare = DocEdit::DeclareVar {
+            name: VarName::from_static("word"),
+            def: crate::VarDecl::text("AB"),
+        };
+        let doc = crate::apply(&doc, &declare, Tol::witness()).unwrap().doc;
         let drawn = doc.mint.log();
-        let kinds: [fn(&Minted) -> bool; 6] = [
-            |m| matches!(m, Minted::Node(_)),
-            |m| matches!(m, Minted::Var(_)),
-            |m| matches!(m, Minted::Step(_)),
-            |m| matches!(m, Minted::Constraint(_)),
-            |m| matches!(m, Minted::Section(_)),
-            |m| matches!(m, Minted::Strut(_)),
-        ];
-        assert!(
-            kinds.iter().all(|kind| drawn.iter().any(kind)),
-            "the premise"
-        );
+        for kind in crate::mint::Minted::KINDS {
+            let kind = kind(crate::MintId::new(0, 0));
+            let same = |minted| core::mem::discriminant(minted) == core::mem::discriminant(&kind);
+            assert!(drawn.iter().any(same), "the document draws no {kind}");
+        }
         assert_eq!(to_edit(&doc, &[]).mint.log(), drawn);
     }
 

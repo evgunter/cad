@@ -15,8 +15,16 @@ has them built as they are, never fitted. A profile has lines and arcs
 today, so a spline segment and its extruded wall come first
 (`a-profile-holds-a-spline-segment-and-validates-it`,
 `a-spline-segment-extrudes-to-its-exact-wall`). Then a face with such walls has to be cut into a
-flat face and joined to one, and a word's overlapping outlines have to be
-united in the plane.
+flat face and joined to one.
+
+**Overlapping outlines within one word are one filled region**, by the
+font's rule (nonzero winding), and this unit builds that union, in the
+plane, for straight and curved outlines alike. Two letters that overlap
+are common in a real font (joined scripts, tight kerning), and one letter
+is often drawn from strokes that cross. Until then two contours of a word
+that meet refuse, naming the letters, and so does a contour within
+another that turns the same way: the font's rule fills it, and a profile
+would read it as a hole.
 
 **This is the long pole of text**: every common font waits on it, and
 the segment waits on PLANAR's pair reader.

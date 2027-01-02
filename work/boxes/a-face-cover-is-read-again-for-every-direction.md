@@ -75,3 +75,11 @@ Which readers still read afresh, now that some hold what they read:
 So for membership the handing down exists, and the step is which selections
 can be given boxes. The narrow phase and `glue_extent` were not followed to
 their callers.
+
+## 2027-01-01 (PERF)
+
+On a cone face with a vertex at its apex the lift is not read any more:
+`cone_hull_may_miss_apex` asks the vertices first, and one on the apex answers.
+In samples of four slow `sweep` rows with such faces, that question was half of
+the running time, and each row takes 42 to 55% less with it. A cone face
+clear of its apex still lifts its loops at every read, which is this row's.

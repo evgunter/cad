@@ -25,6 +25,12 @@ No shipped construction mints such a chart: the fitted offset charts are
 bicubic (`OFFSET_FIT_DEGREE = 3`) and the loft/sweep walls are degree ≤ 2
 in `v`. A STEP-imported trimmed NURBS of degree ≥ 5 in `v` would reach it.
 
+**Our own files reach it now** (2026-12-27): a screw sweep's walls are written at
+degree 5 by 5, so a pocket in a thread's or a spring's flank refuses at import,
+at the face (`trimmed_lane_reads`, asked in `crates/step-import/src/entities.rs`).
+The kernel does not cut such a pocket yet, so the one file that showed it was
+made by hand.
+
 What the arm would be: the inner integral by a composite rule with its
 own certified remainder (the midpoint rule's `h³/24·f_vv`, `f_vv` through
 `PatchGrid`'s `v` ladder, which already carries `S_vv` and would need
