@@ -303,3 +303,5 @@ PR 11910 landed 2027-01-02T09:56Z (75ae0b7e7e) and PR 11952 after it (dd113ab36e
 11943 fix pass read by one (Opus, g7, 4c9b8bc891): APPROVE-WITH-FIXES 0/2/6. No draw.
 
 PR 11943 landed 2027-01-02T11:32Z (28c3ef3179), its row with it.
+
+PR 12452 (an ellipse corner over a box is asked of its spans first): letter M, tier **dual**, as the dispatch said; logged 2027-01-02T13:11:14Z, before any draw. Frozen head cc3d6772c6, base main at 28c3ef3179.
