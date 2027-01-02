@@ -66,7 +66,10 @@ fn main() {
         .nth(1)
         .expect("usage: r1_e2e <gallery-dir>");
     let dir = Path::new(&dir);
-    let tol = Tol::witness();
+    let tol = Tol::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
 
     // -- 1. Open the ring through the typed door, on the THREADED seam
     // (the lane CI's session rows never drive). --------------------

@@ -7,8 +7,8 @@ The demo tour is the measure of the Python bindings (Ev, 2026-08-09, in
 > what a demo cannot do through the curated document surface is a
 > named gap, not a private exception.
 
-**Result: 52 of the 57 tour stops are authorable through Python today**
-— 42 outright, and 10 more only with a caveat the row states. 5 are
+**Result: 54 of the 59 tour stops are authorable through Python today**
+— 47 outright, and 7 more only with a caveat the row states. 5 are
 blocked, each by a missing door.
 
 What Python offers is listed in `crates/pncad-py/pncad.pyi`.
@@ -64,11 +64,11 @@ There is one row for each stop of the tour, in the tour's order.
 | 37 | `crosslap` (glued) | **YES** | — | — |
 | 38 | `crosslap_exploded` | **YES** | — | — |
 | 39 | `twopeg` | **YES** | — | — |
-| 40 | `projectbox` | NO | G2 | the box and its section are authored. The spring in it is a sweep along a helix |
+| 40 | `projectbox` | **YES** | — | — |
 | 41 | `heatsink5` | **YES** | — | — |
 | 42 | `heatsink7` | **YES** | — | — |
 | 43 | `heatsink9` | **YES** | — | — |
-| 44 | `bench` | YES\* | — | the stand is authored. Its turntable and its crate have no Python test yet (`work/demos/the-turntable-bench-has-no-python-row.md`) |
+| 44 | `bench` | **YES** | — | the flat-pack beside it is built in `tests/test_assembly_author.py` |
 | 45 | `torusvessel` | **YES** | — | — |
 | 46 | `torusvesselcup` | YES\* | — | no Python test yet. It is the vessel of row 45, opened at its mouth by `Node.shell` |
 | 47 | `fivewall` | YES\* | — | no Python test yet. The scene also reads each wall's surface back |
@@ -76,12 +76,14 @@ There is one row for each stop of the tour, in the tour's order.
 | 49 | `impeller6` | **YES** | — | the test turns the ring about the axis of the hub's wall. The scene names its space's own `z`, which Python's ring does not take (`work/pydoor/pythons-ring-takes-no-target-axis.md`) |
 | 50 | `impeller8` | **YES** | — | as row 49 |
 | 51 | `impeller12` | **YES** | — | as row 49 |
-| 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` cannot close on a smooth seam, so the test writes the foot's height out for the ear (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2) |
-| 53 | `bench60` | YES\* | — | the bench of row 44 at 60° |
-| 54 | `bench90` | YES\* | — | the bench of row 44 at 90° |
+| 52 | `clevis` | YES\* | — | the scene draws the ear down to the foot's top. A Python `Chain` cannot close on a smooth seam, so the test writes the foot's height out for the ear (`work/pydoor/python-writes-no-formula-into-a-path-step.md`, option 2). The pin's play is claimed, and no Python door decides it (`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`) |
+| 53 | `bench60` | **YES** | — | the bench of row 44 at 60° |
+| 54 | `bench90` | **YES** | — | the bench of row 44 at 90° |
 | 55 | `bearingplate` | NO | G20 | the plate is authored, its sizes typed in. The bracket is imported and measured whole: none of its faces can be read, and nothing can drill it |
 | 56 | `soapdish` | YES\* | — | the pegs are one `Doc.grid`. The test writes the slots out one by one, since Python cannot repeat a loop inside a profile (`work/pydoor/python-writes-each-k-around-a-loop-or-a-run.md`) |
 | 57 | `duct_adapter` | **YES** | — | — |
+| 58 | `torusvesselquarter` | **YES** | — | — |
+| 59 | `springs` | NO | G2 | the spring swept along a screw is authored. The one beside it follows a helix |
 
 The rest is how the page is held true. A YES row is built by
 `crates/pncad-py/tests/test_north_star.py` and checked against the

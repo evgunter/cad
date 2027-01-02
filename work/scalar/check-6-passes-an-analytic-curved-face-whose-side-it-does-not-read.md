@@ -53,7 +53,7 @@ whose side is not read. What is left of this row is the cylinder, the cone and
 the sphere, and the thin torus face of the last section.
 
 What a turned pair of torus faces has wrong is an overlap, and check 6 and
-the measurement count it (`geom_brep::props::quad::torus_region_cover`,
+the measurement count it (`geom_brep::props::quad::region_cover_by_area`,
 `crates/geom-brep/README.md`, C12). Before, a torus (major 1.5, minor 0.5)
 less the half space `x ≥ 0.5`, its two torus faces turned, passed
 `topo::finish` at volume 10.3009, twice the torus's 7.4022 less the piece's
@@ -131,14 +131,10 @@ two circles that each pass one pole, is two regions under the wrong bit.
 
 Left as it is:
 
-- **One loop alone that passes both poles and is not shown to pass each once**
-  (one of them twice, or a corner in a pole's band) refuses as unread where the
-  seam region does not read it (`CurvedSideWhy::BothPoles`). A ball less a cap
-  at each pole, the two joined by a meridian, is one, and its region reads it.
-  A ball's lune less a petal of one pole is another, and none does, so that
-  body refuses; it was built by hand, and no suite's body has such a face. The
-  sectors of the face at a pole would tell the side, but a loop that touches
-  itself there can have one sector in another.
+- **A face on both poles with a corner in a pole's band** refuses as unread
+  where the seam region does not read it (`CurvedSideWhy::BothPoles`). A lone
+  loop that passes a pole more than once is read since PR 11362 (a ball's lune
+  less a petal of one pole is one).
 - **A sphere with a hole and no pole on its loop** is refused by the closed
   form under both bits. No public door was found that builds one: a whole ball
   about two axes, united with and cut by four square pegs and a round pin (20

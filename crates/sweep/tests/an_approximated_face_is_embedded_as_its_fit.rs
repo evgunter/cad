@@ -115,7 +115,7 @@ fn loose_cap() -> topo::SurfaceSlot<f64> {
     let off = approx
         .certificate()
         .expect("a certified slot holds one")
-        .hull_sup;
+        .hull_sup();
     assert!(
         (0.009..=0.02).contains(&off),
         "the certificate proves the fit's 0.01 from its description: {off}"

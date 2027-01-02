@@ -17,7 +17,7 @@ use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
     NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
+    RecipeNodeId, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -119,7 +119,7 @@ fn set_param_on_a_program_slot_moves_geometry() {
     let ValuePayload::Profile(pv) = &v.payload else {
         panic!("profile payload");
     };
-    let x = pv.validated.loops()[0].vertices()[0].x;
+    let x = pv.validated.regions()[0].outer().vertices()[0].x;
     assert_eq!(
         x.to_bits(),
         0.75_f64.to_bits(),
@@ -634,6 +634,27 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         t0: ang(0.0),
         t1: ang(1.0),
     };
+    let line = || {
+        editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [
+                Formula::zero(Dimension::Length),
+                Formula::zero(Dimension::Length),
+            ],
+            Formula::zero(Dimension::Angle),
+        )
+        .into()
+    };
+    let screw = |stance, extent| Node::Sweep {
+        section: nid(1).into(),
+        motion: editor_core::SweepMotion::Screw {
+            stance,
+            climb: len(-0.5),
+            extent,
+        },
+    };
+    let turns =
+        || editor_core::ScrewExtent::Turns(Formula::scalar(1.5).expect("a finite number of turns"));
     nodes.extend([
         Node::Profile(fixture::desc(vec![fixture::square(0.0, 0.0, 0.5)])),
         editor_core::test_support::straight_path(1.0),
@@ -644,15 +665,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         },
         Node::Revolve {
             profile: nid(1).into(),
-            axis: editor_core::Pose2Def::moved(
-                editor_core::SketchAxis::X,
-                [
-                    Formula::zero(Dimension::Length),
-                    Formula::zero(Dimension::Length),
-                ],
-                Formula::zero(Dimension::Angle),
-            )
-            .into(),
+            axis: line(),
             angle: ang(1.0),
         },
         Node::Tube {
@@ -711,10 +724,24 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             first_id: None,
         },
         Node::Sweep {
-            profile: nid(1).into(),
-            path: nid(2).into(),
-            heading: ang(0.25),
+            section: nid(1).into(),
+            motion: editor_core::SweepMotion::Path {
+                path: nid(2).into(),
+                heading: ang(0.25),
+            },
         },
+        screw(editor_core::ScrewStance::Beside { axis: line() }, turns()),
+        screw(editor_core::ScrewStance::Around { axis: line() }, turns()),
+        screw(
+            editor_core::ScrewStance::Around { axis: line() },
+            editor_core::ScrewExtent::Length(len(4.0)),
+        ),
+        screw(
+            editor_core::ScrewStance::Across {
+                at: [len(2.0), len(3.0)],
+            },
+            turns(),
+        ),
         Node::Fillet {
             radius: len(0.1),
             selection: editor_core::Operand::select(nid(1), Vec::new()),
@@ -723,10 +750,15 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
             distance: len(0.1),
             selection: editor_core::Operand::select(nid(1), Vec::new()),
         },
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(nid(1), Vec::new()),
-        },
+        Node::shell(nid(1), len(0.1), None),
+        Node::shell(
+            nid(1),
+            len(0.1),
+            fixture::flat(vec![fixture::fname(
+                nid(1),
+                editor_core::test_support::synthetic_cap(editor_core::CapEnd::End),
+            )]),
+        ),
         Node::Draft {
             walls: editor_core::Operand::select(nid(1), Vec::new()),
             neutral: nid(2).into(),
@@ -808,11 +840,11 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     fixture::same(
                         fixture::axis(fixture::head(fixture::fname(
                             nid(2),
-                            RoleSeg::Cap(CapEnd::End),
+                            editor_core::test_support::synthetic_cap(CapEnd::End),
                         ))),
                         fixture::axis(fixture::head(fixture::fname(
                             nid(1),
-                            RoleSeg::Cap(CapEnd::Start),
+                            editor_core::test_support::synthetic_cap(CapEnd::Start),
                         ))),
                     ),
                 ),
@@ -822,8 +854,22 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         },
         Node::Measure {
             primitive: editor_core::MeasurePrimitive::Distance {
-                a: fixture::cap_ref(nid(1), editor_core::CapEnd::Start).into(),
-                b: fixture::cap_ref(nid(1), editor_core::CapEnd::End).into(),
+                a: editor_core::SitedRef::new(
+                    nid(1),
+                    fixture::fname(
+                        nid(1),
+                        editor_core::test_support::synthetic_cap(CapEnd::Start),
+                    ),
+                )
+                .into(),
+                b: editor_core::SitedRef::new(
+                    nid(1),
+                    fixture::fname(
+                        nid(1),
+                        editor_core::test_support::synthetic_cap(CapEnd::End),
+                    ),
+                )
+                .into(),
             },
         },
         Node::Assertion(editor_core::Claim::Value {

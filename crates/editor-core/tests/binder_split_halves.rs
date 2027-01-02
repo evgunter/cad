@@ -134,7 +134,7 @@ fn world_product(
     let (doc, placed) = fixture::in_world(
         doc,
         the_box,
-        &editor_core::Frame::translation([0.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.0]),
     );
     let (doc, k, row) = fixture::row(doc, placed, ("k", 3), axis, 2.0);
     let tool = fixture::plane_on(&doc, placed, [0.0, 0.0, 0.25], [0.0, 0.0, 1.0]);
@@ -363,12 +363,20 @@ fn body_at(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId, port: u32) -> 
 /// −0.25..0: a wrong body, built silently (the class of PR 4618's M1).
 #[test]
 fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_half() {
-    use editor_core::{CapEnd, Formula, RoleSeg};
+    use editor_core::{CapEnd, Formula};
     let (doc, [above, below], _, the_box) = split_each_of(TargetAxis::X);
     let at0 = || vec![Formula::count(0)];
     let plane = fixture::plane(Operand::select(
         BodyRead::indexed(below, at0()),
-        vec![fixture::fname(the_box, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            the_box,
+            editor_core::test_support::cap_role(
+                &doc,
+                the_box,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     ));
     let (doc, mirror) = insert(
         doc,
@@ -392,12 +400,20 @@ fn a_mirror_of_one_members_upper_half_across_its_lower_halfs_cap_is_the_upper_ha
 /// splits share one map and the split reads the lower half, `z` 0..0.25.
 #[test]
 fn a_split_of_one_members_upper_half_by_its_lower_halfs_cap_is_the_upper_half() {
-    use editor_core::{CapEnd, Formula, RoleSeg};
+    use editor_core::{CapEnd, Formula};
     let (doc, [above, below], _, the_box) = split_each_of(TargetAxis::X);
     let at0 = || vec![Formula::count(0)];
     let plane = fixture::plane(Operand::select(
         BodyRead::indexed(below, at0()),
-        vec![fixture::fname(the_box, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            the_box,
+            editor_core::test_support::cap_role(
+                &doc,
+                the_box,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     ));
     let (doc, split) = insert(
         doc,
@@ -474,7 +490,15 @@ fn a_datum_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let meet = Operand::Pose(Box::new(editor_core::pose::PoseDef::Cut {
         pose: RoleRead::plain(face_of(
             0,
-            fixture::fname(the_box, RoleSeg::Cap(CapEnd::End)),
+            fixture::fname(
+                the_box,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    the_box,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
         )),
         by: RoleRead::plain(face_of(1, wall)),
     }));
@@ -566,7 +590,12 @@ fn an_instance_mated_to_two_members_of_one_family_of_splits_evaluates() {
     let instance_wall = first(
         of_kind(instance_table, EntityKind::Face)
             .into_iter()
-            .filter(|name| matches!(name.path.last(), Some(RoleSeg::Lateral(_))))
+            .filter(|name| {
+                matches!(
+                    crate::fixture::unmarked(name).path.last(),
+                    Some(RoleSeg::Lateral(_))
+                )
+            })
             .collect(),
         "a wall of the cube",
     );

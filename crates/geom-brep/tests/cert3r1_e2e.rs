@@ -84,7 +84,7 @@ mod interval_lane {
             ),
             axis: geom::Line {
                 origin: Point3::new(wd(1.0), wd(2.0), wd(3.0)),
-                dir: geom_core::UnitVec3::checked(Vec3::new(
+                dir: geom_core::UnitVec3::along(Vec3::new(
                     wd(2.0 / 3.0),
                     wd(1.0 / 3.0),
                     wd(-2.0 / 3.0),

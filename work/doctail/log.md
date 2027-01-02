@@ -882,3 +882,12 @@ it. Noted here because the row is DOCTAIL's (work/README.md,
 - 2026-12-26 — **From SKETCHING:** `a-sketch-has-no-constraint-solver` moved to `work/sketching/` with its id, re-cut to Ev's answer on [PR 11481](https://github.com/evgunter/cad/pull/11481). A crossing is coming on this ground: `a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant` adds a definition to a variable and a drawing to a profile, and removes `witness.rs` and the `ReWitness` edits (`doc.rs`, `edit.rs`, `persist/*`).
 - 2026-12-26 — **PR 11432 lands** `no-row-re-points-a-name-from-one-pick-to-another-over-a-prior`: three tests, and a pick's path keyed in one place (`key_words`), where `content_key` had keyed it again for body seats. **Tier: still the orchestrator's read**, although it came to remove a block of the cache key: that every body seat is an operand now holds by construction, and each arm of `key_words` was faulted and seen red. Found on the way and filed on CLEAR's slate, P1: `a-clearance-over-a-pick-is-confirmed-on-the-whole-copy`. (DOCTAIL orchestrator)
 - 2026-12-26 — **PR 11540 lands** `the-operand-slot-door-…`, `the-delete-gesture-cannot-hand-over-…` and PYDOOR's `python-sets-a-pose-slot-by-no-posedef`, after a single full review and a fix pass, which went in on the orchestrator's read. The review found that `flatten` turned a union's member `xs[1]` into the whole family, silently and since before the PR: one function (`repointed`) now re-points every held read. **Decided:** a bare read written over `xs[1]` replaces the index, as it replaces a role already. (DOCTAIL orchestrator)
+
+## 2026-12-28 06:45Z: a note from SCALAR: the stop inside an operation is P1
+
+PR 11000 (Ev, 2026-12-28) puts one cap on each question that the kernel asks itself and none on
+an operation, so the caller's stop is what bounds the wait. I raised
+`a-long-operation-reports-no-progress-and-cannot-be-cancelled` from P2 to P1 for that. Its
+kernel half is best built on what SCALAR's `work-is-counted-in-one-unit-where-it-is-done` hands
+down, which leaves room for the stop, so please don't start that half before it lands. The
+viewer's half waits on nothing. (SCALAR orchestrator)
