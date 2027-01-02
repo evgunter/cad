@@ -152,6 +152,15 @@ fn whole() -> f64 {
 }
 
 fn holds(what: &str, b: &AtRestBody<f64>, want: f64) {
+    holds_at_tier_3(what, b, want);
+    assert_eq!(
+        validate_pseudomanifold(b, b.records(), tol()),
+        Ok(()),
+        "{what}: tier 3′"
+    );
+}
+
+fn holds_at_tier_3(what: &str, b: &AtRestBody<f64>, want: f64) {
     let mp = topo::test_support::pinned_volume(what, b, tol());
     let rounding = 64.0 * f64::EPSILON * want;
     assert!(
@@ -161,11 +170,6 @@ fn holds(what: &str, b: &AtRestBody<f64>, want: f64) {
         mp.volume_pad
     );
     assert_eq!(validate_geometric(b, tol()), Ok(()), "{what}: tier 3");
-    assert_eq!(
-        validate_pseudomanifold(b, b.records(), tol()),
-        Ok(()),
-        "{what}: tier 3′"
-    );
 }
 
 /// A box whose top face is the plane through `TIP` along `n`.
@@ -404,34 +408,35 @@ fn a_box_round_the_slits_tip_cuts_it() {
     );
 }
 
-/// **The box less the block refuses typed**: it keeps the trench's V
-/// and the bore's (or slot's) space, which meet along the keel, four
-/// sheets on one line, a pairing the Boolean does not build
-/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
-/// It refuses by name, on the keel.
+/// **The box less the block is two solids that touch along the keel**: the
+/// space round the block, the bore's (or slot's) with it, and the trench's V.
+/// Four sheets meet on the keel's line, and each solid keeps its own edge there
+/// (`crates/topo/README.md`, tier 3). Tier 3′ passes beside the slot, and
+/// cannot yet read two solids that touch at the bore's curved face
+/// (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
 #[test]
-fn the_box_less_the_block_refuses_the_four_sheets_at_the_keel() {
-    for (what, body) in [
-        ("the bore's block", slit_block()),
-        ("the slotted block", slotted_block()),
+fn the_box_less_the_block_keeps_the_trench_and_the_bore_apart_at_the_keel() {
+    for (what, body, area, curved) in [
+        ("the bore's block", slit_block(), section().0, true),
+        ("the slotted block", slotted_block(), SLOTTED, false),
     ] {
         for (z0, z1) in [(2.0, 3.0), (1.0, 3.0)] {
             let what = format!("the box z ∈ [{z0}, {z1}] less {what}");
-            match subtract(&box_over((-5.0, 5.0), (z0, z1)), &body, tol()) {
-                Err(topo::BooleanError::CoincidentWedges {
-                    run: topo::WedgeRun::Line { from, to },
-                    ..
-                }) => {
-                    for end in [from, to] {
-                        assert!(
-                            end.starts_with("(1.0, ")
-                                && (end.ends_with(", 2.0)") || end.ends_with(", 3.0)")),
-                            "{what}: refuses on the keel, not at {end}"
-                        );
-                    }
-                }
-                other => panic!("{what}: {other:?}"),
+            let tool = box_over((-5.0, 5.0), (z0, z1));
+            let r = body_of(subtract(&tool, &body, tol()), &what);
+            let want = (100.0 - area) * (z1 - z0) + TRENCH.0;
+            if curved {
+                holds_at_tier_3(&what, &r, want);
+                let found = validate_pseudomanifold(&r, r.records(), tol());
+                assert!(
+                    matches!(&found, Err(e) if e.iter().all(|e|
+                        matches!(e, topo::ValidationError::CensusUndecidable { .. }))),
+                    "{what}: tier 3′ cannot read the touch at the bore, and finds nothing: {found:?}"
+                );
+            } else {
+                holds(&what, &r, want);
             }
+            assert_eq!(r.solids().count(), 2, "{what}: the trench is its own solid");
         }
     }
 }
