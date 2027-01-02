@@ -19,6 +19,14 @@ readouts' rulings and the close.
   Opus (OO). It is a new experiment, not a continuation of the reviewer
   comparison: its question and its draw differ, and no row there is
   pooled with these. The opening era is Opus 5.6 and Fable 5.2.
+- **2027-01-02: the stopping point is reached** (rule 11: 25 fair
+  concurrent pairs in each arm, in the opening era). The count by the
+  rows on main at `bf53dc00ac5` is about 37 fair pairs in OO and 32 in
+  OF. It was made by a scan of each row's arm, kind of review and
+  fairness line, and a readout counts again. Nothing was read for a
+  result. **Ev ruled (PR 12450, 2027-01-02): read it out now, by an
+  agent that hands out no reviews, and the draws go on until Ev rules on
+  the readout.**
 
 ## Later escapes, single reviews
 
@@ -62,6 +70,14 @@ Rule 10's lines for single-reviewed units.
   and a marker whose site had gone. The review did not raise it, and the
   orchestrator merged on a compile check, with `scripts/run-gates.sh` not
   run.
+- **2026-12-25, PR 11092** (SCALAR, single, no letter logged). Its count of
+  how often a torus's faces claim it refused two sound bodies, and two slow
+  rows of `sweep` were red on main from its merge: a bend at `Sym` whose major
+  radius has a box of a micron, whose faces the count could not enter though
+  their closed form reads them (PR 11343), and a torus less a groove that only
+  touches it (PR 11325). The review found sound rings with a slot newly
+  refused, and neither of these. `sweep`'s slow set had not been run before
+  the merge, and the PR's body did not say so.
 - **2026-12-26, PR 11129** (SCALAR, M). Its gate refused sound unions of plain
   solids whose joined faces share a rim and no area, where one of them passes a
   point of that rim twice: 30 of 11,520 random orders, until PR 11305. Three
@@ -77,3 +93,67 @@ Rule 10's lines for single-reviewed units.
   found one sound body newly refused, a ring on its lowest circle, and none of
   these. The count that found them had been promised in the PR's body, and was
   taken after the merge.
+- **2026-12-26, PR 11260** (BOXFINISH, M). It made `geom-brep` read a graze of
+  a far-centred conic against a plane wrong at `f64`, at every seed: up to 182
+  of 2,000 poses at a centre 1e6 off. The new bound is read from the start of
+  the run, and over a whole turn that start is as far from the graze as the
+  centre is. A slow row was red on main from the merge. The review did not
+  raise it, and the hosted runs left the slow set out. ATTEMPTS found it five
+  hours later.
+- **2026-12-26, PR 11204** (SCALAR, M). It refused sound balls whose one loop
+  passes both poles and one of them twice: a hole on the revolve's seam, less a
+  wedge over both poles, until PR 11362. Of 2,537 results of 600 random scenes,
+  34 that built before it refused after. No row went red. The count of its own
+  that found nothing was over the faces of the fast sets, and no body there has
+  such a face. The review of PR 11306 met it the same day.
+- **2026-12-27, PR 11671** (BOXFINISH, single). No box that read an edge's
+  touch on a face along a tangent line certified any more: the reading of where
+  each member's touch can be logged six verdicts that `f64` has not, so every
+  leaf parted from its witness. The union of two discs that touch along a ruling
+  had certified before it. No row went red, because the unit's rows compared
+  the answers and what was left open, and never the verdicts. The review did not
+  raise it, nor did the PR's body say that whole records were not compared. The
+  review of PR 11788, which used the same reading at a second place, found it
+  the next day.
+- **2026-12-27, PR 11705** (BOXFINISH, M). It named two solids clear over a
+  finding of its own about them, where the gate separates their boxes: two
+  blocks that cross at a corner, their tops in the band of one plane and their
+  undersides in the band of another. The finding still refused the body, so
+  nothing certified on it. The review asked that a pair left open be unread,
+  and the fix pass after it wrote that for the probe's side alone. The
+  orchestrator read the fix and did not raise it. The author's own count over
+  topo's fast set, run after the merge, found it the same day: 4 readings of
+  1,049.
+- **2026-12-27, PR 11693** (BOXFINISH, M). It newly refused `wlong/41`, which
+  main built under a wrong name, and refused `wlong/1405`, which its own head
+  had built before the fix pass. The review asked that a parted line belong to
+  the faces that it runs in or along, and not to those that it only touches,
+  and nobody asked what that says at a corner where the line ends: the corner's
+  copies had nothing left to divide them. Another lane's run of the 2,100 wedge
+  documents saw it the same day.
+- **2026-12-27, PR 11156** (BOXFINISH, no letter logged). Four of 2,600 drawn
+  bodies that built before it refuse `RingIslandUnread` since, each a cut
+  through a loft's spline wall, and one that refused builds
+  (`a-loft-cut-by-a-leaning-rod-refuses-its-ring-since-pr-11156`, found by
+  IMPORTGATE's survey). The review did not raise it: of the families that the
+  body lists for its draws (over 100,000 operations) none has a spline wall, and
+  the body said that no row pins an aim that such a wall offers no path to.
+- **2027-01-02, PR 11605** (ONEROUND, M). It moved what eleven slow rows read,
+  from its merge on: nine of `geom-brep`'s, two of which refuse on another limb
+  and seven of which leave a node off its ray or refuse there, a lobe row at the
+  least ε, and a turned node pair (mended by SECTARMS). GREEN bisected them. The
+  review did not raise them: it listed `geom-brep`'s slow set as not run, and so
+  did the PR.
+- **2027-01-02, PRs 11815, 11713 and 11642** (ONEROUND, single, full). Each left
+  one or two slow rows red, found by GREEN's bisections. 11815: a union's two
+  orders 1.9e-12 apart in volume at 1e-6, and a turned node pair at the default
+  ε. 11713: a torus lens refused at every ε until PR 12387, and a plate certified
+  in four leaves for one at 1e-6. 11642: eight poses of a split census that stop
+  elsewhere at 1e-9. No review raised them, and each had listed the slow rows of
+  that crate as not run.
+- **2027-01-02, PR 11711** (ONEROUND, single, full). One probe row refuses at the
+  least ε since its merge. Also, a fuzz row that the PR added is red at a seed
+  where the kernel is right: its judge counts one root for a touch that has two
+  within ε
+  (`work/oneround/main-red-a-circles-crossing-of-a-cone-is-missed-at-a-seed.md`).
+  The review raised neither.

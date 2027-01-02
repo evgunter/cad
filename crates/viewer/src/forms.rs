@@ -43,8 +43,8 @@ vocabulary! {
     /// The pattern form's rule choice — the two PARAMETRIC rules. An
     /// enum rather than an index into a label list, because a consumer
     /// can match an enum and name every rule, and cannot do that with an
-    /// index. `Explicit` is absent by the plan's ruling: a list of
-    /// absolute frames is not a form's job.
+    /// index. `Explicit` is absent because a list of absolute frames is
+    /// not a form's job.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum PatternLayoutChoice {
         /// Stepped along a direction.
@@ -280,7 +280,7 @@ mod tests {
     /// Which way the path turns that leaves the origin by `heading`, runs
     /// along `arc` and closes straight: over zero where it turns left.
     fn turned(heading: Option<f64>, arc: ArcData<f64>) -> f64 {
-        let start = [Step::At(Point2::origin())];
+        let start = [Step::Start(Point2::origin())];
         let steps = (start.into_iter())
             .chain(heading.map(Step::Angle))
             .chain([Step::ArcTo(arc), Step::LineTo(Target::Start)])

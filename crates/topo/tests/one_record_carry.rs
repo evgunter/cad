@@ -465,7 +465,7 @@ fn a_lineage_gap_beside_a_removal_refuses_unmapped() {
             0,
             &lineage,
             &base.body,
-            &base.body,
+            &[(&base.body, vec![bottom])],
             band(),
             Some(topo::RegionLane::certified()),
         ),
@@ -533,7 +533,7 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
             0,
             &lineage,
             &base.body,
-            &base.body,
+            &[(&base.body, vec![removed])],
             band(),
             Some(topo::RegionLane::certified()),
         )
@@ -544,7 +544,7 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
         "a removal away from the touch refuses the gap"
     );
     assert_eq!(
-        carry(x).map(|r| r.len()),
+        landed(carry(x)),
         Ok(0),
         "a removal under the touch consumes it"
     );
@@ -563,6 +563,73 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
         ),
         "a removed member with no body to read it in is unread"
     );
+}
+
+/// How many records a carry past removed members placed.
+fn landed(
+    carried: Result<(ContactRecords, Vec<Cell>), topo::CarryRefusal>,
+) -> Result<usize, topo::CarryRefusal> {
+    carried.map(|(records, _)| records.len())
+}
+
+/// **A removed member is read in the body that the op names for it, and a
+/// record that also lands is still said to rest on it.** The edge kiss's
+/// edge–edge record, its first edge divided into itself with a removed member.
+/// The kiss edge as the member: the record lands, and
+/// [`ContactRecords::resting_on`] says it rests on the member, but for an op
+/// that took the other edge away too, whatever the body it cut in still holds
+/// of it. The top front
+/// edge, which the other cube does not meet: it says nothing. A body that holds
+/// the member's key and is not named for it reads nothing of it: a carry that
+/// needs it refuses `Unread`, unless another member holds the touch. Red where
+/// only a consumed record is said, where the other edge is read as the cut left
+/// it and not as the op did, where any body holding the key is read, and where
+/// the first member that does not read refuses for them all.
+#[test]
+fn a_removed_member_is_read_where_the_op_names_it() {
+    let (base, ee) = edge_kiss();
+    let [x, y] = base.contacts().rows()[ee as usize].cells();
+    let one: ContactRecords = [base.contacts().rows()[ee as usize].clone()]
+        .into_iter()
+        .collect();
+    let edge = |z: f64| {
+        let end = |x: f64| Point3::new(x, 0.0, z);
+        edge_at(&base.body, end(0.0), end(1.0))
+    };
+    let (bottom, top) = (edge(0.0), edge(1.0));
+    let lineage = |piece: Cell, removed: Cell| {
+        let fate = divided(vec![piece], vec![removed]);
+        topo::Lineage::new().with(x, fate).unwrap()
+    };
+    let certified = Some(topo::RegionLane::certified());
+    for (removed, touched) in [(x, vec![(0, x)]), (top, vec![])] {
+        let lineage = lineage(x, removed);
+        let there = [(&*base.body, vec![removed])];
+        let carried =
+            one.carried_through_removing(0, &lineage, &base.body, &there, band(), certified);
+        assert_eq!(landed(carried), Ok(1), "it lands on the piece");
+        let rests = |lineage: &topo::Lineage| {
+            one.resting_on(lineage, &base.body, (&[removed], &there), band(), certified)
+        };
+        assert_eq!(rests(&lineage), touched, "said where it rests on it");
+        let less_y = lineage.with(y, topo::Fate::Removed).unwrap();
+        assert_eq!(rests(&less_y), [], "and not where nothing is left to");
+    }
+    let lineage = lineage(bottom, x);
+    let unnamed = [(&*base.body, vec![top])];
+    let carried =
+        one.carried_through_removing(0, &lineage, &base.body, &unnamed, band(), certified);
+    assert!(
+        matches!(carried, Err(topo::CarryRefusal::Unread { record: 0, .. })),
+        "a body not named for the member does not read it: {carried:?}"
+    );
+
+    // Beside a member that no body reads, one that holds the touch settles it.
+    let fate = divided(vec![bottom], vec![top, x]);
+    let two = topo::Lineage::new().with(x, fate).unwrap();
+    let there = [(&*base.body, vec![x])];
+    let carried = one.carried_through_removing(0, &two, &base.body, &there, band(), certified);
+    assert_eq!(landed(carried), Ok(0), "the touch lies on one");
 }
 
 /// **Only a cell moved whole takes a touch with it** (D1, "moved"):
@@ -634,6 +701,59 @@ fn a_pit_under_a_carried_rest_consumes_it() {
         validate_pseudomanifold(&out.body, out.contacts(), tol()),
         Ok(()),
         "the corner hangs over the pit"
+    );
+}
+
+/// **Two corners that an op made on a recorded touch are its gate's to decide,
+/// between two solids alone.** The edge kiss of two cubes, its split's lineage
+/// restated as an op's that declares no one cut, carried for a door whose gate
+/// reads what it made: the edges' record lands, and the corners' meeting, which
+/// that gate reads, is neither recorded nor refused. The same kiss within one
+/// solid, whose two sides go round and join: no gate reads a solid against
+/// itself, so the carry refuses. Red where either answer is given for both.
+#[test]
+fn two_made_corners_are_left_to_the_gate_between_two_solids_alone() {
+    let whole = (0.0, 1.0);
+    let (two, _) = edge_kiss();
+    let round = [((-1.0, 0.0), (0.0, 3.0)), ((0.0, 2.0), (2.0, 3.0))];
+    let one = round.into_iter().fold(edge_kiss().0, |joined, (x, y)| {
+        union_of(&joined.body, &box_of(x, y, whole, "round"))
+    });
+    let carried = |base: &BooleanBody<f64>, solids: usize| {
+        let ee = record_of(base.contacts(), |k| matches!(k, ContactKind::EdgeEdge(..)));
+        let plane =
+            common::split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::new(0.0, 0.0, 1.0), tol());
+        let split = topo::split(&base.body, &plane, tol()).expect("it splits");
+        assert!(split.naming.edge_joins.is_empty(), "no join to restate");
+        let above = split.above.body().expect("material above");
+        assert_eq!(above.solids().count(), solids, "FIXTURE");
+        let row = base.contacts().rows()[ee as usize].clone();
+        let mut restated = topo::Lineage::new();
+        for c in row.record.cells() {
+            let fate = split.lineage().fate(c);
+            restated = restated.with(c, fate).expect("one fate per cell");
+        }
+        let one: ContactRecords = [row].into_iter().collect();
+        let certified = Some(topo::RegionLane::certified());
+        let carried = one.carried_through_removing(0, &restated, above, &[], band(), certified);
+        carried.map(|(records, unread)| {
+            let kinds: Vec<ContactKind> = records.rows().iter().map(|r| r.record.kind()).collect();
+            (kinds, unread)
+        })
+    };
+    let between = carried(&two, 2);
+    assert!(
+        matches!(&between, Ok((kinds, unread))
+            if matches!(kinds[..], [ContactKind::EdgeEdge(..)]) && unread.is_empty()),
+        "{between:?}"
+    );
+    let within = carried(&one, 1);
+    assert!(
+        matches!(
+            within,
+            Err(topo::CarryRefusal::MintedMeeting { record: 0, .. })
+        ),
+        "{within:?}"
     );
 }
 

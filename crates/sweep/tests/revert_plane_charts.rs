@@ -475,7 +475,7 @@ fn a_signed_zero_lands_in_the_mirrored_image_and_never_in_its_certificate() {
 /// **The void door's carried certificates are the ones a fresh
 /// re-certification mints**, bit for bit (`Certificate`'s `Debug` form,
 /// its D9 identity), on the drum's reverted cavity: the claim
-/// `topo::boolean::voids`' module docs rest the carrying on.
+/// `topo::voids`' module docs rest the carrying on.
 #[test]
 fn carried_cavity_certificates_equal_a_fresh_recertification() {
     let body = collinear_cap_drum();

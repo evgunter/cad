@@ -239,6 +239,17 @@ impl Box3 {
         sep(self.x, o.x) || sep(self.y, o.y) || sep(self.z, o.z)
     }
 
+    /// Whether `self` and `o` may share a point: not where a side of the one
+    /// ends before the other's begins. A refusal may share one with anything.
+    pub(crate) fn touches(self, o: Self) -> bool {
+        let apart = |a: Interval, b: Interval| {
+            a.ends()
+                .zip(b.ends())
+                .is_some_and(|(a, b)| a.hi() < b.lo() || b.hi() < a.lo())
+        };
+        !(apart(self.x, o.x) || apart(self.y, o.y) || apart(self.z, o.z))
+    }
+
     /// Whether `self` is contained in `o` — the "accounted" test.
     /// A refusal contains nothing and is contained in nothing.
     pub(crate) fn contained_in(self, o: Self) -> bool {
@@ -361,6 +372,14 @@ pub(super) fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
 /// ([`Elevation`]), limb 1's own residual, enclosed the torus's way and
 /// refused off [`Elevation`]'s gate (a box reaching the axis or the
 /// apex's plane). [`Surface::Nurbs`] has no implicit form at all.
+///
+/// On an elliptic cylinder it is the quadratic form `(m/2)(x²/a² + y²/b² − 1)`,
+/// `m` the lesser semi-axis ([`Oval`]), enclosed as the cylinder's is. Its
+/// slope on the wall runs from `m/M` to one, `M` the greater, so it reads a
+/// point's distance from the wall short by up to that factor, and a margin
+/// levered on its gradient short likewise: **a floor in metres, and never a
+/// ceiling**. A reader that decides a point *on* the wall takes
+/// [`implicit_reach`] instead.
 pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) -> Interval {
     let two = Interval::point(2.0);
     match *surface {
@@ -381,6 +400,10 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Radial::over(b, frame.origin(), frame.axis(), radius.get());
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let at = |b: Box3| Oval::over(b, frame, section);
+            mean_value_met(b, &at(b), |mid| Some(at(mid)))
+        }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -388,15 +411,33 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
-        Surface::Cone { frame, slope, .. } => {
-            ConeReading::over(b, frame.origin(), frame.axis(), slope)
-                .elevation()
-                .unwrap_or_else(Interval::refused)
-        }
+        Surface::Cone(cone) => ConeReading::over(b, cone.apex(), cone.axis(), cone.slope())
+            .elevation()
+            .unwrap_or_else(Interval::refused),
         // `Approx` with the no-enclosure group: the implicit forms this
-        // module encloses do not exist for a spline stand-in.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Interval::refused(),
+        // module encloses do not exist for a spline stand-in. A
+        // spheroid's form has no enclosure yet.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Interval::refused(),
     }
+}
+
+/// **A bound from above, in metres, on how far `b` reaches from
+/// `surface`** beside it: [`implicit_enclosure`]'s magnitude, and an
+/// elliptic cylinder's times the ratio of its semi-axes, by which that form
+/// reads a distance short at the most. `None` where the enclosure refuses.
+pub(crate) fn implicit_reach<T: CertifiedBounds>(surface: &Surface<T>, b: Box3) -> Option<f64> {
+    let value = implicit_enclosure(surface, b);
+    let value = match *surface {
+        Surface::EllipticCylinder { section, .. } => {
+            value * Interval::from_certified(section.greatest())
+                / Interval::from_certified(section.least())
+        }
+        _ => value,
+    };
+    value.ends().map(Ends::mag)
 }
 
 /// An enclosure over `b` of a function with the sign of `surface`'s
@@ -413,12 +454,10 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     b: Box3,
 ) -> Interval {
     match *surface {
-        Surface::Cone { frame, slope, .. } => {
-            match ConeReading::over(b, frame.origin(), frame.axis(), slope) {
-                ConeReading::Gated(g) => g,
-                ConeReading::Off(parts) => parts.quadric(),
-            }
-        }
+        Surface::Cone(cone) => match ConeReading::over(b, cone.apex(), cone.axis(), cone.slope()) {
+            ConeReading::Gated(g) => g,
+            ConeReading::Off(parts) => parts.quadric(),
+        },
         _ => implicit_enclosure(surface, b),
     }
 }
@@ -435,7 +474,7 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
 /// width. On a box straddling `z ≈ 1` that is a width of ~0.8 m² where
 /// the true width is zero, which, divided by `2r` for a thin cylinder,
 /// makes the enclosure so wide it can never exclude anything, and the
-/// exhaustiveness subdivision then refines the entire slab to the
+/// exhaustiveness subdivision then refines the entire box to the
 /// floor. Forming `w` first keeps that cancellation out of `|w|²`.
 /// Each component of `w` still subtracts two terms that share `q`, so it
 /// reads wider than its range: along an axis-aligned surface's axis it
@@ -506,6 +545,41 @@ impl MeanValue for Radial {
     }
 }
 
+/// The elliptic cylinder's form `(m/2)(x²/a² + y²/b² − 1)` over a box,
+/// `x` and `y` the offset `q = p − origin` read along the frame's `u_ref`
+/// and `v_ref` and `m` the lesser semi-axis, and its gradient `J·q`
+/// ([`Hessian::oval`]). The form is stated in the two stored directions
+/// themselves, so it is exact whatever their rounding.
+struct Oval {
+    q: [Interval; 3],
+    hessian: Hessian,
+    m: Interval,
+}
+
+impl Oval {
+    fn over<T: CertifiedBounds>(
+        b: Box3,
+        frame: geom::Frame<T>,
+        section: geom::SectionAxes<T>,
+    ) -> Self {
+        Self {
+            q: subp(b, frame.origin()),
+            hessian: Hessian::oval(frame, section),
+            m: Interval::from_certified(section.least()),
+        }
+    }
+}
+
+impl MeanValue for Oval {
+    fn residual(&self) -> Interval {
+        (self.hessian.form(&self.q) - self.m) / Interval::point(2.0)
+    }
+
+    fn gradient(&self) -> [Interval; 3] {
+        self.hessian.apply(&self.q)
+    }
+}
+
 /// **A box about its centre**: the centre's point box, and the box's
 /// offsets from it, which a centred form multiplies its slopes by.
 struct Centred {
@@ -528,7 +602,8 @@ impl Centred {
 /// own function, which Krawczyk's test (`super::one_arc`) reads as its
 /// Jacobian: [`crate::implicit::implicit_gradient`] on the plane, sphere
 /// and cylinder, `∇g` on the torus ([`Quartic::gradient`]) and the cone
-/// ([`Elevation::gradient`]), unit on the surface in every case. Same
+/// ([`Elevation::gradient`]), unit on the surface in every case but an
+/// elliptic cylinder's ([`Oval`]), at most unit there. Same
 /// kind coverage, and the same refusals, as [`implicit_enclosure`].
 pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
     surface: &Surface<T>,
@@ -548,18 +623,22 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
         Surface::Cylinder { frame, radius, .. } => {
             Radial::over(b, frame.origin(), frame.axis(), radius.get()).gradient()
         }
+        Surface::EllipticCylinder { frame, section } => Oval::over(b, frame, section).gradient(),
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let angle = cone_sin_cos(slope);
-            let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
+        Surface::Cone(cone) => {
+            let angle = cone_sin_cos(cone.slope());
+            let parts = ConeParts::over(b, cone.apex(), cone.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => refused,
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => refused,
     }
 }
 
@@ -567,7 +646,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
 /// (`super::certify`'s `cube_ends`, `super::march_cone_ruled`).
 pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
     match s {
-        Surface::Cone { frame, .. } => Some(frame.origin()),
+        Surface::Cone(cone) => Some(cone.apex()),
         _ => None,
     }
 }
@@ -598,11 +677,11 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     partner: &Surface<T>,
     cube: Box3,
 ) -> bool {
-    let Surface::Cone { frame, slope, .. } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         return false;
     };
-    let (sin, cos) = cone_sin_cos(slope);
-    let axis = constv(frame.axis());
+    let (sin, cos) = cone_sin_cos(cone.slope());
+    let axis = constv(cone.axis());
     let a2 = norm_sq(&axis);
     let c2 = cos.sqr();
     let k = c2 * (Interval::point(2.0) - a2) + sin.sqr();
@@ -658,9 +737,9 @@ impl ConeParts {
     /// by nothing.
     fn quadric(&self) -> Interval {
         let OverBox(quadric) = cone(
-            (self.cos.sqr(), self.sin.sqr()),
+            self.cos.sqr(),
             &OverBox(norm_sq(&self.w)),
-            &OverBox(self.h.sqr()),
+            &OverBox(self.sin.sqr() * self.h.sqr()),
         );
         quadric
     }
@@ -864,7 +943,7 @@ pub(crate) const fn has_implicit_enclosure(kind: geom::SurfaceKind) -> bool {
     use geom::SurfaceKind as K;
     matches!(
         kind,
-        K::Plane | K::Sphere | K::Cylinder | K::Torus | K::Cone
+        K::Plane | K::Sphere | K::Cylinder | K::EllipticCylinder | K::Torus | K::Cone
     )
 }
 
@@ -894,7 +973,7 @@ pub(crate) fn graph_margin<T: CertifiedBounds>(
 /// points of the box ([`graph_margin`]).
 ///
 /// Where both forms are quadratic ([`Hessian::of`]: a plane, a sphere,
-/// a cylinder) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)` is
+/// a cylinder, round or elliptic) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)` is
 /// exact, so both mean-value points are the chord's midpoint, which
 /// lies in the convex box, and the quantity is `(∇f₁(x) × ∇f₂(x))·e` at
 /// one point `x` ([`OnePoint::margin`]).
@@ -915,7 +994,7 @@ pub(crate) fn graph_quantity<T: CertifiedBounds>(
 }
 
 /// A quadratic form's Hessian `J`, constant and symmetric, by the form.
-/// It is the one source of the sphere's and the cylinder's gradients:
+/// It is the one source of the sphere's and either cylinder's gradients:
 /// [`implicit_gradient_enclosure`] reads `J·q` off it, and the one-point
 /// reading its `J`.
 enum Hessian {
@@ -934,6 +1013,9 @@ enum Hessian {
         k: Interval,
         r: Interval,
     },
+    /// The elliptic cylinder's: `m(ûûᵀ/a² + v̂v̂ᵀ/b²)`, the exact Hessian
+    /// of [`Oval`]'s form: each direction with its `m/a²`.
+    Oval([([Interval; 3], Interval); 2]),
 }
 
 impl Hessian {
@@ -952,6 +1034,26 @@ impl Hessian {
         }
     }
 
+    fn oval<T: CertifiedBounds>(frame: geom::Frame<T>, section: geom::SectionAxes<T>) -> Self {
+        let m = Interval::from_certified(section.least());
+        let along = |e: Vec3<T>, semi: T| (constv(e), m / Interval::from_certified(semi).sqr());
+        Self::Oval([
+            along(frame.u_ref(), section.semi_u()),
+            along(frame.v_ref(), section.semi_v()),
+        ])
+    }
+
+    /// `v·J·v`, each square read of one operand.
+    fn form(&self, v: &[Interval; 3]) -> Interval {
+        match self {
+            Self::Oval(sides) => {
+                let [x, y] = sides.each_ref().map(|(e, k)| dot(v, e).sqr() * *k);
+                x + y
+            }
+            Self::Zero | Self::Scaled { .. } | Self::Axial { .. } => dot(v, &self.apply(v)),
+        }
+    }
+
     /// The Hessian of `surface`'s form where that form is a polynomial
     /// of degree at most two (the plane's is linear), whatever the box;
     /// `None` for every other kind.
@@ -962,8 +1064,10 @@ impl Hessian {
             Surface::Cylinder { frame, radius, .. } => {
                 Some(Self::axial(frame.axis(), radius.get()))
             }
+            Surface::EllipticCylinder { frame, section } => Some(Self::oval(frame, section)),
             Surface::Torus { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -982,6 +1086,10 @@ impl Hessian {
                     (v[1] - a[1] * h) / *r,
                     (v[2] - a[2] * h) / *r,
                 ]
+            }
+            Self::Oval([(u, ku), (w, kw)]) => {
+                let (x, y) = (dot(v, u) * *ku, dot(v, w) * *kw);
+                [0, 1, 2].map(|i| u[i] * x + w[i] * y)
             }
         }
     }
@@ -1721,10 +1829,15 @@ impl UvWindow {
 /// together [`NurbsBoxes::rect_box`]. The points cost a few times the
 /// first-order box, so a reader that decides on the first reads them
 /// only where that does not decide.
+///
+/// Read off the control points ([`NurbsBoxes::framed_read`]) it is one box
+/// in both steps.
 pub(crate) struct RectRead<'r, 'a, T: CertifiedBounds> {
     boxes: &'r NurbsBoxes<'a, T>,
     w: UvWindow,
     first: Box3,
+    /// Whether the second step has anything to add.
+    again: bool,
 }
 
 impl<T: CertifiedBounds> RectRead<'_, '_, T> {
@@ -1739,7 +1852,7 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
     /// restricted to the point only repeats.
     pub(crate) fn met(&self) -> Box3 {
         let w = self.w;
-        if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
+        if !self.again || w.u.start() == w.u.end() && w.v.start() == w.v.end() {
             return self.first;
         }
         let points = self.boxes.points_box(w);
@@ -1774,8 +1887,8 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
 pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     surface: &'a NurbsSurface<T>,
     grid: Option<&'a CellGrid>,
-    /// The frame every net and point is written in: the world's, or a
-    /// partner's ([`Self::seated`]).
+    /// The frame every net and point is written in: the world's, or one
+    /// against a partner ([`Self::seated_at`], [`Self::in_seat`]).
     seat: Option<Seat>,
     /// What is read once of the cells, written in that frame.
     held: Rc<Held>,
@@ -1826,11 +1939,16 @@ impl Held {
     }
 }
 
-/// **The frame a wall is written in over a window against a curved
-/// partner, before it is boxed** ([`NurbsBoxes::seated_at`]): the
+/// **The frame a wall is written in over a window against a partner,
+/// before it is boxed.**
+///
+/// Against another spline wall it is one of the two walls' own, its normal
+/// and its tangent at a station of its chart ([`NurbsBoxes::own_seat`]).
+///
+/// Against any other partner ([`NurbsBoxes::seated_at`]) it is the
 /// partner's own at the window's [`station`], its axis where it has one
-/// and the direction from its centre or axis to the wall's point there,
-/// with the wall's tangent across a sphere's. Each is a function of the
+/// (a plane's normal) and the direction from its centre or axis to the
+/// wall's point there, with the wall's tangent across a sphere's. Each is a function of the
 /// two surfaces' geometry and of the wall's chart, which a rigid map
 /// leaves alone, so a map of the pair, however either surface's frame is
 /// stored, moves a wall's boxes in it by rounding alone.
@@ -1847,8 +1965,8 @@ impl Held {
 pub(crate) struct Seat {
     /// The wall's point: its first control point.
     pivot: [Interval; 3],
-    /// Three orthonormal axes, enclosed; the third the partner's, where it
-    /// has one.
+    /// Three orthonormal axes, enclosed; the third a curved partner's,
+    /// where it has one, or a wall's own normal.
     axes: [[Interval; 3]; 3],
 }
 
@@ -1861,18 +1979,49 @@ pub(crate) struct Seat {
 // work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
 const STATIONS: u32 = 16;
 
-/// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
-/// and its parameter; the ends are steps, where a wall's nodes and rims
-/// stand.
-fn station(r: ParamRange, (from, to): (f64, f64)) -> (u32, f64) {
+/// [`STATIONS`], for the frames two walls are held apart in
+/// ([`NurbsBoxes::own_seat`]). Both walls are written in the frame of each
+/// station of each, so it takes fewer.
+// work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
+const OWN_STATIONS: u32 = 4;
+
+/// The most cells of a window whose nets are written in a frame that is one
+/// of many ([`NurbsBoxes::framed_read`]); a window over more is read off its
+/// control points where they lie about it ([`FRAMED_REACH`]). Either box
+/// holds the wall, so what turns on this is how much of its budget a search
+/// spends.
+// work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
+const FRAMED_CELLS: usize = 4;
+
+/// How far along each axis a window's control points may reach, in its
+/// lengths, for the window to be read off them ([`NurbsBoxes::framed_read`]).
+/// A window at a knot that others stand at, or a hair from, touches cells
+/// much smaller than those its control points are of, however small it is.
+/// Their box would not narrow with it, and a search would cut on to its
+/// floor. Either box holds the wall, as for [`FRAMED_CELLS`].
+const FRAMED_REACH: f64 = 4.0;
+
+/// How many of the spans `within` of `k` are cells: those not empty.
+fn cells_of(k: &KnotVector, within: core::ops::RangeInclusive<usize>) -> usize {
+    within.filter(|&i| k.span_is_nonempty(i)).count()
+}
+
+/// The step nearest the middle of `r`, of the range `(from, to)` cut in
+/// `steps`, and its parameter; the ends are steps, where a wall's nodes and
+/// rims stand.
+fn station(r: ParamRange, (from, to): (f64, f64), steps: u32) -> (u32, f64) {
     let width = to - from;
     let at = geom_core::bracket_mid((r.start(), r.end()));
     let share = ((at - from) / width).clamp(0.0, 1.0);
-    let step = (0..STATIONS)
-        .find(|&k| share * f64::from(STATIONS) < f64::from(k) + 0.5)
-        .unwrap_or(STATIONS);
-    let t = from + width * (f64::from(step) / f64::from(STATIONS));
-    (step, t.clamp(from, to))
+    let step = (0..steps)
+        .find(|&k| share * f64::from(steps) < f64::from(k) + 0.5)
+        .unwrap_or(steps);
+    (step, at_step(step, (from, to), steps))
+}
+
+/// The parameter of step `step` of `steps` over the range `(from, to)`.
+fn at_step(step: u32, (from, to): (f64, f64), steps: u32) -> f64 {
+    (from + (to - from) * (f64::from(step) / f64::from(steps))).clamp(from, to)
 }
 
 /// The share of the longest direction in hand below which one gives a
@@ -2060,7 +2209,8 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// as much as the pair sits askew to the world's axes.
     pub(crate) fn seated_at(&self, turns: super::residual::Turns, w: UvWindow) -> (Seat, Self) {
         let domain = self.domain();
-        let [(ku, u), (kv, v)] = [station(w.u, domain.u), station(w.v, domain.v)];
+        let [(ku, u), (kv, v)] =
+            [(w.u, domain.u), (w.v, domain.v)].map(|(r, over)| station(r, over, STATIONS));
         // A centre or an axis that does not certify is one key, whatever its
         // ends: the partner written in the frame refuses with it.
         let ends = |x: Interval| x.ends().map(Ends::pair);
@@ -2074,7 +2224,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             all.len() - 1
         });
         let (seat, held) = all[k].1.entry((ku, kv)).or_insert_with(|| {
-            let seat = self.frame_at(turns, (u, v), domain);
+            let seat = self.frame_at(turns, (u, v));
             (seat, Rc::new(Held::over(self.cell_knots())))
         });
         let seated = Self {
@@ -2088,39 +2238,113 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         (*seat, seated)
     }
 
-    /// The wall boxed in the frame `seat`, about its pivot.
+    /// `surface`, on its own cells, boxed in the frame `seat`
+    /// ([`Self::in_seat`]).
     pub(crate) fn written_in(surface: &'a NurbsSurface<T>, seat: Seat) -> Self {
+        Self::new(surface).in_seat(seat)
+    }
+
+    /// The wall boxed in the frame `seat`, about its pivot, on the cells
+    /// that it is read on here.
+    pub(crate) fn in_seat(&self, seat: Seat) -> Self {
         Self {
             seat: Some(seat),
-            ..Self::new(surface)
+            held: Rc::new(Held::over(self.cell_knots())),
+            ..self.clone()
         }
     }
 
-    /// The [`Seat`] at the chart point `(u, v)`.
-    fn frame_at(
-        &self,
-        turns: super::residual::Turns,
-        (u, v): (f64, f64),
-        domain: super::exhaust::UvRect,
-    ) -> Seat {
-        let mid = geom_core::interval::middle_of::<Interval>;
-        let world = Self::reading(self.surface, self.grid);
-        let jet = UvWindow::new(u, u, v, v).and_then(|w| world.jet(w, JetOrder::First));
-        let nothing = [[0.0; 3]; 3];
-        let [reach, su, sv] = jet.map_or(nothing, |j| {
-            let run = |d: Vec3<Interval>, (from, to): (f64, f64)| {
-                [d.x, d.y, d.z].map(|x| mid(x) * (to - from))
-            };
-            let [x, y, z] = turns.centre;
-            [
-                [j.point.x - x, j.point.y - y, j.point.z - z].map(mid),
-                run(j.du, domain.u),
-                run(j.dv, domain.v),
-            ]
+    /// How many cells the wall is read on: its nonempty spans.
+    pub(crate) fn span_cells(&self) -> usize {
+        let spans = |k: &KnotVector| cells_of(k, k.first_span()..=k.last_span());
+        let (ku, kv) = self.cell_knots();
+        spans(ku) * spans(kv)
+    }
+
+    /// The step of [`OWN_STATIONS`] that the window `w` is read at, on each
+    /// axis.
+    pub(crate) fn own_station(&self, w: UvWindow) -> (u32, u32) {
+        let domain = self.domain();
+        let step = |r, over| station(r, over, OWN_STATIONS).0;
+        (step(w.u, domain.u), step(w.v, domain.v))
+    }
+
+    /// **The wall's own frame at a station**: its normal there and its
+    /// tangent along `u`. Both are functions of the wall's shape and its
+    /// chart, so a rigid map turns the frame with the wall, to rounding.
+    ///
+    /// Where the chart has no normal, at a pole or a cusp, the frame is that
+    /// of the nearest station which has one. Any frame is sound; this one
+    /// only has to turn with the wall. A chart with none at any station is
+    /// taken for a line's width: the frame is along its longer run, and the
+    /// two directions across that are the world's, since the wall has none.
+    pub(crate) fn own_seat(&self, station: (u32, u32)) -> Seat {
+        let domain = self.domain();
+        let off = |(u, v): (u32, u32)| u.abs_diff(station.0).pow(2) + v.abs_diff(station.1).pow(2);
+        let mut ways: Vec<(u32, u32)> = (0..=OWN_STATIONS)
+            .flat_map(|u| (0..=OWN_STATIONS).map(move |v| (u, v)))
+            .collect();
+        ways.sort_by_key(|&at| off(at));
+        let at = |(u, v): (u32, u32)| {
+            let at = |k, over| at_step(k, over, OWN_STATIONS);
+            self.runs_at((at(u, domain.u), at(v, domain.v)))
+        };
+        let framed = ways.into_iter().map(at).find_map(|[su, sv]| {
+            let [a, b] = [su, sv].map(|[x, y, z]| Vec3::new(x, y, z));
+            let n = a.cross(b);
+            let longest = length(su).max(length(sv));
+            (n.norm() > SEAT_SHARE * longest.powi(2))
+                .then(|| ([n.x, n.y, n.z], [su, su, sv], SEAT_SHARE * length(su)))
         });
+        let (axis, legs, least) = framed.unwrap_or_else(|| {
+            let [su, sv] = at(station);
+            let longest = length(su).max(length(sv));
+            let axis = first_long([su, sv], 0.5 * longest).unwrap_or([0.0, 0.0, 1.0]);
+            (axis, [su, su, sv], SEAT_SHARE * longest)
+        });
+        Seat::on(self.pivot(), unit(axis.map(Interval::point)), legs, least)
+    }
+
+    /// The point a wall is written about: its first control point.
+    fn pivot(&self) -> [f64; 3] {
         let first = self.surface.control().first();
-        let pivot = first.map_or([0.0; 3], |p| [p.x, p.y, p.z].map(certified_lo));
-        Seat::at(pivot, turns, reach, [su, sv])
+        first.map_or([0.0; 3], |p| [p.x, p.y, p.z].map(certified_lo))
+    }
+
+    /// The wall's two partials at a chart point, to rounding, each as long
+    /// as the wall is over its parameter; zero where the net refuses.
+    fn runs_at(&self, at: (f64, f64)) -> [[f64; 3]; 2] {
+        self.first_jet_at(at)
+            .map_or([[0.0; 3]; 2], |j| self.runs(&j))
+    }
+
+    /// The wall's first-order jet at a chart point, in the world's frame.
+    fn first_jet_at(&self, (u, v): (f64, f64)) -> Option<geom::SurfaceJet<Interval>> {
+        let w = UvWindow::new(u, u, v, v)?;
+        Self::reading(self.surface, self.grid).jet(w, JetOrder::First)
+    }
+
+    /// The partials of `jet` over the whole chart ([`Self::runs_at`]).
+    fn runs(&self, jet: &geom::SurfaceJet<Interval>) -> [[f64; 3]; 2] {
+        let domain = self.domain();
+        [(jet.du, domain.u), (jet.dv, domain.v)].map(|(d, (from, to))| {
+            [d.x, d.y, d.z].map(|x| geom_core::interval::middle_of(x) * (to - from))
+        })
+    }
+
+    /// The [`Seat`] at the chart point `(u, v)`.
+    fn frame_at(&self, turns: super::residual::Turns, at: (f64, f64)) -> Seat {
+        let mid = geom_core::interval::middle_of::<Interval>;
+        let [x, y, z] = turns.centre;
+        let (reach, runs) = self
+            .first_jet_at(at)
+            .map_or(([0.0; 3], [[0.0; 3]; 2]), |j| {
+                (
+                    [j.point.x - x, j.point.y - y, j.point.z - z].map(mid),
+                    self.runs(&j),
+                )
+            });
+        Seat::at(self.pivot(), turns, reach, runs)
     }
 
     /// The `u` and `v` vectors the cells are spans of.
@@ -2246,6 +2470,26 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         }
     }
 
+    /// [`NurbsBoxes::cells`], from the span ending at the window's lower
+    /// end along an axis of no width that lies on an interior knot, which
+    /// touches that span as it does the one starting there.
+    fn cells_touched(&self, w: UvWindow) -> CellRange {
+        let range = self.cells(w);
+        let (ku, kv) = self.cell_knots();
+        let widened = |k: &KnotVector, r: ParamRange, (lo, hi): (usize, usize)| {
+            if r.start() < r.end() {
+                return (lo, hi);
+            }
+            let below = k.knots().partition_point(|&t| t < r.start());
+            (below.checked_sub(1).map_or(lo, |s| s.min(lo)), hi)
+        };
+        CellRange {
+            u: widened(ku, range.clamped.u, range.u),
+            v: widened(kv, range.clamped.v, range.v),
+            clamped: range.clamped,
+        }
+    }
+
     /// The wall's knot rectangle.
     pub(crate) fn domain(&self) -> super::exhaust::UvRect {
         super::exhaust::UvRect {
@@ -2281,8 +2525,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
 
     /// [`NurbsBoxes::deriv_box`] read off every touched cell's whole net,
     /// without the cut: the exhaustiveness sweep's derivative box, whose
-    /// slack the sweep's seeding is pinned against
-    /// (`work/ssiedge/the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell.md`).
+    /// slack the sweep's seeding is pinned against.
     pub(crate) fn cell_deriv_box(&self, w: UvWindow, along_u: bool) -> Box3 {
         self.deriv_hull(w, along_u, false)
     }
@@ -2296,9 +2539,11 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// inside the rectangle), which is what a continuity argument over
     /// the closed rectangle needs; the neighbouring span's derivative at
     /// a kink is not a value `∂S` takes on it. An axis of zero width
-    /// keeps every cell it touches.
+    /// keeps every cell it touches, both beside a knot it lies on, so a
+    /// piece of a crease line reads the derivative from each side.
     pub(crate) fn deriv_box_closed(&self, w: UvWindow, along_u: bool) -> Box3 {
-        let clamped = self.clamped(w);
+        let range = self.cells_touched(w);
+        let clamped = range.clamped;
         let (ku, kv) = self.cell_knots();
         let meets = |k: &KnotVector, span: Span<'_>, r: ParamRange| {
             let (lo, hi) = (r.start(), r.end());
@@ -2307,7 +2552,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             lo == hi || ends.is_some_and(|(&ta, &tb)| lo.max(ta) < hi.min(tb))
         };
         self.fold_cells_where(
-            w,
+            range,
             Some((along_u, !along_u)),
             |(su, sv)| meets(ku, su, clamped.u) && meets(kv, sv, clamped.v),
             |net| net.derivative_box(along_u),
@@ -2644,21 +2889,20 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         meet: impl Fn(R, R) -> R,
         join: impl Fn(R, R) -> R,
     ) -> Option<R> {
-        self.fold_cells_where(w, cut, |_| true, read, meet, join)
+        self.fold_cells_where(self.cells(w), cut, |_| true, read, meet, join)
     }
 
-    /// [`NurbsBoxes::fold_cells`] over the touched cells whose spans
+    /// [`NurbsBoxes::fold_cells`] over the cells of `range` whose spans
     /// `keep` admits; `None` when it admits none.
     fn fold_cells_where<R>(
         &self,
-        w: UvWindow,
+        range: CellRange,
         cut: Option<(bool, bool)>,
         keep: impl Fn((Span<'a>, Span<'a>)) -> bool,
         read: impl Fn(&CellNet) -> R,
         meet: impl Fn(R, R) -> R,
         join: impl Fn(R, R) -> R,
     ) -> Option<R> {
-        let range = self.cells(w);
         let mut out: Option<R> = None;
         for su in range.u.0..=range.u.1 {
             for sv in range.v.0..=range.v.1 {
@@ -2722,6 +2966,51 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             boxes: self,
             w,
             first: self.first_order_box(w),
+            again: true,
+        }
+    }
+
+    /// **[`Self::rect_read`] in a frame that few windows are read in**: over
+    /// more than [`FRAMED_CELLS`] cells, the box of the control points that
+    /// those cells read, where these reach no further than [`FRAMED_REACH`]
+    /// of the window's lengths. The wall over the window is a mean of them,
+    /// each weight being positive. It is wider than the wall there by what of
+    /// the wall that reach takes in past the window, and it writes no cell's
+    /// nets in the frame, which over a window of many cells is most of what a
+    /// reading costs in time and in what it keeps.
+    /// A refined net's cells are not the control points', and are read.
+    pub(crate) fn framed_read(&self, w: UvWindow) -> RectRead<'_, 'a, T> {
+        let whole = self.clamped(w);
+        let (ku, kv) = self.cell_knots();
+        // The cells `r` touches, the control points they read, and whether
+        // those lie about it: point `i` is of the knots `i + 1` to `i + p`.
+        let reads = |k: &KnotVector, r: ParamRange| {
+            let (first, last) = k.span_range(r);
+            let (first, last, p) = (first.index(), last.index(), k.degree());
+            let reach = k.knots()[last + p] - k.knots()[first + 1 - p];
+            let about = reach <= FRAMED_REACH * (r.end() - r.start());
+            (cells_of(k, first..=last), first - p..=last, about)
+        };
+        let ((us, rows, u_about), (vs, columns, v_about)) =
+            (reads(ku, whole.u), reads(kv, whole.v));
+        if self.grid.is_some() || us * vs <= FRAMED_CELLS || !(u_about && v_about) {
+            return self.rect_read(w);
+        }
+        let across = self.surface.control().len() / ku.control_count().max(1);
+        let points = rows.flat_map(|i| columns.clone().map(move |j| i * across + j));
+        let boxed = points
+            .map(|at| {
+                let p = self.surface.control()[at];
+                let p = [p.x, p.y, p.z].map(Interval::from_certified);
+                let [x, y, z] = self.seat.map_or(p, |seat| seat.point(p));
+                Box3 { x, y, z }
+            })
+            .reduce(Box3::hull);
+        RectRead {
+            boxes: self,
+            w,
+            first: boxed.unwrap_or_else(refused_box),
+            again: false,
         }
     }
 
@@ -2800,7 +3089,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         };
         let bu = basis_funs_in(su, Interval::point(u));
         let bv = basis_funs_in(sv, Interval::point(v));
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         // Read twice, about the origin and about the window's corner
         // control point `o` (a point), and met: both enclose the one
         // exact point. `S − o = Σ bw·(P − o) / Σ bw` in ℝ, and each
@@ -2884,7 +3173,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             })
             .as_ref()?;
         let (su, sv) = (win.span_u(), win.span_v());
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         let window = (0..=su.degree())
             .flat_map(|i| (0..=sv.degree()).map(move |j| win.row(i) + j))
             .map(|idx| {
@@ -2954,7 +3243,7 @@ impl CellGrid {
         let homogeneous: Vec<[Interval; 4]> = surface
             .control()
             .iter()
-            .zip(surface.weights())
+            .zip(surface.held_weights())
             .map(|(p, &w)| {
                 let w = Interval::from_certified(w);
                 let [x, y, z] = [p.x, p.y, p.z].map(|x| w * Interval::from_certified(x));
@@ -3201,7 +3490,7 @@ impl<'a> Block<'a> {
     /// Its points are written in `seat` where one is given.
     fn of_cell<T: CertifiedBounds>(win: SurfaceWindow<'a, T>, seat: Option<&Seat>) -> Option<Self> {
         let s = win.surface();
-        let (ctl, wts) = (s.control(), s.weights());
+        let (ctl, wts) = (s.control(), s.held_weights());
         Self::of_spans((win.span_u(), win.span_v()), win.stride(), |k| {
             let (p, &w) = ctl.get(k).zip(wts.get(k))?;
             let p = [p.x, p.y, p.z].map(Interval::from_certified);
@@ -3443,6 +3732,84 @@ pub(super) mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             radius: geom::Radius::fixture(0.6, geom_core::Tol::witness()),
+        }
+    }
+
+    /// A leaning wall of semi-axes 0.7 and 0.4.
+    fn oval() -> Surface<f64> {
+        let radius = |r| geom::Radius::fixture(r, geom_core::Tol::witness());
+        Surface::EllipticCylinder {
+            frame: geom::Frame::new(
+                Point3::new(-0.2, 0.1, 0.3),
+                Vec3::new(0.4, 0.1, 0.9),
+                Vec3::new(0.9, 0.3, -0.4),
+            ),
+            section: geom::SectionAxes::new(radius(0.7), radius(0.4)),
+        }
+    }
+
+    /// [`oval`]'s form `(m/2)(x²/a² + y²/b² − 1)` and its gradient, each
+    /// written out in the section's coordinates.
+    fn oval_form(s: &Surface<f64>, p: Point3<f64>) -> (f64, Vec3<f64>) {
+        let Surface::EllipticCylinder { frame, section } = *s else {
+            panic!("an elliptic cylinder")
+        };
+        let (a, b) = (section.semi_u(), section.semi_v());
+        let m = a.min(b);
+        let q = p - frame.origin();
+        let (x, y) = (q.dot(frame.u_ref()), q.dot(frame.v_ref()));
+        (
+            0.5 * m * (x * x / (a * a) + y * y / (b * b) - 1.0),
+            frame.u_ref() * (m * x / (a * a)) + frame.v_ref() * (m * y / (b * b)),
+        )
+    }
+
+    /// **An elliptic wall's enclosures hold its form and its gradient, and
+    /// read a distance in metres from below.** At a grid of a box's points
+    /// both hold the form written out; at a point a hundredth of a
+    /// millimetre off the wall along its normal, all round, the form is at
+    /// most that distance and at least the semi-axes' ratio of it, to
+    /// first order. [`implicit_reach`] is at least the distance there.
+    ///
+    /// Mutants, each red: the greater semi-axis for the lesser in the scale,
+    /// which reads past the distance at the ends of the shorter axis; the
+    /// reach without the ratio.
+    #[test]
+    fn an_elliptic_walls_enclosures_hold_its_form_and_floor_its_distance() {
+        let wall = oval();
+        for size in [0.5, 0.01] {
+            let corner = Point3::new(0.3, -0.2, 0.1);
+            let b = Box3::between(corner, corner + Vec3::new(0.4, 0.4, 0.3) * size);
+            let (f, g) = (
+                implicit_enclosure(&wall, b),
+                implicit_gradient_enclosure(&wall, b),
+            );
+            assert!(f.is_certified() && g.iter().all(|g| g.is_certified()));
+            for n in 0..125 {
+                let at = |s: Interval, n: i32| s.lo() + (s.hi() - s.lo()) * f64::from(n) / 4.0;
+                let x = Point3::new(at(b.x, n % 5), at(b.y, n / 5 % 5), at(b.z, n / 25));
+                let (v, d) = oval_form(&wall, x);
+                assert!(f.lo() - 1e-14 <= v && v <= f.hi() + 1e-14, "{v} in {f:?}");
+                for (g, d) in g.iter().zip([d.x, d.y, d.z]) {
+                    assert!(g.lo() - 1e-14 <= d && d <= g.hi() + 1e-14, "{d} in {g:?}");
+                }
+            }
+        }
+        let off = 1e-5;
+        for k in 0..32 {
+            let u = core::f64::consts::TAU * f64::from(k) / 32.0;
+            let on = wall.eval(u, 0.3);
+            let p = on + implicit_gradient(&wall, on).normalize() * off;
+            let f = implicit_enclosure(&wall, Box3::between(p, p));
+            assert!(
+                f.hi() <= off * (1.0 + 1e-4) && f.lo() >= off * (0.4 / 0.7) * (1.0 - 1e-4),
+                "at {u}: {f:?} for {off}"
+            );
+            let reach = implicit_reach(&wall, Box3::between(p, p)).unwrap();
+            assert!(
+                reach >= off * (1.0 - 1e-4),
+                "at {u}: a reach of {reach} for {off}"
+            );
         }
     }
 
@@ -3895,8 +4262,7 @@ pub(super) mod tests {
     /// [`a_rigidly_mapped_wall_reads_the_seated_chart_speeds_floors_and_tube`]
     /// went red on the two-span patch's second-window margin, which sits
     /// at 0.0027 of its stretch: each map moved it by about 4e-15, past
-    /// a few hundred ulps of 0.0027 and within a few dozen of one
-    /// (`work/ssiarith/rigid-map-chart-readings-fuzz-reds-past-its-rounding-bound.md`).
+    /// a few hundred ulps of 0.0027 and within a few dozen of one.
     /// Each map, written down: every speed and pad stays within its
     /// rounding at its own value, every margin within its rounding at
     /// one, and every floor decides as seated.
@@ -4729,10 +5095,7 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: of(&frame),
-                slope,
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.placed(of(&cone.held_frame()))),
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4798,10 +5161,9 @@ pub(super) mod tests {
                 frame: turned(&frame, frame.axis(), 0.0, flipped),
                 ring,
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: turned(&frame, frame.axis(), 0.0, false),
-                slope,
-            },
+            Surface::Cone(cone) => {
+                Surface::Cone(cone.placed(turned(&cone.held_frame(), cone.axis(), 0.0, false)))
+            }
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4847,14 +5209,14 @@ pub(super) mod tests {
     /// A cone about [`cylinder`]'s axis, its section `0.51` in radius at
     /// `z = 0` and opening upward.
     fn horn() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.5, 0.0, -2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.25),
-        }
+            geom::ConeSlope::fixture_half_angle(0.25),
+        ))
     }
 
     /// A curved partner of each kind and a wall by it: the nearly
@@ -5773,7 +6135,7 @@ pub(super) mod tests {
     }
 
     /// **The one-point enclosure holds the quantity on every quadratic
-    /// pairing**: plane, sphere and cylinder, each against each, at a
+    /// pairing**: plane, sphere and either cylinder, each against each, at a
     /// grid of a box's points, its corners among them. Over a box wide
     /// against their radii the second-order term carries the width, and
     /// over one a fiftieth of that the first-order term does.
@@ -5794,7 +6156,11 @@ pub(super) mod tests {
             ),
             radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
         };
-        let kinds = [plane, sphere(), cylinder(), tilted];
+        let kinds = [plane, sphere(), cylinder(), tilted, oval()];
+        let gradient = |s: &Surface<f64>, x| match s {
+            Surface::EllipticCylinder { .. } => oval_form(s, x).1,
+            _ => implicit_gradient(s, x),
+        };
         let corner = Point3::new(0.9, -0.3, 0.2);
         let e = Vec3::new(0.2, 0.9, -0.4).normalize();
         for size in [1.0, 0.02] {
@@ -5809,9 +6175,7 @@ pub(super) mod tests {
                         let at =
                             |s: Interval, n: i32| s.lo() + (s.hi() - s.lo()) * f64::from(n) / 4.0;
                         let x = Point3::new(at(b.x, n % 5), at(b.y, n / 5 % 5), at(b.z, n / 25));
-                        let value = implicit_gradient(s1, x)
-                            .cross(implicit_gradient(s2, x))
-                            .dot(e);
+                        let value = gradient(s1, x).cross(gradient(s2, x)).dot(e);
                         assert!(
                             one.lo() <= value && value <= one.hi(),
                             "{:?} × {:?}, size {size}: {value:e} at {x:?} outside {one:?}",
@@ -5902,10 +6266,10 @@ pub(super) mod tests {
             matches!(tube_margin(read), Some(Clearance::Straddles(_))),
             "and is no graph: {read:?}"
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.6),
+        ));
         let beside = Box3::around(Point3::new(0.6, 0.1, 0.9), 0.02);
         let (read, two) = (
             graph_quantity(&cone, &sphere(), beside, e),
@@ -6371,10 +6735,10 @@ pub(super) mod tests {
         } else {
             Vec3::new(0.0, 1.0, 0.0)
         };
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     fn plane(origin: [f64; 3], normal: [f64; 3]) -> Surface<f64> {
@@ -6621,14 +6985,14 @@ pub(super) mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let torus = Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -6639,7 +7003,7 @@ pub(super) mod tests {
         };
         let b = Box3::around(Point3::new(0.8, 0.2, 0.1), 0.05);
         let mut seen = Vec::new();
-        for s in [plane, cylinder(), cone, sphere(), torus] {
+        for s in [plane, cylinder(), oval(), cone, sphere(), torus] {
             let kind = s.kind();
             seen.push(kind);
             let encloses = implicit_enclosure(&s, b).is_certified()
@@ -7121,6 +7485,40 @@ pub(super) mod tests {
             holds(both, right, 1e-12) && holds(both, left, 1e-6),
             "[0.4, ½] reads both spans at ½"
         );
+    }
+
+    /// **A window on a crease line reads the derivative from each side**
+    /// ([`NurbsBoxes::deriv_box_closed`]): over the two-span patch's C0
+    /// crease at `u = ½`, at a point of it and along a stretch, the closed
+    /// box of `S_u` holds the value the crease has from either side. A
+    /// window ending on the crease still reads its own span's alone.
+    #[test]
+    fn a_window_on_a_crease_reads_its_derivative_from_each_side() {
+        let s = multiplicity_2_patch();
+        let boxes = NurbsBoxes::new(&s);
+        let h = 2f64.powi(-30);
+        // Each side's `S_u` at `(½, v)`, the lower as its limit.
+        let sides = |v: f64| {
+            let near = s.ders(0.5 - h, v);
+            [near.du + near.duu * h, s.ders(0.5, v).du]
+        };
+        let holds = |d: Box3, x: Vec3<f64>| {
+            [(d.x, x.x), (d.y, x.y), (d.z, x.z)]
+                .iter()
+                .all(|(c, x)| c.lo() - 1e-6 <= *x && *x <= c.hi() + 1e-6)
+        };
+        for (lo, hi) in [(0.3, 0.3), (0.2, 0.4), (0.0, 1.0)] {
+            let d = boxes.deriv_box_closed(win((0.5, 0.5, lo, hi)), true);
+            for v in [lo, 0.5 * (lo + hi), hi] {
+                let [below, above] = sides(v);
+                assert!((above - below).norm() > 1e-3, "FIXTURE: a crease at {v}");
+                assert!(holds(d, below), "[{lo}, {hi}] at {v}, from below: {d:?}");
+                assert!(holds(d, above), "[{lo}, {hi}] at {v}, from above: {d:?}");
+            }
+        }
+        let [below, above] = sides(0.3);
+        let ends_there = boxes.deriv_box_closed(win((0.499, 0.5, 0.3, 0.3)), true);
+        assert!(holds(ends_there, below) && !holds(ends_there, above));
     }
 
     /// **The jet shrinks with its window.** `S_uu` of the rational wall

@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found by the first review of PR 7931 (ONEROUND's `a-whole-face-verdict-is-minted-only-from-the-face`), finding m-6, on its probe `probe_hinged_slabs`; pinned by `crates/topo/tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`, `a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split` (the "slab 2 × 100" pose). Base and head read alike.
+Found by the first review of PR 7931 (ONEROUND's `a-whole-face-verdict-is-minted-only-from-the-face`), finding m-6, on its probe `probe_hinged_slabs`; pinned by `crates/topo/tests/a_definite_sign_over_a_face_is_levered_past_its_displacement_arm.rs`, `a_strip_within_the_band_of_the_plane_over_its_whole_top_is_whole` (the "slab 2 × 100" pose). Base and head read alike.
 
 A slab whose top face (`z = 1`) is 2 along a side and 100 deep, with a vertex in the middle of that side (the side bent in 1/100 there, so the corner is cut at a divider). The split plane is hinged on the side through that vertex and turned `k·ε` per unit of depth.
 
@@ -21,3 +21,5 @@ For one sign of `k` the body lies wholly below the plane and touches it along th
 The cause is in rule (b)'s reading of the star, not in rule (a)'s verdict (which is right here: the face is not in the plane): a divider On at its own reach between two On edges of a face that is definitely clear of the plane has nowhere to go in the table (`splitting/rules.rs`, module docs, "no consecutive ONs"). The walk reads the divider at the corner's arm; the face's side past that arm is what would class it.
 
 On a strip 100 along the side and 1 deep the same refusal appears at `k = ±0.5` with every point of the face within `0.5ε` of the plane, where rule (a)'s oblique is itself wrong: that half is `work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`.
+
+**Half answered (2026-12-29).** The split now answers a body that is nowhere past the plane before it reads a star, so the slab under a plane that rises off it, and the strip under either turn, are whole below. What is left is the other sign on the slab: the plane cuts a wedge `50ε` thick at its far end off the top, and the split refuses `ConsecutiveOnSectors` at the middle vertex.

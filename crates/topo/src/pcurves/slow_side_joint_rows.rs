@@ -12,13 +12,17 @@
 //! `joint-exit-held` (the exit held to the domain where the net closes) reds
 //! [`a_joint_past_a_seam_is_measured_on_its_own_lap`] and the rows of
 //! `joint_past_a_seam_rows`;
+//! `joint-box-unread` (the whole net's stretch the only one) reds
+//! [`a_step_on_a_slow_part_is_closed_by_the_stretch_there`];
+//! `joint-box-at-its-foot` (the step's box read at its low corner) reds
+//! [`a_step_is_not_closed_by_the_stretch_at_one_end`];
 //! `open-gap-skips-the-fits` (the fits asked of a definite gap alone) reds
 //! [`an_open_gap_at_a_fit_is_asked_of_the_fit`].
 
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::{Pcurve, PcurveCache};
+use geom_brep::{ChartAxis, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point2, Point3, Real, Sign, Tol};
 
@@ -113,6 +117,87 @@ fn a_gap_the_chart_shows_is_definite() {
     }
 }
 
+/// **A step is closed by the chart's stretch where it lies.** The sheet's
+/// speed runs from a half to 1.5: at the slow end a step of 0.7 zeros in the
+/// model is past the band at the whole net's stretch, and at the fast end
+/// the same step in the chart is past it in truth. At both scalars, and
+/// from either end of the step.
+#[test]
+fn a_step_on_a_slow_part_is_closed_by_the_stretch_there() {
+    fn read<T: geom_core::Decide>(lift: fn(f64) -> T) {
+        let surface = Surface::Nurbs(Arc::new(slow_at_its_side(0.25).fixture_at(lift)));
+        let d = 1.4 * band().zero();
+        for (at, closes) in [(0.0, true), (0.01, true), (1.0 - d, false)] {
+            for (exit, entry) in [(at, at + d), (at + d, at)] {
+                let step = JointStep {
+                    chart: DescribedChart::of(&surface),
+                    net: surface.spline_chart().unwrap(),
+                    exit: Point2::new(lift(exit), lift(0.5)),
+                    entry: Point2::new(lift(entry), lift(0.5)),
+                    closed: [false; 2],
+                    free: [false; 2],
+                };
+                let got = step.decide(PcurveJointRead::Continuity, T::zero(), band());
+                assert_eq!(
+                    matches!(got, Ok(Sign::Zero)),
+                    closes,
+                    "from {exit:e} to {entry:e}: {got:?}"
+                );
+                assert!(!matches!(got, Ok(Sign::Positive)), "{got:?}");
+            }
+        }
+    }
+    read::<f64>(|x| x);
+    read::<Interval>(Interval::from_f64);
+}
+
+/// **The stretch where the step lies counts down to a sixteenth of the whole
+/// net's.** One step in the model, 0.95 zeros, on two sheets pinched before
+/// the middle of the domain: it closes where the pinch is slower than the
+/// rest by 15.5, and is open where it is by 17.
+#[test]
+fn a_step_on_a_pinch_past_a_sixteenth_is_open() {
+    for (slower, closes) in [(15.5, true), (17.0, false)] {
+        let share = 1.0 / (1.0 + slower);
+        let control = [0.0, share, 1.0]
+            .into_iter()
+            .flat_map(|x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 0.0, 1.0)]);
+        let broken = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let sheet = Surface::Nurbs(Arc::new(
+            NurbsSurface::new(broken, unit(1), control.collect(), vec![1.0; 6]).unwrap(),
+        ));
+        let d = 0.95 * band().zero() / (2.0 * share);
+        let got = step(&sheet, Point2::new(0.1, 0.5), Point2::new(0.1 + d, 0.5)).decide(
+            PcurveJointRead::Continuity,
+            0.0,
+            band(),
+        );
+        assert_eq!(matches!(got, Ok(Sign::Zero)), closes, "{slower}: {got:?}");
+    }
+}
+
+/// **A step is not closed by the stretch at one of its ends.** The sheet's
+/// speed is a half before the middle of its domain and 1.5 past it, and the
+/// step runs 0.8 zeros in the chart either side: 1.6 zeros in the model, and
+/// 0.8 at the speed of its first end.
+#[test]
+fn a_step_is_not_closed_by_the_stretch_at_one_end() {
+    let at = |x: f64, z: f64| Point3::new(x, 0.0, z);
+    let control = [0.0, 0.25, 1.0]
+        .iter()
+        .flat_map(|&x| [at(x, 0.0), at(x, 1.0)]);
+    let broken = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let sheet = Surface::Nurbs(Arc::new(
+        NurbsSurface::new(broken, unit(1), control.collect(), vec![1.0; 6]).unwrap(),
+    ));
+    let d = 0.8 * band().zero();
+    let (a, b) = (Point2::new(0.5 - d, 0.5), Point2::new(0.5 + d, 0.5));
+    for (exit, entry) in [(a, b), (b, a)] {
+        let got = step(&sheet, exit, entry).decide(PcurveJointRead::Continuity, 0.0, band());
+        assert!(got.is_err(), "{got:?}");
+    }
+}
+
 /// **A definite step is definite whichever channel is open**: the `u`
 /// share is open on the slow side, and the `v` share is a metre's tenth.
 #[test]
@@ -161,15 +246,9 @@ fn a_step_across_a_seam_is_read_a_period_back() {
     assert!(got.is_ok(), "the seam itself: {got:?}");
 }
 
-/// A cubic ring closed in `u`, its seam at `(0, 1)`, swept a metre along
-/// `z`; the weights of its last row's far end are `last`.
-fn ring(last: f64) -> NurbsSurface<f64> {
-    let net = swept(
-        &[(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0)),
-    );
-    let mut weights = vec![1.0; 8];
-    weights[7] = last;
-    NurbsSurface::new(unit(3), unit(1), net.control().to_vec(), weights).unwrap()
+/// A cubic ring closed in `u`, its seam at `(0, 1)`, swept a metre along `z`.
+fn ring() -> NurbsSurface<f64> {
+    swept(&[(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0)))
 }
 
 /// The joint from `exit` into the line that leaves `entry` along `v`, both
@@ -198,13 +277,44 @@ fn ring_joint<T: geom_core::Decide>(
     }
 }
 
+/// **On a net closed both ways a long gap shows over a box**, wherever the
+/// step meets the seams. This one meets the `u` seam a quarter along and the
+/// `v` seam three quarters along: points there are on no lap, and 25 m of
+/// step is left to the others ([`geom_brep::MEASURED_PARTS`]).
+#[test]
+fn a_step_over_both_seams_is_a_gap_over_a_box() {
+    let ring = [(0.0, 1.0), (4.0, -3.0), (-4.0, -3.0), (0.0, 1.0)];
+    let control = ring
+        .iter()
+        .flat_map(|&(x, y)| ring.map(|(p, z)| Point3::new(x * (9.0 + p), y * (9.0 + p), z)))
+        .collect();
+    let torus = NurbsSurface::new(unit(3), unit(3), control, vec![1.0; 16]).unwrap();
+    let surface = Surface::Nurbs(Arc::new(torus.fixture_at(Interval::from_f64)));
+    let (exit, entry) = (
+        [-0.897_123_950_506_488_2, -0.287_348_228_669_181_86],
+        [-1.308_628_148_480_535_5, 0.095_782_742_889_727_32],
+    );
+    let periods = ChartPeriods::of(&surface, band());
+    assert!(periods.u().is_some() && periods.v().is_some());
+    let got = decide_plain_joint(
+        DescribedChart::of(&surface),
+        &Pcurve::iso_line_for_tests(entry, [0.0, 1.0]).unwrap(),
+        Interval::from_f64(0.0),
+        Point2::new(Interval::from_f64(exit[0]), Interval::from_f64(exit[1])),
+        torus.eval(entry[0] + 2.0, entry[1]).map(Interval::from_f64),
+        periods,
+        band(),
+    );
+    assert!(matches!(got, Err(PinMiss::Discontinuity)), "{got:?}");
+}
+
 /// **A joint past a seam is measured where it lies.** Exit and entry each
 /// on the domain or a lap past either end: a gap near ε is open, and one of
 /// metres is a gap, beside the seam and across it.
 #[test]
 fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
     fn read<T: geom_core::Decide>(lift: fn(f64) -> T) {
-        let net = ring(1.0);
+        let net = ring();
         let d = 1.2 * band().zero();
         for (exit, entry) in [
             (0.3, 0.3),
@@ -230,21 +340,6 @@ fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
     read::<Interval>(Interval::from_f64);
 }
 
-/// **The seam's own jump is no part of the step.** The ring's two sides
-/// have the same control points and other weights, so it closes and its
-/// sides stand metres apart half-way up. A step a hair long across the seam
-/// there is not measured as that jump.
-#[test]
-fn a_seams_jump_is_not_the_steps_length() {
-    let net = ring(3.0);
-    assert!(apart(&net, [0.0, 0.5], [1.0, 0.5]) > 0.1, "the sides part");
-    let d = 0.1 * band().zero();
-    for (exit, entry) in [(1.0 - d, d), (d, 1.0 - d), (1.0 - d, 1.0 + d), (-d, d)] {
-        let got = ring_joint::<f64>(&net, (exit, entry, 0.5), |x| x);
-        assert_eq!(got, "undecided", "from {exit:e} to {entry:e}");
-    }
-}
-
 /// The step from `exit` to `entry` on the open chart of `sheet`.
 fn step(sheet: &Surface<f64>, exit: Point2<f64>, entry: Point2<f64>) -> JointStep<'_, f64> {
     JointStep {
@@ -254,6 +349,32 @@ fn step(sheet: &Surface<f64>, exit: Point2<f64>, entry: Point2<f64>) -> JointSte
         entry,
         closed: [false; 2],
         free: [false; 2],
+    }
+}
+
+/// **The seam's own jump is no part of the step.** The ring's two sides part
+/// by a weight, within the band, so it closes: a step a hair long across the
+/// seam, where they part the most, is measured as the hair.
+///
+/// *Breaks if* two points on two sides of a seam are measured between.
+#[test]
+fn a_closing_seams_jump_is_not_the_steps_length() {
+    let even = ring();
+    let mut weights = even.weights().to_vec();
+    *weights.last_mut().unwrap() = 1.0 + 1.6 * band().zero();
+    let net = NurbsSurface::new(unit(3), unit(1), even.control().to_vec(), weights).unwrap();
+    assert!(geom_brep::spline_net_closes(&net, ChartAxis::U, band()));
+    let jump = apart(&net, [0.0, 0.5], [1.0, 0.5]);
+    assert!(jump > 0.3 * band().zero(), "the sides part by {jump:e}");
+    let sheet = Surface::Nurbs(Arc::new(net));
+    let d = 1e-3 * band().zero();
+    for (exit, entry) in [(1.0 - d, 1.0 + d), (d, -d)] {
+        let across = JointStep {
+            closed: [true, false],
+            ..step(&sheet, Point2::new(exit, 0.5), Point2::new(entry, 0.5))
+        };
+        let reach = across.reach();
+        assert!(reach < 0.5 * jump, "from {exit:e} to {entry:e}: {reach:e}");
     }
 }
 

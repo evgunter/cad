@@ -14,8 +14,8 @@ use editor_core::coincide::{Component, MateEdit, Recourse};
 use editor_core::{
     Advisory, Bodies, BodyRead, CancelToken, CapEnd, CheckEvidence, CheckFinding, ChecksConfig,
     Coord, Dimension, DocEdit, EvalOptions, Formula, MateSense, NamedCoincidence, Node, Operand,
-    Placed, ProfileDoc, ProgramStep, ProgramTarget, RecipeNodeId, Recording, RoleSeg, Severity,
-    SlotId, Speaker, TargetAxis, VarId, VarKind, VarName,
+    Placed, ProfileDoc, ProgramStep, ProgramTarget, RecipeNodeId, Recording, Severity, SlotId,
+    Speaker, TargetAxis, VarId, VarKind, VarName,
 };
 use geom_core::Tol;
 use topo::Relation;
@@ -75,19 +75,13 @@ fn alike(a: &NamedCoincidence, b: &NamedCoincidence) -> bool {
 fn stands(a: &ProfileDoc, b: &ProfileDoc, placement: RecipeNodeId) -> bool {
     let [a, b] = [a, b].map(|doc| {
         editor_core::SolvedPoses::of(doc, &run(doc))
-            .relative_map(placement)
+            .relative(placement)
             .unwrap_or_else(|| panic!("{placement:?} stands its copy"))
     });
     let apart = |u: geom_core::Vec3<f64>, v: geom_core::Vec3<f64>| (u - v).norm() > 1e-9;
-    let (l, m) = (a.linear, b.linear);
-    ![
-        (l.c0, m.c0),
-        (l.c1, m.c1),
-        (l.c2, m.c2),
-        (a.translation, b.translation),
-    ]
-    .into_iter()
-    .any(|(u, v)| apart(u, v))
+    let axes = [(a.u(), b.u()), (a.v(), b.v()), (a.w(), b.w())];
+    (a.origin() - b.origin()).norm() <= 1e-9
+        && !axes.into_iter().any(|(u, v)| apart(u.get(), v.get()))
 }
 
 /// **`doc` with the edit `recourse` names made** through the public
@@ -196,8 +190,19 @@ fn slab(r: &mut Recorder, (x0, x1): (f64, f64), h: f64) -> RecipeNodeId {
 }
 
 /// The cap `end` of the extrude `of`, read in the body `body`.
-fn cap(body: RecipeNodeId, of: RecipeNodeId, end: CapEnd) -> Operand {
-    Operand::select(body, vec![fname(of, RoleSeg::Cap(end))])
+fn cap(
+    doc: &editor_core::ProfileDoc,
+    body: RecipeNodeId,
+    of: RecipeNodeId,
+    end: CapEnd,
+) -> Operand {
+    Operand::select(
+        body,
+        vec![fname(
+            of,
+            editor_core::test_support::cap_role(doc, of, end, geom_core::Tol::witness()),
+        )],
+    )
 }
 
 /// A bundle resting `on` against `to`, slid `x` along the target's `x`.
@@ -254,7 +259,7 @@ fn ring(r: &mut Recorder, (inner, outer): (f64, f64), (lo, hi): (f64, f64)) -> R
     revolved(
         r,
         vec![
-            ProgramStep::At(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo])),
             to(outer, lo),
             to(outer, hi),
             to(inner, hi),
@@ -405,16 +410,12 @@ fn a_copy_placed_by_values_is_offered_the_mate_that_proves_the_row() {
         slab(&mut r, (0.0, 1.0), 1.0),
         slab(&mut r, (0.0, 1.0), 0.75),
     );
-    let first_copy = placed_in(
-        &mut r,
-        &floor.into(),
-        first.into(),
-        resting(
-            cap(first, first, CapEnd::Start),
-            cap(floor, floor, CapEnd::End),
-            0.0,
-        ),
+    let rest = resting(
+        cap(&r.doc, first, first, CapEnd::Start),
+        cap(&r.doc, floor, floor, CapEnd::End),
+        0.0,
     );
+    let first_copy = placed_in(&mut r, &floor.into(), first.into(), rest);
     let second_copy = placed_in(
         &mut r,
         &floor.into(),
@@ -509,24 +510,20 @@ fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             &floor.into(),
             body.into(),
             resting(
-                cap(body, body, CapEnd::Start),
-                cap(floor, floor, CapEnd::End),
+                cap(&r.doc, body, body, CapEnd::Start),
+                cap(&r.doc, floor, floor, CapEnd::End),
                 x,
             ),
         )
     };
     let block_copy = on_floor(&mut r, block, 0.0);
     let pillar_copy = on_floor(&mut r, pillar, 2.0);
-    let span_copy = placed_in(
-        &mut r,
-        &floor.into(),
-        span.into(),
-        resting(
-            cap(span, span, CapEnd::Start),
-            cap(pillar_copy, pillar, CapEnd::End),
-            2.0,
-        ),
+    let rest = resting(
+        cap(&r.doc, span, span, CapEnd::Start),
+        cap(&r.doc, pillar_copy, pillar, CapEnd::End),
+        2.0,
     );
+    let span_copy = placed_in(&mut r, &floor.into(), span.into(), rest);
     assembled(&mut r, &[floor, block_copy, pillar_copy, span_copy]);
     (r.doc, block, pillar)
 }
@@ -650,15 +647,14 @@ const NAMED: [(&str, [usize; 2]); 5] = [
 ];
 
 /// Whether this law leaves out the corpus document `name`:
-/// `cone_on_sphere`'s checks do not run at `f64`, and the door's replay of
-/// the two dice, `die` and the composed one's tour, costs minutes each, of
-/// which `die` is offered five variable edits.
+/// the door's replay of the two dice, `die` and the composed one's tour,
+/// costs minutes each, of which `die` is offered five variable edits.
 ///
 /// The tour is told by its ending. CI's per-PR slow set runs every row of
 /// a name that an added line spells, and two sweeps' rows of the tour's
 /// name need some 12 GB each.
 fn left_out(name: &str) -> bool {
-    ["cone_on_sphere", "die"].contains(&name) || name.ends_with("_tour")
+    name == "die" || name.ends_with("_tour")
 }
 
 /// How many tests the corpus is dealt over.
@@ -859,16 +855,12 @@ fn two_slabs_under_a_third() -> ProfileDoc {
         slide.1 = Formula::zero(Dimension::Length);
     }
     let beside = placed_in(&mut r, &first.into(), second.into(), at_zero);
-    let over = placed_in(
-        &mut r,
-        &first.into(),
-        top.into(),
-        resting(
-            cap(top, top, CapEnd::Start),
-            cap(first, first, CapEnd::End),
-            0.0,
-        ),
+    let rest = resting(
+        cap(&r.doc, top, top, CapEnd::Start),
+        cap(&r.doc, first, first, CapEnd::End),
+        0.0,
     );
+    let over = placed_in(&mut r, &first.into(), top.into(), rest);
     unioned(&mut r, vec![first.into(), beside.into(), over.into()]);
     r.doc
 }

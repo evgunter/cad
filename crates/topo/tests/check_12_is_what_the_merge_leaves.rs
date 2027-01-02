@@ -130,6 +130,7 @@ fn a_sphere_dome_split_by_a_meridian_is_refused_where_the_merge_glues_it() {
         ),
         "check 12 refuses the split, at the arc, and nothing else: {found:?}"
     );
+    reads_no_cover_at_a_finish(&body);
     let mut merged = body.clone();
     let outcome = merged
         .merge_coplanar_faces(tol)
@@ -146,6 +147,18 @@ fn a_sphere_dome_split_by_a_meridian_is_refused_where_the_merge_glues_it() {
         Ok(()),
         "what the merge leaves is maximal"
     );
+}
+
+/// Check 12 of `body` at its finish finds, and leaves on the log, what it
+/// does of the body alone, its scan's balls and its trial merge's taken off
+/// the finish's boxes and no cover read again.
+fn reads_no_cover_at_a_finish(body: &Body<f64>) {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let [alone, finishing] = topo::test_support::check_12_both_ways(body, band, tol);
+    assert_eq!((finishing.found, finishing.log), (alone.found, alone.log));
+    assert!(alone.covers > 0, "the premise: the pairs ask for balls");
+    assert_eq!(finishing.covers, 0);
 }
 
 /// **A dome whose chart has its pole in one half stays split.** The chart's
@@ -217,4 +230,5 @@ fn a_split_dome_with_its_charts_pole_in_one_half_stays_split() {
         "{outcome:?}"
     );
     assert_eq!(was(&body), (3, 5, 4), "the body is as it was found");
+    reads_no_cover_at_a_finish(&body);
 }

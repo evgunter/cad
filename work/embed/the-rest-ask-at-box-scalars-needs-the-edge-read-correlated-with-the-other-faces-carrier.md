@@ -72,3 +72,12 @@ and comes back to 0.01, 0.5 or 0.95 of the band. The pair asked alone:
   refuses it on `Departure`.
 - So the row stays P2. A whole body that reads `Embedded` at `Interval`
   with such an edge in it would raise it.
+
+## 2026-12-28: tier 3 holds the shared end (EMBEDGATE)
+
+Where the run starts, at an end of the shared edge, tier 3 keeps two numbers over
+the family: the edge's end off its vertex (`Tier3Facts::end_pins`) and the vertex
+off a plane face (`Tier3Facts::vertices_on_plane`). So the head's distance there
+can start from their sum and not from the lifted enclosure, as `injective`'s
+`Rests` reads a shared edge. Past the end the run still needs the edge's rate read
+together with the plane, which neither gives. Not built.

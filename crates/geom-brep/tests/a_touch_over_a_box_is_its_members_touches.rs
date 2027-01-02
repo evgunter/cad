@@ -45,10 +45,10 @@ fn touches<T: Decide>(turn: T, past: f64) -> Result<Vec<Point3<T::Value>>, Secti
     let up = Vec3::new(z, z, one);
     let ruling = radial * k(sa) + up * k(ca);
     let normal = radial * k(ca) - up * k(sa);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), up, Vec3::new(one, z, z)),
-        slope: geom::ConeSlope::fixture_half_angle(k(ALPHA)),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), up, Vec3::new(one, z, z)),
+        geom::ConeSlope::fixture_half_angle(k(ALPHA)),
+    ));
     let rod = Surface::Cylinder {
         frame: geom::Frame::new(
             Point3::origin() + ruling * k(ALONG) + normal * k(0.6),

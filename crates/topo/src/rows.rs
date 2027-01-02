@@ -21,10 +21,12 @@ use crate::census::{CensusRead, LineWedgeRead};
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
+use crate::cuts::CutRead;
 use crate::ruled_region::RuledRegionRead;
 use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
 use crate::sphere_region::SphereRegionRead;
+use crate::tied_vertex::TiedVertexRead;
 use crate::torus_region::TorusRegionRead;
 use crate::validate::AtRestRead;
 
@@ -154,7 +156,9 @@ pub(crate) struct ArcRows<N> {
     /// The distance from the point to a point of the arc in the ball.
     on: N,
     /// A piece's ball's radius: within the band's coincidence threshold
-    /// the piece is a point, and is not halved again.
+    /// the piece is not halved again, unless it may hold a point at the
+    /// query. That one is halved while its radius, read a second time as a
+    /// multiple ([`crate::pieced_arc`]'s `FINEST`), is past the band.
     leaf: N,
 }
 
@@ -184,8 +188,11 @@ impl<N: Copy> ArcRows<N> {
     }
 }
 
-/// The predicate names one caller of [`wedge_holds_named`](crate::validate::wedge_holds_named) decides its
-/// four signs under, so each question's K samples stay its own.
+/// The predicate names that one question of a direction against a wedge
+/// decides its signs under, so each question's K samples stay its own: a
+/// corner's ([`crate::validate::wedge_holds_named`],
+/// [`crate::star::corner::corner_holds`]) and a line's
+/// (`census::strictly_inside`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct WedgeNames<N> {
     /// Whether the direction leaves the wedge's first bound inward.
@@ -557,6 +564,35 @@ geom_core::decisions! {
         WedgeBend,
         /// That side read at its arm's two bounds disagrees.
         WedgeBendStraddle,
+        /// Which side of the cut that made a face a ring falls on, asked of
+        /// the ring's vertices together.
+        RingSide,
+        /// Whether a point on a kept edge lies short of the edge's end, or of
+        /// another point on it.
+        RunEnd,
+        /// Whether a point lies on a kept edge's line: another's end, or a
+        /// vertex that its face's boundary turns back at.
+        RunOn,
+        /// Whether a point stands where it is asked for against a kept edge: on
+        /// its line, and beside its ends as asked. Asked of all of these
+        /// together.
+        RunStands,
+        /// Whether two kept vertices that touch a dropped face stand at one place.
+        OnePlace,
+    }
+}
+
+geom_core::decisions! {
+    /// Which side of the split plane what no section touches is on.
+    pub enum SplitFinishRead {
+        /// Which side the edge's middle is on.
+        EdgeSide,
+        /// Which side of the plane a spline wall leaves an edge that lies in
+        /// it.
+        WallLeaves,
+        /// Which side of the plane a shell that no section touches lies on,
+        /// asked of its vertices and curved edges together.
+        ShellSide,
     }
 }
 
@@ -648,12 +684,12 @@ pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
     bend_straddle: SplitRuleRead::ConeCornerBendStraddle,
 };
 
-/// The census's line-wedge reading (`census::strictly_inside`): tier 3's
-/// pinch-corner reading, asked of a line's wedges under names of its
-/// own, so the K stream keeps the two questions apart. Its `straddle`
-/// never records: `strictly_inside` hands only exact departures, so no
-/// sign is read at two bounds; it names the row only because every
-/// `WedgeNames` carries one.
+/// The census's line-wedge reading (`census::strictly_inside`), which asks
+/// the pinch corner's questions of a line's wedges under names of its own,
+/// so the K stream keeps the two apart. Its `straight` is a direction
+/// against a bound that it may run beside. Its `straddle` records where a
+/// sheet's run is known between two bounds (`wedge_reach::sheet_run`, a face
+/// with a curved edge). Its two bends never record: a line's sheets have none.
 pub(crate) const LINE_WEDGE: WedgeNames<LineWedgeRead> = WedgeNames {
     after_leaving: LineWedgeRead::AfterLeaving,
     before_arriving: LineWedgeRead::BeforeArriving,
@@ -685,6 +721,30 @@ pub(crate) const FATE_CORNER: WedgeNames<FateRead> = WedgeNames {
     straddle: FateRead::WedgeStraddle,
     bend: FateRead::WedgeBend,
     bend_straddle: FateRead::WedgeBendStraddle,
+};
+
+/// Which corner of a moved round wall a straight cut leaves by
+/// (`cuts::corner_holding`).
+pub(crate) const CUT_CORNER: WedgeNames<CutRead> = WedgeNames {
+    after_leaving: CutRead::AfterLeaving,
+    before_arriving: CutRead::BeforeArriving,
+    turn: CutRead::Turn,
+    straight: CutRead::Straight,
+    straddle: CutRead::Straddle,
+    bend: CutRead::Bend,
+    bend_straddle: CutRead::BendStraddle,
+};
+
+/// Tier 3's reading of an edge into a face's corner
+/// (`tied_vertex::into_corner_errors`).
+pub(crate) const INTO_CORNER: WedgeNames<TiedVertexRead> = WedgeNames {
+    after_leaving: TiedVertexRead::IntoCornerAfterLeaving,
+    before_arriving: TiedVertexRead::IntoCornerBeforeArriving,
+    turn: TiedVertexRead::IntoCornerTurn,
+    straight: TiedVertexRead::IntoCornerStraight,
+    straddle: TiedVertexRead::IntoCornerStraddle,
+    bend: TiedVertexRead::IntoCornerWedgeBend,
+    bend_straddle: TiedVertexRead::IntoCornerWedgeBendStraddle,
 };
 
 /// Tier 3's pinch-corner reading (`validate::wedge_holds_tied`).

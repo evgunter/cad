@@ -14,11 +14,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::path::program::pen;
+use profile::path::program::{Step, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
 use profile::{
-    ArcSide, ConstructedProfile, ConstructedSegment, Open, PartialPath, PathError, SketchPlane,
-    Start, Sweep,
+    ArcSide, ConstructedProfile, ConstructedSegment, CoordinateAxis, PartialPath, PathError,
+    SketchPlane, Start, Sweep, start,
 };
 
 type LegEnd = PartialPath<f64, HasPos<WithIncoming>, NoAng>;
@@ -50,8 +50,7 @@ fn many_short_legs_keep_the_height_they_were_written_from() {
     let (from, len) = (600.037, 1.37);
     let slope = 1.0e-4_f64;
     let up = slope / (1.0 + slope * slope).sqrt();
-    let mut path = Open
-        .at(Point2::new(0.0, from))
+    let mut path = start(Point2::new(0.0, from))
         .toward(1.0, slope, tol())
         .and_then(|p| p.line(len, tol()))
         .unwrap();
@@ -70,86 +69,73 @@ fn many_short_legs_keep_the_height_they_were_written_from() {
     );
 }
 
-/// **Many turns.** A leg at 0.1 rad and 400 legs after it, each turned
-/// by 1/16, eight to the left and eight to the right in turn, by a turn
-/// at a corner and by a swept arc: the `k`th heading is the written one
-/// plus the turns' sum, read off once.
-#[test]
-fn many_turns_keep_the_direction_they_were_written_from() {
-    let cornered = |path: LegEnd, by: f64| path.turn(by, tol())?.line(1.0, tol());
-    let swept = |path: LegEnd, by: f64| {
-        path.tangent().arc_to(
-            Sweep {
-                r: 16.0,
-                side: if by > 0.0 {
-                    ArcSide::Left
-                } else {
-                    ArcSide::Right
-                },
-                angle: by.abs(),
-            },
-            tol(),
-        )
-    };
-    type Next<'a> = &'a dyn Fn(LegEnd, f64) -> Result<LegEnd, PathError<f64>>;
-    for (what, next) in [("turns", &cornered as Next), ("arcs", &swept)] {
-        let mut path = Open
-            .at(Point2::new(0.0, 0.0))
-            .angle(0.1, tol())
-            .and_then(|p| p.line(1.0, tol()))
-            .unwrap();
-        let (mut sum, mut worst) = (0_i32, 0.0_f64);
-        for k in 0..400 {
-            let step = if (k / 8) % 2 == 0 { 1 } else { -1 };
-            sum += step;
-            path = next(path, f64::from(step) / 16.0).unwrap();
-            // The sum is exact, a small whole number of sixteenths.
-            let (s, c) = (0.1 + f64::from(sum) / 16.0).sin_cos();
-            if k % 8 == 3 {
-                let ray = tip(&path).1;
-                worst = worst.max((ray.x - c).abs().max((ray.y - s).abs()));
-            }
-        }
-        assert!(
-            worst <= 4.0 * f64::EPSILON,
-            "{what}: a heading stands {worst:e} off the one its written angles sum to"
-        );
-    }
+/// The angle of `k` steps of 2⁻²⁰ radians: sums of these are exact.
+fn fine(k: i32) -> f64 {
+    f64::from(k) / f64::from(1 << 20)
 }
 
-/// **A cusp reverses the heading that the turns after it add to**, off a
-/// written angle and off a written ray: back along 0.1, turned by 0.5, is
-/// `0.6 + π`, and a second cusp and a turn of 0.25 is 0.85.
+/// **A nearly level outline folded back by turns** keeps its corners.
+/// Forty runs of three 50 m legs at falls about 1:10000, each folded back
+/// by two turns of about a right angle and a leg of 1.5 m down, from a
+/// written height near 600 m. Drawn with every height written, and with
+/// none but the first and the last. A corner is where the written heights
+/// and the angles' exact sums put it.
+///
+/// Every turn is one of a heading near 0, −π/2 or −π, where a ray keeps
+/// its slope's own last places. A heading read off the angles' sum is
+/// rounded at π's, which the fall then divides by 1e-4.
 #[test]
-fn a_cusp_reverses_the_heading_that_later_turns_add_to() {
-    let at = || Open.at(Point2::new(0.0, 0.0));
-    let (dy, dx) = 0.1_f64.sin_cos();
-    let starts = [
-        ("angle", at().angle(0.1, tol())),
-        ("ray", at().toward(dx, dy, tol())),
-    ];
-    for (what, start) in starts {
-        let back = start
-            .and_then(|p| p.line(4.0, tol()))
-            .and_then(|p| p.cusp().line(1.0, tol()))
-            .and_then(|p| p.turn(0.5, tol()))
-            .and_then(|p| p.line(1.0, tol()))
-            .unwrap();
-        let on = back
-            .clone()
-            .cusp()
-            .line(0.5, tol())
-            .and_then(|p| p.turn(0.25, tol()))
-            .and_then(|p| p.line(1.0, tol()))
-            .unwrap();
-        for (path, sign, sum) in [(&back, -1.0, 0.6_f64), (&on, 1.0, 0.85)] {
-            let (ray, (s, c)) = (tip(path).1, sum.sin_cos());
-            let off = (ray.x - sign * c).abs().max((ray.y - sign * s).abs());
-            assert!(
-                off <= 1e-15,
-                "{what}: a heading of {ray:?} at a sum of {sum}"
-            );
+fn a_nearly_level_outline_folded_back_by_turns_keeps_its_corners() {
+    const RIGHT: i32 = 1_647_099; // π/2 in steps of 2⁻²⁰
+    const LEGS: i32 = 40 * 4 - 1;
+    let from = 600.037_f64;
+    for (what, every, bound) in [
+        ("every height written", true, 0.0),
+        ("a height at the start and at the close", false, 0.0),
+    ] {
+        let mut steps = vec![Step::Start(Point2::new(0.0, from))];
+        // The heading in steps of 2⁻²⁰, and the corner that the numbers
+        // fix: its `x`, and its height over `from`.
+        let (mut at, mut x, mut y, mut worst) = (0_i32, 0.0_f64, 0.0_f64, 0.0_f64);
+        for k in 0..LEGS {
+            let (fall, folds) = (105 + (7 * k) % 31, k % 4 == 3);
+            let (to, len) = match (folds, (k / 4) % 2) {
+                (true, _) => (-RIGHT + (k % 5) * 500, 1.5),
+                (false, 0) => (-fall, 50.0),
+                (false, _) => (fall - 2 * RIGHT, 50.0),
+            };
+            steps.push(if k == 0 {
+                Step::Angle(fine(to))
+            } else {
+                Step::Turn(fine(to - at))
+            });
+            at = to;
+            let (s, c) = fine(to).sin_cos();
+            if every || k == LEGS - 1 {
+                let written = from + y + len * s;
+                steps.push(Step::LineToCoordinate {
+                    axis: CoordinateAxis::Y,
+                    at: written,
+                });
+                // `written - from` is exact: both are near 600.
+                x += ((written - from) - y) / s * c;
+                y = written - from;
+            } else {
+                steps.push(Step::Line(len));
+                x += len * c;
+                y += len * s;
+            }
+            let tip = pen(&steps, None, tol())
+                .expect("the steps replay")
+                .expect("a leg end has a pen")
+                .at;
+            worst = worst.max((tip.x - x).abs().max((tip.y - from - y).abs()));
         }
+        println!("{what}: {worst:e}");
+        assert!(
+            worst <= bound,
+            "{what}: a corner stands {worst:e} off the one its numbers fix"
+        );
     }
 }
 
@@ -165,8 +151,7 @@ fn many_short_arcs_do_not_round_at_their_radius() {
         side: ArcSide::Left,
         angle: each,
     };
-    let mut path = Open
-        .at(Point2::new(0.0, 0.25))
+    let mut path = start(Point2::new(0.0, 0.25))
         .toward(1.0, 0.0, tol())
         .and_then(|p| p.arc_to(arc, tol()))
         .unwrap();
@@ -189,7 +174,7 @@ fn many_short_arcs_do_not_round_at_their_radius() {
 /// An arc of `angle` radians on radius `r` from `(x, 600)` along `+x`,
 /// closed by a line.
 fn swept(x: f64, r: f64, angle: f64) -> Result<profile::ClosedLoop<f64>, PathError<f64>> {
-    Open.at(Point2::new(x, 600.0))
+    start(Point2::new(x, 600.0))
         .toward(1.0, 0.0, tol())?
         .arc_to(
             Sweep {

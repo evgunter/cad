@@ -354,7 +354,7 @@ fn bitdump_shell_open_box_corpus() {
 
     let mut text = String::new();
     let _ = writeln!(text, "== box cup (top designated, t = 0.25) ==");
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         0.25,
         &top,
@@ -365,7 +365,7 @@ fn bitdump_shell_open_box_corpus() {
     .body;
     text.push_str(&dump(&cup));
     let _ = writeln!(text, "== box tube (both caps designated, t = 0.25) ==");
-    let tubey = topo::shell_open(
+    let tubey = crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         0.25,
         &both,

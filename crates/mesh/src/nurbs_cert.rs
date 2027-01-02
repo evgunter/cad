@@ -227,7 +227,10 @@ impl NurbsFaceBound {
     /// The `(h_u, h_v)` UV grid steps for sizing target `budget` —
     /// [`Self::split_steps`] without the constraint-activity flag.
     /// `f64::INFINITY` for a direction nothing constrains
-    /// ([`crate::sizing::ceil_count`] turns that into one cell).
+    /// ([`crate::sizing::ceil_count`] turns that into one cell). The lane
+    /// takes its steps through the grid ([`NurbsCellGrid::steps`]), which
+    /// knows the chart it is on.
+    #[cfg(test)]
     pub(crate) fn grid_steps(&self, budget: f64) -> (f64, f64) {
         let s = self.split_steps(budget);
         (s.hu, s.hv)
@@ -309,6 +312,11 @@ impl NurbsFaceBound {
     ///   a face that is degenerate as geometry, chosen over refusing
     ///   because the certificate still holds at any chosen point.
     pub(crate) fn split_steps(&self, budget: f64) -> SplitSteps {
+        self.split_under(ASPECT_CAP, budget)
+    }
+
+    /// [`Self::split_steps`] at the aspect cap `aspect`.
+    fn split_under(&self, aspect: f64, budget: f64) -> SplitSteps {
         let (muu, muv, mvv) = (self.muu, self.muv, self.mvv);
         if muu == 0.0 && mvv == 0.0 && muv == 0.0 {
             return SplitSteps {
@@ -329,7 +337,7 @@ impl NurbsFaceBound {
             (self.mu1 > 0.0 && self.mv1 > 0.0 && self.mu1.is_finite() && self.mv1.is_finite())
                 .then(|| self.mv1 / self.mu1)
                 .filter(|r| r.is_finite() && *r > 0.0);
-        let window = rho.map(|r| (r / ASPECT_CAP, r * ASPECT_CAP));
+        let window = rho.map(|r| (r / aspect, r * aspect));
         // The chosen parameter aspect and whether the cap chose it.
         let (t, cap) = if muu > 0.0 && mvv > 0.0 {
             let t_star = (mvv / muu).sqrt();
@@ -366,9 +374,42 @@ impl NurbsFaceBound {
     }
 }
 
+impl NurbsFaceBound {
+    /// **The split selection on a leaning chart** ([`Lean`]), whose one
+    /// column is `width` wide: [`Self::split_steps`] under two bounds of its
+    /// own.
+    ///
+    /// - Its cells are at most [`true_aspect`] long for their breadth, either
+    ///   way.
+    /// - No cell is wider than the chart. A step past it buys no column
+    ///   fewer, and the budget it is charged comes out of the other step. So
+    ///   `h_u` stops at the width, and `h_v` is what the certified ellipse
+    ///   leaves there.
+    pub(crate) fn leaning_steps(&self, width: f64, budget: f64) -> SplitSteps {
+        let free = self.split_under(true_aspect(), budget);
+        // A step that is not a number passes as it is, to be refused where
+        // it is counted.
+        if free.hu.is_nan() || free.hu <= width {
+            return free;
+        }
+        // The greater root of `mvv·h² + 2·(muv·width)·h = left`, in the form
+        // that subtracts nothing and holds at `mvv = 0`. The free point is on
+        // the ellipse at a greater `h_u`, so `left` is at least 0.
+        let left = self.muu.mul_add(-width.powi(2), budget);
+        let half = self.muv * width;
+        let hv = left / (half + half.mul_add(half, self.mvv * left).sqrt());
+        let most = true_aspect() * width * self.mu1 / self.mv1;
+        SplitSteps {
+            hu: width,
+            hv: hv.min(most),
+            cap: hv > most,
+        }
+    }
+}
+
 /// One chosen point of the split selection
 /// ([`NurbsFaceBound::split_steps`]): the two UV steps, plus whether
-/// the 3-D aspect cap is what bound the choice — the meter's
+/// a 3-D aspect bound is what bound the choice — the meter's
 /// constraint-activity indicator (spec D-3), reported rather than
 /// re-derived because the selection rule lives only here.
 #[derive(Clone, Copy, Debug)]
@@ -377,7 +418,9 @@ pub(crate) struct SplitSteps {
     pub hu: f64,
     /// The `v` step.
     pub hv: f64,
-    /// The [`ASPECT_CAP`] clamped the optimum (constraint-active).
+    /// The aspect that the selection holds a cell to clamped the optimum
+    /// (constraint-active): [`ASPECT_CAP`] on a surface's own chart, and
+    /// [`true_aspect`] on a leaning one.
     pub cap: bool,
 }
 
@@ -414,6 +457,17 @@ pub(crate) struct SplitSteps {
 /// re-measured register for the emitted lattice is the budget CSV's
 /// `realized_aspect` column (raw-UV parameter aspect).
 pub(crate) const ASPECT_CAP: f64 = 16.0;
+
+/// **How long a leaning chart's cell may be for its breadth**, on the wall:
+/// `√`[`MAX_RESIDUAL_SQ`], the line that a band's residual aspect is held to
+/// over the lattice metric. Such a chart's triangulation runs in the plane
+/// that shows the wall in its own shape ([`true_plane`]), which squares no
+/// cell, so there the whole of a cell's aspect is residual. It is under
+/// [`ASPECT_CAP`], and the wall pays little for it: most of its bound is
+/// `muv`'s, which charges a cell by its area whatever its shape.
+pub(crate) fn true_aspect() -> f64 {
+    MAX_RESIDUAL_SQ.sqrt()
+}
 
 fn max3(a: f64, b: f64, c: f64) -> f64 {
     a.max(b).max(c)
@@ -498,12 +552,68 @@ pub(crate) fn nurbs_cell_bounds(
 ) -> Result<Vec<CellBound>, TessellateError> {
     Ok(patch_bound::patch_cells_across_creases(n)
         .map_err(|e| face_err(fk, e))?
-        .into_iter()
-        .map(|c| CellBound {
+        .iter()
+        .map(CellBound::of)
+        .collect())
+}
+
+/// [`nurbs_cell_bounds`] of a wall that a screw sweeps, from its one span
+/// ([`patch_bound::screw_cells`]); `None` on every other surface, and where
+/// the wall has no such span.
+///
+/// # Errors
+///
+/// As [`nurbs_cell_bounds`].
+fn screw_cell_bounds(
+    surface: &geom::Surface<f64>,
+    fk: FaceKey,
+) -> Result<Option<Vec<CellBound>>, TessellateError> {
+    let net = surface.approx().and_then(|a| a.screw_net());
+    let Some(cells) = net.and_then(|net| patch_bound::screw_cells(&net)) else {
+        return Ok(None);
+    };
+    let cells = cells.map_err(|e| face_err(fk, e))?;
+    Ok(Some(cells.iter().map(CellBound::of).collect()))
+}
+
+/// **The grid of a wall that is straight along a lean of its chart**: a
+/// screw's, of a straight section
+/// ([`geom::surfaces::screw_fit::StraightWall`]). It is laid on that chart
+/// ([`Lean`]) in one cell, whose bounds are the same at every height; `None`
+/// on every other surface.
+pub(crate) fn straight_grid(surface: &geom::Surface<f64>) -> Option<NurbsCellGrid> {
+    let wall = surface.approx()?.screw_net()?.straight()?;
+    let ((mu1, mv1), (muu, muv, mvv)) = (wall.first, wall.second);
+    let cell = CellBound {
+        u: (0.0, 1.0),
+        // What `v - slope·u` runs over on the chart.
+        v: ((-wall.slope).min(0.0), wall.end + (-wall.slope).max(0.0)),
+        bound: NurbsFaceBound {
+            muu,
+            muv,
+            mvv,
+            mu1,
+            mv1,
+        },
+    };
+    Some(NurbsCellGrid {
+        lean: Lean::Along(Straight {
+            slope: wall.slope,
+            stray: wall.stray,
+            plane: true_plane(wall.first, wall.across)?,
+        }),
+        ..NurbsCellGrid::from_cells(&[cell], (Vec::new(), Vec::new()))
+    })
+}
+
+impl CellBound {
+    /// The bound that a cell's enclosures collapse to.
+    fn of(c: &patch_bound::PatchCell) -> Self {
+        Self {
             u: c.u,
             v: c.v,
             bound: {
-                let r = cell_readings(&c);
+                let r = cell_readings(c);
                 NurbsFaceBound {
                     muu: cell_component(r[0]),
                     muv: cell_component(r[1]),
@@ -512,8 +622,8 @@ pub(crate) fn nurbs_cell_bounds(
                     mv1: cell_component(r[4]),
                 }
             },
-        })
-        .collect())
+        }
+    }
 }
 
 /// One tessellation's memo of certified NURBS cell tables, **one entry
@@ -703,7 +813,7 @@ pub(crate) fn face_cells(
 /// [`face_cells`] never has to answer for one.
 pub(crate) fn face_bound(
     memo: &mut FaceBounds,
-    payload: &NurbsSurface<f64>,
+    (surface, payload): (&geom::Surface<f64>, &NurbsSurface<f64>),
     fk: FaceKey,
 ) -> Result<NurbsFaceBound, TessellateError> {
     // The Entry API, not `contains_key` + `insert` (clippy::map_entry),
@@ -718,7 +828,22 @@ pub(crate) fn face_bound(
             // A face past a seam is bounded lap by lap by its chart's own
             // cells: no bound reads a net across the crease at the seam.
             let laid = memo.covers.get(&fk).map(|l| (&l.chart, &l.over));
-            e.insert(nurbs_cell_grid(payload, laid, fk)?)
+            let of_its_screw = match laid {
+                Some(_) => None,
+                None => match straight_grid(surface) {
+                    Some(grid) => Some(grid),
+                    None => (screw_cell_bounds(surface, fk)?)
+                        .map(|cells| cell_grid(payload, &cells, fk))
+                        .transpose()?,
+                },
+            };
+            e.insert(if let Some(grid) = of_its_screw {
+                crate::budget::note_assembly();
+                grid
+            } else {
+                geom::surfaces::screw::screw_took_general_route(surface, "the cells of a mesh");
+                nurbs_cell_grid(payload, laid, fk)?
+            })
         }
     };
     Ok(grid.patch())
@@ -735,8 +860,8 @@ pub(crate) struct BandCounts {
     pub nuc: usize,
     /// Row count (`v` divisions of the band).
     pub nvc: usize,
-    /// The [`ASPECT_CAP`] clamped this band's step selection
-    /// ([`NurbsFaceBound::split_steps`]) — the budget meter's
+    /// An aspect bound clamped this band's step selection
+    /// ([`SplitSteps::cap`], which says which) — the budget meter's
     /// constraint-activity indicator, A-cap kind.
     pub cap: bool,
     /// A strip that the trim leaves past a cut ([`is_trim_strip`]).
@@ -809,7 +934,7 @@ impl BandCounts {
 pub(crate) const LATTICE_SHARE: f64 = 0.5;
 
 /// The NURBS lane's lattice budget for chordal tolerance `delta`
-/// ([`LATTICE_SHARE`]): what [`NurbsFaceBound::grid_steps`] is sized
+/// ([`LATTICE_SHARE`]): what [`NurbsCellGrid::steps`] is sized
 /// on, in the lane and in the chord pass's tightening alike.
 pub(crate) fn lattice_budget(delta: f64) -> f64 {
     delta * LATTICE_SHARE
@@ -965,6 +1090,123 @@ pub(crate) struct NurbsCellGrid {
     creases_u: Vec<f64>,
     /// The face's C⁰ creases in `v`, as [`Self::creases_u`].
     creases_v: Vec<f64>,
+    /// The chart that the cells are on.
+    lean: Lean,
+}
+
+/// **The chart a spline face is laid on**: its surface's own, or
+/// `(u, v − slope·u)`, where `(u, v)` is the surface's own. A wall that is
+/// straight along such a lean, and along neither of its chart's axes, is laid
+/// with one of its lattice's directions along itself, so that direction pays
+/// for no curvature (`crates/mesh/README.md`, "The sizing rule").
+///
+/// Everything a face's lane holds in the chart is on this one: its trim
+/// polygon, its lattice, its creases and its triangles' corners. The two
+/// doors are [`Self::laid`], in, and [`Self::own`], out to the surface.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) enum Lean {
+    /// The surface's own chart.
+    #[default]
+    Own,
+    /// The chart that the wall is straight along.
+    Along(Straight),
+}
+
+/// A chart that a wall is straight along ([`Lean::Along`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Straight {
+    /// How far `v` runs for each unit of `u` along the straight way.
+    slope: f64,
+    /// How far, in metres, the surface may be from the one that the cells
+    /// bound.
+    stray: f64,
+    /// The plane its triangulation runs in ([`true_plane`]).
+    plane: Rolled,
+}
+
+/// **A plane that shows a leaning wall rolled flat**, to one scale:
+/// `(u, w) → (u/metric + shear·w, w)`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rolled {
+    /// What `u` is divided by.
+    pub metric: f64,
+    /// How far a unit of `w` runs along the first axis.
+    pub shear: f64,
+}
+
+/// **The plane that shows a wall in its shape** ([`Rolled`]), of partials
+/// with the lengths `first` and the product `across`. The lengths are bounds
+/// on the wall's and the product is a middle of what encloses it, so the
+/// shape is the wall's to within how loose they are; it chooses triangles, and
+/// no certificate reads it. `None` where the partials are along one line.
+///
+/// Delaunay takes the widest angles of the plane it runs in, so in this one
+/// it takes the wall's: of a cell's two diagonals the shorter one in space,
+/// which on the lattice metric's plane is a tie.
+fn true_plane((su, sw): (f64, f64), across: f64) -> Option<Rolled> {
+    let along = across / su;
+    let height = (sw.powi(2) - along.powi(2)).sqrt();
+    let (metric, shear) = (height / su, along / height);
+    (metric.is_finite() && metric > 0.0 && shear.is_finite()).then_some(Rolled { metric, shear })
+}
+
+impl Lean {
+    /// The chart leaning by `slope`, of a wall that its cells bound.
+    #[cfg(test)]
+    pub(crate) fn fixture(slope: f64) -> Self {
+        Self::Along(Straight {
+            slope,
+            stray: 0.0,
+            plane: Rolled {
+                metric: 1.0,
+                shear: 0.0,
+            },
+        })
+    }
+
+    /// The surface's chart point `(u, v)` on this chart.
+    pub(crate) fn laid(self, (u, v): (f64, f64)) -> (f64, f64) {
+        match self {
+            Self::Own => (u, v),
+            Self::Along(way) => (u, v - way.slope * u),
+        }
+    }
+
+    /// The surface's chart point that `(u, w)` of this chart is.
+    pub(crate) fn own(self, (u, w): (f64, f64)) -> (f64, f64) {
+        match self {
+            Self::Own => (u, w),
+            Self::Along(way) => (u, w + way.slope * u),
+        }
+    }
+
+    /// The plane a leaning face's triangulation runs in, `None` for the
+    /// lattice metric's.
+    pub(crate) fn plane(self) -> Option<Rolled> {
+        match self {
+            Self::Own => None,
+            Self::Along(way) => Some(way.plane),
+        }
+    }
+
+    /// The per-axis speed bound on this chart of an image whose own chart's
+    /// is `(s_u, s_v)`.
+    pub(crate) fn speeds(self, (su, sv): (f64, f64)) -> (f64, f64) {
+        match self {
+            Self::Own => (su, sv),
+            Self::Along(way) => (su, sv + way.slope.abs() * su),
+        }
+    }
+
+    /// What a triangle's bound on this chart is charged for the surface
+    /// being off the one bounded: at its corners, which are the surface's,
+    /// and between them, where the surface is what it is compared with.
+    pub(crate) fn charged(self, bound: f64) -> f64 {
+        match self {
+            Self::Own => bound,
+            Self::Along(way) => bound + 2.0 * way.stray,
+        }
+    }
 }
 
 impl NurbsCellGrid {
@@ -1032,7 +1274,16 @@ pub(crate) fn nurbs_cell_grid(
             })
             .collect(),
     };
-    for c in &cells {
+    cell_grid(n, &cells, fk)
+}
+
+/// The grid of `cells`, which tile the chart of `n`, each checked finite.
+fn cell_grid(
+    n: &NurbsSurface<f64>,
+    cells: &[CellBound],
+    fk: FaceKey,
+) -> Result<NurbsCellGrid, TessellateError> {
+    for c in cells {
         let b = c.bound;
         if !(b.muu.is_finite()
             && b.muv.is_finite()
@@ -1048,7 +1299,7 @@ pub(crate) fn nurbs_cell_grid(
         }
     }
     Ok(NurbsCellGrid::from_cells(
-        &cells,
+        cells,
         (creases(n.knot_values_u()), creases(n.knot_values_v())),
     ))
 }
@@ -1125,7 +1376,33 @@ impl NurbsCellGrid {
             bounds,
             creases_u,
             creases_v,
+            lean: Lean::default(),
         }
+    }
+
+    /// The split selection for `bound`, one of this grid's: on a leaning
+    /// chart, whose one column is the whole width, within that width
+    /// ([`NurbsFaceBound::leaning_steps`]).
+    pub(crate) fn split(&self, bound: &NurbsFaceBound, budget: f64) -> SplitSteps {
+        match self.lean {
+            Lean::Own => bound.split_steps(budget),
+            Lean::Along(_) => {
+                let width = self.u_cuts[self.u_cuts.len() - 1] - self.u_cuts[0];
+                bound.leaning_steps(width, budget)
+            }
+        }
+    }
+
+    /// The `(h_u, h_v)` steps of the whole patch at `budget`: what its
+    /// boundary is chorded to.
+    pub(crate) fn steps(&self, budget: f64) -> (f64, f64) {
+        let s = self.split(&self.patch(), budget);
+        (s.hu, s.hv)
+    }
+
+    /// The chart that the cells, and so the face's lattice, are on.
+    pub(crate) fn lean(&self) -> Lean {
+        self.lean
     }
 
     /// The face's C⁰ creases, `(u, v)`: the lines the chart lane
@@ -1285,7 +1562,7 @@ impl NurbsCellGrid {
             // The band is found by the slab midpoint — strictly inside
             // one band, since no interior cut crosses a slab.
             let bound = self.row_bound(self.row_of(geom::mid_param(va, vb)));
-            let steps = bound.split_steps(budget);
+            let steps = self.split(&bound, budget);
             let nuc = crate::sizing::ceil_count(du, steps.hu)?;
             let nvc = crate::sizing::ceil_count(vb - va, steps.hv)?;
             bands.push(BandCounts {
@@ -1425,7 +1702,7 @@ impl NurbsCellGrid {
                 m.mvv = m.mvv.max(b.mvv);
             }
         }
-        m.cert(uv)
+        self.lean.charged(m.cert(uv))
     }
 
     /// **The certificate of a triangle on a cone over a curve**: a patch
@@ -1587,7 +1864,7 @@ pub(crate) mod tests {
     /// (absolute, derived from its one measured escape) and
     /// `review_m5_pr2_e2e.rs` (absolute, a house scale). The crate all
     /// three can reach is `geom-core`:
-    /// `work/props/the-samplers-own-error-has-three-spellings-and-no-home`.
+    /// `work/scalar/the-samplers-own-error-has-three-spellings-and-no-home`.
     pub(crate) const SAMPLER_ULPS: f64 = 64.0;
 
     impl<'a> Domination<'a> {
@@ -4058,8 +4335,8 @@ pub(crate) mod tests {
     /// **The measurement apparatus for the sampler's own error**, which
     /// is a number two work rows cite as the figure a future lane sizes
     /// [`SAMPLER_ULPS`] from
-    /// (`work/props/the-samplers-own-error-has-three-spellings-and-no-home`,
-    /// `work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
+    /// (`work/scalar/the-samplers-own-error-has-three-spellings-and-no-home`,
+    /// `work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
     ///
     /// It is committed because a cited number whose apparatus was thrown
     /// away is a number nobody can re-take. One command reproduces the
@@ -5021,6 +5298,70 @@ pub(crate) mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// The wall that a line leaning over its axis sweeps along a screw of `climb`
+    /// a turn, over 1.6 of them, with the screw that it describes.
+    pub(crate) fn straight_wall(
+        climb: f64,
+    ) -> (geom::surfaces::screw::SweptByScrew<f64>, geom::Surface<f64>) {
+        use geom::surfaces::screw_fit::{fit_section, turn_spans, wall};
+        use geom_core::{Point3, UnitVec3, Vec3};
+        let tol = geom_core::Tol::witness();
+        let (a, b) = (
+            Point3::new(3.0e-3, 0.0, 0.0),
+            Point3::new(2.4e-3, 0.0, 0.4e-3),
+        );
+        let swept = geom::surfaces::screw::SweptByScrew {
+            screw: geom::surfaces::screw::Screw {
+                frame: geom::Frame::new(
+                    Point3::origin(),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                climb,
+            },
+            curve: geom::Curve3::line(a, UnitVec3::along(b - a)),
+            span: (0.0, (b - a).norm()),
+            rise: 1.6 * climb.abs(),
+        };
+        let section = fit_section(&swept, tol).expect("fits");
+        let spans = turn_spans(&swept.screw, swept.rise, section.reach(), tol).expect("turns");
+        let spec = wall(&swept, &section, spans).expect("stands");
+        let surface = geom::Surface::Approx(std::sync::Arc::new(geom::ApproxSurface::new(spec)));
+        (swept, surface)
+    }
+
+    /// **A leaning chart holds the whole of its wall, and charges its fit's
+    /// distance twice**: once at a triangle's corners, which are the fit's, and
+    /// once between them, where the fit is what it is compared with. The chart's
+    /// cell runs over just the heights that the wall's corners are laid at, and a
+    /// triangle too small to sag is charged two strays and no less. *Red where*
+    /// the cell is on the surface's own chart, or the stray is charged once.
+    #[test]
+    fn a_leaning_charts_cell_is_its_walls_and_a_point_of_it_is_charged_two_strays() {
+        for climb in [1.0e-3, -1.0e-3, 12.0e-3] {
+            let (_, surface) = straight_wall(climb);
+            let grid = straight_grid(&surface).expect("a straight wall");
+            let approx = surface.approx().unwrap();
+            let end = approx.window().v.1;
+            let corners = [(0.0, 0.0), (1.0, 0.0), (0.0, end), (1.0, end)];
+            let laid = corners.map(|c| grid.lean().laid(c).1);
+            let least = laid.into_iter().fold(f64::MAX, f64::min);
+            let most = laid.into_iter().fold(f64::MIN, f64::max);
+            let cell = grid.cells().next().unwrap();
+            assert!(
+                (cell.v.0 - least).abs() < 1e-12 && (cell.v.1 - most).abs() < 1e-12,
+                "{climb}: {:?} for {least} to {most}",
+                cell.v
+            );
+            let stray = approx.screw_net().unwrap().straight().unwrap().stray;
+            let charged = grid.cert([[0.5, least.midpoint(most)]; 3]);
+            assert!(
+                stray > 0.0 && charged.to_bits() == (2.0 * stray).to_bits(),
+                "{climb}"
+            );
         }
     }
 }

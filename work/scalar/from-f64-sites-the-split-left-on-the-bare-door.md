@@ -22,7 +22,7 @@ Constants of one of the four sources, not moved because the number reaches the s
   - 2026-12-25, PR 11180: the Gauss rule is done. Its table is `Lit`s, each constant as the `f64` nearest it and what that leaves, so the rule encloses at `Interval`.
 - A constant computed at run time: `topo::side_reader::aimed_ray` (`aim_turn()`, the golden angle's sine and cosine from `sin_cos`, which is no `const fn`), `profile::validate::point_in_loop` (`RAY_BASE + k·RAY_STEP`). Each is a `Lit` once its values are written out, or a table built in a `const`.
   - 2026-12-04, PR 8169: done. Both are tables of `Lit`s (`AIM_TURN`, `RAYS`), each pinned inside `Interval::sin_cos`'s enclosure of its angle.
-- A constant handed down a helper as `f64`: `profile::seg` `resolution_headroom` and `read_back` (`ulps`, an ulp count every caller writes as a literal), `topo::solid_contain::along_half` (`f`, a fixed fraction). (`geom::surfaces::nurbs::placeholder`'s unit knots stood here; main removed the site.)
+- A constant handed down a helper as `f64`: `topo::solid_contain::along_half` (`f`, a fixed fraction). (`geom::surfaces::nurbs::placeholder`'s unit knots stood here; main removed the site.)
 - A band, or a knob's override of it: `topo::separating::apart_along` (`2.0 * pad`). Every production caller passes `boxes::sweep_pad(band)`, and `boolean::reduce` passes `knobs.pad_override` where a test sets one, so the parameter is not a `BandWidth` until the knob is one too.
 
 None of the four, and on no other row:
@@ -50,3 +50,7 @@ Main filed these as `constant`. The plain bands and counts among main's new site
 ## A round corner's conic (2026-12-25, `band/round-rim-corner-carve`)
 
 - None of the four: `sweep/src/blend/seam.rs` `Seam::conic`: over a box, a rational carrier's weight picked at the box's middle, since a carrier's weight is a point at every scalar. Where the weight's bracket is a point the scalar's own weight is kept, so a dual keeps its tangent.
+
+## A remainder's bound (2026-12-26, PR 11645)
+
+- None of the four: `geom-core/src/sym.rs` `Sym::left_out`: the greatest size of the bound's ends over the box, read off the door and entered at the lane's scalar as the size of an opaque remainder. `Real::from_bound` is a margin's alone, and no other door takes a bound.

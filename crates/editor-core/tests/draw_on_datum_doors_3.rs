@@ -40,7 +40,8 @@ fn bossed(doc: ProfileDoc, at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, 
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(at, 0.0), (at + 1.0, 0.0), (at + 1.0, 1.0), (at, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -75,7 +76,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(copy, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let (doc, on_copy) = fixture::insert(
@@ -83,7 +84,8 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -106,7 +108,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         DocEdit::SetParam {
             node: copy,
             slot: SlotId::Operand(editor_core::OperandSlot::Space),
-            value: SlotValue::Read(Operand::Var(space)),
+            value: SlotValue::from(Operand::Var(space)),
             fresh: Vec::new(),
         },
     );
@@ -153,7 +155,7 @@ fn a_profile_redrawn_on_a_face_reading_it_through_a_space_is_reads_its_reader() 
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(copy, 0),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let redrawn = apply(

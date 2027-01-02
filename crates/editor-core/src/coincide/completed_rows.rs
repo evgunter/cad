@@ -111,7 +111,7 @@ fn scene(rng: &mut Rng, copies: usize) -> Scene {
             radius: len(0.5),
         };
         let profile = Node::Profile(crate::ProfileProgram {
-            loops: vec![circle],
+            loops: vec![circle.into()],
             ids: Vec::new(),
             on: None,
         });
@@ -136,8 +136,8 @@ fn scene(rng: &mut Rng, copies: usize) -> Scene {
             path: vec![seg],
         };
         let faces = [
-            name(RoleSeg::Cap(CapEnd::End)),
-            name(RoleSeg::Cap(CapEnd::Start)),
+            name(crate::test_support::synthetic_cap(CapEnd::End)),
+            name(crate::test_support::synthetic_cap(CapEnd::Start)),
             name(RoleSeg::Lateral(piece.into())),
         ];
         doc = next;

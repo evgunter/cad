@@ -183,7 +183,7 @@ fn params_resolve_against_the_callers_table() {
     e.named_reads(&mut refs);
     assert_eq!(
         refs,
-        vec![(VarName::from_static("width"), Dimension::Length)]
+        vec![(VarName::from_static("width"), editor_core::VarKind::Length)]
     );
     assert_eq!(parse_formula("n", &params).unwrap().dim(), Dimension::Count);
     // A param may share a unit's name: position disambiguates (an
