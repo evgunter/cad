@@ -11,7 +11,7 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{Band, Interval, Point3, Rounded, Size, Tol, Vec3};
 
-use super::carrier_distance::{Leaves, departure};
+use super::carrier_distance::{Leaves, departure_by_carrier};
 use super::{CrossRefusal, Crossings, cross};
 use crate::curve_pair::{Span, SpanEnd};
 use crate::half_angle::{
@@ -101,7 +101,7 @@ fn an_answer_beside_a_touch_leaves_nothing_of_the_walk() {
         );
 
         let (got, log) = of_flare(zero, (0.0, FRAC_PI_3), |span, wall| {
-            departure(super::CrossRead::Apart, span, SpanEnd::Stop, wall, band())
+            departure_by_carrier(super::CrossRead::Apart, span, SpanEnd::Stop, wall, band())
         });
         assert!(
             matches!(got, Ok(Leaves::Above)),
@@ -130,7 +130,7 @@ fn a_closed_edge_leaves_its_vertex_to_both_sides() {
             let read = |end| {
                 let span = (from, from + TAU);
                 of_flare(d, span, |span, wall| {
-                    departure(super::CrossRead::Apart, span, end, wall, band())
+                    departure_by_carrier(super::CrossRead::Apart, span, end, wall, band())
                 })
             };
             let (start, _) = read(SpanEnd::Start);
@@ -161,7 +161,7 @@ fn the_cull_leaves_nothing_beside_a_touch() {
             "{what}: short of the touch"
         );
         let (got, log) = of_flare(d, (0.0, FRAC_PI_3), |span, wall| {
-            departure(super::CrossRead::Apart, span, SpanEnd::Stop, wall, band())
+            departure_by_carrier(super::CrossRead::Apart, span, SpanEnd::Stop, wall, band())
         });
         assert!(matches!(got, Ok(Leaves::Above)), "{what}: {got:?}");
         assert_eq!(open(&log), Vec::<String>::new(), "{what}: from the touch");
@@ -220,7 +220,7 @@ fn a_refusal_on_the_window_rests_on_the_walk() {
 #[test]
 fn a_departure_that_refuses_rests_on_the_walk() {
     let (got, log) = of_flare(0.0, (0.0, FRAC_PI_3), |span, wall| {
-        departure(super::CrossRead::Apart, span, SpanEnd::Start, wall, band())
+        departure_by_carrier(super::CrossRead::Apart, span, SpanEnd::Start, wall, band())
     });
     assert!(got.is_err(), "no meeting at the start: {got:?}");
     assert_eq!(walks(&log).len(), 1, "{:?}", walks(&log));
@@ -485,7 +485,7 @@ fn a_departure_does_not_say_how_a_far_crossing_was_read() {
         let span = Span::new(&edge, (k(0.0), k(1.2)));
         let windows = cross(&span, &wall, band()).map_or_else(|r| r.windows.len(), |_| 0);
         let log = Bracket::open();
-        let got = departure(
+        let got = departure_by_carrier(
             super::CrossRead::Apart,
             &span,
             SpanEnd::Start,

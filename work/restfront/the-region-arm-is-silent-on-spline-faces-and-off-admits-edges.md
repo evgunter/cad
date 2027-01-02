@@ -37,7 +37,8 @@ face is exempt, silently, as validate's not-yet-checked list says
   `one_region::torus_units` exempts the face, since a contractible cycle
   cannot be told from an essential one.
 - **A cycle no vertex of which its door places**, none in band: no path
-  settled (`RayExhausted`); an arc the door reads as wound past a turn
+  settled (`RayExhausted`, or `CrossingUnread` where a path was blocked at a
+  spline crossing the kernel could not place); an arc the door reads as wound past a turn
   (`RegionRefusal::WoundPastPeriod`, carried as `CorruptFace`), a definite
   reading that bounds no region and so is no side; or an edge whose
   carrier's reading cannot cross it (`RegionRefusal::Unreadable`, carried

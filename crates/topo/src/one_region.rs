@@ -461,9 +461,10 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 /// door's answer both of tier 3's region readings take: this
 /// module's cycles, and a chart singularity's side (`crate::validate`'s
 /// check 6). Unplaced, exempt (the module docs): on a kept cycle by the
-/// door's own boundary reading, no path settled, an edge whose carrier's
-/// reading cannot cross it, or an arc wound past a turn (which the doors
-/// carry as `CorruptFace`).
+/// door's own boundary reading, no path settled (each set aside, or one
+/// blocked at a spline crossing the kernel could not place along its edge),
+/// an edge whose carrier's reading cannot cross it, or an arc wound past a
+/// turn (which the doors carry as `CorruptFace`).
 ///
 /// # Errors
 ///
@@ -479,7 +480,14 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
     q: geom_core::Point3<T>,
     band: Band,
 ) -> Result<Option<bool>, geom_core::Indeterminate> {
-    match region.side(q, band) {
+    side_answered(region.side(q, band))
+}
+
+/// What [`door_side`] makes of the door's answer.
+fn side_answered(
+    answer: Result<CurvedPlacement, ContainError>,
+) -> Result<Option<bool>, geom_core::Indeterminate> {
+    match answer {
         Ok(CurvedPlacement::Trim(Some(FaceContainment::In))) => Ok(Some(true)),
         Ok(CurvedPlacement::Trim(Some(FaceContainment::Out))) => Ok(Some(false)),
         Ok(CurvedPlacement::Trim(None)) => Ok(None),
@@ -490,6 +498,7 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
         Err(ContainError::Escalated { diag, .. }) => Err(diag),
         Err(ContainError::Curved(
             PointInSolidError::RegionRayExhausted { .. }
+            | PointInSolidError::SplineCrossingUnread { .. }
             | PointInSolidError::EdgeCarrierUnsupported { .. }
             | PointInSolidError::CorruptFace { .. },
         )) => Ok(None),
@@ -629,6 +638,32 @@ mod tests {
             .expect("the chord certifies");
             *body.curves.get_mut(e.curve).expect("its curve") =
                 crate::null::CurveGeom::Certified(curve);
+        }
+    }
+
+    /// **A point no path to which settled is unplaced**, whether each path
+    /// was set aside or one was blocked at a spline crossing the kernel
+    /// could not place along its edge. A Boolean's result reaches the
+    /// second: a sliver cut from a cone by a block, at a tolerance of 1e-6.
+    /// Mutant: the `SplineCrossingUnread` arm removed, which panics.
+    #[test]
+    fn a_point_no_path_to_which_settled_is_unplaced() {
+        let face = FaceKey::default();
+        for refused in [
+            PointInSolidError::RegionRayExhausted { face },
+            PointInSolidError::SplineCrossingUnread {
+                face,
+                r#loop: LoopKey::default(),
+                edge: EdgeKey::default(),
+            },
+        ] {
+            assert!(
+                matches!(
+                    side_answered(Err(ContainError::Curved(refused.clone()))),
+                    Ok(None)
+                ),
+                "{refused:?}"
+            );
         }
     }
 

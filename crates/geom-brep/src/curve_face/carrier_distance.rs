@@ -52,6 +52,15 @@ geom_core::decisions! {
         /// The near end of a window the crossing reading refused is at the
         /// edge's end.
         WindowAtEnd,
+        /// A foot on a spline chart is square to it
+        /// ([`super::chart_departure`]).
+        FootSquare,
+        /// Two feet on a spline chart are on one sheet of it.
+        OneSheet,
+        /// An edge's end is on the spline chart that it is walked along.
+        EndOnChart,
+        /// What the walk's bounds leave of a step along a spline chart.
+        WalkStep,
     }
 }
 
@@ -1148,7 +1157,7 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
         crate::curve_pair::SpanEnd::Stop => t1,
     });
     let surface = wall(bound, n, at, band).ok_or(DepartureRefusal::Unread)?;
-    departure(name, span, from, &surface, band)
+    departure_by_carrier(name, span, from, &surface, band)
 }
 
 /// **Whether every point of `carrier` over `run` is decided on the curve
@@ -1854,14 +1863,28 @@ pub enum Leaves {
     Above,
     /// Against it.
     Below,
-    /// Within the band of the surface from the end to the next meeting.
+    /// Within the band of the surface over the whole span, from the end to
+    /// the other one.
     On,
+}
+
+impl Leaves {
+    /// The side as the record says it.
+    const fn sign(self) -> Sign {
+        match self {
+            Self::Above => Sign::Positive,
+            Self::Below => Sign::Negative,
+            Self::On => Sign::Zero,
+        }
+    }
 }
 
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no one [`reach`] here (a cone, a spline).
+    /// The surface has no [`reach`] that is read (a spindle sheet, a spheroid
+    /// and an elliptic cylinder), the span runs through its cone's apex, or, on a spline, the span is proved
+    /// neither on the chart nor to a side of it.
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1870,6 +1893,10 @@ pub enum DepartureRefusal<E> {
     /// within its zero where the stretch is not certified on the surface
     /// (`None`), as the caller's family carries it.
     InBand(Option<E>),
+    /// Which way the surface's normal at the end faces against the one that
+    /// names the sides is undecided, or decided neither (`None`)
+    /// ([`facing`]).
+    Facing(Option<E>),
 }
 
 /// **The side of `surface` a span leaves its end `from` to, past that
@@ -1881,16 +1908,28 @@ pub enum DepartureRefusal<E> {
 /// chord's or its run's ([`super::OnSpan::Joined`], or the run a ring
 /// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
-/// next meeting along the span (or the other end). No meeting lies inside
+/// next meeting along the span (or the other end). A stretch that is on the
+/// surface all along joins the meeting that it runs to to the end, and the
+/// next stretch is read. No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
 /// by its distance ([`foot`]; `name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
-/// the whole of it on the surface.
+/// the whole of it on the surface ([`between`]).
+///
+/// **A cone is read as its whole carrier**, both nappes: the side is inside
+/// the double cone or outside it, which no span changes but at a meeting. On
+/// a spline, with no distance in closed form, the side is
+/// [`super::chart_departure`]'s. A spindle sheet, a spheroid and an elliptic
+/// cylinder have no reading here.
+///
+/// [`Leaves::Above`] is the side `outward` names, the unit normal of the
+/// surface at that end that the caller calls out.
 ///
 /// What an undecided side asks is the caller's: the side of a face, or of
-/// a wall standing for one of its bounds.
+/// a wall standing for one of its bounds. `reads` holds its two readings, of
+/// the side and of the normal's sense ([`facing`]).
 ///
 /// **The record holds the side, under `name`, and not how it was read.** The
 /// crossing reading goes over the whole span, and past the stretch a member
@@ -1904,13 +1943,74 @@ pub enum DepartureRefusal<E> {
 ///
 /// [`DepartureRefusal`].
 pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
+    reads: [N; 2],
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    (surface, outward): (&geom::Surface<T>, Vec3<T::Value>),
+    band: Band,
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+    let [side, sense] = reads;
+    let (t0, t1) = span.params();
+    if surface.spline_chart().is_some() {
+        let leaves = <T::Value as crate::ValueLanes>::chart_departure(
+            side,
+            &span.carrier().value_view(),
+            ((t0.without_tangent(), t1.without_tangent()), from),
+            &surface.value_view(),
+            outward,
+            band,
+        )
+        .ok_or(DepartureRefusal::Unread)?;
+        k_stats::answered(side, leaves.sign());
+        return Ok(leaves);
+    }
+    let leaves = departure_by_carrier(side, span, from, surface, band)?;
+    let at = span.carrier().eval(match from {
+        crate::curve_pair::SpanEnd::Start => t0,
+        crate::curve_pair::SpanEnd::Stop => t1,
+    });
+    facing(sense, (surface, outward), at, leaves, band)
+}
+
+/// **A side named by the surface's own normal, named by `outward`**, the
+/// normal at `at` that a face of it calls out.
+///
+/// # Errors
+///
+/// [`DepartureRefusal::Facing`], and [`DepartureRefusal::Unread`] where the
+/// surface has no [`foot`].
+pub fn facing<N: geom_core::Names, T: Decide>(
+    sense: N,
+    (surface, outward): (&geom::Surface<T>, Vec3<T::Value>),
+    at: Point3<T>,
+    leaves: Leaves,
+    band: Band,
+) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+    let own = foot(surface, at).ok_or(DepartureRefusal::Unread)?.normal;
+    let along = own.map(Real::without_tangent).dot(outward);
+    match (decide(sense, Margin::of(along), band), leaves) {
+        (Err(why), _) => Err(DepartureRefusal::Facing(Some(why))),
+        (Ok(Sign::Zero), _) => Err(DepartureRefusal::Facing(None)),
+        (Ok(Sign::Negative), Leaves::Above) => Ok(Leaves::Below),
+        (Ok(Sign::Negative), Leaves::Below) => Ok(Leaves::Above),
+        (Ok(_), leaves) => Ok(leaves),
+    }
+}
+
+/// **[`departure`] against a carrier with a closed-form foot, its sides named
+/// by its own normal** at the foot.
+///
+/// # Errors
+///
+/// [`DepartureRefusal`].
+pub(super) fn departure_by_carrier<N: geom_core::Names, T: crate::ScalarLanes>(
     name: N,
     span: &crate::curve_pair::Span<'_, T>,
     from: crate::curve_pair::SpanEnd,
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
-    if reach(surface).is_none() {
+    if reach(surface).is_none() && surface.kind() != geom::SurfaceKind::Cone {
         return Err(DepartureRefusal::Unread);
     }
     let (read, side) = k_stats::step(
@@ -1919,9 +2019,7 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
             let (read, undecided) =
                 k_stats::rests_undecided(|| side_left(name, span, from, surface, band));
             let side = match &read {
-                Ok(Leaves::Above) => Some(Sign::Positive),
-                Ok(Leaves::Below) => Some(Sign::Negative),
-                Ok(Leaves::On) => Some(Sign::Zero),
+                Ok(leaves) => Some(leaves.sign()),
                 Err(_) => None,
             };
             (read, side.filter(|_| !undecided))
@@ -1945,6 +2043,11 @@ fn side_left<N: geom_core::Names, T: crate::ScalarLanes>(
     use super::cross::Past;
     match super::cross::unrested(span, surface, band) {
         Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => Ok(Leaves::On),
+        // Past its cone's apex the span is beside the other nappe, which a
+        // face of this one does not hold, and the apex is no meeting.
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Through(_)) => {
+            Err(DepartureRefusal::Unread)
+        }
         Ok(crossings) => {
             let none: &[core::convert::Infallible] = &[];
             match departed(name, span, from, surface, crossings.meetings, none, band)? {
@@ -1982,8 +2085,9 @@ where
     let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
     let forward = from == SpanEnd::Start;
     // Each meeting as the stretch of parameters it holds, ordered from
-    // `from`: its near and far parameter as the span is walked from there.
-    let mut held: Vec<(T::Value, T::Value, bool)> = meetings
+    // `from`: its near and far parameter as the span is walked from there, and
+    // the span's end that it is, if any.
+    let mut held: Vec<(T::Value, T::Value, Option<SpanEnd>)> = meetings
         .iter()
         .map(|m| {
             let (lo, hi) = match m.on_span {
@@ -2000,11 +2104,11 @@ where
                     super::MeetingKind::Cross => (m.place.value(), m.place.value()),
                 },
             };
-            let own = m.on_span.end() == Some(from);
+            let end = m.on_span.end();
             if forward {
-                (lo, hi, own)
+                (lo, hi, end)
             } else {
-                (hi, lo, own)
+                (hi, lo, end)
             }
         })
         .collect();
@@ -2015,7 +2119,7 @@ where
     // A closed edge's ends are one point, and its meeting there is held at one
     // of them: it is the other's too. The stretch starts at the end itself, and
     // the meeting still bounds it, a turn on.
-    let at_the_seam = !held.iter().any(|&(_, _, own)| own)
+    let at_the_seam = !held.iter().any(|&(.., of)| of == Some(from))
         && meetings.iter().any(|m| m.on_span.end().is_some())
         && {
             let point = |t| span.carrier().value_view().eval(t);
@@ -2028,7 +2132,7 @@ where
     // The stretch: past the end's own meeting, to the next one.
     let start = held
         .iter()
-        .filter(|(_, _, own)| *own)
+        .filter(|&&(.., of)| of == Some(from))
         .map(|&(_, far, _)| far)
         .last()
         .unwrap_or(end);
@@ -2041,7 +2145,7 @@ where
     // rests on the window stepped over ([`super::cross::Unrested::past`]).
     let mut over = None;
     let mut start = start;
-    let own = at_the_seam || held.iter().any(|&(_, _, own)| own);
+    let own = at_the_seam || held.iter().any(|&(.., of)| of == Some(from));
     if !own && let Some(first) = windows.first() {
         // A fault is read past by no reader.
         if let Some(fault) = windows
@@ -2090,37 +2194,19 @@ where
         start = if forward { hi } else { lo }.without_tangent();
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
-    let met = own || !windows.is_empty();
-    let next = held
+    let mut met = own || !windows.is_empty();
+    let mut ahead_of = held.iter().filter(|&&(.., of)| of != Some(from));
+    // The nearest window ahead, by its near edge.
+    let window = windows
         .iter()
-        .filter(|(_, _, own)| !*own)
-        .map(|&(near, _, _)| near)
-        .next();
-    let ahead = || {
-        let ahead = windows.iter().enumerate();
-        ahead
-            .filter(|&(k, _)| over != Some(k))
-            .map(|(_, w)| w.window())
-    };
-    let ends_free = next.is_none() && ahead().next().is_none();
-    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
-    let stop = ahead()
-        .map(|w| {
-            let (lo, hi) = (w.window.0.without_tangent(), w.window.1.without_tangent());
-            if forward { lo } else { hi }
+        .enumerate()
+        .filter(|&(k, _)| over != Some(k))
+        .map(|(_, w)| {
+            let (lo, hi) = w.window().window;
+            if forward { lo } else { hi }.without_tangent()
         })
-        .fold(next.unwrap_or(other), nearer);
+        .reduce(|a, b| if forward { a.min(b) } else { a.max(b) });
     let (carrier, on) = (span.carrier().value_view(), surface.value_view());
-    // No meeting lies inside the stretch, so a point of it decided off the
-    // surface gives its side: its far end where that is the span's other
-    // end and no meeting, the farthest from the surface it reaches there,
-    // then its middle.
-    let mid = geom::mid_param(start, stop);
-    let mut samples = Vec::with_capacity(2);
-    if ends_free {
-        samples.push(stop);
-    }
-    samples.push(mid);
     let past = |answer, side| {
         Ok(match over {
             None => Past::Short(answer),
@@ -2131,41 +2217,53 @@ where
             },
         })
     };
-    let mut in_band = None;
-    for t in samples {
-        let Some(at) = foot(&on, carrier.eval(t)) else {
-            return Err(DepartureRefusal::Unread);
+    // Each stretch in turn, from one meeting to the next. One that is on the
+    // surface all along is no side and no answer: the meeting that it runs to
+    // is the end's too, by the run, and the side is past it. So the span is on
+    // the surface only where every stretch of it is.
+    loop {
+        let next = ahead_of.next();
+        let ends_free = next.is_none() && window.is_none();
+        let bound = next.map_or(other, |&(near, _, _)| near);
+        let stop = window.map_or(bound, |w| if forward { bound.min(w) } else { bound.max(w) });
+        // No meeting lies inside the stretch, so a point of it decided off the
+        // surface gives its side: its far end where that is the span's other
+        // end and no meeting, the farthest from the surface it reaches there,
+        // then its middle.
+        let mid = geom::mid_param(start, stop);
+        let mut in_band = None;
+        for t in ends_free.then_some(stop).into_iter().chain([mid]) {
+            let Some(at) = foot(&on, carrier.eval(t)) else {
+                return Err(DepartureRefusal::Unread);
+            };
+            match decide(name, Margin::of(at.least), band) {
+                Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
+                Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
+                Ok(Sign::Zero) => {}
+                Err(why) => in_band = in_band.or(Some(why)),
+            }
+        }
+        // The stretch's end a meeting holds is the root; the other is the end
+        // asked about.
+        let run = if met || next.is_none() {
+            (start, stop)
+        } else {
+            (stop, start)
         };
-        match decide(name, Margin::of(at.least), band) {
-            Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
-            Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
-            Ok(Sign::Zero) => {}
-            Err(why) => in_band = in_band.or(Some(why)),
+        if in_band.is_some() || between(&on, &carrier, run, Root::Read, band) != Between::Stays {
+            return Err(DepartureRefusal::InBand(in_band));
+        }
+        // A window ahead may stand short of the next meeting, and hold the
+        // side: nothing past it is read.
+        if window.is_some() {
+            return Err(DepartureRefusal::InBand(None));
+        }
+        match next {
+            Some(&(_, far, None)) => (start, met) = (far, true),
+            // The span's other end, or its meeting there.
+            _ => return past(Leaves::On, None),
         }
     }
-    if in_band.is_none()
-        && run_on(
-            &on,
-            &carrier,
-            // The stretch's end a meeting holds is the root; the other is
-            // the end asked about.
-            if met || next.is_none() {
-                Run {
-                    root: start,
-                    end: stop,
-                }
-            } else {
-                Run {
-                    root: stop,
-                    end: start,
-                }
-            },
-            band,
-        )
-    {
-        return past(Leaves::On, None);
-    }
-    Err(DepartureRefusal::InBand(in_band))
 }
 
 #[cfg(test)]
@@ -2309,6 +2407,39 @@ mod end_window_rows {
         let mut at_the_end = windows[0];
         at_the_end.window = windows[1].window;
         assert!(read(&[at_the_end]).is_ok());
+    }
+
+    /// **A stretch is on the surface by its certificate, and not by the points
+    /// that are looked at**: a span over a plane that comes back to it at its far
+    /// end and at its middle, and stands a hundred zeros off between. Red where
+    /// the stretch is taken for one on the surface.
+    #[test]
+    fn a_stretch_that_bulges_between_its_points_is_not_on_the_surface() {
+        use geom_core::spline::KnotVector;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        // `t(1 − t)(1 − 2t)²`, which peaks at a sixteenth.
+        let height = [0.0, 0.25, -1.0 / 3.0, 0.25, 0.0].map(|z| 1.6e-6 * z);
+        let control = (0..5u8).map(|i| {
+            let z = height[usize::from(i)];
+            Point3::new(f64::from(i) / 4.0, 0.0, z)
+        });
+        let knots = KnotVector::clamped([[0.0; 5], [1.0; 5]].concat(), 4).unwrap();
+        let net = geom::NurbsCurve3::new(knots, control.collect(), vec![1.0; 5]);
+        let curve = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let none: &[core::convert::Infallible] = &[];
+        let read = departed(
+            CrossRead::Apart,
+            &Span::new(&curve, (0.0, 1.0)),
+            SpanEnd::Start,
+            &plane,
+            Vec::new(),
+            none,
+            band,
+        );
+        assert!(matches!(read, Err(DepartureRefusal::InBand(None))));
     }
 
     /// **A closed edge's meeting is its vertex's from the end that does not hold

@@ -6854,6 +6854,15 @@ failure-output = "immediate-final"
 #    0.30 s  sweep::all bodies_flush_at_the_size_of_the_box::two_halves_of_the_box_unite
 #    0.61 s  sweep::all bodies_flush_at_the_size_of_the_box::a_block_flush_with_a_long_wall_unites
 #    0.97 s  sweep::all bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite
+# Which side of a spline chart an edge leaves its corner to, walked with its
+# certified image asked where it ties (this box, dev, beside other runs):
+#    4.1 s  geom-brep curve_face::departure_rows::a_span_leaves_a_spline_chart_to_the_side_its_points_stand_on
+#    2.2 s  geom-brep curve_face::departure_rows::an_edge_from_a_smooth_seam_leaves_either_way_round
+#    1.8 s  geom-brep curve_face::departure_rows::a_span_that_turns_back_short_of_the_band_leaves_to_the_other_side
+#    0.56 s  geom-brep curve_face::departure_rows::a_corner_on_a_creased_seam_reads_its_own_sheet
+#    0.28 s  geom-brep curve_face::departure_rows::a_span_with_no_foot_on_the_chart_reads_nothing
+#    0.39 s  topo boolean::sectors::edge_on_carrier_rows::an_edge_of_a_glued_face_is_on_the_partners_carrier
+#    1.0 s  topo boolean::sectors::edge_on_carrier_rows::an_edge_tangent_to_an_unglued_curved_face_reads_where_it_goes
 # Bars with a groove and steps, drawn ones, and what the pieces and the lines of their tops hold (a shared box, alone):
 #    0.66 s  topo boolean::parted_merge_rows::a_lump_of_wedges_holds_what_it_meets
 #    3.8 s  topo boolean::parted_merge_rows::drawn_grooved_bars_hold_what_they_meet
@@ -8752,6 +8761,8 @@ not (
   (binary_id(geom-brep) & test(=ssi::boundary::tests::a_thin_strips_partial_has_the_sign_of_the_finer_grid)) |
   (binary_id(sweep::all) & (test(=an_edges_image_on_a_spline_wall_is_made_once::a_booleans_rows_on_its_walls_are_the_finished_bodys_own) | test(=an_edges_image_on_a_spline_wall_is_made_once::a_cut_makes_each_image_on_its_wall_once))) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
+  (binary_id(geom-brep) & (test(=curve_face::departure_rows::a_span_leaves_a_spline_chart_to_the_side_its_points_stand_on) | test(=curve_face::departure_rows::an_edge_from_a_smooth_seam_leaves_either_way_round) | test(=curve_face::departure_rows::a_span_that_turns_back_short_of_the_band_leaves_to_the_other_side) | test(=curve_face::departure_rows::a_corner_on_a_creased_seam_reads_its_own_sheet) | test(=curve_face::departure_rows::a_span_with_no_foot_on_the_chart_reads_nothing))) |
+  (binary_id(topo) & (test(=boolean::sectors::edge_on_carrier_rows::an_edge_of_a_glued_face_is_on_the_partners_carrier) | test(=boolean::sectors::edge_on_carrier_rows::an_edge_tangent_to_an_unglued_curved_face_reads_where_it_goes))) |
   (binary_id(geom-brep::all) & test(=a_touch_over_a_box_is_its_members_touches::a_touch_over_a_box_holds_every_members_touch)) |
   (binary_id(geom-brep::all) & (test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::a_wall_that_refuses_its_image_does_not_hide_the_other_walls_miss) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::a_wall_in_band_does_not_hide_a_miss_of_the_plane) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_f64) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::a_read_that_names_a_refusal_leaves_no_escalation) | test(=an_edge_off_its_spline_wall_ends_as_its_incidence_read::an_edge_off_its_spline_wall_ends_as_its_incidence_read_at_interval))) |
   (binary_id(sweep::all) & (test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured) | test(=offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body))) |

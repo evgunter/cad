@@ -2,11 +2,30 @@
 id: a-spline-crossing-no-path-could-place-reaches-tier-3s-unreachable
 kind: issue
 title: A spline crossing that blocks every path reaches door_side's unreachable!, so tier 3 would panic
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+branch: topo/departure-every-kind
+closed: 2027-01-02
 ---
+
+**Closed by PR 11599, which made it reachable from a real body.** At a
+tolerance of 1e-6, a block whose edge dips into a cone's wall at a slope of
+3e-4 away from the apex: main refuses at the corner, and with that PR the
+Boolean built the body and its gate panicked here. `door_side` exempts the
+refusal as it does `RegionRayExhausted`: in both, no path to the point
+settled, which is a limit and no verdict on the face.
+
+What goes unread there is check 6's question whether the cone's apex lies
+inside the sliver's cone face. No other check asks it. In that pose it does
+not: the face lies in the block, and the apex is 0.335 from the block's
+corner, outside it. The six volumes are right against the geometry.
+
+The reproduction below no longer reaches the refusal, since main reads that
+region now. The row is
+`one_region::tests::a_point_no_path_to_which_settled_is_unplaced`, which
+hands the refusal over.
 
 Found on 2026-12-24 beside `sect/clear-loops-skipped`, by reading, and
 **reproduced on 2026-12-25** from regions built by hand (PR 10902's

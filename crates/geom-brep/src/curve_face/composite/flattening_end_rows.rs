@@ -17,7 +17,7 @@ fn over(t: f64, z: f64) -> Point3<f64> {
 }
 
 use crate::curve_face::Held;
-use crate::curve_face::carrier_distance::{Leaves, departure};
+use crate::curve_face::carrier_distance::{Leaves, departure_by_carrier};
 use crate::curve_face::cross::{Walked, WindowOf};
 use crate::curve_pair::{MeetFault, Span, SpanEnd};
 use crate::roots::Unsettled;
@@ -171,7 +171,7 @@ fn a_departure_from_an_end_read_on_is_read_past_its_run() {
             })
             .collect();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(bezier(net)));
-        let got = departure(
+        let got = departure_by_carrier(
             // Any reading: the row reads the side, not what decided it.
             crate::WallRead::Kind,
             &Span::new(&carrier, (0.0, 1.0)),

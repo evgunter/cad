@@ -576,10 +576,15 @@ fn leaves_from<T: geom_brep::ScalarLanes>(
     span: (f64, f64),
     from: SpanEnd,
 ) -> Read {
-    use geom_brep::curve_face::{CrossRead, carrier_distance::departure};
+    use geom_brep::curve_face::{CrossRead, carrier_distance};
     let span = Span::new(c, (T::from_f64(span.0), T::from_f64(span.1)));
+    let (t0, t1) = span.params();
+    let at = c.eval(if from == SpanEnd::Start { t0 } else { t1 });
+    let own = carrier_distance::foot(s, at).unwrap().normal;
+    let facing = (s, own.map(geom_core::Real::without_tangent));
+    let reads = [CrossRead::Apart; 2];
     recorded(
-        || match departure(CrossRead::Apart, &span, from, s, band()) {
+        || match carrier_distance::departure(reads, &span, from, facing, band()) {
             Ok(side) => format!("{side:?}"),
             Err(_) => "refused".to_owned(),
         },
