@@ -16,8 +16,10 @@ the same words.
 `euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_through_the_policy_lane_and_mev_null_splits_it`
 panics at `crates/topo/src/euler.rs:6767`, "the turn is not read": the row takes a
 `LoopTurnUndecided` of the plane face out of the findings, in the pillow or in
-the split body, and there is none. Which of the two bodies it is, and which
-merge took the finding away, was not read. The pin dates from `b5c4f0de407`
+the split body, and there is none. It is the pillow's that is gone (`Together`);
+the split body still has its own (`Thin`). A likely cause, not proved: `eb3e865be6a`
+(PR 12231, 2026-12-30) hands a slit on a spline to the at-rest gate, where it was
+refused as undecided. The pin dates from `b5c4f0de407`
 (2026-12-24).
 
 `live::tests::production_reads_an_edges_curve_only_through_the_view` is red beside
