@@ -418,12 +418,9 @@ fn union(parts: [(LoopProgram<Formula>, f64, [f64; 3]); 2]) -> (ProfileDoc, Reci
 
 /// **The order in which a union was written is not where its faces are.** A
 /// 2 m box answers as one block and as its two halves, whichever is listed
-/// first, and so do two rods stacked either way.
+/// first.
 #[test]
 fn a_unions_order_moves_no_answer() {
-    let count = |ev: &Evaluation<f64>, at, from: &StableName, kind, is| {
-        ask(ev, at, from, &every(kind), is).unwrap().len()
-    };
     let half = |x| {
         let square = LoopProgram::rectangle(0.0, 0.0, 1.0, 1.0).unwrap();
         (square, 1.0, [x, 0.0, 0.0])
@@ -442,10 +439,15 @@ fn a_unions_order_moves_no_answer() {
             (EntityKind::Edge, Max(Less, -0.5), 4),
             (EntityKind::Edge, Min(Less, -0.5), 8),
         ] {
-            assert_eq!(count(&ev, at, &end, kind, is), many, "{kind:?} {is:?}");
+            let found = ask(&ev, at, &end, &every(kind), is).unwrap();
+            assert_eq!(found.len(), many, "{kind:?} {is:?}");
         }
     }
+}
 
+/// Two rods stacked answer alike, whichever is listed first.
+#[test]
+fn a_stacks_order_moves_no_answer() {
     let rod = |z| {
         let circle = LoopProgram::circle(0.0, 0.0, 0.5).unwrap();
         (circle, 1.0, [0.0, 0.0, z])
@@ -461,7 +463,9 @@ fn a_unions_order_moves_no_answer() {
             (Max(Less, -0.5), 1),
         ]
         .map(|(is, least)| {
-            let found = count(&ev, at, &floor, EntityKind::Face, is);
+            let found = ask(&ev, at, &floor, &every(EntityKind::Face), is)
+                .unwrap()
+                .len();
             assert!(found >= least, "{is:?}: {found}");
             found
         })
