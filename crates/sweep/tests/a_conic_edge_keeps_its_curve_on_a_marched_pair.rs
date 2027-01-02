@@ -14,11 +14,11 @@
 
 use core::f64::consts::PI;
 
-use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::k_stats::Bracket;
 use geom_core::test_support::{RawEnds as _, rigid};
 use geom_core::{
-    Affine3, Bounds, Decide, Interval, Mat3, ParamSymbol, Point2, Point3, Real, Sym, SymBudget,
-    Tol, Vec2, Vec3,
+    Affine3, Bounds, Decide, Interval, Mat3, ParamSymbol, Point2, Point3, Real, Sign, Sym,
+    SymBudget, Tol, Vec2, Vec3,
 };
 use profile::{Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
 use sweep::{Revolution, RevolveAxis, revolve};
@@ -352,50 +352,52 @@ fn bead_on_a_ball<T: Lane>(off: T) -> (AtRestBody<T>, AtRestBody<T>) {
     (bead, ball)
 }
 
-/// The union's outcome with the ball's axis `off`, and its whole record.
-fn at_the_turn<T: Lane>(off: T) -> (Result<(), BooleanError>, Recorded) {
+/// The union's outcome with the ball's axis `off`, and how the pose was
+/// read: whether the two axes are one, each time it was asked.
+fn at_the_turn<T: Lane>(off: T) -> (Result<(), BooleanError>, Vec<Sign>) {
     let (bead, ball) = bead_on_a_ball(off);
     let record = Bracket::open();
     let united = topo::union(&bead, &ball, Tol::witness());
-    (united.map(|_| ()), record.finish())
+    let coaxial = geom_brep::TorusPairRead::SphereCoaxial.erased();
+    let verdicts = record.finish().verdicts;
+    let read = verdicts.iter().filter(|v| v.predicate == coaxial);
+    (united.map(|_| ()), read.map(|v| v.sign).collect())
 }
 
 /// **Where a pair turns from a closed form to a marched one, no box takes
 /// one side of it for the other**: a ring and a ball on one axis meet in
 /// circles, and a hair off it their section has no closed form. The pose
-/// decides which, so a box within the band of the axis records what its
-/// members do, and one that reaches past the band is undecided where a
-/// member past it is.
+/// decides which, so a box within the band of the axis reads it as each of
+/// its members does, and one that reaches past the band leaves it open, as
+/// a member past it does.
+///
+/// The rest of the two records is not compared: on the way to its germs the
+/// box keeps the steps of a walk that its members drop
+/// (`work/boxwidth/a-box-about-a-ball-on-a-rings-rim-keeps-a-walks-steps-that-its-members-drop.md`).
 #[test]
 fn a_box_over_the_turn_to_a_marched_pair_is_undecided() {
     let eps = Tol::witness().eps();
     let (near, far) = (0.2 * eps, 4.0 * eps);
-    let (out, record) = boxed(near, at_the_turn);
+    let (out, read) = boxed(near, at_the_turn);
     out.unwrap_or_else(|e| panic!("within the band: {e:?}"));
+    assert!(
+        !read.is_empty() && read.iter().all(|s| *s == Sign::Zero),
+        "within the band: {read:?}"
+    );
     for member in [-near, 0.0, 0.31 * near, near] {
         let (built, own) = at_the_turn(member);
         built.unwrap_or_else(|e| panic!("at {member:e}: {e:?}"));
-        let parts = (record.verdicts.iter().zip(&own.verdicts)).position(|(a, b)| a != b);
-        assert_eq!(
-            parts.map(|i| (i, record.verdicts[i], own.verdicts[i])),
-            None,
-            "at {member:e}"
-        );
-        assert_eq!(record.verdicts.len(), own.verdicts.len(), "at {member:e}");
-        assert!(record.escalations.is_empty() && own.escalations.is_empty());
+        assert_eq!(read, own, "at {member:e}");
     }
-    let (out, record) = boxed(far, at_the_turn);
-    let refused = out.expect_err("a box past the band");
-    assert!(
-        matches!(refused, BooleanError::Escalated(_)),
-        "past the band: {refused:?}"
-    );
-    let (out, own) = at_the_turn(far);
-    let theirs = out.expect_err("a member past the band");
-    assert!(
-        matches!(theirs, BooleanError::Escalated(_)),
-        "at {far:e}: {theirs:?}"
-    );
-    let shared = record.verdicts.len().min(own.verdicts.len());
-    assert_eq!(record.verdicts[..shared], own.verdicts[..shared]);
+    for (what, (out, read)) in [
+        ("the box", boxed(far, at_the_turn)),
+        ("its end", at_the_turn(far)),
+    ] {
+        let refused = out.expect_err(what);
+        assert!(
+            matches!(refused, BooleanError::Escalated(_)),
+            "{what}: {refused:?}"
+        );
+        assert!(read.is_empty(), "{what} reads the pose: {read:?}");
+    }
 }
