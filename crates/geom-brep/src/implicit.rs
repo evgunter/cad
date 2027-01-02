@@ -958,8 +958,11 @@ pub fn conic_sphere_form<T: Real>(
 ///   conic runs by the apex.
 ///
 /// Each of `m` and that square is of degree two as `Q` is, so its range
-/// over the turn ([`geom::ConicPoly::range_over_turn`]) bounds it.
-/// [`ConicForm::floor`] is `√(min m)/L`. It vanishes where the carrier
+/// over the turn ([`geom::ConicPoly::range_over_turn`]) bounds it. Either
+/// length alone keeps `|F| ≤ |res|`, and so does the lesser; what the
+/// choice moves is how far under it `F` stands. [`ConicForm::floor`] is
+/// `√(min m)/L`, a floor under `min g / L` whichever `L` is, since
+/// `g ≥ √m`: the lesser length gives the higher floor. It vanishes where the carrier
 /// may reach the apex, where the cone's gradient does. On a carrier that
 /// lies on the cone it is at least the ratio of the carrier's least and
 /// greatest distance from the axis over `√2`, however slender the cone.

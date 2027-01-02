@@ -853,6 +853,37 @@ fn a_cone_sections_form_stays_within_its_bound() {
     }
 }
 
+/// **A conic's second direction carries its cross product's rounding into
+/// its height**: level circles on flat cones, whose slope magnifies a
+/// height's rounding. Of 6,000 axes spread over the sphere, these eight
+/// leave the bound where [`geom::Position::height`] takes `axis × û` as
+/// exact.
+#[test]
+fn a_flat_cones_level_circle_holds_its_second_directions_rounding() {
+    let mut off = Vec::new();
+    for i in [1907, 2282, 3191, 3335, 3710, 3716, 3851, 3979] {
+        // The sphere's spread by the golden angle.
+        let z = 1.0 - (2.0 * f64::from(i) + 1.0) / 6000.0;
+        let turn = 2.399963229728653 * f64::from(i);
+        let rho = (1.0 - z * z).sqrt();
+        let axis = Vec3::new(rho * turn.cos(), rho * turn.sin(), z).normalize();
+        let alpha = [1.5627, 1.5688, 1.5702][usize::try_from(i % 3).unwrap()];
+        let frame = geom::Frame::new(
+            Point3::new(0.3, -0.7, 0.2),
+            axis,
+            axis.cross(Vec3::new(0.3, 1.0, -0.2)).normalize(),
+        );
+        let slope = geom::ConeSlope::fixture_half_angle(alpha);
+        let surface = Surface::Cone(geom::Cone::at_apex(frame, slope));
+        let circle = section_circle(&surface, alpha, 8.3, 0.0).unwrap();
+        let (within, widest) = cone_form_within(&surface, &circle);
+        if !within {
+            off.push(format!("axis {i}, α {alpha}: widest bound {widest:e}"));
+        }
+    }
+    assert!(off.is_empty(), "{} off: {off:#?}", off.len());
+}
+
 /// How far above its apex a form row holds its cone again, in turn.
 pub(super) const CIRCLES_UP: [f64; 3] = [0.07, 1.3, 240.0];
 
