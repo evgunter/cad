@@ -428,7 +428,14 @@ fn block_above(rng: &mut fuzz::Rng, at: Point3<f64>, n: Vec3<f64>, size: f64) ->
 /// A frustum turned anyhow whose rim's point at `at` is its least along `n`.
 fn frustum_above(rng: &mut fuzz::Rng, at: Point3<f64>, n: Vec3<f64>, tall: f64) -> AtRestBody<f64> {
     let pose = any_pose(rng, at);
-    let (foot, head) = (tall * rng.range(0.1, 1.0), tall * rng.range(0.1, 1.0));
+    // No radius is in a coarse band of the other.
+    let wide = tall * rng.range(0.2, 1.0);
+    let thin = wide * rng.range(0.1, 0.8);
+    let (foot, head) = if rng.unit() < 0.5 {
+        (wide, thin)
+    } else {
+        (thin, wide)
+    };
     let down = (pose.w * pose.w.dot(n) - n).normalize();
     let rims = [down * foot, pose.w * tall + down * head];
     let least = (rims.into_iter())
