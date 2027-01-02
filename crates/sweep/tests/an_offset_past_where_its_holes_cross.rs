@@ -16,7 +16,7 @@ use topo::{Body, ChartMove, FaceKey, ReplaceFaceError};
 
 use super::draft_curved_neighbours::{bar, ends, volume_is};
 use crate::common::charts::charts_of;
-use crate::common::draft_scene::{Lane, at_rest, block, boxed, facing, less, tol};
+use crate::common::draft_scene::{Lane, all_facing, at_rest, block, boxed, facing, less, tol};
 
 /// The part with its `x = 4` wall moved out by `d`.
 fn moved<T: Lane>(part: &Body<T>, d: f64) -> Result<Body<T>, ReplaceFaceError<T>> {
@@ -569,7 +569,8 @@ fn is_as_cut(moved: Body<f64>, cut: Body<f64>) {
 
 /// **A hole that slides far past nothing takes no other with it.** A straight
 /// hole of splines and a groove 0.15 beside it, which both stand still, and far
-/// from them a notch that slides past its own width: the part is served.
+/// from them a notch that slides past its own width: the part is served. The
+/// groove leaves the wall in two faces.
 #[test]
 fn a_notch_that_slides_far_leaves_splines_beside_a_groove_served() {
     let part = |x: f64| {
@@ -577,7 +578,16 @@ fn a_notch_that_slides_far_leaves_splines_beside_a_groove_served() {
         let wall = less(wall, bar([5.0, -25.0, 2.4], [5.0, 25.0, 2.4], 1.25));
         less(wall, bar([2.0, -9.0, 8.0], [7.0, 6.0, 8.0], 0.3))
     };
-    is_as_cut(moved(&part(4.0), 0.5).unwrap(), part(4.5));
+    let wide = part(4.0);
+    let wall = ChartMove {
+        faces: all_facing(&wide, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]),
+        distance: 0.5,
+    };
+    assert_eq!(wall.faces.len(), 2);
+    let out = moved_by_charts(&wide, &[wall], |body, moves| {
+        topo::offset_planes_together(body, moves, band(), tol())
+    });
+    is_as_cut(out.unwrap(), part(4.5));
 }
 
 /// [`of_splines`] about the `x` axis.

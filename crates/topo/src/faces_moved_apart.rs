@@ -28,7 +28,7 @@
 //! not read refuses there ([`passed_on_the_way`]), and is otherwise passed by
 //! (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom::Surface;
 use geom_core::Real;
@@ -99,8 +99,7 @@ pub(crate) enum Wanted {
     /// Every pair is shown to meet only where it is joined.
     ShownApart,
     /// No pair is shown to cross: a touch, and a pair that is not decided,
-    /// are passed by, unless they share no edge and a rim of one passed the
-    /// other's on the way.
+    /// are passed by, unless a rim of one passed the other's on the way.
     NotShownToCross,
 }
 
@@ -180,8 +179,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
                 continue;
             }
             // One that is passed by where it is not read, and else refused.
-            let passed_by = crossing
-                && !(share_no_edge(staged, [face, beside]) && (moved.passed)([face, beside]));
+            let passed_by = crossing && !(moved.passed)([face, beside]);
             // The engine's cells on a spline cost seconds and show no crossing
             // within the budget.
             let spline = [face, beside].iter().any(|&f| is_spline(staged, f));
@@ -393,184 +391,400 @@ fn clear_of_the_swept<T: Decide>(
     (within(from, was) && within(to, now)) || (within(from, -was) && within(to, -now))
 }
 
-/// Whether no edge is between the two.
-fn share_no_edge<T: Real>(body: &Body<T>, pair: [FaceKey; 2]) -> bool {
-    !(body.edges()).any(|(edge, _)| {
-        let sides = crate::edge_faces(body, edge);
-        sides == pair || sides == [pair[1], pair[0]]
-    })
-}
-
-/// The cells that [`rims_meet`] may read for one pair of rims, and the
-/// halvings of one: a recorded run dial.
+/// The cells that [`rims_meet`] may read for one pair of rims: a recorded run
+/// dial.
 // work-bound: cap — the rims are not shown apart on the way, and the pair refuses where it is not read
 const RIM_MAX_CELLS: usize = 20_000;
-/// [`RIM_MAX_CELLS`]'s depth.
+/// The halvings of a cell of [`rims_meet`].
 // work-bound: cap — the rims are not shown apart on the way, and the pair refuses where it is not read
 const RIM_MAX_DEPTH: u32 = 12;
+/// The depth at which [`rims_meet`] starts, so four parts of a rim and of the
+/// way: the middle of a whole turn says nothing of how far it bends.
+const RIM_FIRST_DEPTH: u32 = 2;
+/// The steps that put a point on the way onto its face and its wall. Each
+/// squares what the last left, and what is left is charged.
+// work-bound: construction — what the last step leaves is charged to the cell
+const ON_THE_WAY_STEPS: usize = 4;
 
-/// A stretch of a face's rim on a wall that moved: where it was and where it
-/// is, each a curve and the span that is read of it.
+/// A stretch of a face's rim on a wall that moved, where it was and where it
+/// is.
 struct Rim<'a, T: Real> {
-    was: (&'a geom::Curve3<T>, (T, T)),
-    now: (&'a geom::Curve3<T>, (T, T)),
+    was: RimEnd<'a, T>,
+    now: RimEnd<'a, T>,
 }
 
-/// A part of a rim, as it is at the start of a time and at the end of it: the
-/// two ends of each, and how far the arc stands off its chord.
+/// One of a rim's two places: its curve, the span that is read of it, and the
+/// face and the wall it is between.
+struct RimEnd<'a, T: Real> {
+    curve: &'a geom::Curve3<T>,
+    span: (T, T),
+    face: Side<'a, T>,
+    wall: Side<'a, T>,
+}
+
+/// A surface beside a rim, and the rim's stored image in its chart.
+struct Side<'a, T: Real> {
+    surface: &'a Surface<T>,
+    image: Option<&'a geom_brep::Pcurve<T>>,
+}
+
+impl<T: Decide> Side<'_, T> {
+    fn is_spline(&self) -> bool {
+        matches!(self.surface, Surface::Nurbs(_) | Surface::Approx(_))
+    }
+
+    /// Square to the surface at `p`, which the rim has at its parameter `at`.
+    /// Not a number where the surface is a spline with no image of the rim.
+    fn square(&self, p: Point3<T>, at: T) -> Vec3<T> {
+        match self.image {
+            _ if !self.is_spline() => geom_brep::implicit_gradient(self.surface, p).normalize(),
+            Some(image) => {
+                let uv = image.eval(at);
+                self.surface.normal(uv.x, uv.y)
+            }
+            None => Vec3::zero() / T::zero(),
+        }
+    }
+}
+
+impl<T: Decide> RimEnd<'_, T> {
+    fn at(&self, s: T) -> Point3<T> {
+        self.curve.eval(self.along(s))
+    }
+
+    fn along(&self, s: T) -> T {
+        self.span.0 + (self.span.1 - self.span.0) * s
+    }
+
+    /// Square to the wall, a share `s` along.
+    fn up(&self, s: T) -> Vec3<T> {
+        self.wall.square(self.at(s), self.along(s))
+    }
+}
+
+/// A part of a rim over a part of the way: its corners, by the time and then
+/// along the rim, and how far it may stand off what is straight between them.
+#[derive(Clone, Copy)]
 struct Stretch<T: Real> {
-    ends: [[Point3<T>; 2]; 2],
+    corners: [[Point3<T>; 2]; 2],
     off: T,
 }
 
 impl<T: Decide> Rim<'_, T> {
-    /// The point a share `s` along, a share `t` of the way.
-    fn at(&self, s: T, t: T) -> Point3<T> {
-        let on =
-            |(curve, (from, to)): (&geom::Curve3<T>, (T, T))| curve.eval(from + (to - from) * s);
-        let was = on(self.was);
-        was + (on(self.now) - was) * t
+    /// **Where the rim is a share `t` of the way, a share `s` along it**: a
+    /// point of the face, as it is then, on the wall as it is then, and how far
+    /// it was left from there.
+    ///
+    /// It is sought from the mean of the old point and the new one. A surface
+    /// that moves goes through the levels of its residual
+    /// ([`geom_brep::implicit_residual`]), an offset's parallels, so the two
+    /// are where that is its share `t` of the new point's; a surface that holds
+    /// is its own level 0. A spline has no residual. As the face, it is followed
+    /// in its chart from the one image of the rim to the other. As the wall, it
+    /// is read as flat between the two points, and charged twice what an arc
+    /// that turns as it does stands off there.
+    fn at(&self, s: T, t: T) -> (Point3<T>, T) {
+        let (was, now) = (self.was.at(s), self.now.at(s));
+        let mean = was + (now - was) * t;
+        let level = |surface: &Surface<T>| {
+            let to = geom_brep::implicit_residual(surface, now) * t;
+            let surface = surface.clone();
+            move |p| {
+                let off = geom_brep::implicit_residual(&surface, p) - to;
+                (off, geom_brep::implicit_gradient(&surface, p))
+            }
+        };
+        let (wall, face) = (&self.was.wall, &self.was.face);
+        let [from, to] = [&self.was, &self.now].map(|end| {
+            if wall.is_spline() {
+                end.up(s)
+            } else {
+                Vec3::zero()
+            }
+        });
+        let up = from + to;
+        let turned = (to - from).norm() * (now - was).norm() * t * (T::one() - t);
+        let on_wall: Box<dyn Fn(Point3<T>) -> (T, Vec3<T>)> = if wall.is_spline() {
+            let up = up.normalize();
+            Box::new(move |p| ((p - mean).dot(up), up))
+        } else {
+            Box::new(level(wall.surface))
+        };
+        if !face.is_spline() {
+            let on_face = level(face.surface);
+            let mut p = mean;
+            for _ in 0..ON_THE_WAY_STEPS {
+                let ((f, n), (w, m)) = (on_face(p), on_wall(p));
+                let (nn, nm, mm) = (n.dot(n), n.dot(m), m.dot(m));
+                let whole = nn * mm - nm.powi(2);
+                p = p - n * ((f * mm - w * nm) / whole) - m * ((w * nn - f * nm) / whole);
+            }
+            return (p, on_face(p).0.abs() + on_wall(p).0.abs() + turned);
+        }
+        let (Some(from), Some(to)) = (face.image, self.now.face.image) else {
+            return (mean, T::zero() / T::zero());
+        };
+        let (from, to) = (from.eval(self.was.along(s)), to.eval(self.now.along(s)));
+        let way = to - from;
+        let mut share = t;
+        let place = |share: T| {
+            let uv = from + way * share;
+            let [a, b] = [face.surface, self.now.face.surface].map(|on| on.jet(uv.x, uv.y));
+            let along = |j: &geom::SurfaceJet<T>| j.du * way.x + j.dv * way.y;
+            let run = along(&a) + (along(&b) - along(&a)) * t;
+            (a.point + (b.point - a.point) * t, run)
+        };
+        for _ in 0..ON_THE_WAY_STEPS {
+            let (p, run) = place(share);
+            let (w, m) = on_wall(p);
+            share = share - w / m.dot(run);
+        }
+        let p = place(share).0;
+        (p, on_wall(p).0.abs() + turned)
     }
 
+    /// The part over `s` and `t`. The middles of its sides and its own say how
+    /// far it bends, and it is charged twice that.
     fn stretch(&self, s: (T, T), t: (T, T)) -> Stretch<T> {
-        let ends = [t.0, t.1].map(|t| [self.at(s.0, t), self.at(s.1, t)]);
-        let mid = geom::mid_param(s.0, s.1);
-        let off = [t.0, t.1].into_iter().zip(ends).map(|(t, [a, b])| {
-            let chord = a + (b - a) * T::from_f64(0.5);
-            (self.at(mid, t) - chord).norm()
-        });
+        let half = T::from_f64(0.5);
+        let over = |(from, to)| [from, geom::mid_param(from, to), to];
+        let points = over(t).map(|t| over(s).map(|s| self.at(s, t)));
+        let bend = |a: (usize, usize), m: (usize, usize), b: (usize, usize)| {
+            let [a, m, b] = [a, m, b].map(|(t, s)| points[t][s].0);
+            (m - (a + (b - a) * half)).norm()
+        };
+        let along = [0, 1, 2].map(|t| bend((t, 0), (t, 1), (t, 2)));
+        let on = [0, 1, 2].map(|s| bend((0, s), (1, s), (2, s)));
+        let most = |of: [T; 3]| of[0].max(of[1]).max(of[2]);
+        let left = points
+            .iter()
+            .flatten()
+            .fold(T::zero(), |sum, (_, left)| sum + *left);
         Stretch {
-            ends,
-            off: off.fold(T::zero(), |sum, o| sum + o),
+            corners: [0, 2].map(|t| [points[t][0].0, points[t][2].0]),
+            off: (most(along) + most(on)) * T::from_f64(2.0) + left,
         }
     }
+}
+
+/// The share that `k` of `1 << depth` parts ends the one before at, and the
+/// next.
+fn part<T: Real>(k: u32, depth: u32) -> (T, T) {
+    let share = |k| T::share(geom_core::Share::of(k, 1_u32 << depth));
+    (share(k), share(k + 1))
+}
+
+/// A rim and its parts at [`RIM_FIRST_DEPTH`], which every pair that it is in
+/// reads.
+struct Followed<'a, T: Real> {
+    rim: Rim<'a, T>,
+    /// By the part of the rim, and then of the way.
+    first: Vec<Stretch<T>>,
+    /// Square to the wall about the rim's middle.
+    up: Vec3<T>,
+}
+
+impl<'a, T: Decide> Followed<'a, T> {
+    fn new(rim: Rim<'a, T>) -> Self {
+        let n = 1 << RIM_FIRST_DEPTH;
+        let on = |k| part(k, RIM_FIRST_DEPTH);
+        let first = (0..n * n)
+            .map(|k| rim.stretch(on(k / n), on(k % n)))
+            .collect();
+        let up = rim.was.up(T::from_f64(0.5));
+        Self { rim, first, up }
+    }
+
+    fn stretch(&self, s: u32, t: u32, depth: u32) -> Stretch<T> {
+        if depth == RIM_FIRST_DEPTH {
+            self.first[((s << RIM_FIRST_DEPTH) + t) as usize]
+        } else {
+            self.rim.stretch(part(s, depth), part(t, depth))
+        }
+    }
+}
+
+/// Whether `by` is shown to be positive.
+fn holds_apart<T: Decide>(by: T, band: Band) -> bool {
+    geom_core::k_stats::one_sided(
+        MovedRead::OnTheWay,
+        Margin::of(by),
+        band,
+        "two rims that are not shown apart on the way are read nearer, and at the cap refused \
+         where the pair is not read",
+    )
+    .prunes(geom_core::SizedPass::Positive)
+    .is_some()
+}
+
+/// Whether some direction holds all of `p` on one side of all of `q`.
+fn apart<T: Decide>(p: &Stretch<T>, q: &Stretch<T>, up: Vec3<T>, band: Band) -> bool {
+    let between: [Vec3<T>; 8] =
+        core::array::from_fn(|k| p.corners[k >> 2][k & 1] - q.corners[k >> 2][(k >> 1) & 1]);
+    let mean = between.iter().fold(Vec3::zero(), |sum, &d| sum + d);
+    let across = [p.corners[0], q.corners[0]].map(|[from, to]| up.cross(to - from));
+    [mean, across[0], -across[0], across[1], -across[1]]
+        .into_iter()
+        .any(|way| {
+            let bent = (p.off + q.off) * way.norm();
+            between.iter().all(|d| holds_apart(d.dot(way) - bent, band))
+        })
+}
+
+/// Whether `p` and `q` leave the corner that they share, the end `i` of one
+/// and `j` of the other, on two sides of some direction: then they meet there
+/// alone. A chord from the corner turns by up to twice what the part bends.
+fn part_ways<T: Decide>(
+    (p, i): (&Stretch<T>, usize),
+    (q, j): (&Stretch<T>, usize),
+    band: Band,
+) -> bool {
+    let leaves = |p: &Stretch<T>, i: usize| p.corners.map(|ends| ends[1 - i] - ends[i]);
+    let (a, b) = (leaves(p, i), leaves(q, j));
+    let way = (a[0] + a[1]).normalize() - (b[0] + b[1]).normalize();
+    let two = T::from_f64(2.0);
+    let clear = |chord: Vec3<T>, off: T| holds_apart(chord.dot(way) - two * off * way.norm(), band);
+    a.iter().all(|&a| clear(a, p.off)) && b.iter().all(|&b| clear(-b, q.off))
 }
 
 /// **Whether two rims on one wall are not shown to stay apart on the way**
 /// from where they were to where they are.
 ///
-/// Two walls that stand on a third cross in what it moved over where the two
-/// rims, each as the third cuts it on the way, meet at one time. A wall that is
-/// ruled along the move, as a cylinder, a cone, a flat one and a hole lofted
-/// between like outlines are, is cut on the way in the mean of its old rim and
-/// its new one, weighed by the time: each point runs straight, and this is the
-/// question itself. Any other wall bends off that, and is read as if it did
-/// not. `up` is square to the moved wall, and the rims are read along it.
+/// Two faces that stand on a wall meet in what it moved over where their two
+/// rims, each as the wall cuts it on the way, meet at one time. Read by halving
+/// both rims and the time together, until each cell is clear
+/// ([`apart`]).
 ///
-/// Read by halving both rims and the time together. A cell is clear where some
-/// direction holds every corner of it on one side by more than the two arcs
-/// stand off their chords.
-fn rims_meet<T: Decide>(a: &Rim<'_, T>, b: &Rim<'_, T>, up: Vec3<T>, band: Band) -> bool {
-    let whole = (T::zero(), T::one());
-    let halves = |(from, to): (T, T)| {
-        let mid = geom::mid_param(from, to);
-        [(from, mid), (mid, to)]
-    };
-    let mut cells = vec![(whole, whole, whole, 0)];
+/// `shared` says which ends of the two are one corner: start with start, start
+/// with end, end with start, end with end. There the two meet all the way, and
+/// the cell at the corner is clear where they part from it ([`part_ways`]).
+fn rims_meet<T: Decide>(
+    a: &Followed<'_, T>,
+    b: &Followed<'_, T>,
+    shared: [[bool; 2]; 2],
+    band: Band,
+) -> bool {
+    let first = 0..1_u32 << RIM_FIRST_DEPTH;
+    let mut cells: Vec<([u32; 3], u32)> = first
+        .clone()
+        .flat_map(|s| first.clone().map(move |r| (s, r)))
+        .flat_map(|(s, r)| first.clone().map(move |t| ([s, r, t], RIM_FIRST_DEPTH)))
+        .collect();
     let mut read = 0;
-    while let Some((s, r, t, depth)) = cells.pop() {
+    while let Some(([s, r, t], depth)) = cells.pop() {
         read += 1;
         if read > RIM_MAX_CELLS {
             return true;
         }
-        // Four parts of an arc at least: a half turn stands off its chord by
-        // more than its middle tells.
-        if depth >= 2 {
-            let (p, q) = (a.stretch(s, t), b.stretch(r, t));
-            let between: Vec<Vec3<T>> = (0..8)
-                .map(|k| {
-                    let d = p.ends[k >> 2][k & 1] - q.ends[k >> 2][(k >> 1) & 1];
-                    d - up * up.dot(d)
-                })
-                .collect();
-            let mean = between.iter().fold(Vec3::zero(), |sum, &d| sum + d);
-            let along = [p.ends[0], q.ends[0]].map(|[from, to]| up.cross(to - from));
-            let clear = [mean, along[0], -along[0], along[1], -along[1]]
-                .into_iter()
-                .any(|way| {
-                    let arcs = (p.off + q.off) * way.norm();
-                    between.iter().all(|d| {
-                        geom_core::k_stats::one_sided(
-                            MovedRead::OnTheWay,
-                            Margin::of(d.dot(way) - arcs),
-                            band,
-                            "two rims that are not shown apart on the way are read nearer, and \
-                             at the cap refused where the pair is not read",
-                        )
-                        .prunes(geom_core::SizedPass::Positive)
-                        .is_some()
-                    })
-                });
-            if clear {
-                continue;
-            }
-            if depth >= RIM_MAX_DEPTH {
-                return true;
-            }
+        let (p, q) = (a.stretch(s, t, depth), b.stretch(r, t, depth));
+        let at_end = |k: u32| [k == 0, k + 1 == 1 << depth];
+        let corner = [(0, 0), (0, 1), (1, 0), (1, 1)]
+            .into_iter()
+            .find(|&(i, j)| shared[i][j] && at_end(s)[i] && at_end(r)[j]);
+        let clear = match corner {
+            Some((i, j)) => part_ways((&p, i), (&q, j), band),
+            None => apart(&p, &q, a.up, band),
+        };
+        if clear {
+            continue;
         }
-        for s in halves(s) {
-            for r in halves(r) {
-                for t in halves(t) {
-                    cells.push((s, r, t, depth + 1));
-                }
-            }
+        if depth >= RIM_MAX_DEPTH {
+            return true;
+        }
+        for k in 0..8 {
+            let of = [2 * s + (k & 1), 2 * r + ((k >> 1) & 1), 2 * t + (k >> 2)];
+            cells.push((of, depth + 1));
         }
     }
     false
 }
 
+/// An edge between a face and a wall that moved.
+struct RimOn<'a, T: Real> {
+    /// The wall's surface.
+    wall: crate::geometry::SurfaceKey,
+    ends: [crate::entity::VertexKey; 2],
+    /// `None` where the edge wears no certified curve.
+    followed: Option<Followed<'a, T>>,
+}
+
+/// The rims of every face on the walls that moved.
+fn rims_on_moved_walls<'a, T: geom_brep::ScalarLanes>(
+    (before, staged): (&'a Body<T>, &'a Body<T>),
+    cells: &MovedCells,
+) -> BTreeMap<FaceKey, Vec<RimOn<'a, T>>> {
+    let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
+    let mut rims: BTreeMap<FaceKey, Vec<RimOn<'a, T>>> = BTreeMap::new();
+    for (edge, _) in staged.edges() {
+        let sides = crate::edge_faces(staged, edge);
+        for wall in sides.iter().copied() {
+            let on = worn(staged, wall);
+            if worn(before, cells.face(wall)) == on {
+                continue;
+            }
+            let (from, to) = crate::query::edge_ends(staged, edge);
+            for face in sides.iter().copied().filter(|&f| f != wall) {
+                for &old in cells.edge(edge).edges() {
+                    let was = rim_end(before, old, [face, wall].map(|f| cells.face(f)));
+                    let now = rim_end(staged, edge, [face, wall]);
+                    rims.entry(face).or_default().push(RimOn {
+                        wall: on,
+                        ends: [from, to],
+                        followed: was
+                            .zip(now)
+                            .map(|(was, now)| Followed::new(Rim { was, now })),
+                    });
+                }
+            }
+        }
+    }
+    rims
+}
+
 /// **Whether a rim of one of two faces passed a rim of the other** on a wall
 /// that moved, or is not shown not to have ([`rims_meet`]): where one did, the
-/// two faces cross in what the wall moved over.
-fn passed_on_the_way<T: geom_brep::ScalarLanes>(
-    (before, staged): (&Body<T>, &Body<T>),
-    cells: &MovedCells,
+/// two faces meet in what the wall moved over. So is a rim that wears no
+/// certified curve, and one that is not followed ([`Rim::at`]).
+fn passed_on_the_way<T: Decide>(
+    rims: &BTreeMap<FaceKey, Vec<RimOn<'_, T>>>,
     pair: [FaceKey; 2],
     band: Band,
 ) -> bool {
-    let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
-    // Each edge between the face and a wall that moved, as it was and is.
-    let rims = |face: FaceKey| {
-        staged
-            .edges()
-            .filter_map(move |(edge, _)| {
-                let sides = crate::edge_faces(staged, edge);
-                if !sides.contains(&face) {
-                    return None;
-                }
-                let wall = sides.into_iter().find(|&f| f != face)?;
-                (worn(before, cells.face(wall)) != worn(staged, wall)).then_some((edge, wall))
-            })
-            .flat_map(|(edge, wall)| {
-                let olds = cells.edge(edge);
-                olds.edges()
-                    .iter()
-                    .map(|&old| (old, edge, wall))
-                    .collect::<Vec<_>>()
-            })
-            .collect::<Vec<_>>()
+    let [ours, theirs] = pair.map(|f| rims.get(&f).map_or(&[][..], Vec::as_slice));
+    ours.iter().any(|a| {
+        theirs.iter().filter(|b| b.wall == a.wall).any(|b| {
+            let shared = a.ends.map(|v| b.ends.map(|w| v == w));
+            match (&a.followed, &b.followed) {
+                (Some(one), Some(other)) => rims_meet(one, other, shared, band),
+                _ => true,
+            }
+        })
+    })
+}
+
+/// `edge` of `body` as a rim of `face` on `wall`. `None` where it wears no
+/// certified curve.
+fn rim_end<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    [face, wall]: [FaceKey; 2],
+) -> Option<RimEnd<'_, T>> {
+    let certified = body.proven_edge(edge).certified()?;
+    let record = proven(&body.edges, edge, EntityId::Edge);
+    let side = |face| {
+        let half = [record.he_plus, record.he_minus]
+            .into_iter()
+            .find(|&h| body.face_of_half_edge(h) == Some(face));
+        Side {
+            surface: body.proven_face(face).expect_described(),
+            image: half.and_then(|h| body.pcurve(h)).map(|row| row.pcurve()),
+        }
     };
-    let [ours, theirs] = pair.map(rims);
-    ours.iter().any(|&(was, now, wall)| {
-        theirs
-            .iter()
-            .filter(|(.., beside)| worn(staged, *beside) == worn(staged, wall))
-            .any(|&(other_was, other_now, _)| {
-                let read = [
-                    before.proven_edge(was),
-                    staged.proven_edge(now),
-                    before.proven_edge(other_was),
-                    staged.proven_edge(other_now),
-                ]
-                .map(|edge| edge.certified().map(|c| (c.carrier(), c.params())));
-                let [Some(a), Some(b), Some(c), Some(d)] = read else {
-                    return true;
-                };
-                let at = a.0.eval(geom::mid_param(a.1.0, a.1.1));
-                let on = before.proven_face(cells.face(wall)).expect_described();
-                let up = geom_brep::implicit_gradient(on, at).normalize();
-                rims_meet(&Rim { was: a, now: b }, &Rim { was: c, now: d }, up, band)
-            })
+    Some(RimEnd {
+        curve: certified.carrier(),
+        span: certified.params(),
+        face: side(face),
+        wall: side(wall),
     })
 }
 
@@ -614,6 +828,8 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
     }
     let staged = &completed;
     let changed: Vec<FaceKey> = changed.into_iter().collect();
+    // Most moves pass no pair by, and read none.
+    let rims = std::cell::OnceCell::new();
     let moved = Moved {
         changed: &changed,
         is_moved: &is_moved,
@@ -640,7 +856,10 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
             }
             Some(out)
         },
-        passed: &|pair| passed_on_the_way((before, staged), cells, pair, band),
+        passed: &|pair| {
+            let rims = rims.get_or_init(|| rims_on_moved_walls((before, staged), cells));
+            passed_on_the_way(rims, pair, band)
+        },
         wanted: Wanted::NotShownToCross,
     };
     faces_moved_apart(staged, &moved, band, tol)
@@ -648,57 +867,193 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
 
 #[cfg(test)]
 mod rims_meet_rows {
-    use super::{Rim, rims_meet};
-    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+    use super::{Followed, Rim, RimEnd, Side, rims_meet};
+    use geom::{Curve3, Surface};
+    use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
-    /// The circle of radius `r` about `(x, y, 0)`, square to `x`.
-    fn ring<T: geom_core::Decide>(x: f64, y: f64, r: f64) -> geom::Curve3<T> {
-        let frame = geom::Frame::new(
-            Point3::new(x, y, 0.0).map(T::from_f64),
-            Vec3::unit_x(),
-            Vec3::unit_y(),
-        );
-        geom::Curve3::Circle(geom::Circle::new(
-            frame,
-            geom_core::Size::fixture(T::from_f64(r)),
-        ))
+    const TURN: f64 = core::f64::consts::TAU;
+
+    /// A hole in the wall `x = 0`, which moves to `x = 1`.
+    #[derive(Clone, Copy, Debug)]
+    enum Hole {
+        /// A round one about `(0, y, z)` that leans by `y` per `x`.
+        Round { at: (f64, f64), lean: f64, r: f64 },
+        /// A ball of radius `r` about `(0.5, y, 0)`.
+        Ball { y: f64, r: f64 },
     }
 
-    /// Whether the circle of radius `a.2` that goes from `a.0` to `a.1` is not
-    /// shown to stay clear of `b`'s.
-    fn meets<T: geom_core::Decide>(a: (f64, f64, f64), b: (f64, f64, f64)) -> bool {
-        let pair = |(from, to, r)| (ring::<T>(0.0, from, r), ring::<T>(1.0, to, r));
-        let whole = (T::zero(), T::from_f64(core::f64::consts::TAU));
-        let (a, b) = (pair(a), pair(b));
-        rims_meet(
-            &Rim {
-                was: (&a.0, whole),
-                now: (&a.1, whole),
-            },
-            &Rim {
-                was: (&b.0, whole),
-                now: (&b.1, whole),
-            },
-            Vec3::unit_x(),
-            Band::linear(Tol::witness()).unwrap(),
-        )
+    /// A hole with its rim at both ends of the move, each from `span.0` to
+    /// `span.1`.
+    struct Cut<T: geom_core::Real> {
+        face: Surface<T>,
+        walls: [Surface<T>; 2],
+        rims: [Curve3<T>; 2],
+        span: (T, T),
     }
 
-    /// **Two rims meet on the way where one passes the other**, and where one
-    /// ends inside the other, and not where both go far side by side, one holds
-    /// the other all the way, or one comes near.
+    fn vec<T: geom_core::Decide>(x: f64, y: f64, z: f64) -> Vec3<T> {
+        Vec3::new(x, y, z).map(T::from_f64)
+    }
+
+    fn cut<T: geom_core::Decide>(hole: Hole, (from, to): (f64, f64)) -> Cut<T> {
+        let size = |r: f64| Size::fixture(T::from_f64(r));
+        let frame = |at: [f64; 3], axis, u| {
+            geom::Frame::new(Point3::new(at[0], at[1], at[2]).map(T::from_f64), axis, u)
+        };
+        let walls = [0.0, 1.0].map(|x| Surface::Plane {
+            frame: frame([x, 0.0, 0.0], Vec3::unit_x(), Vec3::unit_y()),
+        });
+        let on = |x: f64, y, z| frame([x, y, z], Vec3::unit_x(), Vec3::unit_y());
+        let (face, rims) = match hole {
+            Hole::Round {
+                at: (y, z),
+                lean,
+                r,
+            } => {
+                let long = (1.0 + lean * lean).sqrt();
+                let face = Surface::Cylinder {
+                    frame: frame(
+                        [0.0, y, z],
+                        vec(1.0 / long, lean / long, 0.0),
+                        Vec3::unit_z(),
+                    ),
+                    radius: geom::Radius::fixture_at(r, Tol::witness()),
+                };
+                let rims = [0.0, 1.0].map(|x| {
+                    let frame = on(x, y + lean * x, z);
+                    if lean == 0.0 {
+                        Curve3::Circle(geom::Circle::new(frame, size(r)))
+                    } else {
+                        Curve3::Ellipse(geom::Ellipse::new(frame, size(r * long), size(r)))
+                    }
+                });
+                (face, rims)
+            }
+            Hole::Ball { y, r } => {
+                let face = Surface::Sphere {
+                    frame: frame([0.5, y, 0.0], Vec3::unit_z(), Vec3::unit_x()),
+                    radius: geom::Radius::fixture_at(r, Tol::witness()),
+                };
+                let rim = (r * r - 0.25).sqrt();
+                let rims =
+                    [0.0, 1.0].map(|x| Curve3::Circle(geom::Circle::new(on(x, y, 0.0), size(rim))));
+                (face, rims)
+            }
+        };
+        Cut {
+            face,
+            walls,
+            rims,
+            span: (T::from_f64(from), T::from_f64(to)),
+        }
+    }
+
+    fn meet<T: geom_core::Decide>([a, b]: [&Cut<T>; 2], shared: [[bool; 2]; 2]) -> bool {
+        fn rim<T: geom_core::Decide>(cut: &Cut<T>) -> Followed<'_, T> {
+            let [was, now] = [0, 1].map(|k| RimEnd {
+                curve: &cut.rims[k],
+                span: cut.span,
+                face: Side {
+                    surface: &cut.face,
+                    image: None,
+                },
+                wall: Side {
+                    surface: &cut.walls[k],
+                    image: None,
+                },
+            });
+            Followed::new(Rim { was, now })
+        }
+        let band = Band::linear(Tol::witness()).unwrap();
+        rims_meet(&rim(a), &rim(b), shared, band)
+    }
+
+    fn round(y: f64, lean: f64, r: f64) -> Hole {
+        Hole::Round {
+            at: (y, 0.0),
+            lean,
+            r,
+        }
+    }
+
     fn rows<T: geom_core::Decide>() {
-        for (a, b, want) in [
-            ((3.0, -3.0, 1.0), (0.0, 0.0, 0.1), true),
-            ((3.0, 0.0, 1.0), (0.0, 0.0, 0.1), true),
-            ((3.0, 1.0, 1.0), (0.0, 4.0, 0.5), true),
-            ((3.0, 53.0, 1.0), (0.0, 50.0, 1.0), false),
-            ((3.0, 3.0, 1.0), (0.0, 0.0, 1.0), false),
-            ((0.0, 5.0, 1.0), (0.0, 5.0, 0.98), false),
-            ((3.0, 2.02, 1.0), (0.0, 0.0, 1.0), false),
+        let eighth = core::f64::consts::FRAC_1_SQRT_2;
+        let small = |y, z| Hole::Round {
+            at: (y, z),
+            lean: 0.0,
+            r: 0.03,
+        };
+        for (what, a, b, want) in [
+            (
+                "one passes",
+                round(3.0, -6.0, 0.2),
+                round(0.0, 0.0, 0.1),
+                true,
+            ),
+            (
+                "one ends inside",
+                round(4.0, -4.0, 0.2),
+                round(0.0, 0.0, 0.1),
+                true,
+            ),
+            (
+                "both go far",
+                round(3.0, 9.0, 0.1),
+                round(0.0, 9.0, 0.1),
+                false,
+            ),
+            (
+                "one holds the other",
+                round(0.0, 3.0, 1.0),
+                round(0.0, 3.0, 0.98),
+                false,
+            ),
+            // Its near end stops at 2 - 0.5 * sqrt(2), 0.0071 off the other.
+            (
+                "one comes near",
+                round(3.0, -1.0, 0.5),
+                round(0.0, 0.0, 1.2858),
+                false,
+            ),
+            // In the bow of a quarter of the wide one, past its chord.
+            (
+                "the bow of an arc",
+                small(eighth, eighth),
+                round(0.0, 0.0, 1.0),
+                true,
+            ),
+            (
+                "inside that bow",
+                small(0.9 * eighth, 0.9 * eighth),
+                round(0.0, 0.0, 1.0),
+                false,
+            ),
+            // The ball is 0.87 wide where the wall was and is, and 1 between.
+            (
+                "a wall that bends",
+                Hole::Ball { y: 0.0, r: 1.0 },
+                round(0.95, 0.0, 0.04),
+                true,
+            ),
+            (
+                "clear of that bend",
+                Hole::Ball { y: 0.0, r: 1.0 },
+                round(1.05, 0.0, 0.04),
+                false,
+            ),
+            // Nothing shows two that touch apart, and the reading stops.
+            (
+                "two touch",
+                round(0.0, 0.0, 1.0),
+                round(2.0, 0.0, 1.0),
+                true,
+            ),
         ] {
-            assert_eq!(meets::<T>(a, b), want, "{a:?}, {b:?}");
-            assert_eq!(meets::<T>(b, a), want, "{b:?}, {a:?}");
+            let whole = (0.0, TURN);
+            let (a, b) = (cut::<T>(a, whole), cut::<T>(b, whole));
+            for pair in [[&a, &b], [&b, &a]] {
+                assert_eq!(meet(pair, [[false; 2]; 2]), want, "{what}");
+            }
         }
     }
 
@@ -710,5 +1065,22 @@ mod rims_meet_rows {
     #[test]
     fn rims_meet_where_one_passes_the_other_at_interval() {
         rows::<Interval>();
+    }
+
+    /// **Two rims that share a corner meet there and say nothing by it**, and
+    /// are read everywhere else: two parts of one rim, and two parts of two
+    /// that pass.
+    #[test]
+    fn rims_that_share_a_corner_are_read_away_from_it() {
+        let hole = round(0.0, 3.0, 1.0);
+        let half = TURN / 2.0;
+        let (a, b) = (cut::<f64>(hole, (0.0, half)), cut(hole, (half, TURN)));
+        // The end of each is the start of the other.
+        let both = [[false, true], [true, false]];
+        assert!(!meet([&a, &b], both));
+        assert!(meet([&a, &b], [[false; 2]; 2]));
+        assert!(meet([&a, &b], [[false, true], [false; 2]]));
+        let past = cut(round(4.0, -6.0, 0.2), (half, TURN));
+        assert!(meet([&a, &past], both));
     }
 }
