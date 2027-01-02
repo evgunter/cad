@@ -218,21 +218,11 @@ fn both(wall: &Wall, floor_is_spline: bool, folded: bool, reach: f64) -> String 
 /// distance of `4/27·δ³` at the most. At `δ = 0.1` and `0.01` that is `10⁵`
 /// and 148 of ε, and the edge turns. Below them it is 9.5, 1.2 and 0.02 of
 /// ε, at angles far past it: the edge is undecided, and is no crease. The
-/// same on the plane, folded over it, and run on from a spline wall, and
-/// however the chart runs across the wall: with its net's second row a
-/// millionth of the way out, the wall still ends where it did.
-///
-/// Red where a piece's crossing is read over the norms of its whole first
-/// cut, which take the wall to be as wide at the corner as at its start, and
-/// where the wall is taken to run no farther than its net's second row.
+/// same on the plane, folded over it, and run on from a spline wall. Red
+/// where a piece's crossing is read over the norms of its whole first cut,
+/// which take the wall to be as wide at the corner as at its start.
 #[test]
 fn a_lean_beside_the_corner_a_wall_narrows_to_is_found() {
-    let acrosses = [
-        Across::ruled(),
-        Across::of(2, &[], &[1e-6]),
-        Across::of(1, &[1e-3], &[1e-6]),
-        Across::of(3, &[0.5], &[1e-6, 0.3, 0.9]),
-    ];
     for (d, reads) in [
         (0.1, "turns"),
         (0.01, "turns"),
@@ -240,19 +230,35 @@ fn a_lean_beside_the_corner_a_wall_narrows_to_is_found() {
         (2e-3, "undecided"),
         (5e-4, "undecided"),
     ] {
-        let wall = |across: &Across| Wall {
+        let wall = Wall {
             inner: Vec::new(),
             degree: 3,
             out: vec![1.0, 1.0 / 3.0, 0.0, 0.0],
             up: vec![1.0 - d, -d / 3.0, 0.0, 0.0],
-            across: across.clone(),
+            across: Across::ruled(),
         };
         for (floor_is_spline, folded) in [(false, false), (false, true), (true, false)] {
-            for across in &acrosses {
-                let got = both(&wall(across), floor_is_spline, folded, 1.0);
-                assert_eq!(got, reads, "{d}, {floor_is_spline}, {folded}, {across:?}");
-            }
+            let got = both(&wall, floor_is_spline, folded, 1.0);
+            assert_eq!(got, reads, "{d}, {floor_is_spline}, {folded}");
         }
+    }
+}
+
+/// **A wall runs as far as its net does, and not as its first row does**: a
+/// flat one a unit wide leans by 300 ε of height at its far side, and its
+/// net's second row lies 0.003 of the way out, at 0.9 ε. The faces part by
+/// the 300. Red where the wall is taken to end at its second row.
+#[test]
+fn a_wall_whose_first_row_is_near_the_edge_runs_to_its_far_side() {
+    let wall = Wall {
+        inner: Vec::new(),
+        degree: 1,
+        out: vec![1.0; 2],
+        up: vec![300.0 * band().zero(); 2],
+        across: Across::of(3, &[0.01], &[0.003, 0.3, 0.9]),
+    };
+    for floor_is_spline in [false, true] {
+        assert_eq!(both(&wall, floor_is_spline, false, 1.0), "Concave");
     }
 }
 
