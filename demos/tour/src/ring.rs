@@ -83,8 +83,9 @@ use pncad::prelude::{
 };
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{CavityOrigin, Revolution, RevolveAxis, revolve};
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
+use crate::booleans::measured;
 use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
 
@@ -130,7 +131,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
 /// `stops` asserts its body against the plain door's (finding 1).
-fn through_the_document(tol: Tol) -> Body<f64> {
+fn through_the_document(tol: Tol) -> AtRestBody<f64> {
     let (doc, revolved) = scene_doc(tol);
     body_of(&evaluated(&doc, tol), revolved, tol)
 }
@@ -234,29 +235,25 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // Then numerically, against the torus closed forms — outer minus
     // bore. This is the assertion a body that had built as a plain
     // torus would fail.
-    // Finished once: the props and the shell roles below both read it.
-    let ring_at_rest = crate::booleans::at_rest(&ring.body, tol);
-    let props = pncad::topo::mass_properties(&ring_at_rest, tol, crate::printed())
-        .expect("mass properties");
+    let props = measured(&ring.body);
     let v_solid = 2.0 * PI * PI * r() * ro() * ro();
     let v_want = 2.0 * PI * PI * r() * (ro() * ro() - ri() * ri());
     let a_want = 4.0 * PI * PI * r() * (ro() + ri());
     assert!(
-        ((props.enclosure.volume - v_want) / v_want).abs() < 1e-12,
+        ((props.volume - v_want) / v_want).abs() < 1e-12,
         "V = {} vs the closed form {v_want}",
-        props.enclosure.volume
+        props.volume
     );
     assert!(
-        ((props.enclosure.surface_area - a_want) / a_want).abs() < 1e-12,
+        ((props.surface_area - a_want) / a_want).abs() < 1e-12,
         "A = {} vs the closed form {a_want}",
-        props.enclosure.surface_area
+        props.surface_area
     );
 
     // And per shell (finding 2 above, executed): the `Void`-role shell
     // IS the named cavity, and its signed volume is the bore's closed
     // form, negated — the bore's own capacity, asked for directly.
-    let classes =
-        pncad::topo::classify_shells(&ring_at_rest, tol).expect("per-shell classification");
+    let classes = pncad::topo::classify_shells(&ring.body, tol).expect("per-shell classification");
     let voids: Vec<_> = classes
         .iter()
         .filter(|c| c.role == pncad::topo::ShellRole::Void)
@@ -269,7 +266,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "bore volume {} vs the closed form -{v_bore}",
         voids[0].enclosure.volume
     );
-    assert_eq!(props.enclosure.volume_pad, 0.0, "closed forms need no pad");
+    assert_eq!(props.volume_pad, 0.0, "closed forms need no pad");
 
     let bore = v_solid - v_want;
     let trip = crate::step_round_trip("hollowring", &ring.body, tol);
@@ -299,14 +296,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         (2, v, e, f),
         "the recipe layer carries the hole through to the same verb"
     );
-    let doc_props = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&doc_ring, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("recipe mass properties");
+    let doc_props = measured(&doc_ring);
     assert_eq!(
-        doc_props.enclosure.volume, props.enclosure.volume,
+        doc_props.volume, props.volume,
         "the two doors build the same solid, not merely the same census"
     );
 
@@ -348,9 +340,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              — one profile whose loop list is [Circle(rₒ), Circle(rᵢ)], and \
              Revolve(2π) — comes back with the same shells, the same {v}/{e}/{f} and a \
              bit-equal volume, so the hole reaches the verb through the document too",
-            props.enclosure.volume,
+            props.volume,
             100.0 * bore / v_solid,
-            props.enclosure.surface_area,
+            props.surface_area,
             trip.voids,
             trip.volume
         )),
@@ -360,8 +352,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("hollowring", [0.42, 0.66, 0.74], ring.body.into_body())
-                .transparent(45),
+            SceneBody::finished("hollowring", [0.42, 0.66, 0.74], ring.body).transparent(45),
         ],
     }]
 }

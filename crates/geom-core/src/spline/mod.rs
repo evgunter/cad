@@ -55,6 +55,7 @@ pub mod built;
 pub mod canonical_rows;
 pub mod compose;
 pub mod derivative;
+pub mod greville;
 pub mod hull;
 pub mod knot_values;
 pub mod knots;
@@ -86,6 +87,7 @@ pub use derivative::{
     polynomial_area_pieces, span_derivative_scale, speed_pieces, speed_pieces_by_span,
     speed_pieces_of_span, stretch_pieces,
 };
+pub use greville::{AffineMap, linear_precision_hull};
 pub use hull::{
     C1Break, CoeffWindow, Derived, RationalCoeffs, RationalWindow, SplineCoeffs, SplineCoeffsBuf,
 };

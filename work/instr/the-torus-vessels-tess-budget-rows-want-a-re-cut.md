@@ -2,10 +2,12 @@
 id: the-torus-vessels-tess-budget-rows-want-a-re-cut
 kind: issue
 title: torusvessel's and torusvesselcup's tess-budget rows want a re-cut: 20 and 19 faces in the baseline, 14 and 13 in the tour
-status: open
+status: closed
 opened: 2026-12-26
 priority: P2
 cost: E
+closed: 2027-01-02
+pr: 12497
 ---
 
 
@@ -23,3 +25,9 @@ The two halves of each round wall are one face: the outer band's 594 and 594 tri
 ## Owed
 
 Re-cut the baseline (`docs/TESS-BUDGET.md`, "Re-cutting the baseline"). `lily-tess-budget-rows-want-a-re-cut` and `the-teapot-vessels-tess-budget-rows-want-a-re-cut-at-its-sphere-face` want the same sweep. None of these faces is sized, so of what `tools/tess-lint/tests/baseline_census.rs` pins, the rows (−12), the triangles (−16) and the pairs across every row move.
+
+## Closed (2027-01-02, PR 12497)
+
+Re-cut from a sweep of main `b5d6abb9d5`: 14 faces and 2776 triangles, 13
+and 2780, with the round walls at 1188 and 1040, as measured above. The
+gate printed both as notes, and not as findings.
