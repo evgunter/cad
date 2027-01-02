@@ -53,7 +53,7 @@ fn cutting_plane(x: f64) -> Surface<f64> {
     }
 }
 
-fn wall_domain() -> SsiScale {
+fn wall_scale() -> SsiScale {
     SsiScale {
         extent: 1.5,
         floor_scale: 1.0,
@@ -102,7 +102,7 @@ fn bent_path_flat_wall(alpha: f64, width: f64, kappa: f64, mu: f64) -> NurbsSurf
     NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).unwrap()
 }
 
-fn dome_domain() -> SsiScale {
+fn dome_scale() -> SsiScale {
     SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
@@ -218,14 +218,14 @@ fn the_plane_reads_the_section_its_lane_read_row() {
             "certifiable wall".into(),
             cutting_plane(0.0),
             wall_from_cols(CERTIFIABLE),
-            wall_domain(),
+            wall_scale(),
             rim("U"),
         ),
         (
             "inflected wall".into(),
             cutting_plane(0.0),
             wall_from_cols(INFLECTED),
-            wall_domain(),
+            wall_scale(),
             rim("U"),
         ),
     ];
@@ -234,7 +234,7 @@ fn the_plane_reads_the_section_its_lane_read_row() {
             format!("dome level {y}"),
             level(y),
             dome(),
-            dome_domain(),
+            dome_scale(),
             one_loop(),
         ));
     }
@@ -243,7 +243,7 @@ fn the_plane_reads_the_section_its_lane_read_row() {
             format!("far wall at {x} m"),
             cutting_plane(x),
             wall_from_cols(CERTIFIABLE.map(|(u, v)| (u + x, v))),
-            wall_domain(),
+            wall_scale(),
             rim("U"),
         ));
     }
@@ -279,20 +279,20 @@ fn the_plane_doors_refuse_a_curved_partner() {
         frame: geom::Frame::new(Point3::new(0.5, 0.2, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(0.2, geom_core::Tol::witness()),
     };
-    let traced = ImplicitSection::of(&cylinder, &wall, wall_domain(), band());
+    let traced = ImplicitSection::of(&cylinder, &wall, wall_scale(), band());
     assert!(
         traced.is_ok(),
         "the handle reads the cylinder: {:?}",
         traced.err()
     );
     let named = |e: &SsiError| matches!(e, SsiError::WrongLane { expected } if expected.contains("a plane and"));
-    let got = geom_brep::ssi::plane_nurbs_ssi(&cylinder, &wall, wall_domain(), band());
+    let got = geom_brep::ssi::plane_nurbs_ssi(&cylinder, &wall, wall_scale(), band());
     assert!(got.as_ref().is_err_and(named), "plane_nurbs_ssi: {got:?}");
     let got = geom_brep::ssi::trace_plane_nurbs_uncertified(
         &cylinder,
         &wall,
         (0.5, 0.5),
-        wall_domain(),
+        wall_scale(),
         eps(),
         band(),
     );

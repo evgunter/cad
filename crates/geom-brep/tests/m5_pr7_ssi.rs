@@ -1529,14 +1529,14 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
     // width this fixture's premise is about, through the door that
     // states it (`SsiScale::floor_scale_for`, the inverse of
     // `SsiScale::floor`).
-    let domain = |floor_m: f64| SsiScale {
+    let scale_at = |floor_m: f64| SsiScale {
         extent: 3.0,
         floor_scale: SsiScale::floor_scale_for(floor_m, band()),
     };
 
     // ---- Run 1, the MODE PIN: a floor fine enough that the enclosures
     // resolve the near miss.
-    let out = ssi::plane_nurbs_ssi(&p, &w, domain(1.0e-3), band())
+    let out = ssi::plane_nurbs_ssi(&p, &w, scale_at(1.0e-3), band())
         .expect("MODE: the near-miss wall certifies its chart empty at a healthy floor");
     assert_eq!(
         out.branches.len(),
@@ -1566,7 +1566,7 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 
     // ---- Run 2, the CLAIM: the same seeding, the same empty tube set,
     // a floor no enclosure can beat.
-    match ssi::plane_nurbs_ssi(&p, &w, domain(0.1), band()) {
+    match ssi::plane_nurbs_ssi(&p, &w, scale_at(0.1), band()) {
         Err(ref e @ SsiError::ExhaustivenessInconclusive(r)) => {
             let (cell_width, floor) = (r.cell_width, r.floor);
             // The width/floor relation is `sweep`'s own guard read back
@@ -1711,7 +1711,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
     // width this fixture's premise is about, through the door that
     // states it (`SsiScale::floor_scale_for`, the inverse of
     // `SsiScale::floor`).
-    let domain = |floor_m: f64| SsiScale {
+    let scale_at = |floor_m: f64| SsiScale {
         floor_scale: SsiScale::floor_scale_for(floor_m, band()),
         ..wall_scale()
     };
@@ -1720,7 +1720,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
     // sweep resolves this domain.
     // A refusal here is a failure, because this row is the only guard
     // on the predicate.
-    let out = ssi::plane_nurbs_ssi(&p, &w, domain(0.05), band())
+    let out = ssi::plane_nurbs_ssi(&p, &w, scale_at(0.05), band())
         .expect("the substrate wall must certify at a healthy floor");
     assert_eq!(
         out.branches.len(),
@@ -1766,7 +1766,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
 
     // ---- Run 2, the CLAIM: the same branch, the same tubes, a floor
     // above the width at which the sweep resolves the domain.
-    match ssi::plane_nurbs_ssi(&p, &w, domain(0.5), band()) {
+    match ssi::plane_nurbs_ssi(&p, &w, scale_at(0.5), band()) {
         Err(ref err @ SsiError::ExhaustivenessInconclusive(r)) => {
             let (cell_width, floor) = (r.cell_width, r.floor);
             // As the rows above: the width/floor relation is `sweep`'s
@@ -1915,12 +1915,12 @@ fn an_unaffordable_seed_floor_refuses_the_cell_budget_typed() {
 #[test]
 fn an_unaffordable_chart_seed_floor_refuses_the_cell_budget_typed() {
     let (p, w) = (cutting_plane(), certifiable_wall());
-    let domain = |extent: f64| SsiScale {
+    let scale_at = |extent: f64| SsiScale {
         extent,
         ..wall_scale()
     };
     the_cell_budget_refuses_at_an_unaffordable_seed_floor("chart", 1.5, 1.0e-3, |extent| {
-        ssi::plane_nurbs_ssi(&p, &w, domain(extent), band())
+        ssi::plane_nurbs_ssi(&p, &w, scale_at(extent), band())
     });
 }
 
@@ -5284,7 +5284,7 @@ fn close_crossings_plane() -> Surface<f64> {
 }
 
 /// A window around [`close_crossings_wall`].
-fn close_crossings_domain() -> SsiScale {
+fn close_crossings_scale() -> SsiScale {
     SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
@@ -5306,7 +5306,7 @@ fn a_straight_marched_branch_is_stored_on_one_span() {
     let out = ssi::plane_nurbs_ssi(
         &close_crossings_plane(),
         &close_crossings_wall(0.2, 1.0),
-        close_crossings_domain(),
+        close_crossings_scale(),
         band(),
     )
     .unwrap_or_else(|e| panic!("{at}: {e}"));

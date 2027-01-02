@@ -61,7 +61,7 @@ fn crease(y: f64) -> Point3<f64> {
     Point3::new(x, y, C * x * y)
 }
 
-fn domain() -> SsiScale {
+fn scale() -> SsiScale {
     SsiScale {
         extent: 1.0,
         floor_scale: 1.0,
@@ -87,7 +87,7 @@ fn off_crease(c: &Curve3<f64>, (t0, t1): (f64, f64)) -> f64 {
 #[test]
 fn two_bilinear_patches_cross_at_their_closed_form() {
     let (s1, s2) = (saddle(), upright());
-    let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
+    let mut section = Section::of(&s1, &s2, scale(), band()).expect("the section");
     let at = section
         .branch_at(crease(0.5))
         .expect("the branch through the crease's middle")
@@ -153,14 +153,14 @@ fn two_bilinear_patches_cross_at_their_closed_form() {
 #[test]
 fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
     let (s1, s2) = (saddle(), upright());
-    let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
+    let mut section = Section::of(&s1, &s2, scale(), band()).expect("the section");
     let at = section.branch_at(crease(0.5)).expect("the branch").clone();
     let rest = geom_brep::nurbs_pair_limbs(
         at.carrier(),
         at.params(),
         &s1,
         &s2,
-        geom_core::test_support::fixture_lever(domain().extent),
+        geom_core::test_support::fixture_lever(scale().extent),
         band(),
     )
     .unwrap_or_else(|e| panic!("the branch certifies at rest: {e:?}"));
@@ -265,7 +265,7 @@ fn branches_at(y: f64) -> [Point3<f64>; 2] {
 #[test]
 fn all_finds_both_branches_of_a_trough_cut_twice() {
     let (s1, s2) = (trough(), tilted());
-    let whole = Section::of(&s1, &s2, domain(), band())
+    let whole = Section::of(&s1, &s2, scale(), band())
         .expect("the section")
         .all()
         .expect("every branch");
@@ -308,11 +308,11 @@ fn all_finds_both_branches_of_a_trough_cut_twice() {
 #[test]
 fn branch_at_answers_the_branch_its_seed_settles_on() {
     let (s1, s2) = (trough(), tilted());
-    let whole = Section::of(&s1, &s2, domain(), band())
+    let whole = Section::of(&s1, &s2, scale(), band())
         .expect("the section")
         .all()
         .expect("every branch");
-    let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
+    let mut section = Section::of(&s1, &s2, scale(), band()).expect("the section");
     for (k, seed) in branches_at(0.4).into_iter().enumerate() {
         let b = section
             .branch_at(seed)
@@ -354,7 +354,7 @@ fn branch_at_answers_the_branch_its_seed_settles_on() {
 #[test]
 fn a_far_seed_returns_the_branch_newton_reaches() {
     let (s1, s2) = (trough(), tilted());
-    let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
+    let mut section = Section::of(&s1, &s2, scale(), band()).expect("the section");
     let far = Point3::new(0.9, 0.5, 0.5);
     let b = section
         .branch_at(far)
@@ -386,7 +386,7 @@ fn a_near_tangent_pair_refuses_at_the_seed() {
     let h = 1e-6 * eps() * eps();
     let s1 = graph((0.0, 1.0), (0.0, 1.0), [0.25, -1.0, 1.0], [0.0; 3]);
     let s2 = graph((0.1, 0.9), (-0.2, 1.2), [0.0; 3], [h + 0.25, -1.0, 1.0]);
-    let mut section = Section::of(&s1, &s2, domain(), band()).expect("the section");
+    let mut section = Section::of(&s1, &s2, scale(), band()).expect("the section");
     let e = section
         .branch_at(Point3::new(0.5, 0.5, 0.0))
         .expect_err("a seed where the two surfaces are tangent");
@@ -444,7 +444,7 @@ fn two_fits_cross_at_their_offset_crease() {
         (0.0, 1.0),
     );
     let (fa, fb) = (fit(a, d), fit(b, -d));
-    let mut section = Section::of(&fa, &fb, domain(), band()).expect("the section");
+    let mut section = Section::of(&fa, &fb, scale(), band()).expect("the section");
     let branch = section
         .branch_at(Point3::new(0.0, 0.0, 0.5))
         .expect("the branch through the old crease's middle");
@@ -495,7 +495,7 @@ fn two_fits_sharing_a_smooth_seam_refuse_at_the_seed() {
         (0.0, 1.0),
     );
     let (fl, fr) = (fit(left, d), fit(right, d));
-    let mut section = Section::of(&fl, &fr, domain(), band()).expect("the section");
+    let mut section = Section::of(&fl, &fr, scale(), band()).expect("the section");
     let e = section
         .branch_at(Point3::new(0.0, 0.5, d))
         .expect_err("two fits tangent along their seam");
@@ -531,7 +531,7 @@ fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
     let r: f64 = 1.0e-3;
     let bowl = graph((0.0, 1.0), (0.0, 1.0), [0.25, -1.0, 1.0], [0.25, -1.0, 1.0]);
     let sheet = graph((-0.2, 1.2), (-0.2, 1.2), [0.0; 3], [r * r, 0.0, 0.0]);
-    let whole = Section::of(&bowl, &sheet, domain(), band())
+    let whole = Section::of(&bowl, &sheet, scale(), band())
         .expect("the section")
         .all()
         .expect("the loop is read whole");
