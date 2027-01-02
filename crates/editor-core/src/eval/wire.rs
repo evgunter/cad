@@ -3387,7 +3387,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             }
             other => verb_refused(other),
         })?;
-    let table = names::name_blend(id, target, (&target_table, &body), &out.body, &out.record)
+    let table = names::name_blend(id, target, (&target_table, body), &out.body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
     let inputs = crate::coincide::RowInputs {
         a: (target_read, &target_table),
