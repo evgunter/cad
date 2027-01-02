@@ -357,6 +357,8 @@ mod a_point_at_a_cut_cones_apex_is_placed;
 mod a_point_beside_a_thin_ring_reads_outside_it;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
 mod a_point_on_a_lofts_axis_is_inside_it;
+#[path = "a_point_on_a_screws_wall_is_open_over_a_box_its_members_guess_in.rs"]
+mod a_point_on_a_screws_wall_is_open_over_a_box_its_members_guess_in;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
 mod a_point_past_a_spline_solids_reach;
 #[path = "a_points_side_reads_what_is_near.rs"]

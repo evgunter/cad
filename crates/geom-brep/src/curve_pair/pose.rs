@@ -71,15 +71,19 @@
 //!   yes and Zero no, and none of the readings that gave them (of two lines the
 //!   first alone, and then how they lie: "Two lines"):
 //!   - `EdgePairPose::StandsApart`, whether the pair stands apart over every
-//!     place it can meet: yes by the parallel margin or by the gap, no where
-//!     all are short of the band's far edge. Two lines have both twice, once
+//!     place it can meet: yes by the parallel margin, by the gap or, of a line
+//!     and a conic, by the spans' own bounds ("Two spans apart"), no where the
+//!     margins are all short of the band's far edge and no bound says yes. Two lines have both twice, once
 //!     along each: any two points of the pair are as far apart as their
 //!     projections on any unit, and what holds one line off the other holds
 //!     the other off it, so each reading holds the pair apart alone and the
-//!     order of the two chooses no answer. Beside a no,
+//!     order of the two chooses no answer. Beside a no of two lines,
 //!     `EdgePairPose::EndToEnd`: whether every gap is zero, which "Two
 //!     lines" acts on. A line that ends on another's middle has one gap
 //!     zero and the other negative, and is not end to end with it.
+//!     A line and a conic are not asked where their ends found a meeting:
+//!     two points of the spans within the zero of each other, at every member
+//!     of a box, are a no by themselves.
 //!     Each margin is charged for its rounding, and a no needs no charge:
 //!     where the charge leaves a reading open, the bare one may answer it
 //!     (`past_less`);
@@ -263,7 +267,11 @@
 //! in the band's gap for them and says nothing of the spans. This stage
 //! runs where a side is a conic, after the screens that prove a pair apart
 //! (the router's, and `EdgePairPose::PlaneApart`) and before every other
-//! reading: the tilt, the swings, the one-curve gap and the extremes. Two
+//! reading: the tilt, the swings, the one-curve gap and the extremes. Of a
+//! line and a conic it is one more reading of the router's question
+//! (`EdgePairPose::StandsApart`), so what the margins leave open is on no
+//! record where a bound shows the spans apart, and a box that needed the
+//! bound records what a member that did not does. Two
 //! conics that the one-curve reading decides are one curve are left to it:
 //! that is an answer about the pair, spans apart or not, and its readers
 //! ask for it. *A limit*: the one-curve gap is charged by its conics'
@@ -1269,7 +1277,8 @@
 //! verdict that lets the reading stop or take a shorter road, passes any
 //! other reading on, an escalation included, to the readings after it,
 //! which decide the pair or escalate on their own: the router's questions
-//! ("The router", above), the spans' parting (`EdgePairPose::SpanClear`),
+//! ("The router", above), two conics' spans parting
+//! (`EdgePairPose::SpanClear`),
 //! the polish's clearance (`EdgePairPose::Clear`), and the like in the
 //! window's readings and the branch compares. A basin that is not proved refuses
 //! [`Unsettled::Meter`], but at a height's extreme in the gap, which
@@ -2289,12 +2298,21 @@ struct LineRead<T> {
 /// or the one that a conic is read against.
 ///
 /// Its question is `EdgePairPose::StandsApart`, with
-/// `EdgePairPose::EndToEnd` beside a no. Not apart, [`route`] answers, or for
+/// `EdgePairPose::EndToEnd` beside a no of two lines. Not apart, [`route`] answers, or for
 /// two lines [`Laid::lie`], which takes whether they lie end to end. The
-/// second line is read only where the first's readings hold nothing apart.
-fn screened<T: Decide>(rate: T, along: &[&dyn Fn() -> LineRead<T>], band: Band) -> Screen {
+/// second line is read only where the first's readings hold nothing apart,
+/// and `spans_apart`, what a bound of the spans' own shows of a line and a
+/// conic, where no line's do.
+fn screened<T: Decide>(
+    rate: T,
+    along: &[&dyn Fn() -> LineRead<T>],
+    spans_apart: impl FnOnce() -> bool,
+    band: Band,
+) -> Screen {
     let readings = || {
         let mut read = Ok(false);
+        // Only two lines lie end to end, and nobody acts on it of another pair.
+        let two_lines = along.len() > 1;
         let mut ends = Ok(true);
         for read_line in along {
             let on = read_line();
@@ -2310,6 +2328,9 @@ fn screened<T: Decide>(rate: T, along: &[&dyn Fn() -> LineRead<T>], band: Band) 
                 return Ok(Screen::Apart);
             }
             read = read.and(parallel).and(parted);
+            if !two_lines {
+                continue;
+            }
             let past_zero = stands(EdgePairPose::Gap, Margin::of(gap), BandEdge::Zero, band);
             // One gap that is not zero is a no, whatever the other leaves open.
             ends = match (ends, past_zero) {
@@ -2318,15 +2339,18 @@ fn screened<T: Decide>(rate: T, along: &[&dyn Fn() -> LineRead<T>], band: Band) 
                 (Ok(true), Ok(false)) => Ok(true),
             };
         }
+        if spans_apart() {
+            return Ok(Screen::Apart);
+        }
         let open = Screen::Open {
-            end_to_end: ends == Ok(true),
+            end_to_end: two_lines.then_some(ends == Ok(true)),
         };
         let read = read.and(ends);
         read.map_or_else(|why| Err((why, open)), |_| Ok(open))
     };
     put(
         EdgePairPose::StandsApart,
-        "a parallel margin or a gap holds the pair apart alone, and none does where all are short of the far edge; one gap off zero is no end to end",
+        "a parallel margin, a gap or a bound of the spans' own holds the pair apart alone, and none does where all are short of the far edge; one gap off zero is no end to end",
         readings,
         |&(why, _)| why,
     )
@@ -2340,8 +2364,9 @@ enum Screen {
     Apart,
     /// Not shown apart.
     Open {
-        /// The projections meet end to end: every gap read zero.
-        end_to_end: bool,
+        /// Of two lines, whether the projections meet end to end: every gap
+        /// read zero. Not asked of a line and a conic.
+        end_to_end: Option<bool>,
     },
 }
 
@@ -2350,10 +2375,10 @@ impl Answer for Screen {
         let yes = |yes| if yes { Sign::Positive } else { Sign::Zero };
         let end_to_end = match self {
             Self::Apart => None,
-            Self::Open { end_to_end } => Some(end_to_end),
+            Self::Open { end_to_end } => end_to_end,
         };
         Says {
-            sign: yes(end_to_end.is_none()),
+            sign: yes(self == Self::Apart),
             beside: [
                 end_to_end.map(|it| (EdgePairPose::EndToEnd.erased(), yes(it))),
                 None,
@@ -3151,7 +3176,7 @@ impl<T: Decide> Laid<T> {
         let other = self.turned();
         let [u1, u2] = self.units.map(UnitVec3::get);
         let rate = u1.cross(u2).norm();
-        screened(rate, &[&|| self.read(), &|| other.read()], band)
+        screened(rate, &[&|| self.read(), &|| other.read()], || false, band)
     }
 
     /// What the router's screens read along the first line.
@@ -3224,7 +3249,7 @@ fn line_line<T: Decide>(
     };
     let end_to_end = match laid.screened(band) {
         Screen::Apart => return Ok(Pose::Apart),
-        Screen::Open { end_to_end } => end_to_end,
+        Screen::Open { end_to_end } => end_to_end == Some(true),
     };
     let reaches = |at: Point3<T>| span_reaches(a, b, at);
     // The screens' question may stay open beside an answer, which holds for both
@@ -3338,11 +3363,13 @@ fn line_conic<T: geom::StoresFoot>(
         offset: height.abs(),
         noise,
     };
-    match screened(den, &[&|| on], band) {
-        Screen::Apart => return Ok(Pose::Apart),
-        Screen::Open { .. } => {}
-    }
-    if known.is_empty() && spans_apart((a, n), (b, n), feet, band) {
+    let spans_clear = || spans_apart((a, n), (b, n), feet, band);
+    // A meeting that the ends found says that the two do not stand apart
+    // (module docs, "The router"), so neither reading of it is asked. The conic's extent is read along the
+    // line's direction, and a short line's is as wide as its ends' rounding
+    // over its length: at a radius off, wide enough to leave the screens open
+    // beside a found end.
+    if known.is_empty() && screened(den, &[&|| on], spans_clear, band) == Screen::Apart {
         return Ok(Pose::Apart);
     }
     if planes == Coplanarity::Given {

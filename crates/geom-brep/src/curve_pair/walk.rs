@@ -1590,7 +1590,7 @@ pub(super) fn own_meeting<T: Decide>(
 ) -> Result<(T, Point3<T>), geom_core::Indeterminate> {
     // Asked of the scalar and never of the pair: over a box two curves can turn
     // about points that stand still, a gap apart, and cross at a moving place.
-    if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+    if geom_core::one_member::<T>() {
         return Ok((s, a.carrier().eval(s)));
     }
     let (ra, rb) = (Read::of(a), Read::of(b));

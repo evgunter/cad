@@ -1535,6 +1535,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::spline_region::SplineRegionRead as R;
         return Some(match read {
             R::Carrier => "how far a point lies off a spline face's carrier",
+            R::Face => "where a point lies to a spline face",
             R::Ball => "how far a point lies from every point of a spline face",
         });
     }
