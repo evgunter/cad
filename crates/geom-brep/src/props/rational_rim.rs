@@ -54,8 +54,8 @@ use std::sync::Arc;
 
 use geom::NurbsCurve3;
 use geom_core::Point3;
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::KnotVector;
 use geom_core::spline::pieces::binomial_at;
 
@@ -63,7 +63,7 @@ use super::PropsError;
 use super::bernstein::{Place, TaylorRows};
 use super::bracket::pt;
 use super::quad::RVec3;
-use super::taylor::{Jet, ORDER};
+use super::taylor::{Jet, ORDER, moments, pieces_between};
 
 /// One Bézier span `[a, b]` of a rational rim, inside the edge's carrier
 /// interval: `B`'s three channels and `w`, as its degree is read
@@ -796,15 +796,41 @@ pub(super) fn rational_vector_area_each(
     (if e.forward { va } else { va.map(|x| -x) }, removable)
 }
 
-/// **`∫ g(B, B′, w) dt` over a rim edge**, at `pieces` per span, traversal
-/// folded in, and the part of each width a later round removes.
+/// A piece of a rim edge: the jets at its node and over the whole of it, its
+/// moments about the node, and its length.
+pub(super) struct RimPiece {
+    pub(super) at: RationalJets,
+    pub(super) over: RationalJets,
+    pub(super) moments: [Interval; ORDER],
+    pub(super) length: f64,
+}
+
+/// **`N` integrals over a rim edge**, at `pieces` per span, traversal folded
+/// in, and the part of each width a later round removes: `read` answers a
+/// piece's share of each, and the remainder it comes with.
 pub(super) fn rational_rim_integrals<const N: usize>(
     e: &RationalEdgeQ,
     pieces: usize,
-    g: impl Fn(&[Jet; 3], &[Jet; 3], Jet) -> [Jet; N],
+    read: impl Fn(&RimPiece) -> [(Interval, Interval); N],
 ) -> ([Interval; N], [f64; N]) {
-    let (sums, removable) = rational_integrals_each(e, |_| pieces, |j| g(&j.b, &j.db, j.w));
-    (if e.forward { sums } else { sums.map(|x| -x) }, removable)
+    let (mut total, mut removable) = ([Interval::zero(); N], [0.0_f64; N]);
+    for span in &e.spans {
+        for (p, q) in pieces_between(span.a, span.b, pieces * e.cut()) {
+            let form = piece_form(span, p, q);
+            let x = pt(geom::bracket_mid((p, q)));
+            let shares = read(&RimPiece {
+                at: piece_jets(&form, x),
+                over: piece_jets(&form, Interval::from_bounds(p, q)),
+                moments: moments(pt(q) - x, pt(p) - x),
+                length: certified_hi(pt(q) - pt(p)),
+            });
+            for (k, (share, remainder)) in shares.into_iter().enumerate() {
+                total[k] = total[k] + share + remainder;
+                removable[k] += remainder.width();
+            }
+        }
+    }
+    (if e.forward { total } else { total.map(|x| -x) }, removable)
 }
 
 /// **One rational rim edge's strip sum `∫ h dω`** over the plane whose

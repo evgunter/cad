@@ -82,7 +82,9 @@ use super::quad::{
     Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, LaneRun, RVec3, RoundWindow, Run,
     face_extent,
 };
-use super::taylor::{Jet, W_SPIRIC, composite, node, trig_of, trig_range, w_rational};
+use super::taylor::{
+    Jet, ORDER, W_SPIRIC, composite, node, on_a_piece, trig_of, trig_range, w_rational,
+};
 
 /// **The one home of a spiric edge's rate bounds over a window `[lo, hi]`
 /// of its parameter**, `sup|sin t|` and `inf f` read apart:
@@ -535,8 +537,8 @@ pub struct ConeCapQ {
 impl ConeCapQ {
     /// **The strip's two integrands** at a boundary point `h/h₀` from the
     /// apex, given homogeneous, `dh` the numerator's rate: an edge with no
-    /// weight hands `h₀ = None`.
-    fn strip(&self, h: &[Jet; 3], dh: &[Jet; 3], weight: Option<Jet>) -> [Jet; 2] {
+    /// weight hands `h₀ = None`. And the azimuth's rate.
+    fn strip(&self, h: &[Jet; 3], dh: &[Jet; 3], weight: Option<Jet>) -> ([Jet; 2], Jet) {
         let k = &self.axis;
         let (sin_a, cos_a) = self.slope;
         let along = |v: &[Jet; 3]| v[0].scale(k[0]).add(v[1].scale(k[1])).add(v[2].scale(k[2]));
@@ -558,7 +560,7 @@ impl ConeCapQ {
         let stand = rho.scale(cos_a).sub(up.scale(sin_a));
         let arm = rho.sub(stand.scale(cos_a * pt(0.5)));
         let moment = stand.mul(arm).mul(rate);
-        [moment, moment.mul(slant)]
+        ([moment, moment.mul(slant)], rate)
     }
 
     /// One spiric edge's strip, at `pieces`, traversal folded in, and the
@@ -576,21 +578,89 @@ impl ConeCapQ {
                     .add(s.scale(e.axis[i] * e.minor))
             });
             let ahead = [0, 1, 2].map(|i| df.scale(m[i]).add(c.scale(e.axis[i] * e.minor)));
-            self.strip(&point, &ahead, None)
+            self.strip(&point, &ahead, None).0
         });
         (if e.forward { sums } else { sums.map(|x| -x) }, rem[1])
     }
 
-    /// [`Self::spiric`] of a spline rim, at `pieces` a span.
+    /// [`Self::spiric`] of a spline rim, at `pieces` a span: each piece by the
+    /// rule, or held by the most its strip can be where that is narrower.
     fn rational(
         &self,
         e: &super::rational_rim::RationalEdgeQ,
         pieces: usize,
     ) -> ([Interval; 2], f64) {
-        let (sums, rem) = super::rational_rim::rational_rim_integrals(e, pieces, |b, db, w| {
-            self.strip(b, db, Some(w))
+        let (sums, rem) = super::rational_rim::rational_rim_integrals(e, pieces, |piece| {
+            let [(at, _), (over, rate)] =
+                [&piece.at, &piece.over].map(|j| self.strip(&j.b, &j.db, Some(j.w)));
+            let most = self.most_of_a_piece(e.degree(), piece, rate.0[0]);
+            [0, 1].map(|i| {
+                let (share, remainder) = on_a_piece(&at[i], &over[i], &piece.moments);
+                // A piece that has no rate has no remainder either.
+                let ruled = remainder.width() <= 2.0 * most[i];
+                if ruled || !most[i].is_finite() {
+                    (share, remainder)
+                } else {
+                    (Interval::zero(), Interval::from_bounds(-most[i], most[i]))
+                }
+            })
         });
         (sums, rem[1])
+    }
+
+    /// **The most a piece's two strip integrals can be**, `rate` the azimuth's
+    /// over the piece where it has one: an edge that runs by the axis, or to
+    /// the apex, has none there.
+    ///
+    /// With `G = ρ²cos²α − z²sin²α`, zero on the cone, and `b` how far the
+    /// piece reaches below the apex's height, `|w| ≤ W = √|G| + 2b·sin α`:
+    /// `G = w·(ρ·cos α + z·sin α)`, whose second factor is no less than `|w|`
+    /// for `z ≥ 0` and is `w − 2|z|·sin α` below it. By the same two cases
+    /// `ρ·|w| ≤ W²/cos α`, so `|w·(ρ − ½w·cos α)| ≤ W²·(1/cos α + ½cos α)`.
+    /// The azimuth runs at most `π` a degree over the whole span, since a
+    /// line through the axis meets a curve of degree `d` at `d` points or
+    /// fewer, or holds it. `G` and `z` are polynomials over the weight's
+    /// powers, so they are read to the fourth order from the piece's node.
+    fn most_of_a_piece(
+        &self,
+        degree: usize,
+        piece: &super::rational_rim::RimPiece,
+        rate: Interval,
+    ) -> [f64; 2] {
+        let k = &self.axis;
+        let (sin_a, cos_a) = self.slope;
+        // The height, the squared distance from the axis, and `G`.
+        let read = |h: &[Jet; 3]| {
+            let up = h[0].scale(k[0]).add(h[1].scale(k[1])).add(h[2].scale(k[2]));
+            let [x, y, z] = [0, 1, 2].map(|i| h[i].sub(up.scale(k[i])));
+            let square = x.sqr().add(y.sqr()).add(z.sqr());
+            let off = square.scale(cos_a.sqr()).sub(up.sqr().scale(sin_a.sqr()));
+            (up, square, off)
+        };
+        let (at, over) = (read(&piece.at.b), read(&piece.over.b));
+        // A form's range over the piece: every point is within half its
+        // length of the node, but for the node's rounding.
+        let reach = certified_hi(pt(piece.length) * pt(0.500_000_1));
+        let sweep = Interval::from_bounds(-reach, reach);
+        let range = |at: &Jet, over: &Jet| {
+            let low = at.0[..ORDER - 1].iter().rev();
+            low.fold(over.0[ORDER - 1], |sum, &c| sum * sweep + c)
+        };
+        let weight = Interval::one() / piece.over.w.0[0];
+        let gap = pt(range(&at.2, &over.2).mag());
+        let below = pt(max_bound(-certified_lo(range(&at.0, &over.0)), 0.0));
+        let widest = (gap.sqrt() + pt(2.0) * below * sin_a) * weight;
+        #[allow(clippy::cast_precision_loss)]
+        let turn = <Interval as geom_core::Real>::pi() * pt(degree as f64);
+        let short = rate.abs_enclosure() * pt(piece.length);
+        let turn = if certified_hi(short) < certified_hi(turn) {
+            short
+        } else {
+            turn
+        };
+        let most = widest.sqr() * (Interval::one() / cos_a + cos_a * pt(0.5)) * turn;
+        let slant = (pt(over.0.0[0].mag()) + over.1.0[0].sqrt()) * weight;
+        [most, most * slant].map(certified_hi)
     }
 }
 
@@ -773,6 +843,157 @@ mod tests {
         let ([f, g, du], _) = wall_terms(e, w, radii, pieces);
         let terms = [f, g, du, pt(w.sense) * (e.t1 - e.t0)];
         if e.forward { terms } else { terms.map(|x| -x) }
+    }
+
+    /// A spline edge that leaves the apex of a cone about `z` with half angle
+    /// `α` and comes back to it, standing `off` of its radius outside the
+    /// cone: its height is `4t(1 − t)` and its azimuth's half tangent
+    /// `from + t·by`, whose numerators are quartics.
+    fn through_the_apex(alpha: f64, off: f64, from: f64, by: f64) -> geom::NurbsCurve3<Interval> {
+        let times = |a: [f64; 3], b: [f64; 3]| {
+            let mut c = [0.0; 5];
+            for i in 0..3 {
+                for j in 0..3 {
+                    c[i + j] += a[i] * b[j];
+                }
+            }
+            // To the quartic's Bernstein coefficients.
+            let over = [1.0, 4.0, 6.0, 4.0, 1.0];
+            let choose = |n: usize, k: usize| {
+                (0..k).fold(1.0, |c, i| {
+                    c * f64::from((n - i) as u32) / f64::from(i as u32 + 1)
+                })
+            };
+            [0, 1, 2, 3, 4].map(|j| (0..=j).map(|i| choose(j, i) / over[i] * c[i]).sum::<f64>())
+        };
+        let height = [0.0, 4.0, -4.0];
+        let (one, square) = ([1.0, 0.0, 0.0], [from * from, 2.0 * from * by, by * by]);
+        let across = height.map(|h| h * f64::tan(alpha) * (1.0 + off));
+        let x = times(across, [0, 1, 2].map(|i| one[i] - square[i]));
+        let y = times(across, [2.0 * from, 2.0 * by, 0.0]);
+        let w = times(one, [0, 1, 2].map(|i| one[i] + square[i]));
+        let z = times(height, [0, 1, 2].map(|i| one[i] + square[i]));
+        let knots = geom_core::spline::KnotVector::clamped([[0.0; 5], [1.0; 5]].concat(), 4);
+        geom::NurbsCurve3::new(
+            geom_core::spline::Knots::from(knots.unwrap()).fixture_at(geom_core::Real::from_f64),
+            (0..5)
+                .map(|i| geom_core::Point3::new(pt(x[i] / w[i]), pt(y[i] / w[i]), pt(z[i] / w[i])))
+                .collect(),
+            w.iter().map(|&w| pt(w)).collect(),
+        )
+        .unwrap()
+    }
+
+    /// **A cone cap whose fitted edge runs through the apex is read**, where
+    /// the edge's azimuth has no rate to bound, and where its every vertex,
+    /// and so its anchor, stands on the apex: its area and its strip's flux
+    /// hold what `∮½ sin α·v² du` and `∮v·w·(ρ − ½w·cos α) du` come to on a
+    /// stored edge that stands on the cone and on one outside it, and narrow
+    /// as the pieces halve.
+    #[test]
+    fn a_cone_cap_reads_an_edge_through_its_apex() {
+        for alpha in [0.2_f64, 0.7, 1.3] {
+            for off in [0.0, 1e-6] {
+                let (from, by) = (-0.2, 0.7);
+                let curve = through_the_apex(alpha, off, from, by);
+                let (sin_a, cos_a) = (alpha.sin(), alpha.cos());
+                // Simpson's rule on the definitions, whose integrands are
+                // quartics over the azimuth's own square.
+                let n = 1 << 12;
+                let at = |i: i32| {
+                    let t = f64::from(i) / f64::from(n);
+                    let (z, s) = (4.0 * t * (1.0 - t), from + t * by);
+                    let (rho, rate) = (z * alpha.tan() * (1.0 + off), 2.0 * by / (1.0 + s * s));
+                    let (v, w) = (z * cos_a + rho * sin_a, z * alpha.tan() * off * cos_a);
+                    let weight = if i == 0 || i == n {
+                        1.0
+                    } else if i % 2 == 1 {
+                        4.0
+                    } else {
+                        2.0
+                    };
+                    let by = weight * rate / (3.0 * f64::from(n));
+                    (
+                        0.5 * sin_a * v * v * by,
+                        v * w * (rho - 0.5 * w * cos_a) * by,
+                    )
+                };
+                let (area, flux) = (0..=n)
+                    .map(at)
+                    .fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
+
+                let apex = geom_core::Point3::new(pt(0.0), pt(0.0), pt(0.0));
+                let (t0, t1) = (pt(0.0), pt(1.0));
+                let edge = crate::props::LoopEdge::hand_built(
+                    geom::Curve3::Nurbs(std::sync::Arc::new(curve.clone())),
+                    t0,
+                    t1,
+                    true,
+                    0,
+                    0,
+                );
+                let slope = geom::ConeSlope::fixture_half_angle(pt(alpha));
+                let cone = geom::Cone::at_apex(
+                    geom::Frame::new(apex, geom_core::Vec3::unit_z(), geom_core::Vec3::unit_x()),
+                    slope,
+                );
+                let axis = cone.axis_unit();
+                let surface = geom::Surface::Cone(cone);
+                let band = Band::new(1e-9, 1e-8).unwrap();
+                let strip = crate::props::cone_cap_strip(
+                    &surface,
+                    (apex, axis, slope),
+                    pt(1.0),
+                    &[&[edge]],
+                    band,
+                )
+                .unwrap();
+                let face = RimFaceQ {
+                    closed_va: [pt(0.0); 3],
+                    spirics: vec![],
+                    rationals: vec![
+                        crate::props::rational_rim::rational_edge_q(&curve, t0, t1, true, apex)
+                            .unwrap(),
+                    ],
+                    lever: [pt(0.0); 3],
+                    perimeter: 4.0,
+                };
+                let record = CapArea::Cone(ConeCapQ {
+                    axis: [pt(0.0), pt(0.0), pt(1.0)],
+                    slope: slope.sin_cos(),
+                    moment: strip.moment,
+                    flux: strip.flux,
+                });
+                let mut last = f64::INFINITY;
+                for pieces in [16, 64, 256, 1024] {
+                    let (bounds, _) = face_bounds(&face, record, pieces).unwrap();
+                    let what = format!("α {alpha}, {off:e} out, {pieces} pieces");
+                    println!(
+                        "[measured] {what}: area {:e}, flux {:e}",
+                        bounds.area.width(),
+                        bounds.flux.width()
+                    );
+                    for (name, read, want) in
+                        [("area", bounds.area, area), ("flux", bounds.flux, flux)]
+                    {
+                        assert!(
+                            read.lo() - 1e-13 <= want && want <= read.hi() + 1e-13,
+                            "{what}: {name} {read:?} against {want:e}"
+                        );
+                    }
+                    let width = bounds.area.width().max(bounds.flux.width());
+                    assert!(
+                        width < last,
+                        "{what}: {width:e} is no narrower than {last:e}"
+                    );
+                    last = width;
+                }
+                // What an edge off the cone leaves a piece beside the apex is its
+                // strip's own size there.
+                let most = f64::max(1e-11, off * 1e-2);
+                assert!(last < most, "α {alpha}, {off:e} out: {last:e} wide");
+            }
+        }
     }
 
     /// One reference case: `(R, r, d, t₀, t₁, σ, v₀)` and the four

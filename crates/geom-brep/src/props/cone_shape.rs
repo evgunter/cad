@@ -217,6 +217,11 @@ struct Frame<T: Real> {
     /// The reference slant `vᵣ` less the base's, and `rᵣ = vᵣ·sin α`.
     level: T,
     radius: T,
+    /// A length that no reading of the face tells from zero, `2⁻⁸⁰` of its
+    /// distance from the apex or of its own reach from there: a divisor is
+    /// held over it where it can vanish, and what it divides is then bounded
+    /// apart.
+    nothing: T,
 }
 
 fn arr<T: Real>(v: Vec3<T>) -> [T; 3] {
@@ -272,6 +277,8 @@ impl<T: Decide> Frame<T> {
         // An anchor on the axis has no azimuth and its face reads the near
         // form; the far one is still evaluated, at a direction the face has.
         let across = first.p0() - face.apex;
+        // Every vertex of a face can stand at its apex, and its anchor then.
+        let inside = first.carrier.eval((first.t0 + first.t1) * T::from_f64(0.5)) - face.apex;
         let e = pick(rho, across - k * across.dot(k), radial).normalize();
         // `ρₐ − R_b`, off the two stands and the heights between: on a flat
         // cone with a rim, whose cosine vanishes, off the radii.
@@ -306,6 +313,7 @@ impl<T: Decide> Frame<T> {
             anchor_slant: rise * cos_a + anchor_gap * sin_a,
             level: T::zero(),
             radius: T::zero(),
+            nothing: (height.abs() + rho).max(inside.norm()) * T::from_f64(NOTHING),
         };
         frame.reference(face)?;
         Some(frame)
@@ -366,7 +374,7 @@ impl<T: Decide> Frame<T> {
         let side = past - self.k * rise;
         let across = self.radial + side;
         let radius = across.norm();
-        let gap = side.dot(across + self.radial) / (radius + self.rho).max(self.nothing());
+        let gap = side.dot(across + self.radial) / (radius + self.rho).max(self.nothing);
         Placed {
             across,
             radius,
@@ -380,15 +388,8 @@ impl<T: Decide> Frame<T> {
     /// the powers of `1 + 2s/r` that the radii along an edge bring to a bound;
     /// where `s` is over an eighth of `r` the bound is as good as none.
     fn second_order(&self, stand: T, radius: T) -> T {
-        let clear = (radius - stand * T::from_f64(8.0)).max(self.nothing());
+        let clear = (radius - stand * T::from_f64(8.0)).max(self.nothing);
         (stand / clear).powi(2)
-    }
-
-    /// A length that no reading of the face tells from zero, `2⁻⁸⁰` of its
-    /// distance from the apex: a divisor is held over it where it can
-    /// vanish, and what it divides is then bounded apart.
-    fn nothing(&self) -> T {
-        (self.height.abs() + self.rho) * T::from_f64(NOTHING)
     }
 }
 
@@ -783,7 +784,7 @@ fn segment<T: Decide>(
     let half = T::from_f64(0.5);
     let (p, q) = (frame.placed(from), frame.placed(to));
     let step = to - from;
-    let nothing = frame.nothing();
+    let nothing = frame.nothing;
     let middle = p.across + q.across;
     let long = middle.norm().max(nothing);
     // `m̂`, and the cosine's defect and the sine of its azimuth. They and
@@ -943,7 +944,9 @@ struct Near<T> {
 ///
 /// `P` and `H` its parts at `z = 0`. So `∫G du` is `P·Δu`, the turn being
 /// known, `(λ/h)·∫(r₀ + r₁·cos τ + r₂·sin τ) dτ`, and `H·λ∫sin τ/z dτ =
-/// −(H·λ/h)·ln(z₁/z₀)`; and `∫v·m = κ/(2 sin²α)·∫G dτ`. It divides by `h`,
+/// −(H·λ/h)·ln(z₁/z₀)`; and `∫v·m = κ/(2 sin²α)·∫G dτ`, by the same parts:
+/// `G`'s own coefficients are squares of the ellipse's length, whose rounding
+/// outweighs the arc of one all but a parabola. It divides by `h`,
 /// and is read only where the arc runs a good part of the way to the apex
 /// ([`ellipse_far`]), so `h` is then of `z`'s own size.
 ///
@@ -1020,7 +1023,18 @@ fn ellipse_near<T: Decide>(
     let gap = g0.abs() + g1.abs() + g2.abs() + h0.abs() + h1.abs();
 
     let apex = -c.1 / h;
-    let (p_part, h_part) = (g0 + apex * (g1 + g2 * apex), h0 + h1 * apex);
+    // `P` and `H`. At `z = 0` `G` is `ρ²cos²α`, which is read off the parts
+    // across the axis alone where the ellipse comes that low, and the
+    // coefficients where it stands well clear and the parts would cancel.
+    let low_side = c.0 + high.0 * apex;
+    let across = two * cos_a.powi(2);
+    let by = apex.powi(2) - T::integer(4);
+    let p_part = by.select_le_zero(
+        (low_side.dot(low_side) + side.0.dot(side.0) * (T::one() - apex) * (T::one() + apex))
+            * cos_a.powi(2),
+        g0 + apex * (g1 + g2 * apex),
+    );
+    let h_part = by.select_le_zero(across * low_side.dot(side.0), h0 + h1 * apex);
     let r0 = g1 + g2 * apex;
     let spin = k.dot(high.0.cross(side.0));
     let kappa = spin / c.1;
@@ -1039,8 +1053,14 @@ fn ellipse_near<T: Decide>(
     let climb = log_ratio((c.1 + h * c1).max(floor), (c.1 + h * c0).max(floor));
 
     let swept = p_part * du + lambda / h * (r0 * span + g2 * ds - h1 * dc - h_part * climb);
-    let level = (g0 + g2 * half) * span + g1 * ds - h0 * dc
-        + (g2 * (s1 * c1 - s0 * c0) + h1 * (s1.powi(2) - s0.powi(2))) * half;
+    let level = by.select_le_zero(
+        p_part * span - h_part * dc
+            + r0 * (ds - apex * span)
+            + g2 * ((span + s1 * c1 - s0 * c0) * half - apex * ds)
+            + h1 * ((s1.powi(2) - s0.powi(2)) * half + apex * dc),
+        (g0 + g2 * half) * span + g1 * ds - h0 * dc
+            + (g2 * (s1 * c1 - s0 * c0) + h1 * (s1.powi(2) - s0.powi(2))) * half,
+    );
     let flux = kappa / (two * sin_a.powi(2)) * level;
 
     // What they leave out.
@@ -1435,6 +1455,31 @@ mod tests {
             let part = LoopEdge::hand_built(arc.carrier.clone(), t0, t0 + step, true, 0, 1);
             sums.plus(ellipse_far(frame, face, &part).sums)
         })
+    }
+
+    /// **The closed form of an ellipse all but a parabola keeps the digits
+    /// of its points**: an arc about the near end of one `l` long stands on
+    /// points rounded at `l`, and its closed form is within that of the
+    /// quadrature of its parts, where a square of `l` rounds at `l²`.
+    #[test]
+    fn a_long_ellipses_closed_form_rounds_as_its_points_do() {
+        for alpha in [0.2, 0.785, 1.3] {
+            for short in [1e-3, 1e-5, 1e-7] {
+                let span = Real::sqrt(6.0 * short);
+                let (at, arc) = cut(alpha, 1.0, (short - 1.0) / Real::tan(alpha), span);
+                let face = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                let frame = Frame::of(&face).unwrap();
+                let near = ellipse_near(&frame, &face, &arc, turn(&arc, span));
+                let parts = in_parts(&frame, &face, &arc);
+                for (name, near, parts) in compared(&near, &parts) {
+                    assert!(
+                        (near - parts).abs() <= 64.0 * f64::EPSILON / short,
+                        "α {alpha}, {short:e} short of a parabola: {name} {near:e} against its \
+                         parts' {parts:e}"
+                    );
+                }
+            }
+        }
     }
 
     /// **An arc that runs most of the way to the apex is read by its
