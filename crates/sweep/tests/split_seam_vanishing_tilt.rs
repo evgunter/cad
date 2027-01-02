@@ -11,10 +11,10 @@
 //! chart image at `v` is read through its centre, about `1/sin ψ` away,
 //! so tier 3 cannot certify the ellipse's pcurve there
 //! (`geom_brep::EnvelopeRead::MapResidual`, every refusal of these poses
-//! at the default ε). The split refuses such a side at its at-rest gate, `SplitFinishError::ResultNotAtRest`, with the
-//! validator's own finding and no tolerance lever: the input is
-//! `ψ·1 m` off tangency, far outside the band, and the miss is the
-//! carrier's.
+//! at the default ε). The split refuses such a side at its at-rest
+//! gate, `SplitFinishError::ResultNotAtRest`, with the validator's own
+//! finding and no tolerance lever: the input is `ψ·1 m` off tangency,
+//! far outside the band, and the miss is the carrier's.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::f64::consts::PI;
