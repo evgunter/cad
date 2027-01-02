@@ -2356,3 +2356,259 @@ fn a_piece_of_a_cut_list_that_is_a_definition_is_kept_by_a_split() {
         );
     }
 }
+
+/// `cut` of `doc` split out of it, and nothing it says changed.
+#[track_caller]
+fn split_kept(doc: &ProfileDoc, cut: &std::collections::BTreeSet<RecipeNodeId>) -> ProfileDoc {
+    let split = cut_out(doc, cut).unwrap_or_else(|e| panic!("split: {e}"));
+    let mut store = PartStore::default();
+    store.insert(split.part.clone(), Tol::witness());
+    compared(
+        "split",
+        doc,
+        &split.remainder,
+        &split.remainder_edits,
+        &store,
+    );
+    split.remainder
+}
+
+/// A cut of `x`, a copy of a list of one bolt, and of `z`, and a kept list `u`
+/// of them and a block, with a copy `c`.
+struct Members {
+    doc: ProfileDoc,
+    cut: std::collections::BTreeSet<RecipeNodeId>,
+    /// The bolt's end cap as `x` names it.
+    top: StableName,
+    bolt: VarId,
+    x: VarId,
+    /// The copy of a plate, or `x` with `alone`, and the plate's end cap.
+    z: VarId,
+    flat: StableName,
+    u: VarId,
+    c: VarId,
+}
+
+fn members(alone: bool, source_named: bool) -> Members {
+    let (doc, bolt) = block(
+        ProfileDoc::empty_derived("cut-members", Tol::witness()),
+        0.2,
+        1.0,
+    );
+    let (doc, plate) = block(doc, 0.5, 0.25);
+    let (doc, n) = space(doc);
+    let (doc, b) = into(doc, bolt, n, None);
+    let (doc, list) = assemble(doc, vec![b.into()]);
+    let (doc, x) = into(doc, list, VarId::WORLD, None);
+    let top = from(doc.operation_of(list).unwrap(), b, cap(&doc, bolt));
+    let flat = cap(&doc, plate);
+    let (doc, z) = match alone {
+        true => (delete(doc, plate), x),
+        false => at(doc, plate, [0.0, 3.0, 0.0]),
+    };
+    let cut = (doc.ids().into_iter())
+        .filter(|&id| id != RecipeNodeId::WORLD)
+        .collect();
+    let (doc, y, _) = side_block(doc, 0.7, 4.0);
+    let (doc, x) = match source_named {
+        true => source(doc, "M", x),
+        false => (doc, x),
+    };
+    let mut listed = vec![x.into(), y.into()];
+    if !alone {
+        listed.push(z.into());
+    }
+    let (doc, u) = assemble(doc, listed);
+    let (doc, c) = at(doc, u, [0.0, 7.0, 0.0]);
+    Members {
+        doc: product(doc, c),
+        cut,
+        top,
+        bolt: b,
+        x,
+        z: if alone { x } else { z },
+        flat,
+        u,
+        c,
+    }
+}
+
+/// A split carries each pick whose path goes through a member it cuts, one
+/// member or two, whether a named source or the copy itself is listed.
+#[test]
+fn a_pick_through_a_cut_member_is_kept_by_a_split() {
+    for (alone, source_named) in [(true, false), (true, true), (false, false), (false, true)] {
+        println!("alone {alone}, a source {source_named}");
+        let m = members(alone, source_named);
+        let piece = || pick(m.c, &[m.x]);
+        let inner = || pick(m.c, &[m.x, m.bolt]);
+        let (doc, _) = at(m.doc.clone(), piece(), [5.0, 0.0, 0.0]);
+        let (doc, _) = at(doc, inner(), [6.0, 0.0, 0.0]);
+        let (doc, _) = at(doc, pick(m.c, &[m.z]), [7.0, 0.0, 0.0]);
+        let (doc, p) = named(doc, piece(), "P");
+        let (doc, s) = source(doc, "S", p);
+        let (doc, _) = at(doc, s, [8.0, 0.0, 0.0]);
+        let (doc, _) = named(doc, inner(), "Unread");
+        let (doc, _) = unread_selection(doc, piece(), m.top.clone());
+        let doc = gap(doc, piece(), m.top.clone()).0;
+        // Through a copy of the copy, and through a list that lists the pick.
+        let (doc, again) = at(doc, m.c, [0.0, 20.0, 0.0]);
+        let (doc, _) = named(doc, pick(again, &[m.x]), "Again");
+        let (doc, whole) = assemble(doc, vec![m.u.into()]);
+        let (doc, over) = at(doc, whole, [0.0, 30.0, 0.0]);
+        let (doc, q) = named(doc, pick(over, &[m.u]), "Q");
+        let (doc, _) = named(doc, pick(q, &[m.x]), "OfNamed");
+        let (doc, picks) = assemble(doc, vec![piece()]);
+        let step = first_read(&doc, doc.operation_of(picks).unwrap());
+        let (doc, d) = at(doc, picks, [0.0, 40.0, 0.0]);
+        let (doc, _) = named(doc, pick(d, &[step]), "OfAPick");
+        split_kept(&doc, &m.cut);
+        split_kept(&product(doc, piece()), &m.cut);
+    }
+}
+
+/// A union names a face by the pick it read it through, and the name goes on
+/// with the pick.
+#[test]
+fn a_face_keyed_by_a_pick_through_a_cut_member_is_kept_by_a_split() {
+    let m = members(false, false);
+    let (doc, other, _) = side_block(m.doc, 0.7, 50.0);
+    let (doc, u) = union(doc, vec![pick(m.c, &[m.z]), other.into()]);
+    let face = from(u, first_read(&doc, u), m.flat);
+    let body = out(&doc, u);
+    let doc = paint(doc, body, face.clone());
+    let doc = gap(doc, body, face).0;
+    split_kept(&doc, &m.cut);
+}
+
+/// A named pick of what is cut, a source of it, and a selection in it, each
+/// of which a kept node, the product or nothing reads, stay in the remainder.
+#[test]
+fn a_named_read_of_what_is_cut_is_kept_by_a_split() {
+    for alone in [true, false] {
+        let m = members(alone, false);
+        let (doc, p) = named(m.doc, pick(m.x, &[m.bolt]), "P");
+        let (doc, s) = source(doc, "S", p);
+        let (doc, _) = named(doc, pick(m.x, &[m.bolt]), "Unread");
+        let (doc, _) = source(doc, "Whole", m.x);
+        let (doc, _) = unread_selection(doc, m.x.into(), m.top.clone());
+        let (doc, _) = at(doc, p, [5.0, 0.0, 0.0]);
+        let (doc, _) = at(doc, s, [6.0, 0.0, 0.0]);
+        split_kept(&doc, &m.cut);
+        let after = split_kept(&product(doc, s), &m.cut);
+        let [p, s] = ["P", "S"].map(|name| after.var_named(name).unwrap());
+        assert_eq!(after.source(s).unwrap().read, p, "still over it");
+    }
+}
+
+/// A named selection that only cut nodes read goes with them, and one of a
+/// kind that no seat made for it takes refuses. So does a name that both
+/// sides read.
+#[test]
+fn a_named_read_of_both_sides_or_of_the_cut_alone_is_not_kept() {
+    let m = members(true, false);
+    let was = m.doc.ids();
+    let (doc, measure) = gap(m.doc.clone(), m.x, m.top.clone());
+    let top = first_read(&doc, measure);
+    let doc = rename(doc, top, "Top");
+    let mut cut = m.cut.clone();
+    cut.extend(doc.ids().into_iter().filter(|id| !was.contains(id)));
+    let split = cut_out(&doc, &cut).unwrap_or_else(|e| panic!("{e}"));
+    assert!(split.part.var_named("Top").is_some());
+    assert!(split.remainder.var_named("Top").is_none());
+
+    let refused = |doc: &ProfileDoc, cut: &_, named: VarId, because| match cut_out(doc, cut) {
+        Err(editor_core::SplitError::NamedReadUncarried { var, why }) => {
+            assert_eq!((var.id(), why), (named, because));
+        }
+        other => panic!("{other:?}"),
+    };
+    let (doc, up) = direction(m.doc.clone(), m.x, m.top);
+    refused(&doc, &m.cut, up, editor_core::NamedUncarried::Unread);
+
+    // The plate's one copy is not where the plate is.
+    let posed = members(false, false);
+    let plate = posed.flat.node;
+    let body = || Operand::Var(out(&posed.doc, plate));
+    let refs = vec![
+        Operand::select(body(), vec![posed.flat.clone()]),
+        Operand::select(body(), vec![foot(&posed.doc, plate)]),
+    ];
+    let thick = MeasurePrimitive::Gap { outer: 0, inner: 1 };
+    let (doc, measure) = fixture::measure_node(&posed.doc, thick, refs);
+    let top = first_read(&doc, measure);
+    let doc = delete(rename(doc, top, "Top"), measure);
+    refused(&doc, &posed.cut, top, editor_core::NamedUncarried::NoCopy);
+
+    let (doc, s) = source(m.doc, "S", m.x);
+    let (doc, copy) = at(doc, s, [30.0, 0.0, 0.0]);
+    let mut cut = m.cut;
+    cut.insert(doc.operation_of(copy).unwrap());
+    let (doc, _) = at(doc, s, [33.0, 0.0, 0.0]);
+    refused(&doc, &cut, s, editor_core::NamedUncarried::Shared);
+}
+
+/// An instance that an index repeats, `c[0]` and `c[1]`, is inlined with
+/// every reader of one of its copies, of a list or of one body.
+#[test]
+fn a_repeated_instance_is_inlined_with_every_reader_of_a_copy() {
+    for listed in [true, false] {
+        println!("a list {listed}");
+        let part = part("repeated-part");
+        let (inner, face) = match listed {
+            true => (part.doc.clone(), part.whole_cap()),
+            false => {
+                let whole = product(part.doc.clone(), part.b);
+                (whole, part.top.clone())
+            }
+        };
+        let mut store = PartStore::default();
+        let doc_ref = store.insert(inner, Tol::witness());
+        let doc = ProfileDoc::empty_derived("repeated", Tol::witness());
+        let (doc, k) = fixture::index(doc, "k", 2);
+        let slide = editor_core::Formula::mul(fixture::scalar_of(k), len(9.0)).expect("a length");
+        let values = vec![(editor_core::Coord::slide(editor_core::TargetAxis::Y), slide)];
+        let bundle = editor_core::Placed::of(&doc, Vec::new(), values).bundle();
+        let world = Operand::Var(VarId::WORLD);
+        let (doc, h) = insert(doc, Node::instantiate_part(doc_ref, world.clone(), bundle));
+        let doc = fixture::yielded(doc, h);
+        let c = out(&doc, h);
+        let copy = |i: u32| BodyRead::member(c, &[i]);
+        let both = || Bodies::spelled(vec![copy(1), copy(0)]);
+
+        let (doc, u) = insert(doc, Node::Union { members: both() });
+        let (doc, a) = insert(doc, Node::Assemble { members: both() });
+        let stand = || editor_core::stand().bundle();
+        let (doc, whole) = insert(doc, Node::place(copy(1), world.clone(), stand()));
+        let (doc, _) = member_source(doc, "S", c);
+        let (doc, lid) = block(doc, 0.1, 0.5);
+        let (doc, above) = at(doc, lid, [0.0, 0.0, 40.0]);
+        let refs = vec![
+            Operand::select(copy(1), vec![fixture::marked(h, face)]),
+            Operand::select(Operand::Var(above), vec![foot(&doc, lid)]),
+        ];
+        let gap = MeasurePrimitive::Gap { outer: 0, inner: 1 };
+        let (mut doc, _) = fixture::measure_node(&doc, gap, refs);
+        if listed {
+            let piece = pick(out(&doc, whole), &[part.b]);
+            doc = named(doc, piece, "P").0;
+        }
+        // The feet of the copy, and of the union over the copies, as their
+        // own tables name them.
+        let ev = fixture::run(&doc, &with_resolver(store.clone()));
+        for node in [u, whole] {
+            let body = out(&doc, node);
+            let foot = (ev.table(body).expect("a table").iter())
+                .map(|(name, _)| name)
+                .find(|name| {
+                    name.kind == editor_core::EntityKind::Face
+                        && format!("{name:?}").contains("Cap(Start")
+                })
+                .expect("a foot")
+                .clone();
+            doc = paint(doc, body, foot);
+        }
+        let list = out(&doc, a);
+        inlined(&product(doc, list), h, &store);
+    }
+}

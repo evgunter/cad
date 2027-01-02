@@ -82,24 +82,24 @@
 //! reads the cut, every reader of which is cut (through the anonymous
 //! definitions that read it), goes with them: the part carries it, a pick
 //! written afresh over the carried copy, and the remainder deletes it.
-//! One the remainder keeps is carried where it is a source crossing whole
-//! or reading through one, and a pick, or a source of a piece, refuses
-//! ([`SplitError::NamedReadUncarried`], saying why): split writes it by a
-//! definition, which writes no pick. Inline carries every variable of the part
-//! under an id the host mints, the named definitions that nothing
-//! reads among them, and refuses a name the host already
+//! One the remainder keeps is written again over the instance's copy, and
+//! refuses where that carries no such read, or where a cut node reads it
+//! too ([`SplitError::NamedReadUncarried`], saying why). A named selection
+//! or pose goes by the same rule. Inline carries every variable
+//! of the part under an id the host mints, the named definitions that
+//! nothing reads among them, and refuses a name the host already
 //! holds ([`InlineError::VarNameConflict`]): two variables are never
 //! one because their values agree (VR1).
 //!
-//! What the document reads of the copy that inline or flatten takes away
-//! is one job with one home, `moved_reads`: each
-//! source, pick, selection and pose that reaches the copy, by its body or
+//! What the document reads of the copy that inline or flatten takes away,
+//! or of the copies that split does, is one job with one home,
+//! `moved_reads`: each source, pick, selection and pose that reaches the copy, by its body or
 //! by a step of its path, is written again over what takes the copy's
 //! place, under a new id, and keeps its name. Only a seat writes a pick, a
 //! selection or a pose, so one that no node reads is written by a seat
 //! made for it and taken away again, and a direction, a pivot or a flag,
 //! which no such seat takes, refuses ([`InlineError::UnreadUncarried`],
-//! [`FlattenError::UnreadUncarried`]).
+//! [`FlattenError::UnreadUncarried`], [`NamedUncarried::Unread`]).
 //!
 //! A pose is such a variable, read by the slot that reads it, and so is
 //! each pose and number it is defined over; a selection under a pose is
@@ -184,7 +184,7 @@
 //! produce byte-identical documents.
 mod moved_reads;
 
-use self::moved_reads::MovedReads;
+use self::moved_reads::{MovedReads, Onto, Taken};
 use crate::Said;
 use crate::say;
 use crate::sentence;
@@ -1349,13 +1349,12 @@ pub enum SplitError {
         /// Why no one copy carries the read, where a copy was asked.
         why: Option<Uncarried>,
     },
-    /// **A named source or pick the remainder keeps reads the cut, and
+    /// **A named variable the remainder keeps reads the cut, and
     /// cannot be carried** (A4, VR4). It stays: a reader the remainder
     /// keeps reads it, or nothing does (one every reader of which is cut,
     /// through the anonymous definitions that read it, goes with them).
-    /// Only a source whose read crosses to the instance's copy whole, or
-    /// that reads through one that does, is defined afresh over it
-    /// ([`NamedUncarried`] says which case this is not).
+    /// One whose read the instance's copy carries is written again over it
+    /// ([`NamedUncarried`] says why this is not).
     NamedReadUncarried {
         /// The variable.
         var: Box<SpokenVar>,
@@ -1975,33 +1974,28 @@ fn cut_and_kept(first_is_cut: bool) -> (&'static str, &'static str) {
     }
 }
 
-/// **Why split does not carry a named source or pick the remainder
-/// keeps** ([`SplitError::NamedReadUncarried`]).
+/// **Why split does not carry a named variable the remainder keeps**
+/// ([`SplitError::NamedReadUncarried`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NamedUncarried {
-    /// It is a pick: no definition door writes one, so it crosses only
-    /// with readers that are all cut.
-    Pick,
-    /// It is a source whose read crosses to one piece of the instance's
-    /// copy, a pick no definition writes in place (VR4).
-    Piece,
-    /// It is a source of cut material no copy of the part's world
-    /// carries.
+    /// A node that is cut reads it too, and one name cannot be two
+    /// documents'.
+    Shared,
+    /// It reads cut material that no copy of the part's world carries.
     NoCopy,
+    /// No node reads it, and none of the seats split makes to write one
+    /// again takes it: a direction, a pivot or a flag.
+    Unread,
 }
 
 impl core::fmt::Display for NamedUncarried {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Pick => {
-                "it is a pick, which no definition writes, so it goes only with readers \
-                           that are all cut"
+            Self::Shared => {
+                "a node that is cut reads it too, and one variable cannot be two documents'"
             }
-            Self::Piece => {
-                "it is a source whose read crosses to one piece of the instance's \
-                            copy, a pick no definition writes in place"
-            }
-            Self::NoCopy => "it is a source of cut material no copy of the part's world carries",
+            Self::NoCopy => "no copy of the part's world carries what it reads",
+            Self::Unread => "it crosses only with a node that reads it, and none does",
         })
     }
 }
@@ -2976,19 +2970,31 @@ impl SegRewrite for Reread<'_> {
 
 /// **What an inline makes of a host's name**: every name that the instance
 /// `gone` marked, at any depth, as the splice spells it (`lands`), and a
-/// read as the node that spelled it reads it now (`reads`). Every other
-/// id is the host's, and stays.
+/// read as the node that spelled it reads it now (`reads`). A name that the
+/// instance's own copy gives, of a member of it where an index repeats it, is
+/// the same one of what takes its place (`now`). Every other id is the
+/// host's, and stays.
 struct Landing<'a> {
     lands: &'a dyn Fn(&StableName) -> Result<StableName, RemapError>,
     reads: &'a dyn Fn(RecipeNodeId, VarId) -> VarId,
     gone: crate::names::PlacedPart,
+    now: Option<RecipeNodeId>,
 }
 
 impl Landing<'_> {
     /// `name`, landed.
     fn landed(&mut self, name: &StableName) -> Result<StableName, RemapError> {
         let walked = name.clone().rewrite_path(self)?;
-        Ok(self.gone.unmarked(&walked).unwrap_or(walked))
+        Ok(self.at_its_node(walked))
+    }
+
+    /// `walked`, a name whose path has landed, at the node it is of.
+    fn at_its_node(&self, walked: StableName) -> StableName {
+        let mut walked = self.gone.unmarked(&walked).unwrap_or(walked);
+        if let Some(now) = self.now.filter(|_| walked.node == self.gone.instance) {
+            walked.node = now;
+        }
+        walked
     }
 }
 
@@ -3012,7 +3018,7 @@ impl SegRewrite for Landing<'_> {
         n: &StableName,
         walked: StableName,
     ) -> Result<Option<StableName>, Self::Error> {
-        let walked = self.gone.unmarked(&walked).unwrap_or(walked);
+        let walked = self.at_its_node(walked);
         Ok((walked != *n).then_some(walked))
     }
 
@@ -3045,6 +3051,8 @@ struct Crossing<'a> {
     base: &'a dyn Fn(&StableName) -> usize,
     /// A cut name in the part's ids.
     part: &'a dyn Fn(&StableName) -> Result<StableName, SplitError>,
+    /// What a kept operation reads now where it took a body in by a read.
+    reads: &'a dyn Fn(RecipeNodeId, VarId) -> VarId,
     mark: crate::names::PlacedPart,
 }
 
@@ -3075,6 +3083,10 @@ impl SegRewrite for Crossing<'_> {
         } else {
             Carry::Descend
         })
+    }
+
+    fn read(&mut self, at: RecipeNodeId, r: VarId) -> Result<VarId, Self::Error> {
+        Ok((self.reads)(at, r))
     }
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
@@ -4112,7 +4124,6 @@ pub fn split(
     // it that reaches the cut is a selection written inside it whose
     // names the part's world carries: it is written afresh over the
     // instance's copy, those selections re-pointed (`crossing_leaves`).
-    let mut crossing_poses: Vec<(RecipeNodeId, crate::OperandSlot, VarId)> = Vec::new();
     let mut crossing_leaves: Vec<(RecipeNodeId, VarId)> = Vec::new();
     let mut heirs: BTreeMap<ReadAt, SourceKey> = BTreeMap::new();
     // A named remainder source whose body read crosses to the instance's
@@ -4121,8 +4132,7 @@ pub fn split(
     // reading it. One no seat of the remainder reads alone is not the
     // remainder's (a cut node reads it), and one whose read crosses to a
     // piece would read a pick written in place, which a definition does
-    // not author (`SourceFault::WrittenInPlace`): its seats are
-    // re-pointed instead.
+    // not author (`SourceFault::WrittenInPlace`): a seat writes it again.
     let cut_seated: BTreeSet<VarId> = doc
         .read_sites()
         .filter_map(|site| match site {
@@ -4196,7 +4206,6 @@ pub fn split(
                             })
                     };
                     if !reaching.is_empty() && reaching.iter().all(|&leaf| carries(leaf)) {
-                        crossing_poses.push((consumer, slot, var));
                         for leaf in reaching {
                             carried.extend(doc.read_operation(leaf));
                             crossing_leaves.push((consumer, leaf));
@@ -4281,11 +4290,10 @@ pub fn split(
     // A named source or pick that reads the cut: one every reader of
     // which is cut, directly or through another such, goes with them
     // (the part carries it with its first reader, and the remainder
-    // deletes it); one the remainder keeps is carried where it is defined
-    // afresh over the instance's copy (`crossing_sources`) or reads
-    // through one that is (`rides`). Any other refuses: a pick, or a
-    // source whose read crosses to a piece, would need a pick written in
-    // a definition, which no definition authors (VR4).
+    // deletes it); one the remainder keeps is defined afresh over the
+    // instance's copy (`crossing_sources`), reads through one that is
+    // (`rides`), or is written again where its read has an heir
+    // ([`MovedReads`]). Any other refuses.
     let named_over_cut: BTreeSet<VarId> = doc
         .var_names()
         .keys()
@@ -4295,10 +4303,43 @@ pub fn split(
                 && doc.operation_of(var).is_some_and(|at| cut.contains(&at))
         })
         .collect();
+    // So is a named selection or pose over the cut, but that one that
+    // nothing reads crosses as one that a kept node reads does.
+    let selects_cut: BTreeMap<VarId, Vec<VarId>> = (doc.var_names().keys())
+        .map(|&var| {
+            let over = (selections_under(doc, var).into_iter())
+                .filter(|&leaf| {
+                    (doc.selection(leaf))
+                        .and_then(|select| doc.operation_of(select.body.read))
+                        .is_some_and(|at| cut.contains(&at))
+                })
+                .collect();
+            (var, over)
+        })
+        .filter(|(_, over): &(VarId, Vec<VarId>)| !over.is_empty())
+        .collect();
+    let unkept = |var: VarId, why: NamedUncarried| SplitError::NamedReadUncarried {
+        var: Box::new(doc.spoken_var(var)),
+        why,
+    };
+    // Whether the instance's copy has what the selection `leaf` of cut
+    // material names, where it stood.
+    let stands = |leaf: VarId| {
+        doc.selection(leaf).is_some_and(|select| {
+            let at = doc.operation_of(select.body.read);
+            whole_names(select).is_some_and(|names| {
+                (names.iter()).all(|name| match home(name, at) {
+                    Some((placement, copied)) => !copied || places_at_identity(placement),
+                    None => false,
+                })
+            })
+        })
+    };
+    let mut named_heirs: Vec<SourceKey> = Vec::new();
     let mut going: BTreeSet<VarId> = BTreeSet::new();
     loop {
-        let more: Vec<VarId> = named_over_cut
-            .iter()
+        let more: Vec<VarId> = (named_over_cut.iter())
+            .chain(selects_cut.keys())
             .copied()
             .filter(|var| !going.contains(var))
             .filter(|&var| read_only_by_cut(doc, cut, &going, var, &mut BTreeSet::new()))
@@ -4308,21 +4349,25 @@ pub fn split(
         }
         going.extend(more);
     }
-    if let Some(&var) = named_over_cut
+    for &var in named_over_cut
         .iter()
-        .find(|&&var| !going.contains(&var) && !crossing_sources.contains_key(&var) && !rides(var))
+        .filter(|var| !going.contains(var) && !crossing_sources.contains_key(var) && !rides(**var))
     {
-        let why = match doc.source(var) {
-            None => NamedUncarried::Pick,
-            Some(body) => match heir_of(body, body.read) {
-                Ok(Some(_)) => NamedUncarried::Piece,
-                Ok(None) | Err(_) => NamedUncarried::NoCopy,
-            },
+        let read = doc.through_sources(var);
+        let why = if read_by_cut(doc, cut, var, &mut BTreeSet::new()) {
+            NamedUncarried::Shared
+        } else if let Ok(Some(key)) = heir_of(&read, read.read) {
+            named_heirs.push(key);
+            continue;
+        } else {
+            NamedUncarried::NoCopy
         };
-        return Err(SplitError::NamedReadUncarried {
-            var: Box::new(doc.spoken_var(var)),
-            why,
-        });
+        return Err(unkept(var, why));
+    }
+    for (&var, over) in &selects_cut {
+        if !doc.is_read(var) && !over.iter().all(|&leaf| stands(leaf)) {
+            return Err(unkept(var, NamedUncarried::NoCopy));
+        }
     }
     for consumer in doc.ids() {
         let Some(node) = doc.node(consumer) else {
@@ -4500,14 +4545,14 @@ pub fn split(
     // inexpressible cases typed.
     let mut rebinds = Vec::new();
     // Whether the instance's copy carries what `carrier` names.
-    let crosses = |carrier: NameCarrier<'_>| -> Result<bool, SplitError> {
-        let name = carrier.name();
+    let crosses = |name: &StableName| -> Result<bool, SplitError> {
         let spelled = doc.spells(name);
         if spelled.nodes.iter().all(|id| !cut.contains(id)) {
             return Ok(false);
         }
-        // A kept operation's name that is keyed by its read of the cut: the
-        // read is written afresh, and no map says as what.
+        // A kept operation's name that is keyed by its read of the cut is not
+        // written again
+        // (`work/refs/a-split-refuses-a-name-keyed-by-its-read-of-the-cut.md`).
         let kept_key = !cut.contains(&name.node)
             && (spelled.reads.iter())
                 .any(|&read| doc.operation_of(read).is_some_and(|at| cut.contains(&at)));
@@ -4531,19 +4576,15 @@ pub fn split(
     for carrier in doc.name_carriers() {
         let kept = match carrier {
             NameCarrier::Payload { node, .. } => !cut.contains(&node),
-            // A remainder selection that crosses is authored afresh on
-            // the instance below; any other is classified as a payload
-            // name is.
-            NameCarrier::Select { var, .. } => {
-                let remainder_read = select_readers
-                    .get(&var)
-                    .is_some_and(|readers| readers.iter().any(|r| !cut.contains(r)));
-                let crossing = crossing_reads.iter().any(|&(_, _, read)| read == var);
-                remainder_read && !crossing
-            }
+            // A selection in a cut body crosses afresh below, or goes with
+            // its cut readers.
+            NameCarrier::Select { var, .. } => !doc
+                .selection(var)
+                .and_then(|select| doc.operation_of(select.body.read))
+                .is_some_and(|at| cut.contains(&at)),
             NameCarrier::Store { .. } => true,
         };
-        if kept && crosses(carrier)? {
+        if kept && crosses(carrier.name())? {
             rebinds.push(carrier);
         }
     }
@@ -4921,126 +4962,6 @@ pub fn split(
     let in_part = |from: &StableName, body: Option<RecipeNodeId>| {
         Ok::<_, SplitError>(mark.marked(NameRef::new(in_world(from, body)?)))
     };
-    // A selection of cut material is authored afresh in the instance's
-    // copies, each name read through it, once per selection: its first
-    // reader authors it, and a named one keeps its name on the new
-    // variable, which every other reader then reads. A whole read reads
-    // the one copy that stands where its body did, by its key in the
-    // part.
-    let mut reauthored: BTreeMap<VarId, VarId> = BTreeMap::new();
-    for &(node, slot, var) in &crossing_reads {
-        let value = match (doc.selection(var), reauthored.get(&var)) {
-            (Some(_), Some(&fresh)) => crate::Operand::Var(fresh),
-            (Some(select), None) => crate::Operand::select(
-                crate::Operand::Var(copies),
-                crate::var::Select::canonical(
-                    selection_kind(doc, var),
-                    whole_names(select)
-                        .unwrap_or_else(|| unreachable!("a crossing selection spells its names"))
-                        .iter()
-                        .map(|name| in_part(name, doc.operation_of(select.body.read)))
-                        .collect::<Result<Vec<_>, _>>()?,
-                ),
-            ),
-            (None, _) => {
-                let Some(key) = heirs.get(&ReadAt::Operand(node, slot)) else {
-                    unreachable!("a crossing whole read has its heir")
-                };
-                reread(doc, var, heir_read(key)?)
-            }
-        };
-        let write = repointed(remainder.doc(), node, slot, value);
-        rem_apply(&mut remainder, write)?;
-        if doc.selection(var).is_some() && !reauthored.contains_key(&var) {
-            let fresh = read_at(remainder.doc(), node, slot);
-            reauthored.insert(var, fresh);
-            if let Some(name) = doc.var_name(var) {
-                rem_apply(&mut remainder, DocEdit::DeleteVar { var: var.into() })?;
-                rem_apply(
-                    &mut remainder,
-                    DocEdit::RenameVar {
-                        var: fresh.into(),
-                        name: Some(name.clone()),
-                    },
-                )?;
-            }
-        }
-    }
-    if let (Some(key), Some(var)) = (heirs.get(&ReadAt::Product), doc.product()) {
-        rem_apply(
-            &mut remainder,
-            DocEdit::SetProduct {
-                product: Some(reread(doc, var, heir_read(key)?)),
-            },
-        )?;
-    }
-    // One that goes with the cut readers it has is deleted below instead.
-    for (&var, key) in crossing_sources
-        .iter()
-        .filter(|(var, _)| !going.contains(*var))
-    {
-        let Some(body) = doc.source(var) else {
-            unreachable!("a crossing source is a source")
-        };
-        rem_apply(
-            &mut remainder,
-            DocEdit::DefineVar {
-                var: var.into(),
-                def: VarDecl::Source(doc.written_body(body, heir_read(key)?)),
-                fresh: Vec::new(),
-            },
-        )?;
-    }
-    // A pose read that crosses is written afresh, each selection in it
-    // that reads the cut authored in the instance's copy as a crossing
-    // selection is.
-    for &(node, slot, var) in &crossing_poses {
-        let mut leaf = |leaf: VarId| -> Result<Option<crate::Operand>, SplitError> {
-            if !crossing_leaves
-                .iter()
-                .any(|&(at, read)| at == node && read == leaf)
-            {
-                return Ok(None);
-            }
-            let Some(select) = doc.selection(leaf) else {
-                return Ok(None);
-            };
-            Ok(Some(crate::Operand::select(
-                crate::Operand::Var(copies),
-                crate::var::Select::canonical(
-                    selection_kind(doc, leaf),
-                    whole_names(select)
-                        .unwrap_or_else(|| unreachable!("a crossing selection spells its names"))
-                        .iter()
-                        .map(|name| in_part(name, doc.operation_of(select.body.read)))
-                        .collect::<Result<Vec<_>, _>>()?,
-                ),
-            )))
-        };
-        let value = rewritten_pose(doc, var, &mut leaf)?;
-        let write = repointed(remainder.doc(), node, slot, value);
-        rem_apply(&mut remainder, write)?;
-    }
-    // An appearance key read in a cut body is re-attached in the
-    // instance's body, its name read through it as a selection's is: a
-    // Rebind keeps a key's read, and the cut takes that read with it.
-    for (key, record) in remainder.doc().appearance().clone() {
-        let Some(at) = remainder
-            .doc()
-            .operation_of(key.at)
-            .filter(|at| cut.contains(at))
-        else {
-            continue;
-        };
-        let onto = crate::appearance::AppearanceKey::new(copies, in_part(&key.name, Some(at))?);
-        reattach_appearance(
-            &mut |edit| rem_apply(&mut remainder, edit),
-            &key,
-            &record,
-            &onto,
-        )?;
-    }
-    let mut moved = MovedNames::default();
     // A kept body holds the names of the cut that came up to it through the
     // whole reads that cross, each re-pointed at the piece of the instance's
     // copy that stands there.
@@ -5082,15 +5003,119 @@ pub fn split(
         }
         across(name)
     };
-    let mut crossing_names = Crossing {
-        cut,
-        base: &base,
-        part: &part_spelling,
-        mark,
+    // A named source that crosses whole keeps its id. One that goes with
+    // the cut readers it has is deleted below instead.
+    for (&var, key) in crossing_sources
+        .iter()
+        .filter(|(var, _)| !going.contains(*var))
+    {
+        let Some(body) = doc.source(var) else {
+            unreachable!("a crossing source is a source")
+        };
+        rem_apply(
+            &mut remainder,
+            DocEdit::DefineVar {
+                var: var.into(),
+                def: VarDecl::Source(doc.written_body(body, heir_read(key)?)),
+                fresh: Vec::new(),
+            },
+        )?;
+    }
+    // What a seat or a name reads has a path in the part.
+    for key in heirs.values().chain(&named_heirs) {
+        part_path(key)?;
+    }
+    // Every other remainder read of the cut is written again over the
+    // instance's copy ([`MovedReads`]). A body of the cut with an heir is
+    // read as that piece of it, and a step through a `⊔` of the cut is the
+    // part's.
+    let mut onto: BTreeMap<VarId, Onto> = BTreeMap::new();
+    for out in in_order.iter().flat_map(|&id| doc.outputs(id)) {
+        if let Ok(Some(key)) = heir_of(&crate::BodyRead::plain(out), out) {
+            let heir = Onto {
+                read: crate::BodyRead::plain(copies),
+                within: part_path(&key)?,
+            };
+            onto.insert(out, heir);
+        }
+    }
+    let taken = Taken {
+        nodes: cut.clone(),
+        onto,
+        aside: (crossing_sources.keys().chain(&going).chain(&moving))
+            .copied()
+            .collect(),
+        steps: names_map.clone(),
+        part_path: &|inner| inner.to_vec(),
     };
+    let mut reads = MovedReads::new(doc, taken, false);
+    let cross = |reads: &MovedReads<'_>, name: &StableName| {
+        let mut crossing = Crossing {
+            cut,
+            base: &base,
+            part: &part_spelling,
+            reads: &|at, read| reads.member(at, read),
+            mark,
+        };
+        crossing.crossed(name)
+    };
+    // A selection of cut material selects in the instance's copies, each
+    // name read through it. One of a piece that a kept operation holds
+    // names the piece as the part does.
+    let reselect = |reads: &MovedReads<'_>, var: VarId, _: Option<RecipeNodeId>| {
+        let Some(select) = doc.selection(var) else {
+            unreachable!("a selection reader reads a selection")
+        };
+        let at = doc.operation_of(select.body.read);
+        let (body, names) = if at.is_some_and(|at| cut.contains(&at)) {
+            let names = whole_names(select)
+                .unwrap_or_else(|| unreachable!("a crossing selection spells its names"));
+            let names = names.iter().map(|name| in_part(name, at)).collect();
+            (crate::BodyRead::plain(crate::Operand::Var(copies)), names)
+        } else {
+            let names = (select.names.iter())
+                .map(|name| match crosses(name)? {
+                    true => cross(reads, name),
+                    false => Ok(name.clone()),
+                })
+                .collect::<Result<Vec<_>, _>>();
+            let body = reads.body(select.body.read);
+            (doc.written_body(&select.body, body), names)
+        };
+        let names: Vec<StableName> = names?;
+        Ok(crate::Operand::select(
+            body,
+            crate::var::Select::canonical(selection_kind(doc, var), names),
+        ))
+    };
+    reads.carry(&mut remainder, &reselect, &rem_refused, &|var| {
+        unkept(var, NamedUncarried::Unread)
+    })?;
+    // An appearance key read in a cut body is re-attached in the
+    // instance's body, its name read through it as a selection's is: a
+    // Rebind keeps a key's read, and the cut takes that read with it.
+    for (key, record) in remainder.doc().appearance().clone() {
+        let Some(at) = remainder
+            .doc()
+            .operation_of(key.at)
+            .filter(|at| cut.contains(at))
+        else {
+            continue;
+        };
+        let onto = crate::appearance::AppearanceKey::new(copies, in_part(&key.name, Some(at))?);
+        reattach_appearance(
+            &mut |edit| rem_apply(&mut remainder, edit),
+            &key,
+            &record,
+            &onto,
+        )?;
+    }
+    let mut moved = MovedNames::default();
     for &carrier in &rebinds {
-        let to = crossing_names.crossed(carrier.name())?;
-        moved.insert(doc, carrier, to);
+        // A selection whose body moved is written again above.
+        if !rebind_site(doc, carrier).is_some_and(|body| reads.moves(body)) {
+            moved.insert(doc, carrier, cross(&reads, carrier.name())?);
+        }
     }
     moved.apply(remainder.doc().clone(), &mut |edit| {
         rem_apply(&mut remainder, edit)
@@ -5166,12 +5191,30 @@ fn read_only_by_cut<P: crate::program::ProfilePayload>(
         })
 }
 
+/// Whether a cut node reads `var`, or a definition that does.
+fn read_by_cut<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    cut: &BTreeSet<RecipeNodeId>,
+    var: VarId,
+    seen: &mut BTreeSet<VarId>,
+) -> bool {
+    seen.insert(var)
+        && doc
+            .read_sites()
+            .filter(|site| site.read() == var)
+            .any(|site| match site {
+                ReadSite::Node { node, .. } => cut.contains(&node),
+                ReadSite::Definition { var: by, .. } => read_by_cut(doc, cut, by, seen),
+                ReadSite::Product { .. } => false,
+            })
+}
+
 /// **The sources a seat reading `var` owns, outermost first**: an
 /// anonymous source is its seat's own (VR4, VR2), so the chain goes down
 /// each, and stops at a named variable, at a read that is no source, and
 /// after the first member read, where [`Doc::through_sources`] stops too.
-/// What split re-points a seat by ([`seat_through`], [`reread`]), the
-/// product slot's among them.
+/// What split reads a seat's body through ([`seat_through`]), the product
+/// slot's among them.
 fn owned_chain<P>(doc: &Doc<P>, var: VarId) -> Vec<(VarId, &crate::BodyRead<VarId>)> {
     let mut chain: Vec<(VarId, &crate::BodyRead<VarId>)> = Vec::new();
     let mut at = var;
@@ -5194,18 +5237,6 @@ fn seat_through<P>(doc: &Doc<P>, var: VarId) -> crate::BodyRead<VarId> {
     owned_chain(doc, var)
         .last()
         .map_or_else(|| crate::BodyRead::plain(var), |&(_, body)| body.clone())
-}
-
-/// **A seat's read written afresh over `read`**: through each source it
-/// owns ([`owned_chain`]), each written as it was, innermost first;
-/// `read` itself where it owns none.
-fn reread<P>(doc: &Doc<P>, var: VarId, read: crate::Operand) -> crate::Operand {
-    owned_chain(doc, var)
-        .into_iter()
-        .rev()
-        .fold(read, |inner, (_, body)| {
-            crate::Operand::source(doc.written_body(body, inner))
-        })
 }
 
 /// **The reads a pose read at a seat is written over**: `None` unless
@@ -5233,19 +5264,10 @@ fn pose_leaves<P>(doc: &Doc<P>, var: VarId) -> Option<Vec<VarId>> {
 /// **`var` as it was written, with some reads replaced**: each read
 /// `leaf` answers for is that answer; each pose written in place is
 /// written again over its reads; any other read as
-/// [`Doc::written_operand`] spells it.
-fn rewritten_pose<P, E>(
-    doc: &Doc<P>,
-    var: VarId,
-    leaf: &mut impl FnMut(VarId) -> Result<Option<crate::Operand>, E>,
-) -> Result<crate::Operand, E> {
-    rewritten_pose_with(doc, var, leaf, &mut |formula| Ok(formula), false)
-}
-
-/// [`rewritten_pose`] with each scalar's written formula mapped by
-/// `scalar` — a carry's, re-pointing the named variables it reads —
-/// and, where `named`, each named pose `leaf` does not answer for
-/// written in place too: a carry's, whose target holds no such pose
+/// [`Doc::written_operand`] spells it. Each scalar's written formula is
+/// mapped by `scalar` — a carry's, re-pointing the named variables it
+/// reads — and, where `named`, each named pose `leaf` does not answer for
+/// is written in place too: a carry's, whose target holds no such pose
 /// yet.
 fn rewritten_pose_with<P, E>(
     doc: &Doc<P>,
@@ -5564,6 +5586,7 @@ pub fn inline(
     // A name of the host's, each name of this instance's copy in it as the
     // splice spells it.
     let landed = |name: &StableName,
+                  now: Option<RecipeNodeId>,
                   reads: &dyn Fn(RecipeNodeId, VarId) -> VarId|
      -> Result<StableName, InlineError> {
         let gone = crate::names::PlacedPart { instance };
@@ -5571,6 +5594,7 @@ pub fn inline(
             lands: &spliced_name,
             reads,
             gone,
+            now,
         };
         (landing.landed(name)).map_err(|missing| {
             let of = name.copied().map_or(name, |(_, of)| of.name());
@@ -5616,7 +5640,7 @@ pub fn inline(
                 return Ok(Some(crate::Operand::select(body, select.names.clone())));
             }
             let names = (select.names.iter())
-                .map(|name| landed(name, &|_, read| read))
+                .map(|name| landed(name, None, &|_, read| read))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Some(crate::Operand::select(
                 doc.written_body(&select.body, crate::Operand::Var(spliced)),
@@ -5660,7 +5684,8 @@ pub fn inline(
         .doc()
         .output(placement, 0)
         .unwrap_or_else(|| unreachable!("a placement defines its copy"));
-    if let Some(binder) = yielding {
+    // So does the binder of the host that repeats the instance.
+    for binder in yielding.into_iter().chain(doc.yielding(copies)) {
         let more = DocEdit::yielding_more(current.doc(), binder, &[placed]);
         current.apply(more).map_err(refused)?;
     }
@@ -5722,13 +5747,9 @@ pub fn inline(
     let part_path = |inner: &[VarId]| {
         carried_path(&part, product, inner, &names_map).unwrap_or_else(|_| inner.to_vec())
     };
-    let mut reads = MovedReads::new(
-        doc,
-        (instance, copies),
-        crate::BodyRead::plain(placed),
-        false,
-        &part_path,
-    );
+    let onto = crate::BodyRead::plain(placed);
+    let taken = Taken::one((instance, copies), onto, &part_path);
+    let mut reads = MovedReads::new(doc, taken, false);
     // A selection of what moved, its names landed.
     let spliced_at = current.doc().operation_of(spliced);
     let uncarried = |var| InlineError::UnreadUncarried {
@@ -5742,7 +5763,7 @@ pub fn inline(
         let of_copy =
             reads.reads_whole(body) || doc.pick(body).is_some_and(|pick| pick.placement == copies);
         let names = (select.names.iter())
-            .map(|name| landed(name, &|at, read| reads.member(at, read)))
+            .map(|name| landed(name, Some(placement), &|at, read| reads.member(at, read)))
             .collect::<Result<Vec<_>, _>>()?;
         let names = crate::var::Select::canonical(selection_kind(doc, var), names);
         let read = doc.written_body(&select.body, reads.body(body));
@@ -5777,7 +5798,7 @@ pub fn inline(
             continue;
         }
         let from = carrier.name();
-        let to = landed(from, &|at, read| reads.member(at, read))?;
+        let to = landed(from, Some(placement), &|at, read| reads.member(at, read))?;
         if &to == from {
             continue;
         }
@@ -5791,7 +5812,9 @@ pub fn inline(
         if key.at != copies {
             continue;
         }
-        let name = landed(&key.name, &|at, read| reads.member(at, read))?;
+        let name = landed(&key.name, Some(placement), &|at, read| {
+            reads.member(at, read)
+        })?;
         reattach_appearance(
             &mut |edit| step(&mut current, edit),
             &key,
@@ -6320,7 +6343,8 @@ pub fn flatten(
     }
     let no_part = |inner: &[VarId]| inner.to_vec();
     let of_member = onto.is_indexed();
-    let mut reads = MovedReads::new(doc, (placement, copy), onto, !source_is_copy, &no_part);
+    let taken = Taken::one((placement, copy), onto, &no_part);
+    let mut reads = MovedReads::new(doc, taken, !source_is_copy);
     if of_member && doc.product().is_some_and(|product| reads.moves(product)) {
         return Err(FlattenError::ProductOfMember {
             placement: doc.spoken(placement),
@@ -6381,7 +6405,7 @@ pub fn flatten(
     // The name of a copy of no operation's output goes to a definition of
     // its own, which every reader of the copy then reads.
     if !is_output && let Some(name) = name {
-        reads.name_the_copy(&mut current, name, &refused)?;
+        reads.name_the_copy(&mut current, (copy, name), &refused)?;
     }
     // A selection of what moved, on the shape its names are of.
     let reselect = |reads: &MovedReads<'_>, var: VarId, reader: Option<RecipeNodeId>| {

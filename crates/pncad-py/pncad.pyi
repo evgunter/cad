@@ -9018,8 +9018,8 @@ def split(
     re-pointed to a pick of that copy, the product slot's read among
     them; any other is severed (`severed_edge`,
     `remainder_read_uncarried`, `product_read_severed`), as is a named
-    source or pick the remainder keeps that cannot be defined afresh over
-    the instance's copy (`named_read_uncarried`), and a name reaching
+    source, pick, selection or pose the remainder keeps that cannot be
+    written again over the instance's copy (`named_read_uncarried`), and a name reaching
     material the part's world does not hold once
     (`name_outside_part_world`). Pure —
     `doc` is untouched. Raises SplitError, typed, naming the offending

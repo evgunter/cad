@@ -2,8 +2,10 @@
 id: a-split-refuses-a-kept-named-pick-of-what-it-cuts
 kind: issue
 title: split refuses a named pick that the remainder keeps over what it cuts, which inline and flatten carry
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
+pr: 12546
 priority: P2
 cost: M
 ---
@@ -30,3 +32,14 @@ path to the piece, under its name. The refusal stays for a read that no piece of
 the instance's copy carries.
 [A named source whose heir is a piece](../doctail/a-named-source-over-a-cut-copy-whose-heir-is-a-piece-is-stranded.md)
 is the same writing, and goes with it.
+
+## Closed
+
+The change that carries a pick through a cut member carries this one too. The
+pick is written over the instance's copy by a seat made for it, under its name.
+`NamedReadUncarried` stays for a read no piece carries, for one that a cut node
+reads too, and for a direction, a pivot or a flag that no node reads.
+
+The three tests of `p2_split.rs` now say what is kept, and
+`a_refactor_carries_every_pick::a_named_read_of_what_is_cut_is_kept_by_a_split`
+says it of each reader.
