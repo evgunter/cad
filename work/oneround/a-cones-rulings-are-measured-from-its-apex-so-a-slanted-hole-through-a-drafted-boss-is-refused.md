@@ -2,12 +2,14 @@
 id: a-cones-rulings-are-measured-from-its-apex-so-a-slanted-hole-through-a-drafted-boss-is-refused
 kind: issue
 title: A tapered hole that leans through a boss with 1° of draft or less can be refused: a cone's rulings are measured from its apex, tens of metres off
-status: dispatched
+status: closed
 opened: 2026-12-27
 priority: P0
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/cone-rulings-beside-the-region
+closed: 2027-01-02
+pr: 12442
 ---
 
 
