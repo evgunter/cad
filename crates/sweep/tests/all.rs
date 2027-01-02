@@ -477,6 +477,8 @@ mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 mod a_sliver_is_halved_across_before_its_length;
 #[path = "a_slots_air_is_no_wall.rs"]
 mod a_slots_air_is_no_wall;
+#[path = "a_small_ring_in_a_spline_bounded_cap_is_measured.rs"]
+mod a_small_ring_in_a_spline_bounded_cap_is_measured;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
@@ -2145,6 +2147,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rest_with_an_arc_is_one_record;
 #[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
 mod a_ring_is_homed_beside_a_lofts_own_rim;
+#[path = "a_rings_side_of_a_run_is_one_answer_over_a_box.rs"]
+mod a_rings_side_of_a_run_is_one_answer_over_a_box;
 #[path = "a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do.rs"]
 mod a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do;
 #[path = "a_rod_through_a_lofted_wall.rs"]

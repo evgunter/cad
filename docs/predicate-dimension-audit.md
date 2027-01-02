@@ -574,7 +574,7 @@ which is what actually moves the number.
 | props/quad/rotational.rs (`loop_windings`, a junction whose upper excess is definitely positive) | props_chart_junction_open | — | m | RETIRED — the gap's lower bound is the other end of `props_chart_junction_closed` above, decided with it |
 | props/quad/trimmed.rs (`piece_monotone`, once per trim piece by `trim_cells`) | props_trim_piece_monotone (Length) | `Margin::metered(span, rate)`: the control polygon's least advance along the chord, levered by the chart's rate along it | m | RETIRED — the trimmed lane decides nothing here against ε. The question the row asked (is this piece a graph over its chord, so the lune it leaves with its chord winds at most once) is a premise of the lune pad, a bound about the lane's own stored polynomial, and `[tolerance.measure]` has a reading that only builds a bound keep or drop what it reads on certified error and ask no band of its own. The span carried the round's lever, not the image's: it halved with every cut and scaled with the face, so a straight image escalated where a uniform cut fell just past an image knot (the teapot's wall 3 at ε 1e-6), on a short image span, at late rounds and on small faces, and refused as a cusp on a 10 µm face. Now every piece's lune is padded by the winding its degree allows, `⌈p/2⌉` (2 for a cubic image; a generic line meets the arc at most `p` times and the chord once), and a certified positive advance of every control leg along the chord tightens the factor to 1. No piece is refused or escalated on its shape: the lane never certified a loop simple (a fold between two pieces passed it), and the envelope pad, built on the polygon's total variation, stays sound under a fold. The bisection ladder this row drove goes with it; the refinement it did unpriced on rational charts is the area reading's own, refined against the decision it serves and charged. |
 | props/quad/cover.rs (`trim_in_cover`, once per edge of a trimmed spline face by topo's `quad_lane::trimmed_face`, asked only where the image left the net's domain in a channel the net closes in) | props_trim_past_seam (Length) | a certified upper bound on how far the image runs past the seam: its coordinates' escape past the knot domain × the net's stretch sups | m | RETIRED — a face past its chart's seam is read on the net repeated over the laps it touches, which holds it wherever its boundary runs, so nothing is refused here. A boundary past the seam by no more than ε is still read on the chart's own net, each edge's envelope padded by twice its run: which of two sound readings builds the bound is a choice of cost, and asks no band |
-| ssi/certify.rs (`analytic_limbs`, `nurbs_limbs`) | ssi_on_locus / hull_sup / foot / chart | residuals, /2R linearizations, foot distances | m | OK (a sup, over the hull or the chart's knot rectangle, is an upper bound and passes or is undecided, `Margin::at_most`; a break's or a sample's floor shows a miss or does not, `k_stats::decide_apart`) |
+| ssi/certify.rs (`analytic_limbs`, `chart_limbs`) | ssi_on_locus / hull_sup / foot / chart | residuals, /2R linearizations, foot distances | m | OK (a sup, over the hull or the chart's knot rectangle, is an upper bound and passes or is undecided, `Margin::at_most`; a break's or a sample's floor shows a miss or does not, `k_stats::decide_apart`) |
 | ssi/certify.rs (`tube_transversality`) | ssi_tube_transversality | sin (unit triple product) × arm | m | OK |
 | ssi/march.rs (`march`) | ssi_transversality_arm / ssi_transversality | arm (m); sin × arm | m | OK |
 | ssi/section.rs (`boundary_section`, `implicit_section`) | ssi_boundary_on_partner | sup over a boundary curve of `|n·(C − p₀)|`, from its control net (the rational hull); on a curved partner a ceiling in metres on the curve's distance, from the ring composite `f∘C`'s hull through the form's divisor | m | OK |
@@ -814,6 +814,8 @@ which is what actually moves the number.
 | chord_join.rs:1411 | split_conic_inplane_mid | plane residual at midpoint | m | OK |
 | boolean/join.rs (`ring_run_turn` on a cylinder's wall, through `chord_join::chart_island_region` and `Region::turn`) | LoopTurnRead, as above | the same reading on the wall unrolled in metres, laid out at `√(1 − 4ε/R)` of its size round the axis, where a movement in space by less than ε is one by less than ε | as above | OK (F4) |
 | chord_join.rs (`path_island_winding_closed_by`) | RingPathRead::Winds | the question's answer, no comparand: which way a ring's run and its chord wind, read by paths to the chord's middle and then to each run edge's | sign alone | OK |
+| chord_join.rs (`path_ring_side`) | RingPathRead::RingSide | the question's answer, no comparand: which side of a run a ring is on, read by paths to the run's edges and then by the pieces' width | sign alone | OK |
+| chord_join.rs (`path_ring_side`) | RingPathRead::RingTied | the same answer, beside its Zero: whether the ring is tied between two pieces of no width | sign alone | OK |
 | ring_path.rs (`CarrierPath::lean`, read by `chord_join`'s `path_island_winding`) | split_ring_path_lean | `−a·(N × t)/‖N × t‖` (the cosine between a path's arrival and the left normal of the curve it arrives on, at the middle of the closing chord or of a run edge), levered at `Quadric::lever` (the sphere's radius, the radius of the cone's parallel through that middle, or the smaller of the torus's tube radius and its parallel's there), or on a spline wall the arm the path states (`IsoPiece::reach`: the chord of the iso piece it arrives along, no longer than that curve's radius of curvature where it stops) | m | OK (TANG; SECTARMS) |
 | ring_path.rs (`Quadric::off_apex`) | split_ring_path_off_apex | a point's distance from a cone's or a torus's axis, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
 | ring_path.rs (`Quadric::paths`) | split_ring_path_span | `‖â × b̂‖` (the sine between a sphere path's ends), levered at the sphere's radius, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
@@ -1589,24 +1591,35 @@ Flagged, NOT fixed here (dispositions):
   does not move.
 
 - **F21** (added by PCERT's limb-2 wording unit, PR 5160)
-  `geom-brep/src/ssi/certify.rs` `nurbs_limbs`, the image-miss tell
-  (`ssi_image_miss_tell`): at the break where limb 2's composite
-  `|S(P(t)) − C(t)|` reads past the band against a spline operand, the
-  carrier's own foot distance from the surface, in metres. It is a
+  `geom-brep/src/ssi/certify.rs`, where limb 2's composite
+  `|S(P(t)) − C(t)|` has refused against a spline operand: the
+  carrier's own foot distance from the surface, in metres, at two places.
+  `carrier_on_chart` (`ssi_image_miss_tell`) reads it at the break the
+  composite reads past the band at, and `off_the_chart`
+  (`ssi_on_locus_foot`) at the schedule's stations, limb 1's. It is a
   length, so `Margin::of` would fit it dimensionally. What keeps it off
   the logged doors is WHAT it decides:
-  - It states nothing. Limb 2 has already refused at that break.
-  - The tell only names the refusal: `SsiLimb::ImageMiss` where the
-    foot decides Zero, `HullValueChart` otherwise.
-  - Logged, it would put a verdict, or in band an escalation, beside the
+  - It states nothing. Limb 2 has already refused.
+  - It only names the refusal: `SsiLimb::OnLocus` at the first station
+    whose nearest foot decides past the band, or else at the first whose
+    is in it; and where none is either, limb 2's own, `ImageMiss` where
+    the foot at the break decides Zero, `HullValueChart` otherwise. It
+    steers nothing: what limb 2 left refinement stands.
+  - The decision that the refusal names is on the log: `chart_limbs`
+    decides that station's distance again through the logged door, in
+    place of limb 2's record (`k_stats::step`). So a refusal undecided at
+    a station has that one escalation on the log, and a definite one has
+    none.
+  - The other stations' distances and the tell's are not. Logged, one
+    would put a verdict, or in band an escalation, beside the
     certificate's own. A reader that lets the first escalation speak
     for a leaf (`editor_core`'s drive `log_read`) would then charge
     limb 2's refusal to the tell (executed by PR 5160's review: two
     escalations on the 2ε-off row).
 
-  **Carried as `k_stats::check_unlogged(.., "F21")`**, the same door as
-  F18 and F20. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
-  not move.
+  **Carried as `k_stats::unlogged("F21", ..)`** at one place, `naming`,
+  that both read through: a station's foot is read by several decisions.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F22** (added by PATHS' sketch-plane frame unit). **Retired** with
   the one decided least-turn mint (fork 270, `[placement.values]`,
@@ -1659,7 +1672,7 @@ Flagged, NOT fixed here (dispositions):
   rows the ray is an attempt of `ray_walk::walk`'s question through the
   same door, and ends the same way.
   **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
-  F18, F20 and F21. Not a `decide_flagged` site;
+  F18 and F20. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F24** (added by PATHS' stored-arc read-back unit)
@@ -1698,8 +1711,8 @@ Flagged, NOT fixed here (dispositions):
   straightness reading of a `Bulge` leg goes on to the carrier's reads of
   the same data, which refuse it.
 
-  **Carried as `k_stats::check_unlogged(.., "F24")`**, the door F18, F20,
-  F21 and F23 use. Zero passes (Positive, for the branch). Off with
+  **Carried as `k_stats::check_unlogged(.., "F24")`**, the door F18, F20
+  and F23 use. Zero passes (Positive, for the branch). Off with
   that gate Positive refuses `PathError::ArcMissesAuthoredPoint`; any
   other definite miss, and any miss that is not finite, refuses
   `PathError::ArcMissBelowSceneResolution`; in the band or poisoned
@@ -2960,7 +2973,7 @@ Flagged, NOT fixed here (dispositions):
     which it carried before) a reader of the certificate's predicates
     would count an `f64` sample of the image as limb 2's reading.
 
-  **Carried as `k_stats::check_unlogged(.., "F56")`**, the door F21
+  **Carried as `k_stats::check_unlogged(.., "F56")`**, the door F18
   uses, read at `f64` (the sample is an `f64` reading; it enters no
   `T`). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move. Row: `geom-brep`
@@ -2976,13 +2989,11 @@ Flagged, NOT fixed here (dispositions):
   - Decided past the band, the image refuses as `OffWall`, a refusal
     the image hands out; no number refuses the same way.
   - Zero, or in the band, the path goes on: the foot is taken as on the
-    wall, and limb 1 decides the image's feet again on the
-    certificate's own predicate (`ssi_on_locus_foot`), which stays on
-    the log. A node keeps limb 1's reading, not the path's.
+    wall, and limb 2 decides the carrier against the image on the
+    certificate's own predicate (`ssi_hull_sup_chart`), which stays on
+    the log. A node keeps limb 2's reading, not the path's.
   - Logged, an in-band reading would leave an escalation where the
-    path went on and limb 1 later answered, and under limb 1's own
-    name (which it carried before) it would count an `f64` sample of
-    the path as limb 1's reading.
+    path went on and limb 2 later answered.
 
   **Carried as `k_stats::check_unlogged(.., "F57")`**, read at `f64`
   (the distance is the best iterate's, an `f64` reading; it enters no

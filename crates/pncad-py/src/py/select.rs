@@ -17,7 +17,7 @@
 //! # The exact/decided split survives the crossing
 //!
 //! `GeomPred`'s Rust docs split the atoms into EXACT (tag reads —
-//! total, no funnel, cannot refuse), DECIDED (`plane_distance`, a
+//! total, no funnel, cannot refuse), DECIDED (the offsets, a
 //! funnel site whose in-band candidates REFUSE) and KEPT (`edge_turn`,
 //! `pncad::topo::query`'s module docs). The split crosses as
 //! TYPED structure, not as a boolean: a decided in-band margin raises
@@ -449,7 +449,8 @@ impl SurfaceKind {
     }
 }
 
-/// The comparison `GeomPred.plane_distance` makes: the SIGN trilean
+/// The comparison `GeomPred.min_offset` and `GeomPred.max_offset` make:
+/// the SIGN trilean
 /// (within the ε-band / definitely greater / definitely less), never a
 /// bare float equality. A candidate whose margin lands INSIDE the band
 /// answers neither strict arm and REFUSES (`SelectRefusal`,
@@ -763,7 +764,7 @@ impl Selector {
 /// The atoms split EXACT/DECIDED, and the split is the whole design
 /// (module docs above): `curve_kind` / `surface_kind` /
 /// `adjacent_kinds` read the carrier's enum tag — total, no funnel,
-/// cannot refuse. `plane_distance` and `face_lean` are real length
+/// cannot refuse. The offsets and `face_lean` are real length
 /// comparisons — `k_stats` funnel sites whose in-band candidates refuse
 /// typed. `edge_turn` is neither (KEPT).
 #[pyclass(frozen, module = "pncad", from_py_object)]
@@ -795,15 +796,17 @@ impl GeomPred {
         Self(s::GeomPred::AdjacentKinds(a.to_kernel(), b.to_kernel()))
     }
 
-    /// DECIDED: the entity's signed distance from the plane of one of
-    /// the selected body's own planar faces, along its outward normal,
-    /// compared against a stated length `Formula`. `face` is one of the
-    /// opaque texts `Evaluation.all_faces` / `select` answered with,
-    /// handed back unread; it names a face of the body selected from,
-    /// which is what keeps the rule equivariant: the face moves with
-    /// the body and the selection commutes. A face that is not planar
-    /// refuses at `select_where` (`not_a_plane`), and so does one the
-    /// body does not hold (`face_unresolved`).
+    /// DECIDED: every point of the entity is offset by `value` from the
+    /// plane of one of the selected body's own planar faces, along its
+    /// outward normal. A wall that reaches the length and runs past it
+    /// does not match: `min_offset` and `max_offset` ask of the ends.
+    ///
+    /// `face` is one of the opaque texts `Evaluation.all_faces` / `select`
+    /// answered with, handed back unread; it names a face of the body
+    /// selected from, which is what keeps the rule equivariant: the face
+    /// moves with the body and the selection commutes. A face that is not
+    /// planar refuses at `select_where` (`not_a_plane`), and so does one
+    /// the body does not hold (`face_unresolved`).
     ///
     /// The value is not a node slot, so there is no slot dimension to
     /// check it against here: a value of any other dimension is the
@@ -816,22 +819,30 @@ impl GeomPred {
     /// that writes a name refuses here, `EvalError` with variant
     /// `unlowered_name`.
     #[staticmethod]
-    fn plane_distance(py: Python<'_>, face: &str, cmp: Cmp, value: &Formula) -> PyResult<Self> {
-        let face = super::doc::name_from_text(face)?;
-        if let Some(fault) = value.0.unresolvable() {
-            return Err(lower_fault_err(py, &fault));
-        }
-        Ok(Self(s::GeomPred::PlaneDistance {
-            face,
-            cmp: cmp.to_kernel(),
-            value: value.0.clone(),
-        }))
+    fn offset(py: Python<'_>, face: &str, value: &Formula) -> PyResult<Self> {
+        offset_atom(py, face, value, s::OffsetIs::At)
+    }
+
+    /// DECIDED: the least offset of the entity's points, measured as
+    /// `offset` does, compares so against `value`. `Cmp.Greater` is
+    /// "all of it is past there".
+    #[staticmethod]
+    fn min_offset(py: Python<'_>, face: &str, cmp: Cmp, value: &Formula) -> PyResult<Self> {
+        offset_atom(py, face, value, |v| s::OffsetIs::Min(cmp.to_kernel(), v))
+    }
+
+    /// DECIDED: the greatest offset of the entity's points, measured as
+    /// `offset` does, compares so against `value`. `Cmp.Less` is "all of
+    /// it is short of there".
+    #[staticmethod]
+    fn max_offset(py: Python<'_>, face: &str, cmp: Cmp, value: &Formula) -> PyResult<Self> {
+        offset_atom(py, face, value, |v| s::OffsetIs::Max(cmp.to_kernel(), v))
     }
 
     /// DECIDED: how the face leans against a pull direction is one of
     /// these leans. The pull is the way `pull` faces: the outward normal
     /// of one of the selected body's own planar faces, named as
-    /// `plane_distance`'s `face` is and refusing as it does. Non-face
+    /// `offset`'s `face` is and refusing as it does. Non-face
     /// names never match.
     ///
     /// A face leans one way where one of its steepest lines moves more
@@ -856,6 +867,23 @@ impl GeomPred {
     fn __repr__(&self) -> String {
         format!("{:?}", self.0)
     }
+}
+
+/// The atom that asks `is` of an entity's offsets from `face`'s plane.
+fn offset_atom(
+    py: Python<'_>,
+    face: &str,
+    value: &Formula,
+    is: impl FnOnce(pncad::document::Formula) -> s::OffsetIs,
+) -> PyResult<GeomPred> {
+    let from = super::doc::name_from_text(face)?;
+    if let Some(fault) = value.0.unresolvable() {
+        return Err(lower_fault_err(py, &fault));
+    }
+    Ok(GeomPred(s::GeomPred::Offset {
+        from,
+        is: is(value.0.clone()),
+    }))
 }
 
 /// **The `SelectRefusal` class's whole attribute shape**, with
@@ -981,6 +1009,7 @@ pub(crate) fn select_refusal(
             )
         }
         R::Frame { name, .. }
+        | R::OffsetUnread { name, .. }
         | R::LeanUnread { name, .. }
         | R::TurnUnread { name, .. }
         | R::Unmarked { name, .. } => {
@@ -1250,7 +1279,7 @@ pub(crate) fn band(py: Python<'_>, node: &NodeId, piece: &Piece) -> PyResult<Str
 /// piece's own. An edge.
 #[pyfunction]
 pub(crate) fn band_rim(py: Python<'_>, node: &NodeId, piece: &Piece) -> PyResult<String> {
-    name_text(py, &s::band_rim(node.0, piece.edge().start()))
+    name_text(py, &s::band_rim(node.0, piece.drawn().start()))
 }
 
 /// **The meridian vertex at `end`**: the copy of the vertex the
@@ -1267,7 +1296,7 @@ pub(crate) fn meridian_vertex(
 ) -> PyResult<String> {
     name_text(
         py,
-        &s::meridian_vertex(end.to_kernel(), node.0, piece.edge().start()),
+        &s::meridian_vertex(end.to_kernel(), node.0, piece.drawn().start()),
     )
 }
 

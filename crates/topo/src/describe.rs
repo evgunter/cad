@@ -158,6 +158,117 @@ pub(crate) fn move_screw_statements<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// **Each new edge along a row that a screw's wall ended in already, stated as
+/// that row.** A cut states its row from its plane's height, and where that
+/// plane lies along an end of the wall the edge beside it on the same side
+/// keeps the value that the end was cut at. Two rows of a wall that come to
+/// one vertex are one row, so of a run of them along a loop the edges that
+/// are not `new` say the value, and the new ones take it. They are of one
+/// operand, whose wall it is, and say one; where they say two nothing is
+/// restated, so no order of the edges or of the operands picks between them.
+///
+/// The edge's certificate limits how far the value may move: the row is another
+/// place of the wall under the same curve, and its points slide along the helix
+/// by many times what the height changes, about 19 on an M6 thread.
+///
+/// # Errors
+///
+/// [`describe_edges`]' of an edge whose statement is refused.
+pub(crate) fn state_one_row_a_side<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    new: &[EdgeKey],
+    tol: Tol,
+) -> Result<(), DescribeRefusal> {
+    let minted: BTreeSet<EdgeKey> = new.iter().copied().collect();
+    let walls: BTreeSet<FaceKey> = new
+        .iter()
+        .filter_map(|&edge| body.get_edge(edge))
+        .flat_map(|edge| [edge.he_plus, edge.he_minus])
+        .filter_map(|he| body.face_of_half_edge(he))
+        .filter(|&f| {
+            body.face(f)
+                .is_some_and(|view| view.surface().is_ok_and(|s| s.screw().is_some()))
+        })
+        .collect();
+    let mut stated = Vec::new();
+    for wall in walls {
+        for (cycle, _) in body.proven_face(wall).cycle_loops() {
+            let rows: Vec<(EdgeKey, Option<T>)> = cycle
+                .edges()
+                .into_iter()
+                .map(|member| (member.edge.key(), row_stated(body, wall, member.edge.key())))
+                .collect();
+            let n = rows.len();
+            // From an edge that is no row, so that no run is met in its middle.
+            // A loop of rows alone has none and is passed over, and would keep
+            // two values if it stated them.
+            let Some(from) = rows.iter().position(|(_, row)| row.is_none()) else {
+                continue;
+            };
+            let around: Vec<_> = (0..n).map(|i| rows[(from + i) % n]).collect();
+            for run in around.split(|(_, row)| row.is_none()) {
+                let mut old = (run.iter())
+                    .filter(|(edge, _)| !minted.contains(edge))
+                    .filter_map(|&(_, row)| row);
+                let Some(kept) = old.next() else {
+                    continue;
+                };
+                if old.any(|row| !row.same_value(kept)) {
+                    continue;
+                }
+                stated.extend(run.iter().filter_map(|&(edge, row)| {
+                    (minted.contains(&edge) && !row?.same_value(kept)).then_some((edge, kept))
+                }));
+            }
+        }
+    }
+    let mut pass = crate::wedge_reach::Describing::of(body);
+    for (edge, kept) in stated {
+        // `row_stated` read a row off each of these.
+        let Some(curve) = pass.proven_edge(edge).certified().cloned() else {
+            unreachable!("an edge that states a row has a certified curve")
+        };
+        let mut description = curve.restated_description();
+        let line = match &mut description {
+            geom_brep::EdgeDescriptionSpec::Chart {
+                image: Some(image), ..
+            } => match &mut **image {
+                geom_brep::Pcurve::IsoLine { line, .. } => line,
+                _ => unreachable!("an edge that states a row has a line for its image"),
+            },
+            _ => unreachable!("an edge that states a row is described on its chart"),
+        };
+        line.value = kept;
+        let kind = curve.carrier().kind();
+        pass.restate_edge(
+            crate::policy_lane::KernelSite::SeamAtRest,
+            edge,
+            description,
+            tol,
+        )
+        .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Chart, kind, e))?;
+    }
+    Ok(())
+}
+
+/// The row of the chart of `wall` that `edge` states itself to be; `None` for
+/// any other statement.
+fn row_stated<T: Decide>(body: &Body<T>, wall: FaceKey, edge: EdgeKey) -> Option<T> {
+    let geom_brep::EdgeDescription::Chart(on) = body.proven_edge(edge).certified()?.description()
+    else {
+        return None;
+    };
+    let here = body.get_face(wall)?.surface == on.surface && !on.wrap;
+    match &*on.pcurve {
+        geom_brep::Pcurve::IsoLine { line, .. }
+            if here && line.axis == geom_brep::ssi::ChartAxis::V =>
+        {
+            Some(line.value)
+        }
+        _ => None,
+    }
+}
+
 /// `edge`'s own statement of a screw's wall, kept or moved
 /// ([`screw_statement`]): whether it has one, so that there is nothing more
 /// to describe. An edge whose contact its blend's band states has none.

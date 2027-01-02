@@ -279,6 +279,34 @@ fn an_in_band_pose_escalates() {
     assert!(matches!(err, SectionError::Escalated(_)), "{err:?}");
 }
 
+/// **A cone on its convention's edge offers the tolerance that parts it.**
+/// A cone half a tolerance short of a right angle is decided Zero, and a
+/// smaller tolerance decides it open, so the section and the march both
+/// name one, sized by the margin decided; and the section builds under it.
+#[test]
+fn a_cone_on_its_conventions_edge_offers_a_smaller_tolerance() {
+    let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
+    let cone = cone_z(5.0e-7f64.acos());
+    let cut = plane(Point3::new(0.0, 0.0, 3.0), Vec3::unit_z());
+    let refused = plane_cone_section(&cut, &cone, &at_apex(1.0), band).unwrap_err();
+    let SectionError::ConeAtTheBand { what, at } = refused else {
+        panic!("decided Zero: {refused:?}");
+    };
+    let offer = "or, if this half-angle is intended, tighten the tolerance below ";
+    let said = refused.to_string();
+    assert!(said.contains(offer), "the section: {said}");
+    let marched = geom_brep::ConeTorusRefusal::Aperture { what, at };
+    let said = geom_brep::SsiError::of_cone_torus_pose(marched)
+        .ending(geom_brep::recourse::Reading::Build);
+    let (_, number) = said
+        .split_once(offer)
+        .unwrap_or_else(|| panic!("the march: {said}"));
+    let below: f64 = number.trim_end_matches(" m").parse().unwrap();
+    let finer = geom_core::Band::new(0.5 * below, 5.0 * below).unwrap();
+    let built = plane_cone_section(&cut, &cone, &at_apex(1.0), finer);
+    assert!(built.is_ok(), "under the tolerance offered: {built:?}");
+}
+
 /// **The axis-normal lane's `cos α` clause, decided on the band.** One
 /// ulp under a right angle `cos α` is `2.8e-16`, inside the band, and
 /// the arm used to mint a "circle" of radius `h·tan α ≈ 1e16` from it.
@@ -494,7 +522,7 @@ fn every_cone_section_decides_the_aperture_under_its_own_names() {
         for (angle, end) in [(1e-300, "zero"), (ulp_inside, "a right angle")] {
             let got = read(&cone_z(angle));
             assert!(
-                matches!(got, Err(SectionError::ConeAtTheBand { what }) if what.contains(end)),
+                matches!(got, Err(SectionError::ConeAtTheBand { what, .. }) if what.contains(end)),
                 "{site}, at {end}: {got:?}"
             );
         }

@@ -90,8 +90,12 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
         "whether an edge runs along a region the boolean lost",
     ),
     (
-        crate::pose::SelectionRead::PlaneDistance.erased(),
-        "which side of a selection's stated distance from a plane a point lies on",
+        crate::pose::SelectionRead::Offset.erased(),
+        "how a selection's stated length compares with an entity's offset from a plane",
+    ),
+    (
+        crate::pose::SelectionRead::OffsetStraddle.erased(),
+        "how a selection's stated length compares with an entity's offset from a plane",
     ),
     (
         crate::pose::SelectionRead::FaceLean.erased(),
