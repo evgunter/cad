@@ -552,6 +552,7 @@ fn p_a_turned_copy_is_pulled_in_its_space() {
 /// pull and against it, at f64 and over a box of no width.
 #[test]
 fn p_a_release_asked_both_ways() {
+    use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
     use editor_core::{LoopProgram, ProfileProgram, TubeWindow};
     let tol = Tol::witness();
     let (s, c) = 0.28_f64.sin_cos();

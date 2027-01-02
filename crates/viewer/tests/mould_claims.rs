@@ -681,7 +681,47 @@ fn p_the_worst_member_is_the_one_marked() {
     println!("block: {:?} {:?}", run.stand(block).is_ok(), run.node_error(block));
     let all = pncad::select::all_faces(run, block);
     println!("faces named: {}", all.len());
-    for name in &all {
+    // The tool's own claim, of the faces of the pattern's second member.
+    for measure in [AssertionMeasure::Releases, AssertionMeasure::LeastDraft] {
+        for name in all.iter().filter(|n| format!("{:?}", n.path.first()).contains(", 1)]")) {
+            let pose = pncad::select::face_frame(run, block, name);
+            let Ok(pose) = pose else { println!("no frame: {name:?}"); continue };
+            let out = geom_brep::OutwardNormal::from_chart(pose.axis, pose.sense).vec();
+            if (out.y - 1.0).abs() > 1e-9 {
+                continue;
+            }
+            let side = FaceSelection { name: name.clone(), node: block, body: 1 };
+            let mut asking = Asking::new(measure, tol);
+            asking.session = DocSession::inline(doc.clone(), tol);
+            asking.session.pump();
+            println!("{measure:?} pick: {:?}", asking.pick(&side));
+            if measure == AssertionMeasure::LeastDraft {
+                let other = all.iter().filter(|n| format!("{:?}", n.path.first()).contains(", 1)]")).nth(5).expect("a wall").clone();
+                println!("  claimed: {:?}", asking.pick(&FaceSelection { name: other, node: block, body: 1 }));
+            }
+            let op = asking.op(measure, 0.02);
+            let Ok(op) = op else { println!("  op {op:?}"); continue };
+            let made = asking.session.perform(op);
+            println!("  refusal {:?}", made.refusal.map(|r| r.to_string()));
+            asking.session.pump();
+            let Some(claim) = made.made else { continue };
+            let rows = asking.session.requirement_rows();
+            let row = rows.iter().find(|(id, _)| *id == claim).and_then(|(_, r)| r.requirement().map(|r| r.said(Notation::CANONICAL)));
+            println!("  row: {row:?}");
+            println!("  failure drawn: {}", asking.session.mould_failure(claim).is_some());
+            if asking.session.mould_failure(claim).is_some() {
+                println!("  {:?}", drawn(&asking.session, claim, tol));
+            }
+            let sites = asking.session.broken_sites(&rows);
+            println!("  marked: {:?}", sites.iter().map(|s| s.entities.iter().filter(|e| e.name.is_some() && e.output.is_some()).count()).collect::<Vec<_>>());
+        }
+    }
+    for name in all.iter().take(9) {
+        let Some(pncad::select::RoleSeg::Member { of, .. }) = name.path.first() else {
+            println!("  no member: {name:?}");
+            continue;
+        };
+        let name: StableName = of.name().clone();
         let member = || pncad::document::BodyRead::indexed(Operand::output(block, 0), vec![Formula::var(k, Dimension::Count)]);
         let face = Operand::select(member(), vec![name.clone()]);
         let pull = RoleRead::through(Operand::Pose(Box::new(PoseDef::Plane { face })), PoseRole::Normal);
