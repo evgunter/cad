@@ -2731,10 +2731,10 @@ fn conic_quadric<T: ScalarLanes>(
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
         QuadricHarmonics::Lane { h, cone } => {
-            if let &geom::Surface::Cone(cone) = surface {
-                if let Some(through) = conic_apex(span, &conic, &cone, &h, band)? {
-                    return Ok(through);
-                }
+            if let geom::Surface::Cone(cone) = surface
+                && let Some(through) = conic_apex(span, &conic, cone, &h, band)?
+            {
+                return Ok(through);
             }
             lane(span, on, &conic, surface, &h, cone, band)
         }

@@ -74,8 +74,8 @@ fn a_conics_form_stands_between_its_floor_and_the_residual() {
         ];
         let holds = [
             ("apex", apex.clone()),
-            ("circle", held_up(&apex, 0.7 * h)),
-            ("circle", held_up(&apex, 40.0)),
+            ("circle", held_up(&apex, 0.7 * h, geom_core::Tol::witness())),
+            ("circle", held_up(&apex, 40.0, geom_core::Tol::witness())),
         ];
         for (hold, surface) in &holds {
             let Surface::Cone(cone) = surface else {

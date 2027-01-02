@@ -48,14 +48,14 @@ pub fn torus(
 
 /// `s`'s cone held at its circle `up` above its apex: the same cone, to
 /// the rounding of that circle's centre and radius.
-pub fn held_up(s: &geom::Surface<f64>, up: f64) -> geom::Surface<f64> {
+pub fn held_up(s: &geom::Surface<f64>, up: f64, tol: geom_core::Tol) -> geom::Surface<f64> {
     let geom::Surface::Cone(cone) = *s else {
         unreachable!("a cone is held higher up its axis")
     };
     let (frame, slope) = (cone.apex_frame(), cone.slope());
     geom::Surface::Cone(geom::Cone::at_circle(
         frame.with_origin(frame.origin() + frame.axis() * up),
-        geom::Radius::fixture(up * slope.get(), geom_core::Tol::witness()),
+        geom::Radius::fixture(up * slope.get(), tol),
         slope,
     ))
 }

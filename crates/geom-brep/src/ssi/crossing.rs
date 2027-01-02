@@ -598,7 +598,7 @@ mod tests {
     fn a_crossing_is_the_cubes_one_tangency_a_node() {
         let k = cone();
         let graze = rod(Point3::new(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
-        let held = crate::curve_face::conic_oracle::held_up(&k, 2.3);
+        let held = crate::curve_face::conic_oracle::held_up(&k, 2.3, geom_core::Tol::witness());
         for (y, k) in [(0.5, &k), (-0.5, &k), (0.5, &held), (-0.5, &held)] {
             let at = Point3::new(0.0, y, 0.5);
             for half in [1e-6, 1e-3, 0.07] {
@@ -875,7 +875,8 @@ mod tests {
         let mut places: Vec<(&Surface<f64>, Point3<f64>)> =
             surfaces.iter().map(|s| (s, anywhere)).collect();
         // The cone again, held at a circle.
-        let held = crate::curve_face::conic_oracle::held_up(&surfaces[0], 1.7);
+        let held =
+            crate::curve_face::conic_oracle::held_up(&surfaces[0], 1.7, geom_core::Tol::witness());
         places.push((&held, anywhere));
         places.push((&surfaces[3], origin + out * (0.9 - 0.35)));
         places.push((&surfaces[3], origin + out * 0.9 + axis * 0.35));

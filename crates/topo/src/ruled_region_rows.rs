@@ -653,7 +653,9 @@ fn an_aimed_path_turns_at_its_targets_reach_wherever_the_cone_is_held() {
         geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
         geom::ConeSlope::fixture_half_angle(ALPHA),
     ));
-    let circles = [0.3, 1.2, 5.0].map(|up| geom_brep::curve_face::conic_oracle::held_up(&apex, up));
+    let circles = [0.3, 1.2, 5.0].map(|up| {
+        geom_brep::curve_face::conic_oracle::held_up(&apex, up, geom_core::Tol::witness())
+    });
     for surface in core::iter::once(apex).chain(circles) {
         let (charted, ruled) = on(&surface);
         let region = RuledFaceRegion {

@@ -493,7 +493,10 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
     }
     for (i, (what, surface, carrier)) in cones.into_iter().enumerate() {
         let up = CIRCLES_UP[i % CIRCLES_UP.len()];
-        for (hold, surface) in [("apex", surface.clone()), ("circle", held_up(&surface, up))] {
+        for (hold, surface) in [
+            ("apex", surface.clone()),
+            ("circle", held_up(&surface, up, geom_core::Tol::witness())),
+        ] {
             let (within, charge) = cone_form_within(&surface, &carrier);
             assert!(
                 within,

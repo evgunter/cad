@@ -6871,7 +6871,7 @@ pub(super) mod tests {
         ];
         let cones = [0.1, 1.3].into_iter().flat_map(|alpha| {
             let c = cone([apex.x, apex.y, apex.z], [axis.x, axis.y, axis.z], alpha);
-            let up = [0.9, 30.0].map(|h| held_up(&c, h));
+            let up = [0.9, 30.0].map(|h| held_up(&c, h, geom_core::Tol::witness()));
             [c].into_iter().chain(up).map(move |c| (alpha, c))
         });
         for (alpha, c) in cones {
@@ -7272,7 +7272,7 @@ pub(super) mod tests {
     fn the_apex_claims_its_cube_only_as_the_nodes_one_tangency() {
         let alpha: f64 = 0.5;
         let apex = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], alpha);
-        for k in [held_up(&apex, 0.8), apex] {
+        for k in [held_up(&apex, 0.8, geom_core::Tol::witness()), apex] {
             let cube = |h: f64| {
                 let i = Interval::from_bounds(-h, h);
                 Box3 { x: i, y: i, z: i }

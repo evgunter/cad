@@ -241,8 +241,14 @@ fn crossings_match_the_quadric_form() {
     let narrow = cone([0.3, -0.2, 0.1], [0.2, 0.1, 1.0], 0.25);
     let holds = [
         (wide.clone(), narrow.clone()),
-        (held_up(&wide, 0.8), held_up(&narrow, 0.8)),
-        (held_up(&wide, 25.0), held_up(&narrow, 25.0)),
+        (
+            held_up(&wide, 0.8, geom_core::Tol::witness()),
+            held_up(&narrow, 0.8, geom_core::Tol::witness()),
+        ),
+        (
+            held_up(&wide, 25.0, geom_core::Tol::witness()),
+            held_up(&narrow, 25.0, geom_core::Tol::witness()),
+        ),
     ];
     for (t0, (wide, narrow)) in [0.0, 1.7, -2.9]
         .into_iter()
@@ -354,7 +360,7 @@ fn a_narrow_cones_near_coaxial_circle_is_not_on_it() {
 #[test]
 fn a_root_at_the_apex_is_the_carrier_through_it_and_beside_it_refuses() {
     let apex = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.6);
-    let holds = [apex.clone(), held_up(&apex, 0.7)];
+    let holds = [apex.clone(), held_up(&apex, 0.7, geom_core::Tol::witness())];
     for (s, eps) in holds
         .iter()
         .flat_map(|s| [1e-6, 1e-9, 1e-12].map(|eps| (s, eps)))
@@ -921,7 +927,7 @@ fn the_apexs_spread_grows_with_the_held_circles_distance() {
     let conic = through.conic().unwrap();
     assert_eq!((conic.point_at(0.0) - Point3::origin()).norm(), 0.0);
     let spread = |up: f64| {
-        let geom::Surface::Cone(held) = held_up(&apex, up) else {
+        let geom::Surface::Cone(held) = held_up(&apex, up, geom_core::Tol::witness()) else {
             unreachable!("a cone")
         };
         let h = crate::conic_cone_form(conic, &held);

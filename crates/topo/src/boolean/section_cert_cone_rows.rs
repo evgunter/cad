@@ -38,7 +38,8 @@ fn both(cone: &Surface<f64>, partner: &Surface<f64>) -> Section<f64> {
     let s = classify(cone, partner);
     same(&s, &classify(partner, cone), true, 0.0);
     for up in [0.75, 40.0] {
-        let held = geom_brep::curve_face::conic_oracle::held_up(cone, up);
+        let held =
+            geom_brep::curve_face::conic_oracle::held_up(cone, up, geom_core::Tol::witness());
         let t = classify(&held, partner);
         same(&s, &t, false, 1e-6);
         let Section::Components { parts, .. } = &t else {

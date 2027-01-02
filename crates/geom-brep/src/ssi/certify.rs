@@ -10872,7 +10872,7 @@ mod node_cube_rows {
             2e-4 < widest,
             "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
         );
-        let held = crate::curve_face::conic_oracle::held_up(&cone, 0.8);
+        let held = crate::curve_face::conic_oracle::held_up(&cone, 0.8, geom_core::Tol::witness());
         for cone in [&cone, &held] {
             let through = cube_ends(&base, (cone, &plane(0.0)), (band, 1.0));
             assert!(
