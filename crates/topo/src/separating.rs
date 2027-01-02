@@ -1381,7 +1381,7 @@ mod tests {
     /// whichever way they are turned.** Their corners lie as far to one side as to
     /// the other, so a step that turns the direction can bring the vector nearer by
     /// less than rounding shows. Red where the walk stops at one that reads no
-    /// nearer.
+    /// nearer, at the two tolerances whose pads are under a micrometre.
     #[test]
     fn a_direction_is_found_between_like_walls_however_they_are_turned() {
         let band = Band::linear(Tol::witness()).unwrap();
