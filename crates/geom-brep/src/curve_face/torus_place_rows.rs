@@ -340,48 +340,14 @@ fn a_line_beside_a_tangency_is_answered_by_its_crossings() {
     assert_eq!(unparted, 0);
 }
 
-/// **Roots that do not part the crossings answer none**: handed four places
-/// past the tube, or four about its core, no window has the tube's two sides
-/// at its ends.
+/// **A box that holds a line off the tube beside one that crosses it is
+/// refused**, and up to there each root holds its crossing: lines square to the
+/// axis of a small ring, a few bands deep in it, as the box widens past that
+/// depth.
 #[test]
-fn roots_that_part_no_crossings_are_refused() {
-    let about = |dir| Line {
-        origin: Point3::origin(),
-        dir,
-    };
-    let on = super::torus_place::LineOnTorus::new(
-        about(UnitVec3::<f64>::exact_x()),
-        about(UnitVec3::exact_z()),
-        (2.0, 0.5),
-    );
-    let crossings = |roots: [f64; 4]| {
-        let Roots::Certified(roots) = Roots::<f64, 4>::all(roots) else {
-            unreachable!("four roots")
-        };
-        on.crossings(&roots)
-    };
-    let near = crossings([1.4, -2.6, 2.6, -1.4]);
-    let Ok(Roots::Certified(near)) = near else {
-        panic!("{near:?}")
-    };
-    assert_eq!(near.roots(), [-2.5, -1.5, 1.5, 2.5]);
-    for off in [[2.6, 2.7, -2.6, -2.7], [1.0, 1.1, -1.0, -1.1]] {
-        let got = crossings(off);
-        assert!(
-            matches!(got, Err(RootRefusal::Unsettled(Unsettled::Unparted))),
-            "{off:?}: {got:?}"
-        );
-    }
-}
-
-/// **A box too wide for its near pair to be parted is refused**, and up to
-/// there each root holds its crossing: lines square to the axis of a small
-/// ring, a few bands deep in it, as the box widens through the width that the
-/// count still reads and the windows do not.
-#[test]
-fn a_box_wider_than_its_pair_stands_apart_is_refused() {
+fn a_box_as_wide_as_its_line_is_deep_is_refused() {
     let mut rng = Rng::from_seed(23);
-    let (mut held_at_all, mut unparted) = (0, 0);
+    let (mut held_at_all, mut refused) = (0, 0);
     for _ in 0..12 {
         let mut pose = {
             let ratio = rng.range(1.7, 3.5);
@@ -399,11 +365,12 @@ fn a_box_wider_than_its_pair_stands_apart_is_refused() {
             .map(|&t| pose.crossing(t).unwrap().hi())
             .collect();
         for step in 0..20 {
-            let wide = depth * 0.008 * 1.1_f64.powi(step);
+            let wide = depth * 0.008 * 1.35_f64.powi(step);
             let (line, torus, radii) = pose.boxed(wide);
             match read(line, torus, radii) {
                 Ok(held) => {
                     held_at_all += 1;
+                    assert!(wide < depth, "{pose:?} by {wide:e}: {held:?}");
                     // The box's corners, the line as deep or as shallow as it gets.
                     for _ in 0..2 {
                         let end = |rng: &mut Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
@@ -414,12 +381,11 @@ fn a_box_wider_than_its_pair_stands_apart_is_refused() {
                         }
                     }
                 }
-                Err(RootRefusal::Unsettled(Unsettled::Unparted)) => unparted += 1,
-                Err(_) => {}
+                Err(_) => refused += 1,
             }
         }
     }
-    assert!(held_at_all > 50 && unparted > 5);
+    assert!(held_at_all > 50 && refused > 50, "{held_at_all} {refused}");
 }
 
 /// **Where only the tube's radius has a width, a root still holds each

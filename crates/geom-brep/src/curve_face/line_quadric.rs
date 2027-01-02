@@ -17,8 +17,10 @@
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::curve_pair::MeetFault;
-use crate::quartic::{QuarticRoots, depressed_quartic_roots, quadratic_roots};
-use crate::roots::{RootRefusal, Roots, Unsettled};
+use crate::quartic::{QuarticRoots, quadratic_roots};
+#[cfg(test)]
+use crate::roots::Roots;
+use crate::roots::{RootRefusal, Unsettled};
 use geom_core::canonical_form::{FormTerm as _, Powers, Unweighted, centre_radii, torus_by_centre};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
@@ -29,6 +31,8 @@ geom_core::decisions! {
     pub enum LineQuadricRead {
         /// A root on a cone is placed within the band.
         ConeRootSlack,
+        /// The line's distance off the tube where it turns.
+        TorusTurn,
         /// The quartic's discriminant.
         TorusDisc,
         /// The sign of the quartic's `p`.
@@ -925,17 +929,7 @@ pub fn line_torus_roots<T: Decide>(
     minor_radius: T,
     band: Band,
 ) -> Result<QuarticRoots<T>, RootRefusal> {
-    let ext = major_radius + minor_radius;
-    let LineTorusQuartic { p, q_hat, s, shift } =
-        LineTorusQuartic::of(line, torus, major_radius, minor_radius);
-    match depressed_quartic_roots(p, q_hat, s, ext, &crate::rows::LINE_TORUS, band)? {
-        // The depression undone (`t = y − b`), where to look for each crossing.
-        Roots::Certified(ys) => {
-            super::torus_place::LineOnTorus::new(line, torus, (major_radius, minor_radius))
-                .crossings(&ys.map(|y| y - shift))
-        }
-        Roots::Miss => Ok(Roots::Miss),
-    }
+    super::torus_place::LineOnTorus::new(line, torus, (major_radius, minor_radius)).crossings(band)
 }
 
 /// **The depressed quartic [`line_torus_roots`] solves**: its
