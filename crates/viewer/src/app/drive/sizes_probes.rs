@@ -876,3 +876,125 @@ fn probe_saved() {
         pane(&d)
     );
 }
+
+/// What reads the size follows, and what does not stands.
+#[test]
+fn probe_follow() {
+    let doc = docd(vec![
+        ("threads", coarse()),
+        ("screw", size("threads", row("M6"))),
+        ("other", size("threads", row("M6"))),
+    ]);
+    let hole = VarDecl::Defined(
+        doc.parse_formula("screw.diameter + screw.pitch / 2")
+            .unwrap(),
+    );
+    let doc = doc
+        .apply(
+            &DocEdit::DeclareVar {
+                name: VarName::from_static("hole"),
+                def: hole,
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .doc;
+    let fine = VarDecl::size(
+        VarName::from_static("threads"),
+        ThreadSize::Written {
+            diameter: doc.parse_formula("screw.diameter").unwrap(),
+            pitch: mm(0.5),
+        },
+    );
+    let doc = doc
+        .apply(
+            &DocEdit::DeclareVar {
+                name: VarName::from_static("fine"),
+                def: fine,
+            },
+            Tol::witness(),
+        )
+        .unwrap()
+        .doc;
+    let mut d = on(doc);
+    let all = |d: &Driver| {
+        [
+            "screw.diameter",
+            "screw.pitch",
+            "hole",
+            "hole * 2",
+            "fine.diameter",
+            "fine.pitch",
+            "other.diameter",
+        ]
+        .map(|t| (t, reads(d, t)))
+    };
+    println!("M6 {:?}", all(&d));
+    let steps = d.session().history().len();
+    d.click("M6", 0).unwrap();
+    d.settle().unwrap();
+    click(&mut d, "M8: diameter 8 mm, pitch 1.25 mm");
+    println!(
+        "M8 steps {} {:?}",
+        d.session().history().len() - steps,
+        all(&d)
+    );
+    d.app.perform_batch(vec![SessionOp::Undo]);
+    println!("undone {:?}", all(&d));
+}
+
+/// The same drag over a plain variable's row whose refused text stands.
+#[test]
+fn probe_plain_standing() {
+    let mut d = on(docd(vec![(
+        "w",
+        VarDecl::Free(FreeVar::continuous(Dimension::Length, 2e-3)),
+    )]));
+    println!("plain: {}", pane(&d));
+    click(&mut d, "0.002");
+    type_in(&mut d, "5 deg");
+    println!("plain standing: {}", pane(&d));
+    let from = d.find("5 deg", 0).unwrap();
+    d.drag(
+        from,
+        from + egui::vec2(30.0, 0.0),
+        egui::PointerButton::Primary,
+        egui::Modifiers::NONE,
+        6,
+    )
+    .unwrap();
+    d.settle().unwrap();
+    println!("plain dragged: {}", pane(&d));
+}
+
+/// A refused text whose field is gone from the screen, and what leaving says.
+#[test]
+fn probe_hidden_text() {
+    let mut d = started(vec![sized("M6")]);
+    click(&mut d, "M6");
+    click(&mut d, WRITTEN_OUT);
+    click(&mut d, "1 mm");
+    type_in(&mut d, "5 deg");
+    click(&mut d, WRITTEN_OUT);
+    click(&mut d, "M8: diameter 8 mm, pitch 1.25 mm");
+    println!("hidden: {}", pane(&d));
+    let doc = d.session().committed_doc().clone();
+    println!(
+        "typed texts {:?}",
+        d.app
+            .drafts
+            .typed_texts(crate::loss::Goes::Everything, &d.app.tools, &doc)
+    );
+    click(&mut d, "M8");
+    click(&mut d, WRITTEN_OUT);
+    println!("back: {}", pane(&d));
+    click(&mut d, "New…");
+    println!(
+        "new asks: {}",
+        d.dump()
+            .lines()
+            .filter(|l| l.contains("5 deg") || l.contains("lose") || l.contains("typed"))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
+}
