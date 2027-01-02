@@ -83,7 +83,7 @@ fn shelled_plates() -> Doc<ProfileProgram> {
         let made = session.perform(SessionOp::AddShell {
             target: plate,
             thickness: len(0.001),
-            open: Vec::new(),
+            open: None,
         });
         assert!(made.refusal.is_none(), "{:?}", made.refusal);
         doc = session.committed_doc().clone();
@@ -105,7 +105,7 @@ fn a_new_node_worked_out_within_a_glance_flashes_nothing() {
         let made = bench.driver.app.session.perform(SessionOp::AddShell {
             target: bench.cut,
             thickness: len(0.001),
-            open: Vec::new(),
+            open: None,
         });
         let shell = made.made.expect("a shell");
         for frame in 0..hold + 4 {

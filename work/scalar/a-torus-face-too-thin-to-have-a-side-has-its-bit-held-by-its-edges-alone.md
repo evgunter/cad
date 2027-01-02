@@ -10,7 +10,7 @@ cost: M
 
 ## Finding
 
-`torus_region_cover` (`crates/geom-brep/src/props/quad/rotational/torus_cover.rs`) leaves out a face
+`region_cover_by_area` (`crates/geom-brep/src/props/quad/rotational/region_cover.rs`) leaves out a face
 whose area lies within a mean width's band of a whole number of tori. It claims
 next to nothing, or all but a sliver of the torus, and its area does not say
 which. Beside two faces that read, the first is a sound body's sliver, and the

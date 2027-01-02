@@ -347,12 +347,33 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
                                 d.u64(u64::from(b));
                             }
                         }
+                        // Its numbers are plain f64 at every lane, so they are
+                        // words and no lane's value.
+                        AssertionVerdict::Releases(verdict) => {
+                            use editor_core::mould::ReleaseVerdict;
+                            if let ReleaseVerdict::Undercut(line) = &**verdict {
+                                let numbers = line.from.iter().chain(&line.to);
+                                for x in numbers.chain([&line.gap, &line.reach]) {
+                                    d.u64(x.to_bits());
+                                }
+                            }
+                        }
+                        AssertionVerdict::LeastDraft(verdict) => {
+                            use editor_core::mould::DraftVerdict;
+                            if let DraftVerdict::Short(short) = &**verdict {
+                                let ends = [&short.behind, &short.tall];
+                                let ends = ends.into_iter().flat_map(|b| [&b.below, &b.above]);
+                                for x in short.at.iter().chain([&short.lean]).chain(ends) {
+                                    d.u64(x.to_bits());
+                                }
+                            }
+                        }
                     }
                 }
                 ValuePayload::Datum(_) => d.u64(26),
-                ValuePayload::Path(chain) => {
+                ValuePayload::Path(path) => {
                     d.u64(27);
-                    for leg in chain.legs() {
+                    for leg in path.chain.legs() {
                         d.scalar(leg.from.x);
                         d.scalar(leg.from.y);
                         d.scalar(leg.to.x);

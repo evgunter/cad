@@ -109,3 +109,5 @@ be the same mechanism.
 - 2026-11-14 — moved from TESSSIZE to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
 
 - 2026-12-26 — **Re-banded P1** (TESSLANE orchestrator; Ev, in chat: whatever would be likely to cause a perceptible lag in a very common situation is P1 at least). The spring in `projectbox` takes 158 ms at a δ of its diagonal over 1000 and 419 ms at 1/3000 (109k and 303k triangles, release, 4 vCPU), nearly all of it triangles that the surface does not need. Springs and threads are everyday parts, and a longer one costs in proportion.
+
+- 2026-12-29 — the tour's spring moved out of `projectbox` into a cell of its own, `springs` (`demos/tour/src/springs.rs`; LOFTMATCH). It is four turns there, on a 0.05 m radius, with a 0.02 m wire, and beside it stands one swept along a screw, whose walls are screw fits. The rows quoted above are the old spring's.

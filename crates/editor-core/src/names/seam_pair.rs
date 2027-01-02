@@ -47,7 +47,7 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         RoleSeg::From { of: n, .. }
         | RoleSeg::SplitFragment { parent: n, .. }
         | RoleSeg::Member { of: n, .. }
-        | RoleSeg::Copy(n) => Head::Through(n),
+        | RoleSeg::OfPart(n) => Head::Through(n),
         RoleSeg::Merged(set) => Head::Merged(set),
         // New entities an op minted FROM a source — a blend face, a
         // shell's cavity twin (an offset line, not the source's), a
@@ -71,6 +71,9 @@ fn head(seg: &RoleSeg) -> Head<'_> {
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
         | RoleSeg::SectionEdge { .. }
         | RoleSeg::CrossingVertex { .. }
         | RoleSeg::OnToolVertex { .. }
@@ -119,7 +122,7 @@ pub(super) fn seam_edge_sides_carried(name: &StableName) -> Option<(StableName, 
                         of: inner,
                     },
                     RoleSeg::SplitFragment { .. } => RoleSeg::SplitFragment { parent: inner },
-                    RoleSeg::Copy(_) => RoleSeg::Copy(inner),
+                    RoleSeg::OfPart(_) => RoleSeg::OfPart(inner),
                     RoleSeg::Member { at, .. } => RoleSeg::Member {
                         at: at.clone(),
                         of: inner,
@@ -230,7 +233,7 @@ mod tests {
         StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
         }
     }
 

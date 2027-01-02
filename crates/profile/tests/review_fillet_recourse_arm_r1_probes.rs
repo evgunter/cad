@@ -28,7 +28,7 @@ type Built = Result<ProfileLoop<f64>, PathError<f64>>;
 /// The escalation's predicate, or a panic naming what came instead.
 fn escalates_under(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err {
-        PathError::Escalated { source, .. } => source.predicate.expect("a named predicate"),
+        PathError::Escalated { source, .. } => source.predicate,
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }
