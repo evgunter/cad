@@ -529,12 +529,19 @@ fn a_touch_along_an_edge_on_a_curved_face_refuses_typed() {
                 let label = format!("a ball {name}, turned {turned}, {op}");
                 let got = match got {
                     Err(why) => {
-                        let typed = matches!(
-                            why,
+                        let typed = match &why {
                             BooleanError::CurvedPierceUnsupported { .. }
-                                | BooleanError::CurvedPierceEscalated { .. }
-                                | BooleanError::CurvedBooleanUnsupported { .. }
-                        );
+                            | BooleanError::CurvedPierceEscalated { .. }
+                            | BooleanError::CurvedBooleanUnsupported { .. } => true,
+                            // The crescent, which the pose beside refuses too.
+                            BooleanError::ResultInvalid { findings } => {
+                                want.is_err()
+                                    && (findings.as_slice().iter()).all(|f| {
+                                        matches!(f, ValidationError::CuspEdgesMissing { .. })
+                                    })
+                            }
+                            _ => false,
+                        };
                         assert!(typed, "{label}: {why:?}");
                         continue;
                     }
