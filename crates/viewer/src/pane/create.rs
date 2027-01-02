@@ -4373,10 +4373,15 @@ impl ViewerBehavior<'_> {
                     By::Revolve => "turn",
                     By::Screw => "climb",
                 };
-                let hover = format!(
+                let mut hover = format!(
                     "{turn} about a line along {along} at {is} = {at}, clear of {profile}: its \
                      slides and its spin are then rows to move it by"
                 );
+                if tool.turned().is_none()
+                    && let Ok(crate::axispick::Started::Screw(start)) = self.started(&tool, &axis)
+                {
+                    hover = format!("{}. {hover}", start.said(self.session.committed_doc()));
+                }
                 (Some((axis, slide)), hover)
             }
             Err(why) => (None, why),
@@ -4528,7 +4533,7 @@ impl ViewerBehavior<'_> {
         };
         let (at, start) = built()
             .map_err(|error: DimensionError| ToolKind::ScrewAxis.refuses(&error).to_string())?;
-        let crate::climb::Start { climb, extent } = start.ok_or_else(none)?;
+        let crate::climb::Start { climb, extent, .. } = start.ok_or_else(none)?;
         Ok(SessionOp::AddScrew {
             section: profile,
             about: crate::session::ScrewAbout::Across(at),

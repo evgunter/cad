@@ -559,3 +559,223 @@ fn probe_number_said() {
     press(&mut d, 0.0, 0.4e-3);
     println!("climb {}\n{}", written(&d, SlotId::Climb), d.dump());
 }
+
+/// Random sections, each made about each axis on offer as the click makes it.
+#[test]
+fn probe_fuzz() {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut unit = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let kinds = [
+        "rect",
+        "circle",
+        "tube",
+        "square tube",
+        "slot",
+        "triangle",
+        "rect with two holes",
+    ];
+    let mut counts = std::collections::BTreeMap::<String, [usize; 2]>::new();
+    let mut whys = std::collections::BTreeMap::<String, usize>::new();
+    let n: usize = std::env::var("N")
+        .ok()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(20);
+    for k in 0..n * kinds.len() {
+        let kind = kinds[k % kinds.len()];
+        let round = |x: f64| {
+            let p = 10f64.powf(x.abs().log10().floor() - 1.0);
+            (x / p).round() * p
+        };
+        let size = round(10f64.powf(unit() * 2.0 - 0.5));
+        let (w, h) = (size, round(size * 10f64.powf(unit() * 1.4 - 0.7)));
+        let (x, y) = (
+            round(size * 10f64.powf(unit() * 2.0 - 1.0)),
+            round(size * 10f64.powf(unit() * 2.0 - 1.0)),
+        );
+        let loops = match kind {
+            "rect" => vec![rect(x, y, w, h)],
+            "circle" => vec![circle(x + w, y + w, w)],
+            "tube" => vec![
+                circle(x + w, y + w, w),
+                circle(x + w, y + w, round(w * (0.3 + 0.5 * unit()))),
+            ],
+            "square tube" => vec![
+                rect(x, y, w, h),
+                rect(x + 0.2 * w, y + 0.2 * h, 0.6 * w, 0.6 * h),
+            ],
+            "slot" => {
+                let r = 0.25 * h;
+                vec![vec![
+                    start((x + r) * MMU, y * MMU),
+                    to((x + r + w) * MMU, y * MMU),
+                    Step::ArcTo(ArcData::Via {
+                        q: Point2::new((x + 2.0 * r + w) * MMU, (y + r) * MMU),
+                        target: Target::Point(Point2::new((x + r + w) * MMU, (y + 2.0 * r) * MMU)),
+                    }),
+                    to((x + r) * MMU, (y + 2.0 * r) * MMU),
+                    Step::ArcTo(ArcData::Via {
+                        q: Point2::new(x * MMU, (y + r) * MMU),
+                        target: Target::Start,
+                    }),
+                ]]
+            }
+            "triangle" => vec![poly(&[[x, y], [x + w, y + 0.2 * h], [x + 0.3 * w, y + h]])],
+            _ => vec![
+                rect(x, y, w, h),
+                circle(x + 0.3 * w, y + 0.5 * h, 0.1 * w.min(h)),
+                circle(x + 0.7 * w, y + 0.5 * h, 0.1 * w.min(h)),
+            ],
+        };
+        let (s, sec) = fresh(Some(loops.clone()), None);
+        let Some(v) = s.evaluation().and_then(|r| r.value(sec)).cloned() else {
+            *counts.entry(format!("{kind} no section")).or_default() = [1, 0];
+            continue;
+        };
+        for line in candidates(&v, Turn::Climbs, Tol::witness()).unwrap() {
+            let ProfileLine::Axis(axis) = line.line else {
+                continue;
+            };
+            if line.refused.is_some() {
+                continue;
+            }
+            let (mut s, sec) = fresh(Some(loops.clone()), None);
+            let st = crate::climb::start((s.doc(), sec), &v, axis, pncad::quantity::MM)
+                .unwrap()
+                .unwrap();
+            let said = st.said(s.doc());
+            let out = s.perform(SessionOp::AddScrew {
+                section: sec,
+                about: ScrewAbout::Line(line.line.def()),
+                climb: st.climb,
+                extent: st.extent,
+            });
+            s.pump();
+            let why = verdict(&s, out.made.unwrap());
+            let ok = why == "BUILDS";
+            counts.entry(kind.to_owned()).or_default()[usize::from(!ok)] += 1;
+            if !ok {
+                println!(
+                    "{kind} x {x} y {y} w {w} h {h} about {axis:?} [{said}]: {}",
+                    why.chars().take(230).collect::<String>()
+                );
+            }
+        }
+    }
+    for (k, [ok, bad]) in counts {
+        println!("TOTAL {k}: {ok} build, {bad} fail");
+    }
+}
+
+/// An outline of plain numbers made a rod, and then its last point typed over.
+#[test]
+fn probe_numbers_then_edited() {
+    let mut d = started_on(Vec::new(), vec![m6([3e-3, 1e-3])]);
+    let Selection::Node(path) = *d.session().selection() else {
+        panic!()
+    };
+    click(&mut d, "Screw…");
+    println!("numbers: hover {}", hovering(&mut d, 0.0, 0.9e-3));
+    press(&mut d, 0.0, 0.9e-3);
+    d.app.perform_batch(vec![SessionOp::SetSlotExpression {
+        node: path,
+        slot: SlotId::Profile {
+            loop_: 0,
+            step: 4,
+            arg: StepArg::TargetY,
+        },
+        text: "1.25 mm".into(),
+    }]);
+    d.settle().unwrap();
+    let node = d
+        .session()
+        .doc()
+        .ids()
+        .into_iter()
+        .find(|&id| matches!(d.session().doc().node(id), Some(Node::Sweep { .. })))
+        .unwrap();
+    println!("numbers: edited to 1.25: {}", verdict(d.session(), node));
+}
+
+/// A hollow wire, clicked through the window.
+#[test]
+fn probe_hollow_click() {
+    let mut d = started_on(
+        Vec::new(),
+        vec![prof_op(vec![
+            rect(5.0, 1.0, 4.0, 4.0),
+            circle(7.0, 3.0, 1.0),
+        ])],
+    );
+    click(&mut d, "Screw…");
+    println!("hollow: hover {}", hovering(&mut d, 7.0e-3, 0.0));
+    press(&mut d, 7.0e-3, 0.0);
+    println!("hollow: {:?}", refused(&d));
+    for t in ["6 mm", "8 mm", "12 mm"] {
+        let node = screw(&d);
+        d.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::Climb,
+            text: t.into(),
+        }]);
+        d.settle().unwrap();
+        println!(
+            "hollow: climb {t}: {:?}",
+            refused(&d).map(|w| w.chars().take(120).collect::<String>())
+        );
+    }
+}
+
+/// The climb as a difference whose ends pass each other.
+#[test]
+fn probe_hand_turns_over() {
+    let name = VarName::from_static;
+    let (mut s, sec) = fresh(None, Some(open(&[[3.0, 0.5], [2.5, 0.9], [3.0, 1.0]])));
+    s.perform(SessionOp::DeclareVar {
+        name: name("p"),
+        value: FreeVar::continuous(Dimension::Length, 1e-3),
+    });
+    s.perform(SessionOp::SetSlotExpression {
+        node: sec,
+        slot: SlotId::Profile {
+            loop_: 0,
+            step: 2,
+            arg: StepArg::TargetY,
+        },
+        text: "p".into(),
+    });
+    s.pump();
+    let v = s.evaluation().unwrap().value(sec).unwrap().clone();
+    let st = crate::climb::start((s.doc(), sec), &v, SketchAxis::Y, pncad::quantity::MM)
+        .unwrap()
+        .unwrap();
+    println!(
+        "over: climb {} hover {}",
+        s.doc().unparse(&st.climb),
+        st.said(s.doc())
+    );
+    let out = s.perform(SessionOp::AddScrew {
+        section: sec,
+        about: ScrewAbout::Line(ProfileLine::Axis(SketchAxis::Y).def()),
+        climb: st.climb,
+        extent: st.extent,
+    });
+    s.pump();
+    let node = out.made.unwrap();
+    println!("over: {}", verdict(&s, node));
+    let var = s.doc().var_named("p").unwrap();
+    s.perform(SessionOp::SetVariable {
+        var: var.into(),
+        value: crate::props::SlotValue::Continuous(0.1e-3),
+    });
+    s.pump();
+    println!(
+        "over: p = 0.1 mm: {} climb value {:?}",
+        verdict(&s, node),
+        crate::sketch::slot_number(s.doc(), node, SlotId::Climb)
+    );
+}

@@ -4,8 +4,8 @@
 //! A section beside its axis climbs by more than it is tall, or its turns
 //! would meet. An outline around its axis says its climb itself, which is
 //! how far it rises along the axis, and a climb of another length would
-//! not close it: so that is read off the outline, as it is written there
-//! where its last point says it.
+//! not close it: so that is read off the outline's two ends, as they are
+//! written.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -35,6 +35,11 @@ const ROD_CLIMBS: f64 = 10.0;
 /// A new twisted bar's climb against its section's longer side.
 const BAR_CLIMB: f64 = 5.0;
 
+/// What a start says of a climb that is a number for want of a last point
+/// written by its coordinates.
+pub(crate) const NOT_FOLLOWED: &str =
+    "a number that will not follow the outline, whose last step is not written by where it ends";
+
 /// **How a new screw starts**: its climb, and how far it goes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Start {
@@ -42,6 +47,9 @@ pub struct Start {
     pub climb: Formula,
     /// Its turns, or its length.
     pub extent: ScrewExtent<Formula>,
+    /// Whether the climb is a number only because its outline does not
+    /// write where it ends, so an edit of the outline leaves it behind.
+    pub left_behind: bool,
 }
 
 impl Start {
@@ -50,7 +58,7 @@ impl Start {
     #[must_use]
     pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
         let climb = crate::props::shown_formula(doc, &self.climb);
-        match &self.extent {
+        let said = match &self.extent {
             ScrewExtent::Turns(turns) => {
                 let turns = crate::props::shown_formula(doc, turns);
                 let turns = turns.strip_suffix(".0").unwrap_or(&turns);
@@ -63,6 +71,11 @@ impl Start {
                     crate::props::shown_formula(doc, length)
                 )
             }
+        };
+        if self.left_behind {
+            format!("{said}, {NOT_FOLLOWED}")
+        } else {
+            said
         }
     }
 }
@@ -129,6 +142,7 @@ pub fn start(
                     Rounding::Up,
                 )?,
                 extent: ScrewExtent::Turns(Formula::literal(SPRING_TURNS, Dimension::Scalar)?),
+                left_behind: false,
             }))
         }
         ValuePayload::Path(path) => {
@@ -136,9 +150,13 @@ pub fn start(
             if !sized(rise.abs()) {
                 return Ok(None);
             }
-            let climb = match written_rise(doc, section, axis, rise) {
-                Some(written) => written,
-                None => number(if mutant("sign") { rise } else { rise.abs() }, unit)?,
+            let (climb, left_behind) = match written_rise(doc, section, axis, rise)? {
+                Rise::Formula(written) => (written, false),
+                Rise::Number => (
+                    number(if mutant("sign") { rise } else { rise.abs() }, unit)?,
+                    false,
+                ),
+                Rise::Unwritten => (number(rise.abs(), unit)?, true),
             };
             Ok(Some(Start {
                 climb,
@@ -147,6 +165,7 @@ pub fn start(
                     unit,
                     Rounding::Nearest,
                 )?),
+                left_behind,
             }))
         }
         _ => Ok(None),
@@ -170,6 +189,7 @@ pub fn twist(value: &NodeValue<f64>, unit: LengthUnit) -> Result<Option<Start>, 
     Ok(Some(Start {
         climb: one_figure_length(BAR_CLIMB * side, unit, Rounding::Up)?,
         extent: ScrewExtent::Turns(Formula::literal(1.0, Dimension::Scalar)?),
+        left_behind: false,
     }))
 }
 
@@ -187,25 +207,73 @@ pub(crate) fn number(metres: f64, unit: LengthUnit) -> Result<Formula, Dimension
     Formula::written_length(WrittenLength::in_unit(figure, unit))
 }
 
-/// **The outline's rise as its last point writes it**: the coordinate
-/// along `axis` that the last step ends at, where the outline starts at
-/// zero, so a screw of a thread's outline climbs by the pitch that the
-/// outline reads and follows it. `None` where the two numbers of the
-/// outline do not say its rise so.
+/// How an outline writes its rise.
+enum Rise {
+    /// By a formula: one of its ends, or both, reads one.
+    Formula(Formula),
+    /// By the numbers of its two ends.
+    Number,
+    /// Not by its ends, one of which is no pair of coordinates.
+    Unwritten,
+}
+
+/// **The outline's rise along `axis` as it is written**: where its last
+/// step ends less where it starts, the larger first, so a screw of a
+/// thread's outline climbs by the pitch that the outline reads and follows
+/// it. `rise` is the value it has.
+///
+/// # Errors
+///
+/// The difference of two formulas that nests too deep.
 fn written_rise(
     doc: &Doc<ProfileProgram>,
     path: RecipeNodeId,
     axis: SketchAxis,
     rise: f64,
-) -> Option<Formula> {
+) -> Result<Rise, DimensionError> {
+    let Some([(start, from), (end, to)]) = written_ends(doc, path, axis) else {
+        return Ok(Rise::Unwritten);
+    };
+    // Equal but for what the chain's own sums round.
+    let room = 1e-12 * from.abs().max(to.abs());
+    if (to - from - rise).abs() > room && !mutant("equal") {
+        return Ok(Rise::Unwritten);
+    }
+    let number = |formula: &Formula| matches!(SlotDriver::of(doc, formula), SlotDriver::Literal);
+    if number(&start) && number(&end) {
+        return Ok(Rise::Number);
+    }
+    let (high, low, zero) = if rise > 0.0 || mutant("down") {
+        (end, start, from == 0.0)
+    } else {
+        (start, end, to == 0.0)
+    };
+    // A zero that is read from a variable may come to be another number.
+    if zero && (number(&low) || mutant("zero")) {
+        return Ok(Rise::Formula(high));
+    }
+    less(high, low).map(Rise::Formula)
+}
+
+/// The two ends of the outline along `axis`, each as it is written and with
+/// its value; `None` where one is not written as a coordinate.
+fn written_ends(
+    doc: &Doc<ProfileProgram>,
+    path: RecipeNodeId,
+    axis: SketchAxis,
+) -> Option<[(Formula, f64); 2]> {
     let (_, program) = crate::sketch::steps_of(doc, path)?;
     let last = program.ids.first()?.len().checked_sub(1)?;
-    let slot = |step: usize, arg| {
-        Some(SlotId::Profile {
+    let at = |step: usize, arg| {
+        let slot = SlotId::Profile {
             loop_: 0,
             step: u32::try_from(step).ok()?,
             arg,
-        })
+        };
+        Some((
+            doc.slot_expansion(path, slot)?,
+            crate::sketch::slot_number(doc, path, slot)?,
+        ))
     };
     let (start, ends) = match axis {
         SketchAxis::X => (StepArg::PointX, [StepArg::Target2X, StepArg::TargetX]),
@@ -218,21 +286,24 @@ fn written_rise(
             },
         ),
     };
-    let from = slot(0, start)?;
-    // Zero, and not by a variable that may come to be another number.
-    let zero = crate::sketch::slot_number(doc, path, from) == Some(0.0)
-        && (matches!(
-            SlotDriver::of(doc, &doc.slot_expansion(path, from)?),
-            SlotDriver::Literal
-        ) || mutant("zero"));
-    let (at, written) = (ends.into_iter()).find_map(|arg| {
-        let at = slot(last, arg)?;
-        doc.slot_expansion(path, at).map(|written| (at, written))
-    })?;
-    let value = crate::sketch::slot_number(doc, path, at)?;
-    // Equal but for what the chain's own sums round.
-    (zero
-        && (rise > 0.0 || mutant("down"))
-        && ((value - rise).abs() <= 1e-12 * rise.abs() || mutant("equal")))
-    .then_some(written)
+    Some([
+        at(0, start)?,
+        ends.into_iter().find_map(|arg| at(last, arg))?,
+    ])
+}
+
+/// `high - low`, or what is left of `high` where it is `low` and a term
+/// more.
+fn less(high: Formula, low: Formula) -> Result<Formula, DimensionError> {
+    if let (Some(a), Some(b)) = (high.child(0), high.child(1))
+        && Formula::add(a.clone(), b.clone()).is_ok_and(|sum| sum.bit_eq(&high))
+    {
+        if a.bit_eq(&low) {
+            return Ok(b.clone());
+        }
+        if b.bit_eq(&low) {
+            return Ok(a.clone());
+        }
+    }
+    Formula::sub(high, low)
 }

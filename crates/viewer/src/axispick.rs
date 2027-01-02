@@ -390,17 +390,9 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
                         axis,
                     };
                     let climb = (outline.end() - outline.start()).dot(axis.dir);
-                    pncad::sweep::screw_admits(
-                        &section,
-                        if crate::climb::mutant("abs") {
-                            climb
-                        } else {
-                            climb.abs()
-                        },
-                        tol,
-                    )
-                    .err()
-                    .map(NoTurn::from)
+                    pncad::sweep::screw_admits(&section, climb.abs(), tol)
+                        .err()
+                        .map(NoTurn::from)
                 };
                 (out, Box::new(refusal))
             }
@@ -592,7 +584,7 @@ impl AxisTool {
                     axis,
                     angle,
                 },
-                Started::Screw(crate::climb::Start { climb, extent }) => SessionOp::AddScrew {
+                Started::Screw(crate::climb::Start { climb, extent, .. }) => SessionOp::AddScrew {
                     section: self.profile(),
                     about: ScrewAbout::Line(axis),
                     climb,
