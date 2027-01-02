@@ -91,7 +91,7 @@ use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
 
-use crate::piece::{Side, Taylor, sign_change};
+use crate::piece::{Ends, Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
@@ -736,10 +736,15 @@ impl<T: Real> Bisected<T> {
 impl<T: Decide> Bisected<T> {
     /// **The bracket a walk closes on `(l, r)`**, a stretch it showed
     /// holds one root, `side` the residual's proved side at a parameter
-    /// ([`crate::piece::sign_change`]), the carrier at most `speed_hi`
-    /// fast over it.
-    pub(crate) fn closed(side: &impl Fn(T) -> Side, (l, r): (T, T), speed_hi: T) -> Self {
-        let (lo, hi) = sign_change(side, (l, r));
+    /// ([`crate::piece::sign_change`], its ends brought as near as `ends`
+    /// says), the carrier at most `speed_hi` fast over it.
+    pub(crate) fn closed(
+        side: &impl Fn(T) -> Side,
+        (l, r): (T, T),
+        ends: Ends,
+        speed_hi: T,
+    ) -> Self {
+        let (lo, hi) = sign_change(side, (l, r), ends);
         Self { lo, hi, speed_hi }
     }
 }
@@ -800,6 +805,7 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
         Bisected::closed(
             &|t| Side::of(side(t).map_err(Escalation::erased), start),
             (l, r),
+            Ends::Near,
             speed_hi,
         )
     };
@@ -1565,6 +1571,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                         )
                     },
                     (l, r),
+                    Ends::Near,
                 );
                 let at = (lo + hi) / two;
                 if matches!(
@@ -1596,8 +1603,10 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                             };
                             // The outer end of each bracket, where the
                             // residual is still past the level.
-                            let (from, _) = sign_change(&|t| past(t, Sign::Positive), (l, at));
-                            let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
+                            let (from, _) =
+                                sign_change(&|t| past(t, Sign::Positive), (l, at), Ends::Near);
+                            let (_, to) =
+                                sign_change(&|t| past(t, Sign::Negative), (at, r), Ends::Near);
                             // All three by the touch's one count of turns.
                             let turns = turn.near_turns(at, mid);
                             let on_its_turn = |t: T| {

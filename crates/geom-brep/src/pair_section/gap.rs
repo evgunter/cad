@@ -123,7 +123,7 @@ use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SizedPass, Vec3,
 };
 
-use crate::piece::{Side, Taylor, sign_change};
+use crate::piece::{Ends, Side, Taylor, sign_change};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The halvings of the turn the first cut makes: 32 cells.
@@ -701,7 +701,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
         if start == end || start == Sign::Zero || end == Sign::Zero {
             return None;
         }
-        let (lo, hi) = sign_change(&|phi| Side::of(slope(phi), start), (from, to));
+        let (lo, hi) = sign_change(&|phi| Side::of(slope(phi), start), (from, to), Ends::Closed);
         let half = (hi - lo) * T::from_f64(0.5);
         let r = self.read(far, geom_core::mid_param(lo, hi));
         let reach = self.reach(half);
