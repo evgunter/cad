@@ -7713,16 +7713,17 @@ fn held<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<Held, ReplaceFaceEr
 
 /// **The ball that a section read over `ball` is read over again**: one
 /// that holds all of `ball`, and `points`, and is wider than what it holds.
+/// It keeps `ball`'s centre, since a section is held on its arc beside that
+/// point, and one worked out from a moved edge is as wide as the edge's own
+/// reading: over a wall that leans by a hundredth of a degree, an ellipse
+/// held beside it is thousands of times wider again.
 fn wider_than<T: Real>(
     ball: geom_brep::ExtentBall<T>,
     points: impl IntoIterator<Item = Point3<T>>,
 ) -> geom_brep::ExtentBall<T> {
     let points = geom::cover::Cover::points(points.into_iter().collect());
-    let parts = [ball, geom_brep::ExtentBall::of_covered(points.as_ref())];
-    let Some(held) = geom_brep::ExtentBall::enclosing(&parts) else {
-        unreachable!("the ball itself is among them")
-    };
-    held.widened(T::from_f64(1.25))
+    ball.reaching(geom_brep::ExtentBall::of_covered(points.as_ref()))
+        .widened(T::from_f64(1.25))
 }
 
 /// Points evenly along a derived edge, its two ends among them.

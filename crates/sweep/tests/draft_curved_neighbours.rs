@@ -346,8 +346,8 @@ fn a_ring_shaped_groove_matches_its_closed_form() {
     let first = draft_faces(&plain, &ends(&plain)[..1], pull(), tol()).unwrap();
     let first: &Body<f64> = &first.body;
     let cut_after = at_rest(less(first.clone(), ring_tool()));
-    let width = volume_within(&cut_after, want, 0.1);
-    volume_within(&out.body, want, 4.0 * width);
+    let width = volume_within::<f64>(&cut_after, want, 0.1);
+    volume_within::<f64>(&out.body, want, 4.0 * width);
 }
 
 /// A tilted plane's section of a torus is traced, which only `f64` does.
@@ -645,33 +645,10 @@ fn a_hole_into_an_upright_edge_matches_its_closed_form() {
     drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
 }
 
-/// At the least ε the drafted body is finished but for a rim's image in its
-/// chart, which reads a twentieth wider than the band: the draft says that
-/// it cannot decide.
 #[test]
 fn a_hole_into_an_upright_edge_matches_its_closed_form_at_interval() {
     let (body, walls, want) = bored_edge::<Interval>();
-    let band = geom_core::Band::linear(tol()).unwrap();
-    if band.zero() > test_utils::least_eps() {
-        drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
-        return;
-    }
-    let error = draft_faces(&at_rest(body), &walls, from_level(0.0, 5.0 * DEG), tol()).unwrap_err();
-    let DraftError::NotValid { findings } = &error else {
-        panic!("{error:?}");
-    };
-    assert!(
-        findings.as_slice().iter().all(|finding| matches!(
-            finding,
-            topo::ValidationError::Pcurve {
-                finding: topo::PcurveMintError::Certify {
-                    error: geom_brep::PcurveCertifyError::Escalated { .. },
-                    ..
-                },
-            }
-        )),
-        "{error:?}"
-    );
+    drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
 }
 
 // ---- What the draft refuses, before it writes anything. ----
