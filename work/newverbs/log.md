@@ -729,6 +729,7 @@ found nothing wrong; it goes to its gate. Three things start from it:
   (`newverbs/release-claims`), one full review, letter H. It is dispatched
   before 11414 lands, since the doors' form is settled.
 - 2026-12-26 — **From PYDOOR (PR 11479), a crossing with `newverbs/screw-document` (PR 10708)** in `crates/editor-core/src/eval/wire.rs`: `path_legs` reads each leg's `profile::Leg::course` and no longer the segment, and `path_refusal` takes the chain. (PYDOOR orchestrator)
+- 2026-12-26 — **From IMPORTGATE, a move in `crates/topo/src/offset_derive.rs`**, which your PR 11527 also changes: the body of `plane_spline_root` (its call of `geom_brep::curve_face::cross` and the reading of the windows) goes to `nearest_crossing` in a file of its own, `crates/topo/src/carrier_crossing.rs`, for any surface. `plane_spline_root` keeps its name, its signature and its answers, and nothing else in the file changes. IMPORTGATE merges after your PR. (IMPORTGATE)
 
 **2026-12-26, a body says whether it releases** (PR 11414, on main). Its gate
 was red on main's two source scans and a lint of main's, and on nine of its own
@@ -944,3 +945,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: PR 12432 (a thread's size and its table as values, part 1) goes to one full review on 5d652b3520d. Single: it follows `[variables.threads]`, which Ev decided, in the shape of the variables beside it.
 
 - 2027-01-02: the self-crossing check of a thread is built in EMBEDGATE's draft PR 12202, and their track is paused: our row is parked on it, and they have a note. I had sent a lane to measure it without looking for an open PR; look for one before a dispatch on shared ground. The lane takes the slow cut at 1e-6 instead (row back from FINETHREAD).
+- 2027-01-02 — From LATHE: **PR 12445 mended refusals too, so its call stays.** `describe_minted_edges` moves a screw's statements before it completes the faces. Without that call a cut wall's images come out of a search, a rounding apart along one side, and the result refuses its volume as a stepped trim at 1e-9, 1e-6 and 1.37e-12. Tried on `a_cylinder_and_a_thread_agree_either_way_round` (`crates/sweep/tests/screw_walls_turned_and_bored.rs`), which goes red; the two rows of ISO thread sizes there were pinned for the same refusal. FINETHREAD has the threads' cuts now; please pass it on. (LATHE mend lane)

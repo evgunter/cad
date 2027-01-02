@@ -2,9 +2,11 @@
 id: a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk
 kind: issue
 title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/ring-on-main
 opened: 2026-10-22
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -116,3 +118,94 @@ harmonic disc (`rectangle_with_circle`'s ring alone, radius `1e-1` to
 A narrower fix for this half alone: read the one-loop sphere face's side
 as a count window, the way the torus's is, which no window end can leave
 undecided.
+
+## Bodies the kernel builds reach it (2027-01-02, main `15b92f8b5bd`)
+
+The open question above, whether a built body reaches round 0 undecided, is answered:
+an ordinary one does, and the Boolean refuses it. A ball bored by a rod whose edge
+passes close beside the ball's pole refuses at ε 1e-6 with `VolumeUncomputable`, at
+`FaceRead::AreaSide`. So does a rod cut to length by a ball, read from STEP. The cap is a sphere face
+of one loop (`require_sphere_sides`,
+`crates/geom-brep/src/props/quad/rotational.rs:2766`), read at `RoundWindow::at(0)`
+(`crates/topo/src/props.rs:986` and `:989`).
+
+**The smallest body**: a ball of radius 50 mm less a rod of radius 5 mm, parallel to
+the ball's axis and 7 mm off it, at ε 1e-6.
+
+**Since PR 11224** (`2db5e2c2fe7`, longer spans in a fitted section), whose first parent
+`0395ab8a0e8` answers nearly all of these. Round 0 has fewer pieces on a longer span,
+so its enclosure is wider: of a 4.3 cm ball's cap, a mean width of about 3.3 mm was
+read in [-2.8, 15.9] mm.
+
+300 balls of 1 to 20 cm, drawn so that the bore's edge passes within a few per cent
+of the radius of the pole (`draws-near-the-pole.txt`), at ε 1e-6:
+
+| tree | built | volume refused |
+|---|---|---|
+| `0395ab8a0e8` | 278 | 4 |
+| `2db5e2c2fe7` | 222 | 60 |
+| main `15b92f8b5bd` | 251 | 31 |
+| main, with round 0's two windows given a budget | 282 | **0** |
+
+The rest refuse in the join, alike on every tree. At ε 1e-9 none of the first 200
+refuses its volume on main. The last line is a probe and no cure: both windows were
+`within(1 << 22)`, and its cost was not measured. The STEP read answers under it too.
+
+P1, as an ordinary Boolean refuses; not P0, as none was seen at the default ε.
+The draws and their reader are in `review/fitted-spans-bisect/` of branch
+`importgate/review-region-bounds`. The STEP file is `full.step` in
+`review/PR-11562/third/bored-ball/` of `importgate/review-two-bands`.
+
+## At the default ε too: a small second hole in a drilled ball (2026-12-26, PR 11525)
+
+**A small second hole in a drilled ball refuses at ε 1e-9**, at `RingWinding`
+and not `AreaSide`. The section above gives P1 because nothing was seen at the
+default ε, so QUAD may want to read the band again: this is a normal verb on
+normal geometry. The result refuses `ResultInvalid { [VolumeUncomputable { source: Face { source:
+Escalated { predicate: FaceRead::RingWinding, .. } } }] }`.
+
+Measured on the unit ball poled on `y` (seam on `z = 0, x > 0`),
+less the radius-0.3 cylinder about the line `y = −0.4, z = 0`, `x ∈ [0.2,
+2]`, and then less the half-space `p·d ≥ cos θ`, `d` at (latitude, azimuth
+from the seam) = (0.35, 0.2), (0.6, 2.2), (−0.2, 3), (0.9, 4), (−0.7, 5):
+
+| half angle θ of the small cap | refused |
+|---|---|
+| 0.06 | 5 of 5 |
+| 0.10 | 2 of 5, at (0.6, 2.2) and (−0.7, 5) |
+| 0.14 | 0 of 5 |
+
+On 2027-01-02, over main `b5d6abb9d5f`, the first spot and the third still
+refuse at 0.06.
+
+The review of PR 11525 read 5, 3 and 0 at five spots of its own, and 4, 3
+and 0 on a ball with two bores of radius 0.25.
+
+A cap that a single spline loop bounds is no different: the ball ∩ the
+radius-0.5 cylinder about the line `y = 0.1, z = 0.05`, `x ∈ [−2, −0.3]`,
+less the cap of half angle 0.12 about latitude 0.05 on `−x`, reads the mean
+width in `[−0.244, 0.073]`. At 0.3 it builds.
+
+It is not the sphere cut-in's. A small ball in place of the half-space whose
+own seam crosses the unit sphere takes no cut-in, and refuses alike on
+`2c82a2e54`.
+
+## Closed (2026-12-26, `quad/ring-on-main`)
+
+Two causes, and ordinary Booleans met both. On main a drilled ball less a small
+cap elsewhere refused at five of five places for a half angle of 0.06 and at
+three of five for 0.10 (SPLITDOOR).
+
+- **A first reading had no budget past round 0.** It now goes on until the
+  face's rings are decided (`RoundWindow::first_enclosure`,
+  `crates/geom-brep/src/props/quad/run.rs`, which says why that is the reading's
+  cost and not the walk's). Those rounds are no part of the unit that a budget
+  in readings counts.
+- **A sphere loop's whole number of spheres was taken at a midpoint and then
+  relied on.** Where a round admits another number, the face could read a
+  negative area, and a true hole refused as wound with its face
+  (`sphere_outside` and `require_sphere_sides`,
+  `crates/geom-brep/src/props/quad/rotational.rs`). The number is decided first,
+  and until it is, the face's area holds every number admitted.
+
+What still refuses is beside `Run::ringed`.

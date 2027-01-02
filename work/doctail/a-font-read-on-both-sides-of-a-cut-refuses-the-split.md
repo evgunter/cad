@@ -10,7 +10,7 @@ design: true
 ---
 
 `split` refuses a variable that is read on both sides of the cut
-(`SplitError::UncutVarReference`, `crates/editor-core/src/refactor.rs:4355`),
+(`SplitError::UncutVarReference`, `crates/editor-core/src/refactor.rs:4560`),
 so that no number is shared in silence by two documents. A font is a
 variable too. A document whose sketches share one, which is how a document
 keeps one font for all its words, cannot then be split between two of its

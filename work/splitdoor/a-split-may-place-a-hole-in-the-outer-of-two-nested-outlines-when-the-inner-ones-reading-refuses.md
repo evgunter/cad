@@ -2,10 +2,11 @@
 id: a-split-may-place-a-hole-in-the-outer-of-two-nested-outlines-when-the-inner-ones-reading-refuses
 kind: issue
 title: A split places a hole in the outer of two nested outlines, without a word, where the reading against the inner one is refused
-status: open
+status: dispatched
 opened: 2027-01-02
 priority: P2
 cost: E
+branch: splitdoor/hole-at-a-pinch
 ---
 
 `nest` (`crates/topo/src/splitting/section_loops.rs`) gives each hole of a

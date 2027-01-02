@@ -19,6 +19,7 @@ a carrier and an interval on it: a line, an arc or an ellipse arc.
 | Typed authoring surface, `PathError` | `crates/profile/src/path.rs`, `path/family.rs`, `path/verbs.rs` |
 | Step vocabulary, transition table, replay driver (V1) | `crates/profile/src/path/program.rs` |
 | Arc-carrier fillets, candidate selection, enclosing tangency | `crates/profile/src/path/arc_fillet.rs`, `sugar.rs`, `fillet_select.rs` |
+| The one fillet verb, `fillet_one(from, round, to)`, and its two sides | `crates/profile/src/path/fillet_one.rs` |
 | Structure record for guided replay (V2, V3) | `crates/profile/src/structure.rs` |
 | Validation ladder, canonical form (V6) | `crates/profile/src/validate.rs`, `seg.rs` |
 | The v1-form → program lift tool (V5) | `crates/profile/src/lift.rs` |
@@ -86,7 +87,9 @@ verifies that structure instead of choosing (the profile-parameter lift,
   leave the pen. The profile itself reads no surface.
 - **`prefix_emission` says what a prefix has drawn**, each piece by step
   and role. No later step moves an emitted piece's start or carrier, but
-  for a seam fillet's close, which retrims the first.
+  for the close of an open fillet (`to(Start)`), which retrims the first.
+  `fillet_one`'s seam fillet draws its own run to the entry, and moves
+  none.
 - **What is written and what is finished are two types.** A
   `ProfileProgram` is the steps as they are written, closed or not, and
   its type promises nothing of their order. A `ValidatedProfile` is a
@@ -250,8 +253,8 @@ clockwise, which no step draws.
   and the one mint makes it where only two points are known. A segment
   that starts at a fillet's tangent point mints its own from its chord,
   since the point is off the ray by a rounding. A side that still has
-  both ends on its ray, as the first side a line–line seam fillet
-  retrims, keeps the ray.
+  both ends on its ray, as the first side that `to(Start)` retrims at a
+  line–line corner, keeps the ray.
 - **Winding is invisible to a user.** Roles come from containment.
 
 The form is redundant, and its consistency is never trusted (below).
@@ -499,9 +502,9 @@ refuses and drops nothing. One past it builds.
 
 **Which fillet a call asks for** is decided in two steps. The corner is
 the one that the author wrote (`docs/PATHS-DESIGN.md` §2, "Fillet"), and
-nothing computed chooses it. *Not yet*: the ladder ranks the fillets of
-both corners together
-(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+nothing computed chooses it. *Not yet*: in the four older verbs, which
+write no side, the ladder ranks the fillets of both corners together
+(`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
 At that corner it is the one the ladder ranks first
 (`fillet_select::first_in_ladder`), over survivors and undecided alike.
 So an undecided candidate refuses only where it ranks first, since then
@@ -558,11 +561,14 @@ anywhere else.
 
 **A refusal about a corner names the corner, and one about a pair names
 the pair.** The corner that was asked for is the one that answers, so its
-refusal is never covered by a fillet at the other crossing. *Not yet*:
-the verb tries both corners and succeeds if either takes the fillet, so
-today a refusal is `NoCornerOfPair { radius, corners }`, each corner a
-point and its `CornerReason`, and the next paragraphs describe that list
-(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+refusal is never covered by a fillet at the other crossing. It is
+`NoCornerOfPair { radius, corners, asked }`, with that corner the one entry
+of `corners`, and `asked` saying which way the path turns there and where
+the other crossing is. *Not yet*: the four older verbs, which write no
+side, try both corners and succeed if either takes the fillet, so their
+`corners` can hold two and their `asked` is `None`, and the next paragraph
+describes that list
+(`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
 
 **A condition of the pair outranks the envelope** (`NoCornerForFillet`:
 the carriers are tangent, do not meet, or turn within tolerance). A
@@ -573,6 +579,16 @@ whole pair is in.
 corners that passed them and then took no circle are kept apart, and the
 second answers where there are any. So a corner the author did not
 bracket is never listed beside the one they did.
+
+**A line that has no end has no anchor to pass.** `Line::along`'s pose
+fixes the line and is no point of the path, so its point refuses no corner
+and no trim. Nor does it lever the turn between two lines, which is read
+over the fillet's radius.
+
+**`Arc::via`'s point is held as an end is.** It is written on the path, so
+a fillet whose run does not hold it refuses: in the anchor's words where
+the trim passes it, and as a corner that is not behind it where the corner
+does.
 
 **Order is presentation.** Entries are sorted by distance to the two
 anchors, so the first is the corner most plausibly meant. Nothing

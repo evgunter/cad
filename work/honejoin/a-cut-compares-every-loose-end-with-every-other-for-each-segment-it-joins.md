@@ -31,7 +31,7 @@ stack read. 48 stood in `bool_connect`, and about 37 of those in
 
 **The cause.** `bool_connect` takes the section's segments one at a time,
 and for each calls `loose_partners`
-(`crates/topo/src/boolean/join.rs:1605`, defined at `:4212`), which asks
+(`crates/topo/src/boolean/join.rs:1605`, defined at `:4220`), which asks
 `partners` (`:2604`) of every pair of loose halves. S segments cost about
 S³ questions. Nearly every one ends at the first test, that the two halves
 lie on the same loci.

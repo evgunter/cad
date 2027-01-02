@@ -148,6 +148,7 @@ use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     ScrewSweepError, SegmentError, SkinError, TubeError,
 };
+use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, DraftError, EntityId,
@@ -288,6 +289,7 @@ pub fn recorded_program_error_tag(err: &RecordedProgramError) -> &'static str {
         RecordedProgramError::Literal(inner) => expr_dimension_error_tag(inner),
         RecordedProgramError::SubdivisionCount(_) => "subdivision_count",
         RecordedProgramError::CarrierInChain => "carrier_in_chain",
+        RecordedProgramError::NoStepForVerb(_) => "no_step_for_verb",
         RecordedProgramError::NotationOffProgram { .. } => "notation_off_program",
         RecordedProgramError::NotationBeforeAnyStep { .. } => "notation_before_any_step",
     }
@@ -3237,7 +3239,8 @@ pub fn inline_error_tag(err: &InlineError) -> &'static str {
         InlineError::EpsilonSeam { .. } => "epsilon_seam",
         InlineError::PartCarriesMetadata { .. } => "part_carries_metadata",
         InlineError::VarNameConflict { .. } => "var_name_conflict",
-        InlineError::UnreadPose { .. } => "unread_pose",
+        InlineError::UnreadInPart { .. } => "unread_in_part",
+        InlineError::UnreadUncarried { .. } => "unread_uncarried",
         InlineError::UnresolvedVarCrossesCut { .. } => "unresolved_var_crosses_cut",
         InlineError::SelectionSpansMembers { .. } => "selection_spans_members",
         InlineError::InstanceBodyNameReferenced { .. } => "instance_body_name_referenced",
@@ -3263,6 +3266,12 @@ pub fn flatten_error_tag(err: &FlattenError) -> &'static str {
         FlattenError::ReadUncarried { .. } => "read_uncarried",
         FlattenError::SelectionSpansMembers { .. } => "selection_spans_members",
         FlattenError::BothNamed { .. } => "both_named",
+        FlattenError::ProductOfMember { .. } => "product_of_member",
+        FlattenError::PickOfMember { .. } => "pick_of_member",
+        FlattenError::PickOfNoPiece { .. } => "pick_of_no_piece",
+        FlattenError::MemberNameUncarried { .. } => "member_name_uncarried",
+        FlattenError::AppearanceUncarried { .. } => "appearance_uncarried",
+        FlattenError::UnreadUncarried { .. } => "unread_uncarried",
         FlattenError::Edit { .. } => "flatten_edit",
     }
 }
@@ -4091,6 +4100,17 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
         StepHandleRefusal::Text { .. } => "text_loop",
+    }
+}
+
+/// The stable tag for a refused tolerance variable
+/// (`ToleranceError.variant`).
+pub fn tolerance_env_error_tag(err: &ToleranceEnvError) -> &'static str {
+    match err.kind {
+        ToleranceEnvErrorKind::Unparsable => "unparsable",
+        ToleranceEnvErrorKind::Invalid { .. } => "invalid",
+        ToleranceEnvErrorKind::BelowFloor { .. } => "below_floor",
+        ToleranceEnvErrorKind::NoHeadroom { .. } => "no_headroom",
     }
 }
 
