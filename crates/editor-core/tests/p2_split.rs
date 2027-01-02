@@ -1916,17 +1916,14 @@ fn a_read_through_a_source_of_a_pick_keeps_its_piece_across_a_split() {
     }
 }
 
-/// **A named source or pick the remainder keeps over a cut piece refuses,
-/// typed**: `P` a named pick of `a`'s piece of a cut copy of `c ⊔ a ⊔ b`,
+/// **A named source or pick the remainder keeps over a cut piece is written
+/// again over the instance's copy, under its name**: `P` a named pick of `a`'s piece of a cut copy of `c ⊔ a ⊔ b`,
 /// `s` a named source of `P`, read by the product slot or by a kept `⊔`.
-/// Neither `P` nor `s` can be defined afresh over the instance's copy (a
-/// definition writes no pick, VR4), so split refuses
-/// `NamedReadUncarried` rather than leave them reading a deleted copy.
 ///
 /// *Breaks if* split re-points the reader past `s` and `P`, leaving them
 /// stranded in the remainder, or reads them as the copy whole.
 #[test]
-fn a_named_source_of_a_named_pick_over_the_cut_refuses_typed() {
+fn a_named_source_of_a_named_pick_over_the_cut_is_kept() {
     let p = parts("named-pick-source");
     for at_product in [true, false] {
         let label = format!("named-pick-source-{at_product}");
@@ -1969,17 +1966,8 @@ fn a_named_source_of_a_named_pick_over_the_cut_refuses_typed() {
             );
             step(doc, product(editor_core::Operand::Node(kept))).0
         };
-        let refused = split(&doc, &cut, &label, &p.opts()).expect_err("`P` cannot be carried");
-        assert!(
-            matches!(
-                &refused,
-                SplitError::NamedReadUncarried {
-                    var,
-                    why: editor_core::NamedUncarried::Pick,
-                } if var.id() == pick
-            ),
-            "{label}: {refused}"
-        );
+        let out = split(&doc, &cut, &label, &p.opts()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        keeps(&p, &doc, &out, &["P", "s"], &label);
     }
 }
 
@@ -1999,6 +1987,17 @@ fn split_exactly(
         o.resolver.as_ref(),
         &editor_core::Stop::default(),
     )
+}
+
+/// The remainder holds each of `names`, over what it holds itself, and the
+/// part none; and split-then-evaluate delivers what `doc` does.
+fn keeps(p: &Parts, doc: &ProfileDoc, out: &SplitOutcome, names: &[&str], label: &str) {
+    delivers_the_same(p, doc, out, label);
+    holds_what_it_reads(out, label);
+    for name in names {
+        assert!(out.remainder.var_named(name).is_some(), "{label}: {name}");
+        assert!(out.part.var_named(name).is_none(), "{label}: {name}");
+    }
 }
 
 /// Split-then-evaluate delivers what `doc` does.
@@ -2222,12 +2221,11 @@ fn a_kept_placement_of_a_piece_of_a_cut_copy_splits() {
     }
 }
 
-/// **A named source over one of several cut copies refuses, typed**
+/// **A named source over one of several cut copies is kept**
 /// (`s = a`, the cut `{a, b}`): read by the product slot or by nothing,
-/// `s` stays, and its read crosses to a piece, which no definition can
-/// read.
+/// `s` stays, and is a source of the piece of the instance's copy.
 #[test]
-fn a_named_source_over_one_of_several_cut_copies_refuses_typed() {
+fn a_named_source_over_one_of_several_cut_copies_is_kept() {
     let p = parts("named-source-piece");
     for read_by_product in [true, false] {
         let (doc, [_c, a, b]) = three_pinned(&p, "named-source-piece");
@@ -2244,18 +2242,10 @@ fn a_named_source_over_one_of_several_cut_copies_refuses_typed() {
         } else {
             doc
         };
-        let refused = split(&doc, &[a, b], "named-source-piece", &p.opts())
-            .expect_err("`s` cannot be carried");
-        assert!(
-            matches!(
-                &refused,
-                SplitError::NamedReadUncarried {
-                    var,
-                    why: editor_core::NamedUncarried::Piece,
-                } if var.id() == s
-            ),
-            "read by the product: {read_by_product}: {refused}"
-        );
+        let label = format!("read by the product: {read_by_product}");
+        let out = split(&doc, &[a, b], "named-source-piece", &p.opts())
+            .unwrap_or_else(|e| panic!("{label}: {e}"));
+        keeps(&p, &doc, &out, &["s"], &label);
     }
 }
 
@@ -2344,7 +2334,7 @@ fn holds_what_it_reads(out: &SplitOutcome, label: &str) {
 /// pick of an anonymous pick a cut placement reads (`P1`, then `[a]` of
 /// it). The part carries each, a pick written afresh over the carried
 /// copy and named as it was, and the remainder keeps none; read by the
-/// product slot instead, `P1` stays, and refuses as the pick it is.
+/// product slot instead, `P1` stays.
 ///
 /// *Breaks if* "every reader is cut" stops at the anonymous definition
 /// between the pick and its cut reader, so split refuses a variable it
@@ -2362,7 +2352,7 @@ fn a_named_pick_only_the_cut_reads_through_a_named_source_goes_with_it() {
 }
 
 /// [`a_named_pick_only_the_cut_reads_goes_with_it`], as the inner pick of
-/// an anonymous pick, and refused where the product slot reads it.
+/// an anonymous pick, and kept where the product slot reads it.
 #[test]
 fn a_named_inner_pick_only_the_cut_reads_goes_with_it() {
     pick_goes("placement of P1 [a]");
@@ -2414,19 +2404,10 @@ fn pick_goes(shape: &str) {
                     "P1",
                 );
                 let outer = editor_core::Operand::pick(editor_core::Operand::Var(inner), vec![ac]);
-                let (refusing, _) = step(doc.clone(), product(outer.clone()));
-                let refused = split_exactly(&refusing, &cut, "pick-goes-kept", &o)
-                    .expect_err("the product keeps `P1`");
-                assert!(
-                    matches!(
-                        &refused,
-                        SplitError::NamedReadUncarried {
-                            var,
-                            why: editor_core::NamedUncarried::Pick,
-                        } if var.id() == inner
-                    ),
-                    "read by the product: {refused}"
-                );
+                let (kept, _) = step(doc.clone(), product(outer.clone()));
+                let out = split_exactly(&kept, &cut, "pick-goes-kept", &o)
+                    .unwrap_or_else(|e| panic!("read by the product: {e}"));
+                keeps(&p, &kept, &out, &["P1"], "read by the product");
                 let (doc, x) = placed_as_product(doc, outer);
                 cut.push(x);
                 (doc, vec!["P1"])

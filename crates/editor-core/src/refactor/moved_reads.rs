@@ -1,12 +1,13 @@
-//! **How a refactor carries the reads of a copy it takes away**: the one
-//! home of what [`super::inline`] and [`super::flatten`] do to the
-//! document's other readers.
+//! **How a refactor carries the reads of the copies it takes away**: the one
+//! home of what [`super::inline`], [`super::flatten`] and [`super::split`] do
+//! to the document's other readers.
 //!
-//! A read reaches the copy whole, through sources, through a pick of it or
+//! An inline and a flatten take one copy, and a split every one its cut
+//! holds. A read reaches the copy whole, through sources, through a pick of it or
 //! a pick of such a pick, in a selection or a pose over any of these, or
 //! by a step of a pick whose path crosses it (a `⊔` that lists it, a copy
 //! of it). [`MovedReads`] finds every variable that does, and
-//! [`MovedReads::carry`] writes each again over what takes the copy's
+//! [`MovedReads::carry`] writes each again over what takes that copy's
 //! place, whoever reads it: a node's seat, the product slot, another
 //! definition, or nothing but its own name.
 //!
@@ -30,6 +31,51 @@ pub(super) type PartPath<'a> = &'a dyn Fn(&[VarId]) -> Vec<VarId>;
 pub(super) type Reselect<'a, E> =
     &'a dyn Fn(&MovedReads<'_>, VarId, Option<RecipeNodeId>) -> Result<Operand, E>;
 
+/// **What a read of a copy that goes reads now**: `read`, or the piece
+/// `within` of it.
+pub(super) struct Onto {
+    /// The body, in this document's ids where it was there before.
+    pub(super) read: BodyRead<VarId>,
+    /// The path of the piece in it, empty for the whole.
+    pub(super) within: Vec<VarId>,
+}
+
+/// **What a refactor takes away**, and where a reader of it goes.
+pub(super) struct Taken<'a> {
+    /// The nodes that go. Their own reads are the refactor's.
+    pub(super) nodes: BTreeSet<RecipeNodeId>,
+    /// Each body of theirs that a reader may keep reading, and as what.
+    pub(super) onto: BTreeMap<VarId, Onto>,
+    /// The variables over what goes that are none of [`MovedReads`]'s: one
+    /// that goes too, or that is defined afresh under its own id.
+    pub(super) aside: BTreeSet<VarId>,
+    /// Each step through a list that goes, as the part holds it.
+    pub(super) steps: ReadMap,
+    /// A path in the part of an instance that goes.
+    pub(super) part_path: PartPath<'a>,
+}
+
+impl<'a> Taken<'a> {
+    /// One copy, the output of `gone`, whose readers read `onto`.
+    pub(super) fn one(
+        (gone, copy): (RecipeNodeId, VarId),
+        onto: BodyRead<VarId>,
+        part_path: PartPath<'a>,
+    ) -> Self {
+        let onto = Onto {
+            read: onto,
+            within: Vec::new(),
+        };
+        Self {
+            nodes: BTreeSet::from([gone]),
+            onto: BTreeMap::from([(copy, onto)]),
+            aside: BTreeSet::new(),
+            steps: ReadMap::new(),
+            part_path,
+        }
+    }
+}
+
 /// A node, and its seats that read what moves.
 type Reader = (RecipeNodeId, Vec<(OperandSlot, VarId)>);
 
@@ -43,19 +89,13 @@ type Reader = (RecipeNodeId, Vec<(OperandSlot, VarId)>);
 /// variable is written as elsewhere.
 pub(super) struct MovedReads<'a> {
     doc: &'a ProfileDoc,
-    /// The copy that goes, and the node defining it.
-    copy: VarId,
-    gone: RecipeNodeId,
-    /// What a read of the copy reads now, in this document's ids where it
-    /// was there before.
-    onto: BodyRead<VarId>,
-    /// Whether what takes the copy's place is no copy, so a pick of the
+    taken: Taken<'a>,
+    /// Whether what takes a copy's place is no copy, so a pick of the
     /// copy is a read of the member its path starts at.
     member_wise: bool,
-    part_path: PartPath<'a>,
-    /// Every variable whose read reaches the copy.
+    /// Every variable whose read reaches what goes.
     moved: BTreeSet<VarId>,
-    /// What each definition written again is now. The copy is no
+    /// What each definition written again is now. A copy is no
     /// definition, and is here only under a name of its own
     /// ([`Self::name_the_copy`]).
     now: ReadMap,
@@ -66,23 +106,14 @@ pub(super) struct MovedReads<'a> {
 }
 
 impl<'a> MovedReads<'a> {
-    /// The reads of `copy`, the output of `gone`, moved onto `onto`:
-    /// another copy, or with `member_wise` the list the copy was made of.
-    pub(super) fn new(
-        doc: &'a ProfileDoc,
-        (gone, copy): (RecipeNodeId, VarId),
-        onto: BodyRead<VarId>,
-        member_wise: bool,
-        part_path: PartPath<'a>,
-    ) -> Self {
+    /// The reads of what is `taken`, moved onto another copy, or with
+    /// `member_wise` onto the list the copy was made of.
+    pub(super) fn new(doc: &'a ProfileDoc, taken: Taken<'a>, member_wise: bool) -> Self {
         let mut out = Self {
             doc,
-            copy,
-            gone,
-            onto,
+            moved: taken.onto.keys().copied().collect(),
+            taken,
             member_wise,
-            part_path,
-            moved: BTreeSet::from([copy]),
             now: ReadMap::new(),
             seated: BTreeMap::new(),
             over: Vec::new(),
@@ -94,7 +125,8 @@ impl<'a> MovedReads<'a> {
             let found: Vec<VarId> = order
                 .iter()
                 .copied()
-                .filter(|&var| !out.moved.contains(&var) && out.reaches(var))
+                .filter(|&var| !out.moved.contains(&var) && !out.taken.aside.contains(&var))
+                .filter(|&var| out.reaches(var))
                 .collect();
             if found.is_empty() {
                 return out;
@@ -109,8 +141,12 @@ impl<'a> MovedReads<'a> {
         if let Some(body) = doc.source(var) {
             return self.moved.contains(&body.read);
         }
+        // Its names are of what goes, whether or not its body is written
+        // again.
         if let Some(select) = doc.selection(var) {
-            return self.moved.contains(&select.body.read);
+            return self.moved.contains(&select.body.read)
+                || (doc.operation_of(select.body.read))
+                    .is_some_and(|at| self.taken.nodes.contains(&at));
         }
         if let Some(pose) = pose_def(doc, var) {
             return (pose.reads().iter()).any(|&(_, read, _, _)| self.moved.contains(read));
@@ -118,14 +154,15 @@ impl<'a> MovedReads<'a> {
         doc.pick(var).is_some_and(|pick| {
             self.moved.contains(&pick.placement)
                 || walk_path(doc, pick.placement, &pick.of).is_ok_and(|walk| {
-                    (walk.part.is_some_and(|(instance, _)| instance == self.gone))
-                        || (walk.lists.iter().zip(&pick.of))
-                            .any(|(_, step)| self.moved.contains(step))
+                    (walk.part).is_some_and(|(instance, _)| self.taken.nodes.contains(&instance))
+                        || (walk.lists.iter().zip(&pick.of)).any(|(list, step)| {
+                            self.taken.nodes.contains(list) || self.moved.contains(step)
+                        })
                 })
         })
     }
 
-    /// Whether a read of `var` reaches the copy.
+    /// Whether a read of `var` reaches what goes.
     pub(super) fn moves(&self, var: VarId) -> bool {
         self.moved.contains(&var)
     }
@@ -148,7 +185,7 @@ impl<'a> MovedReads<'a> {
 
     /// Whether `body`, a copy or a pick, is read now as a list and no copy.
     fn is_list(&self, body: VarId) -> bool {
-        if body == self.copy {
+        if self.taken.onto.contains_key(&body) {
             return self.member_wise;
         }
         if let Some(source) = self.doc.source(body) {
@@ -195,11 +232,15 @@ impl<'a> MovedReads<'a> {
         if let Some(&now) = self.now.get(&var) {
             return Operand::Var(now);
         }
-        if var == self.copy {
-            let read = self.body(self.onto.read);
-            return match self.onto.is_indexed() {
-                true => Operand::source(self.doc.written_body(&self.onto, read)),
+        if let Some(onto) = self.taken.onto.get(&var) {
+            let read = self.body(onto.read.read);
+            let read = match onto.read.is_indexed() {
+                true => Operand::source(self.doc.written_body(&onto.read, read)),
                 false => read,
+            };
+            return match onto.within.as_slice() {
+                [] => read,
+                within => Operand::pick(read, within.to_vec()),
             };
         }
         if self.doc.var_name(var).is_some() && !self.moves(var) {
@@ -209,7 +250,7 @@ impl<'a> MovedReads<'a> {
     }
 
     /// The path of `pick`, each step as the list it is a member of reads it
-    /// now. One that names no piece stays as it is: a flatten, which can read
+    /// now, and through a list that goes as the part holds it. One that names no piece stays as it is: a flatten, which can read
     /// a step as a body, has refused it, and an inline writes it as a pick,
     /// which the door refuses.
     fn path(&self, pick: &crate::var::Pick) -> Vec<VarId> {
@@ -218,11 +259,14 @@ impl<'a> MovedReads<'a> {
         };
         let (own, rest) = pick.of.split_at(walk.lists.len());
         let mut of: Vec<VarId> = (walk.lists.iter().zip(own))
-            .map(|(&list, &step)| self.member(list, step))
+            .map(|(&list, &step)| match self.taken.nodes.contains(&list) {
+                true => self.taken.steps.get(&step).copied().unwrap_or(step),
+                false => self.member(list, step),
+            })
             .collect();
         match walk.part {
-            Some((instance, inner)) if instance == self.gone => {
-                let inner = (self.part_path)(&inner);
+            Some((instance, inner)) if self.taken.nodes.contains(&instance) => {
+                let inner = (self.taken.part_path)(&inner);
                 of.extend_from_slice(&inner[inner.len() - rest.len()..]);
             }
             _ => of.extend_from_slice(rest),
@@ -240,7 +284,14 @@ impl<'a> MovedReads<'a> {
         };
         let of = self.path(pick);
         match self.member_landed(pick.placement, &pick.of) {
-            None => Operand::pick(self.body(pick.placement), of),
+            // A piece of what is a piece now is one pick, by the one path.
+            None => match self.body(pick.placement) {
+                Operand::Pick {
+                    placement,
+                    of: outer,
+                } => Operand::pick(*placement, outer.into_iter().chain(of).collect()),
+                body => Operand::pick(body, of),
+            },
             Some(at) => match (pick.of.get(at), of.get(at + 1..)) {
                 (Some(&member), Some(rest)) if !rest.is_empty() => {
                     Operand::pick(self.body(member), rest.to_vec())
@@ -306,9 +357,9 @@ impl<'a> MovedReads<'a> {
         step: &mut dyn FnMut(DocEdit<ProfileProgram>) -> Result<(), E>,
     ) -> Result<(), E> {
         self.now.insert(old, new);
-        // The copy's own name goes with its node, which the refactor
+        // A copy's own name goes with its node, which the refactor
         // deletes last.
-        if old != self.copy
+        if !self.taken.onto.contains_key(&old)
             && let Some(name) = self.doc.var_name(old).filter(|_| self.moves(old))
         {
             step(DocEdit::DeleteVar { var: old.into() })?;
@@ -332,7 +383,7 @@ impl<'a> MovedReads<'a> {
     ) -> Result<(), E> {
         let mut pairs = vec![(old, new)];
         while let Some((old, new)) = pairs.pop() {
-            if old == new || old == self.copy || self.now.contains_key(&old) {
+            if old == new || self.taken.onto.contains_key(&old) || self.now.contains_key(&old) {
                 continue;
             }
             if let Some((was, is)) = pose_def(self.doc, old).zip(pose_def(current.doc(), new)) {
@@ -358,12 +409,10 @@ impl<'a> MovedReads<'a> {
         refused: &dyn Fn(EditError) -> E,
     ) -> Result<(), E> {
         // A placement copies one body, so one of a family reads a member.
-        let indices = if !self.reads_whole(var) {
-            self.doc.indices_to_one(var)
-        } else if self.onto.is_indexed() {
-            0
-        } else {
-            current.doc().indices_to_one(self.onto.read)
+        let indices = match self.whole(var) {
+            None => self.doc.indices_to_one(var),
+            Some(onto) if onto.read.is_indexed() => 0,
+            Some(onto) => current.doc().indices_to_one(onto.read.read),
         };
         let read = self.definition(var);
         let mut named = |current: &mut Recording<'_, ProfileProgram>, made| {
@@ -376,16 +425,16 @@ impl<'a> MovedReads<'a> {
         Ok(())
     }
 
-    /// **The copy's name `name` given to a definition of what takes its
+    /// **The name `name` of `copy` given to a definition of what takes its
     /// place**, which every reader of the copy then reads: what the name
     /// goes to where that is no operation's output.
     pub(super) fn name_the_copy<E>(
         &mut self,
         current: &mut Recording<'_, ProfileProgram>,
-        name: &crate::VarName,
+        (copy, name): (VarId, &crate::VarName),
         refused: &dyn Fn(EditError) -> E,
     ) -> Result<(), E> {
-        let (copy, read) = (self.copy, self.body(self.copy));
+        let read = self.body(copy);
         let mut named = |current: &mut Recording<'_, ProfileProgram>, made: VarId| {
             for (var, name) in [(copy, None), (made, Some(name.clone()))] {
                 let var = var.into();
@@ -399,9 +448,16 @@ impl<'a> MovedReads<'a> {
         Ok(())
     }
 
-    /// Whether `var` reads the copy whole, through sources.
+    /// What takes the place of the copy that `var` reads whole, through
+    /// sources, where it reads one so.
+    fn whole(&self, var: VarId) -> Option<&Onto> {
+        let read = self.doc.through_sources(var);
+        (self.taken.onto.get(&read.read)).filter(|_| read == BodyRead::plain(read.read))
+    }
+
+    /// Whether `var` reads a copy that goes whole, through sources.
     pub(super) fn reads_whole(&self, var: VarId) -> bool {
-        self.doc.through_sources(var) == BodyRead::plain(self.copy)
+        self.whole(var).is_some()
     }
 
     /// **Every reader of what moves, written again**: each node's seats,
@@ -427,7 +483,7 @@ impl<'a> MovedReads<'a> {
         for (at, id) in doc.ids().into_iter().enumerate() {
             let seats: Vec<_> = doc
                 .node(id)
-                .filter(|_| id != self.gone)
+                .filter(|_| !self.taken.nodes.contains(&id))
                 .map(|node| node.operand_rows())
                 .unwrap_or_default()
                 .into_iter()

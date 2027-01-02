@@ -119,8 +119,8 @@ fn split_refusals() -> Vec<SplitError> {
     }));
     out.extend(
         [
-            editor_core::NamedUncarried::Pick,
-            editor_core::NamedUncarried::Piece,
+            editor_core::NamedUncarried::Shared,
+            editor_core::NamedUncarried::Unread,
             editor_core::NamedUncarried::NoCopy,
         ]
         .map(|why| SplitError::NamedReadUncarried {
