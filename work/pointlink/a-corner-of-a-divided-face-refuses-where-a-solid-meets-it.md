@@ -17,15 +17,20 @@ cuts apart (`boolean/cut_apart.rs`). The other two gave one face of two regions,
 which more of the operations built. All six give the two faces now.
 
 **A wedge through the corner** (`touching(7.0, 2.0)`, and the wedge of
-`a_wedge_across_the_vertex_of_two_faces_builds_two_operations_of_six`):
+`a_wedge_across_the_vertex_of_two_faces_builds_three_operations_of_six`):
 
 | operation | |
 |---|---|
-| `a ∪ b`, `b ∪ a` | `ClassificationInvariant`, "two edges touching along a line are read at other than their two ends" (`touch_rows`, `boolean/mod.rs`) |
-| `a ∩ b`, `a − b` | `Join`, "mekr: loops … belong to different faces" (`NotSameFace`) |
+| `a ∪ b` | right |
+| `b ∪ a`, `a ∩ b`, `a − b` | `Join`, "mekr: loops … belong to different faces" (`NotSameFace`) |
 | `b ∩ a`, `b − a` | right |
 
-Both read to a user as a fault of the kernel's, and are.
+Until `cleavetail/touch-own-wall` the unions both refused `ClassificationInvariant`, "two
+edges touching along a line are read at other than their two ends". A touch is read by
+all of each solid at the point now (`recl::line_sheets`), so one builds, and the other
+gets as far as the join's refusal.
+
+What is left reads to a user as a fault of the kernel's, and is.
 
 **A corner beside a horn** (`a_corner_at_a_horns_vertex_refuses`, three scenes): all six refuse `Escalated`, "whether a corner is straight or
 folds back on itself is undecided: margin 5e-1 … a decided sign this decision cannot
