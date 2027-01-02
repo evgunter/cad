@@ -181,6 +181,7 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
         n: axis,
         m: axis,
         sc,
+        circle: (apex, T::zero()),
         partner: Form::sphere(centre, axis, radius),
         lever: geom_core::Lever::<T>::session_box(),
     }

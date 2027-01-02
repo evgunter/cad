@@ -211,6 +211,18 @@ pub fn elevation_from_apex<T: Real>(
     elevation(axis, |h| h * slope.get(), slope, nappe, p)
 }
 
+/// [`cone_elevation`] off the nearer nappe for a reader that holds a cone as
+/// the line of its axis **from a point where its signed radius is `rho`**, and
+/// its slope.
+pub(crate) fn elevation_from_circle<T: Real>(
+    axis: geom::Line<T>,
+    rho: T,
+    slope: geom::ConeSlope<T>,
+    p: Point3<T>,
+) -> T {
+    elevation(axis, |h| rho + h * slope.get(), slope, None, p)
+}
+
 /// **The gradient of [`cone_elevation`] at a point, unit off the axis**:
 /// `ŵ cos α − â s′ sin α`, with `ŵ` the point's direction off the axis and
 /// `s′` the sign `s` takes the height at:

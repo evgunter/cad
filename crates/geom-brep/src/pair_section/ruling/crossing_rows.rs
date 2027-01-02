@@ -61,20 +61,25 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
                 d: across,
                 kappa: T::one(),
                 beta: T::zero() - T::one(),
-                gamma: T::zero() - r.powi(2),
+                lambda: T::zero(),
                 kind: FormKind::Cylinder(r),
-                slack: T::zero(),
             }
         }
-        Partner::Cone => Form {
-            at: onto - across * (of(0.9) - p),
-            d: across * cos2 - n * (side * sin2),
-            kappa: T::zero() - slope.squares().1,
-            beta: T::one(),
-            gamma: T::zero(),
-            kind: FormKind::Cone(slope),
-            slack: T::zero(),
-        },
+        Partner::Cone => {
+            let apex = onto - across * (of(0.9) - p);
+            let d = across * cos2 - n * (side * sin2);
+            // About a circle of its own, half its apex's distance on.
+            let h = of(0.4);
+            let rho = h * slope.get();
+            Form {
+                at: apex + d * h,
+                d,
+                kappa: T::zero() - slope.squares().1,
+                beta: T::one(),
+                lambda: of(2.0) * rho * sin2 * cos2,
+                kind: FormKind::Cone { slope, rho, apex },
+            }
+        }
     };
     // The seam a turn of 0.8 off the shared ruling, held to the cone.
     let e = n * cos + h * sin;
@@ -86,6 +91,8 @@ fn pair<T: Decide>(pair: Pair, p: T) -> (RuledCone<T>, Point3<T>, f64) {
         n: seam,
         m: axis.cross(seam),
         sc: (sin, cos),
+        // A circle beside the shared point, its apex 1.3 off.
+        circle: (apex + axis * (of(1.1) * cos), of(1.1) * sin),
         partner,
         lever: ExtentBall::fixture(x, of(3.0)).lever_from(apex),
     };
@@ -188,10 +195,10 @@ fn misses(ruled: &RuledCone<f64>, q: Point3<f64>) -> (f64, f64) {
     };
     let (up, out) = split(q - ruled.apex, ruled.axis);
     let own = out * ruled.sc.1 - up * ruled.sc.0;
-    let (up, out) = split(q - ruled.partner.at, ruled.partner.d);
+    let (up, out) = split(q - ruled.partner.centre(), ruled.partner.d);
     let partner = match ruled.partner.kind {
         FormKind::Cylinder(r) => out - r,
-        FormKind::Cone(slope) => {
+        FormKind::Cone { slope, .. } => {
             let (sin, cos) = slope.sin_cos();
             out * cos - up * sin
         }

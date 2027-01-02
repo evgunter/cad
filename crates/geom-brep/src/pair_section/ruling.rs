@@ -862,12 +862,15 @@ impl<T: Real> Ruled<T> for RuledCylinderSphere<T> {
 }
 
 /// **The partner of a cone's rulings as a quadric form**
-/// `q(X) = κ|w|² + β(d·w)² + γ`, `w = X − P`, `d` unit: a cylinder of
-/// radius `r` about the axis through `P` (`κ = 1`, `β = −1`, `γ = −r²`),
-/// the double cone of half-angle `α` from the apex `P` (`κ = −cos²α`,
-/// `β = 1`, `γ = 0`), or the sphere of radius `R` about `P` (`κ = 1`,
-/// `β = 0`, `γ = −R²`). The form's matrix `κI + βddᵀ` has norm at most
-/// one in all three, which the clearance ceiling reads.
+/// `q(X) = κ|w|² + β(d·w)² + λ(d·w) + γ`, `w = X − P`, `d` unit, `P` a point
+/// of the partner's axis beside the region: a cylinder of radius `r` about
+/// the axis (`κ = 1`, `β = −1`, `λ = 0`, `γ = −r²`), the double cone of
+/// half-angle `α` whose radius at `P` is `ρ` (`κ = −cos²α`, `β = 1`,
+/// `λ = 2ρ sin α cos α`, `γ = ρ²cos²α`), or the sphere of radius `R` about
+/// `P` (`κ = 1`, `β = λ = 0`, `γ = −R²`). The form's matrix `κI + βddᵀ` has
+/// norm at most one in all three, which the clearance ceiling reads. Its
+/// value at a point is read factored, as a distance ([`Self::value`]), so
+/// `γ` is never summed.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Form<T: Real> {
     pub(crate) kind: FormKind<T>,
@@ -875,20 +878,22 @@ pub(crate) struct Form<T: Real> {
     pub(crate) d: Vec3<T>,
     kappa: T,
     beta: T,
-    gamma: T,
-    /// How far `P` may stand off the point it names, in metres: its own
-    /// rounding where it was computed (a foot on the axis).
-    slack: T,
+    lambda: T,
 }
 
-/// **Which partner a [`Form`] states**, with the number its own readings
+/// **Which partner a [`Form`] states**, with the numbers its own readings
 /// take.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum FormKind<T: Real> {
     /// A cylinder, its radius: a ruling's clearance is read exactly.
     Cylinder(T),
-    /// A double cone, its slope.
-    Cone(geom::ConeSlope<T>),
+    /// A double cone: its slope, its signed radius at the form's `P`, and its
+    /// apex, which a reading at the apex alone asks for.
+    Cone {
+        slope: geom::ConeSlope<T>,
+        rho: T,
+        apex: Point3<T>,
+    },
     /// A sphere, its radius: a ruling's clearance is read exactly.
     Sphere(T),
 }
@@ -901,23 +906,27 @@ impl<T: Real> Form<T> {
             d: axis.dir.get(),
             kappa: T::one(),
             beta: T::zero() - T::one(),
-            gamma: T::zero() - r.powi(2),
+            lambda: T::zero(),
             kind: FormKind::Cylinder(r),
-            slack: T::zero(),
         }
     }
 
-    /// The double cone from the apex `axis.origin` about its unit
-    /// direction, of slope `slope`.
-    pub(crate) fn cone(axis: geom::Line<T>, slope: geom::ConeSlope<T>) -> Self {
+    /// The double cone about `axis` whose signed radius at `axis.origin` is
+    /// `rho`, of slope `slope`, its apex `apex`.
+    pub(crate) fn cone(
+        axis: geom::Line<T>,
+        rho: T,
+        slope: geom::ConeSlope<T>,
+        apex: Point3<T>,
+    ) -> Self {
+        let (sin, cos) = slope.sin_cos();
         Self {
             at: axis.origin,
             d: axis.dir.get(),
             kappa: T::zero() - slope.squares().1,
             beta: T::one(),
-            gamma: T::zero(),
-            kind: FormKind::Cone(slope),
-            slack: T::zero(),
+            lambda: T::from_f64(2.0) * rho * sin * cos,
+            kind: FormKind::Cone { slope, rho, apex },
         }
     }
 
@@ -929,37 +938,90 @@ impl<T: Real> Form<T> {
             d,
             kappa: T::one(),
             beta: T::zero(),
-            gamma: T::zero() - r.powi(2),
+            lambda: T::zero(),
             kind: FormKind::Sphere(r),
-            slack: T::zero(),
         }
     }
 
-    /// The form with `P` read within `slack` of the point it names.
-    pub(crate) fn with_slack(self, slack: T) -> Self {
-        Self { slack, ..self }
+    /// The point the partner is about: a cone's apex, and else `P`.
+    pub(crate) fn centre(&self) -> Point3<T> {
+        match self.kind {
+            FormKind::Cone { apex, .. } => apex,
+            FormKind::Cylinder(_) | FormKind::Sphere(_) => self.at,
+        }
+    }
+
+    /// `∇q/2` at `P + w`.
+    pub(crate) fn half_gradient(&self, w: Vec3<T>) -> Vec3<T> {
+        w * self.kappa + self.d * (self.beta * self.d.dot(w) + self.lambda * T::from_f64(0.5))
+    }
+
+    /// **`q` over the points `P + w`**, as the product of a distance off the
+    /// partner and a sum of radii, and never as the squares' difference, which
+    /// would round at the square of the points' distance from `P`.
+    fn value(&self, w: V3<T>) -> Iv<T> {
+        let from_axis = || w.cross(self.d).norm();
+        match self.kind {
+            FormKind::Cylinder(r) => {
+                let off = from_axis();
+                off.shift(T::zero() - r).times(off.shift(r))
+            }
+            FormKind::Sphere(r) => {
+                let off = w.norm();
+                off.shift(T::zero() - r).times(off.shift(r))
+            }
+            FormKind::Cone { slope, rho, .. } => {
+                let off = from_axis();
+                let radius = w.toward(self.d).scale(slope.get()).shift(rho);
+                radius
+                    .plus(off.neg())
+                    .times(radius.plus(off))
+                    .scale(slope.squares().1)
+            }
+        }
+    }
+}
+
+/// **A partner's residual at `p`, in metres**: its distance from the
+/// cylinder's axis or the sphere's centre less the radius, or its signed
+/// distance from the double cone ([`crate::cone_elevation`]).
+pub(crate) fn residual<T: Real>(form: &Form<T>, p: Point3<T>) -> T {
+    // `d` is the partner line's own unit direction, as the form took it.
+    let axis = geom::Line {
+        origin: form.at,
+        dir: geom_core::UnitVec3::along(form.d),
+    };
+    match form.kind {
+        FormKind::Sphere(r) => (p - form.at).norm() - r,
+        FormKind::Cylinder(r) => axis.distance(p) - r,
+        FormKind::Cone { slope, rho, .. } => {
+            crate::implicit::elevation_from_circle(axis, rho, slope, p)
+        }
     }
 }
 
 /// **A cone's rulings against a cylinder, another cone or a sphere.** A ruling is
-/// the whole line `apex + t·v(φ)`, `v = cos α·â + sin α(cos φ·n + sin φ·m)`
-/// (`n`, `m` unit, square to the axis and each other): `t > 0` is the
-/// nappe `v` opens into at azimuth `φ`, `t < 0` the mirror nappe at
-/// `φ + π`, so the turn of `φ` reads both nappes, each point of the
-/// double cone but the apex on one ruling. With `u = apex − P` constant,
-/// the partner's form along the ruling is `p₂t² + p₁t + p₀`:
-/// `p₂ = κ + β(d·v)²`, `p₁ = 2(κ u·v + β(d·u)(d·v))` and the apex's own
-/// `p₀ = q(apex)`, constant. Its discriminant `E = p₁² − 4p₂p₀` is a
-/// trigonometric polynomial of degree two in `φ`.
+/// the whole line `B(φ) + t·v(φ)`, `v = cos α·â + sin α·e(φ)` along the unit
+/// radial `e = cos φ·n + sin φ·m` (`n`, `m` unit, square to the axis and each
+/// other), from its point `B = C + ρe` on a **circle of the cone beside the
+/// region**, of centre `C` and signed radius `ρ` ([`RuledCone::held`]). A
+/// point of it stands `ρ + t sin α` off the axis: that is positive on the nappe
+/// `v` opens into at azimuth `φ` and negative on the mirror nappe at `φ + π`,
+/// so the turn of `φ` reads both nappes, each point of the double cone but the
+/// apex on one ruling.
+///
+/// So every length read here is the region's own or a radius beside it, and
+/// the apex, which a slender cone has far off, is in none of them. The
+/// partner's form along the ruling is `p₂t² + p₁t + p₀`: `p₂ = κ + β(d·v)²`,
+/// `p₁ = ∇q(B)·v` and `p₀ = q(B)`. Its discriminant `E = p₁² − 4p₂p₀` does not
+/// depend on where along the ruling `t` is measured, so not on the circle.
 ///
 /// `Δ` is in metres and shares `E`'s sign: against a cylinder the
 /// ruling's clearance itself, `r − δ`, `δ` the ruling's distance from
 /// the axis; against a sphere likewise `R − δ`, `δ` its distance from
-/// the centre (`p₂ = 1`, `E = 4(R² − δ²)`); against a cone the floor
-/// `E/16|u|` on it, `|u|` at least
-/// the ruling's distance from the partner's apex (`topo`'s
-/// `section_cert::ruling` docs derive `E/16d`; `E` does not depend on
-/// where along the ruling `t` is measured).
+/// the centre; against a cone the floor `E/16|u|` on it, `|u|` the distance
+/// between the two apexes, at least the ruling's distance from the partner's
+/// (`topo`'s `section_cert::ruling` docs derive `E/16d`).
 ///
 /// Each sheet is a projective root of the quadratic,
 /// `t_σ = (−p₁ + σ√E)/2p₂ = 2p₀/(−p₁ − σ√E)`, both forms read and met, so
@@ -976,34 +1038,49 @@ pub(crate) struct RuledCone<T: Real> {
     pub(crate) m: Vec3<T>,
     /// `(sin α, cos α)`.
     pub(crate) sc: (T, T),
+    /// The circle the rulings are measured from: its centre on the axis, and
+    /// its signed radius.
+    pub(crate) circle: (Point3<T>, T),
     pub(crate) partner: Form<T>,
     /// The lever an angle along the rulings is read at: the region's
     /// farthest reach from the apex.
     pub(crate) lever: geom_core::Lever<T>,
 }
 
-/// A ruling's quadratic over a cell: `p₂`, `p₁` and their slopes along
-/// the angle, the constant `p₀`, `E` and its slope.
+/// A ruling's quadratic over a cell: `p₂`, `p₁`, `p₀`, their slopes along
+/// the angle, `E` and its slope.
 struct Quadratic<T: Real> {
     p2: Iv<T>,
     p1: Iv<T>,
     p0: Iv<T>,
     dp2: Iv<T>,
     dp1: Iv<T>,
+    dp0: Iv<T>,
     e: Iv<T>,
     de: Iv<T>,
 }
 
-/// A ruling's `p₂` and `p₁` and their slopes along the angle, with no
-/// charge for their rounding.
+/// A ruling's `p₂` and `p₁` and the three coefficients' slopes along the
+/// angle.
 struct Coefficients<T: Real> {
     p2: Iv<T>,
     p1: Iv<T>,
     dp2: Iv<T>,
     dp1: Iv<T>,
+    dp0: Iv<T>,
 }
 
 impl<T: Real> RuledCone<T> {
+    /// `e` over the cell.
+    fn radial(&self, cell: &Cell<T>) -> V3<T> {
+        V3::along(self.n, cell.cos).plus(V3::along(self.m, cell.sin))
+    }
+
+    /// `e′` over the cell.
+    fn radial_turn(&self, cell: &Cell<T>) -> V3<T> {
+        V3::along(self.n, cell.sin.neg()).plus(V3::along(self.m, cell.cos))
+    }
+
     /// `v` over the cell.
     pub(crate) fn dir(&self, cell: &Cell<T>) -> V3<T> {
         let (s, c) = self.sc;
@@ -1014,170 +1091,198 @@ impl<T: Real> RuledCone<T> {
 
     /// `v′` over the cell.
     fn turn(&self, cell: &Cell<T>) -> V3<T> {
-        let (s, _) = self.sc;
-        V3::along(self.n, cell.sin.scale(T::zero() - s)).plus(V3::along(self.m, cell.cos.scale(s)))
+        self.radial_turn(cell).times(Iv::point(self.sc.0))
     }
 
-    /// `u = apex − P`.
-    fn u(&self) -> Vec3<T> {
-        self.apex - self.partner.at
+    /// `C − P`.
+    fn g(&self) -> Vec3<T> {
+        self.circle.0 - self.partner.at
     }
 
-    /// `|u|`, at least the ruling's distance from `P`.
+    /// At least the distance from `P` of every point of the circle.
     fn reach(&self) -> T {
-        self.u().norm()
+        self.g().norm() + self.circle.1.abs()
     }
 
-    /// **The rounding each coefficient carries** at the scale `|u|`
-    /// ([`rounding_charge`]): `p₂` of size two, `p₁` of `4|u|`, `p₀` of
-    /// `2|u|² + |γ|`, `E` of their products.
-    fn charges(&self) -> (T, T, T, T) {
-        let big_u = self.reach();
-        let two = T::from_f64(2.0);
-        let four = T::from_f64(4.0);
-        let s1 = four * big_u;
-        let s0 = two * big_u.powi(2) + self.partner.gamma.abs();
-        // `P`'s slack moves `u` by as much: `p₁` by at most four times it
-        // (the form's matrix has norm at most one, `|v| = 1`), `p₀` by
-        // `4|u|` times it, and `E` by `2|p₁|` and `4|p₂|` times those.
-        let slack = self.partner.slack;
-        let (m1, m0) = (four * slack, four * big_u * slack);
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        (
-            rounding_charge(two),
-            rounding_charge(s1) + m1,
-            rounding_charge(s0) + m0,
-            rounding_charge(s1.powi(2) + T::from_f64(8.0) * s0)
-                + two * s1 * m1
-                + T::from_f64(8.0) * m0,
-        )
+    /// The distance between the apex and the partner's centre.
+    fn apart(&self) -> T {
+        (self.apex - self.partner.centre()).norm()
     }
 
-    /// The coefficients along the ruling `v`, turning at `turn`.
-    fn coefficients(&self, v: V3<T>, turn: V3<T>) -> Coefficients<T> {
-        let Form { d, kappa, beta, .. } = self.partner;
-        let u = self.u();
-        let two = T::from_f64(2.0);
-        let (dv, uv) = (v.toward(d), v.toward(u));
-        let (ddv, duv) = (turn.toward(d), turn.toward(u));
-        let du = d.dot(u);
-        Coefficients {
-            p2: dv.square().scale(beta).shift(kappa),
-            p1: uv.scale(two * kappa).plus(dv.scale(two * beta * du)),
-            dp2: dv.times(ddv).scale(two * beta),
-            dp1: duv.scale(two * kappa).plus(ddv.scale(two * beta * du)),
-        }
+    /// `B − P` over the cell.
+    fn base(&self, cell: &Cell<T>) -> V3<T> {
+        V3::of(self.g()).plus(self.radial(cell).times(Iv::point(self.circle.1)))
     }
 
-    fn quadratic(&self, cell: &Cell<T>) -> Quadratic<T> {
+    /// The coefficients along the rulings at the radials `e`, turning at `turn`.
+    fn coefficients(&self, e: V3<T>, turn: V3<T>) -> Coefficients<T> {
         let Form {
             d,
             kappa,
             beta,
-            gamma,
+            lambda,
             ..
         } = self.partner;
-        let u = self.u();
+        let ((s, c), g, rho) = (self.sc, self.g(), self.circle.1);
         let two = T::from_f64(2.0);
-        let (c2, c1, c0, ce) = self.charges();
-        let along = self.coefficients(self.dir(cell), self.turn(cell));
-        let p2 = along.p2.widen(c2);
-        let p1 = along.p1.widen(c1);
-        let p0 = Iv::point(kappa * u.norm_squared() + beta * d.dot(u).powi(2) + gamma).widen(c0);
-        let dp2 = along.dp2.widen(c2);
-        let dp1 = along.dp1.widen(c1);
-        let minus_four = T::from_f64(-4.0);
-        let e = p1.square().plus(p2.times(p0).scale(minus_four)).widen(ce);
-        let de = p1
-            .times(dp1)
-            .scale(two)
-            .plus(dp2.times(p0).scale(minus_four))
-            .widen(ce);
+        let (de, dde) = (e.toward(d), turn.toward(d));
+        let (ge, dge) = (e.toward(g), turn.toward(g));
+        // `d·v`, `d·w` and `w·v` for `w = B − P = g + ρe`, and their slopes.
+        let dv = de.scale(s).shift(c * d.dot(self.axis));
+        let ddv = dde.scale(s);
+        let dw = de.scale(rho).shift(d.dot(g));
+        let ddw = dde.scale(rho);
+        let wv = ge.scale(s).shift(c * g.dot(self.axis) + rho * s);
+        let dwv = dge.scale(s);
+        // `∇q(B)·d`'s part along `d`.
+        let along = dw.scale(two * beta).shift(lambda);
+        Coefficients {
+            p2: dv.square().scale(beta).shift(kappa),
+            p1: wv.scale(two * kappa).plus(along.times(dv)),
+            dp2: dv.times(ddv).scale(two * beta),
+            dp1: dwv
+                .scale(two * kappa)
+                .plus(ddw.times(dv).scale(two * beta))
+                .plus(along.times(ddv)),
+            dp0: dge.scale(two * kappa * rho).plus(along.times(ddw)),
+        }
+    }
+
+    fn quadratic(&self, cell: &Cell<T>) -> Quadratic<T> {
+        let two = T::from_f64(2.0);
+        let four = T::from_f64(4.0);
+        let Coefficients {
+            p2,
+            p1,
+            dp2,
+            dp1,
+            dp0,
+        } = self.coefficients(self.radial(cell), self.radial_turn(cell));
+        let p0 = self.partner.value(self.base(cell));
+        // Against an axis or a centre `E` is `4((r|v×d|)² − N²)`, `N` the
+        // ruling's moment about it: a clearance times a sum, exact where the
+        // two parts of `p₁² − 4p₂p₀` cancel.
+        let clear = |reach: Iv<T>, n: Iv<T>| {
+            reach
+                .plus(n.neg())
+                .times(reach.plus(n))
+                .scale(four)
+        };
+        let (e, de) = match self.partner.kind {
+            FormKind::Cylinder(r) => {
+                let Across { n, dn, w, dw } = self.across(cell);
+                let turning = w.dot(dw).scale(r.powi(2)).plus(n.times(dn).neg());
+                (
+                    clear(w.norm().scale(r), n.abs()),
+                    turning.scale(two * four),
+                )
+            }
+            FormKind::Sphere(r) => {
+                let (w, dw) = self.about(cell);
+                (
+                    clear(Iv::point(r), w.norm()),
+                    w.dot(dw).scale(T::zero() - two * four),
+                )
+            }
+            FormKind::Cone { .. } => (
+                p1.square().plus(p2.times(p0).scale(T::zero() - four)),
+                p1.times(dp1).scale(two).plus(
+                    dp2.times(p0)
+                        .plus(p2.times(dp0))
+                        .scale(T::zero() - four),
+                ),
+            ),
+        };
         Quadratic {
             p2,
             p1,
             p0,
             dp2,
             dp1,
+            dp0,
             e,
             de,
         }
     }
 
-    /// `δ = |u·(v × d)| / |v × d|`, the ruling's distance from a
-    /// cylinder's axis, held inside `[0, |u|]` (the distance between two
-    /// of their points) where `|v × d|` reaches zero over the cell, and
-    /// its slope along the angle, every value where `u·(v × d)` reaches
-    /// zero (`δ` is not smooth there, and stands far from the radius).
+    /// **The rulings' moment about a cylinder's axis** and what it is over:
+    /// `N = (B − P)·(v × d)` and `v × d`, with their slopes.
+    fn across(&self, cell: &Cell<T>) -> Across<T> {
+        let (d, g) = (self.partner.d, self.g());
+        let (w, dw) = (self.dir(cell).cross(d), self.turn(cell).cross(d));
+        // `e·(v × d) = cos α e·(a × d)`, `e` square to its own `e × d`.
+        let arm = self.axis.cross(d) * (self.circle.1 * self.sc.1);
+        Across {
+            n: w.toward(g).plus(self.radial(cell).toward(arm)),
+            dn: dw.toward(g).plus(self.radial_turn(cell).toward(arm)),
+            w,
+            dw,
+        }
+    }
+
+    /// `v × (B − P)`, whose length is the ruling's distance from a sphere's
+    /// centre, and its slope.
+    fn about(&self, cell: &Cell<T>) -> (V3<T>, V3<T>) {
+        let g = self.g();
+        // `v × e = cos α a × e = −cos α e × a`.
+        let arm = self.axis * (T::zero() - self.circle.1 * self.sc.1);
+        (
+            self.dir(cell).cross(g).plus(self.radial(cell).cross(arm)),
+            self.turn(cell)
+                .cross(g)
+                .plus(self.radial_turn(cell).cross(arm)),
+        )
+    }
+
+    /// `δ = |N| / |v × d|`, the ruling's distance from a cylinder's axis,
+    /// held inside `[0, r]` for `r` the most any point of the circle is from
+    /// `P` (the distance between two of their points) where `|v × d|` reaches
+    /// zero over the cell, and its slope along the angle, every value where
+    /// `N` reaches zero (`δ` is not smooth there, and stands far from the
+    /// radius).
     fn axis_distance(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>) {
-        let (d, u) = (self.partner.d, self.u());
         let wide = T::from_f64(WIDE);
-        let w = self.dir(cell).cross(d);
-        let dw = self.turn(cell).cross(d);
-        let (num, dnum) = (w.toward(u), dw.toward(u));
+        let Across { n, dn, w, dw } = self.across(cell);
         let den = w.norm();
         let reach = self.reach();
-        // The quotient's rounding: the numerator's, of size `|u|`, and the
-        // divisor's relative one, both levered by `1/|v × d|`, which a
-        // ruling near the axis's direction makes large.
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let charge = den
-            .lo
-            .select_le_zero(T::zero(), rounding_charge(reach + reach) / den.lo);
-        let q = num.abs().quotient(den).widen(charge + self.partner.slack);
+        let q = n.abs().quotient(den);
         let delta = Iv {
             lo: q.lo.max(T::zero()).min(reach),
             hi: q.hi.min(reach).max(T::zero()),
         };
         // `δ′ = sign(N)(N′D − N D′)/D²`, `D′ = (w·w′)/D`.
         let dden = w.dot(dw).quotient(den);
-        // Its rounding: the numerator's, of size `|u|`, through the
-        // quotient by `|v × d|²`, which a ruling near the axis's direction
-        // levers as it levers `δ`'s.
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let slope_charge = den.lo.select_le_zero(
-            T::zero(),
-            rounding_charge(reach + reach) * (T::one() + reach / den.lo) / den.lo.powi(2),
-        );
-        let g = dnum
+        let g = dn
             .times(den)
-            .plus(num.times(dden).neg())
-            .quotient(den.square())
-            .widen(slope_charge);
+            .plus(n.times(dden).neg())
+            .quotient(den.square());
         let slope = Iv {
-            lo: num.lo.select_le_zero(
-                num.hi.select_le_zero(T::zero() - g.hi, T::zero() - wide),
+            lo: n.lo.select_le_zero(
+                n.hi.select_le_zero(T::zero() - g.hi, T::zero() - wide),
                 g.lo,
             ),
-            hi: num
+            hi: n
                 .lo
-                .select_le_zero(num.hi.select_le_zero(T::zero() - g.lo, wide), g.hi),
+                .select_le_zero(n.hi.select_le_zero(T::zero() - g.lo, wide), g.hi),
         };
         (delta, slope)
     }
 
-    /// `δ = |v × u|`, the ruling's distance from a sphere's centre (`v`
-    /// unit), held inside `[0, |u|]`, and its slope along the angle,
-    /// `δ′ = (v × u)·(v′ × u)/δ`, every value where `δ` reaches zero (a
-    /// ruling through the centre, where `δ` is not smooth and the
+    /// `δ = |v × (B − P)|`, the ruling's distance from a sphere's centre (`v`
+    /// unit), held inside `[0, r]` for `r` the most any point of the circle is
+    /// from it, and its slope along the angle, every value where `δ` reaches
+    /// zero (a ruling through the centre, where `δ` is not smooth and the
     /// clearance is the radius itself).
     fn centre_distance(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>) {
-        let u = self.u();
         let wide = T::from_f64(WIDE);
         let reach = self.reach();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let charge = rounding_charge(reach + reach);
-        let w = self.dir(cell).cross(u);
-        let dw = self.turn(cell).cross(u);
-        let q = w.norm().widen(charge + self.partner.slack);
+        let (w, dw) = self.about(cell);
+        let q = w.norm();
         let delta = Iv {
             lo: q.lo.max(T::zero()).min(reach),
             hi: q.hi.min(reach).max(T::zero()),
         };
-        let g = w
-            .dot(dw)
-            .quotient(q)
-            .widen(q.lo.select_le_zero(T::zero(), charge * reach / q.lo));
+        let g = w.dot(dw).quotient(q);
         let slope = Iv {
             lo: q.lo.select_le_zero(T::zero() - wide, g.lo),
             hi: q.lo.select_le_zero(wide, g.hi),
@@ -1195,14 +1300,36 @@ impl<T: Real> RuledCone<T> {
         wide.meet(narrow)
     }
 
-    /// The point `apex + t·v` over the cell, `t` the enclosure given.
+    /// The point `B + t·v` over the cell, `t` the enclosure given.
     fn point(&self, cell: &Cell<T>, t: Iv<T>) -> V3<T> {
-        let size = (self.apex - Point3::origin()).norm() + t.size();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        V3::at(self.apex)
-            .plus(self.dir(cell).times(t))
-            .widen(rounding_charge(size))
+        let (s, c) = self.sc;
+        V3::at(self.circle.0)
+            .plus(V3::along(self.axis, t.scale(c)))
+            .plus(self.radial(cell).times(t.scale(s).shift(self.circle.1)))
     }
+
+    /// The velocity of the point at `t` along the angle, `t` moving at `dt`:
+    /// `t′·v + (ρ + t sin α)·e′`.
+    fn moving(&self, cell: &Cell<T>, t: Iv<T>, dt: Iv<T>) -> V3<T> {
+        self.dir(cell).times(dt).plus(
+            self.radial_turn(cell)
+                .times(t.scale(self.sc.0).shift(self.circle.1)),
+        )
+    }
+
+    /// A floor on how far from `center` the cell's points at `|t| ≥ far`
+    /// stand.
+    fn beyond(&self, cell: &Cell<T>, far: T, center: Point3<T>) -> T {
+        far - self.point(cell, Iv::point(T::zero())).less(center).norm().hi
+    }
+}
+
+/// [`RuledCone::across`]'s readings.
+struct Across<T: Real> {
+    n: Iv<T>,
+    dn: Iv<T>,
+    w: V3<T>,
+    dw: V3<T>,
 }
 
 impl<T: Real> Ruled<T> for RuledCone<T> {
@@ -1220,9 +1347,9 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (delta, _) = self.axis_distance(cell);
                 delta.from(r)
             }
-            FormKind::Cone(_) => {
+            FormKind::Cone { .. } => {
                 let q = self.quadratic(cell);
-                q.e.scale(T::one() / (T::from_f64(16.0) * self.reach()))
+                q.e.scale(T::one() / (T::from_f64(16.0) * self.apart()))
             }
         }
     }
@@ -1237,9 +1364,9 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (_, slope) = self.axis_distance(cell);
                 slope.neg()
             }
-            FormKind::Cone(_) => {
+            FormKind::Cone { .. } => {
                 let q = self.quadratic(cell);
-                q.de.scale(T::one() / (T::from_f64(16.0) * self.reach()))
+                q.de.scale(T::one() / (T::from_f64(16.0) * self.apart()))
             }
         }
     }
@@ -1250,20 +1377,21 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
     }
 
     fn velocity(&self, cell: &Cell<T>, sheet: Sheet) -> V3<T> {
-        // `t′ = −(p₂′t² + p₁′t) / (2p₂t + p₁)`, `2p₂t + p₁ = σ√E`.
+        // `t′ = −(p₂′t² + p₁′t + p₀′) / (2p₂t + p₁)`, `2p₂t + p₁ = σ√E`.
         let q = self.quadratic(cell);
         let t = self.root(&q, sheet);
         let dt = q
             .dp2
             .times(t.square())
             .plus(q.dp1.times(t))
+            .plus(q.dp0)
             .quotient(q.e.sqrt().scale(sheet.sign()))
             .neg();
-        self.dir(cell).times(dt).plus(self.turn(cell).times(t))
+        self.moving(cell, t, dt)
     }
 
     /// `|t| ≥ |−p₁ + σ√E| / |2p₂|` and `≥ |2p₀| / |−p₁ − σ√E|`, each a
-    /// floor whatever the divisor's sign, and `|X − c| ≥ |t| − |apex − c|`.
+    /// floor whatever the divisor's sign, and `|X − c| ≥ |t| − |B − c|`.
     fn far(&self, cell: &Cell<T>, sheet: Sheet, center: Point3<T>) -> Option<T> {
         let q = self.quadratic(cell);
         let two = T::from_f64(2.0);
@@ -1275,7 +1403,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
         };
         let t = floor(minus_p1.plus(s), q.p2.scale(two))
             .max(floor(q.p0.scale(two), minus_p1.plus(s.neg())));
-        Some(t - (self.apex - center).norm())
+        Some(self.beyond(cell, t, center))
     }
 
     /// `None` against a sphere, whose pose decides its tangencies in
@@ -1285,7 +1413,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
         T: Real<Value = T>,
     {
         match self.partner.kind {
-            FormKind::Cylinder(_) | FormKind::Cone(_) => Some(self.form_ceiling(cell)),
+            FormKind::Cylinder(_) | FormKind::Cone { .. } => Some(self.form_ceiling(cell)),
             FormKind::Sphere(_) => None,
         }
     }
@@ -1307,23 +1435,25 @@ impl<T: Real<Value = T>> RuledCone<T> {
     /// moves to first order, so `q` read there directly would not be.
     pub(crate) fn form_ceiling(&self, cell: &Cell<T>) -> T {
         let Form {
-            at, d, kappa, beta, ..
+            at,
+            d,
+            kappa,
+            beta,
+            lambda,
+            ..
         } = self.partner;
         let wide = T::from_f64(WIDE);
         let two = T::from_f64(2.0);
         let q = self.quadratic(cell);
         let e = self.discriminant_reach(cell, &q);
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let value = value + rounding_charge(value);
         let t = q.p1.quotient(q.p2.scale(two)).neg();
         let w = self.point(cell, t).less(at);
         let dw = w.toward(d);
         let gv = w
             .times(Iv::point(two * kappa))
-            .plus(V3::along(d, dw.scale(two * beta)));
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let g = gv.norm().lo - rounding_charge(two * w.norm().hi);
+            .plus(V3::along(d, dw.scale(two * beta).shift(lambda)));
+        let g = gv.norm().lo;
         let k = T::one() + T::one() / q.p2.abs().lo;
         let room = T::from_f64(4.0) * k * value - g.powi(2);
         let ceiling = room.select_le_zero(two * value / g, wide);
@@ -1379,7 +1509,7 @@ impl<T: Decide> RuledCone<T> {
         let ((sin, cos), a) = (self.sc, self.axis);
         let w = match self.partner.kind {
             FormKind::Cylinder(_) => self.partner.d,
-            FormKind::Cone(_) => self.u(),
+            FormKind::Cone { apex, .. } => self.apex - apex,
             FormKind::Sphere(_) => unreachable!(
                 "a sphere's tangencies are decided at its pose: its ceiling is none, so no \
                  sweep of it finds a tangency"
@@ -1426,16 +1556,18 @@ impl<T: Decide> RuledCone<T> {
         let e = self.tangency_azimuth(phi, band)?;
         let v = axis * cos + e * sin;
         let dv = axis.cross(e) * sin;
-        let along = self.coefficients(V3::of(v), V3::of(dv));
-        let [p2, p1, dp2, dp1] = [along.p2, along.p1, along.dp2, along.dp1].map(Iv::mid);
+        let along = self.coefficients(V3::of(e), V3::of(axis.cross(e)));
+        let [p2, p1] = [along.p2, along.p1].map(Iv::mid);
         let t = T::zero() - p1 / (T::from_f64(2.0) * p2);
         Ok(DoubleRoot {
-            point: self.apex + v * t,
+            point: self.circle.0
+                + axis * (t * cos)
+                + e * (self.circle.1 + t * sin),
             v,
+            turn: axis.cross(e) * (self.circle.1 + t * sin),
             dv,
-            t,
+            e,
             p2,
-            slopes: [dp2, dp1],
         })
     }
 
@@ -1447,39 +1579,41 @@ impl<T: Decide> RuledCone<T> {
     ///
     /// [`Self::double_root`]'s.
     pub(crate) fn crossing(&self, phi: f64, band: Band) -> Result<Crossing<T>, SectionError> {
-        let Form {
-            at, d, kappa, beta, ..
-        } = self.partner;
+        let Form { at, d, .. } = self.partner;
+        let (kappa, beta) = (self.partner.kappa, self.partner.beta);
         let DoubleRoot {
             point,
             v,
+            turn,
             dv,
-            t,
+            e,
             p2,
-            slopes: [dp2, dp1],
         } = self.double_root(phi, band)?;
-        let ddv = self.axis * self.sc.1 - v;
-        let u = self.u();
         let two = T::from_f64(2.0);
-        // The two curvatures along the angle.
-        let (dvv, dvd, dvdd) = (d.dot(v), d.dot(dv), d.dot(ddv));
-        let ddp2 = two * beta * (dvd.powi(2) + dvv * dvdd);
-        let ddp1 = two * (kappa * u.dot(ddv) + beta * d.dot(u) * dvdd);
-        let (a, b, c) = (ddp2 * t.powi(2) + ddp1 * t, two * dp2 * t + dp1, two * p2);
+        let half = self.partner.half_gradient(point - at);
+        let form = |x: Vec3<T>, y: Vec3<T>| kappa * x.dot(y) + beta * d.dot(x) * d.dot(y);
+        // The point's radius off the axis, signed as the ruling's.
+        let radius = turn.dot(self.axis.cross(e));
+        // The form's second derivatives along the angle and the ruling: the
+        // point turns at `turn` with the acceleration `−radius·e`.
+        let (a, b, c) = (
+            two * (form(turn, turn) - radius * half.dot(e)),
+            two * (form(turn, v) + half.dot(dv)),
+            two * p2,
+        );
         let root = (b.powi(2) - a * c).max(T::zero()).sqrt();
         let slopes = [(root - b) / c, (T::zero() - root - b) / c];
-        let w = point - at;
-        let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
+        let gradient = half * two;
         Ok(Crossing {
             point,
             // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
             // census not re-asked since it arrived;
             // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             normal: (gradient * kappa.unit_sign()).normalize(),
-            lines: slopes.map(|m| (v * m + dv * t).normalize()),
+            lines: slopes.map(|m| (v * m + turn).normalize()),
             slopes,
             form: [a, b, c],
-            steps: [dv * t, v],
+            steps: [turn, v],
             gradient: gradient.norm(),
             // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
             // not re-asked since it arrived;
@@ -1490,18 +1624,17 @@ impl<T: Decide> RuledCone<T> {
 }
 
 /// **A tangency's point on the ruling it lies on**
-/// ([`RuledCone::double_root`]): `v` the unit ruling, `dv` its turn along
-/// the angle, `t` the distance from the apex along `v`.
+/// ([`RuledCone::double_root`]): `v` the unit ruling at the radial `e`, `dv`
+/// its turn along the angle, and `turn` the point's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DoubleRoot<T: Real> {
     pub(crate) point: Point3<T>,
     v: Vec3<T>,
     dv: Vec3<T>,
-    t: T,
+    e: Vec3<T>,
+    turn: Vec3<T>,
     /// The partner's form's leading coefficient along `v`.
     p2: T,
-    /// The slopes of `p₂` and `p₁` along the angle.
-    slopes: [T; 2],
 }
 
 /// **A crossing tangency's chart** ([`RuledCone::crossing`]): the partner's
@@ -1565,7 +1698,7 @@ impl<T: Real> Ruled<T> for DividedCone<'_, T> {
     }
 
     fn smooth(&self, cell: &Cell<T>) -> Iv<T> {
-        self.0.quadratic(cell).p2.abs().scale(self.0.reach())
+        self.0.quadratic(cell).p2.abs().scale(self.0.apart())
     }
 
     fn meeting(&self, cell: &Cell<T>, _: Sheet) -> V3<T> {
@@ -1583,14 +1716,14 @@ impl<T: Real> Ruled<T> for DividedCone<'_, T> {
             .plus(q.p1.times(q.dp2).neg())
             .quotient(q.p2.square())
             .neg();
-        self.0.dir(cell).times(dt).plus(self.0.turn(cell).times(t))
+        self.0.moving(cell, t, dt)
     }
 
     fn far(&self, cell: &Cell<T>, _: Sheet, center: Point3<T>) -> Option<T> {
         let q = self.0.quadratic(cell);
         let d = q.p2.size();
         let t = d.select_le_zero(T::zero(), q.p1.abs().lo / d);
-        Some(t - (self.0.apex - center).norm())
+        Some(self.0.beyond(cell, t, center))
     }
 }
 
@@ -4054,6 +4187,7 @@ mod tests {
             n: Vec3::unit_x(),
             m: Vec3::unit_y(),
             sc: FRAC_PI_4.sin_cos(),
+            circle: (Point3::new(0.0, 0.0, 0.75), 0.75),
             partner: Form::cylinder(
                 geom::Line {
                     origin: Point3::new(origin.0, origin.1, origin.2),
@@ -4127,6 +4261,7 @@ mod tests {
             n: Vec3::unit_x(),
             m: Vec3::unit_y(),
             sc: FRAC_PI_4.sin_cos(),
+            circle: (Point3::new(0.0, 0.0, 0.75), 0.75),
             partner: Form::cylinder(
                 geom::Line {
                     origin: Point3::new(0.0, 0.0, 1.0),
