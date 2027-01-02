@@ -4250,9 +4250,8 @@ fn expanded_size(expr: &Expr, sizes: &BTreeMap<VarId, usize>, cap: usize) -> usi
     let mut stack = vec![expr];
     while let Some(at) = stack.pop() {
         total = total.saturating_add(match at.kind() {
-            crate::expr::ExprKind::Var(var) | crate::expr::ExprKind::Size(var, _) => {
-                sizes.get(var).copied().unwrap_or(1)
-            }
+            crate::expr::ExprKind::Var(var) => sizes.get(var).copied().unwrap_or(1),
+            crate::expr::ExprKind::Size(size, _) => sizes.get(&**size).copied().unwrap_or(1),
             _ => 1,
         });
         if total >= cap {

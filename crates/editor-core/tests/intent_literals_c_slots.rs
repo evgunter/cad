@@ -565,7 +565,7 @@ fn empty(seed: &str) -> ProfileDoc {
 fn a_read_of_an_entry_the_table_does_not_hold_refuses() {
     let doc = empty("intent-literals-c-unheld");
     let edit = ring_edit(
-        Formula::fresh(1, Dimension::Length.into()),
+        Formula::fresh(1, Dimension::Length),
         len(0.1),
         vec![length(1.0)],
     );
@@ -716,7 +716,7 @@ fn an_entry_reads_the_entries_before_it() {
     let applied = step(
         &doc,
         ring_edit(
-            Formula::fresh(1, Dimension::Length.into()),
+            Formula::fresh(1, Dimension::Length),
             len(0.1),
             vec![length(0.5), VarDecl::defined(twice)],
         ),

@@ -111,7 +111,7 @@ impl ThreadSize {
     /// The table that it is a size of.
     #[getter]
     fn table(&self) -> Var {
-        self.table.clone()
+        self.table
     }
 
     /// The row's name, or `None` for a size written out.
