@@ -1118,7 +1118,8 @@ impl<T: Real> Walk<T> {
 /// the walk is read past such a piece, and answers for the arc alone
 /// ([`Touching::whole`]). The turn's parity and degree, which count what is
 /// in that piece, are then not read, and what the piece left undecided is not on
-/// the record.
+/// the record. Where a refused piece may be on the arc, the walk refuses as the
+/// first one refused, and rests on what that one left undecided.
 ///
 /// # Errors
 ///
@@ -1132,14 +1133,11 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     touch: &TouchRows<N>,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    let walk = |past| subdivision(terms, residual, frame, rows, None, Some(touch), past, band);
-    let (first, open) = Wanting::reading(
-        "a refusal that the walk is read past is no part of the answer",
-        || walk(false),
-    );
-    let why = match first {
-        Ok(walk) => return Ok(walk.held()),
-        Err(why) => why,
+    let read = subdivision(terms, residual, frame, rows, None, Some(touch), true, band)?;
+    // The pieces are walked left to right, so the first is the one that a walk
+    // stopping at its first refusal stops on.
+    let Some(first) = read.refused.first().cloned() else {
+        return Ok(read.held());
     };
     let (t0, t1) = (frame.t0, frame.t1);
     let past = |by: T| {
@@ -1153,9 +1151,9 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // past an end there and on the arc a turn round would have its middle past
     // that half turn, so the one place is asked.
     let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
-    let read = walk(true)?;
     if !read.refused.iter().all(|piece| off_arc(piece.window)) {
-        let _ = open.rests();
+        let why = first.why;
+        first.left.rests();
         return Err(why);
     }
     Ok(Touching {
