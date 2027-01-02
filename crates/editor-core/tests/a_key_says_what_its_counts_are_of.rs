@@ -409,12 +409,11 @@ fn assert_of_others(
 /// The keys that `list`'s first entry leaves out: each count's index and its
 /// number.
 fn left_out(doc: &ProfileDoc, list: RecipeNodeId) -> Vec<Vec<(VarId, i64)>> {
-    let read = held(doc, list, OperandSlot::Member(0));
-    let Some(Node::Assemble {
-        members: Bodies::Spelled(entries),
-    }) = doc.node(list)
-    else {
-        panic!("{read:?}")
+    let Some(Node::Assemble { members } | Node::Union { members }) = doc.node(list) else {
+        panic!("no list")
+    };
+    let Bodies::Spelled(entries) = members else {
+        panic!("a family")
     };
     let number = |at: &KeyCount<VarId>| {
         let read = BodyRead::keyed(at.of, vec![at.clone()]);
@@ -440,9 +439,12 @@ fn a_left_out_key_is_read_by_its_own_indices() {
     let gone = |doc: &ProfileDoc| step(doc.clone(), DocEdit::DeleteNode { id: xs }).0;
 
     let (member, list) = insert(doc.clone(), less(vec![count(2), count(1)]));
-    let [_, stale] = turned(member.clone(), at);
     let [_, after] = turned(gone(&member), at);
-    for doc in [&gone(&stale), &after, &stale] {
+    let (stale, _, cells) = grid(doc.clone(), block, ["p", "q"]);
+    let (stale, u) = declared(stale, "u", BodyRead::plain(xs));
+    let (stale, through) = insert(stale, less_through(u, vec![count(2), count(1)]));
+    let [_, stale] = turned(step(stale, redefined(u, cells)).0, at);
+    for (doc, list) in [(&after, list), (&stale, through)] {
         let (doc, _) = step(doc.clone(), repointed(list, ys));
         assert_eq!(left_out(&doc, list), [[(j, 1), (k, 2)]]);
         assert_kept(&doc);
@@ -754,18 +756,21 @@ fn a_split_and_an_inline_carry_a_key() {
 }
 
 /// Copies of `xs[key]` under no constraint, over the index `name` of
-/// `values` that `key` is written with, in the world.
+/// `values` that `key` is written with, in the space `into`; no product.
 fn copies(
     doc: ProfileDoc,
-    xs: RecipeNodeId,
+    (xs, into): (RecipeNodeId, VarId),
     (name, values): (&str, i64),
     key: impl Fn(Formula) -> Vec<Formula>,
 ) -> (ProfileDoc, VarId, RecipeNodeId) {
     let (doc, i) = fixture::index(doc, name, values);
     let of = BodyRead::indexed(xs, key(Formula::var(i, Dimension::Count)));
     let here = editor_core::stand().bundle();
-    let (doc, ps) = insert(doc, Node::place(of, Operand::Var(VarId::WORLD), here));
-    (fixture::yielded(doc, ps), i, ps)
+    let (doc, ps) = insert(doc, Node::place(of, Operand::Var(into), here));
+    // The first body of the world is the product, which would read them all.
+    let none = DocEdit::SetProduct { product: None };
+    let (doc, _) = step(fixture::yielded(doc, ps), none);
+    (doc, i, ps)
 }
 
 /// The block in a new space, repeated there over new indices `names`, 3 by 3,
@@ -792,14 +797,15 @@ fn flattened(doc: &ProfileDoc, ps: RecipeNodeId) -> ProfileDoc {
     out.doc
 }
 
-/// Flattening `ps` is refused for what `reader` reads of its copies.
+/// Flattening `ps` is refused for what `reader`, or the product, reads of its
+/// copies.
 #[track_caller]
-fn untold(doc: &ProfileDoc, ps: RecipeNodeId, reader: RecipeNodeId) {
+fn untold(doc: &ProfileDoc, ps: RecipeNodeId, reader: Option<RecipeNodeId>) {
     match editor_core::flatten(doc, ps, Tol::witness()).err() {
         Some(editor_core::FlattenError::KeyUncarried {
             placement,
-            reader: Some(held),
-        }) => assert_eq!((placement.id(), held.id()), (ps, reader)),
+            reader: held,
+        }) => assert_eq!((placement.id(), held.map(|held| held.id())), (ps, reader)),
         other => panic!("{other:?}"),
     }
 }
@@ -824,13 +830,25 @@ fn a_flatten_reads_the_member_that_the_copy_is_of() {
         ),
     ];
     for (what, of, at) in cases {
-        let (doc, block, _, xs) = in_a_space();
-        let (doc, _, ps) = copies(doc, xs, ("i", 2), of);
+        let (doc, _, _, xs) = in_a_space();
+        let (doc, i, ps) = copies(doc, (xs, VarId::WORLD), ("i", 2), of);
         let member = || BodyRead::member(ps, &[1]);
         let (doc, list) = insert(doc, listing(vec![Spell::One(member())]));
-        let faces = editor_core::all_faces(&run(&doc), block);
+        let ev = run(&doc);
+        // The member's own name of an entity of it.
+        let own = |names: Vec<editor_core::StableName>| {
+            let of = |name: &editor_core::StableName| match &name.path[..] {
+                [editor_core::RoleSeg::Member { at, of }] if at[..] == [(i, 1)] => {
+                    Some((**of).clone())
+                }
+                _ => None,
+            };
+            names.iter().find_map(of).expect("the member has one")
+        };
+        let face = own(editor_core::all_faces(&ev, ps));
+        let edge = own(editor_core::all_edges(&ev, ps));
         let plane = || {
-            let face = Operand::select(member(), vec![faces[0].clone()]);
+            let face = Operand::select(member(), vec![face.clone()]);
             editor_core::pose::RoleRead::plain(fixture::plane(face))
         };
         let mirror = Node::Mirror {
@@ -843,10 +861,9 @@ fn a_flatten_reads_the_member_that_the_copy_is_of() {
         let here = editor_core::stand().bundle();
         let further = Node::place(member(), Operand::Var(VarId::WORLD), here);
         let (doc, further) = insert(doc, further);
-        let edge = editor_core::all_edges(&run(&doc), block)[0].clone();
         let fillet = Node::Fillet {
             radius: len(0.1),
-            selection: Operand::select(member(), vec![edge]),
+            selection: Operand::select(BodyRead::plain(one), vec![edge]),
         };
         let (doc, fillet) = insert(doc, fillet);
         let drawn = |doc: &ProfileDoc| {
@@ -855,7 +872,8 @@ fn a_flatten_reads_the_member_that_the_copy_is_of() {
             assert_eq!(bodies, [(); 3].map(|()| BTreeSet::from([at])), "{what}");
             let volume = |id| ev.value(id).and_then(|v| v.payload.one_body()).flatten();
             [mirror, fillet].map(|id| {
-                let body = volume(id).unwrap_or_else(|| panic!("{what}: {:?}", ev.stand(id)));
+                let body = volume(id)
+                    .unwrap_or_else(|| panic!("{what}: {:?}", fixture::own_failure(&ev, id)));
                 let body = fixture::in_space(body);
                 let points = body.vertex_points();
                 (points.into_iter())
@@ -880,7 +898,10 @@ fn a_flatten_reads_the_row_that_the_copies_are_of_or_refuses() {
         let key = key.iter().map(|&n| count(n)).collect();
         listing(vec![Spell::less(ps, vec![key])])
     };
-    let (row, _, ps) = copies(doc.clone(), xs, ("i", 3), |i| vec![count(2), i]);
+    let (row, _, ps) = copies(doc.clone(), (xs, VarId::WORLD), ("i", 3), |i| {
+        vec![count(2), i]
+    });
+    let rows = ps;
     let (row, list) = insert(row, less(ps, &[1]));
     let (row, all) = insert(row, listing(vec![Spell::all(BodyRead::plain(ps))]));
     for doc in [&row, &flattened(&row, ps)] {
@@ -890,21 +911,26 @@ fn a_flatten_reads_the_row_that_the_copies_are_of_or_refuses() {
         assert_eq!(corners(&ev, all), whole);
     }
 
-    let (fewer, _, ps) = copies(doc.clone(), xs, ("i", 2), |i| vec![count(2), i]);
+    let (fewer, _, ps) = copies(doc.clone(), (xs, VarId::WORLD), ("i", 2), |i| {
+        vec![count(2), i]
+    });
     let (fewer, list) = insert(fewer, listing(vec![Spell::all(BodyRead::plain(ps))]));
-    untold(&fewer, ps, list);
+    untold(&fewer, ps, Some(list));
     let further = |i| vec![Formula::add(i, count(1)).unwrap(), count(0)];
-    let (further, _, ps) = copies(doc.clone(), xs, ("i", 2), further);
+    let (further, _, ps) = copies(doc.clone(), (xs, VarId::WORLD), ("i", 2), further);
     let (further, list) = insert(further, less(ps, &[1]));
-    untold(&further, ps, list);
+    untold(&further, ps, Some(list));
+    let product = Some(Operand::Node(rows));
+    let (of_all, _) = step(row, DocEdit::SetProduct { product });
+    untold(&of_all, rows, None);
 
     // A key that is none of the copies'.
-    let (stale, i, ps) = copies(doc, xs, ("i", 3), |i| vec![count(2), i]);
+    let (stale, i, ps) = copies(doc, (xs, VarId::WORLD), ("i", 3), |i| vec![count(2), i]);
     let (stale, list) = insert(stale, listing(vec![Spell::One(BodyRead::member(ps, &[1]))]));
     let (stale, h) = fixture::index(stale, "h", 1);
     let (stale, _) = step(stale, seated(i, 3, Some(h)));
     assert_unfit(&stale, list, &[i], &[h, i]);
-    untold(&stale, ps, list);
+    untold(&stale, ps, Some(list));
 }
 
 /// **A split and an inline keep the member that a copy of a family is of**,
@@ -913,7 +939,9 @@ fn a_flatten_reads_the_row_that_the_copies_are_of_or_refuses() {
 #[test]
 fn a_split_and_an_inline_carry_a_key_of_copies() {
     let (doc, _, _, xs) = in_a_space();
-    let (doc, _, ps) = copies(doc, xs, ("i", 2), |i| {
+    let (doc, apart) = insert(doc, Node::Space);
+    let apart = doc.output(apart, 0).expect("a space");
+    let (doc, _, ps) = copies(doc, (xs, apart), ("i", 2), |i| {
         vec![Formula::add(i, count(1)).unwrap(), count(0)]
     });
     let entry = Spell::One(BodyRead::member(ps, &[1]));

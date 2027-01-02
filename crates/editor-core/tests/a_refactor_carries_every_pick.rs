@@ -1748,10 +1748,7 @@ fn a_pick_of_a_copy_of_one_member_of_a_family_refuses() {
         };
         let (doc, b) = placed(doc, BodyRead::plain(bolt), along());
         let (doc, q) = placed(doc, BodyRead::plain(post), along());
-        let of = [b, q].map(|v| BodyRead {
-            read: Operand::Var(v),
-            at: here(),
-        });
+        let of = [b, q].map(|v| BodyRead::indexed(Operand::Var(v), here()));
         let members = Bodies::spelled(of.to_vec());
         let (doc, list) = insert(doc, Node::Assemble { members });
         let doc = fixture::yielded(doc, list);
@@ -1761,10 +1758,7 @@ fn a_pick_of_a_copy_of_one_member_of_a_family_refuses() {
                 editor_core::Coord::slide(editor_core::TargetAxis::Z),
                 len(1.0),
             );
-            let read = BodyRead {
-                read: Operand::Var(lists),
-                at: here(),
-            };
+            let read = BodyRead::indexed(Operand::Var(lists), here());
             placed(doc, read, vec![up])
         } else {
             (doc, lists)

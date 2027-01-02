@@ -6571,8 +6571,12 @@ pub fn flatten(
         }
         // A copy of one member names an entity as the family's table does, and
         // a selection in that member by the member's own name of it.
-        let family = (doc.operation_of(source))
-            .filter(|_| of_member && !copied && reads.reads_whole(select.body.read));
+        let read = doc.selected_body(select);
+        let in_one = match of_member {
+            true => !copied && reads.reads_whole(select.body.read),
+            false => read.is_indexed() && reads.reads_whole(read.read),
+        };
+        let family = doc.operation_of(source).filter(|_| in_one);
         let names = (names.into_iter())
             .map(|name| match name.path.as_slice() {
                 [RoleSeg::Member { of, .. }] if Some(name.node) == family => (**of).clone(),
