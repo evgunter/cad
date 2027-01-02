@@ -295,3 +295,161 @@ fn p10_parse() {
         println!("{t:?}: {}", match parse_formula(t, &none) { Ok(f) => format!("{:?} {}", f.dim(), unparse(&f, &|_| None)), Err(e) => format!("ERR {e}") });
     }
 }
+
+// ---------------------------------------------------------------- round two
+
+/// The proof the door gives two rows' equal pitches, named.
+#[test]
+fn q1_false_proof() {
+    let cd = crate::corpus::blocks_on_one_floor::document();
+    let ex: Vec<_> = cd.doc.ids().into_iter().filter(|&i| matches!(cd.doc.node(i), Some(Node::Extrude { .. }))).collect();
+    let set = |doc: ProfileDoc, n, f: Formula| step(doc, DocEdit::SetParam { node: n, slot: SlotId::Distance, value: f.into(), fresh: vec![] }).0;
+    let t = ThreadTable::new("x", vec![rowm("X", 5.0, 1.0), rowm("Y", 6.0, 1.0)]).unwrap();
+    let two_free = |doc: ProfileDoc| { let d = |doc, n| decl(doc, n, VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0))).0; d(d(doc, "a"), "b") };
+    let sized = |doc: ProfileDoc| { let (doc, t) = decl(doc, "t", VarDecl::Threads(t.clone())); let doc = decl(doc, "a", VarDecl::size(t, row("X"))).0; decl(doc, "b", VarDecl::size(t, row("Y"))).0 };
+    for (what, doc) in [
+        ("two free lengths", set(set(two_free(cd.doc.clone()), ex[1], named("a")), ex[2], named("b"))),
+        ("pitches of X and Y", set(set(sized(cd.doc.clone()), ex[1], pit("a")), ex[2], pit("b"))),
+    ] {
+        let ev = run(&doc);
+        let node = cd.result.unwrap();
+        let rows = ev.value(node).unwrap().coincidences.to_vec();
+        let proofs = coincide::prove(&doc, &[(node, &rows)], None, Tol::witness(), &Stop::default()).unwrap().pop().unwrap();
+        for (r, p) in rows.iter().zip(&proofs) {
+            let cells = format!("{:?}", r.cells);
+            if cells.matches("End").count() >= 2 && !cells.contains("ertex") { println!("{what}: end caps -> {}", format!("{p:?}").chars().take(160).collect::<String>()); }
+        }
+        println!("{what}: structural {} of {}", proofs.iter().filter(|p| matches!(p, coincide::Proof::Structural(_))).count(), proofs.len());
+    }
+}
+
+/// A shank as wide as the size: its profile's radius is flow-bearing.
+#[test]
+fn q2_round_shank() {
+    let (doc, t) = coarse("q2");
+    let (doc, s) = decl(doc, "s", VarDecl::size(t, row("M6")));
+    let half = Formula::mul(scl(0.5), dia("s")).unwrap();
+    let (doc, p) = insert(doc, Node::Profile(ProfileProgram { loops: vec![LoopProgram::Circle { centre: [mm(0.0), mm(0.0)], radius: half }.into()], ids: vec![], on: None, ..fixture::desc(vec![]) }));
+    let (doc, e) = insert(doc, Node::Extrude { profile: p.into(), distance: mm(10.0), slide: straight() });
+    let ev = run(&doc);
+    println!("built {}", ev.usable(e).is_ok());
+    let w = |d, p| VarDecl::size(t, wr(mm(d), mm(p)));
+    let d1 = define(&doc, s, w(6.0, 0.75)).unwrap();
+    let e1 = run_with_prior(&d1, &ev);
+    println!("M6 -> 6 x 0.75, only the pitch changes: recomputed {}", e1.recomputed);
+    let d2 = define(&d1, s, w(6.0, 0.5)).unwrap();
+    let e2 = run_with_prior(&d2, &e1);
+    println!("6 x 0.75 -> 6 x 0.5, only the pitch changes: recomputed {}", e2.recomputed);
+    let d3 = define(&doc, s, VarDecl::size(t, row("M8"))).unwrap();
+    println!("M6 -> M8: recomputed {} nodes {}", run_with_prior(&d3, &ev).recomputed, doc.ids().len());
+}
+
+/// A block as high as the size that reads its own height.
+#[test]
+fn q3_measures_itself() {
+    let (doc, t) = coarse("q3");
+    let (doc, a) = post(doc, mm(3.0));
+    let caps = vec![fixture::cap_ref(&doc, a, CapEnd::Start), fixture::cap_ref(&doc, a, CapEnd::End)];
+    let (doc, m) = fixture::measure_node(&doc, MeasurePrimitive::Distance { a: 0, b: 1 }, caps);
+    let out = fixture::output(&doc, m);
+    let (doc, _) = step(doc, DocEdit::RenameVar { var: out.into(), name: Some(vn("m")) });
+    let (doc, _) = decl(doc, "s", VarDecl::size(t, wr(named("m"), mm(1.0))));
+    let set = DocEdit::SetParam { node: a, slot: SlotId::Distance, value: dia("s").into(), fresh: vec![] };
+    match doc.apply(&set, Tol::witness()) { Ok(x) => { let ev = run(&x.doc); println!("accepted; {:?}", failure(&ev, a).map(|e| say(&x.doc, e))); } Err(e) => println!("refused {}", say(&doc, &e)) }
+}
+
+/// A table, a size and its reader in one edit.
+#[test]
+fn q4_fresh() {
+    let doc = ProfileDoc::empty_derived("q4", Tol::witness());
+    let s = 0.004;
+    let (doc, p) = insert(doc, Node::Profile(fixture::desc(vec![vec![(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)]])));
+    let fresh = vec![
+        FreshEntry { name: Some(vn("threads")), decl: VarDecl::Threads(ThreadTable::iso_metric_coarse()) },
+        FreshEntry { name: Some(vn("s")), decl: VarDecl::size(vn("threads"), row("M6")) },
+    ];
+    for (what, h) in [("by name", pit("s")), ("fresh[1]", Formula::fresh(1, Dimension::Length))] {
+        let e = DocEdit::InsertNode { node: Box::new(Node::Extrude { profile: p.into(), distance: h, slide: straight() }), fresh: fresh.clone() };
+        println!("{what}: {:?}", doc.apply(&e, Tol::witness()).map(|a| { let id = a.record.minted.unwrap(); run(&a.doc).usable(id).is_ok() }).map_err(|e| say(&doc, &e)));
+    }
+}
+
+/// Duals through a size.
+#[test]
+fn q5_stackup() {
+    let (doc, t) = coarse("q5");
+    let dist = |v: f64| VarDecl::Free(FreeVar::continuous_with(Dimension::Length, v, Distribution::Normal { sigma: 0.0001 }));
+    let (doc, _) = decl(doc, "w", dist(0.006));
+    let (doc, _) = decl(doc, "s", VarDecl::size(t, wr(Formula::mul(scl(2.0), named("w")).unwrap(), mm(1.0))));
+    let (doc, v) = decl(doc, "v", VarDecl::Defined(Formula::sub(Formula::mul(scl(3.0), dia("s")).unwrap(), pit("s")).unwrap()));
+    let r = editor_core::stackup::sensitivities(&doc, v, None, None, false, None, &Stop::default(), Tol::witness());
+    println!("want d = 6: {:?}", r.map(|r| r.into_iter().map(|s| format!("{s:?}").chars().take(300).collect::<String>()).collect::<Vec<_>>()).map_err(|e| format!("{e:?}")));
+    println!("unused {:?}", doc.unused().vars.iter().map(|v| doc.var_name(*v).map(|n| n.to_string())).collect::<Vec<_>>());
+}
+
+/// Wrong files, by path.
+#[test]
+fn q6_files() {
+    let (doc, t) = coarse("q6");
+    let (doc, s) = decl(doc, "s", VarDecl::size(t, row("M6")));
+    let (doc, w) = decl(doc, "w", VarDecl::size(t, wr(mm(6.0), mm(0.75))));
+    let (doc, wide) = decl(doc, "wide", VarDecl::Free(FreeVar::continuous(Dimension::Scalar, 6.0)));
+    let (doc, _) = post(doc, pit("s"));
+    let text = save(&doc, Tol::witness()).unwrap();
+    let id = |v: VarId| v.0.to_string();
+    let go = |what: &str, f: &dyn Fn(&mut serde_json::Value)| {
+        let torn = crate::wire::doctored(&text, |j| f(j));
+        println!("{what}: {}", match load(&torn, Tol::witness()) { Ok(_) => "LOADED".to_owned(), Err(e) => format!("{}", e.to_string().chars().take(330).collect::<String>()) });
+    };
+    fn keyed(j: &mut serde_json::Value, v: VarId) -> &mut serde_json::Value { &mut j["snapshot"]["vars"][v.0.to_string()]["def"] }
+    for unit in ["deg", "parsec", "in"] { go(unit, &|j| keyed(j, t)["Threads"]["rows"][0]["pitch"]["display_unit"] = unit.into()); }
+    go("extra key in a row", &|j| keyed(j, t)["Threads"]["rows"][0]["class"] = "6g".into());
+    go("no source", &|j| keyed(j, t)["Threads"]["source"] = "".into());
+    go("twice", &|j| keyed(j, t)["Threads"]["rows"][0]["name"] = "M6".into());
+    go("no rows", &|j| keyed(j, t)["Threads"]["rows"] = serde_json::json!([]));
+    go("name with control characters", &|j| keyed(j, t)["Threads"]["rows"][0]["name"] = "M1\n\u{1b}[31m.6".into());
+    go("table unnamed", &|j| { j["snapshot"]["var_names"].as_object_mut().unwrap().remove(&id(t)).unwrap(); });
+    go("size of a scalar", &|j| keyed(j, s)["Size"]["table"] = id(wide).into());
+    go("size of a size", &|j| keyed(j, s)["Size"]["table"] = id(w).into());
+    go("size of itself", &|j| keyed(j, s)["Size"]["table"] = id(s).into());
+    go("size's pitch a scalar", &|j| { let k = keyed(j, w); println!("   written {}", k); k["Size"]["size"]["Written"]["pitch"] = serde_json::json!({"Var": {"var": id(wide), "dim": "Scalar"}}); });
+    go("size's pitch its own", &|j| keyed(j, w)["Size"]["size"]["Written"]["pitch"] = serde_json::json!({"Size": {"size": id(w), "length": "Pitch"}}));
+    go("kind and def differ", &|j| j["snapshot"]["vars"][id(s)]["kind"] = "ThreadTable".into());
+    go("size length named lead", &|j| keyed(j, w)["Size"]["size"]["Written"]["pitch"] = serde_json::json!({"Size": {"size": id(s), "length": "Lead"}}));
+}
+
+/// The words.
+#[test]
+fn q7_words() {
+    let (doc, t) = coarse("q7");
+    let (doc, s) = decl(doc, "s", VarDecl::size(t, row("M6")));
+    let (doc, p) = post(doc, pit("s"));
+    for n in ["M6x0.75", "1/4-20", "M6\nx: built", "M24 "] {
+        let Ok(name) = ThreadName::new(n) else { println!("{n:?} no name"); continue };
+        let d = define(&doc, s, VarDecl::size(t, ThreadSize::Row(name))).unwrap();
+        println!("{n:?}: {}", say(&d, failure(&run(&d), p).unwrap()));
+    }
+    println!("value on table: {:?}", doc.apply(&DocEdit::SetVarValue { var: t.into(), value: FreeValue::Continuous(1.0) }, Tol::witness()).map(|_| ()).map_err(|e| say(&doc, &e)));
+    println!("its recourse: {:?}", define(&doc, t, VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0))).map(|_| ()).map_err(|e| say(&doc, &e)));
+}
+
+/// A family whose place reads a size that reads the index, against the same by plain definitions.
+#[test]
+fn q8_family() {
+    for through in [false, true] {
+        let (doc, t) = coarse("q8");
+        let (doc, slab) = crate::blocks::block(doc, (-1.0, 9.0), (-1.0, 9.0), 1.0);
+        let (doc, i) = fixture::index(doc, "i", 3);
+        let along = Formula::mul(fixture::scalar_of(i), len(2.0)).unwrap();
+        let (doc, x) = if through {
+            let (doc, _) = decl(doc, "s", VarDecl::size(t, wr(along, mm(1.0))));
+            (decl(doc, "u", VarDecl::size(t, wr(Formula::mul(scl(1.0), dia("s")).unwrap(), mm(1.0)))).0, dia("u"))
+        } else { (decl(doc, "u", VarDecl::Defined(along)).0, named("u")) };
+        let (doc, b) = crate::blocks::block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+        let (doc, fam) = fixture::family_of(doc, b, vec![(Coord::slide(TargetAxis::X), x)]);
+        let _ = slab;
+        let ev = run(&doc);
+        println!("through {through}: {:?}", match ev.usable(fam) { Ok(v) => format!("{:?}", v.payload).chars().take(120).collect::<String>(), Err(e) => format!("{e:?}") });
+        println!("   recomputed {}", ev.recomputed);
+    }
+}
