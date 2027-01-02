@@ -2,7 +2,7 @@
 id: an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere
 kind: issue
 title: An edge between two near-parallel plane records stores Intersection of their pair, whose own line runs a unit away, certified within band
-status: open
+status: dispatched
 opened: 2026-12-11
 priority: P1
 cost: M
