@@ -6,7 +6,6 @@
 
 use core::f64::consts::PI;
 
-use geom::surfaces::screw::general_routes_of;
 use profile::{ConstructedProfile, Start, start};
 use sweep::{ScrewExtent, ScrewSection, screw_sweep};
 use topo::{
@@ -611,9 +610,14 @@ fn square_bar(
         profile: &profile,
         at: p2(0.0, 0.0),
     };
-    screw_sweep(section, climb, ScrewExtent::Turns(length / climb.abs()), tol())
-        .unwrap()
-        .body
+    screw_sweep(
+        section,
+        climb,
+        ScrewExtent::Turns(length / climb.abs()),
+        tol(),
+    )
+    .unwrap()
+    .body
 }
 
 /// **A twisted bar turned down until a flat side is all but whole**: the tool
@@ -874,74 +878,171 @@ fn a_square_thread_is_turned_bored_and_joined() {
     }
 }
 
-/// **A cut that takes a window out of a wall is refused with its way
-/// through**: a tool that begins and ends inside a twisted bar whose flat
-/// side comes nearer the axis than the tool is wide. The same tool run out of
-/// an end of the bar cuts it.
+/// A bar of 6 mm by [`square_bar`] whose sides to the left and the right are
+/// out of reach of a cylinder of 1.9 mm, and the two others within it.
+struct Windowed {
+    pose: Pose,
+    bar: AtRestBody<f64>,
+}
+
+impl Windowed {
+    const SIDES: [f64; 4] = [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3];
+    /// What each unit of the bar's length holds.
+    const ACROSS: f64 = 4.0 * 1.75e-3 * 2.1e-3;
+    const WHOLE: f64 = Self::ACROSS * 6.0e-3;
+
+    /// One of each hand, upright and leaning.
+    fn both() -> [(&'static str, Self); 2] {
+        [
+            ("right", Pose::upright(), 10.0e-3),
+            ("left", Pose::leaning(), -10.0e-3),
+        ]
+        .map(|(what, pose, climb)| {
+            let bar = square_bar(&pose, (climb, 6.0e-3), Self::SIDES);
+            (what, Self { pose, bar })
+        })
+    }
+
+    /// A cylinder of `radius` between two heights in millimetres.
+    fn tool(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
+        self.pose.bar(radius, (1.0e-3 * from, 1.0e-3 * to))
+    }
+
+    /// The bar less a cylinder.
+    fn cut(&self, what: &str, radius: f64, over: (f64, f64)) -> BooleanBody<f64> {
+        square::made_holed(what, || {
+            topo::subtract(&self.bar, &self.tool(radius, over), tol())
+        })
+    }
+}
+
+/// What the bar holds within `radius` of its axis, over `height` millimetres.
+fn within_bar(radius: f64, height: f64) -> f64 {
+    1.0e-3 * height * within_sides(radius, Windowed::SIDES)
+}
+
+/// `made` stands through every stage and holds `want`, in so many of the
+/// screw's walls with so many windows in them.
+fn stands_holed(what: &str, made: &BooleanBody<f64>, want: f64, (walls, holes): (usize, usize)) {
+    square::stands_holed(what, made, want, walls);
+    let body = &made.body;
+    let rings: usize = (body.faces())
+        .filter(|&(f, _)| body.face_surface(f).unwrap().screw().is_some())
+        .map(|(_, face)| face.rings.len())
+        .sum();
+    assert_eq!(rings, holes, "{what}: windows");
+}
+
+/// **A tool that begins and ends inside a twisted bar takes a window out of
+/// each flat side that it comes past**, and one joined to the bar stands out
+/// of such a window, whichever of the two is first.
+///
+/// *Red where* the window is left in the wall's measure or counted twice.
 #[test]
-fn a_window_cut_in_a_wall_is_refused_by_its_way_through() {
-    let pose = Pose::upright();
-    let bar = square_bar(&pose, (10.0e-3, 4.0e-3), [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3]);
+fn a_window_is_cut_in_a_wall_and_a_round_bar_stands_out_of_one() {
     let radius = 1.9e-3;
-    let inside = pose.bar(radius, (1.0e-3, 3.0e-3));
-    // The holed wall is read by the general route, which is the guard's to know.
-    let (cut, _) = general_routes_of(|| topo::subtract(&bar, &inside, tol()));
-    let why = cut.expect_err("a window");
-    assert!(matches!(why, BooleanError::ResultInvalid { .. }), "{why:?}");
-    let says = why.render(geom_brep::recourse::Reading::Build);
-    assert!(
-        says.contains("a hole in a screw's wall") && says.contains("run the cut on past an end"),
-        "{says}"
-    );
-    let out = pose.bar(radius, (1.0e-3, 5.0e-3));
-    let left = tried("run out", || topo::subtract(&bar, &out, tol()));
-    let sides = [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3];
-    let want = 4.0 * 1.75e-3 * 2.1e-3 * 4.0e-3 - within_sides(radius, sides) * 3.0e-3;
-    stands_walls("run out", &left, want, 4);
+    for (hand, scene) in Windowed::both() {
+        let cut = scene.cut(hand, radius, (1.0, 2.0));
+        let kept = within_bar(radius, 1.0);
+        let want = Windowed::WHOLE - kept;
+        stands_holed(&format!("{hand}: cut"), &cut, want, (4, 2));
+        let tool = scene.tool(radius, (1.0, 2.0));
+        let want = Windowed::WHOLE + bar_volume(radius, 1.0e-3) - kept;
+        for (a, b) in [(&scene.bar, &tool), (&tool, &scene.bar)] {
+            let one = square::made_holed(hand, || topo::union(a, b, tol()));
+            stands_holed(&format!("{hand}: joined"), &one, want, (4, 2));
+        }
+    }
+}
+
+/// **Several windows in one wall**: one over another, two beside each other
+/// that a tube leaves, four by two tubes, and one with a step in it.
+///
+/// *Red where* a second hole is dropped, or holes at the same heights are
+/// taken for one.
+#[test]
+fn a_wall_holds_several_windows() {
+    let (wide, thin) = (1.9e-3, 1.8e-3);
+    for (hand, scene) in Windowed::both() {
+        let tube = |over: (f64, f64)| {
+            let bore = scene.tool(thin, (over.0 - 1.0, over.1 + 1.0));
+            made("tube", || {
+                topo::subtract(&scene.tool(wide, over), &bore, tol())
+            })
+            .body
+        };
+        let then = |what: &str, first: &BooleanBody<f64>, tool: &AtRestBody<f64>| {
+            square::made_holed(what, || topo::subtract(&first.body, tool, tol()))
+        };
+        let first = scene.cut(hand, wide, (1.0, 2.0));
+        let over = then(hand, &first, &scene.tool(wide, (3.0, 4.5)));
+        let want = Windowed::WHOLE - within_bar(wide, 2.5);
+        stands_holed(&format!("{hand}: one over another"), &over, want, (4, 4));
+
+        let stepped = then(hand, &first, &scene.tool(thin, (2.0, 3.0)));
+        let want = Windowed::WHOLE - within_bar(wide, 1.0) - within_bar(thin, 1.0);
+        stands_holed(&format!("{hand}: stepped"), &stepped, want, (4, 2));
+
+        let ring = |height: f64| within_bar(wide, height) - within_bar(thin, height);
+        let beside = square::made_holed(hand, || {
+            topo::subtract(&scene.bar, &tube((1.0, 2.0)), tol())
+        });
+        let want = Windowed::WHOLE - ring(1.0);
+        stands_holed(&format!("{hand}: beside"), &beside, want, (4, 4));
+        let four = then(hand, &beside, &tube((3.0, 4.5)));
+        let want = Windowed::WHOLE - ring(2.5);
+        stands_holed(&format!("{hand}: four"), &four, want, (4, 8));
+    }
+}
+
+/// **A wall with a window in it is cut again**: square to the axis, through
+/// the window and clear of it, and by a cylinder that runs out of an end.
+#[test]
+fn a_wall_with_a_window_in_it_is_cut_again() {
+    let radius = 1.9e-3;
+    for (hand, scene) in Windowed::both() {
+        let first = scene.cut(hand, radius, (1.0, 2.0));
+        for (what, tool, want, holes) in [
+            (
+                "through it",
+                scene.tool(4.0e-3, (1.5, 9.0)),
+                1.5e-3 * Windowed::ACROSS - within_bar(radius, 0.5),
+                0,
+            ),
+            (
+                "past it",
+                scene.tool(4.0e-3, (2.5, 9.0)),
+                2.5e-3 * Windowed::ACROSS - within_bar(radius, 1.0),
+                2,
+            ),
+            (
+                "out of an end",
+                scene.tool(radius, (4.0, 9.0)),
+                Windowed::WHOLE - within_bar(radius, 3.0),
+                2,
+            ),
+        ] {
+            let what = format!("{hand}: {what}");
+            let left = square::made_holed(&what, || topo::subtract(&first.body, &tool, tol()));
+            stands_holed(&what, &left, want, (4, holes));
+        }
+    }
 }
 
 #[test]
-fn zz_probe_windows() {
-    let sides = [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3];
-    let (radius, length) = (1.9e-3, 6.0e-3);
-    let whole = 4.0 * 1.75e-3 * 2.1e-3 * length;
-    for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
-        let bar = square_bar(&pose, (hand * 10.0e-3, length), sides);
-        let t1 = pose.bar(radius, (1.0e-3, 2.0e-3));
-        let t2 = pose.bar(radius, (3.0e-3, 4.5e-3));
-        let say = |what: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64| {
-            let b = match got {
-                Err(e) => { eprintln!("PROBE {what}: REFUSED {}", e.render(geom_brep::recourse::Reading::Build)); return None }
-                Ok(BooleanResult::Empty) => { eprintln!("PROBE {what}: empty"); return None }
-                Ok(BooleanResult::Body(b)) => b,
-            };
-            let (r, g) = general_routes_of(|| topo::validate_geometric(&b.body, tol()).map(|_| ()));
-            eprintln!("PROBE {what}: tier3 {r:?} general {g:?}");
-            let (r, g) = general_routes_of(|| topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume));
-            eprintln!("PROBE {what}: volume {r:?} want {want:e} general {g:?}");
-            let (r, g) = general_routes_of(|| topo::validate_pseudomanifold(&b.body, b.contacts(), tol()).map(|_| ()));
-            eprintln!("PROBE {what}: census {r:?} general {g:?}");
-            let (r, g) = general_routes_of(|| mesh::tessellate(&b.body, 1.0e-4, tol()).map(|m| m.patches.iter().flat_map(|p| &p.triangles).map(|t| {
-                let [a,b,c] = t.map(|i| m.positions[i as usize] - geom_core::Point3::origin()); a.dot(b.cross(c))/6.0 }).sum::<f64>()).map_err(|e| e.to_string()));
-            eprintln!("PROBE {what}: mesh {r:?} general {g:?}");
-            Some(b)
-        };
-        let w = within_sides(radius, sides);
+fn zz_probe_long() {
+    for length in [10.0e-3, 50.0e-3, 100.0e-3] {
+        let pose = Pose::upright();
+        let bar = square_bar(&pose, (10.0e-3, length), Windowed::SIDES);
         let t0 = std::time::Instant::now();
-        let one = say("less one", topo::subtract(&bar, &t1, tol()), whole - w * 1.0e-3);
-        say("union", topo::union(&bar, &t1, tol()), whole + bar_volume(radius, 1.0e-3) - w * 1.0e-3);
-        say("union back", topo::union(&t1, &bar, tol()), whole + bar_volume(radius, 1.0e-3) - w * 1.0e-3);
-        say("tool less bar", topo::subtract(&t1, &bar, tol()), bar_volume(radius, 1.0e-3) - w * 1.0e-3);
-        say("shared", topo::intersect(&t1, &bar, tol()), w * 1.0e-3);
-        if let Some(one) = one {
-            say("less two", topo::subtract(&one.body, &t2, tol()), whole - w * 2.5e-3);
-            let end = pose.bar(4.0e-3, (1.5e-3, 9.0e-3));
-            say("cut by a plane in the window", topo::subtract(&one.body, &end, tol()), (whole/length - 0.0) * 1.5e-3 - w * 0.5e-3);
-            let end = pose.bar(4.0e-3, (2.5e-3, 9.0e-3));
-            say("cut by a plane beside the window", topo::subtract(&one.body, &end, tol()), whole/length * 2.5e-3 - w * 1.0e-3);
-            let out = pose.bar(radius, (4.0e-3, 9.0e-3));
-            say("and run out", topo::subtract(&one.body, &out, tol()), whole - w * 3.0e-3);
-        }
-        eprintln!("PROBE took {:?}", t0.elapsed());
+        let cut = topo::subtract(&bar, &pose.bar(1.9e-3, (1.0e-3, 2.0e-3)), tol());
+        let a = t0.elapsed();
+        let run = topo::subtract(&bar, &pose.bar(1.9e-3, (-1.0e-3, 2.0e-3)), tol());
+        let b = t0.elapsed() - a;
+        eprintln!(
+            "PROBE {length}: window {a:?} {:?}; run out {b:?} {:?}",
+            cut.map(|_| ()).err(),
+            run.map(|_| ()).err()
+        );
     }
 }

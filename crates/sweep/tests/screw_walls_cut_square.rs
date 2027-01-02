@@ -136,9 +136,42 @@ pub(super) fn made(
     what: &str,
     op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
 ) -> BooleanBody<f64> {
+    made_reading(none_but_a_ray, what, op)
+}
+
+/// [`made`], of a body with windows in its walls.
+pub(super) fn made_holed(
+    what: &str,
+    op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
+) -> BooleanBody<f64> {
+    made_reading(none_but_a_ray_or_a_ring, what, op)
+}
+
+/// Whether these general readings of a screw's wall are ones to expect.
+type Reads = fn(&[&str]) -> bool;
+
+/// [`none_but_a_ray`], and the two readings of a wall's holes, which have no
+/// other way
+/// (`work/finethread/a-window-in-a-screws-wall-is-placed-by-the-walls-cells.md`).
+fn none_but_a_ray_or_a_ring(general: &[&str]) -> bool {
+    general.iter().all(|stage| {
+        none_but_a_ray(&[stage])
+            || [
+                "the place of a ring in its face",
+                "the region of a face with a ring",
+            ]
+            .contains(stage)
+    })
+}
+
+fn made_reading(
+    reads: Reads,
+    what: &str,
+    op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
+) -> BooleanBody<f64> {
     let (result, general) = general_routes_of(op);
     let result = result.unwrap_or_else(|e| panic!("{what}: {e}"));
-    assert!(none_but_a_ray(&general), "{what}: {general:?}");
+    assert!(reads(&general), "{what}: {general:?}");
     match result {
         BooleanResult::Body(body) => body,
         BooleanResult::Empty => panic!("{what}: empty"),
@@ -155,6 +188,10 @@ fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
 /// stray from its screw; `screws` walls of it are screws'; and what each of
 /// their edges states names the walls that the edge lies on.
 pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, screws: usize) {
+    holds_reading(none_but_a_ray, what, made, want, screws);
+}
+
+fn holds_reading(reads: Reads, what: &str, made: &BooleanBody<f64>, want: f64, screws: usize) {
     let body = &made.body;
     let (measured, general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -165,7 +202,7 @@ pub(super) fn holds_walls(what: &str, made: &BooleanBody<f64>, want: f64, screws
             .expect("the resolution is met")
             .enclosure()
     });
-    assert!(none_but_a_ray(&general), "{what}: {general:?}");
+    assert!(reads(&general), "{what}: {general:?}");
     let by = tol().eps() / 3.9 * measured.surface_area;
     let (lo, hi) = measured.volume.expect("a volume").pair();
     assert!(
@@ -227,10 +264,25 @@ pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count
     stands_meshed(what, made, want, count, 0.05);
 }
 
+/// [`stands_walls`], for a body with windows in its walls.
+pub(super) fn stands_holed(what: &str, made: &BooleanBody<f64>, want: f64, count: usize) {
+    stands_reading(none_but_a_ray_or_a_ring, what, made, want, (count, 0.05));
+}
+
 /// [`stands_walls`], for a body whose mesh strays from it by more: `by` of
 /// what it holds.
 pub(super) fn stands_meshed(what: &str, made: &BooleanBody<f64>, want: f64, count: usize, by: f64) {
-    holds_walls(what, made, want, count);
+    stands_reading(none_but_a_ray, what, made, want, (count, by));
+}
+
+fn stands_reading(
+    reads: Reads,
+    what: &str,
+    made: &BooleanBody<f64>,
+    want: f64,
+    (count, by): (usize, f64),
+) {
+    holds_reading(reads, what, made, want, count);
     let ((), general) = general_routes_of(|| {
         if tol().eps() < 1.0e-7 {
             topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
@@ -238,7 +290,7 @@ pub(super) fn stands_meshed(what: &str, made: &BooleanBody<f64>, want: f64, coun
         }
         meshed_within(what, &made.body, want, by * want.max(m6_climb()));
     });
-    assert!(none_but_a_ray(&general), "{what}: {general:?}");
+    assert!(reads(&general), "{what}: {general:?}");
 }
 
 /// What a bar of `radius` and `height` holds.

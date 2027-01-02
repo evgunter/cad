@@ -3607,7 +3607,7 @@ pub(crate) mod standing_tests {
         ),
         (
             "ScrewWallHoled",
-            "a screw's wall with a window in it; a cut that runs out past an end avoids it",
+            "a screw's wall whose holes are not shown apart; a cut that runs out past an end avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",
