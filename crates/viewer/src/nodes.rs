@@ -943,10 +943,14 @@ pub struct Moulded {
     pub of: String,
     /// The angle asked, for a draft; `None` for a release.
     pub angle: Option<Bound>,
+    /// Along what the part is pulled ([`pull_said`]).
+    pull: String,
     /// The verdict, of a pattern's members the worst.
     pub verdict: MouldVerdict,
-    /// What the verdict is about, in the document's words: the face that
-    /// falls short, or the two that a line runs between.
+    /// The names of the faces that break it, as the body's own table spells
+    /// them: a pattern's member's as its family's, which say the member.
+    faces: Vec<StableName>,
+    /// The faces that break it, in the document's words.
     told: String,
     /// Why it was not decided.
     why: Option<Sentence>,
@@ -1040,12 +1044,13 @@ impl Moulded {
         self.verdict.number()
     }
 
-    /// **What is asked**, in `notation`: `<body> releases`, or
-    /// `draft of <faces> ≥ 2°`.
+    /// **What is asked**, in `notation`: `<body> releases along <pull>`, or
+    /// `draft of <faces> ≥ 2° along <pull>`.
     pub fn asked(&self, notation: Notation) -> String {
+        let Self { of, pull, .. } = self;
         match &self.angle {
-            None => format!("{} releases", self.of),
-            Some(angle) => format!("draft of {} ≥ {}", self.of, angle.spelled(notation)),
+            None => format!("{of} releases {pull}"),
+            Some(angle) => format!("draft of {of} ≥ {} {pull}", angle.spelled(notation)),
         }
     }
 
@@ -1066,7 +1071,7 @@ impl Moulded {
         };
         let found = match &self.verdict {
             MouldVerdict::Releases(ReleaseVerdict::Undercut(line)) => Some(format!(
-                "found an undercut of {} between {}, and one on every line within {}",
+                "found an undercut of at least {} between {}, and one on every line within {}",
                 said(line.gap, Dimension::Length),
                 self.told,
                 said(line.reach, Dimension::Length)
@@ -1099,15 +1104,8 @@ impl Moulded {
     }
 
     /// The names of the faces that break it.
-    pub fn faces(&self) -> Vec<&StableName> {
-        self.verdict
-            .faces()
-            .into_iter()
-            .filter_map(|face| match &face.cited {
-                pncad::document::SiteName::Named(name) => Some(name),
-                pncad::document::SiteName::NotNamed { .. } => None,
-            })
-            .collect()
+    pub fn faces(&self) -> &[StableName] {
+        &self.faces
     }
 }
 
@@ -1149,45 +1147,128 @@ pub(crate) fn mould_failure(
             return None;
         }
     };
-    let of = *asked_of(doc, id).first()?;
-    let body = doc.selection(of).map_or(of, |select| select.body.read);
+    let body = moulded_body(doc, id)?.read;
     Some(MouldFailure {
         output: evaluation.read_port(body)?,
         space: doc.operand_space(&pncad::document::Operand::Var(body)),
-        faces: moulded.faces().into_iter().cloned().collect(),
+        faces: moulded.faces,
         points: (points.into_iter())
             .map(|[x, y, z]| pncad::geom_core::Point3::new(x, y, z))
             .collect(),
     })
 }
 
-/// **A row of a claim about a mould**: of `of`, at `angle` for a draft,
-/// its verdicts one per member of the pattern it reads, or one. `None`
-/// only where a pattern has no member to ask it of.
-fn moulded(
+/// **The body that the claim `id` about a mould is of**, through the source
+/// that reads it: a body whole, or a pattern's member at its indices. `None`
+/// for a node that claims nothing of a mould.
+pub(crate) fn moulded_body(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+) -> Option<pncad::document::BodyRead<pncad::document::VarId>> {
+    let of = match doc.node(id)? {
+        Node::Assertion(editor_core::Claim::Releases { body: of, .. })
+        | Node::Assertion(editor_core::Claim::LeastDraft { faces: of, .. }) => *of,
+        _ => return None,
+    };
+    Some(match doc.selection(of) {
+        Some(select) => doc.selected_body(select),
+        None => doc.through_sources(of),
+    })
+}
+
+/// **Along what a part is pulled, said**: `along the normal of <face>`, or
+/// `against` it where the pull is the flip of one, so that two claims of one
+/// part are told apart by their pulls.
+fn pull_said(
     doc: &Doc<ProfileProgram>,
     by: Speaker<'_>,
-    (of, angle): (pncad::document::VarId, Option<pncad::document::VarId>),
+    pull: &pncad::document::pose::RoleRead<pncad::document::VarId>,
+) -> String {
+    use pncad::document::VarDef;
+    use pncad::document::pose::PoseDef;
+    // A pull with a name is said by it; one written in place, by what it is
+    // read off.
+    let in_place = |var| match doc.var(var)?.def() {
+        VarDef::Pose(def) if doc.var_name(var).is_none() => Some(def),
+        _ => None,
+    };
+    let (way, pull) = match in_place(pull.read) {
+        Some(PoseDef::Flip { pose }) if pull.role.is_none() => ("against", pose),
+        _ => ("along", pull),
+    };
+    let of = match in_place(pull.read) {
+        Some(PoseDef::Plane { face }) => seat_said(doc, by, *face),
+        _ => seat_said(doc, by, pull.read),
+    };
+    match pull.role {
+        Some(role) => format!("{way} the {role} of {of}"),
+        None => format!("{way} {of}"),
+    }
+}
+
+/// **The name of a claim's face in its body's own table.** A claim asked of
+/// each member of a pattern names a face as the member does, which is every
+/// member's name for it: `at` is the body read and the claim's own member,
+/// whose family's name it is answered as.
+fn face_in_table(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    id: RecipeNodeId,
+    (body, member): (
+        &pncad::document::BodyRead<pncad::document::VarId>,
+        Option<usize>,
+    ),
+    name: &StableName,
+) -> StableName {
+    let own = || {
+        let family = doc.operation_of(body.read)?;
+        let read = crate::world::members_read(doc, id, family, &body.at)?;
+        let at = usize::try_from(*read.get(member?)?).ok()?;
+        let key = crate::world::members_of(doc, family)?.into_iter().nth(at)?;
+        let key = (key.into_iter())
+            .map(|value| u32::try_from(value).ok())
+            .collect::<Option<Vec<_>>>()?;
+        pncad::select::family_entity(evaluation, body.read, &key, name)
+    };
+    own().unwrap_or_else(|| name.clone())
+}
+
+/// **The row of the claim `id` about a mould**: of `of`, along `pull`, at
+/// `angle` for a draft, its verdicts one per member of the pattern it reads,
+/// or one. `None` only where a pattern has no member to ask it of.
+fn moulded(
+    (doc, evaluation, by): (&Doc<ProfileProgram>, &Evaluation<f64>, Speaker<'_>),
+    id: RecipeNodeId,
+    (of, pull, angle): (
+        pncad::document::VarId,
+        &pncad::document::pose::RoleRead<pncad::document::VarId>,
+        Option<pncad::document::VarId>,
+    ),
     verdicts: Vec<MouldVerdict>,
     family: bool,
 ) -> Option<Moulded> {
-    let worst = (verdicts.iter())
-        .min_by(|a, b| {
-            let off = |v: &MouldVerdict| v.number().unwrap_or(0.0);
-            a.judged().cmp(&b.judged()).then(off(b).total_cmp(&off(a)))
-        })?
-        .clone();
+    let (member, worst) = (verdicts.iter().enumerate()).min_by(|(_, a), (_, b)| {
+        let off = |v: &MouldVerdict| v.number().unwrap_or(0.0);
+        a.judged().cmp(&b.judged()).then(off(b).total_cmp(&off(a)))
+    })?;
+    let worst = worst.clone();
     let members = family.then(|| Members {
         count: (verdicts.iter())
             .filter(|verdict| verdict.judged() == worst.judged())
             .count(),
         of: verdicts.len(),
     });
-    let told: Vec<String> = worst
-        .faces()
-        .into_iter()
-        .map(|face| said_in(doc, &pncad::document::Said(face, by).sentence()))
-        .collect();
+    let body = moulded_body(doc, id)?;
+    let (mut faces, mut told) = (Vec::new(), Vec::new());
+    for face in worst.faces() {
+        let mut face = face.clone();
+        if let pncad::document::SiteName::Named(name) = &mut face.cited {
+            let at = (&body, family.then_some(member));
+            *name = face_in_table(doc, evaluation, id, at, name);
+            faces.push(name.clone());
+        }
+        told.push(said_in(doc, &pncad::document::Said(&face, by).sentence()));
+    }
     let why = (worst.judged() == Judged::Undecided).then(|| match &worst {
         MouldVerdict::Releases(verdict) => pncad::document::Said(verdict, by).sentence(),
         MouldVerdict::Draft(verdict) => pncad::document::Said(verdict, by).sentence(),
@@ -1195,7 +1276,9 @@ fn moulded(
     Some(Moulded {
         of: seat_said(doc, by, of),
         angle: angle.map(|var| bound_said(doc, var, pncad::document::Dimension::Angle)),
+        pull: pull_said(doc, by, pull),
         verdict: worst,
+        faces,
         told: told.join(" and "),
         why,
         members,
@@ -1454,13 +1537,33 @@ fn bound_said(
 
 /// **What a claim's seat reads, said**: a selection its faces; a body its
 /// read — a copy's as the body it places ([`crate::world::copy_source`]),
-/// the part the author picked.
+/// the part the author picked, and a pattern's member by its indices.
 fn seat_said(doc: &Doc<ProfileProgram>, by: Speaker<'_>, var: pncad::document::VarId) -> String {
     match doc.selection(var) {
         Some(selection) if !selection.names.is_empty() => said_in(
             doc,
             &entities_said(&selection.names, None, by.through(selection.body.read)),
         ),
+        // A member read in place has no name of its own.
+        _ if doc.var_name(var).is_none() && doc.source(var).is_some() => {
+            let read = doc.through_sources(var);
+            let at: Vec<String> = (read.at.iter())
+                .map(|&at| {
+                    said_in(
+                        doc,
+                        &pncad::document::sentence!(by.formula(&doc.written(
+                            &editor_core::Expr::var(at, pncad::document::Dimension::Count)
+                        ),)),
+                    )
+                })
+                .collect();
+            let of = said_in(doc, &pncad::document::sentence!(by.read(read.read)));
+            if at.is_empty() {
+                of
+            } else {
+                format!("{of}[{}]", at.join(", "))
+            }
+        }
         _ => said_in(
             doc,
             &pncad::document::sentence!(
@@ -2482,8 +2585,8 @@ fn requirement_readout(
         }
         (Claim::Releases { .. } | Claim::LeastDraft { .. }, stand) => {
             let of = match claim {
-                Claim::LeastDraft { faces, angle, .. } => (*faces, Some(*angle)),
-                Claim::Releases { body, .. } => (*body, None),
+                Claim::LeastDraft { faces, pull, angle } => (*faces, pull, Some(*angle)),
+                Claim::Releases { body, pull } => (*body, pull, None),
                 Claim::Value { .. } | Claim::Clearance { .. } => {
                     unreachable!("the arm is a claim about a mould")
                 }
@@ -2501,7 +2604,7 @@ fn requirement_readout(
                     true,
                 ),
             };
-            moulded(doc, by, of, verdicts, family).map(Readout::Mould)
+            moulded((doc, evaluation, by), id, of, verdicts, family).map(Readout::Mould)
         }
         (
             Claim::Value {
@@ -2668,8 +2771,8 @@ fn split_emptiness(above: &SplitSide<f64>, below: &SplitSide<f64>) -> Option<Emp
 }
 
 /// **What the requirement `id` is asked of**: a clearance's two seats, the
-/// body or the faces of a claim about a mould, or what the measures under a bounded value read. Empty for a node that
-/// is no requirement.
+/// body or the faces of a claim about a mould, or what the measures under a
+/// bounded value read. Empty for a node that is no requirement.
 pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad::document::VarId> {
     match doc.node(id) {
         Some(Node::Assertion(editor_core::Claim::Clearance { a, b, .. })) => vec![*a, *b],

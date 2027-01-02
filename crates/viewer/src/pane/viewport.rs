@@ -1936,8 +1936,9 @@ mod composed {
             b,
         ];
         // A tool that holds a list of faces holds nothing else but a
-        // draft's neutral plane or a mould's pull, which goes first: the list's take the slots
-        // left, and the scene's focus lights the whole of it.
+        // draft's neutral plane or a mould's pull, which goes first: the
+        // list's take the slots left, and the scene's focus lights the
+        // whole of it.
         if let Some(list) = tools.faces() {
             let neutral = tools
                 .draft()

@@ -1203,7 +1203,7 @@ pub struct RepickTool {
     /// document ([`Self::reads`]).
     followed: Option<Repicked>,
     /// The drawn body the slot's entities are on: what `Select all edges`
-    /// is about with none held, and at a draft's pull the body drafted.
+    /// is about with none held, and at a pull the body that is pulled.
     set_on: Option<crate::nodes::DrawnBody>,
     /// The session's tolerance, which a pick's dry run of the write
     /// enters the door with ([`Self::feed`]).
@@ -1521,11 +1521,21 @@ impl RepickTool {
                     }
                     _ => {}
                 }
-                // The body drafted, which a pick runs into or not.
+                // The body pulled: the one drafted, or the one a claim is of,
+                // which reads faces of it or the body itself.
+                use pncad::document::OperandSlot as O;
                 self.set_on = (node.operand_rows().into_iter())
-                    .find(|(at, _)| *at == pncad::document::OperandSlot::Walls)
-                    .and_then(|(_, walls)| crate::session::read_selection(doc, eval, reader, walls))
-                    .map(|(body, _)| body);
+                    .find(|(at, _)| matches!(at, O::Walls | O::Leaning | O::Released))
+                    .and_then(|(_, of)| match doc.selection(of) {
+                        Some(_) => crate::session::read_selection(doc, eval, reader, of)
+                            .map(|(body, _)| body),
+                        None => match doc.through_sources(of) {
+                            read if read.is_indexed() => {
+                                drawn_member(doc, reader, read.read, &read.at)
+                            }
+                            read => crate::world::read_body(doc, read.read),
+                        },
+                    });
             }
             Repicking::Plane(plane) => {
                 let role = node.seat_role(self.slot);
@@ -1954,8 +1964,9 @@ impl RepickTool {
         Some(RepickEvent::Refused(Box::new(refusal)))
     }
 
-    /// **Feed a draft's pull one selection**: the plane picked, run as the
-    /// draft tool runs it.
+    /// **Feed a pull one selection**: the plane picked, run as the tool that
+    /// writes the node runs it. A draft's runs into the body off a face of
+    /// it, and a claim's along the normal.
     fn feed_pull(
         &mut self,
         doc: &Doc<ProfileProgram>,
@@ -1964,7 +1975,8 @@ impl RepickTool {
         use crate::nodes::PickedEntity;
         use crate::session::PullSense;
         let before = self.held.clone();
-        let drafted = self.set_on;
+        let drafts = matches!(doc.node(self.node.id()), Some(Node::Draft { .. }));
+        let drafted = self.set_on.filter(|_| drafts);
         let Repicking::Pull { plane, sense } = &mut self.held else {
             return None;
         };
@@ -1983,9 +1995,10 @@ impl RepickTool {
         event.map(RepickEvent::Plane)
     }
 
-    /// **The pull of the draft whose pull or neutral plane is re-picked**,
-    /// in the landed `doc`: the plane it is square to, which way it runs,
-    /// and the body drafted. As held at the pull, and as the draft reads it
+    /// **The pull of the draft or the claim whose pull, or whose neutral
+    /// plane, is re-picked**, in the landed `doc`: the plane it is square to,
+    /// which way it runs, and the body pulled. As held at the pull, and as
+    /// the draft reads it
     /// at the neutral plane, which a re-pick moves alone. `None` at any
     /// other slot, and where no pick writes the pull.
     pub(crate) fn pull(
@@ -2751,16 +2764,25 @@ impl AssertionTool {
     /// **Take the picks the form's choice reads from here on**: `measure`'s
     /// two seats, or the pull and the faces of a claim about a mould. A
     /// face already in the first seat is the pull of a mould that holds
-    /// nothing, as the first face picked for one is.
-    pub fn asks(&mut self, doc: &Doc<ProfileProgram>, measure: AssertionMeasure) {
+    /// nothing, as the first face picked for one is, and a curved one is no
+    /// more taken than it is when picked. `eval` is the landed evaluation.
+    pub fn asks(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        measure: AssertionMeasure,
+        eval: Option<&Evaluation<f64>>,
+    ) {
+        self.mould
+            .claims_a_body(measure == AssertionMeasure::Releases);
         let turned = measure.is_of_a_mould() && !self.of_a_mould;
         self.of_a_mould = measure.is_of_a_mould();
         if turned
             && self.mould.is_empty()
             && let Some(face) = self.face(0).cloned()
         {
-            // An empty seat takes a face and has nothing to say of it.
-            let _ = self.mould.feed(doc, &Selection::Face(face), None);
+            // An empty seat takes a flat face and has nothing to say of it.
+            // A curved one stays where it was picked.
+            let _ = self.mould.feed(doc, &Selection::Face(face), eval);
         }
     }
 

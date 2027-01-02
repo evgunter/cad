@@ -3486,18 +3486,14 @@ impl DocSession {
                         cleared.faces().into_iter().filter_map(named).collect()
                     }
                     Some(nodes::Readout::Mould(moulded)) => {
-                        // Of the body the claim is asked of, as its faces are
+                        // On the body the claim is of, as its faces are
                         // named there.
-                        let of = nodes::asked_of(&run.doc, *id)
-                            .into_iter()
-                            .flat_map(asked)
-                            .next();
-                        (moulded.faces().into_iter())
-                            .filter_map(|name| {
-                                Some(SiteEntity {
-                                    output: of.as_ref()?.output,
-                                    name: Some(name.clone()),
-                                })
+                        let output = nodes::moulded_body(&run.doc, *id)
+                            .and_then(|body| eval.read_port(body.read));
+                        (moulded.faces().iter())
+                            .map(|name| SiteEntity {
+                                output,
+                                name: Some(name.clone()),
                             })
                             .collect()
                     }

@@ -1789,9 +1789,14 @@ impl Tools {
 
     /// **The open assertion tool takes the picks that `measure` reads**
     /// ([`AssertionTool::asks`]); a no-op for any other tool.
-    pub fn asks(&mut self, doc: &Doc<ProfileProgram>, measure: crate::combine::AssertionMeasure) {
+    pub fn asks(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        measure: crate::combine::AssertionMeasure,
+        eval: Option<&Evaluation<f64>>,
+    ) {
         if let Some(OpenTool::Assertion(tool)) = &mut self.open {
-            tool.asks(doc, measure);
+            tool.asks(doc, measure, eval);
         }
     }
 

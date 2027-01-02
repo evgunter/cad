@@ -136,7 +136,7 @@ impl<T: Real> core::fmt::Display for AskedDraft<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "a least draft of {} is not between 0 and 90 degrees",
+            "a least draft is asked at an angle from zero to below a right angle, which {} is not",
             geom_core::prose::computed(&self.angle, geom_core::Dimension::Angle)
         )
     }

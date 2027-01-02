@@ -88,7 +88,7 @@ edit by edit.
 """
 
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, Union, overload
+from typing import Any, Final, Generic, Literal, NoReturn, Optional, TypeAlias, TypeVar, Union, overload
 
 # --- errors -----------------------------------------------------------
 # Every subclass carries its refusal as ATTRIBUTES, never as parsed
@@ -3243,8 +3243,10 @@ class Node:
         mould in two parts, opening along the pull, lets it go.
 
         `body` and `pull` are read as `draft` reads its target and its
-        pull. The claim has no bound, and which way along the pull
-        changes nothing.
+        pull. The claim has no bound. Whether the body releases does not
+        turn on which way the pull runs, but whether it is decided can: a
+        claim left `"NotDecided"` along a pull may be `"Violated"` along
+        its flip.
 
         `Value.assertion` answers it: status `"Holds"`; `"Violated"`,
         with the line that shows it on `undercut`; or `"NotDecided"`,
@@ -3266,10 +3268,14 @@ class Node:
         degrees, and a wall parallel to it by none.
 
         `Value.assertion` answers it: status `"Holds"`; `"Violated"`,
-        with the face that falls the farthest behind on `short`; or
-        `"NotDecided"`, with `holds` None and why on `reason`. A claim of
-        no faces, or at an angle that is not from 0 to below 90 degrees,
-        asks nothing: its node fails (`least_draft`), and is no verdict.
+        with a face that falls behind on `short`; or `"NotDecided"`, with
+        `holds` None and why on `reason`. Another face may fall behind by
+        more than the one told, by up to about a quarter.
+
+        A claim that asks nothing has no verdict. One of no faces is
+        refused when the node is inserted (`selection_shape`). One at an
+        angle that is not from 0 to below 90 degrees fails its node
+        (`least_draft`).
 
         `angle` is the node's `least_draft` slot, `faces` its `leaning`
         slot and `pull` its `pull` slot, all moved by
@@ -7017,7 +7023,8 @@ class Undercut:
         """Where it enters again."""
     @property
     def gap(self) -> Length:
-        """How far apart the two are."""
+        """At least how far apart the two are. It is the overhang on this
+        one line: the part may overhang by much more elsewhere."""
     @property
     def reach(self) -> Length:
         """A distance within which every other line along the pull leaves
@@ -7054,12 +7061,17 @@ class Verdict:
     (`"Refused"`), or a release or a least draft that was not decided
     (`"NotDecided"`). None of the three is a pass.
 
+    A verdict has no truth value: `bool(verdict)`, and so `if verdict:`
+    and `assert verdict`, raises TypeError. Read `holds`.
+
     A value claim carries `measured` and `bound`. A clearance claim
     carries neither, since no clearance value exists: it carries the
     `pair` that decided it when one did, and a refusal's class as
     `refusal`. A release that does not hold carries its `undercut`, and a
-    least draft its `short` face. `reason` says why there is no verdict, with its
-    recourse."""
+    least draft its `short` face. `reason` says why there is no verdict,
+    with its recourse."""
+
+    def __bool__(self) -> NoReturn: ...
 
     @property
     def status(self) -> str:

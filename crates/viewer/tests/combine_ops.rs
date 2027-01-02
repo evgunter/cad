@@ -3500,7 +3500,9 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
                     name: pncad::prelude::StableName {
                         kind: pncad::prelude::EntityKind::Face,
                         node: body,
-                        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                        path: vec![editor_core::test_support::synthetic_cap(
+                            pncad::select::CapEnd::End,
+                        )],
                     },
                     node: body,
                     body: 0,

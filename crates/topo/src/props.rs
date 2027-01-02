@@ -34,7 +34,7 @@
 //!
 //! The file is also the per-scalar POLICY home: [`AtRestPolicy`], which
 //! says for each scalar which at-rest gates it runs and which injected
-//! doors it holds, beside three of those door values
+//! doors it holds, beside the values of some of those doors
 //! ([`QuadLane`], [`ShellDoor`], [`DraftDoor`], [`ReleaseDoor`]).
 
 use core::fmt;
@@ -10592,7 +10592,8 @@ impl<T: AtRestPolicy> ReleaseDoorOf<T> for geom_core::NoLane {
 
 /// **The doors' WIRING** — the rows that say which free function
 /// [`QuadLane::certified`], [`ShellDoor::certified`],
-/// [`DraftDoor::certified`] and [`ReleaseDoor::certified`] hold, rather than what they answered.
+/// [`DraftDoor::certified`] and [`ReleaseDoor::certified`] hold, rather than
+/// what they answered.
 ///
 /// Why a wiring row compares pointers rather than outputs:
 /// `certified_enclosure_impl_census`'s module doc.

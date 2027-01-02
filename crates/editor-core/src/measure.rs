@@ -623,7 +623,9 @@ pub enum Claim<S: crate::expr::Slot = crate::VarId> {
         /// The body: a `Body` read.
         body: S::Read,
         /// The direction it is pulled in, read as a draft's own is
-        /// ([`crate::Node::Draft`]). Which way along it changes nothing.
+        /// ([`crate::Node::Draft`]). Which way along it does not change
+        /// whether the body releases, and can change whether that is
+        /// decided.
         pull: crate::pose::RoleRead<S::Read>,
     },
     /// **`faces` lean from `pull` by at least `angle` at every point**
@@ -1223,6 +1225,17 @@ impl UnevaluatedReason {
 
 geom_brep::ended_by_write!(UnevaluatedReason);
 
+/// **The word for a verdict's state**, whatever it is a verdict on: what a
+/// claim that holds and one that fails are called, and `open`, each claim's
+/// own word for having no verdict.
+pub(crate) fn state_label(holds: Option<bool>, open: &'static str) -> &'static str {
+    match holds {
+        Some(true) => "Holds",
+        Some(false) => "Violated",
+        None => open,
+    }
+}
+
 impl<T> AssertionVerdict<T> {
     /// Does the assertion hold? `None` when there is no verdict — the
     /// three states stay three at every reader, so nothing collapses
@@ -1241,9 +1254,9 @@ impl<T> AssertionVerdict<T> {
     /// The verdict's state as a word, for reports.
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Holds { .. } => "Holds",
-            Self::Violated { .. } => "Violated",
-            Self::Unevaluated { .. } => "Unevaluated",
+            Self::Holds { .. } | Self::Violated { .. } | Self::Unevaluated { .. } => {
+                state_label(self.holds(), "Unevaluated")
+            }
             Self::Clearance(report) => report.verdict().label(),
             Self::Releases(verdict) => verdict.label(),
             Self::LeastDraft(verdict) => verdict.label(),

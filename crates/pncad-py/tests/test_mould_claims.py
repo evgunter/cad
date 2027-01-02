@@ -98,11 +98,42 @@ class TestRelease(unittest.TestCase):
         self.assertAlmostEqual(end[0], start[0], places=9)
         self.assertAlmostEqual(end[2], start[2], places=9)
         self.assertTrue(0 < line.reach.meters <= 1)
+        # It runs along the pull: out of the notch's lower side and into its
+        # upper one.
+        self.assertLess(start[1], 1.5)
+        self.assertGreater(end[1], 1.5)
         # Both ends are faces of the part, by the names it goes by.
         names = evaluate(doc).all_faces(part)
         self.assertIn(line.leaves, names)
         self.assertIn(line.enters, names)
         self.assertNotEqual(line.leaves, line.enters)
+
+
+class TestTruth(unittest.TestCase):
+    """A verdict has no truth value, whatever it is a verdict on and
+    whatever it says: `assert verdict` is what an author writes first, and
+    an object is true unless it says otherwise."""
+
+    def refuses(self, v, status):
+        self.assertEqual(v.status, status)
+        for read in (bool, lambda v: not v, lambda v: 1 if v else 0):
+            with self.assertRaisesRegex(TypeError, r"\.holds"):
+                read(v)
+
+    def test_a_claim_about_a_mould(self):
+        doc = Doc()
+        part = notched(doc)
+        up, across = pull(doc, part), pull(doc, part, (0.0, 1.0, 0.0))
+        self.refuses(verdict(doc, doc.insert(Node.releases(part, up))), "Holds")
+        self.refuses(verdict(doc, doc.insert(Node.releases(part, across))), "Violated")
+        hair = Node.least_draft(part, None, up, 1.5e-9 * rad)
+        self.refuses(verdict(doc, doc.insert(hair)), "NotDecided")
+
+    def test_a_clearance(self):
+        doc = Doc()
+        a, b = block(doc), block(doc)
+        claim = doc.insert(Node.clearance(a, b, at_least=doc.parse_formula("1 mm")))
+        self.refuses(verdict(doc, claim), "Refused")
 
 
 class TestLeastDraft(unittest.TestCase):
@@ -132,6 +163,20 @@ class TestLeastDraft(unittest.TestCase):
             low, high = (x.meters for x in v.short.behind)
             self.assertTrue(low <= behind + 1e-9 and behind <= high + 1e-9)
             self.assertAlmostEqual(v.short.tall[1].meters, 2.0, places=6)
+
+    def test_a_short_faces_point_is_on_it(self):
+        for wall in self.walls:
+            frame = evaluate(self.doc).face_frame(self.block, wall)
+            out = [abs(c) for c in frame.axis]
+            if out[0] < 0.5:
+                continue
+            short = verdict(self.doc, self.claim(self.block, [wall], 2 * deg)).short
+            self.assertEqual(short.face, wall)
+            at = metres(short.at)
+            # The walls square to x, over y in [0, 3] and z in [0, 2].
+            self.assertTrue(abs(at[0]) < 1e-9 or abs(at[0] - 4) < 1e-9, at)
+            self.assertTrue(-1e-9 <= at[1] <= 3 + 1e-9 and -1e-9 <= at[2] <= 2 + 1e-9, at)
+            self.assertAlmostEqual(at[0], frame.origin[0].meters, places=9)
 
     def test_one_variable_is_the_draft_and_the_claim(self):
         self.doc.apply(DocEdit.declare_var(VarName("taper"), FreeVar.angle(2 * deg)))

@@ -2,10 +2,11 @@
 //! draft** (DRAFT-DESIGN DR6, DESIGN `[assertions]`).
 //!
 //! What the claims answer here is by hand: a block pulled along its height
-//! releases, a notch across the pull holds it fast by its own width, and a wall drafted by `α` leans by `α`. The kernel's own suites hold what
-//! its doors decide. These hold that a document asks them the right
-//! question, asks it again when the document changes, and tells an answer
-//! that is no pass as none.
+//! releases, a notch across the pull holds it fast by its own width, and a
+//! wall drafted by `α` leans by `α`. The kernel's own suites hold what its
+//! doors decide. These hold that a document asks them the right question,
+//! asks it again when the document changes, and tells an answer that is no
+//! pass as none.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::corpus::eval;
@@ -43,6 +44,11 @@ fn slab(doc: ProfileDoc, outline: Vec<(f64, f64)>, h: f64) -> (ProfileDoc, Recip
 fn block() -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("claimed_block", Tol::witness());
     slab(doc, rect((0.0, 4.0), (0.0, 3.0)), 2.0)
+}
+
+/// The role of the top of the sweep `of`.
+fn end_cap(doc: &ProfileDoc, of: RecipeNodeId) -> RoleSeg {
+    editor_core::test_support::cap_role(doc, of, CapEnd::End, Tol::witness())
 }
 
 fn sides(doc: &ProfileDoc, block: RecipeNodeId) -> Vec<StableName> {
@@ -312,7 +318,7 @@ fn a_member_is_claimed_as_itself() {
     let doc = fixture::yielded(doc, family);
     for (i, tall) in [(0, 2.0), (1, 3.0)] {
         let read = BodyRead::member(family, &[i]);
-        let cap = fname(family, RoleSeg::Cap(CapEnd::End));
+        let cap = fname(family, end_cap(&doc, family));
         let level = fixture::plane(Operand::select(read.clone(), vec![cap]));
         let along = RoleRead::through(level, PoseRole::Normal);
         let wall = sides(&doc, family)[1].clone();
@@ -378,9 +384,9 @@ fn a_claim_that_asks_nothing_is_no_verdict() {
     let refusal = held.apply(&emptied, Tol::witness());
     assert!(of_none(refusal.expect_err("an emptied claim")));
     // A face the body no longer has.
-    let cap = fname(block, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(block, end_cap(&doc, block));
     let stale = StableName {
-        path: vec![RoleSeg::Cap(CapEnd::End), RoleSeg::Cap(CapEnd::End)],
+        path: vec![end_cap(&doc, block), end_cap(&doc, block)],
         ..cap
     };
     let (gone, claim) = claims_draft(doc.clone(), block, Some(vec![stale]), ang(DEG));
@@ -483,6 +489,17 @@ fn a_release_that_is_not_decided_is_no_pass() {
     };
     let said = editor_core::spoken::spoken_by(&verdict, &doc).to_string();
     for why in [against, with] {
+        // The reason is about two faces or one, and each is named.
+        let about = match &why.why {
+            topo::Unproven::Several { faces } => faces.to_vec(),
+            topo::Unproven::Unread { face, .. }
+            | topo::Unproven::Unsettled { face }
+            | topo::Unproven::NotConvex { face }
+            | topo::Unproven::Uncounted { face } => vec![*face],
+            topo::Unproven::Together => Vec::new(),
+        };
+        let named: Vec<_> = why.faces.iter().map(|face| face.key).collect();
+        assert_eq!(named, about);
         let face = editor_core::spoken::spoken_by(&why.faces[0], &doc).to_string();
         assert!(said.contains(&face), "{said} names {face}");
     }
@@ -547,7 +564,7 @@ fn a_decided_claim_is_counted_as_it_was_decided() {
 fn an_edit_of_a_claim_is_asked_again() {
     let (doc, block) = block();
     let walls = sides(&doc, block);
-    let cap = fname(block, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(block, end_cap(&doc, block));
     let (doc, claim) = claims_draft(doc, block, Some(vec![cap.clone()]), ang(DEG));
     let before = eval::<f64>(&doc);
     assert_eq!(said(&before, claim).holds(), Some(true));
@@ -783,4 +800,53 @@ fn a_pull_goes_on_when_the_draft_it_is_read_off_is_deleted() {
         panic!("an upright wall has no draft")
     };
     near(short.lean, 0.0);
+}
+
+/// **An undercut's ends are on the faces they are told with**, in the pull's
+/// direction: across the notch the line leaves by the side nearer `y = 1`,
+/// which rises to the fold, and enters by the one that falls from it.
+#[test]
+fn an_undercut_leaves_by_the_face_it_starts_on() {
+    let (doc, part) = notched();
+    let (doc, stuck) = claims_release(doc, part, ACROSS);
+    let ReleaseVerdict::Undercut(line) = release(&doc, stuck) else {
+        panic!("the notch holds it fast")
+    };
+    let wall = |i| fname(part, fixture::wall(&doc, part, i));
+    // The outline's sixth side is from the fold to `(0, 1)`, its fifth from
+    // `(0, 2)` to the fold.
+    for (face, [x, y, _], side, on) in [
+        (&line.leaves, line.from, 5, 1.0),
+        (&line.enters, line.to, 4, 2.0),
+    ] {
+        assert_eq!(name(face), &wall(side));
+        near(y, on + (1.5 - on) * x);
+    }
+    near(line.to[1] - line.from[1], line.gap);
+}
+
+/// **A pull is read in the body's own frame**: a copy turned so that the
+/// notch's arms lie apart along `z`, pulled along another body's faces, is
+/// held fast along `z` and along no other axis.
+#[test]
+fn a_turned_copy_is_pulled_along_another_bodys_face() {
+    let (doc, part) = notched();
+    let (doc, block) = slab(doc, rect((0.0, 4.0), (0.0, 3.0)), 2.0);
+    let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(part, 0)));
+    let (doc, other) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
+    let stand = |doc, of, turn, at| {
+        let pose = editor_core::test_support::pose(turn, at);
+        fixture::pin(doc, of, &pose, &EvalOptions::default())
+    };
+    // The part's `y` along `z`, and its `z` against `y`.
+    let turned = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]];
+    let square = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let doc = stand(doc, copy, turned, [70.0, -20.0, 50.0]);
+    let doc = stand(doc, other, square, [90.0, 0.0, 0.0]);
+    for (along, releases) in [(UP, false), (ACROSS, true), ([1.0, 0.0, 0.0], true)] {
+        let pull = pull(&doc, other, along);
+        let claim = Node::releases(Operand::output(copy, 0), pull);
+        let (doc, claim) = fixture::insert(doc.clone(), claim);
+        assert_eq!(release(&doc, claim).holds(), Some(releases), "{along:?}");
+    }
 }

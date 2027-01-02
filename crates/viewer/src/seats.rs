@@ -518,9 +518,12 @@ impl core::fmt::Display for SeatError {
                 let (reads, pick) = match measure {
                     M::Solids => ("one body", "a body in the recipe graph"),
                     M::Gap | M::Distance => ("two faces", "a face in the picture"),
-                    M::Clearance | M::Releases | M::LeastDraft => {
-                        ("a body or a face at each seat", "a face in the picture")
-                    }
+                    M::Clearance => ("a body or a face at each seat", "a face in the picture"),
+                    // Of no seat that this refusal names (`AssertionMeasure::seats`).
+                    M::Releases | M::LeastDraft => unreachable!(
+                        "a claim about a mould reads no seat of two, so none holds what it cannot \
+                         read"
+                    ),
                 };
                 // A pick fills the second seat once the first is held,
                 // so only a second seat takes another pick in place.

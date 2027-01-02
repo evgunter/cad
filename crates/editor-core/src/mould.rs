@@ -19,6 +19,7 @@ use topo::{Body, Bracket, DraftUndecided, EntityId, FaceKey, LeastDraft, Release
 
 use crate::Sentence;
 use crate::eval::{Framed, SiteName};
+use crate::measure::state_label;
 use crate::names::{EntityKey, EntityRef, NameTable};
 use crate::sentence::Recourse;
 use crate::spoken::{Say, Speaker};
@@ -68,7 +69,8 @@ pub struct ReleaseUndercut {
     pub enters: ClaimedFace,
     /// Where, in the body's space.
     pub to: [f64; 3],
-    /// How far apart the two are at least, in metres.
+    /// How far apart the two are at least, in metres: on this line, which
+    /// need not be where the body overhangs the most.
     pub gap: f64,
     /// A distance within which every other line along the pull leaves and
     /// enters again too, in metres.
@@ -273,10 +275,10 @@ impl ReleaseVerdict {
         }
     }
 
-    /// The verdict's label, in a clearance's words.
+    /// The verdict's state as a word, for reports.
     #[must_use]
     pub fn label(&self) -> &'static str {
-        label(self.holds())
+        state_label(self.holds(), "NotDecided")
     }
 }
 
@@ -291,18 +293,10 @@ impl DraftVerdict {
         }
     }
 
-    /// The verdict's label, in a clearance's words.
+    /// The verdict's state as a word, for reports.
     #[must_use]
     pub fn label(&self) -> &'static str {
-        label(self.holds())
-    }
-}
-
-fn label(holds: Option<bool>) -> &'static str {
-    match holds {
-        Some(true) => "Holds",
-        Some(false) => "Violated",
-        None => "NotDecided",
+        state_label(self.holds(), "NotDecided")
     }
 }
 
@@ -399,11 +393,29 @@ impl fmt::Display for LeastDraftRefusal {
                 "the least draft is claimed of no face. {}",
                 Recourse("select the faces, or claim it of the whole body")
             ),
-            Self::Angle(refused) => write!(
-                f,
-                "{refused}. {}",
-                Recourse("ask an angle from 0 to below 90 degrees")
-            ),
+            Self::Angle(refused) => {
+                write!(f, "{refused}. {}", Recourse("ask an angle in that range"))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LeastDraftRefusal;
+    use geom_core::Interval;
+
+    /// **A refused angle is told by its end that is out of range**: a
+    /// negative one by its least, and one past a right angle by its most.
+    #[test]
+    fn a_refused_angle_is_told_by_its_end_that_is_out_of_range() {
+        for (lo, hi, told) in [(-0.2, 0.1, -0.2), (1.5, 1.7, 1.7)] {
+            let angle = Interval::from_bounds(lo, hi);
+            let refused = LeastDraftRefusal::angle(topo::AskedDraft { angle });
+            assert_eq!(
+                refused,
+                LeastDraftRefusal::Angle(topo::AskedDraft { angle: told })
+            );
         }
     }
 }

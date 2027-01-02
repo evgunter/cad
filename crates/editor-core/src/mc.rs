@@ -564,12 +564,7 @@ pub fn monte_carlo(
                     }
                 } else {
                     match payload {
-                        // A verdict that decided nothing is no reading.
-                        Some(ValuePayload::Assertion(verdict)) => match verdict.holds() {
-                            Some(true) => Reading::Holds,
-                            Some(false) => Reading::Violated,
-                            None => Reading::NoValue,
-                        },
+                        Some(ValuePayload::Assertion(verdict)) => Reading::of(verdict),
                         _ => Reading::NoValue,
                     }
                 }
@@ -699,6 +694,18 @@ enum Reading {
     /// No value and no verdict: a refusing node, a poisoned one, or
     /// E10's third state. Never folded into either side.
     NoValue,
+}
+
+impl Reading {
+    /// What `verdict` reads as, whatever it is a verdict on: one that
+    /// decided nothing is no reading.
+    fn of(verdict: &crate::measure::AssertionVerdict<f64>) -> Self {
+        match verdict.holds() {
+            Some(true) => Self::Holds,
+            Some(false) => Self::Violated,
+            None => Self::NoValue,
+        }
+    }
 }
 
 /// Mean, standard deviation (`N − 1`), min and max of a sample.
@@ -862,4 +869,31 @@ pub fn sample_offsets(
 /// for: the lane itself calls `Rng::for_sample` directly.
 pub fn sample_stream(seed: u64, index: usize) -> Rng {
     Rng::for_sample(seed, index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Reading;
+    use crate::clearance::{ClearanceReport, ClearanceVerdict};
+    use crate::measure::AssertionVerdict;
+
+    /// **A clearance that a sample decides is counted**, as every other claim
+    /// is, and one it refuses is no reading.
+    #[test]
+    fn a_decided_clearance_is_counted() {
+        let read = |verdict| {
+            let report = Box::new(ClearanceReport::of_verdict(verdict));
+            Reading::of(&AssertionVerdict::Clearance(report))
+        };
+        assert!(matches!(read(ClearanceVerdict::Holds), Reading::Holds));
+        assert!(matches!(
+            read(ClearanceVerdict::Exceeded),
+            Reading::Violated
+        ));
+        let refused = crate::clearance::ClearanceRefusal::Stopped(crate::Stopped::Canceled);
+        assert!(matches!(
+            read(ClearanceVerdict::Refused(refused)),
+            Reading::NoValue
+        ));
+    }
 }

@@ -10,8 +10,10 @@
 //! A second click on either lets go of it. A datum or a plane variable is
 //! no face of a part, so it is the pull whenever it is picked.
 //!
-//! **Which way the pull runs is not asked.** Either claim has the same
-//! answer along `−p` as along `p`.
+//! **Which way the pull runs is not asked.** Whether either claim is true
+//! is the same along `−p` as along `p`. Whether a release is decided can
+//! differ between the two, and its re-picked pull is no flip of itself, so
+//! one that is left undecided is not asked the other way here.
 //!
 //! # What the claim is of
 //!
@@ -79,6 +81,9 @@ impl Say for MouldEvent {
 pub struct MouldSeats {
     pull: PlaneSeat,
     faces: FaceList,
+    /// Whether the claim is of a whole body, as a release is, which reads
+    /// the faces for the body that they are on alone.
+    of_a_body: bool,
 }
 
 impl Default for MouldSeats {
@@ -86,11 +91,17 @@ impl Default for MouldSeats {
         Self {
             pull: PlaneSeat::new(PlaneRole::Pull),
             faces: FaceList::new(Seat::MouldedBody),
+            of_a_body: false,
         }
     }
 }
 
 impl MouldSeats {
+    /// The claim is of a whole body from here on, or of faces.
+    pub(crate) fn claims_a_body(&mut self, of_a_body: bool) {
+        self.of_a_body = of_a_body;
+    }
+
     /// The faces held.
     pub fn faces(&self) -> &FaceList {
         &self.faces
@@ -163,14 +174,14 @@ impl MouldSeats {
 
     /// The held picks spoken again from `doc`.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        let Self { pull, faces } = self;
+        let Self { pull, faces, .. } = self;
         pull.respeak(doc);
         faces.respeak(doc);
     }
 
     /// **The faces held** ([`crate::session::Holds`]).
     pub(crate) fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
-        let Self { pull, faces } = self;
+        let Self { pull, faces, .. } = self;
         let mut held = pull.held();
         held.extend(faces.held());
         held
@@ -198,15 +209,17 @@ impl MouldSeats {
         .collect()
     }
 
-    /// The panel's held-picks line's items.
+    /// The panel's held-picks line's items: the pull, and the body or the
+    /// faces that the claim is of.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
-        vec![
-            (PlaneRole::Pull.name().to_owned(), self.pull.said(by)),
-            (
-                FaceRole::Moulded.name().to_owned(),
-                self.faces.target().map(|_| self.faces.line(by)),
-            ),
-        ]
+        let of = if self.of_a_body {
+            let body = self.on().map(|on| Said(&on, by).sentence());
+            (Seat::MouldedBody.name().to_owned(), body)
+        } else {
+            let faces = self.faces.target().map(|_| self.faces.line(by));
+            (FaceRole::Moulded.name().to_owned(), faces)
+        };
+        vec![(PlaneRole::Pull.name().to_owned(), self.pull.said(by)), of]
     }
 
     /// **The one committed edit**: that the body releases, or with `angle`

@@ -1432,7 +1432,7 @@ pub(crate) struct Undercut {
     /// Where it enters again.
     #[pyo3(get)]
     end: (Length, Length, Length),
-    /// How far apart the two are.
+    /// At least how far apart the two are, on this one line.
     #[pyo3(get)]
     gap: Length,
     /// A distance within which every other line along the pull leaves and
@@ -1537,6 +1537,17 @@ impl Verdict {
             }
             _ => format!("Verdict({})", self.status),
         }
+    }
+
+    /// A verdict has three states and no truth value: an object is true in
+    /// Python unless it says otherwise, so a failed claim would pass an
+    /// `assert`.
+    fn __bool__(&self) -> PyResult<bool> {
+        Err(pyo3::exceptions::PyTypeError::new_err(format!(
+            "a verdict has no truth value, and this one is {}: read `.holds`, which is True, \
+             False, or None where nothing was decided",
+            self.status
+        )))
     }
 }
 

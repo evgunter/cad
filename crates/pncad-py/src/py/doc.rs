@@ -4395,8 +4395,9 @@ impl Node {
     /// **A recorded requirement that `body` releases along `pull`**
     /// (DRAFT-DESIGN DR6): some mould in two parts, opening along the
     /// pull, lets it go. `body` and `pull` are read as `draft` reads its
-    /// target and its pull. It has no bound, and which way along the pull
-    /// changes nothing.
+    /// target and its pull. It has no bound. Whether the body releases
+    /// does not turn on which way the pull runs, but whether it is decided
+    /// can.
     ///
     /// `Value.assertion` answers it: `"Holds"`; `"Violated"`, with the
     /// line that shows it on `undercut`; or `"NotDecided"`, with `holds`
@@ -4413,11 +4414,12 @@ impl Node {
     /// leaves a wall at, so one variable can serve both. `faces` is face
     /// names of `body` as TEXT, or `None` for every face it has.
     ///
-    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`, with the
-    /// face that falls the farthest behind on `short`; or
-    /// `"NotDecided"`, with `holds` `None` and why on `reason`. A claim
-    /// of no faces, or at an angle that is not from 0 to below 90
-    /// degrees, asks nothing, and its node fails (`least_draft`).
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`,
+    /// with a face that falls behind on `short`, of which another may fall
+    /// behind by more, up to about a quarter; or `"NotDecided"`, with
+    /// `holds` `None` and why on `reason`. A claim of no faces is refused
+    /// at the insert (`selection_shape`), and one at an angle that is not
+    /// from 0 to below 90 degrees fails its node (`least_draft`).
     ///
     /// `angle` is the node's `least_draft` slot, `faces` its `leaning`
     /// slot and `pull` its `pull` slot, moved by `DocEdit.set_param`.

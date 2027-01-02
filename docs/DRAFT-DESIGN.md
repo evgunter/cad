@@ -5,8 +5,12 @@ Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
 neighbours (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
 angle with the pull direction afterwards, whatever the wall leaned by
 before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
-the viewer the draft tool (`crates/viewer/src/drafttool.rs`). What the page
-asks for beyond them:
+the viewer the draft tool (`crates/viewer/src/drafttool.rs`). The two
+claims (DR6) are `topo::releases_along` and `topo::least_draft`, and in a
+document `Claim::Releases` and `Claim::LeastDraft`. A document evaluated
+with derivatives answers the least draft, and leaves the release
+undecided, since a release is asked only where its answer can be
+certified. What the page asks for beyond all of them:
 
 | *Not yet* | row |
 |---|---|
@@ -21,6 +25,7 @@ asks for beyond them:
 | a body with a spline or a spindle face (DR6), of which neither claim is decided: such a face's lean is not read | [the lean of a spline or spindle face](../work/demould/a-spline-or-spindle-faces-lean-is-not-bounded.md) |
 | a round face that leans by barely less than was asked over a small part of it (DR6), whose least draft is left undecided | [a face short by a hair](../work/demould/a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md) |
 | a body that is moved, or turned with its pull (DR6), which can be refuted in one place and not decided in another: where a line is sought turns on rounding | [a refutation is lost by a move](../work/demould/a-moved-body-can-lose-its-refutation.md) |
+| a body whose release is refuted along a pull and not decided against it (DR6): the two ways try different lines | [refuted one way, undecided the other](../work/demould/a-pull-is-refuted-one-way-and-undecided-the-other.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots

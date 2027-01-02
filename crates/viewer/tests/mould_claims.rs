@@ -185,12 +185,9 @@ fn a_claim_about_a_mould_reads_as_its_verdict() {
     assert_eq!(marked(stuck), 2);
     assert!(marked(short) >= 1);
 
-    // A claim at a right angle has no answer: its node failed.
-    let failed = (claimed.rows.iter()).find(|(id, _)| *id == empty);
-    assert!(
-        failed.is_none_or(|(_, row)| row.requirement().is_none()),
-        "a claim of nothing is no requirement answered"
-    );
+    // A claim at a right angle has no answer: its node failed, and it has no
+    // row among the requirements.
+    assert!(!claimed.rows.iter().any(|(id, _)| *id == empty));
     assert!(
         claimed
             .session
@@ -213,7 +210,7 @@ impl Asking {
         session.pump();
         let mut tools = Tools::new();
         tools.open(ToolKind::Assertion);
-        tools.asks(session.committed_doc(), measure);
+        tools.asks(session.committed_doc(), measure, None);
         let faces = (faces.into_iter())
             .map(|(name, out)| {
                 let face = FaceSelection {
@@ -355,15 +352,15 @@ fn a_change_of_measure_keeps_both_sets_of_picks() {
     let (first, wall) = (asking.facing(2), asking.facing(1));
     assert!(asking.pick(&first).is_empty());
     let doc = asking.session.committed_doc().clone();
-    asking.tools.asks(&doc, AssertionMeasure::LeastDraft);
+    asking.tools.asks(&doc, AssertionMeasure::LeastDraft, None);
     let pull = |asking: &Asking| asking.tools.mould()?.pull_face().cloned();
     assert_eq!(pull(&asking), Some(first.clone()));
     assert!(asking.pick(&wall).is_empty());
-    asking.tools.asks(&doc, AssertionMeasure::Clearance);
+    asking.tools.asks(&doc, AssertionMeasure::Clearance, None);
     let tool = asking.tools.assertion().expect("open");
     assert_eq!((tool.face(0), tool.face(1)), (Some(&first), None));
     assert!(asking.tools.mould().is_none());
-    asking.tools.asks(&doc, AssertionMeasure::Releases);
+    asking.tools.asks(&doc, AssertionMeasure::Releases, None);
     assert_eq!(pull(&asking), Some(first));
     let mould = asking.tools.mould().expect("it asks of a mould");
     assert_eq!(mould.faces().picks(), [wall]);
@@ -400,7 +397,7 @@ fn a_curved_face_is_claimed_and_never_the_pull() {
             node: rod,
             body: 0,
         })
-        .partition(|face| matches!(face.name.path[..], [pncad::select::RoleSeg::Cap(_)]));
+        .partition(|face| matches!(face.name.path[..], [pncad::select::RoleSeg::Cap(..)]));
     let said = asking.pick(&curved[0]);
     assert!(
         matches!(
@@ -541,4 +538,314 @@ fn a_claims_pull_re_picks_and_is_asked_again() {
         assert_eq!(asking.judged(claim), judged);
         held = face;
     }
+}
+
+/// Three notched blocks side by side in `x`, one member of a pattern each,
+/// every notch of its own depth; the pattern's node and its index.
+fn notched_members(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, pncad::document::VarId) {
+    use pncad::document::{Dimension, DocEdit, VarName};
+    let doc = Doc::<ProfileProgram>::empty_derived("notched-members", tol);
+    let name = VarName::new("k").expect("a name");
+    let index = pncad::pattern::index_decl(name, Formula::count(3), None);
+    let (doc, _) = crate::common::edited(&doc, index, tol);
+    let k = doc.var_named("k").expect("the index");
+    let times = |by: f64| {
+        let k = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).expect("a count");
+        Formula::mul(k, len(by)).expect("a length")
+    };
+    let corners = OUTLINE.iter().enumerate().map(|(i, &(x, y))| {
+        // The fold is shallower from each to the next.
+        let off = if i == 5 { MEMBER - 0.003 } else { MEMBER };
+        let x = Formula::add(len(x * 0.01), times(off)).expect("a length");
+        [x, len(y * 0.01)]
+    });
+    let outline = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::polygon_expr(corners.collect::<Vec<_>>()).into()],
+        ids: Vec::new(),
+        on: None,
+    });
+    let (doc, profile) = inserted(&doc, outline, tol);
+    let block = Node::Extrude {
+        profile: profile.into(),
+        distance: len(0.02),
+        slide: pncad::document::straight(),
+    };
+    let (doc, block) = inserted(&doc, block, tol);
+    let yields = DocEdit::yielding_more(&doc, k, &doc.outputs(block));
+    let (doc, _) = crate::common::edited(&doc, yields, tol);
+    (doc, block, k)
+}
+
+/// How far apart [`notched_members`] stand.
+const MEMBER: f64 = 0.06;
+
+/// The faces of [`notched_members`]' member `member` that look along `y`.
+fn across_member(
+    session: &DocSession,
+    block: RecipeNodeId,
+    member: u32,
+) -> (FaceSelection, StableName) {
+    use pncad::select::RoleSeg;
+    let run = session.evaluation().expect("landed");
+    let found = pncad::select::all_faces(run, block)
+        .into_iter()
+        .find_map(|name| {
+            let Some(RoleSeg::Member { at, of }) = name.path.first() else {
+                return None;
+            };
+            let (own, this) = (of.name().clone(), at.iter().all(|&(_, at)| at == member));
+            let frame = pncad::select::face_frame(run, block, &name).ok()?;
+            let out = pncad::geom_brep::OutwardNormal::from_chart(frame.axis, frame.sense).vec();
+            (this && (out.y - 1.0).abs() < 1e-9).then_some((name, own))
+        });
+    let (name, own) = found.expect("its upper side");
+    let face = FaceSelection {
+        name,
+        node: block,
+        body: member,
+    };
+    (face, own)
+}
+
+/// What a broken claim's row says, and how many faces it marks.
+fn said_and_marked(session: &DocSession, claim: RecipeNodeId) -> (String, usize) {
+    let rows = session.requirement_rows();
+    let (_, row) = (rows.iter().find(|(id, _)| *id == claim)).expect("it is a row");
+    let said = row.requirement().expect("it is answered");
+    let sites = session.broken_sites(&rows);
+    let site = (sites.iter().find(|site| site.requirement == claim)).expect("it is broken");
+    let marked =
+        |entity: &&viewer::marks::SiteEntity| entity.name.is_some() && entity.output.is_some();
+    (
+        said.said(Notation::CANONICAL),
+        site.entities.iter().filter(marked).count(),
+    )
+}
+
+/// The undercut's line: where it starts along `x`, and how long it is.
+fn line_of(session: &DocSession, claim: RecipeNodeId) -> (f64, f64) {
+    let failure = session.mould_failure(claim).expect("it says its line");
+    let [from, to] = failure.points[..] else {
+        unreachable!("a line has two ends: {:?}", failure.points)
+    };
+    (from.x, (to - from).norm())
+}
+
+/// **A release of one member of a pattern is said, drawn and lit as that
+/// member**, and one of every member as the worst of them.
+///
+/// Red if the row calls the body an unnamed variable, if the line is not
+/// drawn or a face of it not lit, or if another member than the worst is
+/// told.
+#[test]
+fn a_patterns_members_release_as_themselves() {
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let (doc, block, k) = notched_members(tol);
+    let mut gaps = Vec::new();
+    for member in 0..3_u32 {
+        let mut asking = Asking::new(measure, tol);
+        asking.session = DocSession::inline(doc.clone(), tol);
+        asking.session.pump();
+        let (side, _) = across_member(&asking.session, block, member);
+        assert!(asking.pick(&side).is_empty());
+        let claim = asking.commit(measure, 0.0);
+        let (said, marked) = said_and_marked(&asking.session, claim);
+        assert!(said.contains(&format!("[{member}] releases")), "{said}");
+        assert!(!said.contains("unnamed"), "{said}");
+        assert_eq!(marked, 2, "{said}");
+        let (lit, line) = drawn(&asking.session, claim, tol);
+        assert_eq!((lit, line.len()), (2, 2));
+        let (x, gap) = line_of(&asking.session, claim);
+        let within = f64::from(member) * MEMBER;
+        assert!(within < x && x < within + 0.04, "member {member} at {x}");
+        gaps.push(gap);
+    }
+    let (worst, widest) = (gaps.iter().enumerate())
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .expect("three members");
+    assert!(worst != 0, "FIXTURE: the worst is not the first: {gaps:?}");
+
+    // Every member, at the pattern's own index.
+    let mut session = DocSession::inline(doc.clone(), tol);
+    session.pump();
+    let (_, own) = across_member(&session, block, 0);
+    let each = || {
+        let k = Formula::var(k, pncad::document::Dimension::Count);
+        pncad::document::BodyRead::indexed(Operand::output(block, 0), vec![k])
+    };
+    let face = Operand::select(each(), vec![own]);
+    let pull = RoleRead::through(
+        Operand::Pose(Box::new(PoseDef::Plane { face })),
+        PoseRole::Normal,
+    );
+    let (doc, claim) = inserted(&doc, Node::releases(each(), pull), tol);
+    let claimed = Claimed::new(doc, tol);
+    let (said, marked) = said_and_marked(&claimed.session, claim);
+    assert!(
+        said.contains("[k] releases") && said.contains("broken on 3 of 3 members"),
+        "{said}"
+    );
+    assert!(said.contains(&format!("member {worst}'s")), "{said}");
+    assert_eq!(marked, 2, "{said}");
+    let (lit, line) = drawn(&claimed.session, claim, tol);
+    assert_eq!((lit, line.len()), (2, 2));
+    let (_, gap) = line_of(&claimed.session, claim);
+    assert!((gap - widest).abs() < 1e-9, "{gap} of {gaps:?}");
+}
+
+/// **Two releases of one part are told apart by their pulls**, and a pull
+/// that is the flip of another is said against it. An undercut's size is
+/// said as the least it is.
+#[test]
+fn a_row_says_along_what_the_pull_is() {
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let mut asking = Asking::new(measure, tol);
+    let mut said = Vec::new();
+    for axis in [2, 1, 0] {
+        asking.tools.clear_picks();
+        let face = asking.facing(axis);
+        assert!(asking.pick(&face).is_empty());
+        let claim = asking.commit(measure, 0.0);
+        let rows = asking.session.requirement_rows();
+        let (_, row) = (rows.iter().find(|(id, _)| *id == claim)).expect("it is a row");
+        let row = row.requirement().expect("it is answered");
+        said.push(row.said(Notation::CANONICAL));
+    }
+    for (i, row) in said.iter().enumerate() {
+        assert!(row.contains("releases along the normal of the"), "{row}");
+        assert!(!said[..i].contains(row), "told apart: {said:?}");
+    }
+    assert!(said[0].contains("end cap"), "{said:?}");
+    assert!(said[1].contains("an undercut of at least"), "{said:?}");
+
+    let (doc, block, faces) = part(tol);
+    let (top, _) = (faces.into_iter().find(|(_, out)| out[2] > 0.5)).expect("a top");
+    let face = Operand::select(Operand::output(block, 0), vec![top]);
+    let up = RoleRead::through(
+        Operand::Pose(Box::new(PoseDef::Plane { face })),
+        PoseRole::Normal,
+    );
+    let down = RoleRead::plain(Operand::Pose(Box::new(PoseDef::Flip { pose: up })));
+    let node = Node::least_draft(Operand::output(block, 0), None, down, angle(0.02));
+    let (doc, claim) = inserted(&doc, node, tol);
+    let said = Claimed::new(doc, tol).said(claim);
+    assert!(
+        said.contains("rad against the normal of the end cap"),
+        "{said}"
+    );
+}
+
+/// **A curved face already picked is not carried over as the pull**: what is
+/// declined when it is picked for a mould is no more taken when the form
+/// turns to one.
+#[test]
+fn a_curved_face_is_not_carried_over_as_the_pull() {
+    let tol = Tol::witness();
+    let doc = Doc::<ProfileProgram>::empty_derived("a-rod", tol);
+    let round = Node::Profile(ProfileProgram {
+        loops: vec![crate::common::circle_at([0.0, 0.0], 0.01).into()],
+        ids: Vec::new(),
+        on: None,
+    });
+    let (doc, profile) = inserted(&doc, round, tol);
+    let rod = Node::Extrude {
+        profile: profile.into(),
+        distance: len(0.02),
+        slide: pncad::document::straight(),
+    };
+    let (doc, rod) = inserted(&doc, rod, tol);
+    for (flat, taken) in [(false, false), (true, true)] {
+        let mut asking = Asking::new(AssertionMeasure::Clearance, tol);
+        asking.session = DocSession::inline(doc.clone(), tol);
+        asking.session.pump();
+        let run = asking.session.evaluation().expect("landed");
+        let name = (pncad::select::all_faces(run, rod).into_iter())
+            .find(|name| matches!(name.path[..], [pncad::select::RoleSeg::Cap(..)]) == flat)
+            .expect("a wall and two caps");
+        let face = FaceSelection {
+            name,
+            node: rod,
+            body: 0,
+        };
+        assert!(asking.pick(&face).is_empty());
+        let (doc, run) = asking.session.landed_pair().expect("landed");
+        asking
+            .tools
+            .asks(doc, AssertionMeasure::Releases, Some(run));
+        let held = asking.tools.mould().expect("a mould").pull_face();
+        assert_eq!(held.is_some(), taken, "flat: {flat}");
+    }
+}
+
+/// **A release is said, and claimed, of the body that the picked faces are
+/// on**: the pull's own until another is picked, and then that one.
+#[test]
+fn a_release_is_of_the_body_picked_last() {
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let mut asking = Asking::new(measure, tol);
+    let pull = asking.facing(2);
+    let doc = asking.session.committed_doc();
+    let Some(Node::Extrude { profile, .. }) = doc.node(pull.node) else {
+        unreachable!("the part is an extrusion")
+    };
+    let again = Node::Extrude {
+        profile: Operand::Var(*profile),
+        distance: len(0.02),
+        slide: pncad::document::straight(),
+    };
+    let (doc, second) = inserted(doc, again, tol);
+    asking.session = DocSession::inline(doc, tol);
+    asking.session.pump();
+    let of = |asking: &Asking| match asking.op(measure, 0.0) {
+        Ok(SessionOp::AssertMould { of, .. }) => of,
+        other => unreachable!("a claim about a mould: {other:?}"),
+    };
+    let line = |asking: &Asking| {
+        let tool = asking.tools.assertion().expect("open");
+        let doc = asking.session.committed_doc();
+        tool.line(pncad::document::Speaker::of(doc)).to_string()
+    };
+    assert!(asking.pick(&pull).is_empty());
+    assert_eq!(of(&asking), pull.node);
+    let held = line(&asking);
+    assert!(held.contains("moulded body"), "{held}");
+    assert!(
+        !held.contains("none picked") && !held.contains("faces"),
+        "{held}"
+    );
+    let mut other = asking.facing(1);
+    (other.node, other.name.node) = (second, second);
+    assert!(asking.pick(&other).is_empty());
+    assert_eq!(of(&asking), second);
+}
+
+/// **On a body placed twice the line is drawn on each copy**, in the space
+/// that the body is in, and its faces are lit on one.
+#[test]
+fn an_undercut_is_drawn_on_every_copy() {
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let mut asking = Asking::new(measure, tol);
+    let wall = asking.facing(1);
+    assert!(asking.pick(&wall).is_empty());
+    let claim = asking.commit(measure, 0.0);
+    let away = |x| crate::common::drawn::translated([x, 0.0, 0.0]);
+    let (one, _) = crate::common::drawn::moved_copy(&asking.session, wall.node, &away(0.2), tol);
+    let place = crate::common::world_place(Operand::Node(wall.node));
+    let (doc, second) = inserted(one.committed_doc(), place, tol);
+    let doc = crate::common::drawn::pinned(doc, second, &away(0.4));
+    let space = doc.node_space(wall.node);
+    assert!(
+        space.is_some(),
+        "FIXTURE: the body is in a space of its own"
+    );
+    let mut two = crate::common::inline_without_door(doc, tol);
+    two.pump();
+    let failure = two.mould_failure(claim).expect("it fails");
+    assert_eq!(failure.space, space);
+    let (lit, line) = drawn(&two, claim, tol);
+    assert_eq!((lit, line.len()), (2, 4));
 }

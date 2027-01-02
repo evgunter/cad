@@ -1967,7 +1967,8 @@ impl ViewerBehavior<'_> {
         assertion_claim_rows(ui, &self.theme, self.drafts, &tool, &reads);
         let measure = self.drafts.assertion_measure;
         // The next pick goes where the choice just drawn reads it.
-        self.tools.asks(self.session.doc(), measure);
+        self.tools
+            .asks(self.session.doc(), measure, self.session.evaluation());
         super::hold::block(ui, "assertion inserted", |ui| {
             let bounded = |at: &str| {
                 format!(

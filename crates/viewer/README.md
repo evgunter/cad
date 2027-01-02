@@ -1454,12 +1454,16 @@ choices are not to be read off the rule above:
   they are, in the tool and beside the number.
 - **A claim about a mould** (that a body releases, or a least draft) takes
   its pull first, off a flat face or a datum, and then the faces it is of.
-  Which way the pull runs is not asked, since neither answer depends on it.
+  Which way the pull runs is not asked, since whether either claim is true
+  does not depend on it. Whether a release is decided can
+  (`work/demould/a-pull-is-refuted-one-way-and-undecided-the-other.md`).
   A release is of the whole body, so the pull's own face is enough, and a
-  least draft of no face is withheld. A least draft opens at the angle that
+  least draft of no face is withheld. The row says along what the pull is. A least draft opens at the angle that
   a draft does. While the row of one that failed is selected or under the
   pointer, the picture draws the undercut's line, or a cross where the short
-  face leans the least (`marks::undercut`). One that was not decided says so
+  face leans the least (`marks::undercut`). On a body placed more than once
+  the line is drawn on each copy, and the faces are lit on one. One that was
+  not decided says so
   with the kernel's reason, and is counted apart from those that hold.
 - **A draft** asks for no pull: it follows from the neutral plane, and is
   then a read of the node. **Flip** beside its angle leans the walls the
