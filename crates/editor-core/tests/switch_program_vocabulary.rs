@@ -422,8 +422,8 @@ fn corpus_whole() -> (ProfileProgram, VarEnv<f64>) {
             // A text. Only its document holds its letters, so the corpus
             // is resolved without it too.
             LoopEntry::Text(editor_core::TextEntry {
-                text: editor_core::TextDecl::from("R2").into(),
-                font: editor_core::Font::straight().into(),
+                text: editor_core::VarId::new(0, 9_003).into(),
+                font: editor_core::VarId::new(0, 9_004).into(),
                 height: editor_core::test_support::len(0.5),
                 at: [8.0, 8.0].map(editor_core::test_support::len),
                 along: [1.0, 0.0].map(editor_core::test_support::scl),

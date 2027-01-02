@@ -304,19 +304,19 @@ fn a_held_face_of_a_letter_follows_the_letter() {
         .expect("the 4's top");
     let (doc, shell) = insert(
         doc,
-        Node::shell(extrude, len(0.0001), fixture::flat(vec![held])),
+        Node::shell(extrude, len(0.0003), fixture::flat(vec![held])),
     );
     let refused = |doc: &ProfileDoc| {
         let ev = fixture::run(doc, &EvalOptions::default());
-        ev.node_error(shell).is_some()
+        ev.node_error(shell).map(|error| format!("{error:?}"))
     };
-    assert!(!refused(&doc));
+    assert_eq!(refused(&doc), None);
     for middle_edited in ["1X4", "1i774", "14"] {
         let edited = rewritten(&doc, middle_edited).doc;
-        assert!(!refused(&edited), "the 4 of {middle_edited} is there");
+        assert_eq!(refused(&edited), None, "the 4 of {middle_edited} is there");
     }
-    assert!(!refused(&rewritten(&doc, "A-4").doc), "the 4 is there");
-    assert!(refused(&rewritten(&doc, "107").doc), "the 4 went");
+    assert_eq!(refused(&rewritten(&doc, "A-4").doc), None);
+    assert!(refused(&rewritten(&doc, "107").doc).is_some(), "the 4 went");
 }
 
 /// **Where a text stands**: its anchor at `at`, the line along `along`, and
@@ -456,6 +456,7 @@ fn an_edit_read_back_draws_in_the_font_written_at_its_seat() {
 #[test]
 fn a_split_carries_a_text_and_the_names_of_its_letters() {
     let (doc, profile, extrude) = raised("split", "104", 0.001);
+    let doc = fixture::place(doc, extrude).0;
     let out = editor_core::split(
         &doc,
         &[profile, extrude].into(),
