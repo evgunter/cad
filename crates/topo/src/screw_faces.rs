@@ -63,7 +63,7 @@
 use std::sync::Arc;
 
 use geom::surfaces::screw_fit::{ScrewNet, SectionEnd};
-use geom::{Conic as _, Curve3};
+use geom::{Conic as _, Curve3, Frame, Screw};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds as _, Interval, Real, SpanLocate as _};
 
@@ -99,6 +99,13 @@ struct Wall<'a, T: Real> {
     fit: &'a geom::NurbsSurface<T>,
 }
 
+/// The curve that a wall is swept from, over its span.
+#[derive(Clone)]
+struct Section {
+    curve: Curve3<Interval>,
+    span: (Interval, Interval),
+}
+
 /// A curve against the half-plane that starts at the axis.
 struct Laid {
     /// Its heights over the frame's plane.
@@ -107,6 +114,13 @@ struct Laid {
     nearest: f64,
     /// It is no farther from the half-plane than this.
     off: f64,
+}
+
+impl Laid {
+    /// The most that it stands from the frame's plane, above it or below.
+    fn highest(&self) -> f64 {
+        max_bound(self.heights.0.abs(), self.heights.1.abs())
+    }
 }
 
 fn point(x: f64) -> Interval {
@@ -139,14 +153,10 @@ fn one_number<T: geom_brep::ScalarLanes>(a: T, b: T) -> bool {
     a.point_value().is_some_and(|a| b.point_value() == Some(a))
 }
 
-impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
-    fn curve(&self) -> &Curve3<Interval> {
-        &self.net.stated().curve
-    }
-
+impl Section {
     /// The curve's parameter at the share `u` of its span.
     fn at(&self, u: f64) -> Interval {
-        let (a, b) = self.net.stated().span;
+        let (a, b) = self.span;
         a + (b - a) * point(u)
     }
 
@@ -154,23 +164,33 @@ impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
         (self.at(from), self.at(to))
     }
 
-    /// The direction from the axis to the curve's start, square to the axis.
-    fn way(&self) -> (Interval, Interval) {
-        let p = self.curve().eval(self.at(0.0));
-        let (x, y, _) = self.net.stated().screw.frame.local(p);
+    /// The direction from `frame`'s axis to the curve's start, square to the
+    /// axis.
+    fn way(&self, frame: &Frame<Interval>) -> (Interval, Interval) {
+        let p = self.curve.eval(self.at(0.0));
+        let (x, y, _) = frame.local(p);
         let far = (x.powi(2) + y.powi(2)).sqrt();
         (x / far, y / far)
     }
 
-    /// The curve against the half-plane from the axis along `way`. `None` for
+    /// The curve moved along `screw`'s axis by `count` climbs' lengths.
+    fn copy(&self, screw: &Screw<Interval>, count: i64) -> Option<Self> {
+        let by = screw.frame.axis() * (screw.climb.abs() * Interval::integer(count));
+        Some(Self {
+            curve: self.curve.translated(by)?,
+            span: self.span,
+        })
+    }
+
+    /// The curve against the half-plane from `frame`'s axis along
+    /// `way`. `None` for
     /// a curve of a kind that no wall is fitted to.
-    fn laid(&self, way: (Interval, Interval)) -> Option<Laid> {
-        let frame = &self.net.stated().screw.frame;
+    fn laid(&self, frame: &Frame<Interval>, way: (Interval, Interval)) -> Option<Laid> {
         let along = |x: Interval, y: Interval| x * way.0 + y * way.1;
         let across = |x: Interval, y: Interval| y * way.0 - x * way.1;
-        match self.curve() {
+        match &self.curve {
             Curve3::Line(_) => {
-                let ends = [0.0, 1.0].map(|u| frame.local(self.curve().eval(self.at(u))));
+                let ends = [0.0, 1.0].map(|u| frame.local(self.curve.eval(self.at(u))));
                 let least = |f: fn(f64, f64) -> f64, x: [f64; 2]| f(x[0], x[1]);
                 Some(Laid {
                     heights: (
@@ -203,6 +223,25 @@ impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
             }
             _ => None,
         }
+    }
+}
+
+impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
+    fn section(&self) -> Section {
+        let stated = self.net.stated();
+        Section {
+            curve: stated.curve.clone(),
+            span: stated.span,
+        }
+    }
+
+    fn screw(&self) -> &Screw<Interval> {
+        &self.net.stated().screw
+    }
+
+    /// How far the stored wall strays from the one that is swept.
+    fn strays(&self) -> Option<f64> {
+        Some(self.net.strays().ok()?.hull_sup)
     }
 
     /// The poles of the column at an end of the section.
@@ -252,19 +291,20 @@ pub(crate) fn stand_apart<T: geom_brep::ScalarLanes>(
     read().is_some()
 }
 
-/// What the curves of two walls are asked for, and where they lie.
-fn asked_for<T: geom_brep::ScalarLanes>(
-    a: &Wall<'_, T>,
-    b: &Wall<'_, T>,
+/// What the sections of two walls of `screw` are asked for, and where they
+/// lie, so that stored walls that stray by `strays` together stand apart.
+fn asked_for(
+    screw: &Screw<Interval>,
+    sections: [&Section; 2],
+    strays: Interval,
     band: Band,
 ) -> Option<([Laid; 2], Nearness<Interval>)> {
-    let way = a.way();
-    let laid = [a.laid(way)?, b.laid(way)?];
-    let screw = &a.net.stated().screw;
+    let way = sections[0].way(&screw.frame);
+    let [a, b] = sections.map(|section| section.laid(&screw.frame, way));
+    let laid = [a?, b?];
     // The curves' own distance is off that of the two laid into the plane by
     // as much as their walls are.
     let off = point(2.0) * (point(laid[0].off) + point(laid[1].off));
-    let strays = point(a.net.strays().ok()?.hull_sup) + point(b.net.strays().ok()?.hull_sup);
     let nearest = min_bound(laid[0].nearest, laid[1].nearest);
     if !positive(nearest) {
         return None;
@@ -299,21 +339,16 @@ fn climbs(
     (first.abs() <= most && last.abs() <= most).then(|| whole(first)..=whole(last))
 }
 
-/// `wall`'s curve moved along the axis by `count` climbs' lengths.
-fn moved<T: geom_brep::ScalarLanes>(wall: &Wall<'_, T>, count: i64) -> Option<Curve3<Interval>> {
-    let screw = &wall.net.stated().screw;
-    let by = screw.frame.axis() * (screw.climb.abs() * Interval::integer(count));
-    wall.curve().translated(by)
-}
-
 /// One wall against itself.
 fn itself<T: geom_brep::ScalarLanes>(a: &Wall<'_, T>, band: Band) -> Option<bool> {
-    let (laid, near) = asked_for(a, a, band)?;
+    let section = a.section();
+    let strays = point(a.strays()?) * Interval::integer(2);
+    let (laid, near) = asked_for(a.screw(), [&section; 2], strays, band)?;
     // How wide the curve is, and how far along it, as a share of its span,
     // two of its points stand whose distance is within what is asked.
-    let whole = a.over((0.0, 1.0));
+    let whole = section.over((0.0, 1.0));
     let most = point(near.most());
-    let within = match a.curve() {
+    let within = match &section.curve {
         Curve3::Line(_) => most / (whole.1 - whole.0).abs(),
         Curve3::Circle(circle) => {
             // A chord over the turn `t`, at most half a turn, is at least
@@ -323,7 +358,7 @@ fn itself<T: geom_brep::ScalarLanes>(a: &Wall<'_, T>, band: Band) -> Option<bool
             if !positive(certified_lo(Interval::tau() - sweep)) {
                 return Some(false);
             }
-            let ends = a.curve().eval(whole.0) - a.curve().eval(whole.1);
+            let ends = section.curve.eval(whole.0) - section.curve.eval(whole.1);
             let wide = Interval::integer(2) * circle.radius();
             if !positive(certified_lo(ends.norm().min(wide) - most)) {
                 return Some(false);
@@ -333,11 +368,12 @@ fn itself<T: geom_brep::ScalarLanes>(a: &Wall<'_, T>, band: Band) -> Option<bool
         }
         _ => return None,
     };
-    let climb = a.net.stated().screw.climb;
+    let climb = a.screw().climb;
     // A copy down the axis is one up it, seen from the other.
     for count in climbs(&laid, climb, &near)?.filter(|&k| k > 0) {
-        let copy = moved(a, count)?;
-        if sections_meet([(a.curve(), whole), (&copy, whole)], |_, _| false, &near).ok()? {
+        let copy = section.copy(a.screw(), count)?;
+        let curves = [(&section.curve, whole), (&copy.curve, whole)];
+        if sections_meet(curves, |_, _| false, &near).ok()? {
             return Some(false);
         }
     }
@@ -383,9 +419,11 @@ fn two<T: geom_brep::ScalarLanes>(
     if !a.stated.same_motion(b.stated, one_number) {
         return None;
     }
-    let stated = a.net.stated();
-    let (laid, near) = asked_for(a, b, band)?;
-    let climb = stated.screw.climb;
+    let screw = a.screw();
+    let (one, two) = (a.section(), b.section());
+    let strays = point(a.strays()?) + point(b.strays()?);
+    let (laid, near) = asked_for(screw, [&one, &two], strays, band)?;
+    let climb = screw.climb;
     let ends = [SectionEnd::Start, SectionEnd::Stop];
     let mut joints = Vec::new();
     for mine in ends {
@@ -397,13 +435,13 @@ fn two<T: geom_brep::ScalarLanes>(
             if !strut(mine, its) {
                 return None;
             }
-            let height = |wall: &Wall<'_, T>, end| {
+            let height = |section: &Section, end| {
                 let u = if end == SectionEnd::Start { 0.0 } else { 1.0 };
-                stated.screw.frame.height(wall.curve().eval(wall.at(u)))
+                screw.frame.height(section.curve.eval(section.at(u)))
             };
             // A wrong count here answers nothing: at the right one the
             // curves then meet where no joint is held.
-            let count = ((height(a, mine) - height(b, its)) / climb.abs())
+            let count = ((height(&one, mine) - height(&two, its)) / climb.abs())
                 .middle()?
                 .round();
             #[allow(clippy::cast_possible_truncation)] // a count, or one that no climb is
@@ -416,7 +454,7 @@ fn two<T: geom_brep::ScalarLanes>(
         }
     }
     for count in climbs(&laid, climb, &near)? {
-        let copy = moved(b, count)?;
+        let copy = two.copy(screw, count)?;
         let here: Vec<&Joint> = joints.iter().filter(|j| j.climb == count).collect();
         let parts = |k: usize| {
             let mut cuts: Vec<f64> = here.iter().filter_map(|j| j.cut(k)).collect();
@@ -425,15 +463,15 @@ fn two<T: geom_brep::ScalarLanes>(
             cuts.windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()
         };
         let inside = |part: (f64, f64), held: (f64, f64)| held.0 <= part.0 && part.1 <= held.1;
-        for one in parts(0) {
-            for other in parts(1) {
+        for mine in parts(0) {
+            for its in parts(1) {
                 if here
                     .iter()
-                    .any(|j| inside(one, j.holds(0)) && inside(other, j.holds(1)))
+                    .any(|j| inside(mine, j.holds(0)) && inside(its, j.holds(1)))
                 {
                     continue;
                 }
-                let spans = [(a.curve(), a.over(one)), (&copy, b.over(other))];
+                let spans = [(&one.curve, one.over(mine)), (&copy.curve, copy.over(its))];
                 if sections_meet(spans, |_, _| false, &near).ok()? {
                     return Some(false);
                 }
