@@ -160,7 +160,7 @@ impl Stretch<Interval> {
             half * off.abs() / (one - sin_sq + sin_sq * steep).sqrt()
         };
         let over = |x: f64, h: f64| {
-            let (cos, sin) = trig_at(base, x);
+            let (cos, sin) = trig_at(base, pt(x));
             let arc = rotate(cos, sin, spread_cos(h), spread_sin(h));
             (hi_or_refuse(at(arc)), lo_or_refuse(at((cos, sin))))
         };

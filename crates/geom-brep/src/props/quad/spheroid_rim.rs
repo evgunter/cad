@@ -199,7 +199,7 @@ fn on_a_panel(
 ) -> (Jets, Jets, f64) {
     let x = geom::bracket_mid((p, q));
     let h = (pt(q) - pt(x)).mag().max((pt(p) - pt(x)).mag());
-    let node = trig_at((Interval::one(), Interval::zero()), x);
+    let node = trig_at((Interval::one(), Interval::zero()), pt(x));
     let over = rotate(node.0, node.1, spread_cos(h), spread_sin(h));
     let side = Side::of(height.jet(over).0[0]);
     let at = |trig| {
@@ -260,7 +260,7 @@ mod tests {
     /// The unit sphere's circle at `d` from its centre, its axis turned by
     /// `tilt` from the polar one: its height and its sweep.
     fn circle(tilt: f64, d: f64) -> (Wave, Wave) {
-        let (ct, st) = trig_at((pt(1.0), pt(0.0)), tilt);
+        let (ct, st) = trig_at((pt(1.0), pt(0.0)), pt(tilt));
         let r_sq = pt(1.0) - pt(d).sqr();
         let r = r_sq.sqrt();
         let wave = |at, cos| Wave {

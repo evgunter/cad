@@ -484,7 +484,7 @@ pub(crate) fn trig_range(lo: f64, hi: f64) -> (Interval, Interval) {
     if !(m.is_finite() && lo <= hi) {
         return (Interval::refused(), Interval::refused());
     }
-    let at = trig_at((Interval::one(), Interval::zero()), m);
+    let at = trig_at((Interval::one(), Interval::zero()), pt(m));
     let hw = max_bound(certified_hi(pt(hi) - pt(m)), certified_hi(pt(m) - pt(lo)));
     rotate(at.0, at.1, spread_cos(hw), spread_sin(hw))
 }

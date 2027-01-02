@@ -8,7 +8,7 @@
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_lo};
 
-use crate::props::bracket::{mid, pt, tau_bracket};
+use crate::props::bracket::{exact_point, mid, pt, tau_bracket};
 
 /// A cosine or sine's enclosure cut to `[−1, 1]`, where the truth lies.
 fn on_circle(x: Interval) -> Interval {
@@ -73,7 +73,7 @@ pub(super) fn limit(t: Interval) -> f64 {
 /// bracket.
 #[must_use]
 pub fn trig_at_limit(t: Interval) -> (Interval, Interval) {
-    trig_at((Interval::one(), Interval::zero()), limit(t))
+    trig_at((Interval::one(), Interval::zero()), pt(limit(t)))
 }
 
 /// `2⁵³` rad: within it the remainder's enclosure stays under `6` wide,
@@ -81,28 +81,30 @@ pub fn trig_at_limit(t: Interval) -> (Interval, Interval) {
 /// offset is read as the whole circle.
 const OFFSET_REACH: f64 = 9_007_199_254_740_992.0;
 
-/// `(cos, sin)` at exact offset `off` from a base enclosure. `off` is
+/// `(cos, sin)` at the offsets that `off` holds from a base enclosure:
+/// an `f64`, or the enclosed difference of two. `off` is
 /// `k` quarter turns and a remainder `r = off − k·π/2`, `|r| ≲ π/4`,
 /// enclosed with `π/2` read from [`tau_bracket`]; the quarter turns
 /// are exact (a swap and signs) and [`series`] encloses `r`'s. The
-/// width is a few ulps of 1 plus `r`'s: `|k|` times `π/2`'s bracket and
-/// the outward pads of `k·π/2` and of the difference, about
+/// width is a few ulps of 1 plus `r`'s: `off`'s own, `|k|` times `π/2`'s
+/// bracket and the outward pads of `k·π/2` and of the difference, about
 /// `ulp(off)` each. So it grows about linearly in `|off|`, up to
 /// [`OFFSET_REACH`]. The composed rotation is applied to the base
 /// exactly once.
-pub(in crate::props) fn trig_at(base: (Interval, Interval), off: f64) -> (Interval, Interval) {
-    if off == 0.0 {
+pub(in crate::props) fn trig_at(base: (Interval, Interval), off: Interval) -> (Interval, Interval) {
+    if exact_point(off) == Some(0.0) {
         return base;
     }
-    if !off.is_finite() {
+    let middle = mid(off);
+    if !middle.is_finite() {
         return (Interval::refused(), Interval::refused());
     }
-    if off.abs() > OFFSET_REACH {
+    if off.mag() > OFFSET_REACH {
         let circle = Interval::from_bounds(-1.0, 1.0);
         return rotate(base.0, base.1, circle, circle);
     }
-    let k = (off / core::f64::consts::FRAC_PI_2).round();
-    let (c, s) = series(pt(off) - pt(k) * (tau_bracket() / pt(4.0)));
+    let k = (middle / core::f64::consts::FRAC_PI_2).round();
+    let (c, s) = series(off - pt(k) * (tau_bracket() / pt(4.0)));
     // `k` is a whole number under `2⁵³` in magnitude, so exact as an `i64`.
     #[allow(clippy::cast_possible_truncation)]
     let (c, s) = match (k as i64).rem_euclid(4) {
@@ -126,7 +128,7 @@ pub(super) fn trig_over(base: (Interval, Interval), off: f64, d: f64) -> (Interv
         let full = Interval::from_bounds(-1.0, 1.0);
         return (full, full);
     }
-    let at = trig_at(base, off);
+    let at = trig_at(base, pt(off));
     // The `.max`/`.min` below are NOT the refusal-swallowing shape
     // `Interval::clamped_to` exists for: `d` is a finite nonnegative
     // f64 by the guard above, so this certification arithmetic cannot produce
@@ -194,7 +196,7 @@ mod tests {
             let base = truth(t0);
             for j in 0..30 {
                 let off = -6.0 + 0.40625 * f64::from(j);
-                let (c, s) = trig_at(base, off);
+                let (c, s) = trig_at(base, pt(off));
                 let (tc, ts) = truth(t0 + off);
                 assert!(
                     meets(c, tc) && meets(s, ts),
@@ -277,7 +279,7 @@ mod tests {
             0.7,
             quarter.next_down(),
         ] {
-            let (c, s) = trig_at(one, off);
+            let (c, s) = trig_at(one, pt(off));
             let (tc, ts) = truth(off);
             assert!(
                 meets(c, tc) && meets(s, ts),
@@ -300,7 +302,7 @@ mod tests {
     fn far_offsets_meet_the_trig_and_past_the_reach_read_the_whole_circle() {
         let one = (Interval::one(), Interval::zero());
         for off in [1e3, -1e3 - 0.5, 1e6 + 0.25, 1e9, -1e12, 1e15, OFFSET_REACH] {
-            let (c, s) = trig_at(one, off);
+            let (c, s) = trig_at(one, pt(off));
             let (tc, ts) = truth(off);
             assert!(
                 meets(c, tc) && meets(s, ts),
@@ -314,7 +316,7 @@ mod tests {
             );
         }
         for off in [OFFSET_REACH.next_up() * 2.0, -1e300] {
-            let (c, s) = trig_at(one, off);
+            let (c, s) = trig_at(one, pt(off));
             assert!(
                 c.lo() <= -1.0 && c.hi() >= 1.0 && s.lo() <= -1.0 && s.hi() >= 1.0,
                 "past the reach {off} reads the whole circle: {c:?}, {s:?}"
@@ -322,7 +324,7 @@ mod tests {
         }
         for off in [f64::NAN, f64::INFINITY] {
             assert!(
-                !trig_at(one, off).0.is_certified(),
+                !trig_at(one, pt(off)).0.is_certified(),
                 "a non-finite offset {off} refuses"
             );
         }
