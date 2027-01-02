@@ -2933,28 +2933,19 @@ impl SpanDers {
     /// `None` for a range with no extent or past the domain, a span the
     /// blossom door refuses, and a weight not certified positive.
     pub fn over(&mut self, lo: f64, hi: f64) -> Option<[Vec3<Interval>; 3]> {
-        let (start, end) = self.curve.domain();
-        if !(lo < hi && start <= lo && hi <= end) {
+        if lo >= hi {
             return None;
         }
-        let range = Interval::from_bounds(lo, hi);
-        let (first, last) = self.curve.knot_values().locate(range)?;
-        let (first, last) = (first.span().index(), last.span().index());
+        let at = |x: f64| (x, Interval::from_bounds(x, x));
         let mut acc: Option<[Vec3<Interval>; 3]> = None;
-        for index in first..=last {
-            if self.curve.span(index).is_none() {
-                continue;
-            }
+        for piece in self.curve.knot_values().pieces_over(at(lo), at(hi))? {
+            let index = piece.span().index();
             if !self.spans.contains_key(&index) {
                 let nets = SpanNets::of(&self.curve, index)?;
                 self.spans.insert(index, nets);
             }
             let nets = self.spans.get(&index)?;
-            let (a, b) = (lo.max(nets.over.0), hi.min(nets.over.1));
-            if a.total_cmp(&b).is_ge() {
-                continue;
-            }
-            let piece = nets.ders((a, b))?;
+            let piece = nets.ders(piece.ends())?;
             acc = Some(acc.map_or(piece, |held| {
                 core::array::from_fn(|k| {
                     Vec3::new(

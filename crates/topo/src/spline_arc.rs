@@ -280,15 +280,15 @@ mod tests {
     /// reach, its crossing is unsettled, and its arc is shown short of no
     /// height. A curve may hold the least positive `f64` as a weight, and
     /// half of it is zero, so a piece that ends at its span's middle has no
-    /// net. Red where a refused net reads as an empty one, which misses every
+    /// net where the weights are not one constant, which is not halved. Red where a refused net reads as an empty one, which misses every
     /// ray and is short of every height.
     #[test]
     fn a_piece_with_no_net_decides_nothing() {
         let least = f64::from_bits(1);
         let curve = geom::NurbsCurve3::new(
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-            vec![Point3::new(0.0, 0.0, Z), Point3::new(1.0, 0.0, Z)],
-            vec![least; 2],
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            [0.0, 0.5, 1.0].map(|x| Point3::new(x, 0.0, Z)).to_vec(),
+            vec![least, least, 2.0 * least],
         )
         .unwrap();
         let arc = SplineArc::new(&Arc::new(curve), (0.0, 0.5)).unwrap();

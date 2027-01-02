@@ -251,6 +251,57 @@ mod tests {
         assert_eq!(moves(at(0.5, 0.0), at(0.75, 1.0)), [(7.0, 1.0)]);
     }
 
+    /// **A channel that is one constant on a span comes back as it**, to the
+    /// bit and at every scalar, wherever the span is cut: a polynomial
+    /// curve's weight, and a run of equal weights inside a rational one's.
+    /// The premise is that the steps alone miss it. A coefficient that moves
+    /// is no constant, so its tangent comes through.
+    #[test]
+    fn a_constant_weight_comes_back_as_it_was() {
+        let w = 0.3;
+        let knots = Knots::from(kv());
+        let held: Knots<Interval> = knots.included();
+        // Six equal weights, then others: the spans up to knot 5 read the
+        // six alone.
+        let weight = |i: usize| if i < 6 { w } else { 0.7 * i as f64 };
+        let row = |i: usize| [(i * i) as f64, weight(i)];
+        let (mut read, mut missed) = (0, 0);
+        for (a, b) in [(0.0, 0.5), (0.0, 0.1), (0.03, 0.24), (0.3, 0.4), (0.4, 0.5)] {
+            for piece in knots.pieces_over((a, a), (b, b)).unwrap() {
+                let run = piece.span().window().all(|i| i < 6);
+                let net = piece.restrict(row).unwrap();
+                assert_eq!(run, net.iter().all(|h| h[1].to_bits() == w.to_bits()));
+                read += usize::from(run);
+                let active: Vec<f64> = piece.span().window().map(weight).collect();
+                let first = piece.span().first_control();
+                let stepped =
+                    crate::spline::pieces::span_row(&active, piece.knots, first, piece.held_ends());
+                missed += usize::from(run && stepped.unwrap().iter().any(|x| *x != w));
+            }
+            let at = |x: f64| (x, Interval::point(x));
+            for piece in held.pieces_over(at(a), at(b)).unwrap() {
+                if piece.span().window().all(|i| i < 6) {
+                    let net = piece.restrict(|i| row(i).map(Interval::point)).unwrap();
+                    assert!(net.iter().all(|h| (h[1].lo(), h[1].hi()) == (w, w)));
+                }
+            }
+        }
+        assert!(
+            read >= 5 && missed > 0,
+            "{read} read, {missed} missed by the steps"
+        );
+
+        let run = |x: f64| (Dual64::constant(x), NonZeroUsize::new(2).unwrap());
+        let moving = Knots::new(vec![run(0.0), run(1.0)], 1).unwrap();
+        let at = |x: f64| (x, Dual64::constant(x));
+        let piece = moving.pieces_over(at(0.25), at(0.5)).unwrap()[0];
+        let rows = piece.restrict(|i| [Dual64::new(w, i as f64), Dual64::constant(w)]);
+        for (h, d) in rows.unwrap().iter().zip([0.25, 0.5]) {
+            assert!((h[0].deriv - d).abs() < 1e-15, "{h:?}");
+            assert_eq!((h[1].value, h[1].deriv), (w, 0.0));
+        }
+    }
+
     /// **A net with a weight not above zero is no net**, at `f64` and at
     /// `Interval`, where one that does not certify is refused too; and a
     /// piece whose own weights are all above zero is read whatever another

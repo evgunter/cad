@@ -659,7 +659,7 @@ struct SpanCut<'a> {
     span: Span<'a>,
     ends: (Interval, Interval),
     /// The levels' ratios at each end.
-    ratios: core::cell::OnceCell<[LevelRatios<Interval>; 2]>,
+    ratios: core::cell::OnceCell<[LevelRatios; 2]>,
 }
 
 impl<'a> SpanCut<'a> {
@@ -673,7 +673,7 @@ impl<'a> SpanCut<'a> {
         })
     }
 
-    fn ratios(&self) -> &[LevelRatios<Interval>; 2] {
+    fn ratios(&self) -> &[LevelRatios; 2] {
         self.ratios.get_or_init(|| {
             let (_, ratio) = span_ratio(self.span);
             [self.ends.0, self.ends.1]

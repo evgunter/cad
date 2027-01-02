@@ -439,6 +439,40 @@ fn cubic() -> Arc<geom::NurbsCurve3<f64>> {
     Arc::new(geom::NurbsCurve3::interpolate(&pts, 3).unwrap())
 }
 
+/// **A flat coordinate of a polynomial net has no rate**, at `f64` and at
+/// `Interval`, on a whole span and on a part of one: its one weight's
+/// derivative is exactly zero (`net_rate`). A weight a rounding off it would
+/// give the coordinate a rate of itself times that rounding over the span.
+#[test]
+fn a_flat_coordinate_of_a_polynomial_net_has_no_rate() {
+    fn flat<T: geom_core::spline::SpanLocate>(at: impl Fn(f64) -> T, zero: impl Fn(T) -> bool) {
+        let run = |x: f64, m: usize| (at(x), core::num::NonZeroUsize::new(m).unwrap());
+        let runs = vec![
+            run(0.0, 4),
+            run(0.3, 1),
+            run(0.35, 1),
+            run(0.8, 1),
+            run(1.0, 4),
+        ];
+        let knots = geom_core::spline::Knots::new(runs, 3).unwrap();
+        let w = 0.3;
+        let net = |i: usize| [1e6 * w, f64::from(u32::try_from(i * i).unwrap()) * w, w].map(&at);
+        for (a, b) in [(0.0, 1.0), (0.05, 0.25), (0.31, 0.34), (0.5, 0.7)] {
+            let range = geom_core::spline::ParamRange::new(a, b).unwrap();
+            for piece in super::projected::net_pieces(&knots, range).unwrap() {
+                let rate = super::rate::net_rate(&piece, net).unwrap();
+                let (lo, hi) = rate[0];
+                assert!(zero(lo) && zero(hi), "{:?}: {lo:?}, {hi:?}", piece.ends());
+            }
+        }
+    }
+    flat(|x| x, |r| r == 0.0);
+    flat(
+        |x| Interval::from_bounds(x, x),
+        |r| (r.lo(), r.hi()) == (0.0, 0.0),
+    );
+}
+
 /// **A projected image's rate box holds its chords on every chart**, for
 /// a conic and a line at both scalars and for a polynomial cubic and a
 /// rational quadratic (a hyperbola) at `f64`.
