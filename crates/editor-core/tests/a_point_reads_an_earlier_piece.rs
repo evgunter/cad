@@ -12,12 +12,13 @@ use crate::a_point_argument_is_one_read::walls;
 use crate::a_revolve_turns_about_a_line_of_its_profile::stands_at_the_other_scalars;
 use crate::fixture::{self, insert, len, len2, scl, step};
 use editor_core::{
-    AuthoredNode, Dimension, DocEdit, EditError, EvalOptions, Formula, LoopProgram, Maintenance,
-    Node, NodeErrorKind, Operand, OperandSlot, PersistError, PieceRead, PieceRole, PointArg,
-    PointFault, Pose2Def, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, SnapshotError, StepId, StepRef, VarId, load, save,
+    AuthoredNode, Dimension, DocEdit, EditError, EvalOptions, Formula, FreeVar, LoopProgram,
+    Maintenance, Node, NodeErrorKind, Operand, OperandSlot, PersistError, PieceRead, PieceRole,
+    PointArg, PointFault, Pose2Def, ProfileDoc, ProfileProgram, ProgramArcData,
+    ProgramResolveFault, ProgramStep, ProgramTarget, RecipeNodeId, SlotId, SnapshotError, StepId,
+    StepRef, VarDecl, VarId, VarName, VertexRead, WrittenLoopFault, load, save,
 };
-use geom_core::{Point2, Tol};
+use geom_core::Tol;
 use profile::{ArcSweep, Step};
 
 type Def = Pose2Def<Formula>;
@@ -54,6 +55,13 @@ fn to(at: impl Into<Operand>) -> ProgramStep<Formula> {
 
 fn close() -> ProgramStep<Formula> {
     ProgramStep::LineTo(ProgramTarget::Start)
+}
+
+fn toward(x: f64, y: f64) -> ProgramStep<Formula> {
+    ProgramStep::Toward {
+        dx: scl(x),
+        dy: scl(y),
+    }
 }
 
 fn arc(target: ProgramTarget<Formula>, bulge: f64) -> ProgramStep<Formula> {
@@ -146,6 +154,45 @@ fn close_to([x, y]: [f64; 2], [u, v]: [f64; 2]) {
         (x - u).abs() < 1e-12 && (y - v).abs() < 1e-12,
         "{x}, {y} is not {u}, {v}"
     );
+}
+
+/// The kernel loops of a profile of `loops`, or why it is refused, and
+/// whether a door refuses it.
+fn judged(doc: &ProfileDoc, loops: Vec<LoopF>) -> Result<Vec<Vec<Step<f64>>>, (bool, PointFault)> {
+    let inserted = match editor_core::apply(doc, &insertion(profile(loops)), Tol::witness()) {
+        Ok(applied) => applied.doc,
+        Err(EditError::PointRead { refusal, .. }) => return Err((true, refusal.fault)),
+        Err(other) => panic!("{other}"),
+    };
+    let node = *inserted.ids().last().expect("the profile");
+    let env = inserted.var_env::<f64>();
+    match program(&inserted, node).resolve_with(&env, Tol::witness().into(), None, &inserted) {
+        Ok(resolved) => Ok(resolved.loops),
+        Err(ProgramResolveFault::Read(refusal)) => Err((false, refusal.fault)),
+        Err(other) => panic!("{other}"),
+    }
+}
+
+/// Why `loops` refuse a read where no document holds them.
+fn previewed(loops: &[LoopF]) -> PointFault {
+    match editor_core::resolve_written_loops(loops, Tol::witness()) {
+        Err(WrittenLoopFault::Read(refusal)) => refusal.fault,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn count(doc: ProfileDoc, name: &str, value: i64) -> (ProfileDoc, VarId) {
+    let name = VarName::new(name).unwrap();
+    let def = VarDecl::Free(FreeVar::Count { value });
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name.clone(),
+            def,
+        },
+    );
+    let var = doc.var_named(name.as_str()).unwrap();
+    (doc, var)
 }
 
 /// Why `node` refuses at evaluation.
@@ -404,19 +451,18 @@ fn a_dropped_step_strands_its_reads_and_a_kept_one_keeps_them() {
 
     let mut without = ids.clone();
     without[0][2] = None;
-    let applied = editor_core::apply(
-        &doc,
-        &set(p, vec![straight(close()), hole], without.clone()),
-        Tol::witness(),
-    )
-    .expect("a step is dropped under its readers");
-    let said: Vec<_> = (applied.maintenance.iter())
-        .filter_map(|m| match m {
-            Maintenance::StrandedPoint { node, slot, step } => Some((node.id(), *slot, *step)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(said, vec![(p, seat, read)]);
+    let drop = set(p, vec![straight(close()), hole], without);
+    let applied = editor_core::apply(&doc, &drop, Tol::witness())
+        .expect("a step is dropped under its readers");
+    let said = |rows: &[Maintenance]| -> Vec<_> {
+        (rows.iter())
+            .filter_map(|m| match m {
+                Maintenance::StrandedPoint { node, slot, step } => Some((node.id(), *slot, *step)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(said(&applied.maintenance), vec![(p, seat, read)]);
     let gone = |doc: &ProfileDoc| match why(doc, p) {
         NodeErrorKind::PointRead(refusal) => {
             assert_eq!(refusal.slot, seat);
@@ -425,6 +471,7 @@ fn a_dropped_step_strands_its_reads_and_a_kept_one_keeps_them() {
         other => panic!("{other:?}"),
     };
     gone(&applied.doc);
+
     let text = save(&applied.doc, Tol::witness()).expect("an unresolved read saves");
     gone(&load(&text, Tol::witness()).expect("and loads"));
 
@@ -435,8 +482,15 @@ fn a_dropped_step_strands_its_reads_and_a_kept_one_keeps_them() {
         value: editor_core::SlotValue::Read(len2([3.0, 1.0]).into()),
         fresh: Vec::new(),
     };
-    let (mended, _) = step(applied.doc, write);
+    let (mended, _) = step(applied.doc, write.clone());
     assert_eq!(centre(&mended, p, 1), [3.0, 1.0]);
+
+    // An action that writes it again strands nothing.
+    let mut action = editor_core::Recording::start(&doc, Tol::witness());
+    action.apply(drop).expect("the step is dropped");
+    action.apply(write).expect("the point is written");
+    let whole = action.finish().expect("the action finishes");
+    assert_eq!(said(&whole.maintenance), []);
 }
 
 /// **What a role, a place and a scope refuse**, each by its own fault.
@@ -474,84 +528,270 @@ fn each_read_that_names_no_piece_refuses_as_what_it_is() {
     );
 }
 
-/// **A loop's first piece starts where the loop's own later steps read it**
-/// before a plain closing leg, but not where a fillet that ends at `Start`
-/// retrims that piece. There the recourse is the loop's entry, which
-/// resolves.
-#[test]
-fn a_seam_fillet_alone_refuses_the_first_pieces_start() {
-    // An arc about the read point, in the loop that reads it.
-    let triangle = |read: Def, closing: Vec<ProgramStep<Formula>>| {
-        let mut steps = vec![
-            start(len2([1.0, 0.0])),
-            to(len2([5.0, 0.0])),
-            ProgramStep::ArcTo(ProgramArcData::Center {
-                c: read.into(),
-                winding: ArcSweep::Ccw,
-                target: ProgramTarget::Point(len2([3.4, 3.2]).into()),
-            }),
-        ];
-        steps.extend(closing);
-        profile(vec![LoopProgram::Chain(steps)])
-    };
-    let first = || Def::vertex(leg(at(0, 1)));
-    let plain = || vec![close()];
-    let seam = || {
-        vec![
-            to(len2([0.0, 4.0])),
-            ProgramStep::Toward {
-                dx: scl(0.0),
-                dy: scl(-1.0),
-            },
-            ProgramStep::Fillet(len(0.25)),
-            ProgramStep::CloseTo,
-        ]
-    };
-    let (doc, p) = insert(empty(), triangle(first(), plain()));
-    let ev = fixture::run(&doc, &EvalOptions::default());
-    assert!(ev.usable(p).is_ok(), "{:?}", fixture::own_failure(&ev, p));
-
-    let moved = fault_of(&empty(), &insertion(triangle(first(), seam())));
-    assert!(
-        matches!(moved, PointFault::SeamMovesStart { .. }),
-        "{moved:?}"
-    );
-    assert!(moved.recourse().contains("entry"));
-    let (doc, p) = insert(empty(), triangle(Def::entry(at(0, 0)), seam()));
-    let ev = fixture::run(&doc, &EvalOptions::default());
-    assert!(ev.usable(p).is_ok(), "{:?}", fixture::own_failure(&ev, p));
+/// A triangle on (1, 0), (5, 0) and (3.4, 3.2), its second side an arc
+/// about `read`, closed plainly.
+fn triangle(read: Def) -> Vec<ProgramStep<Formula>> {
+    vec![
+        start(len2([1.0, 0.0])),
+        to(len2([5.0, 0.0])),
+        ProgramStep::ArcTo(ProgramArcData::Center {
+            c: read.into(),
+            winding: ArcSweep::Ccw,
+            target: ProgramTarget::Point(len2([3.4, 3.2]).into()),
+        }),
+        close(),
+    ]
 }
 
-/// **A leg that ends at its own loop's entry by a read refuses**: a loop
-/// closes at `Start`, and a read of the entry is one more point.
+/// The triangle with a fourth corner at (0, 4), a side down from it, and
+/// a fillet of `0.25` that closes the loop on its first piece: the piece
+/// starts at (0.25, 0), and not at the entry.
+fn seamed(read: Def) -> LoopF {
+    let mut steps = triangle(read);
+    steps.truncate(3);
+    steps.extend([
+        to(len2([0.0, 4.0])),
+        toward(0.0, -1.0),
+        ProgramStep::Fillet(len(0.25)),
+        ProgramStep::CloseTo,
+    ]);
+    LoopProgram::Chain(steps)
+}
+
+/// **What stands at a loop's own start is refused wherever the loop's own
+/// copy reads it**: where a fillet that ends at `Start` moves the first
+/// piece's start, and where a leg would end at the entry. The doors refuse
+/// it where the document says that the copy is the reader's own, and
+/// evaluation where a count comes to it; a preview refuses it too. The
+/// recourse, the loop's entry, stands.
 #[test]
-fn a_leg_does_not_close_its_loop_by_a_read() {
-    let to_the_entry = |def: Def| {
-        fault(vec![LoopProgram::Chain(vec![
+fn a_loops_own_start_is_refused_at_every_key_of_the_copy() {
+    let first = || leg(at(0, 1));
+    let to_the_start = |def: Def| {
+        LoopProgram::Chain(vec![
             start(len2([0.0, 0.0])),
             to(len2([4.0, 0.0])),
             to(len2([0.0, 3.0])),
             to(def),
-        ])])
+        ])
     };
-    for def in [Def::entry(at(0, 0)), Def::vertex(leg(at(0, 1)))] {
-        assert!(matches!(to_the_entry(def), PointFault::ClosesByRead { .. }));
+    let seam = |fault: &PointFault| matches!(fault, PointFault::SeamMovesStart { .. });
+    let closes = |fault: &PointFault| matches!(fault, PointFault::ClosesByRead { .. });
+
+    let (doc, k) = fixture::index(empty(), "k", 1);
+    let (doc, n) = count(doc, "n", 0);
+    let here = || Formula::var(k, Dimension::Count);
+    for (key, at_a_door) in [
+        (here(), true),
+        (Formula::count(0), true),
+        (Formula::var(n, Dimension::Count), false),
+        (Formula::add(here(), Formula::count(0)).unwrap(), false),
+    ] {
+        let read = || Def::vertex(first().at(k, key.clone()));
+        let (door, fault) = judged(&doc, vec![each(k, seamed(read()))]).unwrap_err();
+        assert!(seam(&fault) && door == at_a_door, "{key:?}: {fault:?}");
+        let (door, fault) = judged(&doc, vec![each(k, to_the_start(read()))]).unwrap_err();
+        assert!(closes(&fault) && door == at_a_door, "{key:?}: {fault:?}");
+    }
+
+    let moved = vec![seamed(Def::vertex(first()))];
+    assert!(seam(&previewed(&moved)));
+    assert!(seam(&fault(moved)));
+    for def in [Def::entry(at(0, 0)), Def::vertex(first())] {
+        let leg = vec![to_the_start(def)];
+        assert!(closes(&previewed(&leg)));
+        assert!(closes(&fault(leg)));
+    }
+
+    // Before a plain closing leg nothing moves it.
+    for lp in [
+        LoopProgram::Chain(triangle(Def::vertex(first()))),
+        seamed(Def::entry(at(0, 0))),
+    ] {
+        let (doc, p) = insert(empty(), profile(vec![lp]));
+        let ev = fixture::run(&doc, &EvalOptions::default());
+        assert!(ev.usable(p).is_ok(), "{:?}", fixture::own_failure(&ev, p));
     }
 }
 
-/// **An ellipse's arc has a centre, as a circle's has**, and so has a
-/// whole one.
+/// The lens of two circles of radius 2 about (-0.5, 0) and (0.5, 0), from
+/// its lower tip, its upper corner rounded by `0.5` in one step. The
+/// second side goes on to `target`. Two fillets fit the corner equally
+/// well, and the first pass picks one.
+fn lens(target: ProgramTarget<Formula>, then: Vec<ProgramStep<Formula>>) -> LoopF {
+    let about = |x: f64, target| ProgramArcData::Center {
+        c: len2([x, 0.0]).into(),
+        winding: ArcSweep::Ccw,
+        target,
+    };
+    let tip = len2([0.0, -3.75_f64.sqrt()]);
+    let mut steps = vec![ProgramStep::ArcFilletArc {
+        spec: about(-0.5, ProgramTarget::Point(tip.into())),
+        radius: len(0.5),
+        spec2: about(0.5, target),
+    }];
+    steps.extend(then);
+    LoopProgram::Chain(steps)
+}
+
+/// **Each piece is read where its loop draws it**, by the role that names
+/// it, its start and its centre apart: a rectangle's and a split circle's,
+/// the legs and the seam fillet of a chain, a fused fillet's three, and an
+/// ellipse's.
 #[test]
-fn a_centre_is_read_off_an_ellipse() {
+fn every_piece_is_read_where_its_loop_draws_it() {
+    let rectangle = LoopProgram::Rectangle {
+        centre: len2([1.0, 1.0]).into(),
+        width: len(8.0),
+        height: len(6.0),
+    };
+    let split = LoopProgram::CircleSplit {
+        centre: len2([0.5, 0.0]).into(),
+        radius: len(1.0),
+        n: 4,
+        phase: fixture::ang(0.0),
+    };
     let ellipse = LoopProgram::Ellipse {
         centre: len2([2.0, 1.0]).into(),
         along: [scl(1.0), scl(0.0)],
         a: len(3.0),
         b: len(2.0),
     };
-    let read = Def::centre(PieceRead::new(at(0, 0), PieceRole::Piece(0)));
-    let (doc, p) = insert(empty(), profile(vec![ellipse, circle(read, 0.5)]));
-    close_to(centre(&doc, p, 1), [2.0, 1.0]);
+    let piece = |loop_, step, role| PieceRead::new(at(loop_, step), role);
+    let one = |loop_, k| piece(loop_, 0, PieceRole::Piece(k));
+    let (run_in, round, run_out) = (PieceRole::RunIn, PieceRole::Arc, PieceRole::RunOut);
+    // The round's centre is 1.5 from each side's.
+    let up = 2.0_f64.sqrt();
+    let rows = [
+        (Def::vertex(one(0, 0)), [-3.0, -2.0]),
+        (Def::vertex(one(0, 2)), [5.0, 4.0]),
+        (Def::vertex(one(1, 1)), [0.5, 1.0]),
+        (Def::centre(one(1, 2)), [0.5, 0.0]),
+        (Def::entry(at(2, 0)), [1.0, 0.0]),
+        (Def::vertex(piece(2, 1, LEG)), [0.25, 0.0]),
+        (Def::centre(piece(2, 2, LEG)), [1.0, 0.0]),
+        (Def::vertex(piece(2, 2, LEG)), [5.0, 0.0]),
+        (Def::vertex(piece(2, 3, LEG)), [3.4, 3.2]),
+        (Def::vertex(piece(2, 5, run_in)), [0.0, 4.0]),
+        (Def::vertex(piece(2, 5, round)), [0.0, 0.25]),
+        (Def::centre(piece(2, 5, round)), [0.25, 0.25]),
+        (Def::vertex(piece(3, 0, run_in)), [0.0, -3.75_f64.sqrt()]),
+        (Def::centre(piece(3, 0, run_in)), [-0.5, 0.0]),
+        (Def::vertex(piece(3, 0, round)), [1.0 / 6.0, up * 4.0 / 3.0]),
+        (Def::centre(piece(3, 0, round)), [0.0, up]),
+        (
+            Def::vertex(piece(3, 0, run_out)),
+            [-1.0 / 6.0, up * 4.0 / 3.0],
+        ),
+        (Def::centre(piece(3, 0, run_out)), [0.5, 0.0]),
+        (Def::centre(one(4, 0)), [2.0, 1.0]),
+    ];
+    let mut loops = vec![
+        rectangle,
+        split,
+        seamed(Def::entry(at(2, 0))),
+        lens(ProgramTarget::Start, Vec::new()),
+        ellipse,
+    ];
+    let drawn_before = loops.len();
+    loops.extend(rows.iter().map(|(def, _)| circle(def.clone(), 0.01)));
+    let (doc, p) = insert(empty(), profile(loops));
+    for (i, (def, stands)) in rows.iter().enumerate() {
+        let [x, y] = centre(&doc, p, drawn_before + i);
+        assert!(
+            (x - stands[0]).abs() < 1e-12 && (y - stands[1]).abs() < 1e-12,
+            "{def:?}: {x}, {y} is not {stands:?}"
+        );
+    }
+
+    // A centre that the verb holds lowers to the point held there.
+    let point = |loop_, arg| {
+        let seat = OperandSlot::Point {
+            loop_,
+            step: 0,
+            arg,
+        };
+        doc.slot(p, SlotId::Operand(seat)).expect("a point")
+    };
+    let read = |def: usize| point(u32::try_from(drawn_before + def).unwrap(), PointArg::Center);
+    for (row, held) in [(13, PointArg::Center), (17, PointArg::Center2)] {
+        assert!(doc.lower_alike(read(row), point(3, held)), "{row}");
+    }
+    assert!(!doc.lower_alike(read(15), point(3, PointArg::Center)));
+}
+
+/// **A role is judged, and not its step alone**: under a seam fillet the
+/// run in that is the loop's first piece is refused, and the round that
+/// its step draws after it stands. A fused step's second target is a
+/// landing as its first is.
+#[test]
+fn a_rule_of_the_loops_start_is_asked_of_the_piece_and_the_seat() {
+    let rounded = |role| {
+        vec![LoopProgram::Chain(vec![
+            start(len2([1.0, 0.0])),
+            toward(1.0, 0.0),
+            ProgramStep::Fillet(len(0.25)),
+            ProgramStep::At(len2([5.0, 1.0]).into()),
+            toward(0.0, 1.0),
+            ProgramStep::Line(len(3.0)),
+            ProgramStep::ArcTo(ProgramArcData::Via {
+                q: Def::vertex(PieceRead::new(at(0, 2), role)).into(),
+                target: ProgramTarget::Point(len2([0.0, 4.0]).into()),
+            }),
+            toward(0.0, -1.0),
+            ProgramStep::Fillet(len(0.25)),
+            ProgramStep::CloseTo,
+        ])]
+    };
+    let moved = judged(&empty(), rounded(PieceRole::RunIn)).unwrap_err();
+    assert!(matches!(moved, (true, PointFault::SeamMovesStart { .. })));
+    let stands = judged(&empty(), rounded(PieceRole::Arc)).expect("the round stands");
+    let Step::ArcTo(profile::ArcData::Via { q, .. }) = &stands[0][6] else {
+        panic!("{:?}", stands[0])
+    };
+    close_to([q.x, q.y], [4.75, 0.0]);
+
+    let about = |target: Def| ProgramArcData::Center {
+        c: len2([2.0, 2.0]).into(),
+        winding: ArcSweep::Ccw,
+        target: ProgramTarget::Point(target.into()),
+    };
+    let fused = LoopProgram::Chain(vec![
+        start(len2([0.0, 0.0])),
+        to(len2([4.0, 0.0])),
+        ProgramStep::ArcFilletArc {
+            spec: about(Def::from(len2([4.0, 4.0]))),
+            radius: len(0.25),
+            spec2: about(Def::entry(at(0, 0))),
+        },
+    ]);
+    assert!(matches!(
+        fault(vec![fused]),
+        PointFault::ClosesByRead { .. }
+    ));
+}
+
+/// **A lane reads a piece of the fillet that the first pass picked**: a
+/// lens's two fillets tie, which no interval decides. Red if the prefix
+/// that a read replays picks again, in the reader's own loop or in the one
+/// that a later loop reads.
+#[test]
+fn a_read_replays_the_picks_of_the_first_pass() {
+    let of = |role| Def::centre(PieceRead::new(at(0, 0), role));
+    let cut_in = lens(
+        ProgramTarget::Point(len2([-1.5, 0.0]).into()),
+        vec![to(of(PieceRole::Arc)), close()],
+    );
+    for loops in [
+        vec![cut_in],
+        vec![
+            lens(ProgramTarget::Start, Vec::new()),
+            circle(of(PieceRole::RunOut), 0.25),
+        ],
+    ] {
+        let (doc, p) = insert(empty(), profile(loops));
+        stands_at_the_other_scalars(&doc, p, false);
+    }
 }
 
 /// A block over `k`, whose body is `body`.
@@ -679,6 +919,128 @@ fn a_copy_reads_no_later_copy() {
     assert!(matches!(refuses(-1), PointFault::NoSuchCopy { at: -1, .. }));
 }
 
+/// **Every read, of every piece, at every form of key**: it resolves where
+/// each copy's piece is drawn before the copy that reads it, and nowhere
+/// else, and then it is where the piece starts. The expectation is worked
+/// out from the copies' numbers alone.
+#[test]
+fn a_read_resolves_where_its_piece_is_drawn_first_and_nowhere_else() {
+    let (doc, k) = fixture::index(empty(), "k", 3);
+    let (doc, n) = count(doc, "n", 1);
+    let here = || Formula::var(k, Dimension::Count);
+    let by = |j| Formula::add(here(), Formula::count(j)).unwrap();
+    // The form of a key, and the copy it comes to in copy `c`.
+    type Key = (Option<Formula>, fn(i64) -> i64);
+    let keys: [Key; 8] = [
+        (None, |_| 0),
+        (Some(here()), |c| c),
+        (Some(Formula::count(0)), |_| 0),
+        (Some(Formula::count(2)), |_| 2),
+        (Some(Formula::count(3)), |_| 3),
+        (Some(by(-1)), |c| c - 1),
+        (Some(by(1)), |c| c + 1),
+        (Some(Formula::var(n, Dimension::Count)), |_| 1),
+    ];
+    // A rectangle whose third side passes through the read, where it has
+    // one; loops 1 and 2 are written once a copy, 20 along at each.
+    let corners = [[0.0, 0.0], [4.0, 0.0], [4.0, 3.0], [0.0, 3.0]];
+    let copied = [false, true, true, false];
+    let height = [0.0, 20.0, 40.0, 60.0];
+    let place = |lp: usize, [x, y]: [f64; 2]| {
+        let along = Formula::count_to_scalar(here()).unwrap();
+        let moved = Formula::add(Formula::mul(along, len(20.0)).unwrap(), len(x)).unwrap();
+        [if copied[lp] { moved } else { len(x) }, len(y + height[lp])]
+    };
+    let written = |lp: usize, read: Option<Def>| {
+        let body = if lp == 2 {
+            let centre = read.map_or_else(|| place(2, [0.0; 2]).into(), Operand::from);
+            circle(centre, 1.0)
+        } else {
+            let [a, b, c, d] = corners.map(|corner| place(lp, corner));
+            let third = match read {
+                Some(q) => ProgramStep::ArcTo(ProgramArcData::Via {
+                    q: q.into(),
+                    target: ProgramTarget::Point(d.into()),
+                }),
+                None => to(d),
+            };
+            LoopProgram::Chain(vec![start(a), to(b), to(c), third, close()])
+        };
+        if copied[lp] { each(k, body) } else { body }
+    };
+    let (mut stood, mut refused) = (0, 0);
+    for reader in 0..4_usize {
+        let pieces =
+            (0..4_u32).flat_map(|lp| (0..if lp == 2 { 1 } else { 5 }).map(move |s| (lp, s)));
+        for (lp, piece_step) in pieces {
+            for (key, comes_to) in &keys {
+                // No step outside the block may read its index.
+                if comes_to(0) != comes_to(1) && !copied[reader] {
+                    continue;
+                }
+                let role = if lp == 2 { PieceRole::Piece(0) } else { LEG };
+                let mut piece = PieceRead::new(at(lp, piece_step), role);
+                if let Some(key) = key {
+                    piece = piece.at(k, key.clone());
+                }
+                let read = match (lp, piece_step) {
+                    (2, _) => Def::centre(piece),
+                    (_, 0) => Def::Vertex {
+                        of: VertexRead::Entry {
+                            step: piece.step,
+                            at: piece.at,
+                        },
+                    },
+                    _ => Def::vertex(piece),
+                };
+                let of = lp as usize;
+                let reader_step = if reader == 2 { 0 } else { 3 };
+                let copies = if copied[reader] { 3 } else { 1 };
+                let first = |c: i64| {
+                    let v = comes_to(c);
+                    (!copied[of] || (0..3).contains(&v))
+                        && (of < reader
+                            || of == reader
+                                && (copied[of] && v < c
+                                    || (!copied[of] || v == c) && piece_step < reader_step))
+                };
+                let expected = copied[of] == key.is_some() && (0..copies).all(first);
+                let what = format!("loop {reader} reads {piece_step} of loop {lp} at {key:?}");
+                let loops = (0..4).map(|lp| written(lp, (lp == reader).then(|| read.clone())));
+                let loops = match judged(&doc, loops.collect()) {
+                    Err((_, fault)) => {
+                        assert!(!expected, "{what}: {fault:?}");
+                        refused += 1;
+                        continue;
+                    }
+                    Ok(loops) => loops,
+                };
+                assert!(expected, "{what} resolves");
+                stood += 1;
+                for c in 0..copies {
+                    let drawn = [0, 1, 4, 7][reader] + usize::try_from(c).unwrap();
+                    let point = match &loops[drawn][reader_step as usize] {
+                        Step::ArcTo(profile::ArcData::Via { q, .. }) => q,
+                        Step::Circle { centre, .. } => centre,
+                        other => panic!("{other:?}"),
+                    };
+                    let [x, y] = match lp {
+                        2 => [0.0; 2],
+                        _ => corners[piece_step.saturating_sub(1) as usize],
+                    };
+                    let copy = if copied[of] { comes_to(c) } else { 0 };
+                    let x = x + 20.0 * f64::from(i32::try_from(copy).unwrap());
+                    close_to([point.x, point.y], [x, y + height[of]]);
+                }
+            }
+        }
+    }
+    assert!(
+        stood > 50 && refused > 50,
+        "{stood} stood, {refused} refused"
+    );
+}
+
 /// **A revolve's line counts its copy too** ([`Pose2Def::Along`]), and an
 /// edit of the count turns it about another.
 #[test]
@@ -777,10 +1139,30 @@ fn two_reads_of_one_place_lower_alike() {
     assert!(!alike(2, 4), "another arc's");
     assert!(!alike(2, 5), "a start is no centre");
     assert!(alike(1, 6), "the point the circle holds");
+
+    // In a block, the copy that reads holds it, and no other.
+    let (doc, k) = fixture::index(empty(), "k", 2);
+    let of = |key| Def::centre(PieceRead::new(at(0, 0), PieceRole::Piece(0)).at(k, key));
+    let loops = vec![
+        each(k, circle(along_the_row(k), 1.0)),
+        each(k, circle(of(Formula::var(k, Dimension::Count)), 0.5)),
+        each(k, circle(of(Formula::count(0)), 0.25)),
+    ];
+    let (doc, p) = insert(doc, profile(loops));
+    let point = |loop_| {
+        let seat = OperandSlot::Point {
+            loop_,
+            step: 0,
+            arg: PointArg::Center,
+        };
+        doc.slot(p, SlotId::Operand(seat)).expect("a point")
+    };
+    assert!(doc.lower_alike(point(0), point(1)));
+    assert!(!doc.lower_alike(point(0), point(2)), "the first copy's");
 }
 
 /// **A replay that refuses is the profile's own refusal**, whatever reads
-/// the piece past it.
+/// the piece past it, and whatever reads that.
 #[test]
 fn a_read_past_a_step_that_refuses_leaves_the_refusal_its_own() {
     let mut chain = match slot() {
@@ -789,8 +1171,13 @@ fn a_read_past_a_step_that_refuses_leaves_the_refusal_its_own() {
     };
     // `tangent` straight after `start` has no piece to continue.
     chain.insert(1, ProgramStep::Tangent);
-    let read = circle(Def::centre(leg(at(0, 3))), 0.5);
-    let (doc, p) = insert(empty(), profile(vec![LoopProgram::Chain(chain), read]));
+    let whole = |loop_| PieceRead::new(at(loop_, 0), PieceRole::Piece(0));
+    let loops = vec![
+        LoopProgram::Chain(chain),
+        circle(Def::centre(leg(at(0, 3))), 0.5),
+        circle(Def::centre(whole(1)), 0.25),
+    ];
+    let (doc, p) = insert(empty(), profile(loops));
     let own = why(&doc, p);
     assert!(
         matches!(own, NodeErrorKind::ProfileReplay { loop_: 0, .. }),
@@ -798,44 +1185,88 @@ fn a_read_past_a_step_that_refuses_leaves_the_refusal_its_own() {
     );
 }
 
-/// **A path's step reads its own earlier piece** too.
+/// **A path's step reads its own earlier piece** too. A read of its entry
+/// where a leg ends is refused, as in a profile: it would close the path.
+/// The recourse, the point's coordinates, stands.
 #[test]
 fn a_path_reads_an_earlier_piece_of_its_own() {
-    let bend = LoopProgram::Chain(vec![
-        start(len2([0.0, 0.0])),
-        arc(ProgramTarget::Point(len2([4.0, 0.0]).into()), 0.5),
-        ProgramStep::ArcTo(ProgramArcData::Center {
-            c: Def::centre(leg(at(0, 1))).into(),
-            winding: ArcSweep::Ccw,
-            target: ProgramTarget::Point(Def::vertex(leg(at(0, 1))).into()),
-        }),
-    ]);
-    let path = Node::Path(ProfileProgram {
-        loops: vec![bend],
-        ids: Vec::new(),
-        on: None,
-    });
-    // The target is the chain's own entry, which closes no path.
-    assert!(matches!(
-        fault_of(&empty(), &insertion(path)),
-        PointFault::ClosesByRead { .. }
-    ));
-    let bend = LoopProgram::Chain(vec![
-        start(len2([0.0, 0.0])),
-        arc(ProgramTarget::Point(len2([4.0, 0.0]).into()), 0.5),
-        to(Def::centre(leg(at(0, 1)))),
-    ]);
-    let path = Node::Path(ProfileProgram {
-        loops: vec![bend],
-        ids: Vec::new(),
-        on: None,
-    });
-    let (doc, p) = insert(empty(), path);
-    let steps = &drawn(&doc, p)[0];
-    let Step::LineTo(profile::Target::Point(Point2 { x, .. })) = steps[2] else {
-        panic!("{:?}", steps[2])
+    let bend = |last: ProgramStep<Formula>| {
+        Node::Path(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                start(len2([0.0, 0.0])),
+                arc(ProgramTarget::Point(len2([4.0, 0.0]).into()), 0.5),
+                last,
+            ])],
+            ids: Vec::new(),
+            on: None,
+        })
     };
-    assert!((x - 2.0).abs() < 1e-12);
-    let ev = fixture::run(&doc, &EvalOptions::default());
-    assert!(ev.usable(p).is_ok(), "{:?}", fixture::own_failure(&ev, p));
+    let back = |target: Operand| bend(arc(ProgramTarget::Point(target), 0.5));
+    let home = Def::vertex(leg(at(0, 1))).into();
+    let closes = fault_of(&empty(), &insertion(back(home)));
+    assert!(matches!(closes, PointFault::ClosesByRead { .. }));
+    assert!(closes.recourse().contains("in a path write the point"));
+    for (node, x) in [
+        (back(len2([0.0, 0.0]).into()), None),
+        (bend(to(Def::centre(leg(at(0, 1))))), Some(2.0)),
+    ] {
+        let (doc, p) = insert(empty(), node);
+        let ev = fixture::run(&doc, &EvalOptions::default());
+        assert!(ev.usable(p).is_ok(), "{:?}", fixture::own_failure(&ev, p));
+        match (&drawn(&doc, p)[0][2], x) {
+            (Step::LineTo(profile::Target::Point(at)), Some(x)) => {
+                assert!((at.x - x).abs() < 1e-12);
+            }
+            (Step::ArcTo(_), None) => {}
+            (other, _) => panic!("{other:?}"),
+        }
+    }
+}
+
+/// **A read names a step that the same edit adds by its place**, when a
+/// program is written over or a point set at its seat, and in loops that no
+/// document holds, as a preview resolves them. A place the program does not write refuses.
+#[test]
+fn a_program_written_over_reads_a_step_it_adds() {
+    let (doc, p) = insert(empty(), profile(vec![slot()]));
+    let bored = |step| vec![slot(), circle(Def::centre(leg(at(0, step))), 0.5)];
+    let mut ids = kept(&doc, p);
+    // The read arc's step is new.
+    ids[0][2] = None;
+    ids.push(vec![None]);
+    let (written, _) = step(doc.clone(), set(p, bored(2), ids.clone()));
+    close_to(centre(&written, p, 1), [5.25, 1.0]);
+    assert_eq!(
+        fault_of(&doc, &set(p, bored(9), ids)),
+        PointFault::NoSuchStep { loop_: 0, step: 9 }
+    );
+
+    let moved = |step| DocEdit::SetParam {
+        node: p,
+        slot: SlotId::Operand(OperandSlot::Point {
+            loop_: 1,
+            step: 0,
+            arg: PointArg::Center,
+        }),
+        value: editor_core::SlotValue::Read(Def::vertex(leg(at(0, step))).into()),
+        fresh: Vec::new(),
+    };
+    assert_eq!(
+        fault_of(&written, &moved(9)),
+        PointFault::NoSuchStep { loop_: 0, step: 9 }
+    );
+    let (moved, _) = step(written, moved(3));
+    close_to(centre(&moved, p, 1), [6.0, 2.0]);
+
+    let shown = editor_core::resolve_written_loops(&bored(2), Tol::witness()).expect("resolves");
+    let [Step::Circle { centre, .. }] = shown[1].as_slice() else {
+        panic!("{:?}", shown[1])
+    };
+    close_to([centre.x, centre.y], [5.25, 1.0]);
+    assert_eq!(
+        previewed(&bored(9)),
+        PointFault::NoSuchStep { loop_: 0, step: 9 }
+    );
+    let later = vec![circle(Def::centre(leg(at(1, 2))), 0.3), slot()];
+    assert!(matches!(previewed(&later), PointFault::NotBefore { .. }));
 }

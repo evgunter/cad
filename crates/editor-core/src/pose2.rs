@@ -800,8 +800,9 @@ fn say_copy(
 /// **Why a step's point is none it may read off a drawn piece**
 /// (VARIABLES VR3): one vocabulary for the edit door, the load door and
 /// evaluation. The doors decide it from the document alone
-/// ([`Doc::point_fault`]); the last three are evaluation's, which reads
-/// the copy that a key counts and what the values drew.
+/// ([`Doc::point_fault`]). Evaluation asks again where a key's count says
+/// which copy is read: [`Self::NotBefore`], [`Self::ClosesByRead`] and
+/// [`Self::SeamMovesStart`]. The last three are evaluation's alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PointFault {
     /// The document's mint log does not hold the step.
@@ -910,7 +911,10 @@ impl PointFault {
                 "move the step that reads it after the one that draws it, or name a point \
                  that both read"
             }
-            Self::ClosesByRead { .. } => "end the leg at `Start`",
+            Self::ClosesByRead { .. } => {
+                "in a profile end the leg at `Start`, and in a path write the point by its \
+                 coordinates"
+            }
             Self::SeamMovesStart { .. } => {
                 "read the loop's entry, or name the point that its `start` holds"
             }
@@ -1011,6 +1015,39 @@ pub(crate) struct StepPlace<'a> {
     pub written: &'a crate::LoopProgram,
     /// The step's place in the loop.
     pub step: u32,
+}
+
+/// **Why a step may not read what its own copy of its own loop draws**
+/// (VARIABLES VR3): `read`, a centre where `centre`, is of the step
+/// `drawn_at` of `written`, and the step at `seat` of that copy reads it.
+/// The doors ask it where the document says that the copy is the
+/// reader's own, and evaluation at every read that comes to be.
+///
+/// What is drawn is drawn before its reader. Two places are at the loop's
+/// own start: its entry, and where its first piece starts. A leg that
+/// ends at either would close the loop; and the second is moved, after
+/// the reader is drawn, by a fillet that closes the loop.
+pub(crate) fn own_copy_fault(
+    written: &crate::LoopProgram,
+    (read, centre): (DrawnRead<'_>, bool),
+    drawn_at: u32,
+    (step, arg): (u32, crate::PointArg),
+) -> Option<PointFault> {
+    if drawn_at >= step {
+        return Some(PointFault::NotBefore { step: read.step });
+    }
+    let first = match read.role {
+        None => true,
+        Some(role) => written.first_piece() == Some((drawn_at, role)),
+    };
+    if centre || !first {
+        return None;
+    }
+    if written.lands_at(step, arg) {
+        return Some(PointFault::ClosesByRead { step: read.step });
+    }
+    (read.role.is_some() && written.closes_by_a_fillet())
+        .then_some(PointFault::SeamMovesStart { step: read.step })
 }
 
 impl StepPlace<'_> {
@@ -1249,47 +1286,33 @@ impl<P: ProfilePayload> Doc<P> {
         if at.loop_ != loop_ {
             return (at.loop_ > loop_).then_some(not_before);
         }
-        // One loop. A read of the copy being drawn stands before its
-        // reader where its step does; the first copy that a loop draws
-        // reads no other.
+        // One loop. A key that is the reader's own index, or none, is
+        // the copy being drawn. The first copy that a loop draws is its
+        // own at a written 0, and stands before any other. What another
+        // count comes to is evaluation's to say.
         let own = match read.at {
             [] => true,
             &[(index, k), ..] if k == index => true,
-            &[(_, k), ..] => match self.written_count(k) {
+            &[(_, k), ..] => match self.literal_count(k) {
                 Some(0) => true,
                 Some(k) if k > 0 => return Some(not_before),
                 _ => return None,
             },
         };
-        if own && at.step >= step {
-            return Some(not_before);
-        }
-        // What stands at the loop's own start.
-        let first = match read.role {
-            None => true,
-            Some(role) => at.written.first_piece() == Some((at.step, role)),
-        };
-        let starts = first && matches!(def, Pose2Def::Vertex { .. });
-        if starts && at.written.lands_at(step, arg) {
-            return Some(PointFault::ClosesByRead { step: read.step });
-        }
-        (starts && read.role.is_some() && at.written.closes_by_a_fillet())
-            .then_some(PointFault::SeamMovesStart { step: read.step })
+        let centre = matches!(def, Pose2Def::Centre { .. });
+        own.then(|| own_copy_fault(at.written, (read, centre), at.step, (step, arg)))
+            .flatten()
     }
 
-    /// The count that the unnamed variable `var` was written as; `None`
-    /// for a named one, and for a formula that reads another.
-    fn written_count(&self, var: VarId) -> Option<i64> {
-        if self.var_name(var).is_some() {
-            return None;
-        }
-        let expr = match self.var(var)?.def() {
-            crate::VarDef::Free(crate::FreeVar::Count { value }) => return Some(*value),
-            crate::VarDef::Defined(expr) => expr,
-            _ => return None,
-        };
-        // A constant alone evaluates where nothing is bound.
-        crate::expr::eval_count(expr, &crate::expr::VarEnv::<f64>::default()).ok()
+    /// The count that `var` holds and keeps: one written as a number
+    /// where it is read. A named count is none, since an edit of its
+    /// value moves it ([`crate::edit::written_count`] answers that one
+    /// too).
+    fn literal_count(&self, var: VarId) -> Option<i64> {
+        self.var_name(var)
+            .is_none()
+            .then(|| crate::edit::written_count(self, var))
+            .flatten()
     }
 
     /// **The first point read off a piece that its step may not read**
@@ -1390,16 +1413,17 @@ impl<P: ProfilePayload> Doc<P> {
     }
 
     /// **The profile or path whose program draws the piece `role` of
-    /// `step`, at a key over `indices`**; `None` where none does: the
+    /// `step`, at the indices of `key`**; `None` where none does: the
     /// step is in no program, or draws no such piece where it stands. It
     /// is read off the step alone ([`StepPlace`]), so no value moves it.
-    pub(crate) fn profile_drawing(
+    pub(crate) fn profile_drawing<K>(
         &self,
         step: StepId,
         role: PieceRole,
-        indices: impl Iterator<Item = VarId>,
+        key: &[(VarId, K)],
     ) -> Option<RecipeNodeId> {
         let at = self.step_place(step)?;
+        let indices = key.iter().map(|&(index, _)| index);
         (at.shape().runs_along(role).is_some() && at.takes(indices)).then_some(at.node)
     }
 

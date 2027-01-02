@@ -500,9 +500,13 @@ fn joint_agrees(
     let along = steps[pieces[k].step].form().runs_along(pieces[k].role);
     let is_straight = along == Some(profile::PieceCurve::Straight);
     assert_eq!(is_straight, straight(steps, pieces[k]), "{:?}", pieces[k]);
-    if let Segment::Arc(_) = segs[k] {
-        assert_eq!(along, Some(profile::PieceCurve::Arc), "{:?}", pieces[k]);
-    }
+    let curved = match segs[k] {
+        // An arc of no bulge among them.
+        Segment::Line => None,
+        Segment::Arc(_) => Some(profile::PieceCurve::Arc),
+        Segment::Ellipse(_) => Some(profile::PieceCurve::Ellipse),
+    };
+    assert!(curved.is_none() || curved == along, "{:?}", pieces[k]);
     let constructed = lp.constructed_joints().binary_search(&k).is_ok();
     match (&segs[p], &segs[k]) {
         (Segment::Line, Segment::Line)

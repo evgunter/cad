@@ -409,6 +409,10 @@ pub fn same_up_to_ids(
                         let Ok(written) = written;
                         format!("{:?} {written:?}", held.kind())
                     }
+                    editor_core::var::VarDef::Pose2(_) => {
+                        let var = d.var_named(name.as_str()).expect("a held name");
+                        format!("{:?} {:?}", held.kind(), d.written_operand(var))
+                    }
                     _ => format!("{held:?}"),
                 };
                 let shown = match through {

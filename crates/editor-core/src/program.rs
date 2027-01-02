@@ -2675,8 +2675,7 @@ pub(crate) struct Walked<'a, T: geom_core::Real> {
 /// One kernel loop of a [`Walked`].
 struct WalkedLoop<T: geom_core::Real> {
     steps: Vec<Step<T>>,
-    /// Whether the loop stopped short of its last step ([`Stop::Cut`]).
-    cut: bool,
+    short: Option<Short>,
     loop_: u32,
     member: crate::names::MemberAt,
 }
@@ -2692,22 +2691,28 @@ impl<'a, T: geom_core::Real> Walked<'a, T> {
     }
 
     fn push(&mut self, drawn: Resolved<T>, loop_: u32, member: crate::names::MemberAt) {
-        let Resolved { steps, cut } = drawn;
+        let Resolved { steps, short } = drawn;
         self.loops.push(WalkedLoop {
             steps,
-            cut,
+            short,
             loop_,
             member,
         });
     }
 
-    /// The next kernel loop's place, written loop `loop_`, drawn at
-    /// `member`.
-    fn next(&self, loop_: u32, member: Option<(VarId, u32)>) -> Drawing<'_, T> {
+    /// The next kernel loop's place: `written`, which is written loop
+    /// `loop_` or the body of that block, drawn at `member`.
+    fn next<'w>(
+        &'w self,
+        written: &'w LoopProgram,
+        loop_: u32,
+        member: Option<(VarId, u32)>,
+    ) -> Drawing<'w, T> {
         Drawing {
             before: self,
             loop_,
             member,
+            written,
         }
     }
 }
@@ -2719,6 +2724,7 @@ pub(crate) struct Drawing<'w, T: geom_core::Real> {
     before: &'w Walked<'w, T>,
     pub loop_: u32,
     member: Option<(VarId, u32)>,
+    written: &'w LoopProgram,
 }
 
 impl<T: geom_core::Real> Clone for Drawing<'_, T> {
@@ -2742,27 +2748,43 @@ impl<'w, T: geom_core::Real> Drawing<'w, T> {
     }
 }
 
-/// **A loop's kernel steps**, and whether they stop before its last
-/// ([`Stop::Cut`]).
+/// **A loop's kernel steps**, and why they stop before its last where
+/// they do.
 pub(crate) struct Resolved<T: geom_core::Real> {
     pub steps: Vec<Step<T>>,
-    pub cut: bool,
+    pub short: Option<Short>,
+}
+
+/// **Why a loop's steps stop before its last, with no refusal said.** The
+/// program is resolved up to here, and its own replay, under the same
+/// record and tolerance, refuses at the same step with the same error;
+/// refusing here would say one refusal twice, in two types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Short {
+    /// The replay of the steps it has refuses.
+    Refused,
+    /// The next step reads an earlier loop that is short, or whose replay
+    /// refuses.
+    Behind,
 }
 
 impl<T: geom_core::Real> Resolved<T> {
     pub(crate) fn whole(steps: Vec<Step<T>>) -> Self {
-        Self { steps, cut: false }
+        Self { steps, short: None }
     }
 
-    pub(crate) fn cut(steps: Vec<Step<T>>) -> Self {
-        Self { steps, cut: true }
+    pub(crate) fn short(steps: Vec<Step<T>>, why: Short) -> Self {
+        Self {
+            steps,
+            short: Some(why),
+        }
     }
 
     /// A complete-loop form's one step.
     fn once(step: Result<Step<T>, Stop>) -> Result<Self, ProgramResolveFault> {
         match step {
             Ok(step) => Ok(Self::whole(vec![step])),
-            Err(Stop::Cut) => Ok(Self::cut(Vec::new())),
+            Err(Stop::Short(why)) => Ok(Self::short(Vec::new(), why)),
             Err(Stop::Refused(fault)) => Err(fault),
         }
     }
@@ -2773,11 +2795,8 @@ impl<T: geom_core::Real> Resolved<T> {
 pub(crate) enum Stop {
     /// It refuses.
     Refused(ProgramResolveFault),
-    /// The replay it reads refuses. The program is resolved up to here,
-    /// and its own replay, under the same record and tolerance, refuses
-    /// at the same step with the same error; refusing here would say one
-    /// refusal twice, in two types.
-    Cut,
+    /// The replay it reads refuses.
+    Short(Short),
 }
 
 impl From<(SlotId, EvalError)> for Stop {
@@ -2795,7 +2814,7 @@ impl From<(SlotId, EvalError)> for Stop {
 /// # Errors
 ///
 /// A [`crate::PointFault`]; a count of the key that does not evaluate;
-/// [`Stop::Cut`] where the replay read refuses.
+/// [`Stop::Short`] where the replay read refuses.
 fn res_read<T: profile::ArcCarrierScalar>(
     (read, centre): (crate::DrawnRead<'_>, bool),
     env: &VarEnv<T>,
@@ -2828,12 +2847,14 @@ fn res_read<T: profile::ArcCarrierScalar>(
     // The steps that draw it, and what they emitted: nothing for an
     // entry, which is read off its step.
     let (steps, emitted) = if drawn_in == loop_ && key.iter().copied().eq(own) {
-        if drawn_at >= step {
-            return Err(not_before());
+        let fault = crate::pose2::own_copy_fault(at.written, (read, centre), drawn_at, (step, arg));
+        if let Some(fault) = fault {
+            return Err(refuse(fault));
         }
         let emitted = if read.role.is_some() {
             let (tol, record) = at.replaying();
-            fresh = prefix_emission(prefix, record, tol).map_err(|_| Stop::Cut)?;
+            fresh =
+                prefix_emission(prefix, record, tol).map_err(|_| Stop::Short(Short::Refused))?;
             Some(&fresh)
         } else {
             None
@@ -2866,8 +2887,9 @@ fn res_read<T: profile::ArcCarrierScalar>(
             });
         };
         let before = &at.before.loops[found];
-        if before.cut {
-            return Err(Stop::Cut);
+        let behind = Stop::Short(Short::Behind);
+        if before.short.is_some() {
+            return Err(behind);
         }
         let emitted = if read.role.is_some() {
             let replay = || {
@@ -2878,7 +2900,7 @@ fn res_read<T: profile::ArcCarrierScalar>(
             held.entry(found).or_insert_with(replay);
             drop(held);
             kept = at.before.emitted.borrow();
-            Some(kept.get(&found).and_then(Option::as_ref).ok_or(Stop::Cut)?)
+            Some(kept.get(&found).and_then(Option::as_ref).ok_or(behind)?)
         } else {
             None
         };
@@ -3284,7 +3306,7 @@ impl LoopProgram {
         tol: Tol,
     ) -> Result<(Vec<Step<T>>, LoopWrittenAt), ProgramResolveFault> {
         let walked = Walked::new(&[], tol.into());
-        self.resolve_at(env, walked.next(loop_, None), None)
+        self.resolve_at(env, walked.next(self, loop_, None), None)
             .map(|(drawn, written)| (drawn.steps, written))
     }
 
@@ -3599,7 +3621,7 @@ fn resolve_loops_with<
         blocks: written_blocks(loops),
     };
     let mut draw = |lp: &LoopProgram, env: &VarEnv<T>, loop_, member| {
-        let (drawn, at) = lp.resolve_at(env, walked.next(loop_, member), traces)?;
+        let (drawn, at) = lp.resolve_at(env, walked.next(lp, loop_, member), traces)?;
         walked.push(drawn, loop_, at.member.clone());
         written.loops.push(at);
         Ok::<_, ProgramResolveFault>(())
@@ -3631,7 +3653,7 @@ fn resolve_loops_with<
     })
 }
 
-/// **One loop of a profile resolved on its own**
+/// **One loop of a profile, whatever its others do**
 /// ([`ProfileProgram::resolve_each_loop_with`]): a kernel loop's steps,
 /// or a written loop that did not resolve, as far as it does.
 pub(crate) type LoopResolved = Result<Vec<Step<f64>>, LoopShort>;
@@ -3812,13 +3834,14 @@ impl ProfileProgram {
         resolve_loops_with(&self.loops, env, walked, traces, Some(members))
     }
 
-    /// **Each written loop resolved on its own** at `env`, as
+    /// **Each written loop resolved at `env` past one that does not**, as
     /// [`Self::resolve_with`] resolves it, in order: each kernel loop of
-    /// a loop that resolves, and for a loop that does not one `Err` in
-    /// their place, holding it as far as it resolves
-    /// ([`LoopProgram::resolved_short`]). What a profile refused at resolve
-    /// still writes (`crate::eval::WrittenLoops`): the loops that read no
-    /// failing expression, and the steps before it of the one that does.
+    /// a loop that resolves, one whose own replay refuses as far as the
+    /// step that refuses ([`Short::Refused`]), and for a loop that does not
+    /// resolve one `Err` in their place, holding it as far as it does
+    /// ([`LoopProgram::resolved_short`]). A loop that reads one of the last
+    /// two does not resolve. What a profile refused at resolve still
+    /// writes (`crate::eval::WrittenLoops`).
     pub(crate) fn resolve_each_loop_with(
         &self,
         env: &VarEnv<f64>,
@@ -3843,8 +3866,8 @@ impl ProfileProgram {
             };
             let whole = copies.is_some_and(|copies| {
                 copies.into_iter().all(|(member, env)| {
-                    match body.resolve_at(&env, walked.next(loop_, member), traces) {
-                        Ok((drawn, at)) if !drawn.cut => {
+                    match body.resolve_at(&env, walked.next(body, loop_, member), traces) {
+                        Ok((drawn, at)) if drawn.short != Some(Short::Behind) => {
                             walked.push(drawn, loop_, at.member);
                             true
                         }
@@ -3858,10 +3881,10 @@ impl ProfileProgram {
             }
             walked.loops.truncate(first);
             walked.emitted.borrow_mut().retain(|&at, _| at < first);
-            out.push(Err(lp.resolved_short(env, walked.next(loop_, None))));
+            out.push(Err(lp.resolved_short(env, walked.next(lp, loop_, None))));
             // Nothing after it reads a loop that does not resolve.
             let member = crate::names::MemberAt::new();
-            walked.push(Resolved::cut(Vec::new()), loop_, member);
+            walked.push(Resolved::short(Vec::new(), Short::Behind), loop_, member);
         }
         out
     }

@@ -46,7 +46,7 @@ Unit U3 of `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts`, the b
 
 **Test first:** `Doc::line_fault` asks `partition()`, which covers only the steps that the walk accepted. So an edit that leaves the outline out of order before the piece that a revolve turns about may refuse `NoSuchPiece`, though `crates/profile/README.md` V2 says that the doors do not judge an outline. Found by reading and not run. If it is so, mend it here, by asking the step ids and the roles that a verb has, and do not copy the pattern.
 
-Review tier: single, full, with claims to falsify: usage is low, decided before any draw. It adds an order rule that both doors and the evaluation must agree on, and every later read of a piece stands on it.
+Review tier: dual (H), both reviews done at `566e236ed8`. It adds an order rule that both doors and the evaluation must agree on, and every later read of a piece stands on it.
 
 ## The build's plan (2026-12-26)
 
@@ -61,9 +61,11 @@ Review tier: single, full, with claims to falsify: usage is low, decided before 
 - *At both doors*, over every point seat of every profile and path, after every edit: where the key is absent, the block's bare index, or a written number. Through whatever the definition reaches, which today is the definition itself.
 - *At evaluation*, at the copy that the key evaluates to.
 
+Within one copy of one loop, one function (`pose2.rs::own_copy_fault`) answers the order and the two rules of a loop's own start. Both places ask it.
+
 **Resolution.** One walk resolves a program's loops in the stored order, and hands each step the loops resolved so far and its own loop's prefix. A read takes its value from `profile::prefix_emission` of those steps, under the record and the tolerance that the replay runs. So it resolves wherever its profile does. An earlier loop is replayed once, however many steps read it. A prefix that refuses is left to the program's own replay, as a trace step leaves it. A program with no read replays nothing.
 
-**Refusals**, typed. At both doors: a step the document never minted; a role that the verb does not draw; the centre of a straight piece; a piece drawn at or after its reader; a key that is not one count for each block around the step; a piece of another profile; a leg that ends at its own loop's entry by such a read; the start of a chain's first piece read in the same loop, where the loop closes by the seam fillet (the step `CloseTo`, a fillet that ends at `Start`), which retrims that piece. A plain closing leg (`line_to(Start)`) moves nothing, and there the read is good. The recourse is to read the loop's entry, or to name the point that `start` holds. At evaluation: a step that the program dropped, a copy that is not drawn, order at an evaluated key, and a fillet's piece read before its arrival is bound (the old verbs draw it late).
+**Refusals**, typed. At both doors: a step the document never minted; a role that the verb does not draw; the centre of a straight piece; a piece drawn at or after its reader; a key that is not one count for each block around the step; a piece of another profile; a leg that ends at its own loop's entry by such a read; the start of a chain's first piece read in the same loop, where the loop closes by the seam fillet (the step `CloseTo`, a fillet that ends at `Start`), which retrims that piece. A plain closing leg (`line_to(Start)`) moves nothing, and there the read is good. The recourse is to read the loop's entry, or to name the point that `start` holds. At evaluation: a step that the program dropped, a copy that is not drawn, the order and the two rules of a loop's own start at an evaluated key, and a fillet's piece read before its arrival is bound (the old verbs draw it late).
 
 **Graph.** A profile's read of its own piece is no edge. A revolve's read of a line is one, as before.
 

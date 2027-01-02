@@ -7723,18 +7723,19 @@ impl MaintenanceNet {
                     end.appearance_of(body.id(), name.name()).is_some()
                 }
                 Maintenance::StrandedAxis { node, piece, .. } => {
-                    drawing_read(end, piece).is_none()
+                    end.profile_drawing(piece.step, piece.role, &piece.at)
+                        .is_none()
                         && end
                             .node(node.id())
                             .and_then(|reader| end.axis_line(reader))
                             .is_some_and(|(_, line)| line.piece() == Some(piece))
                 }
+                // A step that an edit dropped is in no later program.
                 Maintenance::StrandedPoint { node, step, .. } => {
-                    end.step_place(*step).is_none()
-                        && end.node(node.id()).is_some_and(|reader| {
-                            end.points_read(reader)
-                                .any(|(_, _, def)| def.drawn().is_some_and(|r| r.step == *step))
-                        })
+                    end.node(node.id()).is_some_and(|reader| {
+                        end.points_read(reader)
+                            .any(|(_, _, def)| def.drawn().is_some_and(|r| r.step == *step))
+                    })
                 }
                 Maintenance::StrandedStrut {
                     node,
@@ -7742,7 +7743,8 @@ impl MaintenanceNet {
                     piece,
                     ..
                 } => {
-                    drawing_named(end, piece).is_none()
+                    end.profile_drawing(piece.step, piece.role, &piece.member)
+                        .is_none()
                         && end
                             .node(node.id())
                             .and_then(Node::loft_match)
@@ -8950,24 +8952,6 @@ fn check_lines<P: crate::program::ProfilePayload>(
     })
 }
 
-/// [`Doc::profile_drawing`] of a read's piece.
-fn drawing_read<P: crate::program::ProfilePayload>(
-    doc: &Doc<P>,
-    piece: &crate::PieceRead,
-) -> Option<RecipeNodeId> {
-    let indices = piece.at.iter().map(|&(index, _)| index);
-    doc.profile_drawing(piece.step, piece.role, indices)
-}
-
-/// [`Doc::profile_drawing`] of a named piece.
-fn drawing_named<P: crate::program::ProfilePayload>(
-    doc: &Doc<P>,
-    piece: &crate::DrawnPiece,
-) -> Option<RecipeNodeId> {
-    let indices = piece.member.iter().map(|&(index, _)| index);
-    doc.profile_drawing(piece.step, piece.role, indices)
-}
-
 /// **The profile an edit took a piece from**, `drawing` the one that
 /// draws it in a document: the one that drew it before, where none draws
 /// it now. The edit dropped the piece's step, deleted the profile, or
@@ -9047,7 +9031,9 @@ fn stranded_axes<P: crate::program::ProfilePayload>(
             let piece = new.axis_line(node)?.1.piece()?;
             Some(Maintenance::StrandedAxis {
                 node: before.spoken(id),
-                of: taken_from(before, new, |doc| drawing_read(doc, piece))?,
+                of: taken_from(before, new, |doc| {
+                    doc.profile_drawing(piece.step, piece.role, &piece.at)
+                })?,
                 piece: piece.clone(),
             })
         })
@@ -9064,7 +9050,9 @@ fn stranded_struts<P: crate::program::ProfilePayload>(
     for (&id, node) in new.nodes.iter() {
         for (strut, section, end) in strut_ends(node) {
             let piece = end.piece();
-            if let Some(of) = taken_from(before, new, |doc| drawing_named(doc, piece)) {
+            if let Some(of) = taken_from(before, new, |doc| {
+                doc.profile_drawing(piece.step, piece.role, &piece.member)
+            }) {
                 out.push(Maintenance::StrandedStrut {
                     node: before.spoken(id),
                     strut,
@@ -9103,7 +9091,9 @@ fn undrawn_strut<P: crate::program::ProfilePayload>(
     strut_ends(node).find_map(|(strut, section, end)| {
         let piece = end.piece();
         let astray = doc.profile_of_step(piece.step).is_some()
-            && drawing_named(doc, piece).is_none()
+            && doc
+                .profile_drawing(piece.step, piece.role, &piece.member)
+                .is_none()
             && !held
                 .into_iter()
                 .flat_map(strut_ends)

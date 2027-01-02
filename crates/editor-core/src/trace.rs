@@ -37,8 +37,8 @@ use topo::boolean::trace::{self as kernel, Passage, TraceFault};
 
 use crate::expr::VarEnv;
 use crate::program::{
-    Drawing, ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, Resolved, Stop,
-    TraceCrossing, TracePassage, TraceSense, program_index,
+    Drawing, ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, Resolved, Short,
+    Stop, TraceCrossing, TracePassage, TraceSense, program_index,
 };
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
@@ -439,7 +439,7 @@ pub(crate) fn resolve_chain<
         let Some(run) = crate::step_handle::pen_run(crate::step_handle::shape_of_program(s)) else {
             match crate::program::res_chain_step(s, env, at, &out) {
                 Ok(step) => out.push(step),
-                Err(Stop::Cut) => return Ok(Resolved::cut(out)),
+                Err(Stop::Short(why)) => return Ok(Resolved::short(out, why)),
                 Err(Stop::Refused(fault)) => return Err(fault),
             }
             continue;
@@ -480,7 +480,7 @@ pub(crate) fn resolve_chain<
         // the document's).
         let pen = match profile::path::program::pen(&out, record, tol) {
             Ok(pen) => pen,
-            Err(_) => return Ok(Resolved::cut(out)),
+            Err(_) => return Ok(Resolved::short(out, Short::Refused)),
         };
         let pen_at = pen.map_or(profile::PenAt::NoPen, |pen| pen.state.pen());
         pen_order(run, ran_onto.is_some(), pen_at).map_err(|fault| refuse(None, fault))?;
@@ -517,7 +517,7 @@ pub(crate) fn resolve_chain<
                 let seat = (step, crate::PointArg::Center);
                 let centre = match crate::program::res_point(*c, env, at, &out, seat) {
                     Ok(centre) => centre,
-                    Err(Stop::Cut) => return Ok(Resolved::cut(out)),
+                    Err(Stop::Short(why)) => return Ok(Resolved::short(out, why)),
                     Err(Stop::Refused(fault)) => return Err(fault),
                 };
                 // question-mark: not-a-search — resolve_chain's steps are each read from the pen
