@@ -2759,7 +2759,16 @@ pub(super) fn parted_by_sides<T: Decide>(
     let (Ok(a), Ok(b)) = (line_ends(spans[0]), line_ends(spans[1])) else {
         return false;
     };
-    let at_it = |span: &Span<'_, T>, end| span.own_within(end) == OwnEnd::Within(0);
+    let mutant = super::j7_mutant();
+    let band = if mutant == 4 {
+        // MUTANT 4: past a hundredth of the zero, and not the escalation.
+        Band::new(band.zero() * 1e-3, band.zero() * 1e-2).unwrap_or(band)
+    } else {
+        band
+    };
+    // MUTANT 2: the corner's condition dropped.
+    let at_it =
+        |span: &Span<'_, T>, end| mutant == 2 || span.own_within(end) == OwnEnd::Within(0);
     if !shared
         .iter()
         .all(|&(x, y)| at_it(spans[0], x) && at_it(spans[1], y))
@@ -2774,7 +2783,14 @@ pub(super) fn parted_by_sides<T: Decide>(
             .into_iter()
             .zip(held)
             .filter(|&(_, held)| !held)
-            .map(|(r, _)| across.dot(r - p) / length)
+            // MUTANT 3: the side is not divided by the chord's length.
+            .map(|(r, _)| {
+                if mutant == 3 {
+                    across.dot(r - p)
+                } else {
+                    across.dot(r - p) / length
+                }
+            })
             .collect();
         let shown = |least: Option<T>| {
             least.is_some_and(|least| {
@@ -2783,8 +2799,10 @@ pub(super) fn parted_by_sides<T: Decide>(
                 read_first(why, Ok(true), || shown_apart(row, floor, band))
             })
         };
-        shown(sides.iter().copied().reduce(T::min))
-            || shown(sides.iter().map(|&s| T::zero() - s).reduce(T::min))
+        // MUTANT 1: one end's side alone.
+        let least = |x: T, y: T| if mutant == 1 { x.max(y) } else { x.min(y) };
+        shown(sides.iter().copied().reduce(least))
+            || shown(sides.iter().map(|&s| T::zero() - s).reduce(least))
     };
     let ends = [SpanEnd::Start, SpanEnd::Stop];
     let held_a = ends.map(|end| shared.iter().any(|&(x, _)| x == end));

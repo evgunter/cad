@@ -112,6 +112,12 @@ use crate::keys::SurfaceKey;
 use crate::roots::Unsettled;
 use crate::{SketchLine, placed_ellipse};
 
+#[cfg(test)]
+thread_local! {
+    /// REVIEW PROBE (j7): the sides' question is not asked, for a differential.
+    pub(super) static J7_NO_SIDES: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
 /// How many pairs of pieces a refusal may cost to read again from the spans, for
 /// each two parts of them that are read by their nets. Two long arcs side by side
 /// just past the escalation take the most: at 1024, one pair in some 250,000 drawn at
@@ -643,13 +649,22 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
-        if arm == super::Arm::LineLine
+        #[cfg(test)]
+        let asked = !J7_NO_SIDES.with(core::cell::Cell::get);
+        #[cfg(not(test))]
+        let asked = true;
+        // MUTANT 6: the question is not asked. MUTANT 5: the vertices' meetings are left out.
+        let mutant = super::j7_mutant();
+        let asked = asked && mutant != 6;
+        if asked
+            && arm == super::Arm::LineLine
             && parted_by_sides([a, b], &self.vertices, Vec3::unit_z(), band)
         {
             let at = |&(x, y)| (a.end(x).1, Hit::End(x), Hit::End(y));
             return Ok(Meetings {
                 shared: None,
                 points: (self.vertices.iter())
+                    .filter(|_| mutant != 5)
                     .map(|pair| meeting((a, b), Root::Own, at(pair), band))
                     .collect(),
                 beside: Box::default(),

@@ -1051,3 +1051,45 @@ fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
         );
     });
 }
+
+/// REVIEW PROBE (j7): turned L's of the reviewer's sizes, wider ranges than the table's,
+/// by `seg` and by the reader. It prints and asserts nothing. `CAD_J7_MUTANT=6` is the
+/// reader that does not ask the sides.
+#[test]
+fn j7_turned_ls_of_the_reviewers() {
+    let band = band();
+    let mut rng = fuzz::start("j7 turned L's");
+    let mut drawn = std::collections::BTreeMap::new();
+    let mut lost = Vec::new();
+    for _ in 0..fuzz::scaled(120) {
+        for (label, wide, big, small) in [
+            ("wide L ±0.1", 0.1, (0.8, 3.0), (0.25, 1.2)),
+            ("strip L ±0.1", 0.1, (1.0, 3.0), (0.21, 0.3)),
+            ("small L ±0.024", 0.024, (0.2, 0.4), (0.05, 0.16)),
+        ] {
+            let (l, r) = (rng.range(big.0, big.1), rng.range(small.0, small.1));
+            let turn = rng.range(0.0, 2.0 * PI);
+            let (by_seg, by_reader) = in_session(|| {
+                let path = placed("L", [l, r], wide, turn);
+                let (loops, n) = ([segments(&path, band)], path.len());
+                let lowered = Lowered::of(&loops);
+                let pairs = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
+                let by_seg = pairs.clone().all(|(i, j)| {
+                    let met = meeting(&lowered, [(0, i), (0, j)], &shared(i, j, n), band);
+                    matches!(met, Ok(Meeting::Clear))
+                });
+                (by_seg, uncleared(&path, band).is_empty())
+            });
+            let [all, seg, reader, both] = drawn.entry(label).or_insert([0usize; 4]);
+            *all += 1;
+            *seg += usize::from(by_seg);
+            *reader += usize::from(by_reader);
+            *both += usize::from(by_seg && !by_reader);
+            if by_seg && !by_reader && lost.len() < 5 {
+                lost.push((label, l, r, turn));
+            }
+        }
+    }
+    println!("j7 turned L's: drawn, cleared by seg, by the reader, by seg and not the reader: {drawn:#?}");
+    println!("lost: {lost:?}");
+}

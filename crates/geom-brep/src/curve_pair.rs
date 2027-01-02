@@ -3006,6 +3006,20 @@ mod arc_held_rows;
 #[cfg(test)]
 mod beside_box_rows;
 #[cfg(test)]
+mod review_j7_rows;
+
+/// REVIEW PROBE (j7): which mutant of the sides' question runs, by `CAD_J7_MUTANT`; none
+/// by default. Read in every build, since `profile`'s tests link this crate as a library.
+pub(crate) fn j7_mutant() -> u8 {
+    static MUTANT: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *MUTANT.get_or_init(|| {
+        std::env::var("CAD_J7_MUTANT")
+            .ok()
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(0)
+    })
+}
+#[cfg(test)]
 mod either_way_rows;
 #[cfg(test)]
 mod end_rule_rows;
