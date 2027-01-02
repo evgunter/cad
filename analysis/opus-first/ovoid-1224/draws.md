@@ -315,3 +315,5 @@ PR 12459 (a spheroid against a plane wherever a sphere, piece 3): letter H, tier
 PR 12459: byte 191, 2027-01-02T14:38:52Z, arm OF. Protocol 1a8bbd3642. R1 lane f3, R2 lane v2, local agents.
 
 PR 12471 (two lines are parted by the sides of their ends; before the switch, P0): letter M, tier **dual**, as the dispatch said; logged 2027-01-02T15:58:23Z, before any draw. Frozen head 01b2a0b6bf, base main at 431b877c07.
+
+PR 12471: byte 173, 2027-01-02T15:58:40Z, arm OF. Protocol 1a8bbd3642. R1 lane k4, R2 lane j7, local agents.
