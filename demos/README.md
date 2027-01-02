@@ -83,7 +83,7 @@ says how it is built and what its numbers are held to.
 | `projectbox` | a box with slots, bosses and bores, cut open to show them |
 | `lily` | a fairy lantern (*Calochortus pulchellus*): a stem of tubes that run smoothly into each other, a lantern, a bud and leaves |
 | `klein` | a Klein bottle, as a thin wall round the surface |
-| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |
+| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document claims that its walls have a least draft, that the part leaves its mould, and that it is one piece |
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
 | `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height; and its pin, which the document claims has play in the bore |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |

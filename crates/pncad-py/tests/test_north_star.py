@@ -259,9 +259,10 @@ class TestHeatsink(unittest.TestCase):
     fin seated on the plate and drafted about the plate's top face, a
     row of it under the document's `fins`, the row fused into the plate,
     and the plate's twelve edges rounded on the finished part. The
-    document claims that the fin's four walls lean by a least draft, and
-    that the part is one solid. Both hold at every count, and a draft
-    under the least violates the first."""
+    document claims that the fin's four walls have a least draft, that
+    the part releases along the pull, and that it is one solid. All three
+    hold at every count. A draft under the least violates the first
+    alone, and fins that widen upward the second alone."""
 
     R = 0.03125
     DRAFT = 3
@@ -281,22 +282,9 @@ class TestHeatsink(unittest.TestCase):
         plane = PoseDef.plane(base, deck)
         doc.apply(DocEdit.declare_var(VarName("draft"), FreeVar.angle(self.DRAFT * deg)))
         draft = doc.parse_formula("draft")
-        fin = doc.insert(Node.draft(fin, walls, plane, RoleRead(plane, "normal"), draft))
-
-        to_tip = doc.measure(
-            [MeasurePrimitive.angle((fin, tip), (fin, wall)) for wall in walls]
-        ).outputs
-        for i, angle in enumerate(to_tip):
-            doc.apply(DocEdit.rename_var(angle, VarName(f"to_tip_{i}")))
-        lean = doc.insert(
-            Node.assertion(
-                doc.parse_formula(
-                    "turn/4 - max(max(to_tip_0, to_tip_1), max(to_tip_2, to_tip_3))"
-                ),
-                AssertionRelation.AtLeast,
-                Formula.angle_in(2, deg),
-            )
-        )
+        pull = RoleRead(plane, "normal")
+        fin = doc.insert(Node.draft(fin, walls, plane, pull, draft))
+        drafted = doc.insert(Node.least_draft(fin, walls, pull, Formula.angle_in(2, deg)))
 
         doc.apply(DocEdit.declare_var(VarName("fins"), FreeVar.count(5)))
         row = doc.linear_pattern(
@@ -314,9 +302,10 @@ class TestHeatsink(unittest.TestCase):
         self.assertEqual(len(edges), 12)
         part = doc.insert(Node.fillet(fused, Formula.length_in(self.R, m), edges))
 
+        releases = doc.insert(Node.releases(part, pull))
         (pieces,) = doc.measure([MeasurePrimitive.solids(part)]).outputs
         one = doc.insert(Node.assertion(pieces, AssertionRelation.Equal, Formula.count(1)))
-        return doc, part, lean, one
+        return doc, part, (drafted, releases, one)
 
     def volume(self, fins):
         """The rounded plate (the Steiner form of its core box), and
@@ -334,23 +323,37 @@ class TestHeatsink(unittest.TestCase):
         return plate + fins * (w * d * h - t * (w + d) * h**2 + 4 / 3 * t**2 * h**3)
 
     def test_each_fin_count_matches_the_scene_oracle(self):
-        doc, part, lean, one = self.build()
+        doc, part, claims = self.build()
         for fins in (5, 7, 9):
             with self.subTest(fins=fins):
                 doc.apply(DocEdit.set_var_value(VarName("fins"), FreeValue.count(fins)))
                 self.assertAlmostEqual(volume_of(doc, part), self.volume(fins), delta=1e-9)
                 ev = evaluate(doc)
-                leans = ev.value(lean).assertion()
-                self.assertTrue(leans.holds)
-                self.assertAlmostEqual(leans.measured, math.radians(self.DRAFT), delta=1e-12)
-                self.assertTrue(ev.value(one).assertion().holds)
+                self.assertEqual([ev.value(c).assertion().holds for c in claims], [True] * 3)
 
-    def test_a_draft_under_the_least_violates_the_claim(self):
-        doc, _part, lean, one = self.build()
-        doc.apply(DocEdit.set_var_value(VarName("draft"), FreeValue.angle(1 * deg)))
-        ev = evaluate(doc)
-        self.assertIs(ev.value(lean).assertion().holds, False)
-        self.assertTrue(ev.value(one).assertion().holds)
+    def test_a_slight_draft_and_an_undercut_violate_one_claim_each(self):
+        doc, _part, claims = self.build()
+
+        def drafted_by(degrees):
+            doc.apply(DocEdit.set_var_value(VarName("draft"), FreeValue.angle(degrees * deg)))
+            ev = evaluate(doc)
+            return [ev.value(claim).assertion() for claim in claims]
+
+        slight = drafted_by(1)
+        self.assertEqual([claim.holds for claim in slight], [False, True, True])
+        self.assertAlmostEqual(slight[0].short.lean.radians, math.radians(1), delta=1e-12)
+        overhung = drafted_by(-self.DRAFT)
+        self.assertEqual([claim.holds for claim in overhung], [True, False, True])
+        # The line leaves the plate's top beside a fin, and meets the
+        # fin's wall where its lean has come as far out as the line is.
+        undercut = overhung[1].undercut
+        x, y, z = (c.meters for c in undercut.start)
+        along = abs((x - 0.34375 + 0.3125 / 2) % 0.3125 - 0.3125 / 2)
+        out = max(along - 0.1875 / 2, abs(y - 0.5) - 0.75 / 2)
+        lean = math.tan(math.radians(self.DRAFT))
+        self.assertAlmostEqual(z, 0.25, delta=1e-12)
+        self.assertGreater(out, 0)
+        self.assertAlmostEqual(out, undercut.gap.meters * lean, delta=1e-12)
 
 
 class TestImpeller(unittest.TestCase):

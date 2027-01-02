@@ -9,9 +9,9 @@
 //!
 //! **The parameter `fins` goes 5 → 7 → 9**, one [`DocEdit::SetVarValue`]
 //! each. Each evaluation is handed the one before it, and only what reads
-//! the count runs again: the row, the union, the fillet and the count of
-//! the part's solids. Each fin's names stand under its own `Member(k)`,
-//! so they survive the edits.
+//! the count runs again: the row, the union, the fillet, whether the part
+//! releases and the count of its solids. Each fin's names stand under its
+//! own `Member(k)`, so they survive the edits.
 //!
 //! # The fin is drafted once, before the row
 //!
@@ -24,11 +24,14 @@
 //!
 //! # What the document claims of itself
 //!
-//! Two assertions, decided again at every evaluation: each of the
-//! drafted fin's four walls leans at least [`LEAST_DRAFT`], and the
-//! finished part is one solid. They hold at every count. Edit the draft
-//! below the least and the part still builds, and the document says that
-//! the claim is violated ([`too_slight_a_draft`]).
+//! Three claims, decided again at every evaluation: each of the drafted
+//! fin's four walls leans at least [`LEAST_DRAFT`]; the finished part
+//! releases along the pull, so that a mould in two halves lets it go; and
+//! it is one solid. They hold at every count. Two edits of the draft break
+//! the first two one at a time, and the part builds at both
+//! ([`other_drafts`]): drafted by less than the least, it still releases;
+//! drafted the other way, its walls lean as much as was asked, and the
+//! fins overhang the plate and hold the part in its mould.
 //!
 //! # Sunk fins, and flush ones ([`flush_fins`])
 //!
@@ -64,18 +67,18 @@ use std::collections::BTreeMap;
 use std::error::Error;
 
 use pncad::document::{
-    AssertionRelation, Bodies, BodyRead, CancelToken, Claim, Dimension, Doc, DocEdit, EvalOptions,
-    Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, Operand,
-    ProfileProgram, RecipeNodeId, Recording, SlotId, Spell, TargetAxis, ValuePayload, VarDecl,
-    VarId, VarName, apply, evaluate, parse_formula,
+    AssertionRelation, Bodies, BodyRead, CancelToken, Claim, Dimension, Doc, DocEdit, DraftVerdict,
+    EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
+    Operand, ProfileProgram, RecipeNodeId, Recording, ReleaseVerdict, SiteName, SlotId, Spell,
+    TargetAxis, ValuePayload, VarDecl, VarId, VarName, apply, evaluate, parse_formula,
 };
 // `probe_solids` is the only scene door pinned to the recording scalar
 // (see its note), and it rides the `probe` feature with it.
 #[cfg(feature = "probe")]
 use pncad::geom_core::Probe;
 use pncad::select::{
-    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, select,
-    select_where,
+    CapEnd, EntityKind, GeomPred, Lean, LeanSet, NamePat, SegPat, SegTag, Selector, face_frame,
+    select, select_where,
 };
 
 use pncad::topo::AtRestBody;
@@ -144,8 +147,12 @@ pub struct Recipe {
     /// The `Fillet` that rounds the plate's edges on the unioned part:
     /// the document's final body.
     pub solid: RecipeNodeId,
-    /// The assertions: the fin's least draft, and the part one solid.
-    claims: [RecipeNodeId; 2],
+    /// The fin's least draft.
+    drafted: RecipeNodeId,
+    /// The part leaves its mould.
+    releases: RecipeNodeId,
+    /// The part is one solid.
+    one_piece: RecipeNodeId,
 }
 
 fn eval(doc: &Doc<ProfileProgram>, prior: Option<&Evaluation<f64>>, tol: Tol) -> Evaluation<f64> {
@@ -195,7 +202,7 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
 fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
     let empty = Doc::empty_derived("heatsink", tol);
     let mut rec = Recording::start(&empty, tol);
-    let fins = rec.declare(
+    rec.declare(
         VarName::from_static("fins"),
         VarDecl::Free(FreeVar::Count { value: 5 }),
     )?;
@@ -241,38 +248,19 @@ fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
         seated.copy,
         walls.clone(),
         deck,
-        pull,
+        pull.clone(),
         deg(DRAFT),
     ))?;
-
-    // The least draft, asserted of the fin: a wall stands a quarter turn
-    // from the tip, less its lean, so the wall furthest round from the
-    // tip leans least.
-    // GAP (work/coincide/a-face-read-as-a-plane-has-no-stated-sense.md):
-    // an angle reads the way each face's surface points, and not the way
-    // out of the part. The two agree on a fin that is an extrude.
-    let to_tip = walls.into_iter().map(|wall| MeasurePrimitive::Angle {
-        a: Operand::select(fin, vec![tip.clone()]),
-        b: Operand::select(fin, vec![wall]),
-    });
-    let angles = rec.measure(&to_tip.collect::<Vec<_>>())?;
-    let furthest = angles
-        .outputs
-        .into_iter()
-        .map(|angle| Formula::var(angle, Dimension::Angle))
-        .reduce(|a, b| Formula::max(a, b).expect("two angles"))
-        .expect("the fin has walls");
-    let drafted = rec.insert(Node::Assertion(Claim::Value {
-        value: Formula::sub(pe("turn/4"), furthest)?,
-        relation: AssertionRelation::AtLeast,
-        bound: deg(LEAST_DRAFT),
-    }))?;
+    let drafted = rec.insert(Node::least_draft(
+        fin,
+        Some(walls),
+        pull.clone(),
+        deg(LEAST_DRAFT),
+    ))?;
 
     // One fin per value of `k = index(fins)`, fin `k` slid
     // `scalar(k)·PITCH` along the base's x.
-    // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
-    // a declared variable has to be told its dimension to be read.
-    let fins = Formula::var(fins, Dimension::Count);
+    let fins = rec.doc().parse_formula("fins")?;
     // GAP (work/pydoor/rust-document-authoring-has-no-profile-frame-or-insert-sugar.md):
     // a first index has to name a type for the index it does not come after.
     let k = rec.declare(VarName::from_static("k"), index_def(fins, None::<&VarId>))?;
@@ -305,6 +293,7 @@ fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
     .expect("a pattern that can match here");
     assert_eq!(edges.len(), 12, "the plate's edges: {edges:#?}");
     let solid = rec.insert(Node::fillet(union, mm(R), edges))?;
+    let releases = rec.insert(Node::releases(solid, pull))?;
     let pieces = rec.measure(&[MeasurePrimitive::Solids {
         of: Operand::Node(solid),
     }])?;
@@ -318,61 +307,112 @@ fn build_doc(tol: Tol, meets: Seat) -> Result<Recipe, Box<dyn Error>> {
         draft: fin,
         group,
         solid,
-        claims: [drafted, one_piece],
+        drafted,
+        releases,
+        one_piece,
     })
 }
 
-/// The document's two claims as this evaluation decides them.
-fn verdicts<'e>(r: &Recipe, ev: &'e Evaluation<f64>) -> [&'e AssertionVerdict<f64>; 2] {
-    r.claims.map(
-        |at| match &ev.value(at).expect("the assertion evaluated").payload {
-            ValuePayload::Assertion(verdict) => verdict,
-            other => panic!("an assertion's verdict, got {other:?}"),
-        },
-    )
+/// What this evaluation answers the claim at `claim`.
+fn verdict(ev: &Evaluation<f64>, claim: RecipeNodeId) -> &AssertionVerdict<f64> {
+    match &ev.value(claim).expect("the assertion evaluated").payload {
+        ValuePayload::Assertion(verdict) => verdict,
+        other => panic!("an assertion's verdict, got {other:?}"),
+    }
 }
 
-/// Both claims hold at this evaluation, and what they measured is
-/// [`DRAFT`] and one. Answers the least lean, in degrees.
-fn claims_hold(r: &Recipe, ev: &Evaluation<f64>) -> f64 {
-    let [lean, pieces] = verdicts(r, ev).map(|verdict| match verdict {
-        AssertionVerdict::Holds { measured, .. } => *measured,
-        other => panic!("the document's claim holds, got {other:?}"),
-    });
-    let lean = lean.to_degrees();
+/// Whether the fin's walls have their least draft.
+fn draft_verdict(r: &Recipe, ev: &Evaluation<f64>) -> DraftVerdict {
+    match verdict(ev, r.drafted) {
+        AssertionVerdict::LeastDraft(verdict) => (**verdict).clone(),
+        other => panic!("a least draft's verdict, got {other:?}"),
+    }
+}
+
+/// Whether the part releases.
+fn release_verdict(r: &Recipe, ev: &Evaluation<f64>) -> ReleaseVerdict {
+    match verdict(ev, r.releases) {
+        AssertionVerdict::Releases(verdict) => (**verdict).clone(),
+        other => panic!("a release's verdict, got {other:?}"),
+    }
+}
+
+/// The part is one solid at this evaluation.
+fn is_one_solid(r: &Recipe, ev: &Evaluation<f64>) {
+    let pieces = verdict(ev, r.one_piece);
     assert!(
-        (lean - DRAFT).abs() < 1e-10,
-        "the fin's least lean is {lean} deg, and it was drafted by {DRAFT}"
+        matches!(pieces, AssertionVerdict::Holds { measured, .. } if *measured == 1.0),
+        "the part is one solid, got {pieces:?}"
     );
-    assert_eq!(pieces, 1.0, "the part is one solid");
-    lean
 }
 
-/// The draft edited to half the least asked: the part builds, still one
-/// solid, and the document's claim on its walls is violated.
-fn too_slight_a_draft(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
+/// All three claims hold at this evaluation.
+fn claims_hold(r: &Recipe, ev: &Evaluation<f64>) {
+    assert_eq!(draft_verdict(r, ev), DraftVerdict::Drafted);
+    assert_eq!(release_verdict(r, ev), ReleaseVerdict::Releases);
+    is_one_solid(r, ev);
+}
+
+/// The draft edited twice. The part builds each time, one solid, and one
+/// claim is violated, each time another: at half the least draft it
+/// releases, and its walls are short; leaned the other way, its walls are
+/// not short, and it does not release.
+fn other_drafts(r: &Recipe, ev: &Evaluation<f64>, tol: Tol) {
+    let drafted_by = |degrees: f64| {
+        let edit = DocEdit::SetParam {
+            node: r.draft,
+            slot: SlotId::DraftAngle,
+            value: deg(degrees).into(),
+            fresh: Vec::new(),
+        };
+        let doc = apply(&r.doc, &edit, tol).expect("the draft edits").doc;
+        let ev = eval(&doc, Some(ev), tol);
+        is_one_solid(r, &ev);
+        (draft_verdict(r, &ev), release_verdict(r, &ev), ev)
+    };
+
     let slight = LEAST_DRAFT / 2.0;
-    let edit = DocEdit::SetParam {
-        node: r.draft,
-        slot: SlotId::DraftAngle,
-        value: deg(slight).into(),
-        fresh: Vec::new(),
+    let (DraftVerdict::Short(short), ReleaseVerdict::Releases, _) = drafted_by(slight) else {
+        panic!("fins drafted by {slight} deg are short of {LEAST_DRAFT}, and release")
     };
-    let doc = apply(&r.doc, &edit, tol).expect("the draft edits").doc;
-    let ev = eval(&doc, Some(ev), tol);
-    let [lean, pieces] = verdicts(r, &ev);
-    let AssertionVerdict::Violated { measured, bound } = lean else {
-        panic!("a draft of {slight} deg violates the claim, got {lean:?}")
-    };
-    let (measured, bound) = (measured.to_degrees(), bound.to_degrees());
-    assert!((measured - slight).abs() < 1e-10, "it measures {measured}");
+    let lean = short.lean.to_degrees();
     assert!(
-        matches!(pieces, AssertionVerdict::Holds { .. }),
-        "the part is still one solid, got {pieces:?}"
+        (lean - slight).abs() < 1e-10,
+        "a wall drafted by {slight} deg is found to lean by {lean}"
+    );
+
+    let (DraftVerdict::Drafted, ReleaseVerdict::Undercut(under), ev) = drafted_by(-DRAFT) else {
+        panic!("fins that widen upward have their draft, and hold the part in its mould")
+    };
+    // The line leaves by the plate's top and enters a wall of a fin. The
+    // wall leans out from the fin's foot on the plate, so a line that
+    // stands so far out from the foot meets it where the lean has come
+    // that far.
+    let SiteName::Named(wall) = &under.enters.cited else {
+        panic!("the face that the line enters has a name: {under:?}")
+    };
+    let wall = face_frame(&ev, r.solid, wall).expect("a fin's wall is a plane");
+    let lean = wall.axis.z.abs().asin();
+    assert!(
+        (lean - DRAFT.to_radians()).abs() < 1e-12,
+        "only a fin's walls lean so, and the line enters one: {under:?}"
+    );
+    let [x, y, z] = under.from;
+    let fin = ((x - FIRST[0]) / PITCH).round();
+    let [along, across] = [x - FIRST[0] - fin * PITCH, y - FIRST[1]].map(f64::abs);
+    let out = (along - FIN[0] / 2.0).max(across - FIN[1] / 2.0);
+    assert!(
+        (z - BASE[2]).abs() < 1e-12
+            && out > 0.0
+            && (out - under.gap * DRAFT.to_radians().tan()).abs() < 1e-12,
+        "the line leaves the plate's top {out} out from a fin's foot: {under:?}"
     );
     println!(
-        "   draft edited {DRAFT} -> {slight} deg: the part builds, and its claim is VIOLATED \
-         (the least lean measures {measured:.3} deg, and at least {bound:.3} is asked)"
+        "   draft edited {DRAFT} -> {slight} deg: the part builds and releases, and a wall leans \
+         {lean:.3} deg where at least {LEAST_DRAFT} is claimed; -> -{DRAFT} deg: the walls lean \
+         enough, and the part does NOT release (a line along the pull leaves the plate and \
+         enters a fin {:.4} above)",
+        under.gap
     );
 }
 
@@ -505,13 +545,13 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         // The assertion on the count of solids reads the same number
         // again, so it is reused too.
         assert_eq!(
-            ev.recomputed, 4,
-            "a count edit re-runs exactly the fin group, the union, the fillet and the \
-             count of its solids"
+            ev.recomputed, 5,
+            "a count edit re-runs exactly the fin group, the union, the fillet, whether it \
+             releases and the count of its solids"
         );
         assert_eq!(
             ev.reused,
-            doc.ids().len() - 4,
+            doc.ids().len() - 5,
             "everything else reuses by content key"
         );
         evs.push((n, ev, caption));
@@ -540,19 +580,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
          after both edits (each fin's names under its Member(k))",
         names5.len()
     );
-    too_slight_a_draft(&r, &evs[0].1, tol);
+    other_drafts(&r, &evs[0].1, tol);
     flush_fins(tol);
 
     let recipe_ops = "ONE recipe doc: Profile -> Extrude (base), Profile -> Extrude (fin) -> \
          Place on the base -> Draft (the walls parallel to the pull, about the base's top) -> \
-         Place over k = index(fins) (a row) -> Union -> Fillet (the base's edges); Measure + \
-         Assertion (the fin's least lean; the part one solid); then DocEdit::SetVarValue";
+         Place over k = index(fins) (a row) -> Union -> Fillet (the base's edges); \
+         Node::least_draft (the fin's walls), Node::releases (the part), Measure + Assertion \
+         (the part one solid); then DocEdit::SetVarValue";
     let colors = [[0.45, 0.62, 0.62], [0.38, 0.58, 0.68], [0.32, 0.54, 0.74]];
     evs.into_iter()
         .zip(colors)
         .map(|((n, ev, recompute_story), color)| {
             let body = solidify(&r, &ev, n, tol);
-            let lean = claims_hold(&r, &ev);
+            claims_hold(&r, &ev);
             let name: &'static str = match n {
                 5 => "heatsink5",
                 7 => "heatsink7",
@@ -573,11 +614,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 ops: recipe_ops,
                 delta: 1e-2,
                 note: Some(format!(
-                    "{recompute_story}; the one fin drafted before the row, its four walls \
-                     asserted to lean at least {LEAST_DRAFT} deg (the least measures \
-                     {lean:.3}), and the part asserted one solid; fins sunk {SINK} into a \
-                     base rounded at r = {R} after the union (volume {} = the rounded \
-                     plate's closed form + {n} fins, gated 1e-9)",
+                    "{recompute_story}; the one fin drafted {DRAFT} deg before the row, its \
+                     four walls claimed to lean at least {LEAST_DRAFT} deg, and the part \
+                     claimed to release along the pull and to be one solid; fins sunk {SINK} \
+                     into a base rounded at r = {R} after the union (volume {} = the \
+                     rounded plate's closed form + {n} fins, gated 1e-9)",
                     volume(n)
                 )),
                 view: View {
