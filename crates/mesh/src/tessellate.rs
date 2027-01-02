@@ -248,11 +248,11 @@ pub(crate) enum Lane {
 /// A described NURBS face and an approximating surface's fit are the
 /// chart lane's like any other non-planar face (M7); illegal-rational/C⁰ classes
 /// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
-/// geometry, so the triangles it produces are the face's own. The
-/// certificate's bound is deliberately NOT folded into the mesh tolerance
-/// — widening `tol` by the fit's ε so the mesh certifies against the
-/// DESCRIPTION is a separate statement, and this pass makes the plain
-/// one.
+/// geometry, so the triangles it produces are the face's own, and δ is held
+/// to the fit alone: how far the fit is from its description is not charged.
+/// A wall laid on the chart that it is straight along is the exception. Its
+/// cells bound the screw and not the fit, so its certificate is charged that
+/// distance twice, and δ is held to both (`nurbs_cert::Lean::charged`).
 ///
 /// Read once per face per run, by [`Routes::of`], and handed to the
 /// chord pass, the sizing and the lanes, so no two of them can answer

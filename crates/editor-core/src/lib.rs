@@ -211,7 +211,7 @@ pub use names::{
     InterrogateError, JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, LoftFacing,
     LoftRim, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
     NamingError, NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun, PlacedPart, ProfileEdgeRef,
-    ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
+    ProfileVertexRef, RegionRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
     SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead,
     Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, TurnUnread,
     UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band,

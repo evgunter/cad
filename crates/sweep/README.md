@@ -57,10 +57,23 @@ The six predicates of the battery are CURVED-DESIGN C8, in
   the wall reaches the axis. So the smallest sphere is one face, one
   edge and two vertices. A plane wall is one face with no meridian, a
   disc's centre being no vertex.
-- **Where a hole goes follows from the sweep.** An extrude's holes, and
-  a partial revolve's, run from cap to cap, so they are tunnels in the
-  one shell. A full revolve has no caps, so its holes and the gaps
-  between its axis runs are cavities, a shell each.
+- **Each region of the profile sweeps a solid of its own**, all in one
+  body, listed in the order the regions are written in. Regions are
+  decided apart in the sketch, and a sweep keeps them apart: an extrude
+  because it carries the plane rigidly, a revolve because the profile
+  stands on one side of its axis. A path sweep carries the plane rigidly
+  too, which keeps them apart at each station and not between two legs:
+  where a path comes back over itself, one region's solid can run through
+  another's, as it can through itself
+  ([nothing refuses it yet](../../work/lathe/self-overlapping-spines-build-and-validate.md)).
+  Nothing about one region's solid depends on the others. An island in a
+  hole is a solid standing in the tunnel or the cavity that the hole
+  sweeps (DESIGN `[topology.conventions]`).
+- **Where a hole goes follows from the sweep.** An extrude's holes, a
+  path sweep's and a partial revolve's run from cap to cap, so they are
+  tunnels in their region's one shell. A full revolve has no caps, so its
+  holes and the gaps between a region's axis runs are cavities, a shell
+  each.
 
 ## Walls: one per run
 
@@ -81,7 +94,8 @@ validation, however the author wrote them.
   strut (the edge a profile vertex sweeps) the wrap edge. A full
   revolve's torus is one face closed both ways.
 - **A half turn's two caps are one plane** facing one way, so the
-  revolve ends by merging them into one cap.
+  revolve ends by merging a region's into one cap where they meet along
+  the axis.
 
 ### How a loft ends
 
@@ -128,7 +142,12 @@ rule, so it follows an edit to a profile. It yields the loft's
 end that is a point, and one wall runs between consecutive struts. Every vertex of every section lies on
 one. A match that does not decide the walls refuses, naming the sections
 and a match that would build. Loops pair outer to outer and holes in
-written order, and different hole counts refuse.
+written order, and different hole counts refuse. A section of several
+regions refuses (`ProfileRefusal::SeveralRegions`), since nothing says
+which region of one section goes with which of the next. The station
+sweep (`sweep_body`) refuses one too. That is a limit and no ambiguity,
+since each region of its one profile goes with itself. *Not yet*:
+[a station sweep of several regions](../../work/newverbs/a-station-sweep-builds-one-region-of-several.md).
 
 Today's means are three matches.
 - `in_order`: strut k passes through vertex k of every loop, counted
@@ -373,8 +392,9 @@ happen to be coplanar stay apart, since no merge glues spline surfaces.
 `path_sweep` carries a profile rigidly along a planar chain of lines and
 turns. A line leg is an extrude and a turn a partial revolve, a sharp
 corner being a turn of radius zero. The body is one construction: a
-start lamina, each slab's walls grown from the ring the last one left,
-and one end cap. No joint face is made and nothing is glued.
+start lamina per region, each slab's walls grown from the ring the last
+one left, and an end cap per region. No joint face is made and nothing
+is glued.
 
 - **Walls collapse along the path as they do around the section.**
   Consecutive lines are one slab, and so are consecutive turns about one
@@ -449,7 +469,7 @@ of a loft whose sections are placed along a curve (`sweep_places`).
 
 The door is `screw_sweep`, and its steps, stances and refusals are
 `src/screw.rs`'s docs. *Not yet*, each a unit of
-`work/newverbs/a-thread-cannot-be-authored.md`:
+`work/newverbs/a-thread-cannot-be-authored.md` or an issue beside it:
 
 - cutting a screw's wall by anything but a plane square to its axis or a
   cylinder about it, so a hole with a chamfered or countersunk mouth cannot
@@ -472,6 +492,8 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   (`work/finethread/a-long-threads-column-is-certified-chord-by-chord.md`), above
   all at a tight tolerance
   (`work/finethread/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
+- a profile of several regions
+  (`work/newverbs/a-screw-sweep-builds-one-region-of-several.md`);
 - a thread by its standard size
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
