@@ -15,9 +15,10 @@ use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::chamfer::chamfer_edges;
 use pncad::sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use pncad::topo::LeafBody as _;
+use pncad::topo::AtRestBody;
 
 use crate::bool_bodies::slab;
+use crate::booleans::{finished, volume};
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::{p2, polygon, v2, validated};
@@ -44,7 +45,7 @@ fn circle<S: Scalar>(cx: f64, cy: f64, r: f64, tol: Tol) -> ConstructedLoop<S> {
 }
 
 /// Rectangular plate with two circular holes: a genus-2 extrusion.
-pub fn plate<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
+pub fn plate<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     // Per-loop wholesale, never mixed within a loop: the outer
     // rectangle through the polygon door, the hole circles through
     // `circle`.
@@ -53,14 +54,14 @@ pub fn plate<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     let holes = vec![circle(-1.5, 0.0, 0.7, tol), circle(1.5, 0.0, 0.7, tol)];
     let mut loops = vec![outer];
     loops.extend(holes);
-    extrude(
+    let body = extrude(
         &validated(SketchPlane::xy(), loops, tol).expect("profile validation"),
         Extrusion::straight(S::from_f64(0.6), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude plate")
-    .body
-    .into_body()
+    .body;
+    finished("the plate", body, tol)
 }
 
 /// Solid vase: an axis-touching profile — conical base, spherical
@@ -68,7 +69,7 @@ pub fn plate<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
 /// swept surface is a sphere zone; an OFF-axis arc carrier sweeps a
 /// ring torus — see the sheave, which showcases exactly that), conical
 /// flared lip — fully revolved about the y axis.
-pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
+pub fn vase<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     // Belly arc: circle of radius 1.3 centered at (0, 0.8) — on the
     // axis — from (1.2, 0.3) through (1.3, 0.8) to (0.5, 2.0).
     // Algebra-authored (LIB-G1): `Via` is the through-point binding
@@ -96,15 +97,15 @@ pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
         .line_to(Start, tol)
         .expect("vase axis seam")
         .into();
-    revolve::<S>(
+    let body = revolve::<S>(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("profile validation"),
         axis_y(),
         Revolution::Full,
         tol,
     )
     .expect("revolve vase")
-    .body
-    .into_body()
+    .body;
+    finished("the vase", body, tol)
 }
 
 /// Rope-groove sheave (the donut's AND the pulley's successor): full
@@ -116,7 +117,7 @@ pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
 /// One stop carries all four analytic surface kinds (plane, cylinder,
 /// cone, torus), which is why the pulley (plane/cylinder/cone only)
 /// retired into it at the #91 revision pass. Center bore → genus 1.
-pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
+pub fn sheave<S: Scalar>(tol: Tol) -> (AtRestBody<S>, String) {
     // Algebra-authored (LIB-G1): the groove is an arc bound `Via` its
     // own deepest point, between two chord-derived line sides.
     let lp = start(p2(0.4, 0.0))
@@ -156,27 +157,22 @@ pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
         .line_to(Start, tol)
         .expect("sheave bore seam")
         .into();
-    let body: pncad::topo::Body<S> = revolve::<S>(
+    let body = revolve::<S>(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("profile validation"),
         axis_y(),
         Revolution::Full,
         tol,
     )
     .expect("revolve sheave")
-    .body
-    .into_body();
+    .body;
+    let body = finished("the sheave", body, tol);
     // Closed-form volume by Pappus (independent derivation, exact
     // rationals): hub + web + rim annuli + two cone shoulder wedges,
     // minus the revolved half-disc groove:
     //   V = 2*pi*(1997/1200) - (189/1000)*pi^2.
     let pi = core::f64::consts::PI;
     let oracle = 2.0 * (1997.0 / 1200.0) * pi - 0.189 * pi * pi;
-    let v =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
-            .expect("sheave mass properties")
-            .enclosure
-            .volume
-            .f();
+    let v = volume(&body);
     let rel = ((v - oracle) / oracle).abs();
     assert!(
         rel < 1e-12,
@@ -211,7 +207,7 @@ pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
 /// partial revolve — a curved trough with wedge caps at both ends,
 /// annular rims, and four cylinder bands. A more interesting partial
 /// revolve than the old plain rectangle, still boolean-free.
-pub fn chute<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
+pub fn chute<S: Scalar>(tol: Tol) -> (AtRestBody<S>, String) {
     let lp = polygon(
         &[
             (1.0, 0.0),
@@ -226,24 +222,19 @@ pub fn chute<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
         tol,
     )
     .expect("the C-channel section");
-    let body: pncad::topo::Body<S> = revolve::<S>(
+    let body = revolve::<S>(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("profile validation"),
         axis_y(),
         Revolution::Partial(S::from_f64(3.0 * core::f64::consts::FRAC_PI_2)),
         tol,
     )
     .expect("revolve chute")
-    .body
-    .into_body();
+    .body;
+    let body = finished("the chute", body, tol);
     // Pappus for the partial sweep (independent derivation, exact):
     // profile first moment 429/1024, angle 3pi/2 => V = (1287/2048)pi.
     let oracle = (1287.0 / 2048.0) * core::f64::consts::PI;
-    let v =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
-            .expect("chute mass properties")
-            .enclosure
-            .volume
-            .f();
+    let v = volume(&body);
     let rel = ((v - oracle) / oracle).abs();
     assert!(
         rel < 1e-12,
@@ -267,7 +258,7 @@ fn stop(
     delta: f64,
     view: View,
     color: [f64; 3],
-    body: pncad::topo::Body<f64>,
+    body: AtRestBody<f64>,
     note: Option<String>,
 ) -> TourStop {
     TourStop {
@@ -279,7 +270,7 @@ fn stop(
         delta,
         note,
         view,
-        bodies: vec![SceneBody::plain(name, color, body)],
+        bodies: vec![SceneBody::finished(name, color, body)],
     }
 }
 
@@ -307,7 +298,7 @@ fn stop(
 /// stays on the plain-body API, because that is the seat it is
 /// evidence about: what it measures is what the kernel verb costs a
 /// caller who has a body and no document.
-pub fn spacer<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
+pub fn spacer<S: Scalar>(tol: Tol) -> (AtRestBody<S>, String) {
     let (x, y, z) = (4.0, 2.4, 1.0);
     let setback = 0.15;
     let pad = slab((0.0, x), (0.0, y), (0.0, z), tol);
@@ -325,7 +316,7 @@ pub fn spacer<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
         broken.blend_faces.len(),
         broken.corner_faces.len()
     );
-    (broken.body.into_body(), note)
+    (broken.body, note)
 }
 
 /// A stop kept OUT of the montage sheet (standalone render, full
@@ -481,7 +472,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 /// is not the one closed latitude circle of radius `0.8`, or the fillet
 /// refuses — each of which would be a frontier that moved.
 #[cfg(feature = "probe")]
-pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
+pub fn bud_rim<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     // The sphere zone rides the UNIT circle about the origin from its
     // equator to the 3-4-5 point (0.8, 0.6), where the pucker takes
     // over; the via point is that arc's own midpoint.
@@ -546,12 +537,11 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     let mouth = query::rim_of(&body, seed).expect("the mouth arc names one whole rim");
     assert_eq!(mouth.len(), 1, "the bud has one mouth rim of radius 0.8");
     pncad::sweep::blend::fillet_edges(
-        &crate::booleans::finished("body", body, tol),
+        &finished("the bud", body, tol),
         &mouth,
         S::from_f64(0.05),
         tol,
     )
     .expect("the sphere-cone mouth rim fillets")
     .body
-    .into_body()
 }

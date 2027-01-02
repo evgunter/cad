@@ -2,10 +2,11 @@
 id: a-face-beside-a-thread-refuses-by-the-threads-box
 kind: issue
 title: A flat face that stands clear of a thread, but inside the corner of its box, refuses the cut
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: finethread/wall-clear-of-a-face
 ---
 
 A tap through a plate that has a step beside the hole refuses

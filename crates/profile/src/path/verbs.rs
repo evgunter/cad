@@ -61,7 +61,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::{Band, Decide, InfSpeed, Margin, Point2, Real, Sign, Tol, Told, Vec2};
 
-use super::arc_fillet::{ArcFilletTrims, FilletSide, IncomingSide, SideCarrier};
+use super::arc_fillet::{ArcFilletTrims, ArrivalSide, IncomingSide, SideCarrier};
 use super::{PathError, UnitVec2, unit_from_components};
 use crate::sugar::ArcSweep;
 
@@ -78,12 +78,15 @@ use crate::sugar::ArcSweep;
 ///
 /// The `usize` is the fillet step whose fit this is: a drawing pass
 /// files a refused fit's overruns against it.
+///
+/// The round is the fillet's radius, and the way the path turns at the
+/// corner that was asked for, where the step says one.
 pub(crate) type ArcResolver<T> = fn(
     &mut crate::structure::Guide<T>,
     usize,
     IncomingSide<T>,
-    FilletSide<T>,
-    T,
+    ArrivalSide<T>,
+    (T, Option<ArcSide>),
     Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>>;
 
@@ -181,6 +184,36 @@ pub struct ArcSideRun<T: Real> {
     pub(crate) through: Option<Point2<T>>,
 }
 
+/// **A fillet's incoming side, as its verb fixes it**: the one value the
+/// fit and the run in are drawn from.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub enum BoundSide<T: Real> {
+    /// The mode's circle.
+    Arc(ArcSideRun<T>),
+    /// The heading's own ray.
+    Ray(RaySide<T>),
+}
+
+impl<T: Real> BoundSide<T> {
+    /// The side as the resolution machinery's value.
+    pub(crate) fn incoming(&self) -> IncomingSide<T> {
+        match self {
+            Self::Ray(side) => IncomingSide {
+                start: side.start,
+                carrier: SideCarrier::Ray(side.dir),
+            },
+            Self::Arc(side) => IncomingSide {
+                start: side.start,
+                carrier: SideCarrier::Circle {
+                    centre: side.centre,
+                    winding: side.winding,
+                },
+            },
+        }
+    }
+}
+
 /// An opened fillet whose incoming side is a ray.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PendingRay<T: Real> {
@@ -223,20 +256,11 @@ impl<T: Real> Pending<T> {
         }
     }
 
-    /// The incoming side as the resolution machinery's value.
-    pub(crate) fn side(&self) -> IncomingSide<T> {
+    /// The incoming side.
+    pub(crate) fn side(&self) -> BoundSide<T> {
         match self {
-            Pending::Ray(p) => IncomingSide {
-                start: p.side.start,
-                carrier: SideCarrier::Ray(p.side.dir),
-            },
-            Pending::Arc(p) => IncomingSide {
-                start: p.side.start,
-                carrier: SideCarrier::Circle {
-                    centre: p.side.centre,
-                    winding: p.side.winding,
-                },
-            },
+            Pending::Ray(p) => BoundSide::Ray(p.side),
+            Pending::Arc(p) => BoundSide::Arc(p.side),
         }
     }
 }
@@ -257,6 +281,14 @@ pub enum ArcSide {
 }
 
 impl ArcSide {
+    /// The other side.
+    pub(crate) fn opposite(self) -> Self {
+        match self {
+            ArcSide::Left => ArcSide::Right,
+            ArcSide::Right => ArcSide::Left,
+        }
+    }
+
     /// The winding an arc travelled with its centre on this side.
     pub(crate) fn winding(self) -> ArcSweep {
         match self {

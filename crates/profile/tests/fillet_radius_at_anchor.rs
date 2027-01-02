@@ -305,6 +305,7 @@ fn sentence(entry: &CornerRefusal<f64>, radius: f64) -> String {
         radius: geom_core::Told::given(&radius, geom_core::Dimension::Length),
         corners: vec![entry.clone()],
         radius_lever_of: Some(0),
+        asked: None,
     }
     .to_string()
 }

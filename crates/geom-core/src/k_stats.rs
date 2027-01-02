@@ -2804,35 +2804,6 @@ pub fn decide_past<T: Decide, A: MarginTerms, N: Names>(
     past_by(name, band, |against| length.sign_within(against))
 }
 
-/// **[`decide_past`] of a length known by a floor and an upper bound**, one
-/// decision over the two: [`decide_measured`]'s, asked where the length lies
-/// against the band and not whether it is zero.
-///
-/// - The upper bound `within` the band shows the length within it, and
-///   nothing else shows that: a floor short of the band does not say how
-///   long the length is.
-/// - The `floor` past the band shows the length past it, and nothing else
-///   does. It is read only where the upper bound has not answered.
-/// - Otherwise it is undecided, over the two ends.
-///
-/// So over a box a floor read loosely costs nothing where the upper bound
-/// answers at every member. The floor is held in `T`, where
-/// [`Margin::at_least`] takes an `f64`. A poisoned one shows nothing.
-///
-/// # Errors
-///
-/// [`decide_past`]'s, over the two ends.
-pub fn decide_past_between<T: Decide, N: Names>(
-    name: N,
-    floor: T,
-    within: Margin<T, UpperBound>,
-    band: Band,
-) -> Result<BandSide, N::Escalation> {
-    past_by(name, band, |against| {
-        within.measured_within(|| floor, against)
-    })
-}
-
 /// The one body of the doors that ask whether a length lies past the band,
 /// `read` its reading against what is asked: the side, and where it is
 /// within, its sign, off the record.
@@ -6154,8 +6125,8 @@ impl Real for Probe {
         (Self(s), Self(c))
     }
 
-    fn left_out(self) -> Self {
-        Self(Real::left_out(self.0))
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        Self(Real::left_out(self.0, || rests().map(|x| x.0)))
     }
 
     fn less_sin(self) -> Self {
