@@ -1,0 +1,21 @@
+
+running 1 test
+test curve_pair::review_j7_rows::j7_a_named_end_off_its_carrier ... eps 1e-6: far vertex named 0 e off; the second line is 10.200 zeros off the carrier's span: now vertices-alone, before vertices-alone
+eps 1e-6: far vertex named 0.5 e off; the second line is 5.200 zeros off the carrier's span: now vertices-alone, before refused
+     before: Err(MeetRefusal { fault: Escalated(Indeterminate { margin: MarginDiag(Value(5.249999999934375e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "geom_brep::EdgePairPose::Offset" }), found: [], unplaced: false, shared: None, beside: [] })
+eps 1e-6: far vertex named 0.95 e off; the second line is 0.700 zeros off the carrier's span: now vertices-alone, before run
+     before: Ok(Meetings { shared: Some(Same), points: [Meeting { point: Point3 { x: 0.995, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(7.949999999641257e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.00500000000732688, margin: MarginDiag(Value(7.949999999641257e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: Some(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0199999999999999e-5, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: "geom_brep::SpanRead::EndStraddle" })), took_in: [] })
+eps 1e-9: far vertex named 0 e off; the second line is 10.200 zeros off the carrier's span: now vertices-alone, before vertices-alone
+eps 1e-9: far vertex named 0.5 e off; the second line is 5.200 zeros off the carrier's span: now vertices-alone, before refused
+     before: Err(MeetRefusal { fault: Escalated(Indeterminate { margin: MarginDiag(Value(5.250000000000001e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::EdgePairPose::Offset" }), found: [], unplaced: false, shared: None, beside: [] })
+eps 1e-9: far vertex named 0.95 e off; the second line is 0.700 zeros off the carrier's span: now vertices-alone, before run
+     before: Ok(Meetings { shared: Some(Same), points: [Meeting { point: Point3 { x: 0.995, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(7.950000000000001e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005000000000000012, margin: MarginDiag(Value(7.950000000000001e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: Some(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.02e-8, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::SpanRead::EndStraddle" })), took_in: [] })
+eps 1.37e-12: far vertex named 0 e off; the second line is 10.200 zeros off the carrier's span: now vertices-alone, before vertices-alone
+eps 1.37e-12: far vertex named 0.5 e off; the second line is 5.200 zeros off the carrier's span: now vertices-alone, before refused
+     before: Err(MeetRefusal { fault: Escalated(Indeterminate { margin: MarginDiag(Value(7.1925e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom_brep::EdgePairPose::Offset" }), found: [], unplaced: false, shared: None, beside: [] })
+eps 1.37e-12: far vertex named 0.95 e off; the second line is 0.700 zeros off the carrier's span: now vertices-alone, before run
+     before: Ok(Meetings { shared: Some(Same), points: [Meeting { point: Point3 { x: 0.995, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(1.0891500000000003e-12, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0050000000000000044, margin: MarginDiag(Value(1.0891500000000003e-12, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: Some(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3974e-11, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom_brep::SpanRead::EndStraddle" })), took_in: [] })
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4592 filtered out; finished in 0.01s
+

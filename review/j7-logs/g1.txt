@@ -1,0 +1,225 @@
+
+running 1 test
+eps 1e-6: zero 1e-6 escalate 9.999999999999999e-6
+  long 0.001 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.001 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.001 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(1.999999960000003e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999899999452, margin: MarginDiag(Value(1.999999960000003e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999999, y: 9.999999999999997e-8, z: 0.0 }, on_a: On { t: 0.00050000001, margin: MarginDiag(Value(2e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999999999, margin: MarginDiag(Value(2e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(4.999999375000122e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999374999566, margin: MarginDiag(Value(4.999999375000122e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0005, y: -2.5e-7, z: 0.0 }, on_a: On { t: 0.000500000062499996, margin: MarginDiag(Value(5e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0005, margin: MarginDiag(Value(5e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(8.999996355002221e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999997975000679, margin: MarginDiag(Value(8.999996355002221e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0005, y: 4.5e-7, z: 0.0 }, on_a: On { t: 0.000500000202499959, margin: MarginDiag(Value(9e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0005, margin: MarginDiag(Value(9e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.001 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.001 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.001 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.01 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.01 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.01 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(1.9999999996000016e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.004999999999000005, margin: MarginDiag(Value(1.9999999996000016e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005000000000000001, y: 1.0000000000000001e-7, z: 0.0 }, on_a: On { t: 0.005000000001, margin: MarginDiag(Value(2e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005000000000000001, margin: MarginDiag(Value(2e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(4.999999993750005e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.004999999993750004, margin: MarginDiag(Value(4.999999993750005e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.004999999999999999, y: -2.4999999999999994e-7, z: 0.0 }, on_a: On { t: 0.005000000006250001, margin: MarginDiag(Value(5e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.004999999999999999, margin: MarginDiag(Value(5e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(8.999999963550008e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.004999999979750006, margin: MarginDiag(Value(8.999999963550008e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005000000000000001, y: 4.5000000000000003e-7, z: 0.0 }, on_a: On { t: 0.0050000000202500006, margin: MarginDiag(Value(9e-7, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005000000000000001, margin: MarginDiag(Value(9e-7, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.01 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.01 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.01 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.1 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.1 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.1 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.1 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.5 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 0.5 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 0.5 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.5 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 2 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 2 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 2 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 2 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+eps 1e-9: zero 1e-9 escalate 1e-8
+  long 0.001 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.001 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.001 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(1.999999999999962e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.000499999999999935, margin: MarginDiag(Value(1.999999999999962e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0005, y: 1.0000000000000002e-10, z: 0.0 }, on_a: On { t: 0.00050000000000001, margin: MarginDiag(Value(2.0000000000000003e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0005, margin: MarginDiag(Value(2.0000000000000003e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(4.999999999999381e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999998824, margin: MarginDiag(Value(4.999999999999381e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999999, y: -2.4999999999999996e-10, z: 0.0 }, on_a: On { t: 0.0005000000000000626, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999999999, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(8.999999999996363e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999997423, margin: MarginDiag(Value(8.999999999996363e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999999, y: 4.4999999999999995e-10, z: 0.0 }, on_a: On { t: 0.0005000000000002024, margin: MarginDiag(Value(9.000000000000001e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999999999, margin: MarginDiag(Value(9.000000000000001e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.001 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.001 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.001 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.01 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.01 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.01 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(2.0000000000000016e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005000000000000004, margin: MarginDiag(Value(2.0000000000000016e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005, y: 1.0000000000000002e-10, z: 0.0 }, on_a: On { t: 0.005000000000000001, margin: MarginDiag(Value(2.0000000000000003e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005, margin: MarginDiag(Value(2.0000000000000003e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(4.999999999999998e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.004999999999999998, margin: MarginDiag(Value(4.999999999999998e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005, y: -2.5e-10, z: 0.0 }, on_a: On { t: 0.005000000000000006, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005, margin: MarginDiag(Value(5e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(8.999999999999973e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0049999999999999845, margin: MarginDiag(Value(8.999999999999973e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.004999999999999999, y: 4.4999999999999995e-10, z: 0.0 }, on_a: On { t: 0.005000000000000022, margin: MarginDiag(Value(9.000000000000001e-10, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.004999999999999999, margin: MarginDiag(Value(9.000000000000001e-10, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.01 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.01 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.01 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.1 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.1 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.1 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.1 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.5 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 0.5 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 0.5 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.5 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 2 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 2 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 2 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 2 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+eps 1.37e-12: zero 1.37e-12 escalate 1.37e-11
+  long 0.001 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.001 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.001 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(2.740000000000003e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999999449, margin: MarginDiag(Value(2.740000000000003e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0005, y: 1.3700000000000002e-13, z: 0.0 }, on_a: On { t: 0.0005, margin: MarginDiag(Value(2.7400000000000004e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0005, margin: MarginDiag(Value(2.7400000000000004e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(6.850000000000006e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999999449, margin: MarginDiag(Value(6.850000000000006e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0005, y: -3.425e-13, z: 0.0 }, on_a: On { t: 0.0005, margin: MarginDiag(Value(6.85e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0005, margin: MarginDiag(Value(6.85e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0004999999999999449, y: 0.0, z: 0.0 }, on_a: On { t: 0.9995, margin: MarginDiag(Value(1.2330000000000011e-12, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0004999999999999449, margin: MarginDiag(Value(1.2330000000000011e-12, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0005, y: 6.165e-13, z: 0.0 }, on_a: On { t: 0.0005, margin: MarginDiag(Value(1.233e-12, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0005, margin: MarginDiag(Value(1.233e-12, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.001 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.001 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.001 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.001 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.01 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.01 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.01 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(2.740000000000003e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0050000000000000044, margin: MarginDiag(Value(2.740000000000003e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005, y: 1.3700000000000002e-13, z: 0.0 }, on_a: On { t: 0.005, margin: MarginDiag(Value(2.7400000000000004e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005, margin: MarginDiag(Value(2.7400000000000004e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(6.850000000000006e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0050000000000000044, margin: MarginDiag(Value(6.850000000000006e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005, y: -3.425e-13, z: 0.0 }, on_a: On { t: 0.005, margin: MarginDiag(Value(6.85e-13, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005, margin: MarginDiag(Value(6.85e-13, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.0050000000000000044, y: 0.0, z: 0.0 }, on_a: On { t: 0.995, margin: MarginDiag(Value(1.2330000000000011e-12, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.0050000000000000044, margin: MarginDiag(Value(1.2330000000000011e-12, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now vertices-alone before run | Interval now vertices-alone before run
+      before: Ok(Meetings { shared: Some(Opposite), points: [Meeting { point: Point3 { x: -0.005, y: 6.165e-13, z: 0.0 }, on_a: On { t: 0.005, margin: MarginDiag(Value(1.233e-12, None, ZeroWord(0))), members: Enclosed }, on_b: On { t: 0.005, margin: MarginDiag(Value(1.233e-12, None, ZeroWord(0))), members: Enclosed }, kind: Along }], beside: [], undecided: None, took_in: [] })
+  long 0.01 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.01 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.01 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.01 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.1 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.1 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.1 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now vertices-alone before refused | Interval now vertices-alone before refused
+  long 0.1 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.1 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.5 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 0.5 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 0.5 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 0.5 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 0.5 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 2 off 0 zeros, short first false: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0 zeros, short first true: a far end is 0.000 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.2 zeros, short first false: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.2 zeros, short first true: a far end is 0.200 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off -0.5 zeros, short first false: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off -0.5 zeros, short first true: a far end is 0.500 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.9 zeros, short first false: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 0.9 zeros, short first true: a far end is 0.900 zeros off the other leg | f64 now run before run | Interval now run before run
+  long 2 off 3 zeros, short first false: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 2 off 3 zeros, short first true: a far end is 3.000 zeros off the other leg | f64 now refused before refused | Interval now refused before refused
+  long 2 off 1000 zeros, short first false: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+  long 2 off 1000 zeros, short first true: a far end is 1000.000 zeros off the other leg | f64 now vertices-alone before vertices-alone | Interval now vertices-alone before vertices-alone
+test curve_pair::review_j7_rows::j7_a_short_leg_folded_back_onto_a_long_one ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4592 filtered out; finished in 0.19s
+

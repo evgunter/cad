@@ -1,0 +1,30 @@
+
+running 1 test
+[fuzz] j7 seg beside the reader: seed=0x3099b600c78b3ee7 effort=1 — replay with CAD_FUZZ_SEED=0x3099b600c78b3ee7
+kind 0: reader Clear, seg Clear: 1040
+kind 1: reader Clear, seg Clear: 543
+kind 1: reader Clear, seg Overlap: 104
+kind 1: reader Clear, seg undecided: 158
+kind 1: reader Overlap, seg Overlap: 136
+kind 1: reader undecided, seg undecided: 34
+kind 2: reader Clear, seg Clear: 521
+kind 2: reader Clear, seg Overlap: 99
+kind 2: reader Clear, seg undecided: 168
+kind 2: reader Overlap, seg Overlap: 181
+kind 2: reader undecided, seg undecided: 30
+kind 3: reader Clear, seg Clear: 988
+kind 4: reader Clear, seg Clear: 429
+kind 4: reader Crossing, seg Crossing: 158
+kind 4: reader Crossing, seg undecided: 34
+kind 4: reader Touch, seg Touch: 216
+kind 4: reader undecided, seg undecided: 182
+kind 5: reader Clear, seg Clear: 748
+kind 5: reader Crossing, seg Crossing: 231
+corners the reader clears and seg does not: 529; a far end off the other leg, in zeros: least Some(0.10072035430213372), median Some(1.7314912438436354), most Some(9.979590294123618)
+   (0.10072035430213372, [[0.15672812309146433, -0.16978667582375184], [0.4006400350750663, 0.1554148667376778], [0.4006400350750663, 0.1554148667376778], [0.400608833224794, 0.15537326627293163]])
+   (0.10167842953566146, [[0.5453385389738041, 0.42057140945645055], [0.08554029471678248, 0.7502264737072011], [0.08554029471678248, 0.7502264737072011], [0.08566959073086818, 0.7501337740418828]])
+   (0.1017513373780078, [[0.593715345287348, -0.26832520620234845], [-0.45435022471822495, 0.13569456776631794], [-0.45435022471822495, 0.13569456776631794], [-0.45390963195799033, 0.13552472314324468]])
+test review_j7_rows::j7_what_seg_says_of_what_the_reader_clears ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 168 filtered out; finished in 0.29s
+

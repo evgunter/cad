@@ -1,0 +1,67 @@
+
+running 1 test
+zero 1e-9 escalate 1e-8
+long 0.001 off 0 zeros, short first false: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off 0 zeros, short first true: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off 0.2 zeros, short first false: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off 0.2 zeros, short first true: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off -0.5 zeros, short first false: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off -0.5 zeros, short first true: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off 0.9 zeros, short first false: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off 0.9 zeros, short first true: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.001 off 3 zeros, short first false: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.001 off 3 zeros, short first true: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.001 off 1000 zeros, short first false: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.001 off 1000 zeros, short first true: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.01 off 0 zeros, short first false: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off 0 zeros, short first true: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off 0.2 zeros, short first false: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off 0.2 zeros, short first true: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off -0.5 zeros, short first false: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off -0.5 zeros, short first true: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off 0.9 zeros, short first false: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off 0.9 zeros, short first true: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.01 off 3 zeros, short first false: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.01 off 3 zeros, short first true: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.01 off 1000 zeros, short first false: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.01 off 1000 zeros, short first true: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.1 off 0 zeros, short first false: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off 0 zeros, short first true: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off 0.2 zeros, short first false: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off 0.2 zeros, short first true: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off -0.5 zeros, short first false: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off -0.5 zeros, short first true: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off 0.9 zeros, short first false: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off 0.9 zeros, short first true: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.1 off 3 zeros, short first false: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.1 off 3 zeros, short first true: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.1 off 1000 zeros, short first false: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.1 off 1000 zeros, short first true: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.5 off 0 zeros, short first false: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off 0 zeros, short first true: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off 0.2 zeros, short first false: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off 0.2 zeros, short first true: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off -0.5 zeros, short first false: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off -0.5 zeros, short first true: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off 0.9 zeros, short first false: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off 0.9 zeros, short first true: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 0.5 off 3 zeros, short first false: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.5 off 3 zeros, short first true: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 0.5 off 1000 zeros, short first false: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 0.5 off 1000 zeros, short first true: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 2 off 0 zeros, short first false: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off 0 zeros, short first true: a far end 0.000 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off 0.2 zeros, short first false: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off 0.2 zeros, short first true: a far end 0.200 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off -0.5 zeros, short first false: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off -0.5 zeros, short first true: a far end 0.500 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off 0.9 zeros, short first false: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off 0.9 zeros, short first true: a far end 0.900 zeros off the other leg | f64 seg Overlap reader Overlap | Interval seg Overlap reader Overlap
+long 2 off 3 zeros, short first false: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 2 off 3 zeros, short first true: a far end 3.000 zeros off the other leg | f64 seg undecided reader undecided | Interval seg undecided reader undecided
+long 2 off 1000 zeros, short first false: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+long 2 off 1000 zeros, short first true: a far end 1000.000 zeros off the other leg | f64 seg Clear reader Clear | Interval seg Clear reader Clear
+test review_j7_rows::j7_seg_and_the_reader_on_a_short_leg_folded_back ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 168 filtered out; finished in 0.04s
+

@@ -1,0 +1,16 @@
+j7_a_loop_with_a_leg_folded_back_pair_by_pair m0 exit 0 0s
+j7_a_loop_with_a_leg_folded_back_pair_by_pair m6 exit 0 0s
+j7_the_answer_either_way_round_and_a_named_end_off_its_carrier m0 exit 0 1s
+j7_the_answer_either_way_round_and_a_named_end_off_its_carrier m6 exit 0 0s
+j7_the_readers_record m0 exit 0 0s
+j7_the_readers_record m6 exit 0 0s
+j7_what_a_star_costs m0 exit 0 0s
+j7_what_a_star_costs m6 exit 0 0s
+j7_pairs_by_the_reader_f64 m0 exit 0 20s
+j7_pairs_by_the_reader_f64 m6 exit 0 20s
+j7_pairs_by_the_reader_interval m0 exit 0 73s
+j7_pairs_by_the_reader_interval m6 exit 0 77s
+j7_pairs_by_the_reader_sym m0 exit 0 358s
+j7_pairs_by_the_reader_sym m6 exit 0 367s
+j7_turned_ls_of_the_reviewers m0 exit 101 1s
+j7_turned_ls_of_the_reviewers m6 exit 101 8s

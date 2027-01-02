@@ -1,0 +1,7 @@
+mutant 0 exit 101 351s: test result: FAILED. 836 passed; 1 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 351.17s
+mutant 2 exit 101 317s: test result: FAILED. 834 passed; 3 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 317.34s
+mutant 5 exit 101 318s: test result: FAILED. 836 passed; 1 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 317.53s
+mutant 1 exit 101 321s: test result: FAILED. 826 passed; 11 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 321.10s
+mutant 3 exit 101 319s: test result: FAILED. 836 passed; 1 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 318.69s
+mutant 4 exit 101 315s: test result: FAILED. 829 passed; 8 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 315.49s
+mutant 6 exit 101 312s: test result: FAILED. 836 passed; 1 failed; 0 ignored; 0 measured; 3756 filtered out; finished in 311.82s

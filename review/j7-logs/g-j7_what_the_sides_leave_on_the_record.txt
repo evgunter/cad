@@ -1,0 +1,36 @@
+
+running 1 test
+test curve_pair::review_j7_rows::j7_what_the_sides_leave_on_the_record ... apart, the first question shows it [f64 ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+apart, the first question shows it [Interval ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+apart, below: the second question [f64 ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+apart, below: the second question [Interval ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+a T's stem past the bar's end: only the other way round [f64 ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+a T's stem past the bar's end: only the other way round [Interval ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+crossing: none [f64 ±0]: parted [false, false]; verdicts 0, escalations 0, marks 0
+crossing: none [Interval ±0]: parted [false, false]; verdicts 0, escalations 0, marks 0
+a corner [f64 ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+a corner [Interval ±0]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+apart over a box that shows it the other way only [f64 ±0.25]: parted [true, true]; verdicts 2, escalations 0, marks 0
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+     verdict Verdict { predicate: "geom_brep::EdgePairPose::Parallel", sign: Positive, role: Choice }
+apart over a box that shows it the other way only [Interval ±0.25]: parted [false, false]; verdicts 0, escalations 0, marks 0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4592 filtered out; finished in 0.02s
+

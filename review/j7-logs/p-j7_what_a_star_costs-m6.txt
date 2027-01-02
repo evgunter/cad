@@ -1,0 +1,7 @@
+
+running 1 test
+test review_j7_rows::j7_what_a_star_costs ... a star of nine sides, 36 pairs: f64 (1740.163, 36) (µs, pairs with no meeting but a vertex), Interval (4757.006, 36)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 176 filtered out; finished in 0.05s
+

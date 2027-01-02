@@ -1,0 +1,7 @@
+j7_a_named_end_off_its_carrier exit 0 0s
+j7_what_the_sides_leave_on_the_record exit 0 0s
+j7_the_readers_record_either_road exit 0 0s
+j7_what_a_star_costs exit 0 0s
+j7_pairs_at_a_point exit 0 5s
+j7_pairs_over_a_box_interval exit 0 29s
+j7_pairs_over_a_box_sym exit 0 26s

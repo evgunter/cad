@@ -1,0 +1,24 @@
+
+running 1 test
+test review_j7_rows::j7_a_loop_with_a_leg_folded_back_pair_by_pair ... a sliver triangle:
+   sides 0 and 1 (a corner: true): seg Overlap reader Clear
+   sides 0 and 2 (a corner: true): seg Overlap reader Overlap
+   sides 1 and 2 (a corner: true): seg Clear reader Clear
+a quad that leaves the fold upward:
+   sides 0 and 1 (a corner: true): seg Overlap reader Clear
+   sides 0 and 2 (a corner: false): seg Touch reader Touch
+   sides 0 and 3 (a corner: true): seg Clear reader Clear
+   sides 1 and 2 (a corner: true): seg Clear reader Clear
+   sides 1 and 3 (a corner: false): seg Clear reader Clear
+   sides 2 and 3 (a corner: true): seg Clear reader Clear
+a quad that leaves the fold downward, across the long leg:
+   sides 0 and 1 (a corner: true): seg Overlap reader Clear
+   sides 0 and 2 (a corner: false): seg Touch reader Touch
+   sides 0 and 3 (a corner: true): seg Clear reader Clear
+   sides 1 and 2 (a corner: true): seg Clear reader Clear
+   sides 1 and 3 (a corner: false): seg Clear reader Clear
+   sides 2 and 3 (a corner: true): seg Clear reader Clear
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 176 filtered out; finished in 0.00s
+
