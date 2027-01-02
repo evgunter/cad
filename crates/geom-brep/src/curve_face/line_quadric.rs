@@ -190,20 +190,27 @@ pub(super) fn line_method<T: Decide>(
     use super::pose::{Formed, LineConeForm};
     match (form, surface.clone()) {
         (Formed::LineQuadratic { roots }, _) => Ok(Walked::closed(roots.to_vec())),
-        (Formed::LineCone(LineConeForm::Parallel), _) => Ok(Walked::whole(
-            (t0, t1),
-            MeetFault::Unsettled(Unsettled::Degenerate),
-        )),
         (Formed::LineCone(form), geom::Surface::Cone(cone)) => {
             let slope = cone.slope();
             let cone = geom::Line {
                 origin: cone.apex(),
                 dir: cone.axis_unit(),
             };
-            Ok(Walked::closed(match form {
-                LineConeForm::OneWay => vec![cone_root(line, (cone, slope), (t0, t1))],
-                _ => cone_roots(line, (cone, slope), (t0, t1)).to_vec(),
-            }))
+            match form {
+                LineConeForm::OneWay(across) => Ok(Walked::closed(vec![cone_root(
+                    line,
+                    (cone, slope),
+                    (t0, t1),
+                    across,
+                )])),
+                LineConeForm::Twice { disc } => Ok(Walked::closed(
+                    cone_roots(line, (cone, slope), (t0, t1), disc).to_vec(),
+                )),
+                LineConeForm::Parallel => Ok(Walked::whole(
+                    (t0, t1),
+                    MeetFault::Unsettled(Unsettled::Degenerate),
+                )),
+            }
         }
         (
             Formed::LineTorus,
@@ -1150,13 +1157,10 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
     let read = || match super::pose::line_cone_read(line, (cone, slope), (t0, t1), &lies, band) {
-        Ok(ConeRead::OneWay) => {
-            let run = (t0, t1);
-            let root = cone_root(line, (cone, slope), run);
-            Ok(cone_way(line, (cone, slope), run)
-                .map(|way| ConeRoots::One(root, way))
-                .ok_or(Unsettled::KernelLimit))
-        }
+        Ok(ConeRead::OneWay(across)) => Ok(Ok(ConeRoots::One(
+            cone_root(line, (cone, slope), (t0, t1), across),
+            across.way,
+        ))),
         // A ruling, or a line parallel to one that goes no one way across the
         // cone: the quadratic degenerates.
         Ok(ConeRead::Lies(_) | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
@@ -1177,10 +1181,11 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Ok(ConeRead::ApexUndecided { .. }) => Ok(Err(Unsettled::AtApex)),
         Ok(ConeRead::Apart) => Ok(Ok(ConeRoots::Miss)),
         Ok(ConeRead::Graze { .. }) => Ok(Err(Unsettled::Tangency)),
-        Ok(ConeRead::Two) => Ok(Ok(ConeRoots::Two(cone_roots(
+        Ok(ConeRead::Two { disc }) => Ok(Ok(ConeRoots::Two(cone_roots(
             line,
             (cone, slope),
             (t0, t1),
+            disc,
         )))),
         // A spread past or in the band is the apex's, refused typed,
         // never escalated.
@@ -1238,19 +1243,27 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
 ///   hundred-millionth of a radian, so the radius at the place found is the
 ///   root's.
 ///
-/// Over a box the two readings of a root are met, and of the discriminant,
-/// which is one number wherever the quadratic is formed. Each place is one
-/// number ([`placed`]). `A`'s box is wide against its size beside a generator's
-/// direction, and the second reading divides by it only where the vertex is no
-/// farther off than the place found.
+/// Over a box, each place is one number ([`placed`]), and the readings of one
+/// number are met:
+///
+/// - **The discriminant's three**: `decided`, which the depth was decided
+///   positive on, and the one of each form here. It is one number wherever the
+///   quadratic is formed. A root is read over a divisor that is no less than its
+///   square root, so `decided` keeps the divisor off zero where the other two
+///   boxes reach it.
+/// - **A root's two**: the second is the narrower at most poses, since where `A`'s
+///   box is wide against its size, beside a generator's direction, it divides by
+///   `A` only where the vertex is no farther off than the place found. The first
+///   is the narrower at some, and the meet is as narrow as either.
 fn cone_roots<T: Decide>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     run: (T, T),
+    decided: T,
 ) -> [T; 2] {
     let about = |place: T| cone_quadratic_from(line, (cone, slope), placed(place));
     let first = about(line.param_within(cone.origin, super::ascending(run)));
-    let disc = first.disc();
+    let disc = T::meet_readings(first.disc(), || decided);
     let found = first.roots(disc);
     core::array::from_fn(|which| {
         let near = about(found[which]);
@@ -1291,6 +1304,36 @@ pub(super) struct OneWay<T> {
     pub(super) least: T,
     /// How far the run clears the reading, a length.
     pub(super) clear: T,
+    /// Half the quadratic's slope at the run's start, of the sign that it keeps
+    /// where the run clears.
+    start: T,
+}
+
+/// **How a run that clears goes across the cone** ([`OneWay::across`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Across<T> {
+    /// Which way.
+    pub(super) way: ConeWay,
+    /// The least of half the quadratic's slope over the run, in magnitude.
+    least: T,
+}
+
+impl<T: Decide> OneWay<T> {
+    /// What a run that clears is shown to do. Any place of the run says which way
+    /// it goes, and any member of a box. `None` where the slope read has no sign,
+    /// which the reading of a run that clears never gives.
+    pub(super) fn across(&self) -> Option<Across<T>> {
+        let start = self.start.middle()?;
+        let way = if start < 0.0 {
+            ConeWay::In
+        } else {
+            (start > 0.0).then_some(ConeWay::Out)?
+        };
+        Some(Across {
+            way,
+            least: self.least,
+        })
+    }
 }
 
 /// The least magnitude of what reads `ends` at a run's two ends and is linear
@@ -1318,12 +1361,14 @@ fn least_between<T: Decide>([x, y]: [T; 2]) -> T {
 /// a generator, the slope is one over the whole line.
 pub(super) fn one_way<T: Decide>(centred: &Centred<T>, (lo, hi): (T, T), factor: T) -> OneWay<T> {
     let [a, b, _] = centred.coeffs;
-    let least = least_between([lo, hi].map(|t| a * (t - centred.shift) + b));
+    let ends = [lo, hi].map(|t| a * (t - centred.shift) + b);
+    let least = least_between(ends);
     let length = hi - lo;
     let steady = least - a.abs() * length;
     OneWay {
         least,
         clear: steady * length / factor,
+        start: ends[0],
     }
 }
 
@@ -1371,38 +1416,29 @@ pub(super) fn cone_stand_off<T: Decide>(
 /// mirrors it), `s₀ ≤ 0` the run's start and `m ≤ A s₀ + B` the floor: `G` keeps
 /// one sign over the run, so `C = G(0) > 0` and, `A` being positive as `disc <
 /// B²`, `G(s₀) > 0` gives `C > |s₀|·(2B − A|s₀|) ≥ |s₀|·(B + m)`.
+///
+/// Over a box, the slope's least here is met with the one that the run was
+/// `shown` to go one way by, and `B`, which is half the slope at a point of the
+/// run, is held past it on its side. So no divisor's box holds zero, where the
+/// slope as it is formed here can.
 fn cone_root<T: Decide>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     run: (T, T),
+    shown: Across<T>,
 ) -> T {
     let run = super::ascending(run);
     let near = beside(line.param_within(cone.origin, run), run);
     let centred = cone_quadratic_from(line, (cone, slope), near);
     let least = one_way(&centred, run, T::one()).least;
+    let least = T::meet_readings(least, || shown.least);
     let disc = centred.disc().max(least.max(T::zero()).powi(2));
     let [_, b, c] = centred.coeffs;
+    let b = T::meet_readings(b, || match shown.way {
+        ConeWay::In => b.min(T::zero() - least),
+        ConeWay::Out => b.max(least),
+    });
     centred.shift + crate::quartic::quadratic_near_root(b, c, disc)
-}
-
-/// **Which way a run shown to go one way across the cone does** ([`one_way`]):
-/// the quadratic's slope keeps its sign over the run, so any place of the run
-/// says it, and any member of a box. `None` where the slope read there has no
-/// sign, which a run so shown never gives.
-fn cone_way<T: Decide>(
-    line: geom::Line<T>,
-    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
-    run: (T, T),
-) -> Option<ConeWay> {
-    let centred = line_cone_quadratic(line, cone, slope, super::ascending(run));
-    let [a, b, _] = centred.coeffs;
-    let rate = a * (run.0 - centred.shift) + b;
-    let rate = rate.middle()?;
-    if rate < 0.0 {
-        Some(ConeWay::In)
-    } else {
-        (rate > 0.0).then_some(ConeWay::Out)
-    }
 }
 
 #[cfg(test)]

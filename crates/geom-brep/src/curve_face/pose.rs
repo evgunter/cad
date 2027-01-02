@@ -235,7 +235,7 @@ pub(super) enum Formed<T: Real> {
     /// either's rounding in the line's parameter.
     LineQuadratic { roots: [T; 2] },
     /// A line against a cone, off the apex.
-    LineCone(LineConeForm),
+    LineCone(LineConeForm<T>),
     /// A line against a torus, which it never lies on.
     LineTorus,
     /// A spline span against an analytic face: the method reads the ring
@@ -272,13 +272,13 @@ pub(super) enum Formed<T: Real> {
 }
 
 /// **How a line crosses a cone off the apex** ([`Formed::LineCone`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum LineConeForm {
+#[derive(Clone, Copy, Debug)]
+pub(super) enum LineConeForm<T: Real> {
     /// One way over the run, so at one point of it at most
     /// ([`ConeRead::OneWay`]).
-    OneWay,
-    /// Twice, on its whole line.
-    Twice,
+    OneWay(super::line_quadric::Across<T>),
+    /// Twice, on its whole line, by this discriminant ([`ConeRead::Two`]).
+    Twice { disc: T },
     /// Parallel to a generator, and not shown to go one way: the method
     /// cannot read it.
     Parallel,
@@ -2480,9 +2480,9 @@ pub(super) enum ConeRead<T: Real> {
     Lies(MarginDiag),
     /// Off the apex, one way across the cone over the whole run: the
     /// quadratic is monotone there, with one root on the run at most, the
-    /// one nearer the point the quadratic is read from. The line may be
-    /// parallel to a generator, or not told from one that is.
-    OneWay,
+    /// one nearer the point the quadratic is read from, and which way it goes.
+    /// The line may be parallel to a generator, or not told from one that is.
+    OneWay(super::line_quadric::Across<T>),
     /// Off the apex, parallel to a generator, and shown neither to go one way
     /// nor to stand clear: the method's own degenerate form.
     Parallel,
@@ -2512,7 +2512,10 @@ pub(super) enum ConeRead<T: Real> {
     /// Off the cone: clear of it by a bound, or a definitely negative depth.
     Apart,
     /// A definitely positive depth: two roots, the method's.
-    Two,
+    Two {
+        /// The quadratic's discriminant, which the depth was decided on.
+        disc: T,
+    },
     /// A depth in the zero band: the run's line touches the cone at its
     /// vertex. Where the run holds the vertex each length is the residual's.
     Graze {
@@ -2697,9 +2700,10 @@ pub(super) fn line_cone_read<T: Decide>(
         };
     }
     let factor = super::line_quadric::cone_factor(line, (cone, slope), (lo, hi));
+    let one_way = super::line_quadric::one_way(&centred, (lo, hi), factor);
     let across = geom_core::k_stats::one_sided(
         EdgeFacePose::ConeAcross,
-        Margin::of(super::line_quadric::one_way(&centred, (lo, hi), factor).clear),
+        Margin::of(one_way.clear),
         band,
         "a proof: a run shown to go one way meets the cone only by crossing it, once at most, \
          and the rungs find the same where they find two roots or none",
@@ -2720,11 +2724,12 @@ pub(super) fn line_cone_read<T: Decide>(
         let vertex = centred.shift - b2 / a2;
         let held = vertex.max(lo).min(hi);
         let factor = super::line_quadric::factor_at(line, (cone, slope), held);
-        let (size, deep) = (a2.abs(), centred.disc() / (a2.abs() * factor));
+        let (size, disc) = (a2.abs(), centred.disc());
+        let deep = disc / (size * factor);
         match decide(EdgeFacePose::ConeDepth, Margin::of(deep), band)
             .map_err(|e| PoseRefusal::in_band(PoseRung::Discriminant)(e.erased()))?
         {
-            Sign::Positive => Ok(ConeRead::Two),
+            Sign::Positive => Ok(ConeRead::Two { disc }),
             Sign::Negative => Ok(ConeRead::Apart),
             Sign::Zero => Ok(ConeRead::Graze {
                 at: vertex,
@@ -2736,10 +2741,17 @@ pub(super) fn line_cone_read<T: Decide>(
     };
     past_a_bound(
         (EdgeFacePose::ConeAcross, across),
-        || Ok(ConeRead::OneWay),
+        || {
+            one_way
+                .across()
+                .map(ConeRead::OneWay)
+                .ok_or(PoseRefusal::Fault(
+                    "a run shown to go one way across a cone, whose slope has no sign",
+                ))
+        },
         past,
         |read| match read {
-            Ok(ConeRead::Two | ConeRead::Apart) => Answers::Shown,
+            Ok(ConeRead::Two { .. } | ConeRead::Apart) => Answers::Shown,
             Ok(ConeRead::Lies(_)) => Answers::Moot,
             _ => Answers::Unsaid,
         },
@@ -2763,7 +2775,9 @@ fn line_cone<T: ScalarLanes>(
     let read = line_cone_read(line, cone, span.params(), &lies, band)?;
     Ok(match read {
         ConeRead::Lies(margin) => Pose::Lies(margin),
-        ConeRead::OneWay => Pose::Isolated(Form(Formed::LineCone(LineConeForm::OneWay))),
+        ConeRead::OneWay(across) => {
+            Pose::Isolated(Form(Formed::LineCone(LineConeForm::OneWay(across))))
+        }
         ConeRead::Parallel => Pose::Isolated(Form(Formed::LineCone(LineConeForm::Parallel))),
         ConeRead::Through { at, reach } => Pose::Through(Singular {
             at,
@@ -2785,7 +2799,9 @@ fn line_cone<T: ScalarLanes>(
             return Err(Refused { why, window });
         }
         ConeRead::Apart => Pose::Apart,
-        ConeRead::Two => Pose::Isolated(Form(Formed::LineCone(LineConeForm::Twice))),
+        ConeRead::Two { disc } => {
+            Pose::Isolated(Form(Formed::LineCone(LineConeForm::Twice { disc })))
+        }
         ConeRead::Graze {
             at,
             value,

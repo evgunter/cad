@@ -732,3 +732,91 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
         }
     }
 }
+
+/// **Two roots answered over a box are two roots**: a line that passes 0.1 µm from
+/// a cone's apex, all but along its wall, the apex moving along the axis by a
+/// micrometre either way. The box of the discriminant formed by the apex reaches
+/// zero, and the one that the depth was decided on does not. Red where the roots
+/// are read without the decided one: a divisor then holds zero, and a root has no
+/// place.
+#[test]
+fn a_box_of_two_roots_answers_neither_with_poison() {
+    let f = Interval::from_f64;
+    let asked =
+        |origin: [f64; 3], dir: [f64; 3], slope: f64, run: (f64, f64), half: f64, eps: f64| {
+            let line = geom::Line {
+                origin: Point3::new(f(origin[0]), f(origin[1]), f(origin[2])),
+                dir: UnitVec3::along(Vec3::new(f(dir[0]), f(dir[1]), f(dir[2]))),
+            };
+            let cone = geom::Line {
+                origin: Point3::new(f(0.0), f(0.0), Interval::from_bounds(-half, half)),
+                dir: UnitVec3::exact_z(),
+            };
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            line_cone_roots(
+                line,
+                (cone, geom::ConeSlope::fixture(f(slope))),
+                (f(run.0), f(run.1)),
+                band,
+            )
+        };
+    let got = asked(
+        [-1.072_528_724_087_359_2e-7, 6.277_559_159_562_673e-9, 0.0],
+        [0.016_695_690_502_906_653, 0.0, 0.999_860_617_245_539_5],
+        0.069_546_776_455_880_25,
+        (0.0, 0.402_925_613_053_123_47),
+        1e-6,
+        1e-9,
+    );
+    let Ok(Ok(ConeRoots::Two(ts))) = got else {
+        panic!("two roots: {got:?}");
+    };
+    for t in ts {
+        assert!(
+            t.lo().is_finite() && t.hi().is_finite(),
+            "a root with no place: {ts:?}"
+        );
+    }
+}
+
+/// **The one root answered over a box is a root too**: a run two metres long
+/// down a narrow cone's wall, its start moving by two micrometres either way. The
+/// slope is shown to keep its sign over the run, and its box at the run's start,
+/// where the root is read from, reaches zero. Red where the root is read without
+/// the slope that was shown: both its divisors then hold zero.
+#[test]
+fn a_box_of_one_root_answers_it_with_a_place() {
+    let f = Interval::from_f64;
+    let (from, to) = (
+        [-2.3418893940837915, 2.977634978518263, -7.619630932503551],
+        [-2.6257649349403103, 3.335269147637193, -8.509300802951028],
+    );
+    let apex = [
+        -0.1433124771822274,
+        0.20793721410964316,
+        -0.7297274125877065,
+    ];
+    let axis = [-0.290647409409365, 0.33946963609995057, -0.8945861890113171];
+    let point = |p: [f64; 3]| Point3::new(f(p[0]), f(p[1]), f(p[2]));
+    let line = geom::Line {
+        origin: point(from),
+        dir: UnitVec3::along(point(to) - point(from)),
+    };
+    let cone = geom::Line {
+        origin: point(apex),
+        dir: UnitVec3::along(Vec3::new(f(axis[0]), f(axis[1]), f(axis[2]))),
+    };
+    let half = 2.245711979782564e-6;
+    let got = line_cone_roots(
+        line,
+        (cone, geom::ConeSlope::fixture(f(0.020002667093402423))),
+        (Interval::from_bounds(-half, half), f(2.3953019356191563)),
+        band(1e-9),
+    );
+    let Ok(Ok(ConeRoots::One(t, _))) = got else {
+        panic!("one root: {got:?}");
+    };
+    // The root at the run's start, its middle and its end.
+    assert!(t.lo() < 1.19756316 && 1.19756318 < t.hi(), "{t:?}");
+    assert!(t.lo().is_finite() && t.hi().is_finite(), "{t:?}");
+}

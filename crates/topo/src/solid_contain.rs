@@ -3958,16 +3958,26 @@ struct RootCross<T: geom_core::Real> {
     /// is read by its chart rectangle ([`RootSide::Spline`]).
     solved: Option<(T, Point3<T>)>,
     side: RootSide,
-    /// Which of its carrier's crossings it is, one number to every face on
-    /// the carrier: its place among the roots, which each such face reads in
-    /// one order, and on a cone, where a face may read one root and another
-    /// both, the way the ray makes it ([`ConeWay`]).
-    ordinal: usize,
+    which: Which,
+}
+
+/// **Which of its carrier's crossings a root is**, told alike by every face on
+/// the carrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    /// Its place among the roots. Each face on the carrier reads them all, in one
+    /// order.
+    Listed(usize),
+    /// A cone's, by the way the ray makes it: a face may read one root where
+    /// another reads both.
+    Cone(ConeWay),
+    /// A cone's apex, where the ray makes both ways at once.
+    Apex,
 }
 
 impl<T: Decide> RootCross<T> {
     /// The root of `face`'s carrier that `line` crosses at `c`.
-    fn through(face: FaceKey, line: geom::Line<T>, c: Crossing<T>, ordinal: usize) -> Self {
+    fn through(face: FaceKey, line: geom::Line<T>, c: Crossing<T>, which: Which) -> Self {
         Self {
             face,
             t: value(c.t),
@@ -3975,7 +3985,7 @@ impl<T: Decide> RootCross<T> {
             stretch: c.stretch.map(value),
             solved: Some((c.t, line.at(c.t))),
             side: RootSide::Climbs(c.climbs),
-            ordinal,
+            which,
         }
     }
 }
@@ -4837,7 +4847,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                     let Some(ball) = region.apex_ball() else {
                         unreachable!("a cone face's region holds its ball about the apex")
                     };
-                    let mut push = |t: T, stretch: Stretch<T>, ordinal| {
+                    let mut push = |t: T, stretch: Stretch<T>, which| {
                         roots.push(RootCross {
                             face,
                             t: value(t),
@@ -4845,7 +4855,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                             stretch: stretch.map(value),
                             solved: Some((t, line.at(t))),
                             side: RootSide::Cone,
-                            ordinal,
+                            which,
                         });
                     };
                     match cone_door(ray, ((cone, slope), face), ball, band)? {
@@ -4853,18 +4863,16 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         // along the ray.
                         ConeRoots::Two(ts) => {
                             let [into, out] = Stretch::halves(ts);
-                            push(ts[0], into, ConeWay::In as usize);
-                            push(ts[1], out, ConeWay::Out as usize);
+                            push(ts[0], into, Which::Cone(ConeWay::In));
+                            push(ts[1], out, Which::Cone(ConeWay::Out));
                         }
                         // Nothing says where off the run the other is, and a
                         // longer face of the cone may read both.
                         ConeRoots::One(t, way) => {
-                            push(t, Stretch::over(cone_run(line, ball)), way as usize);
+                            push(t, Stretch::over(cone_run(line, ball)), Which::Cone(way));
                         }
                         ConeRoots::Miss => missed.push(face),
-                        // Both its ways at once, where no face of the cone is
-                        // crossed at a side: one that holds the apex reads none.
-                        ConeRoots::Apex(t) => push(t, Stretch::whole(), ConeWay::In as usize),
+                        ConeRoots::Apex(t) => push(t, Stretch::whole(), Which::Apex),
                     }
                     return Ok(());
                 }
@@ -4913,7 +4921,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                             stretch: Stretch::whole(),
                             solved: None,
                             side,
-                            ordinal: roots.len() - first,
+                            which: Which::Listed(roots.len() - first),
                         });
                     }
                     return Ok(());
@@ -4925,7 +4933,8 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                 | FaceGeo::PartialWall { .. } => Vec::new(),
             };
             for c in through {
-                roots.push(RootCross::through(face, line, c, roots.len() - first));
+                let which = Which::Listed(roots.len() - first);
+                roots.push(RootCross::through(face, line, c, which));
             }
             Ok(())
         })();
@@ -5372,9 +5381,12 @@ fn ruled_ball<T: geom_brep::ScalarLanes>(
     geom_brep::ExtentBall::of_covered(cover.as_ref())
 }
 
-/// **Whether a root `p` of a ruled face's carrier is shown far off the face**:
-/// past twice the radius of `ball`, which holds the face, from its centre. The
-/// face's trim is not asked there.
+/// **Whether `p` is shown far off a ruled face**: past twice the radius of
+/// `ball`, which holds the face, from its centre. It is asked of two points:
+///
+/// - **A root of the face's carrier**: the face's trim is not asked there.
+/// - **A ray's nearest point to the centre of a cone face's ball**
+///   ([`cone_door`]): past it there, the whole ray is, and its cone is not read.
 ///
 /// The trim reads a point by paths from it to the face, and at `f64` a path is as
 /// good as its length is short: over a million metres its rounding is many times
@@ -5394,8 +5406,9 @@ fn root_off_the_face<T: Decide>(ball: geom_brep::ExtentBall<T>, p: Point3<T>) ->
     geom_core::k_stats::prove_one_sided(
         SolidPointRead::RootOffFace,
         Margin::of(ball.stand_off(p) - ball.radius()),
-        "a proof: a root off the face's ball is not on the face, and one not shown so is asked of \
-         its trim, whose answer over a box is every member's",
+        "a proof: a point off the face's ball is not on the face, and one not shown so is read \
+         further, a root by the face's trim and a ray by its cone, whose answer over a box is \
+         every member's",
     )
     .prunes(SizedPass::Positive)
     .is_some()
@@ -5611,15 +5624,15 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     )?;
     let geo_of = |f: FaceKey| faces.geo_of(f);
     // A carrier crossing as one point of its carrier: faces on one carrier
-    // (a seam split) cross it at the same crossings, each of one number to all
-    // of them ([`RootCross::ordinal`]), so the crossing is the carrier and that.
+    // (a seam split) cross it at the same crossings, so the crossing is the
+    // carrier and which of its crossings it is ([`Which`]). A plane has one.
     let surface = |f: FaceKey| body.get_face(f).map(|fc| fc.surface);
     let key = |f: FaceKey, c: Cross| {
         (
             surface(f),
             match c {
-                Cross::Plane => 0,
-                Cross::Root(k) => roots[k].ordinal + 1,
+                Cross::Plane => None,
+                Cross::Root(k) => Some(roots[k].which),
             },
         )
     };
@@ -5935,7 +5948,11 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     // A crossing of a whole closed carrier, which no region reads.
     let mut offer_whole = |face: FaceKey, c: Crossing<T>| {
         let outward = oriented(c.climbs, body.proven_face(face).sense());
-        offer_root(&RootCross::through(face, ray.line(), c, 0), outward, None)
+        offer_root(
+            &RootCross::through(face, ray.line(), c, Which::Listed(0)),
+            outward,
+            None,
+        )
     };
     for (face, geo) in faces.iter() {
         let escalate = |diag| RayFault::InBand(PointInSolidError::Escalated { face, diag });
@@ -8555,6 +8572,29 @@ mod cone_ray_rows {
             geom::stated_direction(d),
             band,
         )
+    }
+
+    /// **A ray that meets a cone face far from its apex is read**: across the cap
+    /// of the right cone to height 2, whose ball is about the apex and as large
+    /// as the slant, the ray nearest the apex at between half the ball's radius
+    /// and the whole. Red where the ray is set aside at less than the ball.
+    #[test]
+    fn a_ray_by_the_rim_of_a_cones_ball_reads_the_face_it_meets() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the band");
+        let cap = crate::test_support_fixtures::cone_cap(core::f64::consts::FRAC_PI_4, 2.0, tol);
+        for (x, z) in [(0.3, 1.5), (1.0, 1.9), (1.9, 1.99)] {
+            let near = f64::hypot(x, z) / (2.0 * core::f64::consts::SQRT_2);
+            assert!(0.5 < near && near < 1.0, "{near} of the ball's radius");
+            for back in [3.0, 0.0] {
+                let got = cast(&cap, Point3::new(x, -back, z), Vec3::unit_y(), band);
+                let want = if back > 0.0 { Strict::Out } else { Strict::In };
+                assert!(
+                    matches!(got, Ok(Some(side)) if side == want),
+                    "{x} {z} from {back} back: {got:?}"
+                );
+            }
+        }
     }
 
     /// **A ray through a cone's apex is set aside where the face holds the

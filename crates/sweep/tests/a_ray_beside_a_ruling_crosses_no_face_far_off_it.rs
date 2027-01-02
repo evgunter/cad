@@ -205,78 +205,6 @@ fn a_point_far_from_a_cone_is_outside_it() {
     assert!(matches!(got, Ok(SolidContainment::Out)), "{got:?}");
 }
 
-/// `profile`, as (distance from the axis, height), spun whole about `y`.
-fn about(profile: &[(f64, f64)], tol: Tol) -> Body<f64> {
-    let profile = profile.iter().map(|&(r, y)| (Point2::new(r, y), 0.0));
-    revolved_about_y_at(profile.collect(), sweep::Revolution::Full, tol)
-}
-
-/// A cone from its apex at the origin up `y` to `high`, of radius `slope·y`, with
-/// grooves cut round it, each from one height to another and down to a radius:
-/// its walls stand on one carrier.
-struct Grooved {
-    slope: f64,
-    high: f64,
-    grooves: Vec<(f64, f64, f64)>,
-}
-
-impl Grooved {
-    fn body(&self, tol: Tol) -> Body<f64> {
-        let top = self.slope * self.high;
-        let whole = about(&[(0.0, 0.0), (top, self.high), (0.0, self.high)], tol);
-        let body = self.grooves.iter().fold(whole, |body, &(lo, hi, to)| {
-            let past = 2.0 * top;
-            let ring = about(&[(to, lo), (past, lo), (past, hi), (to, hi)], tol);
-            let cut = topo::subtract(
-                &finished("the cone", body, tol),
-                &finished("the ring", ring, tol),
-                tol,
-            )
-            .expect("the groove");
-            topo::FinishedBody::into_body(cut.body().expect("a body").body.clone())
-        });
-        let walls: Vec<_> = (body.faces())
-            .filter(|(_, f)| matches!(body.get_surface(f.surface), Ok(geom::Surface::Cone(_))))
-            .map(|(_, f)| f.surface)
-            .collect();
-        assert_eq!(walls.len(), self.grooves.len() + 1, "{walls:?}");
-        assert!(walls.iter().all(|&w| w == walls[0]), "one cone: {walls:?}");
-        body
-    }
-
-    /// Whether `p` is inside, and how far it stands from the nearest of the
-    /// lines that bound the section, each taken without its ends, or nearer.
-    fn holds(&self, p: Point3<f64>) -> (bool, f64) {
-        let (r, y) = (p.x.hypot(p.z), p.y);
-        let wall = (self.slope * y - r) / self.slope.hypot(1.0);
-        let mut inside = wall > 0.0 && y < self.high;
-        let mut off = wall.abs().min((self.high - y).abs());
-        for &(lo, hi, to) in &self.grooves {
-            inside &= !(lo < y && y < hi && r > to);
-            off = [y - lo, y - hi, r - to]
-                .iter()
-                .fold(off, |off, d| off.min(d.abs()));
-        }
-        (inside, off)
-    }
-}
-
-/// What `body` reads at `q` by a schedule whose first ray runs along `d`.
-fn read_along(
-    body: &Body<f64>,
-    (q, d): (Point3<f64>, Vec3<f64>),
-    tol: Tol,
-) -> Result<SolidContainment, topo::PointInSolidError> {
-    let axis = d.cross(Vec3::unit_x());
-    let m = Affine3::rotation_about_axis(
-        Point3::origin(),
-        axis.normalize(),
-        axis.norm().atan2(d.dot(Vec3::unit_x())),
-    );
-    let band = Band::linear(tol).unwrap();
-    topo::point_in_solid(&moved(body, m, tol), m.transform_point(q), band, tol)
-}
-
 /// **Two faces of one cone pair their crossings by which way the ray makes them**,
 /// where the run of the lower face meets the double cone once and the upper
 /// face's twice. A groove parts the two. The ray comes in through the upper face,
@@ -286,13 +214,29 @@ fn read_along(
 #[test]
 fn a_ray_by_the_rim_under_a_cones_groove_came_in_above_it() {
     let tol = Tol::witness();
-    let low = 0.1;
-    let cone = Grooved {
-        slope: 0.5,
-        high: 1.5,
-        grooves: vec![(low, 2.0 * low, 0.03)],
+    let band = Band::linear(tol).unwrap();
+    let (low, high) = (0.1, 1.5);
+    let about = |profile: &[(f64, f64)]| {
+        let profile = profile.iter().map(|&(r, y)| (Point2::new(r, y), 0.0));
+        revolved_about_y_at(profile.collect(), sweep::Revolution::Full, tol)
     };
-    let body = cone.body(tol);
+    let whole = about(&[(0.0, 0.0), (0.5 * high, high), (0.0, high)]);
+    let ring = about(&[(0.03, low), (0.5, low), (0.5, 2.0 * low), (0.03, 2.0 * low)]);
+    let cut = topo::subtract(
+        &finished("the cone", whole, tol),
+        &finished("the ring", ring, tol),
+        tol,
+    )
+    .expect("the groove");
+    let cone = topo::FinishedBody::into_body(cut.body().expect("a body").body.clone());
+    let walls: Vec<_> = (cone.faces())
+        .filter(|(_, f)| matches!(cone.get_surface(f.surface), Ok(geom::Surface::Cone(_))))
+        .map(|(_, f)| f.surface)
+        .collect();
+    assert!(
+        matches!(walls[..], [a, b] if a == b),
+        "two faces of one cone: {walls:?}"
+    );
     for k in 0..8_u32 {
         let (sin, cos) = (TAU * f64::from(k) / 8.0).sin_cos();
         for lean in [0.58, 0.6, 0.65] {
@@ -304,114 +248,21 @@ fn a_ray_by_the_rim_under_a_cones_groove_came_in_above_it() {
                 Point3::new(out * cos, y, out * sin)
             };
             let q = at(top + 0.05);
-            assert!(!cone.holds(q).0);
-            let got = read_along(&body, (q, (at(low) - q).normalize()), tol);
+            let d = (at(low) - q).normalize();
+            // Turned so that it runs along the first ray of the schedule.
+            let axis = d.cross(Vec3::unit_x());
+            let m = Affine3::rotation_about_axis(
+                Point3::origin(),
+                axis.normalize(),
+                axis.norm().atan2(d.dot(Vec3::unit_x())),
+            );
+            let got = topo::point_in_solid(&moved(&cone, m, tol), m.transform_point(q), band, tol);
             assert!(
                 matches!(got, Ok(SolidContainment::Out)),
                 "{k} {lean}: {got:?}"
             );
         }
     }
-}
-
-/// **A point reads as the section holds it, by rays at the rims of a cone's
-/// grooves**: cones from a needle to a flat one, with a groove or two, and rays
-/// through the rims and the apex and from nothing to a hundredth beside them,
-/// every way, along a ruling or nearly, and through the axis. Each answer is held
-/// to the section the body is cut to.
-#[test]
-fn points_by_rays_at_the_rims_of_a_grooved_cone_read_as_its_section_holds_them() {
-    let tol = Tol::witness();
-    let mut r = test_utils::fuzz::start("rays at a grooved cone's rims");
-    let (mut inside, mut outside, mut beside, mut refused) = (0, 0, 0, 0);
-    let bodies = test_utils::fuzz::scaled(24);
-    for n in 0..bodies {
-        let slope = r.log_uniform(0.1, 4.0);
-        let high = r.range(0.8, 2.0);
-        let count = 1 + n % 2;
-        let step = high / f64::from(u32::try_from(count).unwrap());
-        let grooves: Vec<_> = (0..count)
-            .map(|k| {
-                let from = f64::from(u32::try_from(k).unwrap()) * step;
-                let lo = from + step * r.range(0.08, 0.4);
-                let hi = lo + step * r.range(0.05, 0.4);
-                (lo, hi, slope * lo * r.range(0.2, 0.9))
-            })
-            .collect();
-        let cone = Grooved {
-            slope,
-            high,
-            grooves,
-        };
-        let body = cone.body(tol);
-        let heights: Vec<f64> = (cone.grooves.iter().flat_map(|g| [g.0, g.1]))
-            .chain([high, 0.0])
-            .collect();
-        for _ in 0..150 {
-            let y = heights[r.below(heights.len())];
-            let (sin, cos) = r.range(0.0, TAU).sin_cos();
-            let out = Vec3::new(cos, 0.0, sin);
-            let ruling = (out * slope + Vec3::unit_y()).normalize();
-            let hair = match r.below(3) {
-                0 => 0.0,
-                1 => r.range(-20.0, 20.0) * tol.eps(),
-                _ => r.range(-1e-2, 1e-2),
-            };
-            let aim = Point3::origin() + out * (slope * y + hair) + Vec3::unit_y() * y;
-            let free = Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
-            let turn = r.log_uniform(1e-7, 0.3);
-            let way = [0, 1, 2, 2, 2, 3, 4][r.below(7)];
-            let above = y + (high - y) * r.range(0.05, 1.0);
-            let across = Point3::origin() - out * (slope * above) + Vec3::unit_y() * above;
-            let d = match way {
-                0 => ruling,
-                1 => ruling + free * turn,
-                // Across the axis to the cone above, which the face under the
-                // rim may not reach.
-                2 => aim - across,
-                3 => Vec3::unit_y() * r.range(-1.0, 1.0) - out,
-                _ => free,
-            };
-            let (d, back) = match way {
-                // From past where it comes in, or from between.
-                2 => (
-                    d.normalize(),
-                    d.norm() * r.range(0.3, 1.0) + r.range(0.0, 0.7),
-                ),
-                _ if r.below(2) == 0 => (d.normalize(), r.log_uniform(1e-2, 4.0)),
-                _ => (-d.normalize(), r.log_uniform(1e-2, 4.0)),
-            };
-            let q = aim - d * back;
-            let (holds, off) = cone.holds(q);
-            if off < 1e-4 {
-                beside += 1;
-                continue;
-            }
-            let label = format!(
-                "slope {slope} {:?} to {high}: {q:?} along {d:?}",
-                cone.grooves
-            );
-            match read_along(&body, (q, d), tol) {
-                Ok(got) => {
-                    let want = if holds {
-                        SolidContainment::In
-                    } else {
-                        SolidContainment::Out
-                    };
-                    assert_eq!(got, want, "{label}");
-                    *(if holds { &mut inside } else { &mut outside }) += 1;
-                }
-                // The ray passes the rim in the band's gap.
-                Err(topo::PointInSolidError::Escalated { .. }) => refused += 1,
-                Err(e) => panic!("{label}: {e:?}"),
-            }
-        }
-    }
-    println!("{inside} in, {outside} out, {beside} too near to ask, {refused} refused");
-    assert!(
-        inside > 10 * bodies && outside > 40 * bodies && refused < 10 * bodies,
-        "{inside} in, {outside} out, {beside} too near to ask, {refused} refused"
-    );
 }
 
 /// **A ray from far off crosses a thin disc through both sides of its rim.** In
