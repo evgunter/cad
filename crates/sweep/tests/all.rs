@@ -215,6 +215,8 @@ mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 mod a_flat_wall_has_no_end_there;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
+#[path = "a_fold_knows_two_untouching_faces_are_on_one_carrier.rs"]
+mod a_fold_knows_two_untouching_faces_are_on_one_carrier;
 #[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
 mod a_fold_that_is_cut_is_refused_at_rest;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
