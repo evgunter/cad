@@ -3677,6 +3677,7 @@ impl TextEntry {
     /// **The loops that the text draws** at `env`, as entry `loop_` of its
     /// profile, which `entry` is: one for each outline of its letters, each
     /// a chain of straight legs, with the letter that each draws.
+    #[allow(clippy::type_complexity)]
     fn resolve_with<T: Decide>(
         &self,
         env: &VarEnv<T>,
