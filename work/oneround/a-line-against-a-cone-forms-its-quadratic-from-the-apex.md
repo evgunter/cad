@@ -2,8 +2,9 @@
 id: a-line-against-a-cone-forms-its-quadratic-from-the-apex
 kind: issue
 title: a line against a cone forms its quadratic from the apex, which a narrow cone puts far from the run
-status: open
+status: closed
 opened: 2026-12-12
+closed: 2027-01-02
 priority: P0
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
@@ -31,3 +32,23 @@ Re-poses the cone's quadratic, deletes `ConeCharge` and the cone slack, counts w
 **Order, 2027-01-02 (orchestrator): it no longer waits for the cone's storage.** The lane of `oneround/cone-rulings-beside-the-region` measured a cone from a circle beside the region, read from today's stored apex. With the apex inside the rounding reach (2,533 km at 1e-9, 5 km at 2e-12), 2,520 near-touching rods and cones gave no wrong answer. Past the reach two were wrong, and there the reader refuses by the stored extent's question. The same holds for a line, so the point beside the run is good wherever the apex is inside the reach.
 
 **P0**, since bodies meet it. Of 72 subtracts of a rod from a tapered boss on main at 1e-9, 8 refuse `CurvedPierceUnsupported` by `LineQuadricRead::ConeRootSlack`, all with the rod's side 1 cm inside the boss's wall at drafts of 0.2° and 0.1°. Of 75 lines across cones of 1° of draft or less, 13 refuse at 1e-9 and all 75 at 2e-12.
+
+## Closed
+
+The quadratic is formed about the point of the line beside the run where its
+vertex stands, held to the run, so the apex enters as one difference. Each of
+two roots is read again at its own place. The depth is how deep the vertex
+stands in the cone, `disc/(|A|·f)`, `f` the form's factor over the distance.
+`ConeCharge`, the graze's own bound, the root meter with its windows and the
+ray's cone slack are deleted, and nothing stands in for them.
+
+**Past the reach** both readers, an edge's and a ray's, refuse with a limit of the
+kernel (`implicit::apex_within_reach`). The refusal is asked of the run's nearest
+point to the apex, at the rounding reach of the run's tolerance.
+
+**Counted** on 19,584 lines at three ε, read by an edge and a ray, and judged at
+70 digits. Inside the reach the form it replaces had 75, 57 and 43 wrong readings
+at 1e-6, 1e-9 and 1.37e-12, and this one has none.
+
+**Not covered:** a line whose own stored origin is thousands of kilometres from its
+run. That origin is asked at the body's door, as every carrier's is.

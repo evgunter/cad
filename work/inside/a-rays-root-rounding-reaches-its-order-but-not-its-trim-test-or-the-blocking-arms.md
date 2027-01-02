@@ -67,3 +67,10 @@ and `curved_edges`' `hi − lo` premise at `Interval`, which is not a
 rounding charge.
 
 - 2026-12-24 — P3, cost M, where it had no band: latent, about a nanometre at a grazing root, and no wrong answer is known. DESIGN `[simple.conditioned]` rules out adding a charge, so the fix is to re-pose each reading, not to carry the slack further.
+
+## 2027-01-02: a cone's slack is gone too
+
+A line's roots against a cone are read beside the run and again at their own
+place, and carry no slack (`a-line-against-a-cone-forms-its-quadratic-from-the-apex`).
+An apex past the rounding reach is refused. So the readers this row names take
+a cone root as exact for the reason they take a wall's.

@@ -40,7 +40,7 @@ A unit gets its own row when it is dispatched, or when its band is P0 or P1.
 | U1 a cone's ruling sweep | 9 | H | P0 | nothing: `a-cones-rulings-are-measured-from-its-apex-so-a-slanted-hole-through-a-drafted-boss-is-refused` |
 | U2 a conic against a plane, wall or sphere, squared over `2r` | 35 | H | P1 | nothing: `a-conic-against-a-wall-or-a-sphere-is-decided-by-a-squared-form-over-twice-the-radius` |
 | U3 a conic against a cone, and the running point | 21 | H | P2 | U8, for `running_point`; see below for the cone's stored form |
-| U4 a line against a cone | 4 | H | P1 | `a-line-against-a-cone-forms-its-quadratic-from-the-apex`; see below |
+| U4 a line against a cone | 4 | H | done | `a-line-against-a-cone-forms-its-quadratic-from-the-apex`; see below |
 | U5 the conic form's supremum on a projected row | 3 | M | P2 | U2 |
 | U6 extents and the cone's cover read off `ConicPoly` | 7 | M | P2 | U2 |
 | U7 pcurve incidence | 13 | H | P2 | nothing |
@@ -76,12 +76,10 @@ U2's rows. For the rest nothing was seen, and only U3 and U9 were asked.
   read as a distance from a circle of the cone beside the conic, the apex
   enters once, through that circle's height, and is not squared. Related:
   `a-cones-posed-pair-charges-its-ulp-by-hand`.
-- **U4.** `curve_face::line_quadric`'s `ConeCharge`. The same reading removes
-  it for a cone whose apex is inside the rounding reach. Its row's own
-  pose, a half-angle of 1e-7 with the apex 1e7 m off, is past the reach, and a
-  circle found from that apex stands a rounding of 1e7 m off its place, so that
-  class does wait on the stored form. No door asks an apex to be inside the
-  reach (the README's *Not yet* under "Stored lengths").
+- **U4, done.** The quadratic is formed about a point of the line beside the run,
+  and `ConeCharge` is gone. An apex past the rounding reach of the run is
+  refused (`implicit::apex_within_reach`), which is its row's own pose, a
+  half-angle of 1e-7 with the apex 1e7 m off.
 - **U5.** `implicit::conic_torus_form` (2) and `pcurve_cache::projected`'s
   `segment_form_sup`. An upper bound on an enclosure, so owed the read at
   `Interval` or a distance form. There the charge counts one rounding twice:
