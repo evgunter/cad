@@ -337,7 +337,7 @@ fn two_edges_run_together_no_further_than_the_first_to_end() {
 /// **A distance that has to be Zero counts what stands off the plane**: a
 /// parabola and its degree-raised cubic, the cubic's end `0.9ε` off it in
 /// the plane and as far along the normal, and two straight edges that part
-/// along the normal alone.
+/// along the normal alone. Neither is to a side of the other either.
 #[test]
 fn edges_apart_along_the_normal_too_are_not_together() {
     let (length, third) = (0.004, 0.004 / 3.0);
@@ -362,10 +362,7 @@ fn edges_apart_along_the_normal_too_are_not_together() {
     let both = raised(off, off);
     for (a, b) in [(&both, &along), (&along, &both)] {
         let answer = read(a, b);
-        assert!(
-            matches!(answer, Err(EdgeSideRefusal::InBand(_))),
-            "{answer:?}"
-        );
+        assert!(matches!(answer, Ok(EdgeSide::Level(_))), "{answer:?}");
     }
     // Two straight edges over one line of the plane, `1.9ε` apart at the end.
     let rising = |up: f64| {
@@ -373,10 +370,7 @@ fn edges_apart_along_the_normal_too_are_not_together() {
         edge(Curve3::line(Point3::origin(), dir), 1.0)
     };
     let answer = read(&rising(0.95 * ZERO), &rising(-0.95 * ZERO));
-    assert!(
-        matches!(answer, Err(EdgeSideRefusal::InBand(_))),
-        "{answer:?}"
-    );
+    assert!(matches!(answer, Ok(EdgeSide::Level(_))), "{answer:?}");
 }
 
 /// **So does one off a side's other way**: an edge that rises `0.9ε` off a
