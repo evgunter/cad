@@ -806,7 +806,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.erased()))),
+            if refused.escalation().is_ok_and(|d| d.predicate == geom::CarrierRead::Gap.erased())),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -1279,10 +1279,7 @@ fn root(got: Result<super::RootPlace<f64>, super::RootUnplaced<f64>>) -> String 
         }
         Ok(place) => format!("{place:?}"),
         Err(super::RootUnplaced::Band(gap)) => {
-            format!(
-                "refused: {}",
-                gap.diag().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+            format!("refused: {}", gap.diag().predicate)
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
@@ -1294,10 +1291,7 @@ fn bare(got: Result<Place, geom_core::Indeterminate>) -> String {
         Ok(Place::Inside) => "Inside".into(),
         Ok(Place::Past) => "Past".into(),
         Ok(Place::End(end)) => format!("End({end:?})"),
-        Err(diag) => format!(
-            "refused: {}",
-            diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-        ),
+        Err(diag) => format!("refused: {}", diag.predicate),
     }
 }
 
@@ -1329,10 +1323,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
     use crate::curve_face::carrier_distance::run_on_plane;
     let band = witness();
     let (z, k) = (band.zero(), band.k());
-    let c = Curve3::line(
-        Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::unit_x()),
-    );
+    let c = Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()));
     let span = Span::new(&c, (0.0, 1.0));
     const CHORD: &str = "refused: geom_brep::SpanRead::EndChord";
     // The plane through the `x` axis's point at `at`, its unit normal
@@ -1490,10 +1481,7 @@ fn root_read<T: geom_core::Decide>(
         Ok(super::RootPlace::Past) => "Past".into(),
         Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
         Err(super::RootUnplaced::Band(gap)) => {
-            format!(
-                "refused: {}",
-                gap.diag().predicate.unwrap_or(geom_core::UNNAMED_PREDICATE)
-            )
+            format!("refused: {}", gap.diag().predicate)
         }
         Err(super::RootUnplaced::Run(..)) => "refused: a run".into(),
     }
@@ -2675,7 +2663,7 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
     let off = |t: f64| Point3::new(2.001 * t.cos(), 2.001 * t.sin(), 1.0);
     for d in [1e-11, -1e-11] {
         let why = nearest(&c, (t0, t1), off(t0 + d)).unwrap_err();
-        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.erased()));
+        assert_eq!(why.predicate, super::SpanRead::EndStraddle.erased());
         let ErrorTextReading::Enclosure { hi, .. } = why.margin.diagnostic_f64_for_error_text()
         else {
             panic!("a straddle's margin is an enclosure: {why:?}");
@@ -2811,4 +2799,30 @@ fn a_place_over_a_span_known_to_a_width_is_refused_on_a_reading() {
         hidden.is_empty(),
         "refused with nothing undecided on the record: {hidden:?}"
     );
+}
+
+/// **What is said of an end goes with that end**: to the other side of a span run back,
+/// and to the part that keeps it. Of an end that a part is cut at nothing is said, since
+/// no point has been read there.
+#[test]
+fn what_is_said_of_an_end_stays_with_it() {
+    use super::span::OwnEnd::{AsRead, Within};
+    use SpanEnd::{Start, Stop};
+    let said = |span: &Span<'_, f64>| [Start, Stop].map(|end| span.own_within(end));
+    let (ahead, back) = (
+        line(),
+        Curve3::line(
+            Point3::new(1.0, 2.0, 3.0),
+            geom::stated_direction(Vec3::new(-0.6, 0.0, -0.8)),
+        ),
+    );
+    let span = Span::new(&ahead, (0.0, 2.0));
+    assert_eq!(said(&span), [AsRead, AsRead]);
+    let span = span.joined(Start, ahead.eval(0.0), band());
+    assert_eq!(said(&span), [Within(1), AsRead]);
+    let span = span.ending_at_cut(Stop);
+    assert_eq!(said(&span), [Within(1), Within(0)]);
+    assert_eq!(said(&span.run_back(&back)), [Within(0), Within(1)]);
+    assert_eq!(said(&span.cut(Start, 1.0)), [Within(1), AsRead]);
+    assert_eq!(said(&span.cut(Stop, 1.0)), [AsRead, Within(0)]);
 }

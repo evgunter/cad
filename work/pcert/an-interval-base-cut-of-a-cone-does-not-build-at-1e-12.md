@@ -108,3 +108,12 @@ their pins, and stay red on `pcert/mirrored-images`:
   upright cones' mirrors, which main does not.
 - `a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone`: the
   steep cut is unbuilt as built, far out and turned; `split` refuses.
+
+## 2026-12-29 — the mirrored legs alone are left (EMBEDGATE, PR 12144)
+
+At the least ε, 1.37e-12, on main `aae50539f22`: of the seven cuts' twenty-eight
+`Interval` legs, the mirrored legs of the near-flat cone, of that cone off the
+grid, beside the wrap and wrapped are not built. Every other leg builds and reads
+`Embedded`, the steep cut's four among them, so `Fine` has no `Departure`. The
+near-flat cone's twin builds as built, and with a ball through its wall at the
+rim's corner it reads `Crosses`, as at `f64`.

@@ -116,3 +116,7 @@ in the pass is read.
   edge pair reaches `lines_meet`. topo has no same-loop pair reader
   (global self-intersection is tier 3's named residue). Pinned by
   `topo` `check_9_refuses_a_ring_sharing_a_vertex_through_a_straight_joint_at_that_vertex`.
+
+- 2026-12-26 (ONEROUND): the overlap carries no charge now, and the pose of
+  the row above reads its touch
+  (`seg::a_straight_continuation_touches_at_its_shared_vertex`).

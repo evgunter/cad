@@ -30,7 +30,7 @@ use pncad::document::{
 };
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
-use pncad::topo::BooleanOp;
+use pncad::topo::{BooleanOp, OpenFaces, Opening};
 
 use crate::nodes::HeldPick;
 use crate::seats::{
@@ -41,6 +41,7 @@ use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
     PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
+use crate::shelltool::ShellTool;
 use crate::vocab::vocabulary;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{SpokenVar, VarDecl, VarDef, VarId, VarKind, VarName};
@@ -1202,7 +1203,7 @@ pub struct RepickTool {
     /// document ([`Self::reads`]).
     followed: Option<Repicked>,
     /// The drawn body the slot's entities are on: what `Select all edges`
-    /// is about with none held, and at a draft's pull the body drafted.
+    /// is about with none held, and at a pull the body that is pulled.
     set_on: Option<crate::nodes::DrawnBody>,
     /// The session's tolerance, which a pick's dry run of the write
     /// enters the door with ([`Self::feed`]).
@@ -1274,18 +1275,19 @@ pub fn draw_on_write(
 
 /// **The write a re-pick commits** for `slot` of `node` reading
 /// `read` ([`SessionOp::Repick`]): the slot door's `DocEdit::SetParam`
-/// with a read, which the session commits and the tool dry-runs a
-/// defined plane's pick through ([`RepickTool::feed`]); a profile's
-/// frame is written by [`draw_on_write`].
+/// with a read whole, its role or its member's indices in it, which the
+/// session commits and the tool dry-runs a defined plane's pick through
+/// ([`RepickTool::feed`]); a profile's frame is written by
+/// [`draw_on_write`].
 pub fn repick_write(
     node: RecipeNodeId,
     slot: pncad::document::OperandSlot,
-    read: Operand,
+    read: impl Into<pncad::document::SeatRead>,
 ) -> pncad::document::DocEdit<ProfileProgram> {
     pncad::document::DocEdit::SetParam {
         node,
         slot: pncad::document::SlotId::Operand(slot),
-        value: pncad::document::SlotValue::Read(read),
+        value: pncad::document::SlotValue::Read(read.into()),
         fresh: Vec::new(),
     }
 }
@@ -1329,9 +1331,10 @@ pub enum Repicking {
     /// A set of edges on one body, held as the blend tool holds them: a
     /// fillet's or a chamfer's.
     Edges(crate::blend::BlendTool),
-    /// A list of faces on one body: a shell's open faces, or a draft's
-    /// walls.
+    /// A list of faces on one body: a draft's walls.
     Faces(crate::facelist::FaceList),
+    /// What a shell opens, held as the shell tool holds it.
+    Opening(ShellTool),
 }
 
 /// **A frame held for a profile to be drawn on** ([`Repicking::Frame`]).
@@ -1365,7 +1368,7 @@ impl Repicking {
             O::Body => seat(Seat::MirrorBody),
             O::From => seat(Seat::SubtractFrom),
             O::Profile | O::Section(_) => seat(Seat::Profile),
-            O::Path => seat(Seat::Path),
+            O::Path | O::Outline => seat(Seat::Path),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
             O::Neutral => Some(Self::Plane(PlaneSeat::new(PlaneRole::Neutral))),
@@ -1375,10 +1378,11 @@ impl Repicking {
             }),
             O::Frame => Some(Self::Frame(None)),
             O::Traced(_) | O::Cleared(_) | O::Measured(..) => reference(FaceRole::Referenced),
+            // The tool that asserts a claim about a mould writes its body
+            // and its faces.
+            O::Released | O::Leaning => None,
             O::Selection => Some(Self::Edges(crate::blend::BlendTool::new())),
-            O::Open => Some(Self::Faces(crate::facelist::FaceList::new(
-                Seat::ShelledBody,
-            ))),
+            O::Open => Some(Self::Opening(ShellTool::new())),
             O::Walls => Some(Self::Faces(crate::facelist::FaceList::new(
                 Seat::DraftedBody,
             ))),
@@ -1412,13 +1416,28 @@ impl RepickTool {
         // A free profile reads no frame, and is put on one all the same.
         let drawn = slot == pncad::document::OperandSlot::Frame
             && matches!(held, pncad::document::Node::Profile(_));
+        // A shell's faces are picked on the body it reads, whichever of the
+        // two it holds: the faces it opens, or the body of a closed one.
+        let slot = match held {
+            pncad::document::Node::Shell { open, .. } => match open.opening() {
+                Some(_) => pncad::document::OperandSlot::Open,
+                None => pncad::document::OperandSlot::Target,
+            },
+            _ => slot,
+        };
         if !drawn && !held.operand_rows().iter().any(|(at, _)| *at == slot) {
             return None;
         }
+        let held = match held {
+            pncad::document::Node::Shell { .. } => {
+                Repicking::of(pncad::document::OperandSlot::Open)
+            }
+            _ => Repicking::of(slot),
+        }?;
         Some(Self {
             node: doc.spoken(node),
             slot,
-            held: Repicking::of(slot)?,
+            held,
             followed: None,
             set_on: None,
             tol,
@@ -1502,11 +1521,21 @@ impl RepickTool {
                     }
                     _ => {}
                 }
-                // The body drafted, which a pick runs into or not.
+                // The body pulled: the one drafted, or the one a claim is of,
+                // which reads faces of it or the body itself.
+                use pncad::document::OperandSlot as O;
                 self.set_on = (node.operand_rows().into_iter())
-                    .find(|(at, _)| *at == pncad::document::OperandSlot::Walls)
-                    .and_then(|(_, walls)| crate::session::read_selection(doc, eval, reader, walls))
-                    .map(|(body, _)| body);
+                    .find(|(at, _)| matches!(at, O::Walls | O::Leaning | O::Released))
+                    .and_then(|(_, of)| match doc.selection(of) {
+                        Some(_) => crate::session::read_selection(doc, eval, reader, of)
+                            .map(|(body, _)| body),
+                        None => match doc.through_sources(of) {
+                            read if read.is_indexed() => {
+                                drawn_member(doc, reader, read.read, &read.at)
+                            }
+                            read => crate::world::read_body(doc, read.read),
+                        },
+                    });
             }
             Repicking::Plane(plane) => {
                 let role = node.seat_role(self.slot);
@@ -1562,6 +1591,27 @@ impl RepickTool {
                     self.set_on = Some(body);
                 }
             }
+            Repicking::Opening(tool) => {
+                let read = match self.slot {
+                    // A closed shell's body, with no face of it.
+                    pncad::document::OperandSlot::Target => match node.body_read(self.slot) {
+                        Some(read) if read.is_indexed() => drawn_member(doc, reader, var, &read.at),
+                        _ => crate::world::read_body(doc, var),
+                    }
+                    .map(|body| (body, Vec::new())),
+                    _ => crate::session::read_selection(doc, eval, reader, var),
+                };
+                if let Some((body, names)) = read {
+                    tool.faces =
+                        crate::facelist::FaceList::holding(tool.faces.seat(), doc, body, names);
+                    self.set_on = Some(body);
+                }
+                if let pncad::document::Node::Shell { open, .. } = node
+                    && let Some(open) = open.opening()
+                {
+                    tool.mode = open.mode;
+                }
+            }
         }
         self.followed = self.pick().ok();
         self
@@ -1587,7 +1637,11 @@ impl RepickTool {
     pub(crate) fn holds_its_read(&self) -> bool {
         match &self.followed {
             Some(read) => self.pick().is_ok_and(|pick| same_read(&pick, read)),
-            None => Repicking::of(self.slot).as_ref() == Some(&self.held),
+            None => match &self.held {
+                Repicking::Faces(tool) => *tool == crate::facelist::FaceList::new(tool.seat()),
+                Repicking::Opening(tool) => *tool == ShellTool::new(),
+                held => Repicking::of(self.slot).as_ref() == Some(held),
+            },
         }
     }
 
@@ -1604,6 +1658,7 @@ impl RepickTool {
         if self.holds_its_read() {
             *self = now;
         } else {
+            self.slot = now.slot;
             self.followed = now.followed;
             self.set_on = now.set_on;
         }
@@ -1629,6 +1684,23 @@ impl RepickTool {
     pub fn faces(&self) -> Option<&crate::facelist::FaceList> {
         match &self.held {
             Repicking::Faces(tool) => Some(tool),
+            Repicking::Opening(tool) => Some(&tool.faces),
+            _ => None,
+        }
+    }
+
+    /// What a shell opens, held at the slot that says it.
+    pub fn opening(&self) -> Option<&ShellTool> {
+        match &self.held {
+            Repicking::Opening(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// [`Self::opening`], for the panel's choice of how the walls end.
+    pub(crate) fn opening_mut(&mut self) -> Option<&mut ShellTool> {
+        match &mut self.held {
+            Repicking::Opening(tool) => Some(tool),
             _ => None,
         }
     }
@@ -1642,7 +1714,8 @@ impl RepickTool {
             Repicking::Frame(_)
             | Repicking::Seat(_)
             | Repicking::Edges(_)
-            | Repicking::Faces(_) => None,
+            | Repicking::Faces(_)
+            | Repicking::Opening(_) => None,
         }
     }
 
@@ -1656,7 +1729,9 @@ impl RepickTool {
     pub(crate) fn clear(&mut self) -> bool {
         match &mut self.held {
             Repicking::Edges(tool) => tool.clear(),
-            Repicking::Faces(tool) => tool.clear(),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.clear();
+            }
             Repicking::Seat(_)
             | Repicking::Plane(_)
             | Repicking::Pull { .. }
@@ -1729,8 +1804,8 @@ impl RepickTool {
         &self.held
     }
 
-    /// **What the cursor may pick**: a plane's faces, a reference's
-    /// faces, a set's edges or faces, and a seat's bodies
+    /// **What the cursor may pick**: a plane's faces and datums, a
+    /// reference's faces, a set's edges or faces, and a seat's bodies
     /// through a face or an edge — or, for a profile, the bare cursor's
     /// rule, which alone picks a profile's drawn outline
     /// (`crate::tools::ToolKind::pick_kinds`).
@@ -1741,13 +1816,12 @@ impl RepickTool {
                 PickKinds::Any
             }
             Repicking::Seat(_) => PickKinds::FacesAndEdges,
-            Repicking::Frame(_) => PickKinds::FacesAndDatums,
-            // A face: a datum's plane is its frame's `xy`, which the
-            // slot door cannot write ([`Self::feed`]).
-            Repicking::Plane(_)
-            | Repicking::Pull { .. }
-            | Repicking::Reference { .. }
-            | Repicking::Faces(_) => PickKinds::FacesOnly,
+            Repicking::Frame(_) | Repicking::Plane(_) | Repicking::Pull { .. } => {
+                PickKinds::FacesAndDatums
+            }
+            Repicking::Reference { .. } | Repicking::Faces(_) | Repicking::Opening(_) => {
+                PickKinds::FacesOnly
+            }
             Repicking::Edges(_) => PickKinds::EdgesOnly,
         }
     }
@@ -1772,27 +1846,14 @@ impl RepickTool {
                 None
             }
             Repicking::Plane(plane) => {
-                // A plane picked as a variable or a datum whole is read
-                // with no evaluation, so its write is dry-run through
-                // the door here, and a pick the door would refuse is
-                // declined in the door's own words rather than held for
-                // a commit that could only be refused — today a frame's
-                // `xy`, which the door reads as the frame itself
-                // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
-                // A face's plane is read off the landed evaluation at
-                // the commit (`crate::session::tool_plane`).
                 let held = plane.clone();
                 let event = plane.feed(doc, selection);
-                if *plane != held
-                    && let Ok(ToolPlane::Read(read)) = plane.tool_plane()
-                    && let Err(refusal) = pncad::document::apply(
-                        doc,
-                        &repick_write(self.node.id(), self.slot, read.read),
-                        self.tol,
-                    )
+                let taken = (*plane != held).then(|| plane.tool_plane());
+                if let Some(Ok(ToolPlane::Read(read))) = taken
+                    && let Some(declined) = self.declined(doc, read)
                 {
-                    *plane = held;
-                    return Some(RepickEvent::Refused(Box::new(refusal)));
+                    self.held = Repicking::Plane(held);
+                    return Some(declined);
                 }
                 event.map(RepickEvent::Plane)
             }
@@ -1876,25 +1937,36 @@ impl RepickTool {
                 .edge()
                 .and_then(|edge| tool.pick(doc, edge, index))
                 .map(RepickEvent::Blend),
-            Repicking::Faces(tool) => match selection {
-                Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Faces),
-                Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Faces),
-                Selection::Body(_)
-                | Selection::Edge(_)
-                | Selection::Vertex(_)
-                | Selection::None
-                | Selection::Variable(_) => None,
-            },
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                match selection {
+                    Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Faces),
+                    Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Faces),
+                    Selection::Body(_)
+                    | Selection::Edge(_)
+                    | Selection::Vertex(_)
+                    | Selection::None
+                    | Selection::Variable(_) => None,
+                }
+            }
         }
     }
 
-    /// **Feed a draft's pull one selection**: the plane picked, run as the
-    /// draft tool runs it. The slot door writes a read with no role
-    /// (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`),
-    /// and a pull along a normal is that plane read through one, so only a
-    /// pull against a normal can be written: a pick that runs along one is
-    /// declined ([`RepickEvent::NotADraftedFace`]), unless it is what the
-    /// slot reads already.
+    /// **The refusal the commit of `read` would get**, `None` where the
+    /// door writes it. A plane picked as a variable or a datum whole is
+    /// read with no evaluation, so its write is dry-run through the door at
+    /// the pick, and one the door would refuse (a datum that reads the
+    /// node) is declined in the door's own words rather than held for a
+    /// commit that could only be refused. A face's plane is read off the
+    /// landed evaluation at the commit (`crate::session::tool_plane`).
+    fn declined(&self, doc: &Doc<ProfileProgram>, read: RoleRead<Operand>) -> Option<RepickEvent> {
+        let write = repick_write(self.node.id(), self.slot, read);
+        let refusal = pncad::document::apply(doc, &write, self.tol).err()?;
+        Some(RepickEvent::Refused(Box::new(refusal)))
+    }
+
+    /// **Feed a pull one selection**: the plane picked, run as the tool that
+    /// writes the node runs it. A draft's runs into the body off a face of
+    /// it, and a claim's along the normal.
     fn feed_pull(
         &mut self,
         doc: &Doc<ProfileProgram>,
@@ -1903,7 +1975,8 @@ impl RepickTool {
         use crate::nodes::PickedEntity;
         use crate::session::PullSense;
         let before = self.held.clone();
-        let drafted = self.set_on;
+        let drafts = matches!(doc.node(self.node.id()), Some(Node::Draft { .. }));
+        let drafted = self.set_on.filter(|_| drafts);
         let Repicking::Pull { plane, sense } = &mut self.held else {
             return None;
         };
@@ -1911,17 +1984,21 @@ impl RepickTool {
         let event = plane.feed(doc, selection);
         if *plane != held {
             *sense = PullSense::off(plane.face().map(PickedEntity::on), drafted);
-            if *sense == PullSense::AlongTheNormal && self.pick().ok() != self.followed {
+            let sense = *sense;
+            if let Ok(ToolPlane::Read(read)) = plane.tool_plane()
+                && let Some(declined) = self.declined(doc, crate::session::pull_of(read, sense))
+            {
                 self.held = before;
-                return Some(RepickEvent::NotADraftedFace);
+                return Some(declined);
             }
         }
         event.map(RepickEvent::Plane)
     }
 
-    /// **The pull of the draft whose pull or neutral plane is re-picked**,
-    /// in the landed `doc`: the plane it is square to, which way it runs,
-    /// and the body drafted. As held at the pull, and as the draft reads it
+    /// **The pull of the draft or the claim whose pull, or whose neutral
+    /// plane, is re-picked**, in the landed `doc`: the plane it is square to,
+    /// which way it runs, and the body pulled. As held at the pull, and as
+    /// the draft reads it
     /// at the neutral plane, which a re-pick moves alone. `None` at any
     /// other slot, and where no pick writes the pull.
     pub(crate) fn pull(
@@ -2043,7 +2120,7 @@ impl RepickTool {
                 .into_iter()
                 .map(RepickEvent::Blend)
                 .collect(),
-            Repicking::Faces(tool) => tool
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => tool
                 .reconcile(doc, landed)
                 .into_iter()
                 .map(RepickEvent::Faces)
@@ -2069,7 +2146,9 @@ impl RepickTool {
             Repicking::Frame(Some(HeldFrame::Defined(var))) => *var = var.respoken(doc),
             Repicking::Frame(None) => {}
             Repicking::Edges(tool) => tool.respeak(doc),
-            Repicking::Faces(tool) => tool.respeak(doc),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.respeak(doc)
+            }
         }
     }
 
@@ -2087,7 +2166,9 @@ impl RepickTool {
             }
             Repicking::Frame(_) => Vec::new(),
             Repicking::Edges(tool) => tool.held(),
-            Repicking::Faces(tool) => tool.held(),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.held()
+            }
         }
     }
 
@@ -2101,7 +2182,9 @@ impl RepickTool {
     pub(crate) fn count(&self) -> usize {
         match &self.held {
             Repicking::Edges(tool) => tool.count(),
-            Repicking::Faces(tool) => tool.faces().len(),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.faces().len()
+            }
             Repicking::Seat(_)
             | Repicking::Plane(_)
             | Repicking::Pull { .. }
@@ -2131,7 +2214,9 @@ impl RepickTool {
                     Said(&target, by).sentence()
                 )
             }),
-            Repicking::Faces(tool) => tool.target().map(|_| tool.line(by)),
+            Repicking::Faces(tool) | Repicking::Opening(ShellTool { faces: tool, .. }) => {
+                tool.target().map(|_| tool.line(by))
+            }
         };
         (label, said)
     }
@@ -2212,6 +2297,10 @@ impl RepickTool {
                 target: tool.require_target()?.node(),
                 names: tool.faces(),
             },
+            Repicking::Opening(tool) => Repicked::Opening {
+                target: tool.faces.require_target()?.node(),
+                open: tool.opens(),
+            },
         })
     }
 }
@@ -2230,6 +2319,18 @@ fn same_read(one: &Repicked, other: &Repicked) -> bool {
                 names: others,
             },
         ) => target == on && set(names) == set(others),
+        (
+            Repicked::Opening { target, open },
+            Repicked::Opening {
+                target: on,
+                open: other,
+            },
+        ) => {
+            let read = |open: &Option<Opening<OpenFaces<StableName>>>| {
+                (open.as_ref()).map(|open| (set(&open.faces), open.mode))
+            };
+            target == on && read(open) == read(other)
+        }
         _ => one == other,
     }
 }
@@ -2269,13 +2370,8 @@ pub enum RepickEvent {
         slot: pncad::document::OperandSlot,
     },
     /// A pick the slot door would refuse, declined at the pick in the
-    /// door's own words: a frame's `xy` plane at a plane slot, which the
-    /// door reads with no role and so as a frame
-    /// (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
+    /// door's own words: a datum that reads the node re-picked.
     Refused(Box<pncad::document::EditError>),
-    /// A plane that is no face of the body drafted was not taken for the
-    /// pull ([`RepickTool::feed`]).
-    NotADraftedFace,
     /// A held body or profile left the document.
     Seat(SeatEvent),
     /// The held plane was dropped, or a variable that is no plane
@@ -2333,10 +2429,6 @@ impl Say for RepickEvent {
                 )
             ),
             Self::Refused(refusal) => refusal.say(f, by),
-            Self::NotADraftedFace => f.write_str(
-                "a draft's pull is re-picked onto a face of the body that it drafts, and this is \
-                 not one, so it was not taken",
-            ),
             Self::Seat(event) => event.say(f, by),
             Self::Plane(event) => event.say(f, by),
             Self::FaceLost { role, face, .. } => {
@@ -2388,13 +2480,15 @@ pub const BOUND_SHAPES: [(pncad::document::BoundShape, &str); 4] = {
 
 /// **The shapes `claim` can take**, as the row offers them: every
 /// shape for a clearance, and for a claim over a value every one but
-/// the band.
+/// the band. None for a release or a least draft.
 pub fn shape_choices(
     claim: &pncad::document::Claim,
 ) -> &'static [(pncad::document::BoundShape, &'static str)] {
     match claim {
         pncad::document::Claim::Clearance { .. } => &BOUND_SHAPES,
         pncad::document::Claim::Value { .. } => &BOUND_SHAPES[..3],
+        // Neither has a choice of bound.
+        pncad::document::Claim::Releases { .. } | pncad::document::Claim::LeastDraft { .. } => &[],
     }
 }
 
@@ -2425,6 +2519,10 @@ vocabulary! {
         /// `solids(a)`, the count of a body's solids: `≥ 1` states that
         /// the body exists.
         Solids,
+        /// That a body releases along a pull (`docs/DRAFT-DESIGN.md` DR6).
+        Releases,
+        /// The least draft that faces have against a pull.
+        LeastDraft,
     }
 
     /// Every choice — the form's radio row.
@@ -2433,14 +2531,24 @@ vocabulary! {
 
 impl AssertionMeasure {
     /// **The kernel's measure this choice names**, `None` for a
-    /// clearance, which is a claim of its own and no measure's value.
+    /// clearance and a claim about a mould, which are claims of their own
+    /// and no measure's value.
     pub fn verb(self) -> Option<pncad::document::MeasureVerb> {
         use pncad::document::MeasureVerb as V;
         match self {
-            Self::Clearance => None,
+            Self::Clearance | Self::Releases | Self::LeastDraft => None,
             Self::Gap => Some(V::Gap),
             Self::Distance => Some(V::Distance),
             Self::Solids => Some(V::Solids),
+        }
+    }
+
+    /// **Whether the choice is a claim about a mould**, which reads a pull
+    /// and faces ([`crate::mouldtool::MouldSeats`]) and no seat of two.
+    pub fn is_of_a_mould(self) -> bool {
+        match self {
+            Self::Releases | Self::LeastDraft => true,
+            Self::Clearance | Self::Gap | Self::Distance | Self::Solids => false,
         }
     }
 
@@ -2456,15 +2564,17 @@ impl AssertionMeasure {
         };
         match self.verb() {
             Some(verb) => verb.admits(kind),
+            None if self.is_of_a_mould() => false,
             None => matches!(kind, VarKind::Body | VarKind::Face),
         }
     }
 
     /// **How many seats this choice reads**: one body for a count of
-    /// solids, two for every other.
+    /// solids, none for a claim about a mould, two for every other.
     pub fn seats(self) -> usize {
         match self {
             Self::Solids => 1,
+            Self::Releases | Self::LeastDraft => 0,
             Self::Clearance | Self::Gap | Self::Distance => 2,
         }
     }
@@ -2472,18 +2582,25 @@ impl AssertionMeasure {
     /// **The bound the form inserts**: contact (`0`, a length) for a
     /// clearance or a measure between two seats, and existence (`1`, a
     /// count) for a count of solids. Each is then a slot row of the
-    /// assertion.
-    pub fn at(self, contact: Formula) -> Formula {
+    /// assertion. A least draft's is `draft`, an angle, and a release has
+    /// none: [`Self::claim`] drops what is given for it.
+    pub fn at(self, contact: Formula, draft: Formula) -> Formula {
         match self {
             Self::Solids => Formula::count(1),
-            Self::Clearance | Self::Gap | Self::Distance => contact,
+            Self::LeastDraft => draft,
+            Self::Clearance | Self::Gap | Self::Distance | Self::Releases => contact,
         }
     }
 
     /// The choice's word: the kernel's name for its measure.
     pub fn label(self) -> &'static str {
-        self.verb()
-            .map_or("clearance", pncad::document::MeasureVerb::verb)
+        match self {
+            Self::Releases => "releases",
+            Self::LeastDraft => "least draft",
+            Self::Clearance | Self::Gap | Self::Distance | Self::Solids => self
+                .verb()
+                .map_or("clearance", pncad::document::MeasureVerb::verb),
+        }
     }
 
     /// **What the choice measures and what a person would use it for**,
@@ -2506,12 +2623,21 @@ impl AssertionMeasure {
                 "How many separate pieces a body is made of: \
                  for a part that must stay in one piece."
             }
+            Self::Releases => {
+                "Whether a mould in two halves can open along the pull, which it cannot where \
+                 the part overhangs itself: for a part that is moulded or cast."
+            }
+            Self::LeastDraft => {
+                "How far the picked faces lean from the pull where they lean the least: \
+                 for walls that must slide out of a mould."
+            }
         }
     }
 
     /// **The claim this choice writes**, its bound at `at` and related
     /// to it as `relation` relates: a clearance bounded so, a measure
-    /// between the two seats, or a count of the first seat's solids.
+    /// between the two seats, a count of the first seat's solids, or a
+    /// claim about a mould, which no relation shapes.
     /// The insert writes contact (`0`), or existence for a count
     /// ([`Self::at`]); the bound is then a slot row of the assertion,
     /// and its shape the assertion's bound shape row.
@@ -2533,6 +2659,8 @@ impl AssertionMeasure {
                 relation,
                 bound: at,
             },
+            Self::Releases => Asserting::Releases,
+            Self::LeastDraft => Asserting::LeastDraft { angle: at },
         }
     }
 }
@@ -2578,10 +2706,18 @@ enum AssertedPick {
 /// **The tool inserts at least** ([`Self::relation`]): how the claim
 /// bounds is the assertion's own row once it is inserted, and only a
 /// finding's lead says otherwise ([`Self::led`]).
+///
+/// **A claim about a mould has seats of its own**, a pull and faces
+/// ([`crate::mouldtool`]), and the picks go to those while the form asks
+/// for one ([`Self::asks`]). Both sets stay held when the form's choice
+/// moves from one to the other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssertionTool {
     picks: [Option<AssertedPick>; 2],
     relation: pncad::document::AssertionRelation,
+    mould: crate::mouldtool::MouldSeats,
+    /// Whether the form asks for a claim about a mould.
+    of_a_mould: bool,
 }
 
 impl Default for AssertionTool {
@@ -2616,11 +2752,48 @@ fn asserted(i: usize) -> (Seat, FaceRole) {
 
 impl AssertionTool {
     /// A tool holding nothing, inserting at least.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             picks: [None, None],
             relation: pncad::document::AssertionRelation::AtLeast,
+            mould: crate::mouldtool::MouldSeats::default(),
+            of_a_mould: false,
         }
+    }
+
+    /// **Take the picks the form's choice reads from here on**: `measure`'s
+    /// two seats, or the pull and the faces of a claim about a mould. A
+    /// face already in the first seat is the pull of a mould that holds
+    /// nothing, as the first face picked for one is, and a curved one is no
+    /// more taken than it is when picked. `eval` is the landed evaluation.
+    pub fn asks(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        measure: AssertionMeasure,
+        eval: Option<&Evaluation<f64>>,
+    ) {
+        self.mould
+            .claims_a_body(measure == AssertionMeasure::Releases);
+        let turned = measure.is_of_a_mould() && !self.of_a_mould;
+        self.of_a_mould = measure.is_of_a_mould();
+        if turned
+            && self.mould.is_empty()
+            && let Some(face) = self.face(0).cloned()
+        {
+            // An empty seat takes a flat face and has nothing to say of it.
+            // A curved one stays where it was picked.
+            let _ = self.mould.feed(doc, &Selection::Face(face), eval);
+        }
+    }
+
+    /// The seats of a claim about a mould, while the form asks for one.
+    pub fn mould(&self) -> Option<&crate::mouldtool::MouldSeats> {
+        self.of_a_mould.then_some(&self.mould)
+    }
+
+    /// [`Self::mould`], to feed.
+    pub(crate) fn mould_mut(&mut self) -> Option<&mut crate::mouldtool::MouldSeats> {
+        self.of_a_mould.then_some(&mut self.mould)
     }
 
     /// **The tool a finding's opposed pair leads to**
@@ -2636,6 +2809,7 @@ impl AssertionTool {
                 Some(AssertedPick::Minted(inner)),
             ],
             relation: pncad::document::AssertionRelation::AtMost,
+            ..Self::new()
         }
     }
 
@@ -2779,6 +2953,18 @@ impl AssertionTool {
         events
     }
 
+    /// **The survival step of a mould's seats**
+    /// ([`crate::mouldtool::MouldSeats::reconcile`]), asked for or not.
+    pub fn reconcile_mould(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+    ) -> Vec<AssertionEvent> {
+        (self.mould.reconcile(doc, landed).into_iter())
+            .map(AssertionEvent::Mould)
+            .collect()
+    }
+
     /// The held picks spoken again from `doc` ([`Seats::respeak`]), and
     /// a node still held there taken as what it is now.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
@@ -2794,6 +2980,7 @@ impl AssertionTool {
                 AssertedPick::Minted(_) => {}
             }
         }
+        self.mould.respeak(doc);
     }
 
     /// **The faces the tool holds** ([`crate::session::Holds`]).
@@ -2804,6 +2991,7 @@ impl AssertionTool {
                 Some(AssertedPick::Face(held)) => Some(crate::session::select::Held::One(held)),
                 Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
             })
+            .chain(self.mould.held())
             .collect()
     }
 
@@ -2815,6 +3003,9 @@ impl AssertionTool {
 
     /// The line's items.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
+        if let Some(mould) = self.mould() {
+            return mould.seated(by);
+        }
         let said = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node, _)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
@@ -2858,7 +3049,13 @@ impl AssertionTool {
             return Some(Unmeasured::Kind(kind));
         }
         match (measure, reads) {
-            (AssertionMeasure::Clearance | AssertionMeasure::Solids, _)
+            (
+                AssertionMeasure::Clearance
+                | AssertionMeasure::Solids
+                | AssertionMeasure::Releases
+                | AssertionMeasure::LeastDraft,
+                _,
+            )
             | (_, PairReads::Unasked) => None,
             (_, PairReads::Waits(waits)) => Some(Unmeasured::Waits(*waits)),
             (_, PairReads::Read(read)) => read
@@ -2898,8 +3095,23 @@ impl AssertionTool {
     ///
     /// [`SeatError::Unread`] of a pick the claim's measure cannot read
     /// ([`Self::unread`]), then [`SeatError::Empty`] naming the first
-    /// seat still open that the claim reads.
+    /// seat still open that the claim reads. A claim about a mould refuses
+    /// as its own seats do ([`crate::mouldtool::MouldSeats::op`]).
     pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
+        self.op_over(claim, None)
+    }
+
+    /// [`Self::op`], `eval` being the landed evaluation, which says whether
+    /// a pull's face is flat.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::op`]'s, and a pull's face that is curved.
+    pub fn op_over(
+        &self,
+        claim: impl Into<Asserting>,
+        eval: Option<&Evaluation<f64>>,
+    ) -> Result<SessionOp, SeatError> {
         let claim = claim.into();
         if let Some(unread) = claim.measure().and_then(|measure| self.unread(measure)) {
             return Err(unread);
@@ -2923,6 +3135,8 @@ impl AssertionTool {
                 b: seat(1)?,
                 claim,
             },
+            Asserting::Releases => self.mould.op(None, eval)?,
+            Asserting::LeastDraft { angle } => self.mould.op(Some(angle), eval)?,
         })
     }
 }
@@ -3004,7 +3218,10 @@ impl PairRead {
             AssertionMeasure::Gap => &self.gap,
             AssertionMeasure::Distance => &self.distance,
             // Neither is a closed form of two faces.
-            AssertionMeasure::Clearance | AssertionMeasure::Solids => return None,
+            AssertionMeasure::Clearance
+            | AssertionMeasure::Solids
+            | AssertionMeasure::Releases
+            | AssertionMeasure::LeastDraft => return None,
         };
         read.as_ref().err().map(String::as_str)
     }
@@ -3138,6 +3355,13 @@ pub enum Asserting {
         /// The bound, a count.
         bound: Formula,
     },
+    /// That a body releases ([`SessionOp::AssertMould`]).
+    Releases,
+    /// The least draft that faces have ([`SessionOp::AssertMould`]).
+    LeastDraft {
+        /// The angle asked.
+        angle: Formula,
+    },
 }
 
 impl Asserting {
@@ -3147,6 +3371,8 @@ impl Asserting {
         use pncad::document::PairMeasure as P;
         match self {
             Self::Solids { .. } => Some(AssertionMeasure::Solids),
+            Self::Releases => Some(AssertionMeasure::Releases),
+            Self::LeastDraft { .. } => Some(AssertionMeasure::LeastDraft),
             Self::Between(AssertedClaim::Clearance(_)) => Some(AssertionMeasure::Clearance),
             Self::Between(AssertedClaim::Value { measure, .. }) => match measure {
                 P::Gap => Some(AssertionMeasure::Gap),
@@ -3194,6 +3420,8 @@ pub enum AssertionEvent {
         /// How many world copies draw it.
         copies: usize,
     },
+    /// An event of the seats of a claim about a mould.
+    Mould(crate::mouldtool::MouldEvent),
 }
 
 /// A node `by` does not hold is said as the tool kept it.
@@ -3215,6 +3443,7 @@ impl Say for AssertionEvent {
                     )
                 )
             }
+            Self::Mould(event) => event.say(f, by),
         }
     }
 }
@@ -3231,6 +3460,9 @@ impl core::fmt::Display for AssertionEvent {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
                 crate::nodes::display_said(self, Speaker::held(&held), f)
             }
+            // docless-speaker: admitted — a type's `Display`, as every tool event's: its spelling
+            // with no document, which no pane paints
+            Self::Mould(_) => crate::nodes::display_said(self, Speaker::TAG, f),
         }
     }
 }
@@ -3564,8 +3796,8 @@ impl KeyBinder {
                 edits.extend(crate::props::index_count_edit(doc, index, count.clone()));
                 shared.push((index, name));
             }
-            let count = count.substitute_vars(&mut |var| {
-                let mine = own.iter().find(|(theirs, _)| *theirs == var);
+            let count = count.substitute_vars(&mut |held| {
+                let mine = own.iter().find(|(theirs, _)| *theirs == held.var);
                 mine.map(|(_, name)| read(name))
             })?;
             let name = names.next().unwrap_or_else(never);
@@ -4566,7 +4798,7 @@ mod look_away_tests {
     use crate::test_support::{inserted, inserted_and_evaluated, len_mm, tube_section};
     use pncad::document::{AuthoredNode, LoopProgram, Node, ProfileProgram};
     use pncad::prelude::{EntityKind, StableName};
-    use pncad::select::{NamePat, Selector, select};
+    use pncad::select::{NamePat, Selector};
 
     /// The pairs of faces of `section` extruded that look away from each
     /// other, each pair once.
@@ -4581,7 +4813,7 @@ mod look_away_tests {
         };
         let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
         let read = doc.read_of_body(body, 0).expect("one body");
-        let faces = select(
+        let faces = editor_core::test_support::selected(
             &eval,
             body,
             &Selector::of(NamePat::of_kind(EntityKind::Face)),

@@ -2,7 +2,9 @@
 id: a-blends-validity-is-read-over-its-growth
 kind: issue
 title: Whether a blend of an edge exists is read as its size grows from zero, for any two analytic supports
-status: dispatched
+status: closed
+closed: 2026-12-28
+pr: 10456
 opened: 2026-12-24
 priority: P0
 cost: H
@@ -35,3 +37,7 @@ Both witnesses pass. On a hole of radius 3 in a shaft of radius 10 (mm):
 the ball does not fit, at 3.5, though every reading at 4.0 alone passes.
 The same for a hole of radius 8.5 with a ball of 1, at 0.75. On the arms
 that exist it agrees with their closed forms.
+
+## Closed
+
+PR 10456.

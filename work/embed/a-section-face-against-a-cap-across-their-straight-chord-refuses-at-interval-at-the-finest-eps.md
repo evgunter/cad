@@ -63,9 +63,37 @@ arm across a line edge, or the depth floor on two faces whose shared
 edges are lines). Any other refusal, one across the arc among them, is
 red there.
 
+**At `f64` too, on a body ten metres wide** (2026-12-27, PR 11690, at
+`b45a151da6`, ε = 1.37e-12). A half bowl turned by 1 rad about its axis is
+refused `Uncertified { 1v1, 3v1, Edge, Departure }` at depth 40: its end
+plane against the plane of its rim, across the straight edge as long as the
+wall is thick. The pair that stops is in the corner at that edge's inner
+end, `u ∈ [9.899997, 9.900007]`, `v ∈ [-1e-5, 0]` on the end plane.
+
+| outer radii, wall | wedge of 1 rad | full turn |
+|---|---|---|
+| sphere of 10, 0.1; sphere of 100, 1 | refused | embedded |
+| 10 by 1, 0.1 and 0.02; 10 by 2 and 10 by 5, 0.1 | refused | embedded |
+| 10 by 1, 0.5 | embedded | embedded |
+| 5 by 0.5, 0.05; 3 by 0.3, 0.03; 1 by 0.1, 0.01 | embedded | embedded |
+
+At ε = 1e-9 and 1e-6 the 10 by 1 bowl with a wall of 0.1 is embedded. The
+kind of the curved wall plays no part: neither face of the pair is on it.
+A sphere of 1 with a wall of 0.001 refuses the same way (that PR's second
+reader). `an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_wedge_with_a_thin_rim_is_read_as_its_spheres`
+pins the refusal on three of these, and goes red when they are embedded.
+
 ## What a fix needs
 
 The departure's reading across a straight chord between two planar
 or a planar and a cylindrical face, at `Interval` at `ε = 10⁻¹²`,
 traced to which of the rate, the Lipschitz constant or the band
 refuses.
+
+**The wide bowls are embedded** (2026-12-29, EMBEDGATE, PR 12144). At 1.37e-12 on
+main `aae50539f22` the three wedges that
+`a_wedge_with_a_thin_rim_is_read_as_its_spheres` asks read `Embedded` at `f64`,
+and the row asks that at every ε. A bowl's wall lies between two nested
+spheroids and its ends are two half planes a radian apart, so the wedge is
+valid. The table's other poses, and the two `Interval` rows this finding opened
+with, were not run again.

@@ -17,7 +17,7 @@ use std::sync::{Arc, Weak};
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopEntry, Node,
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
-    VarId, VarName, slot_admits,
+    SweepMotion, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
@@ -198,6 +198,8 @@ pub(crate) enum PlacementField {
     /// ([`crate::placement::MateRow::key`]), which stays the row's as the
     /// rows before it leave.
     Offset(crate::placement::RowKey),
+    /// The offset of a whole mate that says several pairs.
+    WholeOffset(pncad::document::ConstraintId),
 }
 
 /// **The texts the fields `Of` names refused**, at most one a field,
@@ -1565,7 +1567,10 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
         Node::Shell { .. } => Some(SlotId::ShellThickness),
         Node::Draft { .. } => Some(SlotId::DraftAngle),
-        Node::Sweep { .. } => Some(SlotId::Heading),
+        Node::Sweep { motion, .. } => Some(match motion {
+            SweepMotion::Path { .. } => SlotId::Heading,
+            SweepMotion::Screw { .. } => SlotId::Climb,
+        }),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.
         Node::Loft { .. } | Node::Assertion(_) => node.own_slots().first().copied(),
@@ -1893,10 +1898,10 @@ impl Drafts {
             let bundle = doc.node(placement).and_then(Node::bundle);
             let stands = |field: &PlacementField| match (bundle, field) {
                 (None, _) => false,
-                // A new row's is in no document yet, and a value's freedom
-                // is the draft's to list ([`Self::retain_placement_values`]).
-                (Some(_), PlacementField::Value(_) | PlacementField::Offset(Err(_))) => true,
-                (Some(held), PlacementField::Offset(Ok(id))) => held.iter().any(|at| at.id == *id),
+                // The draft's to list ([`Self::retain_placement_values`],
+                // [`Self::retain_placement_offsets`]).
+                (Some(_), PlacementField::Value(_) | PlacementField::Offset(_)) => true,
+                (Some(held), PlacementField::WholeOffset(id)) => held.iter().any(|at| at.id == *id),
             };
             for (_, text) in self.placement_fields.refused.take_gone(stands) {
                 gone(said.clone(), text, bundle.is_some());
@@ -2714,7 +2719,7 @@ impl Drafts {
     ) -> Vec<TextGone> {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
-            PlacementField::Offset(_) => true,
+            PlacementField::Offset(_) | PlacementField::WholeOffset(_) => true,
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -2803,33 +2808,13 @@ impl Drafts {
 
     /// **Drop what is held for an offset no row of `tool` draws**, and
     /// answer the text to be said, `doc` naming the placement: its row
-    /// removed, or of a kind that stands off by nothing. A row that landed
-    /// since keeps its own.
+    /// removed, or of a kind that stands off by nothing.
     pub(crate) fn retain_placement_offsets(
         &mut self,
         tool: &crate::placement::PlacementEditor,
         doc: &Doc<ProfileProgram>,
     ) -> Vec<TextGone> {
         let rows = tool.rows();
-        for &(was, now) in tool.landed_as() {
-            let held = &mut self.placement_fields;
-            let fields = held.refused.fields_mut();
-            let dragged = held.dragged.iter_mut().map(|(field, _)| field);
-            let asked = (self.new_variable_offer.iter_mut())
-                .filter_map(|offer| offer.asked.as_mut())
-                .map(|asked| &mut asked.field);
-            let asked = asked
-                .chain(self.reentry.iter_mut())
-                .filter_map(|field| match field {
-                    EntryField::Placed { field, .. } => Some(field),
-                    EntryField::Slot { .. } | EntryField::Variable(_) => None,
-                });
-            for field in fields.chain(dragged).chain(asked) {
-                if *field == PlacementField::Offset(was) {
-                    *field = PlacementField::Offset(now);
-                }
-            }
-        }
         let drawn = |key| {
             rows.iter()
                 .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
@@ -2837,6 +2822,8 @@ impl Drafts {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
             PlacementField::Offset(key) => drawn(*key),
+            PlacementField::WholeOffset(id) => (rows.iter().enumerate())
+                .any(|(at, row)| row.loaded() == Some(*id) && tool.whole_offset(at).is_some()),
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -3461,7 +3448,7 @@ mod tests {
     use pncad::geom_core::{Point2, Tol};
     use pncad::profile::{ArcData, Step, Target};
 
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
 
     use super::{Drafts, Edited, RowEdit, StepsEdit};
     use crate::forms::ShapeKind;
@@ -3507,7 +3494,7 @@ mod tests {
             name: StableName {
                 kind: EntityKind::Face,
                 node,
-                path: vec![RoleSeg::Cap(CapEnd::Start)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
             },
             node,
             body: 0,
@@ -4228,7 +4215,7 @@ mod tests {
     #[test]
     fn an_offer_enters_only_a_text_that_stands_where_it_was_typed() {
         use super::{Asked, EntryField, PlacementField};
-        use crate::placement::PlaceDoor;
+        use crate::placement::{PlaceDoor, RowKey};
         use pncad::document::{Coord, Operand, SlotId, TargetAxis, VarId, VarName};
 
         let empty = Doc::empty(
@@ -4274,8 +4261,8 @@ mod tests {
             ),
             (placed(node, value.clone()), placed(other, value.clone())),
             (
-                placed(node, PlacementField::Offset(Err(0))),
-                placed(node, PlacementField::Offset(Err(1))),
+                placed(node, PlacementField::Offset(RowKey::nth(1))),
+                placed(node, PlacementField::Offset(RowKey::nth(2))),
             ),
         ] {
             let asked = Asked {
@@ -5030,7 +5017,10 @@ mod tests {
             notation,
         )
         .expect("finite");
-        let rounded = Step::ArcOnto(Target::Point(Point2::new(0.0, 0.02)));
+        let rounded = Step::ArcOnto(pncad::profile::DirectedTarget::Point {
+            p: Point2::new(0.0, 0.02),
+            dir: pncad::profile::toward(1.0, 0.0),
+        });
         edit.set_step(&doc, (0, 2), rounded);
         assert_eq!(
             edit.ids(),
