@@ -69,6 +69,12 @@ circle of the cone beside the region, the lengths are the region's own, and the
 apex enters once, through that circle's height, unsquared. The wall's axis is
 read beside the region too.
 
+An apex within a hair of its partner, or of the partner's own apex, is the other
+way about: the section has a part about it as small as that gap, which a circle
+beside the region reads only to its own length. So the start is the better of the
+two, and the sweep cuts a cell at its band's edge where the band holds every
+place it would try.
+
 ## Not the same: SECTCONE's rod at π/3
 
 `a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band` held

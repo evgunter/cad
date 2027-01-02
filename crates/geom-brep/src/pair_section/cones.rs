@@ -394,6 +394,12 @@ fn beside_step<T: Decide>(x: T) -> T {
     x.middle().map_or(x, |m| T::from_place(m))
 }
 
+/// **How many times the circle's length an apex's may be and still be the
+/// start** ([`Carrier::ruled_beside`]). The reading from the apex rounds as
+/// that many times the circle's does at most, and the part of a section about
+/// the apex is read to its own size.
+const APEX_LEAN: f64 = 4.0;
+
 impl<T: Decide> Carrier<T> {
     /// **The cone's circle beside `p`**, its centre and its signed radius: the
     /// one through the foot of `p` on the ruling nearest it, so that it is as
@@ -414,16 +420,19 @@ impl<T: Decide> Carrier<T> {
         (held + self.axis * h, self.cone.radius_at(h))
     }
 
-    /// **The apex within the run's rounding reach of the region**: past it the
-    /// circle beside the region stands no nearer its place than the apex's own
-    /// rounding. It goes with the apex, once a cone is held at a circle of the
-    /// piece it serves.
+    /// **The apex within the run's rounding reach of every place the region
+    /// holds**: past it the circle beside the region stands no nearer its place
+    /// than the apex's own rounding. It is asked of the distance of the farthest
+    /// place, since a region can be centred on the apex itself
+    /// ([`whole_ball`]). It goes with the apex, once a cone is held at a circle
+    /// of the piece it serves.
     ///
     /// # Errors
     ///
     /// [`SectionError::ApexPastReach`] where it is not shown within.
     fn within_reach(&self, region: ExtentBall<T>, band: Band) -> Result<(), SectionError> {
-        crate::implicit::apex_within_reach(&self.cone, region.center(), band)
+        let farthest = (region.center() - self.apex).norm() + region.radius();
+        crate::implicit::apex_within_reach(&self.cone, self.apex + self.axis * farthest, band)
             .map_err(|past| SectionError::ApexPastReach { reach: past.reach })
     }
 
@@ -458,18 +467,45 @@ impl<T: Decide> Carrier<T> {
         }
     }
 
+    /// **The cone's rulings against `partner` from the better of two starts**:
+    /// the apex and the circle beside the region. Every reading is formed of the
+    /// start's [`RuledCone::size`], in its rounding and in its width over a cell,
+    /// so the start is the one whose size is the lesser, leaning to the apex by
+    /// [`APEX_LEAN`].
+    ///
+    /// A slender cone's apex is far from the region and from the partner, and
+    /// the circle is the better. An apex beside the partner, or beside the
+    /// partner's own apex, has a part of the section about it that is as small as
+    /// their gap, and a circle off the apex reads that part only to its own
+    /// length: that is what the lean is for. Either start gives one section, so
+    /// the choice is a place's and not a verdict.
+    fn ruled_beside(
+        &self,
+        partner: impl Fn(Point3<T>) -> Form<T>,
+        region: ExtentBall<T>,
+    ) -> RuledCone<T> {
+        let from = |place: Point3<T>| self.ruled(self.circle_beside(place), partner(place), region);
+        let c = region.center();
+        let past = beside_step(from(self.apex).size() - T::from_f64(APEX_LEAN) * from(c).size());
+        let pick = |apex: T, centre: T| past.select_le_zero(apex, centre);
+        from(Point3::new(
+            pick(self.apex.x, c.x),
+            pick(self.apex.y, c.y),
+            pick(self.apex.z, c.z),
+        ))
+    }
+
     /// **The cone's rulings against a partner**, `partner` giving its form
-    /// about a point of its axis beside the one handed: measured beside the
-    /// region, or, where the apex is decided on the partner and is divided out
-    /// of every ruling, from the apex.
+    /// about a point of its axis beside the one handed: measured from the better
+    /// start ([`Self::ruled_beside`]), or, where the apex is decided on the
+    /// partner and is divided out of every ruling, from the apex.
     fn against(
         &self,
         partner: impl Fn(Point3<T>) -> Form<T>,
         region: ExtentBall<T>,
         band: Band,
     ) -> Result<(RuledCone<T>, Decided), SectionError> {
-        let c = region.center();
-        let ruled = self.ruled(self.circle_beside(c), partner(c), region);
+        let ruled = self.ruled_beside(&partner, region);
         let apex = read(
             ConeDecision::ApexOnPartner,
             Margin::of(ruled.partner_residual(ruled.apex)),
@@ -937,7 +973,7 @@ impl<T: Decide> ConeRuledPose<T> {
                 });
             }
             (_, Sign::Zero) => {
-                let (on_one, _) = two.against(|p| one.form_beside(p), region, band)?;
+                let on_one = two.ruled((two.apex, T::zero()), one.form_beside(two.apex), region);
                 (false, on_one, second_on)
             }
             _ => (true, on_two, first_on),
@@ -2020,8 +2056,8 @@ mod wall_rows {
     /// half its radius through its axis, at the run's ε. A pair on one axis is
     /// listed in circles whatever the apex's distance.
     ///
-    /// Mutant, red: `Carrier::within_reach` unasked, or asked of the pair on
-    /// one axis.
+    /// Mutants, red: `Carrier::within_reach` unasked, asked of the pair on one
+    /// axis, or asked of the region's centre alone.
     #[test]
     #[allow(clippy::unwrap_used, clippy::panic)]
     fn a_cone_past_the_rounding_reach_is_refused_by_its_sweep() {
@@ -2058,6 +2094,28 @@ mod wall_rows {
             }
             other => panic!("past the reach: {other:?}"),
         }
+        // A region centred on the apex holds places as far from it as its rim.
+        let [near, far] = [0.9, 1.1].map(|share| {
+            let apex = Point3::new(0.0, 0.0, -1.0);
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.7),
+            ));
+            let rod = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), level, Vec3::unit_y()),
+                radius: geom::Radius::fixture(0.5, tol),
+            };
+            let whole = ExtentBall::fixture(apex, share * bound);
+            crate::pair_section(&cone, &rod, Some(whole), None::<geom_core::NoLane>, band)
+        });
+        assert!(
+            !matches!(near, Err(SectionError::ApexPastReach { .. })),
+            "{near:?}"
+        );
+        assert!(
+            matches!(far, Err(SectionError::ApexPastReach { .. })),
+            "{far:?}"
+        );
         let coaxial = read(1.1 * bound, Vec3::unit_z());
         assert!(
             !matches!(coaxial, Err(SectionError::ApexPastReach { .. })),
