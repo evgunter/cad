@@ -2534,10 +2534,7 @@ A shank's thread with no clearance is refused, so write a small one, such as
 the 0.05 mm here (*Not yet*:
 `work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`).
 
-**The depth of a tapped hole is not caught.** If the tap is moved and still
-crosses the face that the hole opens in, every assertion holds, whether it
-went too shallow or too deep. A shank's length is checked. A tapped hole
-also needs a tolerance of 1e-8 m or finer, and the default is 1e-9: at 1e-7
+A tapped hole needs a tolerance of 1e-8 m or finer, and the default is 1e-9: at 1e-7
 its cut is refused, in every size of the table
 (`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-coarser-than-1e-8.md`).
 

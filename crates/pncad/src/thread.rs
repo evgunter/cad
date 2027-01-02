@@ -84,7 +84,8 @@ pub struct Threaded {
     /// What is asserted of the thread, in this order: the least and the
     /// most that the diameter of the rim may be; how deep the thread is at
     /// the two corners of its deepest flat, where it meets the face that it
-    /// starts at; and for a shank how long it is.
+    /// starts at; and how long it is, which for a hole is how deep the tap
+    /// was put.
     pub checks: Vec<RecipeNodeId>,
 }
 
@@ -162,6 +163,8 @@ struct Tool {
     /// The flat face that it leaves where the thread ends, in its own
     /// table. A tap leaves none where it goes through.
     foot: Option<StableName>,
+    /// The far end of a tap.
+    far: Option<StableName>,
 }
 
 /// The action under way.
@@ -310,6 +313,7 @@ impl Cutting<'_> {
             zero,
             deepest,
             foot: Some(band(ring, foot)),
+            far: None,
         })
     }
 
@@ -328,17 +332,17 @@ impl Cutting<'_> {
         };
         let (tap, outline) = self.screw(crest, height)?;
         // The tap climbs into the hole, so its first end faces out of it.
-        let first = StableName {
+        let [first, far] = [CapEnd::Start, CapEnd::End].map(|end| StableName {
             kind: EntityKind::Face,
             node: tap,
             path: vec![RoleSeg::Cap(
-                CapEnd::Start,
+                end,
                 RegionRef::Drawn {
                     step: self.step(outline, 0),
                     member: Vec::new(),
                 },
             )],
-        };
+        });
         let first = Operand::select(Operand::output(tap, 0), vec![first]);
         let end = centre(first, Operand::output(tap, 1));
         let zero = self.slid(end, -PAST)?;
@@ -347,6 +351,7 @@ impl Cutting<'_> {
             zero,
             deepest: [1, 2].map(|at| self.wound(tap, outline, at)),
             foot: None,
+            far: Some(far),
         })
     }
 
@@ -472,8 +477,8 @@ fn centre(face: Operand, axis: Operand) -> Operand {
 /// diameter, and no wider than the size's.
 ///
 /// The others read the cut body, and fail by name where the tool did not cut
-/// what was asked. **How deep a tap went is not among them**: no face of a
-/// body with a hole through it says where the tap stopped.
+/// what was asked. How deep a tap went is read off the tap where it was
+/// placed, since a hole through a body keeps no face where the tap stopped.
 ///
 /// The length and the fit are each read in several places, so each is a
 /// variable: one that is a variable's own read is read as it is, and any
@@ -569,10 +574,13 @@ pub fn thread(doc: &ProfileDoc, cut: &Thread, tol: Tol) -> Result<Threaded, Edit
     };
     let across = MeasurePrimitive::Diameter { of: of(&cut.rim) };
     let [one, two] = tool.deepest.map(corner);
-    let long = tool.foot.map(|foot| MeasurePrimitive::Distance {
-        a: left(from(body, tooled, foot)),
-        b: of(&cut.end),
-    });
+    // A die leaves the face it stops at. A tap through a hole leaves none,
+    // so its own far end is read where the tap was placed.
+    let stop = match (tool.foot, tool.far) {
+        (Some(foot), _) => Some(left(from(body, tooled, foot))),
+        (None, far) => far.map(|far| Operand::select(placed, vec![far])),
+    };
+    let long = stop.map(|a| MeasurePrimitive::Distance { a, b: of(&cut.end) });
     let length = Sum {
         lengths: 1.0,
         ..NONE

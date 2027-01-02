@@ -4398,11 +4398,12 @@ class Threaded:
         """The assertions of the thread, in this order: the least that the
         diameter of the rim may be, and the most; how far the two corners of
         the thread's deepest flat stand from the rim's axis, where it meets
-        `end`; and for a shank how long the thread is.
+        `end`; and how long the thread is.
 
         Those after the first two read the cut body, so a die or a tap that
         is moved off its place, or does not reach, fails one. How deep a tap
-        went is not checked."""
+        went is read off the tap where it was placed, since a hole through
+        a body keeps no face where the tap stopped."""
     def __repr__(self) -> str: ...
 
 class VarDecl:

@@ -10493,7 +10493,7 @@ mod a_thread_is_cut_from_its_size {
             for size in ["M6", "M8"] {
                 let ev = built(&resized(&cut.recorded.doc, size));
                 assert!(ev.node_error(cut.body).is_some());
-                assert_eq!(said(&ev, &cut)[2..], [Said::NoBody; 2]);
+                assert_eq!(said(&ev, &cut)[2..4], [Said::NoBody; 2]);
             }
             return;
         }
@@ -10513,7 +10513,8 @@ mod a_thread_is_cut_from_its_size {
             let (doc, cut) = blank(Threading::Hole, across, CapEnd::Start);
             let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
             let got = said(&built(&resized(&cut.recorded.doc, "M1.6")), &cut);
-            assert_eq!(got, [first, Said::Holds, corner, corner], "{across}");
+            let want = [first, Said::Holds, corner, corner, Said::Holds];
+            assert_eq!(got, want, "{across}");
         }
     }
 
@@ -10567,10 +10568,10 @@ mod a_thread_is_cut_from_its_size {
     }
 
     /// **A tap that misses the hole's mouth is told**, by the corners of its
-    /// crest in the face that the hole opens in. One that goes too deep is
-    /// not: no face of the body says where a tap stopped.
+    /// crest in the face that the hole opens in. One that goes too deep or not
+    /// deep enough is told by its far end.
     #[test]
-    fn a_tap_off_its_place_fails_by_its_corners() {
+    fn a_tap_off_its_place_fails_by_its_corners_or_its_far_end() {
         let (doc, cut) = blank(
             Threading::Hole,
             "screw.diameter - screw.pitch",
@@ -10578,17 +10579,35 @@ mod a_thread_is_cut_from_its_size {
         );
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
         let right = if coarse() { Said::NoBody } else { Said::Holds };
-        for (what, at, want) in [
-            ("past the plate", ["0 mm", "0 mm", "4 mm"], Said::Gone),
-            ("a little deep", ["0 mm", "0 mm", "-0.5 mm"], right),
+        for (what, at, want, depth) in [
+            (
+                "past the plate",
+                ["0 mm", "0 mm", "4 mm"],
+                Said::Gone,
+                Said::Differs,
+            ),
+            (
+                "a little deep",
+                ["0 mm", "0 mm", "-0.5 mm"],
+                right,
+                Said::Differs,
+            ),
+            (
+                "a little shallow",
+                ["0 mm", "0 mm", "-0.7 mm"],
+                right,
+                Said::Differs,
+            ),
             (
                 "off its axis by half a depth",
                 ["0.27 mm", "0 mm", "-0.6 mm"],
                 Said::NoBody,
+                Said::Holds,
             ),
         ] {
             let got = said(&built(&moved(&cut.recorded.doc, &cut, at)), &cut);
-            assert_eq!(got, [Said::Holds, Said::Holds, want, want], "{what}");
+            let want = [Said::Holds, Said::Holds, want, want, depth];
+            assert_eq!(got, want, "{what}");
         }
     }
 
