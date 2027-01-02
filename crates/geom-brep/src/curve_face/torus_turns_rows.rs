@@ -8,7 +8,7 @@ use core::f64::consts::TAU;
 use geom::Line;
 use geom_core::exact::Dyadic;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Interval, Point3, Real as _, Tol, UnitVec3, Vec3};
 use test_utils::fuzz::Rng;
 
 use super::line_quadric::line_torus_roots;
@@ -327,19 +327,21 @@ impl Pose {
 }
 
 /// How a line stands to a ring where its turns are hard to tell: along the
-/// axis, near it, across it, where two turns are about to be one, and where
-/// all three are.
+/// axis, near it, across it, where two turns are about to be one, where that
+/// is on the tube, and where all three are.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Stand {
     Along,
     Across,
     Pair,
+    /// [`Self::Pair`], the tube through the place.
+    Fold,
     Three,
     Any,
 }
 
 /// A line that stands so to a ring of radii 1 and `small`.
-fn standing(rng: &mut Rng, stand: Stand, small: f64) -> Pose {
+fn standing(rng: &mut Rng, stand: Stand, mut small: f64) -> Pose {
     let (torus, [x, y]) = turned(rng);
     let k = torus.dir.get();
     // By the line's point nearest the axis: how far off it, how high, and the
@@ -357,11 +359,16 @@ fn standing(rng: &mut Rng, stand: Stand, small: f64) -> Pose {
         ),
         Stand::Across => (0.0, any.1, any.2),
         // `D′` is zero where the concave stretch ends.
-        Stand::Pair => {
+        Stand::Pair | Stand::Fold => {
             let (square, u) = (rng.range(0.1, 0.95), rng.range(0.05, 0.9));
             // `D′ = s + e·h + √A·√(1 − u)` at `s = −√A·u·√(1 − u)`.
             let rise = (square * (1.0 - u)).sqrt() * (1.0 - u);
-            (square * u.powf(1.5), -rise / (1.0 - square).sqrt(), square)
+            let high = -rise / (1.0 - square).sqrt();
+            if stand == Stand::Fold {
+                let along = -(square * (1.0 - u)).sqrt() * u;
+                small = (1.0 - square * u).hypot(high + along * (1.0 - square).sqrt());
+            }
+            (square * u.powf(1.5), high, square)
         }
         Stand::Three => (1.0, 0.0, 1.0),
         Stand::Any => any,
@@ -381,8 +388,8 @@ fn standing(rng: &mut Rng, stand: Stand, small: f64) -> Pose {
 /// ring, and a box of no more than the numbers' own rounding is answered as
 /// the numbers are.
 ///
-/// Red where the side is read at the turn of one member alone, and where a pair
-/// of turns that a member has and another has not is left out.
+/// Red where the turn in the concave stretch is left out, and where an end of
+/// that stretch is taken to hold no member's turn.
 #[test]
 fn a_boxs_count_is_every_members() {
     let mut rng = Rng::from_seed(0x7e4);
@@ -426,4 +433,96 @@ fn a_boxs_count_is_every_members() {
             );
         }
     }
+}
+
+/// **A line beside the tube that a member leans into is no count**, where
+/// the numbers' own line is clear of it by more than the band: the box is of
+/// the line's direction alone, about the point where it comes nearest, so
+/// every member is as far off the tube there, and passes it a little way on.
+///
+/// Red where the side is read at the turn of one member alone.
+#[test]
+fn a_line_that_a_member_leans_into_the_tube_is_no_count() {
+    let mut rng = Rng::from_seed(0xd1b);
+    let wide = 0.03;
+    let mut leaning = 0;
+    for _ in 0..400 {
+        let (torus, [x, y]) = turned(&mut rng);
+        let small = rng.log_uniform(0.1, 0.9);
+        let (u, v, w) = (
+            rng.range(0.0, TAU),
+            rng.range(0.0, TAU),
+            rng.range(0.0, TAU),
+        );
+        let (out, round) = (x * u.cos() + y * u.sin(), y * u.cos() - x * u.sin());
+        let normal = out * v.cos() + torus.dir.get() * v.sin();
+        let along = round * w.cos() + normal.cross(round) * w.sin();
+        let gap = band().escalate() * rng.range(1.5, 3.0);
+        let pose = Pose {
+            line: Line {
+                origin: torus.origin + out + normal * (small + gap),
+                dir: UnitVec3::along(along),
+            },
+            torus,
+            radii: (1.0, small),
+        };
+        let leant = Pose {
+            line: Line {
+                dir: UnitVec3::along(pose.line.dir.get() - normal * (0.9 * wide)),
+                ..pose.line
+            },
+            ..pose
+        };
+        // A turn that is a greatest is left by a lean, and none is made.
+        if pose.crossings() == leant.crossings() {
+            continue;
+        }
+        leaning += 1;
+        let at = |l: Line<f64>, wide: f64| {
+            let wide = |x: f64| Interval::from_bounds(x - wide, x + wide);
+            Line {
+                origin: l.origin.map(Interval::from_f64),
+                dir: UnitVec3::along(l.dir.get().map(wide)),
+            }
+        };
+        let radii = pose.radii;
+        let got = line_torus_roots(
+            at(pose.line, wide),
+            at(torus, 0.0),
+            Interval::from_f64(radii.0),
+            Interval::from_f64(radii.1),
+            band(),
+        );
+        assert!(got.is_err(), "{pose:?}: {got:?}");
+    }
+    assert!(leaning > 100, "{leaning}");
+}
+
+/// **A box whose members turn once or three times is no count where the two
+/// turns that some lack are on either side of the tube**: the line's distance
+/// stands still on the tube, so that members cross it there once or thrice.
+///
+/// Red where an end of the concave stretch that the numbers' own line does not
+/// turn at is taken to hold no member's turn.
+#[test]
+fn a_pair_of_turns_that_some_members_have_is_no_count() {
+    let mut rng = Rng::from_seed(0xf01d);
+    let mut parted = 0;
+    for _ in 0..400 {
+        let pose = standing(&mut rng, Stand::Fold, 0.5);
+        if pose.radii.1 > 0.95 {
+            continue;
+        }
+        let wide = rng.log_uniform(1e-4, 1e-2);
+        let counts: Vec<_> = (0..40)
+            .filter_map(|_| pose.near(wide, || rng.range(-1.0, 1.0)).crossings())
+            .collect();
+        if counts.iter().all(|n| *n == counts[0]) {
+            continue;
+        }
+        parted += 1;
+        let got = pose.boxed(wide);
+        assert!(got.is_err(), "{wide:e} {counts:?} {pose:?}: {got:?}");
+    }
+    assert!(parted > 50, "{parted}");
 }
