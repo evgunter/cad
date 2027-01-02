@@ -53,7 +53,10 @@
 //! fixes `q`: per loop, the area outside it is read in `[0, 4πr²)`
 //! ([`sphere_outside`]), the face's is the sphere less those, and the
 //! reading is decided ([`require_sphere_sides`]). The flux about the
-//! centre is then `r·s_f·|Ω|`.
+//! centre is then `r·s_f·|Ω|`. The strip from the region out to the stored
+//! boundary (`[geom-brep.face-anchored.strip]`) runs along rays from the
+//! centre, so it has no flux about it, and the chart term's `A⃗`, the
+//! carriers', is the region's and the strip's together.
 //!
 //! # The torus
 //!
@@ -212,8 +215,8 @@
 //! - **Endpoint parameter brackets**: a non-thin `t₀/t₁` bracket of a
 //!   harmonic edge contributes `mag(f)·width` at each end. A projected
 //!   edge's carrier interval is exact.
-//! - **The chart term**: `A⃗` is the carriers' vector area, and the face
-//!   is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
+//! - **The chart term**, off the sphere: `A⃗` is the carriers' vector area,
+//!   and the face is the region its pcurves bound, so `o·A⃗` is padded by `|o|` times
 //!   the ribbons between them — each carrier to its image,
 //!   `½·e·(L_carrier + L_image)`, and each image to the true boundary,
 //!   `e·L_image`, plus the junctions' connectors ([`chart_term_pad`]).
@@ -1993,7 +1996,13 @@ fn traversal(e: &EdgeTermQ) -> bool {
 ///
 /// `|lever|` is read as the sum of its components' magnitudes, which
 /// exceeds the norm.
+///
+/// A sphere's is zero: its face holds the strip out to its stored boundary,
+/// whose vector area is the carriers' own (module docs, the sphere).
 fn chart_term_pad(face: &RotationalFaceQ, entries: &[Vec<EdgeEntry>], band: Band) -> f64 {
+    if matches!(face.chart, RotationalChartQ::Sphere { .. }) {
+        return 0.0;
+    }
     let lever = face
         .chart_term
         .lever
