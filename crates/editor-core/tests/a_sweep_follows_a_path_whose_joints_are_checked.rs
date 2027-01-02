@@ -550,8 +550,8 @@ fn a_bend_at_another_radius_than_drawn_says_so() {
     let ev = corpus::eval::<f64>(&doc);
     let said = ev.node_error(sweep).expect("refuses").kind.to_string();
     assert!(
-        said.contains("drawn with a radius of 1 m")
-            && said.contains("turns at a radius of 0.917 m")
+        said.contains("starts off the path's direction")
+            && said.contains("at a radius of 0.917 m, not the arc's 1 m")
             && said.contains("reaches 0.95 m"),
         "{said}"
     );

@@ -2,10 +2,12 @@
 id: a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path
 kind: issue
 title: A path sweep's refusal does not make clear what is wrong: a bend too tight for its section is told as an arc that starts off the path
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: E
+closed: 2027-01-02
+branch: ux/tight-bend-refusal
 ---
 
 ## What Ev met
@@ -54,3 +56,23 @@ raised it has not been replayed.
   22.5 mm.
 
 **Band.** P1: a GUI defect that Ev reported.
+
+## Closed (2027-01-02)
+
+- The PYDOOR row is closed with it: a turned radius whose ratio to the
+  drawn one spells as 1, or that spells as the drawn one in the reader's
+  notation, is not told (`path_refusal`, `PathSweepRefusal::write_bend`).
+- A bend too tight now reads: "the arc of leg 1 bends too tightly for the
+  section: the section reaches 0.0225 m toward the inside of the bend, past
+  the arc's radius of 0.00625 m. Recourse: give the arc a radius greater
+  than that reach, or make the section smaller". The fault comes first, and
+  "past" says which number must be the greater, and the two are told as a
+  pair, at the figures at which they read in that order.
+- Where the arc does start off the path, the sentence leads with the fault
+  too: "the arc of leg 1 turns the section too tightly: it starts off the
+  path's direction, within the tolerance, and is so short that the section
+  follows the path at a radius of …, not the arc's …, and reaches … toward
+  the inside of that turn".
+- Driven: `sweep_authoring::driven::a_bends_radius_is_typed_where_the_press_leaves_the_keyboard`,
+  a 2 mm bend under a section that reaches 5 mm, which met the same
+  rounding. "leg 1" stays: it is the path's own word for the step.

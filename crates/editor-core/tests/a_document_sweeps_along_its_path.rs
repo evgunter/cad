@@ -609,10 +609,11 @@ fn a_cusp_refuses_typed() {
 /// **A bend's turned radius that spells as its drawn one is that radius
 /// again**, so the refusal reads as a bend too tight for the section and
 /// not as an arc that starts off the path; where the two spell apart,
-/// in the reader's own unit, it reads as the arc off the path.
+/// in the reader's own unit, it reads as the arc off the path. (A ratio
+/// that spells as 1 carries no turned radius at all: `path_refusal`.)
 ///
-/// Red where a rounding between the two radii, or a difference below the
-/// reader's figures, picks the arc-off-the-path sentence.
+/// Red where a difference below the reader's figures picks the
+/// arc-off-the-path sentence.
 #[test]
 fn a_turned_radius_spelled_as_the_drawn_one_is_told_once() {
     use geom_core::{Dimension, Notation, Tell, Told};
@@ -628,16 +629,23 @@ fn a_turned_radius_spelled_as_the_drawn_one_is_told_once() {
         length: geom_core::quantity::IN,
         ..Notation::CANONICAL
     };
+    let millimetres = Notation {
+        length: geom_core::quantity::MM,
+        ..Notation::CANONICAL
+    };
     let too_tight = "bends too tightly for the section: the section reaches";
     let off_the_path = "turns the section too tightly: it starts off the path's direction";
     let said = |turned: f64, notation: Notation| bend(turned).told_in(notation).to_string();
-    for notation in [Notation::CANONICAL, inches] {
+    for notation in [Notation::CANONICAL, millimetres, inches] {
         let rounded = said(0.006_25 * (1.0 + 1.0e-12), notation);
         assert!(rounded.contains(too_tight), "{rounded}");
     }
-    // 6.25 mm and 6.26 mm spell apart in metres and alike in inches, 0.246.
-    let metres = said(0.006_26, Notation::CANONICAL);
-    assert!(metres.contains(off_the_path), "{metres}");
+    // 6.25 mm and 6.26 mm spell apart in metres and millimetres, and alike
+    // in inches, 0.246.
+    for notation in [Notation::CANONICAL, millimetres] {
+        let apart = said(0.006_26, notation);
+        assert!(apart.contains(off_the_path), "{apart}");
+    }
     let inch = said(0.006_26, inches);
     assert!(inch.contains(too_tight), "{inch}");
 }

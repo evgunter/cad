@@ -2683,9 +2683,10 @@ pub enum PathSweepRefusal {
         leg: usize,
         /// The arc's radius, as drawn.
         radius: geom_core::Told,
-        /// The radius that the sweep turns the section at, where it is told
-        /// apart from the drawn one ([`profile::Course::Turn`]). The
-        /// sentence tells it only where the two spell apart.
+        /// The radius that the sweep turns the section at, where its ratio
+        /// to the drawn one is not 1 at three figures
+        /// ([`profile::Course::Turn`]). The sentence tells it only where
+        /// the two spell apart.
         turned: Option<geom_core::Told>,
         /// How far the section reaches toward the arc's centre from where
         /// the path runs through it.
@@ -2738,13 +2739,15 @@ impl PathSweepRefusal {
                 spelled(reach),
             );
         }
+        // Told as a pair, so the two read in the order "past" states.
+        let past = reach.beside(radius);
         write!(
             f,
             "the arc of {leg} bends too tightly for the section: the section reaches {} toward \
              the inside of the bend, past the arc's radius of {}. Recourse: give the arc a radius \
              greater than that reach, or make the section smaller",
-            spelled(reach),
-            spelled(radius),
+            past.first().told_in(notation),
+            past.second().told_in(notation),
         )
     }
 
