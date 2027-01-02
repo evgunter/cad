@@ -185,3 +185,11 @@ alternatives were a replay at `Interval` that refuses past the headroom, and
 double-double arithmetic for outlines. Either would serve only the least ε, where
 a 1 km coordinate's last place is already ε/12. What is left is filed at P3 with
 the pen's PR.
+
+## 2027-01-02, 15:10Z: main is in the integration branch's merge lane, and the hinge is out
+
+`lever/main-merge-2` @ `30ae6cd15ae` merges main at `62b50d7cc50` and compiles;
+no test has run on it. The line hinge starts stacked on it
+(`session_01EdpJs4SSDyZTWj1tW1zqj5`), with a survey first, since PR 10868 took
+away most of what PR 10486 was for. PR 12467 (the key rows) is read and merges
+when its gate is green.

@@ -53,7 +53,7 @@ message each other.
 | the key rows, into main (own read); then the pen from the last written coordinate, into main (H, dual) | `lever/key-rows-hold-the-ids`; `lever/pen-from-written` | lane, `pen-and-key-rows.md` |
 | a length is the `min` or `max` of an offset or a distance, into main (larger than H) | `lever/lengths`, in place of PR 11261; the rule is PR 11282 | lane, plan first, `lengths.md` |
 | neighbouring faces stay two (H, dual) | PR 11333, `lever/faces-stay-two`; then the importer, `lever/import-stays-two` | waits for Ev on `[ev]` PR 10863 and for the merge of main |
-| the line hinge (H, dual) | a smaller PR cut from PR 10486, `lever/line-hinge`, which is not to be merged: for the readers that need a class for a decision of their own, the slit, and the split's and the join's side readings (PR 10745). PR 7948 does not wait for it | PR 10868 is on main; waits for the merge of main |
+| the line hinge (H, dual) | `lever/line-hinge-2`, stacked on `lever/main-merge-2` (`briefs/line-hinge-2.md`), a smaller PR than PR 10486, which is not to be merged | surveying which readers still need it since PR 10868; then builds, with PR 7619's text |
 
 ONEROUND's briefs, which a new brief can name, are on `oneround/briefs`.
 This track's are on `lever/briefs`.
