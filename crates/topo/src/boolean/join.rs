@@ -6068,7 +6068,7 @@ pub(super) fn out_of_boundary<T: crate::props::AtRestPolicy>(
     let into = into.map(Real::without_tangent);
     let read = |held| {
         side_of((other, band), held, |Sheet { face, outward }| {
-            let len = within_its_bend(other, face, q, len);
+            let _ = within_its_bend(other, face, q, len);
             germ_read(ShellWitnessRead::BesideLine, into, outward, len, band).map_err(|_| ())
         })
     };
