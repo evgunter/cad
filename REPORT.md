@@ -24,7 +24,7 @@ Body: a block x 0..4, y -8..8, z -4..8, less a straight `lofted_cylinder` along 
 (a cylinder of radius 1.25 along y about x = 5, z = 2.4, which clears it by 0.15), and a notch of radius 0.3
 in the top edge, its axis through (4, -3, 8) along (1, 3, 0). The wall x = 4 moves out by 0.5. Main serves
 it right at 1e-9 and 1e-6; the head refuses `MovedFacesUnread` at the three tolerances. With the rule taken
-out the head served the two smaller leans right. The same with the groove along z (`lost`).
+out the head serves it right (1e-9). The same with the groove along z (`lost`).
 In a sweep, 20 of 20 such bodies with a groove, and 0 of 20 with a thin round hole there (`kept`).
 
 One mend for both may be to read an open arc's slide, and a line's, off its two corners: the straight one
