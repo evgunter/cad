@@ -139,71 +139,98 @@ pub enum LetterFault {
 }
 
 impl fmt::Display for LetterFault {
+    /// What is wrong, and then what to do about it.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Blank => f.write_str(
-                "the text has no character that shows; write one, or take the text out of the \
-                 profile",
-            ),
-            Self::NoCapitals => f.write_str(
-                "the font does not say how tall its capitals are and has no H to measure, so a \
-                 height for the text has no meaning in it; use another font",
-            ),
-            Self::Curved(letters) => write!(
-                f,
-                "the font draws {letters} with a curve, and only letters of straight lines can \
-                 be drawn yet; use a font of straight lines"
-            ),
-            Self::Meet([a, b]) if a == b => write!(
-                f,
-                "two outlines of {a} meet, and outlines that meet are not joined yet; use \
-                 another font"
-            ),
-            Self::Meet([a, b]) => write!(
-                f,
-                "the outlines of {a} and {b} meet, and outlines that meet are not joined yet; \
-                 use another font, or write them in two texts set apart"
-            ),
-            Self::MeetsItself(letters) => write!(
-                f,
-                "an outline of {letters} crosses or touches itself; use another font"
-            ),
-            Self::FilledTwice { inner, outer } => write!(
-                f,
-                "the font fills an outline of {inner} that stands inside one of {outer}, and a \
-                 profile would read it as a hole; use another font"
-            ),
+        const ANOTHER_FONT: &str = "use another font";
+        let recourse = match self {
+            Self::Blank => {
+                f.write_str("the text has no character that shows")?;
+                "write one, or take the text out of the profile"
+            }
+            Self::NoCapitals => {
+                f.write_str(
+                    "the font does not say how tall its capitals are and has no H to measure, \
+                     so a height for the text has no meaning in it",
+                )?;
+                ANOTHER_FONT
+            }
+            Self::Curved(letters) => {
+                write!(
+                    f,
+                    "the font draws {letters} with a curve, and only letters of straight lines \
+                     can be drawn yet"
+                )?;
+                "use a font of straight lines"
+            }
+            Self::Meet([a, b]) if a == b => {
+                write!(
+                    f,
+                    "two outlines of {a} meet, and outlines that meet are not joined yet"
+                )?;
+                ANOTHER_FONT
+            }
+            Self::Meet([a, b]) => {
+                write!(
+                    f,
+                    "the outlines of {a} and {b} meet, and outlines that meet are not joined yet"
+                )?;
+                "use another font, or write them in two texts set apart"
+            }
+            Self::MeetsItself(letters) => {
+                write!(f, "an outline of {letters} crosses or touches itself")?;
+                ANOTHER_FONT
+            }
+            Self::FilledTwice { inner, outer } => {
+                write!(
+                    f,
+                    "the font fills an outline of {inner} that stands inside one of {outer}, \
+                     and a profile would read it as a hole"
+                )?;
+                ANOTHER_FONT
+            }
             Self::Reader { refusal, letters } => match (refusal, letters) {
-                (Refusal::NoCharacter { .. }, Some(letters)) => write!(
-                    f,
-                    "the font does not have {letters}; write another character, or use a font \
-                     that has it"
-                ),
-                (Refusal::LeavesNothing { .. }, Some(letters)) => {
-                    write!(f, "the font draws nothing for {letters}; use another font")
+                (Refusal::NoCharacter { .. }, Some(letters)) => {
+                    write!(f, "the font does not have {letters}")?;
+                    "write another character, or use a font that has it"
                 }
-                (Refusal::NoOutline { .. }, Some(letters)) => write!(
-                    f,
-                    "the font has no outline that can be read for {letters}; use another font"
-                ),
-                (Refusal::NumberDoesNotFit { .. }, Some(letters)) => write!(
-                    f,
-                    "a number is out of range in the font's outline of {letters}; use another \
-                     font"
-                ),
-                (Refusal::LineBreak { .. }, Some(letters)) => write!(
-                    f,
-                    "a text is one line, and {letters} breaks it; write each line as a text of \
-                     its own"
-                ),
-                (Refusal::RunsBothWays { .. }, Some(letters)) => write!(
-                    f,
-                    "the text runs from left to right in one part and from right to left in \
-                     another, from {letters} on; write each part as a text of its own"
-                ),
-                _ => write!(f, "{refusal}"),
+                (Refusal::LeavesNothing { .. }, Some(letters)) => {
+                    write!(f, "the font draws nothing for {letters}")?;
+                    ANOTHER_FONT
+                }
+                (Refusal::NoOutline { .. }, Some(letters)) => {
+                    write!(f, "the font has no outline that can be read for {letters}")?;
+                    ANOTHER_FONT
+                }
+                (Refusal::NumberDoesNotFit { .. }, Some(letters)) => {
+                    write!(
+                        f,
+                        "a number is out of range in the font's outline of {letters}"
+                    )?;
+                    ANOTHER_FONT
+                }
+                (Refusal::LineBreak { .. }, Some(letters)) => {
+                    write!(f, "a text is one line, and {letters} breaks it")?;
+                    "write each line as a text of its own"
+                }
+                (Refusal::RunsBothWays { .. }, Some(letters)) => {
+                    write!(
+                        f,
+                        "the text runs from left to right in one part and from right to left in \
+                         another, from {letters} on"
+                    )?;
+                    "write each part as a text of its own"
+                }
+                (Refusal::ReaderNotPublished { .. }, _) => {
+                    write!(f, "{refusal}")?;
+                    "open the document in a newer version of the program"
+                }
+                _ => {
+                    write!(f, "{refusal}")?;
+                    ANOTHER_FONT
+                }
             },
-        }
+        };
+        write!(f, ". Recourse: {recourse}")
     }
 }
 
@@ -587,7 +614,7 @@ mod tests {
         polygon
     }
 
-    /// The `k`th polygon as the outline of the `k`th letter of `abc`.
+    /// The `k`th polygon as the outline of the `k`th letter of `abcd`.
     fn checked(polygons: &[Polygon]) -> Result<(), LetterFault> {
         let outlines: Vec<Outline> = (0..polygons.len())
             .map(|k| Outline {
@@ -598,11 +625,11 @@ mod tests {
                 segments: Vec::new(),
             })
             .collect();
-        fits_a_profile("abc", &outlines, polygons)
+        fits_a_profile("abcd", &outlines, polygons)
     }
 
     fn letter(k: usize) -> Letters {
-        Letters::of("abc", k..k + 1)
+        Letters::of("abcd", k..k + 1)
     }
 
     #[test]
@@ -631,10 +658,12 @@ mod tests {
             checked(&[square(0, 9), square(2, 5)]),
             Err(LetterFault::FilledTwice { inner, outer })
         );
-        // Found whichever is written first, and by the nearest one around.
-        let [inner, outer] = [letter(0), letter(2)];
+        // Found whichever is written first, and by the nearest one around:
+        // a second outline in the island of a hole.
+        let [inner, outer] = [letter(0), letter(3)];
+        let island = square(3, 3);
         assert_eq!(
-            checked(&[back(square(3, 2)), square(0, 9), back(square(1, 7))]),
+            checked(&[square(4, 1), square(0, 9), back(square(1, 7)), island]),
             Err(LetterFault::FilledTwice { inner, outer })
         );
     }

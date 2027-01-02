@@ -22,6 +22,7 @@ mod resolve;
 mod select;
 mod step;
 mod store;
+mod thread;
 mod trace;
 mod value;
 
@@ -976,6 +977,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     place::register(m)?;
     pose::register(m)?;
     doc::register(m)?;
+    thread::register(m)?;
     expr::register(m)?;
     select::register(m)?;
     readback::register(m)?;

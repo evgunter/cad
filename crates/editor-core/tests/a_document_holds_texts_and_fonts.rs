@@ -64,10 +64,22 @@ fn font(bytes: &[u8]) -> Font {
     }
 }
 
+/// That `got` is `doc`, and holds the same files byte for byte: two
+/// documents are equal when their files have one name.
+fn assert_whole(got: &ProfileDoc, doc: &ProfileDoc) {
+    assert_eq!(got, doc);
+    let bytes = |doc: &ProfileDoc| -> Vec<_> {
+        (doc.files().values())
+            .map(|file| file.bytes().to_vec())
+            .collect()
+    };
+    assert_eq!(bytes(got), bytes(doc));
+}
+
 /// `doc` through its saved text, which it comes back from unchanged.
 fn through_a_save(doc: &ProfileDoc) -> ProfileDoc {
     let loaded = load(&save(doc, tol()).expect("saves"), tol()).expect("loads");
-    assert_eq!(&loaded, doc);
+    assert_whole(&loaded, doc);
     loaded
 }
 
@@ -338,7 +350,7 @@ fn a_version_loads_with_its_files_and_refuses_without_one() {
     let doc = declare(&worded("AB"), "a", VarDecl::Font(font(b"one font")));
     let version = Version::of(&doc, tol()).unwrap();
     assert_eq!(version.pin(), content_pin(&doc, tol()).unwrap());
-    assert_eq!(version.load(doc.id(), tol()).unwrap(), doc);
+    assert_whole(&version.load(doc.id(), tol()).unwrap(), &doc);
     let bytes = version.bytes().to_vec();
     assert_eq!(
         Version::of_bytes(bytes.clone(), version.files()).unwrap(),
@@ -350,6 +362,104 @@ fn a_version_loads_with_its_files_and_refuses_without_one() {
             file: FileHash::of_bytes(b"one font")
         }
     );
+}
+
+/// A version goes through the checks of a load: here a text with one
+/// identity for its two characters.
+#[test]
+fn a_version_that_no_edit_wrote_refuses() {
+    let doc = worded("AB");
+    let version = Version::of(&doc, tol()).unwrap();
+    let canonical = String::from_utf8(version.bytes().to_vec()).unwrap();
+    let [a, b] = ids(&doc)[..] else {
+        panic!("two characters")
+    };
+    let spelled = |id: CharId| serde_json::to_string(&id).unwrap();
+    let pair = format!("[{},{}]", spelled(a), spelled(b));
+    assert!(canonical.contains(&pair), "{canonical}");
+    let twice = canonical.replace(&pair, &format!("[{},{}]", spelled(a), spelled(a)));
+    let version = Version::of_bytes(twice.into_bytes(), &BTreeMap::new()).unwrap();
+    assert!(matches!(
+        version.load(doc.id(), tol()),
+        Err(PersistError::Snapshot(SnapshotError::TextIds {
+            fault: TextIdFault::Repeated { id },
+            ..
+        })) if id == a
+    ));
+}
+
+/// One identity is one character's of the whole document, so a load refuses
+/// two texts that share one.
+#[test]
+fn a_saved_id_in_two_texts_refuses() {
+    let doc = declare(&worded("A"), "other", VarDecl::text("A"));
+    let other = doc.var_named("other").unwrap();
+    let theirs = doc.var(other).unwrap().def().text().unwrap().ids()[0];
+    let text = save(&doc, tol()).unwrap();
+    let spelled = |id: CharId| serde_json::to_string(&id).unwrap();
+    // The log has each once, and then its text.
+    let (log, texts) = text.split_at(text.find("\"vars\"").expect("the variables"));
+    assert_eq!(texts.matches(&spelled(theirs)).count(), 1, "{texts}");
+    let mine = ids(&doc)[0];
+    let shared = format!("{log}{}", texts.replace(&spelled(theirs), &spelled(mine)));
+    assert!(matches!(
+        load(&shared, tol()),
+        Err(PersistError::Snapshot(SnapshotError::TextIds {
+            var,
+            fault: TextIdFault::Repeated { id },
+        })) if id == mine && var.id() == other
+    ));
+}
+
+/// A text and a font are structure, as a count is.
+#[test]
+fn an_edit_of_a_text_or_a_font_is_structural() {
+    let doc = declare(&worded("AB"), "face", VarDecl::Font(font(b"one font")));
+    let rewrites = [
+        ("word", VarDecl::text("AC")),
+        ("face", VarDecl::Font(font(b"another font"))),
+    ];
+    for (name, def) in rewrites {
+        let edit = DocEdit::<ProfileProgram>::DefineVar {
+            var: doc.var_named(name).unwrap().into(),
+            def,
+            fresh: Vec::new(),
+        };
+        let applied = apply(&doc, &edit, tol()).unwrap();
+        assert!(applied.record.structural, "{name}");
+    }
+}
+
+/// A text is written back as its string, and a font as it is.
+#[test]
+fn a_text_and_a_font_are_authored_as_they_are_held() {
+    let doc = declare(&worded("AB"), "face", VarDecl::Font(font(b"one font")));
+    let authored = |name| {
+        let var = doc.var_named(name).unwrap();
+        VarDecl::authored(doc.var(var).unwrap().def().clone())
+    };
+    assert_eq!(authored("word"), Some(VarDecl::text("AB")));
+    assert_eq!(authored("face"), Some(VarDecl::Font(font(b"one font"))));
+}
+
+/// Nothing of an edit's own reads a text, so its fresh table takes none,
+/// and the refusal says what was there.
+#[test]
+fn a_fresh_text_refuses_by_its_kind() {
+    for (decl, its) in [
+        (VarDecl::text("AB"), VarKind::Text),
+        (VarDecl::Font(font(b"one font")), VarKind::Font),
+    ] {
+        let edit = DocEdit::DefineVar {
+            var: worded("AB").var_named("word").unwrap().into(),
+            def: VarDecl::text("B"),
+            fresh: vec![decl.into()],
+        };
+        match step(&worded("AB"), edit) {
+            Err(EditError::FreshUnreadable { kind, .. }) => assert_eq!(kind, its),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
 }
 
 /// An edit spells a font with its file, since the document may not have it.

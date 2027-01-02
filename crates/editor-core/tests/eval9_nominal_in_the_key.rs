@@ -369,7 +369,7 @@ fn the_probe_document_carries_the_parameter_only_in_the_profile() {
         &mut |_, read| Ok(read.clone()),
     );
     assert!(
-        program_refs.iter().any(|(v, _)| *v == var),
+        program_refs.iter().any(|read| read.var == var),
         "the program holds the parameter"
     );
     let Some(Node::Extrude { distance, .. }) = doc.node(extrude(&doc)) else {
@@ -379,7 +379,7 @@ fn the_probe_document_carries_the_parameter_only_in_the_profile() {
     doc.written(&editor_core::Expr::var(*distance, Dimension::Length))
         .var_reads(&mut refs);
     assert!(
-        refs.iter().all(|(v, _)| *v != var),
+        refs.iter().all(|read| read.var != var),
         "the extrude must hold no parameter: {refs:?}"
     );
 }

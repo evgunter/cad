@@ -687,6 +687,8 @@ test_utils::f6_variants! {
     const EVAL_ERROR: EvalError = [
         UnresolvedVar,
         OutputRead,
+        NoThread,
+        ThreadLengthNotPositive,
         DefinitionRefused,
         IndexOutsideMember,
         ModByNonPositive,
@@ -744,7 +746,7 @@ test_utils::f6_variants! {
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
-        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported,
+        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported, LeastDraft,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
@@ -1402,6 +1404,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::FoldStep { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
+        | NodeErrorKind::LeastDraft { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
@@ -2268,6 +2271,20 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "DraftLaneUnsupported",
             NodeErrorKind::DraftLaneUnsupported { scalar: "dual" },
+        ),
+        row(
+            "LeastDraft/NoFaces",
+            NodeErrorKind::LeastDraft {
+                error: Box::new(editor_core::mould::LeastDraftRefusal::NoFaces),
+            },
+        ),
+        row(
+            "LeastDraft/Angle",
+            NodeErrorKind::LeastDraft {
+                error: Box::new(editor_core::mould::LeastDraftRefusal::Angle(
+                    topo::AskedDraft { angle: 2.0 },
+                )),
+            },
         ),
         row(
             "MeasureNotParallel",
@@ -6680,6 +6697,24 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "OutputRead",
                 EvalError::OutputRead {
                     var: editor_core::VarId::new(0, tagged(7)),
+                },
+            ),
+            (
+                "NoThread",
+                EvalError::NoThread(Box::new(editor_core::NoThread {
+                    table: editor_core::VarId::new(0, tagged(7)),
+                    name: editor_core::ThreadName::new("M7.5").expect("a name"),
+                    near: ["M6", "M7", "M8"]
+                        .map(|name| editor_core::ThreadName::new(name).expect("a name"))
+                        .to_vec(),
+                    of_another_pitch: None,
+                })),
+            ),
+            (
+                "ThreadLengthNotPositive",
+                EvalError::ThreadLengthNotPositive {
+                    size: editor_core::VarId::new(0, tagged(7)),
+                    which: editor_core::ThreadLength::Pitch,
                 },
             ),
             (

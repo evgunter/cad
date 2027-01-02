@@ -210,6 +210,12 @@ own closed forms, until
   closed forms' contacts carry no name, and there
   a touch is excused by its distance from the vertex
   (`Gate::ContactAtSharedVertex`).
+- **What a segment's own checks showed of its ends goes to that reader with it**
+  (`seg::Landed`): how far the arc that is read can start and stop from its two
+  vertices, at every member of a box. A box as wide as a sketch's is much wider than
+  that, so read from the numbers no corner of a boxed arc is a corner alone. The figures
+  are made where the checks pass, and nowhere else, because a figure that is too small
+  clears a crossing.
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
 so such a profile has one loop. A revolve about one of the ellipse's own
@@ -287,7 +293,7 @@ on which way the loop is walked
   does so for every member, of two lines or circular arcs
   (`validate::judge_pair`). An undecided reading
   that an arc's pair answers past stays beside the answer. **With an ellipse
-  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  arc among the two, a pair is a search's candidate** (`meeting::Lowered`):
   two whose boxes stand apart by more than the escalation are clear unasked,
   and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no

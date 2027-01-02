@@ -1444,6 +1444,10 @@ impl KeyWriter {
                         self.u8(4);
                         self.f64(major);
                     }
+                    ProjectedChart::Spheroid { unstretch } => {
+                        self.u8(5);
+                        self.f64(unstretch);
+                    }
                 }
                 match image.carrier() {
                     FramedCarrier::Net(net) => {

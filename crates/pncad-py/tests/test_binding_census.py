@@ -814,6 +814,17 @@ BOUND_AS = {
     "BuriedWitness": "Verdict.buried",
     # A crossing told by a change of side reads on `Verdict.side_change`.
     "SideChangeWitness": "Verdict.side_change",
+    # A claim about a mould reads through the one `Verdict` too: its state,
+    # why it was not decided on `reason`, and the evidence against it, whose
+    # faces are names (`Undercut.leaves`, `ShortFace.face`).
+    "ReleaseVerdict": "Verdict.status",
+    "DraftVerdict": "Verdict.status",
+    "ReleaseUndercut": "Verdict.undercut",
+    "DraftShort": "Verdict.short",
+    "ReleaseUnproven": "Verdict.reason",
+    "ClaimedFace": "ShortFace.face",
+    # Why a least draft asks nothing: the refusal's second word.
+    "LeastDraftRefusal": "EvaluationError.inner_kind",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
@@ -3845,6 +3856,21 @@ NOT_BOUND = {
     # crosses, for `NotAFaceName`'s reason.
     "Label": SHAPE,
     "LabelFault": SHAPE,
+    # A table of threads crosses as `ThreadTable`, its rows as tuples and
+    # its names as `str`, and a size as `VarDecl.thread_size` and
+    # `Doc.thread_size`. A formula writes a size's length as text
+    # (`screw.pitch`), and the constructors' refusals are
+    # `EditError.variant`.
+    "ThreadName": SHAPE,
+    "ThreadRow": SHAPE,
+    "ThreadLength": SHAPE,
+    "ThreadLengths": SHAPE,
+    "NoThread": SHAPE,
+    "ThreadTableFault": SHAPE,
+    # What one leaf of a formula reads; a Python formula is read back as
+    # its text (`Doc.unparse`).
+    "VarRead": SHAPE,
+    "SizeDef": SHAPE,
     # B-FACE-FRAME IS GONE FROM THIS ROSTER, closed at
     # LIB-B-FACE-FRAME, and the id left `FAMILIES` with it. It cited
     # exactly ONE name here — `face_carrier_kind` — which is now in
@@ -4214,6 +4240,10 @@ NOT_BOUND = {
 #: reach what that member is about, at that spelling. Not the same shape, not
 #: the same receiver, and nothing about semantics.
 MEMBERS_BOUND_AS = {
+    # --- a thread's size, one class whose attributes say which arm ---
+    "ThreadSize::Row": "ThreadSize.name",
+    "ThreadSize::Written": ("ThreadSize.diameter", "ThreadSize.pitch"),
+    "VarDecl::Size": "VarDecl.thread_size",
     # --- an interference finding's overlap and quieting assertion ---
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",

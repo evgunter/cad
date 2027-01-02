@@ -8,11 +8,11 @@
 use crate::sentence;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::predicate::Decide;
+use geom_core::predicate::{Decide, Sign};
 
 use crate::appearance::{AppearanceMap, AppearanceRecord};
 use crate::distribution::{Distribution, DistributionFault, DistributionField};
-use crate::expr::{Dimension, Expr, ExprPath, ParamValue, VarEnv};
+use crate::expr::{Dimension, Expr, ExprPath, ParamValue, VarEnv, VarRead};
 use crate::ident::DocumentId;
 use crate::names::StableName;
 use crate::node::{Node, RecipeNodeId, SlotDimension, SlotId};
@@ -367,15 +367,14 @@ pub(crate) enum VarReadFault {
         /// The id.
         var: VarId,
     },
-    /// A reader of a live variable at a dimension its kind does not
-    /// read at.
+    /// A reader of a live variable as another kind than its own.
     Kind {
         /// The variable.
         var: VarId,
         /// Its kind.
         declared: crate::VarKind,
-        /// The dimension the leaf reads it at.
-        referenced: Dimension,
+        /// The kind the leaf reads it as.
+        referenced: crate::VarKind,
     },
 }
 
@@ -1490,24 +1489,26 @@ impl<P> Doc<P> {
         self.var_read_faults_of(reads)
     }
 
-    /// [`Self::var_read_faults`] of the reads `reads`, each a variable
-    /// and the dimension it is read at, in order.
-    pub(crate) fn var_read_faults_of(&self, reads: Vec<(VarId, Dimension)>) -> Vec<VarReadFault> {
+    /// [`Self::var_read_faults`] of the reads `reads`, in order.
+    pub(crate) fn var_read_faults_of(&self, reads: Vec<VarRead>) -> Vec<VarReadFault> {
         reads
             .into_iter()
-            .filter_map(|(var, referenced)| match self.vars.get(&var) {
-                None if self.mint.has_var(var) => Some(VarReadFault::Dead { var }),
-                None => Some(VarReadFault::Unminted { var }),
-                Some(held) if held.kind().dimension() != Some(referenced) => {
-                    Some(VarReadFault::Kind {
-                        var,
-                        declared: held.kind(),
-                        referenced,
-                    })
-                }
-                Some(_) => None,
-            })
+            .filter_map(|read| self.read_as(read.var, read.kind()))
             .collect()
+    }
+
+    /// Why `var` cannot be read as a variable of kind `referenced`.
+    pub(crate) fn read_as(&self, var: VarId, referenced: crate::VarKind) -> Option<VarReadFault> {
+        match self.vars.get(&var) {
+            None if self.mint.has_var(var) => Some(VarReadFault::Dead { var }),
+            None => Some(VarReadFault::Unminted { var }),
+            Some(held) if held.kind() != referenced => Some(VarReadFault::Kind {
+                var,
+                declared: held.kind(),
+                referenced,
+            }),
+            Some(_) => None,
+        }
     }
 
     /// **The scope the edit door lowers a name in**: the variable the
@@ -1596,7 +1597,19 @@ impl<P> Doc<P> {
             Some(VarDef::Defined(expr)) => expr.var_reads(&mut reads),
             Some(VarDef::Index(index)) => {
                 index.count.var_reads(&mut reads);
-                reads.extend(index.after().map(|before| (before, Dimension::Count)));
+                reads.extend(
+                    index
+                        .after()
+                        .map(|before| VarRead::whole(before, Dimension::Count)),
+                );
+            }
+            Some(def @ VarDef::Size(size)) => {
+                for expr in def.exprs() {
+                    expr.var_reads(&mut reads);
+                }
+                return core::iter::once(size.table())
+                    .chain(reads.into_iter().map(|read| read.var))
+                    .collect();
             }
             Some(VarDef::Select(select)) => {
                 return core::iter::once(select.body.read)
@@ -1618,10 +1631,16 @@ impl<P> Doc<P> {
             Some(VarDef::Pose2(def)) => {
                 return def.scalars().into_iter().map(|(_, &s)| s).collect();
             }
-            Some(VarDef::Free(_) | VarDef::Output { .. } | VarDef::Text(_) | VarDef::Font(_))
+            Some(
+                VarDef::Free(_)
+                | VarDef::Output { .. }
+                | VarDef::Threads(_)
+                | VarDef::Text(_)
+                | VarDef::Font(_),
+            )
             | None => {}
         }
-        reads.into_iter().map(|(read, _)| read).collect()
+        reads.into_iter().map(|read| read.var).collect()
     }
 
     /// **The graph of definitions**, built in one pass over the
@@ -1650,6 +1669,7 @@ impl<P> Doc<P> {
                         | VarDef::Pose2(_)
                         | VarDef::Index(_)
                         | VarDef::Source(_)
+                        | VarDef::Size(_)
                 )
             ) {
                 continue;
@@ -1954,10 +1974,12 @@ impl<P> Doc<P> {
         let mut defining = std::collections::BTreeSet::new();
         for held in self.vars.values() {
             match held.def() {
-                crate::VarDef::Defined(defined) => {
+                def @ (crate::VarDef::Defined(_) | crate::VarDef::Size(_)) => {
                     let mut read = Vec::new();
-                    defined.var_reads(&mut read);
-                    for (var, _) in read {
+                    for expr in def.exprs() {
+                        expr.var_reads(&mut read);
+                    }
+                    for crate::expr::VarRead { var, .. } in read {
                         *reads.entry(var).or_default() += 1;
                         defining.insert(var);
                     }
@@ -2067,18 +2089,14 @@ impl<P> Doc<P> {
             return observed;
         }
         for id in self.definition_order() {
-            // A pose definition is a definition too: a standoff by a
-            // measured length is as observed as the length.
-            if !matches!(
-                self.vars.get(&id).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Pose2(_))
-            ) {
-                continue;
-            }
-            if self
-                .definition_reads(id)
-                .iter()
-                .any(|read| observed.contains(read))
+            // A standoff by a measured length is as observed as the
+            // length, and so is a thread's size by a measured diameter.
+            let computed = self.vars.get(&id).and_then(|v| v.def().computed());
+            if computed.is_some()
+                && self
+                    .definition_reads(id)
+                    .iter()
+                    .any(|read| observed.contains(read))
             {
                 observed.insert(id);
             }
@@ -2154,10 +2172,8 @@ impl<P> Doc<P> {
                 }
                 continue;
             }
-            if let Some(expr) = held.def().defined() {
-                let mut reads = Vec::new();
-                expr.var_reads(&mut reads);
-                stack.extend(reads.into_iter().rev().map(|(read, _)| read));
+            if held.def().computed().is_some() {
+                stack.extend(self.definition_reads(at).into_iter().rev());
             }
         }
         out
@@ -2251,10 +2267,16 @@ impl<P> Doc<P> {
         let cap = crate::edit::DEFINITION_NODE_BOUND + 1;
         let mut sizes: BTreeMap<VarId, usize> = BTreeMap::new();
         for &id in order {
-            let size = match self.vars.get(&id).and_then(|v| v.def().defined()) {
-                None => 1,
-                Some(expr) => expanded_size(expr, &sizes, cap),
-            };
+            // A size expands to its larger length: a reader reads one.
+            let exprs = self
+                .vars
+                .get(&id)
+                .map_or_else(Vec::new, |v| v.def().exprs());
+            let size = exprs
+                .into_iter()
+                .map(|expr| expanded_size(expr, &sizes, cap))
+                .max()
+                .unwrap_or(1);
             sizes.insert(id, size);
         }
         sizes
@@ -2703,6 +2725,8 @@ impl<P> Doc<P> {
             VarDef::Free(_)
             | VarDef::Defined(_)
             | VarDef::Index(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
             | VarDef::Text(_)
             | VarDef::Font(_) => None,
         };
@@ -2748,8 +2772,10 @@ impl<P> Doc<P> {
             VarDef::Free(_)
             | VarDef::Defined(_)
             | VarDef::Index(_)
-            | VarDef::Text(_)
-            | VarDef::Font(_) => Some(var),
+            | VarDef::Threads(_)
+            | VarDef::Size(_) => Some(var),
+            // Each is the value that its reader asks for.
+            VarDef::Text(_) | VarDef::Font(_) => None,
         }
     }
 
@@ -3594,6 +3620,33 @@ impl<P> Doc<P> {
             .collect()
     }
 
+    /// **The formula that `text` writes over the document's variables**
+    /// ([`crate::parse_formula`]).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ParseError`]; a name of a variable that is no number is
+    /// [`crate::ParseError::NoNumber`], where the parser, which holds the
+    /// numbers alone, knows it for no name.
+    pub fn parse_formula(&self, text: &str) -> Result<crate::Formula, crate::ParseError> {
+        crate::parse_formula(text, &self.var_scope()).map_err(|fault| match fault {
+            crate::ParseError::UnknownParam { pos, name } => {
+                let held = self.var_named(&name);
+                let held =
+                    held.and_then(|id| Some((self.var_names.get(&id)?, self.vars.get(&id)?)));
+                match held {
+                    Some((name, held)) => crate::ParseError::NoNumber {
+                        pos,
+                        name: name.clone(),
+                        kind: held.kind(),
+                    },
+                    None => crate::ParseError::UnknownParam { pos, name },
+                }
+            }
+            fault => fault,
+        })
+    }
+
     /// `id` as a sentence names it: its name, or `variable <tag>`.
     pub fn spoken_var(&self, id: VarId) -> crate::spoken::SpokenVar {
         crate::spoken::SpokenVar::new(id, self.var_names.get(&id).cloned())
@@ -3999,7 +4052,8 @@ impl<P> Doc<P> {
         &self,
         formula: &crate::Formula,
     ) -> Result<crate::Formula, crate::DimensionError> {
-        formula.substitute_vars(&mut |var| {
+        formula.substitute_vars(&mut |read| {
+            let var = read.var;
             if self.var_names.contains_key(&var) {
                 return None;
             }
@@ -4029,6 +4083,8 @@ impl<P> Doc<P> {
                 | crate::VarDef::Pose2(_)
                 | crate::VarDef::Pick(_)
                 | crate::VarDef::Source(_)
+                | crate::VarDef::Threads(_)
+                | crate::VarDef::Size(_)
                 | crate::VarDef::Index(_)
                 | crate::VarDef::Text(_)
                 | crate::VarDef::Font(_) => None,
@@ -4141,13 +4197,106 @@ impl<P> Doc<P> {
         }
     }
 
+    /// The document's sizes of threads, by variable.
+    pub(crate) fn sizes(&self) -> impl Iterator<Item = (VarId, &crate::SizeDef)> {
+        self.vars
+            .iter()
+            .filter_map(|(&id, held)| Some((id, held.def().size()?)))
+    }
+
+    /// The lengths of tables that the document's sizes name, each once for
+    /// each size that names it.
+    pub(crate) fn row_lengths(&self) -> impl Iterator<Item = crate::threads::RowLength<'_>> {
+        self.sizes().flat_map(|(_, def)| {
+            crate::ThreadLength::ALL
+                .into_iter()
+                .filter_map(|which| def.row_length(which))
+        })
+    }
+
+    /// The row that the size `def` names, where its table has it.
+    pub(crate) fn row_of<'a>(
+        &'a self,
+        def: &'a crate::SizeDef,
+    ) -> Option<(&'a crate::ThreadName, &'a crate::ThreadRow)> {
+        let crate::ThreadSize::Row(name) = def.size() else {
+            return None;
+        };
+        let table = self.vars.get(&def.table())?.def().threads()?;
+        Some((name, table.row(name)?))
+    }
+
+    /// **The lengths of the size `def`** over `env`: a row's as `env` holds
+    /// them, and else as its table writes them, or the written ones
+    /// evaluated.
+    fn size_in<T: Decide>(
+        &self,
+        id: VarId,
+        def: &crate::SizeDef,
+        env: &VarEnv<T>,
+    ) -> Result<crate::ThreadLengths<T>, crate::EvalError> {
+        match def.size() {
+            crate::ThreadSize::Row(name) => {
+                if let Some(lengths) = env.rows.get(&(def.table(), name.clone())) {
+                    return Ok(*lengths);
+                }
+                let table = self.vars.get(&def.table()).and_then(|v| v.def().threads());
+                let table = table.ok_or(crate::EvalError::UnresolvedVar { var: def.table() })?;
+                let row = table.row(name).ok_or_else(|| {
+                    crate::EvalError::NoThread(Box::new(crate::NoThread {
+                        table: def.table(),
+                        name: name.clone(),
+                        near: table.near(name),
+                        of_another_pitch: table.of_another_pitch(name).cloned(),
+                    }))
+                })?;
+                Ok(crate::ThreadLengths {
+                    diameter: crate::expr::authored(row.diameter.meters()),
+                    pitch: crate::expr::authored(row.pitch.meters()),
+                })
+            }
+            crate::ThreadSize::Written { diameter, pitch } => {
+                // A length whose sign the run does not settle is its
+                // reader's to refuse, by what it is there.
+                let positive = |which, expr| {
+                    let length: T = crate::expr::eval(expr, env)?;
+                    let sign = geom_core::k_stats::decide(
+                        crate::eval::EvalRead::ThreadLength,
+                        geom_core::predicate::Margin::sign_of(length),
+                        geom_core::predicate::Band::enclosure_sign(),
+                    );
+                    match sign {
+                        Ok(Sign::Zero | Sign::Negative) => {
+                            Err(crate::EvalError::ThreadLengthNotPositive { size: id, which })
+                        }
+                        Ok(Sign::Positive) | Err(_) => Ok(length),
+                    }
+                };
+                Ok(crate::ThreadLengths {
+                    diameter: positive(crate::ThreadLength::Diameter, diameter)?,
+                    pitch: positive(crate::ThreadLength::Pitch, pitch)?,
+                })
+            }
+        }
+    }
+
     /// **Bind the one defined variable `id`** in `env` from its
     /// definition, evaluated over `env` at `env`'s scalar, or record its
     /// refusal ([`Self::bind_definitions`]' step). Nothing for a
     /// variable that is not defined.
     pub(crate) fn bind_definition<T: Decide>(&self, id: VarId, env: &mut VarEnv<T>) {
-        let Some(expr) = self.vars.get(&id).and_then(|v| v.def().defined()) else {
-            return;
+        let expr = match self.vars.get(&id).map(Var::def) {
+            Some(VarDef::Defined(expr)) => expr,
+            Some(VarDef::Size(def)) => {
+                env.sizes.remove(&id);
+                env.refused.remove(&id);
+                match self.size_in(id, def, env) {
+                    Ok(lengths) => env.sizes.insert(id, lengths),
+                    Err(refusal) => env.refused.insert(id, refusal),
+                };
+                return;
+            }
+            _ => return,
         };
         env.bindings.remove(&id);
         env.refused.remove(&id);
@@ -4193,6 +4342,7 @@ fn expanded_size(expr: &Expr, sizes: &BTreeMap<VarId, usize>, cap: usize) -> usi
     while let Some(at) = stack.pop() {
         total = total.saturating_add(match at.kind() {
             crate::expr::ExprKind::Var(var) => sizes.get(var).copied().unwrap_or(1),
+            crate::expr::ExprKind::Size(size, _) => sizes.get(&**size).copied().unwrap_or(1),
             _ => 1,
         });
         if total >= cap {
@@ -4796,6 +4946,8 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             | VarDef::Defined(_)
             | VarDef::Pose2(_)
             | VarDef::Index(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
             | VarDef::Text(_)
             | VarDef::Font(_) => None,
         }

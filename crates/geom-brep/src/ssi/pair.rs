@@ -704,7 +704,7 @@ impl PairLane<'_> {
         let (root_cell, speed) = self.root_cell();
         let floor = SweepFloor::pair(
             root_cell,
-            self.domain.floor(self.band),
+            self.domain.scale().floor(self.band),
             speed,
             FloorKind::Accounting,
         )?;
@@ -1157,7 +1157,7 @@ impl Section<'_> {
         let (root_cell, speed) = lane.root_cell();
         let seed_floor = SweepFloor::pair(
             root_cell,
-            lane.domain.seed_floor(),
+            lane.domain.scale().seed_floor(),
             speed,
             FloorKind::Seeding,
         )?;
@@ -1249,7 +1249,7 @@ impl PairLane<'_> {
         let (root_cell, speed) = self.root_cell();
         let floor = SweepFloor::pair(
             root_cell,
-            self.domain.floor(self.band),
+            self.domain.scale().floor(self.band),
             speed,
             FloorKind::Accounting,
         )?;

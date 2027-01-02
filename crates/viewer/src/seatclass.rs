@@ -82,6 +82,8 @@ pub const fn class(seat: OperandSlot) -> SeatClass {
         | OperandSlot::About { .. }
         | OperandSlot::Measured(..)
         | OperandSlot::Cleared(_)
+        | OperandSlot::Released
+        | OperandSlot::Leaning
         | OperandSlot::Tool
         | OperandSlot::Input
         | OperandSlot::Of

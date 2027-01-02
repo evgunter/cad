@@ -265,6 +265,15 @@ impl File {
     pub fn bytes(&self) -> &Arc<[u8]> {
         &self.bytes
     }
+
+    /// `bytes` under the name `hash`, whether or not they hash to it.
+    #[cfg(test)]
+    pub(crate) fn named(hash: FileHash, bytes: &[u8]) -> Self {
+        Self {
+            hash,
+            bytes: bytes.into(),
+        }
+    }
 }
 
 impl PartialEq for File {
@@ -289,6 +298,13 @@ impl fmt::Debug for File {
 /// A document spells it by its two hashes, so its canonical bytes and its
 /// pin do too. A saved file has the font's bytes once, beside the document
 /// ([`crate::persist::save`]).
+///
+/// It serializes and does not deserialize, since its hashes alone are no
+/// font: a load puts its bytes in, and an edit spells it whole.
+///
+/// ```compile_fail,E0277
+/// let _: editor_core::Font = serde_json::from_str("{}").unwrap();
+/// ```
 ///
 /// Neither an edit nor a load asks whether this program has the reader or
 /// whether the reader can read the file: what draws with it does (DESIGN
@@ -317,46 +333,23 @@ impl Font {
     pub fn straight() -> Self {
         Self::new(text_outlines::STRAIGHT)
     }
-
-    /// Its file's bytes from `files`, or the name of the file that it lacks.
-    pub(crate) fn fill(&mut self, files: &BTreeMap<FileHash, File>) -> Result<(), FileHash> {
-        let hash = self.file.hash;
-        self.file = files.get(&hash).cloned().ok_or(hash)?;
-        Ok(())
-    }
 }
 
 /// A font by its hashes, as a document spells it.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Spelled {
-    reader: FileHash,
-    file: FileHash,
+pub(crate) struct SpelledFont {
+    pub(crate) reader: FileHash,
+    pub(crate) file: FileHash,
 }
 
 impl Serialize for Font {
     fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
-        Spelled {
+        SpelledFont {
             reader: FileHash(self.reader.0),
             file: self.file.hash,
         }
         .serialize(ser)
-    }
-}
-
-/// Without its file's bytes, which the load that reads this puts in
-/// ([`Font::fill`]). Nothing else reads one from its spelling: an edit
-/// spells a font [`whole`].
-impl<'de> Deserialize<'de> for Font {
-    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
-        let Spelled { reader, file } = Spelled::deserialize(de)?;
-        Ok(Self {
-            reader: ReaderId(reader.0),
-            file: File {
-                hash: file,
-                bytes: Arc::new([]),
-            },
-        })
     }
 }
 
@@ -380,12 +373,15 @@ pub(crate) mod whole {
         .serialize(ser)
     }
 
-    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(de: D) -> Result<Font, D::Error> {
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>, F: From<Font>>(
+        de: D,
+    ) -> Result<F, D::Error> {
         let Whole { reader, bytes } = Whole::deserialize(de)?;
         Ok(Font {
             reader: ReaderId(reader.0),
             file: File::new(bytes),
-        })
+        }
+        .into())
     }
 }
 
@@ -395,8 +391,8 @@ impl<P> crate::Doc<P> {
     pub fn files(&self) -> BTreeMap<FileHash, File> {
         self.vars
             .values()
-            .filter_map(|var| var.def().font())
-            .map(|font| (font.file.hash, font.file.clone()))
+            .filter_map(|var| var.def().file())
+            .map(|file| (file.hash, file.clone()))
             .collect()
     }
 }

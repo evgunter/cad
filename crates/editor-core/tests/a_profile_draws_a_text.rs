@@ -292,11 +292,17 @@ fn a_letter_in_two_parts_has_a_cap_for_each() {
     assert_eq!([caps(chars[0]), caps(chars[1]), caps(chars[2])], [2, 2, 1]);
 }
 
-/// A name that an author holds follows its letter, and goes when the letter
-/// does.
+/// A name that an author holds follows its letter, also when letters are
+/// put in before it, and goes when the letter does.
 #[test]
 fn a_held_face_of_a_letter_follows_the_letter() {
-    let (doc, _, extrude) = raised("held", "104", 0.001);
+    // A hundred times the size, so that the shell is clear of the coarsest
+    // band that the suite runs at.
+    let large = TextEntry {
+        height: len(100.0 * HEIGHT),
+        ..entry()
+    };
+    let (doc, _, extrude) = extruded(worded("held", "104"), vec![LoopEntry::Text(large)], 0.1);
     let old = ids(&doc);
     let held = faces_of(&names(&doc, extrude), old[2])
         .into_iter()
@@ -304,15 +310,19 @@ fn a_held_face_of_a_letter_follows_the_letter() {
         .expect("the 4's top");
     let (doc, shell) = insert(
         doc,
-        Node::shell(extrude, len(0.0001), fixture::flat(vec![held])),
+        Node::shell(extrude, len(0.03), fixture::flat(vec![held])),
     );
     let refused = |doc: &ProfileDoc| {
         let ev = fixture::run(doc, &EvalOptions::default());
-        ev.node_error(shell).is_some()
+        ev.node_error(shell).map(|error| format!("{error:?}"))
     };
-    assert!(!refused(&doc));
-    assert!(!refused(&rewritten(&doc, "A-4").doc), "the 4 is there");
-    assert!(refused(&rewritten(&doc, "107").doc), "the 4 went");
+    assert_eq!(refused(&doc), None);
+    for middle_edited in ["1X4", "1i774", "14"] {
+        let edited = rewritten(&doc, middle_edited).doc;
+        assert_eq!(refused(&edited), None, "the 4 of {middle_edited} is there");
+    }
+    assert_eq!(refused(&rewritten(&doc, "A-4").doc), None);
+    assert!(refused(&rewritten(&doc, "107").doc).is_some(), "the 4 went");
 }
 
 /// **Where a text stands**: its anchor at `at`, the line along `along`, and
@@ -423,18 +433,42 @@ fn a_text_written_in_place_is_saved_and_loaded_with_its_names() {
     assert_eq!(names(&loaded, extrude), names(&doc, extrude));
 }
 
+/// An edit that writes a font at a seat spells it with its file, since the
+/// document that takes the edit may not have it.
+#[test]
+fn an_edit_read_back_draws_in_the_font_written_at_its_seat() {
+    let text = TextEntry {
+        text: editor_core::TextDecl::from("R2").into(),
+        font: Font::straight().into(),
+        ..entry()
+    };
+    let edit = DocEdit::InsertNode {
+        node: Box::new(Node::Profile(program(vec![LoopEntry::Text(text)]))),
+        fresh: Vec::new(),
+    };
+    let spelled = serde_json::to_string(&edit).expect("an edit is spelled");
+    let back: DocEdit<ProfileProgram> = serde_json::from_str(&spelled).expect("and read back");
+    let doc = ProfileDoc::empty_derived("edit-spelled", tol());
+    let [read, written] = [&back, &edit].map(|edit| step(&doc, edit).doc);
+    assert_eq!(read, written);
+    for (file, whole) in read.files().values().zip(written.files().values()) {
+        assert_eq!(file.bytes(), whole.bytes());
+    }
+    assert_eq!(read.files().len(), 1);
+}
+
 /// **A document split at a letter's body** carries the text, and a name of
 /// one of its faces still says the same letter there.
 #[test]
 fn a_split_carries_a_text_and_the_names_of_its_letters() {
     let (doc, profile, extrude) = raised("split", "104", 0.001);
-    let out = editor_core::split(
+    let doc = fixture::place(doc, extrude).0;
+    let out = fixture::split_world(
         &doc,
         &[profile, extrude].into(),
         editor_core::DocumentId::derive("split-part"),
         tol(),
         None,
-        &editor_core::Stop::default(),
     )
     .expect("the split is accepted");
     let (was, now) = (ids(&doc), ids(&out.part));
