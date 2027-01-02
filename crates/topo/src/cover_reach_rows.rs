@@ -398,6 +398,44 @@ fn a_vertex_past_a_cones_apex_is_in_the_cover_built_over_it() {
     }
 }
 
+/// **A cone face with a vertex at its apex is read without its loop's lift**:
+/// the vertex alone says the apex may lie outside the hull, and a lift decides
+/// every joint of a loop, at the cost of its pcurves. The cap's rim vertex is
+/// put at the apex, and all that is asked is whether the vertex is there. Off
+/// the apex the lift is read: the rim winds round the apex once, and no hull of
+/// it holds the apex either. Red where the lift is read first; the face has one
+/// loop, so the row does not say in which order several are read.
+#[test]
+fn a_cone_face_with_its_vertex_at_the_apex_reads_no_lift() {
+    let (mut body, cap) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    let cone = body.proven_face(cap).surface().unwrap().clone();
+    let read = |body: &crate::Body<f64>| {
+        let (may_miss, log) = geom_core::k_stats::detached(|| {
+            super::cone_hull_may_miss_apex(body, cap, &cone, band())
+        });
+        (may_miss, log.recorded().clone())
+    };
+    let at_the_apex = geom_brep::chart_singularity::ChartSingularityRead::AtVertex.erased();
+
+    let (may_miss, off) = read(&body);
+    assert!(may_miss, "the cap's rim winds round its apex once");
+    assert!(
+        off.verdicts.iter().any(|v| v.predicate != at_the_apex),
+        "the fixture: a vertex off the apex leaves the answer to the lift"
+    );
+
+    let key = body.vertices.keys().next().unwrap();
+    body.vertices[key].point = body.points.insert(Point3::origin());
+    let (may_miss, on) = read(&body);
+    assert!(may_miss, "a loop through the apex");
+    assert!(on.escalations.is_empty());
+    assert!(
+        on.verdicts.len() == 1 && on.verdicts[0].predicate == at_the_apex,
+        "asked of a vertex at the apex: {:?}",
+        on.verdicts
+    );
+}
+
 /// **A point that may stand off a minted face's surface leaves its question
 /// on the record**, and the cover is kept: a sphere's, with a stored point in
 /// the band's gap off it. Red where the mint lets it go in silence.

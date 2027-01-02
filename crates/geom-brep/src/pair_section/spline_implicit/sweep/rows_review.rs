@@ -27,23 +27,17 @@ fn tensor(
     z: &dyn Fn(usize, usize) -> f64,
     w: &dyn Fn(usize, usize) -> f64,
 ) -> Surface<f64> {
-    let greville = |k: &[f64], p: usize| -> Vec<f64> {
-        (0..k.len() - p - 1)
-            .map(|i| k[i + 1..=i + p].iter().sum::<f64>() / p as f64)
-            .collect()
-    };
-    let (gu, gv) = (greville(&ku.0, ku.1), greville(&kv.0, kv.1));
+    let ku = KnotVector::clamped(ku.0, ku.1).unwrap();
+    let kv = KnotVector::clamped(kv.0, kv.1).unwrap();
     let mut control = Vec::new();
     let mut weights = Vec::new();
-    for (i, &x) in gu.iter().enumerate() {
-        for (j, &y) in gv.iter().enumerate() {
+    for (i, x) in ku.greville_abscissae().enumerate() {
+        for (j, y) in kv.greville_abscissae().enumerate() {
             let wt = w(i, j);
             control.push(Point3::new(x, y, z(i, j)));
             weights.push(wt);
         }
     }
-    let ku = KnotVector::clamped(ku.0, ku.1).unwrap();
-    let kv = KnotVector::clamped(kv.0, kv.1).unwrap();
     Surface::Nurbs(std::sync::Arc::new(
         NurbsSurface::new(ku, kv, control, weights).unwrap(),
     ))

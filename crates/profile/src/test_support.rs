@@ -503,6 +503,25 @@ pub const ARC_VERBS: [(&str, f64, f64); 15] = [
     ("radius", 2.0, 1.0e-4),
 ];
 
+/// The [`Rounding`](crate::Rounding) between two sides: `radius`, turning
+/// to `side` where either is an arc. What a test that varies the sides
+/// writes; a step holds the one its sides admit.
+#[must_use]
+pub fn rounding<T: Real>(
+    from: crate::FilletFrom<T>,
+    radius: T,
+    side: crate::ArcSide,
+    to: crate::FilletTo<T>,
+) -> crate::Rounding<T> {
+    use crate::{FilletFrom, FilletTo, Rounding};
+    let round = crate::Radius { r: radius, side };
+    match (from, to) {
+        (FilletFrom::Ahead, FilletTo::Line(to)) => Rounding::Lines { r: radius, to },
+        (FilletFrom::Ahead, FilletTo::Arc(to)) => Rounding::OntoArc { round, to },
+        (FilletFrom::Arc(from), to) => Rounding::OffArc { from, round, to },
+    }
+}
+
 /// A segment as the pair pass holds it: its two stored ends, and its
 /// carrier.
 #[derive(Clone, Copy, Debug)]

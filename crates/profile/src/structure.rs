@@ -249,20 +249,38 @@ pub(crate) fn radius_role<T: Real>(owner: &crate::Step<T>, role: PieceRole) -> O
     use crate::Step as S;
     match (owner, role) {
         (
-            S::Fillet { .. } | S::FilletArc { .. } | S::ArcFillet { .. } | S::ArcFilletArc { .. },
+            S::Fillet { .. }
+            | S::FilletArc { .. }
+            | S::ArcFillet { .. }
+            | S::ArcFilletArc { .. }
+            | S::FilletOne(_),
             PieceRole::Arc,
         ) => Some(RadiusRole::Fillet),
         (S::ArcTo(spec), PieceRole::Leg)
-        | (S::ArcFillet { spec, .. } | S::ArcFilletArc { spec, .. }, PieceRole::RunIn)
-            if spec.carries_radius() =>
-        {
-            Some(RadiusRole::Carrier)
-        }
+        | (
+            S::ArcFillet { spec, .. }
+            | S::ArcFilletArc { spec, .. }
+            | S::FilletOne(crate::Rounding::OffArc { from: spec, .. }),
+            PieceRole::RunIn,
+        ) if spec.carries_radius() => Some(RadiusRole::Carrier),
         (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, PieceRole::RunOut)
             if spec.carries_radius() =>
         {
             Some(RadiusRole::Carrier2)
         }
+        (
+            S::FilletOne(
+                crate::Rounding::OntoArc {
+                    to: crate::ArcArrival::Radius { .. },
+                    ..
+                }
+                | crate::Rounding::OffArc {
+                    to: crate::FilletTo::Arc(crate::ArcArrival::Radius { .. }),
+                    ..
+                },
+            ),
+            PieceRole::RunOut,
+        ) => Some(RadiusRole::Carrier2),
         _ => None,
     }
 }
@@ -313,6 +331,8 @@ impl core::fmt::Display for RadiusEmission {
 ///   its arrival arc (`fillet_arc`, `arc_fillet_arc`) also draws that
 ///   arc as its [`PieceRole::RunOut`]. A straight arrival's run is the
 ///   segment of the step that draws it;
+/// - `fillet_one` draws the same three, its run out straight or an arc,
+///   and none where it arrives `along` a line, which ends at its arc;
 /// - a complete-loop form (`circle`, `circle_split`, `rectangle`) draws
 ///   [`PieceRole::Piece`] `k` for its segment `k`, and so does a
 ///   section a kernel door builds rather than an author (a tube's).
@@ -330,8 +350,8 @@ pub enum PieceRole {
     RunIn,
     /// A fillet's own arc.
     Arc,
-    /// The run out of a fillet whose step authors its arrival arc: the
-    /// trimmed arrival arc.
+    /// The run out of a fillet whose step writes where its arrival ends:
+    /// the trimmed arrival side.
     RunOut,
     /// Piece `k` of a complete-loop form, or of a section a
     /// kernel door builds.
@@ -433,7 +453,8 @@ impl RoleList {
         Self::Carrier,
     ];
 
-    /// The list `verb`'s steps draw from.
+    /// The list `verb`'s steps draw from. A step's own is
+    /// [`crate::StepForm::roles`], which its written form can narrow.
     #[must_use]
     pub const fn of(verb: crate::Verb) -> Self {
         use crate::Verb as V;
@@ -448,7 +469,7 @@ impl RoleList {
             | V::FarEndTo
             | V::CloseTo => Self::Leg,
             V::Fillet | V::ArcFillet => Self::Fillet,
-            V::FilletArc | V::ArcFilletArc => Self::AuthoredArrival,
+            V::FilletArc | V::ArcFilletArc | V::FilletOne => Self::AuthoredArrival,
             V::Circle | V::CircleSplit | V::Ellipse | V::Rectangle => Self::Carrier,
         }
     }
@@ -582,11 +603,11 @@ impl ReplayStructure {
                     program.len()
                 )
             };
-            let verb = step.verb();
+            let roles = step.form().roles();
             assert!(
-                RoleList::of(verb).admits(piece.role, step.pieces()),
-                "the replay drew {piece}, a role `{verb}`'s list ({:?}) does not hold",
-                RoleList::of(verb)
+                roles.admits(piece.role, step.pieces()),
+                "the replay drew {piece}, a role `{}`'s list ({roles:?}) does not hold",
+                step.verb()
             );
         }
     }

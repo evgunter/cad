@@ -2,7 +2,8 @@
 id: which-crossing-a-fillet-rounds-where-its-sides-meet-twice
 kind: issue
 title: Which crossing a fillet rounds where its two sides meet twice
-status: dispatched
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P1
 cost: M
