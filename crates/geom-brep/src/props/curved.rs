@@ -5562,7 +5562,11 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
             fan = fan + segment + if stored_left { wedge } else { -wedge };
         }
         let carried = plane.carried(delta);
-        fan = if stored_left { fan + carried } else { fan - carried };
+        fan = if stored_left {
+            fan + carried
+        } else {
+            fan - carried
+        };
     }
     // Close the fan across the rounding gap at each vertex, where one
     // edge's evaluated end is not quite the next one's start.
