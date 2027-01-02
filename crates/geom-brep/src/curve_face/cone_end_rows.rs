@@ -104,7 +104,9 @@ fn an_arc_starting_in_the_gap_of_a_cone_is_refused_at_that_end() {
                 &surface,
                 band(eps),
             );
-            let windows = read.expect_err("the start is in the gap").windows;
+            let Err(super::cross::CrossRefusal { windows, .. }) = read else {
+                panic!("ε {eps:e}, side {side}: the start is in the gap, {read:?}")
+            };
             assert!(
                 matches!(
                     windows.as_slice(),
