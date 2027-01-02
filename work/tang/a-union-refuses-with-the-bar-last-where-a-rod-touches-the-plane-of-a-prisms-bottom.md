@@ -20,7 +20,7 @@ corner is straight or folds back on itself is undecided: margin 1e0 lies past th
 orders build, and give one set of names.
 
 **How often.** 13 of 1,600 drawn tools, 26 of 6,292 cuts, and no other refusal among them. All 13 have such a rod, `y` of its
-lowest line equal to the prism's bottom at 0.25, and the two overlap along `z`. In one family the prism is a hook: (2, 2),
+lowest line equal to the prism's bottom at 0.25. In nine the two overlap along `z`, and in four they meet at one `z`. In one family the prism is a hook: (2, 2),
 (2, 1.5), (2.5, 0.25), (3.5, 0.25), (3.5, 2). The draw's seeds and its code are on `boxfinish/probe-nearfar-0102`.
 
 **Why, by reading the margins alone.** They are 1, 0.5 and 0.4, the distances from the touch to the prism's two corners (0.5 and
