@@ -3127,8 +3127,9 @@ impl<P> Doc<P> {
         out
     }
 
-    /// The operations whose results `node` reads, at `id`: [`Self::upstream_of`]
-    /// less the profiles it reads a sketched number of.
+    /// The operations whose results `node` reads, at `id`:
+    /// [`Self::upstream_of`] less the profiles it reads a sketched number
+    /// of.
     pub(crate) fn reads_built(&self, id: RecipeNodeId, node: &Node<P>) -> Vec<RecipeNodeId>
     where
         P: crate::program::ProfilePayload,

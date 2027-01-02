@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-26
 priority: P1
 cost: H
-blocked_on: [a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant, a-profile-point-reads-an-earlier-pieces-centre-or-vertex, a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading]
+blocked_on: [a-profile-point-reads-an-earlier-pieces-centre-or-vertex, a-profile-director-holds-one-direction2-and-reads-a-straight-pieces-heading]
 ---
 
 DESIGN `[sketches.drawn]` and `[sketches.fixed]`; W9.

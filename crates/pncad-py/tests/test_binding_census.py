@@ -1839,8 +1839,8 @@ FAMILIES: dict[str, str] = {
     # `work/sketching/python-writes-drawn-numbers-and-relations.md`.
     "B-SKETCHED": (
         "the numbers drawn in a profile — the definition `Sketched`, the "
-        "profile's `Drawing`, and the edits `Sketch`, `SetHeld` and "
-        "`Redraw`. Closing it needs a spelling of a drawn number in a "
+        "profile's `Drawing`, and the edits `Sketch`, `SetHeld`, `Redraw` "
+        "and `CarryDrawing`. Closing it needs a spelling of a drawn number in a "
         "profile's steps, a constructor for each edit, a read of the "
         "drawing, and one test row per tag each can raise."
     ),
@@ -4651,6 +4651,7 @@ MEMBERS_NOT_BOUND = {
     "DocEdit::Sketch": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
     "DocEdit::SetHeld": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
     "DocEdit::Redraw": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
+    "DocEdit::CarryDrawing": f"{GAP}: B-SKETCHED no `DocEdit` constructor builds this arm",
     # THE APPEARANCE FOUR, and the reason is the FAÇADE's rather than
     # this file's: `crates/pncad/src/document.rs` carries `AttrKind` and
     # leaves `Attr`, `AttrSet` and the record types out, because nothing

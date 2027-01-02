@@ -492,6 +492,33 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             },
         ),
         (
+            "Drawing(NoStepReads)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NoStepReads {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
+            "Drawing(NotRead)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::NotRead {
+                    profile: s(4, "Profile"),
+                    var: spoken_var(),
+                }),
+            },
+        ),
+        (
+            "Drawing(Missing)",
+            EditError::Drawing {
+                fault: Box::new(pncad::document::DrawingFault::Missing {
+                    profile: s(4, "Profile"),
+                    vars: vec![spoken_var(), spoken_var(), spoken_var()],
+                }),
+            },
+        ),
+        (
             "DefinitionCycle",
             EditError::DefinitionCycle {
                 var: spoken_var(),

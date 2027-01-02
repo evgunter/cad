@@ -153,6 +153,19 @@ fn key(doc: &ProfileDoc, node: RecipeNodeId) -> ContentKey {
     ev.value(node).expect("it builds").content_key
 }
 
+/// The values of `profile`'s drawing that have a name, by it: a number
+/// typed in a step is a variable that the profile reads too.
+fn beside(doc: &ProfileDoc, profile: RecipeNodeId) -> BTreeMap<String, f64> {
+    let values = doc.drawing(profile).expect("it is drawn").values;
+    let named = values.into_iter().filter_map(|(var, value)| {
+        let FreeValue::Continuous(value) = value else {
+            return None;
+        };
+        Some((doc.var_name(var)?.as_str().to_owned(), value))
+    });
+    named.collect()
+}
+
 fn round_trip(doc: &ProfileDoc) -> String {
     let text = save(doc, Tol::witness()).unwrap_or_else(|e| panic!("it saves: {e}"));
     let back = load(&text, Tol::witness()).unwrap_or_else(|e| panic!("it loads: {e}"));
@@ -209,13 +222,60 @@ fn held_numbers_build_and_every_loose_one_is_named() {
     );
 }
 
-/// A sketched number that no step reads any longer still has nothing that
-/// fixes it.
+/// `profile`'s rectangle written again with the width `name`.
+fn set_program_width(doc: &ProfileDoc, profile: RecipeNodeId, name: &'static str) -> ProfileDoc {
+    let Node::Profile(program) = rectangle(named("x"), named(name), named("h")) else {
+        panic!("a rectangle is a profile");
+    };
+    let held = doc.node(profile).expect("it is live");
+    let Node::Profile(held) = held else {
+        panic!("it is a profile");
+    };
+    let ids = held
+        .ids
+        .iter()
+        .map(|ids| ids.iter().copied().map(Some).collect());
+    step(
+        doc,
+        DocEdit::SetProgram {
+            node: profile,
+            ids: ids.collect(),
+            loops: program.loops,
+            fresh: Vec::new(),
+        },
+    )
+}
+
+/// `profile`'s outline drawn again as [`triangle`], every number typed.
+fn retyped(doc: &ProfileDoc, profile: RecipeNodeId) -> ProfileDoc {
+    let Node::Profile(program) = triangle() else {
+        panic!("a triangle is a profile");
+    };
+    // Each step is a new one, as many as the triangle has where it stands.
+    let (aside, at) = insert(doc.clone(), triangle());
+    let Some(Node::Profile(stands)) = aside.node(at) else {
+        panic!("a triangle is a profile");
+    };
+    step(
+        doc,
+        DocEdit::SetProgram {
+            node: profile,
+            ids: stands.ids.iter().map(|ids| vec![None; ids.len()]).collect(),
+            loops: program.loops,
+            fresh: Vec::new(),
+        },
+    )
+}
+
+/// A named number whose step is dropped still stands, and still has
+/// nothing that fixes it.
 #[test]
 fn a_loose_number_that_no_step_reads_refuses_too() {
     let (doc, profile, _) = plain("sketched-unread");
     let doc = declare(&doc, "spare", length(3.0));
-    let doc = sketch(&doc, "spare", profile);
+    let doc = set_program_width(&doc, profile, "spare");
+    let doc = retyped(&sketch(&doc, "spare", profile), profile);
+    assert!(round_trip(&doc).contains("drawings"), "the row stands too");
     let NodeErrorKind::LooseNumbers { numbers } = failure(&doc, profile) else {
         panic!("the profile refuses the loose number");
     };
@@ -267,16 +327,14 @@ fn a_sketched_number_has_no_range_of_its_own() {
 
 // --------------------------------------------------------- content key
 
-/// The key covers where a number is drawn, and nothing else of the
-/// drawing: not the values that stood beside it, not the unit it is
-/// written in, and not that it is sketched.
+/// The key covers the drawing, whole: where a number is drawn, and each
+/// value that stood beside it. It covers nothing of a profile with
+/// nothing sketched, and not the unit that a number is written in.
 #[test]
-fn the_key_covers_the_drawn_number_and_not_the_values_beside_it() {
-    let (doc, profile, _) = drawn("sketched-key");
-    let (free, _, _) = plain("sketched-key");
+fn the_key_covers_the_drawing_and_the_values_beside_its_numbers() {
+    let (doc, profile, body) = drawn("sketched-key");
     let (w, x) = (id(&doc, "w"), id(&doc, "x"));
     let stands = key(&doc, profile);
-    assert_eq!(stands, key(&free, profile), "that it is sketched");
 
     let mut moved = doc.drawing(profile).unwrap();
     moved.numbers.insert(w, 2.5);
@@ -287,18 +345,20 @@ fn the_key_covers_the_drawn_number_and_not_the_values_beside_it() {
     beside.values.insert(x, FreeValue::Continuous(7.0));
     let beside = redraw(beside);
     assert!(!beside.bit_eq(&doc), "the drawing is another");
-    assert_eq!(stands, key(&beside, profile), "a value beside it moved");
+    assert_ne!(stands, key(&beside, profile), "a value beside it moved");
     assert_eq!(doc.diff(&beside).drawings, vec![profile]);
     let before = run(&doc, &EvalOptions::default());
+    assert_eq!(run_with_prior(&doc, &before).recomputed, 0);
     let after = run_with_prior(&beside, &before);
-    assert_eq!(after.recomputed, 0, "and nothing is computed again");
+    assert!(after.usable(body).is_ok());
+    assert_eq!(after.recomputed, 2, "the profile and its extrude");
 }
 
 // --------------------------------------------------------- the drawing
 
-/// The first number sketched records what the profile reads beside it, a
-/// later act fills in only what is missing, and a changed value writes
-/// nothing (W4) until the person asks for the drawing again.
+/// A changed value writes nothing (W4). The next act that draws writes
+/// every value beside the numbers as it stands then (W1), and the numbers
+/// drawn before it stay where they were.
 #[test]
 fn a_changed_value_leaves_the_drawing_alone() {
     let (doc, profile, _) = plain("sketched-drawing");
@@ -324,23 +384,188 @@ fn a_changed_value_leaves_the_drawing_alone() {
     let moved = set(&doc, "x", 5.0);
     assert_eq!(moved.drawing(profile).unwrap(), first, "a changed value");
 
-    // Sketching `h` takes it out of the values, and leaves `x` as it was.
     let both = sketch(&moved, "h", profile);
     let drawing = both.drawing(profile).unwrap();
     assert_eq!(drawing.numbers, BTreeMap::from([(w, 2.0), (h, 1.0)]));
-    assert_eq!(drawing.values.get(&x), Some(&value(0.0)));
-    assert!(!drawing.values.contains_key(&h));
+    assert_eq!(beside(&both, profile), BTreeMap::from([("x".into(), 5.0)]));
 
-    let again = both.redrawn(profile).unwrap();
-    assert_eq!(again.values.get(&x), Some(&value(5.0)));
+    let last = set(&both, "x", 8.0);
+    assert_eq!(last.drawing(profile), Some(drawing));
+    let again = last.redrawn(profile).unwrap();
+    assert_eq!(again.values.get(&x), Some(&value(8.0)));
     let doc = step(
-        &both,
+        &last,
         DocEdit::Redraw {
             profile,
             drawing: again.clone(),
         },
     );
     assert_eq!(doc.drawing(profile), Some(again));
+}
+
+/// A number made ordinary is an act on the drawing too: each value beside
+/// the numbers that are left is written as it stands, the number's own
+/// where it was drawn, and what is worked out from it as that gives it.
+#[test]
+fn a_number_made_ordinary_writes_the_values_whole() {
+    let (doc, profile, _) = plain("sketched-ordinary-whole");
+    let doc = declare(&doc, "past", VarDecl::defined(plus(named("w"), named("x"))));
+    let doc = set_program_width(&doc, profile, "past");
+    // `w` loose: it has a place in its drawing, if no value.
+    let doc = sketch(&sketch(&doc, "w", profile), "h", profile);
+    let doc = step(
+        &doc,
+        DocEdit::SetVarValue {
+            var: n("x").into(),
+            value: FreeValue::Continuous(5.0),
+        },
+    );
+    let doc = step(
+        &doc,
+        DocEdit::DefineVar {
+            var: n("w").into(),
+            def: length(6.0),
+            fresh: Vec::new(),
+        },
+    );
+    let value = |name: &str| {
+        doc.drawing(profile)
+            .unwrap()
+            .values
+            .get(&id(&doc, name))
+            .copied()
+    };
+    assert_eq!(value("x"), Some(FreeValue::Continuous(5.0)));
+    assert_eq!(value("w"), Some(FreeValue::Continuous(2.0)));
+    assert_eq!(value("past"), Some(FreeValue::Continuous(7.0)));
+}
+
+/// A value recorded as read leaves the drawing when it comes to be worked
+/// out from the profile's own number, and a redraw may not write it back.
+#[test]
+fn what_its_own_number_gives_is_no_value_that_it_reads() {
+    let (doc, profile, _) = plain("sketched-own");
+    let doc = sketch(&doc, "w", profile);
+    let (x, h) = (id(&doc, "x"), id(&doc, "h"));
+    assert!(doc.drawing(profile).unwrap().values.contains_key(&x));
+    let doc = step(
+        &doc,
+        DocEdit::DefineVar {
+            var: n("x").into(),
+            def: VarDecl::defined(plus(named("w"), named("w"))),
+            fresh: Vec::new(),
+        },
+    );
+    let drawing = doc.drawing(profile).unwrap();
+    assert!(drawing.values.contains_key(&h) && !drawing.values.contains_key(&x));
+    round_trip(&doc);
+    let mut back = drawing;
+    back.values.insert(x, FreeValue::Continuous(4.0));
+    let error = refused(
+        &doc,
+        DocEdit::Redraw {
+            profile,
+            drawing: back,
+        },
+    );
+    assert!(
+        matches!(&error, EditError::Drawing { fault }
+            if matches!(&**fault, DrawingFault::OwnNumber { var, .. } if var.id() == x)),
+        "{error:?}"
+    );
+}
+
+/// Another profile's loose number has no value to record, and neither has
+/// what is worked out from one, so the drawing leaves both out and a
+/// redraw does not ask for them.
+#[test]
+fn anothers_loose_number_has_no_value_to_record() {
+    let (doc, first, _) = plain("sketched-others-loose");
+    let doc = declare(&doc, "past", VarDecl::defined(plus(named("w"), named("h"))));
+    let doc = declare(&doc, "s", length(1.5));
+    let doc = sketch(&doc, "w", first);
+    let (doc, second) = insert(doc, rectangle(named("w"), named("past"), named("s")));
+    let doc = sketch(&doc, "s", second);
+    let reads = |doc: &ProfileDoc| beside(doc, second).into_keys().collect::<Vec<_>>();
+    assert_eq!(reads(&doc), ["h"]);
+    let again = |doc: &ProfileDoc| {
+        step(
+            doc,
+            DocEdit::Redraw {
+                profile: second,
+                drawing: doc.redrawn(second).unwrap(),
+            },
+        )
+    };
+    assert_eq!(reads(&again(&doc)), reads(&doc));
+    let held = reads(&again(&set_held(&doc, "w", true)));
+    assert_eq!(held, ["h", "past", "w"]);
+}
+
+/// A length that slides the frame a profile is drawn on is read by the
+/// profile's own operand, in no step of it.
+#[test]
+fn a_length_in_the_frame_is_read_and_is_not_drawn() {
+    let (doc, first, _) = plain("sketched-slid");
+    let doc = declare(&doc, "up", length(0.75));
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let on = |by: &'static str| {
+        use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+        let frame = Operand::Var(doc.output(datum, 0).expect("a datum defines its frame"));
+        Some(editor_core::DrawnOn {
+            frame: Operand::Pose(Box::new(PoseDef::Slide {
+                pose: RoleRead::plain(frame.clone()),
+                along: RoleRead::through(frame, PoseRole::Z),
+                by: named(by),
+            })),
+            faces: Vec::new(),
+        })
+    };
+    let drawn_on = |by| DocEdit::SetDrawnOn {
+        node: first,
+        on: on(by),
+    };
+    let slid = step(&doc, drawn_on("up"));
+    let sketched = sketch(&slid, "w", first);
+    let up = id(&slid, "up");
+    assert_eq!(
+        sketched.drawing(first).unwrap().values.get(&up),
+        Some(&FreeValue::Continuous(0.75))
+    );
+    let error = refused(
+        &slid,
+        DocEdit::Sketch {
+            var: up.into(),
+            profile: first,
+        },
+    );
+    assert!(
+        matches!(&error, EditError::Drawing { fault }
+            if matches!(&**fault, DrawingFault::NoStepReads { var, .. } if var.id() == up)),
+        "{error:?}"
+    );
+
+    // A frame that reads a number of the profile drawn on it stands on
+    // itself; one that reads another's number stands on that one.
+    let error = refused(&sketched, drawn_on("w"));
+    assert!(matches!(error, EditError::WouldCycle { .. }), "{error:?}");
+    let (doc, second) = insert(sketched, rectangle(len(0.0), len(1.0), len(1.0)));
+    let doc = step(
+        &doc,
+        DocEdit::SetDrawnOn {
+            node: second,
+            on: on("w"),
+        },
+    );
+    assert_eq!(doc.upstream(second), vec![datum, first]);
+    assert_eq!(
+        run(&doc, &EvalOptions::default()).usable(second).err(),
+        Some(NodeStanding::Poisoned {
+            node: second,
+            through: first
+        })
+    );
 }
 
 /// A profile that reads nothing beside its own number has a drawing with
@@ -498,6 +723,13 @@ fn the_doors_refuse_what_no_document_may_hold() {
         VarDecl::defined(plus(named("x"), named("x"))),
     );
     let (w, x, k) = (id(&doc, "w"), id(&doc, "x"), id(&doc, "k"));
+    let doc = declare(&doc, "aside", length(9.0));
+    let aside = id(&doc, "aside");
+    let other = declare(&doc, "s", length(1.0));
+    let (other, second) = insert(other, rectangle(named("w"), named("s"), len(1.0)));
+    let doc = crate::sketched_numbers::sketch(&other, "s", second);
+    let s = id(&doc, "s");
+    let body_var = doc.output(body, 0).expect("an extrude's body");
     let sketch = |name, profile| DocEdit::Sketch {
         var: n(name).into(),
         profile,
@@ -532,6 +764,11 @@ fn the_doors_refuse_what_no_document_may_hold() {
         sketch("x", body),
         "in an extrude",
         &|f| matches!(f, DrawingFault::NotAProfile { node } if node.id() == body),
+    );
+    fault(
+        sketch("aside", profile),
+        "a number that no step reads",
+        &|f| matches!(f, DrawingFault::NoStepReads { var, .. } if var.id() == aside),
     );
     is(
         DocEdit::SetHeld {
@@ -583,6 +820,28 @@ fn the_doors_refuse_what_no_document_may_hold() {
         &|f| matches!(f, DrawingFault::NotDrawnHere { var, .. } if var.id() == x),
     );
     fault(
+        redraw(&[(s, 1.0)], &[(x, number(0.0))]),
+        "another profile's number",
+        &|f| {
+            matches!(f, DrawingFault::NotDrawnHere { var, profile: at }
+                if var.id() == s && at.id() == profile)
+        },
+    );
+    fault(
+        redraw(&[], &[(x, number(0.0)), (aside, number(9.0))]),
+        "a value that the profile does not read",
+        &|f| matches!(f, DrawingFault::NotRead { var, .. } if var.id() == aside),
+    );
+    fault(
+        redraw(&[], &[(x, number(0.0)), (body_var, number(9.0))]),
+        "a value for a body",
+        &|f| matches!(f, DrawingFault::Type { var, .. } if var.id() == body_var),
+    );
+    fault(redraw(&[(w, 1.0)], &[]), "a value left out", &|f| {
+        matches!(f, DrawingFault::Missing { vars, .. }
+                if vars.iter().any(|var| var.id() == x))
+    });
+    fault(
         redraw(&[(w, f64::NAN)], &[]),
         "no number",
         &|f| matches!(f, DrawingFault::NonFinite { var, .. } if var.id() == w),
@@ -620,6 +879,146 @@ fn the_doors_refuse_what_no_document_may_hold() {
         refused(&bare, DocEdit::Redraw { profile: other, drawing: Drawing::default() }),
         EditError::Drawing { fault } if matches!(*fault, DrawingFault::NothingSketched { .. })
     ));
+}
+
+/// A number is drawn at its own kind, an angle and a scalar as much as a
+/// length, and whether it is held is part of what it is.
+#[test]
+fn an_angle_and_a_scalar_are_drawn_too() {
+    let doc = ProfileDoc::empty(DocumentId::derive("sketched-kinds"), Tol::witness());
+    let dims = [
+        ("lean", Dimension::Angle, 0.5),
+        ("size", Dimension::Scalar, 2.0),
+    ];
+    let doc = dims.iter().fold(doc, |doc, &(name, dim, value)| {
+        declare(&doc, name, VarDecl::Free(FreeVar::continuous(dim, value)))
+    });
+    let times = |by: Formula| Formula::mul(by, len(1.0)).expect("a length");
+    let circle = Node::Profile(ProfileProgram {
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [
+                    times(
+                        Formula::cos(Formula::named(n("lean"), Dimension::Angle))
+                            .expect("a cosine"),
+                    ),
+                    len(0.0),
+                ],
+                radius: times(Formula::named(n("size"), Dimension::Scalar)),
+            }
+            .into(),
+        ],
+        ids: Vec::new(),
+        on: None,
+    });
+    let (doc, profile) = insert(doc, circle);
+    let loose = dims
+        .iter()
+        .fold(doc, |doc, &(name, ..)| sketch(&doc, name, profile));
+    let doc = dims
+        .iter()
+        .fold(loose.clone(), |doc, &(name, ..)| set_held(&doc, name, true));
+    for (name, dim, value) in dims {
+        let var = id(&doc, name);
+        assert_eq!(doc.sketched(var).unwrap().dim(), dim, "{name}");
+        assert_eq!(
+            doc.var(var).unwrap().kind().dimension(),
+            Some(dim),
+            "{name}"
+        );
+        let read = editor_core::eval_var(var, dim, &doc.var_env::<f64>());
+        assert_eq!(read, Ok(value), "{name}");
+    }
+    assert!(run(&doc, &EvalOptions::default()).usable(profile).is_ok());
+    assert!(!doc.bit_eq(&loose), "a hold is part of the document");
+    round_trip(&doc);
+    round_trip(&loose);
+}
+
+/// Sketching a number changes what evaluates, and redrawing one only what
+/// it evaluates to. The tolerance that a sketched number loses is said.
+#[test]
+fn a_sketch_is_structural_and_says_what_it_drops() {
+    let (doc, profile, _) = plain("sketched-record");
+    let w = id(&doc, "w");
+    let sketch = || DocEdit::Sketch {
+        var: w.into(),
+        profile,
+    };
+    let bare = applied(&doc, sketch());
+    assert!(bare.record.structural);
+    assert!(bare.maintenance.is_empty(), "{:?}", bare.maintenance);
+    let redrawn = applied(
+        &bare.doc,
+        DocEdit::Redraw {
+            profile,
+            drawing: bare.doc.redrawn(profile).unwrap(),
+        },
+    );
+    assert!(!redrawn.record.structural);
+
+    let band = editor_core::Distribution::Normal { sigma: 0.001 };
+    let doc = step(
+        &doc,
+        DocEdit::SetVarDistribution {
+            var: w.into(),
+            distribution: Some(band),
+        },
+    );
+    assert_eq!(
+        applied(&doc, sketch()).maintenance,
+        vec![Maintenance::ToleranceDropped {
+            var: doc.spoken_var(w),
+            distribution: band,
+        }]
+    );
+}
+
+/// An action that draws a profile of its own and deletes it again took
+/// nothing from the document that it started from.
+#[test]
+fn what_an_action_mints_and_removes_is_not_reported() {
+    let doc = ProfileDoc::empty(DocumentId::derive("sketched-action"), Tol::witness());
+    let mut action = editor_core::Recording::start(&doc, Tol::witness());
+    let band = editor_core::Distribution::Normal { sigma: 0.001 };
+    let mut free = FreeVar::continuous(Dimension::Length, 1.0);
+    if let FreeVar::Continuous { distribution, .. } = &mut free {
+        *distribution = Some(band);
+    }
+    action
+        .apply(DocEdit::DeclareVar {
+            name: n("w"),
+            def: VarDecl::Free(free),
+        })
+        .expect("it declares");
+    let profile = action
+        .apply(DocEdit::InsertNode {
+            node: Box::new(rectangle(len(0.0), named("w"), len(1.0))),
+            fresh: Vec::new(),
+        })
+        .expect("it inserts")
+        .expect("a node");
+    for edit in [
+        DocEdit::Sketch {
+            var: n("w").into(),
+            profile,
+        },
+        DocEdit::DeleteNode { id: profile },
+    ] {
+        action.apply(edit).expect("it applies");
+    }
+    let done = action.finish().expect("it finishes");
+    assert!(
+        done.doc.var_named("w").is_none(),
+        "it went with its profile"
+    );
+    let of_numbers = |row: &&Maintenance| {
+        matches!(
+            row,
+            Maintenance::SketchedNumberRemoved { .. } | Maintenance::ToleranceDropped { .. }
+        )
+    };
+    assert_eq!(done.maintenance.iter().filter(of_numbers).count(), 0);
 }
 
 /// The unit a number is written in is its own to change, and is no part
@@ -819,7 +1218,8 @@ fn a_copy_never_makes_a_drawn_number_a_meant_one() {
 fn a_split_and_an_inline_carry_the_drawing() {
     let (doc, profile, body) = drawn("sketched-split");
     let doc = declare(&doc, "spare", length(3.0));
-    let doc = sketch(&doc, "spare", profile);
+    let doc = sketch(&set_program_width(&doc, profile, "spare"), "spare", profile);
+    let doc = set_program_width(&doc, profile, "w");
     let x = id(&doc, "x");
     let doc = step(
         &doc,
@@ -902,14 +1302,17 @@ fn a_split_and_an_inline_carry_the_drawing() {
 fn a_drawing_round_trips_bit_for_bit() {
     let (doc, profile, _) = drawn("sketched-bits");
     let (w, h, x) = (id(&doc, "w"), id(&doc, "h"), id(&doc, "x"));
+    let values = doc.read_by_profile(profile);
+    let at = |numbers, beside| {
+        let mut values = values.clone();
+        values.insert(x, FreeValue::Continuous(beside));
+        Drawing { numbers, values }
+    };
     let doc = step(
         &doc,
         DocEdit::Redraw {
             profile,
-            drawing: Drawing {
-                numbers: BTreeMap::from([(w, 0.1 + 0.2), (h, 5e-324)]),
-                values: BTreeMap::from([(x, FreeValue::Continuous(-0.0))]),
-            },
+            drawing: at(BTreeMap::from([(w, 0.1 + 0.2), (h, 5e-324)]), -0.0),
         },
     );
     let text = round_trip(&set_held(&doc, "h", false));
@@ -922,13 +1325,32 @@ fn a_drawing_round_trips_bit_for_bit() {
         &doc,
         DocEdit::Redraw {
             profile,
-            drawing: Drawing {
-                numbers: BTreeMap::new(),
-                values: BTreeMap::from([(x, FreeValue::Continuous(0.0))]),
-            },
+            drawing: at(BTreeMap::new(), 0.0),
         },
     );
     assert!(!other.bit_eq(&doc), "a zero's sign is a bit of the drawing");
+}
+
+/// A row of values that one document has and another lacks tells the two
+/// apart, whichever has it.
+#[test]
+fn a_row_on_one_side_is_a_difference() {
+    let (doc, profile, _) = drawn("sketched-one-side");
+    let text = round_trip(&doc);
+    let at = text.find("\"drawings\"").expect("a drawing");
+    let open = at + text[at..].find(['[', '{']).expect("its rows");
+    let close = match &text[open..=open] {
+        "[" => "[]",
+        _ => "{}",
+    };
+    let bare = format!("{}{close}{}", &text[..open], &text[end_of(&text, open)..]);
+    let bare = load(&bare, Tol::witness()).unwrap_or_else(|e| panic!("it loads: {e}"));
+    assert!(bare.drawing(profile).unwrap().values.is_empty());
+    for (a, b) in [(&doc, &bare), (&bare, &doc)] {
+        assert!(!a.bit_eq(b));
+        assert_eq!(a.diff(b).drawings, vec![profile]);
+        assert!(!a.diff(b).is_empty());
+    }
 }
 
 /// An id as a file spells it.
@@ -936,21 +1358,26 @@ fn spelled(id: impl serde::Serialize) -> String {
     serde_json::to_string(&id).expect("an id is text")
 }
 
-/// The first profile's values in a file's `drawings` section, as text.
-fn tail_values(section: &str) -> &str {
-    let open = section.match_indices('{').nth(1).expect("its values").0;
+/// Where the list or object that opens at `open` ends, past its bracket.
+fn end_of(text: &str, open: usize) -> usize {
     let mut depth = 0;
-    for (i, c) in section[open..].char_indices() {
+    for (i, c) in text[open..].char_indices() {
         match c {
-            '{' => depth += 1,
-            '}' => depth -= 1,
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth -= 1,
             _ => {}
         }
         if depth == 0 {
-            return &section[open..=open + i];
+            return open + i + 1;
         }
     }
-    panic!("an unclosed object: {section}")
+    panic!("nothing closes: {}", &text[open..])
+}
+
+/// The first profile's values in a file's `drawings` section, as text.
+fn tail_values(section: &str) -> &str {
+    let open = section.match_indices('{').nth(1).expect("its values").0;
+    &section[open..end_of(section, open)]
 }
 
 /// A file that holds what no edit could have written is refused, by the
@@ -1011,16 +1438,10 @@ fn a_file_with_a_corrupt_drawing_refuses() {
 /// so nothing takes the drawn value for one that was typed.
 #[test]
 fn a_slot_says_that_it_reads_a_drawn_number() {
-    let (doc, _, body) = drawn("sketched-slot");
-    let depth = doc.slot(body, SlotId::Distance).unwrap();
-    let profile = doc.sketched(id(&doc, "w")).unwrap().profile;
-    let doc = step(
-        &doc,
-        DocEdit::Sketch {
-            var: depth.into(),
-            profile,
-        },
-    );
+    let (doc, _, _) = drawn("sketched-slot");
+    let (doc, under) = insert(doc, rectangle(len(0.0), len(1.0), len(1.0)));
+    let (doc, body) = insert(doc, extrude(under, named("w")));
+    let depth = id(&doc, "w");
     assert_eq!(doc.slot_free(body, SlotId::Distance), None);
     assert_eq!(
         doc.slot_expansion(body, SlotId::Distance),

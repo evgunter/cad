@@ -3997,6 +3997,7 @@ pub fn maintenance_tag(maintenance: &Maintenance) -> &'static str {
         Maintenance::ValueRemeasured { .. } => "value_remeasured",
         Maintenance::AnonymousVarRemoved { .. } => "anonymous_var_removed",
         Maintenance::SketchedNumberRemoved { .. } => "sketched_number_removed",
+        Maintenance::ToleranceDropped { .. } => "tolerance_dropped",
         Maintenance::YieldRemoved { .. } => "yield_removed",
         Maintenance::BoundDropped { .. } => "bound_dropped",
     }

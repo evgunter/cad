@@ -124,8 +124,7 @@ impl KeyHasher {
         }
     }
 
-    /// Feeds raw bytes, length-prefixed (opaque payloads — the
-    /// witness datum's exact representation, M4 PR 4).
+    /// Feeds raw bytes, length-prefixed (opaque payloads).
     pub fn write_bytes(&mut self, bytes: &[u8]) {
         self.write_u64(bytes.len() as u64);
         for b in bytes {

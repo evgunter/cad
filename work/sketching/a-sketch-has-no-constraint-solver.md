@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-23
 priority: P1
 cost: H
-blocked_on: [a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant, a-profile-states-relations-between-its-own-pieces, a-rough-profile-gives-its-pieces-without-judging-its-joints, equations-are-solved-along-a-path-from-a-witness-with-a-proof]
+blocked_on: [a-profile-states-relations-between-its-own-pieces, a-rough-profile-gives-its-pieces-without-judging-its-joints, equations-are-solved-along-a-path-from-a-witness-with-a-proof]
 ---
 
 Moved from DOCTAIL on 2026-12-26 with its id, re-cut to Ev's answer on
@@ -27,11 +27,23 @@ DESIGN `[sketches]`; W1 to W9. This joins the four rows it waits on.
 - It lists each choice that only the drawing made.
 - A repeat runs at today's count all the way.
 - It says what a value means that the profile reads and its drawing does
-  not hold. An edit of the steps can bring one: only `Sketch` and `Redraw`
-  write a drawing (`Doc::drawing`), so a value newly read is absent until
-  the next of those.
-- What the way depends on enters the content key: the drawing's values,
-  which are outside it while nothing is solved.
+  not hold (`Doc::drawing`, `Doc::read_by_profile`). Each act writes every
+  value that there is, so one is missing in these ways:
+  - it had none at the last act: another profile's number that was loose
+    then, or what is worked out from one; a variable whose definition
+    refused; an index, or what reads one, which has a value for each
+    member;
+  - an edit since then brought it: of the profile's steps, of what it is
+    drawn on, of a definition or an operation above it, or the hold of
+    another profile's loose number;
+  - an edit since then dropped it from the drawing and a later one brought
+    it back: it was worked out from the profile's own number for a while.
+- `Sketch` is given the solved numbers with the values. Today it writes
+  the values as they stand and leaves the other numbers where they were
+  drawn, which is where they are while a hold is all that fixes one. Once
+  they are solved, those two are of different figures, and the way would
+  start from one that nobody saw. `DefineVar` on a sketched number, which
+  writes the values too, has the same need.
 
 ## Done when
 

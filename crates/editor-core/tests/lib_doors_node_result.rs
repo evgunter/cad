@@ -493,10 +493,11 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 }
 
 /// **The document layer's own payload types render their own story**
-/// (the D54 set: `EvalError`, `ResolveError`, `PlacementRuleFault`) — each message states the problem in prose,
-/// carries its one recourse where the fault has one, and none of them
-/// leaks `Debug` structure. One case per `Display`, plus the arms
-/// whose recourse phrasing is load-bearing.
+/// (the D54 set: `EvalError`, `ResolveError`, `PlacementRuleFault`) —
+/// each message states the problem in prose, carries its one recourse
+/// where the fault has one, and none of them leaks `Debug` structure. One
+/// case per `Display`, plus the arms whose recourse phrasing is
+/// load-bearing.
 #[test]
 fn the_document_layers_own_payloads_render_their_own_stories() {
     use editor_core::{

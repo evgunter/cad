@@ -1811,6 +1811,8 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // A number a person named went with its profile, and what read it
         // says only that it is gone.
         Maintenance::SketchedNumberRemoved { .. } => Retold::Never,
+        // The number stands, and nothing says that an analysis lost it.
+        Maintenance::ToleranceDropped { .. } => Retold::Never,
         // A yield that went with its variable strands its readers
         // outside the binder, which say so where they read it.
         Maintenance::YieldRemoved { .. } => Retold::Never,

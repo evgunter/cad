@@ -4122,7 +4122,7 @@ impl crate::spoken::Say for NodeErrorKind {
                     f,
                     " {were} only drawn, and nothing fixes {them}. {}",
                     crate::sentence::Recourse(format_args!(
-                        "hold {them} where drawn, or give {them} a value"
+                        "hold {them} where drawn, or redefine {them} as free"
                     ))
                 )
             }
@@ -9465,6 +9465,7 @@ where
         pose_words.as_deref(),
         input.resolved_program(),
         input.lane_program(),
+        doc.drawing(id).as_ref(),
         reads.list(),
         tol,
     );
@@ -9737,7 +9738,8 @@ mod tag {
         /// Keys are process-internal and never persisted, so a bump
         /// costs one whole-memo invalidation and no migration.
         format {
-            /// v27: a profile writes no word for a solver's branch data.
+            /// v27: a profile writes its drawing (`program`'s `DRAWN`), and
+            /// no word for a solver's branch data.
             /// v26: a mate writes whether it holds a sense, and a plane,
             /// axis or direction mate its sense before its orientation; a
             /// point or a frame mate writes no orientation.
@@ -9801,8 +9803,8 @@ mod tag {
         /// The word before an optional datum — a solved placement, an
         /// alignment length, a clocking angle, a profile's resolved
         /// program — so that a `None` cannot alias a `Some` whose payload
-        /// happens to be empty (a loop list of length zero): the payload's presence is a
-        /// word of its own, read before the payload.
+        /// happens to be empty (a loop list of length zero): the payload's
+        /// presence is a word of its own, read before the payload.
         presence {
             ABSENT = 0,
             PRESENT = 1,
@@ -10048,7 +10050,10 @@ mod tag {
         /// steps; the lane stream, when the
         /// lift's second pass ran, is `LANE`, the loop count, then per
         /// loop `LOOP_START`, the loop's scalar count and its scalars,
-        /// each under `LANE_SCALAR`; then, per authored radius of every
+        /// each under `LANE_SCALAR`; the drawing, when a number is
+        /// sketched in the profile, is `DRAWN`, the count of its numbers
+        /// and each one's id and bits, then the count of its values and
+        /// each one's id and bits; then, per authored radius of every
         /// loop in program order while the profile edge's radius is
         /// flow-bearing, `CARRIER_RADIUS` and the radius expression.
         ///
@@ -10074,9 +10079,9 @@ mod tag {
         /// ([`crate::param_source::feed_content_key`]), so a reader
         /// finishing one entry is at the next `CARRIER_RADIUS` or at
         /// the end of the payload — the same END position the optional
-        /// `LANE` section stops at, where the next word is the
+        /// `LANE` and `DRAWN` sections stop at, where the next word is the
         /// upstream-key count, `1` for a profile since its plane is its
-        /// one input, and neither `41` nor `45`.
+        /// one input, and none of `41`, `45` and `47`.
         ///
         /// `0` is RETIRED here: it was this group's absent-program
         /// marker, and the resolved stream's presence is
@@ -10088,6 +10093,7 @@ mod tag {
             LANE_SCALAR = 42,
             CARRIER_RADIUS = 45,
             WRITTEN = 46,
+            DRAWN = 47,
         }
         /// The word before one payload token inside a resolved step: a
         /// continuous argument's f64 bits under `FLOAT`, a structural
@@ -10238,6 +10244,7 @@ fn content_key<'d, T>(
     pose_words: Option<&[wire::pose::PoseWord<T>]>,
     resolved_program: Option<wire::KeyedProgram<'_>>,
     lane_program: Option<&[Vec<profile::Step<T>>]>,
+    drawing: Option<&crate::Drawing>,
     reads: &[wire::SeenRead<'_, T>],
     tol: Tol,
 ) -> ContentKey
@@ -10458,6 +10465,26 @@ where
                     h.write_u64(steps.len() as u64);
                     for step in steps {
                         feed_lane_step(&mut h, step);
+                    }
+                }
+            }
+            // The drawing, whole (W5): its numbers and the values beside
+            // them. A variable's kind is fixed when it is minted, so its
+            // id says what its bits are. Where nothing is sketched
+            // nothing is written.
+            if let Some(crate::Drawing { numbers, values }) = drawing {
+                h.write_tag(tag::program::DRAWN);
+                h.write_u64(numbers.len() as u64);
+                for (var, drawn) in numbers {
+                    h.write_id(var.0);
+                    h.write_f64_bits(*drawn);
+                }
+                h.write_u64(values.len() as u64);
+                for (var, value) in values {
+                    h.write_id(var.0);
+                    match *value {
+                        crate::FreeValue::Continuous(value) => h.write_f64_bits(value),
+                        crate::FreeValue::Count(count) => h.write_u64(count.cast_unsigned()),
                     }
                 }
             }

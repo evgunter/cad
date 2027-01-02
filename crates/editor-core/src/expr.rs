@@ -2305,7 +2305,7 @@ impl crate::spoken::Say for EvalError {
                 write!(
                     f,
                     " was only drawn in its profile, and nothing fixes it. {}",
-                    Recourse("hold it where it was drawn, or give it a value of its own")
+                    Recourse("hold it where it was drawn, or redefine it as a free variable")
                 )
             }
             Self::ModByNonPositive(by) => write!(

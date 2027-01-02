@@ -283,7 +283,8 @@ impl Changed {
     pub(super) fn between(a: &ProfileDoc, b: &ProfileDoc) -> Self {
         let nodes = apart(&a.nodes, &b.nodes, Node::bit_eq);
         let vars = apart(&a.vars, &b.vars, crate::Var::bit_eq);
-        let mut changed: BTreeSet<Item> = (nodes.into_iter().map(Item::Node))
+        let drawn = apart(&a.drawings, &b.drawings, crate::drawing::DrawnWith::bit_eq);
+        let mut changed: BTreeSet<Item> = (nodes.into_iter().chain(drawn).map(Item::Node))
             .chain(vars.into_iter().map(Item::Var))
             .collect();
         // What only one holds is among those already.
@@ -338,9 +339,8 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
         appearance: _,
         labels: _,
         product: _,
-        // Evaluation reads a number where its definition says, and none of
-        // the values that stood beside it.
-        drawings: _,
+        // A profile's content key covers its drawing.
+        drawings: all_drawings,
         // Derived from the fields above, and empty in the cut.
         kept: _,
     } = doc;
@@ -368,6 +368,10 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
     for var in vars.values_mut() {
         var.keep_yields(|yielded| held.contains(&yielded));
     }
+    let drawings = (all_drawings.iter())
+        .filter(|(profile, _)| nodes.contains_key(profile))
+        .map(|(&profile, row)| (profile, row.clone()))
+        .collect();
     let cut = crate::Doc {
         id: *id,
         mint: crate::mint::Mint::empty(),
@@ -379,7 +383,7 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
         appearance: BTreeMap::new(),
         labels: BTreeMap::new().into(),
         product: None,
-        drawings: BTreeMap::new(),
+        drawings,
         kept: crate::kept::Kept::default(),
     };
     #[cfg(debug_assertions)]
@@ -583,7 +587,8 @@ mod tests {
     /// A cut holds the numbers sketched in a profile it holds, one that no
     /// step reads among them: a loose one refuses the profile in the cut
     /// as it does in the document. And it holds the profile that a number
-    /// it reads is drawn in.
+    /// it reads is drawn in. A profile's drawing goes with it, so a cut that
+    /// holds the profile does not stand where the drawing is another.
     #[test]
     fn a_cut_holds_what_a_sketched_number_stands_on() {
         use crate::{
@@ -606,11 +611,11 @@ mod tests {
             )
             .doc;
         }
-        let circle = |radius| {
+        let circle = |x, radius| {
             Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
+                        centre: [x, len(0.0)],
                         radius,
                     }
                     .into(),
@@ -620,9 +625,10 @@ mod tests {
             })
         };
         let mut minted = Vec::new();
-        for radius in [len(2.0), Formula::named(name("w"), Dimension::Length)] {
+        let of = |var| Formula::named(name(var), Dimension::Length);
+        for centre in [of("w"), len(0.0)] {
             let edit = DocEdit::InsertNode {
-                node: Box::new(circle(radius)),
+                node: Box::new(circle(centre, of("w"))),
                 fresh: Vec::new(),
             };
             let applied = apply(&doc, edit);
@@ -632,10 +638,32 @@ mod tests {
         let [profile, reader] = minted[..] else {
             unreachable!("two were inserted")
         };
-        for var in ["w", "spare"] {
-            let var = name(var).into();
+        // `spare` is drawn while a step reads it, and then none does.
+        for x in ["spare", "w"] {
+            let Node::Profile(program) = circle(of(x), of("w")) else {
+                unreachable!("a circle is a profile")
+            };
+            let Some(Node::Profile(held)) = doc.node(profile) else {
+                unreachable!("it stands")
+            };
+            let ids = held
+                .ids
+                .iter()
+                .map(|ids| ids.iter().copied().map(Some).collect());
+            let edit = DocEdit::SetProgram {
+                node: profile,
+                ids: ids.collect(),
+                loops: program.loops,
+                fresh: Vec::new(),
+            };
+            doc = apply(&doc, edit).doc;
+            let var = name(x).into();
             doc = apply(&doc, DocEdit::Sketch { var, profile }).doc;
         }
+        let mut drawing = doc.drawing(profile).expect("it is drawn");
+        let beside = drawing.values.values_mut().next().expect("a typed zero");
+        *beside = crate::FreeValue::Continuous(7.0);
+        let redrawn = apply(&doc, DocEdit::Redraw { profile, drawing }).doc;
         for seed in [profile, reader] {
             let seeds = Seeds {
                 nodes: [seed].into(),
@@ -645,6 +673,8 @@ mod tests {
             assert_eq!(cut.doc.upstream(seed), doc.upstream(seed));
             assert_eq!(cut.doc.loose_in(profile), doc.loose_in(profile));
             assert_eq!(cut.doc.loose_in(profile).len(), 2);
+            assert_eq!(cut.doc.drawing(profile), doc.drawing(profile));
+            assert!(!cut.stands(&Changed::between(&doc, &redrawn)));
         }
     }
 }

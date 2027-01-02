@@ -635,22 +635,19 @@ pub const NODE_KINDS: [&str; 23] = [
 /// It is a SUBSET, deliberately and visibly: `SetMembers`,
 /// `SetLoftSections`, `RemoveConstraint`, `RemoveConstraints`,
 /// `RenameVar`, `DeleteVar`, `UpdateReference`, `SetBoundShape`,
-/// `Sketch`, `SetHeld` and `Redraw` are arms of `DocEdit` that no corpus
-/// document authors, and listing them here would report permanent misses
-/// rather than covering anything. `AddConstraint` is not listed
-/// either: no corpus document authors one, its placements being
-/// written whole.
-/// `SetConstraints` is listed: a placement's bundle is written whole.
-/// `SetProduct` is listed: every document says its product.
-/// `SetYields` is listed: every document with a pattern says what its
-/// binder yields (D10 `[repetition]`).
-/// `SetProgram` is
-/// listed: `reshaped_rod` authors one, the first persisted in the
-/// tree. What guards the
-/// vocabulary itself is not this list but [`edit_kind`]'s match, which
-/// is exhaustive with no wildcard: a further `DocEdit` arm fails the
-/// BUILD there and its author then decides whether the corpus should
-/// exercise it, rather than the arm slipping in unnamed.
+/// `Sketch`, `SetHeld`, `Redraw` and `CarryDrawing` are arms of `DocEdit`
+/// that no corpus document authors, and listing them here would report
+/// permanent misses rather than covering anything. `AddConstraint` is not
+/// listed either: no corpus document authors one, its placements being
+/// written whole. `SetConstraints` is listed: a placement's bundle is
+/// written whole. `SetProduct` is listed: every document says its
+/// product. `SetYields` is listed: every document with a pattern says
+/// what its binder yields (D10 `[repetition]`). `SetProgram` is listed:
+/// `reshaped_rod` authors one, the first persisted in the tree. What
+/// guards the vocabulary itself is not this list but [`edit_kind`]'s
+/// match, which is exhaustive with no wildcard: a further `DocEdit` arm
+/// fails the BUILD there and its author then decides whether the corpus
+/// should exercise it, rather than the arm slipping in unnamed.
 ///
 /// `m4_pr8_corpus`'s `vocabulary_coverage_is_total` reads this list and
 /// the tally in both directions, so a kind listed and never exercised
@@ -800,6 +797,7 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::Sketch { .. } => "Sketch",
         DocEdit::SetHeld { .. } => "SetHeld",
         DocEdit::Redraw { .. } => "Redraw",
+        DocEdit::CarryDrawing { .. } => "CarryDrawing",
         DocEdit::RenameVar { .. } => "RenameVar",
         DocEdit::DeleteVar { .. } => "DeleteVar",
         DocEdit::Rebind { .. } => "Rebind",

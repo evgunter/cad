@@ -3034,6 +3034,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::Sketch { .. }
         | DocEdit::SetHeld { .. }
         | DocEdit::Redraw { .. }
+        | DocEdit::CarryDrawing { .. }
         | DocEdit::SetTolerance { .. }
         | DocEdit::RemoveConstraint { .. }
         | DocEdit::RemoveConstraints { .. }

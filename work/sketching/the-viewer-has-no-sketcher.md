@@ -25,6 +25,10 @@ editor, and not a document of its own.
 - Drag a loose or held point. It previews, commits on release as one edit,
   and stops where the way stops.
 - A refusal lights the numbers or the relations it names.
+- A sketched number is shown with its value. Today the variables list
+  leaves out a named one (`listed` in `crates/viewer/src/props.rs`), and a
+  formula that reads an unnamed one shows it as having no value
+  (`shown_formula`, there).
 
 20 points: two hard rows (the picks and the tones; the drag) and a medium
 one (the refusals), by the shape of the profile editor's earlier rows.

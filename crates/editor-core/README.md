@@ -60,7 +60,7 @@ and the profile-parameter lift (PP1–PP6). Beside it:
 
 | Decisions | Modules |
 |---|---|
-| Sketches W1, W4, W5 | `src/drawing.rs` (`Drawing`, `DrawingFault`, `Doc::drawing`, `Doc::read_by_profile`); `src/var.rs` (`Sketched`); `src/edit.rs` (`Sketch`, `SetHeld`, `Redraw`); `src/doc.rs` (`Doc::upstream_of`, `Doc::bind_definitions`); `src/eval/mod.rs` (`NodeErrorKind::LooseNumbers`) |
+| Sketches W1, W4, W5 | `src/drawing.rs` (`Drawing`, `DrawingFault`, `Doc::drawing`, `Doc::read_by_profile`); `src/var.rs` (`Sketched`); `src/edit.rs` (`Sketch`, `SetHeld`, `Redraw`, `CarryDrawing`); `src/doc.rs` (`Doc::upstream_of`, `Doc::bind_definitions`); `src/eval/mod.rs` (`NodeErrorKind::LooseNumbers`) |
 | Group boolean | `src/eval/wire.rs` (`images_apart`, `fold_members`); `src/eval/counters.rs` (`judgements`); `crates/topo/src/separation.rs` (`Separation::apart`); `crates/topo/src/boolean/nary.rs` (`Apart`, `nary_boolean_apart`) |
 | Profile lift PP1–PP6 | `src/eval/wire.rs` (`prepare_profile`, `lane_profile`, `section_value`); `src/eval/mod.rs` (`ProfileLane`, `content_key`); `src/eval/anchor.rs` (`derive_naming`); `src/program.rs` (resolution at `T`); `crates/profile/src/structure.rs`; `crates/profile/src/path/program.rs` (`replay_recording`, `replay_guided`); `crates/profile/src/validate.rs` (`validate_recording`, `validate_guided`); consumers `src/drive.rs`, `src/stackup.rs` |
 
@@ -96,12 +96,14 @@ silence.
   drawn on, in the definitions of those, and in each operation that they
   stand on. A number sketched in another profile is read as a value, and
   nothing beyond it. What is worked out from the profile's own numbers is
-  no value read.
+  no value read, and an edit that makes a value so drops it.
+- *What has no value to record is left out*: another profile's loose
+  number, which that profile refuses for, and what is worked out from one.
 - *A drawing goes with what it is of.* Deleting the profile deletes its
-  sketched numbers, and reports each that has a name. Dropping a step takes
-  its unnamed numbers (VR7) and leaves a named one, which still has to be
-  fixed. The last number takes the drawing with it, and a deleted variable
-  its value.
+  sketched numbers, named or not (VR7), and reports each that has a name.
+  Dropping a step takes its unnamed numbers and leaves a named one, which
+  still has to be fixed. The last number takes the drawing with it, and a
+  deleted variable its value.
 - *A copy never makes a drawn number one that was meant.* A profile's
   second writing would read its unnamed numbers again, so it is refused
   until they are named (VR7). A split and an inline carry the numbers, the
@@ -151,21 +153,32 @@ solution through the document.
 - A drag is a path the user supplies, so it may author the proposal.
   Crossing the wall where the margin vanishes is recorded as their
   explicit intent.
-- The acts today are two. Sketching a number (`Sketch`) draws it at the
-  value it has, and records each value read that the drawing lacks; what
-  the drawing held stands. A redraw (`Redraw`) carries the numbers it moves
-  and the values it was made with, whole, as the edit's own data.
-- A number made ordinary again (`DefineVar`) leaves where it was drawn
-  among the values, since the profile now reads it as one.
+- *Each act writes the values beside the numbers whole*, as they stand at
+  it, so a drawing never mixes two moments. The numbers that it does not
+  move stay where they were drawn.
+  - Sketching a number (`Sketch`) draws it at the value it has. A step of
+    the profile has to read it.
+  - A redraw (`Redraw`) carries the numbers it moves and the values it was
+    made with, as the edit's own data. They are each value that the
+    profile reads, and no other.
+  - Making a number ordinary again (`DefineVar`) takes it from the
+    numbers. The profile now reads it as a value, so it is written among
+    them where it was drawn: the value that the act gives it is a changed
+    value.
+- No other edit writes one. A hold (`SetHeld`) moves nothing. A split and
+  an inline write in the other document what the last act wrote in this
+  one (`CarryDrawing`).
+- An edit of the steps, or of a definition above them, can leave the
+  drawing without a value that the profile now reads. The next act
+  records it.
 
 **W5 — It is an ordinary node.** The profile's value is what replays from
 the solved numbers, a refusal poisons only descendants, and the drawing
 is an input to the content key.
 
-- The key covers what the result depends on. Where every number is held
-  that is the numbers, by the values that the steps resolve to. The values
-  beside them are not in it: they matter to a solve
-  (`work/sketching/a-sketch-has-no-constraint-solver.md`).
+- The key covers the drawing whole, the values beside the numbers among
+  it. A change of one builds the profile again, and with every number held
+  it builds the same.
 - A formula elsewhere that reads a sketched number reads the profile's
   result, so its node depends on the profile (`Doc::upstream_of`), and two
   profiles that read each other's numbers are a loop. The profile's own

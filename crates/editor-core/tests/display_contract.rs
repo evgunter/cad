@@ -3046,6 +3046,7 @@ test_utils::f6_variants! {
         ValueRemeasured,
         AnonymousVarRemoved,
         SketchedNumberRemoved,
+        ToleranceDropped,
         YieldRemoved,
         BoundDropped,
     ];
@@ -3247,6 +3248,16 @@ fn maintenance_display_says_what_the_edit_did() {
                 profile: held(5, "Profile"),
             },
             vec!["width", "Profile 000000000005"],
+        ),
+        (
+            Maintenance::ToleranceDropped {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(editor_core::VarName::from_static("width")),
+                ),
+                distribution: editor_core::Distribution::Normal { sigma: 0.001 },
+            },
+            vec!["width", "the tolerance it carried is gone"],
         ),
         (
             Maintenance::YieldRemoved {

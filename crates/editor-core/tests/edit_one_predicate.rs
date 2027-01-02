@@ -1,12 +1,12 @@
 //! **Document predicates with one home each, asked by both doors.**
 //!
 //! An assertion's bound against the measure it constrains, an A11
-//! placement row, the recorded ε, a document parameter's declaration and its floats: each
-//! rule is stated once — `Node::assertion_bound_fault`,
+//! placement row, the recorded ε, a document parameter's declaration and
+//! its floats: each rule is stated once — `Node::assertion_bound_fault`,
 //! `doc::placement_fault`, `doc::epsilon_admissible`,
-//! `FreeVar::is_continuous_count`, `FreeVar::first_non_finite` — and
-//! the edit door and the persistence door each render the one answer
-//! in their own vocabulary.
+//! `FreeVar::is_continuous_count`, `FreeVar::first_non_finite` — and the
+//! edit door and the persistence door each render the one answer in their
+//! own vocabulary.
 //!
 //! **What that buys, stated exactly**: for each rule below, the two
 //! doors cannot come to disagree about it, because there is one

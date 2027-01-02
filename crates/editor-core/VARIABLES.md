@@ -35,9 +35,10 @@ resolved.
 
 - The kind is fixed at minting: a new kind is a new variable.
 - `def` is `Free { value, unit, distribution }`, `Defined(Expr)`,
-  `Sketched { profile, drawn, unit, held }`, or a read or construction: `Output { node, port }`, `Select { body, names
-  }`, `Source(body)`, a `Pose`, a `Pick`, an `Index`. A `Count` holds an
-  exact integer, and may be a binder's index. A `Text(string)` and a
+  `Sketched { profile, drawn, unit, held }`, or a read or construction:
+  `Output { node, port }`, `Select { body, names }`, `Source(body)`, a
+  `Pose`, a `Pick`, an `Index`. A `Count` holds an exact integer, and may
+  be a binder's index. A `Text(string)` and a
   `Font(reader, file)` are free too (DESIGN `[variables.text]`):
   - a text has a minted id for each of its characters, and an edit of it
     keeps the ids of the beginning and the end that the two strings
@@ -47,7 +48,6 @@ resolved.
     once beside it, and a store has it once for every version that names
     it. Neither the edit door nor a load asks whether a font reads: that
     is found when something is drawn with it (DESIGN `[recipe.doors]`).
-  exact integer, and may be a binder's index.
 - A sketched number is a `Length`, an `Angle` or a `Scalar` drawn in the
   one profile it names (DESIGN `[sketches]`; `README.md`, W1). Its unit
   gives its kind, and no unit measures a count.
@@ -112,6 +112,9 @@ operator tree is a constant, and so is a lone `0`.
 - A named variable may stand unused, and is then reported (the `unused`
   check), never removed. An operation's output is a byproduct unless
   named, so the operation is what is reported.
+- **A variable whose definition belongs to a node goes with the node**,
+  named or not: a deleted operation's outputs, and the numbers sketched in
+  a deleted profile (`README.md`, W1).
 - The doors: declare; set value, unit or distribution; define (free to
   defined and back, one identity); sketch, hold, let go and redraw
   (`README.md`, W4); rename; delete; set a slot from a `Formula`.

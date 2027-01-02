@@ -2,11 +2,13 @@
 id: a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant
 kind: unit
 title: A number in a profile step can be sketched (drawn, not meant) or held where it was drawn, and the profile keeps its drawing
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: H
 refs: [S40]
+pr: 11686
 ---
 
 DESIGN `[sketches.drawn]`, `[sketches.fixed]`, `[sketches.drawing]`; W1

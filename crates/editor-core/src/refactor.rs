@@ -720,11 +720,14 @@ fn carry<E>(
     Ok((node_map, step_map, section_map, strut_map, out_map))
 }
 
-/// **Each carried profile's drawing**, once every node is in: its numbers
-/// sketched in the carried profile and held as they were, and the values
-/// it was drawn with, each read by its carried variable. A value of one
-/// that did not cross, which the carried profile reads no more, stays
-/// behind.
+/// **Each carried profile's drawing**, once every node is in: its numbers,
+/// its holds and the values it was drawn with, each by its carried
+/// variable.
+///
+/// A value whose variable did not cross stays behind, and is not
+/// reported: the target has no such variable, so its profile reads no
+/// value there. An edit of the steps had left it unread, or it is read
+/// past what the target holds as a source.
 fn carry_drawings(
     source: &ProfileDoc,
     target: &mut Recording<'_, ProfileProgram>,
@@ -732,33 +735,29 @@ fn carry_drawings(
     nodes: &NodeMap,
 ) -> Result<(), EditError> {
     for (old, &profile) in nodes {
-        let Some(drawing) = source.drawing(*old) else {
+        let Some(crate::Drawing { numbers, values }) = source.drawing(*old) else {
             continue;
         };
-        for number in drawing.numbers.keys() {
-            let Some(&var) = vars.map.get(number) else {
-                continue;
-            };
-            target.apply(DocEdit::Sketch {
-                var: var.into(),
-                profile,
-            })?;
-            if source.sketched(*number).is_some_and(|it| it.held) {
-                target.apply(DocEdit::SetHeld {
-                    var: var.into(),
-                    held: true,
-                })?;
-            }
-        }
-        let values = (drawing.values.into_iter())
-            .filter_map(|(var, value)| Some((*vars.map.get(&var)?, value)))
+        let carried = |number: VarId| {
+            vars.map.get(&number).copied().unwrap_or_else(|| {
+                unreachable!("a carried profile's sketched numbers go with it, read or not")
+            })
+        };
+        let held = (numbers.keys())
+            .filter(|&&number| source.sketched(number).is_some_and(|it| it.held))
+            .map(|&number| carried(number))
             .collect();
-        target.apply(DocEdit::Redraw {
+        target.apply(DocEdit::CarryDrawing {
             profile,
             drawing: crate::Drawing {
-                numbers: BTreeMap::new(),
-                values,
+                numbers: (numbers.into_iter())
+                    .map(|(number, drawn)| (carried(number), drawn))
+                    .collect(),
+                values: (values.into_iter())
+                    .filter_map(|(var, value)| Some((*vars.map.get(&var)?, value)))
+                    .collect(),
             },
+            held,
         })?;
     }
     Ok(())
@@ -4957,7 +4956,8 @@ pub fn split(
         maintenance: mut remainder_maintenance,
         ..
     } = remainder.finish().map_err(rem_refused)?;
-    // A sketched number that moved with its profile is in the part.
+    // A sketched number that moved with its profile was not lost: the part
+    // has it, and its drawing.
     remainder_maintenance.retain(|row| {
         !matches!(row, Maintenance::SketchedNumberRemoved { var, .. } if moving.contains(&var.id()))
     });

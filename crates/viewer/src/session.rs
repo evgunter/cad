@@ -8374,6 +8374,7 @@ impl DocSession {
             | DocEdit::Sketch { .. }
             | DocEdit::SetHeld { .. }
             | DocEdit::Redraw { .. }
+            | DocEdit::CarryDrawing { .. }
             // A subtree rewrite at an `ExprPath`, which no panel door
             // emits: the comparison it would want is against the
             // REBUILT ancestor rather than against the payload, and

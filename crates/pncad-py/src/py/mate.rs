@@ -1316,6 +1316,7 @@ impl Maintenance {
             | d::Maintenance::ProductOutsideWorld { .. }
             | d::Maintenance::AnonymousVarRemoved { .. }
             | d::Maintenance::SketchedNumberRemoved { .. }
+            | d::Maintenance::ToleranceDropped { .. }
             | d::Maintenance::YieldRemoved { .. } => None,
         }
     }
@@ -1346,6 +1347,7 @@ impl Maintenance {
             | d::Maintenance::ValueRemeasured { .. }
             | d::Maintenance::AnonymousVarRemoved { .. }
             | d::Maintenance::SketchedNumberRemoved { .. }
+            | d::Maintenance::ToleranceDropped { .. }
             | d::Maintenance::YieldRemoved { .. }
             | d::Maintenance::BoundDropped { .. } => Ok(None),
         }
