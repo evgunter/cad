@@ -134,22 +134,57 @@ fn two_sizes_are_flush_by_proof_where_they_name_one_row() {
         ("M6 twice", sizes(row("M6"), row("M6"), false), one),
         ("M6 of two tables", sizes(row("M6"), row("M6"), true), apart),
         (
-            "M6 and its numbers",
-            sizes(row("M6"), written(6.0, 1.0), false),
-            apart,
-        ),
-        (
-            "one number written twice",
-            sizes(written(6.0, 1.0), written(6.0, 1.0), false),
-            apart,
-        ),
-        (
             "one variable",
             sizes(reads_wide(), reads_wide(), false),
             one,
         ),
     ] {
         assert_eq!(got, want, "{what}");
+    }
+}
+
+/// **Two sizes' pitches are one length where they name one row or read one
+/// variable**, and not where they are one number.
+#[test]
+fn two_pitches_are_one_length_where_they_name_one_row() {
+    let (doc, table) = coarse("two_pitches");
+    let (doc, others) = declare(
+        doc,
+        "others",
+        VarDecl::Threads(ThreadTable::iso_metric_coarse()),
+    );
+    let free = VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0e-3));
+    let (doc, _) = declare(doc, "wide", free);
+    let reads_wide = || ThreadSize::Written {
+        diameter: mm(6.0),
+        pitch: named("wide"),
+    };
+    for (what, one, two, of, alike) in [
+        ("M6 and M7", row("M6"), row("M7"), table, false),
+        ("M6 twice", row("M6"), row("M6"), table, true),
+        ("M6 of two tables", row("M6"), row("M6"), others, false),
+        (
+            "M6 and its numbers",
+            row("M6"),
+            written(6.0, 1.0),
+            table,
+            false,
+        ),
+        (
+            "one number written twice",
+            written(6.0, 1.0),
+            written(6.0, 1.0),
+            table,
+            false,
+        ),
+        ("one variable", reads_wide(), reads_wide(), table, true),
+    ] {
+        let (doc, _) = declare(doc.clone(), "one", VarDecl::size(table, one));
+        let (doc, _) = declare(doc, "two", VarDecl::size(of, two));
+        let pitch = |name| VarDecl::Defined(length(name, ThreadLength::Pitch));
+        let (doc, a) = declare(doc, "a", pitch("one"));
+        let (doc, b) = declare(doc, "b", pitch("two"));
+        assert_eq!(doc.lower_alike(a, b), alike, "{what}");
     }
 }
 
