@@ -1,0 +1,25 @@
+---
+id: a-rod-cut-from-a-bend-takes-minutes-to-refuse-over-a-box-since-its-crossings-have-a-closed-form
+kind: issue
+title: A rod cut from a bend over a box takes 24 minutes to refuse: the region's meetings are decided on products of the crossings' closed forms
+status: open
+opened: 2027-01-02
+priority: P2
+cost: M
+---
+
+
+A pipe's bend of mean radius 3 less a rod of radius 0.5 + p that stands half a unit off its start, p over ±1e-6, one leaf at
+`Sym<Interval>`, ε 1e-9, on a shared cloud machine. The members build at `f64` at once.
+
+| the crossing's root | the document |
+|---|---|
+| searched | refuses in about 7 s, on `ConicQuadricRead::SubSide` |
+| in closed form | refuses in about 24 minutes, as `FallbackExtentUnsupported` |
+
+The refusal is the later stage's: the root is no longer what stops it. Six samples of the stack over seven minutes are all
+inside the symbolic tier, reducing products and quotients of forms (`sym::form::settle_parts`, `Poly::div_exact_capped`),
+asked by `topo::region`: three by `region::meetings` through `curve_pair::Span::end_rule`, and three by a region leg's
+comparison of two ends. No sample found the time in the root itself.
+
+**Not traced**: whether a cap that bounds a form's size should have met these, and which of the crossing's terms grow.
