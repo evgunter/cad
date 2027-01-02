@@ -501,7 +501,9 @@ fn a_box_near_a_generators_direction_reads_a_root_as_its_members_do() {
                     .filter_map(|k| read(pose, (moves, k * half))?.into_iter().find(near))
                     .collect();
                 let held = |t: f64| over.iter().find(|o| o.lo() <= t && t <= o.hi());
-                let root = held(members[0]).expect("the box holds its members' root");
+                let Some(root) = held(members[0]) else {
+                    panic!("the box holds its members' root")
+                };
                 for &t in &members {
                     assert!(root.lo() <= t && t <= root.hi(), "{pose:?} {moves}: {t}");
                 }
