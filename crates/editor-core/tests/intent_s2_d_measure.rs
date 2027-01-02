@@ -52,8 +52,11 @@ fn slabs(seed: &str, depth: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     (doc, a, b)
 }
 
-fn caps(node: RecipeNodeId) -> [editor_core::SitedRef; 2] {
-    [cap_ref(node, CapEnd::Start), cap_ref(node, CapEnd::End)]
+fn caps(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> [editor_core::SitedRef; 2] {
+    [
+        cap_ref(doc, node, CapEnd::Start),
+        cap_ref(doc, node, CapEnd::End),
+    ]
 }
 
 fn verdict(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
@@ -74,8 +77,8 @@ fn verdict(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> AssertionVerd
 #[test]
 fn measure_arithmetic_is_a_definition_the_assertion_reads() {
     let (doc, a, b) = slabs("s2d-arith", 2.5);
-    let [a0, a1] = caps(a);
-    let [b0, b1] = caps(b);
+    let [a0, a1] = caps(&doc, a);
+    let [b0, b1] = caps(&doc, b);
     let (doc, measured) = fixture::measure(
         doc,
         &[
@@ -193,7 +196,7 @@ fn an_observed_variable_is_read_only_by_an_assertion() {
     let (doc, measure) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
-        caps(a).to_vec(),
+        caps(&doc, a).to_vec(),
     );
     let out = fixture::output(&doc, measure);
     let refused = |doc: &ProfileDoc, edit: DocEdit<editor_core::ProfileProgram>| match apply(
@@ -361,7 +364,7 @@ fn a_redefinition_over_a_measure_binds_after_the_measure_runs() {
     let (doc, measure) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
-        caps(a).to_vec(),
+        caps(&doc, a).to_vec(),
     );
     let out = fixture::output(&doc, measure);
     let doc = apply(
@@ -394,7 +397,7 @@ fn a_redefinition_over_a_measure_binds_after_the_measure_runs() {
 #[test]
 fn an_assertion_over_a_definition_is_poisoned_by_the_measure_under_it() {
     let (doc, a, b) = slabs("s2d-poison", 2.5);
-    let [a0, a1] = caps(a);
+    let [a0, a1] = caps(&doc, a);
     // Read at a copy of `b` standing in `a`'s space, as a measure's two
     // sites share one.
     let (doc, b_in) = fixture::stood_in(doc, b, a);
@@ -436,7 +439,7 @@ fn a_split_refuses_an_assertion_over_a_stranded_measure() {
     let (doc, measure) = fixture::measure_node(
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
-        caps(a).to_vec(),
+        caps(&doc, a).to_vec(),
     );
     let out = fixture::output(&doc, measure);
     let (doc, assertion) = insert(

@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 10] = [
+        let rows: [Row; 11] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -275,6 +275,11 @@ mod tests {
                 "cross_of_units",
                 r::read_cross_of_units,
                 Some(r::plain_cross_of_units),
+            ),
+            (
+                "meet_of_planes",
+                r::read_meet_of_planes,
+                Some(r::plain_meet_of_planes),
             ),
         ];
         let samples = [

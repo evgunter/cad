@@ -10,12 +10,17 @@ import math
 import unittest
 
 from pncad import (
+    Coord,
     Doc,
     DocEdit,
     EditError,
     EvaluationError,
     FreeVar,
+    Formula,
     LiteralError,
+    Mate,
+    MateSense,
+    MateValue,
     Node,
     Pose2Def,
     ScrewStance,
@@ -24,6 +29,7 @@ from pncad import (
     evaluate,
     load,
     mm,
+    rad,
     start,
 )
 
@@ -82,6 +88,33 @@ class TestScrewSweep(unittest.TestCase):
         thread = doc.insert(Node.path(m6()))
         rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(UPRIGHT), 1 * mm, 1.5)))
         self.assertHolds(doc, rod, 1.5 * m6_climb())
+
+    def test_a_disc_is_mated_onto_a_rods_axis_and_cuts_it(self):
+        doc = Doc()
+        thread = doc.insert(Node.path(m6()))
+        rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(UPRIGHT), 1 * mm, 1.5)))
+        self.assertEqual([doc.output(rod, port).kind for port in range(3)], ["body", "axis", "space"])
+        # A disc drawn seven millimetres off, from 0.9 mm up.
+        half = rectangle(doc, (7, 11), (0.9, 2))
+        disc = doc.insert(Node.revolve(half, Pose2Def.moved("y", (7 * mm, 0 * mm)), Formula.angle_in(math.tau, rad)))
+        onto = [
+            Mate(doc.output(disc, 1), doc.output(rod, 1), sense=MateSense.Same),
+            MateValue(Coord.slide(), Formula.zero("length")),
+            MateValue(Coord.spin(), Formula.zero("angle")),
+        ]
+        cutter = doc.insert(Node.place(doc.output(disc, 0), doc.space(rod), onto))
+        cut = doc.insert(Node.subtract(doc.output(rod, 0), cutter))
+        self.assertHolds(doc, cut, 0.9 * m6_climb())
+        with self.assertRaises(EditError) as refused:
+            doc.insert(Node.subtract(rod, cutter))
+        self.assertEqual(refused.exception.variant, "ambiguous_output")
+
+    def test_a_sweep_along_a_path_has_no_axis(self):
+        doc = Doc()
+        wire = rectangle(doc, (-1, 1), (-1, 1))
+        way = doc.insert(Node.path(start((0 * mm, 0 * mm)).line_to((9 * mm, 0 * mm)).end()))
+        swept = doc.insert(Node.sweep(wire, SweepMotion.path(way, Formula.zero("angle"))))
+        self.assertEqual([doc.output(swept, port).kind for port in range(2)], ["body", "space"])
 
     def test_a_twisted_bar(self):
         doc = Doc()

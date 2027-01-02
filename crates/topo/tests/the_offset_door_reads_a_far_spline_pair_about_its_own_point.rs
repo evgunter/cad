@@ -114,7 +114,7 @@ fn derived(
         Some(topo::SectionLane::f64()),
         (a, b),
         (seed, span),
-        &region,
+        (&region).into(),
         geom_core::test_support::fixture_lever(1.0),
         band,
     ) {

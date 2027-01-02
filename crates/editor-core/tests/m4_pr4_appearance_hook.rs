@@ -144,7 +144,11 @@ fn gap_fixture() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    let cap = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     (doc, a, uni, cap)
 }
@@ -251,7 +255,11 @@ fn node_gone_loss_enriches_with_the_derived_deletion_edit() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::Start));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::Start, geom_core::Tol::witness()),
+    );
     // Read in the lower half of a split of the extrude, which passes
     // the cap through unchanged, so the entry's read outlives the
     // name's minting node: the loss is the name's, `NodeGone`.
@@ -631,7 +639,11 @@ fn suggestion_map_is_total_over_the_store() {
         (0.0, 1.0),
         1.0,
     );
-    let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        ext,
+        editor_core::test_support::cap_role(&doc, ext, CapEnd::End, geom_core::Tol::witness()),
+    );
     let doc = set(doc, cap.clone(), red());
     let ev = run(&doc);
     let suggestions = appearance_rebind_suggestions(doc.appearance(), &ev);

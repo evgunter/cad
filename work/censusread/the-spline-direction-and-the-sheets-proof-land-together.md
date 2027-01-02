@@ -2,11 +2,14 @@
 id: the-spline-direction-and-the-sheets-proof-land-together
 kind: issue
 title: PR 11070 lets a body that crosses itself pass until PR 11499 is in, so the two land together
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P0
 cost: E
 refs: [two-overlapping-jaws-are-proved-apart-but-for-the-bound-on-pairs]
+pr: 11499
+branch: censusread/spline-face-direction
 ---
 
 For whoever lands them. Found while carrying both over main (EMBEDGATE,
@@ -42,3 +45,9 @@ and `sweep` (3,400), each at ε 1e-9, 1e-6 and 1.37e-12; `editor-core` and
 ## Done when
 
 Both are on main.
+
+## How it closed
+
+PR 11499 holds PR 11070 and lands with it. Both rows of the trial are in it:
+`census::overlap_row`, and `the_error_holds_the_edge_on_a_stretched_quadric` in
+`census/ground_rows.rs` with its argument at `Sheet`.

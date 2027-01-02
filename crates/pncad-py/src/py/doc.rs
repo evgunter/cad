@@ -10,6 +10,7 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::{BoundaryEdit, ErrorClass};
 use crate::py::typed_err;
 use crate::tags::{edit_error_tag, edit_inner_variant_tag, persist_error_tag, workspace_error_tag};
@@ -230,6 +231,11 @@ fn boundary_edit_err(py: Python<'_>, refusal: BoundaryEdit<'_>, message: String)
             &crate::edit_payload::EditPayload::NONE,
         ),
     )
+}
+
+/// Raise `EditError` for what is no table of threads, or no thread's name.
+pub(crate) fn table_err(py: Python<'_>, fault: &d::ThreadTableFault) -> PyErr {
+    boundary_edit_err(py, BoundaryEdit::Threads(fault), fault.to_string())
 }
 
 /// Raise `PersistError` carrying the refusal's stable tag and the
@@ -900,7 +906,6 @@ impl NodeId {
     }
 
     fn __hash__(&self) -> u64 {
-        let _tol = Tol::witness();
         self.0.0.digest()
     }
 }
@@ -957,7 +962,7 @@ impl Doc {
                     && held.kind().dimension().is_none()
                 {
                     return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                        "{} is an operation's output of kind {}, which no expression reads",
+                        "{} is a variable of kind {}, which has no value of its own",
                         pncad::document::sentence!(
                             pncad::document::Speaker::TAG.var(&self.inner.spoken_var(var))
                         ),
@@ -973,7 +978,11 @@ impl Doc {
                     | d::VarDef::Pose(_)
                     | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
-                    | d::VarDef::Source(_) => held.kind().dimension(),
+                    | d::VarDef::Source(_)
+                    | d::VarDef::Threads(_)
+                    | d::VarDef::Size(_)
+                    | d::VarDef::Text(_)
+                    | d::VarDef::Font(_) => held.kind().dimension(),
                 });
                 let Some(dim) = dim else {
                     let unheld = d::EvalError::UnresolvedVar { var };
@@ -1044,8 +1053,9 @@ impl Doc {
         &mut self,
         node: d::AuthoredNode,
         label: Option<d::Label>,
+        tol: Tol,
     ) -> Result<NodeId, d::EditError> {
-        self.minting(label, |action| action.insert(node))
+        self.minting(label, tol, |action| action.insert(node))
     }
 
     /// `insert_node` for an insert spelled as its [`d::DocEdit`] — the
@@ -1054,8 +1064,9 @@ impl Doc {
         &mut self,
         edit: d::DocEdit<d::ProfileProgram>,
         label: Option<d::Label>,
+        tol: Tol,
     ) -> Result<NodeId, d::EditError> {
-        self.minting(label, |action| {
+        self.minting(label, tol, |action| {
             let minted = action.apply(edit)?;
             Ok(minted.unwrap_or_else(|| unreachable!("an accepted insert mints a node")))
         })
@@ -1065,11 +1076,11 @@ impl Doc {
     fn minting(
         &mut self,
         label: Option<d::Label>,
+        tol: Tol,
         insert: impl FnOnce(
             &mut d::Recording<'_, d::ProfileProgram>,
         ) -> Result<d::RecipeNodeId, d::EditError>,
     ) -> Result<NodeId, d::EditError> {
-        let tol = Tol::witness();
         let mut action = d::Recording::start(&self.inner, tol);
         let id = insert(&mut action)?;
         if let Some(label) = label {
@@ -1102,7 +1113,7 @@ impl Doc {
     #[new]
     #[pyo3(signature = (seed = None))]
     fn new(py: Python<'_>, seed: Option<&str>) -> PyResult<Self> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let inner = match seed {
             Some(seed) => crate::identity::derived(seed, tol),
             // The tag is the store's own, through `crate::tags`, not a
@@ -1157,7 +1168,7 @@ impl Doc {
     /// widening every caller's return type for it would be paying for
     /// strands in documents that have none.
     fn apply(&mut self, py: Python<'_>, edit: &DocEdit) -> PyResult<Option<NodeId>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let applied = d::apply(&self.inner, &edit.inner, tol).map_err(|err| edit_err(py, &err))?;
         Ok(self.accept(applied).minted.map(NodeId))
     }
@@ -1304,10 +1315,10 @@ impl Doc {
     }
 
     /// **The piece every canonical segment of the profile at `profile`
-    /// is**, one list per canonical loop (0 the outer loop, then the
-    /// holes in description order), one piece per canonical segment in
-    /// the loop's canonical traversal from its authored start — under
-    /// the document's current parameter values.
+    /// is**, one list per canonical loop (each region's outer loop, then
+    /// its holes, regions and holes in description order), one piece per
+    /// canonical segment in the loop's canonical traversal from its
+    /// authored start — under the document's current parameter values.
     ///
     /// The positional reading, for a caller that holds no handle;
     /// `Doc.piece` spells a piece from the handle its authoring call
@@ -1322,7 +1333,7 @@ impl Doc {
     fn pieces(&self, profile: &NodeId) -> PyResult<Vec<Vec<super::step::Piece>>> {
         let program = profile_of(&self.inner, profile)?;
         let pieces = program
-            .pieces(&self.inner.var_env::<f64>(), Tol::witness())
+            .pieces(&self.inner.var_env::<f64>(), run_tol()?)
             .map_err(|refusal| {
                 pyo3::exceptions::PyValueError::new_err(format!(
                     "{} has no pieces under the current values: {refusal}",
@@ -1410,7 +1421,7 @@ impl Doc {
     #[pyo3(signature = (*, label=None))]
     fn new_space(&mut self, py: Python<'_>, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
-        self.insert_node(d::Node::Space, label)
+        self.insert_node(d::Node::Space, label, run_tol()?)
             .map_err(|err| edit_err(py, &err))
     }
 
@@ -1449,8 +1460,7 @@ impl Doc {
             constraints: super::mate::bundle(constraints),
             fresh: Vec::new(),
         };
-        let applied =
-            d::apply(&self.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+        let applied = d::apply(&self.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
         let record = self.accept(applied);
         Ok(record
             .minted_constraints
@@ -1486,7 +1496,7 @@ impl Doc {
         by: &super::mate::Mate,
         resolver: Option<&super::store::Workspace>,
     ) -> PyResult<Option<super::mate::Mate>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let opts = d::EvalOptions {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
@@ -1532,7 +1542,7 @@ impl Doc {
         placement: &NodeId,
         mate: &super::mate::Mate,
     ) -> PyResult<super::mate::MateRef> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let mut action = d::Recording::start(&self.inner, tol);
         let edit_failed = |err: d::EditError| edit_err(py, &err);
         let minted = action
@@ -1582,7 +1592,7 @@ impl Doc {
             ..d::EvalOptions::default()
         };
         let mates = mates.into_iter().map(|m| m.0).collect();
-        self.minting(label, |action| {
+        self.minting(label, run_tol()?, |action| {
             action.place_mated(
                 source.read(),
                 target.read(),
@@ -1842,7 +1852,7 @@ impl Doc {
     #[pyo3(signature = (node, *, label=None))]
     fn insert(&mut self, py: Python<'_>, node: &Node, label: Option<&str>) -> PyResult<NodeId> {
         let label = label.map(|text| label_from_text(py, text)).transpose()?;
-        self.insert_node(node.inner.clone(), label)
+        self.insert_node(node.inner.clone(), label, run_tol()?)
             .map_err(|err| edit_err(py, &err))
     }
 
@@ -1863,7 +1873,7 @@ impl Doc {
     ) -> PyResult<Measured> {
         let primitives: Vec<d::MeasurePrimitive<d::Operand>> =
             primitives.into_iter().map(|p| p.inner).collect();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let mut action = d::Recording::start(&self.inner, tol);
         let measured = action
             .measure(&primitives)
@@ -1911,7 +1921,7 @@ impl Doc {
             };
             return Err(edit_err(py, &foreign));
         }
-        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let mut action = d::Recording::start(&self.inner, run_tol()?);
         let assertion = claim
             .record(&mut action)
             .map_err(|err| edit_err(py, &err))?;
@@ -1951,7 +1961,7 @@ impl Doc {
                 &recount
                     .edit(&self.inner)
                     .map_err(|err| edit_err(py, &err))?,
-                Tol::witness(),
+                run_tol()?,
             )
             .map_err(|err| edit_err(py, &err))?;
         self.take_up(done.doc, done.maintenance);
@@ -1963,7 +1973,7 @@ impl Doc {
     /// gives, as one profile node in `body`'s space. Nothing is placed.
     /// `outline` is a closed loop (as `Node.profile` takes one) or a
     /// traced chain (as `Node.drawn_profile` takes one), or a list of
-    /// them, outer first; `traced` is the faces of that space a chain
+    /// them, in any order; `traced` is the faces of that space a chain
     /// reads the trace of, each `(body, name)`, by its place in the
     /// list. `face` is one of the opaque texts `Evaluation.all_faces` /
     /// `select` answered with.
@@ -2018,7 +2028,7 @@ impl Doc {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
         };
-        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let mut action = d::Recording::start(&self.inner, run_tol()?);
         let edit_failed = |err: d::EditError| edit_err(py, &err);
         let profile = action
             .draw_on_face(
@@ -2129,7 +2139,7 @@ impl Doc {
             resolver: seam(resolver),
             ..d::EvalOptions::default()
         };
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let done = d::take_over(
             &self.inner,
             &sources,
@@ -2191,8 +2201,12 @@ impl Doc {
         let constraints = constraints.map_or_else(|| d::stand().bundle(), super::mate::bundle);
         let (read, target) = (source.read(), target.read());
         Node::placed(py, read.clone(), target.clone(), constraints.clone())?;
-        self.insert_edit(d::DocEdit::place(read, target, constraints), label)
-            .map_err(|err| edit_err(py, &err))
+        self.insert_edit(
+            d::DocEdit::place(read, target, constraints),
+            label,
+            run_tol()?,
+        )
+        .map_err(|err| edit_err(py, &err))
     }
 
     /// **The assemble** (`⊔`): `members` side by side as the pieces of
@@ -2217,6 +2231,7 @@ impl Doc {
                 fresh: Vec::new(),
             },
             label,
+            run_tol()?,
         )
         .map_err(|err| edit_err(py, &err))
     }
@@ -2245,7 +2260,7 @@ impl Doc {
             &d::DocEdit::SetProduct {
                 product: body.map(OperandArg::read),
             },
-            Tol::witness(),
+            run_tol()?,
         )
         .map_err(|err| edit_err(py, &err))?;
         self.accept(applied);
@@ -2293,7 +2308,7 @@ impl Doc {
             at(toward),
             &opts,
             &d::CancelToken::new(),
-            Tol::witness(),
+            run_tol()?,
         )
         .map(|inner| super::pose::PoseDef { inner })
         .map_err(|refusal| {
@@ -2323,7 +2338,7 @@ impl Doc {
         mate: &super::mate::MateRef,
     ) -> PyResult<Vec<super::mate::MateRef>> {
         let at = mate.0;
-        let mut action = d::Recording::start(&self.inner, Tol::witness());
+        let mut action = d::Recording::start(&self.inner, run_tol()?);
         let edit_failed = |err: d::EditError| edit_err(py, &err);
         let minted = action
             .remove_mate(
@@ -2430,10 +2445,11 @@ impl Doc {
         Ok(out)
     }
 
-    /// **The document's free variables**, by identity, in declaration
-    /// order — the named ones and the anonymous ones (whose identity is
-    /// all an edit can address them by). A defined variable's
-    /// definition is [`Self::definition`].
+    /// **The document's free variables that hold a number**, by identity,
+    /// in declaration order — the named ones and the anonymous ones (whose
+    /// identity is all an edit can address them by). A text and a font are
+    /// free too, and are not among them. A defined variable's definition
+    /// is [`Self::definition`].
     ///
     /// A snapshot, not a view: the map is built here and mutating it
     /// changes no document.
@@ -2454,6 +2470,21 @@ impl Doc {
             .var(var.0)
             .and_then(|v| v.def().defined())
             .map(|expr| super::expr::Expr(expr.clone()))
+    }
+
+    /// **The table of threads `var` holds**, or `None` for any other
+    /// variable.
+    fn thread_table(&self, var: &Var) -> Option<super::thread::ThreadTable> {
+        let table = self.inner.var(var.0)?.def().threads()?;
+        Some(super::thread::ThreadTable(table.clone()))
+    }
+
+    /// **The thread's size `var` is**, or `None` for any other variable.
+    /// Its lengths are a formula's to read (`eval` of `screw.pitch`).
+    fn thread_size(&self, var: &Var) -> Option<super::thread::ThreadSize> {
+        let def = self.inner.var(var.0)?.def().size()?;
+        let table = Var::of(&self.inner, def.table());
+        Some(super::thread::ThreadSize::of(table, def))
     }
 
     /// The variable this document names `name`, or `None`.
@@ -2604,8 +2635,8 @@ impl Doc {
     /// arrives as `variant == "dimension"` with the constructor's own
     /// tag as `kind`.
     fn parse_formula(&self, py: Python<'_>, source: &str) -> PyResult<super::expr::Formula> {
-        let declared = self.inner.var_scope();
-        d::parse_formula(source, &declared)
+        self.inner
+            .parse_formula(source)
             .map(super::expr::Formula)
             .map_err(|err| super::expr::parse_err(py, &err))
     }
@@ -2691,7 +2722,7 @@ impl Doc {
     /// Serialize this document to the persistence text format: the
     /// document's state, which `load` reads back.
     fn save(&self, py: Python<'_>) -> PyResult<String> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         d::save(&self.inner, tol).map_err(|err| persist_err(py, &err))
     }
 
@@ -3140,7 +3171,7 @@ fn loops_from_outline(
     }
 }
 
-/// **The loops a profile drawn on a face draws**, outer first: each a
+/// **The loops a profile drawn on a face draws**, in any order: each a
 /// closed loop of the paths vocabulary or a traced chain, one or a
 /// list. A chain's arguments are checked at their slots as
 /// `Node.drawn_profile` checks them, a refusal naming the loop by its
@@ -3384,8 +3415,9 @@ impl Node {
     /// form written with a formula is that form's program as written.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
-    /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
-    /// a `Vec`, and this is the whole of it).
+    /// `[outer, hole, hole]`, a word one loop per outline. How the
+    /// loops nest says which bound material and which bound holes, so
+    /// the list may be in any order.
     ///
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that
@@ -3427,7 +3459,9 @@ impl Node {
     /// Sweep an upstream section by one motion (`SweepMotion`): along a
     /// path, or along a screw. The motion says what the section is: a
     /// profile, or, for a screw it stands around, a path. The body lies in
-    /// the section's coordinates.
+    /// the section's coordinates. A sweep along a screw has a second
+    /// output, `Doc.output(sweep, 1)`: the axis it turns about, which other
+    /// nodes read. One along a path has none.
     ///
     /// Nothing is pre-checked here. The motion's refusals arrive at
     /// `evaluate` as `EvaluationError` `kind` `path_sweep` or
@@ -3885,7 +3919,7 @@ impl Node {
     }
 
     /// **A profile drawn on `frame`, tracing `faces`**: its chain (a
-    /// `Chain`, or a list of them, outer first) reads the trace of each
+    /// `Chain`, or a list of them, in any order) reads the trace of each
     /// face, by its place in `faces`, in the frame's xy plane — a run
     /// onto a crossing (`TraceTarget.on_trace`), a heading along the
     /// trace (`Chain.along_trace`). `frame` is a frame pose of a body's
@@ -4388,6 +4422,54 @@ impl Node {
             inner: d::Node::clearance(super::measure::sited(a)?, super::measure::sited(b)?, bounds),
         })
     }
+
+    /// **A recorded requirement that `body` releases along `pull`**
+    /// (DRAFT-DESIGN DR6): some mould in two parts, opening along the
+    /// pull, lets it go. `body` and `pull` are read as `draft` reads its
+    /// target and its pull. It has no bound. Whether the body releases
+    /// does not turn on which way the pull runs, but whether it is decided
+    /// can.
+    ///
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`, with the
+    /// line that shows it on `undercut`; or `"NotDecided"`, with `holds`
+    /// `None` and why on `reason`.
+    #[staticmethod]
+    fn releases(body: BodyArg, pull: super::pose::PoseArg) -> Self {
+        Self {
+            inner: d::Node::releases(body.read(), pull.read()),
+        }
+    }
+
+    /// **A recorded requirement that faces lean from `pull` by at least
+    /// `angle` at every point** (DRAFT-DESIGN DR6): the angle `draft`
+    /// leaves a wall at, so one variable can serve both. `faces` is face
+    /// names of `body` as TEXT, or `None` for every face it has.
+    ///
+    /// `Value.assertion` answers it: `"Holds"`; `"Violated"`,
+    /// with a face that falls behind on `short`, of which another may fall
+    /// behind by more, up to about a quarter; or `"NotDecided"`, with
+    /// `holds` `None` and why on `reason`. A claim of no faces is refused
+    /// at the insert (`selection_shape`), and one at an angle that is not
+    /// from 0 to below 90 degrees fails its node (`least_draft`).
+    ///
+    /// `angle` is the node's `least_draft` slot, `faces` its `leaning`
+    /// slot and `pull` its `pull` slot, moved by `DocEdit.set_param`.
+    #[staticmethod]
+    fn least_draft(
+        py: Python<'_>,
+        body: BodyArg,
+        faces: Option<Vec<String>>,
+        pull: super::pose::PoseArg,
+        angle: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        let angle = slot_expr(py, d::SlotId::LeastDraft, &angle)?;
+        let faces = faces
+            .map(|names| names.iter().map(|text| name_from_text(text)).collect())
+            .transpose()?;
+        Ok(Self {
+            inner: d::Node::least_draft(body.read(), faces, pull.read(), angle),
+        })
+    }
 }
 
 /// A document-level parameter name (guide §3.2): one identifier, the
@@ -4631,13 +4713,53 @@ impl VarDecl {
         Self(d::VarDecl::Source(body.read()))
     }
 
-    /// The defining expression, or `None` for a free variable, an
-    /// index or a source.
+    /// **A table of threads** (DESIGN `[variables.threads]`), whose sizes
+    /// (`thread_size`) refer to its rows.
+    #[staticmethod]
+    fn threads(table: &super::thread::ThreadTable) -> Self {
+        Self(d::VarDecl::Threads(table.0.clone()))
+    }
+
+    /// **A thread's size**: the row `name` of the table `table`, or a
+    /// `diameter` and a `pitch` written out. A formula reads its lengths
+    /// as `screw.diameter` and `screw.pitch`, so M6 becomes M8 by one
+    /// `define_var`. A name that the table does not have refuses where
+    /// the size is read (`no_thread`). `TypeError` for any other mix of
+    /// the three.
+    #[staticmethod]
+    #[pyo3(signature = (table, name=None, *, diameter=None, pitch=None))]
+    fn thread_size(
+        py: Python<'_>,
+        table: VarArg,
+        name: Option<String>,
+        diameter: Option<super::expr::SlotArg>,
+        pitch: Option<super::expr::SlotArg>,
+    ) -> PyResult<Self> {
+        let length = |slot: super::expr::SlotArg| slot.formula(py, d::Dimension::Length);
+        let size = match (name, diameter, pitch) {
+            (Some(name), None, None) => {
+                d::ThreadSize::Row(d::ThreadName::new(name).map_err(|fault| table_err(py, &fault))?)
+            }
+            (None, Some(diameter), Some(pitch)) => d::ThreadSize::Written {
+                diameter: length(diameter)?,
+                pitch: length(pitch)?,
+            },
+            _ => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "a thread's size is a name in its table, or a diameter and a pitch",
+                ));
+            }
+        };
+        Ok(Self(d::VarDecl::size(table.var_ref(), size)))
+    }
+
+    /// The defining expression, or `None` for any other declaration than
+    /// `defined`.
     #[getter]
     fn expr(&self) -> Option<super::expr::Formula> {
         match &self.0 {
-            d::VarDecl::Free(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
             d::VarDecl::Defined(expr) => Some(super::expr::Formula(expr.clone())),
+            _ => None,
         }
     }
 
@@ -4646,7 +4768,7 @@ impl VarDecl {
     fn value(&self) -> Option<FreeVar> {
         match &self.0 {
             d::VarDecl::Free(free) => Some(FreeVar(free.clone())),
-            d::VarDecl::Defined(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
+            _ => None,
         }
     }
 
@@ -4655,7 +4777,7 @@ impl VarDecl {
     fn count(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { count, .. } => Some(super::expr::Formula(count.clone())),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            _ => None,
         }
     }
 
@@ -4666,7 +4788,7 @@ impl VarDecl {
     fn after(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { after, .. } => after.clone().map(super::expr::Formula),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            _ => None,
         }
     }
 
@@ -4687,10 +4809,33 @@ impl VarDecl {
                     }
                 }
             }
+            d::VarDecl::Text(text) => format!("VarDecl.text({:?})", text.chars),
+            d::VarDecl::Font(font) => format!("VarDecl.font({})", font.file.hash()),
             d::VarDecl::Source(body) => match body.at.len() {
                 0 => format!("VarDecl.source({})", body.read),
                 _ => format!("VarDecl.source(a member of {})", body.read),
             },
+            d::VarDecl::Threads(table) => {
+                format!(
+                    "VarDecl.threads({})",
+                    super::thread::ThreadTable(table.clone()).__repr__()
+                )
+            }
+            d::VarDecl::Size { table, size } => {
+                let table = match table {
+                    d::VarRef::Id(id) => id.to_string(),
+                    d::VarRef::Name(name) => name.as_str().to_owned(),
+                };
+                let size = match &**size {
+                    d::ThreadSize::Row(name) => format!("{:?}", name.as_str()),
+                    d::ThreadSize::Written { diameter, pitch } => format!(
+                        "diameter={}, pitch={}",
+                        d::unparse(diameter, &|_| None),
+                        d::unparse(pitch, &|_| None)
+                    ),
+                };
+                format!("VarDecl.thread_size({table}, {size})")
+            }
         }
     }
 }
@@ -5909,7 +6054,7 @@ impl DocEdit {
 /// shared validator rejects, an ε conflict.
 #[pyfunction]
 pub(crate) fn load(py: Python<'_>, text: &str) -> PyResult<Doc> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let inner = d::load(text, tol).map_err(|err| persist_err(py, &err))?;
     Ok(Doc {
         inner,

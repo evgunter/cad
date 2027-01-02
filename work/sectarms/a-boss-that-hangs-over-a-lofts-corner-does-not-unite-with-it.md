@@ -1,10 +1,10 @@
 ---
 id: a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it
 kind: issue
-title: A lofted boss that hangs millimetres or more past a corner of the loft under it does not unite with it
+title: A lofted boss that overhangs the rim of the loft under it does not unite with it: the guard is not told where their edges cross
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P0
 refs: [a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart]
 ---
 
@@ -34,11 +34,23 @@ wall now reads clear, and so does a wall beside a wall, and the guard is what
 refuses from 1e-6 up at ε 1e-9, in both orders. The pair it names there, as at
 1e-2 and 5e-2, is a wall of each loft.
 
-## Not traced
+## Cause
 
-The refusal is the interior-loop guard's, on a pair of spline walls. Which
-pair, and what of the shared side reaches the guard, was not read.
+Where the boss's foot edge crosses the plinth's rim, a wall of each loft touch
+at one point, which lies inside a side of both. The guard is handed the sides
+two walls share, their shared corners, and a corner of one on a side of the
+other, but no point like this, and it refuses a touch on a side that it was not
+told of. So it is not only the corner: a boss whose foot overhangs the rim
+anywhere along it refuses.
+
+## Cure
+
+A point where an edge of one body crosses an edge of the other is handed in as
+known, and read as a corner on a side is, over the four cells about it. What a
+cell does not show stays a refusal. The gathering is in `crates/topo/src/boolean`
+(`spline_known.rs`), the reading in `crates/geom-brep/src/ssi/pair.rs`.
 
 ## Done when
 
-The poses unite for every `d` past the band, with the two volumes' sum.
+The poses unite for every `d` past the band, with the two volumes' sum, and so
+does a boss that overhangs the rim away from a corner.

@@ -242,6 +242,19 @@ once pinned red to this row). A spine that revisits itself with no
 planar face crossing (the lofts above) still builds and validates, and
 waits on the gate this row is blocked on.
 
+## Evidence: two regions swept along a path that comes back (2026-12-26, PR 10225)
+
+A path sweep builds a solid for each region of its profile, and carries the
+plane rigidly along each leg. So the regions stay apart at each station, and
+between two legs nothing keeps them apart. Two discs swept along a line of
+10, a turn of 270° about x = 5 and a line of 12 build two solids that run
+through each other and through themselves. Tier 3 says `Ok`, the volume
+counts the overlap twice (62.3), and an intersection of the body with a block
+refuses. One disc on that path builds through itself in the same way.
+Rectangles on it refuse, one region or two, by check 9 above. Found by PR
+10225's review (`regions_probe cross`, on
+`newverbs/review-regions-qkzvtw-probes`).
+
 ## Evidence: two sections whose start points are far out of step (2026-12-23)
 
 Found by BOXFINISH's lane while it measured the contact reader's unread

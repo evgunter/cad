@@ -14,7 +14,7 @@ use crate::fixture::{fname, insert, len};
 use editor_core::clearance::{ClearanceReport, ClearanceVerdict};
 use editor_core::{
     AssertionVerdict, CancelToken, CapEnd, ClearanceBounds, EvalOptions, Node, Operand, ProfileDoc,
-    RecipeNodeId, RoleSeg, ValuePayload,
+    RecipeNodeId, ValuePayload,
 };
 use geom_core::{Interval, Tol};
 
@@ -96,11 +96,31 @@ fn holds(report: &ClearanceReport, what: &str) {
 fn a_pick_is_confirmed_on_the_piece_it_reads() {
     let (at, lid, lid_block) = fixture("pick-confirmed-on-its-piece");
     let [p1, p2] = at.picks.map(Operand::Var);
-    let top =
-        |pick: Operand| Operand::select(pick, vec![fname(at.bolt, RoleSeg::Cap(CapEnd::End))]);
+    let top = |pick: Operand| {
+        Operand::select(
+            pick,
+            vec![fname(
+                at.bolt,
+                editor_core::test_support::cap_role(
+                    &at.doc,
+                    at.bolt,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            )],
+        )
+    };
     let underside = Operand::select(
         Operand::Node(lid),
-        vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+        vec![fname(
+            lid_block,
+            editor_core::test_support::cap_role(
+                &at.doc,
+                lid_block,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let gap = LID - (RAISED + 1.0);
     for (what, seats) in [

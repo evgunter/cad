@@ -2,9 +2,10 @@
 //! cone's apex, a spindle sheet's apex or a spline net's collapsed side
 //! read against the face's region, at one of its vertices, inside one of
 //! its edges, in its interior, or outside its closure ([`locate`]). A
-//! collapsed side is placed on the boundary like the others; off it, no
-//! side of a loop is read through a spline chart yet
-//! ([`Unread::SplineSide`]).
+//! collapsed side is placed on the boundary like the others; off it, this
+//! home reads no side of a loop on a spline chart ([`Unread::SplineSide`]),
+//! and tier 3 places it by the loops' own chart images
+//! (`topo::spline_trim`).
 //!
 //! Every chart singularity in a face's closure is a vertex of it (DESIGN
 //! `[topology.tiers]`, tier 3). Two doors read that statement:
@@ -207,9 +208,8 @@ pub const LOOP_PREMISE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The one ending of [`Undecided::SplineSide`]: the kernel reads no
-/// side of a face through a spline chart, so the point must be placed on
-/// the boundary.
+/// The one ending of [`Undecided::SplineSide`]: the point must be a vertex
+/// of the face, or plainly off it.
 pub const SPLINE_SIDE_RECOURSE: &str = "Recourse: make the collapsed side's point a vertex of \
     the face, or trim the face clear of it";
 
@@ -505,9 +505,6 @@ pub enum CuspKind {
 pub enum CarrierUnread {
     /// The carrier states no speed bound to refine against.
     NoSpeedBound,
-    /// A rational spline under a spline net's collapsed side, which is not
-    /// read against one (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`).
-    RationalUnderASide,
     /// A span at the refinement's floor stays unclear, while the interior
     /// sample nearest the point decides clear of it.
     Floor,
@@ -579,9 +576,8 @@ pub enum Unread<T> {
         /// The loop.
         r#loop: usize,
     },
-    /// A spline net's collapsed side off the face's boundary: no loop's
-    /// side is read through a spline chart yet, so where the point lies
-    /// is not read. A limit.
+    /// A spline net's collapsed side off the face's boundary, whose side of
+    /// the loops this home does not read (the module docs). A limit.
     SplineSide,
 }
 
@@ -620,6 +616,19 @@ impl<T> Unread<T> {
     }
 }
 
+/// Why a face's loops do not place a spline net's collapsed side
+/// ([`Undecided::SplineSide`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplineSideUnread {
+    /// The loops' images on the chart are not read.
+    NoImage,
+    /// An edge is not shown to stand clear of the side's point.
+    EdgeNear,
+    /// Every edge stands clear of the point, and the loops do not say which
+    /// side of them it is on.
+    NoCount,
+}
+
 /// **A reading in band**, owned: what import refuses a point [`locate`]
 /// could not place on its boundary or a side of it, and tier 3 one
 /// [`place_on_boundary`] or the face's point-in-face door could not, and
@@ -634,9 +643,8 @@ pub enum Undecided {
     Boundary(Indeterminate),
     /// The side of one of its loops is undecided ([`LOOP_SIDE`]).
     Side(SideUnread),
-    /// A spline net's collapsed side off the face's boundary, whose side
-    /// no reading through a spline chart states yet ([`Unread::SplineSide`]).
-    SplineSide,
+    /// A spline net's collapsed side that the face's loops do not place.
+    SplineSide(SplineSideUnread),
     /// Every point of a circle edge is within the band of it, at no
     /// vertex ([`Unread::EveryPoint`]): it lies on that edge at no one
     /// place, the edge's vertices off its circle.
@@ -650,7 +658,7 @@ impl Undecided {
         match why {
             Unread::Boundary { cause, .. } => Some(Self::Boundary(*cause)),
             Unread::Side { why, .. } => Some(Self::Side(*why)),
-            Unread::SplineSide => Some(Self::SplineSide),
+            Unread::SplineSide => Some(Self::SplineSide(SplineSideUnread::NoImage)),
             Unread::EveryPoint { .. } => Some(Self::EveryPoint),
             Unread::Carrier { .. } | Unread::Loop { .. } => None,
         }
@@ -665,7 +673,7 @@ impl Undecided {
             // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
             | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
             Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
-            | Self::SplineSide
+            | Self::SplineSide(_)
             | Self::EveryPoint => None,
         }
     }
@@ -682,7 +690,7 @@ impl Undecided {
     /// **[`Self::recourse`]'s ending, as the decision that picks it**,
     /// which a reader at rest stands the refusal by
     /// ([`crate::recourse::End::standing`]). A spline net's collapsed side
-    /// is a reading not built yet (row 2), beside the lever that avoids it.
+    /// is a limit of the reading (row 2), beside the lever that avoids it.
     #[must_use]
     pub fn end(&self) -> crate::recourse::End<'_> {
         use crate::recourse::End;
@@ -707,7 +715,7 @@ impl Undecided {
             Self::Side(SideUnread::Cusp(CuspKind::Tangent, zero)) => {
                 End::Sized(TANGENT_JUNCTION, RefusedArm::Zero(*zero))
             }
-            Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
+            Self::SplineSide(_) => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
             Self::EveryPoint => End::Text(EVERY_POINT_RECOURSE.into(), Ok(Refusal::Unsettled)),
         }
     }
@@ -842,8 +850,7 @@ pub fn locate<T: Decide>(
             .map(|&(singularity, x)| Located {
                 singularity,
                 point: x,
-                lies: place_on_boundary(loops, (singularity, x), band)
-                    .and_then(|on| on.ok_or(Unread::SplineSide)),
+                lies: place_on_boundary(loops, x, band).and_then(|on| on.ok_or(Unread::SplineSide)),
             })
             .collect();
     };
@@ -866,7 +873,7 @@ fn locate_one<T: Decide>(
     band: Band,
     sides: &mut Sides<'_, T>,
 ) -> Result<Lies<T>, Unread<T>> {
-    if let Some(on) = place_on_boundary(loops, (singularity, x), band)? {
+    if let Some(on) = place_on_boundary(loops, x, band)? {
         return Ok(on);
     }
     // Inside the face.
@@ -898,7 +905,7 @@ fn locate_one<T: Decide>(
 /// on the boundary.
 pub fn place_on_boundary<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    (point, x): (Singularity, Point3<T>),
+    x: Point3<T>,
     band: Band,
 ) -> Result<Option<Lies<T>>, Unread<T>> {
     // At a vertex: one question of every corner, decided on the least of
@@ -931,18 +938,8 @@ pub fn place_on_boundary<T: Decide>(
         .enumerate()
         .flat_map(|(l, lp)| lp.edges.iter().enumerate().map(move |(k, e)| (l, k, e)));
     climb(Answering::First, edges, |(l, k, e)| {
-        // Read before the distance is, so an edge plainly clear of the side is
-        // unread too: a pair read clear would go on to the side's own
-        // reading, which refuses a cut that builds today
-        // (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
-        let under_a_side = matches!(point, Singularity::Side(_))
-            && matches!(&e.carrier, Curve3::Nurbs(n) if crate::props::is_rational(n));
         let near = read_candidate(EDGES_THROUGH, [l, k], || {
-            let near = if under_a_side {
-                Near::Unsettled(CarrierUnread::RationalUnderASide)
-            } else {
-                nearest_on_edge(e, x, band)
-            };
+            let near = nearest_on_edge(e, x, band);
             (near.read(), near)
         });
         match near {
@@ -1421,8 +1418,8 @@ fn points_on_loop<T: Decide>(
     }];
     points
         .iter()
-        .filter(|&&point| !matches!(place_on_boundary(&whole, point, band), Ok(None)))
         .map(|&(_, x)| x)
+        .filter(|&x| !matches!(place_on_boundary(&whole, x, band), Ok(None)))
         .collect()
 }
 
@@ -2399,9 +2396,7 @@ mod corner_rows {
     use geom_core::k_stats::detached;
     use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{
-        ChartSingularityRead, FaceLoop, Lies, LoopEdge, Singularity, Unread, place_on_boundary,
-    };
+    use super::{ChartSingularityRead, FaceLoop, Lies, LoopEdge, Unread, place_on_boundary};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -2431,9 +2426,7 @@ mod corner_rows {
             edges: &edges,
             corners: &[c, d, b],
         }];
-        let (read, record) = detached(|| {
-            place_on_boundary(&loops, (Singularity::Apex, Point3::new(o, o, o)), band())
-        });
+        let (read, record) = detached(|| place_on_boundary(&loops, Point3::new(o, o, o), band()));
         let record = record.recorded();
         let row = ChartSingularityRead::AtVertex.erased();
         let corner = |of: geom_core::Predicate| row == of;
@@ -2732,8 +2725,8 @@ mod axis_rows {
     use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
 
     use super::{
-        CarrierUnread, FaceLoop, Lies, Near, Singularity, Unread, nearest_on_edge,
-        place_on_boundary, sampled_near,
+        CarrierUnread, FaceLoop, Lies, Near, Unread, nearest_on_edge, place_on_boundary,
+        sampled_near,
     };
     use crate::props::LoopEdge;
 
@@ -2936,9 +2929,7 @@ mod axis_rows {
             edges: core::slice::from_ref(e),
             corners: &corners,
         }];
-        let (lies, rec) = geom_core::k_stats::detached(|| {
-            place_on_boundary(&loops, (Singularity::Apex, x), band())
-        });
+        let (lies, rec) = geom_core::k_stats::detached(|| place_on_boundary(&loops, x, band()));
         let name = match lies {
             Ok(None) => "off",
             Ok(Some(Lies::AtVertex { .. })) => "at a vertex",
@@ -3255,9 +3246,7 @@ mod axis_rows {
                     edges,
                     corners: &corners,
                 }];
-                geom_core::k_stats::detached(|| {
-                    place_on_boundary(&whole, (Singularity::Apex, x), band())
-                })
+                geom_core::k_stats::detached(|| place_on_boundary(&whole, x, band()))
             };
             let thinly = {
                 let corners = crate::chart_singularity::traversal_corners(&boxed);
@@ -3265,9 +3254,7 @@ mod axis_rows {
                     edges: &boxed,
                     corners: &corners,
                 }];
-                geom_core::k_stats::detached(|| {
-                    place_on_boundary(&whole, (Singularity::Apex, thin(x)), band())
-                })
+                geom_core::k_stats::detached(|| place_on_boundary(&whole, thin(x), band()))
             };
             let point = read(&edges);
             assert!(
@@ -3326,7 +3313,7 @@ mod axis_rows {
                 edges: &[e],
                 corners: &[corner],
             }],
-            (Singularity::Apex, x),
+            x,
             band(),
         );
         assert!(
@@ -3338,7 +3325,7 @@ mod axis_rows {
                 edges: &[ei],
                 corners: &[thin(corner)],
             }],
-            (Singularity::Apex, thin(x)),
+            thin(x),
             band(),
         );
         assert!(

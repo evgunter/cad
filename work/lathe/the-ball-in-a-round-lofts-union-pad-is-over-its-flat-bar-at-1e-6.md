@@ -2,10 +2,12 @@
 id: the-ball-in-a-round-lofts-union-pad-is-over-its-flat-bar-at-1e-6
 kind: issue
 title: The ball on a round loft's axis: the union's volume pad is 2.8e-3 at 1e-6, over the row's flat 1e-3, since PR 10914
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+closed: 2026-12-30
+pr: 12339
 ---
 
 
@@ -33,3 +35,11 @@ pad under 1e-3, and unpin.
 
     CAD_TOLERANCE_EPS=1e-6 cargo test -p sweep --test all -- --exact \
       a_ball_on_a_round_lofts_axis_is_inside_it::a_ball_on_a_round_lofts_axis_is_inside_it
+
+## Closed 2026-12-30 (GREEN, lane C, PR 12339)
+
+Since **LATHE PR 11816** ("An uncut lofted wall's volume is read once, along its
+strips", merge `9157d0a93b6`) the union's pad at 1e-6 is within the row's flat bar.
+The row's pin there failed with "and it passed" in the 12-29 nightly. It was bisected
+in a release build: the render commit just before the merge still stops on the
+pad, and from the merge the row passes. The pin is off.

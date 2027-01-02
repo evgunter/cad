@@ -30,7 +30,7 @@ fn derived(cone: &Surface<f64>, other: &Surface<f64>, seed: &Curve3<f64>) -> Cur
         None::<geom_core::NoLane>,
         (cone, other),
         (seed, span),
-        &region,
+        (&region).into(),
         geom_core::test_support::fixture_lever(1.0),
         band,
     ) {

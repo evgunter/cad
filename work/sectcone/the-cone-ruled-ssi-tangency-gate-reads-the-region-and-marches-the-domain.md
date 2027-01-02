@@ -2,10 +2,12 @@
 id: the-cone-ruled-ssi-tangency-gate-reads-the-region-and-marches-the-domain
 kind: issue
 title: ssi::cone_ruled_ssi gates on the section's tangency over the caller's region, then marches the whole domain, which the region need not hold
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P3
 cost: E
+branch: ssi/region-bounds-the-search
 ---
 
 Filed by the tangent-ruling-clear lane's fix pass (PR 10545), which found this reader of the verdict list while it named the readers its change reaches.
@@ -19,3 +21,9 @@ Since PR 10545, a ruling touch stands among the section's verdicts only where th
 ## Done when
 
 The gate reads the touches over a ball holding the march's domain (for instance `ExtentBall::of_box` of the slab, with the pose decided over it), or the march runs over the region the gate read. A row puts a touch in the domain's corner, outside the region, and pins the refusal.
+
+## Closed, 2026-12-26
+
+`cone_ruled_ssi` is deleted. Only tests called it, and only for its
+refusals, which the section value's own rows read. The carry marches a
+cone pair in the region its pose was decided over.

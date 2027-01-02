@@ -39,7 +39,7 @@
 //! too ("A torus about the pull", below). So a line enters by any number of
 //! faces on one side of one surface at most once, and a line doubled by
 //! parted faces is in two shadows from different surfaces, or from the two
-//! sides of one. Those two are read against each other three ways, and the
+//! sides of one. Those two are read against each other four ways, and the
 //! best one counts:
 //!
 //! - **by a strip.** Along a direction square to `p` the two shadows'
@@ -64,6 +64,9 @@
 //!   edges' shadows where the face leans one way only. One that leans the
 //!   other way within ε too turns over no farther than that past them
 //!   ([`past_edges`]), and that much is added to `d`. No other is read so.
+//! - **by its sides.** What is in both is in narrow boxes along the sides of
+//!   one shadow's outline ("By its sides", below). It is asked last, and
+//!   needs neither shadow to be convex.
 //!
 //! **A near upright face** has a shadow no wider than its run `w` that way,
 //! from above, and it covers no more than `2πρ·w` of the disc:
@@ -91,7 +94,7 @@
 //! bounds together cover it:
 //! `πρ² ≤ Σ 2ρ·dₛ + Σ 2πρ·dᵣ + Σ 2πρ·w`, over the pairs parted by a strip,
 //! those parted by a ring or a rim, and the faces near upright, a torus
-//! twice. So
+//! twice. What a pair parted by its sides adds is below ("By its sides"). So
 //! `ρ ≤ (2/π)·Σ dₛ + 2·Σ dᵣ + 2·Σ w`, and every doubled line is within that
 //! of one that is not. The body releases where it is within ε. A line that
 //! touches an edge or runs in a face is beside lines that do neither, and
@@ -101,10 +104,11 @@
 //! Every face within ε is taken as near upright, and where they are
 //! together too much, only those that are a small share of ε each.
 //!
-//! Two shadows that none of the three parts are left undecided.
-//! *Not yet* (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`):
+//! Two shadows that none of the four parts are left undecided.
+//! *Not yet* (`work/demould/a-body-releases-by-the-outline-of-its-shadows.md`):
 //!
-//! - neither is convex: a boss in the shape of an L in a hole of that shape;
+//! - neither is convex, and one of the two faces is no plane, or they are
+//!   off one another by more than their sides bear ("By its sides", below);
 //! - the edge between them is no side and no arc of a circle: an ellipse's or
 //!   a spline's;
 //! - one is of a round face that leans by more than ε beside the hollow side
@@ -117,6 +121,76 @@
 //! the hole is narrower than 0.63 of the tube's radius. The angle is then the
 //! one whose tangent is `√((R/r − 1)/7)`, 6° for a hole of a twelfth of the
 //! tube's radius and 3° for one of a fiftieth.
+//!
+//! # By its sides
+//!
+//! Let `A` and `B` be the shadows of two plane faces that lean one way. Each
+//! is then the shadow of its face once over, and **its edge is the shadow
+//! of the face's edges, every loop of them**. That is why it is asked of
+//! planes alone: the edge of a round face's shadow may be where it turns
+//! over, which is no edge of the face ([`Scene::sides`]).
+//!
+//! About each side `b` of `B` that is not out of `A` and well clear of its
+//! edge stands a **box**: of a straight one the rectangle from `s` outside its
+//! line to `D_b` inside it, run on past both ends, and of an arc the same piece
+//! of a ring. `s` is a small length, one for all, and `D_b ≥ s`. Let `R` be all
+//! the boxes together. Each of those sides is inside `R`, clear of its edge.
+//!
+//! 1. Every stretch of `A`'s edge is out of `B` or in a box, so none of it
+//!    is in `B∖R`. Each connected part of `B∖R` is then in `A` or out of
+//!    it, all of it.
+//! 2. Every stretch of the four sides of every box is out of `B`, or in the
+//!    inside of another box, or clear of `A`'s edge with a point of its own
+//!    out of `A`.
+//! 3. The edge of a part of `B∖R` is made of the boxes' sides and of the
+//!    sides of `B` that have no box, for the others are inside `R`. A point of
+//!    it on a side with no box is out of `A` and clear of `A`'s edge. One on a
+//!    box's side is not outside `B`, and not in the inside of a box, or the
+//!    part would reach into `R`. So by 2 it is out of `A` and clear of `A`'s
+//!    edge too, and the part has points out of `A`. By 1 all of it is.
+//!
+//! **So what is in both `A` and `B` is in `R`.** Take a disc in both, of a
+//! radius `ρ ≤ ε`. A straight box is in a strip, and covers no more of it than
+//! `2ρ·(D_b + s)`: the strip is counted whole, so running a box on past its
+//! ends costs nothing. An arc about the centre of a round box, of a radius
+//! `r ≥ ρ`, meets the disc in one arc whose chord is no longer than `2ρ`, so
+//! in no more than `2r·asin(ρ/r)`, which is `2ρ` and next to nothing more. An
+//! arc of a smaller radius meets it in the edge of a convex set at most, so
+//! in no more than `2πρ`. With `w_b` for the greatest of these over `πρ`, by
+//! `ε` for `ρ`, the disc has no more in the box than `πρ·w_b·(D_b + s)`.
+//!
+//! **A disc meets few of them.** Any two boxes that it meets are within `2ρ`
+//! of one another. So all those are among the boxes near any one of them, and
+//!
+//! `ρ ≤ max_k Σ w_b·(D_b + s)`, over the boxes `b` that are near the box `k`,
+//! and an arc's pieces once.
+//!
+//! That is of a disc with `ρ ≤ ε`, and that is enough: a wider one that is
+//! doubled has such a one in it, wider than any bound that is within `ε`.
+//!
+//! **Several pairs add up.** A doubled line is in both shadows of one of the
+//! pairs, so it is in that pair's strip, ring, rim or boxes, and a disc of
+//! them is covered by those of all the pairs together. Each covers no more
+//! than its own term, whichever others are over the same place, so the sum
+//! above over the pairs takes these terms as it takes a strip's and a
+//! ring's.
+//!
+//! **Nothing asks whether two edges touch or cross.** Two outlines of a
+//! step run along one line, and how far one is into the other reads as next
+//! to nothing, on either side of nothing. That is a depth, and `D_b` is the
+//! greatest depth read at `b`, and `s` more. A stretch is read as clear, and
+//! as in the inside of a box, by an eighth of `s`, so two boxes whose sides
+//! are on one line are not each in the inside of the other. `s` is a share
+//! of what the pair may take, and where rounding or an enclosure is as wide
+//! as that a larger one is tried. One too wide costs more and is never
+//! wrong. A circle that leans is in the ring between its least and its
+//! greatest distance from its middle, which is as much deeper.
+//!
+//! *Not yet:* a side is charged whole however little of it is come into, and
+//! so are those within some ε of it. So a step that is off by more than about
+//! half of ε at a corner is left undecided, and so is one round sides that
+//! are themselves no longer than a few ε. No box is deeper than ε, though a
+//! step off by up to twice that along one side holds no disc of ε.
 //!
 //! # A torus about the pull
 //!
@@ -200,18 +274,20 @@
 //! That the body's boundary does not cross itself, which finishing a body
 //! does not ask of all of it (`docs/DESIGN.md` `[topology.tiers]`).
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
 use bvh::{Aabb, Bvh};
 use geom::cover::{BoxAxes, Cover, ParamWindow, Site, padded_box};
 use geom::{Curve3, Line};
+use geom_brep::EdgeCurve;
 use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::quartic::quadratic_roots;
 use geom_brep::roots::Roots;
 use geom_core::k_stats::{CandidateRead, SearchSite, decide, read_candidate};
 use geom_core::{
-    Band, CertifiedBounds, Margin, Point3, Real, Sign, Tol, UnitVec3, Vec3, is_finite_length,
+    Band, CertifiedBounds, Margin, Point2, Point3, Real, Sign, Tol, UnitVec3, Vec2, Vec3,
+    is_finite_length,
 };
 
 use crate::body::Body;
@@ -226,6 +302,7 @@ use crate::lean::{
     off_axis, quotient,
 };
 use crate::props::CertifiedPolicy;
+use crate::shadow::{self, Drawn, Side};
 use geom::curves::boxes::ArcWindow;
 
 geom_core::decisions! {
@@ -260,6 +337,11 @@ const CROSSINGS_EACH: usize = 8;
 /// sought, and arcs of a circle, each no more than a quarter of it.
 // work-bound: construction — where a line is sought, and how finely an arc is read: each is its own proof
 const PIECES: u32 = 4;
+
+/// The middle of a circle: half way between two points half a turn apart.
+fn middle_of<T: geom_core::SpanLocate>(circle: &Curve3<T>, t: T) -> Point3<T> {
+    circle.eval(t).mid(circle.eval(t + T::pi()))
+}
 
 /// The search for the shadows that may overlap a face's.
 const SHADOWS: SearchSite = SearchSite::new(
@@ -359,6 +441,21 @@ pub enum Unproven {
     /// What leans that way within ε, and what overlaps by no more, are too
     /// much to pass together.
     Together,
+}
+
+impl Unproven {
+    /// The faces it is about, in its own order: none where it is of all
+    /// that lean that way.
+    pub fn faces(&self) -> Vec<FaceKey> {
+        match self {
+            Self::Unread { face, .. }
+            | Self::Unsettled { face }
+            | Self::NotConvex { face }
+            | Self::Uncounted { face } => vec![*face],
+            Self::Several { faces } => faces.to_vec(),
+            Self::Together => Vec::new(),
+        }
+    }
 }
 
 impl core::fmt::Display for Unproven {
@@ -834,7 +931,8 @@ enum Parting<T> {
     /// By the strips along the scene's axes and square to the edges that the
     /// two share.
     Strips(T),
-    /// By every strip, ring and rim, of what leans this way of the two.
+    /// By every strip, ring and rim, and by their sides, of what leans this
+    /// way of the two.
     Every(T, Way),
 }
 
@@ -853,6 +951,10 @@ struct Scene<'a, T: Real> {
     inside: Vec<OnceCell<Option<Below<'a, T>>>>,
     outlines: Vec<OnceCell<Outline<T>>>,
     ranges: Vec<OnceCell<Option<Ranges<T>>>>,
+    /// The edge of each plane face's shadow.
+    sides: Vec<OnceCell<Option<shadow::Region<T>>>>,
+    /// What the sides of two said ([`Self::reach_by_sides`]).
+    by_sides: RefCell<BTreeMap<[usize; 2], Option<T>>>,
     /// Each plane face's boundary.
     boundaries: Vec<OnceCell<Option<Cover<T>>>>,
     /// The boxes of the chords of each face's edges, and their tree.
@@ -912,6 +1014,8 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             inside: faces.iter().map(|_| OnceCell::new()).collect(),
             outlines: faces.iter().map(|_| OnceCell::new()).collect(),
             ranges: faces.iter().map(|_| OnceCell::new()).collect(),
+            sides: faces.iter().map(|_| OnceCell::new()).collect(),
+            by_sides: RefCell::default(),
             boundaries: faces.iter().map(|_| OnceCell::new()).collect(),
             chords: faces.iter().map(|_| OnceCell::new()).collect(),
             axes: BoxAxes::aimed(pull),
@@ -1053,11 +1157,7 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
                     Curve3::Line(_) => 1,
                     _ => PIECES,
                 };
-                let centre = match carrier {
-                    // Half way between two points half a turn apart.
-                    Curve3::Circle(_) => Some(carrier.eval(t0).mid(carrier.eval(t0 + T::pi()))),
-                    _ => None,
-                };
+                let centre = matches!(carrier, Curve3::Circle(_)).then(|| middle_of(carrier, t0));
                 outline.middles.extend(centre);
                 let arc = |centre: Point3<T>, k: u32| {
                     let [a, b] = [k, k + 1].map(|k| T::station(t0, t1, k, pieces));
@@ -1109,6 +1209,106 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             }
             outline
         })
+    }
+
+    /// **The edge of the face's shadow**, in the scene's two axes square to
+    /// the pull: every loop of its edges, the inside on the left (module
+    /// docs, "By its sides"). `None` where the face is no plane, whose
+    /// shadow's edge can be where it turns over, or an edge is no line and
+    /// no circle.
+    fn sides(&self, i: usize) -> Option<&shadow::Region<T>> {
+        let read = || {
+            let at = &self.faces[i];
+            let Some(Shape::Flat { normal, .. }) = &at.shape else {
+                return None;
+            };
+            // The loops go against the clock as the outward normal sees them.
+            let up = (*normal * at.outward).dot(self.pull.get());
+            let up = up.structure_positive() || (-up).structure_positive().then_some(false)?;
+            let mut loops = Vec::new();
+            for all in at.body.proven_face(at.face).cycle_loops() {
+                let mut sides = (all.0.edges().into_iter())
+                    .map(|member| {
+                        let forward = member.edge.record().he_plus == member.he;
+                        self.side(member.edge.certified()?, forward == up)
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                if !up {
+                    sides.reverse();
+                }
+                loops.push(sides);
+            }
+            Some(shadow::Region::new(loops))
+        };
+        self.sides[i].get_or_init(read).as_ref()
+    }
+
+    /// The shadow of an edge on `curve`, gone along from its start where
+    /// `forward`.
+    fn side(&self, curve: &EdgeCurve<T>, forward: bool) -> Option<Drawn<T>> {
+        let [_, across, over] = self.axes.rows();
+        let flat = |v: Vec3<T>| Vec2::new(v.dot(across), v.dot(over));
+        let on = |x: Point3<T>| Point2::origin() + flat(x - Point3::origin());
+        let ((t0, t1), carrier) = (curve.params(), curve.carrier());
+        let centre = match carrier {
+            Curve3::Line(_) => None,
+            Curve3::Circle(_) => Some(middle_of(carrier, t0)),
+            _ => return None,
+        };
+        let Some(centre) = centre else {
+            let mut ends = [t0, t1].map(|t| on(carrier.eval(t)));
+            if !forward {
+                ends.reverse();
+            }
+            return Some(Drawn {
+                pieces: vec![Side::Straight(ends)],
+                hollow: false,
+            });
+        };
+        // A looser cover makes the ring that the arc is in wider, and a wider
+        // one covers more.
+        let through = Site::Line(Line {
+            origin: centre,
+            dir: self.pull,
+        });
+        let span = carrier.cover_over(ParamWindow::new(t0, t1)).ok()?;
+        let radii = span.distance_range(&through);
+        let out = |k: u32| {
+            let at = carrier.eval(T::station(t0, t1, k, PIECES));
+            Square::of(self.pull.get(), at - centre).map(|way| flat(way.along()))
+        };
+        // Which way its parameter goes about the pull.
+        let (a, b) = (out(0)?, out(1)?);
+        let turn = a.x * b.y - a.y * b.x;
+        let left = turn.structure_positive() || (-turn).structure_positive().then_some(false)?;
+        let mut pieces = (0..PIECES)
+            .map(|k| {
+                let mut out = [out(k)?, out(k + 1)?];
+                if !left {
+                    out.reverse();
+                }
+                Some(Side::round(on(centre), radii, out))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        if !forward {
+            pieces.reverse();
+        }
+        Some(Drawn {
+            pieces,
+            hollow: left != forward,
+        })
+    }
+
+    /// [`shadow::Pair::reach`] of the two, read once: each way is asked
+    /// again with fewer faces taken as near upright ([`proven`]), and
+    /// `enough` is a pair's share both times.
+    fn reach_by_sides(&self, i: usize, j: usize, enough: T) -> Option<T> {
+        let read = || {
+            let (a, b) = (self.sides(i)?, self.sides(j)?);
+            let cap = self.band.zero_width().at::<T>();
+            shadow::Pair::new(a, b, cap)?.reach(enough)
+        };
+        *(self.by_sides.borrow_mut().entry([i, j])).or_insert_with(read)
     }
 
     /// `None` where the face has no cover.
@@ -1194,7 +1394,8 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             .into_iter()
             .filter_map(|(i, j)| self.rim_depth(i, j, enough).map(|d| d * two));
         let mut best = None::<T>;
-        let others = every.map(|way| rims.chain(own).chain(rings(way)));
+        let sides = core::iter::once_with(|| self.reach_by_sides(i, j, enough)).flatten();
+        let others = every.map(|way| rims.chain(own).chain(rings(way)).chain(sides));
         for reach in first
             .chain(others.into_iter().flatten())
             .filter(|x| is_finite_length(*x))
@@ -2111,6 +2312,26 @@ mod tests {
         }
     }
 
+    /// **The edges of a face say what its shadow is only of a plane**: a round
+    /// one can turn over between them.
+    #[test]
+    fn only_a_planes_shadow_is_read_by_its_edges() {
+        use crate::test_support_fixtures::{cone_cap, seamless_drum};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let up = UnitVec3::along(Vec3::new(0.0, 0.0, 1.0));
+        let drum = seamless_drum::<f64>(0.7, 1.0, tol);
+        let (cone, _) = cone_cap(0.5, 1.0, tol);
+        for body in [&drum, &cone] {
+            let faces = leanings(body, up, band);
+            let scene = Scene::of(&faces, up, (band, tol));
+            for (i, at) in faces.iter().enumerate() {
+                let flat = matches!(at.shape, Some(Shape::Flat { .. }));
+                assert_eq!(scene.sides(i).is_some(), flat, "face {i}");
+            }
+        }
+    }
+
     /// **How far a face turns over past its edges is added to how far they
     /// come into the hull**, and the two are read together at ε.
     #[test]
@@ -2405,5 +2626,16 @@ mod tests {
             }
         }
         assert!(some > 500 && none > 500, "{some} and {none}");
+    }
+
+    /// **What did not prove a release names each face it is about**, both of
+    /// two.
+    #[test]
+    fn every_face_of_an_unproven_way_is_told() {
+        let mut faces = slotmap::SlotMap::<FaceKey, ()>::with_key();
+        let [a, b] = [faces.insert(()), faces.insert(())];
+        assert_eq!(Unproven::Several { faces: [a, b] }.faces(), [a, b]);
+        assert_eq!(Unproven::Uncounted { face: b }.faces(), [b]);
+        assert_eq!(Unproven::Together.faces(), []);
     }
 }

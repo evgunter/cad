@@ -327,7 +327,7 @@ pub(crate) struct Corner<T: Real> {
     pub sectors: Vec<Sector<T>>,
 }
 
-impl<T: Decide> Orbit<T> {
+impl<T: geom_brep::ScalarLanes> Orbit<T> {
     /// The orbit of `vertex`.
     ///
     /// # Errors
@@ -475,7 +475,7 @@ impl<T: Decide> Orbit<T> {
     }
 }
 
-impl<T: Decide> Star<T> {
+impl<T: geom_brep::ScalarLanes> Star<T> {
     /// **The star of `vertex`, convex in its own geometry** (module docs
     /// of [`crate::star`], "The walk"): every corner of its [`Orbit`].
     /// `tips` are the body's slit tips, read at rest.

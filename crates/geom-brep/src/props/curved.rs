@@ -395,8 +395,8 @@ pub fn boundary_material_sign<T: Decide>(
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
 ///   `ConeFaceRead::AreaSide`);
-/// - **spheroid**: its sphere's, which the stretch between them keeps
-///   ([`spheroid`]);
+/// - **spheroid**: its sphere's, which the stretch between them keeps, for
+///   loops of any plane sections ([`spheroid`]);
 /// - **sphere**: [`sphere_loop_side`] — the sign of the Gauss–Bonnet
 ///   area for a face with holes, the pole-free side of the loop for a
 ///   one-loop face.
@@ -493,9 +493,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
         Surface::EllipticCylinder { frame, section } => {
             super::elliptic::material_sign(surface, &frame, section, loops, band)
         }
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .side(band),
+        Surface::Spheroid { frame, radii } => {
+            spheroid::Stretch::of(frame, radii).side(surface, loops, held, band)
+        }
         // As `curved_face_loops`: no closed form for a spline or for an
         // offset description over one.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(PropsError::Unimplemented),
@@ -2781,9 +2781,10 @@ fn curved_face_read<T: Decide>(
         Surface::EllipticCylinder { frame, section } => {
             super::elliptic::face(surface, &frame, section, loops, band)
         }
-        Surface::Spheroid { frame, radii } => spheroid::Stretch::of(frame, radii)
-            .face(loops, held, band)?
-            .measure(loops, sense, band),
+        Surface::Spheroid { frame, radii } => {
+            let by = spheroid::Stretch::of(frame, radii);
+            spheroid::face(by, surface, loops, held, sense, band)
+        }
         // The volume/area inventory is closed-form per analytic kind;
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its

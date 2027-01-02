@@ -2320,7 +2320,21 @@ fn co_surface<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<CoSurface<T>, AcrossRefusal<T>> {
-    let read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
+    let mut read = crate::curve_face::cross(span, surface, band).map_err(AcrossRefusal::Windows)?;
+    // A spline's touches are among its isolated meetings, and say no reach
+    // that the pair's reading could stand on.
+    if matches!(read.pose, Pose::Isolated(_)) {
+        let (found, windows) = crate::curve_face::crossings_alone(read.meetings);
+        if !windows.is_empty() {
+            return Err(AcrossRefusal::Windows(CrossRefusal {
+                found,
+                windows,
+                beside_ends: Vec::new(),
+                open_end: false,
+            }));
+        }
+        read.meetings = found;
+    }
     Ok(match read.pose {
         Pose::Lies(_) => CoSurface::InPlane,
         Pose::Tangent(touch) => CoSurface::Touch(touch),

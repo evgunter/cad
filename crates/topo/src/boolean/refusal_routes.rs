@@ -1035,13 +1035,13 @@ impl SphereQuestion {
     pub const fn subject(self) -> &'static str {
         match self {
             Self::AgainstPlane => {
-                "whether a sphere of one solid crosses the plane of a face of the other"
+                "whether a sphere or a spheroid of one solid crosses the plane of a face of the other"
             }
             Self::Apart => "whether a sphere of each solid stands clear of the other",
             Self::Nested => "whether the smaller of two spheres lies strictly inside the larger",
             Self::CutIn => {
-                "where a cut through the circle a plane cuts on a sphere face meets that face's \
-                 boundary"
+                "where a cut through the loop a plane cuts on a sphere or spheroid face meets that \
+                 face's boundary"
             }
         }
     }
@@ -1059,7 +1059,7 @@ impl SphereQuestion {
 /// A sphere against a plane face's carrier
 /// ([`SphereQuestion::AgainstPlane`]): either definite side passes.
 const SPHERE_AGAINST_PLANE: SizedDecision = SizedDecision {
-    lever: "move the parts so the sphere clearly crosses that face's plane or clearly clears it",
+    lever: "move the parts so the round face clearly crosses that plane or clearly clears it",
     size: "gap",
     passes: SizedPass::NonZero,
     side: RefusedSide::Lever,
@@ -1083,9 +1083,9 @@ pub(in crate::boolean) const SPHERES: SizedDecision = SizedDecision {
 
 /// The lever of [`SphereQuestion::CutIn`]: the circle's place on the
 /// face, and the plane's lean off the face's meridian through it.
-const CUT_LEVER: &str = "move the parts so the plane's circle on the sphere lies well away from \
+const CUT_LEVER: &str = "move the parts so the plane's loop on the round face lies well away from \
                          that face's edges and poles, or turn the plane off the face's meridian \
-                         through the circle";
+                         through the loop";
 
 /// The curved-extent scan's lever where its enclosures cannot certify
 /// the operands (`BooleanError::FallbackExtentUnsupported`, and the
@@ -2274,6 +2274,15 @@ impl AskedReading {
                     | MeetFault::Desync,
                 ..
             } => None,
+        }
+    }
+
+    /// A boundary arc's crossing of a cut-in's meridian plane, in band
+    /// where it is stored. `None` for a refusal with no reading.
+    pub(super) const fn of_cut_in_store(why: &geom_brep::curve_face::StoreRefusal) -> Option<Self> {
+        match why.diag() {
+            Some(diag) => Some(Self::cut_in(diag)),
+            None => None,
         }
     }
 
@@ -3546,8 +3555,8 @@ pub(in crate::boolean) mod tests {
         const STRAIGHT: &str = "whether a corner is straight or folds back on itself";
         const SPHERES: &str = "Recourse: move the spheres so they clearly stand apart, or so one \
                                lies clearly inside the other";
-        const AGAINST: &str = "Recourse: move the parts so the sphere clearly crosses that face's \
-                               plane or clearly clears it";
+        const AGAINST: &str = "Recourse: move the parts so the round face clearly crosses that plane \
+                               or clearly clears it";
         match decision {
             BooleanDecision::Coincidence(which, DeclarationRead::Settles(_)) if readable => (
                 coincide_subject(which),
@@ -3785,7 +3794,7 @@ pub(in crate::boolean) mod tests {
                 ),
             ),
             BooleanDecision::Sphere(SphereQuestion::AgainstPlane) => (
-                "whether a sphere of one solid crosses the plane of a face of the other",
+                "whether a sphere or a spheroid of one solid crosses the plane of a face of the other",
                 Ending::Sized(AGAINST, SizedPass::NonZero),
             ),
             BooleanDecision::Sphere(SphereQuestion::Apart) => (
@@ -3797,12 +3806,12 @@ pub(in crate::boolean) mod tests {
                 Ending::Sized(SPHERES, SizedPass::Positive),
             ),
             BooleanDecision::Sphere(SphereQuestion::CutIn) => (
-                "where a cut through the circle a plane cuts on a sphere face meets that face's \
-                 boundary",
+                "where a cut through the loop a plane cuts on a sphere or spheroid face meets that \
+                 face's boundary",
                 Ending::Lever(
-                    "Recourse: move the parts so the plane's circle on the sphere lies well away \
+                    "Recourse: move the parts so the plane's loop on the round face lies well away \
                      from that face's edges and poles, or turn the plane off the face's meridian \
-                     through the circle",
+                     through the loop",
                 ),
             ),
             BooleanDecision::SelfCheck(SelfCheck::GermLine) => (
@@ -5506,7 +5515,6 @@ pub(in crate::boolean) mod tests {
             (R::SphereCutArcSeam, sphere(SphereQuestion::CutIn)),
             (R::SphereCutOrder, sphere(SphereQuestion::CutIn)),
             (R::SphereCutPole, sphere(SphereQuestion::CutIn)),
-            (R::SphereCutSpan, sphere(SphereQuestion::CutIn)),
         ] {
             let escalation =
                 crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");

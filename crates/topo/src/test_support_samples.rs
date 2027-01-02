@@ -2635,7 +2635,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         geom_brep::chart_singularity::Undecided::Side(
             geom_brep::chart_singularity::SideUnread::Straddle,
         ),
-        geom_brep::chart_singularity::Undecided::SplineSide,
+        geom_brep::chart_singularity::Undecided::SplineSide(
+            geom_brep::chart_singularity::SplineSideUnread::NoCount,
+        ),
     ] {
         s.push((
             label("ChartSingularityUndecided", &reading),

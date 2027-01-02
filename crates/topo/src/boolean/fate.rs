@@ -484,7 +484,7 @@ use crate::star::corner::{Aim, Holds, Leaving};
 /// # Errors
 ///
 /// As [`leaving`].
-pub(super) fn departure<T: Decide>(
+pub(super) fn departure<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     he: HalfEdgeKey,
     band: Band,
@@ -506,7 +506,7 @@ pub(super) fn departure<T: Decide>(
 ///
 /// [`BooleanError::EdgeDirectionUnread`]: a spline whose two faces do not
 /// decide which way it leaves, and that is not merely too short for them to.
-fn leaving<T: Decide>(
+fn leaving<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     he: HalfEdgeKey,
     secant: bool,
@@ -718,7 +718,7 @@ impl Found {
 /// other edges leaving tangent bound a cusp, which holds a direction
 /// along them only one order down ([`corner_holds`]). With `secant`,
 /// `d` is a secant and the corners' bounds are read by theirs.
-fn places<T: Decide>(
+fn places<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     at: &[VertexKey],
     root: FaceKey,
@@ -877,7 +877,7 @@ fn normal_at<T: Decide>(
 /// [`BooleanError::SlitFaceGlued`] where the turns are not read: a
 /// curved face, a curved edge on the loop, or half-turns both ways; an
 /// escalation where a turn reads in band.
-fn tip_wraps<T: Decide>(
+fn tip_wraps<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     (f, h): (FaceKey, HalfEdgeKey),
     band: Band,
@@ -980,7 +980,7 @@ fn tip_wraps<T: Decide>(
 /// The place at `at` of a direction with no edge behind it (`places`): the
 /// one corner it lies in, or a lone vertex. `None` where no face divided from
 /// `root` holds `at`.
-fn place<T: Decide>(
+fn place<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     at: &[VertexKey],
     root: FaceKey,
@@ -1366,7 +1366,7 @@ enum HeldAt {
 /// sector at one of `at`**, its interior along unit `d`: the piece whose
 /// corner there holds `d`, or whose empty loop is the lone vertex
 /// ([`place`]).
-fn piece_holding<T: Decide>(
+fn piece_holding<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     (at, held): (&[VertexKey], HeldAt),
     root: FaceKey,
@@ -1428,7 +1428,7 @@ type Side = (FaceKey, EdgeKey);
 /// `p` is not read here. A side of the edge that reads in band escalates as
 /// the corner reading does ([`corner_holds`]: the sectors' coincidence), and a
 /// piece with no normal at `p` refuses as [`normal_at`] does.
-fn beside<T: Decide>(
+fn beside<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     sides: &[Side],
     p: Point3<T>,
@@ -1489,7 +1489,7 @@ fn beside<T: Decide>(
 ///
 /// [`Limit::BesideNoPiece`] where no one piece holds `d`, decided along the
 /// edge among them; and [`beside`]'s.
-fn piece_beside<T: Decide>(
+fn piece_beside<T: geom_brep::ScalarLanes>(
     of: (&Body<T>, Operand),
     sides: &[(FaceKey, EdgeKey)],
     p: Point3<T>,
@@ -1523,7 +1523,7 @@ fn piece_beside<T: Decide>(
 /// sides' section faces and the null pairs' vertices, and reads neither. The
 /// discarded side's record is the one reader of both sides at once, and it reads a
 /// broken edge as the edge it was ([`FateCuts::broken`]).
-fn broken_at<T: Decide>(
+fn broken_at<T: geom_brep::ScalarLanes>(
     of: (&Body<T>, Operand),
     sides: &[(FaceKey, EdgeKey)],
     p: Point3<T>,
@@ -1885,7 +1885,7 @@ fn back_to<T: Decide>(
 ///
 /// Only a line is walked past a vertex inside it. Any other edge runs along the
 /// division from end to end or not at all.
-fn lay<T: Decide>(
+fn lay<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     run: &Run<T>,
     root: FaceKey,
@@ -2392,7 +2392,7 @@ fn winds_ccw(wound: LoopWinding) -> Result<bool, CutError> {
 /// [`place`]'s, the reading in band among them; a vertex no piece of
 /// the face holds, or whose direction runs along an edge of it, refuses
 /// [`BooleanError::ClassificationInvariant`].
-fn sector_piece<T: Decide>(
+fn sector_piece<T: geom_brep::ScalarLanes>(
     (body, operand): (&Body<T>, Operand),
     s: SectorAt<T>,
     (divisions, copies): (&FaceDivisions, &NullCopies),

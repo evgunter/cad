@@ -322,13 +322,17 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
             edge,
             cause: match cause {
-                topo::PassCause::UsedUp(topo::UsedUp { face, kind, width }) => {
-                    topo::PassCause::UsedUp(topo::UsedUp {
-                        face,
-                        kind,
-                        width: end(width, Supremum),
-                    })
-                }
+                topo::PassCause::UsedUp(topo::UsedUp {
+                    face,
+                    kind,
+                    width,
+                    at_a_seam,
+                }) => topo::PassCause::UsedUp(topo::UsedUp {
+                    face,
+                    kind,
+                    width: end(width, Supremum),
+                    at_a_seam,
+                }),
                 topo::PassCause::Seam => topo::PassCause::Seam,
                 topo::PassCause::Unnamed => topo::PassCause::Unnamed,
             },

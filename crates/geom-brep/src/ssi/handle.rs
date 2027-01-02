@@ -25,7 +25,7 @@
 use crate::ssi::march::MarchRead;
 use std::cell::OnceCell;
 
-use geom::NurbsSurface;
+use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::{Band, Point3};
 
 use super::boundary::Crossing;
@@ -213,6 +213,28 @@ impl<T: Copy> Banked<T> {
         self.tubes
             .iter()
             .position(|t| t.iter().any(|c| c.holds_state(x)))
+    }
+
+    /// **Whether `carrier` runs beside the arc through the settled state
+    /// `x`**: certified as a branch is, within the band of both surfaces and
+    /// alone with one arc of the section in its tube, which holds `x`. Two
+    /// carriers that both do are of one arc.
+    ///
+    /// # Errors
+    ///
+    /// The certificate's refusal.
+    pub(crate) fn runs_beside<const M: usize, const N: usize, S>(
+        &self,
+        ends: &Ends<'_, S, M, N>,
+        x: [f64; N],
+        carrier: NurbsCurve3<f64>,
+    ) -> Result<bool, SsiError>
+    where
+        S: SectionSystem<M, N>,
+        T: TubeCell<N>,
+    {
+        let branch = ends.certified_as_printed(carrier)?;
+        Ok((self.tube_of)(&branch).iter().any(|c| c.holds_state(&x)))
     }
 
     /// Bank `branch` with its tube; its index.

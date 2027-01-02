@@ -895,7 +895,7 @@ fn edge_record<T: Decide>(
 
 /// The corner of `face` at its vertex `v`: each, where its loops pass `v`
 /// more than once.
-fn vertex_corners<T: Decide>(
+fn vertex_corners<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     v: VertexKey,
     band: Band,
@@ -927,7 +927,7 @@ fn vertex_corners<T: Decide>(
 /// The corner of `face` at `p`, a point inside its boundary edge `e`: the
 /// half-turn on the face's side of the edge, once per half-edge of the
 /// face's loops along `e`.
-fn edge_corners<T: Decide>(
+fn edge_corners<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     e: EdgeKey,
     p: Point3<T>,
@@ -952,7 +952,7 @@ fn edge_corners<T: Decide>(
 /// `fate::leaving` reads the same at an edge's end, from the conic's own
 /// departure there; this reads it at any point of the span, from the
 /// carrier's derivatives, so the two do not share a home.
-fn half_plane<T: Decide>(
+fn half_plane<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
@@ -1005,7 +1005,7 @@ fn half_plane<T: Decide>(
 
 /// The corners of face `y` at `q`, where `at` places `q` on its
 /// boundary; none for a point strictly inside or outside.
-fn corners_at<T: Decide>(
+fn corners_at<T: geom_brep::ScalarLanes>(
     y: (&Body<T>, FaceKey),
     at: FaceContainment,
     q: Point3<T>,

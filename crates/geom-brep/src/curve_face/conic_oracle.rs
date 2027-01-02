@@ -1,6 +1,7 @@
 //! The test oracles the conic doors' rows share — the doors'
 //! rows, the subdivision's guard rows and `topo`'s clearance rows: a
-//! random unit vector, the ellipse and torus fixtures, the TRUE signed
+//! random unit vector, the ellipse and torus fixtures, one cone held at
+//! another circle ([`held_up`]), the TRUE signed
 //! distance from a sphere, a wall or a torus, a function's crossings and
 //! extremes along a parameter (each refined, so a pair of crossings
 //! inside one sample cell is not missed), and a door's certified roots
@@ -43,6 +44,20 @@ pub fn torus(
         frame,
         ring: geom::RingTorus::fixture(big, small, tol),
     }
+}
+
+/// `s`'s cone held at its circle `up` above its apex: the same cone, to
+/// the rounding of that circle's centre and radius.
+pub fn held_up(s: &geom::Surface<f64>, up: f64, tol: geom_core::Tol) -> geom::Surface<f64> {
+    let geom::Surface::Cone(cone) = *s else {
+        unreachable!("a cone is held higher up its axis")
+    };
+    let (frame, slope) = (cone.apex_frame(), cone.slope());
+    geom::Surface::Cone(geom::Cone::at_circle(
+        frame.with_origin(frame.origin() + frame.axis() * up),
+        geom::Radius::fixture(up * slope.get(), tol),
+        slope,
+    ))
 }
 
 /// The true signed distance from a sphere, a cylinder wall or a torus
@@ -318,16 +333,23 @@ pub fn settled_meetings(
 /// `roots` and the carrier's true `distance` from the surface at a
 /// parameter, at `band` (`ε` its zero, `Kε` its escalation). Each meeting
 /// is read by where the span holds it ([`crate::curve_face::OnSpan`]):
-/// - an inside meeting stands on the arc, its point within `ε`, and
+/// - an inside crossing stands on the arc, its point within `ε`, and
 ///   stands for a true root on the arc no other inside meeting stands
 ///   for, the carrier within `ε` at seventeen points from one to the
 ///   other;
+/// - an inside touch stands on the arc, its point within `ε`, and
+///   accounts for every true root on the arc that the carrier reaches
+///   from it within `ε`, read the same way: a dip past the surface by
+///   less than `ε` is one double root at the band, whether it has two
+///   true roots or none. No other inside meeting is joined to it so: two
+///   on one run within `ε` are one meeting counted twice;
 /// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
 ///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
 ///   not a point of the arc: the end stands within `ε`, and the carrier
 ///   from its parameter through the end to a true root of the turn is
 ///   within `ε`, wherever the parameter lies; it accounts for every true
-///   root on the arc its run reaches so;
+///   root on the arc its run reaches so. A touch needs no true root here
+///   either: the carrier from its parameter to the end is within `ε`;
 /// - every true root on the arc outside the windows is accounted for;
 /// - C5's end rule, at an end within `ε` outside the windows whose
 ///   stretch to the nearest true root (by angle, on the arc or off it) is
@@ -356,7 +378,7 @@ pub fn settled_outside(
     (t0, t1): (f64, f64),
     band: geom_core::Band,
 ) -> Result<(), String> {
-    use crate::curve_face::cross::Place;
+    use crate::curve_face::cross::{MeetingKind, Place};
     use crate::curve_pair::SpanEnd;
     let eps = band.zero();
     let mid = geom::mid_param(t0, t1);
@@ -374,14 +396,16 @@ pub fn settled_outside(
         Place::Solved { t, .. } => t,
         Place::Proposed(p) => p.candidate(),
     };
-    let at = |m: &crate::curve_face::cross::Meeting<f64>| near(root(m));
+    let place = |m: &crate::curve_face::cross::Meeting<f64>| near(root(m));
     // A meeting's root joined to the end at `e`, read from its copy
     // nearest `e`, as `cross` reads it.
     let joined =
         |m: &crate::curve_face::cross::Meeting<f64>, e: f64| within(by_angle(root(m), e), e);
     let mut met = vec![false; on.len()];
-    for m in meetings {
-        let at = at(m);
+    let is_touch =
+        |m: &crate::curve_face::cross::Meeting<f64>| matches!(m.kind, MeetingKind::Touch { .. });
+    for (k, m) in meetings.iter().enumerate() {
+        let at = place(m);
         match m.on_span.end() {
             None => {
                 if !on_arc((t0, t1), at) {
@@ -390,6 +414,23 @@ pub fn settled_outside(
                 let off = distance(at).abs();
                 if off > eps {
                     return Err(format!("an inside meeting at {at} stands {off:e} m off"));
+                }
+                if let Some(twin) = meetings[..k].iter().find(|o| {
+                    o.on_span.end().is_none()
+                        && (is_touch(m) || is_touch(o))
+                        && within(at, place(o))
+                }) {
+                    return Err(format!(
+                        "an inside touch is counted twice: meetings at {} and {at} on one run \
+                         within eps",
+                        place(twin)
+                    ));
+                }
+                if is_touch(m) {
+                    for (met, &r) in met.iter_mut().zip(&on) {
+                        *met |= within(at, r);
+                    }
+                    continue;
                 }
                 let Some(k) = (0..on.len()).find(|&k| !met[k] && within(at, on[k])) else {
                     return Err(format!(
@@ -411,7 +452,7 @@ pub fn settled_outside(
                         "a meeting at the {end:?} whose root {at} is not joined to it within eps"
                     ));
                 }
-                if !roots.iter().any(|&r| within(e, by_angle(r, e))) {
+                if !is_touch(m) && !roots.iter().any(|&r| within(e, by_angle(r, e))) {
                     return Err(format!(
                         "a meeting at the {end:?} joined to no true root within eps"
                     ));

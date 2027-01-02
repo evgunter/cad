@@ -4,8 +4,8 @@
 usage: collect.py <out.tsv> <max_runs>
 Appends rows: run_id job_id shard head_sha conclusion test seconds
 
-Reads the PASS lines of the default-eps step of `test (kernel)` and
-`test (app)`: the step check-fast-set-times.py holds to its bars, at the
+Reads the PASS lines of the default-eps step of every `test (<shard>)`
+job: the step check-fast-set-times.py holds to its bars, at the
 gate's own build (libraries at opt 1, integration binaries at opt 0) and
 parallelism. Resumable: jobs already in <out.tsv>.jobs are skipped. The
 junit report is not uploaded by the gate, so the job log is the record.
@@ -73,7 +73,7 @@ for r in runs:
     ]
     took = False
     for j in jobs:
-        if j["name"] not in ("test (kernel)", "test (app)"):
+        if not j["name"].startswith("test ("):
             continue
         step = next(
             (

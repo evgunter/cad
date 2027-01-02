@@ -26,8 +26,8 @@ fn blank_of(doc: &ProfileDoc) -> RecipeNodeId {
 fn a_rebind_onto_a_designated_face_shrinks_keeping_the_earlier() {
     let d = cup::document();
     let blank = blank_of(&d.doc);
-    let top = cup::top(blank);
-    let bottom = cup::bottom(blank);
+    let top = cup::top(&d.doc, blank);
+    let bottom = cup::bottom(&d.doc, blank);
     let (doc, shell) = fixture::insert(
         d.doc.clone(),
         Node::shell(
@@ -192,8 +192,8 @@ fn the_rim_follows_a_rebound_designation() {
         &d.doc,
         &DocEdit::Rebind {
             body: d.doc.output(blank, 0),
-            from: cup::top(blank),
-            to: cup::bottom(blank),
+            from: cup::top(&d.doc, blank),
+            to: cup::bottom(&d.doc, blank),
         },
         Tol::witness(),
     )
@@ -207,12 +207,12 @@ fn the_rim_follows_a_rebound_designation() {
     let rim = StableName {
         kind: EntityKind::Face,
         node: shell,
-        path: vec![RoleSeg::Rim(cup::bottom(blank).into())],
+        path: vec![RoleSeg::Rim(cup::bottom(&d.doc, blank).into())],
     };
     let stale = StableName {
         kind: EntityKind::Face,
         node: shell,
-        path: vec![RoleSeg::Rim(cup::top(blank).into())],
+        path: vec![RoleSeg::Rim(cup::top(&d.doc, blank).into())],
     };
     assert!(table.lookup(&rim).is_some(), "rim followed the rebind");
     assert!(table.lookup(&stale).is_none(), "old rim name is gone");

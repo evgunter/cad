@@ -30,8 +30,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use pncad::prelude::{
-    Body, CurveKind, CurveKindSet, EdgeKey, EdgeTurn, SurfaceKind, SurfaceKindSet, fillet_edges,
-    mass_properties, query, validate_geometric,
+    CurveKind, CurveKindSet, EdgeKey, EdgeTurn, SurfaceKind, SurfaceKindSet, fillet_edges, query,
 };
 use pncad::profile::{
     ArcSide, ArcSweep, Center, ConstructedLoop, Open, Radius, SketchPlane, Start, ValidatedProfile,
@@ -39,10 +38,10 @@ use pncad::profile::{
 };
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extruded, Extrusion, extrude};
-use pncad::topo::FinishedBody;
 use pncad::topo::readback::euler_counts;
+use pncad::topo::{AtRestBody, FinishedBody};
 
-use crate::booleans::finished;
+use crate::booleans::{finished, volume};
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::{p2, validated};
@@ -348,7 +347,7 @@ fn keyhole_creases<B: FinishedBody>(plate: &B) -> Vec<EdgeKey> {
 
 /// The plate, and the plate with its keyhole's two convex creases
 /// rounded at [`R_CREASE`] by `fillet_edges` — the rendered body.
-pub fn build<S: Scalar>(tol: Tol) -> (Extruded<S>, Body<S>) {
+pub fn build<S: Scalar>(tol: Tol) -> (Extruded<S>, AtRestBody<S>) {
     let plate = plate::<S>(tol);
     let operand = finished("plate.body", plate.body.clone(), tol);
     let rounded = fillet_edges(
@@ -359,7 +358,7 @@ pub fn build<S: Scalar>(tol: Tol) -> (Extruded<S>, Body<S>) {
     )
     .expect("the keyhole's creases round at R_CREASE")
     .body;
-    (plate, rounded.into_body())
+    (plate, rounded)
 }
 
 /// The area one keyhole crease's fillet removes from the plate's
@@ -419,7 +418,10 @@ fn eye_pick_narration(vp: &ValidatedProfile<f64>) -> String {
     // arc whose radius equals R_EYE", which would find the wrong arc
     // the moment two blends shared a radius, and nothing at all if
     // the stored radius drifted an ulp.
-    let eye_loop = &vp.loops()[PlateLoop::Eye.index()];
+    let eye_loop = vp
+        .loops()
+        .nth(PlateLoop::Eye.index())
+        .expect("the eye slot is one of the plate's loops");
     let blends = eye_loop.blend_arcs();
     let [blend] = blends.as_slice() else {
         panic!(
@@ -450,16 +452,9 @@ fn eye_pick_narration(vp: &ValidatedProfile<f64>) -> String {
 /// The keyhole's 3-D fillet on the RENDERED body, checked against its
 /// closed form, and the radii the plate would naturally take that the
 /// kernel refuses, pinned live. Returns the narration line.
-fn crease_narration(plate: &Extruded<f64>, rounded: &Body<f64>, tol: Tol) -> String {
-    let volume = |b: &Body<f64>| {
-        mass_properties(&crate::booleans::at_rest(b, tol), tol, crate::printed())
-            .expect("the rocker's mass properties are closed-form")
-            .enclosure
-            .volume
-    };
-
-    let operand = finished("plate.body", plate.body.clone(), tol);
-    let creases = keyhole_creases(&operand);
+fn crease_narration(plate: &Extruded<f64>, rounded: &AtRestBody<f64>, tol: Tol) -> String {
+    let operand = &plate.body;
+    let creases = keyhole_creases(operand);
     assert_eq!(creases.len(), 2, "the keyhole's two disc/slot creases");
 
     // The ball rolls outside the disc's wall, which bends away from
@@ -468,9 +463,8 @@ fn crease_narration(plate: &Extruded<f64>, rounded: &Body<f64>, tol: Tol) -> Str
     // slot end's edge clear of it — at `R_CREASE` and at the smaller
     // radii down to the eye tip's.
     for r in [R_EYE, 0.31, 0.49] {
-        let out = fillet_edges(&operand, &creases, r, tol)
+        let out = fillet_edges(operand, &creases, r, tol)
             .unwrap_or_else(|e| panic!("the creases carve at r = {r}, got {e:?}"));
-        validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("r = {r}: tier 3, got {e:?}"));
         let dv = volume(&out.body) - volume(&plate.body);
         let want = -2.0 * crease_cut(r) * DEPTH;
         assert!(
@@ -479,7 +473,6 @@ fn crease_narration(plate: &Extruded<f64>, rounded: &Body<f64>, tol: Tol) -> Str
         );
     }
 
-    validate_geometric(rounded, tol).expect("the rounded rocker is tier-3 valid");
     let cut = crease_cut(R_CREASE);
     let dv = volume(rounded) - volume(&plate.body);
     let want = -2.0 * cut * DEPTH;
@@ -539,6 +532,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: -70.0,
             up: 'z',
         },
-        bodies: vec![SceneBody::plain("rocker", [0.85, 0.72, 0.32], rounded)],
+        bodies: vec![SceneBody::finished("rocker", [0.85, 0.72, 0.32], rounded)],
     }]
 }

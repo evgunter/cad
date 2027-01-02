@@ -437,7 +437,7 @@ impl<T: Decide> PlanarChain<T> {
         let round = |k: usize| {
             let own = read[k].as_ref()?;
             let beside = joints_of(k, n, false, |j| read[j].as_ref(), |j| kinds[j - 1])?;
-            circle_for(own, &beside, band).unwrap_or(None)
+            Some(circle_for(own, &beside, band).unwrap_or(None)?.arc)
         };
         let mut formed = written.clone();
         let mut any = false;

@@ -991,7 +991,7 @@ struct CornerFace<T: Decide> {
     wedge: [crate::validate::WedgeSide<T>; 2],
 }
 
-impl<T: Decide> CornerFace<T> {
+impl<T: geom_brep::ScalarLanes> CornerFace<T> {
     /// `face`'s corner `(out, back)` at `vertex`, standing at `p`; `None`
     /// where its normal does not read or escalates, its surface is not
     /// described, or a side of its corner has no departure.

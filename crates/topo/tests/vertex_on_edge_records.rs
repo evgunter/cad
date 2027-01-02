@@ -649,19 +649,21 @@ fn an_edge_edge_record_carries_onto_the_piece_of_a_split_edge_that_holds_it() {
     }
 }
 
-/// **A split that lands on the crossing turns the edge-edge record into
-/// a vertex-on-edge record.** [`skew_crossing`]'s record carried into a
-/// union with a slab one of whose faces is the plane x = 0.5, through
-/// the crossing: the slab splits the cube's top-front edge at (0.5, 0,
-/// 1), on the box's edge, which lies in that plane and stays whole. The
-/// split's vertex is recorded on the box's edge, a vertex-on-edge
-/// record, and each result certifies 3′, the slab on either side of the
-/// crossing. A slab across it, x∈(0.3, 0.7), buries the crossing in its
-/// material: no record is left there, and the result certifies. Red
-/// when split lineage drops a minted vertex that rests on the other
-/// edge (3′ refuses `VertexOnEdge` there).
+/// **A slab whose wall runs through the crossing has two walls there.**
+/// [`skew_crossing`]'s record carried into a union with a slab one of whose
+/// faces is the plane x = 0.5: the slab splits the cube's top-front edge at
+/// (0.5, 0, 1), on the box's edge, which lies in that plane. The split's
+/// vertex is recorded on the box's edge. The cube covers a quarter of the
+/// wall about the point and the box a half, which meet at the point alone, so
+/// what is left of the wall is two wedges with nothing but the point between:
+/// two faces, which one vertex joins. The record is used up in it, and none is
+/// left. Each result certifies 3′, the slab on either side of the crossing.
+/// A slab across it, x∈(0.3, 0.7), buries the crossing in its material: no
+/// record is left there either. Red when split lineage drops a minted vertex
+/// that rests on the other edge: the wall is then one face, and 3′ refuses
+/// `VertexOnEdge` there.
 #[test]
-fn a_split_at_the_crossing_records_its_vertex_on_the_other_edge() {
+fn a_slabs_wall_through_the_crossing_is_two_faces() {
     let tol = Tol::witness();
     let y = skew_crossing(tol);
     let across = crossing_into(&y, (0.3, 0.7), tol);
@@ -673,16 +675,19 @@ fn a_split_at_the_crossing_records_its_vertex_on_the_other_edge() {
     assert_eq!(errors(&across.body, across.contacts()), vec![]);
     for slab in [(0.5, 0.6), (0.4, 0.5), (0.5, 0.95)] {
         let out = crossing_into(&y, slab, tol);
-        let at_crossing: Vec<_> = out
-            .contacts()
-            .vertex_edge()
+        let at: Vec<_> = (out.body.vertices())
             .filter(|&(v, _)| same(point(&out.body, v), [0.5, 0.0, 1.0]))
             .collect();
+        assert_eq!(at.len(), 1, "slab {slab:?}: one vertex at the crossing");
+        let walls = out.body.faces().filter(|&(f, _)| {
+            let around = out.body.loop_vertices(out.body.get_face(f).unwrap().outer);
+            (around.unwrap().into_iter()).all(|v| (point(&out.body, v)[0] - 0.5).abs() < 1e-9)
+        });
+        assert_eq!(walls.count(), 2, "slab {slab:?}: the wall's two wedges");
         assert_eq!(
-            at_crossing.len(),
-            1,
-            "slab {slab:?}: one vertex-on-edge record at the crossing: {:?}",
-            out.contacts()
+            out.contacts(),
+            &ContactRecords::default(),
+            "slab {slab:?}: the crossing's record is used up"
         );
         assert_eq!(
             errors(&out.body, out.contacts()),
@@ -1178,8 +1183,8 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 }
 
 /// **What an op removed settles a touch that a kept piece leaves unread, and
-/// the piece is handed back to be read.** P's bottom and Q's top meet along a
-/// line, so whether they share an area does not decide. The record of them,
+/// the piece is handed back to be read.** P's bottom goes over Q's top by 4 ε,
+/// which is in band, so whether they share an area does not decide. The record of them,
 /// P's bottom kept as a piece of itself beside a removed member: over Q's top
 /// the member holds the touch, nothing lands, and P's bottom is answered as
 /// unread. Q's top is not: the op did not change it. Away from it the kept pair
@@ -1191,11 +1196,12 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
 fn a_removed_member_settles_what_a_kept_piece_leaves_unread() {
     let tol = Tol::witness();
     let brick = |x, z| common::brick(x, (0.0, 1.0), z, tol);
+    let over = 4.0 * tol.eps();
     let member = [((1.2, 1.8), true), ((6.0, 7.0), false)];
     let each = member.into_iter().flat_map(|at| [(at, false), (at, true)]);
     for ((r_x, settled), new) in each {
         let mut body: Body<f64> = brick((0.0, 1.0), (0.0, 1.0));
-        topo::graft_disjoint_all_keyed(&mut body, &brick((1.0, 2.0), (-1.0, 0.0))).unwrap();
+        topo::graft_disjoint_all_keyed(&mut body, &brick((1.0 - over, 2.0), (-1.0, 0.0))).unwrap();
         let (x, y) = (z0_face(&body, 0.0, false), z0_face(&body, 2.0, true));
         let r = brick(r_x, (0.0, 1.0));
         let Cell::Face(r_face) = z0_face(&r, r_x.0, false) else {

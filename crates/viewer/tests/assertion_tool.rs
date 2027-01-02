@@ -577,8 +577,10 @@ fn solids_over_one_block_asserts_that_it_exists() {
         tool.seat_body(session.committed_doc(), copies[1]).is_none(),
         "the second seat is held too"
     );
-    let claim =
-        AssertionMeasure::Solids.claim(tool.relation(), AssertionMeasure::Solids.at(len(0.0)));
+    let claim = AssertionMeasure::Solids.claim(
+        tool.relation(),
+        AssertionMeasure::Solids.at(len(0.0), len(0.0)),
+    );
     let op = tool.op(claim).expect("the one seat it reads is held");
     assert!(
         matches!(
@@ -783,7 +785,7 @@ fn solids_over_a_family_is_not_offered_and_then_refused() {
     );
     let mut tool = AssertionTool::new();
     let _ = tool.seat_body(session.committed_doc(), family);
-    for measure in AssertionMeasure::ALL {
+    for measure in (AssertionMeasure::ALL.into_iter()).filter(|m| !m.is_of_a_mould()) {
         let why = tool.unread(measure).map(|unread| unread.to_string());
         assert!(
             why.as_ref()
@@ -791,8 +793,10 @@ fn solids_over_a_family_is_not_offered_and_then_refused() {
             "no measure reads a family whole: {measure:?} {why:?}"
         );
     }
-    let claim =
-        AssertionMeasure::Solids.claim(tool.relation(), AssertionMeasure::Solids.at(len(0.0)));
+    let claim = AssertionMeasure::Solids.claim(
+        tool.relation(),
+        AssertionMeasure::Solids.at(len(0.0), len(0.0)),
+    );
     if tool.unread(AssertionMeasure::Solids).is_none()
         && let Ok(op) = tool.op(claim)
     {

@@ -4,7 +4,7 @@
 //! all read.
 
 use geom_brep::{ConicBend, EdgeReach};
-use geom_core::{Band, Decide, Lever, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Lever, Point3, Real, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::bound_side::{BoundSupport, ConicArc};
@@ -57,7 +57,7 @@ pub(crate) enum Behind<T: Real> {
     },
 }
 
-impl<T: Decide> Departure<T> {
+impl<T: geom_brep::ScalarLanes> Departure<T> {
     /// **The one door**: how orbit half-edge `he` leaves `vertex`, its
     /// start. A line by its course ([`crate::straight_edge`]); a spline by
     /// the line of its two faces, with an error, where they say one
@@ -98,7 +98,9 @@ impl<T: Decide> Departure<T> {
         band: Band,
     ) -> Result<Self, StarFault> {
         Self::read(body, (vertex, he), band, |why| match why {
-            ground::Unsaid::Short | ground::Unsaid::Undecided => Ok(None),
+            ground::Unsaid::Short | ground::Unsaid::BesideASpline | ground::Unsaid::Undecided => {
+                Ok(None)
+            }
             why => Err(why),
         })
     }

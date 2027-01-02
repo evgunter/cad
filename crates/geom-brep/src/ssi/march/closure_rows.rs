@@ -10,8 +10,8 @@
 use super::super::jet::Poly3;
 use super::super::system::{ImplicitChartR2, ImplicitPairR3, LocalSystem, SectionSystem};
 use super::{
-    Ahead, Exit, MarchContext, MarchTol, Meeting, NormalPair, RectEnd, RectExit, SlabEnd, SlabExit,
-    StepperMode, TransversalityData, march, meeting,
+    Ahead, Exit, HeldExit, MarchContext, MarchTol, Meeting, NormalPair, RectEnd, RectExit,
+    SpaceEnd, StepperMode, TransversalityData, march, meeting,
 };
 use crate::ssi::ends::Ends;
 use crate::ssi::{BranchEnd, SsiError, SsiOperand, TraceDecision};
@@ -143,7 +143,7 @@ fn a_loop_round_a_steep_hill_is_one_lap() {
 /// than a step. The trace goes on to the seed.
 ///
 /// Red where any strand within a step of the seed is read as a return: the
-/// one going back refuses as a self-crossing.
+/// one going back refuses as the locus near itself.
 #[test]
 fn a_strand_that_runs_back_past_the_seed_does_not_close_the_loop() {
     for narrow in [5.0e-3, 1.0e-3] {
@@ -165,7 +165,7 @@ fn a_strand_that_runs_back_past_the_seed_does_not_close_the_loop() {
         };
         let trace = march(
             &sys,
-            &SlabExit,
+            &HeldExit,
             [0.0, narrow, 0.0],
             context([[-2.0, 2.0]; 3]),
             StepperMode::Realized,
@@ -173,7 +173,7 @@ fn a_strand_that_runs_back_past_the_seed_does_not_close_the_loop() {
             band(),
         )
         .unwrap_or_else(|e| panic!("{narrow:e} wide: {e:?}"));
-        assert_eq!(trace.end, SlabEnd::Closed, "{narrow:e} wide");
+        assert_eq!(trace.end, SpaceEnd::Closed, "{narrow:e} wide");
         // The ellipse of half-axes 1 and `narrow`.
         let n = 200_000;
         let lap = length((0..=n).map(|k| {
@@ -207,7 +207,7 @@ fn oblong(height: f64, side: f64, (stretch, reach): (f64, f64)) -> NurbsSurface<
 ///
 /// Red where the way a march goes on, or the way it came back, is read off
 /// the chart's directions and not the trace's in space: the trace turns
-/// round, or refuses as a self-crossing.
+/// round, or refuses as the locus near itself.
 #[test]
 fn a_march_runs_on_where_its_chart_swings_round() {
     let ball = Surface::Sphere {
@@ -467,7 +467,7 @@ fn a_loop_at_a_shallow_angle_closes_on_its_seed() {
             let (s, c) = angle.sin_cos();
             let trace = march(
                 &sys,
-                &SlabExit,
+                &HeldExit,
                 [c, s, 0.5 * apart],
                 context([[-2.0, 2.0]; 3]),
                 StepperMode::Realized,
@@ -475,7 +475,7 @@ fn a_loop_at_a_shallow_angle_closes_on_its_seed() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("{apart:e} apart, from {angle}: {e:?}"));
-            assert_eq!(trace.end, SlabEnd::Closed, "{apart:e} apart, from {angle}");
+            assert_eq!(trace.end, SpaceEnd::Closed, "{apart:e} apart, from {angle}");
             let turns = length(trace.states.iter().map(|x| sys.point(x))) / TAU;
             assert!(
                 (turns - 1.0).abs() < 1e-3,
@@ -631,7 +631,7 @@ fn a_loop_near_a_crossing_closes_over_no_steps_it_took() {
             let seed = at(last * (1.0 - 0.03 * (f64::from(k) + 0.5) / 20.0));
             let Ok(trace) = march(
                 &sys,
-                &SlabExit,
+                &HeldExit,
                 seed.to_array(),
                 context([[-3.0, 3.0]; 3]),
                 StepperMode::Realized,
@@ -640,7 +640,7 @@ fn a_loop_near_a_crossing_closes_over_no_steps_it_took() {
             ) else {
                 continue;
             };
-            if trace.end != SlabEnd::Closed {
+            if trace.end != SpaceEnd::Closed {
                 continue;
             }
             closed += 1;
@@ -751,7 +751,7 @@ fn a_strand_that_runs_on_past_the_seed_does_not_close_the_loop() {
         });
         let trace = march(
             &sys,
-            &SlabExit,
+            &HeldExit,
             [1.0 + ring, 0.0, 0.0],
             context([[-2.0, 2.0]; 3]),
             StepperMode::Realized,
@@ -759,7 +759,7 @@ fn a_strand_that_runs_on_past_the_seed_does_not_close_the_loop() {
             band(),
         )
         .unwrap_or_else(|e| panic!("a ring of {ring:e}: {e:?}"));
-        assert_eq!(trace.end, SlabEnd::Closed, "a ring of {ring:e}");
+        assert_eq!(trace.end, SpaceEnd::Closed, "a ring of {ring:e}");
         let turns = length(trace.states.iter().map(|x| sys.point(x))) / TAU;
         assert!(
             (turns - 2.0).abs() < 1e-2,
@@ -790,7 +790,7 @@ fn a_step_that_does_not_show_where_it_meets_the_seed_is_taken_shorter() {
     });
     let trace = march(
         &sys,
-        &SlabExit,
+        &HeldExit,
         [1.0 + high, 0.0, 0.0],
         context([[-2.0, 2.0]; 3]),
         StepperMode::Realized,
@@ -798,7 +798,7 @@ fn a_step_that_does_not_show_where_it_meets_the_seed_is_taken_shorter() {
         band(),
     )
     .unwrap();
-    assert_eq!(trace.end, SlabEnd::Closed);
+    assert_eq!(trace.end, SpaceEnd::Closed);
     let turns = length(trace.states.iter().map(|x| sys.point(x))) / TAU;
     assert!((turns - 1.0).abs() < 1e-3, "{turns:.4} turns");
 }
@@ -838,7 +838,7 @@ fn a_seed_on_a_spike_narrower_than_a_step_is_met_after_one_lap() {
             for direction in [1.0, -1.0] {
                 let trace = march(
                     &sys,
-                    &SlabExit,
+                    &HeldExit,
                     on(at * wide).to_array(),
                     context([[-2.0, 2.0]; 3]),
                     StepperMode::Realized,
@@ -846,7 +846,7 @@ fn a_seed_on_a_spike_narrower_than_a_step_is_met_after_one_lap() {
                     band(),
                 )
                 .unwrap_or_else(|e| panic!("{high:e} high, from {at}: {e:?}"));
-                assert_eq!(trace.end, SlabEnd::Closed, "{high:e} high, from {at}");
+                assert_eq!(trace.end, SpaceEnd::Closed, "{high:e} high, from {at}");
                 let went = length(trace.states.iter().map(|x| sys.point(x)));
                 assert!(
                     (went / lap - 1.0).abs() < 1e-3,
@@ -937,8 +937,9 @@ fn a_step_meets_its_seed_within_eps_of_it() {
 
 /// A wall that comes back to itself across `u`, its chart running on: the
 /// state is the chart's `u`, a turn a unit, and a height that is zero on
-/// the locus.
-struct ComesRound;
+/// the locus. A turn on it stands `0` farther out: nil where the wall closes,
+/// and a few ε where it gapes by that.
+struct ComesRound(f64);
 
 impl LocalSystem<1, 2> for ComesRound {
     fn residual(&self, x: &[f64; 2]) -> [f64; 1] {
@@ -959,7 +960,8 @@ impl LocalSystem<1, 2> for ComesRound {
 
     fn point(&self, x: &[f64; 2]) -> Point3<f64> {
         let (s, c) = (TAU * x[0]).sin_cos();
-        Point3::new(c, s, x[1])
+        let out = 1.0 + self.0 * x[0];
+        Point3::new(out * c, out * s, x[1])
     }
 
     fn coordinate_scale(&self, _x: &[f64; 2]) -> [f64; 2] {
@@ -1034,10 +1036,16 @@ fn a_chart_does_not_say_how_far_apart_two_states_of_a_place_may_stand() {
 
 /// The seed's point met again a turn on in the chart is not the seed: a
 /// state there is another place of the wall's chart, and closing onto the
-/// seed would jump back across it.
+/// seed would jump back across it. So it is where the wall gapes by 3 ε,
+/// which is not decided closed: the two places are a turn apart in the chart
+/// however near they stand.
+///
+/// Red against: the distance in space asked first (the gaping wall refuses
+/// `ClosureReturn`).
 #[test]
 fn a_point_met_across_a_walls_seam_is_not_the_seed() {
-    for (turns, back) in [(0.0, true), (1.0, false)] {
+    let gap = 3.0 * band().zero();
+    for (turns, gap, back) in [(0.0, 0.0, true), (1.0, 0.0, false), (1.0, gap, false)] {
         let ahead = Ahead {
             from: [turns - 0.005, 0.0],
             to: [turns + 0.005, 0.0],
@@ -1046,7 +1054,7 @@ fn a_point_met_across_a_walls_seam_is_not_the_seed() {
             reach: Some(1.0e-9),
         };
         let met = meeting(
-            &ComesRound,
+            &ComesRound(gap),
             &ahead,
             (&[0.0; 2], 0.0),
             MarchTol::of(band()),
@@ -1056,7 +1064,7 @@ fn a_point_met_across_a_walls_seam_is_not_the_seed() {
         assert_eq!(
             matches!(met, Meeting::Seed),
             back,
-            "{turns} turns on in the chart"
+            "{turns} turns on in the chart, {gap:e} apart there"
         );
     }
 }

@@ -341,9 +341,9 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::AddMirror { .. } => Some(ToolKind::Mirror),
         // Each member is the refused commit's creation, written per member.
         SessionOp::EachMember(each) => committed_by(&each.op()),
-        SessionOp::AddAssertion { .. } | SessionOp::AssertSolids { .. } => {
-            Some(ToolKind::Assertion)
-        }
+        SessionOp::AddAssertion { .. }
+        | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. } => Some(ToolKind::Assertion),
         SessionOp::AddLoft { .. } | SessionOp::SetLoftMatch { .. } => Some(ToolKind::Loft),
         SessionOp::AddSweep { .. } => Some(ToolKind::Sweep),
         SessionOp::AddShell { .. } => Some(ToolKind::Shell),
@@ -800,7 +800,16 @@ impl OpenTool {
             Self::Pattern(tool) => each(crate::seats::seated(tool.seats(), by)),
             Self::Part(tool) => each(crate::seats::seated(tool.seats(), by)),
             Self::Sweep(tool) => each(crate::seats::seated(tool.seats(), by)),
-            Self::Assertion(tool) => each(tool.seated(by)),
+            Self::Assertion(tool) => {
+                let mut picks = each(tool.seated(by));
+                if let Some(mould) = tool.mould()
+                    && let Some(faces) =
+                        (picks.last_mut()).filter(|_| !mould.faces().picks().is_empty())
+                {
+                    faces.count = mould.faces().picks().len();
+                }
+                picks
+            }
             Self::Loft(tool) => {
                 let mut picks = match tool.loft() {
                     Some(_) => Vec::new(),
@@ -964,6 +973,8 @@ impl OpenTool {
             Self::Boolean(tool) => tool.drop_pick(node),
             Self::Loft(tool) => tool.drop_pick(node),
             // Two faces of one body are two things to measure between.
+            // A claim about a mould lets go of what is picked again.
+            Self::Assertion(tool) if tool.mould().is_some() => false,
             Self::Assertion(tool) => {
                 (opened_on == pick || opened_on.face().is_none()) && tool.drop_pick(node)
             }
@@ -1012,6 +1023,11 @@ impl OpenTool {
                 held.extend(tool.neutral_face().cloned().map(Selection::Face));
                 held
             }
+            Self::Assertion(tool) => tool.mould().map_or_else(Vec::new, |mould| {
+                let mut held = faces(mould.faces());
+                held.extend(mould.pull_face().cloned().map(Selection::Face));
+                held
+            }),
             Self::Repick(tool) => (tool.edges().map(edges))
                 .or(tool.faces().map(faces))
                 .unwrap_or_default(),
@@ -1021,7 +1037,6 @@ impl OpenTool {
             | Self::Pattern(_)
             | Self::Part(_)
             | Self::Mirror(_)
-            | Self::Assertion(_)
             | Self::Loft(_)
             | Self::Sweep(_)
             | Self::RevolveAxis(_)
@@ -1304,6 +1319,11 @@ impl Tools {
             Some(OpenTool::Blend(tool)) => tool.clear(),
             Some(OpenTool::Shell(tool)) => tool.faces.clear(),
             Some(OpenTool::Draft(tool)) => tool.clear(),
+            // Its two seats are replaced by the next picks.
+            Some(OpenTool::Assertion(tool)) => match tool.mould_mut() {
+                Some(mould) => *mould = crate::mouldtool::MouldSeats::default(),
+                None => return,
+            },
             Some(OpenTool::Repick(tool)) => {
                 if !tool.clear() {
                     return;
@@ -1313,7 +1333,6 @@ impl Tools {
             | Some(
                 OpenTool::Place(_)
                 | OpenTool::Part(_)
-                | OpenTool::Assertion(_)
                 | OpenTool::Split(_)
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
@@ -1762,6 +1781,25 @@ impl Tools {
         }
     }
 
+    /// The seats of a claim about a mould, while the open assertion tool
+    /// asks for one.
+    pub fn mould(&self) -> Option<&crate::mouldtool::MouldSeats> {
+        self.assertion()?.mould()
+    }
+
+    /// **The open assertion tool takes the picks that `measure` reads**
+    /// ([`AssertionTool::asks`]); a no-op for any other tool.
+    pub fn asks(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        measure: crate::combine::AssertionMeasure,
+        eval: Option<&Evaluation<f64>>,
+    ) {
+        if let Some(OpenTool::Assertion(tool)) = &mut self.open {
+            tool.asks(doc, measure, eval);
+        }
+    }
+
     /// The open assertion tool, by reference (the read-door rule on
     /// [`Tools`]).
     pub fn assertion(&self) -> Option<&AssertionTool> {
@@ -1804,11 +1842,13 @@ impl Tools {
     }
 
     /// The list of faces the open tool holds: the shell tool's, the draft
-    /// tool's walls, or the re-pick tool's at a slot that reads a list.
+    /// tool's walls, those of a claim about a mould, or the re-pick tool's
+    /// at a slot that reads a list.
     pub fn faces(&self) -> Option<&FaceList> {
         self.shell()
             .map(|tool| &tool.faces)
             .or_else(|| self.draft().map(DraftTool::walls))
+            .or_else(|| Some(self.mould()?.faces()))
             .or_else(|| self.repick().and_then(RepickTool::faces))
     }
 
@@ -2368,9 +2408,17 @@ impl Tools {
             Some(OpenTool::ProfileOnFace(tool)) => {
                 notices.extend(tool.pick(doc, selection).map(ToolNotice::OnFace));
             }
-            Some(OpenTool::Assertion(tool)) => match selection.face() {
-                Some(face) => tool.seat_face(doc, face.clone()),
-                None => on_node_pick(selection, |node| {
+            Some(OpenTool::Assertion(tool)) => match (tool.mould_mut(), selection.face()) {
+                (Some(mould), _) => {
+                    let eval = landed.map(|(_, eval)| eval);
+                    let said = mould.feed(doc, selection, eval);
+                    notices.extend(
+                        said.map(crate::combine::AssertionEvent::Mould)
+                            .map(ToolNotice::Assertion),
+                    );
+                }
+                (None, Some(face)) => tool.seat_face(doc, face.clone()),
+                (None, None) => on_node_pick(selection, |node| {
                     notices.extend(tool.seat_body(doc, node).map(ToolNotice::Assertion));
                 }),
             },
@@ -2734,7 +2782,12 @@ impl Tools {
                     .unwrap_or_default()
                     .into_iter()
                     .map(ToolNotice::Assertion);
-                return seats.chain(faces).collect();
+                let seats: Vec<ToolNotice> = seats.chain(faces).collect();
+                let mould = tool.reconcile_mould(doc, landed);
+                return seats
+                    .into_iter()
+                    .chain(mould.into_iter().map(ToolNotice::Assertion))
+                    .collect();
             }
             OpenTool::Blend(tool) => {
                 return tool

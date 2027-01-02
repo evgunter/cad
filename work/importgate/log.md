@@ -380,3 +380,104 @@ proved to be that branch. Dispatched. Tier: single, full.
 
 - 2026-12-28 — **From EMBEDGATE, on the cut by two touching rods:** the gate refuses `block − (rod ⊔ rod)`, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, as `BoundaryMeetsItself` at `(0.5, 0, 1.5)`. It does not record the touch. Your own rule (`JoinedTouchUnsettled`) is not in its tree yet; it names the two pieces, which the gate's finding does not, so we suggest keeping it when the gate lands. The gate also refuses `p` and `q` by themselves, which are sound: `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` holds that, and PR 10175 embeds both. (EMBEDGATE)
 - 2026-12-29 — **From SECTARMS: `two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another` has a pose** (PR 12185): a block less a ring and a rod that touch twice, with one touch on record, builds with the second touch unsaid, and did so before SECTARMS changed the rule. `JoinedPieces::states` now also counts a record that the op parted, for two pieces that each hold a part of it. It may be worth more than P2. (SECTARMS orchestrator)
+
+## 2027-01-02, 02:00Z — usage is back; SSI's branch is ours to land
+
+- **Ev (PR 11562, 29 December)**: we may pick up `ssi/region-bounds-the-search`
+  or wait for SSI. Taken: we pick it up, since two P0 PRs wait on it, and the
+  lane that stacked on it has solved most of its conflicts with main. It lands
+  from `importgate/region-bounds-the-search`, tier single, full. The
+  alternative, to wait for SSI's restart, would have cost the time of its
+  merge and review again.
+- **11562**: second look APPROVE-WITH-FIXES; joined with main on
+  `importgate/marched-results-with-main`. **11743**: second review
+  APPROVE-WITH-FIXES, being mended. **11932** (easy rows): gate green, waits on
+  one check of a new refusal. **11893**, **11892**, **11894** merged.
+- **Order of landing**: SSI's branch, 11562, 11743, then the closed-form rule.
+
+## 2027-01-02, 06:40Z — the region branch approved; the cones
+
+- **PR 12424** (SSI's region branch): single full review found two MAJORs,
+  both mended: pins that the merge took from the wrong side, and sections that
+  an apex just outside the ball made refuse (12 of 594 poses). APPROVE at
+  1f285a20d72, subject to draws of lofts. Nothing of main's is lost in 2,232
+  bodies. Adjudicated as a row and not as a fix: one pose of some 230 beside an
+  apex that the partner misses by microns, since main refuses its neighbours in
+  the same scattered way.
+- **11932** merged. Its reviewer's sort of refused cones led to **PR 12431**
+  (which bound of a cone is outer where no label says), in review. A cure of
+  `rooted` was taken out of it again, since 11743 reads the same corners and
+  more of them.
+- **11743** approved (third review), waits for 11562.
+- **A design question for later**, no lane on it:
+  `a-corner-of-four-faces-printed-coarser-than-eps-has-no-point`.
+
+## 2027-01-02, 07:55Z — the region branch is on main
+
+- **12424** merged (c5bba35ba43). Its loft draws are the same as main at 1e-9
+  and 1e-6. Two readings at the ε that the gate does not run: one test's bar
+  asks for more than ε gives at 1e-6 (a small PR follows), and a thin rod's
+  sweep is over its bar at 1.37e-12 on main alike (a row).
+- **12431**: F1 of its review mended, being read again.
+- **Next**: 11562, then 11743, then the closed-form rule, and the grading
+  beside a cone's apex as a PR of its own.
+
+## 2027-01-02, 14:30Z — marched results are on main
+
+- **11562** merged (b1354fb3ccb), after a third look: 3,672 readings and 1,845
+  cone tips, nothing of main's lost, no wrong body. The P0
+  `a-result-with-a-marched-edge-…` is closed; what still refuses has rows.
+- **12431** (which bound of a cone is outer) and **12439** (12424's pins at 1e-6)
+  merged before it.
+- **11743** holds 11562 and is in its fifth look. Its join lost 17 narrow cones
+  and two drilled walls at first, all mended on the branch.
+- **A regression of main that is not ours**: PR 11224 (fitted spans) made a rod
+  cut by a ball refuse its volume from 1e-7 to 2e-6, and some bored balls their
+  import at 1e-9. Found by 11562's third look and bisected; a row follows.
+- **The slotted cone** that waited on 11562 reads at 1e-9 and 1.37e-12 now, and
+  still refuses its winding at 1e-6; to be asked again once 11743 is in.
+- **Topo and sweep whole at 1e-6 on main**: 39 red of 15,984, each named in an
+  open row. Which of them 12424 made red is being read.
+
+## 2027-01-02, 16:20Z — holes in spline walls are on main
+
+- **11743** merged (3aebeb8233d). Its last looks cost it three cures: narrow
+  cones' bounds as seen along the axis, a touch beside a crossing, and a whole
+  loop cut at a knot. Its gate was red on rows of main's and on two timings, as
+  its comment says.
+- **No P0 row is open.** In hand: the closed-form rule for a flat spline wall's
+  section (the author of 11743), then the two closed-wall P1 rows and the sliver
+  beside a fitted knot; **PR 12458**, short steps beside every cone's apex, in
+  review.
+- **The reds of topo and sweep at 1e-6**: the same 39 on the main before 12424,
+  so none is that PR's. The rows that name them are being brought up to date.
+
+## 2027-01-02, 20:40Z — what a rounded file states; five P1 rows closed or in review
+
+- **Merged**: 12472 (the slotted cone), **12479** (a flat spline wall's section,
+  the closed-form rule), **12458** (short steps beside every cone's apex).
+- **In review or fixes**: **12527** (a vertex on two passes of its spline; the two
+  rows on rods of one or nearly one radius), **12540** (upright cuts of a closed
+  spline wall, a level edge that ends on its seam, a vertex beside a fitted knot).
+  Then a rim run there and back.
+- **The design question on rounded files is weighed** and goes to Ev as an `[ev]`
+  PR. Three designers, two rounds; the reports and scripts are on
+  `analysis/design-fork/what-a-rounded-file-states` (it names models, so Ev is not
+  pointed there before answering). What it rests on:
+  - *Prints at small angles.* 26 of 48 files of a flat loft wall drilled at 0.12 to
+    0.3 rad, cut to 7 to 10 digits, refuse at a vertex whose built corner stands
+    1.05 to 4.5 ε_in from its print. Drawn on three surfaces, two of them crossing
+    at θ, prints spread over all the points within ε_in of the three: the corner is
+    past 10 ε_in in 1% at 0.24 rad, 23% at 0.12, 58% at 0.05.
+  - *Corners of four planes.* Wedges stacked on one line, printed to 8 and 7
+    digits: none of ten reads at ε 1e-9. Moved together and least, the planes move
+    at most 2.4e-8 m (ε_in 1e-6) and 3.3e-7 m (1e-5). With the earlier records
+    kept, a plane moves up to 13 m there, and on a cuboctahedron 622 of 1000 file
+    orders ask one plane through four fixed points.
+  - *Pairs.* Of three coaxial records linked in a chain, 4 of 6 file orders refuse
+    by the catalogue's stated rule (by the rule as written, not run in the kernel).
+  - *The cost.* A level face whose corners also hold leaning planes tilts, 2.5 to
+    5 nm in the two drawn at 8 digits. One between upright walls does not.
+- **The brief was wrong in one fact**: it gave the cones' holes as a corner of four.
+  The probable cause is a defect that needs no ruling: a whole loop is cut at the
+  *printed* vertex before its vertex is built (`opened`). It is being traced.

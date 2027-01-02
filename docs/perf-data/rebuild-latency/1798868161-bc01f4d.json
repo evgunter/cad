@@ -1,0 +1,394 @@
+{
+  "commit": "bc01f4d6e92ece5f579f8cdf066e1cb4cca68316",
+  "documents": {
+    "axis_projection": {
+      "cone": 4,
+      "full_max_ms": 287.8,
+      "full_min_ms": 283.2,
+      "full_ms": 284.5,
+      "incremental_max_ms": 287.33,
+      "incremental_min_ms": 283.81,
+      "incremental_ms": 284.69,
+      "nodes": 5
+    },
+    "blocks_on_one_floor": {
+      "cone": 7,
+      "full_max_ms": 122.9,
+      "full_min_ms": 121.4,
+      "full_ms": 122.1,
+      "incremental_max_ms": 103.16,
+      "incremental_min_ms": 101.71,
+      "incremental_ms": 102.25,
+      "nodes": 12
+    },
+    "boss_union": {
+      "cone": 4,
+      "full_max_ms": 119.0,
+      "full_min_ms": 115.8,
+      "full_ms": 116.3,
+      "incremental_max_ms": 110.22,
+      "incremental_min_ms": 106.23,
+      "incremental_ms": 107.67,
+      "nodes": 7
+    },
+    "corner_table": {
+      "cone": 7,
+      "full_max_ms": 304.8,
+      "full_min_ms": 295.7,
+      "full_ms": 296.1,
+      "incremental_max_ms": 257.31,
+      "incremental_min_ms": 251.27,
+      "incremental_ms": 253.4,
+      "nodes": 19
+    },
+    "crossing_slots": {
+      "cone": 5,
+      "full_max_ms": 170.0,
+      "full_min_ms": 166.7,
+      "full_ms": 168.8,
+      "incremental_max_ms": 149.03,
+      "incremental_min_ms": 144.8,
+      "incremental_ms": 145.88,
+      "nodes": 11
+    },
+    "cut_cylinder": {
+      "cone": 4,
+      "full_max_ms": 416.0,
+      "full_min_ms": 410.9,
+      "full_ms": 411.2,
+      "incremental_max_ms": 388.11,
+      "incremental_min_ms": 384.94,
+      "incremental_ms": 385.67,
+      "nodes": 6
+    },
+    "declared_tangency": {
+      "cone": 3,
+      "full_max_ms": 96.6,
+      "full_min_ms": 92.5,
+      "full_ms": 94.1,
+      "incremental_max_ms": 65.72,
+      "incremental_min_ms": 64.24,
+      "incremental_ms": 64.8,
+      "nodes": 7
+    },
+    "die": {
+      "cone": 4,
+      "full_max_ms": 2262.0,
+      "full_min_ms": 2244.3,
+      "full_ms": 2250.3,
+      "incremental_max_ms": 211.92,
+      "incremental_min_ms": 204.52,
+      "incremental_ms": 206.42,
+      "nodes": 57
+    },
+    "die_chamfer": {
+      "cone": 3,
+      "full_max_ms": 65.0,
+      "full_min_ms": 61.9,
+      "full_ms": 62.7,
+      "incremental_max_ms": 62.96,
+      "incremental_min_ms": 62.39,
+      "incremental_ms": 62.52,
+      "nodes": 4
+    },
+    "die_composed": {
+      "cone": 4,
+      "full_max_ms": 618.1,
+      "full_min_ms": 571.7,
+      "full_ms": 572.0,
+      "incremental_max_ms": 575.88,
+      "incremental_min_ms": 558.36,
+      "incremental_ms": 558.45,
+      "nodes": 8
+    },
+    "die_composed_tour": {
+      "cone": 6,
+      "full_max_ms": 3901.9,
+      "full_min_ms": 3772.7,
+      "full_ms": 3794.1,
+      "incremental_max_ms": 3337.05,
+      "incremental_min_ms": 3312.85,
+      "incremental_ms": 3318.12,
+      "nodes": 31
+    },
+    "die_fillet": {
+      "cone": 3,
+      "full_max_ms": 468.3,
+      "full_min_ms": 449.7,
+      "full_ms": 452.7,
+      "incremental_max_ms": 458.32,
+      "incremental_min_ms": 447.81,
+      "incremental_ms": 448.25,
+      "nodes": 4
+    },
+    "die_pips": {
+      "cone": 3,
+      "full_max_ms": 50.1,
+      "full_min_ms": 48.9,
+      "full_ms": 49.4,
+      "incremental_max_ms": 36.46,
+      "incremental_min_ms": 36.05,
+      "incremental_ms": 36.26,
+      "nodes": 7
+    },
+    "die_tool": {
+      "cone": 11,
+      "full_max_ms": 179.0,
+      "full_min_ms": 177.4,
+      "full_ms": 178.4,
+      "incremental_max_ms": 178.78,
+      "incremental_min_ms": 174.74,
+      "incremental_ms": 175.65,
+      "nodes": 14
+    },
+    "face_sketch": {
+      "cone": 4,
+      "full_max_ms": 58.6,
+      "full_min_ms": 57.3,
+      "full_ms": 57.7,
+      "incremental_max_ms": 49.32,
+      "incremental_min_ms": 47.61,
+      "incremental_ms": 48.3,
+      "nodes": 7
+    },
+    "heat_sink": {
+      "cone": 6,
+      "full_max_ms": 869.8,
+      "full_min_ms": 841.2,
+      "full_ms": 856.2,
+      "incremental_max_ms": 833.41,
+      "incremental_min_ms": 826.73,
+      "incremental_ms": 830.07,
+      "nodes": 9
+    },
+    "heat_sink_fins": {
+      "cone": 4,
+      "full_max_ms": 147.3,
+      "full_min_ms": 146.0,
+      "full_ms": 146.6,
+      "incremental_max_ms": 149.0,
+      "incremental_min_ms": 145.74,
+      "incremental_ms": 146.32,
+      "nodes": 5
+    },
+    "hollow_tube_elbow": {
+      "cone": 2,
+      "full_max_ms": 61.6,
+      "full_min_ms": 60.8,
+      "full_ms": 61.0,
+      "incremental_max_ms": 62.04,
+      "incremental_min_ms": 60.95,
+      "incremental_ms": 61.22,
+      "nodes": 2
+    },
+    "hollow_tube_ring": {
+      "cone": 2,
+      "full_max_ms": 22.5,
+      "full_min_ms": 21.7,
+      "full_ms": 21.8,
+      "incremental_max_ms": 22.4,
+      "incremental_min_ms": 21.89,
+      "incremental_ms": 21.95,
+      "nodes": 2
+    },
+    "kiss_carry": {
+      "cone": 4,
+      "full_max_ms": 127.6,
+      "full_min_ms": 125.4,
+      "full_ms": 126.1,
+      "incremental_max_ms": 73.06,
+      "incremental_min_ms": 72.66,
+      "incremental_ms": 72.72,
+      "nodes": 11
+    },
+    "kitchen_sink": {
+      "cone": 5,
+      "full_max_ms": 749.6,
+      "full_min_ms": 649.2,
+      "full_ms": 651.8,
+      "incremental_max_ms": 514.78,
+      "incremental_min_ms": 507.64,
+      "incremental_ms": 512.69,
+      "nodes": 20
+    },
+    "loft_prism": {
+      "cone": 2,
+      "full_max_ms": 90.4,
+      "full_min_ms": 88.9,
+      "full_ms": 89.3,
+      "incremental_max_ms": 128.54,
+      "incremental_min_ms": 126.76,
+      "incremental_ms": 127.19,
+      "nodes": 5
+    },
+    "measured_web": {
+      "cone": 2,
+      "full_max_ms": 53.4,
+      "full_min_ms": 51.0,
+      "full_ms": 51.7,
+      "incremental_max_ms": 14.42,
+      "incremental_min_ms": 13.14,
+      "incremental_ms": 13.42,
+      "nodes": 10
+    },
+    "nested_islands_105": {
+      "cone": 4,
+      "full_max_ms": 208.5,
+      "full_min_ms": 202.7,
+      "full_ms": 204.1,
+      "incremental_max_ms": 72.33,
+      "incremental_min_ms": 70.11,
+      "incremental_ms": 70.63,
+      "nodes": 15
+    },
+    "nested_islands_106_depth1": {
+      "cone": 4,
+      "full_max_ms": 234.7,
+      "full_min_ms": 228.8,
+      "full_ms": 230.3,
+      "incremental_max_ms": 100.17,
+      "incremental_min_ms": 96.92,
+      "incremental_ms": 97.78,
+      "nodes": 15
+    },
+    "nested_islands_106_depth2": {
+      "cone": 5,
+      "full_max_ms": 387.3,
+      "full_min_ms": 383.5,
+      "full_ms": 384.2,
+      "incremental_max_ms": 242.81,
+      "incremental_min_ms": 238.1,
+      "incremental_ms": 238.35,
+      "nodes": 19
+    },
+    "part_select": {
+      "cone": 4,
+      "full_max_ms": 99.5,
+      "full_min_ms": 95.4,
+      "full_ms": 96.5,
+      "incremental_max_ms": 84.11,
+      "incremental_min_ms": 83.26,
+      "incremental_ms": 83.86,
+      "nodes": 8
+    },
+    "path_sweeps": {
+      "cone": 3,
+      "full_max_ms": 160.0,
+      "full_min_ms": 157.8,
+      "full_ms": 158.2,
+      "incremental_max_ms": 125.25,
+      "incremental_min_ms": 122.55,
+      "incremental_ms": 123.59,
+      "nodes": 9
+    },
+    "pin_in_bore": {
+      "cone": 4,
+      "full_max_ms": 240.1,
+      "full_min_ms": 237.3,
+      "full_ms": 238.1,
+      "incremental_max_ms": 177.23,
+      "incremental_min_ms": 175.23,
+      "incremental_ms": 176.1,
+      "nodes": 13
+    },
+    "plate_param": {
+      "cone": 4,
+      "full_max_ms": 141.3,
+      "full_min_ms": 137.2,
+      "full_ms": 138.6,
+      "incremental_max_ms": 95.2,
+      "incremental_min_ms": 93.8,
+      "incremental_ms": 94.41,
+      "nodes": 7
+    },
+    "reshaped_rod": {
+      "cone": 3,
+      "full_max_ms": 59.0,
+      "full_min_ms": 56.4,
+      "full_ms": 56.7,
+      "incremental_max_ms": 57.62,
+      "incremental_min_ms": 56.91,
+      "incremental_ms": 56.96,
+      "nodes": 4
+    },
+    "revolves_on_one_axis": {
+      "cone": 4,
+      "full_max_ms": 142.7,
+      "full_min_ms": 139.4,
+      "full_ms": 140.1,
+      "incremental_max_ms": 120.22,
+      "incremental_min_ms": 119.06,
+      "incremental_ms": 119.4,
+      "nodes": 7
+    },
+    "symmetric_plate": {
+      "cone": 4,
+      "full_max_ms": 83.4,
+      "full_min_ms": 82.5,
+      "full_ms": 82.5,
+      "incremental_max_ms": 85.25,
+      "incremental_min_ms": 83.25,
+      "incremental_ms": 83.93,
+      "nodes": 5
+    },
+    "tube_arc": {
+      "cone": 2,
+      "full_max_ms": 32.8,
+      "full_min_ms": 32.1,
+      "full_ms": 32.4,
+      "incremental_max_ms": 33.43,
+      "incremental_min_ms": 32.55,
+      "incremental_ms": 32.61,
+      "nodes": 2
+    },
+    "tube_ring": {
+      "cone": 2,
+      "full_max_ms": 12.3,
+      "full_min_ms": 10.5,
+      "full_ms": 10.7,
+      "incremental_max_ms": 11.61,
+      "incremental_min_ms": 10.78,
+      "incremental_ms": 10.88,
+      "nodes": 2
+    }
+  },
+  "environment": {
+    "arch": "x86_64",
+    "cargo_profile_overrides": [],
+    "cargo_rustc_procs": 1,
+    "cpu_flags": [
+      "avx2",
+      "avx512f"
+    ],
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "debug_assertions": true,
+    "mem_total_kb": 16366600,
+    "nproc": 4,
+    "os": "linux",
+    "runner": "Linux/X64 ubuntu-latest",
+    "rustflags": "",
+    "rustup_toolchain": "1.97.1-x86_64-unknown-linux-gnu",
+    "tolerance_eps": ""
+  },
+  "measured_at_epoch_s": 1798868160,
+  "method": "median of 5 runs in one process, std::time::Instant, sequential evaluation schedule (EvalOptions::default()); dev profile (opt-level 0 outside spade/mesh) — NOT release-representative",
+  "registry_split": {
+    "census_findings": 45,
+    "census_max_ms": 183.92,
+    "census_min_ms": 181.86,
+    "census_ms": 182.54,
+    "checks_max_ms": 670.61,
+    "checks_min_ms": 663.25,
+    "checks_ms": 665.82,
+    "document": "heat_sink",
+    "faces": 966,
+    "fins": 160,
+    "gather_max_ms": 2.74,
+    "gather_min_ms": 2.4,
+    "gather_ms": 2.41,
+    "solids": 161,
+    "whole_max_ms": 672.35,
+    "whole_min_ms": 665.01,
+    "whole_ms": 669.05
+  }
+}

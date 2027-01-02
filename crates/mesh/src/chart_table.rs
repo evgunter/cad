@@ -67,7 +67,9 @@ use geom_core::{Point3, Vec3};
 use topo::{Body, FaceKey};
 
 use crate::cert;
-use crate::nurbs_cert::{FaceBounds, NurbsCellGrid, face_cells, lattice_budget, lattice_metric};
+use crate::nurbs_cert::{
+    FaceBounds, Lean, NurbsCellGrid, face_cells, lattice_budget, lattice_metric,
+};
 use crate::sizing::{
     ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, spheroid_grid_steps,
     torus_grid_steps, turn_step,
@@ -240,7 +242,7 @@ impl<'a> ChartRow<'a> {
     pub(crate) fn steps(&self, target: f64) -> (f64, f64) {
         match self {
             Self::Analytic(row) => row.steps(target),
-            Self::Spline { grid, .. } => grid.patch().grid_steps(lattice_budget(target)),
+            Self::Spline { grid, .. } => grid.steps(lattice_budget(target)),
         }
     }
 
@@ -266,6 +268,22 @@ impl<'a> ChartRow<'a> {
                 apex: Some(apex),
             } => grid.cert_about(uv, *apex),
         }
+    }
+
+    /// The chart the face is laid on: a spline face's cells'
+    /// ([`NurbsCellGrid::lean`]), and an analytic face's surface's own.
+    pub(crate) fn lean(&self) -> Lean {
+        match self {
+            Self::Spline { grid, .. } => grid.lean(),
+            Self::Analytic(_) => Lean::default(),
+        }
+    }
+
+    /// The point of `surface`, the row's, at `(u, v)` of the chart the face
+    /// is laid on.
+    pub(crate) fn point(&self, surface: &Surface<f64>, uv: (f64, f64)) -> Point3<f64> {
+        let (u, v) = self.lean().own(uv);
+        surface.eval(u, v)
     }
 
     /// The row of a spline face whose development opens about the

@@ -332,30 +332,13 @@ fn later<'a, B>(make: impl FnOnce() -> B + 'a) -> Later<'a, B> {
 /// ([`Unmeasured`]). At the 1e-6 row ε is the finest resolution the row
 /// measures to, and a trimmed spline wall's bracket there is wider than
 /// the band on these; each reads within its own bracket of its oracle.
-/// The wavy loft's meet stops at its floor short of the resolution. The
-/// lofted cylinder less the slab ends on a round that is within its band, and
-/// is held to it ([`Stops::InBand`]).
+/// Since LATHE's PR 11816 read an uncut lofted wall's volume to its
+/// rounding, the lofted cylinder's unions with a brick or a rod across its
+/// wall, and the cylinder less that rod, read within the band and are
+/// measured as any other result. The wavy loft's meet stops at its floor
+/// short of the resolution. The lofted cylinder less the slab ends on a
+/// round that is within its band, and is held to it ([`Stops::InBand`]).
 const UNMEASURED: &[(&str, &[f64], Stops)] = &[
-    (
-        "lofted cylinder × a brick across the wall / B∪O",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / O∪B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / B∪O",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / O∖B",
-        COARSE,
-        Stops::Wide,
-    ),
     (
         "lofted cylinder × a slab through every wall / O∪B",
         COARSE,
@@ -995,7 +978,7 @@ fn needle(h: f64) -> topo::Body<f64> {
 fn a_wrong_sense_cavity_whose_rays_are_all_set_aside_is_refused_at_the_gate() {
     // Pinned red since NEWVERBS's PR 10374: an aimed ray at the turned cavity
     // reads a side, so none is set aside, at the default ε and at 1e-6
-    // (`work/newverbs/a-wrong-sense-cavity-reads-no-ray-set-aside-since-pr-10374.md`).
+    // (`work/lettering/a-wrong-sense-cavity-reads-no-ray-set-aside-since-pr-10374.md`).
     test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[geom_core::tolerance::DEFAULT_EPS, 1e-6],

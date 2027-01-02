@@ -1499,6 +1499,51 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
     check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
 }
 
+/// **A tool whose fusing cuts a face apart at a point is named as the union of
+/// its parts is.** A wedge lies on a plate from one end, and its tip meets the
+/// side of a bar that lies there from the other, so the plate's top is two
+/// regions. Where the plate is fused last, the boolean divides its top after
+/// its join, and the edge along the bar with it (`topo`'s
+/// `boolean/cut_apart.rs`). The bar has a tongue in the plate, past the block:
+/// parts that rest on each other and touch elsewhere too are fused where an
+/// overlap joins them alone
+/// (`work/seal/a-cut-by-a-tool-whose-pieces-also-meet-at-a-line-refuses.md`).
+///
+/// *Breaks if* what a step of the fusing lost is not read on the pieces of an
+/// edge that the step divided: the pieces then do not cite the bar's side.
+#[test]
+fn a_tools_face_that_the_fusing_cuts_apart_at_a_point_is_two_in_every_order() {
+    let wedge = vec![(0.0, 1.0), (2.0, 2.0), (0.0, 3.0)];
+    let bar = [
+        (2.0, 1.0),
+        (3.6, 1.0),
+        (3.6, 0.5),
+        (3.9, 0.5),
+        (3.9, 1.0),
+        (4.0, 1.0),
+        (4.0, 3.0),
+        (2.0, 3.0),
+    ];
+    let parts = [
+        ("plate", b((0.0, 4.0), (0.0, 4.0), (0.0, 1.0))),
+        ("wedge", Mem::Prism(vec![wedge], 1.0, 2.0)),
+        ("bar", Mem::Side(bar.to_vec(), 2.5, 1.0)),
+    ];
+    let (tip, side) = ("wedge:slant", "bar:x=2.00");
+    let (west, east) = ("block:x=0.50", "block:x=3.50");
+    let want: [&[&str]; 2] = [
+        &[tip, side, "bar:y=1.50", west, east],
+        &[tip, side, "bar:y=2.50", west, east],
+    ];
+    let block = [(0.5, 3.5), (-1.0, 5.0), (-1.0, 4.0)];
+    check_cut_faces(
+        "a wedge to a bar",
+        &parts,
+        block,
+        &[("plate:z=1.00", &want)],
+    );
+}
+
 /// **A tool in two places is fused in each**, and a cut reads each fusing in
 /// its own keys: a plate with a bar on it, and further along another plate,
 /// bare or with a bar of its own. The first plate's top is divided the same
@@ -2334,7 +2379,7 @@ fn a_bar_through_a_sunk_boss_names_its_merged_wall_as_the_slot_does() {
         assert!(
             matches!(
                 (only_union.as_slice(), only_slot.as_slice()),
-                ([top], [floor]) if top.starts_with("the end cap of node ")
+                ([top], [floor]) if top.starts_with("the end cap over the loop ")
                     && **top == floor.replacen("the start cap", "the end cap", 1)
             ),
             "{order:?}: the faces one names and the other does not are the bar's top in the \

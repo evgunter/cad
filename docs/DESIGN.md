@@ -335,7 +335,7 @@ part of a link is a set of arcs, each from one of the face's edges to the
 next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
 corners by a face's arcs, but classes an edge there by the face's corner at
 one vertex
-(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
+(`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
 and refuses a crossing that runs between two vertices
 (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
 Both the Boolean and the split cut a corner of half a turn or more
@@ -485,7 +485,12 @@ topology never branches on `T`.
   each lane and `max` the greater, `abs` is `max(x, −x)`, a jump is
   non-finite on the side it jumps, and a slope that rests on an unknown
   one is unknown. At an `Interval` the tangent encloses the
-  subdifferential.
+  subdifferential. *Not yet* where a rule reads a spheroid face's edges
+  (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`),
+  on a sphere face whose edge stands off it
+  (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`),
+  or on either where the loop's corners part
+  (`work/nearpoint/a-loop-whose-corners-part-has-a-rate-that-its-enclosure-misses.md`).
 - **What a lane scalar takes from `f64` is a choice, never a claim, and
   the same across the box.** This holds of every scalar that is not
   `f64`; at a `Dual` the box is the neighbourhood its tangent speaks
@@ -643,6 +648,21 @@ become.
 shared by all bodies because any two must be combinable, and never
 loosened mid-run. ε ≈ 1e-9 m covers microns to kilometres with about
 four orders of `f64` headroom at the kilometre.
+
+A tolerance that the kernel refuses stops the run, and is never replaced
+by another ([loud-failure]): a run at an ε nobody asked for answers a
+question nobody asked. Today's means is `Tol::try_witness`, the door a
+program takes its tolerance at, which answers an environment that holds a
+refused ε or K with a typed error and commits nothing. The error names
+the variable and what the kernel admits there, and the program ends with
+it: a binary prints it and exits nonzero, and Python raises it. A
+variable that is unset is not a refused one, and runs at the default. Nor
+is one that goes unread, since a value stated outright comes before the
+environment's and is not checked against it. `Tolerance::init` states ε
+and K, so neither variable is read after it. A document whose ε is
+committed first states ε alone: the environment's ε goes unread, and its
+K is still read, and refuses the run where it is no K or leaves that ε
+too little headroom.
 
 **There is no angular tolerance.** An angle means something only through
 the displacement it causes at a length (d = r·θ), so a fixed one would
@@ -1210,7 +1230,9 @@ changes their cells, never re-derived at the gate.
   structure, and at a chart singularity no authored edge reaches, which
   gets one wrap edge ending there, at a conventional place round the
   axis. That wrap edge is the face's seam. The join never removes a cut
-  the kernel added for either reason.
+  the kernel added for either reason. Where the kernel chooses how a
+  surface is written, it writes it with no such break if the surface can
+  be written so. So its choice never decides which faces a body has.
 
 **The frontier is typed and named.** Every unbuilt case refuses with a
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
@@ -1252,6 +1274,17 @@ The type is `EdgeDescription<T>`
   found numerically the selector is a **witness**: the branch through a
   point, which also seeds the marching. A curve no lane can yet select
   refuses typed, naming the lane.
+- **A description says where its edge is, and the two surfaces alone do
+  not.** Where two surfaces barely part, they are within ε of each other
+  over a strip that can be far wider than ε. Every curve in it lies on both
+  to within ε, so the pair and a point name no one of them. So a curve that
+  has a closed form in both charts is stated in them, at whatever angle the
+  surfaces meet. The statement is where this body trims its two faces, and
+  every step of the kernel takes the edge to be there. It is no claim that
+  the part fixes the place: within ε the kernel may have had to choose it.
+  Today's form is one image in each chart. *Not yet* for a line between two
+  planes
+  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own
@@ -1603,7 +1636,7 @@ read, so a pose or a selection is not one, and a body comes through an
 instance. *Today's kinds* are a `Font` and a `ThreadTable`.
 The program ships some such documents, the standard tables among them,
 and a document that reads one builds without a folder. *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`,
 `work/newverbs/a-thread-cannot-be-authored.md`).
 
 **Text.** `[variables.text]` A string means what its font says it means,
@@ -1623,8 +1656,15 @@ runs only readers that this project has published, since anything
 Turing-complete stays out of a document ([recipe]).
 
 A letter's outline is built as the font states it and never fitted
-([surfaces]). *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+([surfaces]).
+
+A document holds texts and fonts. *Not yet*: a sketch that draws one
+(`work/newverbs/a-sketch-holds-text-in-a-font-that-the-document-carries.md`),
+a letter with a curve
+(`work/lettering/a-letter-of-curves-is-drawn-as-its-font-states-it.md`),
+and a font cut down to the characters asked for
+(`work/lettering/a-persons-own-font-comes-in-cut-down-to-its-characters.md`):
+a document holds a font whole.
 
 **Threads.** `[variables.threads]` A thread's size refers to a table, and
 the table's numbers stand there and nowhere else in the document. So M6
@@ -1787,10 +1827,10 @@ proof.
 *From:* [intent.statements], [pure-model], [one-way].
 
 A node is an operation: it reads variables and defines the variables its
-signature states, a fixed list of named, typed ports set by its variant.
-A split defines two bodies, a revolve its body and its axis, an
-assertion none. A mate or a value is a constraint of a placement, not an
-operation.
+signature states, a fixed list of named, typed ports set by its variant,
+and for a sweep by its motion. A split defines two bodies, a revolve or a
+sweep along a screw its body and its axis, an assertion none. A mate or a
+value is a constraint of a placement, not an operation.
 
 **Reading is the only dependency.** Nothing consumes anything, so an
 operand stays a first-class value after a boolean reads it.

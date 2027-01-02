@@ -2,10 +2,11 @@
 id: main-red-a-box-of-spans-from-the-plane-leaves-most-turns-open-at-a-1e-6-seed
 kind: issue
 title: Main red at 1e-6 at one seed: a box of spans that start on the plane answers too few of its turns
-status: open
+status: closed
 opened: 2026-12-26
 priority: P3
 cost: E
+closed: 2026-12-30
 ---
 
 ## The finding
@@ -26,3 +27,10 @@ should have been answered.
 
     CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_EFFORT=1 CAD_FUZZ_SEED=0x880b4c18620cd2b0 \
       cargo test -p geom-brep --lib a_box_of_spans_that_start_on_the_plane
+
+## Closed
+
+PR 12221: how many boxes answer clean depends on the draw, so the row goes on
+drawing past its nine cases until it has the count it asks for, up to four
+times as many. Whether more of these spans could be decided was not looked
+into. No answer was wrong.

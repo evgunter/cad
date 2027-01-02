@@ -3756,8 +3756,11 @@ fn past_ends_in(
     ends: &[(super::SpanEnd, super::SpanEnd)],
 ) -> bool {
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, plane, band());
-    let back = super::apart_past_ends(b, a, &swapped, plane, band());
+    let (a, b) = (ends.iter()).fold((*a, *b), |(a, b), &(x, y)| {
+        (a.joined_where_drawn(x), b.joined_where_drawn(y))
+    });
+    let past = super::apart_past_ends(&a, &b, ends, plane, band());
+    let back = super::apart_past_ends(&b, &a, &swapped, plane, band());
     assert_eq!(past, back, "alike in either order");
     past
 }

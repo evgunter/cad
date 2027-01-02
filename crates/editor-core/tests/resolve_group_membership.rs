@@ -464,7 +464,7 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
     );
     let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
     // The plane turned level at z = 0.5: it divides no cap.
-    let level = crate::fixture::start_cap_at(ext, crate::fixture::len(0.5));
+    let level = crate::fixture::start_cap_at(&doc, ext, crate::fixture::len(0.5));
     let (doc2, _) = step(
         doc.clone(),
         DocEdit::SetParam {
@@ -494,10 +494,12 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
         let Some(RoleSeg::SplitFragment { parent, .. }) = n.path.first() else {
             unreachable!("picked by that head");
         };
-        let now = if parent
-            .path
-            .contains(&RoleSeg::Cap(editor_core::CapEnd::End))
-        {
+        let now = if parent.path.contains(&editor_core::test_support::cap_role(
+            &doc,
+            parent.node,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        )) {
             top += 1;
             1
         } else {
@@ -1087,7 +1089,15 @@ fn from_plate(n: &StableName, plate: RecipeNodeId, seg: &RoleSeg) -> bool {
     matches!(n.path.first(), Some(RoleSeg::From { of: p, .. }) if p.node == plate && p.path == [seg.clone()])
 }
 
-const TOP: RoleSeg = RoleSeg::Cap(editor_core::CapEnd::End);
+/// The plate's top.
+fn top(doc: &ProfileDoc, plate: RecipeNodeId) -> RoleSeg {
+    editor_core::test_support::cap_role(
+        doc,
+        plate,
+        editor_core::CapEnd::End,
+        geom_core::Tol::witness(),
+    )
+}
 
 /// The plate's top rim edge over profile segment `segment`.
 fn rim(doc: &ProfileDoc, plate: RecipeNodeId, segment: u32) -> RoleSeg {
@@ -1173,7 +1183,9 @@ fn a_cutter_that_stops_cutting_is_named_gone() {
 /// gone and that wall new.
 #[test]
 fn a_cutter_that_starts_cutting_is_named_new() {
-    let (_, u, rows) = slid((0.0, 2.5), &[TOP]);
+    // `slid` builds this same recipe, so its pieces are these.
+    let (doc, plate, ..) = plate_and_bar();
+    let (_, u, rows) = slid((0.0, 2.5), &[top(&doc, plate)]);
     for (n, d) in rows {
         assert_eq!(d, two_to_one(u, vec![], vec![bar_wall(0)]), "{n:?}");
     }
@@ -1192,7 +1204,7 @@ fn a_cutter_that_starts_cutting_is_named_new() {
 fn two_cutters_that_change_at_once_are_both_named() {
     // `slid` builds this same recipe, so its pieces are these.
     let (doc, plate, ..) = plate_and_bar();
-    let (_, u, rows) = slid((1.5, 2.5), &[TOP]);
+    let (_, u, rows) = slid((1.5, 2.5), &[top(&doc, plate)]);
     let mut answered = 0;
     for (n, d) in rows {
         answered += 1;
@@ -1203,7 +1215,10 @@ fn two_cutters_that_change_at_once_are_both_named() {
         );
     }
     assert_eq!(answered, 2, "both vanished pieces are the rung's to answer");
-    let (_, u, rows) = slid((0.0, 5.0), &[TOP, rim(&doc, plate, 0), rim(&doc, plate, 2)]);
+    let (_, u, rows) = slid(
+        (0.0, 5.0),
+        &[top(&doc, plate), rim(&doc, plate, 0), rim(&doc, plate, 2)],
+    );
     let mut gone = vec![bar_wall(1), bar_wall(3)];
     gone.sort();
     for (n, d) in rows {

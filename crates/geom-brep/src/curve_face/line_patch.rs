@@ -22,9 +22,12 @@
 //!
 //! The walk reads **regions**: a rectangle of the chart and the cut's
 //! cells over it, each restricted to its part. A region the walk halves
-//! is one cell, halved across its longer way; a region grown about a
-//! crossing (below) may hold parts of up to four cells, across the cut's
-//! knot lines. Each is decided:
+//! is one cell, halved across its longer way, or across the other where it
+//! hardly moves across the line along that
+//! ([`geom_core::bisect::halve_along_u`]): a cell on a row that the line runs
+//! along stays as long as the row. A region grown about a crossing (below)
+//! may hold parts of up to four cells, across the cut's knot lines. Each is
+//! decided:
 //!
 //! - **No crossing** where every coefficient of one residual, over every
 //!   part, is decided past the band on one side
@@ -150,6 +153,7 @@
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::SizedPass;
+use geom_core::bisect::halve_along_u;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     OneSided, Wanting, decide, one_sided, prove_one_sided, rests_on_the_last, search_step,
@@ -217,7 +221,8 @@ const NARROW_DEPTH: usize = 64;
 const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
-/// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+/// at tilts of 1e-3 rad with every cell halved across its longer side
+/// (2026-12-21), a reading that answers visits up to ~12 000.
 // work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
@@ -1001,6 +1006,19 @@ impl<T: Decide> Walk<T> {
         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
     }
 
+    /// Whether an undecided cell is halved along `u`: across its longer way,
+    /// unless it hardly moves across the line along that ([`halve_along_u`]).
+    /// How far it moves across the line is how far the two residuals vary
+    /// together: both are metres, along unit normals square to the line and to
+    /// each other, and against one band. So where one varies along `u` and the
+    /// other along `v`, the cell is halved each way in turn.
+    fn halved_along_u(&self, cell: &Cell<T>) -> bool {
+        let d = self.frame.d;
+        let d = [d.x, d.y, d.z].map(|c| c.middle().unwrap_or(0.0));
+        let across = cell.ways(self.pu, self.pv, d);
+        halve_along_u(across, cell.longer_along_u(self.pu, self.pv))
+    }
+
     /// The cell cut at `fraction` across its longer way, or its shorter
     /// (`across`).
     fn halves(&self, cell: &Cell<T>, fraction: Fraction, across: bool) -> (Cell<T>, Cell<T>) {
@@ -1775,7 +1793,8 @@ fn undecided<T: Decide>(
         unread.push(stretch(walk, &Region::of(cell), pending, why));
         return Ok(());
     }
-    let (a, b) = walk.halves(&cell, Fraction::Half, false);
+    let along_u = walk.halved_along_u(&cell);
+    let (a, b) = cell.split_at(walk.pu, walk.pv, along_u, Fraction::Half);
     let before = pending.all();
     stack.push((b, before));
     stack.push((a, before));
@@ -2195,6 +2214,48 @@ mod rows {
         );
     }
 
+    /// **A line along a wall's straight row is a graze**, read in few cells: a
+    /// stretch with no crossing where it is within the band of the row, and
+    /// nothing where it is 30 ε off, on whichever side, on a wall of 1 mm, 1 m
+    /// or 100 m. The row's ends are exact or an ulp off, so the line runs along
+    /// it or crosses it at a rounding's slope, and it starts on the wall or
+    /// before it. Mutant: cells halved across their longer way (all but the
+    /// exact ends run out of cells).
+    #[test]
+    fn a_line_along_a_straight_row_is_a_graze() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let poses = [1e-3, 1.0, 100.0].into_iter().flat_map(|size| {
+            let ulps = [0.0, f64::EPSILON, -f64::EPSILON];
+            ulps.into_iter().map(move |ulp| (size, size * (1.0 + ulp)))
+        });
+        for (size, end) in poses {
+            let mut control = Vec::new();
+            for (y, x) in [(-size, end), (size, size)] {
+                for (dx, z) in [(0.0, 0.0), (0.75, 1.0), (0.0, 2.0)] {
+                    control.push(Point3::new(x + dx * size, y, z * size));
+                }
+            }
+            let wall = NurbsSurface::new(knots(1), knots(2), control, vec![1.0; 6]).unwrap();
+            for off in [0.0, 0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
+                for (dx, dz) in [(1.0, 0.0), (0.0, 1.0), (0.8, -0.6)] {
+                    for start in [-1.0, -1.5] {
+                        let o = [end + off * eps * dx, start * size, off * eps * dz];
+                        let l = line(o, [0.0, 1.0, 0.0]);
+                        let mut m = Measure::default();
+                        let got = read_measured(&l, (0.0, 3.5 * size), &wall, band, &mut m);
+                        let what =
+                            format!("{size}, {end:?}, {off} eps by {dx}, {dz}: {got:?}, {m:?}");
+                        let graze = matches!(&got, Err(PatchRefusal::Stretches { found, .. }) if found.is_empty());
+                        let clear = matches!(&got, Ok(found) if found.is_empty());
+                        assert!(if off.abs() < 30.0 { graze } else { clear }, "{what}");
+                        assert!(m.visits < 400, "{what}");
+                    }
+                }
+            }
+        }
+    }
+
     /// **A reading's record holds the crossings it found and none of its
     /// regions**: the two verdicts that place each crossing inside the span,
     /// at a point and over a box whose regions are its own; and a reading
@@ -2408,7 +2469,9 @@ mod rows {
             .collect();
         let bowl = NurbsSurface::new(knots(2), knots(2), control, vec![1.0; 9]).unwrap();
         let tight = Band::new(1e-9, 1.0001e-9).unwrap();
-        let touch = line([-1.0, 0.1, 0.01], [1.0, 0.0, 0.0]);
+        // Across both of the chart's directions alike: along the touch no way of
+        // halving leaves the cells long.
+        let touch = line([-0.6, -0.8, 0.02], [1.0, 1.0, 0.0]);
         let got = read_measured(&touch, (0.0, 2.0), &bowl, tight, &mut Measure::default());
         let Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(cap)))) = got else {
             panic!("a touch is walked past its cells: {got:?}")

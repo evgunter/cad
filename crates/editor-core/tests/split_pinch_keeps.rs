@@ -1655,6 +1655,11 @@ fn every_moat_round_a_diamond_pocket_touching_the_block_walls_splits_along_its_f
 ///
 /// *Breaks if* the names are minted against the operands as held, in
 /// their own frames: the moat's edges then read as merged seams.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     let (ev, _, _) = moat_split(
@@ -1665,9 +1670,11 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     // one straight section edge's direction moved by one unit in the last
     // place in each of its two parts that are not zero, and is now nearer
     // length one. Nothing else the digest reads moved, no name among it.
+    // Re-cut again where a split leaves a face its own name: the pocket's
+    // four walls stand on the plane, and it leaves them whole.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x5ab2_7b9e_5544_e7e4,
+        0xd332_85b5_3189_ee37,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

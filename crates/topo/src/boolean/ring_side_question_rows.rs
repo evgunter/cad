@@ -92,7 +92,7 @@ fn a_rings_side_of_a_run_records_what_every_member_records() {
     ) -> Option<DivisionSide> {
         let run = body.get_face(*top).unwrap().outer;
         let plane = geom::Frame::new(
-            Point3::origin(),
+            Point3::new(T::zero(), T::zero(), T::one()),
             geom_core::Vec3::unit_z(),
             geom_core::Vec3::unit_x(),
         );

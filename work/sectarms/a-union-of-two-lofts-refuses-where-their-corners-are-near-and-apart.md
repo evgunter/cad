@@ -2,9 +2,10 @@
 id: a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart
 kind: issue
 title: A union of two lofts refuses where a corner of one is near a corner of the other and not at it
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
+closed: 2026-12-29
 ---
 
 Two lofts stacked with a corner of one's foot on a side of the other unite
@@ -63,8 +64,10 @@ poses is unsettled past the band, as drawn or turned 2 rad about
 `(0.3, −0.5, 0.81)`, at the three ε. The longest walk is 703 boxes of 4,097.
 
 The search for where two walls cross, which comes next, reads a wall in a
-frame of its own, and no longer runs out beside the other wall. As drawn, both
-orders, 4 to 13 s a union in a debug build:
+frame of its own, and a wall's slope across a plane is read in the plane's own
+(`work/sectarms/a-loft-wall-turned-off-the-axes-spends-its-search-against-a-near-lofts-plane.md`).
+With all three, in both orders, as drawn and turned 0.7 and 2 rad, 4 to 15 s a
+union in a debug build:
 
 | pose | `d` at ε 1e-9 | at 1e-6 | at 1.37e-12 | answer |
 |---|---|---|---|---|
@@ -72,11 +75,7 @@ orders, 4 to 13 s a union in a debug build:
 | short | 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | unites |
 | past | 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | `CurvedPairUnsupported`, the interior-loop guard |
 
-Each union holds the two volumes' sum to 2e-15.
-
-**Turned by 2 rad**, at ε 1e-9 and `d` 1e-5 and 1e-3, *short* unites, and
-*slid* and *past* stop at a wall against a plane:
-`work/sectarms/a-loft-wall-turned-off-the-axes-spends-its-search-against-a-near-lofts-plane.md`.
+Each union holds the two volumes' sum to 4e-15.
 
 ## Done when
 

@@ -73,21 +73,6 @@ fn listed<D: fmt::Display>(items: impl Iterator<Item = D> + Clone) -> impl fmt::
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
-/// What [`BuildQuestion::SectionExit`] asks.
-pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
-     edge's own end";
-
-/// **Whether a section's march has left the edge's own ball, read at the
-/// run's band**. Where a step of the march lands is the march's own, no size
-/// of the geometry, and it moves with the band: another tolerance usually
-/// decides it, and no tolerance is known to, a smaller one included. So it
-/// ends in that and in no value.
-const SECTION_EXIT_READING: LeverOnly = LeverOnly {
-    lever: "import at another tolerance: where the march's steps land beside the edge's end \
-            moves with it, so most decide this and neither a smaller nor a larger one is sure \
-            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
-};
-
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
 /// call (two surfaces nearly tangent, an end nearly at a third surface)
@@ -147,10 +132,6 @@ pub enum BuildQuestion {
     /// Whether an edge's surfaces touch along it: only their touching
     /// answers it.
     Tangency,
-    /// Whether the march of the section of the edge's surfaces has left the
-    /// ball it is marched in, which ends at the edge's own ends: another
-    /// tolerance may answer it, and none is sure to.
-    SectionExit,
     /// Whether an edge's surfaces meet along the circle it is an arc of, to
     /// cross or to touch there: only their meeting answers it.
     SharedCircle,
@@ -163,7 +144,6 @@ impl BuildQuestion {
             Self::Meeting => BUILD_SUBJECT,
             Self::Tangency => TANGENCY_SUBJECT,
             Self::SharedCircle => SHARED_CIRCLE_SUBJECT,
-            Self::SectionExit => SECTION_EXIT_SUBJECT,
         }
     }
 
@@ -173,7 +153,6 @@ impl BuildQuestion {
             Self::Meeting => BUILD_READING.recourse(arm, at),
             Self::Tangency => TANGENCY_READING.recourse(arm, at),
             Self::SharedCircle => SHARED_CIRCLE_READING.recourse(arm, at),
-            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }
@@ -434,17 +413,11 @@ pub enum StepImportError {
         /// counts along the extracted COLUMN, not through the net.
         source: geom_core::spline::Built<geom_core::spline::SplineError>,
     },
-    /// D7's typed ambiguity at ε_in (stage-1 surface recognition,
-    /// ruling #256): a face that cannot import WITHOUT promotion (a
-    /// multi-bound curved face — the trim-ring class) sits on a NURBS
-    /// surface whose recognition estimator is ill-conditioned by its
-    /// own margin trilean (e.g. a cylinder axis from a patch whose
-    /// azimuth samples are collinear within ε_in). No answer exists at
-    /// the interpretation budget, so the refusal names the condition
-    /// rather than guessing a kind or falling back to the bare
-    /// topology refusal. An IMPORTABLE face with the same marginal
-    /// recognition stays NURBS instead — this variant fires only where
-    /// promotion was the face's only door.
+    /// A face that cannot import without promoting its NURBS surface, whose
+    /// recognition estimator is ill-conditioned at ε_in. The import refuses
+    /// no face with it: a surface that no estimator answers for stays NURBS,
+    /// and the face's bounds are read on the spline's own chart
+    /// (`work/importgate/no-import-refuses-recognition-ambiguous.md`).
     RecognitionAmbiguous {
         /// The `ADVANCED_FACE` entity instance that needed promotion.
         id: u64,
@@ -602,12 +575,12 @@ pub enum StepImportError {
     /// construct** (`[import]`, D7 step 3): the description the file's
     /// statements are evidence of has no construction in this kernel, so
     /// no cache can be built from it, and no value the file printed stands
-    /// in.
+    /// in. Or a face whose measure has none, known before it is built.
     NotYetSupported {
         /// Which kind of entity `id` is.
         entity: BuiltEntity,
         /// The `EDGE_CURVE` entity instance, or the `VERTEX_POINT` the
-        /// build does not construct.
+        /// build does not construct, or the `ADVANCED_FACE`.
         id: u64,
         /// What has no construction: the pair or kind and why.
         what: String,

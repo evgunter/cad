@@ -153,8 +153,8 @@ it. Worst seen, in u·D, at 1e-9, 1e-6 and the least ε, by `geom_brep::admissio
 | `RuledCylinders`' discriminant and slope, from the gap on | 5.1 | charges gone |
 | `seg::segment_clear_of_circle` | 7.7 | charge gone |
 | `Window::along_b`'s skew | under 0.1 | charge gone; the parameter's `2ε·abs(m)` stays |
-| `solid_contain`'s torus root slack | 1,670 | kept |
-| `reach_margin`'s incidence | past 250 | kept |
+| `solid_contain`'s torus root slack | 1,670 | kept, then gone with its quotient |
+| `reach_margin`'s incidence | past 250 | kept, then gone with its quotient |
 
 The two kept are
 `solid-contains-torus-roots-and-reach-incidence-divide-by-what-may-vanish`.

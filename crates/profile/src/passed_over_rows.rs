@@ -1,4 +1,4 @@
-//! **What the planar reader is spared** ([`crate::meeting::Regions`]): two segments
+//! **What the planar reader is spared** ([`crate::meeting::Lowered`]): two segments
 //! are passed over exactly where a coordinate parts them by more than the escalation,
 //! and the reader names no meeting of a pair that is.
 //!
@@ -16,15 +16,17 @@ test_utils::gated_to![
 use std::f64::consts::TAU;
 
 use geom::StoresFoot;
-use geom_core::k_stats::{Bracket, Recorded, Verdict};
-use geom_core::{Arc2, Band, Decide, Ellipse2, Interval, Point2, Sym, Tol, UnitVec2, Vec2};
+use geom_core::k_stats::{Bracket, CandidateRead, Recorded, Verdict};
+use geom_core::{
+    Arc2, Band, Decide, Ellipse2, Interval, ParamSymbol, Point2, Real, Sym, Tol, UnitVec2, Vec2,
+};
 use test_utils::fuzz;
 
-use crate::meeting::{Regions, read};
+use crate::meeting::{Lowered, read};
 use crate::plane_differential::in_session;
 use crate::seg::{Closed, Consistency, Seg, build_seg};
 use crate::validate::{ContactKind, Meeting, ProfileError};
-use crate::{Gate, Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
+use crate::{ConstructedProfile, Gate, Profile, ProfileLoop, RawLoop as _, Segment, SketchPlane};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -188,10 +190,13 @@ fn asked<T: StoresFoot>(
     if Closed::of(&a).is_some() && Closed::of(&b).is_some() {
         return None;
     }
-    let said = read(&a, &b, &[], band());
-    let regions = Regions::of(&[vec![a], vec![b]]);
-    let passed = regions.part((0, 0), (1, 0), band());
-    assert_eq!(passed, regions.part((1, 0), (0, 0), band()));
+    let loops = [vec![a], vec![b]];
+    let lowered = Lowered::of(&loops);
+    let said = lowered
+        .spans([(0, 0), (1, 0)])
+        .and_then(|two| read(two, &[], band()));
+    let passed = lowered.part((0, 0), (1, 0), band());
+    assert_eq!(passed, lowered.part((1, 0), (0, 0), band()));
     Some((passed, said))
 }
 
@@ -270,7 +275,7 @@ fn a_box_is_passed_over_where_every_member_is_parted() {
         let by = Interval::from_bounds(beside + lo * past, beside + hi * past);
         let still = Interval::from_bounds(0.0, 0.0);
         let pair = [arc.built(still).unwrap(), line.built(by).unwrap()];
-        Regions::of(&[Vec::from(pair)]).part((0, 0), (0, 1), band())
+        Lowered::of(&[Vec::from(pair)]).part((0, 0), (0, 1), band())
     };
     for (lo, hi) in [(1.05, 1.15), (1.05, 3.0)] {
         assert!(passed(lo, hi), "{lo} to {hi}");
@@ -309,8 +314,9 @@ fn a_corner_and_a_pair_of_lines_are_not_passed_over() {
         line(point(0.0, 0.4), point(-1.0, 1.0)),
         line(point(-5.0, 1.0), point(-6.0, 2.0)),
     ];
-    let regions = Regions::of(&[segs]);
-    let passed = |i, j| regions.part((0, i), (0, j), band());
+    let loops = [segs];
+    let lowered = Lowered::of(&loops);
+    let passed = |i, j| lowered.part((0, i), (0, j), band());
     assert_eq!(
         [passed(0, 1), passed(1, 2), passed(0, 2)],
         [false, false, true]
@@ -339,7 +345,7 @@ fn a_loop(legs: &[((f64, f64), Segment<f64>)]) -> ProfileLoop<f64> {
 /// from a wall at the one and not at the other, and nothing meets.
 ///
 /// Red where a pair that is read clear stays on the record, as it does where the pass
-/// reads its pairs without [`Regions::ask`].
+/// reads its pairs without [`Lowered::ask`].
 #[test]
 fn a_record_does_not_turn_as_two_walls_draw_level() {
     let line = Segment::Line;
@@ -377,12 +383,13 @@ fn what_is_passed_over_is_not_judged() {
         start: 0.0,
         sweep: 2.0,
     };
-    let regions = Regions::of(&[[0.0, 5.0, 0.5]
+    let loops = [[0.0, 5.0, 0.5]
         .map(|by| arc.built::<f64>(by).unwrap())
-        .into()]);
+        .into()];
+    let lowered = Lowered::of(&loops);
     let judged = |other| {
         let mut asked = false;
-        let said = regions.ask([(0, 0), (0, other)], band(), || {
+        let said = lowered.ask([(0, 0), (0, other)], band(), || {
             asked = true;
             Ok(())
         });
@@ -409,8 +416,9 @@ fn a_stored_end_off_its_carrier_keeps_the_pair() {
         let x = end + off * past;
         let line = built(point(x, -0.2), point(x, 0.2), Segment::Line);
         let arc = built(point(cos, 0.5 * sin), point(end, 0.0), oval);
-        let regions = Regions::of(&[vec![arc.unwrap()], vec![line.unwrap()]]);
-        assert_eq!(regions.part((0, 0), (1, 0), band()), passed, "{off}");
+        let loops = [vec![arc.unwrap()], vec![line.unwrap()]];
+        let lowered = Lowered::of(&loops);
+        assert_eq!(lowered.part((0, 0), (1, 0), band()), passed, "{off}");
     }
 }
 
@@ -457,8 +465,9 @@ fn passing_over_says_nothing_on_the_log() {
             if arcs == 0 {
                 continue;
             }
+            let loops = [vec![a, b]];
             let bracket = Bracket::open();
-            let regions = Regions::of(&[vec![a, b]]);
+            let lowered = Lowered::of(&loops);
             let said = bracket.finish();
             let frame = |v: &Verdict| v.predicate.to_string().starts_with("geom::EllipseFrame::");
             assert!(said.verdicts.iter().all(frame), "{said:?}");
@@ -468,11 +477,98 @@ fn passing_over_says_nothing_on_the_log() {
                 "{said:?}"
             );
             let bracket = Bracket::open();
-            assert!(regions.part((0, 0), (0, 1), band()));
+            assert!(lowered.part((0, 0), (0, 1), band()));
             assert_eq!(bracket.finish(), Recorded::default());
         }
     }
     unsaid::<f64>();
     unsaid::<Interval>();
     in_session(unsaid::<Sym<Interval>>);
+}
+
+/// A square about the origin, with its sides at `half`.
+fn square<T: Decide>(half: f64) -> ProfileLoop<T> {
+    let h = T::from_f64(half);
+    let corners = [(-h, -h), (h, -h), (h, h), (-h, h)];
+    ProfileLoop::new(corners.map(|(x, y)| (Point2::new(x, y), Segment::Line)))
+}
+
+/// **A pair whose segment is no span rests on what left it none**: an ellipse's full turn
+/// over a wide range of its direction, whose own checks read no direction, and a second
+/// ellipse about it. Its frame is undecided, so the pair is named undecided, and its
+/// question is an escalation beside the frame's.
+///
+/// Red where the refusal is held and handed on without the reading it rests on: the pair
+/// is then named unread, with the frame's escalation alone.
+#[test]
+fn a_pair_of_a_segment_that_is_no_span_is_undecided() {
+    type Lane = Sym<Interval>;
+    let f = Lane::from_f64;
+    let whole = |centre: f64, along, semi: (f64, f64)| {
+        let centre = Point2::new(f(centre), f(0.0));
+        let got = crate::ellipse(centre, along, f(semi.0), f(semi.1), Tol::witness());
+        got.unwrap().loop_
+    };
+    for hi in [2.0, 3.2, 7.0] {
+        for swapped in [false, true] {
+            in_session(|| {
+                let over = Interval::from_bounds(0.0, hi);
+                let turn = ParamSymbol::new(test_utils::symbol_id("turn"));
+                let (sin, cos) = Sym::param_over(turn, over, 0.0, hi).sin_cos();
+                let mut loops = vec![
+                    whole(0.0, Vec2::new(cos, sin), (1.0, 0.6)),
+                    whole(0.5, Vec2::new(f(1.0), f(0.0)), (5.0, 4.0)),
+                ];
+                if swapped {
+                    loops.reverse();
+                }
+                let bracket = Bracket::open();
+                let got = ConstructedProfile::new(SketchPlane::xy(), loops);
+                let got = got.validate(Tol::witness());
+                let said = bracket.finish();
+                assert!(got.is_err());
+                let named: Vec<_> = said.marks.iter().filter_map(|m| m.candidate()).collect();
+                assert!(
+                    matches!(named[..], [(CandidateRead::Undecided, _)]),
+                    "{named:?}"
+                );
+                let asked = Gate::SegmentsMeet.erased();
+                let left = said.escalations.iter().filter(|e| e.predicate() == asked);
+                assert_eq!(left.count(), 1, "{said:?}");
+            });
+        }
+    }
+}
+
+/// **The pairs are read of the legs as the joint pass left them**: a whole ellipse so
+/// nearly round that the pass makes it a circle is read as the circle, and leaves the
+/// pair pass the record that the circle drawn as one leaves.
+///
+/// Red where the spans are lowered before that pass.
+#[test]
+fn a_leg_made_a_circles_is_read_as_the_circle() {
+    let said = |first: Segment<f64>| {
+        let whole = |x: f64, s| a_loop(&[((x, 0.0), s)]);
+        let second = oval((1.5, 0.1), (1.0, 0.5), TAU);
+        let second = a_loop(&[((2.5, 0.1), second)]);
+        let loops = vec![square(4.0), whole(-0.5, first), second];
+        let bracket = Bracket::open();
+        let got = Profile::new(SketchPlane::xy(), loops).validate(Tol::witness());
+        let said = bracket.finish();
+        let pass = |v: &&Verdict| {
+            let name = v.predicate.to_string();
+            name.starts_with("geom::EllipseFrame::") || name.ends_with("Gate::SegmentsMeet")
+        };
+        let pass: Vec<_> = said.verdicts.iter().filter(pass).cloned().collect();
+        let named: Vec<_> = said.marks.iter().filter_map(|m| m.candidate()).collect();
+        (got.map(|_| ()), pass, named)
+    };
+    let round = said(Segment::Arc(Arc2 {
+        centre: Point2::new(-1.5, 0.0),
+        radius: 1.0,
+        sweep: TAU,
+    }));
+    let nearly = said(oval((-1.5, 0.0), (1.0, 1.0 + 0.1 * band().zero()), TAU));
+    assert!(!round.2.is_empty() || !round.1.is_empty(), "{round:?}");
+    assert_eq!(format!("{nearly:?}"), format!("{round:?}"));
 }

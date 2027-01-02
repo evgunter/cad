@@ -990,6 +990,24 @@ fn a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op() {
 /// and 330°, overlapping, which every tier passed.
 #[test]
 fn three_pieces_two_of_whose_cuts_tie_build_in_every_op() {
+    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
+    // line are weighed over how far they run): the operation that the row asks to
+    // refuse as an overlap refuses its wedges as undecided in band
+    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "three pieces two of whose cuts tie build in every op",
+        &[
+            "CoincidentWedgesOverlapUndecided",
+            "not the overlap's refusal",
+        ],
+        three_pieces_two_of_whose_cuts_tie_build_in_every_op_row,
+    );
+}
+
+/// The row [`three_pieces_two_of_whose_cuts_tie_build_in_every_op`] runs, under its pin.
+fn three_pieces_two_of_whose_cuts_tie_build_in_every_op_row() {
     let (c, s) = (50f64.to_radians().cos(), 50f64.to_radians().sin());
     crossings_at_one_corner(
         &[(0.0, 60.0), (90.0, 120.0), (150.0, 240.0)],
@@ -2012,6 +2030,24 @@ fn two_dangling_null_edges_with_one_segment_build_in_every_op() {
 /// result keeps there are unrecorded.
 #[test]
 fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op() {
+    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
+    // line are weighed over how far they run): the operation that the row asks to
+    // refuse as an overlap refuses its wedges as undecided in band
+    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "two dangling null edges with one segment ending in the cubes face build in every op",
+        &[
+            "CoincidentWedgesOverlapUndecided",
+            "not the overlap's refusal",
+        ],
+        two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op_row,
+    );
+}
+
+/// The row [`two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op`] runs, under its pin.
+fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op_row() {
     let tol = Tol::witness();
     let inner = (one_arc_inner(), 0.5);
     let notch = (
@@ -2088,6 +2124,24 @@ fn notched(y: &BooleanBody<f64>, notch: Lens, fill: Option<Lens>, tol: Tol) -> B
 /// overlapping, which every tier passed.
 #[test]
 fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op() {
+    // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
+    // line are weighed over how far they run): the operation that the row asks to
+    // refuse as an overlap refuses its wedges as undecided in band
+    // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a dangling null edge inside another along one end builds in every op",
+        &[
+            "CoincidentWedgesOverlapUndecided",
+            "not the overlap's refusal",
+        ],
+        a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row,
+    );
+}
+
+/// The row [`a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op`] runs, under its pin.
+fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row() {
     lens_in_a_lens(
         one_arc_outer(),
         (

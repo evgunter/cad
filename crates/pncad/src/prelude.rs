@@ -43,7 +43,7 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 // `Tol` is here for a different reason one rung down: it is the first
 // argument of every authoring call that decides anything, and a
 // prelude that cannot name it is a prelude you cannot author from.
-// `Tol::witness()` is the one line a program writes before modelling
+// `Tol::try_witness()` is the one line a program writes before modelling
 // — see `crate::tolerance`.
 //
 // **`BandField` is NOT here, and that is a measured decision, not an
@@ -793,11 +793,11 @@ pub use crate::select::{
     CurveKind, CurveKindSet, Denotation, EdgeTurn, EdgeTurnSet, EntityKind, GeomPred, GlueClass,
     InterrogateError, Lean, LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef,
     NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError,
-    RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, SegPat, SegTag, SelectRefusal,
-    SelectionRead, Selector, Sense, Side, SplitHalf, StepId, SurfaceKindSet, TagPat, TurnUnread,
-    all_bodies, all_edges, all_faces, all_vertices, attribute, denotation, edge_carrier_kind,
-    edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select, select_where,
-    vertex_position,
+    RegionRef, RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, SegPat, SegTag,
+    SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf, StepId, SurfaceKindSet, TagPat,
+    TurnUnread, all_bodies, all_edges, all_faces, all_vertices, attribute, denotation,
+    edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select,
+    select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

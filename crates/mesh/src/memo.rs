@@ -41,8 +41,9 @@
 //! boundary, not from the stored plane.
 //!
 //! The chart lane additionally reads the surface's fields (an
-//! `Approx` face through its fit, which is the geometry the lane
-//! meshes), the face's `sense` (its polygon's orientation check,
+//! `Approx` face's fit, which is the geometry the lane meshes, and the
+//! screw that it describes, whose cells and chart size a wall's lattice),
+//! the face's `sense` (its polygon's orientation check,
 //! `trimmed::trim_orientation`, and its outward normal), each edge's
 //! chord PARAMETERS (it evaluates pcurves on that
 //! schedule), each half-edge's image where the face's domain places it
@@ -85,6 +86,7 @@
 
 use std::collections::HashMap;
 
+use geom::surfaces::screw::{Screw, SweptByScrew};
 use geom::{
     Curve3, CurveData, DatumValue, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface, SurfaceData,
 };
@@ -1205,15 +1207,45 @@ impl KeyWriter {
         self.surface_kind(s);
         match s.data() {
             SurfaceData::Nurbs(n) => self.nurbs_surface(n),
-            // The lane meshes the fit; the description, window and
-            // certificate it was fitted against are not read.
-            SurfaceData::Approx(a) => self.nurbs_surface(a.fit()),
+            // The lane meshes the fit, and reads a screw's description for
+            // the cells and the chart that it is laid by
+            // (`crate::nurbs_cert`). No other description is read, nor the
+            // window, nor the certificate, which the two of them determine.
+            SurfaceData::Approx(a) => {
+                self.nurbs_surface(a.fit());
+                match a.screw() {
+                    None => self.u8(0),
+                    Some(s) => {
+                        self.u8(1);
+                        self.screw(s);
+                    }
+                }
+            }
             SurfaceData::Analytic(data) => {
                 for (_, value) in data {
                     self.datum(value);
                 }
             }
         }
+    }
+
+    /// A wall's screw: every number of it, by a pattern that names each
+    /// field, so a new one is no silent gap in the key.
+    fn screw(&mut self, s: &SweptByScrew<f64>) {
+        let SweptByScrew {
+            screw: Screw { frame, climb },
+            curve,
+            span,
+            rise,
+        } = s;
+        self.p3(frame.origin());
+        self.v3(frame.axis());
+        self.v3(frame.u_ref());
+        self.f64(*climb);
+        self.curve3(curve);
+        self.f64(span.0);
+        self.f64(span.1);
+        self.f64(*rise);
     }
 
     fn curve3_kind(&mut self, c: &Curve3<f64>) {
@@ -1411,6 +1443,10 @@ impl KeyWriter {
                     ProjectedChart::Torus { major } => {
                         self.u8(4);
                         self.f64(major);
+                    }
+                    ProjectedChart::Spheroid { unstretch } => {
+                        self.u8(5);
+                        self.f64(unstretch);
                     }
                 }
                 match image.carrier() {
@@ -2063,6 +2099,56 @@ mod tests {
             w.0
         };
         assert_ne!(key(&leaving), key(&both), "the key reads the apex ends");
+    }
+
+    /// **Two walls of one fit that describe different screws have two keys**,
+    /// since the lane lays a wall by its screw as well as by its fit: each
+    /// number of the description, a little off, is another wall. *Red where*
+    /// the key reads the fit alone, or leaves one of them out.
+    #[test]
+    fn the_surface_key_reads_the_screw_that_a_fit_describes() {
+        use geom::SurfaceDescription;
+        let key = |s: &Surface<f64>| {
+            let mut w = KeyWriter::default();
+            w.surface(s);
+            w.0
+        };
+        let (swept, surface) = crate::nurbs_cert::tests::straight_wall(1.0e-3);
+        let approx = surface.approx().unwrap();
+        let of = |swept: &SweptByScrew<f64>| {
+            Surface::Approx(std::sync::Arc::new(geom::ApproxSurface::new(
+                geom::SurfaceSpec {
+                    description: SurfaceDescription::Screw(swept.clone()),
+                    fit: approx.fit().clone(),
+                    window: approx.window(),
+                },
+            )))
+        };
+        let at_rest = key(&surface);
+        assert_eq!(key(&of(&swept)), at_rest, "one wall, one key");
+        let by = geom_core::Vec3::new(1.0e-9, 0.0, 0.0);
+        let frame = swept.screw.frame;
+        let other = |change: &dyn Fn(&mut SweptByScrew<f64>)| {
+            let mut swept = swept.clone();
+            change(&mut swept);
+            key(&of(&swept))
+        };
+        let moved = |s: &mut SweptByScrew<f64>| {
+            s.screw.frame = geom::Frame::new(frame.origin() + by, frame.axis(), frame.u_ref());
+        };
+        let turned = |s: &mut SweptByScrew<f64>| {
+            s.screw.frame = geom::Frame::new(frame.origin(), frame.axis(), -frame.u_ref());
+        };
+        for (what, key) in [
+            ("origin", other(&moved)),
+            ("turn", other(&turned)),
+            ("climb", other(&|s| s.screw.climb += 1.0e-9)),
+            ("start", other(&|s| s.span.0 += 1.0e-9)),
+            ("end", other(&|s| s.span.1 += 1.0e-9)),
+            ("rise", other(&|s| s.rise += 1.0e-9)),
+        ] {
+            assert_ne!(key, at_rest, "the key missed the {what}");
+        }
     }
 
     /// **The key reads every scalar the surface walk yields.** Each

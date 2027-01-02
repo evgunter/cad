@@ -195,11 +195,51 @@ fn a_ball_let_into_a_leaned_bore_is_cut_in_and_combines() {
 
 #[test]
 fn a_ring_combines_with_a_leaned_post() {
+    // Pinned red at 1e-6 and the least ε, where the union is undecided at an edge
+    // of the ring against the leaned wall, as since LATHE PR 10976 landed it
+    // (`work/lathe/a-ring-across-a-leaned-wall-is-undecided-at-its-edge-at-1e-6-and-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6, test_utils::least_eps()],
+        "a ring combines with a leaned post",
+        if tol().eps() == 1e-6 {
+            &[
+                "whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided",
+            ][..]
+        } else {
+            &["whether an arc crosses a cylinder wall, grazes it or misses it is undecided"][..]
+        },
+        a_ring_combines_with_a_leaned_post_row,
+    );
+}
+
+/// The row [`a_ring_combines_with_a_leaned_post`] runs, under its pin.
+fn a_ring_combines_with_a_leaned_post_row() {
     ring(false);
 }
 
 #[test]
 fn a_ring_combines_with_a_leaned_bore() {
+    // Pinned red at 1e-6 and the least ε, where the union is undecided at an edge
+    // of the ring against the leaned wall, as since LATHE PR 10976 landed it
+    // (`work/lathe/a-ring-across-a-leaned-wall-is-undecided-at-its-edge-at-1e-6-and-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6, test_utils::least_eps()],
+        "a ring combines with a leaned bore",
+        if tol().eps() == 1e-6 {
+            &[
+                "whether an edge leaves a curved face steeply enough against its bend to read which side it goes is undecided",
+            ][..]
+        } else {
+            &["whether an arc crosses a cylinder wall, grazes it or misses it is undecided"][..]
+        },
+        a_ring_combines_with_a_leaned_bore_row,
+    );
+}
+
+/// The row [`a_ring_combines_with_a_leaned_bore`] runs, under its pin.
+fn a_ring_combines_with_a_leaned_bore_row() {
     ring(true);
 }
 

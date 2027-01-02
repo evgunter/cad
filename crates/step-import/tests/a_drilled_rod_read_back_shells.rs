@@ -10,16 +10,13 @@ use sweep::test_support::slanted_hole::SlantedHole;
 use crate::common;
 
 /// [`SlantedHole::crossing`] written out, read back and shelled by `t`, against the
-/// wall's closed volume, or stood down where a coarse ε leaves its import
-/// undecided ([`common::read_back`]).
+/// wall's closed volume.
 fn read_back_shells(degrees: f64, hole: f64, t: f64) {
     let tol = Tol::witness();
     let name = format!("{degrees} degrees, a hole of {hole}, by {t}");
     let drilled = SlantedHole::crossing(degrees, hole, (0.0, 0.0));
     let body = drilled.body(tol);
-    let Some(back) = common::read_back(&name, &body) else {
-        return;
-    };
+    let back = common::read_back(&name, &body);
     let shelled = topo::shell(&back, t, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{name}: shell: {e}"));
     topo::validate_geometric(&shelled.body, tol)

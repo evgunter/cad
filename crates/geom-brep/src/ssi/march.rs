@@ -45,7 +45,7 @@
 //!    - The restart: twice the last step kept.
 //! 6. **The residual test.** The predicted state is kept where its
 //!    residual is at most ε plus the residual the state it steps from
-//!    settled to; a step whose end leaves the domain has its midpoint
+//!    settled to; a step whose end leaves the wall has its midpoint
 //!    inside and kept instead. Otherwise the step halves and predicts
 //!    again, every try counting against the step budget
 //!    ([`super::SSI_MAX_STEPS`]), down to the band, where
@@ -64,8 +64,8 @@
 //! [`StepperMode::Idealized`] replaces steps 3–6 with a **tangent-line
 //! step of fixed tiny length** [`SSI_IDEALIZED_STEP`] — ten readable
 //! lines that *define* the traced locus. Everything else (the
-//! transversality band, Newton refinement, the closure trio, the
-//! domain clipping) is shared, so the differential suite compares the
+//! transversality band, Newton refinement, the closure pair, the
+//! domain's exit) is shared, so the differential suite compares the
 //! two steppers and nothing else.
 //!
 //! **What the differential pin can and cannot be.** PERF-PLAN §4.2's
@@ -83,11 +83,10 @@
 //!
 //! # Closure and loop topology are margined decisions
 //!
-//! Whether a trace is back at its seed, whether it came back as it left,
-//! and whether a branch ends on the slab (next section) are three named Q1
-//! trileans, never raw comparisons (C3). Which step is asked of the seed,
-//! and which samples a closed trace keeps (`MarchRead::ClosureSample`),
-//! answer none of the three:
+//! Whether a trace is back at its seed, and whether it came back as it left,
+//! are two named Q1 trileans, never raw comparisons (C3). Which step is asked
+//! of the seed, and which samples a closed trace keeps
+//! (`MarchRead::ClosureSample`), answer neither:
 //!
 //! - **`MarchRead::ClosureReturn`** — "the trace is back at its start":
 //!   asked on every step that comes within its own length of the seed, of
@@ -101,7 +100,10 @@
 //!   band neither is shown, and the trace refuses rather than go round.
 //!   Where the approximant is not on the locus at that place, the strand it
 //!   leads to is not known either, and the step is taken shorter and asked
-//!   again. Armed only after the trace has left a three-step neighborhood
+//!   again. A place more than a step from the seed on the chart is another
+//!   strand and is not measured: a wall whose sides meet, or stop a few ε
+//!   short of it, comes back to the seed's point of space at another of its
+//!   chart. Armed only after the trace has left a three-step neighborhood
 //!   of its seed (a structural latch, not a decision).
 //!
 //!   The distance is not measured through the chart's scales
@@ -160,24 +162,22 @@
 //!   is a structure test on the chart coordinates, not a decision: the
 //!   trace stops at its first state outside and hands back that step,
 //!   and the caller matches it to the crossing it left through.
-//! - **The ℝ³ lane ([`SlabExit`])** ends an open branch at the caller's
-//!   slab by its boundary search. **`MarchRead::BranchOpenEnd`** — "the
-//!   branch ends on the slab": the margin is the signed distance to the
-//!   slab in meters. `Negative` and `Zero` both end the branch open, a
-//!   cut end ([`BranchEnd::Cut`]): a region no tube covers past an end
-//!   in the band is refined by the accounting pass and refuses typed at
-//!   the floor. A pose whose ruling sweep counts its section ends its
-//!   branches at the sweep's ball instead ([`BallExit`]), on the same
-//!   decision read past the ball's sphere, and each cut end is matched
-//!   to one the sweep certified. The
-//!   settled seed is decided the same way before it is marched: a seed
-//!   `Negative`, or `Zero` outside the box, is no branch
-//!   ([`super::SsiError::SeedOffDomain`]), and one in the escalation
-//!   zone escalates. A chart lane's seed is no branch where it settles
-//!   outside its rectangles, and never escalates: a seed there lies on a
-//!   branch the boundary pass already traced from its crossings.
-//!   The slab is the caller's box, not geometry
-//!   (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
+//! - **The ℝ³ lane** marches in a ball its pair's pose gives, and has an
+//!   exit for each thing that ball can be. Where it holds the whole
+//!   section ([`HeldExit`]) the section has no boundary to meet: a branch
+//!   closes or ends at a node, and no cut end can be written. Where it is
+//!   the operation's region ([`BallExit`]) a branch ends where it crosses
+//!   the sphere, a structure test as the rectangle's is: the crossing is
+//!   found by bisecting the step that leaves, wherever that step lands,
+//!   and the carry matches it to a cut end the ruling sweep certified.
+//!
+//! A settled seed outside its lane's domain is no branch
+//! ([`super::SsiError::SeedOffDomain`]): on a chart lane it lies on a
+//! branch the boundary pass already traced from its crossings, and in
+//! space the count's match, or the accounting pass, decides whether that
+//! was a miss.
+
+use core::convert::Infallible;
 
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, NonzeroSign, Point3, Real, Sign, Vec3};
@@ -186,7 +186,6 @@ use crate::dihedral::{decide, decide_nonzero, decide_positive};
 use crate::recourse::{Refused, RefusedArm};
 
 use super::exhaust::UvRect;
-use super::refine::FEWEST_SAMPLES;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{LocalSystem, SectionSystem};
 use super::{SsiError, TraceDecision};
@@ -214,7 +213,7 @@ pub const MUTANT_SITES: [&str; 10] = [
     // The settle spends 64 corrections and no more.
     "settle-spends-64",
     // A failed settle inside the domain reads its point as outside it.
-    "slab-miss-is-outside",
+    "ball-miss-is-outside",
     // A state is kept on a residual within K·ε, not ε.
     "settle-keeps-in-band",
     // A state not kept is read sign-certain below K·ε.
@@ -241,8 +240,6 @@ pub fn mutant(site: &str) -> bool {
 geom_core::decisions! {
     /// What the march reads of its steps, its closure and its ends.
     pub enum MarchRead {
-        /// A branch's end is an open end.
-        BranchOpenEnd,
         /// The march's lever has a length.
         TransversalityArm,
         /// The two surfaces cross.
@@ -694,12 +691,12 @@ pub enum BranchEnd {
         /// The crossing it ends at.
         to: BoundaryPoint,
     },
-    /// Cut ends, on the ℝ³ lane: the trace reached the caller's slab at
-    /// both ends, definitely or in the band.
+    /// Cut ends, on the ℝ³ lane: the trace crossed the sphere of the
+    /// operation's region at both ends.
     Cut,
     /// Ends of which at least one is a node, on the 1×2 lane or the ℝ³
     /// lane: the branch runs from `from` to `to`, each a crossing of the
-    /// wall's sides, a cut at the ℝ³ lane's slab or ball, or a node,
+    /// wall's sides, a cut at the operation's region, or a node,
     /// entered at its box (C5's node end).
     Node {
         /// The tip it starts at.
@@ -717,7 +714,7 @@ pub enum BranchTip {
     /// A node, by its index among the nodes the reading was handed: the
     /// march ended on entering its box.
     Node(usize),
-    /// A cut at the ℝ³ lane's slab or ball, definitely or in the band.
+    /// A cut at the sphere of the operation's region.
     Cut,
 }
 
@@ -807,9 +804,15 @@ pub(crate) trait Exit<const M: usize, const N: usize, S: LocalSystem<M, N>> {
         ctx: &MarchContext<N>,
         band: Band,
     ) -> Result<Option<Self::End>, SsiError>;
-    /// Whether a state lies in the lane's domain: the wall's rectangle,
-    /// or the caller's slab.
+    /// Whether a state lies in the lane's domain: the wall's rectangle, the
+    /// region's ball, or a whole section's own ball, which holds them all.
     fn holds(&self, x: &[f64; N], ctx: &MarchContext<N>) -> bool;
+    /// Whether the residual test reads the locus at a state: inside the
+    /// wall's rectangle, past which its chart is no surface, and anywhere
+    /// in space, where the surfaces run on past the region's sphere.
+    fn reads_at(&self, x: &[f64; N], ctx: &MarchContext<N>) -> bool {
+        self.holds(x, ctx)
+    }
     /// Whether the chord from `a` to `b` passes through a part of the
     /// domain's complement that `b` lies past, a node's box: such a step
     /// is not kept, and halves until it stops short of it or ends in it.
@@ -834,6 +837,7 @@ pub(crate) trait Exit<const M: usize, const N: usize, S: LocalSystem<M, N>> {
         _inside: [f64; N],
         _predicted: [f64; N],
         _ctx: &MarchContext<N>,
+        _band: Band,
     ) -> Result<Option<Self::End>, SsiError> {
         Ok(None)
     }
@@ -1062,6 +1066,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
         inside: [f64; N],
         predicted: [f64; N],
         _ctx: &MarchContext<N>,
+        _band: Band,
     ) -> Result<Option<RectEnd<N>>, SsiError> {
         Ok(self.node_on(&inside, &predicted).map(|node| RectEnd::Node {
             node,
@@ -1085,128 +1090,66 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Exit<M, N, S> for R
     }
 }
 
-/// The ℝ³ lane's exit: the caller's slab, by the open-end decision and
-/// the boundary search (module docs).
-pub(crate) struct SlabExit;
-
-/// How an ℝ³ march ended.
+/// How an ℝ³ march ended. `C` is what a cut end holds, and so whether
+/// the exit can write one: nothing where the operation's region cuts the
+/// section ([`BallExit`]), [`Infallible`] where the ball holds it whole
+/// ([`HeldExit`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SlabEnd {
+pub(crate) enum SpaceEnd<C> {
     /// It returned to its seed.
     Closed,
-    /// It reached the slab, definitely or in the band.
-    Cut,
+    /// It crossed the region's sphere.
+    Cut(C),
     /// It entered the cube of the node of this index among its exit's
     /// ([`NodeExit`]), and was carried on to the node.
     Node(usize),
 }
 
-impl SlabEnd {
-    /// The tip this end of an open march is: a node's, or a cut.
-    fn tip(self) -> BranchTip {
+impl<C> SpaceEnd<C> {
+    /// The tip this end of a march is, or `None` where it closed.
+    fn tip(self) -> Option<BranchTip> {
         match self {
-            Self::Node(k) => BranchTip::Node(k),
-            Self::Closed | Self::Cut => BranchTip::Cut,
+            Self::Closed => None,
+            Self::Cut(_) => Some(BranchTip::Cut),
+            Self::Node(k) => Some(BranchTip::Node(k)),
         }
     }
 }
 
-/// **The ℝ³ lane's open-end decision**, every exit's: a state's margin
-/// inside the exit's domain decided on `MarchRead::BranchOpenEnd`, a seed in
-/// the band admitted only where `holds` takes it, a step past the band
-/// ending the branch open with its last state pushed onto the boundary
-/// ([`push_boundary`]).
-mod open_end {
-    use super::{
-        Band, LocalSystem, MarchContext, Margin, Sign, SlabEnd, SsiError, StepperMode,
-        TraceDecision, decide, push_boundary,
-    };
+/// **The ℝ³ lane's exit where the pair's own ball holds its section**:
+/// none. A state settled onto both surfaces lies on the bounded one, and
+/// so in its ball, so no step leaves and no branch has a cut end.
+pub(crate) struct HeldExit;
 
-    pub(super) fn seed(
-        margin: f64,
-        held: bool,
-        mode: StepperMode,
-        band: Band,
-    ) -> Result<(), SsiError> {
-        match decide(
-            crate::ssi::march::MarchRead::BranchOpenEnd,
-            Margin::of(margin),
-            band,
-        ) {
-            Ok(Sign::Positive) => Ok(()),
-            Ok(Sign::Zero) if held => Ok(()),
-            Ok(Sign::Zero | Sign::Negative) => Err(SsiError::SeedOffDomain {
-                mode: mode.name(),
-                margin,
-            }),
-            Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag.erased())),
-        }
-    }
+impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for HeldExit {
+    type End = SpaceEnd<Infallible>;
+    const CLOSED: Self::End = SpaceEnd::Closed;
 
-    pub(super) fn after_step<S: LocalSystem<2, 3>>(
-        margin: f64,
-        sys: &S,
-        states: &mut Vec<[f64; 3]>,
-        (inside, next): ([f64; 3], [f64; 3]),
-        ctx: &MarchContext<3>,
-        holds: impl Fn(&[f64; 3]) -> bool,
-        band: Band,
-    ) -> Result<Option<SlabEnd>, SsiError> {
-        match decide(
-            crate::ssi::march::MarchRead::BranchOpenEnd,
-            Margin::of(margin),
-            band,
-        ) {
-            Ok(Sign::Positive) => Ok(None),
-            Ok(Sign::Zero | Sign::Negative) => {
-                push_boundary(sys, states, inside, next, ctx, holds)?;
-                Ok(Some(SlabEnd::Cut))
-            }
-            Err(diag) => Err(TraceDecision::BranchOpenEnd.escalated(diag.erased())),
-        }
-    }
-}
-
-impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for SlabExit {
-    type End = SlabEnd;
-    const CLOSED: SlabEnd = SlabEnd::Closed;
-
-    /// The seed is decided as a marched state is, and enters the trace
-    /// on the terms `push_boundary` gives a marched end: definitely
-    /// inside, or in the band and `within` the box. Any other seed is no
-    /// branch; the accounting pass decides whether that was a miss.
     fn seed(
         &self,
-        sys: &S,
-        x: &[f64; 3],
-        ctx: &MarchContext<3>,
-        mode: StepperMode,
-        band: Band,
+        _sys: &S,
+        _x: &[f64; 3],
+        _ctx: &MarchContext<3>,
+        _mode: StepperMode,
+        _band: Band,
     ) -> Result<(), SsiError> {
-        open_end::seed(
-            domain_margin(x, ctx, sys, x),
-            within(x, &ctx.domain),
-            mode,
-            band,
-        )
+        Ok(())
     }
 
     fn after_step(
         &self,
-        sys: &S,
-        states: &mut Vec<[f64; 3]>,
-        inside: [f64; 3],
-        next: [f64; 3],
-        ctx: &MarchContext<3>,
-        band: Band,
-    ) -> Result<Option<SlabEnd>, SsiError> {
-        let margin = domain_margin(&next, ctx, sys, &inside);
-        let holds = |r: &[f64; 3]| within(r, &ctx.domain);
-        open_end::after_step(margin, sys, states, (inside, next), ctx, holds, band)
+        _sys: &S,
+        _states: &mut Vec<[f64; 3]>,
+        _inside: [f64; 3],
+        _next: [f64; 3],
+        _ctx: &MarchContext<3>,
+        _band: Band,
+    ) -> Result<Option<Self::End>, SsiError> {
+        Ok(None)
     }
 
-    fn holds(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
-        within(x, &ctx.domain)
+    fn holds(&self, _x: &[f64; 3], _ctx: &MarchContext<3>) -> bool {
+        true
     }
 
     fn unsettled(
@@ -1216,44 +1159,49 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for SlabExit {
         _inside: [f64; 3],
         _predicted: [f64; 3],
         _ctx: &MarchContext<3>,
-    ) -> Result<Option<SlabEnd>, SsiError> {
+    ) -> Result<Option<Self::End>, SsiError> {
         Ok(None)
     }
 }
 
-/// **The ℝ³ lane's exit at a ball** inside the caller's slab: a pose that
-/// counts its section by the ruling sweep cuts it by the ball, so its
-/// march ends there, by [`SlabExit`]'s open-end decision and boundary
-/// search ([`open_end`]), read on the distance past the ball's sphere.
-pub(crate) struct BallExit {
-    pub(crate) center: Point3<f64>,
-    pub(crate) radius: f64,
-}
+/// **The ℝ³ lane's exit at the ball of the operation's region**, which
+/// cuts the section. The march leaves by a structure test on the settled
+/// state, never a decision: where a step lands is the stepper's choice,
+/// so the band has nothing there to escalate, and the branch's end is the
+/// crossing [`push_boundary`] finds on the step that leaves.
+pub(crate) struct BallExit(pub(crate) crate::SectionDomain<f64>);
 
 impl BallExit {
     /// How far inside the ball `x` stands, in metres.
     fn margin(&self, x: &[f64; 3]) -> f64 {
-        self.radius - (Point3::from_array(*x) - self.center).norm()
+        self.0.radius() - (Point3::from_array(*x) - self.0.center()).norm()
     }
 
-    fn inside(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
-        within(x, &ctx.domain) && self.margin(x) >= 0.0
+    fn inside(&self, x: &[f64; 3]) -> bool {
+        self.margin(x) >= 0.0
     }
 }
 
 impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
-    type End = SlabEnd;
-    const CLOSED: SlabEnd = SlabEnd::Closed;
+    type End = SpaceEnd<()>;
+    const CLOSED: Self::End = SpaceEnd::Closed;
 
     fn seed(
         &self,
         _sys: &S,
         x: &[f64; 3],
-        ctx: &MarchContext<3>,
+        _ctx: &MarchContext<3>,
         mode: StepperMode,
-        band: Band,
+        _band: Band,
     ) -> Result<(), SsiError> {
-        open_end::seed(self.margin(x), self.inside(x, ctx), mode, band)
+        if self.inside(x) {
+            Ok(())
+        } else {
+            Err(SsiError::SeedOffDomain {
+                mode: mode.name(),
+                margin: self.margin(x),
+            })
+        }
     }
 
     fn after_step(
@@ -1263,22 +1211,24 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
         inside: [f64; 3],
         next: [f64; 3],
         ctx: &MarchContext<3>,
-        band: Band,
-    ) -> Result<Option<SlabEnd>, SsiError> {
-        let holds = |r: &[f64; 3]| self.inside(r, ctx);
-        open_end::after_step(
-            self.margin(&next),
-            sys,
-            states,
-            (inside, next),
-            ctx,
-            holds,
-            band,
-        )
+        _band: Band,
+    ) -> Result<Option<Self::End>, SsiError> {
+        if self.inside(&next) {
+            return Ok(None);
+        }
+        push_boundary(sys, states, inside, next, ctx, |x| self.inside(x))?;
+        Ok(Some(SpaceEnd::Cut(())))
     }
 
-    fn holds(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
-        self.inside(x, ctx)
+    fn holds(&self, x: &[f64; 3], _ctx: &MarchContext<3>) -> bool {
+        self.inside(x)
+    }
+
+    /// A step is as long as the locus lets it be, wherever the sphere
+    /// falls along it: one held to the part inside would shrink into the
+    /// band where a state lands just short of the sphere.
+    fn reads_at(&self, _x: &[f64; 3], _ctx: &MarchContext<3>) -> bool {
+        true
     }
 
     fn unsettled(
@@ -1288,7 +1238,7 @@ impl<S: LocalSystem<2, 3>> Exit<2, 3, S> for BallExit {
         _inside: [f64; 3],
         _predicted: [f64; 3],
         _ctx: &MarchContext<3>,
-    ) -> Result<Option<SlabEnd>, SsiError> {
+    ) -> Result<Option<Self::End>, SsiError> {
         Ok(None)
     }
 }
@@ -1327,11 +1277,65 @@ pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
 
+/// How many of its own lengths a step leaves to a cone's apex that is no node
+/// of the section, at the least (D9): what [`Apexes`] says such a step is
+/// graded for. It is the current means, not a principle: at two, one pose
+/// refuses beside the apex or not as it is turned.
+const CUT_GRADE: f64 = 4.0;
+
+/// **The cones' apexes that a march grades its steps beside**: each that the
+/// section does not list as a node, on the partner or off it.
+///
+/// The certificate encloses a surface's normal over boxes as long as the spans
+/// fitted to the steps, and about an apex a cone's has no enclosure: a box that
+/// reaches the apex reads nothing. So a step leaves [`CUT_GRADE`] of its own
+/// lengths to the apex. Where the curvature sizes the steps they are as short
+/// without it, and a branch that the region's sphere cuts beside the apex ends
+/// in a step that the curvature did not size. A branch that ends at an apex has
+/// its spans graded toward it instead (`super::ends::node_grades`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Apexes<'a> {
+    /// The apexes.
+    pub(crate) at: &'a [Point3<f64>],
+    /// The length in metres that no step is held below: an apex clear of the
+    /// partner by little more than the band would else hold a step in it.
+    pub(crate) least: f64,
+}
+
+#[cfg(test)]
+impl Apexes<'static> {
+    /// No apex to grade a step beside.
+    pub(crate) const NONE: Self = Self {
+        at: &[],
+        least: 0.0,
+    };
+}
+
+impl Apexes<'_> {
+    /// Whether the step from `a` to `b` is to be shorter.
+    fn outrun(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+        let b = Point3::from_array(*b);
+        let step = (b - Point3::from_array(*a)).norm();
+        step > self.least
+            && self
+                .at
+                .iter()
+                .any(|apex| CUT_GRADE * step > (b - *apex).norm())
+    }
+}
+
+/// The most samples settled in the cube of a node that the section does not
+/// list (D9): [`CUT_GRADE`]'s lie closer than the halvings that
+/// [`super::ends::NODE_SETTLES`] counts, and as many more reach as near.
+// work-bound: construction — the carrier is fitted to the samples reached
+const CUT_SETTLES: usize = 4 * super::ends::NODE_SETTLES;
+
 /// **A node of the section an ℝ³ march ends at** (C2's node end): its
 /// point, the half-width of the cube about it, along each axis, in
 /// metres, and the half-width of the cube about it no seed may settle
-/// in. The march ends on entering the cube ([`NodeExit`]); no state
-/// inside it is in the domain.
+/// in. The march ends on entering the cube ([`NodeExit`]), at the node or,
+/// where the section does not list it, at the region's sphere short of it;
+/// no state inside the cube is in the domain.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct NodeCube {
     /// The node.
@@ -1345,6 +1349,10 @@ pub(crate) struct NodeCube {
     /// claims as its end box, so a witness there would lie on each of
     /// them, and a seed settled in it is refused ([`NodeExit::seed`]).
     pub(crate) guard: f64,
+    /// Whether the section lists the node. One that its region is decided
+    /// clear of ends no branch: each that runs toward it meets the region's
+    /// sphere first.
+    pub(crate) listed: bool,
 }
 
 impl NodeCube {
@@ -1356,17 +1364,19 @@ impl NodeCube {
             point,
             half,
             guard: widest.max(half),
+            listed: true,
         }
     }
 
     /// The cube of half-width `half` about `point`, its seeds guarded at
     /// the cube itself: a cone's apex, whose certificate's widest cube the
-    /// march does not yet guard.
-    pub(crate) fn bare(point: Point3<f64>, half: f64) -> Self {
+    /// march does not yet guard, `listed` where the section lists it.
+    pub(crate) fn bare(point: Point3<f64>, half: f64, listed: bool) -> Self {
         Self {
             point,
             half,
             guard: half,
+            listed,
         }
     }
 
@@ -1387,37 +1397,48 @@ impl NodeCube {
         self.guard - Self::reach(self.point, x)
     }
 
-    /// Where the chord from `a` to `b` enters the cube (closed), if it
-    /// meets it ([`chord_entry`], as [`RectExit::entry`]).
-    fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<[f64; 3]> {
+    /// The share of the chord from `a` to `b` at which it enters the cube
+    /// (closed), if it meets it ([`chord_entry`], as [`RectExit::entry`]).
+    fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<f64> {
         let p = self.point.to_array();
         let bounds = (0..3).map(|k| (k, (p[k] - self.half, p[k] + self.half)));
-        chord_entry(a, b, bounds).map(|t| chord_at(a, b, t))
+        chord_entry(a, b, bounds)
     }
 }
 
 /// **The ℝ³ lane's exit at the nodes of its section** (C2's node end):
 /// `inner`'s domain less each node's cube, a march ending on entering
-/// one ([`SlabEnd::Node`]). Its last states are the entry, settled onto
+/// one ([`SpaceEnd::Node`]). Its last states are the entry, settled onto
 /// the section, then samples settled toward the node, each about half
-/// the last one's distance from it, until that distance falls to
+/// the last one's distance from it ([`CUT_GRADE`]'s share of it where the
+/// section does not list the node), until that distance falls to
 /// [`NODE_SETTLE_FLOOR_R3`] times the
 /// march's tolerance, then the node itself: the arc is carried on to it.
+///
+/// **A branch ends at the first thing that it meets**, the sphere of
+/// `inner`'s region or a cube. A chord that enters a cube past the sphere is
+/// cut there. So is an arc whose sphere passes between the cube's face and a
+/// node that the section does not list ([`NodeCube::listed`]), at the first
+/// of the samples that lies past it ([`Self::meets`]).
 pub(crate) struct NodeExit<'a, E> {
-    /// The exit past the nodes: the slab, or a ball inside it.
+    /// The exit past the nodes.
     pub(crate) inner: &'a E,
     /// The nodes, by the index their ends name.
     pub(crate) nodes: &'a [NodeCube],
+    /// The apexes that a step is graded beside.
+    pub(crate) apexes: Apexes<'a>,
 }
 
 impl<E> NodeExit<'_, E> {
-    /// The first node whose cube the chord from `a` to `b` meets, and
-    /// where it enters it.
+    /// The node whose cube the chord from `a` to `b` meets first along it,
+    /// and where it enters it.
     fn entry(&self, a: &[f64; 3], b: &[f64; 3]) -> Option<(usize, [f64; 3])> {
         self.nodes
             .iter()
             .enumerate()
-            .find_map(|(k, n)| n.entry(a, b).map(|at| (k, at)))
+            .filter_map(|(k, n)| n.entry(a, b).map(|t| (k, t)))
+            .min_by(|(_, s), (_, t)| s.total_cmp(t))
+            .map(|(k, t)| (k, chord_at(a, b, t)))
     }
 
     fn in_node(&self, x: &[f64; 3]) -> bool {
@@ -1430,14 +1451,24 @@ impl<E> NodeExit<'_, E> {
     /// chart's state and stops on `|∇φ|·d`, this one toward the node's
     /// point in space (the apex, or a crossing tangency's zero) and on
     /// the distance itself ([`NODE_SETTLE_FLOOR_R3`]).
-    fn enter<S: LocalSystem<2, 3>>(
+    ///
+    /// Short of a node that the section does not list, a sample past
+    /// `inner`'s domain is where the branch left it, and ends it as a step
+    /// would.
+    fn enter<S, C>(
         &self,
         sys: &S,
         states: &mut Vec<[f64; 3]>,
-        node: NodeCube,
+        k: usize,
         (inside, at): ([f64; 3], [f64; 3]),
-        ctx: &MarchContext<3>,
-    ) -> Result<(), SsiError> {
+        (ctx, band): (&MarchContext<3>, Band),
+    ) -> Result<SpaceEnd<C>, SsiError>
+    where
+        S: LocalSystem<2, 3>,
+        C: Copy,
+        E: Exit<2, 3, S, End = SpaceEnd<C>>,
+    {
+        let node = self.nodes[k];
         let x = newton_refine(sys, at, ctx.tol)
             .map_err(|unsettled| SsiError::StepRefinementFailed {
                 mode: StepperMode::Realized.name(),
@@ -1445,36 +1476,91 @@ impl<E> NodeExit<'_, E> {
                 unsettled,
             })?
             .state;
+        // The sphere is asked of the entry as it is settled, which is the state
+        // that the samples go on from.
+        if let Some(cut) = self.inner.after_step(sys, states, inside, x, ctx, band)? {
+            return Ok(cut);
+        }
         super::ends::close_at(sys, states, x);
         let centre = node.point.to_array();
         let floor = NODE_SETTLE_FLOOR_R3 * ctx.tol.meters();
+        // The share of the way left that each sample leaves.
+        let (left, most) = if node.listed {
+            (0.5, super::ends::NODE_SETTLES)
+        } else {
+            (CUT_GRADE / (1.0 + CUT_GRADE), CUT_SETTLES)
+        };
         let mut prev = x;
-        for _ in 0..super::ends::NODE_SETTLES {
+        for _ in 0..most {
             let d = distance_meters(sys, &prev, &centre);
             if d.partial_cmp(&floor) != Some(core::cmp::Ordering::Greater) {
                 break;
             }
-            let aim = core::array::from_fn(|k| geom_core::bracket_mid((centre[k], prev[k])));
+            let aim: [f64; 3] = core::array::from_fn(|k| centre[k] + left * (prev[k] - centre[k]));
             let Ok(Settle { state: y, .. }) = newton_refine(sys, aim, ctx.tol) else {
                 break;
             };
-            // A sample Newton carries off its halving, to the node or
-            // back out, is no settle of this arc's: the settling stops.
+            // A sample Newton carries half its way off its aim, to the node
+            // or back out, is no settle of this arc's: the settling stops.
             let dy = distance_meters(sys, &y, &centre);
-            if !(dy > 0.25 * d && dy < 0.75 * d) {
+            let near = (dy - left * d).abs() < 0.5 * (1.0 - left) * d;
+            if !near {
                 break;
+            }
+            // question-mark: not-a-search — each sample's read is the next one's premise.
+            if !node.listed
+                && let Some(cut) = self.inner.after_step(sys, states, prev, y, ctx, band)?
+            {
+                return Ok(cut);
             }
             states.push(y);
             prev = y;
         }
+        if !node.listed
+            && let Some(cut) = self
+                .inner
+                .after_step(sys, states, prev, centre, ctx, band)?
+        {
+            return Ok(cut);
+        }
         states.push(centre);
-        Ok(())
+        Ok(SpaceEnd::Node(k))
+    }
+
+    /// Where the step from `inside` to `to` ends the branch, if its chord
+    /// meets a cube: at the sphere of `inner`'s region where the step crosses
+    /// that before the cube's face, and else in the cube ([`Self::enter`]).
+    /// The chord is cut at the face, so the part past the cube, which can lie
+    /// on another arc through the node, enters nothing.
+    fn meets<S, C>(
+        &self,
+        sys: &S,
+        states: &mut Vec<[f64; 3]>,
+        (inside, to): ([f64; 3], [f64; 3]),
+        ctx: &MarchContext<3>,
+        band: Band,
+    ) -> Result<Option<SpaceEnd<C>>, SsiError>
+    where
+        S: LocalSystem<2, 3>,
+        C: Copy,
+        E: Exit<2, 3, S, End = SpaceEnd<C>>,
+    {
+        let Some((k, at)) = self.entry(&inside, &to) else {
+            return Ok(None);
+        };
+        self.enter(sys, states, k, (inside, at), (ctx, band))
+            .map(Some)
     }
 }
 
-impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for NodeExit<'_, E> {
-    type End = SlabEnd;
-    const CLOSED: SlabEnd = SlabEnd::Closed;
+impl<S, C, E> Exit<2, 3, S> for NodeExit<'_, E>
+where
+    S: LocalSystem<2, 3>,
+    C: Copy,
+    E: Exit<2, 3, S, End = SpaceEnd<C>>,
+{
+    type End = SpaceEnd<C>;
+    const CLOSED: Self::End = SpaceEnd::Closed;
 
     /// The inner exit's seed, outside every node's guard
     /// ([`NodeCube::guard`]): a seed settled in one is refused
@@ -1510,10 +1596,9 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         next: [f64; 3],
         ctx: &MarchContext<3>,
         band: Band,
-    ) -> Result<Option<SlabEnd>, SsiError> {
-        if let Some((k, at)) = self.entry(&inside, &next) {
-            self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
-            return Ok(Some(SlabEnd::Node(k)));
+    ) -> Result<Option<Self::End>, SsiError> {
+        if let Some(end) = self.meets(sys, states, (inside, next), ctx, band)? {
+            return Ok(Some(end));
         }
         self.inner.after_step(sys, states, inside, next, ctx, band)
     }
@@ -1522,13 +1607,24 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         self.inner.holds(x, ctx) && !self.in_node(x)
     }
 
+    /// A cube is the march's end and not the locus's, so its states are read
+    /// as any other.
+    fn reads_at(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
+        self.inner.reads_at(x, ctx)
+    }
+
     /// An accuracy guard, as [`RectExit`]'s is, and nothing depends on
     /// it, so no row can tell it is there: without it the same step's
     /// chord still meets the cube in [`Self::after_step`], and the march
     /// ends there. With it the march halves to the cube, so the entry is
     /// read off a short chord rather than a long one.
+    ///
+    /// A step beside an apex that is no node is held to a share of what it
+    /// leaves to it ([`Apexes`]).
     fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
-        self.inner.passes(a, b) || (self.entry(a, b).is_some() && !self.in_node(b))
+        self.inner.passes(a, b)
+            || (self.entry(a, b).is_some() && !self.in_node(b))
+            || self.apexes.outrun(a, b)
     }
 
     /// A predicted step whose chord meets a node's cube enters the cube as
@@ -1542,12 +1638,12 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         inside: [f64; 3],
         predicted: [f64; 3],
         ctx: &MarchContext<3>,
-    ) -> Result<Option<SlabEnd>, SsiError> {
-        if let Some((k, at)) = self.entry(&inside, &predicted) {
-            self.enter(sys, states, self.nodes[k], (inside, at), ctx)?;
-            return Ok(Some(SlabEnd::Node(k)));
+        band: Band,
+    ) -> Result<Option<Self::End>, SsiError> {
+        if let Some(end) = self.meets(sys, states, (inside, predicted), ctx, band)? {
+            return Ok(Some(end));
         }
-        self.inner.enters(sys, states, inside, predicted, ctx)
+        self.inner.enters(sys, states, inside, predicted, ctx, band)
     }
 
     fn unsettled(
@@ -1557,7 +1653,7 @@ impl<S: LocalSystem<2, 3>, E: Exit<2, 3, S, End = SlabEnd>> Exit<2, 3, S> for No
         inside: [f64; 3],
         predicted: [f64; 3],
         ctx: &MarchContext<3>,
-    ) -> Result<Option<SlabEnd>, SsiError> {
+    ) -> Result<Option<Self::End>, SsiError> {
         self.inner.unsettled(sys, states, inside, predicted, ctx)
     }
 }
@@ -1722,7 +1818,7 @@ pub(crate) fn decide_transversality<const N: usize>(
 ///
 /// [`SsiError::TransversalityBand`] in the σ₂ sliver band (toward C7),
 /// [`SsiError::StepCollapsed`], [`SsiError::StepBudget`],
-/// [`SsiError::SelfCrossingLocus`], [`SsiError::Escalated`] for any
+/// [`SsiError::LocusNearItself`], [`SsiError::Escalated`] for any
 /// other in-band trilean, [`SsiError::StepUnusable`] when the step
 /// minted from the march speed cannot be taken,
 /// [`SsiError::SeedRefinementFailed`] when the seed will not settle
@@ -1889,7 +1985,7 @@ where
                     .fold(h_curve, Real::min);
                 // (e) the residual test: the predicted state on the locus
                 //     to ε plus the residual the state it steps from
-                //     settled to; a step whose end leaves the domain has
+                //     settled to; a step whose end leaves the wall has
                 //     its midpoint and its last predicted state inside on
                 //     the locus instead. Otherwise halve, down to the
                 //     band, where the step guard below speaks.
@@ -1900,17 +1996,17 @@ where
                     })
                 };
                 let on_locus = |at: &[f64; N]| {
-                    exit.holds(at, &ctx) && sys.residual(at).iter().all(|r| r.abs() <= reach)
+                    exit.reads_at(at, &ctx) && sys.residual(at).iter().all(|r| r.abs() <= reach)
                 };
                 let kept = |h: f64| {
                     let end = add(&x, &predict(h));
                     if exit.passes(&x, &end) {
                         return false;
                     }
-                    if exit.holds(&end, &ctx) {
+                    if exit.reads_at(&end, &ctx) {
                         return on_locus(&end);
                     }
-                    // A step that leaves: its midpoint, and the last of
+                    // A step that leaves the wall: its midpoint, and the last of
                     // its predicted states inside, by a fixed bisection.
                     if !on_locus(&add(&x, &predict(0.5 * h))) {
                         return false;
@@ -1918,7 +2014,7 @@ where
                     let (mut lo, mut hi) = (0.5 * h, h);
                     for _ in 0..SSI_LEAVING_BISECTIONS {
                         let m = geom::mid_param(lo, hi);
-                        if exit.holds(&add(&x, &predict(m)), &ctx) {
+                        if exit.reads_at(&add(&x, &predict(m)), &ctx) {
                             lo = m;
                         } else {
                             hi = m;
@@ -1984,7 +2080,8 @@ where
         }
 
         // ---- the node a step enters, before it is settled ----
-        if let Some(end) = exit.enters(sys, &mut states, x, next, &ctx)? {
+        // question-mark: not-a-search — each step's read is the next one's premise.
+        if let Some(end) = exit.enters(sys, &mut states, x, next, &ctx, band)? {
             held.count(bound);
             return Ok(Trace {
                 states,
@@ -2034,7 +2131,7 @@ where
                     ) {
                         Ok(Sign::Positive) => {}
                         Ok(Sign::Zero | Sign::Negative) => {
-                            return Err(SsiError::SelfCrossingLocus {
+                            return Err(SsiError::LocusNearItself {
                                 cos_phi,
                                 arc_length: arc,
                             });
@@ -2362,6 +2459,18 @@ where
     if on.abs() > band.zero() {
         return Ok(Meeting::Unread);
     }
+    // One point of space may be two of a chart, where the wall comes back to
+    // itself or nearly does. A place more than a step from the seed on the
+    // chart is no return to it, however near the two stand in space. No turn
+    // of the chart is taken off first, and a wall that does close loses no
+    // loop by it: a march on a chart ends at the chart's sides and is never
+    // carried over one, so a loop across a seam is not closed here. It ends
+    // on the seam's two sides, and the section joins the ends there
+    // (`pair_section::SectionJoint`). A trace with no chart, a point of
+    // space for its state, reads one distance both times.
+    if distance_meters(sys, &at, seed) > distance_meters(sys, &ahead.from, &ahead.to) {
+        return Ok(Meeting::Past);
+    }
     let sin_theta = crossing_sine(sys, &at);
     // Two states within these residuals of both surfaces, on one plane
     // across them, stand no farther apart.
@@ -2371,15 +2480,7 @@ where
     let past = if off <= apart { 0.0 } else { off - apart };
     match decide(MarchRead::ClosureReturn, Margin::of(past), band) {
         Ok(Sign::Positive) => Ok(Meeting::Past),
-        // One point of space may be two of a chart, where the wall comes
-        // back to itself.
-        Ok(Sign::Zero | Sign::Negative) => {
-            if distance_meters(sys, &at, seed) <= distance_meters(sys, &ahead.from, &ahead.to) {
-                Ok(Meeting::Seed)
-            } else {
-                Ok(Meeting::Past)
-            }
-        }
+        Ok(Sign::Zero | Sign::Negative) => Ok(Meeting::Seed),
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
 }
@@ -2620,13 +2721,14 @@ where
     worst
 }
 
-/// Fixed bisection count for the ℝ³ lane's slab-crossing search (D9).
+/// Fixed bisection count for the search of a step's crossing of the
+/// region's sphere (D9).
 // work-bound: unspendable — every halving is made, and where the crossing stands turns on how many
-pub const SSI_SLAB_BISECTIONS: usize = 32;
+pub const SSI_CROSSING_BISECTIONS: usize = 32;
 
-/// Fixed bisection count for the last predicted state inside the domain
-/// of a step that leaves it, on either lane (D9), from half the step to
-/// the whole. The state found is a selection, not a decision: it is the
+/// Fixed bisection count for the last predicted state inside the wall
+/// of a step that leaves it, or short of a node's box (D9), from half the
+/// step to the whole. The state found is a selection, not a decision: it is the
 /// one whose residual the step's residual test reads, so the count sets
 /// only how near the boundary that reading is, within `h/2³³` of it.
 // work-bound: unspendable — every halving is made, and which state's residual is read turns on how many
@@ -2640,35 +2742,32 @@ pub(crate) fn within<const N: usize>(x: &[f64; N], domain: &[[f64; 2]; N]) -> bo
         .all(|(i, v)| *v >= domain[i][0] && *v <= domain[i][1])
 }
 
-/// Push an ℝ³ branch's endpoint on the caller's slab ([`SlabExit`]).
+/// Push an ℝ³ branch's endpoint on the region's sphere ([`BallExit`]).
 ///
-/// **Clipping, not clamping**, and the difference is a two-millimetre
-/// residual: coordinate-wise clamping of the overshooting state moves
-/// it *off the locus*, and that fabricated point then goes into the fit
-/// and shows up as an on-locus certificate failure at the branch's own
-/// end.
+/// **Clipping, not clamping**: moving the overshooting state back onto
+/// the sphere would move it off the locus, and the fabricated point would
+/// go into the fit and fail the certificate at the branch's own end.
 ///
 /// So the step is bisected (fixed count, D9) for the largest fraction
-/// whose **Newton-refined** state is still inside the box. Testing
-/// insideness *after* refinement rather than before is the whole
-/// subtlety: Newton moves the crossing point along the locus, and on a
-/// branch that runs to a surface's own knot-domain edge it moves it
-/// *out* — by a micron on the M5 wall fixture, which is a thousand ε
-/// and duly failed limb 1. The endpoint this produces is on the locus
-/// **and** inside the domain, within one bisection of the boundary.
+/// whose **Newton-refined** state is still inside. The test follows the
+/// refinement because Newton moves the point along the locus, and could
+/// move it out. The endpoint is on the locus **and** inside the region,
+/// within one bisection of its boundary, and joins the trace by the rule
+/// a rectangle's crossing does (`super::ends::close_at`): a last state
+/// nearer it than half its step gives way to it.
 ///
-/// A bisection point that settles outside the domain is read as outside, and
+/// A bisection point that settles outside the region is read as outside, and
 /// so is one that lies outside it and whose settle certainly lands off the
-/// locus. A settle that failed inside the domain says nothing about where the
-/// domain ends, and one that stopped short within K·ε is no fact either way:
-/// each refuses on its value ([`SsiError::StepRefinementFailed`]). A crossing that lands on
-/// top of the previous state is dropped: the branch then ends at its
-/// last certified state, which is honest.
+/// locus. A settle that failed inside the region says nothing about where the
+/// region ends, and one that stopped short within K·ε is no fact either way:
+/// each refuses on its value ([`SsiError::StepRefinementFailed`]). A crossing
+/// that lands on top of the previous state is dropped: the branch ends at
+/// that state.
 ///
 /// # Errors
 ///
 /// [`SsiError::StepRefinementFailed`] on a settle left undecided, or not kept
-/// at a point inside the domain.
+/// at a point inside the region.
 fn push_boundary<S>(
     sys: &S,
     states: &mut Vec<[f64; 3]>,
@@ -2683,7 +2782,7 @@ where
     let mut lo = 0.0f64;
     let mut hi = 1.0f64;
     let mut best: Option<[f64; 3]> = None;
-    for _ in 0..SSI_SLAB_BISECTIONS {
+    for _ in 0..SSI_CROSSING_BISECTIONS {
         let m = geom::mid_param(lo, hi);
         let mut t = inside;
         for (i, v) in t.iter_mut().enumerate() {
@@ -2696,7 +2795,7 @@ where
             }
             Ok(_) => hi = m,
             Err(unsettled)
-                if unsettled.certain() && (!holds(&t) || mutant("slab-miss-is-outside")) =>
+                if unsettled.certain() && (!holds(&t) || mutant("ball-miss-is-outside")) =>
             {
                 hi = m;
             }
@@ -2712,19 +2811,15 @@ where
     let Some(end) = best else {
         return Ok(());
     };
-    // Reject a duplicate of the previous state (zero-length chord).
-    let mut d = 0.0f64;
-    for (i, v) in end.iter().enumerate() {
-        let g = v - inside[i];
-        d += g * g;
-    }
-    if d.sqrt() > 0.0 {
-        states.push(end);
+    // A duplicate of the previous state is a zero-length chord.
+    if end != inside {
+        super::ends::close_at(sys, states, end);
     }
     Ok(())
 }
 
 /// The 3-D points of a trace — the fitting stack's input.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn trace_points<const M: usize, const N: usize, S, E>(
     sys: &S,
     trace: &Trace<N, E>,
@@ -2744,7 +2839,8 @@ where
 /// a complete carrier. So an open forward march is followed by a
 /// backward one from the same seed, and the two are spliced with the
 /// seed as the join. A closed forward march needs no second pass: it
-/// already covered the component.
+/// already covered the component. A branch with a node end runs from its
+/// backward half's end to its forward half's ([`BranchEnd::Node`]).
 ///
 /// The steps are the curvature's against ε, no longer than the
 /// domain's diagonal. A trace with fewer samples than the fit
@@ -2756,33 +2852,7 @@ where
 /// # Errors
 ///
 /// As [`march`]; a refusal in either direction is the operation's.
-/// [`SsiError::TraceUnresolved`] when a trace too short for the fit has
-/// no length to halve: a limit of the march against the caller's slab,
-/// not a branch. A trace with a non-finite sample (a `NaN` length) goes
-/// to the fit, which refuses the sample by name.
-pub(crate) fn march_both<S>(
-    sys: &S,
-    seed: [f64; 3],
-    ctx: MarchContext<3>,
-    mode: StepperMode,
-    band: Band,
-) -> Result<Trace<3, BranchEnd>, SsiError>
-where
-    S: LocalSystem<2, 3> + TransversalityData<3>,
-{
-    march_both_to(sys, &SlabExit, seed, ctx, mode, band)
-}
-
-/// [`march_both`] ending its open branches at `exit`: the caller's slab
-/// ([`SlabExit`]) or a ball inside it ([`BallExit`]), either less the
-/// cubes of the section's nodes ([`NodeExit`]). A branch with a node
-/// end runs from its backward half's end to its forward half's
-/// ([`BranchEnd::Node`]).
-///
-/// # Errors
-///
-/// As [`march_both`].
-pub(crate) fn march_both_to<S, E>(
+pub(crate) fn march_both<S, C, E>(
     sys: &S,
     exit: &E,
     seed: [f64; 3],
@@ -2792,32 +2862,31 @@ pub(crate) fn march_both_to<S, E>(
 ) -> Result<Trace<3, BranchEnd>, SsiError>
 where
     S: LocalSystem<2, 3> + TransversalityData<3>,
-    E: Exit<2, 3, S, End = SlabEnd>,
+    C: Copy,
+    E: Exit<2, 3, S, End = SpaceEnd<C>>,
 {
     let fwd = march(sys, exit, seed, ctx, mode, 1.0, band)?;
-    if fwd.end == SlabEnd::Closed {
-        return Ok(Trace {
-            states: fwd.states,
-            end: BranchEnd::Closed,
-            steps: fwd.steps,
-            longest_step: fwd.longest_step,
-            held: fwd.held,
-        });
-    }
+    let looped = |t: Trace<3, SpaceEnd<C>>| Trace {
+        states: t.states,
+        end: BranchEnd::Closed,
+        steps: t.steps,
+        longest_step: t.longest_step,
+        held: t.held,
+    };
+    let Some(to) = fwd.end.tip() else {
+        return Ok(looped(fwd));
+    };
     let bwd = march(sys, exit, seed, ctx.rest(&fwd), mode, -1.0, band)?;
+    let Some(from) = bwd.end.tip() else {
+        return Ok(looped(bwd));
+    };
     let mut states = bwd.states;
     states.reverse();
     // `states` now runs backward-end → seed; append the forward half
     // without repeating the seed.
     states.extend_from_slice(&fwd.states[1..]);
     let longest_step = Real::max(fwd.longest_step, bwd.longest_step);
-    if states.len() < FEWEST_SAMPLES && arc_length(sys, &states) <= 0.0 {
-        return Err(SsiError::TraceUnresolved {
-            samples: states.len(),
-            step: longest_step,
-        });
-    }
-    let end = match (bwd.end.tip(), fwd.end.tip()) {
+    let end = match (from, to) {
         (BranchTip::Cut, BranchTip::Cut) => BranchEnd::Cut,
         (from, to) => BranchEnd::Node { from, to },
     };
@@ -2839,17 +2908,17 @@ mod node_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::{
-        LocalSystem, MarchContext, MarchTol, NormalPair, SSI_NEWTON_ITERS, SSI_SLAB_BISECTIONS,
-        Settle, SettleStop, SsiError, StepFault, StepperMode, TraceDecision, TransversalityData,
-        march, newton_refine, push_boundary, settle_with,
+        BallExit, LocalSystem, MarchContext, MarchTol, NormalPair, SSI_CROSSING_BISECTIONS,
+        SSI_NEWTON_ITERS, Settle, SettleStop, SsiError, StepFault, StepperMode, TraceDecision,
+        TransversalityData, march, newton_refine, push_boundary, settle_with,
     };
     use crate::ssi::BandVerdict;
     use geom_core::linalg::svd::Svd;
     use geom_core::{Band, Point3, Vec3};
 
     /// A two-plane system in ℝ³ whose locus is the `x` axis, with the
-    /// chart speed, the order-2 and order-3 right-hand sides, the `x`
-    /// coordinate scale and the curvature dictated by the row. The
+    /// chart speed, the order-2 and order-3 right-hand sides and the
+    /// curvature dictated by the row. The
     /// residual is exact at the seed, the Jacobian is constant, and the
     /// two normals meet at a right angle — so the only thing a march
     /// over this system can refuse on is the one value the row spoils,
@@ -2861,8 +2930,6 @@ pub(crate) mod tests {
         rhs2: f64,
         /// Both components of the order-3 right-hand side.
         rhs3: f64,
-        /// Meters per unit of the `x` coordinate.
-        x_scale: f64,
         /// The curvature the system reports.
         kappa: f64,
     }
@@ -2873,7 +2940,6 @@ pub(crate) mod tests {
                 speed,
                 rhs2: 0.0,
                 rhs3: 0.0,
-                x_scale: 1.0,
                 kappa: 0.0,
             }
         }
@@ -2901,7 +2967,7 @@ pub(crate) mod tests {
         }
 
         fn coordinate_scale(&self, _x: &[f64; 3]) -> [f64; 3] {
-            [self.x_scale, 1.0, 1.0]
+            [1.0; 3]
         }
 
         fn tangent_speed(&self, _x: &[f64; 3], _d: &[f64; 3]) -> f64 {
@@ -3019,6 +3085,7 @@ pub(crate) mod tests {
         };
         let trace = super::march_both(
             &sys,
+            &unit_ball(),
             [-0.9, 0.0, 0.0],
             ctx(4096),
             StepperMode::Realized,
@@ -3037,6 +3104,7 @@ pub(crate) mod tests {
         assert!(halved <= 350, "the restart: {halved} halvings");
         match super::march_both(
             &sys,
+            &unit_ball(),
             [-0.9, 0.0, 0.0],
             ctx(kept),
             StepperMode::Realized,
@@ -3047,18 +3115,19 @@ pub(crate) mod tests {
         }
     }
 
-    /// **No march holds more tries than its budget.** The `x` axis
-    /// marched from `x = ½` in the unit context: the first try, the
-    /// domain's diagonal, and its half leave the box with their midpoints
-    /// outside it too, so the march keeps its third try, which leaves the
-    /// box with its midpoint inside, and the trace ends on its first kept
-    /// step, three tries in. Under budgets of one and two tries the march
-    /// refuses naming the budget, rather than overrunning it inside one
-    /// step's halvings; from three it traces.
+    /// **No march holds more tries than its budget.** A system whose
+    /// order-2 right-hand side bends its predicted step off the `x` axis,
+    /// marched from a micron inside the unit ball: its first step halves
+    /// until the bend is within ε, and that one step leaves the ball. From
+    /// the tries it takes the march traces; under fewer it refuses naming
+    /// the budget, rather than overrunning it inside one step's halvings.
     #[test]
     fn no_march_holds_more_tries_than_its_budget() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
-        let sys = FixedSpeedR3::at_speed(1.0);
+        let sys = FixedSpeedR3 {
+            rhs2: 1.0,
+            ..FixedSpeedR3::at_speed(1.0)
+        };
         let run = |max_steps| {
             let ctx = MarchContext {
                 max_steps,
@@ -3066,27 +3135,25 @@ pub(crate) mod tests {
             };
             march(
                 &sys,
-                &super::SlabExit,
-                [0.5, 0.0, 0.0],
+                &unit_ball(),
+                [1.0 - 1.0e-6, 0.0, 0.0],
                 ctx,
                 StepperMode::Realized,
                 1.0,
                 band,
             )
         };
-        for budget in 1..=4 {
+        let whole = run(64).unwrap();
+        assert_eq!(whole.states.len(), 2, "one kept step, to the sphere");
+        let tries = whole.steps;
+        assert!(tries > 3, "a step that halves: {tries} tries");
+        for budget in [1, 2, tries - 1] {
             match run(budget) {
-                Ok(trace) => {
-                    assert!(budget >= 3, "traced under {budget}");
-                    assert_eq!(trace.steps, 3, "three tries under {budget}");
-                }
-                Err(SsiError::StepBudget { budget: named, .. }) => {
-                    assert!(budget < 3, "refused under {budget}");
-                    assert_eq!(named, budget);
-                }
-                Err(e) => panic!("under {budget}: {e}"),
+                Err(SsiError::StepBudget { budget: named, .. }) => assert_eq!(named, budget),
+                other => panic!("under {budget} of {tries}: {other:?}"),
             }
         }
+        assert_eq!(run(tries).unwrap().steps, tries);
     }
 
     /// **A branch marched both ways from its seed spends one step
@@ -3101,6 +3168,7 @@ pub(crate) mod tests {
         let run = |max_steps| {
             super::march_both(
                 &sys,
+                &unit_ball(),
                 [0.0, 0.0, 0.0],
                 MarchContext {
                     max_steps,
@@ -3140,7 +3208,7 @@ pub(crate) mod tests {
         };
         let first = super::Trace {
             states: Vec::new(),
-            end: super::SlabEnd::Cut,
+            end: super::SpaceEnd::Cut(()),
             steps: 1000,
             longest_step: 0.0,
             held: super::Held {
@@ -3150,7 +3218,7 @@ pub(crate) mod tests {
         };
         let r = march(
             &sys,
-            &super::SlabExit,
+            &unit_ball(),
             [0.0, 0.0, 0.0],
             ctx.rest(&first),
             StepperMode::Idealized,
@@ -3188,7 +3256,7 @@ pub(crate) mod tests {
             let sys = FixedSpeedR3::at_speed(speed);
             let r = march(
                 &sys,
-                &super::SlabExit,
+                &unit_ball(),
                 [0.0; 3],
                 unit_ctx(band),
                 StepperMode::Idealized,
@@ -3272,7 +3340,7 @@ pub(crate) mod tests {
         ];
         for (speed, mode, ctx, x0, fault) in rows {
             let sys = FixedSpeedR3::at_speed(speed);
-            let r = march(&sys, &super::SlabExit, [x0, 0.0, 0.0], ctx, mode, 1.0, band);
+            let r = march(&sys, &unit_ball(), [x0, 0.0, 0.0], ctx, mode, 1.0, band);
             let named = match (fault, &r) {
                 (None, Err(SsiError::StepCollapsed { speed, .. })) => *speed,
                 (Some(want), Err(SsiError::StepUnusable { speed, fault, .. }))
@@ -3296,6 +3364,12 @@ pub(crate) mod tests {
         Band::linear(geom_core::Tol::witness()).expect("the run's linear band")
     }
 
+    /// The unit ball about the origin, the region every row below cuts
+    /// its locus by.
+    pub(crate) fn unit_ball() -> BallExit {
+        BallExit(crate::ExtentBall::fixture(Point3::origin(), 1.0).into())
+    }
+
     /// The context every row below marches in.
     pub(crate) fn unit_ctx(band: Band) -> MarchContext<3> {
         MarchContext::<3> {
@@ -3316,8 +3390,7 @@ pub(crate) mod tests {
     /// fold to `MarchRead::StepProgress`; the order-2 right-hand side (κ
     /// itself) to the same guard, through both `h_quad` and the κ²
     /// correction in `‖d₃‖`, so this row goes red only when both paths
-    /// drop it; and a coordinate scale through the domain-margin fold
-    /// to `MarchRead::BranchOpenEnd`.
+    /// drop it.
     #[test]
     fn a_poisoned_fold_operand_escalates_at_its_own_guard() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -3346,19 +3419,11 @@ pub(crate) mod tests {
                 StepperMode::Realized,
                 TraceDecision::StepProgress,
             ),
-            (
-                FixedSpeedR3 {
-                    x_scale: f64::NAN,
-                    ..FixedSpeedR3::at_speed(1.0)
-                },
-                StepperMode::Idealized,
-                TraceDecision::BranchOpenEnd,
-            ),
         ];
         for (sys, mode, guard) in rows {
             match march(
                 &sys,
-                &super::SlabExit,
+                &unit_ball(),
                 [0.0, 0.0, 0.0],
                 unit_ctx(band),
                 mode,
@@ -3405,7 +3470,7 @@ pub(crate) mod tests {
         for sys in rows {
             let r = march(
                 &sys,
-                &super::SlabExit,
+                &unit_ball(),
                 [0.0; 3],
                 unit_ctx(band),
                 StepperMode::Realized,
@@ -3849,21 +3914,21 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The slab bisection reads a failed settle as outside only where the
+    /// **The crossing's bisection reads a failed settle as outside only where the
     /// point it settled from is outside, and the failure is sign-certain.**
     /// Bisecting from `x = 0` (settles) to `x = 1` over a cliff at `x = 0.3`,
-    /// off every midpoint, in a domain that ends there: the first midpoint, ½,
+    /// off every midpoint, in a region that ends there: the first midpoint, ½,
     /// lies past the cliff, and a settle there that stops at 2K·ε (past K·ε)
     /// is read as outside, so the bracket's high end comes down and narrows
     /// onto the cliff, and the end pushed lies within a bisection below it. A
     /// settle that stops halfway from ε to K·ε is no fact either way, and the
-    /// bisection refuses on it, pushing nothing. In a domain that goes on past
-    /// the cliff the 2K·ε is no fact about where the domain ends, and refuses
-    /// too. At the run's band. Red under the reviews' `slab-any-outside`,
-    /// `r-slab-undecided-outside`, `r-slab-certain-refuses` and
-    /// `r-slab-certain-inside`, and under `slab-miss-is-outside`.
+    /// bisection refuses on it, pushing nothing. In a region that goes on past
+    /// the cliff the 2K·ε is no fact about where the region ends, and refuses
+    /// too. At the run's band. Red where any failed settle is read as
+    /// outside, where an undecided one is, where a certain one past the region
+    /// refuses or is read as inside, and under `ball-miss-is-outside`.
     #[test]
-    fn the_slab_bisection_reads_a_failed_settle_as_outside_only_past_the_domain() {
+    fn the_crossings_bisection_reads_a_failed_settle_as_outside_only_past_the_region() {
         const CLIFF: f64 = 0.3;
         let band = run_band();
         let e = band.zero();
@@ -3886,7 +3951,7 @@ pub(crate) mod tests {
         assert!(r.is_ok(), "a sign-certain miss is outside: {r:?}");
         assert_eq!(states.len(), 2, "the end is pushed: {states:?}");
         let x = states[1][0];
-        let step = 0.5_f64.powi(i32::try_from(SSI_SLAB_BISECTIONS).unwrap());
+        let step = 0.5_f64.powi(i32::try_from(SSI_CROSSING_BISECTIONS).unwrap());
         assert!(
             x <= CLIFF && CLIFF - x <= step,
             "the bracket narrows onto the cliff: {x:e}"
@@ -3913,62 +3978,94 @@ pub(crate) mod tests {
         assert_eq!(states.len(), 1, "and pushes no state: {states:?}");
     }
 
-    /// **A seed is decided inside the domain where it settles, before it
-    /// is marched.** The locus is the `x` axis, and the seed `(0, ½, 0)`
-    /// lies inside every domain below; Newton settles it to the origin,
-    /// at `y = 0`. The `y` face of the domain is placed so the settled
-    /// seed is definitely outside (no branch, naming its margin), in the
-    /// band's escalation zone (the open end escalates), in the band's
-    /// zero but outside the box (no branch, as `push_boundary` drops a
-    /// marched end there), on the face or in the band inside the box
-    /// (marched), and inside (marched). The `x` faces sit a few
-    /// idealized steps from the origin so a marched seed ends.
+    /// **A seed is read inside the region where it settles, before it is
+    /// marched.** The locus is the `x` axis, and the seed `(0, ½, 0)`
+    /// settles to the origin, whose margin inside the ball is placed on
+    /// each side of the band's edges. A margin below zero is no branch,
+    /// naming it, and any other is marched: no margin escalates.
     #[test]
-    fn a_seed_that_settles_outside_the_domain_is_no_branch() {
+    fn a_seed_that_settles_outside_the_region_is_no_branch() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let sys = FixedSpeedR3::at_speed(1.0);
-        let run = |y_lo: f64| {
-            let mut ctx = unit_ctx(band);
-            ctx.domain[0] = [-0.01, 0.01];
-            ctx.domain[1] = [y_lo, 1.0];
+        let run = |margin: f64| {
+            let ball = crate::ExtentBall::fixture(Point3::new(0.0, 0.25, 0.0), 0.25 + margin);
             march(
                 &sys,
-                &super::SlabExit,
+                &BallExit(ball.into()),
                 [0.0, 0.5, 0.0],
-                ctx,
-                StepperMode::Idealized,
+                unit_ctx(band),
+                StepperMode::Realized,
                 1.0,
                 band,
             )
         };
-        match run(0.1) {
-            Err(SsiError::SeedOffDomain { margin, .. }) => {
-                assert!(
-                    (margin + 0.1).abs() < 1.0e-12,
-                    "outside by 0.1 m: {margin:e}"
-                );
+        for outside in [-0.1, -5.0e-9, -5.0e-10] {
+            match run(outside) {
+                Err(SsiError::SeedOffDomain { margin, .. }) => assert!(
+                    (margin - outside).abs() < 1.0e-15,
+                    "{outside:e}: the margin it names, {margin:e}"
+                ),
+                other => panic!("{outside:e}: expected no branch, got {other:?}"),
             }
-            other => panic!("outside: expected no branch, got {other:?}"),
         }
-        match run(5.0e-9) {
-            Err(SsiError::Escalated {
-                decision: TraceDecision::BranchOpenEnd,
-                ..
-            }) => {}
-            other => panic!("in the escalation zone: expected the open end, got {other:?}"),
+        for inside in [5.0e-10, 5.0e-9, 0.1] {
+            let t = run(inside).unwrap_or_else(|e| panic!("{inside:e}: marched: {e}"));
+            assert_eq!(t.states[0], [0.0; 3], "{inside:e}: the settled seed");
         }
-        match run(5.0e-10) {
-            Err(SsiError::SeedOffDomain { margin, .. }) => {
-                assert!(
-                    (margin + 5.0e-10).abs() < 1.0e-20,
-                    "in the band, outside the box: {margin:e}"
-                );
-            }
-            other => panic!("in the band, outside the box: expected no branch, got {other:?}"),
+    }
+
+    /// **A branch ends at the region's sphere wherever a step lands.** The
+    /// idealized stepper walks the `x` axis a thousandth at a time, and
+    /// the ball's radius is placed so the tenth state lands definitely
+    /// inside or outside it, or either side of it in the band's zero or
+    /// its escalation zone, which the next step crosses. Every march ends with a cut on the sphere, to
+    /// the bisection's reach of it, and a state beside the crossing gives
+    /// way to it.
+    #[test]
+    fn a_branch_ends_at_the_regions_sphere_wherever_a_step_lands() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        for off in [-3.0e-4, -5.0e-9, -5.0e-10, 0.0, 5.0e-10, 5.0e-9, 3.0e-4] {
+            let r = 0.01 + off;
+            let t = march(
+                &sys,
+                &BallExit(crate::ExtentBall::fixture(Point3::origin(), r).into()),
+                [0.0; 3],
+                unit_ctx(band),
+                StepperMode::Idealized,
+                1.0,
+                band,
+            )
+            .unwrap_or_else(|e| panic!("the sphere {off:e} past the tenth state: {e}"));
+            assert_eq!(t.end, super::SpaceEnd::Cut(()), "{off:e}");
+            let [.., before, last] = t.states.as_slice() else {
+                panic!("{off:e}: {:?}", t.states)
+            };
+            assert!((last[0] - r).abs() < 1.0e-12, "{off:e}: ends at {last:?}");
+            assert!(last[0] - before[0] > 4.0e-4, "{off:e}: a short last chord");
         }
-        for y_lo in [0.0, -5.0e-10, -0.1] {
-            let t = run(y_lo).unwrap_or_else(|e| panic!("y ≥ {y_lo}: the seed is marched: {e}"));
-            assert_eq!(t.states[0], [0.0; 3], "y ≥ {y_lo}: the settled seed");
+    }
+
+    /// **A state just short of the sphere steps over it.** The locus is
+    /// the `x` axis, marched outward from each side of the band's edges
+    /// inside the unit ball. The step is the straight locus's own, not
+    /// what is left inside, which the band would refuse.
+    #[test]
+    fn a_state_just_short_of_the_sphere_steps_over_it() {
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let sys = FixedSpeedR3::at_speed(1.0);
+        for short in [5.0e-10, 5.0e-9, 5.0e-8] {
+            let t = march(
+                &sys,
+                &unit_ball(),
+                [1.0 - short, 0.0, 0.0],
+                unit_ctx(band),
+                StepperMode::Realized,
+                1.0,
+                band,
+            )
+            .unwrap_or_else(|e| panic!("{short:e} short: {e}"));
+            assert_eq!(t.end, super::SpaceEnd::Cut(()), "{short:e}");
         }
     }
 
@@ -4202,6 +4299,7 @@ pub(crate) mod tests {
             point: Point3::new(0.5, 0.0, 0.0),
             half: 0.05,
             guard: 0.05,
+            listed: true,
         }
     }
 
@@ -4214,14 +4312,15 @@ pub(crate) mod tests {
     /// against the march's cube alone.
     #[test]
     fn a_seed_in_a_nodes_cube_is_refused_naming_the_node() {
-        use super::{Exit, NodeExit, SlabExit};
+        use super::{Exit, NodeExit};
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let ctx = unit_ctx(band);
         let sys = GraphR3(straight);
         let nodes = [node()];
         let exit = NodeExit {
-            inner: &SlabExit,
+            inner: &unit_ball(),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         let mode = StepperMode::Realized;
         match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
@@ -4242,8 +4341,9 @@ pub(crate) mod tests {
             ..node()
         }];
         let exit = NodeExit {
-            inner: &SlabExit,
+            inner: &unit_ball(),
             nodes: &narrow,
+            apexes: super::Apexes::NONE,
         };
         match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
             Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
@@ -4263,7 +4363,7 @@ pub(crate) mod tests {
     /// fit's last span is short.
     #[test]
     fn a_march_into_a_nodes_cube_ends_at_the_node_settling_toward_it() {
-        use super::{NodeExit, SlabEnd, SlabExit};
+        use super::{NodeExit, SpaceEnd};
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let ctx = unit_ctx(band);
         let sys = GraphR3(straight);
@@ -4274,11 +4374,12 @@ pub(crate) mod tests {
         };
         let nodes = [node(), back];
         let exit = NodeExit {
-            inner: &SlabExit,
+            inner: &unit_ball(),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         let trace = march(&sys, &exit, [0.0; 3], ctx, StepperMode::Realized, 1.0, band).unwrap();
-        let SlabEnd::Node(k) = trace.end else {
+        let SpaceEnd::Node(k) = trace.end else {
             panic!("the march ends at {:?}", trace.end);
         };
         let (centre, half) = (nodes[k].point.to_array(), nodes[k].half);
@@ -4318,22 +4419,23 @@ pub(crate) mod tests {
     /// ends anyway. A step whose chord meets no cube is marched on.
     #[test]
     fn a_step_predicted_into_a_nodes_cube_ends_at_the_node() {
-        use super::{Exit, NodeExit, SlabEnd, SlabExit};
+        use super::{Exit, NodeExit, SpaceEnd};
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let ctx = unit_ctx(band);
         let sys = GraphR3(straight);
         let nodes = [node()];
         let exit = NodeExit {
-            inner: &SlabExit,
+            inner: &unit_ball(),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         let inside = [0.4, 0.0, 0.0];
         let mut states = vec![inside];
-        let end = exit.enters(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx);
-        assert_eq!(end.unwrap(), Some(SlabEnd::Node(0)));
+        let end = exit.enters(&sys, &mut states, inside, [0.6, 0.01, 0.0], &ctx, band);
+        assert_eq!(end.unwrap(), Some(SpaceEnd::Node(0)));
         assert_eq!(states.last(), Some(&node().point.to_array()));
         let mut states = vec![inside];
-        let end = exit.enters(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx);
+        let end = exit.enters(&sys, &mut states, inside, [0.4, 0.5, 0.0], &ctx, band);
         assert_eq!(end.unwrap(), None);
         assert_eq!(states, vec![inside]);
     }

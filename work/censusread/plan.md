@@ -24,7 +24,7 @@ once.
 | `runs-cover-way` (PR 11375) | a spline run's way along an edge (P3) | stacked on `edge-direction-error`; reviewed |
 | `touch-ends` (PR 11102) | `a-two-carrier-curve-touch-has-no-bounded-locus` | |
 | `gate-edge-face-sides` | `the-gate-reads-no-side-where-an-edge-touches-another-solids-face` | |
-| `solid-cells-at-an-edge` | `a-solids-material-about-an-edge-is-read-without-its-other-wall-there` | |
+| `solid-cells-at-an-edge` | `a-solids-material-about-an-edge-is-read-without-its-other-wall-there` (closed: its scenes are not sound), and the two crossed edges of `a-point-read-from-some-of-its-faces-can-be-called-a-crossing` | |
 
 Then, not dispatched:
 `a-touch-by-an-edge-tens-of-eps-long-is-read-a-metre-out-and-left-undecided`,

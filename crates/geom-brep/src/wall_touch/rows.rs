@@ -348,3 +348,104 @@ fn a_touch_is_the_same_however_the_pair_is_turned() {
         }
     }
 }
+
+/// The wall's near part on the plane `z = level`, read whole.
+fn near(wall: &NurbsSurface<f64>, level: f64) -> Option<NearBall> {
+    wall_near(
+        &wall.included(),
+        Point3::new(0.3, -0.7, level).included(),
+        Vec3::new(0.0, 0.0, 1.0).included(),
+        band(),
+    )
+}
+
+/// The points of the wall within `m` of the plane, on a lattice of the
+/// chart and on one `about` wide round `at`, are in the ball; and how far
+/// the farthest of them is from its center.
+fn near_is_held(wall: &NurbsSurface<f64>, ball: NearBall, at: (f64, f64), about: f64) -> f64 {
+    let m = near_height(band());
+    let center = wall.eval(ball.at.0, ball.at.1);
+    let mut far = 0.0f64;
+    for (from, wide) in [((0.0, 0.0), 1.0), (at, about)] {
+        for i in -60..=60 {
+            for j in -60..=60 {
+                let along = |c: f64, k: i32| (c + wide * f64::from(k) / 60.0).clamp(-1.0, 1.0);
+                let p = wall.eval(along(from.0, i), along(from.1, j));
+                if p.z <= m {
+                    far = far.max((p - center).norm());
+                }
+            }
+        }
+    }
+    assert!(far <= ball.radius, "{far} is out of {ball:?}");
+    far
+}
+
+/// **The ball holds a near part that the certificate of a touch does not
+/// read**: a wall that leaves the plane at a slope from its border, whose
+/// near part is a sliver along it, and a trough of any length. It is no more
+/// than a few times as wide.
+#[test]
+fn the_ball_holds_the_near_part_of_a_wall_at_a_slope_or_with_a_trough() {
+    // `x + y²` over x ≥ 0: the wall beside an edge that touches at y = 0.
+    let m = near_height(band());
+    let k = || KnotVector::bezier(2, (-1.0, 1.0)).unwrap();
+    let at = |i: usize| [-1.0, 0.0, 1.0][i];
+    let control = (0..9).map(|n| {
+        let (x, y) = (0.5 * (1.0 + at(n / 3)), at(n % 3));
+        Point3::new(x, y, x + [1.0, -1.0, 1.0][n % 3])
+    });
+    let slope = NurbsSurface::new(k(), k(), control.collect(), vec![1.0; 9]).unwrap();
+    let ball = near(&slope, 0.0).expect("the slope comes near");
+    let far = near_is_held(&slope, ball, (-1.0, 0.0), 2.0 * m.sqrt());
+    assert!(far > 0.9 * m.sqrt(), "{far}");
+    assert!(
+        ball.radius < 1.5 * m.sqrt(),
+        "{ball:?} against {}",
+        m.sqrt()
+    );
+
+    let trough = graph(quadric(1.0, 0.0, 0.0), EVEN);
+    assert_eq!(read(&trough, 0.0), None, "a trough is no touch");
+    let ball = near(&trough, 0.0).expect("the trough comes near");
+    assert!(ball.radius > 1.0 && ball.radius < 1.2, "{ball:?}");
+    near_is_held(&trough, ball, (0.0, 0.0), 2.0 * m.sqrt());
+}
+
+/// **The ball is the touch's own, near enough**, where the certificate of a
+/// touch reads one, and holds both of two near parts.
+#[test]
+fn the_ball_of_a_bulge_is_its_arc_and_of_two_wells_holds_both() {
+    for (a, b, c) in [(1.0, 1.0, 0.0), (1.0, 1e-2, 0.0), (0.4, 0.3, -0.5)] {
+        let wall = graph(quadric(a, b, c), EVEN);
+        let (touch, ball) = (read(&wall, 0.0).unwrap(), near(&wall, 0.0).unwrap());
+        near_is_held(&wall, ball, touch.at, 2.0 * touch.arc);
+        assert!(ball.radius < 1.5 * touch.arc, "{ball:?} against {touch:?}");
+    }
+    // Off the places that halving cuts the chart at.
+    for (x, y) in [(0.37, 0.0), (0.37, -0.21), (-0.7, 0.55)] {
+        let wall = sum_graph(&[x * x, -2.0 * x, 1.0], &[y * y, -2.0 * y, 1.0]);
+        let (touch, ball) = (read(&wall, 0.0).unwrap(), near(&wall, 0.0).unwrap());
+        near_is_held(&wall, ball, touch.at, 2.0 * touch.arc);
+        // The near part is the disc of radius `√m` about the touch.
+        let own = near_height(band()).sqrt();
+        assert!(
+            own < ball.radius && ball.radius < 1.08 * own,
+            "{ball:?} against {own}"
+        );
+    }
+    let wells = sum_graph(&[0.25, 0.0, -2.0, 0.0, 4.0], &[0.0, 0.0, 1.0]);
+    let ball = near(&wells, 0.0).expect("two wells");
+    assert!(near_is_held(&wells, ball, (0.5, 0.0), 1e-3) > 0.49);
+    near_is_held(&wells, ball, (-0.5, 0.0), 1e-3);
+}
+
+/// **No ball where the wall is through the plane, or comes near it nowhere.**
+#[test]
+fn a_wall_through_the_plane_or_clear_of_it_has_no_ball() {
+    let wall = graph(quadric(1.0, 1.0, 0.0), EVEN);
+    let m = near_height(band());
+    assert_eq!(near(&wall, -1.5 * m), None, "clear");
+    assert_eq!(near(&wall, 1.0), None, "through");
+    assert!(near(&wall, 0.0).is_some());
+}

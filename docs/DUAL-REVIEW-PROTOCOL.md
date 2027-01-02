@@ -15,9 +15,11 @@ other model second. Since 2026-12-04, when that comparison concluded
 units ran under a second-reviewer experiment
 (`docs/doc-ledger/second-reviewer-experiment-concludes.md`), and from
 2026-12-22 under a reviewer comparison
-(`docs/doc-ledger/reviewer-compare-experiment-concludes.md`). Since
-2026-12-24 they run under `docs/OPUS-FIRST-PROTOCOL.md`, whose
-concurrent pairs carry the same instrument. The holdout arm stops with the pause. Resuming is Ev's call; the rules
+(`docs/doc-ledger/reviewer-compare-experiment-concludes.md`). From
+2026-12-24 they ran under the Opus-first dual review, which carried the
+same instrument (`docs/doc-ledger/opus-first-experiment-concludes.md`).
+Since 2027-01-02 a dual-tier unit gets two Opus reviewers with no record
+(`memories/orchestration-model.md`). The holdout arm stops with the pause. Resuming is Ev's call; the rules
 below stand as they were, so it needs no migration.
 
 Opened by Ev, in-chat, 2026-09-23. This file holds ONLY the protocol
@@ -181,13 +183,6 @@ under.
     bound what a second review can buy from above; escapes from a
     sequential unit its single review let through are what the
     sequential arm costs, counted per difficulty letter.
-12. **When Fable is unavailable** (Ev, in chat, 2026-12-09). This
-    protocol's own reviewers are both Opus, so a Fable outage does not
-    touch a pair run under it. Where its instrument runs another
-    experiment's pairs (`docs/OPUS-FIRST-PROTOCOL.md`), that
-    experiment's outage rule governs them: no draw is taken and no row
-    is recorded for a unit with a review dispatched while Fable's usage
-    limit is exhausted.
 
 ## Seams
 

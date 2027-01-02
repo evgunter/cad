@@ -253,11 +253,10 @@ fn a_named_number_a_pose_is_defined_over_moves_with_it() {
     round_trips(&doc, &out, seed);
 }
 
-/// A part holding a named pose nothing reads refuses inline, naming
-/// the pose: a pose crosses only with a reader, and inline does not
-/// drop it.
+/// A part's named pose that nothing reads crosses under its name, over the
+/// spliced body.
 #[test]
-fn a_part_holding_an_unread_named_pose_refuses_inline() {
+fn a_parts_unread_named_pose_crosses_an_inline() {
     let seed = "pose-unread";
     let (part, split_node, cut) = split_block(seed);
     let pose = tool_of(&part, split_node);
@@ -266,6 +265,7 @@ fn a_part_holding_an_unread_named_pose_refuses_inline() {
     let part = [cut[3], split_node]
         .into_iter()
         .fold(part, |part, id| step(part, DocEdit::DeleteNode { id }).0);
+    let part = fixture::assemble_world_copies(part);
     assert!(
         part.var(pose).is_some() && part.var_named("cut_plane") == Some(pose),
         "the premise: the named pose outlives its reader"
@@ -275,12 +275,10 @@ fn a_part_holding_an_unread_named_pose_refuses_inline() {
     let host = ProfileDoc::empty(DocumentId::derive("pose-unread-host"), Tol::witness());
     let (host, instance) = insert(host, fixture::mated_instance(doc_ref));
     let store: Arc<dyn PartResolver> = Arc::new(store);
-    match editor_core::inline(&host, instance, &store, Tol::witness()) {
-        Err(editor_core::InlineError::UnreadPose { var }) => {
-            assert_eq!(var.id(), pose, "the refusal names the unread pose");
-        }
-        other => panic!("expected UnreadPose, got {other:?}"),
-    }
+    let after = editor_core::inline(&host, instance, &store, Tol::witness())
+        .unwrap_or_else(|e| panic!("inline: {e}"));
+    let held = after.doc.var_named("cut_plane").expect("the pose crossed");
+    assert!(after.doc.var(held).unwrap().def().pose().is_some());
 }
 
 /// A named pose under a named pose crosses under its name, and the

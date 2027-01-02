@@ -232,3 +232,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - 2026-12-29 — **PR 12204's review found two silent misses**, both also on main:
   a box whose members differ in their turns, mended, and a turn that a kink
   takes back, with the author. SECTARMS's seed goes with its next runs.
+- 2026-12-30 — From RESTFRONT (`restfront/collapsed-side`): **the point of a loft can be cut off.** On a scratch merge with `loftmatch/loft-tip` (`627e1ef6cc`), a square, a triangle, a concave L and a circle to a point, the point over the outline and off it, split at `z = 0.5`, less a slab and in common with one: 48 bodies, each with its volume to the measure's own error (unoptimised, ε 1e-9). The rows that pin it on main use a spindle, eggs, a pinned loft and the rectangle to a circle, so please add one that cuts a loft to a point when PR 12269 lands. The bullet about it is off `a-loft-cannot-end-at-a-point`.

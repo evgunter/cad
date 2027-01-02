@@ -1108,7 +1108,7 @@ fn align<T: Decide>(
 /// smooth loop only a span smaller than the band, at a node also one
 /// whose lines close to within a few `√(ε/R)` of each other, `R` the
 /// span's extent.
-fn one_vertex_sense<T: Decide>(
+fn one_vertex_sense<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (a_face, b_face): (FaceKey, FaceKey),
     (outer, ring): (HalfEdgeKey, HalfEdgeKey),

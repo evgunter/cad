@@ -2222,6 +2222,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::RecordedEdgeUngluedFace
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
+        | BooleanErrorKind::FaceCutApart
         | BooleanErrorKind::CoincidentWedges
         // Its lever names no size: the class's gap is the input's.
         | BooleanErrorKind::ClassUnheld => Vec::new(),

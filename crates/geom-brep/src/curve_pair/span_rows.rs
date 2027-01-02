@@ -2800,3 +2800,29 @@ fn a_place_over_a_span_known_to_a_width_is_refused_on_a_reading() {
         "refused with nothing undecided on the record: {hidden:?}"
     );
 }
+
+/// **What is said of an end goes with that end**: to the other side of a span run back,
+/// and to the part that keeps it. Of an end that a part is cut at nothing is said, since
+/// no point has been read there.
+#[test]
+fn what_is_said_of_an_end_stays_with_it() {
+    use super::span::OwnEnd::{AsRead, Within};
+    use SpanEnd::{Start, Stop};
+    let said = |span: &Span<'_, f64>| [Start, Stop].map(|end| span.own_within(end));
+    let (ahead, back) = (
+        line(),
+        Curve3::line(
+            Point3::new(1.0, 2.0, 3.0),
+            geom::stated_direction(Vec3::new(-0.6, 0.0, -0.8)),
+        ),
+    );
+    let span = Span::new(&ahead, (0.0, 2.0));
+    assert_eq!(said(&span), [AsRead, AsRead]);
+    let span = span.joined(Start, ahead.eval(0.0), band());
+    assert_eq!(said(&span), [Within(1), AsRead]);
+    let span = span.ending_at_cut(Stop);
+    assert_eq!(said(&span), [Within(1), Within(0)]);
+    assert_eq!(said(&span.run_back(&back)), [Within(0), Within(1)]);
+    assert_eq!(said(&span.cut(Start, 1.0)), [Within(1), AsRead]);
+    assert_eq!(said(&span.cut(Stop, 1.0)), [AsRead, Within(0)]);
+}

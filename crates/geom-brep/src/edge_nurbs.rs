@@ -28,11 +28,9 @@
 //! * **on-partner residual**: closed form, the analytic operand's
 //!   linearized implicit residual at the fixed schedule plus its
 //!   certified composite hull sup over the whole span.
-//! * **on-NURBS residual**: `|C(t) − S(u*, v*)|` at a **certified foot
-//!   point** ([`geom::NurbsSurface::project`], D9-fixed), and the
-//!   between-samples obligation discharged by the tensor-product
-//!   Bernstein composite `sup_t |S(P(t)) − C(t)|` — a whole-curve
-//!   bound, not a sampled max.
+//! * **on-NURBS residual**: the certificate of the wall's pcurve row
+//!   (C2), the tensor-product Bernstein composite
+//!   `sup_t |S(P(t)) − C(t)|` — a whole-curve bound, not a sampled max.
 //! * **transversality**: the per-sample sine of the angle between the
 //!   partner's normal at the wall's foot (a plane's exact normal, a
 //!   curved partner's gradient there) and the wall's normal from `ders`,
@@ -55,7 +53,7 @@
 //! does not hold an image to that rectangle: past the wall's rim it
 //! reads the boundary cell's polynomial extension
 //! (`geom_core::spline::compose::tensor`'s domain posture), and an
-//! image that leaves between two nodes passes limbs 1 and 2 with the
+//! image that leaves between two nodes passes limb 2 with the
 //! carrier off the wall. Limb 3 is what refuses that carrier: its tube
 //! is cut to the knot rectangle, where the arc that leaves and comes
 //! back is not one arc ([`SsiError::TubeNotOneArc`]). It is the three
@@ -106,7 +104,7 @@ use geom_core::{
 };
 
 use crate::carrier_net::widest;
-use crate::certify::{CERT_SAMPLES, CertCheck, certified_ends};
+use crate::certify::{CertCheck, certified_ends};
 use crate::recourse::{Decision, ReadAt, Refused, RefusedArm};
 use crate::ssi::enclose::CellGrid;
 use crate::ssi::{
@@ -137,10 +135,9 @@ geom_core::decisions! {
 /// What the plane × NURBS lane proved, in metres unless noted.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneNurbsLimbs<T: Real> {
-    /// Limb 1: the largest on-locus residual over the schedule, over
-    /// **both** operands (the sampled max — it steers, it does not
-    /// certify): [`crate::ssi::SsiCertificate::on_locus_max`]'s.
-    pub on_locus_max: f64,
+    /// Limb 1: what it sampled, over the analytic operands, `None` where
+    /// there is none: [`crate::ssi::SsiCertificate::on_locus`]'s.
+    pub on_locus: Option<crate::ssi::OnLocus>,
     /// Limb 2: the certified sup-norm bound over the whole span, over
     /// both operands. This is the number that certifies.
     pub hull_sup: f64,
@@ -176,9 +173,8 @@ pub enum PlaneNurbsRefusal {
         /// Which foot, by its index among those its reader placed: a
         /// foot of the carrier's image on the chain the image had when
         /// it stopped ([`crate::carrier_image`]; the chain grows by
-        /// round, so the index is no fixed station of the carrier), the
-        /// count of the certificate's samples for its own re-projection,
-        /// and `0` for a single point's foot ([`chart_foot`]).
+        /// round, so the index is no fixed station of the carrier), and
+        /// `0` for a single point's foot ([`chart_foot`]).
         sample: u32,
         /// `|S − P|` at the last iterate (NaN when poisoned).
         last_distance: f64,
@@ -808,8 +804,8 @@ impl PlaneNurbsRefusal {
                 Decision::SsiUndecided(crate::ssi::SsiDecision::Limb(*limb), cause)
             }
             Self::TubeNotOneArc { cause, .. } => Decision::OneArc(*cause),
-            // A foot that would not settle, at the schedule or at limb 1,
-            // is the image producer's and the SSI door's one fact, ended
+            // A foot that would not settle is the image producer's and the
+            // SSI door's one fact, ended
             // from the SSI door's home through the pcurve door's.
             Self::FootPointInconclusive { .. } => Decision::Fitted(FittedEnding::FootUnsettled),
             Self::PcurveFit => Decision::Fitted(FittedEnding::Defect),
@@ -901,9 +897,9 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                     f,
                     "{} bounds the declared carrier's distance from the spline surface, read \
                      through the certificate's own image of the carrier on it, by {margin:e} \
-                     m, past the run tolerance — limb 1 found the carrier on that surface at \
-                     every schedule sample, and the certificate cannot show it stays on it \
-                     between them",
+                     m, past the run tolerance — limb 1 read no miss of the carrier's own at \
+                     any schedule sample, and the certificate cannot show it stays on that \
+                     surface",
                     limb.name()
                 ),
                 SsiLimb::HullValueChart => write!(
@@ -1353,7 +1349,7 @@ fn spline_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         Ok(sine)
     })?;
     Ok(PlaneNurbsLimbs {
-        on_locus_max: cert.on_locus_max,
+        on_locus: cert.on_locus,
         hull_sup: cert.hull_sup,
         tube: cert.tube,
         tube_transversality: cert.tube_transversality,
@@ -1670,9 +1666,10 @@ fn limb_ends<T: geom_core::CertifiedEnclosure>(c: &crate::PcurveCertificate<T>) 
 /// operands, as [`PlaneNurbsLimbs`] reports them.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneNurbsIncidence {
-    /// Limb 1: the largest on-locus residual over the schedule, over
-    /// both operands (the sampled max: it steers, it does not certify),
-    /// a circle's exact image read at its residual's upper end.
+    /// Limb 1: the largest on-locus residual over the schedule, on the
+    /// plane, and on the wall where a circle's exact image is read, at its
+    /// residual's upper end (the sampled max: it steers, it does not
+    /// certify).
     pub on_locus_max: f64,
     /// Limb 2: the certified sup-norm distance over the whole span, over
     /// both operands. This is the number that certifies.
@@ -2202,7 +2199,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     stated: Option<&Pcurve<T>>,
     band: Band,
 ) -> Result<PlaneNurbsIncidence, PlaneNurbsRefusal> {
-    use crate::ssi::certify::IncidenceOperand;
+    use crate::ssi::certify::{Refused, analytic_limbs, chart_limbs};
     let Some(chart) = wall.spline_chart() else {
         return Err(PlaneNurbsRefusal::WrongLane {
             expected: "a spline chart as the wall",
@@ -2215,16 +2212,11 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     };
     if let Some(ExactRim::Certified(cache)) = &exact {
         let (own_locus, envelope) = limb_ends(cache.certificate());
-        let (on_locus, hull) = crate::ssi::certify::incidence_limbs(
-            carrier,
-            params,
-            &[IncidenceOperand::Analytic(plane)],
-            band,
-            &mut crate::ssi::certify::Refused::default(),
-        )
-        .map_err(refusal)?;
+        let (on_plane, hull) =
+            analytic_limbs(carrier, params, plane, band, &mut Refused::default())
+                .map_err(refusal)?;
         return Ok(PlaneNurbsIncidence {
-            on_locus_max: widest(on_locus, own_locus),
+            on_locus_max: widest(on_plane, own_locus),
             hull_sup: widest(hull, envelope),
         });
     }
@@ -2249,21 +2241,22 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
                     hull_sup: 0.0,
                 });
             }
-            crate::ssi::certify::incidence_limbs(
+            let at = &mut Refused::default();
+            let (on_plane, hull) =
+                analytic_limbs(carrier, params, plane, band, at).map_err(refusal)?;
+            let on_wall = chart_limbs(
                 carrier,
                 params,
-                &[
-                    IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::Chart(chart, NetClosure::of(chart, band), pcurve),
-                ],
+                pcurve,
+                (chart, NetClosure::of(chart, band)),
                 band,
-                &mut crate::ssi::certify::Refused::default(),
+                at,
             )
-            .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
-                on_locus_max,
-                hull_sup,
+            .map_err(refusal)?;
+            Ok(PlaneNurbsIncidence {
+                on_locus_max: on_plane,
+                hull_sup: widest(hull, on_wall),
             })
-            .map_err(refusal)
         })
         .map(|admitted| *admitted.bound())
     };
@@ -2445,24 +2438,28 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // Limbs 1 and 2 on each chart: an exact image's certificate where
         // one certified, read as a shared row's certificate reads it, the
         // fitted image's limbs otherwise.
-        let (mut on_locus_max, mut hull_sup) = (0.0_f64, 0.0_f64);
+        let (mut on_locus, mut hull_sup) = (None, 0.0_f64);
         for (chart, fitted, exact) in [(a, pcurve_a, &exact_a), (b, pcurve_b, &exact_b)] {
-            let (on_locus, hull) = match exact {
-                Some(ExactRim::Certified((cache, _))) => limb_ends(cache.certificate()),
-                _ => crate::ssi::certify::incidence_limbs(
+            let (own, hull) = match exact {
+                Some(ExactRim::Certified((cache, _))) => {
+                    let (max, hull) = limb_ends(cache.certificate());
+                    (Some(crate::ssi::OnLocus::scheduled(max)), hull)
+                }
+                _ => crate::ssi::certify::chart_limbs(
                     carrier,
                     params,
-                    &[crate::ssi::certify::IncidenceOperand::Chart(
-                        chart,
-                        NetClosure::of(chart, band),
-                        fitted,
-                    )],
+                    fitted,
+                    (chart, NetClosure::of(chart, band)),
                     band,
                     &mut crate::ssi::certify::Refused::default(),
                 )
+                .map(|hull| (None, hull))
                 .map_err(|e| after_exact(refusal(e), exact.as_ref().and_then(ExactRim::refused)))?,
             };
-            on_locus_max = widest(on_locus_max, on_locus);
+            on_locus = on_locus
+                .into_iter()
+                .chain(own)
+                .reduce(crate::ssi::OnLocus::worst);
             hull_sup = widest(hull_sup, hull);
         }
         // Limb 3 alone, its tube about the image each chart's limb 2 read.
@@ -2502,7 +2499,7 @@ fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // above. Its row is at this function's level (`net_entry_rows`).
         tube_about_admitted([&exact_a, &exact_b])?;
         Ok(SsiCertificate {
-            on_locus_max,
+            on_locus,
             hull_sup,
             ..cert
         })
@@ -2724,9 +2721,8 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
-/// ([`analytic_rung3`]). It does not say that a general carrier has an
-/// image on its chart: that is [`unprojected`]'s question. A spline operand's pair is the plane ×
-/// NURBS lane's ([`plane_nurbs_limbs`]).
+/// ([`analytic_rung3`]). A spline operand's pair is the plane × NURBS
+/// lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
@@ -2736,30 +2732,6 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// edge, as limb 2 read it against each operand ([`crate::BandReading`]), in
 /// the operands' order.
 pub type CarrierOff = [crate::OffBy; 2];
-
-/// **Whether `kind` is an analytic kind on whose chart no general carrier
-/// has an image yet**: its parallels and its meridians are imaged in closed
-/// form, and the projected lane, which any other carrier needs, is not
-/// written on it. The lane's doors ask this before they read a margin, so
-/// their refusal names the kind. `false` for a spline, which the spline
-/// lanes read, and for an elliptic cylinder, whose images are the round
-/// cylinder's that it is the stretch of (`pcurve_cache::projected`'s
-/// `lane_of`). Matched exhaustively so a new kind decides here.
-#[must_use]
-pub const fn unprojected(kind: geom::SurfaceKind) -> bool {
-    match kind {
-        geom::SurfaceKind::Spheroid => true,
-        geom::SurfaceKind::Plane
-        | geom::SurfaceKind::Cylinder
-        | geom::SurfaceKind::EllipticCylinder
-        | geom::SurfaceKind::Cone
-        | geom::SurfaceKind::Sphere
-        | geom::SurfaceKind::Torus
-        | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
-        | geom::SurfaceKind::Approx => false,
-    }
-}
 
 /// **The between-samples certificate of a rung-3 carrier between two
 /// ANALYTIC surfaces** — C2's limbs, the edge certificate's own (C2:
@@ -3502,7 +3474,7 @@ fn upper_bound<T: Decide>(
 /// since the chain around the piece is a stretch of the whole carrier's
 /// chain, and conservative, since geometry past the edge's ends can
 /// refuse it (`work/pcert/the-tube-reads-a-rational-carriers-whole-net.md`).
-fn edge_piece<T: SpanLocate>(
+pub(crate) fn edge_piece<T: SpanLocate>(
     carrier: &NurbsCurve3<T>,
     lo: f64,
     hi: f64,
@@ -4241,7 +4213,7 @@ pub(crate) fn wall_grid<T: geom_core::CertifiedBounds>(wall: &NurbsSurface<T>) -
 /// The D9-fixed schedule the edge lanes' transversality sweep reads the
 /// image at ([`chart_image`]'s hook).
 ///
-/// A **superset** of the certificate's [`CERT_SAMPLES`] schedule
+/// A **superset** of the certificate's [`crate::certify::CERT_SAMPLES`] schedule
 /// (`CERT_SAMPLES − 1` divides `PXN_FIT_SAMPLES − 1`), so the sweep sees
 /// every certificate sample and more.
 // work-bound: unspendable — every sample is read, and what a dip between them can hide turns on how many
@@ -4324,16 +4296,6 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
         }
         SsiError::TubeNotOneArc { rungs, cause } => {
             PlaneNurbsRefusal::TubeNotOneArc { rungs, cause }
-        }
-        SsiError::FootPointInconclusive { t, last_distance } => {
-            // The limb re-projects warm-started from the image; a
-            // divergence there is the same class as the image's own,
-            // reported under the count of the certificate's samples.
-            let _ = t;
-            PlaneNurbsRefusal::FootPointInconclusive {
-                sample: CERT_SAMPLES,
-                last_distance,
-            }
         }
         SsiError::UnsupportedCertificate { what } => PlaneNurbsRefusal::Unsupported { what },
         SsiError::WallImage(stop) => PlaneNurbsRefusal::WallImage(stop),

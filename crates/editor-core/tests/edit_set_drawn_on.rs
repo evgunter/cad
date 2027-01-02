@@ -9,7 +9,7 @@ use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, Operand, Orientation,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, VarId,
+    ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SignedAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -63,7 +63,15 @@ fn scene() -> (
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     let top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(copy)),
-        vec![fixture::fname(block, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            block,
+            editor_core::test_support::cap_role(
+                &doc,
+                block,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let mate = Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
@@ -181,7 +189,10 @@ fn the_door_refuses_what_an_insert_refuses() {
     let own = doc.output(on_boss, 0).expect("a datum defines its frame");
     let top = Operand::select(
         Operand::from(boss),
-        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::End))],
+        vec![fixture::fname(
+            boss,
+            editor_core::test_support::cap_role(&doc, boss, CapEnd::End, geom_core::Tol::witness()),
+        )],
     );
     let (doc, _) = fixture::mated(
         doc,

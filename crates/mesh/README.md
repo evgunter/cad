@@ -186,6 +186,46 @@ a boundary has a chord point where it crosses one. *Not yet*: a trim edge
 close beside a crease can leave it no point inside
 (`work/tesslane/a-trim-edge-close-beside-a-crease-leaves-it-no-mesh-point.md`).
 
+**A spline wall is bounded once for its numbers, and not once a mesh.**
+The cell bounds that size and certify it depend on the chart alone, and
+on a rational wall they cost far more than the triangles do. So
+`geom_brep::patch_bound::chart_sups` holds them for the process, keyed by
+the chart's own bits, and an edit pays only for the walls it changed.
+The same holds of an edge where two curved faces meet: the speeds of its
+image that the chord schedule asks for are held under the numbers that
+they depend on (`geom_brep::pcurve_cache::speed`).
+
+**A wall may name the chart that it is laid on.** A lattice's two
+directions are its chart's, and each pays for how the wall bends along it.
+A thread's flank is straight, but along neither direction of its fit's
+chart: a row there is a cut square to the axis, and it runs round the
+thread. So a wall that a straight section sweeps along a screw is laid on
+the chart `(u, v − σu)`, `σ` how far the section climbs for its width,
+whose `u` runs along the line that was swept
+(`geom::surfaces::screw_fit::StraightWall`). Everything the lane holds in
+the chart is on that one, and two doors lead in and out of it
+(`nurbs_cert::Lean`).
+
+- **The bound is the screw's, in closed form, and covers its fit.** The
+  mesh's points are the fit's, and the wall is the screw. The certificate
+  is charged twice what the fit's own certificate says that the two are
+  apart, so δ holds from the mesh to either.
+- **No step is wider than the wall.** One past it buys no column fewer,
+  and the error it is charged would come out of the other step.
+- **It is triangulated as it is.** The CDT runs in the plane that shows the
+  wall rolled flat, so of a cell's two diagonals it takes the shorter one
+  in space. That plane squares no cell, so a cell is held to the aspect
+  that `MAX_RESIDUAL_SQ` allows a band over the lattice metric, computed
+  from it, which is under `ASPECT_CAP`.
+- **Its neighbours need not lean.** An edge is chorded to the finer of
+  what its two faces ask, each on its own chart.
+
+At a tenth of a millimetre an M6 thread takes 1,420 triangles a turn, where
+its fit's chart takes 26,000. **A wall that names no screw keeps its fit's
+chart**, and so that count: one with a curved section, and any wall read
+from a STEP file, which has no screw to state
+(`crates/step-import/tests/a_screw_round_trips.rs`).
+
 ## Where a body touches itself
 
 `[mesh.ties]`
@@ -225,7 +265,7 @@ one.
 | Kind | Constants |
 |---|---|
 | **structural** | `MAX_ANGULAR_TURNS` (9/64 of a turn): the widest piece of an angle, so that a closed rim has at least eight chords, chosen so that the turns bodies have lie furthest from a count's edge. `LINE_MERGE`, `LINE_RESOLUTION`: when two lines of a run are one, as a share of a step and as a number of rounding allowances, since each covers where the other fails. `MAX_COUNT` caps allocation: an axis's count, an edge's chords, and the points of a spline wall's lattice, read before they are made |
-| **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips |
+| **quality** | `ASPECT_CAP`: keeps the NURBS split from choosing long strips. A leaning wall's cells are held to `nurbs_cert::true_aspect` instead, `√8`, computed from `MAX_RESIDUAL_SQ` |
 | **quality, and a debt** | `BOUNDARY_CLEARANCE` (1/16): its own value is 1/2, a node not laid where the boundary crosses its cell, and it goes there once the cost is measured. The rows laid on a cone face, which no bound asks for and which let its correction end in budget: without them about four such faces in ten refuse, and they go when a cone meshes without them |
 | **termination** | `MAX_FOLD_ROUNDS`, `MAX_CORRECTION_ROUNDS`: budgets and not proofs. Spent, the face refuses. The first is twice the most rounds a face was measured to take (12, beside a sphere's pole), rounded up to a power of two |
 | **work** | `MAX_PIECE_ASKS`: bounds the chord schedule's search, which past it is finer than need be |

@@ -2,12 +2,14 @@
 id: a-spheroid-face-measures-with-any-loops
 kind: unit
 title: A spheroid face measures with any loops: holes, notches and edges aslant
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: H
 parent: an-ovoid-cannot-be-authored
 branch: ovoid/spheroid-measure
+closed: 2026-12-27
+pr: 11774
 ---
 
 `crates/geom-brep/src/props/curved/spheroid.rs` measures an iso

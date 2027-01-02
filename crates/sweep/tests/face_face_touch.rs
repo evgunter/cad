@@ -263,44 +263,31 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
             );
             // The bridge's bottom meets the plate's face along a line and
             // the rod's wall along a half circle, tangent at the touch
-            // line's end: two minted edges meeting at a point, which the
-            // boolean decides at its door.
-            let ee: Vec<Vec<topo::Backing>> = r
-                .contacts()
-                .rows()
-                .iter()
-                .filter(|row| matches!(row.kind(), topo::ContactKind::EdgeEdge(..)))
-                .map(|row| row.cites.iter().collect())
+            // line's end, and the bottom lies on both sides of the two
+            // there: two horns, a face each, whose outlines share a vertex.
+            // The boolean decided the two edges' meeting at its door, and
+            // the joint made it structure: no record is left of it.
+            assert_eq!(r.contacts().edge_edge().next(), None, "∪ bridge");
+            assert_eq!(r.body.faces().count(), 17, "∪ bridge: a face a horn");
+            let at = [0.0, 2.0, 0.6];
+            let tip: Vec<_> = r
+                .body
+                .vertices()
+                .map(|(v, _)| v)
+                .filter(|&v| {
+                    let p = point(&r.body, v);
+                    (0..3).all(|k| (p[k] - at[k]).abs() < 1e-9)
+                })
                 .collect();
-            // The one reading of the pair, which the gate re-derives the
-            // point through, puts the touch line's end strictly inside
-            // each edge.
-            let (e1, e2) = r.contacts().edge_edge().next().unwrap();
-            let at = topo::test_support::edges_meet_at_a_point(&r.body, e1, e2, tol())
-                .expect("∪ bridge: the two edges meet at one point");
-            assert!(
-                (at - geom_core::Point3::new(0.0, 2.0, 0.6)).norm() < 1e-9,
-                "∪ bridge: they meet at the touch line's end: {at:?}"
-            );
-            // Strictly inside each: its nearest sample of the edge's own
-            // span lies on the point, away from both of the span's ends.
-            for e in [e1, e2] {
-                let c = r.body.stored_curve(e).unwrap();
-                let (t0, t1) = c.params();
-                let (k, gap) = (0..=1024)
-                    .map(|i| {
-                        (
-                            i,
-                            (c.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 1024.0) - at).norm(),
-                        )
-                    })
-                    .min_by(|x, y| x.1.total_cmp(&y.1))
-                    .unwrap();
-                assert!(
-                    gap < 1e-2 && (8..=1016).contains(&k),
-                    "∪ bridge: the point is inside edge {e:?}: nearest sample {k} of 1024, {gap}"
-                );
-            }
+            assert_eq!(tip.len(), 1, "∪ bridge: one vertex at the horns' tips");
+            let horns = r.body.faces().filter(|(_, f)| {
+                let around = r.body.loop_vertices(f.outer).unwrap();
+                around.contains(&tip[0])
+                    && around
+                        .iter()
+                        .all(|&v| (point(&r.body, v)[2] - 0.6).abs() < 1e-9)
+            });
+            assert_eq!(horns.count(), 2, "∪ bridge: the bottom is two horns");
             // The door's decision is the meeting of the record's own two
             // faces, the plate's and the rod wall's, at its own site.
             let (fa, fb) = u.contacts().face_face().next().unwrap();
@@ -309,18 +296,14 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 topo::RowCell::face(topo::Operand::A, fb),
             ];
             faces.sort();
-            let door = |c: &topo::Backing| match c {
-                topo::Backing::Decided(k) => r.coincidences.get(usize::try_from(*k).unwrap()),
-                topo::Backing::Carried { .. } => None,
-            };
             assert!(
-                matches!(&ee[..], [cites] if cites.iter().any(|c| matches!(c, topo::Backing::Carried { .. }))
-                    && cites.iter().filter_map(door).any(|row| row.relation == topo::Relation::Meet
+                r.coincidences
+                    .iter()
+                    .any(|row| row.relation == topo::Relation::Meet
                         && row.site == topo::DecisionSite::MintedEdgesMeet
                         && row.cells == faces
-                        && row.more == [None; 3])),
-                "∪ bridge: the minted edges' meeting cites the carried record and the door's \
-                 meeting of the record's two faces: {ee:?} {:?}",
+                        && row.more == [None; 3]),
+                "∪ bridge: the door's meeting of the record's two faces: {:?}",
                 r.coincidences
             );
             assert_eq!(
@@ -1074,9 +1057,8 @@ fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes(
             "{label}: the rim's touch on the plate's edge: {findings:?}"
         );
         let r = bridged_rod(0.0, rod_first, true);
-        // The census reads the same tangent point of one face's boundary
-        // where nothing states it, as a door that leaves tier 3's touches
-        // to its census relies on.
+        // Carried, the touch is the joint of the bottom's two horns, and a
+        // census handed nothing finds no two edges of it that touch.
         let whole = topo::validate_pseudomanifold(&r.body, &topo::ContactRecords::default(), tol())
             .unwrap_err();
         let edges = |e: &topo::ValidationError| match *e {
@@ -1086,10 +1068,9 @@ fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes(
             } => Some([a.min(b), a.max(b)]),
             _ => None,
         };
-        let handed = edges(&findings.as_slice()[0]);
         assert!(
-            whole.iter().any(|e| edges(e) == handed),
-            "{label}: the census finds {handed:?} too: {whole:?}"
+            whole.iter().all(|e| edges(e).is_none()),
+            "{label}: the touch is structure: {whole:?}"
         );
         let errors =
             topo::validate_pseudomanifold(&r.body, &less_face_face(&r), tol()).unwrap_err();

@@ -2,10 +2,11 @@
 id: main-red-a-divided-rings-side-is-decided-at-interval-where-its-row-wants-an-escalation
 kind: issue
 title: main red (slow set): a divided ring's side is decided at Interval since PR 12090, where its row wants an escalation
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: C
+closed: 2026-12-31
 ---
 
 ## Finding
@@ -41,3 +42,13 @@ The row says that the side is read there and holds the volumes, and another
 pose holds that an undecided side escalates, if one is still found.
 `work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`
 names this row as a pinned pose of its own finding and is corrected with it.
+
+## Closed (GREEN, lane C, round 18)
+
+Settled on main as this row asked. SECTARMS PR 12173 (commit `9e9a0531bcd`, "A
+divided ring's side is read at Interval: the rows that pinned its refusal")
+replaced `an_undecided_side_of_a_divided_ring_escalates_at_interval` with
+`a_band_cut_at_its_hole_alone::a_divided_rings_side_is_read_at_interval`, which
+holds the halves to their closed forms, and holds an open turn that is not
+picked on the ring path itself. The new row passes on main `d4ab7154519` at 1e-9
+(debug). Nothing traces to NEARPOINT.

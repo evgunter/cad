@@ -19,11 +19,11 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::typed_err;
 use crate::tags::{product_error_tag, unlocalized_tag};
 use pncad::document as d;
-use pncad::tolerance::Tol;
 
 use super::doc::{Doc, NodeId, Var, name_text};
 use super::value::{Body, Evaluation, ReachedCap};
@@ -154,7 +154,7 @@ fn product_fields(py: Python<'_>, err: &d::ProductError) -> (Py<PyAny>, Py<PyAny
 /// `node_not_evaluated`, naming it.
 #[pyfunction]
 pub(crate) fn product(py: Python<'_>, doc: &Doc, evaluation: &Evaluation) -> PyResult<Body> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     // The body DECLARES NOTHING: it is the copies' solids side by
     // side, with no records, so `Body.validate_pseudomanifold` reports
     // any seam between two copies as undeclared. An instance of the
@@ -201,7 +201,7 @@ pub(crate) fn product_named(
     doc: &Doc,
     evaluation: &Evaluation,
 ) -> PyResult<(Body, Vec<String>)> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     evaluation
         .paired_with(doc)
         .map_err(|m| mispaired_product(py, m, evaluation))?;

@@ -369,7 +369,7 @@ pub(crate) fn face_of<T: Decide>(body: &Body<T>, vertex: VertexKey, he: HalfEdge
 /// one normal at the vertex or no chart image to read it at, or a cone
 /// face whose vertex lies in the band of its axis.
 #[track_caller]
-pub(crate) fn resolve<T: Decide>(
+pub(crate) fn resolve<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     vertex: VertexKey,
     he: HalfEdgeKey,
@@ -511,7 +511,7 @@ pub(crate) fn resolve<T: Decide>(
 /// bound known by a spline's fitted slope alone
 /// ([`crate::star::Departure::by_slope`]) is not known to be convex, and may
 /// hold both.
-fn spline_normal<T: Decide>(
+fn spline_normal<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     at: geom_core::Point3<T>,
     into: HalfEdgeKey,

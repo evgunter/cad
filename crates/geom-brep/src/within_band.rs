@@ -45,7 +45,7 @@ use geom_core::{
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
-use crate::wall_touch::WallTouch;
+use crate::wall_touch::{NearBall, WallTouch};
 use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
@@ -338,7 +338,10 @@ fn closed_form_lies<T: Decide>(
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
         // `SessionBoxRead::Reach`, red without this arm).
-        geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
+        geom::Surface::Sphere { .. }
+        | geom::Surface::Spheroid { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::Cone(_) => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {
@@ -737,6 +740,19 @@ pub trait ValueLanes:
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
+    /// **[`Self::chart_arm`] over `reach`, or over as much of it as no crease
+    /// of the chart lies within**, so a crease refuses only at a point that a
+    /// cell beside it may hold.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::chart_arm`].
+    fn chart_arm_short_of_creases(
+        chart: &geom::NurbsSurface<Self::Value>,
+        p: geom_core::Point3<Self::Value>,
+        reach: Self::Value,
+    ) -> Result<f64, crate::ChartArmRefusal>;
+
     /// **Whether a blend grows from an edge to the size asked for**, on
     /// this scalar's value channel ([`crate::growth::grow`]). Its answer is
     /// in certification arithmetic at every scalar.
@@ -773,6 +789,16 @@ pub trait ValueLanes:
         outward: geom_core::Vec3<Self::Value>,
         band: Band,
     ) -> Option<WallTouch>;
+
+    /// **Where a spline wall comes near a plane, on this scalar's value
+    /// channel** ([`crate::wall_touch::wall_near`]), read as
+    /// [`Self::wall_touch`] is.
+    fn wall_near(
+        wall: &geom::NurbsSurface<Self::Value>,
+        origin: geom_core::Point3<Self::Value>,
+        outward: geom_core::Vec3<Self::Value>,
+        band: Band,
+    ) -> Option<NearBall>;
 
     /// **The reader of a spline chart's curvature arm on this scalar's
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
@@ -817,9 +843,19 @@ fn arm_of<T: geom_core::Bounds>(
 ///     geom_core::Bounds::ends(x).is_some()
 /// }
 /// ```
-pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
+pub trait ScalarLanes:
+    ValueLanes
+    + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+    + crate::curve_face::StoresCrossing
+{
+}
 
-impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}
+impl<T> ScalarLanes for T where
+    T: ValueLanes
+        + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+        + crate::curve_face::StoresCrossing
+{
+}
 
 /// **Which reading of the within-band reader** ([`read`]) a
 /// [`ValueLanes::within_band`] call takes.
@@ -869,8 +905,10 @@ pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
 ///   over it outside;
 /// - **torus**: the same in the distance from the core circle, at the tube
 ///   radius. (A meridian's deviation is a distance.)
-/// - **spheroid, spindle**: no closed form reads it, so the enclosure
-///   alone.
+/// - **spheroid**: a sphere's of the lesser radius, of the image there, over
+///   the least that the map draws a length by
+///   ([`crate::implicit`]'s `conic_spheroid_form`);
+/// - **spindle**: no closed form reads it, so the enclosure alone.
 ///
 /// The answer does not say which stage gave it, so the wider is returned:
 /// the metres a residual within `zero` allows
@@ -921,6 +959,22 @@ fn wall_touch_on_brackets<T: CertifiedEnclosure>(
     )
 }
 
+/// [`crate::wall_touch::wall_near`], as [`wall_touch_on_brackets`].
+fn wall_near_on_brackets<T: CertifiedEnclosure>(
+    wall: &geom::NurbsSurface<T>,
+    origin: geom_core::Point3<T>,
+    outward: geom_core::Vec3<T>,
+    band: Band,
+) -> Option<NearBall> {
+    use geom_core::scalar_map::Reads;
+    crate::wall_touch::wall_near(
+        &wall.read_brackets_whole()?,
+        origin.read_brackets_whole()?,
+        outward.read_brackets_whole()?,
+        band,
+    )
+}
+
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
     ($($scalar:ty, $rounded:expr),*) => {$(
@@ -948,8 +1002,25 @@ macro_rules! the_reader {
                 })
             }
 
+            fn chart_arm_short_of_creases(
+                chart: &geom::NurbsSurface<Self>,
+                p: geom_core::Point3<Self>,
+                reach: Self,
+            ) -> Result<f64, crate::ChartArmRefusal> {
+                crate::NurbsLane::<Self>::certified_chart_arm_short_of_creases(chart, p, reach)
+            }
+
             fn arm_reader() -> crate::ArmReader<Self::Value> {
                 crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+            }
+
+            fn wall_near(
+                wall: &geom::NurbsSurface<Self>,
+                origin: geom_core::Point3<Self>,
+                outward: geom_core::Vec3<Self>,
+                band: Band,
+            ) -> Option<NearBall> {
+                wall_near_on_brackets(wall, origin, outward, band)
             }
 
             fn wall_touch(
@@ -1019,8 +1090,25 @@ where
         })
     }
 
+    fn chart_arm_short_of_creases(
+        chart: &geom::NurbsSurface<Self>,
+        p: geom_core::Point3<Self>,
+        reach: Self,
+    ) -> Result<f64, crate::ChartArmRefusal> {
+        crate::NurbsLane::<Self>::certified_chart_arm_short_of_creases(chart, p, reach)
+    }
+
     fn arm_reader() -> crate::ArmReader<Self::Value> {
         crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
+    }
+
+    fn wall_near(
+        wall: &geom::NurbsSurface<Self>,
+        origin: geom_core::Point3<Self>,
+        outward: geom_core::Vec3<Self>,
+        band: Band,
+    ) -> Option<NearBall> {
+        wall_near_on_brackets(wall, origin, outward, band)
     }
 
     fn wall_touch(
@@ -1081,8 +1169,25 @@ macro_rules! the_base {
                 <$base as ValueLanes>::chart_arm(chart, screw, p, reach)
             }
 
+            fn chart_arm_short_of_creases(
+                chart: &geom::NurbsSurface<$base>,
+                p: geom_core::Point3<$base>,
+                reach: $base,
+            ) -> Result<f64, crate::ChartArmRefusal> {
+                <$base as ValueLanes>::chart_arm_short_of_creases(chart, p, reach)
+            }
+
             fn arm_reader() -> crate::ArmReader<Self::Value> {
                 <$base as ValueLanes>::arm_reader()
+            }
+
+            fn wall_near(
+                wall: &geom::NurbsSurface<$base>,
+                origin: geom_core::Point3<$base>,
+                outward: geom_core::Vec3<$base>,
+                band: Band,
+            ) -> Option<NearBall> {
+                <$base as ValueLanes>::wall_near(wall, origin, outward, band)
             }
 
             fn wall_touch(

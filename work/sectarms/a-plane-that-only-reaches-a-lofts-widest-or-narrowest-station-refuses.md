@@ -23,8 +23,8 @@ day this was opened, and "now" is of the reading below, run again at 1e-9.
 | round, degree 1, 1 1.4 1, and 1 1.4 1 1.4 1 | 1.4 | `WallSection(Pinched)` | whole body on one side | whole body on one side |
 | square, degree 1, 1 1.4 1.4 1 | 1.4 | `SliverSector`, margin 0 | whole body on one side | whole body on one side |
 | round, degree 1, 1 1.4 1.4 1 | 1.4 | `SliverSector`, margin 0 | whole body on one side | whole body on one side |
-| square, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | the same | refuses, `KnifeEdge` |
-| round, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | the same | refuses, no torus arm |
+| square, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | `SliverSector`, margin 0 | refuses, `KnifeEdge` |
+| round, degree 2, 1.4 1 1.4, and 1 1.4 1 1.4 1 | 1 | `CrossingEscalated { Touch }` | `SliverSector`, margin 0 | refuses, no torus arm |
 | square, degree 2, 1 1.4 1 | 1.4 | `CrossingEscalated { Touch }` | whole body on one side | whole body on one side |
 | round, degree 2, 1 1.4 1 | 1.4 | `CrossingEscalated { Touch }` | whole body on one side | refuses, no spindle arm |
 | square and round, degree 2, 1 1.4 1.4 1 | 1.4 | `CrossingEscalated`, `Meter { CompositeRead::Posed }` | two halves | not run |

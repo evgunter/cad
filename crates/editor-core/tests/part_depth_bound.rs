@@ -116,7 +116,12 @@ fn leaf_cap(leaf: &ProfileDoc, block: RecipeNodeId, end: CapEnd) -> editor_core:
             of: editor_core::StableName {
                 kind: editor_core::EntityKind::Face,
                 node: block,
-                path: vec![editor_core::RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    leaf,
+                    block,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             }
             .into(),
         }],

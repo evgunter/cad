@@ -13,7 +13,7 @@ use editor_core::NodeStanding;
 use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, CapEnd, DocumentId, EntityKind, EvalOptions, Evaluation,
-    HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, SplitSide,
+    HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RunCtx, SplitSide,
     StableName, UnnamedEntity, ValuePayload, names::EntityKey, names::EntityRef,
     resolve::body_name, resolve::entity_name,
 };
@@ -349,7 +349,7 @@ fn hit_test_error_display_names_its_content_not_its_struct() {
         name: StableName {
             kind: EntityKind::Face,
             node,
-            path: vec![RoleSeg::Cap(if at == 3 {
+            path: vec![editor_core::test_support::synthetic_cap(if at == 3 {
                 CapEnd::Start
             } else {
                 CapEnd::End

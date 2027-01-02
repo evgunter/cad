@@ -200,6 +200,9 @@ fn pierces_refused(
 
 #[cfg(test)]
 mod cone_fuzz;
+mod cut_apart;
+#[cfg(test)]
+mod cut_apart_rows;
 mod descent;
 #[cfg(test)]
 mod describing_rows;
@@ -281,6 +284,7 @@ mod shell_witness;
 mod site;
 mod slit;
 mod solid_pairs;
+pub use cut_apart::CutApartGap;
 pub use slit::EdgeInFaceGap;
 #[cfg(test)]
 mod standing_rows;
@@ -853,13 +857,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::EndStretch | R::RootAtCrease => CrossingDecision::OnEdge.subject(),
             // A crossing's point, or an end's of the edge.
             R::RootOn => "whether a point of a spline edge lies on the face",
+            R::Turn => "whether a spline edge touches the face where it turns back from it",
             R::PastTheBand
             | R::Divisor
             | R::Slope
             | R::Side
             | R::BracketSide
             | R::BracketBand
-            | R::Posed => return None,
+            | R::Posed
+            | R::Bend => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -971,7 +977,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
             R::RayConeIncidence
-            | R::RayTorusIncidence
+            | R::RayTorusTurn
             | R::RootOffFace
             | R::Advance
             | R::Denom
@@ -1439,7 +1445,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineClear
             | R::SplineOn
             | R::SplineLeaf
-            | R::ImageClear => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
+            | R::ImageClear
+            | R::ImageRound => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             // `Beside` is off the log: no refusal carries it.
             R::Parallel | R::Corner | R::OnBoundary | R::Beside => return None,
         });
@@ -6769,6 +6776,19 @@ pub enum BooleanError {
         /// The edge it lies on both sides of.
         edge: crate::entity::EdgeKey,
     },
+    /// A planar face of the result whose boundary comes to one point twice,
+    /// as a record says, is not divided there, though the boundary may cut
+    /// it apart: a face's boundary bounds one region
+    /// ([`CutApartGap`] says what was not read).
+    ///
+    /// Its standing is the reading's where one was left open; otherwise a
+    /// limit: a division not built (row 2).
+    FaceCutApart {
+        /// The face, in the result's keys.
+        face: FaceKey,
+        /// Why it is not divided.
+        gap: CutApartGap,
+    },
     /// **The result's edges on one line or curve, where two or more lie,
     /// bound material the result gate cannot admit**
     /// ([`crate::census::line_wedges`], [`crate::census::curved_wedges`]):
@@ -7068,6 +7088,8 @@ pub enum BooleanErrorKind {
     CutOutlineUndecided,
     /// [`BooleanError::SlitFaceClosesMidSlit`].
     SlitFaceClosesMidSlit,
+    /// [`BooleanError::FaceCutApart`].
+    FaceCutApart,
     /// [`BooleanError::CoincidentWedges`].
     CoincidentWedges,
 }
@@ -7341,6 +7363,7 @@ impl BooleanError {
             Self::RecordedEdgeUngluedFace { .. } => BooleanErrorKind::RecordedEdgeUngluedFace,
             Self::CutOutlineUndecided { .. } => BooleanErrorKind::CutOutlineUndecided,
             Self::SlitFaceClosesMidSlit { .. } => BooleanErrorKind::SlitFaceClosesMidSlit,
+            Self::FaceCutApart { .. } => BooleanErrorKind::FaceCutApart,
             Self::CoincidentWedges { .. } => BooleanErrorKind::CoincidentWedges,
         }
     }
@@ -7414,6 +7437,17 @@ impl BooleanError {
                 Ok(finding.refusal().unwrap_or(Refusal::Limit))
             }
             Self::ResultInvalid { findings } => findings.refusal(),
+            Self::FaceCutApart { gap, .. } => match gap {
+                CutApartGap::Unread(why) => {
+                    // reads-at: build — the reading is the Boolean's own, of the body it builds
+                    crate::validate::self_meeting_end(why)
+                        .standing(geom_brep::recourse::Reading::Build)
+                }
+                CutApartGap::Island
+                | CutApartGap::TwoFaces
+                | CutApartGap::Unplaced
+                | CutApartGap::Lost => Ok(Refusal::Limit),
+            },
             Self::ShellWitnessExhausted {
                 open: ShellOpen::Witnesses(Some(first)),
                 ..
@@ -7581,6 +7615,7 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> std::borrow::Cow<'sta
         }
         U::Exhausted => "its crossings could not be counted within the walk's budget",
         U::Resolvent | U::CountDisagrees { .. } => "the count of its crossings did not certify",
+        U::Unparted => "its crossings are too near one another to be told apart",
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {
@@ -8994,7 +9029,7 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                "a cut the Boolean made across face {face} closes into a face with two \
                  boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),
@@ -9007,6 +9042,47 @@ impl BooleanError {
                  has no side that is the slit's run. {}",
                 geom_core::NOT_YET_ENDING
             ),
+            Self::FaceCutApart { face, gap } => match gap {
+                CutApartGap::Unread(why) => write!(
+                    f,
+                    "the boundary of the result's face {face} meets itself at a point, and \
+                     whether it cuts the face apart there{}{}",
+                    crate::validate::self_meeting_words(why),
+                    // reads-at: build — the reading is the Boolean's own, of the body it builds
+                    ended(
+                        geom_brep::recourse::at_build(at)
+                            .map(|door| crate::validate::self_meeting_end(why).render(door))
+                    )
+                ),
+                CutApartGap::Island => write!(
+                    f,
+                    "a hole of the result's face {face} closes round a part of the face at a \
+                     point where it meets itself, and which side of it is that part is not \
+                     read, so the face is not divided there. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::TwoFaces => write!(
+                    f,
+                    "the boundaries of face {face} of the result and of another of its faces \
+                     each cut their face apart at one point, and the two divisions there are \
+                     not built. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::Unplaced => write!(
+                    f,
+                    "a corner of the result's face {face} rests on an edge of the face, and \
+                     where along the edge is not read, so whether the face is cut apart there \
+                     is not decided. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+                CutApartGap::Lost => write!(
+                    f,
+                    "an edge that face {face} of an operand bordered is divided where a face \
+                     of the result is cut apart at a point, and which part of the edge the \
+                     operand's face bordered is not read. {}",
+                    geom_core::NOT_YET_ENDING
+                ),
+            },
             Self::CoincidentWedges { fault, run } => match fault {
                 WedgeFault::Overlap { .. } => write!(
                     f,
@@ -9903,14 +9979,15 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     // face of each operand, each minted in both (`node::mint_joints`).
     let joint_pairs =
         glue::overlapping_pairs(node::JOINT_PAIRS, a_indexed, b_indexed, node::holds_joints);
-    for minted in node::mint_joints(
+    let (joints, unplaced_joints) = node::mint_joints(
         &declared.sections,
         (&mut a, &mut b),
         (a_indexed, b_indexed),
         &joint_pairs,
         band,
         tol,
-    )? {
+    )?;
+    for minted in joints {
         null_edges.extend(minted.edges)?;
         null_pairs.extend(minted.pairs);
         pierce_rings.extend(minted.ring);
@@ -10243,6 +10320,13 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let out = insert::mint_plans(&mut a, &mut b, &plans, &orbits, band)?;
     null_edges.extend(out.edges)?;
     null_pairs.extend(out.pairs);
+    node::refuse_wanted(
+        &declared.sections,
+        (&a, &b),
+        &null_edges.records,
+        unplaced_joints,
+        band,
+    )?;
     let NullEdges {
         records: null_edges,
         copies,
@@ -14989,6 +15073,7 @@ mod tests {
                 BooleanErrorKind::RecordedEdgeUngluedFace => "RecordedEdgeUngluedFace",
                 BooleanErrorKind::CutOutlineUndecided => "CutOutlineUndecided",
                 BooleanErrorKind::SlitFaceClosesMidSlit => "SlitFaceClosesMidSlit",
+                BooleanErrorKind::FaceCutApart => "FaceCutApart",
                 BooleanErrorKind::CoincidentWedges => "CoincidentWedges",
             }
         }

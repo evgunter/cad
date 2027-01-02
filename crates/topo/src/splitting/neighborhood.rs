@@ -24,7 +24,7 @@
 //! `dir(he_i)`** — the corner between the loop's incoming direction
 //! reversed and its outgoing direction.
 
-use geom_core::{Band, Decide};
+use geom_core::Band;
 use slotmap::SecondaryMap;
 
 use super::rules;
@@ -89,7 +89,9 @@ impl StarFault {
             Self::Lone => SplitReduceError::LoneVertex { vertex },
             Self::NoCarrier(edge) => SplitReduceError::NoCarrierAtVertex { vertex, edge },
             Self::Direction(edge, why) => match why {
-                Unsaid::Short | Unsaid::Undecided => SplitReduceError::EdgeDirectionUnread { edge },
+                Unsaid::Short | Unsaid::BesideASpline | Unsaid::Undecided => {
+                    SplitReduceError::EdgeDirectionUnread { edge }
+                }
                 Unsaid::NoCurve => SplitReduceError::NoCarrierAtVertex { vertex, edge },
                 Unsaid::Corrupt | Unsaid::Pending => unreachable!(
                     "{edge:?} at {vertex:?} is described on surfaces that do not resolve: a \
@@ -119,7 +121,7 @@ impl StarFault {
 /// # Errors
 ///
 /// [`StarFault::split_refusal`]'s, and the carrier refusals.
-pub(super) fn split_star<T: Decide>(
+pub(super) fn split_star<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     normal: geom_core::Vec3<T>,
     vertex: VertexKey,

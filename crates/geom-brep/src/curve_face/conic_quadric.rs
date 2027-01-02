@@ -1,5 +1,5 @@
 //! **The conic × quadric root door**: the certified crossings of a
-//! CIRCLE or ELLIPSE carrier with a sphere, a cylinder wall or a cone. It
+//! CIRCLE or ELLIPSE carrier with a sphere, a spheroid, a cylinder wall or a cone. It
 //! reads the residual as the polynomial along the conic from its one home
 //! and hands it to
 //! one of the shared root cores ([`super::circle_roots`]), whose answer
@@ -28,7 +28,7 @@
 //!
 //! `EdgeFacePose::SecondHarmonic` decides `A₂`, the second harmonic's
 //! amplitude in `F`'s units ([`geom::ConicPoly::split_second`]): metres
-//! on a sphere or a wall, where `F` is the residual, and `Q/R` on a cone.
+//! on a sphere or a wall, where `F` is the residual, and `Q/L` on a cone.
 //!
 //! - **The first-harmonic arm — `A₂` in the zero band**: the residual is
 //!   of degree one to within its second harmonic, whose bound over the
@@ -73,25 +73,25 @@
 //!
 //! # Against a cone
 //!
-//! A cone's residual `ρ cos α − |h| sin α` has no harmonic form, but its
-//! quadric form `Q = cos²α·ρ² − sin²α·h²` does: `ρ²` is a wall's form and
-//! `h` a first harmonic, so `Q` is of degree two along a conic, and its
-//! zero set is the DOUBLE cone the residual states. The door reads
-//! `F = Q/R`, `R` the carrier's reach from the apex
-//! ([`crate::conic_cone_form`]), by the wall's two arms under
+//! A cone's residual `ρ cos α − |a|`, `a` the axial part, has no harmonic
+//! form, but its quadric form `Q = cos²α·ρ² − a²` does: `ρ²` is a wall's
+//! form and `a` a first harmonic, so `Q` is of degree two along a conic,
+//! and its zero set is the DOUBLE cone the residual states. The door reads
+//! `F = Q/L`, `L` a length that `g = ρ cos α + |a|` never passes on the
+//! carrier ([`crate::conic_cone_form`]), by the wall's two arms under
 //! the same rows and the [`ConicQuadricRefusal::Cone`] arm.
 //! `F` is not the residual, and every reading takes that into account:
 //!
-//! - **`|F| ≤ |res|`, with the same sign** (on the near nappe
-//!   `Q = res·(ρ cos α + |h| sin α)`, and that factor is at most `|q|`).
+//! - **`|F| ≤ |res|`, with the same sign** (`Q = res·g`, and `g` is at
+//!   most `L`).
 //!   So a definite sign of `F` is the residual's, a clear margin read
 //!   through the ceiling `1` is a lower bound on `|res|`, and a ladder root's
 //!   slack is charged its own residual reading
 //!   ([`crate::conic_cone_residual`]) under
 //!   `ConicQuadricRead::ConeRootSlack`. Near the apex `F′` vanishes with the
 //!   gradient, and the slack with it refuses.
-//! - **`|res| ≤ |F| / floor`**, the floor `min(sin α, cos α)·d/R`, `d`
-//!   a lower bound on the carrier's distance from the apex. An
+//! - **`|res| ≤ |F| / floor`**, the floor a lower bound on `g/L` along
+//!   the carrier, zero where it may reach the apex. An
 //!   `Roots::On` from the first-harmonic arm certifies only that `F` is
 //!   in the band; it stands once its whole reach read through the floor
 //!   is too (`EdgeFacePose::ConeOnSurface`), and refuses `Unsettled::Meter`
@@ -110,6 +110,20 @@
 //!
 //! The roots are the double cone's. Which of them a cone FACE holds — the
 //! nappe it lies on, then its trim — is the caller's question.
+//!
+//! # Against a spheroid
+//!
+//! [`geom::ToSphere`] maps a spheroid onto the sphere of its lesser radius
+//! and the conic onto one run at its own parameter, so the residual is that
+//! sphere's of the image, of degree two ([`crate::conic_spheroid_form`]),
+//! and the arms are a sphere's. The map draws points together, so as on a
+//! cone the form is at most the distance: a definite sign is the distance's
+//! and a clear margin is a lower bound on it. It may fall short by the ratio
+//! of the radii, the form's floor, so a carrier read on the image is on the
+//! spheroid, and an extreme of the form is a graze of it, once it reads so
+//! through the floor too (`EdgeFacePose::ConeOnSurface`,
+//! `EdgeFacePose::ConeGraze`). The walk is a sphere's of the image
+//! ([`crate::conic_distance`]).
 //!
 //! # Through the apex
 //!
@@ -238,7 +252,7 @@ const LADDER_ROWS: HalfAngleRows<crate::curve_face::conic_quadric::ConicQuadricR
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
 pub(super) const DESYNC: &str = "the conic × quadric door was handed a carrier that is not a \
-     circle or an ellipse or a surface that is not a sphere, a cylinder or a cone";
+     circle or an ellipse or a surface that is not a sphere, a spheroid, a cylinder or a cone";
 
 /// **Why `conic_quadric_roots` (the door rows' reader) refused**: the surface's arm and the
 /// classifying sign it read in the band's escalation gap, or a kernel
@@ -402,10 +416,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
             )?,
         },
         Formed::Ladder => match *surface {
-            geom::Surface::Cone(cone) => {
-                let (apex, axis) = (cone.apex(), cone.axis_unit());
-                cone_ladder(&conic, (apex, axis, cone.slope()), (t0, t1), surface, band)?
-            }
+            geom::Surface::Cone(cone) => cone_ladder(&conic, &cone, (t0, t1), surface, band)?,
             _ => {
                 let surface_of = crate::conic_distance::Surface::of(surface).ok_or(DESYNC)?;
                 Walked::of_walk(
@@ -449,7 +460,7 @@ pub(super) struct QuadricLadder<T: Decide> {
 }
 
 /// [`QuadricLadder`] for `conic` against `surface` over `[t0, t1]`, or
-/// `None` when `surface` is neither a sphere nor a cylinder.
+/// `None` when `surface` is no sphere, spheroid or cylinder.
 pub(super) fn quadric_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
@@ -461,6 +472,9 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             crate::conic_cylinder_form(conic, geom::Line { origin, dir: axis }, radius.get())
+        }
+        geom::Surface::Spheroid { frame, radii } => {
+            crate::conic_spheroid_form(conic, (frame.origin(), frame.axis_unit()), radii)
         }
         _ => return None,
     };
@@ -492,59 +506,25 @@ fn ladder_frame<T: Decide>(
     }
 }
 
-/// The cone's quadric form `F = Q/R` along `conic` (module docs,
-/// "Against a cone").
-pub(super) fn cone_form<T: Decide>(
-    conic: &dyn geom::Conic<T>,
-    (apex, axis, slope): (
-        geom_core::Point3<T>,
-        geom_core::UnitVec3<T>,
-        geom::ConeSlope<T>,
-    ),
-) -> crate::ConicForm<T> {
-    crate::conic_cone_form(
-        conic,
-        geom::Line {
-            origin: apex,
-            dir: axis,
-        },
-        slope,
-    )
-}
-
-/// The rounding of a cone's form `F = Q/R` as the door evaluates it, in
+/// The rounding of a cone's form `F = Q/L` as the door evaluates it, in
 /// `F`'s units, at any angle ([`geom::ConicPoly::noise`]).
 pub(super) fn cone_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
     h.f.noise()
 }
 
 /// The ladder against a CONE (module docs, "Against a cone"): the
-/// wall's ladder on `F = Q/R`, every root's slack metered on the cone's
+/// wall's ladder on `F = Q/L`, every root's slack metered on the cone's
 /// residual.
 fn cone_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, axis, slope): (
-        geom_core::Point3<T>,
-        geom_core::UnitVec3<T>,
-        geom::ConeSlope<T>,
-    ),
+    cone: &geom::Cone<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Walked<T>, &'static str> {
-    let h = cone_form(conic, (apex, axis, slope));
+    let h = crate::conic_cone_form(conic, cone);
     let noise = cone_noise(&h);
-    let placed = |theta: T| {
-        crate::conic_cone_residual(
-            conic,
-            geom::Line {
-                origin: apex,
-                dir: axis,
-            },
-            slope,
-            theta,
-        )
-    };
+    let placed = |theta: T| crate::conic_cone_residual(conic, cone, theta);
     Walked::of_walk(
         (t0, t1),
         half_angle_roots_past(
@@ -591,24 +571,29 @@ fn deflated<T: Decide>(h: &crate::ConicForm<T>, theta_a: T) -> (T, T, (T, T), T,
 /// **The apex's spread** (module docs, "Through the apex"), in radians
 /// of the carrier's parameter about `θ_a`: the bound
 /// ([`apex_spread_bound`]) the pose decides on. The `ε`s are read off the
-/// geometry, `δ²/per` and `2δ·speed/per` at the point's distance `δ`
+/// geometry, `δ²/L` and `2δ·speed/L` at the point's distance `δ`
 /// from the apex, its own rounding carried, not off the rounded
 /// coefficients, whose noise a square root would amplify past any band.
 pub(super) fn apex_spread<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, _, _): (
-        geom_core::Point3<T>,
-        geom_core::UnitVec3<T>,
-        geom::ConeSlope<T>,
-    ),
+    cone: &geom::Cone<T>,
     h: &crate::ConicForm<T>,
     theta_a: T,
 ) -> T {
     let two = T::from_f64(2.0);
-    let off_apex = conic.point_at(theta_a) - apex;
-    // The point is formed at the carrier's reach from the apex, `per`.
+    // The offset from the apex, formed from the held point, which it
+    // stands `depth` above, and with no point of the world between
+    // ([`geom::Position::offset_at`]): each term is as long as the
+    // carrier's reach from the held point, or that depth, to a factor of two.
+    let depth = cone.above_apex(T::zero());
+    let position = conic.position();
+    let off_apex = position.offset_at(theta_a, cone.held_point()) + cone.axis() * depth;
+    let (_, far) = position
+        .squared_distance(cone.held_point(), None)
+        .range_over_turn();
+    let scale = far.max(T::zero()).sqrt() + depth;
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let delta = off_apex.norm() + geom_core::running::direction_rounding(h.per);
+    let delta = off_apex.norm() + geom_core::running::direction_rounding(scale);
     let (e0, e1) = (
         delta.powi(2) / h.per,
         two * delta * conic.speed_hi() / h.per,
@@ -639,13 +624,7 @@ pub(super) fn through_the_apex<T: Decide>(
     };
     let conic = span.carrier().conic().ok_or(DESYNC)?;
     Ok(
-        match deflated_roots(
-            &conic,
-            (cone.axis_unit(), cone.slope()),
-            span.params(),
-            apex,
-            band,
-        ) {
+        match deflated_roots(&conic, &cone, span.params(), apex, band) {
             Ok(found) => Walked::closed(match found {
                 Roots::Certified(found) => found.roots().to_vec(),
                 Roots::Miss | Roots::On(_) => Vec::new(),
@@ -656,15 +635,15 @@ pub(super) fn through_the_apex<T: Decide>(
 }
 
 /// [`through_the_apex`]'s reading of the deflated form's roots on
-/// `conic` against the cone `(axis, slope)` about `apex`.
+/// `conic` against `cone` about `apex`.
 fn deflated_roots<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (axis, slope): (geom_core::UnitVec3<T>, geom::ConeSlope<T>),
+    cone: &geom::Cone<T>,
     (t0, t1): (T, T),
     apex: super::pose::Singular<T>,
     band: Band,
 ) -> Result<CircleRoots<T>, Unsettled> {
-    let h = cone_form(conic, (apex.point, axis, slope));
+    let h = crate::conic_cone_form(conic, cone);
     let two = T::from_f64(2.0);
     let mid = geom::mid_param(t0, t1);
     let near_mid = |theta: T| geom::conic_period().near(theta, mid);
@@ -697,17 +676,7 @@ fn deflated_roots<T: Decide>(
     // whole-bracket slope bound in place of their window's). A shallow
     // crossing reads neither, and refuses as the tangency it is near.
     let width = T::from_f64(64.0) * band.escalate_width().at::<T>() / conic.speed_lo();
-    let residual = |theta: T| {
-        crate::conic_cone_residual(
-            conic,
-            geom::Line {
-                origin: apex.point,
-                dir: axis,
-            },
-            slope,
-            theta,
-        )
-    };
+    let residual = |theta: T| crate::conic_cone_residual(conic, cone, theta);
     let f = |theta: T| h.f.jet_at(theta)[0];
     let slope = |theta: T| h.f.jet_at(theta)[1];
     let mut found = [theta_a; 2];

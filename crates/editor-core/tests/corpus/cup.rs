@@ -50,7 +50,7 @@
 //! item that schedules the resolution is on LIB's slate.
 
 use super::PlacePart;
-use editor_core::{CapEnd, DocEdit, LoopProgram, Node, ProfileProgram, RoleSeg, SlotId};
+use editor_core::{CapEnd, DocEdit, LoopProgram, Node, ProfileProgram, SlotId};
 
 use crate::fixture::{fname, len};
 
@@ -113,7 +113,7 @@ pub fn document() -> CorpusDoc {
     let cup = r.insert(Node::shell(
         blank,
         len(T),
-        crate::fixture::flat(vec![top(blank)]),
+        crate::fixture::flat(vec![top(&r.doc, blank)]),
     ));
 
     r.place_part(cup);
@@ -136,11 +136,23 @@ pub fn document() -> CorpusDoc {
 }
 
 /// The blank's top face, by name: the extrude's end cap.
-pub fn top(blank: editor_core::RecipeNodeId) -> editor_core::StableName {
-    fname(blank, RoleSeg::Cap(CapEnd::End))
+pub fn top(
+    doc: &editor_core::ProfileDoc,
+    blank: editor_core::RecipeNodeId,
+) -> editor_core::StableName {
+    fname(
+        blank,
+        editor_core::test_support::cap_role(doc, blank, CapEnd::End, geom_core::Tol::witness()),
+    )
 }
 
 /// The blank's bottom face, by name: the extrude's start cap.
-pub fn bottom(blank: editor_core::RecipeNodeId) -> editor_core::StableName {
-    fname(blank, RoleSeg::Cap(CapEnd::Start))
+pub fn bottom(
+    doc: &editor_core::ProfileDoc,
+    blank: editor_core::RecipeNodeId,
+) -> editor_core::StableName {
+    fname(
+        blank,
+        editor_core::test_support::cap_role(doc, blank, CapEnd::Start, geom_core::Tol::witness()),
+    )
 }

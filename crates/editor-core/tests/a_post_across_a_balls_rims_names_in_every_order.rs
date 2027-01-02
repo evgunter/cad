@@ -21,7 +21,7 @@ const BALL: f64 = 0.7;
 const BORE: f64 = 0.5;
 
 /// `section` extruded by `height` where `at` stands.
-fn prism(
+pub(crate) fn prism(
     doc: ProfileDoc,
     section: LoopProgram<editor_core::Formula>,
     height: f64,
@@ -59,7 +59,7 @@ fn parts(degrees: f64) -> (ProfileDoc, [RecipeNodeId; 3]) {
     (doc, [ball, rod, post])
 }
 
-fn made(op: &str, of: &[RecipeNodeId]) -> AuthoredNode {
+pub(crate) fn made(op: &str, of: &[RecipeNodeId]) -> AuthoredNode {
     let members = || Bodies::spelled(of.iter().map(|&n| n.into()).collect());
     match op {
         "cut" => Node::Subtract {

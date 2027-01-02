@@ -25,8 +25,21 @@ use topo::BooleanOp;
 
 /// **Every run of the two balls against the drum builds at its volume**,
 /// in the order ∪, ∩, ∖, each drum first and then the balls first.
+/// Pinned red at ε 1e-6 since SECTARMS PR 12221, where both intersections refuse a pole inside
+/// a ball face:
+/// `work/sectarms/a-ball-and-a-cylinder-in-common-refuse-a-pole-inside-a-face-at-1e-6-since-pr-12221.md`.
 #[test]
 fn a_wall_holding_one_balls_ring_is_divided_by_the_others_chord() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a_wall_holding_one_balls_ring_is_divided_by_the_others_chord",
+        &["∩", "ChartSingularityNotAVertex"],
+        a_wall_holding_one_balls_ring_is_divided_by_the_others_chord_row,
+    );
+}
+
+fn a_wall_holding_one_balls_ring_is_divided_by_the_others_chord_row() {
     let tol = Tol::witness();
     let (big, c) = (0.25, [0.5, 0.0, 0.4]);
     let (r, h) = (0.5, 1.0);

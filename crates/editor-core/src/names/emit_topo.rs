@@ -167,8 +167,6 @@ pub(crate) fn name_split<T: Decide>(
     target_body: &Body<T>,
 ) -> Result<[Emitted; 2], NamingError> {
     let mut halves: [HalfNames; 2] = Default::default();
-    let frag_rows = &naming.face_fragments;
-    let section_keys: BTreeSet<FaceKey> = naming.sections.iter().map(|&(f, _)| f).collect();
     let mut sides: Vec<Side<'_, T>> = Vec::new();
     for (half, body) in [(SplitHalf::Above, above), (SplitHalf::Below, below)] {
         if let Some(body) = body {
@@ -218,16 +216,7 @@ pub(crate) fn name_split<T: Decide>(
     };
     let mut merged = name_split_merges(node, &mut halves, &sides, naming, &keeps, target_body)?;
     name_split_planes(&mut halves, &sides, naming, &mut merged, &keeps)?;
-    name_split_faces(
-        node,
-        &mut halves,
-        &sides,
-        frag_rows,
-        &section_keys,
-        &merged,
-        &keeps,
-        target_body,
-    )?;
+    name_split_faces(node, &mut halves, &sides, &merged, &keeps, target_body)?;
     for h in &mut halves {
         h.tie.flush(&mut h.t)?;
     }
@@ -323,17 +312,21 @@ impl SplitMerges {
         Ok((up.name, up.tied))
     }
 
-    /// The operand faces the parent [`Self::parent_of`] names is: the
-    /// one `face` descends from, or a merged parent's set.
+    /// The operand faces that `face`, of a half, holds some of: a merged
+    /// parent's set, or the one it descends from. A piece of the tool plane
+    /// alone holds none, although the cut minted it off one.
+    fn operand_faces(&self, face: FaceKey, naming: &SplitNaming) -> impl Iterator<Item = FaceKey> {
+        let held = self.held.get(&face).map(|held| &held.operand_faces);
+        let alone = (held.is_none() && !naming.holds_section(face))
+            .then(|| naming.face_fragments.root(face));
+        held.into_iter().flatten().copied().chain(alone)
+    }
+
+    /// [`Self::operand_faces`], as the parent [`Self::parent_of`] names.
     fn parent_faces(&self, face: FaceKey, naming: &SplitNaming) -> BTreeSet<EntityKey> {
-        match self.held.get(&face) {
-            Some(held) => held
-                .operand_faces
-                .iter()
-                .map(|&f| EntityKey::Face(f))
-                .collect(),
-            None => BTreeSet::from([EntityKey::Face(naming.face_fragments.root(face))]),
-        }
+        self.operand_faces(face, naming)
+            .map(EntityKey::Face)
+            .collect()
     }
 }
 
@@ -6130,42 +6123,46 @@ impl<T: Decide> KeepsReading<'_, '_, T> {
     }
 }
 
-/// Split faces: pass-through for uncut operand faces; `SplitFragment`
-/// (side-discriminated, same-side multiplicity by `Keeps`) for cut
-/// ones.
-#[allow(clippy::too_many_arguments)]
+/// Split faces: pass-through for an operand face that the split left whole;
+/// `SplitFragment` (side-discriminated, same-side multiplicity by `Keeps`)
+/// for a piece of one that it cut. A face is whole where one face alone, over
+/// both halves, holds any of it, and cut where several do.
 fn name_split_faces<T: Decide>(
     node: RecipeNodeId,
     halves: &mut [HalfNames; 2],
     sides: &[Side<'_, T>],
-    frag_rows: &topo::FaceDivisions,
-    section_keys: &BTreeSet<FaceKey>,
     merged: &SplitMerges,
     keeps: &KeepsReading<'_, '_, T>,
     target_body: &Body<T>,
 ) -> Result<(), NamingError> {
     let (target_node, target_table) = (keeps.target_node, keeps.target_table);
-    // Every root that was ever divided: fragments cover it.
-    let divided: BTreeSet<FaceKey> = frag_rows
-        .rows()
-        .iter()
-        .map(|&(_, p)| frag_rows.root(p))
-        .collect();
+    let naming = keeps.naming;
+    // How many faces of the two halves hold some of each operand face.
+    let mut holdings: BTreeMap<FaceKey, usize> = BTreeMap::new();
+    for s in sides {
+        for (f, _) in s.body.faces() {
+            for root in merged.operand_faces(f, naming) {
+                *holdings.entry(root).or_default() += 1;
+            }
+        }
+    }
     // (root, side) → the side's body and the members.
     type Group<'b, T> = (&'b Body<T>, Vec<FaceKey>);
     let mut groups: BTreeMap<(FaceKey, usize), Group<'_, T>> = BTreeMap::new();
     for s in sides {
         for (f, _) in s.body.faces() {
-            if section_keys.contains(&f) || merged.held.contains_key(&f) {
+            if naming.holds_section(f) || merged.held.contains_key(&f) {
                 continue;
             }
-            let root = frag_rows.root(f);
-            if root == f && !divided.contains(&root) {
-                // Uncut operand face: pass-through (N1: the split
-                // contributes no segment to survivors). It is still
-                // its (face, side) group's one member, spelled by its
-                // upstream name rather than the group's base.
-                let up = upstream_name(target_table, target_node, ent(0, EntityKey::Face(f)))?;
+            let root = naming.face_fragments.root(f);
+            if holdings[&root] == 1 {
+                // A face that the split left whole: pass-through (N1: the
+                // split contributes no segment to survivors). A section
+                // face, or a sliver that went into one, can have been minted
+                // off it, so a division row does not say that it was divided.
+                // It is still its (face, side) group's one member, spelled
+                // by its upstream name rather than the group's base.
+                let up = upstream_name(target_table, target_node, ent(0, EntityKey::Face(root)))?;
                 let h = &mut halves[s.slot()];
                 h.rec.record(
                     &split_base(node, up.name.clone()),
@@ -6549,10 +6546,10 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![lateral, lateral])],
+            merge_groups: vec![(built.regions[0].top, vec![lateral, lateral])],
             ..topo::BooleanNaming::default()
         };
-        let result = absorbed_into(&built.body, built.top, lateral);
+        let result = absorbed_into(&built.body, built.regions[0].top, lateral);
         let empty = NameTable::new();
         let bool_node = RecipeNodeId::new(0, 9);
         let a = OperandCtx {
@@ -6595,7 +6592,7 @@ mod tests {
         assert_eq!(cs.len(), 2, "constituents must dedup");
         assert!(cs.windows(2).all(|w| w[0] < w[1]), "constituents sorted");
         match entry {
-            Entry::Unique(r) => assert_eq!(r.key, EntityKey::Face(built.top)),
+            Entry::Unique(r) => assert_eq!(r.key, EntityKey::Face(built.regions[0].top)),
             other => panic!("merged entry not unique: {other:?}"),
         }
         // Both constituents retired into the merge (N3).
@@ -6705,7 +6702,11 @@ mod tests {
                 .body
                 .faces()
                 .map(|(f, _)| {
-                    let held = if f == built.top { lateral } else { f };
+                    let held = if f == built.regions[0].top {
+                        lateral
+                    } else {
+                        f
+                    };
                     (f, topo::Held::Faces(BTreeSet::from([(0, held)])))
                 })
                 .collect(),
@@ -6973,13 +6974,13 @@ mod tests {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
             face_fragments_a: topo::FaceDivisions::from_rows([
-                (built.top, built.bottom),
+                (built.regions[0].top, built.regions[0].bottom),
                 (laterals[1], laterals[0]),
             ])
             .unwrap(),
             merge_groups: vec![
-                (built.top, vec![laterals[0]]),
-                (built.bottom, vec![laterals[1]]),
+                (built.regions[0].top, vec![laterals[0]]),
+                (built.regions[0].bottom, vec![laterals[1]]),
             ],
             ..topo::BooleanNaming::default()
         };
@@ -7036,7 +7037,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let caps = [built.top, built.bottom];
+        let caps = [built.regions[0].top, built.regions[0].bottom];
         let is_cap = |e: &Entry| matches!(e, Entry::Unique(r) if matches!(r.key, EntityKey::Face(f) if caps.contains(&f)));
         let tied_name = own
             .iter()
@@ -7059,7 +7060,10 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![]), (built.bottom, vec![])],
+            merge_groups: vec![
+                (built.regions[0].top, vec![]),
+                (built.regions[0].bottom, vec![]),
+            ],
             ..topo::BooleanNaming::default()
         };
         let empty = NameTable::new();
@@ -7142,7 +7146,7 @@ mod tests {
         let mut inner_set = vec![laterals[1].0.clone(), laterals[2].0.clone()];
         inner_set.sort();
         // The operand's table, its top cap named as a merged face.
-        let top = ent(0, EntityKey::Face(built.top));
+        let top = ent(0, EntityKey::Face(built.regions[0].top));
         let top_name = ext_table.name_of(&top).unwrap().clone();
         let mut a_table = NameTable::new();
         for (n, e) in ext_table.iter() {
@@ -7163,10 +7167,10 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![absorbed])],
+            merge_groups: vec![(built.regions[0].top, vec![absorbed])],
             ..topo::BooleanNaming::default()
         };
-        let result = absorbed_into(&built.body, built.top, absorbed);
+        let result = absorbed_into(&built.body, built.regions[0].top, absorbed);
         let empty = NameTable::new();
         let bool_node = RecipeNodeId::new(0, 9);
         let a = OperandCtx {
@@ -7212,7 +7216,7 @@ mod tests {
         want.sort();
         let row = name1(EntityKind::Face, bool_node, RoleSeg::Merged(want));
         match t.lookup(&row) {
-            Some(Entry::Unique(r)) => assert_eq!(r.key, EntityKey::Face(built.top)),
+            Some(Entry::Unique(r)) => assert_eq!(r.key, EntityKey::Face(built.regions[0].top)),
             other => panic!("the flat merged row is not published: {other:?}"),
         }
         // And no row carries the operand's merged name inside a merge.
@@ -7273,7 +7277,7 @@ mod tests {
             RoleSeg::Merged(vec![laterals[1].0.clone(), laterals[2].0.clone()]),
         );
         let nested = name1(EntityKind::Face, ext_node, RoleSeg::Merged(vec![inner]));
-        let top = ent(0, EntityKey::Face(built.top));
+        let top = ent(0, EntityKey::Face(built.regions[0].top));
         let top_name = ext_table.name_of(&top).unwrap().clone();
         let mut a_table = NameTable::new();
         for (n, e) in ext_table.iter() {
@@ -7290,7 +7294,7 @@ mod tests {
         let naming = topo::BooleanNaming {
             a_keys: topo::OperandKeys::Direct,
             b_keys: topo::OperandKeys::Absent,
-            merge_groups: vec![(built.top, vec![absorbed])],
+            merge_groups: vec![(built.regions[0].top, vec![absorbed])],
             ..topo::BooleanNaming::default()
         };
         let empty = NameTable::new();
@@ -7343,7 +7347,8 @@ mod tests {
                 *built.side_faces()[0]
                     .iter()
                     .find(|&&l| {
-                        let Rim::One(rim) = rim_between(&built.body, built.top, l) else {
+                        let Rim::One(rim) = rim_between(&built.body, built.regions[0].top, l)
+                        else {
                             panic!("the top meets each lateral along one rim")
                         };
                         let (v0, v1) = edge_ends(&built.body, rim);
@@ -7438,7 +7443,7 @@ mod tests {
     #[test]
     fn a_chord_between_two_merged_faces_is_the_rim_it_lies_within() {
         let cube = CubeOperand::new();
-        let (top, bottom) = (cube.built.top, cube.built.bottom);
+        let (top, bottom) = (cube.built.regions[0].top, cube.built.regions[0].bottom);
         let want = cube.rim(top, cube.front);
         for got in every_order(
             &cube,
@@ -7462,7 +7467,7 @@ mod tests {
     #[test]
     fn a_chord_within_no_rim_of_two_merged_faces_is_no_rims_in_every_order() {
         let cube = CubeOperand::new();
-        let (top, bottom) = (cube.built.top, cube.built.bottom);
+        let (top, bottom) = (cube.built.regions[0].top, cube.built.regions[0].bottom);
         let interior = [[0.2, 0.5, 1.0], [0.6, 0.5, 1.0]];
         for (faces, what) in [
             (
@@ -7485,7 +7490,7 @@ mod tests {
     #[should_panic(expected = "lies within a rim of each operand")]
     fn a_chord_within_a_rim_of_each_operand_is_a_kernel_bug() {
         let cube = CubeOperand::new();
-        let top = cube.built.top;
+        let top = cube.built.regions[0].top;
         let _ = every_order(
             &cube,
             [[0.2, 0.0, 1.0], [0.6, 0.0, 1.0]],
@@ -7499,7 +7504,7 @@ mod tests {
     #[test]
     fn a_chord_between_two_merged_faces_may_lie_within_the_b_operands_rim() {
         let cube = CubeOperand::new();
-        let top = cube.built.top;
+        let top = cube.built.regions[0].top;
         let want = cube.rim(top, cube.front);
         for got in every_order(
             &cube,

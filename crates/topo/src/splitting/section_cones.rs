@@ -135,7 +135,7 @@ fn desync(unresolved: Unresolved) -> SplitFinishError {
 
 /// The first fusion `side`'s section faces call for, in section order
 /// and check 9's order.
-fn next_fusion<T: Decide>(
+fn next_fusion<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: PlaneSide,
     naming: &SplitNaming,

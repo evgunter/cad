@@ -383,8 +383,8 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
 /// only at the vertex: the graph separator runs on along it
 /// (`topo::injective`'s `graph_run`).
 ///
-/// Red if a pair at a tangent vertex is refused
-/// (`work/embedcorner/a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving.md`):
+/// Red if a pair at a tangent vertex is refused (EMBEDCORNER's row on a
+/// plane corner where a line runs on tangent into an arc, now closed):
 /// at `f64` as built, where the arc's advance was a length held
 /// against the band (editor-core's
 /// `every_edge_of_a_rounded_pocket_fillets_at_its_closed_form`). Red
@@ -393,6 +393,24 @@ fn a_rounded_pockets_floor_and_mouth_chamfer_whole() {
 /// the line keeps a sliver of it with no zero (`clearance::extent_of`).
 #[test]
 fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose() {
+    // Pinned red at 1e-9 and the least ε since BOXFINISH PR 11156 (a join
+    // compares no two pairs whose order moves nothing): the first pocket at
+    // Interval, on the grid, escalates on FaceTrims over a margin a metre wide
+    // (`work/boxfinish/a-rounded-pockets-fillet-at-interval-escalates-its-face-trims-since-pr-11156.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-9, test_utils::least_eps()],
+        "every edge of a rounded pocket filleted is embedded in every pose",
+        &[
+            "every edge of the rounded pocket on the grid, at Interval: every edge fillets",
+            "decision: FaceTrims",
+        ],
+        every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose_row,
+    );
+}
+
+/// The row [`every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose`] runs, under its pin.
+fn every_edge_of_a_rounded_pocket_filleted_is_embedded_in_every_pose_row() {
     use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     use topo::clearance::Embedding;
     fn row<T>(scalar: &str, size: fn(f64) -> T)

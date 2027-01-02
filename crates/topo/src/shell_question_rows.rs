@@ -6,7 +6,7 @@
 
 use geom::{Frame, Surface};
 use geom_core::test_support::members::{self, Draw, Off, draws, off};
-use geom_core::{Decide, Point3, Tol, Vec3};
+use geom_core::{Decide, Point3, Tol, UnitVec3, Vec3};
 
 use super::{BoundaryEdge, EdgeArc, MovedWall, cycle_of, cycles_wrap, walls_cross};
 use crate::body::Body;
@@ -135,7 +135,7 @@ fn crossing<T: Decide>(p: T, teeth: &Teeth) -> Option<bool> {
             (a, high),
         ]
     };
-    let wall = |k: u64, normal: Vec3<T>, ring: Vec<(T, T)>, lift: fn(T, T) -> Point3<T>| {
+    let wall = |k: u64, normal: UnitVec3<T>, ring: Vec<(T, T)>, lift: fn(T, T) -> Point3<T>| {
         let id = |n: usize| slotmap::KeyData::from_ffi((1_u64 << 32) | (k + n as u64));
         let at = |n: usize| {
             let n = n % ring.len();
@@ -165,11 +165,11 @@ fn crossing<T: Decide>(p: T, teeth: &Teeth) -> Option<bool> {
         }
     };
     let still = [[0.0, 1.0], [2.0, 3.0]].map(|tooth| tooth.map(T::from_f64));
-    let a = wall(1, Vec3::unit_z(), comb(still), |x, y| {
+    let a = wall(1, UnitVec3::exact_z(), comb(still), |x, y| {
         Point3::new(x, y, T::zero())
     });
     let moved = comb(teeth.map(|tooth| tooth.map(|o| off(p, o))));
-    let b = wall(21, Vec3::unit_y(), moved, |x, z| {
+    let b = wall(21, UnitVec3::exact_y(), moved, |x, z| {
         Point3::new(x, T::zero(), z)
     });
     let band = members::band(Tol::witness());

@@ -25,19 +25,31 @@ on. The edge's chords do not stop at the corner, so the triangulation makes a
 triangle of no area across it. By reading the refusal, not traced in the code.
 
 The same touch of two edges, inside both, meshes
-(`the_last_touch_of_a_round_is_a_record`).
+(a round of three rods, or a rod between two walls).
 
 ## Poses
 
-`a_round_closed_at_a_vertex_keeps_its_record` in
+`a_round_closed_at_a_vertex_closes_a_face` in
 `crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs` builds the
-body and does not ask it to mesh.
+scene.
+
+## Since 2026-12-29: the scene meshes, the mesher is as it was
+
+The touch cuts the floor's top apart, and the boolean now makes it a vertex and
+what the arms and the post close in a face of its own
+(`crates/topo/src/boolean/cut_apart.rs`). That row asks for the mesh, and has it
+in every order.
+
+What is left is a corner on the face's own edge with the void between them, such as
+an arm's tip that rests on the edge of its own slab: that face stays one, with its
+record, and nobody has asked whether it meshes. Next step: build that body and ask.
+Close this if it meshes.
 
 P1: a valid body from everyday operands cannot be drawn.
 
 ## Done when
 
-The body meshes, watertight, and that row asks it to.
+A body with such a corner, the void between, meshes, watertight, and a row asks it to.
 
 ## With a chord point at the corner (PR 12237, 2026-12-29)
 
@@ -52,5 +64,4 @@ post between a wall and a plate's edge, in the orders that leave the record:
 |---|---|---|---|
 | 48 bodies | 46 refuse, 2 panic | 48 refuse, `PinchWedge` | 48 mesh |
 
-What is left once 12180 is in: such a face from an import, where its touch is on
-record.
+An import of such a face, where its touch is on record, is left too.

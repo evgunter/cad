@@ -698,7 +698,8 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 /// certificate's cone rows, the sector and pierce normals, and the
 /// plane × cone section value the join carries) and `Spheroid` (the
 /// plane × spheroid section, the certified line × spheroid roots, the
-/// containment and the ray, and the sector normal). Pair-level refusals fire at the
+/// conic × spheroid pose, the containment and the ray, the ring's paths, and
+/// the sector normal). Pair-level refusals fire at the
 /// sites that EXERCISE an arm (the sweep's crossing lanes, the join's
 /// section table), citing the C5 routing: a cone against a conic the
 /// inventory excludes, or a partner with no frame, refuses there.
@@ -824,9 +825,9 @@ pub(super) enum PairGap {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face, a curved edge against a spheroid's, and a spiric or a spline
-/// against an elliptic cylinder's, typed (no lane yet). The
-/// converse does not hold
+/// a spindle face, a spiric or a spline against an elliptic cylinder's, and
+/// any but a line, a circle and an ellipse against a spheroid's, typed (no
+/// lane yet). The converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
 /// refuses may be one no edge of the sweep ever examines.
@@ -2185,35 +2186,36 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // A spline or a spiric: its endpoints' sides neither find
         // its crossings nor place them. Under the one-sided
         // touch at an end the found crossings are the cover's to
-        // contradict and are not placed; a window the face may
-        // hold still refuses.
+        // contradict and are not placed; a touch inside the span is
+        // no contradiction, and a window the face may hold still
+        // refuses. Only a spline has one: the spiric's door reads a
+        // graze as a window over its whole span.
+        let touches = inside_touch(&answer);
         let answer = if touch_at_end.is_some() {
-            answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
-                found: Vec::new(),
-                ..refusal
-            })
+            touches_of(answer)
         } else {
             answer
         };
-        let FreeSpanRead { verdict, refusal } = if touch_at_end.is_some() && answer.is_ok() {
-            FreeSpanRead {
-                verdict: SpanVerdict::NoInterior,
-                refusal: None,
-            }
-        } else {
-            free_span_verdict(
-                (x, x_is, edge_key),
-                (y, face, &surface),
-                (carrier, (t0, t1), named),
-                answer,
-                band,
-                &AskedReading::raise,
-            )?
-        };
+        let FreeSpanRead { verdict, refusal } =
+            if touch_at_end.is_some() && answer.is_ok() && !touches {
+                FreeSpanRead {
+                    verdict: SpanVerdict::NoInterior,
+                    refusal: None,
+                }
+            } else {
+                free_span_verdict(
+                    (x, x_is, edge_key),
+                    (y, face, &surface),
+                    (carrier, (t0, t1), named),
+                    answer,
+                    band,
+                    &AskedReading::raise,
+                )?
+            };
         if let Some(refusal) = refusal {
             return Err(refusal);
         }
-        touch_at_end.is_none().then_some(verdict)
+        (touch_at_end.is_none() || matches!(verdict, SpanVerdict::Pierce { .. })).then_some(verdict)
     };
     match verdict {
         // The one-sided cover's touch at an end: that end's row.
@@ -3898,7 +3900,7 @@ fn end_on_touch(
 /// # Errors
 ///
 /// The first reading in band.
-fn face_corner_within_pi<T: Decide>(
+fn face_corner_within_pi<T: geom_brep::ScalarLanes>(
     y: &Body<T>,
     face: FaceKey,
     p: Point3<T>,
@@ -5724,7 +5726,7 @@ fn column_meetings<T: geom::StoresFoot>(
     event: &mut dyn FnMut(OnChart<T>) -> Result<Option<CurvedEvent<T>>, BooleanError>,
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     use geom_brep::curve_face::BoundaryRefusal;
-    use geom_brep::curve_pair::{Hit, Span, SpanEnd, meet};
+    use geom_brep::curve_pair::{AsOne, Hit, Span, SpanEnd, meet};
     let kind = wall.kind();
     let unread = || BooleanError::CurvedBooleanUnsupported {
         operand: located.0.other(),
@@ -5765,7 +5767,7 @@ fn column_meetings<T: geom::StoresFoot>(
                     return Err(unread());
                 }
             };
-            if met.shared.is_some() {
+            if let AsOne::One { .. } = met.as_one() {
                 return Err(unread());
             }
             for m in met.points {
@@ -7446,18 +7448,48 @@ type CrossAnswer<T> =
     Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>;
 
 /// How many crossings strictly inside the span `answer` found, and
-/// whether that is every one (an answer with no window).
+/// whether that is every one (an answer with no window). A touch is not
+/// one: the span stands on one side of the surface about it.
 fn inside_crossings<T: geom_core::Real>(answer: &CrossAnswer<T>) -> (usize, bool) {
-    use geom_brep::curve_face::OnSpan;
+    use geom_brep::curve_face::{MeetingKind, OnSpan};
     let (meetings, complete) = match answer {
         Ok(found) => (&found.meetings, true),
         Err(refusal) => (&refusal.found, false),
     };
     let inside = meetings
         .iter()
-        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .filter(|m| matches!((m.on_span, m.kind), (OnSpan::Inside, MeetingKind::Cross)))
         .count();
     (inside, complete)
+}
+
+/// `answer` with its touches alone, and its windows.
+fn touches_of<T: geom_core::Real>(answer: CrossAnswer<T>) -> CrossAnswer<T> {
+    use geom_brep::curve_face::{CrossRefusal, Crossings, Meeting};
+    let touched = |meetings: Vec<Meeting<T>>| {
+        (meetings.into_iter())
+            .filter(|m| m.touch().is_some())
+            .collect()
+    };
+    match answer {
+        Ok(found) => Ok(Crossings {
+            meetings: touched(found.meetings),
+            ..found
+        }),
+        Err(refusal) => Err(CrossRefusal {
+            found: touched(refusal.found),
+            ..refusal
+        }),
+    }
+}
+
+/// Whether `answer` found a touch strictly inside the span.
+fn inside_touch<T: geom_core::Real>(answer: &CrossAnswer<T>) -> bool {
+    let meetings = match answer {
+        Ok(found) => &found.meetings,
+        Err(refusal) => &refusal.found,
+    };
+    (meetings.iter()).any(|m| m.inside().is_some() && m.touch().is_some())
 }
 
 /// **The event against an analytic face of a span whose ends say nothing
@@ -7617,9 +7649,10 @@ fn crossing_unsettled<T: Decide>(
 /// curve × face table's ring-composite arm, read through the face's trim
 /// ([`free_span_verdict`]). The arm locates every crossing it answers, each
 /// certified ON the carrier and apart from the others and from the span's
-/// ends; a touch, a run along the carrier or a meeting at a crease is a
-/// window. So, unlike a line's or a conic's arms, nothing here rests on
-/// the residual's shape along the span.
+/// ends. A touch it answers as one, with its arc; a run along the carrier or
+/// a meeting at a crease is a window. So, unlike a line's or a conic's arms,
+/// nothing here rests on the residual's shape along the span: a touch and a
+/// crossing may share one.
 ///
 /// - **Pierced**: the first crossing the face holds, at its admitted
 ///   parameter; one off its nappe or outside its trim is a sibling
@@ -7677,7 +7710,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     } else {
         row_meetings((x, edge_key), surface, band)
     };
-    let (inside, complete, FreeSpanRead { verdict, refusal }) = if let Some(known) = known {
+    let (inside, complete, grazes, FreeSpanRead { verdict, refusal }) = if let Some(known) = known {
         let span = geom_brep::curve_pair::Span::new(carrier, params);
         let (inside, verdict) = on_known_points((y, face), (carrier, &span), &known, band, || {
             BooleanError::CurvedBooleanUnsupported {
@@ -7687,7 +7720,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             }
         })?;
         let refusal = None;
-        (inside, true, FreeSpanRead { verdict, refusal })
+        (inside, true, false, FreeSpanRead { verdict, refusal })
     } else {
         let span = geom_brep::curve_pair::Span::new(carrier, params);
         let answer = geom_brep::curve_face::cross(&span, surface, band);
@@ -7695,6 +7728,9 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         if covered && inside > 0 {
             return Err(frontier());
         }
+        // Under a cover a touch reads as the in-band graze does
+        // ([`covered_posture`]): the certificate keeps the span on one side.
+        let grazes = covered && inside_touch(&answer);
         let read = free_span_verdict(
             (x, x_is, edge_key),
             (y, face, surface),
@@ -7703,7 +7739,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             band,
             &|asked| asked.at(x_is, face, edge_key),
         )?;
-        (inside, complete, read)
+        (inside, complete, grazes, read)
     };
     match verdict {
         SpanVerdict::Pierce { t, p, at } => {
@@ -7718,10 +7754,11 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             });
         }
         // A crossing the trim does not place keeps the door.
-        SpanVerdict::Unsettled if refusal.is_none() => return Err(frontier()),
+        SpanVerdict::Unsettled if refusal.is_none() && !grazes => return Err(frontier()),
         _ => {}
     }
-    let refused = refusal.is_some();
+    let grazes = grazes && matches!(verdict, SpanVerdict::Unsettled);
+    let refused = refusal.is_some() || grazes;
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
@@ -7763,6 +7800,8 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let counted = match refusal {
         Some(_) if covered && !on_carrier => return Ok(CurvedEvent::Deferred),
         Some(refusal) => return Err(refusal),
+        None if grazes && !on_carrier => return Ok(CurvedEvent::Deferred),
+        None if grazes => return Err(frontier()),
         None => complete.then_some(inside),
     };
     if covered {
@@ -11065,7 +11104,7 @@ mod edge_span_tests {
             &super::door_escalates,
         );
         assert!(
-            matches!(got, Ok(SpanVerdict::OffFace)),
+            matches!(got, Ok(SpanVerdict::NoInterior)),
             "the touch lies past the sheet: {got:?}"
         );
     }

@@ -148,7 +148,7 @@ use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec};
 use geom_core::spline::{ProjectiveScalar, ProjectiveSplit, SplineError};
 use geom_core::{Affine3, Band, BandError, Decide, Indeterminate, Point2, Point3, Real, Tol};
-use profile::{SketchPlane, ValidatedProfile};
+use profile::{RegionLoops, SketchPlane, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey};
 
@@ -716,6 +716,39 @@ impl fmt::Display for SlabPair {
 }
 
 impl LoftError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**, as [`crate::ExtrudeError::renumbered`]. A wall is of one
+    /// loop of every section, and `at` gives that loop one number.
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::Skin(error) => *error = error.clone().renumbered(at),
+            Self::TurnUndecided { loop_index, .. }
+            | Self::CornerRimFlat { loop_index, .. }
+            | Self::PinnedCorner { loop_index, .. }
+            | Self::CornerEscalated { loop_index, .. }
+            | Self::JointEscalated { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::SectionsTouch { segments, .. }
+            | Self::ClearanceUndecided { segments, .. }
+            | Self::ClearanceFault { segments, .. } => {
+                for segment in segments {
+                    segment.loop_index = at(segment.loop_index);
+                }
+            }
+            Self::Band(_)
+            | Self::NotFinished { .. }
+            | Self::Euler(_)
+            | Self::SectionNotFinite { .. }
+            | Self::SectionRim { .. }
+            | Self::ReversedStacking { .. }
+            | Self::DegenerateStacking { .. }
+            | Self::FarSectionNotForward { .. }
+            | Self::FarStackingEscalated { .. }
+            | Self::StackingEscalated { .. } => {}
+        }
+        self
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -1757,24 +1790,26 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // (`topo::surgery`), and the tier-2 check below subsumes it.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let bottom_cap = FaceSurface::New {
-        surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
-        sense: geom_brep::FaceSense::ALONG,
-    };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
         &mut body,
         places[0].frame(),
+        &[RegionLoops::of_built_section(lamina_loops.len())],
         &lamina_loops,
         &bq,
         |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
-        bottom_cap,
+        || FaceSurface::New {
+            surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
+            sense: geom_brep::FaceSense::ALONG,
+        },
         |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
             unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments")
         },
         tol,
     )?;
-    let (seed, bottom_face, bases) = (lamina.seed, lamina.start_face, lamina.hes);
+    let [sheet] = <[crate::swept::Sheet; 1]>::try_from(lamina.sheets)
+        .unwrap_or_else(|_| unreachable!("a section is one region, refused above otherwise"));
+    let (seed, bottom_face, bases) = (sheet.seed, sheet.start_face, lamina.hes);
     let top_face = seed.face;
 
     // ---- Phases 3–4: per loop, slab after slab, sweep struts and
@@ -2330,7 +2365,7 @@ fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Co
 
 /// [`loop_all`] for a canonical form.
 fn profile_all<T: Real>(profile: &ValidatedProfile<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
-    profile.loops().iter().all(|lp| {
+    profile.loops().all(|lp| {
         lp.vertices().iter().all(|p| point_all(p, holds))
             && lp.segments().iter().all(|s| {
                 point_all(&s.start, holds)

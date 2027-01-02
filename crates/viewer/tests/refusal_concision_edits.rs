@@ -332,7 +332,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                 var: spoken_var(),
                 node: s(5, "Measure"),
                 declared: pncad::document::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
         ),
         (
@@ -413,6 +413,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             "NotAFreeVar",
             EditError::NotAFreeVar {
                 var: spoken_var(),
+                kind: pncad::document::VarKind::Length,
                 door: editor_core::CarryForwardDoor::Value,
             },
         ),
@@ -462,7 +463,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                     Some(VarName::from_static("height")),
                 ),
                 declared: pncad::document::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
         ),
         (
@@ -877,6 +878,7 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                     },
                 ],
                 radius_lever_of: Some(0),
+                asked: None,
             },
         ),
     ]

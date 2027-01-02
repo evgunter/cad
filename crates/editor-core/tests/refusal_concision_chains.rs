@@ -169,9 +169,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     // work/profile/paths-refusals-short-of-the-shape-guard.md
     "Profile/DegenerateSegment",
     "Profile/EmptyLoop",
-    "Profile/MultipleOuterLoops",
     "Profile/NearFullArc",
-    "Profile/NestingTooDeep",
     "Profile/NonSimple",
     "Profile/RayCastingExhausted",
     "Profile/TangencyContradicted",
@@ -689,6 +687,8 @@ test_utils::f6_variants! {
     const EVAL_ERROR: EvalError = [
         UnresolvedVar,
         OutputRead,
+        NoThread,
+        ThreadLengthNotPositive,
         DefinitionRefused,
         IndexOutsideMember,
         ModByNonPositive,
@@ -746,7 +746,7 @@ test_utils::f6_variants! {
         DegenerateDirection, NonFiniteDirection, UnderflowedDirection, Band, MissingSlot,
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
-        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported,
+        Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported, LeastDraft,
         WitnessBifurcation, Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
@@ -807,7 +807,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ScrewSweepError`'s arms, for the `ScrewSweep/` rows.
         pub(super) const SCREW_SWEEP_ERROR: ScrewSweepError = [
-            Band, EmptyProfile, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, NoLength, MeetsAxis,
+            Band, EmptyProfile, SeveralRegions, EllipseUnbuilt, NotCertifying, Axis, NoClimb, NoRise, NoLength, MeetsAxis,
             OutlineOpen, DegenerateArc, Undecided, TurnsMeet, TurnsUndecided, TurnsFault, Wall,
             Turn, SeamStructure, NotFinished, Op,
         ];
@@ -846,7 +846,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `ProfileRefusal`'s arms, for the `Skin/Section/` and
         /// `Skin/Profile/` rows.
-        pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, Segment];
+        pub(super) const PROFILE_REFUSAL: ProfileRefusal = [Invalid, Empty, SeveralRegions, Segment];
     }
 
     test_utils::f6_variants! {
@@ -892,7 +892,7 @@ mod kernel {
             EllipseBelowSceneResolution, MeetingUndecided,
             MeetingUnread, EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
-            TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
+            TangencyContradicted, SliverLoop, NestingContradicted,
             RayCastingExhausted, Escalated, Structure,
         ];
     }
@@ -1237,7 +1237,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                     levels.push(level("ProfileRefusal", source));
                     match source {
                         S::Segment(segment) => levels.push(level("SegmentError", segment)),
-                        S::Invalid(_) | S::Empty => {}
+                        S::Invalid(_) | S::Empty | S::SeveralRegions { .. } => {}
                     }
                 }
                 E::Match(source) => levels.push(level("MatchError", source)),
@@ -1383,6 +1383,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         | NodeErrorKind::FoldStep { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
+        | NodeErrorKind::LeastDraft { .. }
         | NodeErrorKind::CrossingUnverified { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
         | NodeErrorKind::MeasureUnsupported(_)
@@ -2250,6 +2251,20 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::DraftLaneUnsupported { scalar: "dual" },
         ),
         row(
+            "LeastDraft/NoFaces",
+            NodeErrorKind::LeastDraft {
+                error: Box::new(editor_core::mould::LeastDraftRefusal::NoFaces),
+            },
+        ),
+        row(
+            "LeastDraft/Angle",
+            NodeErrorKind::LeastDraft {
+                error: Box::new(editor_core::mould::LeastDraftRefusal::Angle(
+                    topo::AskedDraft { angle: 2.0 },
+                )),
+            },
+        ),
+        row(
             "MeasureNotParallel",
             NodeErrorKind::MeasureNotParallel {
                 verb: "distance",
@@ -2673,6 +2688,7 @@ fn screw_sweep() -> Vec<(String, NodeErrorKind)> {
     [
         ("Band", E::Band(band_error())),
         ("EmptyProfile", E::EmptyProfile),
+        ("SeveralRegions", E::SeveralRegions { regions: 3 }),
         ("EllipseUnbuilt", E::EllipseUnbuilt { segment: at(3) }),
         ("NotCertifying", E::NotCertifying),
         (
@@ -4287,6 +4303,8 @@ fn drawn(n: u64) -> editor_core::ProfilePieces {
             .map(|loop_| loop_.iter().map(ProfileEdgeRef::start).collect())
             .collect(),
         reversed: vec![false; edges.len()],
+        regions: vec![editor_core::RegionRef::Section; edges.len()],
+        written: (0..edges.len()).collect(),
         edges,
     }
 }
@@ -4633,6 +4651,7 @@ fn section_arms() -> Vec<(String, sweep::SkinError)> {
             S::Invalid(profile::ProfileError::EmptyLoop { loop_index: 0 }),
         ),
         ("Empty", S::Empty),
+        ("SeveralRegions", S::SeveralRegions { regions: 3 }),
         (
             "Segment/Degenerate",
             S::Segment(G::Degenerate {
@@ -5635,17 +5654,8 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
         ),
         ("SliverLoop", E::SliverLoop { loop_index: 1 }),
         (
-            "MultipleOuterLoops",
-            E::MultipleOuterLoops {
-                outer_loops: vec![0, 2],
-            },
-        ),
-        (
-            "NestingTooDeep",
-            E::NestingTooDeep {
-                loop_index: 2,
-                depth: 2,
-            },
+            "NestingContradicted",
+            E::NestingContradicted { loop_index: 2 },
         ),
         (
             "RayCastingExhausted",
@@ -5862,6 +5872,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 radius: gl(0.1),
                 corners: Vec::new(),
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6132,6 +6143,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 }],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6158,6 +6170,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: Some(0),
+                asked: None,
             },
         ),
         (
@@ -6191,6 +6204,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6218,6 +6232,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6255,6 +6270,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: Some(1),
+                asked: None,
             },
         ),
         (
@@ -6266,6 +6282,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     reason: CornerReason::OutsideAnchors(CornerWindow::BehindIncomingRay),
                 }],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6277,6 +6294,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     reason: CornerReason::PointOffTrimmedRun,
                 }],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         (
@@ -6294,6 +6312,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                     },
                 ],
                 radius_lever_of: None,
+                asked: None,
             },
         ),
         ("Band", P::Band(band_error())),
@@ -6580,6 +6599,24 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "OutputRead",
                 EvalError::OutputRead {
                     var: editor_core::VarId::new(0, tagged(7)),
+                },
+            ),
+            (
+                "NoThread",
+                EvalError::NoThread(Box::new(editor_core::NoThread {
+                    table: editor_core::VarId::new(0, tagged(7)),
+                    name: editor_core::ThreadName::new("M7.5").expect("a name"),
+                    near: ["M6", "M7", "M8"]
+                        .map(|name| editor_core::ThreadName::new(name).expect("a name"))
+                        .to_vec(),
+                    of_another_pitch: None,
+                })),
+            ),
+            (
+                "ThreadLengthNotPositive",
+                EvalError::ThreadLengthNotPositive {
+                    size: editor_core::VarId::new(0, tagged(7)),
+                    which: editor_core::ThreadLength::Pitch,
                 },
             ),
             (
@@ -8176,6 +8213,19 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         face,
                         kind: geom::SurfaceKind::Plane,
                         width: 0.0005,
+                        at_a_seam: false,
+                    }),
+                },
+            ),
+            (
+                "MovedCornersPass",
+                R::MovedCornersPass {
+                    edge,
+                    cause: topo::PassCause::UsedUp(topo::UsedUp {
+                        face,
+                        kind: geom::SurfaceKind::Plane,
+                        width: 0.0005,
+                        at_a_seam: true,
                     }),
                 },
             ),
@@ -8623,7 +8673,9 @@ fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFind
     let cap = |node| editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(node)),
-        path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(
+            editor_core::CapEnd::End,
+        )],
     };
     let read = |n| editor_core::VarId::new(0, tagged(n));
     let built = |node, maps| {
@@ -8749,7 +8801,9 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 face: editor_core::StableName {
                     kind: editor_core::EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(9)),
-                    path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(
+                        editor_core::CapEnd::End,
+                    )],
                 },
             }],
         })
@@ -8761,7 +8815,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         face: editor_core::StableName {
             kind: editor_core::EntityKind::Face,
             node: RecipeNodeId::new(0, tagged(9)),
-            path: vec![editor_core::RoleSeg::Cap(cap)],
+            path: vec![editor_core::test_support::synthetic_cap(cap)],
         },
     };
     let part = std::sync::Arc::new(editor_core::ProfileDoc::empty_derived(
@@ -8808,7 +8862,9 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             face: Box::new(editor_core::StableName {
                 kind: editor_core::EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(node)),
-                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(
+                    editor_core::CapEnd::End,
+                )],
             }),
         };
         let plane = kind == editor_core::VarKind::Plane;

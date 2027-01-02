@@ -148,6 +148,7 @@ use pncad::sweep::{
     ExtrudeError, LoftError, MatchError, PathSweepError, ProfileRefusal, RevolveError,
     ScrewSweepError, SegmentError, SkinError, TubeError,
 };
+use pncad::tolerance::{ToleranceEnvError, ToleranceEnvErrorKind};
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
     BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, DraftError, EntityId,
@@ -288,6 +289,7 @@ pub fn recorded_program_error_tag(err: &RecordedProgramError) -> &'static str {
         RecordedProgramError::Literal(inner) => expr_dimension_error_tag(inner),
         RecordedProgramError::SubdivisionCount(_) => "subdivision_count",
         RecordedProgramError::CarrierInChain => "carrier_in_chain",
+        RecordedProgramError::NoStepForVerb(_) => "no_step_for_verb",
         RecordedProgramError::NotationOffProgram { .. } => "notation_off_program",
         RecordedProgramError::NotationBeforeAnyStep { .. } => "notation_before_any_step",
     }
@@ -415,6 +417,7 @@ pub fn boundary_edit_tag(refusal: BoundaryEdit<'_>) -> &'static str {
         BoundaryEdit::Pin(refusal) => pin_refusal_tag(refusal),
         BoundaryEdit::ParamName(_) => "param_name_not_an_identifier",
         BoundaryEdit::Label(fault) => label_fault_tag(fault),
+        BoundaryEdit::Threads(fault) => thread_table_fault_tag(fault),
     }
 }
 
@@ -426,7 +429,20 @@ pub fn boundary_edit_inner_tag(refusal: BoundaryEdit<'_>) -> Option<&'static str
         BoundaryEdit::NameSerialize
         | BoundaryEdit::Pin(_)
         | BoundaryEdit::ParamName(_)
-        | BoundaryEdit::Label(_) => None,
+        | BoundaryEdit::Label(_)
+        | BoundaryEdit::Threads(_) => None,
+    }
+}
+
+/// The stable tag for what is refused as a table of threads, or as a
+/// thread's name.
+pub fn thread_table_fault_tag(fault: &pncad::document::ThreadTableFault) -> &'static str {
+    use pncad::document::ThreadTableFault;
+    match fault {
+        ThreadTableFault::Name { .. } => "thread_table_name",
+        ThreadTableFault::NoSource => "thread_table_no_source",
+        ThreadTableFault::Twice { .. } => "thread_table_twice",
+        ThreadTableFault::NotPositive { .. } => "thread_table_not_positive",
     }
 }
 
@@ -526,6 +542,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
         SlotId::DraftAngle => "draft_angle",
+        SlotId::LeastDraft => "least_draft",
         SlotId::RevolveAngle => "revolve_angle",
         SlotId::TubeMajorRadius => "tube_major_radius",
         SlotId::TubeMinorRadius => "tube_minor_radius",
@@ -598,6 +615,8 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Source => "source",
         S::Measured(..) => "measured",
         S::Cleared(_) => "cleared",
+        S::Released => "released",
+        S::Leaning => "leaning",
         S::Tool => "tool",
         S::From => "from",
         S::Cut(_) => "cut",
@@ -609,6 +628,16 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Body => "body",
         S::Plane => "plane",
         S::Space => "target_space",
+    }
+}
+
+/// The stable tag for why a least draft claim asks nothing
+/// (`LeastDraftRefusal`).
+pub fn least_draft_refusal_tag(refusal: &pncad::document::LeastDraftRefusal) -> &'static str {
+    use pncad::document::LeastDraftRefusal as R;
+    match refusal {
+        R::NoFaces => "no_faces",
+        R::Angle(_) => "angle",
     }
 }
 
@@ -696,11 +725,14 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::UnknownVar { .. } => "unknown_var",
         EditError::VarNameTaken { .. } => "var_name_taken",
         EditError::FreshUnheld { .. } => "fresh_unheld",
+        EditError::FreshUnreadable { .. } => "fresh_unreadable",
+        EditError::TextIdsRefused { .. } => "text_ids_refused",
         EditError::FreshKind { .. } => "fresh_kind",
         EditError::FreshUnread { .. } => "fresh_unread",
         EditError::VarNameUnchanged { .. } => "var_name_unchanged",
         EditError::AnonymousVarUnread { .. } => "anonymous_var_unread",
         EditError::SharedVarNeedsName { .. } => "shared_var_needs_name",
+        EditError::ThreadsUnnamed { .. } => "threads_unnamed",
         EditError::DeleteAnonymousVar { .. } => "delete_anonymous_var",
         EditError::VarKindFixed { .. } => "var_kind_fixed",
         EditError::NotAFreeVar { .. } => "not_a_free_var",
@@ -1120,6 +1152,8 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // The draft, as the shell.
         C::Draft => "draft",
         C::DraftLaneUnsupported => "draft_lane_unsupported",
+        // A least draft claim that asks nothing.
+        C::LeastDraft => "least_draft",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1287,6 +1321,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
         NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
         NodeErrorKind::DraftLaneUnsupported { .. } => None,
+        NodeErrorKind::LeastDraft { error } => Some(least_draft_refusal_tag(error)),
         NodeErrorKind::WitnessBifurcation(_) => None,
         NodeErrorKind::Part { .. } => None,
         NodeErrorKind::Mate(_) => None,
@@ -1371,11 +1406,18 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::FreshUnheld { .. } => None,
         EditError::FreshKind { .. } => None,
         EditError::FreshUnread { .. } => None,
+        EditError::FreshUnreadable { .. } => None,
+        EditError::TextIdsRefused { fault, .. } => Some(match fault {
+            pncad::document::TextIdFault::Count { .. } => "count",
+            pncad::document::TextIdFault::NotThisTexts { .. } => "not_this_texts",
+            pncad::document::TextIdFault::Repeated { .. } => "repeated",
+        }),
         EditError::SlotUnresolvedVar { .. } => None,
         EditError::PayloadUnresolvedVar { .. } => None,
         EditError::VarNameUnchanged { .. } => None,
         EditError::AnonymousVarUnread { .. } => None,
         EditError::SharedVarNeedsName { .. } => None,
+        EditError::ThreadsUnnamed { .. } => None,
         EditError::DeleteAnonymousVar { .. } => None,
         EditError::VarKindFixed { .. } => None,
         EditError::NotAFreeVar { .. } => None,
@@ -1441,7 +1483,6 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
             pncad::document::SourceFault::Kind { .. } => "kind",
             pncad::document::SourceFault::IndexNotCount { .. } => "index_not_count",
             pncad::document::SourceFault::IndexRank { .. } => "index_rank",
-            pncad::document::SourceFault::Fresh => "fresh",
         }),
         EditError::PlacementReadsNoSource { .. } => None,
         EditError::TwoBinders { .. } => None,
@@ -1452,6 +1493,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::BoundShape { fault, .. } => Some(match fault {
             pncad::document::BoundShapeFault::NotAnAssertion => "not_an_assertion",
             pncad::document::BoundShapeFault::BandOverValue => "band_over_value",
+            pncad::document::BoundShapeFault::OneShape => "one_shape",
             pncad::document::BoundShapeFault::Unchanged { .. } => "unchanged",
         }),
     }
@@ -1502,8 +1544,7 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::TangentJointOnFullTurn { .. } => "tangent_joint_on_full_turn",
         ProfileError::TangencyContradicted { .. } => "tangency_contradicted",
         ProfileError::SliverLoop { .. } => "sliver_loop",
-        ProfileError::MultipleOuterLoops { .. } => "multiple_outer_loops",
-        ProfileError::NestingTooDeep { .. } => "nesting_too_deep",
+        ProfileError::NestingContradicted { .. } => "nesting_contradicted",
         ProfileError::RayCastingExhausted { .. } => "ray_casting_exhausted",
         ProfileError::Escalated { .. } => "escalated",
         ProfileError::Structure(_) => "structure",
@@ -1848,6 +1889,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
+        BooleanErrorKind::FaceCutApart => "face_cut_apart",
         BooleanErrorKind::CoincidentWedges => "coincident_wedges",
     }
 }
@@ -1951,6 +1993,7 @@ pub fn profile_refusal_tag(err: &ProfileRefusal) -> &'static str {
     match err {
         ProfileRefusal::Invalid(_) => "invalid_profile",
         ProfileRefusal::Empty => "empty_profile",
+        ProfileRefusal::SeveralRegions { .. } => "several_regions",
         ProfileRefusal::Segment(inner) => segment_error_tag(inner),
     }
 }
@@ -2063,6 +2106,7 @@ pub fn screw_sweep_error_tag(err: &ScrewSweepError) -> &'static str {
     match err {
         ScrewSweepError::Band(_) => "band",
         ScrewSweepError::EmptyProfile => "empty_profile",
+        ScrewSweepError::SeveralRegions { .. } => "several_regions",
         ScrewSweepError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ScrewSweepError::NotCertifying => "not_certifying",
         ScrewSweepError::Axis { .. } => "axis",
@@ -2552,11 +2596,13 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::NameOnMissingVar { .. } => "name_on_missing_var",
         SnapshotError::IndexSeat { .. } => "index_seat",
         SnapshotError::VarNameTwice { .. } => "var_name_twice",
+        SnapshotError::TextIds { .. } => "text_ids",
         SnapshotError::ReaderOfUnmintedVar { .. } => "reader_of_unminted_var",
         SnapshotError::SlotVarKind { .. } => "slot_var_kind",
         SnapshotError::PayloadVarKind { .. } => "payload_var_kind",
         SnapshotError::AnonymousVarUnread { .. } => "anonymous_var_unread",
         SnapshotError::SharedVarNeedsName { .. } => "shared_var_needs_name",
+        SnapshotError::ThreadsUnnamed { .. } => "threads_unnamed",
         SnapshotError::DefinitionReadsUnmintedVar { .. } => "definition_reads_unminted_var",
         SnapshotError::DefinitionVarKind { .. } => "definition_var_kind",
         SnapshotError::DefinitionCycle { .. } => "definition_cycle",
@@ -2589,6 +2635,9 @@ pub fn persist_error_tag(err: &PersistError) -> &'static str {
         PersistError::Serialize { .. } => "serialize",
         PersistError::HeaderId { .. } => "header_id",
         PersistError::IdMismatch { .. } => "id_mismatch",
+        PersistError::FileMissing { .. } => "file_missing",
+        PersistError::FileMismatched { .. } => "file_mismatched",
+        PersistError::FileUnnamed { .. } => "file_unnamed",
         PersistError::Parse { .. } => "parse",
         PersistError::Unreadable { .. } => "unreadable",
         // The document layer's own refusal, crossing whole: the word
@@ -2882,6 +2931,7 @@ pub fn product_error_tag(err: &pncad::document::ProductError) -> &'static str {
 /// pre-checked).
 pub fn expr_dimension_error_tag(err: &DimensionError) -> &'static str {
     match err {
+        DimensionError::ThreadLengthOther { .. } => "thread_length_other",
         DimensionError::Mismatch { .. } => "mismatch",
         DimensionError::MulNeedsScalar { .. } => "mul_needs_scalar",
         DimensionError::DivNeedsScalarDivisor { .. } => "div_needs_scalar_divisor",
@@ -2942,7 +2992,9 @@ pub fn parse_error_tag(err: &ParseError) -> &'static str {
         ParseError::UnknownUnit { .. } => "unknown_unit",
         ParseError::UnknownFunction { .. } => "unknown_function",
         ParseError::WrongArity { .. } => "wrong_arity",
+        ParseError::UnknownSizeLength { .. } => "unknown_size_length",
         ParseError::UnknownParam { .. } => "unknown_param",
+        ParseError::NoNumber { .. } => "no_number",
         ParseError::Dimension { .. } => "dimension",
     }
 }
@@ -2992,6 +3044,8 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
     match err {
         EvalError::UnresolvedVar { .. } => "unresolved_var",
         EvalError::OutputRead { .. } => "output_read",
+        EvalError::NoThread(_) => "no_thread",
+        EvalError::ThreadLengthNotPositive { .. } => "thread_length_not_positive",
         EvalError::VarKindMismatch { .. } => "var_kind_mismatch",
         EvalError::DefinitionRefused { .. } => "definition_refused",
         EvalError::IndexOutsideMember { .. } => "index_outside_member",
@@ -3158,7 +3212,8 @@ pub fn inline_error_tag(err: &InlineError) -> &'static str {
         InlineError::EpsilonSeam { .. } => "epsilon_seam",
         InlineError::PartCarriesMetadata { .. } => "part_carries_metadata",
         InlineError::VarNameConflict { .. } => "var_name_conflict",
-        InlineError::UnreadPose { .. } => "unread_pose",
+        InlineError::UnreadInPart { .. } => "unread_in_part",
+        InlineError::UnreadUncarried { .. } => "unread_uncarried",
         InlineError::UnresolvedVarCrossesCut { .. } => "unresolved_var_crosses_cut",
         InlineError::SelectionSpansMembers { .. } => "selection_spans_members",
         InlineError::InstanceBodyNameReferenced { .. } => "instance_body_name_referenced",
@@ -3183,6 +3238,12 @@ pub fn flatten_error_tag(err: &FlattenError) -> &'static str {
         FlattenError::ReadUncarried { .. } => "read_uncarried",
         FlattenError::SelectionSpansMembers { .. } => "selection_spans_members",
         FlattenError::BothNamed { .. } => "both_named",
+        FlattenError::ProductOfMember { .. } => "product_of_member",
+        FlattenError::PickOfMember { .. } => "pick_of_member",
+        FlattenError::PickOfNoPiece { .. } => "pick_of_no_piece",
+        FlattenError::MemberNameUncarried { .. } => "member_name_uncarried",
+        FlattenError::AppearanceUncarried { .. } => "appearance_uncarried",
+        FlattenError::UnreadUncarried { .. } => "unread_uncarried",
         FlattenError::Edit { .. } => "flatten_edit",
     }
 }
@@ -4010,6 +4071,17 @@ pub fn step_handle_refusal_tag(refusal: &StepHandleRefusal) -> &'static str {
         StepHandleRefusal::StepIds(_) => "step_ids",
         StepHandleRefusal::RoleNotDrawn { .. } => "role_not_drawn",
         StepHandleRefusal::Repeated { .. } => "repeated_loop",
+    }
+}
+
+/// The stable tag for a refused tolerance variable
+/// (`ToleranceError.variant`).
+pub fn tolerance_env_error_tag(err: &ToleranceEnvError) -> &'static str {
+    match err.kind {
+        ToleranceEnvErrorKind::Unparsable => "unparsable",
+        ToleranceEnvErrorKind::Invalid { .. } => "invalid",
+        ToleranceEnvErrorKind::BelowFloor { .. } => "below_floor",
+        ToleranceEnvErrorKind::NoHeadroom { .. } => "no_headroom",
     }
 }
 

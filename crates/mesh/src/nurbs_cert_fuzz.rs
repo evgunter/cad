@@ -20,7 +20,7 @@ test_utils::gated_to![
 ];
 
 use crate::nurbs_cert::tests::{
-    Domination, fold_bound, nurbs_face_bound, sample_worst, whole_net_bound,
+    Domination, fold_bound, nurbs_face_bound, sample_worst, straight_wall, whole_net_bound,
 };
 use crate::nurbs_cert::*;
 use geom::NurbsSurface;
@@ -75,6 +75,103 @@ fn split_steps_stay_on_the_ellipse_and_inside_the_cap() {
                 fuzz::replay()
             );
         }
+    }
+}
+
+/// **A leaning chart's steps** stay on the same ellipse, are no wider than
+/// the chart and keep within their own aspect; and where neither of those
+/// binds they use the whole budget. *Red where* the root taken at the
+/// chart's width is the wrong one.
+#[test]
+fn leaning_steps_stay_on_the_ellipse_and_inside_the_chart() {
+    let mut rng = fuzz::start("nurbs_cert::leaning_steps");
+    let mut stopped = 0;
+    for _ in 0..fuzz::scaled(500) {
+        let mut mag = |lo: f64, hi: f64| 10.0f64.powf(rng.range(lo, hi));
+        let b = NurbsFaceBound {
+            // The rounding of a slope's worth, or none.
+            muu: if mag(-1.0, 1.0) < 1.0 {
+                0.0
+            } else {
+                mag(-20.0, -12.0)
+            },
+            muv: mag(-5.0, 1.0),
+            mvv: mag(-5.0, 1.0),
+            mu1: mag(-3.0, 0.0),
+            mv1: mag(-3.0, 0.0),
+        };
+        let (budget, width) = (mag(-8.0, -3.0), mag(-1.0, 1.0));
+        let s = b.leaning_steps(width, budget);
+        let q = b.muu * s.hu.powi(2) + 2.0 * b.muv * s.hu * s.hv + b.mvv * s.hv.powi(2);
+        let aspect = (s.hu * b.mu1) / (s.hv * b.mv1);
+        let (most, near) = (true_aspect(), 1.0 + 1e-9);
+        let say = || format!("{s:?} for {b:?} — {}", fuzz::replay());
+        assert!(s.hu <= width && q <= budget * near, "{}", say());
+        assert!(
+            aspect <= most * near && 1.0 <= aspect * most * near,
+            "{}",
+            say()
+        );
+        if !s.cap {
+            stopped += 1;
+            assert!(q * near >= budget, "{}", say());
+        }
+    }
+    assert!(stopped > 0, "a chart's width stops a step");
+}
+
+/// **A leaning chart's certificate is of the screw as well as of its fit.**
+/// Of a wall whose fit is as loose as its tolerance lets it be, triangles
+/// with their corners on the fit are measured against both at the chart's
+/// own points: neither is further than the certificate, and at its
+/// closest it is at most four times as far. A triangle too small to sag shows what the fit
+/// alone is off by, which the certificate must cover. *Red where* the fit's
+/// distance is not charged, or either door of the chart leans the wrong way.
+#[test]
+fn a_leaning_charts_certificate_is_of_its_screw() {
+    use geom_core::Point3;
+    let mut rng = fuzz::start("nurbs_cert::leaning_cert");
+    for climb in [1.0e-3, -1.0e-3, 12.0e-3] {
+        let (swept, surface) = straight_wall(climb);
+        let grid = straight_grid(&surface).expect("a straight wall");
+        let (lean, end) = (grid.lean(), surface.approx().unwrap().window().v.1);
+        let on = |uw: (f64, f64)| {
+            let (u, v) = lean.own(uw);
+            (surface.eval(u, v), swept.at(u, v * swept.rise / end))
+        };
+        let mut worst = 0.0_f64;
+        for _ in 0..fuzz::scaled(400) {
+            let size = 10.0f64.powf(rng.range(-4.0, -0.5));
+            let (u, v) = (
+                rng.range(0.0, 1.0 - size),
+                rng.range(0.0, end * (1.0 - size)),
+            );
+            let uv: [[f64; 2]; 3] = core::array::from_fn(|_| {
+                let v = v + end * size * rng.unit() * 0.2;
+                let (u, w) = lean.laid((u + size * rng.unit(), v));
+                [u, w]
+            });
+            let cert = grid.cert(uv);
+            let at = uv.map(|p| on((p[0], p[1])).0);
+            for k in [
+                [0.5, 0.5, 0.0],
+                [0.0, 0.5, 0.5],
+                [0.5, 0.0, 0.5],
+                [1.0 / 3.0; 3],
+            ] {
+                let sum = |f: &dyn Fn(usize) -> f64| (0..3).map(|i| k[i] * f(i)).sum::<f64>();
+                let flat = Point3::new(sum(&|i| at[i].x), sum(&|i| at[i].y), sum(&|i| at[i].z));
+                let (fit, screw) = on((sum(&|i| uv[i][0]), sum(&|i| uv[i][1])));
+                let far = (flat - fit).norm().max((flat - screw).norm());
+                assert!(
+                    far <= cert * (1.0 + 1e-9),
+                    "{far:e} over {cert:e} — {}",
+                    fuzz::replay()
+                );
+                worst = worst.max(far / cert);
+            }
+        }
+        assert!(worst >= 0.25, "{climb}: {worst}");
     }
 }
 

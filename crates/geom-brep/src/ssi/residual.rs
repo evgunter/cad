@@ -89,13 +89,15 @@ geom_core::decisions! {
     }
 }
 
-/// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
+/// What of a partner turns with it ([`ImplicitForm::turns_with`],
+/// [`ImplicitForm::plane_turns`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Turns {
     /// The partner's origin: a sphere's or a torus's centre, a point of a
-    /// cylinder's or a cone's axis.
+    /// cylinder's or a cone's axis or of a plane.
     pub(crate) centre: [Interval; 3],
-    /// Its axis, a unit vector; `None` for a sphere, which has none.
+    /// Its axis, a plane's its normal, a unit vector; `None` for a sphere,
+    /// which has none.
     pub(crate) axis: Option<[Interval; 3]>,
 }
 
@@ -283,7 +285,15 @@ impl ImplicitForm {
     /// read against it in stands on ([`super::enclose::Seat`]): a
     /// cylinder's, a cone's or a torus's axis, and of a sphere its centre
     /// alone: its three stored axes are a choice, as the others' reference
-    /// direction is. `None` for a plane, whose readings are the world's.
+    /// direction is.
+    ///
+    /// `None` for a plane, whose readings but one are the world's: the
+    /// slope of a wall across it is read in its own frame
+    /// ([`Self::plane_turns`]). *Not yet* the rest
+    /// (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`):
+    /// a wall's derivative that is exactly zero in the world's axes is a
+    /// rounding wide in another frame, and the tube's probe then no longer
+    /// names the chart as constant across the locus.
     pub(crate) fn turns_with(&self) -> Option<Turns> {
         let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
         let axis = match self.whole() {
@@ -297,6 +307,15 @@ impl ImplicitForm {
         Some(Turns {
             centre: [self.origin.x, self.origin.y, self.origin.z],
             axis,
+        })
+    }
+
+    /// **What of a plane turns with it**: its origin and its normal. `None`
+    /// for a curved partner ([`Self::turns_with`]).
+    pub(crate) fn plane_turns(&self) -> Option<Turns> {
+        self.constant_gradient().map(|n| Turns {
+            centre: [self.origin.x, self.origin.y, self.origin.z],
+            axis: Some([n.x, n.y, n.z]),
         })
     }
 
@@ -680,7 +699,7 @@ impl<'a> ImplicitWall<'a> {
         let speed = charted.speeds().max();
         let floor = super::exhaust::SweepFloor::chart(
             root,
-            domain.floor(band),
+            domain.scale().floor(band),
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
@@ -740,7 +759,7 @@ impl<'a> ImplicitWall<'a> {
             speeds: self.charted.speeds(),
             partner: form,
             tol: self.tol,
-            floor: self.domain.floor(self.band),
+            floor: self.domain.scale().floor(self.band),
             extent: self.domain.extent,
             band: self.band,
         }

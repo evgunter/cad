@@ -1288,7 +1288,7 @@ fn definition_reads(doc: &ProfileDoc, var: VarId) -> BTreeSet<VarId> {
         .and_then(|held| held.def().defined())
         .expect("a defined variable")
         .var_reads(&mut reads);
-    reads.into_iter().map(|(read, _)| read).collect()
+    reads.into_iter().map(|read| read.var).collect()
 }
 
 /// Row 12's inline half: every part variable crosses as an id the host

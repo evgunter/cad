@@ -380,7 +380,8 @@ pub struct Nurbs {
     /// Bands the shipped schedule emitted.
     pub bands: f64,
     /// The constraint-activity indicator (TESS-SPLIT): bands whose
-    /// step selection the 3-D aspect cap clamped.
+    /// step selection a 3-D aspect bound clamped: the cap at 16, or a
+    /// leaning wall's own, which is tighter.
     pub cap_bands: f64,
     /// Always 0: no band schedule projects a band onto another column
     /// count. The column stays until the budget lane's re-cut drops it
