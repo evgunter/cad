@@ -2,7 +2,7 @@
 id: a-corner-is-divided-by-a-direction-that-the-kernel-draws
 kind: issue
 title: A corner of half a turn or more is cut by a direction that the kernel draws, and the cut decides whether a pose refuses
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P0
 cost: H

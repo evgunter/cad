@@ -33,3 +33,9 @@ Traced by run on 4892f510347; the detail is in the row on `pointlink/a-corner-of
 - So it is not one cause for both, as BOXFINISH had thought.
 
 Decided: two PRs, each single, full, letter M. A touch read at one end is left out only where the other end's pair exists and reads otherwise (the alternative, to leave out every such touch, would hide an end that is really missing). The horn is cured in the walk now and is carried over by the P0, and does not wait for it.
+
+## 2027-01-02 18:05Z — the P0 is dispatched: the pierce
+
+One lane, `pointlink/the-pierce-reads-whole-corners`, stacked on PR 11970 at c5f59104765 (BOXFINISH's word that the undivided star, `corner_pass::sides_passed` and the arc table keep their signatures). Its first phase gets the readings of its rows by run, and no code of the cure is written before I have read them, as the plan asks. Vertex against vertex follows it as a PR of its own. Tier: dual, letter H, so two reviewers at once on one frozen head.
+
+It runs on this session's machine, since the account's limit of sessions was reached today (FINETHREAD, 16:35Z).
