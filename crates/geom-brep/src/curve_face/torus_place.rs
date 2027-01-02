@@ -112,7 +112,8 @@ impl<T: Decide> LineOnTorus<T> {
         let whole = (self.major + self.minor).middle().ok_or(Unsettled::Reach)?;
         let mut held = Vec::with_capacity(N);
         for (i, &at) in near.iter().enumerate() {
-            // Two of the ring's own reaches past an outer root is outside it.
+            // A root is within the ring's own reach `R + r` of the line's nearest
+            // point to its centre, so four of them past it is outside the tube.
             let lo = match i.checked_sub(1) {
                 Some(before) => bracket_mid((near[before], at)),
                 None => at - 4.0 * whole,
@@ -152,8 +153,8 @@ impl<T: Decide> LineOnTorus<T> {
     /// It takes Newton's step while each is at most half of the last. Where one
     /// is not, the place is a rounding from the crossing and the window's other
     /// end may be far, so it strides that step twice as long, and twice again,
-    /// until it is past the crossing. A step out of the window is its half. It
-    /// ends where `g` does not read apart from
+    /// until it is past the crossing. Where a step leaves the window, the next
+    /// place is the window's half. It ends where `g` does not read apart from
     /// zero (at a point scalar, where it is zero), where the step is too short to
     /// move the place, or where `g` reads at a new place what it reads at the
     /// end that the place would replace: nothing between the two is told apart,
@@ -232,8 +233,10 @@ impl<T: Decide> LineOnTorus<T> {
         if lo.total_cmp(&hi).is_eq() {
             return Some(step);
         }
+        let (mut from, mut to) = (at, at);
         loop {
-            let (from, to) = (at - 2.0 * (at - lo).max(0.0), at + 2.0 * (hi - at).max(0.0));
+            from = from.min(at - 2.0 * (at - lo));
+            to = to.max(at + 2.0 * (hi - at));
             if !(window.ends.0 < from && to < window.ends.1) {
                 return None;
             }
