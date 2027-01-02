@@ -3198,7 +3198,7 @@ fn move_charts_reading<T: Decide + crate::props::AtRestPolicy>(
         tol,
         T::section_lane(),
     )?;
-    let surface_of = |key: SurfaceKey| surface_after(body, &charts, key);
+    let surface_of = |key: SurfaceKey| surface_after(body, charts, key);
     let moved = corners.moved_points();
     let vertex_groups = corners.groups.clone();
     let wall = |key| as_moved(body, (charts, &slots), key);

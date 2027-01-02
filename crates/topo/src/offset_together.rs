@@ -734,6 +734,8 @@ pub(crate) fn solve_planar_corner<T: Decide>(
     'triples: for (i, a) in at.iter().enumerate() {
         for (j, b) in at.iter().enumerate().skip(i + 1) {
             for c in at.iter().skip(j + 1) {
+                // question-mark: which — the corner is the first triple's that resolves it, and one
+                // in the band may be the first.
                 if corner_resolves(a.0.get().dot(b.0.cross(c.0)), arms, band)? {
                     solved = Some(UnitVec3::meet([a.0, b.0, c.0], [a.1, b.1, c.1]));
                     break 'triples;
