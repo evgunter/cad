@@ -435,19 +435,6 @@ fn an_unminted_apex_touch(e: &BooleanError) -> bool {
     )
 }
 
-/// Whether `e` is the march's refusal of a tube no probe rung read.
-fn a_silent_tube_probe(e: &BooleanError) -> bool {
-    matches!(
-        e,
-        BooleanError::GermSectionUnbuilt {
-            why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
-                geom_brep::SsiError::TubeProbeSilent { .. }
-            )),
-            ..
-        }
-    )
-}
-
 /// **A rod stopping short of a whole cone's apex reads the apex the cone
 /// holds** (C3): the cone of `F`'s carrier from its base at `y = 0` to its
 /// apex, every face of it reaching the apex, against each of [`RODS`] cut
@@ -550,10 +537,12 @@ fn a_rod_stopping_short_of_a_whole_cones_apex_reads_the_apex_it_holds() {
 /// member orders. The cover's window along the axis ends the apex's side
 /// at the faces' own top (less the door's pad), `10⁻³` short of the apex:
 /// the apex is `ConeStance::Clear`, and the arcs crossing the top's rim
-/// keep their room past it. At `ε = 1e-6` the node's pose turned refuses
-/// at its march (`TubeProbeSilent`, of every probe rung); main refuses
-/// every pose here (the node `Escalated(Coincidence(Section, Moot))`, the
-/// touch `Carry(Unminted(ApexTouch))`).
+/// keep their room past it. The apex's cube is handed to the march
+/// unlisted, so the steps beside it are graded: without that the node's
+/// pose turned refuses at its march (`TubeProbeSilent`, of every probe
+/// rung) at the default ε and `1e-6`, once main's march leaves its exit by
+/// a structure test (PR 12424). Main refuses every pose here (the touch
+/// `Carry(Unminted(ApexTouch))`).
 ///
 /// Red where the window's end the apex stands past is moved halfway to
 /// the apex (PR 12227's frozen head, mutant `near-halved`: the node turned
@@ -562,7 +551,6 @@ fn a_rod_stopping_short_of_a_whole_cones_apex_reads_the_apex_it_holds() {
 /// stations, so this is the window's `hi`).
 #[test]
 fn a_rod_through_a_frustum_a_thousandth_short_of_its_apex_builds_every_op() {
-    let tol = Tol::witness();
     let top = APEX_Y - 1e-3;
     for (stance, (x0, y0)) in RODS {
         let rho = x0.hypot(y0 - APEX_Y);
@@ -584,20 +572,13 @@ fn a_rod_through_a_frustum_a_thousandth_short_of_its_apex_builds_every_op() {
             }
             .posed(pose);
             let (rod, sr, vr) = rod_over((x0, y0), (-ROD_HALF, ROD_HALF), &pose);
-            let refuses = stance == "node" && where_ == "turned" && tol.eps() >= 1e-6;
             every_op_is(
                 &format!("F short by 1e-3 × the rod ({stance}), {where_}"),
                 (&f, &|q| sf.depth(q)),
                 (&rod, &|q| sr.depth(q)),
                 (vf, vr, vi),
                 (&pose, 10.0 * err + 1e-7, 2.1),
-                &|_| {
-                    if refuses {
-                        Outcome::Refuses("the march's silent tube probe", a_silent_tube_probe)
-                    } else {
-                        Outcome::Builds
-                    }
-                },
+                &|_| Outcome::Builds,
             );
         }
     }
