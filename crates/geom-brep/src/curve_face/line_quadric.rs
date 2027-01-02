@@ -2017,6 +2017,70 @@ mod line_cone_rows {
         }
     }
 
+    /// **A root stands on the cone however far off the line's other root is.**
+    /// A line that passes `200ε` from a cone's apex and meets the wall again up
+    /// to a kilometre on, so that it runs nearly along a generator, over its
+    /// whole run: each root answered stands within ε of the wall, by the
+    /// residual formed there from the apex, whose own rounding is under a tenth
+    /// of the least ε. The near root is read again by a slope that the far
+    /// root's distance cancels, so how often it is read again is what this asks.
+    fn roots_off_the_wall(eps: f64) {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let mut answered = 0;
+        let mut off = Vec::new();
+        for half_angle in [0.3_f64, 0.8, 0.91, 1.2] {
+            let (sin, cos) = half_angle.sin_cos();
+            for far in [30.0, 100.0, 300.0, 1000.0] {
+                for turn in 0..12 {
+                    let (up, out) = (f64::from(turn) * 0.5).sin_cos();
+                    let near = Point3::new(
+                        200.0 * eps * out * 0.8,
+                        200.0 * eps * 0.6,
+                        200.0 * eps * up * 0.8,
+                    );
+                    let d = Point3::new(far * sin, 0.0, far * cos) - near;
+                    let line = geom::Line {
+                        origin: near,
+                        dir: geom_core::UnitVec3::along(d),
+                    };
+                    let run = (-1e4 * eps, 1.2 * far);
+                    let Ok(Ok(ConeRoots::Two(ts))) =
+                        line_cone_roots(line, upright(half_angle), run, band)
+                    else {
+                        continue;
+                    };
+                    answered += 1;
+                    for t in ts.into_iter().filter(|t| (run.0..run.1).contains(t)) {
+                        let p = near + line.dir.get() * t;
+                        let stands = p.x.hypot(p.y) * cos - p.z.abs() * sin;
+                        if stands.abs() > eps {
+                            off.push((half_angle, far, turn, t, stands / eps));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(answered > 60, "the lines are answered: {answered}");
+        assert!(
+            off.is_empty(),
+            "{} of {answered} lines have a root off the wall, by this many ε: {off:?}",
+            off.len()
+        );
+    }
+
+    /// [`roots_off_the_wall`] at 1e-9. Red where no root is read again.
+    #[test]
+    fn a_root_beside_the_apex_stands_on_the_cone_however_far_the_other_is() {
+        roots_off_the_wall(1e-9);
+    }
+
+    /// [`roots_off_the_wall`] at the least ε. Red where the slope that a root is
+    /// read again by is the one that the far root's distance cancels.
+    #[test]
+    fn a_root_beside_the_apex_stands_on_the_cone_at_the_least_eps() {
+        roots_off_the_wall(1.37e-12);
+    }
+
     /// **An edge through the apex has its one double root there**, as one
     /// passing within the band of it: the cone's form is homogeneous about
     /// the apex, so the caller places the root on the face's apex vertex.
