@@ -434,9 +434,10 @@ fn foot_of<T: Decide>(face: &ConeFace<'_, T>, at: Point3<T>, by: Vec3<T>) -> Foo
 /// centre's height, to its own digits: a difference of two lengths of the
 /// cone's radius, where a small face of a wide cone has none of them. It is
 /// the stand of one of its points, `by` off its centre, which is read so
-/// ([`Real::cone_foot`]), less what that point's own distance from the axis
-/// misses `R` by: `|by|`'s rounding, the centre's offset along it, and its
-/// lean along the axis.
+/// ([`Real::cone_foot`]), less what that point's own distance `ρ` from the
+/// axis misses `R` by and its lean along the axis. `ρ² − R²` is the centre's
+/// offset, `|by|`'s rounding and that lean alone, so the difference is read
+/// to its own digits too.
 fn rim_stand<T: Decide>(
     face: &ConeFace<'_, T>,
     (rim, at): (&geom::Circle<T>, Point3<T>),
@@ -446,13 +447,17 @@ fn rim_stand<T: Decide>(
     let radius = rim.radius();
     let by = rim.u_ref() * radius;
     let none = [T::zero(); 3];
+    let k = face.axis * face.nappe;
     let long = T::sphere_offset(arr(by), none, radius);
-    let off = centre.radial.dot(by) / radius;
-    let up = T::difference_dot(arr(by), none, arr(face.axis * face.nappe));
-    let square = centre.radial.norm_squared() + up.powi(2) + long.powi(2);
-    let second = (square * T::integer(2) / radius).left_out();
+    let up = T::difference_dot(arr(by), none, arr(k));
+    // `ρ² − R²` over `ρ + R`.
+    let square = centre.radial.norm_squared()
+        + centre.radial.dot(by) * T::integer(2)
+        + long * (radius + radius + long)
+        - up.powi(2);
+    let out = square / ((centre.radial + (by - k * up)).norm() + radius);
     T::meet_readings(
-        foot_of(face, at, by).stand - (long + off) * cos_a + up * sin_a + second,
+        foot_of(face, at, by).stand - out * cos_a + up * sin_a,
         || radius * cos_a - centre.height * sin_a,
     )
 }
@@ -709,21 +714,30 @@ fn rim<T: Decide>(
     let foot_radius = frame.radius + l * sin_a;
     let slants = tip * (radius * cos_a) + moved * sin_a;
     let stands = moved * cos_a - tip * (radius * sin_a);
-    let (slants, slants_cos) = (swing.harmonic(slants), swing.against(slants, frame.e));
-    let (stands, stands_cos) = (swing.harmonic(stands), swing.against(stands, frame.e));
+    // `∫(x·ê)·(1 − cos u) dφ`, which is no more than `|x|` of what `less` is:
+    // on a short arc of a wide rim a difference of two sums keeps none of it.
+    let off = p.norm() + radius * tip.norm() + stand.abs();
+    let spread = less.abs() + off * du.abs() * T::integer(2) / radius;
+    let bent = |x: Vec3<T>| {
+        let most = x.norm() * spread;
+        (swing.harmonic(x) - swing.against(x, frame.e))
+            .max(-most)
+            .min(most)
+    };
+    let (slants, slants_bent) = (swing.harmonic(slants), bent(slants));
+    let (stands, stands_bent) = (swing.harmonic(stands), bent(stands));
     let arm = (foot_radius + radius) * half;
     let gain = arm * (stand * du + stands);
 
-    let off = p.norm() + radius * tip.norm() + stand.abs();
     let sigma = frame.second_order(off, radius.min(foot_radius)) * du.abs();
     let square = radius.powi(2);
     let n = T::from_f64;
     Sums {
         area: level * turn + foot_radius * slants,
-        bend: cos_a * (level * less + foot_radius * (slants - slants_cos)),
+        bend: cos_a * (level * less + foot_radius * slants_bent),
         gain,
         lift: gain * l,
-        lean: frame.foot_radius * sin_a * arm * (stand * less + (stands - stands_cos)),
+        lean: frame.foot_radius * sin_a * arm * (stand * less + stands_bent),
     }
     .leaving(
         Sums {
@@ -773,8 +787,9 @@ fn segment<T: Decide>(
     let nothing = frame.nothing();
     let middle = p.across + q.across;
     let long = middle.norm().max(nothing);
-    // `m̂`, and the cosine's defect and the sine of its azimuth, each held
-    // to its range where the middle is on the axis.
+    // `m̂`, and the cosine's defect and the sine of its azimuth. They and
+    // the ends' parts along and across it are each held to its range where
+    // the middle is on the axis.
     let (xi, eta) = (middle.dot(frame.e), middle.dot(frame.t));
     let less_cos = xi
         .select_le_zero(
@@ -784,8 +799,12 @@ fn segment<T: Decide>(
         .max(T::zero())
         .min(T::integer(2));
     let sine = (eta / long).max(-T::one()).min(T::one());
-    let along = |across: Vec3<T>| across.dot(middle) / long;
-    let (xi_p, xi_q) = (along(p.across), along(q.across));
+    let along = |at: &Placed<T>| {
+        (at.across.dot(middle) / long)
+            .max(-at.radius)
+            .min(at.radius)
+    };
+    let (xi_p, xi_q) = (along(&p), along(&q));
 
     let turned = k.dot(p.across.cross(step));
     let area = if holds_apex {
@@ -803,7 +822,8 @@ fn segment<T: Decide>(
 
     let bent = (p.radius - xi_p).max(T::zero()) + (q.radius - xi_q).max(T::zero());
     let stand = p.stand.abs() + q.stand.abs() + bent * cos_a + path;
-    let s = stand + bent + turned.abs() / long + path;
+    let aside = (turned.abs() / long).min(p.radius + q.radius);
+    let s = stand + bent + aside + path;
     let length = step.norm() + path;
     let (swept, turn) = if holds_apex {
         (s * n(80.0) + (long + length) * n(ULP), T::tau())
@@ -1413,11 +1433,14 @@ mod tests {
                 assert!(whole.proved <= 0.0, "{what}: the bound is proved");
                 let parts = in_parts(&frame, &face, &arc);
                 let (read, _) = ellipse(&frame, &face, &arc, 2.0 * PI);
+                // The lift is a volume: the area's rounding times the arc's
+                // farthest slant.
                 let size = parts.area.abs();
-                for (name, read, parts) in [
-                    ("area", read.area, parts.area),
-                    ("the strip's moment", read.gain, parts.gain),
-                    ("the strip's lift", read.lift, parts.lift),
+                let reach = 2.0 / (1.0 - steepness);
+                for (name, read, parts, size) in [
+                    ("area", read.area, parts.area, size),
+                    ("the strip's moment", read.gain, parts.gain, size),
+                    ("the strip's lift", read.lift, parts.lift, size * reach),
                 ] {
                     assert!(
                         (read - parts).abs() <= 256.0 * f64::EPSILON * size,

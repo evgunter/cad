@@ -173,9 +173,9 @@ use crate::recourse::{RefusedArm, RefusedSide, SizedDecision, Unsized};
 
 pub use bracket::exact_point;
 pub use curved::{
-    ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
-    boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
-    ConeCapStrip, cone_cap_strip, cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
+    ClosedSurface, ConeCapStrip, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
+    boundary_material_sign_holding, boundary_material_sign_loops, closed_surface, cone_cap_strip,
+    cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     is_rest_of_torus, iso_rectangle_sides, reads_by_quadrature, require_cone_cap,
     require_iso_rectangle, require_one_chart_branch, seam_loops, sphere_face_at_offset,
     sphere_offset, sphere_region_cover, sphere_region_material_sign, spheroid_face_rounds,

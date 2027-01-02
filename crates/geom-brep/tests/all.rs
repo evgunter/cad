@@ -60,6 +60,8 @@ mod a_blend_section_is_a_shared_row_of_its_bands;
 mod a_cap_reached;
 #[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
 mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
+#[path = "a_cone_face_reads_its_strip.rs"]
+mod a_cone_face_reads_its_strip;
 #[path = "a_conic_crosses_a_spheroid.rs"]
 mod a_conic_crosses_a_spheroid;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
@@ -82,8 +84,6 @@ mod a_plane_against_a_cone_is_built_on_the_section_value;
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
 #[path = "a_plane_cuts_a_spheroid.rs"]
 mod a_plane_cuts_a_spheroid;
-#[path = "a_cone_face_reads_its_strip.rs"]
-mod a_cone_face_reads_its_strip;
 #[path = "a_plane_face_reads_its_strip.rs"]
 mod a_plane_face_reads_its_strip;
 #[path = "a_plane_is_read_wherever_it_is_stated.rs"]
