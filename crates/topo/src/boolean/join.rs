@@ -569,11 +569,10 @@ enum IslandClosing<'a, T: geom_core::Real> {
     Carried(&'a SegmentCurve<T>),
 }
 
-/// Per-solid joining state: the shared chord core plus the F9 side
-/// data matching reads.
+/// Per-solid joining state: the shared chord core and what the join's
+/// chords share.
 struct SolidJoin {
     joiner: ChordJoiner,
-    sides: Sides,
     /// Aux surfaces minted into THIS body for curved germ pairs (M5
     /// PR 9), keyed by the datum each one IS ([`AuxDatum`]) — one mint
     /// per datum, every chord that rides it shares it (the descriptions
@@ -853,14 +852,9 @@ fn of_join(refusal: JoinError) -> BooleanError {
 }
 
 impl SolidJoin {
-    fn new<T: crate::props::AtRestPolicy>(
-        red: &BooleanReduction<T>,
-        operand: Operand,
-        band: Band,
-    ) -> Self {
+    fn new(band: Band) -> Self {
         Self {
             joiner: ChordJoiner::new(band),
-            sides: Sides::new(red, operand),
             aux: BTreeMap::new(),
             along: Vec::new(),
             twins: Twins::new(),
@@ -1030,9 +1024,18 @@ pub(super) fn join_segments<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     band: Band,
 ) -> Result<Vec<SectionSegment<T>>, BooleanError> {
-    let (mut segments, open) = matched_records(red, band)?;
+    Ok(partnered_segments(red, band)?.0)
+}
+
+/// [`join_segments`], with the partners they were matched by.
+#[allow(clippy::type_complexity)] // (segments, partners)
+fn partnered_segments<T: crate::props::AtRestPolicy>(
+    red: &BooleanReduction<T>,
+    band: Band,
+) -> Result<(Vec<SectionSegment<T>>, Partners<T>), BooleanError> {
+    let (mut segments, open, partners) = matched_records(red, band)?;
     segments.extend(one_site_segments(red, &open, band)?);
-    Ok(segments)
+    Ok((segments, partners))
 }
 
 /// **The section segments** (module docs): [`find_match`] to
@@ -1042,15 +1045,15 @@ pub(super) fn join_segments<T: crate::props::AtRestPolicy>(
 /// germ is consumed exactly when there are as many segments as records.
 /// Reads the records and the annotated clones' site points; the surgery
 /// changes neither.
-#[allow(clippy::type_complexity)] // (segments, records)
+#[allow(clippy::type_complexity)] // (segments, records, partners)
 fn matched_records<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     band: Band,
-) -> Result<(Vec<SectionSegment<T>>, Vec<OpenRecord<T>>), BooleanError> {
-    let (sa, sb) = (Sides::new(red, Operand::A), Sides::new(red, Operand::B));
+) -> Result<(Vec<SectionSegment<T>>, Vec<OpenRecord<T>>, Partners<T>), BooleanError> {
     let mut open = open_records(red)?;
+    let partners = Partners::read(&open, red, band)?;
     let mut segments = Vec::new();
-    while let Some((entry, cand)) = find_match(&open, red, &sa, &sb, band)? {
+    while let Some((entry, cand)) = find_match(&open, &partners, band)? {
         let germ = open[entry.0].a[entry.1].0;
         for (r, slot) in [entry, cand] {
             open[r].a[slot].1 = true;
@@ -1062,7 +1065,7 @@ fn matched_records<T: crate::props::AtRestPolicy>(
             lane: SegmentLane::of(&germ),
         });
     }
-    Ok((segments, open))
+    Ok((segments, open, partners))
 }
 
 /// The edges `red`'s germs run along on both solids, A's then B's, each
@@ -1561,7 +1564,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Connected, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let segments = join_segments(red, band)?;
+    let (segments, partners) = partnered_segments(red, band)?;
     #[cfg(feature = "sweep-testing")]
     let segments = in_armed_order(segments);
     let pairs = segments
@@ -1574,8 +1577,8 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .iter()
         .map(|pair| matches!(pair.arm, Some(KindArm::Planar)))
         .collect();
-    let mut sa = SolidJoin::new(red, Operand::A, band);
-    let mut sb = SolidJoin::new(red, Operand::B, band);
+    let mut sa = SolidJoin::new(band);
+    let mut sb = SolidJoin::new(band);
     let mut completed: Vec<UnresolvedPair> = Vec::new();
     let mut open = open_records(red)?;
     // A one-site record no segment takes is a closed section loop the
@@ -1601,8 +1604,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // a role order must not wall a pending half off from its match
         // partner). The chosen halves themselves are being consumed.
         // question-mark: not-a-search — bool_connect's partners, every segment's.
-        let (mut a_loose, mut b_loose) =
-            loose_partners(&open, &segments, red, &sa.sides, &sb.sides, band)?;
+        let (mut a_loose, mut b_loose) = loose_partners(&open, &segments, &partners, band)?;
         a_loose.remove(ea);
         a_loose.remove(ra);
         b_loose.remove(eb);
@@ -2410,43 +2412,81 @@ type Met<T> = (usize, PartnerDistance<T>, (Slot, Slot));
 /// equally near refuse ([`BooleanError::JoinPartnersTied`],
 /// [`own_nearest`]); a tie between two germs' pairs is free only where
 /// the round is all mutual, and refuses elsewhere ([`first_pair`]).
-fn find_match<T: crate::props::AtRestPolicy>(
+fn find_match<T: Decide>(
     open: &[OpenRecord<T>],
-    red: &BooleanReduction<T>,
-    sa: &Sides,
-    sb: &Sides,
+    partners: &Partners<T>,
     band: Band,
 ) -> Result<Option<(Slot, Slot)>, BooleanError> {
-    // Unused germ slots of one record side (half tied to germ slot —
-    // the mint facing is honest data for every lane, struts included).
-    fn slots<T: geom_core::Real>(side: &[(HalfGerm<T>, bool); 2]) -> Vec<usize> {
-        (0..2).filter(|&g| !side[g].1).collect()
-    }
-    // Each germ's partners along its own line, kept with the scan
-    // position each was met at; then each germ's nearest, then the pair
-    // of those that goes first ([`first_pair`]).
-    let mut met: BTreeMap<Slot, Vec<Met<T>>> = BTreeMap::new();
-    let mut at = 0;
-    for (cand, rec) in open.iter().enumerate() {
-        for (entry, e) in open.iter().enumerate() {
-            if entry == cand {
-                continue;
+    first_pair(own_nearest(partners.unused(open), band)?, band)
+}
+
+/// **The partners of every germ slot** ([`partners`]), each with the scan
+/// position it was met at, in scan order: candidate record, entry record,
+/// then their slots.
+///
+/// Read once for a join, and it stands until the last segment is joined. It
+/// rests on the germs' own records, on the vertex each null half starts at,
+/// on the null edges at its site and on the ends of the edge that it runs
+/// along; the surgery adds chords between null halves and changes none of
+/// these. What does change is which slots are used ([`Self::unused`]).
+struct Partners<T: geom_core::Real>(BTreeMap<Slot, Vec<Met<T>>>);
+
+impl<T: crate::props::AtRestPolicy> Partners<T> {
+    /// Partners carry the same loci, so two records are compared only where
+    /// a germ of each does.
+    fn read(
+        open: &[OpenRecord<T>],
+        red: &BooleanReduction<T>,
+        band: Band,
+    ) -> Result<Self, BooleanError> {
+        let (sa, sb) = (Sides::new(red, Operand::A), Sides::new(red, Operand::B));
+        let loci = |r: usize| open[r].a.map(|(germ, _)| (germ.a_locus, germ.b_locus));
+        let mut along: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+        for r in 0..open.len() {
+            for pair in loci(r) {
+                along.entry(pair).or_default().push(r);
             }
-            for &cs in &slots(&rec.a) {
-                for &es in &slots(&e.a) {
-                    let Some(reach) = partners(open, red, sa, sb, (cand, cs), (entry, es), band)?
-                    else {
+        }
+        let mut met: BTreeMap<Slot, Vec<Met<T>>> = BTreeMap::new();
+        let mut at = 0;
+        for cand in 0..open.len() {
+            let entries: std::collections::BTreeSet<usize> = loci(cand)
+                .iter()
+                .flat_map(|pair| &along[pair])
+                .copied()
+                .collect();
+            for entry in entries {
+                for (cs, es) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                    let (germ, partner) = ((cand, cs), (entry, es));
+                    let Some(reach) = partners(open, red, &sa, &sb, germ, partner, band)? else {
                         continue;
                     };
                     at += 1;
-                    met.entry((cand, cs))
+                    met.entry(germ)
                         .or_default()
-                        .push((at, reach, ((entry, es), (cand, cs))));
+                        .push((at, reach, (partner, germ)));
                 }
             }
         }
+        Ok(Self(met))
     }
-    first_pair(own_nearest(met, band)?, band)
+}
+
+impl<T: geom_core::Real> Partners<T> {
+    /// The partners among the slots that no segment has used, of each such
+    /// slot that has one.
+    fn unused(&self, open: &[OpenRecord<T>]) -> BTreeMap<Slot, Vec<Met<T>>> {
+        let free = |&(r, s): &Slot| !open[r].a[s].1;
+        self.0
+            .iter()
+            .filter(|(germ, _)| free(germ))
+            .map(|(&germ, met)| {
+                let met = met.iter().filter(|(_, _, (partner, _))| free(partner));
+                (germ, met.copied().collect::<Vec<_>>())
+            })
+            .filter(|(_, met)| !met.is_empty())
+            .collect()
+    }
 }
 
 /// **Each germ's nearest partner along its own line** ([`along_sign`]),
@@ -4208,48 +4248,35 @@ type LooseMap = SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>>;
 /// Still-unused null-edge halves, each mapped to its geometric MATCH
 /// PARTNER's half in the same solid: the nearest loose germ along its
 /// line ([`along_sign`]) that is its partner by [`partners`] —
-/// [`find_match`]'s own criterion,
-/// static in the germ geometry, which [`capture_rank`] reads to rank
-/// what a chord arc captures. Germ meta is shared between the solids,
-/// so the (record, slot) partner relation is computed once (A-clone
-/// points — coincident copies) and translated per solid. A one-site
+/// [`find_match`]'s own criterion and its own reading of it
+/// ([`Partners`]), which [`capture_rank`] reads to rank what a chord arc
+/// captures. Germ meta is shared between the solids, so the (record,
+/// slot) partner relation is read once (A-clone points — coincident
+/// copies) and translated per solid. A one-site
 /// loop's two halves, which [`partners`] never pairs (they are one
 /// record's), are each other's: its segment ([`one_site_segments`])
 /// runs from one round the loop to the other. A loose half with no
 /// partner maps to `None` (conservatively separated wherever captured).
-fn loose_partners<T: crate::props::AtRestPolicy>(
+fn loose_partners<T: Decide>(
     open: &[OpenRecord<T>],
     segments: &[SectionSegment<T>],
-    red: &BooleanReduction<T>,
-    sa: &Sides,
-    sb: &Sides,
+    partners: &Partners<T>,
     band: Band,
 ) -> Result<(LooseMap, LooseMap), BooleanError> {
-    let loose: Vec<(usize, usize)> = open
-        .iter()
-        .enumerate()
-        .flat_map(|(i, r)| (0..2).filter(move |&s| !r.a[s].1).map(move |s| (i, s)))
-        .collect();
     let mut a_map: LooseMap = SecondaryMap::new();
     let mut b_map: LooseMap = SecondaryMap::new();
-    for &(i, s) in &loose {
-        let mut cands = Vec::new();
-        for &(j, t) in &loose {
-            // Across records, the matcher's own criterion ([`partners`]):
-            // the separation constraint must see the pairs the matcher
-            // will take, or roles get walled off wrongly.
-            let Some(reach) = partners(open, red, sa, sb, (i, s), (j, t), band)? else {
-                continue;
-            };
-            cands.push((reach, (j, t)));
+    for rec in open {
+        for s in (0..2).filter(|&s| !rec.a[s].1) {
+            a_map.insert(rec.a[s].0.he, None);
+            b_map.insert(rec.b[s].0.he, None);
         }
-        // Free of nothing: no proof yet says a tie between two partners
-        // leaves the separation unchanged.
-        let sign = |c, b| along_sign(c, b, band);
-        let best = nearest_of(cands, sign)?;
-        let partner = best.map(|(_, jt)| jt);
-        a_map.insert(open[i].a[s].0.he, partner.map(|(j, t)| open[j].a[t].0.he));
-        b_map.insert(open[i].b[s].0.he, partner.map(|(j, t)| open[j].b[t].0.he));
+    }
+    // The matcher's own partners, and the matcher's own pick among them: the
+    // separation constraint must see the pairs the matcher will take, or
+    // roles get walled off wrongly.
+    for ((i, s), (_, _, ((j, t), _))) in own_nearest(partners.unused(open), band)? {
+        a_map.insert(open[i].a[s].0.he, Some(open[j].a[t].0.he));
+        b_map.insert(open[i].b[s].0.he, Some(open[j].b[t].0.he));
     }
     for seg in segments {
         let [(r, s), (q, t)] = seg.ends;
