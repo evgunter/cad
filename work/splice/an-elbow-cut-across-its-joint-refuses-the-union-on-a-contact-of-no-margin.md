@@ -2,10 +2,11 @@
 id: an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin
 kind: issue
 title: An elbow notched across its pipe's joint refuses the union with the piece: whether a recorded contact holds along its witness has no margin
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P0
 cost: M
+branch: splice/elbow-joint
 ---
 
 Found by the STEP round-trip survey (2026-12-26). Measured on main with PR
@@ -48,3 +49,37 @@ union refuses as above in both operand orders. The bricks with x > 0.1 and
 x < -0.1 don't cut it there: the joint's split refuses, which PR 11639 cures.
 `path_sweep` is younger than main of 5 December, so there is no older state to
 compare with, short of an elbow made another way, which was not tried.
+
+## Traced (2026-12-29): two causes, and the guess above is wrong
+
+**The contact of no margin is the glue door's**, and `κ_rel` is not zero all
+along the joint. It is `cos φ / (R + r cos φ)` there, zero at two points. The
+pair is the cylinder of one part and the torus of the other. They end on the
+joint's circle and share only the points where the cut crosses it, or none of
+it. The door (`boolean::verify_distinct`) glues no junction there, since the
+joint is no convex crease of either part, and so it read the tangency table
+round the whole circle, both zeros included. A turned elbow refused the same
+reading as `TangencyUnsupported`.
+
+It is mended: two faces that share only points of a circle that their surfaces
+run on smoothly across, and leave it on opposite sides, are a `Junction`
+whatever their edges there are, and two that share nothing of it are not glued
+(`crates/topo/README.md`, C4). `an_elbow_unites_with_what_is_cut_from_it`
+(`crates/sweep/tests`) holds it for cuts that leave only circles in the bend, a
+lengthwise one and a notch whose far end lies in a plane through the bend's
+axis, in both orders at the three ε. The full-width notch of that kind united
+before.
+
+**What is left is a plane's cut of the bend.** Every brick in "What" above ends
+in a plane across the bend, whose section is a `Spiric` edge. It lies on the
+torus that its face is glued one carrier with, and where it meets that face's
+boundary has no reading (`carrier_cross::boundary_crossing`, `Unread`), so the
+union refuses `CurvedPierceUnsupported`, and in some poses
+`EdgeCarrierUnsupported { PlanarCrossing }`. It is behind the first cause on
+every brick, and alone on the one that takes the whole width. The cut at
+`x = 0.5` of `a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face`
+stops at the same place, and `splice/torus-halves` has it.
+
+One part less the other, and the two's common part, still refuse
+(`FallbackExtentUnsupported`): the section of a cylinder and a torus tangent
+along a meridian is not listed (PR 11498).

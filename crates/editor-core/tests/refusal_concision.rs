@@ -623,6 +623,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "NodeUnbuilt (a seam's arcs unjoined)",
+            BooleanError::NodeUnbuilt {
+                a_face: face,
+                b_face: face,
+                why: topo::NodeWhy::SeamUnjoined(geom_brep::Unjoined::Partner),
+            },
+        ),
+        (
             "NonFiniteSectorChord",
             BooleanError::NonFiniteSectorChord {
                 vertex: VertexKey::default(),
@@ -789,6 +797,12 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 operand: Operand::A,
                 shell: topo::ShellKey::default(),
                 orientation: topo::ShellOrientation::Same,
+            },
+        ),
+        (
+            "TouchEndsBesideEdge",
+            BooleanError::TouchEndsBesideEdge {
+                faces: [topo::FaceKey::default(); 2],
             },
         ),
         (

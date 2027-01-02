@@ -189,8 +189,8 @@ them moved.
 Over a box the carriers say how far their ends are off only to the box's width, so a wide box
 lost corners too: 37 readings, all in one drawn row of `topo`'s slow set. Those are read
 again. An edge's certificate puts its end within the zero of the vertex at every member, so
-the census takes two zeros there at the most (`OwnEnds`, `beside.rs`). The plane's reader has
-no such certificate, and still reads the box's width.
+the census takes two zeros there at the most. The plane's reader had no such certificate then,
+and read the box's width; a segment's own checks tell it since (`Span::own_within`).
 
 ## Closed (2026-12-27)
 

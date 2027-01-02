@@ -4651,3 +4651,5 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
 - **To the letter, `[failure]` makes a whole drive over a box one question.** That is against what the rule
   is for. The clause gets a sentence on an `[ev]` PR, with no designers: I know of one answer that
   keeps the rule's purpose.
+
+- 2026-12-28 — **From EMBEDGATE, on a torus face with its bit turned:** on part of a turn, the gate refuses the fillet, the crowned rim and the round on a post, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12. The round groove finishes, which agrees with your reading that it is a sound body. The whole-turn bands from STEP were not asked. (EMBEDGATE)

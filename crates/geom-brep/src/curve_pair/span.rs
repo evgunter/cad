@@ -199,7 +199,10 @@ use geom::cover::Cover;
 use geom::{CarrierEscalation, CarrierRefusal, Clearance, Curve3, Foot, FootParam, OnCarrier};
 use geom_core::SizedPass;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{self, Answer, Answered, AttemptEnd, Says, decide_reported, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Says, Value, decide_reported, straddle,
+};
+use geom_core::solved::Reach;
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
@@ -269,6 +272,18 @@ pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
     }
 }
 
+/// **What is known of how far a carrier's own end stands from the point that its span
+/// names there**, at every member of a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnEnd {
+    /// Within this many of the band's zeros, by a check that whoever named the point
+    /// holds: one where a body's endpoint certificate says so ([`Span::joined`]), and
+    /// none at a cut of one curve ([`Span::ending_at_cut`]).
+    Within(u8),
+    /// What the numbers say, which over a box is as wide as the box.
+    AsRead,
+}
+
 /// A carrier and a parameter interval on it (module docs).
 #[derive(Clone, Copy)]
 pub struct Span<'a, T: Real> {
@@ -278,6 +293,9 @@ pub struct Span<'a, T: Real> {
     /// The points of the ends at `t0` and `t1`: the carrier's, evaluated
     /// once, or the vertex a caller names ([`Span::joined`]).
     ends: (Point3<T>, Point3<T>),
+    /// How far the carrier's own end at each may stand from that point
+    /// ([`Span::own_within`]).
+    own: (OwnEnd, OwnEnd),
     ended: bool,
     /// The carrier's greatest speed.
     hi: SupSpeed<T>,
@@ -375,9 +393,54 @@ pub enum PastBy {
     Near(Indeterminate),
 }
 
+/// **Where a member's own place lies beside the one that a box names**: every
+/// place on a curve says which, so that one a search found cannot pass for one
+/// that holds them all.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
+pub enum Members {
+    /// In the parameter, which encloses each member's own: a closed form's, a
+    /// root solved over the box, a span's own end.
+    Enclosed,
+    /// As far from it along the curve as this, in metres: a search's reach, a
+    /// touch's spread, a polished pair's window. One that bounds nothing says that
+    /// nothing is known of a member's.
+    Within(Reach),
+}
+
+/// It hides no choice: what is read by it is decided, or bounds more.
+impl Value for Members {}
+
+impl Members {
+    /// Of a foot's search, whose reach is `None` where no other place is a
+    /// candidate for it ([`geom::Sought`], [`OnCarrier::On`]).
+    pub(super) fn of_search(reach: Option<Reach>) -> Self {
+        reach.map_or(Self::Enclosed, Self::Within)
+    }
+
+    /// The two together, for a place read beside another.
+    #[must_use]
+    pub(super) fn and(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Within(a), Self::Within(b)) => Self::Within(a.plus(b)),
+            (one, Self::Enclosed) | (Self::Enclosed, one) => one,
+        }
+    }
+
+    /// The closer of two that both hold.
+    #[must_use]
+    pub(super) fn closer(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Within(a), Self::Within(b)) => Self::Within(a.either(b)),
+            (Self::Enclosed, _) | (_, Self::Enclosed) => Self::Enclosed,
+        }
+    }
+}
+
 /// A point on a span, as [`Span::contact`] reads it: what a meeting holds
 /// on each side.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Hit<T> {
     /// On the carrier and inside the span.
     On {
@@ -385,13 +448,41 @@ pub enum Hit<T> {
         t: T,
         /// The on-carrier reading's margin.
         margin: MarginDiag,
+        /// Where a member's own lies, over a box.
+        members: Members,
     },
     /// Within the band of this end's point.
     End(SpanEnd),
 }
 
+impl<T> Hit<T> {
+    /// The same place, its parameter carrying what `t` does.
+    pub(super) fn moved_to(self, t: T) -> Self {
+        match self {
+            Self::On {
+                margin, members, ..
+            } => Self::On { t, margin, members },
+            Self::End(end) => Self::End(end),
+        }
+    }
+
+    /// The same place, a member's as much as `more` farther from it.
+    #[must_use]
+    pub(super) fn reaching(self, more: Members) -> Self {
+        match self {
+            Self::On { t, margin, members } => Self::On {
+                t,
+                margin,
+                members: members.and(more),
+            },
+            Self::End(end) => Self::End(end),
+        }
+    }
+}
+
 /// What [`Span::read`] makes of a point: the two readings composed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Reading<T> {
     /// On the carrier and inside the span.
     On {
@@ -399,6 +490,8 @@ pub enum Reading<T> {
         t: T,
         /// The on-carrier reading's margin.
         margin: MarginDiag,
+        /// As [`Hit::On`]'s.
+        members: Members,
     },
     /// Within the band of this end's point.
     End(SpanEnd),
@@ -575,7 +668,7 @@ impl<T> Reading<T> {
     /// The reading as a side of a meeting, or `None` off the span.
     pub fn hit(self) -> Option<Hit<T>> {
         match self {
-            Self::On { t, margin } => Some(Hit::On { t, margin }),
+            Self::On { t, margin, members } => Some(Hit::On { t, margin, members }),
             Self::End(which) => Some(Hit::End(which)),
             Self::Off => None,
         }
@@ -826,6 +919,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0,
             t1,
             ends: (carrier.eval(t0), carrier.eval(t1)),
+            own: (OwnEnd::AsRead, OwnEnd::AsRead),
             ended: true,
             hi: geom::carrier_speed::speed_sup(carrier),
         }
@@ -841,6 +935,7 @@ impl<'a, T: Decide> Span<'a, T> {
             t0: T::zero() - self.t1,
             t1: T::zero() - self.t0,
             ends: (self.ends.1, self.ends.0),
+            own: (self.own.1, self.own.0),
             ended: self.ended,
             hi: self.hi,
         }
@@ -863,11 +958,13 @@ impl<'a, T: Decide> Span<'a, T> {
     /// own end lies within `band`'s zero of a vertex its endpoint
     /// certificate reads Zero, so two carriers' ends there can lie up to
     /// twice that apart, in the band of each other. The span itself
-    /// reads no topology; the caller holds it.
+    /// reads no topology; the caller holds it, at every member of a box, and
+    /// [`super::apart_past_ends`] says what rests on it.
     ///
-    /// In debug builds, panics where `point` is not within `band` of the
+    /// In debug builds, panics where `point` is not within `band`'s escalation of the
     /// carrier's own `which` end: a caller naming the ends in the wrong
-    /// order, or a point that is no vertex of the edge.
+    /// order, or a point that is no vertex of the edge. It is no check of the premise,
+    /// which is the zero, and of a box it asks nothing.
     #[must_use]
     pub fn joined(self, which: SpanEnd, point: Point3<T>, band: Band) -> Self {
         debug_assert!(
@@ -877,11 +974,45 @@ impl<'a, T: Decide> Span<'a, T> {
                 .is_none_or(|off| off <= band.escalate()),
             "{which:?} end named off its carrier's end"
         );
-        let ends = match which {
-            SpanEnd::Start => (point, self.ends.1),
-            SpanEnd::Stop => (self.ends.0, point),
+        self.named(which, point, OwnEnd::Within(1))
+    }
+
+    /// **The same span with `which` end said to be a cut of its carrier**: a parameter
+    /// that the caller has cut one curve at, where the part on the other side ends too.
+    /// The two parts share that point because it is one point of one curve, so neither's
+    /// own end stands off it, at any member of a box. That the two name one parameter of
+    /// one carrier is the caller's to hold.
+    #[must_use]
+    pub fn ending_at_cut(self, which: SpanEnd) -> Self {
+        let (_, point) = self.end(which);
+        self.named(which, point, OwnEnd::Within(0))
+    }
+
+    /// The same span with `which` end said to be a vertex where it is drawn
+    /// ([`Self::joined`]), for the rows that draw a shared end to stand as they say.
+    #[cfg(test)]
+    pub(super) fn joined_where_drawn(self, which: SpanEnd) -> Self {
+        let (_, point) = self.end(which);
+        self.named(which, point, OwnEnd::Within(1))
+    }
+
+    /// The same span with `which` end's point named `point`, the carrier's own
+    /// end known to stand from it as `own` says.
+    pub(super) fn named(self, which: SpanEnd, point: Point3<T>, own: OwnEnd) -> Self {
+        let (ends, own) = match which {
+            SpanEnd::Start => ((point, self.ends.1), (own, self.own.1)),
+            SpanEnd::Stop => ((self.ends.0, point), (self.own.0, own)),
         };
-        Self { ends, ..self }
+        Self { ends, own, ..self }
+    }
+
+    /// What is known of how far the carrier's own `which` end stands from the point
+    /// the span names there.
+    pub(super) fn own_within(&self, which: SpanEnd) -> OwnEnd {
+        match which {
+            SpanEnd::Start => self.own.0,
+            SpanEnd::Stop => self.own.1,
+        }
     }
 
     /// **The part of the span from its `keep` end to its parameter `at`**:
@@ -893,11 +1024,13 @@ impl<'a, T: Decide> Span<'a, T> {
             SpanEnd::Start => Self {
                 t1: at,
                 ends: (self.ends.0, p),
+                own: (self.own.0, OwnEnd::AsRead),
                 ..*self
             },
             SpanEnd::Stop => Self {
                 t0: at,
                 ends: (p, self.ends.1),
+                own: (OwnEnd::AsRead, self.own.1),
                 ..*self
             },
         }
@@ -1131,6 +1264,20 @@ impl<'a, T: Decide> Span<'a, T> {
         );
         read.map_err(|undecided| undecided.diag)
             .map_err(Escalation::erased)
+    }
+
+    /// **Whether the span is a whole turn of its closed carrier, its two
+    /// ends one point** ([`Self::whole_turn`], on the record): `false` on an
+    /// open carrier and for an endless span.
+    ///
+    /// # Errors
+    ///
+    /// The turn rule's undecided reading.
+    pub fn is_whole_turn(&self, band: Band) -> Result<bool, Indeterminate> {
+        match self.carrier.period() {
+            Some(period) if self.ended => self.whole_turn(period, band),
+            _ => Ok(false),
+        }
     }
 
     /// **The run a search for a place on this span is held to**, `None` where
@@ -2062,7 +2209,7 @@ impl<'a, T: Decide> Span<'a, T> {
         Ok(match (answer.place, value) {
             (Place::End(which), _) => Reading::End(which),
             (Place::Past, _) => Reading::Off,
-            (Place::Inside, Some((t, margin))) => Reading::On { t, margin },
+            (Place::Inside, Some((t, margin, members))) => Reading::On { t, margin, members },
             (Place::Inside, None) => {
                 unreachable!("the door holds an answer to the value it carries")
             }
@@ -2080,7 +2227,7 @@ impl<'a, T: Decide> Span<'a, T> {
         q: Point3<T>,
         near: T,
         band: Band,
-    ) -> Result<Answered<Spot, (T, MarginDiag)>, SpanRefusal>
+    ) -> Result<Answered<Spot, (T, MarginDiag, Members)>, SpanRefusal>
     where
         T: geom::StoresFoot,
     {
@@ -2105,7 +2252,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 on_carrier.stands();
                 return Ok(Answered::bare(Spot::at(Place::Past)));
             }
-            Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
+            Ok(OnCarrier::On { t, margin, reach }) => Ok((t, margin, Members::of_search(reach))),
             Err(refused) => Err(refused),
         };
         // Neither on nor off the carrier: the point may be on it past the
@@ -2120,7 +2267,7 @@ impl<'a, T: Decide> Span<'a, T> {
         on_chords.stands();
         let place = match (chords, on) {
             (None, _) => Ok(ApartPlace::Inside),
-            (Some(chords), Ok((t, _))) => self.place_on(&foot, t, chords, band, &mut walk),
+            (Some(chords), Ok((t, ..))) => self.place_on(&foot, t, chords, band, &mut walk),
             // On a searched kind the walk has not cleared the span, so
             // nothing puts the point past it, and the refusal is the
             // carrier's.
@@ -2137,7 +2284,7 @@ impl<'a, T: Decide> Span<'a, T> {
             on_carrier.stands();
         }
         match (place, on) {
-            (Ok(ApartPlace::Inside), Ok((t, margin))) => {
+            (Ok(ApartPlace::Inside), Ok((t, margin, reach))) => {
                 let (t, restarted) = match t {
                     FootParam::Own(t) => (t, false),
                     FootParam::Restarted(t) => (t, true),
@@ -2145,7 +2292,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 let place = Place::Inside;
                 Ok(Answered::with(
                     Spot { place, restarted },
-                    (self.turn_about_middle(t), margin),
+                    (self.turn_about_middle(t), margin, reach),
                 ))
             }
             (Ok(ApartPlace::Inside), Err(carrier)) => Err(SpanRefusal::Carrier(carrier)),

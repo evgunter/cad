@@ -190,8 +190,8 @@ impl Cube {
         let name = |kind, seg| {
             let own = fixture::resolver::in_part_of(kind, instance, self.body, seg);
             match member {
-                Some((family, at)) => fixture::read_member(family, at, own.name),
-                None => fixture::read_at(instance, own.name),
+                Some((family, at)) => fixture::read_member(family, at, own.marked()),
+                None => fixture::read_at(instance, own.marked()),
             }
         };
         fixture::corner_frame(

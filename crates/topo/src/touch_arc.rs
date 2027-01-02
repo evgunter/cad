@@ -12,7 +12,7 @@
 //! a point is asked of the two carriers, past the edges' ends ([`about`]),
 //! wherever the edges' own meetings give no touch that holds it.
 //!
-//! The overlap door's pieces ([`crate::boolean::region_meeting`]) ask
+//! The overlap door's pieces ([`crate::region_meeting`]) ask
 //! [`reads`]: the touches that their pass found, which saves meeting the edges
 //! again, then the carriers unless the pass read a run of the two, and the
 //! corners at the point only where it is within no touch's arc. The census's
@@ -206,10 +206,8 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
         }
         let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
         let (points, settled) = match &whole {
-            Ok(met) => match met.shared {
-                Some(_) if met.shares_a_run() => return About::Along,
-                _ => (&met.points, met.undecided.is_none()),
-            },
+            Ok(met) if met.shares_a_run() => return About::Along,
+            Ok(met) => (&met.points, met.undecided.is_none()),
             Err(refused) => (&refused.found, false),
         };
         // A spline is met over its span, and an end there may lie in an arc
