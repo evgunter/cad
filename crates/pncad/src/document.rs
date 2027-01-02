@@ -477,6 +477,11 @@ pub use editor_core::{
     ContentPin, DocRef, DocumentId, canonical_bytes, content_pin, header_document_id,
 };
 
+// Text (DESIGN `[variables.text]`): what a `Text` and a `Font` variable
+// hold, and how an edit writes them (`VarDecl::Text`, `VarDecl::Font`).
+// `File` is a file that a document holds, named by its `FileHash`.
+pub use editor_core::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+
 // The content-hashing trait a scalar must satisfy to be evaluated
 // through the document layer (the memo currency's substrate).
 pub use editor_core::ContentBits;

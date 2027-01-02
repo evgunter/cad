@@ -358,9 +358,8 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
 /// `Within(Gap::ON_CARRIER)`** (so read as the edge met): with the door shut the edge is
 /// then met and stands for its faces' crossings, and the ray is set
 /// aside further on, on another row; none reads the wrong side under
-/// that change alone. With that and the edge read off its two vertices
-/// (`census::line_passes` without `on_its_line`), the tree this was
-/// found on, eighteen read the wrong side (`In` upright, `Out` inside
+/// that change alone. With that and the edge read off its two vertices,
+/// where `census::line_passes` reads its stored line, eighteen read the wrong side (`In` upright, `Out` inside
 /// out) and the six beside the wall's edge along `z` graze. Red with
 /// the door shut in the shipped session: every ray is set aside at the
 /// edge.

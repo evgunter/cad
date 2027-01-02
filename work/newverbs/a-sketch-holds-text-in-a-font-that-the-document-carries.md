@@ -16,16 +16,15 @@ capital and where it stands. It is drawn by the font reader
 (`a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere`),
 in Rust, in a document and from Python.
 
-- **A font comes in through a door** that cuts it down to the characters
-  that its author asks for, and names the current reader. A font whose
-  own licence bits forbid embedding refuses, by name.
-  Where the font does not state the height of its capitals, the cut keeps
-  its `H`, since the reader then measures that (10 of 417 fonts tried,
-  the DejaVu family among them). A font with neither gives no height, and
-  has to refuse.
-- **Overlapping outlines within one word** are one filled region by the
-  font's rule (nonzero winding). Straight outlines alone are built here:
-  a letter with a curve refuses until
+- **A document holds a font whole**, in one table of files. A person's own
+  font comes in through a door of its own
+  (`a-persons-own-font-comes-in-cut-down-to-its-characters`), and nearly
+  every one has curves, so that door waits on them.
+  A font that gives no height of its capitals has to refuse where it is
+  drawn with.
+- **Straight outlines that do not meet** are built here. A letter with a
+  curve refuses, and so do two outlines of a word that meet, by the names
+  of the letters, until
   `a-letter-of-curves-is-drawn-as-its-font-states-it`.
 - **A font of straight lines** ships with the program, so that the first
   words can be written before curves are.
@@ -50,6 +49,14 @@ in Rust, in a document and from Python.
   leave blank has no contours, since the next one is drawn over its place.
 - **A refusal says where in bytes** (`text_outlines::Refusal`). The door
   turns that into a place that a person can see in the string.
+
+## The three PRs
+
+1. The kinds `Text` and `Font`, the files, save, load, pin and edits, and
+   the font that ships.
+2. The entry in a sketch's list of loops, its names and its refusals: a
+   part number engraved and embossed in Rust.
+3. Python, the guide and a demo.
 
 ## Done when
 

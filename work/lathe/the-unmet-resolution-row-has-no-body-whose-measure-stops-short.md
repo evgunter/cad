@@ -2,10 +2,11 @@
 id: the-unmet-resolution-row-has-no-body-whose-measure-stops-short
 kind: issue
 title: The Python row of an unmet resolution has no body whose measure stops short since PR 11816, and its refusal has no stop
-status: open
+status: closed
 opened: 2026-12-28
 priority: P2
 cost: E
+closed: 2027-01-02
 ---
 
 
@@ -42,3 +43,9 @@ any more, says so and asks its question of one that does (a cut spline wall,
 say), and the pin comes off.
 
 GREEN lane A, 2026-12-29: one body that does stop short, for LATHE to take. The same tube, split by a plane 20 m up its axis (`Node.split` with `plane_on(doc, tube, (0, 0, 20), (0, 0, 1))`), measuring the part above, asked for the tolerance itself at the least ε, stops at `wall` with a bracket about its frustum, and the claim at its middle refuses `undecided` with stop `wall`; the row's own assertions pass on it, built locally from main.
+
+## Closed
+
+The row takes the body named above, the tube's part above a plane 20 m up, asked
+for the least ε itself. It passes whole and the pin is off. A change to how a cut
+wall's straight rim is read may move it again.

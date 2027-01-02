@@ -4226,3 +4226,15 @@ pieces gives up with none in the gap, the last reading it set aside is judged as
 what it read. A margin that the symbolic tier decided stays `symbolic`. No margin moves, and none joins or
 leaves. A count of outcomes under these names, or of k-lint's flags on them,
 splits at this date.
+
+## Census note (2026-12-26): the sphere cut-in's span reading leaves
+
+**Roster change: one name leaves.** `BooleanOpsRead::SphereCutSpan` said
+which way an arc's parameter rises along its edge, and which of two ends
+split on one arc is farther along it. An edge's interval always runs
+forward, and the crossing reading hands an arc's crossings over in order
+along it, so neither is asked.
+
+`BooleanOpsRead::SphereCutPole` and `InteriorCutRead::Half` gain the
+crossings of a sphere face's spline edges, each read for every point within
+the crossing's reach.

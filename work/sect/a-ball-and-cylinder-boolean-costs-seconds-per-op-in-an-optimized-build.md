@@ -501,3 +501,32 @@ small. A fitted section keeps only the spans that its certificate needs
 of square-root sections is worth a kind is then timed. By C1
 (`crates/geom-brep/README.md`) a curve has a kind where the kind is worth
 its cost. This row closes on the figures of those two. (SECT orchestrator)
+
+## 2026-12-26: the two one-arc rows, cured (`ssi/walk-cost`)
+
+ball ∪ rod, callgrind, `--release`, one process, 10⁹ instructions of the
+operation alone, on PR 11224's head (`0d616aa129`) and with `ssi/walk-cost`
+on it. Since 2026-11-02 a run at 1e-12 is below the least ε admitted
+(1.37e-12), so which ε the later "1e-12" figures above had is not known.
+
+| ε | PR 11224 | with `ssi/walk-cost` | · the march | · · the narrow rung |
+|---|---|---|---|---|
+| 1e-6 | 3.68 | 2.01 | 0.96 | 0.41 |
+| 1e-9 | 5.90 | 3.80 | 1.93 | 1.21 |
+| 1.37e-12 | 12.61 | 9.92 | 3.49 | 1.40 |
+
+On main of 2027-01-02 (`841e33cdc5`), the same operation is 4.68, 8.66 and
+15.40, and with `ssi/walk-cost` merged 2.99, 6.42 and 12.66. So main gained
+about a half again in a week, in the march and outside it, and why was not
+looked for.
+
+Of what this row named, `the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did`
+is closed. `a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube`
+stays open on one question, how long that rung's links should be, which is
+worth at most 0.6 × 10⁹ here.
+
+**What is left.** By the 12-24 section's rate, 0.5 s is about 4.6 × 10⁹ on
+one thread, so ball ∪ rod at the default ε is still past this row's target
+by instructions, by two fifths. At the merged head the march is 2.30 of its
+6.42. It has not been timed on a quiet machine, and only this one of the
+row's four operations was counted. (SSI walk-cost lane)

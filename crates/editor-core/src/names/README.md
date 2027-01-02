@@ -194,9 +194,9 @@ tells apart only what that variable holds.
 What the author made is named by the id it was minted with. A position
 would rename everything after an insertion.
 
-- **The id.** Every step of a profile, every node and every section of a
-  loft gets an id from the document's mint chain when it is authored,
-  never at a rebuild. The chain is a digest that each minting edit
+- **The id.** Every step of a profile, every node, every section of a
+  loft and every character of a text gets an id from the document's mint
+  chain when it is authored, never at a rebuild. The chain is a digest that each minting edit
   extends by that edit's bytes. An id is its place in the mint log and
   64 bits of the digest.
   - One sequence of edits mints the same ids (D9), and two branches of

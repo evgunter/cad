@@ -25,7 +25,11 @@ wall's far side, clear of the seam, imports.
 The edge is the level one from `(0.99533, -0.09756, 0.42)` to `(1, 0, 0.42)`. It
 ends on the seam from the chart's high side, and its printed curve starts there
 and goes round the wall the other way. By reading, and not traced: the end on
-the seam is taken for the low side's.
+the seam is taken for the low side's. The wall's row is a loop, whose two
+domain ends are one point, and `spline_end_param`
+(`crates/step-import/src/build.rs`) answers the first domain end that the vertex
+stands at, which is the low one. `params` then finds the edge's end before its
+start. On a loop, the edge's other end says which of the two it is.
 
 A level edge ends there wherever the Boolean cuts a round spline wall across its
 seam, since it puts a vertex on the seam.
