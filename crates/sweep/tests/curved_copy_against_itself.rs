@@ -345,8 +345,11 @@ fn a_curved_body_moved_by_less_than_the_band_is_one_with_its_copy() {
                 for (op, r) in every_op(&body, &copy) {
                     let label = format!("{label} moved {share} ε along {way:?}, {op}");
                     if capped && r.is_err() {
+                        // Whether the two rims' faces face opposite ways where they
+                        // touch, and no other reading.
                         let in_band = matches!(r, Err(BooleanError::Escalated(..)));
-                        assert!(in_band, "{label}: {r:?}");
+                        let opposed = format!("{r:?}").contains("ContactVerifyRead::Opposed");
+                        assert!(in_band && opposed, "{label}: {r:?}");
                     } else if op.contains('∖') {
                         let nothing = matches!(r, Ok(BooleanResult::Empty));
                         assert!(nothing, "{label}: nothing: {r:?}");
