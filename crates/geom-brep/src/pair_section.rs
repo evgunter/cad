@@ -1765,7 +1765,8 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// reports ([`SsiError::tangency`]: the march's transversality, a graze
 /// or a side held tangent, a tangency along a handed-in row, a section
 /// touching a side of two charts that nothing handed in covers) is a
-/// pinch named by its decision; an escalation is the value's escalation,
+/// pinch named by its decision; an escalation, or a gate on the trace
+/// refused at all ([`SsiError::trace_gate`]), is the value's escalation,
 /// as the analytic arms' in-band readings are, and so is a side decided
 /// Zero whose neighbouring zero set is bounded in band
 /// ([`SsiError::SideCoincidence`] undecided); that refusal decided Zero
@@ -1782,10 +1783,11 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(cap) = e.ran_out() {
         return SectionError::Spent(cap);
     }
+    if let Some((_, reading)) = e.trace_gate() {
+        return SectionError::undecided_on(reading);
+    }
     match e {
-        SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
-            SectionError::undecided_on(cause)
-        }
+        SsiError::CertificateEscalated { cause, .. } => SectionError::undecided_on(cause),
         SsiError::SideCoincidence {
             verdict: crate::ssi::BandVerdict::Undecided(cause),
             ..
@@ -8955,6 +8957,24 @@ mod whole_reading_rows {
     use super::{CarryError, CarryRefusal, SectionError, whole_reading_refused};
     use crate::{ConeTorusRefusal, SsiError, TorusPoseRefusal, WallImageStop};
     use geom_core::work::{Allowed, Cap, Counted};
+
+    /// **A trace's width decided zero is the value's margin**, as one in
+    /// the band is, so a Boolean reads a tangency in band there and no
+    /// accounting that failed.
+    #[test]
+    fn a_collapsed_arm_stands_by_its_margin() {
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let cause = geom_core::k_stats::decide_positive(
+            geom_core::Handed(geom_core::test_support::StandIn::Reading.erased()),
+            geom_core::Margin::of(5e-10),
+            band,
+        )
+        .unwrap_err();
+        assert_eq!(
+            whole_reading_refused(SsiError::ArmCollapsed { cause }).refusal(),
+            Ok(geom_core::ladder::Refusal::Margin(cause))
+        );
+    }
 
     /// Two walls' boundary pass out of its `pieces`.
     fn face_pieces(pieces: usize) -> SsiError {
