@@ -611,7 +611,7 @@ fn square_bar(
         profile: &profile,
         at: p2(0.0, 0.0),
     };
-    screw_sweep(section, climb, ScrewExtent::Turns(length / climb), tol())
+    screw_sweep(section, climb, ScrewExtent::Turns(length / climb.abs()), tol())
         .unwrap()
         .body
 }
@@ -898,4 +898,50 @@ fn a_window_cut_in_a_wall_is_refused_by_its_way_through() {
     let sides = [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3];
     let want = 4.0 * 1.75e-3 * 2.1e-3 * 4.0e-3 - within_sides(radius, sides) * 3.0e-3;
     stands_walls("run out", &left, want, 4);
+}
+
+#[test]
+fn zz_probe_windows() {
+    let sides = [1.75e-3, 2.1e-3, 1.75e-3, 2.1e-3];
+    let (radius, length) = (1.9e-3, 6.0e-3);
+    let whole = 4.0 * 1.75e-3 * 2.1e-3 * length;
+    for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
+        let bar = square_bar(&pose, (hand * 10.0e-3, length), sides);
+        let t1 = pose.bar(radius, (1.0e-3, 2.0e-3));
+        let t2 = pose.bar(radius, (3.0e-3, 4.5e-3));
+        let say = |what: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64| {
+            let b = match got {
+                Err(e) => { eprintln!("PROBE {what}: REFUSED {}", e.render(geom_brep::recourse::Reading::Build)); return None }
+                Ok(BooleanResult::Empty) => { eprintln!("PROBE {what}: empty"); return None }
+                Ok(BooleanResult::Body(b)) => b,
+            };
+            let (r, g) = general_routes_of(|| topo::validate_geometric(&b.body, tol()).map(|_| ()));
+            eprintln!("PROBE {what}: tier3 {r:?} general {g:?}");
+            let (r, g) = general_routes_of(|| topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol())).map(|m| m.enclosure.volume));
+            eprintln!("PROBE {what}: volume {r:?} want {want:e} general {g:?}");
+            let (r, g) = general_routes_of(|| topo::validate_pseudomanifold(&b.body, b.contacts(), tol()).map(|_| ()));
+            eprintln!("PROBE {what}: census {r:?} general {g:?}");
+            let (r, g) = general_routes_of(|| mesh::tessellate(&b.body, 1.0e-4, tol()).map(|m| m.patches.iter().flat_map(|p| &p.triangles).map(|t| {
+                let [a,b,c] = t.map(|i| m.positions[i as usize] - geom_core::Point3::origin()); a.dot(b.cross(c))/6.0 }).sum::<f64>()).map_err(|e| e.to_string()));
+            eprintln!("PROBE {what}: mesh {r:?} general {g:?}");
+            Some(b)
+        };
+        let w = within_sides(radius, sides);
+        let t0 = std::time::Instant::now();
+        let one = say("less one", topo::subtract(&bar, &t1, tol()), whole - w * 1.0e-3);
+        say("union", topo::union(&bar, &t1, tol()), whole + bar_volume(radius, 1.0e-3) - w * 1.0e-3);
+        say("union back", topo::union(&t1, &bar, tol()), whole + bar_volume(radius, 1.0e-3) - w * 1.0e-3);
+        say("tool less bar", topo::subtract(&t1, &bar, tol()), bar_volume(radius, 1.0e-3) - w * 1.0e-3);
+        say("shared", topo::intersect(&t1, &bar, tol()), w * 1.0e-3);
+        if let Some(one) = one {
+            say("less two", topo::subtract(&one.body, &t2, tol()), whole - w * 2.5e-3);
+            let end = pose.bar(4.0e-3, (1.5e-3, 9.0e-3));
+            say("cut by a plane in the window", topo::subtract(&one.body, &end, tol()), (whole/length - 0.0) * 1.5e-3 - w * 0.5e-3);
+            let end = pose.bar(4.0e-3, (2.5e-3, 9.0e-3));
+            say("cut by a plane beside the window", topo::subtract(&one.body, &end, tol()), whole/length * 2.5e-3 - w * 1.0e-3);
+            let out = pose.bar(radius, (4.0e-3, 9.0e-3));
+            say("and run out", topo::subtract(&one.body, &out, tol()), whole - w * 3.0e-3);
+        }
+        eprintln!("PROBE took {:?}", t0.elapsed());
+    }
 }
