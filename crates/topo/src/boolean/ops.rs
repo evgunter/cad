@@ -1602,8 +1602,9 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 ///
 /// Parted, two edges of one operand that run along each other in a face of the other,
 /// and share no vertex, are cut at each other's ends ([`super::reduce::part_in_face`]).
-/// An undecided overlap does not ask again: it is the op's escalation. The verdict that
-/// asked stays on the record with the first run's.
+/// An overlap along a curve does not ask again, since only lines are parted, and nor
+/// does an undecided one: it is the op's escalation. The verdict that asked stays on the
+/// record with the first run's.
 ///
 /// **Where the second run refuses, the first refusal speaks**, and of the second what it
 /// left open stands: over a box, a member that decides it may build.
