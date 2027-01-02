@@ -249,6 +249,22 @@ fn an_image_off_the_edges_end_is_read_only_within_eps() {
     }
 }
 
+/// **The two errors are held within ε summed**: the plane off the image and the
+/// stored curve off it, 0.6 ε each at the edge's end, are not conceded, and
+/// 0.4 ε each are. Red if either is decided by itself.
+#[test]
+fn the_plane_and_the_image_off_by_a_share_each_are_read_by_their_sum() {
+    for (share, want) in [(0.6, UNREAD), (0.4, ABOVE)] {
+        let off = share * band().zero();
+        let asked = Asked {
+            tilt: off,
+            leant: off,
+            ..Asked::of(0.0)
+        };
+        assert_eq!(asked.read(), want, "{share} ε each");
+    }
+}
+
 /// **An edge that touches the plane at both ends and leaves it between them
 /// is not on it**: wall and edge alike stand 3 ε off in the middle, and
 /// 0.9 ε, which is conceded. Red if the image is read at its ends alone.

@@ -54,9 +54,8 @@ impl W {
         let mut full = vec![self.joins[0]; self.p];
         full.extend(&self.joins);
         full.extend(vec![self.joins[self.joins.len() - 1]; self.p]);
-        (0..Self::count(self.p, self.joins.len()))
-            .map(|i| full[i + 1..=i + self.p].iter().sum::<f64>() / self.p as f64)
-            .collect()
+        let knots = geom_core::spline::KnotVector::clamped(full, self.p).unwrap();
+        knots.greville_abscissae().collect()
     }
     fn chart<T: Decide>(&self) -> geom::NurbsSurface<T> {
         let g = self.greville();
@@ -205,6 +204,28 @@ fn drawn(rng: &mut Rng) -> ([W; 2], f64, f64) {
     ([a, b], len, reach)
 }
 
+/// Two walls on one set of breakpoints that the band tells apart, one level
+/// and the other's lean going evenly from the first of `leans` to the second:
+/// what they read is by construction, whatever is drawn.
+fn plain(rng: &mut Rng, leans: [f64; 2]) -> ([W; 2], f64, f64) {
+    let e = band().zero();
+    let len = rng.log_uniform(1e3 * e, 1.0);
+    let reach = rng.log_uniform(0.01, 1.0);
+    let mut knots = vec![
+        0.0,
+        rng.range(0.1, 0.4) * len,
+        rng.range(0.6, 0.9) * len,
+        len,
+    ];
+    knots.truncate(2 + rng.below(3));
+    let last = knots.len() - 1;
+    knots[last] = len;
+    let p = 1 + rng.below(3);
+    let lean = |x: f64| leans[0] + (leans[1] - leans[0]) * x / len;
+    let pair = [flat(p, &knots, 1.0, &|_| 0.0), flat(p, &knots, -1.0, &lean)];
+    (pair, len, reach)
+}
+
 /// The class the pair reads at a scalar: a crossing's sign, `Touching`, or
 /// what refuses. `None` where a wall's copy is not certified on the edge.
 fn class<T: Decide>(pair: &[W; 2], len: f64, reach: f64) -> Option<String> {
@@ -315,9 +336,27 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
     let mut rng = test_utils::fuzz::start("contact_two_walls");
     let (zero, escalate) = (band().zero(), band().escalate());
     let mut read = [0; 2];
-    for _ in 0..test_utils::fuzz::scaled(400) {
-        let (pair, len, reach) = drawn(&mut rng);
-        let Some(got) = class::<f64>(&pair, len, reach) else {
+    for draw in 0..test_utils::fuzz::scaled(400) {
+        // Two in ten are plain, a crossing and a touch.
+        let known = match draw % 10 {
+            0 => Some(("Positive", 0.7)),
+            1 => Some(("Touching", 0.0)),
+            _ => None,
+        };
+        let (pair, len, reach) = match known {
+            Some((_, lean)) => plain(&mut rng, [lean; 2]),
+            None => drawn(&mut rng),
+        };
+        let got = class::<f64>(&pair, len, reach);
+        if let Some((want, _)) = known {
+            assert_eq!(
+                got.as_deref(),
+                Some(want),
+                "{pair:?} ({})",
+                test_utils::fuzz::replay()
+            );
+        }
+        let Some(got) = got else {
             continue;
         };
         let round = [pair[1].clone(), pair[0].clone()];
@@ -361,17 +400,22 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
 /// **A change of sign is found where a pair's sine changes its sign, and
 /// nowhere else**: between two dense points that part the band on opposite
 /// sides there is one, and each stands where the sine, each wall slid by
-/// the band, is within the band of zero. Where the reader decides no sign
-/// beside such a point there is none, and then the edge's class is not
-/// decided either: no pair reads one sign over an edge that turns. A pair
-/// whose sign jumps has no place, and is refused.
+/// the band, is within the band of zero. A pair whose sign jumps has no place,
+/// and one whose sign is not told somewhere may hide a change: each is
+/// refused, and none is passed over.
 #[test]
 fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
     let mut rng = test_utils::fuzz::start("contact_two_walls_changes");
     let zero = band().zero();
-    let (mut found, mut refused, mut open) = (0, 0, 0);
-    for _ in 0..test_utils::fuzz::scaled(200) {
-        let (pair, len, reach) = drawn(&mut rng);
+    let (mut found, mut made, mut refused) = (0, 0, 0);
+    for draw in 0..test_utils::fuzz::scaled(200) {
+        // One in ten is plain, with one change.
+        let known = draw % 10 == 0;
+        let (pair, len, reach) = if known {
+            plain(&mut rng, [-0.5, 0.5])
+        } else {
+            drawn(&mut rng)
+        };
         let charts = pair.each_ref().map(W::chart::<f64>);
         let faces = charts
             .each_ref()
@@ -398,6 +442,15 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
         };
         let span = (0.0, len);
         let read = changes_over(walls, &edge, span, arms, band()).expect("a row of both walls");
+        let read = read.and_then(|each| each.into_iter().collect::<Result<Vec<_>, _>>());
+        if known {
+            assert!(
+                matches!(read.as_deref(), Ok([_])),
+                "{read:?} of one change: {pair:?} ({})",
+                test_utils::fuzz::replay()
+            );
+            made += 1;
+        }
         let Ok(changes) = read else {
             refused += 1;
             continue;
@@ -457,22 +510,17 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
             };
             if let Some((before, was)) = last {
                 let between = at.iter().filter(|&&t| before < t && t < x).count();
-                if (between % 2 == 1) != (was != positive) {
-                    let class = class::<f64>(&pair, len, reach).unwrap();
-                    assert!(
-                        !definite(&class),
-                        "{class}, and {between} between {before:e} and {x:e}: {}",
-                        what()
-                    );
-                    open += 1;
-                    break;
-                }
+                assert!(
+                    (between % 2 == 1) == (was != positive),
+                    "{between} between {before:e} and {x:e}: {}",
+                    what()
+                );
             }
             last = Some((x, positive));
         }
     }
-    println!("[two walls] {found} changes, {refused} pairs refused, {open} left open");
-    assert!(found > 5 * open, "{found} changes, {open} left open");
+    println!("[two walls] {found} changes, {refused} pairs refused");
+    assert!(made > 0 && found >= made, "{found} changes, {made} made");
 }
 
 /// **A box never reads another class than its witness does.**
@@ -480,8 +528,13 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
 fn a_class_at_a_box_is_the_f64_one_or_none() {
     let mut rng = test_utils::fuzz::start("contact_two_walls_boxed");
     let mut alike = 0;
-    for _ in 0..test_utils::fuzz::scaled(150) {
-        let (pair, len, reach) = drawn(&mut rng);
+    for draw in 0..test_utils::fuzz::scaled(150) {
+        // One in ten is plain, a crossing.
+        let (pair, len, reach) = if draw % 10 == 0 {
+            plain(&mut rng, [0.7; 2])
+        } else {
+            drawn(&mut rng)
+        };
         let (Some(a), Some(b)) = (
             class::<f64>(&pair, len, reach),
             class::<Interval>(&pair, len, reach),
@@ -547,7 +600,7 @@ fn a_lean_just_past_the_band_beside_a_ripple_is_a_crossing() {
             minus.step[i][0] = 1.0;
         }
         let pair = [plus, minus];
-        let in_band = format!("Err {:?}", Some(ContactRead::Touch.erased()));
+        let in_band = format!("Err {:?}", ContactRead::Touch.erased());
         let reads = match lean {
             x if x < 1.0 => "Touching",
             x if x < 10.0 => &*in_band,
@@ -677,7 +730,10 @@ fn runs_of_breakpoints_read_alike_every_way() {
         }
     };
     let mut read = [0; 2];
-    for _ in 0..test_utils::fuzz::scaled(120) {
+    for draw in 0..test_utils::fuzz::scaled(120) {
+        // One in four runs on over the edge, on one set of breakpoints that
+        // the band tells apart: a touch, whatever is drawn.
+        let smooth = draw % 4 == 0;
         let scale = [16.0, 40.0, 400.0][rng.below(3)];
         let len = 1_048_576.0 * unit;
         let inset = 64.0 * scale * unit;
@@ -687,9 +743,14 @@ fn runs_of_breakpoints_read_alike_every_way() {
         };
         let ends = (near(&mut rng, 0.0, 1.0), near(&mut rng, len, -1.0));
         let steep = rng.range(0.2, 1.0);
-        let both = rng.below(4) != 0;
-        let lean = [0.0, 1.5, -1.5][rng.below(3)];
+        let both = smooth || rng.below(4) != 0;
+        let lean = if smooth {
+            0.0
+        } else {
+            [0.0, 1.5, -1.5][rng.below(3)]
+        };
         let levels: Vec<f64> = (0..4).map(|_| [0.0, steep][rng.below(2)]).collect();
+        let mut shared: Option<Vec<f64>> = None;
         let mut wall = |side: f64| {
             let mut knots = vec![0.0, len];
             for base in [inset, 0.5 * len, len - inset, ends.0, ends.1] {
@@ -702,6 +763,19 @@ fn runs_of_breakpoints_read_alike_every_way() {
             }
             knots.sort_by(f64::total_cmp);
             knots.dedup();
+            if smooth {
+                // Each decided past the band of the last and of both ends.
+                let mut kept = vec![0.0, ends.0, ends.1, len];
+                for &k in &knots {
+                    if kept.iter().all(|at| (k - at).abs() > 2.0 * escalate) {
+                        kept.push(k);
+                    }
+                }
+                kept.retain(|k| knots.contains(k));
+                kept.sort_by(f64::total_cmp);
+                kept.dedup();
+                knots = shared.get_or_insert(kept).clone();
+            }
             let mut w = flat(1, &knots, side, &|_| 0.0);
             for (i, &k) in knots.iter().enumerate() {
                 let part = (4.0 * k / len).min(3.0) as usize;
@@ -716,6 +790,7 @@ fn runs_of_breakpoints_read_alike_every_way() {
             continue;
         };
         let what = format!("{pair:?} over {ends:?} ({})", test_utils::fuzz::replay());
+        assert!(!smooth || got == "Touching", "{got} of one wall: {what}");
         let round = [pair[1].clone(), pair[0].clone()];
         let round = kind(class_over::<f64>(&round, ends, 1.0).unwrap());
         assert_eq!(got, turned(&round), "turned round: {what}");
@@ -864,7 +939,7 @@ fn climb(p: usize, [ka, kb]: [&[f64]; 2], z: &dyn Fn(f64) -> f64) -> [String; 3]
             chart.knot_values_u().clone(),
             chart.knot_values_v().clone(),
             control.map(climbs).collect(),
-            chart.weights().to_vec(),
+            chart.held_weights().to_vec(),
         )
         .unwrap()
     });
@@ -935,7 +1010,7 @@ fn a_breakpoint_past_the_band_of_an_end_is_read() {
             assert_eq!([at, point], ["Positive"; 2], "{p}, {near:?}");
             // Over a box the pairings of a run may be too wide to hold the
             // lean, and the order is what is left open.
-            let open = format!("Err {:?}", Some(ContactRead::RowOrder.erased()));
+            let open = format!("Err {:?}", ContactRead::RowOrder.erased());
             assert!(
                 boxed == "Positive" || (near.len() > 1 && boxed == open),
                 "{p}, {near:?}: {boxed}"

@@ -633,41 +633,41 @@ fn a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did() {
             Err(_) => panicked.push(format!("{id:?}")),
         }
     }
-    // The shell's reference point reads the half-edge `25v1`, the one
-    // after it (whose start is 25v1's end), and both of 25v1's ends'
-    // points, before any seam.
-    let (h25, h) = b
-        .half_edges()
-        .find(|(k, _)| format!("{k:?}") == "HalfEdgeKey(25v1)")
-        .map(|(k, h)| (k, h.clone()))
-        .expect("the half-edge 25v1");
-    let after = format!("{:?}", EntityId::HalfEdge(h.next));
-    let start = format!("{:?}", EntityId::Vertex(h.start));
-    let end = format!(
-        "{:?}",
-        EntityId::Vertex(b.half_edge_end(h25).expect("25v1's end"))
-    );
-    let before_any_seam = [
-        "Face(FaceKey(1v3))",
-        "Face(FaceKey(2v1))",
-        "Face(FaceKey(3v5))",
-        "Face(FaceKey(6v5))",
-        "Loop(LoopKey(2v1))",
-        "HalfEdge(HalfEdgeKey(25v1))",
-        after.as_str(),
-        start.as_str(),
-        end.as_str(),
-    ];
+    // The shell names each of its faces, and its reference point reads the
+    // first one's outer loop, that loop's first half-edge, the one after it
+    // and both of its ends' points, before any seam.
+    let (_, shell) = b.shells().next().expect("the union's shell");
+    let first = b.get_face(shell.faces[0]).expect("its first face").outer;
+    let topo::LoopBoundary::Cycle { first: half, .. } =
+        b.get_loop(first).expect("its outer").boundary
+    else {
+        panic!("the first face's outer loop has edges");
+    };
+    let h = b.get_half_edge(half).expect("its first half-edge").clone();
+    let before_any_seam: Vec<String> = shell
+        .faces
+        .iter()
+        .map(|&f| EntityId::Face(f))
+        .chain([
+            EntityId::Loop(first),
+            EntityId::HalfEdge(half),
+            EntityId::HalfEdge(h.next),
+            EntityId::Vertex(h.start),
+            EntityId::Vertex(b.half_edge_end(half).expect("its end")),
+        ])
+        .map(|id| format!("{id:?}"))
+        .collect();
+    assert_eq!(before_any_seam.len(), 9, "four faces and five cells of one");
     let new: Vec<_> = panicked
         .iter()
-        .filter(|id| !before_any_seam.contains(&id.as_str()))
+        .filter(|id| !before_any_seam.contains(id))
         .collect();
     assert!(
         new.is_empty(),
         "the door panics past its face resolution on: {new:?}"
     );
     for l in &loops {
-        if !before_any_seam.contains(&l.as_str()) {
+        if !before_any_seam.contains(l) {
             assert!(
                 !panicked.contains(l),
                 "a removed loop refuses Corrupt, never panics: {l}"

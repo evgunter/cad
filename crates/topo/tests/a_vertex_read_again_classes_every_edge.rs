@@ -207,7 +207,7 @@ fn local(pose: &Pose, w: Vec3<f64>) -> [f64; 3] {
 }
 
 /// The scenes some of whose cells the result gate refuses
-/// (`BooleanError::LineWedges`), with how many over every pose and op:
+/// (`BooleanError::CoincidentWedges`), with how many over every pose and op:
 /// each such result carries coincident edges whose wedges overlap,
 /// which every tier passed. They return with the re-pairing
 /// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
@@ -222,8 +222,8 @@ const OVERLAPPING: &[(&str, usize)] = &[
 fn refusal_kind(e: &BooleanError) -> String {
     if matches!(
         e,
-        BooleanError::LineWedges {
-            fault: topo::LineWedgeFault::Overlap { .. },
+        BooleanError::CoincidentWedges {
+            fault: topo::WedgeFault::Overlap { .. },
             ..
         }
     ) {
@@ -234,7 +234,7 @@ fn refusal_kind(e: &BooleanError) -> String {
 }
 
 /// The tally key of the result gate's refusal of overlapping wedges.
-const OVERLAP: &str = "LineWedges::Overlap";
+const OVERLAP: &str = "CoincidentWedges::Overlap";
 
 /// One scene's cells, over every pose and op: what refused, and each
 /// edge at `MEET` of a built result's operands, by its rows against the
@@ -632,8 +632,8 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
+                Err(BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
                     ..
                 })
             ),
@@ -1442,7 +1442,7 @@ fn partners_along_the_face_build_sound_against_the_germ_row() {
             .refused
             .keys()
             .chain(germ.refused.keys())
-            .all(|k| !k.starts_with("LineWedges") || k == OVERLAP),
+            .all(|k| !k.starts_with("CoincidentWedges") || k == OVERLAP),
         "every refusal of the line's wedges is an overlap: {:?} {:?}",
         probe.refused,
         germ.refused

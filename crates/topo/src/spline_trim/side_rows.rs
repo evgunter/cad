@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface};
+use geom_brep::FaceSense;
 use geom_core::spline::KnotVector;
 use geom_core::work::{Cap, Counted};
 use geom_core::{Band, Decide, Interval, Point3, Real, Sign, Tol, Vec3};
@@ -1132,67 +1133,66 @@ impl Bent {
 
     /// The face whose corners stand over the points `p`, each edge over the
     /// segment between two, `off` its height off the sheet.
+    ///
+    /// An edge and its image are both run at an even rate in `u`, in which the
+    /// sheet's `x` is a quadratic. So the image is one too, and not a fit of
+    /// one: it stands under the edge at every parameter, to a rounding, as
+    /// [`super`]'s docs ask of an image that the winding is counted on.
     fn face(&self, p: &[P], off: f64) -> (Vec<Piece<f64>>, Vec<Row<f64>>) {
         let (mut pieces, mut rows) = (Vec::new(), Vec::new());
-        let k = self.k;
-        // The sheet's normal turns with `x`; `off` stands along it at the
-        // middle of the edge.
+        let (k, bend) = (self.k, 1.0 - self.a);
         for i in 0..p.len() {
             let (a, b) = (p[i], p[(i + 1) % p.len()]);
-            let over = |t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
-            let image = |t: f64| {
-                let [x, y] = over(t);
-                [self.at(x), y]
+            let (ua, ub) = (self.at(a[0]), self.at(b[0]));
+            // How far along the segment the middle control point stands.
+            let share = 0.5 * (self.a + 2.0 * bend * ua) / (self.a + bend * (ua + ub));
+            let [x, y] = [0, 1].map(|c| [a[c], a[c] + share * (b[c] - a[c]), b[c]]);
+            let image = curve(&[
+                ([ua, y[0]], 1.0),
+                ([0.5 * (ua + ub), y[1]], 1.0),
+                ([ub, y[2]], 1.0),
+            ]);
+            let (l, r) = image.halves();
+            let quarters = [l.halves(), r.halves()].map(|(a, b)| [a, b]).concat();
+            // The carrier's quartic, `k·x²` its height. The sheet's normal
+            // turns with `x`; `off` stands along it at the segment's middle.
+            let raised = |[p, q, r]: [f64; 3]| {
+                let middle = (p + 4.0 * q + r) / 6.0;
+                [p, 0.5 * (p + q), middle, 0.5 * (q + r), r]
             };
-            let bent = |t: f64| {
-                let [x, _] = over(t);
-                let slope = 2.0 * k * x;
-                let l = (1.0 + slope * slope).sqrt();
-                [-slope / l, 0.0, 1.0 / l]
-            };
-            let n = bent(0.5);
-            let lift = |[x, y]: P, z: f64| Point3::new(x + off * n[0], y, z + off * n[2]);
-            // `k·x²` over the segment, as its Bézier heights.
-            let mid = [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
-            let net = vec![
-                lift(a, k * a[0] * a[0]),
-                lift(mid, k * a[0] * b[0]),
-                lift(b, k * b[0] * b[0]),
+            let z = [
+                x[0] * x[0],
+                x[0] * x[1],
+                (x[0] * x[2] + 2.0 * x[1] * x[1]) / 3.0,
+                x[1] * x[2],
+                x[2] * x[2],
             ];
-            let carrier = NurbsCurve3::new(knots(&[0.0, 1.0], 2), net.clone(), vec![1.0; 3]);
-            // Quadratic pieces, cut until they stand on the segment.
-            let mut cuts = 4_u32;
-            let run = loop {
-                let t = |j: u32| f64::from(j) / f64::from(2 * cuts);
-                let run: Vec<_> = (0..cuts)
-                    .map(|j| {
-                        let [a, m, b] = [0, 1, 2].map(|s| image(t(2 * j + s)));
-                        let c = [0, 1].map(|c| 2.0 * m[c] - 0.5 * (a[c] + b[c]));
-                        curve(&[(a, 1.0), (c, 1.0), (b, 1.0)])
-                    })
-                    .collect();
-                let near = run.iter().enumerate().all(|(j, piece)| {
-                    [0.21, 0.79].iter().all(|&s| {
-                        let (at, _) = super::bezier(&piece.net, s);
-                        let t = (f64::from(u32::try_from(j).unwrap()) + s) / f64::from(cuts);
-                        let u = at[0];
-                        let x = self.size() * (self.a * u + (1.0 - self.a) * u * u);
-                        (x - over(t)[0]).abs() <= 0.02 * eps()
-                    })
-                });
-                if near || cuts >= 512 {
-                    break run;
-                }
-                cuts *= 2;
-            };
+            let slope = k * (a[0] + b[0]);
+            let l = (1.0 + slope * slope).sqrt();
+            let (x, y) = (raised(x), raised(y));
+            let net: Vec<_> = (0..5)
+                .map(|j| Point3::new(x[j] - off * slope / l, y[j], k * z[j] + off / l))
+                .collect();
+            let ends = [net[0], net[4]];
+            let up = Vec3::new(-slope / l, 0.0, 1.0 / l) * off;
+            // Some tens of roundings of a coordinate: no fit is made.
+            let rounded = 64.0 * f64::EPSILON * self.size();
+            let carrier = NurbsCurve3::new(knots(&[0.0, 1.0], 4), net, vec![1.0; 5]).unwrap();
+            for (j, t) in (0..4).flat_map(|j| [0.0, 0.3, 0.8].map(|t| (j, t))) {
+                let ([u, v], _) = super::bezier(&quarters[j].net, t);
+                let under = self.sheet.ders(u, v).point;
+                let over = carrier.eval((j as f64 + t) / 4.0);
+                let apart = (over - under - up).norm();
+                assert!(apart <= rounded, "{apart} off its image, over {rounded}");
+            }
             let first = pieces.len();
-            pieces.extend(run);
+            pieces.extend(quarters);
             rows.push(Row {
                 pieces: first..pieces.len(),
                 edge: Edge {
-                    carrier: Curve3::Nurbs(std::sync::Arc::new(carrier.unwrap())),
+                    carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
                     span: (0.0, 1.0),
-                    ends: [net[0], net[2]],
+                    ends,
                 },
                 forward: true,
             });
@@ -1503,6 +1503,31 @@ fn seeded_thin_faces_are_read() {
     }
     assert_eq!(missed, [], "{}", test_utils::fuzz::replay());
     assert!(read > 0, "a face is read");
+}
+
+/// **A face too thin for a clear point is refused, and is not read off an
+/// image that has left its edge**: a strip of 0.24 m by `2·10⁻¹²`, with a
+/// bump along one side as wide as it stands out, where the metric varies
+/// fiftyfold. A disc in it is `0.99·1.37e-12` at the widest.
+///
+/// *Breaks if* [`Bent::face`] draws an image that is not under its edge: one
+/// some ε off crosses the image of the other side, and the face reads
+/// `Negative` or as no one region.
+#[test]
+fn a_strip_that_only_a_crossed_image_reads_is_refused() {
+    let corners = [
+        [0.131_447_022_056_329_1, 0.629_796_624_883_643_7],
+        [0.324_606_674_690_240_57, 0.764_740_227_255_064_3],
+        [0.324_606_674_689_063_7, 0.764_740_227_256_749],
+        [0.208_710_883_110_940_5, 0.683_774_065_835_450_1],
+        [0.208_710_883_110_563_88, 0.683_774_065_835_989_1],
+        [0.208_710_883_108_340_18, 0.683_774_065_834_435_7],
+        [0.208_710_883_108_716_8, 0.683_774_065_833_896_7],
+        [0.131_447_022_055_152_2, 0.629_796_624_885_328_4],
+    ];
+    let sheet = Bent::new(0.02, 0.0, 1.0);
+    let face = sheet.face(&corners, 0.0);
+    not_found(On::open(&sheet.sheet).read([0.0; 2], &[face], band(1.37e-12), |x| x));
 }
 
 /// Corridors `1.9ε` wide from `n` ways into one spot, whose middle is the
@@ -2191,4 +2216,81 @@ fn a_spot_that_the_search_misses_is_refused_as_not_found() {
         why.end().standing(at_rest),
         Ok(geom_core::ladder::Refusal::Limit)
     );
+}
+
+/// **A point of the sheet is placed by the loops round it**, wherever it is
+/// read along the places given: inside a square, outside it, and unread where
+/// an edge of the square stands within 3ε of it.
+///
+/// *Breaks if* the clearance is not asked, or is asked against 1ε alone.
+#[test]
+fn a_point_is_placed_by_the_loops_round_it() {
+    let sheet = plane(0.0, 4.0);
+    let eps = eps();
+    let square = [[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]];
+    for (x, want) in [
+        (2.0, Some(true)),
+        (0.0, Some(false)),
+        (3.5, Some(false)),
+        (1.0, None),
+        (1.0 + 2.5 * eps, None),
+        (1.0 - 2.5 * eps, None),
+        (1.0 + 4.0 * eps, Some(true)),
+        (1.0 - 4.0 * eps, Some(false)),
+    ] {
+        for loops in [polygon(&square), back(&polygon(&square))] {
+            let stated = Loop {
+                pieces: &loops,
+                rows: &[],
+            };
+            let domain = Rect {
+                u: (0.0, 4.0),
+                v: (0.0, 4.0),
+            };
+            let sheet = Sheet::of(
+                Net::of(&sheet),
+                (domain, [0.0; 2]),
+                [None; 2],
+                &[stated],
+                None,
+                witness(),
+            )
+            .unwrap();
+            let point = Point3::new(x, 2.0, 0.0);
+            let clear = sheet.stands_off(point, witness()).unwrap();
+            let read = clear.then(|| sheet.holds_a_point([[x, 2.0]])).flatten();
+            assert_eq!(read, want, "x = {x}");
+        }
+    }
+}
+
+/// **Loops that wind a channel once in all hold the end on their left**: about
+/// the chart normal, `+v` of a turn along `+u` and `−u` of one along `+v`, and
+/// the other end about the other normal. Nothing is said of loops that turn
+/// twice, or not at all, or both ways, nor on a chart that is open along the
+/// turn or closed across it.
+#[test]
+fn a_turn_holds_the_end_on_its_left() {
+    use geom_brep::ChartAxis::{U, V};
+    use geom_brep::ChartEnd::{High, Low};
+    let d = |u, v| crate::joint::Deck { u, v, twin: false };
+    let (round_u, round_v) = ([true, false], [false, true]);
+    for (decks, across, closed, want) in [
+        (vec![d(1, 0)], V, round_u, Some(High)),
+        (vec![d(-1, 0), d(0, 0)], V, round_u, Some(Low)),
+        (vec![d(0, 1)], U, round_v, Some(Low)),
+        (vec![d(0, -1)], U, round_v, Some(High)),
+        (vec![d(1, 0), d(1, 0), d(-1, 0)], V, round_u, Some(High)),
+        (vec![d(1, 0), d(-1, 0)], V, round_u, None),
+        (vec![d(2, 0)], V, round_u, None),
+        (vec![d(1, 1)], V, round_u, None),
+        (vec![d(1, 0)], V, [true, true], None),
+        (vec![d(1, 0)], V, [false, false], None),
+        (vec![d(1, 0)], U, round_u, None),
+    ] {
+        let of = |sense| super::super::end_on_the_left(&decks, across, closed, sense);
+        let other = want.map(|end| if end == High { Low } else { High });
+        assert_eq!(of(FaceSense::ALONG), want, "{decks:?}");
+        assert_eq!(of(FaceSense::ALONG.reversed()), other, "{decks:?} reversed");
+    }
 }

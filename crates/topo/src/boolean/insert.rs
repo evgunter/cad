@@ -263,7 +263,7 @@ impl<V: Copy + 'static> Drop for Restore<V> {
 /// and returns how many reductions inside [`ops_under_test`] held two
 /// crossing pairs at one vertex: what the results must not depend on.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
+pub(in crate::boolean) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
     let _restore = Restore {
         cell: &REVERSED,
         prior: REVERSED.replace(Some(0)),
@@ -275,7 +275,7 @@ pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize)
 /// Runs `f` as the ops a row tests, apart from the booleans that built
 /// their operands: [`with_vertex_pairs_reversed`] counts only these.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
+pub(in crate::boolean) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
     let _restore = Restore {
         cell: &UNDER_TEST,
         prior: UNDER_TEST.replace(true),
@@ -545,7 +545,19 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
     if survivors.is_empty() {
         return Ok(plan); // touching without crossing: 3′ contact only
     }
+    // Beside a touch that abstains, a bound is held `On` as an interim, which
+    // can mark a crossing that is not there. An odd count shows one such
+    // reading. An even count is taken as read, and is not proven right
+    // (`work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`):
+    // where it leaves loose ends on the touch's faces alone, the join refuses
+    // by the same name.
     if !survivors.len().is_multiple_of(2) {
+        let touch = |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb);
+        if let Some(faces) =
+            super::sectors::abstaining_touches(a_sectors, b_sectors, touch, band).next()
+        {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::ClassificationInvariant {
             what: "odd number of surviving crossing records at a vertex pair",
         });
@@ -661,7 +673,14 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 )
                 .map(|(branch, _)| branch);
             }
-            super::join::germ_branch(&declared.sections, pair.0, pair.1, l, site, band)
+            super::join::germ_branch(
+                &declared.sections,
+                pair.0,
+                pair.1,
+                l,
+                (site, dir.dir.map(geom_core::Real::without_tangent)),
+                band,
+            )
         })
         .collect::<Result<Vec<_>, BooleanError>>()?;
     // Each survivor's cut in each solid's walk. A germ along an edge of
@@ -2047,7 +2066,7 @@ fn walks_after<T: Decide>(
         // The star's one sine of two germs' order.
         None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)? {
             crate::star::Turn::Off(sign) => Ok(sign.into()),
-            crate::star::Turn::Along(_) => Ok(Sign::Zero),
+            crate::star::Turn::OnOneLine(_) => Ok(Sign::Zero),
         },
     }
 }
@@ -2514,8 +2533,8 @@ enum StrutFacing {
 /// ([`StrutFacing::Unnamed`] when neither votes), and at a closed
 /// edge's lone vertex the edge key cannot say which end a germ along it
 /// runs from ([`StrutFacing::ClosedEdge`]): [`strut_faces_first`] answers
-/// `None` there and the vertex–vertex planner walks the germs, while the
-/// pierce asks [`strut_at_closed_edge`] and refuses.
+/// `None` there and the vertex–vertex planner walks the germs. The pierce
+/// asks none of this: it mints by the orbit ([`crate::star::Site::tip`]).
 ///
 /// At a wrap edge's tip (`tip`, [`strut_faces_first`] reads it) the
 /// corner's two edges are the one edge too, walked out and back, and the
@@ -2559,8 +2578,7 @@ fn strut_facing(
 
 /// **Whether a strut's `he_plus` faces its `first` germ**, the facing
 /// rule the vertex–vertex planner reads (the pierce takes the star's
-/// tip, [`crate::star::Site::tip`], and asks only
-/// [`strut_at_closed_edge`]). `he_plus` lies beside the
+/// tip, [`crate::star::Site::tip`]). `he_plus` lies beside the
 /// splice corner's `arrival` edge and `he_minus` beside its
 /// `departure` edge, so `he_plus` faces the germ the corner meets
 /// first walking from its arrival edge toward its departure. A germ
@@ -2596,33 +2614,6 @@ pub(super) fn strut_faces_first<T: Decide>(
         StrutFacing::ClosedEdge => Ok(None),
         StrutFacing::Unnamed => walk_faces_first(sectors, first.0, second.0, band).map(Some),
     }
-}
-
-/// **Whether a strut's corner is a closed edge's lone vertex with a
-/// germ along it** ([`StrutFacing::ClosedEdge`], read by
-/// [`strut_facing`]'s own rule): the corner's arrival and departure are
-/// one edge that is no wrap edge's tip, and a germ of `operand` runs
-/// along it, so the edge key names no half. The pierce asks this alone
-/// of the corner it mints a strut at, and refuses there.
-///
-/// # Errors
-///
-/// [`strut_facing`]'s: germs along the corner's two edges voting
-/// opposite facings, a strut the classification does not mint.
-pub(super) fn strut_at_closed_edge<T: Decide>(
-    (body, vertex): (&Body<T>, VertexKey),
-    operand: Operand,
-    (arrival, departure): (EdgeKey, EdgeKey),
-    first: Cells,
-    second: Cells,
-) -> Result<bool, BooleanError> {
-    let facing = strut_facing(
-        (arrival, departure),
-        arrival == departure && crate::validate::wrap_tip_at(body, vertex, arrival),
-        own_locus_edge(operand, first),
-        own_locus_edge(operand, second),
-    )?;
-    Ok(facing == StrutFacing::ClosedEdge)
 }
 
 /// Whether the corner meets germ `first` before `second`, walking its
@@ -2791,13 +2782,15 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
         Err(geom_brep::TangentLocusError::Escalated(margin)) => {
             return Err(BooleanError::of_margin(margin, read));
         }
-        // Both remaining arms mean the same thing to this door: the
+        // The remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not
         // produce. Listed rather than wildcarded, so a new
         // `TangentLocusError` arm is classified here deliberately.
         Err(
             geom_brep::TangentLocusError::NotTangent { .. }
-            | geom_brep::TangentLocusError::Unsupported { .. },
+            | geom_brep::TangentLocusError::NoMeeting
+            | geom_brep::TangentLocusError::Unsupported { .. }
+            | geom_brep::TangentLocusError::Unread { .. },
         ) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent germ without a closed-form locus",
@@ -3232,6 +3225,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3475,6 +3470,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3652,6 +3649,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -4098,6 +4097,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -5025,6 +5026,8 @@ mod tests {
                 intersect: true,
                 coincident: None,
                 ray: None,
+                unplaced: None,
+                silent: [false; 2],
             };
             let r = PairRecord {
                 sa: clean(sa),

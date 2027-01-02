@@ -47,13 +47,16 @@ fn net_of(
 /// A shell of `at` opening `face`: a node carrying a selection of the
 /// name.
 fn shell_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileDoc, RecipeNodeId) {
-    insert(doc, Node::shell(at, len(0.0625), vec![face]))
+    insert(
+        doc,
+        Node::shell(at, len(0.0625), crate::fixture::flat(vec![face])),
+    )
 }
 
 /// The selection a shell reads.
 fn face_of(doc: &ProfileDoc, shell: RecipeNodeId) -> editor_core::VarId {
     match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => *open,
+        Some(Node::Shell { open, .. }) => open.opening().expect("an opened shell").faces,
         other => panic!("a shell, got {other:?}"),
     }
 }

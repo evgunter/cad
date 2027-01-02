@@ -14,7 +14,6 @@ not built:
 | the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` as the only entry and the shapes of §5 | an entry side that is a filleted arc is `Open.arc_fillet(…)`, whose arc names the entry point; four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
 | every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
-| a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
@@ -135,15 +134,18 @@ tip follows from the split above:
 | `Bulge { p, b }`, `Via { q, p }`, `Center { c, winding, p }` | the endpoint and the shape | self-aiming |
 | `Sweep { r, side, angle }`, `ArcLen { r, side, len }` | the shape. The endpoint is derived | bearing-taking |
 | `End { p }` | the endpoint. The shape is the one arc that leaves along the bound bearing | bearing-taking |
-| `Radius { r, side }` | the carrier only. A fillet's incoming side alone | bearing-taking |
+| `Radius { r, side }` | the carrier only. A fillet's alone: its incoming side, or its round | bearing-taking |
 
 **An ellipse's arc is a leg of its own, `ellipse_to(Stretched { c,
 along, factor, winding, p })`**: the circle about `c` through the tip,
 stretched by `factor` along the direction `along`, ending at `p`. It is
 `Center`'s arc in the plane with the stretch undone, so it is self-aiming
 as `Center` is, and like `Center`'s its data say one number twice: `p`
-must lie on the ellipse, and is checked and never moved. A bound
-direction checks its start tangent as it does an arc's, the ellipse arc's
+must lie on the ellipse, and is checked and never moved. *Not yet*: a
+`p` that passes, up to ε off, can still be refused by validation where
+the next leg leaves the arc at a shallow angle
+([the row](../work/ovoid/an-end-that-ellipse-to-accepts-is-refused-at-a-shallow-corner.md)).
+A bound direction checks its start tangent as it does an arc's, the ellipse arc's
 own arm being its arm at that end (`crates/profile/README.md`, "The
 profile loop"), so
 `.tangent().ellipse_to(…)` is a smooth joint into it. It is no mode of
@@ -176,7 +178,7 @@ direction.
 **Every written point is in the profile's own coordinates.** Only
 lengths and `turn` angles are relative.
 
-### Fillet: `fillet(from, r, to)`
+### Fillet: `fillet(from, round, to)`
 
 **One verb rounds every corner, and both sides are its own data.** The
 tip holds no carrier, so a fillet cannot learn the arc it rounds off,
@@ -200,6 +202,25 @@ where the step may be written, and `to` where it ends.
 
 The token is a declared tangent seam (Closure, below).
 
+**The author says which corner is rounded, and the kernel never picks
+between two.** Two lines meet once, and their directions say which way
+the path turns there. Where a side is an arc, the two carriers may cross
+twice. The path then turns left at one crossing and right at the other,
+always, so the way it turns names the corner.
+
+- **Today's means** is the `round`. Between two straight sides, `Ahead`
+  and a `Line`, it is a length `r`. Where a side is an arc it is
+  `Radius { r, side }`, the arc of radius `r` that bends to `side`. The
+  other pairings are a missing `impl`.
+- **The side is written wherever a side is an arc**, also where only one
+  corner is ahead of the tip. Whether one is or two are depends on the
+  values, and what a program must say may not.
+- **A corner that cannot take the round refuses, and names that corner.**
+  The other one never answers for it. The refusal may say where the other
+  is, and that it turns the other way.
+- *Not yet*, in the four verbs that this one replaces:
+  `work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`.
+
 Each ends at an ordinary leg end. After `along`, `.tangent()` carries on
 along the arrival line, and a director makes a corner there.
 
@@ -210,13 +231,13 @@ line alone, so any point of the line will do, the unrounded corner
 among them, and the side is one straight piece.
 
 - **The corner is never written.** It is where the two carriers meet,
-  and once both are fixed the arc has only `r` left to choose. So the
+  and once both are fixed the arc has only its round left to choose. So the
   verb takes no corner, and a side whose carrier no written datum fixes
   cannot be written.
 - **A trim that would pass a written point of the path refuses**
   (`AnchorOutsideTrimmedExtent`): the incoming arc's own endpoint, an
-  arrival's endpoint, or the entry. `along`'s point is not on the path,
-  and is not checked.
+  arrival's endpoint, the `q` of `Arc::Via`, or the entry. `along`'s
+  point is not on the path, and is not checked.
 - **It draws its pieces at its own step**: the incoming run, the arc,
   and, where the arrival has an end, the run to it.
 - **A side through `p` and `q`** is `ends_at(q, toward(q − p))`. There
@@ -458,7 +479,7 @@ which every authoring scalar can.
 | `line(len)`, `line_to(AtX(x))`, `line_to(AtY(y))` | Directed → leg end |
 | `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
-| `fillet(from, r, to)` | as `from` says → leg end |
+| `fillet(from, round, to)` | as `from` says → leg end |
 | a step that ends at a point, given `Start` or the token | → closed |
 | `circle`, `circle_split`, `ellipse`, `rectangle` | → closed |
 

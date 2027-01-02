@@ -316,7 +316,7 @@ fn two_faces_sharing_one_closed_outline_refuse_before_the_kef() {
     assert_eq!(faces, before, "the skip names both hemispheres");
     assert_eq!(
         skip.reason,
-        MergeCoplanarError::UnsupportedConfiguration { edge: equator[0] },
+        MergeCoplanarError::WholeOutline { edge: equator[0] },
         "refused on the equator, before the kef"
     );
     assert_eq!(

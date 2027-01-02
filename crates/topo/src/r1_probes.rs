@@ -22,6 +22,8 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 
 use super::*;
+use geom_brep::curve_face::line_quadric::line_torus_roots;
+use geom_brep::quartic::QuarticRoots;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 fn band() -> Band {
@@ -463,7 +465,7 @@ fn r1_the_near_perpendicular_ray_keeps_its_roots() {
     match line_torus_roots(
         geom::Line {
             origin: Point3::new(iv(o[0]), iv(o[1]), iv(o[2])),
-            dir: geom_core::UnitVec3::checked(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
+            dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
         },
         geom::Line {
             origin: Point3::new(iv(0.0), iv(0.0), iv(0.0)),
@@ -519,7 +521,7 @@ fn r1_a_ray_on_the_resolvents_q_zero_surface_still_certifies_at_interval() {
     match line_torus_roots(
         geom::Line {
             origin: Point3::new(iv(o[0]), iv(o[1]), iv(o[2])),
-            dir: geom_core::UnitVec3::checked(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
+            dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
         },
         geom::Line {
             origin: Point3::new(iv(0.0), iv(0.0), iv(0.0)),
@@ -668,7 +670,7 @@ fn r1_the_q_zero_surface_certifies_on_both_sides() {
             match line_torus_roots(
                 geom::Line {
                     origin: Point3::new(iv(o[0]), iv(o[1]), iv(o[2])),
-                    dir: geom_core::UnitVec3::checked(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
+                    dir: geom_core::UnitVec3::along(Vec3::new(d[0], d[1], d[2])).fixture_at(iv),
                 },
                 geom::Line {
                     origin: Point3::new(iv(0.0), iv(0.0), iv(0.0)),

@@ -1,6 +1,6 @@
 # HONEONE — plan
 
-No orchestrator holds the track. Live state is `work/honeone/log.md`'s tail and the
+An orchestrator holds the track (cloud session, since 2026-12-29). Live state is `work/honeone/log.md`'s tail and the
 item files beside this plan.
 
 Branch prefix **`honeone/`**; away-channel tag `(HONEONE orchestrator)`.
@@ -34,7 +34,9 @@ own rows; PREDTAIL's follow it.
 | P1 | `carrier-coincidence-is-decided-by-seven-readings` | H | Whether two faces share a carrier is decided by seven readings, one with a runtime datum fallback and one that reads an unread pair as no merge |
 | P1 | `coaxiality-of-two-revolution-carriers-is-tested-five-ways` | M | Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently |
 | P1 | `point-to-carrier-distance-is-spelled-seven-times` | H | A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another |
-| P1 | `surface-pair-sections-are-classified-by-tables-beside-route` | H | Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults |
+| P1 | `surface-pair-sections-are-classified-by-tables-beside-route` | H | An offset chooses what two surfaces meet in once for each edge, so two edges on one pair can take different curves |
+| P2 | `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece` | M | An offset holds a pair's one section by surface record, and one plane can be two records |
+| P2 | `a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open` | H | A plane near a cone's apex, or nearly parallel to its side, refuses in the band where only the curve's formula is open |
 
 ## From PREDTAIL (merged 2026-11-02)
 
@@ -135,7 +137,6 @@ Handed back 2026-11-03 with no P0/P1 row open. The material-reader arc is done: 
 | P2 | open | `the-census-reads-a-wall-tangent-to-a-curved-face-as-undecided-where-the-parting-reads-its-bend` | M |
 | P3 | open | `a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie` | E |
 | P3 | open | `a-touched-faces-side-is-read-about-a-vertex-up-to-zero-off-the-face` | E |
-| P3 | open | `conic-bend-side-reads-no-slack` | E |
 | P3 | open | `edge-classes-mixes-decided-and-measured-rows` | M |
 | P3 | open | `into-a-face-is-spelled-n-cross-t-four-times` | E |
 | P3 | open | `the-split-rule-b-reads-an-in-plane-edges-material-by-convexity` | M |

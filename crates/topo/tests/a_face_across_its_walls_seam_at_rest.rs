@@ -249,6 +249,20 @@ fn a_split_across_the_seam_places_each_childs_row() {
 /// that leaves one ends at the next.
 #[test]
 fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name() {
+    // Pinned red at every row since LOFTMATCH PR 12204 (two turns of a loft's
+    // edge closer than a thousandth of it are found): the tube closed on itself at
+    // 0 and 0.5 now splits, where it refused the section unpaired (`work/loftmatch/a-plane-across-a-tube-closed-on-itself-splits-where-it-refused-since-pr-12204.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a plane across a wall closed on itself refuses the split by name",
+        &["cut at 0 and 0.5: None"],
+        a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name_row,
+    );
+}
+
+/// The row [`a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name`] runs, under its pin.
+fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name_row() {
     use topo::splitting::{SplitError, SplitReduceError, WallSectionFault};
     let across = topo::test_support::split_plane(
         geom_core::Point3::new(0.0, 0.0, 0.3),

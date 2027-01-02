@@ -11,12 +11,12 @@
 
 use geom_core::{Arc2, Ellipse2, Point2, Tol};
 
-use super::PathErrorKind;
 use super::open::PlanarChain;
 use super::program::{
-    ConstructedLoop, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
+    ConstructedLoop, DirectedTarget, PrefixEmission, ReplayError, ReplayErrorKind, Step, Target,
     replay_open_recording, replay_recording, replay_recording_emitting,
 };
+use super::{ArcArrival, FilletTo, LineArrival, PathErrorKind, Rounding};
 use crate::ConstructedSegment;
 use crate::structure::ReplayStructure;
 
@@ -333,13 +333,61 @@ fn geometry(refused: &ReplayError<f64>) -> Option<PathErrorKind> {
     }
 }
 
+/// A round corner's arrival that ends at the point `start`, ended on
+/// [`Target::Start`] in place; `false`, and nothing written, where it ends
+/// elsewhere, at its own arc, or on an arc of written radius, which has no
+/// `Start` spelling.
+fn ends_on_start(rounding: &mut Rounding<f64>, start: Point2<f64>) -> bool {
+    let directed = |end: &mut DirectedTarget<f64>| match *end {
+        DirectedTarget::Point { p, dir } if p.equals_exactly(start) => {
+            *end = DirectedTarget::Start { dir };
+            true
+        }
+        _ => false,
+    };
+    let line = |to: &mut LineArrival<f64>| match to {
+        LineArrival::EndsAt(end) => directed(end),
+        LineArrival::Along { .. } => false,
+    };
+    let arc = |to: &mut ArcArrival<f64>| match to {
+        ArcArrival::Center { target, .. } => match target {
+            Target::Point(p) if p.equals_exactly(start) => {
+                *target = Target::Start;
+                true
+            }
+            _ => false,
+        },
+        ArcArrival::Via { end, .. } => directed(end),
+        ArcArrival::Radius { .. } => false,
+    };
+    match rounding {
+        Rounding::Lines { to, .. } => line(to),
+        Rounding::OntoArc { to, .. } => arc(to),
+        Rounding::OffArc { to, .. } => match to {
+            FilletTo::Line(to) => line(to),
+            FilletTo::Arc(to) => arc(to),
+        },
+    }
+}
+
 /// `prefix` with its last step retargeted from the point `start` to
 /// [`Target::Start`] — the same leg, spelled as the close — when that
 /// step's own end is a target equal to `start`.
 fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<f64>>> {
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
+    if let Step::FilletOne(rounding) = &mut last {
+        return ends_on_start(rounding, start).then(|| [before, &[last]].concat());
+    }
     let target = match &mut last {
+        Step::ArcOnto(target) => {
+            let DirectedTarget::Point { p, dir } = *target else {
+                return None;
+            };
+            return p
+                .equals_exactly(start)
+                .then(|| [before, &[Step::ArcOnto(DirectedTarget::Start { dir })]].concat());
+        }
         Step::LineTo(target) | Step::EllipseTo { target, .. } => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
@@ -348,10 +396,8 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         // one coordinate, a
         // pending fillet, a fused step whose spec is its INCOMING arc,
         // a close, a complete loop; or one with no `Start` spelling, a
-        // far-end anchor. `arc_onto`'s target is landed by the director
-        // after it, so retargeting it alone closes nothing.
-        Step::ArcOnto(_)
-        | Step::Start(_)
+        // far-end anchor. A round corner is read above.
+        Step::Start(_)
         | Step::At(_)
         | Step::Angle(_)
         | Step::Toward { .. }
@@ -362,6 +408,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
         | Step::ArcFillet { .. }
+        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -409,7 +456,9 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
         ] => (before, vec![heading, Step::FarEndTo(anchor)]),
         [
             ref before @ ..,
-            Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. },
+            Step::ArcFillet { spec, .. }
+            | Step::ArcFilletArc { spec, .. }
+            | Step::FilletOne(Rounding::OffArc { from: spec, .. }),
         ] => (before, vec![Step::ArcTo(spec)]),
         _ => return None,
     };
@@ -423,10 +472,12 @@ fn ended_at_its_anchor(prefix: &[Step<f64>]) -> Option<Vec<Step<f64>>> {
 mod prefix_rule_rows {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{Drawn, drawable_prefix, geometry};
-    use crate::path::PathErrorKind;
-    use crate::path::program::{ArcData, Step, Target, replay, replay_open};
+    use super::{Drawn, closed_on_start, drawable_prefix, geometry};
+    use crate::path::program::{
+        ArcData, DirectedTarget, Direction, Step, Target, replay, replay_open,
+    };
     use crate::path::verbs::ArcSide;
+    use crate::path::{ArcArrival, FilletTo, LineArrival, PathErrorKind, Radius, Rounding};
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_core::{ArcSweep, Point2, Tol};
 
@@ -490,6 +541,31 @@ mod prefix_rule_rows {
             assert_eq!(drawn_legs(&steps, stop, tol), want, "{steps:?}");
             assert_eq!(open_legs(&steps, stop, tol), want, "{steps:?}");
         }
+    }
+
+    /// **An `arc_onto` that ends on the start is spelled as the close**,
+    /// along the direction it wrote; one that ends elsewhere is not.
+    #[test]
+    fn an_arc_onto_the_start_is_spelled_as_the_close() {
+        let onto = |x, y| {
+            Step::ArcOnto(DirectedTarget::Point {
+                p: Point2::new(x, y),
+                dir: Direction::Toward { dx: -1.0, dy: 0.0 },
+            })
+        };
+        let start = Point2::new(0.0, 0.0);
+        let lead = [Step::Start(start), to(0.0, 2.0)];
+        let landed = [lead.as_slice(), &[onto(0.0, 0.0)]].concat();
+        let closed = closed_on_start(&landed, start).expect("it ends on the start");
+        let lp = replay(&closed, Tol::witness()).expect("the close replays");
+        let open = replay_open(&landed, Tol::witness()).expect("the path replays");
+        assert_eq!(
+            format!("{:?}", lp.segments().last()),
+            format!("{:?}", open.legs().last().map(|leg| leg.segment)),
+            "the same leg"
+        );
+        let beside = [lead.as_slice(), &[onto(1.0, 0.0)]].concat();
+        assert!(closed_on_start(&beside, start).is_none());
     }
 
     /// What `steps`, unfinished, draw: the vertices, and the step that
@@ -584,6 +660,132 @@ mod prefix_rule_rows {
             radius: 0.1,
         }];
         assert!(drawn(&entry).is_none(), "it starts at the point it names");
+    }
+
+    /// **A round corner the fit refuses draws its incoming arc**, whose far
+    /// end its spec names, as an older fused step's does.
+    #[test]
+    fn a_refused_round_corner_draws_its_incoming_arc() {
+        let steps = [
+            start(0.0, 0.0),
+            to(2.0, 0.0),
+            Step::Tangent,
+            Step::FilletOne(Rounding::OffArc {
+                from: ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: FRAC_PI_2,
+                },
+                round: LEFT,
+                to: FilletTo::Line(LineArrival::Along {
+                    p: Point2::new(0.0, 9.0),
+                    dir: WEST,
+                }),
+            }),
+        ];
+        assert_drawn(&steps, &[[0.0, 0.0], [2.0, 0.0], [3.0, 1.0]], &[1, 3]);
+    }
+
+    const WEST: Direction<f64> = Direction::Toward { dx: -1.0, dy: 0.0 };
+    const LEFT: Radius<f64> = Radius {
+        r: 0.1,
+        side: ArcSide::Left,
+    };
+
+    /// **A round corner that ends on the start, written as a point, is
+    /// closed there** where closing it draws: each arrival with an end and
+    /// a `Start` spelling is retargeted, off a ray and off an arc, and the
+    /// others are left.
+    #[test]
+    fn a_round_corner_ending_on_the_start_is_retargeted() {
+        let start = Point2::new(0.0, 0.0);
+        let off = Point2::new(0.0, 0.5);
+        let ends = |p| DirectedTarget::Point { p, dir: WEST };
+        let line = |p| FilletTo::Line(LineArrival::EndsAt(ends(p)));
+        let center = |p| {
+            FilletTo::Arc(ArcArrival::Center {
+                c: Point2::new(0.0, -1.0),
+                winding: ArcSweep::Ccw,
+                target: Target::Point(p),
+            })
+        };
+        let via = |p| {
+            FilletTo::Arc(ArcArrival::Via {
+                q: Point2::new(1.0, -1.0),
+                end: ends(p),
+            })
+        };
+        let steps = |to| {
+            let ray = match to {
+                FilletTo::Line(to) => Rounding::Lines { r: 0.1, to },
+                FilletTo::Arc(to) => Rounding::OntoArc { round: LEFT, to },
+            };
+            let from = ArcData::Radius {
+                r: 1.0,
+                side: ArcSide::Left,
+            };
+            let arc = Rounding::OffArc {
+                from,
+                round: LEFT,
+                to,
+            };
+            [ray, arc].map(Step::FilletOne)
+        };
+        let closes = |to| {
+            steps(to).map(|step| {
+                let closed = closed_on_start(&[step], start)?;
+                let [Step::FilletOne(rounding)] = closed[..] else {
+                    panic!("{closed:?}");
+                };
+                Some(rounding.to())
+            })
+        };
+        let west = |dir| matches!(dir, Direction::Toward { dx, dy } if dx == -1.0 && dy == 0.0);
+        for to in closes(line(start)) {
+            assert!(
+                matches!(to, Some(FilletTo::Line(LineArrival::EndsAt(
+                    DirectedTarget::Start { dir }
+                ))) if west(dir)),
+                "{to:?}"
+            );
+        }
+        for to in closes(center(start)) {
+            assert!(
+                matches!(
+                    to,
+                    Some(FilletTo::Arc(ArcArrival::Center {
+                        target: Target::Start,
+                        ..
+                    }))
+                ),
+                "{to:?}"
+            );
+        }
+        for to in closes(via(start)) {
+            assert!(
+                matches!(to, Some(FilletTo::Arc(ArcArrival::Via {
+                    end: DirectedTarget::Start { dir }, ..
+                })) if west(dir)),
+                "{to:?}"
+            );
+        }
+        for left in [
+            line(off),
+            center(off),
+            via(off),
+            FilletTo::Line(LineArrival::Along {
+                p: start,
+                dir: WEST,
+            }),
+            FilletTo::Arc(ArcArrival::Radius {
+                r: 1.0,
+                side: ArcSide::Left,
+                p: start,
+                dir: WEST,
+            }),
+        ] {
+            assert!(closes(left).iter().all(Option::is_none), "{left:?}");
+        }
     }
 
     /// **What is drawn does not depend on where a close would go**: a

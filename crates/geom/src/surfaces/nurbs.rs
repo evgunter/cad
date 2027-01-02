@@ -49,6 +49,10 @@ use std::sync::{Arc, OnceLock};
 use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
+mod pieces;
+
+pub use pieces::{Pieces, Reach};
+
 /// The surface bounds' piece schedule per direction (D9: structure,
 /// never a decision): [`NurbsSurface::stretch_sup`],
 /// [`NurbsSurface::stretch_floor`] and [`NurbsSurface::area_floor`] read
@@ -525,6 +529,9 @@ pub struct NurbsSurface<T: Real> {
     /// The weights, held in `T` with their value channel
     /// ([`Weights`]; the curve's field of the same name says more).
     weights: Weights<T>,
+    /// The directions the net was written with one row of weights along
+    /// ([`NurbsSurface::over_one_column`]).
+    written: ConstantAlong,
     /// [`NurbsSurface::stretch_sup`], filled on first read outside a
     /// symbolic session; on the same terms as the curve's speed memos
     /// (nothing mutates the fields above after construction).
@@ -538,6 +545,51 @@ pub struct NurbsSurface<T: Real> {
     /// What [`NurbsSurface::with_rect_memo`] keeps; `None` keeps
     /// nothing.
     rects: Option<Arc<RectMemo>>,
+}
+
+/// **Along which directions a net's weights are known not to change**: one
+/// column was copied to every place along the direction, or each weight is
+/// one value with the first in every channel, so a member of the surface
+/// takes one weight there. Two equal
+/// brackets do not say this, since a member may take two values in them.
+/// `false` says nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ConstantAlong {
+    /// Every row of weights along `u` is one value.
+    pub u: bool,
+    /// Every row of weights along `v` is one value.
+    pub v: bool,
+}
+
+impl ConstantAlong {
+    /// What a net of `nv` columns shows of its own weights: along a
+    /// direction each is one value in every channel, one symbol for one
+    /// ([`SpanLocate::same_in_every_channel`]). Weights that are numbers are
+    /// compared where they are asked about, and say nothing here.
+    fn seen_in<T: SpanLocate>(weights: &Weights<T>, nv: usize) -> Self {
+        if weights.is_point() || nv == 0 {
+            return Self::default();
+        }
+        // Indexing justified: the count is `nv` columns' by the caller's
+        // check, and `i % nv` and `i - i % nv` are at most `i`.
+        let w = weights.values();
+        let same = |to: fn(usize, usize) -> usize| {
+            (0..w.len()).all(|i| w[i].same_in_every_channel(w[to(i, nv)]))
+        };
+        Self {
+            u: same(|i, nv| i % nv),
+            v: same(|i, nv| i - i % nv),
+        }
+    }
+
+    /// What it says of the same net with `u` and `v` exchanged.
+    #[must_use]
+    pub const fn transposed(self) -> Self {
+        Self {
+            u: self.v,
+            v: self.u,
+        }
+    }
 }
 
 /// A rectangle's bits, `[u.0, u.1, v.0, v.1]`: a key that two
@@ -568,6 +620,7 @@ impl<T: Real> core::fmt::Debug for NurbsSurface<T> {
             knots_v,
             control,
             weights,
+            written: _,
             stretch: _,
             axis_floors: _,
             area_floor: _,
@@ -586,9 +639,9 @@ impl<T: SpanLocate> NurbsSurface<T> {
     /// Validated construction: `control.len()` must equal
     /// `knots_u.control_count() · knots_v.control_count()` (row-major
     /// layout, module docs), every breakpoint is one point
-    /// ([`SplineError::CarrierKnotNotAPoint`]), weights match, each is
-    /// one point, and they
-    /// are strictly positive and finite on their value channel. Knots
+    /// ([`SplineError::CarrierKnotNotAPoint`]), weights match, and each is
+    /// strictly positive and finite for every value it stands for
+    /// ([`Weights::new`]). Knots
     /// and weights are held in `T` (at `f64` a [`KnotVector`]
     /// converts), as [`crate::curves::NurbsCurve3::new`] holds them.
     ///
@@ -604,19 +657,46 @@ impl<T: SpanLocate> NurbsSurface<T> {
         let (knots_u, knots_v) = (knots_u.into(), knots_v.into());
         net::carrier_knots(&knots_u)?;
         net::carrier_knots(&knots_v)?;
-        let weight_channel = net::weight_channel(&weights)?;
-        let expected = knots_u.structure().control_count() * knots_v.structure().control_count();
-        net::validate_counts(expected, control.len(), &weight_channel)?;
+        let nv = knots_v.structure().control_count();
+        let expected = knots_u.structure().control_count() * nv;
+        let weights = net::certified_net_weights(expected, control.len(), weights)?;
         Ok(Self {
             knots_u,
             knots_v,
             control,
-            weights: Weights::points(weights)?,
+            written: ConstantAlong::seen_in(&weights, nv),
+            weights,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
             rects: None,
         })
+    }
+
+    /// **A surface over one column of weights**: `column[iu]` is the weight
+    /// of every control of row `iu`, whatever `iv`, and is written there
+    /// once for all, so the weights do not change along `v` for any member,
+    /// also where they are intervals
+    /// ([`Self::weights_constant`]). The rest is [`Self::new`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::new`]'s.
+    pub fn over_one_column(
+        knots_u: impl Into<Knots<T>>,
+        knots_v: impl Into<Knots<T>>,
+        control: Vec<Point3<T>>,
+        column: &[T],
+    ) -> Result<Self, SplineError> {
+        let knots_v = knots_v.into();
+        let nv = knots_v.structure().control_count();
+        let weights = column
+            .iter()
+            .flat_map(|&w| core::iter::repeat_n(w, nv))
+            .collect();
+        let mut made = Self::new(knots_u, knots_v, control, weights)?;
+        made.written.v = true;
+        Ok(made)
     }
 
     /// **Whether this patch is polynomial**: the one plain constant
@@ -625,6 +705,14 @@ impl<T: SpanLocate> NurbsSurface<T> {
     /// tensor polynomial on [`Self::control`] for every `c`).
     pub fn constant_weight(&self) -> Option<f64> {
         self.weights.constant()
+    }
+}
+
+impl NurbsSurface<f64> {
+    /// The weights, same layout as [`NurbsSurface::control`]. At any other
+    /// scalar they are [`Self::held_weights`].
+    pub fn weights(&self) -> &[f64] {
+        self.weights.values()
     }
 }
 
@@ -652,6 +740,58 @@ impl<T: Real> NurbsSurface<T> {
             };
             (side(|c| c.u.sup_norm()), side(|c| c.v.sup_norm()))
         })
+    }
+
+    /// **Upper bounds on `‖S_u‖` and `‖S_v‖` over the whole domain, read off
+    /// the control net alone**, at one pass over it, where
+    /// [`Self::stretch_sup`] forms a product a cell. It is the looser, by a
+    /// factor with no bound that grows with the weights' spread and with the
+    /// net's extent over its own steps. For a reader that multiplies it by a
+    /// rounding, and by no more: every other reads the one quotient bound
+    /// ([`geom_core::spline::derivative`]). At `Interval`
+    /// certified, at `f64` the same expression in round-to-nearest. Not
+    /// kept: a second reading passes over the net again.
+    ///
+    /// About a point `c`, `S − c = A/W` with `A = Σ N·w(P − c)`, so
+    /// `S_u = (A_u − (S − c)·W_u)/W`. `S` is in the hull of the control
+    /// points, `W` is at least the least weight, and `A_u` and `W_u` are
+    /// combinations of their derivative nets' entries, none past the
+    /// greatest: hence
+    ///
+    /// ```text
+    /// ‖S_u‖ ≤ (max ‖ΔA_i‖ + max ‖P − c‖ · max |ΔW_i|) / min w
+    /// ```
+    ///
+    /// over the pairs `i` along `u`. `c` is the first control point.
+    #[must_use]
+    pub fn stretch_sup_of_net(&self) -> (geom_core::SupSpeed<T>, geom_core::SupSpeed<T>) {
+        let (nu, nv) = self.control_counts();
+        let (w, c) = (self.weights.values(), self.control[0]);
+        let from = |k: usize| self.control[k] - c;
+        let reach = (0..nu * nv).fold(T::zero(), |far, k| far.max(from(k).norm()));
+        let least = (w.iter().copied().reduce(T::min)).unwrap_or_else(|| T::from_f64(f64::NAN));
+        // `across` lines of controls along the axis, `line_step` apart, each
+        // of controls `step` apart.
+        let side = |knots: &Knots<T>, step: usize, across: usize, line_step: usize| {
+            let (of, held) = (knots.structure(), knots.values());
+            let p = of.degree();
+            let (mut slope, mut weight) = (T::zero(), T::zero());
+            for i in 0..of.control_count() - 1 {
+                let scale =
+                    geom_core::spline::span_derivative_scale(p, held[i + 1], held[i + p + 1]);
+                for line in 0..across {
+                    let k = i * step + line * line_step;
+                    let (a, b) = (k, k + step);
+                    slope = slope.max((from(b) * w[b] - from(a) * w[a]).norm() * scale);
+                    weight = weight.max((w[b] - w[a]).abs() * scale);
+                }
+            }
+            (slope + reach * weight) / least
+        };
+        (
+            geom_core::SupSpeed::new(side(&self.knots_u, nv, nv, 1)),
+            geom_core::SupSpeed::new(side(&self.knots_v, 1, nu, nv)),
+        )
     }
 
     /// A lower bound on `‖S_u‖` (`along_u`) or `‖S_v‖` over the whole
@@ -766,21 +906,37 @@ impl<T: Real> NurbsSurface<T> {
             && all(self.weights.values(), other.weights.values())
     }
 
-    /// The weights held in `T`, same layout as
-    /// [`NurbsSurface::control`].
-    pub fn weights(&self) -> &[T] {
+    /// The weights held in `T`, same layout as [`NurbsSurface::control`]
+    /// ([`crate::NurbsCurve3::held_weights`] says what a reader owes that
+    /// compares two of them).
+    pub fn held_weights(&self) -> &[T] {
         self.weights.values()
     }
 
-    /// **C6's interim**: the weights' value channel, same layout, the
-    /// `f64` every structure decision on them reads. Arithmetic reads
-    /// [`Self::weights`]. A carrier's door admits only point weights
-    /// ([`SplineError::CarrierWeightNotAPoint`]), so a built surface
-    /// always has it. Counted by `scripts/gates/knots-f64-interim.sh`;
-    /// it goes in C6's S5.
-    #[track_caller]
-    pub fn weights_f64_interim(&self) -> &[f64] {
-        self.weights.weights_f64_interim()
+    /// The weights as numbers, where every one is
+    /// ([`crate::NurbsCurve3::point_weights`]).
+    pub fn point_weights(&self) -> Option<&[f64]> {
+        self.weights.as_points()
+    }
+
+    /// **Along which of `u` and `v` the weights do not change**, for every
+    /// member of the surface: the net was written with one column
+    /// ([`Self::over_one_column`]), or every weight is a number and they
+    /// compare equal along the direction. `false` where that is not shown,
+    /// two equal brackets included.
+    pub fn weights_constant(&self) -> ConstantAlong {
+        let Some(w) = self.point_weights() else {
+            return self.written;
+        };
+        let (nu, nv) = self.control_counts();
+        // Indexing justified: iu < nu, iv < nv (construction).
+        let same = |to: fn(usize, usize) -> usize| {
+            (0..nu).all(|iu| (0..nv).all(|iv| w[iu * nv + iv] == w[to(iu * nv, iv)]))
+        };
+        ConstantAlong {
+            u: self.written.u || same(|_, iv| iv),
+            v: self.written.v || same(|row, _| row),
+        }
     }
 
     /// `(nu, nv)` — control counts per direction.
@@ -806,7 +962,7 @@ impl<T: Real> NurbsSurface<T> {
         knots_u: Knots<T>,
         knots_v: Knots<T>,
         control: Vec<Point3<T>>,
-        weights: Weights<T>,
+        (weights, written): (Weights<T>, ConstantAlong),
     ) -> Self {
         let expected = knots_u.structure().control_count() * knots_v.structure().control_count();
         debug_assert!(
@@ -822,6 +978,7 @@ impl<T: Real> NurbsSurface<T> {
             knots_v,
             control,
             weights,
+            written,
             stretch: OnceLock::new(),
             axis_floors: OnceLock::new(),
             area_floor: OnceLock::new(),
@@ -855,7 +1012,7 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.walked(walk),
             self.knots_v.walked(walk),
             self.control.iter().map(|p| p.map(|x| walk.of(x))).collect(),
-            self.weights.walked(walk),
+            (self.weights.walked(walk), self.written),
         )
     }
 
@@ -889,7 +1046,7 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.clone(),
             self.knots_v.clone(),
             self.control.iter().map(|p| f(*p)).collect(),
-            self.weights.clone(),
+            (self.weights.clone(), self.written),
         )
     }
 
@@ -907,7 +1064,7 @@ impl<T: Real> NurbsSurface<T> {
                 .enumerate()
                 .map(|(i, p)| f(i, *p))
                 .collect(),
-            self.weights.clone(),
+            (self.weights.clone(), self.written),
         )
     }
 
@@ -962,6 +1119,47 @@ impl<T: Real> NurbsSurface<T> {
         )
     }
 
+    /// **The surface over some of this one's rows**, in the order given, on
+    /// knots of their own in `u`: a piece between two knots held at the
+    /// degree. What this surface says of its weights along `v`, or along
+    /// `u`, holds of any rows of it, and goes with them.
+    ///
+    /// # Errors
+    ///
+    /// [`SplineError::ControlCountMismatch`] where a row is past the net or
+    /// there are not as many as `knots_u` holds.
+    pub fn over_rows(
+        &self,
+        knots_u: Knots<T>,
+        rows: impl IntoIterator<Item = usize>,
+    ) -> Result<Self, SplineError>
+    where
+        T: SpanLocate,
+    {
+        net::carrier_knots(&knots_u)?;
+        let (nu, nv) = self.control_counts();
+        let rows: Vec<usize> = rows.into_iter().filter(|&iu| iu < nu).collect();
+        let (expected, control) = (knots_u.structure().control_count() * nv, rows.len() * nv);
+        if control != expected {
+            return Err(SplineError::ControlCountMismatch { control, expected });
+        }
+        // Indexing justified: iu < nu, iv < nv.
+        let order: Vec<usize> = (rows.iter())
+            .flat_map(|&iu| (0..nv).map(move |iv| iu * nv + iv))
+            .collect();
+        Ok(Self::from_validated_parts(
+            knots_u,
+            self.knots_v.clone(),
+            order.iter().map(|&i| self.control[i]).collect(),
+            (
+                self.weights
+                    .selected(order)
+                    .unwrap_or_else(|| unreachable!("rows of the net's own")),
+                self.written,
+            ),
+        ))
+    }
+
     /// The transposed surface: `u` and `v` swapped (knot vectors
     /// swapped, grid re-indexed). Involutive; the conjugation that
     /// gives every v-direction knot-algebra op from its u-direction
@@ -981,9 +1179,12 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_v.clone(),
             self.knots_u.clone(),
             order.iter().map(|&i| self.control[i]).collect(),
-            self.weights
-                .selected(order)
-                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+            (
+                self.weights
+                    .selected(order)
+                    .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+                self.written.transposed(),
+            ),
         )
     }
 
@@ -1023,9 +1224,12 @@ impl<T: Real> NurbsSurface<T> {
             self.knots_u.negated(),
             self.knots_v.clone(),
             order.iter().map(|&i| self.control[i]).collect(),
-            self.weights
-                .selected(order)
-                .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+            (
+                self.weights
+                    .selected(order)
+                    .unwrap_or_else(|| unreachable!("a grid permutation of the net's own indices")),
+                self.written,
+            ),
         )
     }
 
@@ -1067,9 +1271,18 @@ impl<T: Real> NurbsSurface<T> {
     }
 
     /// Extracts v-column `iv` — a curve in the u direction — as its
-    /// points, weights and weights' value channel.
-    fn u_column(&self, iv: usize) -> Column<T> {
+    /// points, weights and the weights as numbers. The surface's knot
+    /// algebra runs at the projective scalars alone, where every weight is
+    /// a number.
+    fn u_column(&self, iv: usize) -> Column<T>
+    where
+        T: ProjectiveScalar,
+    {
         let (nu, nv) = self.control_counts();
+        let points = self
+            .weights
+            .as_points()
+            .unwrap_or_else(|| unreachable!("a projective scalar's weights are numbers"));
         let mut col = Column {
             points: Vec::with_capacity(nu),
             weights: Vec::with_capacity(nu),
@@ -1078,8 +1291,7 @@ impl<T: Real> NurbsSurface<T> {
         for iu in 0..nu {
             col.points.push(self.control[iu * nv + iv]);
             col.weights.push(self.weights.values()[iu * nv + iv]);
-            col.channel
-                .push(self.weights.weights_f64_interim()[iu * nv + iv]);
+            col.channel.push(points[iu * nv + iv]);
         }
         col
     }
@@ -1113,9 +1325,13 @@ impl<T: Real> NurbsSurface<T> {
             knots_u,
             knots_v,
             control,
-            Weights::points(weights).unwrap_or_else(|e| {
-                unreachable!("a column's weights are points the plan admitted: {e}")
-            }),
+            (
+                Weights::new(weights).unwrap_or_else(|e| {
+                    unreachable!("a column's weights are points the plan admitted: {e}")
+                }),
+                // Weights here are numbers, which are compared.
+                ConstantAlong::default(),
+            ),
         )
     }
 }
@@ -1551,12 +1767,18 @@ impl<T: geom_core::CertifiedBounds> NurbsSurface<T> {
     /// `geom_core::spline::compose::tensor`: channel `d`, control
     /// index `i` in the row-major `iu·nv + iv` layout, as `[x, y, z]`
     /// channels of certification enclosures. Pair with
-    /// [`Self::knots_u_f64_interim`]/[`Self::knots_v_f64_interim`]/[`Self::weights`] to build a
+    /// [`Self::knots_u_f64_interim`]/[`Self::knots_v_f64_interim`]/[`Self::certified_weights`] to build a
     /// `SurfaceCertData` for composite residual bounds. The rank does
     /// not enter the lift, so this is the same body the curves use
     /// (`net::certified_coords`).
     pub fn certified_coords(&self) -> Vec<Vec<geom_core::Interval>> {
         net::certified_coords(&self.control)
+    }
+
+    /// The weights as certification enclosures, beside
+    /// [`Self::certified_coords`].
+    pub fn certified_weights(&self) -> Vec<geom_core::Interval> {
+        net::certified_weights(self.weights.values())
     }
 }
 
@@ -1672,13 +1894,20 @@ impl NurbsSurface<Interval> {
     }
 
     fn read_rect_net(&self, u: (f64, f64), v: (f64, f64)) -> Option<Vec<Point3<Interval>>> {
-        let (iu, iv) = (
-            Interval::from_bounds(u.0, u.1),
-            Interval::from_bounds(v.0, v.1),
-        );
-        // The knot reads here and in `clip_to_span` only select cells and
-        // clip ends: the restriction re-admits each end to the span's own
-        // knots (`blossom`'s `admit`) and refuses one outside it.
+        let mut net = Vec::new();
+        for RectCell { win, u, v } in self.rect_cells(u, v)? {
+            net.extend(restricted_points(win, points(u), points(v))?);
+        }
+        (!net.is_empty()).then_some(net)
+    }
+
+    /// The knot cells that `u × v` meets, a touch included; `None` for a
+    /// rectangle past the knot domain.
+    ///
+    /// The knot reads here only select cells and clip ends: the restriction
+    /// re-admits each end to the span's own knots (`blossom`'s `admit`) and
+    /// refuses one outside it.
+    fn rect_cells(&self, u: (f64, f64), v: (f64, f64)) -> Option<Vec<RectCell<'_>>> {
         let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
             let (start, end) = knots.domain();
             start
@@ -1689,30 +1918,47 @@ impl NurbsSurface<Interval> {
         if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
             return None;
         }
-        let (su, sv) = (self.knots_u.locate(iu)?, self.knots_v.locate(iv)?);
+        let located = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
+            let (from, to) = knots.locate(Interval::from_bounds(lo, hi))?;
+            Some(from.span().index()..=to.span().index())
+        };
+        let (su, sv) = (located(&self.knots_u, u)?, located(&self.knots_v, v)?);
         let clip_to_span = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
             let values = knots.values();
             let a = lo.max(values.get(span.index())?.ends()?.lo());
             let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
-            (a <= b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+            (a <= b).then_some((a, b))
         };
-        let mut points = Vec::new();
-        for cu in su.0.span().index()..=su.1.span().index() {
-            for cv in sv.0.span().index()..=sv.1.span().index() {
+        let mut cells = Vec::new();
+        for cu in su {
+            for cv in sv.clone() {
                 let Some(win) = self.window(cu, cv) else {
                     continue;
                 };
-                let (Some(eu), Some(ev)) = (
+                let (Some(u), Some(v)) = (
                     clip_to_span(&self.knots_u, win.span_u(), u),
                     clip_to_span(&self.knots_v, win.span_v(), v),
                 ) else {
                     continue;
                 };
-                points.extend(restricted_points(win, eu, ev)?);
+                cells.push(RectCell { win, u, v });
             }
         }
-        (!points.is_empty()).then_some(points)
+        Some(cells)
     }
+}
+
+/// A knot cell that a rectangle meets, and their meet
+/// ([`NurbsSurface::rect_cells`]).
+struct RectCell<'a> {
+    win: SurfaceWindow<'a, Interval>,
+    u: (f64, f64),
+    v: (f64, f64),
+}
+
+/// Two chart ends as points.
+fn points((a, b): (f64, f64)) -> (Interval, Interval) {
+    (Interval::from_bounds(a, a), Interval::from_bounds(b, b))
 }
 
 impl NurbsSurface<Interval> {
@@ -1761,52 +2007,22 @@ impl NurbsSurface<Interval> {
         if !(u.0 < u.1 && v.0 < v.1) {
             return None;
         }
-        let (iu, iv) = (
-            Interval::from_bounds(u.0, u.1),
-            Interval::from_bounds(v.0, v.1),
-        );
-        // The knot reads here and in `clip_to_span` only select cells and
-        // clip ends: the restriction re-admits each end to the span's own
-        // knots (`blossom`'s `admit`) and refuses one outside it.
-        let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
-            let (start, end) = knots.domain();
-            start
-                .ends()
-                .zip(end.ends())
-                .is_some_and(|(start, end)| start.hi() <= lo && lo <= hi && hi <= end.lo())
-        };
-        if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
-            return None;
-        }
-        let (su, sv) = (self.knots_u.locate(iu)?, self.knots_v.locate(iv)?);
-        let clip_to_span = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
-            let values = knots.values();
-            let a = lo.max(values.get(span.index())?.ends()?.lo());
-            let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
-            (a < b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
-        };
         let mut acc: Option<(Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)> = None;
-        for cu in su.0.span().index()..=su.1.span().index() {
-            for cv in sv.0.span().index()..=sv.1.span().index() {
-                let Some(win) = self.window(cu, cv) else {
-                    continue;
-                };
-                let (Some(eu), Some(ev)) = (
-                    clip_to_span(&self.knots_u, win.span_u(), u),
-                    clip_to_span(&self.knots_v, win.span_v(), v),
-                ) else {
-                    continue;
-                };
-                let piece = restricted_jet(win, eu, ev)?;
-                acc = Some(match acc {
-                    None => piece,
-                    Some(a) => (
-                        hull_vec(a.0, piece.0),
-                        hull_vec(a.1, piece.1),
-                        hull_vec(a.2, piece.2),
-                    ),
-                });
+        for RectCell { win, u, v } in self.rect_cells(u, v)? {
+            // A cell the rectangle only touches has no partials of its own
+            // there: its neighbour within it encloses the line between them.
+            if !(u.0 < u.1 && v.0 < v.1) {
+                continue;
             }
+            let piece = restricted_jet(win, points(u), points(v))?;
+            acc = Some(match acc {
+                None => piece,
+                Some(a) => (
+                    hull_vec(a.0, piece.0),
+                    hull_vec(a.1, piece.1),
+                    hull_vec(a.2, piece.2),
+                ),
+            });
         }
         acc
     }
@@ -1912,25 +2128,22 @@ fn read_net(
         let (w, p) = (surface.weights.values()[idx], surface.control[idx]);
         net::homogeneous_about(w, p, origin)
     };
-    let read = |span: Span<'_>, row: &[Interval], ends, along| {
-        let row = span.with_window(row)?;
-        match along {
-            Along::Value => row.restrict(ends),
-            Along::Slope => row.restrict_derivative(ends),
-        }
-        .ok()
-    };
+    // A column's four channels are cut together, on one table of ratios.
     let channels = |span: Span<'_>, cells: &[[Interval; 4]], ends, along| {
-        let mut out: Vec<[Interval; 4]> = Vec::new();
-        for c in 0..4 {
-            let row: Vec<Interval> = cells.iter().map(|h| h[c]).collect();
-            let restricted = read(span, &row, ends, along)?;
-            out.resize(restricted.len(), [Interval::zero(); 4]);
-            for (slot, x) in out.iter_mut().zip(restricted) {
-                slot[c] = x;
-            }
+        let rows: [Vec<Interval>; 4] =
+            core::array::from_fn(|c| cells.iter().map(|h| h[c]).collect());
+        let rows = span.with_channels(rows.each_ref().map(Vec::as_slice))?;
+        let [x, y, z, w] = match along {
+            Along::Value => rows.restrict(ends),
+            Along::Slope => rows.restrict_derivative(ends),
         }
-        Some(out)
+        .ok()?;
+        let xyz = x.into_iter().zip(y).zip(z);
+        Some(
+            xyz.zip(w)
+                .map(|(((x, y), z), w)| [x, y, z, w])
+                .collect::<Vec<_>>(),
+        )
     };
     let along_u = (0..=pv)
         .map(|j| {
@@ -2497,6 +2710,102 @@ mod a_collapsed_side_through_the_knot_algebra {
         ] {
             assert!(v_low_one(&t), "symbolic {what}");
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod one_column {
+    use super::*;
+    use geom_core::test_support::RawEnds as _;
+
+    /// **A surface over one column of weights says that they do not change
+    /// along `v`, and one over the same brackets handed in place by place
+    /// does not**: two equal brackets may hold two weights. What it says goes
+    /// with it through every map of the net. Numbers are compared, so there
+    /// the two doors say the same. *Breaks if* equal brackets are taken for
+    /// one weight, or a map drops the mark or leaves it on the old axis.
+    #[test]
+    fn a_surface_says_its_weights_are_one_column_only_where_it_wrote_them_so() {
+        let segment = || KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let knots = || Knots::from(segment()).map(Interval::from_f64).unwrap();
+        let net = || -> Vec<Point3<Interval>> {
+            [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                .map(|(x, y)| Point3::new(x, y, x * y).map(Interval::from_f64))
+                .to_vec()
+        };
+        let says = |s: &NurbsSurface<Interval>| {
+            let along = s.weights_constant();
+            [along.u, along.v]
+        };
+        let (a, b) = (
+            Interval::from_bounds(0.7, 0.8),
+            Interval::from_bounds(0.9, 1.0),
+        );
+        let written = NurbsSurface::over_one_column(knots(), knots(), net(), &[a, b]).unwrap();
+        let handed = NurbsSurface::new(knots(), knots(), net(), vec![a, a, b, b]).unwrap();
+        assert_eq!((says(&written), says(&handed)), ([false, true], [false; 2]));
+        assert_eq!(says(&written.transposed()), [true, false]);
+        for kept in [
+            written.reversed_u(),
+            written.reversed_v(),
+            written.map_points(|p| p),
+            written.map_points_indexed(|_, p| p),
+            written.with_rect_memo(),
+        ] {
+            assert_eq!(says(&kept), [false, true]);
+        }
+        let piece = written.over_rows(knots(), [1, 0]).unwrap();
+        assert_eq!(says(&piece), [false, true]);
+        let held = piece.held_weights();
+        assert_eq!(
+            [held[0].hi(), held[2].hi()],
+            [1.0, 0.8],
+            "its rows, in order"
+        );
+        assert!(written.over_rows(knots(), [0]).is_err(), "a row short");
+        assert!(written.over_rows(knots(), [0, 2]).is_err(), "a row past it");
+        let numbers = [0.7, 0.7, 0.9, 0.9].map(Interval::from_f64).to_vec();
+        let handed = NurbsSurface::new(knots(), knots(), net(), numbers).unwrap();
+        assert_eq!(says(&handed), [false, true]);
+    }
+
+    /// **A net whose weights are one symbol along a direction says so with
+    /// no word from its maker**, over a box too, where each weight is a
+    /// bracket: `w` and `√w` a row each. Another symbol over the same box is
+    /// another weight. *Breaks if* `new` reads the brackets and not the
+    /// symbols, or sees one direction for the other.
+    #[test]
+    fn a_net_of_one_symbol_a_row_says_its_weights_are_one_column() {
+        use geom_core::{ParamSymbol, Sym, SymBudget};
+        type S = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let (says, _) = geom_core::sym::with_session(budget, || {
+            let segment = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+            let knots = Knots::from(segment).map(S::from_f64).unwrap();
+            let net: Vec<Point3<S>> = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                .map(|(x, y)| Point3::new(x, y, 0.0).map(S::from_f64))
+                .to_vec();
+            let boxed = |k| {
+                let over = Interval::from_bounds(0.7, 0.8);
+                S::param_over(ParamSymbol::new(k), over, 0.7, 0.8)
+            };
+            let (a, b) = (boxed(1), boxed(2));
+            [
+                vec![a, a, a.sqrt(), a.sqrt()],
+                vec![a, a.sqrt(), a, a.sqrt()],
+                vec![a, b, a, a],
+            ]
+            .map(|w| {
+                let s = NurbsSurface::new(knots.clone(), knots.clone(), net.clone(), w).unwrap();
+                let along = s.weights_constant();
+                [along.u, along.v]
+            })
+        });
+        assert_eq!(says, [[false, true], [true, false], [false; 2]]);
     }
 }
 

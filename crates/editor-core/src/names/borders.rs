@@ -72,28 +72,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::{Band, Decide, Real};
 use topo::{
     Body, Cell, EdgeKey, FaceKey, HeldPart, LostRegion, LostRegions, OverlapRefusal, Provenance,
-    VertexKey,
+    RegionCell, VertexKey,
 };
 
 use super::discriminate::NameRead;
-use super::emit::{NamingError, edge_ends, face_half_edges};
+use super::emit::{NamingError, edge_ends, face_half_edges, lost_held};
 use super::emit_topo::{CarrierArc, EdgeCarrier, carrier_arc};
 use super::least_root::LeastRoot;
 
-/// A part of a lost region, or why it could not be read.
-type Part<T> = Result<HeldPart<T>, OverlapRefusal>;
-
-/// The part of one lost region that each member face holds
-/// (`topo::NaryStep::parts`).
-pub(crate) type LostParts<K, T> = BTreeMap<K, Part<T>>;
+/// The part of one lost region that each member face holds, in its pieces, or
+/// why it could not be read (`topo::NaryStep::parts`).
+pub(crate) type LostParts<K, T> = BTreeMap<K, Result<Vec<HeldPart<T>>, OverlapRefusal>>;
 
 /// One connected region that a face lost ([`Obstacles::losses_of`]). Those that
 /// touch make up an obstacle.
 struct Loss<'d, T: Real> {
     /// The discard whose region it is of.
     region: usize,
-    /// The part of the region that it is; `None` for all of it.
-    part: Option<&'d Part<T>>,
+    /// The piece of a face's part of the region that it is, or why that part
+    /// could not be read; `None` for all of the region.
+    part: Option<Result<&'d HeldPart<T>, &'d OverlapRefusal>>,
 }
 
 /// One discarded face, resolved into the result of its step.
@@ -106,10 +104,13 @@ struct Discard<K, T: Real> {
     /// it between them; empty where one holds it whole
     /// (`topo::NaryStep::parts`).
     parts: LostParts<K, T>,
-    /// The result edges it bordered a kept face along, some only in
-    /// part: an edge the output stage joined holds the stretch and the
-    /// edge it was joined to.
+    /// The result edges it bordered a kept face along, but for those in
+    /// [`Self::partly`]. Some it borders only in part: an edge the output stage
+    /// joined holds the stretch and the edge it was joined to.
     seams: Vec<EdgeKey>,
+    /// Those it borders along a part alone, whose other parts another region can
+    /// border apart from it.
+    partly: Vec<Partly>,
     /// The seams it borders end to end, each still the edge it bordered:
     /// none a later step's join made longer or killed. Every point of
     /// one is in its closure.
@@ -132,6 +133,64 @@ struct Discard<K, T: Real> {
     /// the result has no key for them, and only two discards of one
     /// operand in one boolean can share one.
     bounds: Vec<(usize, topo::Operand, EdgeKey)>,
+    /// The discards, by place, that a fold of a cut's tool found it to be
+    /// one obstacle with ([`Obstacles::record_tool`]).
+    with: Vec<usize>,
+}
+
+/// **A seam that a region bordered along a part alone.** Two regions that did are
+/// one obstacle there only where their parts meet. The parts stand in one body, the
+/// clone that one step lost them of, and meet at a vertex of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Partly {
+    /// The seam.
+    seam: EdgeKey,
+    /// The clone.
+    clone: PartOf,
+    /// The ends of the region's own edge there, in the clone's keys.
+    ends: (VertexKey, VertexKey),
+}
+
+/// The clone that a part of a seam stands in: the boolean's that recorded it, and
+/// the operand. Those of a cut's tool are told from the cut's by their fold.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PartOf {
+    /// The fold of the cut's tool, by place; `None` for a step recorded as the
+    /// cut's own or a union's.
+    fold: Option<usize>,
+    record: usize,
+    operand: topo::Operand,
+}
+
+/// Discards by the seams that they border ([`Obstacles::linked`]).
+struct AlongSeams {
+    /// Those that border the seam, but for a part of it alone.
+    all: BTreeMap<EdgeKey, Vec<usize>>,
+    /// Those that border a part of it alone.
+    parts: BTreeMap<EdgeKey, Vec<(usize, Partly)>>,
+}
+
+impl AlongSeams {
+    /// The discards along `seams`, and those along a part of one alone.
+    fn met_by(&self, seams: &BTreeSet<EdgeKey>) -> (BTreeSet<usize>, BTreeSet<usize>) {
+        let (mut all, mut some) = (BTreeSet::new(), BTreeSet::new());
+        for seam in seams {
+            all.extend(self.all.get(seam).into_iter().flatten().copied());
+            some.extend(self.parts.get(seam).into_iter().flatten().map(|&(i, _)| i));
+        }
+        (all, some)
+    }
+}
+
+impl Partly {
+    /// Whether this part and `other` are of one seam and meet.
+    fn meets(&self, other: &Self) -> bool {
+        let (u, w) = other.ends;
+        (self.seam, self.clone) == (other.seam, other.clone)
+            && [self.ends.0, self.ends.1]
+                .iter()
+                .any(|v| [u, w].contains(v))
+    }
 }
 
 /// A line that an edge runs along, named by an edge that does. Which edge
@@ -162,6 +221,8 @@ struct Read<'a> {
     /// that ran along it, and the region's own edge there.
     along: Vec<(EdgeKey, EdgeKey)>,
     whole: Vec<EdgeKey>,
+    /// Those of `along` whose region's edge is a part of the stretch.
+    partly: Vec<(EdgeKey, EdgeKey)>,
     /// The live vertices its stretches end at.
     ends: BTreeSet<VertexKey>,
 }
@@ -202,9 +263,19 @@ pub(crate) struct Obstacles<K, T: Real> {
 
 /// Records that `edge` was split from `from`. Every source copies the
 /// one record a body held for `edge`, so a second write agrees.
-fn note_split(split_from: &mut BTreeMap<EdgeKey, EdgeKey>, edge: EdgeKey, from: EdgeKey) {
-    let held = *split_from.entry(edge).or_insert(from);
-    debug_assert_eq!(held, from, "{edge:?} recorded with two parents");
+///
+/// # Errors
+///
+/// Where one does not: which edge `edge` came of is then unknown.
+fn note_split(
+    split_from: &mut BTreeMap<EdgeKey, EdgeKey>,
+    edge: EdgeKey,
+    from: EdgeKey,
+) -> Result<(), NamingError> {
+    if *split_from.entry(edge).or_insert(from) == from {
+        return Ok(());
+    }
+    Err(bug("an edge of a boolean is on record as split from two"))
 }
 
 /// The emission error this module refuses with.
@@ -303,6 +374,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .filter(|j| !d.seams.contains(j))
                 .collect();
             d.seams.extend(extended);
+            let extended: Vec<Partly> = d
+                .partly
+                .iter()
+                .map(|&p| Partly {
+                    seam: naming.joined_edge(p.seam),
+                    ..p
+                })
+                .filter(|j| !d.partly.contains(j))
+                .collect();
+            d.partly.extend(extended);
             d.whole.retain(|e| !joined.contains(e));
         }
         for j in &naming.edge_joins {
@@ -310,19 +391,24 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         }
         for (k, _) in body.edges() {
             if let Some(edge) = body.split_parent(k) {
-                note_split(&mut self.split_from, k, edge);
+                note_split(&mut self.split_from, k, edge)?;
             }
         }
         // An edge this step split and its output stage (merge or join)
         // killed lost its record with the kill; the boolean copied it
         // out first.
         for (&g, &f) in &naming.killed_lineage {
-            note_split(&mut self.split_from, g, f);
+            note_split(&mut self.split_from, g, f)?;
         }
         let earlier: BTreeSet<EdgeKey> = self
             .discards
             .iter()
-            .flat_map(|d| d.seams.iter().copied())
+            .flat_map(|d| {
+                d.seams
+                    .iter()
+                    .copied()
+                    .chain(d.partly.iter().map(|p| p.seam))
+            })
             .collect();
         // A row's chains are in its operand's clone keys: a direct
         // operand's are the result's, a grafted one's are read through
@@ -352,13 +438,13 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             // through it are read in the member's keys (`of_joined`, below).
             for (g, f) in carved {
                 if let Some((g, f)) = in_result(g).zip(in_result(f)) {
-                    note_split(&mut self.split_from, g, f);
+                    note_split(&mut self.split_from, g, f)?;
                 }
             }
         }
         if let Some(gone) = &mut gone {
             for (&g, &f) in &naming.carved_lineage[0] {
-                note_split(&mut gone.split_from, g, f);
+                note_split(&mut gone.split_from, g, f)?;
             }
         }
         // Each row read before any row's meets, which reach this step's
@@ -385,6 +471,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .collect();
             let mut along = Vec::new();
             let mut whole = Vec::new();
+            let mut partly = Vec::new();
             let mut ends = BTreeSet::new();
             // A stretch no live edge joins merged away with the faces
             // beside it: nothing of a piece lies along it.
@@ -401,12 +488,21 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 // region meets it, so each is where its obstacle borders
                 // a piece (N2). `stl`'s test `boolean_discards::bordered_edges`
                 // reads it alike.
-                for &topo::LostStretch { edge, ends: (u, w) } in stretches {
+                for stretch in stretches {
+                    let &topo::LostStretch {
+                        edge,
+                        ends: (u, w),
+                        reaches,
+                    } = stretch;
                     let (us, ws) = (settler.settle_cones(u)?, settler.settle_cones(w)?);
-                    ends.extend(us.iter().chain(&ws).filter_map(|c| match c {
-                        Cell::Vertex(v) => Some(*v),
-                        Cell::Edge(_) | Cell::Face(_) => None,
-                    }));
+                    // A part ends at the end that it runs to alone.
+                    for (cells, reached) in [(&us, reaches.0), (&ws, reaches.1)] {
+                        ends.extend(cells.iter().filter(|_| reached).filter_map(|c| match c {
+                            Cell::Vertex(v) => Some(*v),
+                            Cell::Edge(_) | Cell::Face(_) => None,
+                        }));
+                    }
+                    let first = along.len();
                     for (&u, &w) in us.iter().flat_map(|u| ws.iter().map(move |w| (u, w))) {
                         let between = match (u, w) {
                             (Cell::Vertex(u), Cell::Vertex(w)) => edges.get(&(u.min(w), u.max(w))),
@@ -419,7 +515,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                             | (_, Cell::Edge(_) | Cell::Face(_)) => None,
                         };
                         if let Some(es) = between {
-                            whole.extend(es.iter().copied());
+                            whole.extend(es.iter().copied().filter(|_| stretch.whole()));
                             along.extend(es.iter().map(|&e| (e, edge)));
                         } else if let Some(e) = naming.stretch_through_joins(body, (u, w))
                             && (!seam_only || seam_edges.contains(&e))
@@ -427,11 +523,14 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                             along.push((e, edge));
                         }
                     }
+                    if !stretch.whole() {
+                        partly.extend_from_slice(&along[first..]);
+                    }
                 }
             }
             for chain in &chains {
                 for w in chain.windows(2) {
-                    note_split(&mut self.split_from, w[0], w[1]);
+                    note_split(&mut self.split_from, w[0], w[1])?;
                 }
             }
             read.push(Read {
@@ -439,6 +538,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 chains,
                 along,
                 whole,
+                partly,
                 ends,
             });
         }
@@ -534,18 +634,189 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 .filter_map(|c| c.first().copied())
                 .map(|k| (self.records, row.operand, k))
                 .collect();
+            let region = lost.of(row);
+            let partly = r
+                .partly
+                .iter()
+                .map(|&(seam, own)| {
+                    let ends = region.body().edge_vertices(own).ok_or_else(|| {
+                        bug("a lost region's stretch has no ends in the body it stands in")
+                    })?;
+                    Ok(Partly {
+                        seam,
+                        clone: PartOf {
+                            fold: None,
+                            record: self.records,
+                            operand: row.operand,
+                        },
+                        ends,
+                    })
+                })
+                .collect::<Result<_, NamingError>>()?;
             self.discards.push(Discard {
-                region: lost.of(row),
+                region,
                 sides,
-                seams: r.along.iter().map(|&(seam, _)| seam).collect(),
+                seams: r
+                    .along
+                    .iter()
+                    .filter(|a| !r.partly.contains(a))
+                    .map(|&(seam, _)| seam)
+                    .collect(),
+                partly,
                 parts,
                 whole: r.whole,
                 touches,
                 meets,
                 bounds,
+                with: Vec::new(),
             });
         }
         self.records += 1;
+        Ok(())
+    }
+
+    /// **Records what was lost in fusing a cut's tool**
+    /// (`topo::LostRegions::fused`), before the cut `naming` is recorded: a
+    /// face of the tool lost what the fusing took of it as much as what the
+    /// cut did. `side` is a face of the tool as this record keys it.
+    ///
+    /// Each fold is read as a union's is, by a record of its own. What that
+    /// says of an edge the fold ended with is then said of the same edge as
+    /// the cut has it: in operand B's keys, and where the result has a key for
+    /// it, in the result's. An edge that the fold ended without is on no
+    /// piece's boundary, so what it told is said already: of the edges that
+    /// came of it, and of the discards that it linked ([`Discard::with`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NamingError::HoldingsUnread`] where the kernel could not read what a
+    /// lost region held.
+    pub(crate) fn record_tool(
+        &mut self,
+        folds: &[topo::ToolFold<T>],
+        naming: &topo::BooleanNaming,
+        side: impl Fn(topo::MemberFace) -> K,
+    ) -> Result<(), NamingError> {
+        let grafted: BTreeMap<EdgeKey, EdgeKey> = naming
+            .graft_edges
+            .iter()
+            .chain(&naming.graft_dead_edges)
+            .copied()
+            .collect();
+        if self.records != 0 {
+            unreachable!("a cut's tool is recorded after a boolean: its place is read off that")
+        }
+        // The cut's own place for operand B (`Obstacles::record`).
+        let tool = self.records + 1;
+        for (nth, fold) in folds.iter().enumerate() {
+            let mut steps = Obstacles::<K, T>::new();
+            for step in &fold.steps {
+                steps.record(&step.naming, &step.lost, &step.body, |row| {
+                    let faces = lost_held(&step.holdings, row)?;
+                    let parts = step.parts[row].iter();
+                    Ok((
+                        faces.iter().map(|&f| side(f)).collect(),
+                        parts.map(|(&f, p)| (side(f), p.clone())).collect(),
+                    ))
+                })?;
+            }
+            let body = &fold
+                .steps
+                .last()
+                .unwrap_or_else(|| unreachable!("a tool that was fused was fused in a step"))
+                .body;
+            // Each edge the fold ended with: as operand B's, in the result,
+            // and the lines the fold read it to run along.
+            let edges: Vec<_> = fold
+                .edges
+                .iter()
+                .map(|&(e, b)| {
+                    let mut lines = steps.lines_of(body, e);
+                    let shared = lines.iter().filter_map(|l| steps.shared.get(l)).flatten();
+                    let shared: Vec<Line> = shared.copied().collect();
+                    lines.extend(shared);
+                    (e, b, grafted.get(&b).copied(), lines)
+                })
+                .collect();
+            let along = |side: &RegionSide| {
+                let mut lines = BTreeSet::new();
+                for (_, b, in_result, runs) in &edges {
+                    let mut met = runs.intersection(&side.lines).peekable();
+                    if met.peek().is_some() {
+                        lines.insert(Line::Member(tool, *b));
+                    }
+                    if met.any(|l| matches!(l, Line::Seam(_))) {
+                        lines.extend(in_result.map(Line::Seam));
+                    }
+                }
+                RegionSide {
+                    own: side.own,
+                    lines,
+                }
+            };
+            let base = self.discards.len();
+            let linked = |i: usize, j: usize| {
+                let (link, _) = steps.linked(&BTreeSet::from([i, j]));
+                link.root(i) == link.root(j)
+            };
+            let read: Vec<_> = steps
+                .discards
+                .iter()
+                .enumerate()
+                .map(|(i, d)| {
+                    let parents = steps.by_parent.iter().filter(|(_, ds)| ds.contains(&i));
+                    let parents: BTreeSet<K> = parents.map(|(k, _)| k.clone()).collect();
+                    let (_, beside) = steps.linked(&steps.lost_by(&parents));
+                    // The seams that each edge in the result runs along.
+                    let runs: Vec<(EdgeKey, BTreeSet<EdgeKey>)> = edges
+                        .iter()
+                        .filter_map(|&(e, _, r, _)| Some((r?, steps.seams_up(body, e, &beside))))
+                        .collect();
+                    let seams = runs
+                        .iter()
+                        .filter(|(_, up)| beside.met_by(up).0.contains(&i));
+                    // A part of a seam is that part of each edge that runs along the
+                    // seam, and stands in the step's clone still.
+                    let parts = runs.iter().flat_map(|(r, up)| {
+                        let of = d.partly.iter().filter(|p| up.contains(&p.seam));
+                        of.map(|p| Partly {
+                            seam: *r,
+                            clone: PartOf {
+                                fold: Some(nth),
+                                ..p.clone
+                            },
+                            ends: p.ends,
+                        })
+                    });
+                    let whole = edges.iter().filter(|(e, ..)| d.whole.contains(e));
+                    (
+                        d.sides.iter().map(along).collect(),
+                        seams.map(|&(r, _)| r).collect(),
+                        parts.collect(),
+                        whole.filter_map(|&(_, _, r, _)| r).collect(),
+                        (0..i).filter(|&j| linked(i, j)).map(|j| base + j).collect(),
+                    )
+                })
+                .collect();
+            for (k, ds) in steps.by_parent {
+                let ds = ds.into_iter().map(|i| base + i);
+                self.by_parent.entry(k).or_default().extend(ds);
+            }
+            for (d, (sides, seams, partly, whole, with)) in steps.discards.into_iter().zip(read) {
+                self.discards.push(Discard {
+                    region: d.region,
+                    sides,
+                    parts: d.parts,
+                    seams,
+                    partly,
+                    whole,
+                    touches: Vec::new(),
+                    meets: Vec::new(),
+                    bounds: Vec::new(),
+                    with,
+                });
+            }
+        }
         Ok(())
     }
 
@@ -677,7 +948,8 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         if on_plane {
             self.plane_walls(body, held, &boundaries, band, wall)
         } else {
-            self.walls(body, held, &boundaries, holders.len(), None, wall)
+            let mine = self.lost_by(held);
+            self.walls(body, mine, &boundaries, holders.len(), None, wall)
         }
     }
 
@@ -697,8 +969,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     ///   stretch, a split leaves the old key to one of its pieces, and two
     ///   members' edges each end where they end.
     /// - Of a region that faces of other parents hold with this one's, the part
-    ///   that each of this one's holds is a region of its own, of a border and
-    ///   of a touch alike ([`Obstacles::losses_of`]).
+    ///   that each of this one's holds is a region of its own, and each piece of
+    ///   it where it lies apart from itself, of a border and of a touch alike
+    ///   ([`Obstacles::losses_of`]).
     ///
     /// An answer in band, or one the kernel cannot read, is left open, and
     /// matters only where the walls read with every open answer taken for no
@@ -794,10 +1067,6 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     }
 
     /// Whether two of a face's losses have a point in common.
-    ///
-    /// *Not yet:* one member's part of a region is read as one, though it can be
-    /// in several pieces
-    /// (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`).
     fn touch(&self, of: [&Loss<'_, T>; 2], band: Band) -> Result<bool, OverlapRefusal>
     where
         T: geom_brep::ScalarLanes,
@@ -811,15 +1080,16 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
         }
         let part = |i: usize| match of[i].part {
-            Some(part) => part.clone(),
+            Some(part) => part.cloned().map_err(Clone::clone),
             None => HeldPart::whole(regions[i]),
         };
         part(0)?.touches(&part(1)?, band)
     }
 
     /// What `parent` lost in discard `i`: its region, where `parent`'s faces
-    /// hold all of it, and otherwise the part that each of them holds. A region
-    /// is connected, and parts of it that stand apart are not one obstacle.
+    /// hold all of it, and otherwise each piece of the part that each of them
+    /// holds. A region is connected, and parts of it that stand apart are not
+    /// one obstacle, whether one face holds them or two.
     fn losses_of(&self, i: usize, parent: &BTreeSet<K>) -> Vec<Loss<'_, T>> {
         let parts = &self.discards[i].parts;
         let loss = |part| Loss { region: i, part };
@@ -827,7 +1097,11 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             return vec![loss(None)];
         }
         let ours = parts.iter().filter(|(k, _)| parent.contains(k));
-        ours.map(|(_, part)| loss(Some(part))).collect()
+        let pieces = ours.flat_map(|(_, part)| match part {
+            Ok(pieces) => pieces.iter().map(Ok).collect(),
+            Err(refusal) => vec![Err(refusal)],
+        });
+        pieces.map(|piece| loss(Some(piece))).collect()
     }
 
     /// The discards whose lost region held area of `parent`.
@@ -838,6 +1112,35 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             .flatten()
             .copied()
             .collect()
+    }
+
+    /// The discards that are a line a face was parted along, where one of
+    /// `boundary`, half-edges of `body`, runs along it: an edge that is a seam
+    /// of the line's, or was made of one ([`Self::made_of`]). A line borders its own
+    /// edge from end to end, and nothing along a part ([`Discard::partly`]).
+    fn lines_along(
+        &self,
+        body: &Body<T>,
+        boundary: impl Iterator<Item = topo::HalfEdgeKey>,
+    ) -> BTreeSet<usize> {
+        let line = |d: &Discard<K, T>| matches!(d.region.region().cell(), RegionCell::Line(_));
+        let lines = || self.discards.iter().enumerate().filter(|(_, d)| line(d));
+        debug_assert!(lines().all(|(_, d)| d.partly.is_empty()));
+        let mut out = BTreeSet::new();
+        if lines().next().is_none() {
+            return out;
+        }
+        for he in boundary {
+            self.made_of(body, edge_and_across(body, he).0, |up| {
+                out.extend(
+                    lines()
+                        .filter(|(_, d)| d.seams.contains(&up))
+                        .map(|(i, _)| i),
+                );
+                false
+            });
+        }
+        out
     }
 
     /// Every edge `e` was made of, `e` first: up its split lineage
@@ -865,7 +1168,12 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     /// faces' half-edges at the copy, read as a face piece's boundary is
     /// ([`Obstacles::held_walls`]), so a wall is a face across an edge at the
     /// copy along which a piece of the corner meets an obstacle that
-    /// borders two or more copies. Several copies under one set are
+    /// borders two or more copies. A line that a face was parted along
+    /// divides the corner that it ends at, whichever face it runs in: the
+    /// parting holds its end as several vertices, though a face of the corner
+    /// that meets the line there alone lost nothing of it. So a line that runs
+    /// along an edge of a piece at a copy is an obstacle of the corner too
+    /// ([`Obstacles::lines_along`]). Several copies under one set are
     /// N2's tie. Refuses as [`Obstacles::walls`] does, and where a copy
     /// has no edge at all.
     pub(crate) fn split_corner<W: Ord + Clone>(
@@ -912,9 +1220,11 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
             }
             boundaries.push(at);
         }
+        let mut mine = self.lost_by(parent);
+        mine.extend(self.lines_along(body, boundaries.iter().flatten().copied()));
         let walls = self.walls(
             body,
-            parent,
+            mine,
             &boundaries,
             copies.len(),
             Some("a copy of a corner held as several meets no recorded discard between them"),
@@ -954,6 +1264,64 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
         of
     }
 
+    /// `mine` joined into obstacles through shared cells, and the discards of
+    /// it along each seam. Two that border one edge, and two that both
+    /// bounded an edge which died with them, are one connected part of the
+    /// parent's lost region (N2's obstacle).
+    fn linked(&self, mine: &BTreeSet<usize>) -> (LeastRoot<usize>, AlongSeams) {
+        let mut link = LeastRoot::new();
+        for &i in mine {
+            link.insert(i);
+        }
+        let all = self.join_by(&mut link, mine, |d| &d.seams, |d| &d.touches);
+        self.join_by(&mut link, mine, |d| &d.whole, |d| &d.meets);
+        self.join_by(&mut link, mine, |d| &d.bounds, |_| &[]);
+        // Two that border one seam along parts of it are one where the parts meet;
+        // one that borders it all meets every part.
+        let mut parts: BTreeMap<EdgeKey, Vec<(usize, Partly)>> = BTreeMap::new();
+        for &i in mine {
+            for &p in &self.discards[i].partly {
+                let there = parts.entry(p.seam).or_default();
+                for &(j, q) in there.iter() {
+                    if p.meets(&q) {
+                        link.join(i, j);
+                    }
+                }
+                if let Some(&whole) = all.get(&p.seam).and_then(|ds| ds.first()) {
+                    link.join(i, whole);
+                }
+                there.push((i, p));
+            }
+        }
+        for &i in mine {
+            // A region lost across such a seam later is joined to every part, as to
+            // those that border it all.
+            for seam in &self.discards[i].touches {
+                for &(j, _) in parts.get(seam).into_iter().flatten() {
+                    link.join(i, j);
+                }
+            }
+            for &j in self.discards[i].with.iter().filter(|j| mine.contains(j)) {
+                link.join(i, j);
+            }
+        }
+        (link, AlongSeams { all, parts })
+    }
+
+    /// The seams of `along` that edge `e` of `body` runs along: the first on
+    /// each of its split lineages, through every edge a join made it of.
+    fn seams_up(&self, body: &Body<T>, e: EdgeKey, along: &AlongSeams) -> BTreeSet<EdgeKey> {
+        let mut out = BTreeSet::new();
+        self.made_of(body, e, |up| {
+            let seam = along.all.contains_key(&up) || along.parts.contains_key(&up);
+            if seam {
+                out.insert(up);
+            }
+            seam
+        });
+        out
+    }
+
     /// **The rule through shared cells**: each of the first `counted` `boundaries`'
     /// divider walls, the faces across its half-edges along which it
     /// meets an obstacle of `parent` that two or more boundaries meet.
@@ -966,56 +1334,35 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     fn walls<W: Ord + Clone>(
         &self,
         body: &Body<T>,
-        parent: &BTreeSet<K>,
+        mine: BTreeSet<usize>,
         boundaries: &[Vec<topo::HalfEdgeKey>],
         counted: usize,
         refusal: Option<&'static str>,
         mut wall: impl FnMut(FaceKey) -> Result<W, NamingError>,
     ) -> Result<Vec<BTreeSet<W>>, NamingError> {
-        let mine = self.lost_by(parent);
-        // This parent's discards, joined into obstacles: two that border
-        // one edge, and two that both bounded an edge which died with
-        // them, are one connected part of the parent's lost region (N2's
-        // obstacle).
-        let mut link = LeastRoot::new();
-        for &i in &mine {
-            link.insert(i);
-        }
-        let seam_of = self.join_by(&mut link, &mine, |d| &d.seams, |d| &d.touches);
-        self.join_by(&mut link, &mine, |d| &d.whole, |d| &d.meets);
-        self.join_by(&mut link, &mine, |d| &d.bounds, |_| &[]);
+        // This parent's discards, joined into obstacles.
+        let (mut link, along) = self.linked(&mine);
         // Each boundary edge's discards, and the wall across it. An edge
-        // reaches a discard along its split lineage, the first recorded
-        // seam on it, and through every edge a join made it of, so an
-        // edge the join made of two seams meets the discards of both,
-        // and they are one obstacle: they meet where the join deleted a
-        // vertex.
-        let reached = |e: EdgeKey| -> BTreeSet<usize> {
-            let mut out = BTreeSet::new();
-            self.made_of(body, e, |up| {
-                let ds = seam_of.get(&up);
-                out.extend(ds.into_iter().flatten().copied());
-                ds.is_some()
-            });
-            out
-        };
-        let mut sides: Vec<(BTreeSet<usize>, usize, FaceKey)> = Vec::new();
+        // the join made of two seams meets the discards of both, and they
+        // are one obstacle: they meet where the join deleted a vertex.
+        // Those that border a part of one alone are each its own there.
+        let mut sides: Vec<(usize, usize, FaceKey)> = Vec::new();
         for (p, hes) in boundaries.iter().enumerate() {
             for &he in hes {
                 let (edge, across) = edge_and_across(body, he);
-                let ds = reached(edge);
-                let Some(&first) = ds.first() else {
-                    continue;
-                };
-                for &d in &ds {
-                    link.join(first, d);
+                let (all, some) = along.met_by(&self.seams_up(body, edge, &along));
+                if let Some(&first) = all.first() {
+                    for &d in &all {
+                        link.join(first, d);
+                    }
+                    sides.push((first, p, across));
                 }
-                sides.push((ds, p, across));
+                sides.extend(some.into_iter().map(|d| (d, p, across)));
             }
         }
         let met: Vec<(usize, usize, FaceKey)> = sides
             .into_iter()
-            .filter_map(|(ds, p, across)| Some((link.root(*ds.first()?), p, across)))
+            .map(|(d, p, across)| (link.root(d), p, across))
             .collect();
         let walls = dividing(met, counted, &mut wall)?;
         if let Some(refusal) = refusal
@@ -1270,12 +1617,13 @@ fn group<W: Ord, I: Copy>(walls: Vec<BTreeSet<W>>, items: &[I]) -> BTreeMap<Vec<
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use super::{Answers, Obstacles};
+    use super::{Answers, Line, Obstacles};
     use crate::names::NamingError;
+    use crate::names::emit::face_half_edges;
     use geom_core::{Band, Tol};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use topo::test_support::{brick, finished, prism_z};
-    use topo::{EdgeKey, FaceKey};
+    use topo::{Body, EdgeKey, FaceKey};
 
     /// A stop that ends the walk at a key an earlier walk saw does not
     /// end a walk that comes back to its own key: the cycle panics.
@@ -1290,6 +1638,20 @@ mod tests {
         obstacles.up_lineage(&topo::Body::<f64>::new(), e1, |up| !seen.insert(up));
     }
 
+    /// Two records of one split that differ refuse, and two that agree do not.
+    #[test]
+    fn an_edge_on_record_as_split_from_two_refuses() {
+        let [e, x, y] = [1, 2, 3].map(|i| slotmap::KeyData::from_ffi((1 << 32) | i).into());
+        let mut from = BTreeMap::new();
+        super::note_split(&mut from, e, x).unwrap();
+        super::note_split(&mut from, e, x).unwrap();
+        let refused = super::note_split(&mut from, e, y);
+        assert!(
+            matches!(refused, Err(NamingError::Emission { .. })),
+            "{refused:?}"
+        );
+    }
+
     fn face(i: u64) -> FaceKey {
         slotmap::KeyData::from_ffi((1 << 32) | i).into()
     }
@@ -1300,7 +1662,7 @@ mod tests {
             source: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::INVALID,
                 band: Band::new(1e-9, 1e-6).unwrap(),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         }
@@ -1360,8 +1722,194 @@ mod tests {
         assert_eq!(walls_of(2, Err(in_band()), Ok(true)).unwrap(), apart);
     }
 
+    /// **Two regions that border far parts of one kept edge are two obstacles.** A
+    /// wedge stands under a block's top and another through it, on one line of the
+    /// top from end to end of the block, the first over its middle half. The block's
+    /// top loses a piece at either end of that one, and both border the edge that the
+    /// other drew. Were they one obstacle, it would part the two ends of the wedge.
+    /// A region lost across the whole of that edge a step later joins them.
+    ///
+    /// *Breaks if* a part of a seam is dropped where a fused tool's steps are restated
+    /// for its cut, or is taken for all of the seam.
+    #[test]
+    fn two_regions_on_far_parts_of_one_kept_edge_are_two_obstacles() {
+        let tol = Tol::witness();
+        let wedge = |profile: &[(f64, f64)], (from, to)| {
+            finished("a wedge", prism_z::<f64>(profile, from, to, tol).body, tol)
+        };
+        let through = wedge(&[(2.0, 1.0), (1.5, 1.5), (1.5, 0.5)], (0.0, 1.0));
+        let under = wedge(&[(2.0, 1.0), (2.5, 0.5), (2.5, 1.0)], (0.25, 0.75));
+        let block = brick::<f64>((1.0, 2.5), (0.0, 1.0), (0.0, 1.0), tol);
+        let block = finished("a block", block, tol);
+        let built = |built| match built {
+            Ok(topo::BooleanResult::Body(built)) => built,
+            other => panic!("{other:?}"),
+        };
+        let lump = built(topo::union(&through, &under, tol)).body;
+        let met = built(topo::intersect(&lump, &block, tol));
+        let body: &topo::Body<f64> = &met.body;
+        let on = |body: &topo::Body<f64>, v, at: [Option<f64>; 3]| {
+            let p = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let near = |(x, at): (f64, Option<f64>)| at.is_none_or(|at| (x - at).abs() < 1e-9);
+            [p.x, p.y, p.z].into_iter().zip(at).all(near)
+        };
+        let in_top = |body: &topo::Body<f64>, f| {
+            let outline = body.loop_vertices(body.get_face(f).unwrap().outer).unwrap();
+            outline
+                .into_iter()
+                .all(|v| on(body, v, [None, Some(1.0), None]))
+        };
+        // The regions that the block's top lost beside the wedge under it.
+        let top = block
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| in_top(&block, f))
+            .unwrap();
+        let of_top = |i: usize| {
+            let lost = met.holdings.lost(i).unwrap().faces().unwrap();
+            lost.contains(&(1, top))
+        };
+        let mut obstacles = Obstacles::<FaceKey, f64>::new();
+        let parents = |i| {
+            Ok((
+                BTreeSet::from([if of_top(i) { top } else { face(1) }]),
+                BTreeMap::new(),
+            ))
+        };
+        obstacles
+            .record(&met.naming, &met.lost, body, parents)
+            .unwrap();
+        // The top's edge at each end of that wedge, from the wedge's side.
+        let ends_of = |body: &topo::Body<f64>| {
+            [0.25, 0.75].map(|z| {
+                let at = [None, Some(1.0), Some(z)];
+                let edge = body.edges().map(|(e, _)| e).find(|&e| {
+                    let (u, w) = body.edge_vertices(e).unwrap();
+                    on(body, u, at) && on(body, w, at)
+                });
+                let edge = body.get_edge(edge.unwrap()).unwrap();
+                let on_top =
+                    |he: &topo::HalfEdgeKey| in_top(body, body.face_of_half_edge(*he).unwrap());
+                vec![
+                    [edge.he_plus, edge.he_minus]
+                        .into_iter()
+                        .find(on_top)
+                        .unwrap(),
+                ]
+            })
+        };
+        let ends = ends_of(body);
+        let walls = |body: &topo::Body<f64>,
+                     obstacles: &Obstacles<_, _>,
+                     ends: &[Vec<topo::HalfEdgeKey>]| {
+            let mine = obstacles.lost_by(&BTreeSet::from([top]));
+            obstacles
+                .walls(body, mine, ends, ends.len(), None, Ok)
+                .unwrap()
+        };
+        assert_eq!(
+            walls(body, &obstacles, &ends),
+            [BTreeSet::new(), BTreeSet::new()],
+            "neither end's region reaches the other"
+        );
+        let again = [ends[0].clone(), ends[0].clone()];
+        assert!(
+            walls(body, &obstacles, &again)
+                .iter()
+                .all(|w| !w.is_empty()),
+            "each end has a region that borders it"
+        );
+
+        // The same of a tool that a cut fused so, whose cut took nothing of it. A union
+        // of finished solids is not known to border a seam in part, so this operation
+        // stands in for one.
+        let edges: Vec<_> = body.edges().map(|(e, _)| (e, e)).collect();
+        let naming = topo::BooleanNaming {
+            a_keys: topo::OperandKeys::Direct,
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: edges.clone(),
+            ..topo::BooleanNaming::default()
+        };
+        let fused = built(topo::intersect(&lump, &block, tol));
+        let step = topo::ToolStep {
+            parts: (0..fused.naming.discards.len())
+                .map(|row| fused.lost.parts(row))
+                .collect(),
+            body: topo::FinishedBody::into_body(fused.body),
+            naming: fused.naming,
+            lost: fused.lost,
+            holdings: fused.holdings,
+        };
+        let fold = topo::ToolFold {
+            steps: vec![step],
+            edges,
+        };
+        let mut tools = Obstacles::<FaceKey, f64>::new();
+        let of_member = |m| if m == (1, top) { top } else { face(1) };
+        tools.record_tool(&[fold], &naming, of_member).unwrap();
+        let nothing = |row| panic!("no discard {row}");
+        let lost = topo::LostRegions::none();
+        tools.record(&naming, &lost, body, nothing).unwrap();
+        assert_eq!(
+            walls(body, &tools, &ends),
+            [BTreeSet::new(), BTreeSet::new()],
+            "of a fused tool, neither end's region reaches the other"
+        );
+        assert_eq!(
+            walls(body, &tools, &again),
+            walls(body, &obstacles, &again),
+            "of a fused tool, each end has a region that borders it"
+        );
+        // The edge that both border a part of, asked of by itself, from the top's side.
+        let line = body.edges().map(|(e, _)| e).find(|&e| {
+            let (u, w) = body.edge_vertices(e).unwrap();
+            let end = |v, z| on(body, v, [Some(2.0), Some(1.0), Some(z)]);
+            (end(u, 0.0) && end(w, 1.0)) || (end(u, 1.0) && end(w, 0.0))
+        });
+        let line = body.get_edge(line.unwrap()).unwrap();
+        let along = vec![line.he_plus];
+        let along = [along.clone(), along];
+        for (whose, record) in [("the operation's", &obstacles), ("a fused tool's", &tools)] {
+            assert!(
+                walls(body, record, &along).iter().all(|w| !w.is_empty()),
+                "{whose}: each region borders the line that it runs a part of"
+            );
+        }
+
+        // What the other wedge kept of the top goes next, and that wedge with it: its
+        // region runs along the whole edge, and joins the two.
+        let block = brick::<f64>((1.4, 2.0), (0.4, 1.1), (-0.1, 1.1), tol);
+        let block = finished("the block taken off", block, tol);
+        let left = built(topo::subtract(&met.body, &block, tol));
+        let of_top = |i: usize| {
+            let mut lost = left.holdings.lost(i).unwrap().faces().unwrap().iter();
+            lost.any(|&(member, f)| {
+                let held = || met.holdings.of(f).unwrap().faces().unwrap();
+                member == 0 && held().contains(&(1, top))
+            })
+        };
+        let parents = |i| {
+            Ok((
+                BTreeSet::from([if of_top(i) { top } else { face(1) }]),
+                BTreeMap::new(),
+            ))
+        };
+        obstacles
+            .record(&left.naming, &left.lost, &left.body, parents)
+            .unwrap();
+        let ends = ends_of(&left.body);
+        assert!(
+            walls(&left.body, &obstacles, &ends)
+                .iter()
+                .all(|w| !w.is_empty()),
+            "one region now reaches from end to end"
+        );
+    }
+
     type Run = topo::NaryRun<f64>;
     type Bodies = [topo::AtRestBody<f64>];
+    /// A member's part of a lost region, in its pieces.
+    type Pieces = Result<Vec<topo::HeldPart<f64>>, topo::OverlapRefusal>;
 
     fn union_of(bodies: &Bodies) -> Run {
         let members: Vec<topo::NaryMember<'_, f64>> = (0..)
@@ -1376,10 +1924,7 @@ mod tests {
 
     /// The obstacles that `run` leaves, each part of a lost region as `plant`
     /// gives it.
-    fn recorded(
-        run: &Run,
-        plant: impl Fn(super::Part<f64>) -> super::Part<f64>,
-    ) -> Obstacles<topo::MemberFace, f64> {
+    fn recorded(run: &Run, plant: impl Fn(Pieces) -> Pieces) -> Obstacles<topo::MemberFace, f64> {
         let mut obstacles = Obstacles::new();
         for step in &run.steps {
             let held = |row| step.holdings.lost(row).unwrap().faces().unwrap().clone();
@@ -1433,7 +1978,6 @@ mod tests {
     #[test]
     fn a_part_that_is_not_read_refuses_the_walls_that_it_decides() {
         let tol = Tol::witness();
-        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
         let bodies = [
             block((0.0, 6.0), (0.0, 4.0), (0.0, 1.0)),
             block((6.0, 8.0), (0.0, 2.0), (0.0, 1.0)),
@@ -1464,26 +2008,8 @@ mod tests {
     /// read with the discards rotated every way, and reversed.
     #[test]
     fn the_walls_do_not_depend_on_the_order_the_discards_are_read_in() {
+        let (bodies, run) = a_u_across_three_blocks();
         let tol = Tol::witness();
-        let block = |x, y, z| finished("a block", brick::<f64>(x, y, z, tol), tol);
-        let ring = [
-            (-1.0, 0.0),
-            (0.0, 0.0),
-            (0.0, 3.0),
-            (2.0, 3.0),
-            (2.0, 0.0),
-            (3.0, 0.0),
-            (3.0, 4.0),
-            (-1.0, 4.0),
-        ];
-        let bodies = [
-            block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
-            block((0.5, 1.5), (-0.5, 1.5), (-0.5, 1.5)),
-            block((1.0, 2.0), (0.0, 1.0), (0.0, 1.0)),
-            finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
-            block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
-        ];
-        let run = union_of(&bodies);
         let mut obstacles = recorded(&run, |part| part);
         let (held, tops) = top_of(&run, &bodies, 3);
         let body = &run.steps.last().unwrap().body.body;
@@ -1520,5 +2046,198 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Three blocks under a U whose top a bar leaves in two pieces, and their
+    /// union: members 0 to 2, 3 and 4.
+    fn a_u_across_three_blocks() -> ([topo::AtRestBody<f64>; 5], Run) {
+        let tol = Tol::witness();
+        let ring = [
+            (-1.0, 0.0),
+            (0.0, 0.0),
+            (0.0, 3.0),
+            (2.0, 3.0),
+            (2.0, 0.0),
+            (3.0, 0.0),
+            (3.0, 4.0),
+            (-1.0, 4.0),
+        ];
+        let bodies = [
+            block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+            block((0.5, 1.5), (-0.5, 1.5), (-0.5, 1.5)),
+            block((1.0, 2.0), (0.0, 1.0), (0.0, 1.0)),
+            finished("the U", prism_z::<f64>(&ring, 0.0, 1.0, tol).body, tol),
+            block((0.9, 1.1), (2.5, 4.5), (0.5, 1.5)),
+        ];
+        let run = union_of(&bodies);
+        (bodies, run)
+    }
+
+    /// A block by its spans along x, y and z.
+    fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> topo::AtRestBody<f64> {
+        let tol = Tol::witness();
+        finished("a block", brick::<f64>(x, y, z, tol), tol)
+    }
+
+    /// The record of a cut that took nothing of a tool that `run` fused, with
+    /// the fold's last body: operand B grafted whole, each key its own.
+    fn recorded_as_a_tools(run: Run) -> (Body<f64>, Obstacles<topo::MemberFace, f64>) {
+        let body: Body<f64> = (*run.steps.last().unwrap().body.body).clone();
+        let edges: Vec<_> = body.edges().map(|(e, _)| (e, e)).collect();
+        let naming = topo::BooleanNaming {
+            a_keys: topo::OperandKeys::Direct,
+            b_keys: topo::OperandKeys::Grafted,
+            graft_edges: edges.clone(),
+            ..topo::BooleanNaming::default()
+        };
+        let step = |step: topo::NaryStep<f64>| topo::ToolStep {
+            body: topo::FinishedBody::into_body(step.body.body),
+            naming: step.body.naming,
+            lost: step.body.lost,
+            holdings: step.holdings,
+            parts: step.parts,
+        };
+        let fold = topo::ToolFold {
+            steps: run.steps.into_iter().map(step).collect(),
+            edges,
+        };
+        let mut tools = Obstacles::new();
+        tools.record_tool(&[fold], &naming, |f| f).unwrap();
+        let nothing = |row| panic!("no discard {row}");
+        let lost = topo::LostRegions::none();
+        tools.record(&naming, &lost, &body, nothing).unwrap();
+        (body, tools)
+    }
+
+    /// The member faces that the last step of `run` holds in several pieces.
+    fn in_pieces(run: &Run) -> BTreeMap<topo::MemberFace, Vec<FaceKey>> {
+        let last = run.steps.last().unwrap();
+        let mut held_by: BTreeMap<topo::MemberFace, Vec<FaceKey>> = BTreeMap::new();
+        for (f, _) in last.body.body.faces() {
+            for &m in last.holdings.of(f).unwrap().faces().unwrap() {
+                held_by.entry(m).or_default().push(f);
+            }
+        }
+        held_by.retain(|_, pieces| pieces.len() > 1);
+        held_by
+    }
+
+    /// **A fold that fused a cut's tool tells the cut what it tells its own
+    /// union.** The fold is recorded as a union's steps are, and as a cut's
+    /// tool's by a cut that took nothing of it. Every face held in several
+    /// pieces has the same walls either way, read as regions and read through
+    /// shared cells alike.
+    ///
+    /// *Breaks if* a loss or a seam that it bordered is dropped on the way.
+    #[test]
+    fn a_tools_fold_gives_the_walls_that_its_union_gives() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (_, run) = a_u_across_three_blocks();
+        let (own, held_by) = (recorded(&run, |part| part), in_pieces(&run));
+        let (body, tools) = recorded_as_a_tools(run);
+        let walls = |obstacles: &Obstacles<_, _>, held: &BTreeSet<_>, pieces: &[FaceKey]| {
+            let boundaries: Vec<_> = pieces.iter().map(|&f| face_half_edges(&body, f)).collect();
+            let cells = obstacles.walls(
+                &body,
+                obstacles.lost_by(held),
+                &boundaries,
+                pieces.len(),
+                None,
+                Ok,
+            );
+            let regions = obstacles.held_walls(&body, held, pieces, band, Ok);
+            (regions.unwrap(), cells.unwrap())
+        };
+        let (mut regions, mut cells) = (0, 0);
+        for (&m, pieces) in &held_by {
+            let held = BTreeSet::from([m]);
+            let want = walls(&own, &held, pieces);
+            assert_eq!(walls(&tools, &held, pieces), want, "{m:?} in {pieces:?}");
+            regions += want.0.iter().filter(|w| !w.is_empty()).count();
+            cells += want.1.iter().filter(|w| !w.is_empty()).count();
+        }
+        assert!(
+            regions >= 2 && cells >= 2,
+            "walls to compare: {regions}, {cells}"
+        );
+    }
+
+    /// What one record says of each of its discards, against the edges of a
+    /// body.
+    #[derive(Debug, PartialEq, Default)]
+    struct Said {
+        /// Each two discards that are one obstacle by themselves.
+        links: BTreeSet<(usize, usize)>,
+        /// Each side of a discard, by its place, with an edge that runs along
+        /// a line of its, and whether a seam says so.
+        lines: BTreeSet<(usize, usize, EdgeKey, bool)>,
+        /// Each discard with an edge that it borders end to end.
+        whole: BTreeSet<(usize, EdgeKey)>,
+        /// Each discard with the faces that hold a part of it each.
+        parts: Vec<Vec<topo::MemberFace>>,
+    }
+
+    fn said(record: &Obstacles<topo::MemberFace, f64>, body: &Body<f64>) -> Said {
+        let mut said = Said::default();
+        for (i, d) in record.discards.iter().enumerate() {
+            said.parts.push(d.parts.keys().copied().collect());
+            said.links.extend((0..i).filter_map(|j| {
+                let (link, _) = record.linked(&BTreeSet::from([i, j]));
+                (link.root(i) == link.root(j)).then_some((j, i))
+            }));
+        }
+        for (e, _) in body.edges() {
+            let mut lines = record.lines_of(body, e);
+            let shared = lines.iter().filter_map(|l| record.shared.get(l)).flatten();
+            let shared: Vec<Line> = shared.copied().collect();
+            lines.extend(shared);
+            for (i, d) in record.discards.iter().enumerate() {
+                if d.whole.contains(&e) {
+                    said.whole.insert((i, e));
+                }
+                for (s, side) in d.sides.iter().enumerate() {
+                    let met: Vec<_> = lines.intersection(&side.lines).collect();
+                    if !met.is_empty() {
+                        let seam = met.iter().any(|l| matches!(l, Line::Seam(_)));
+                        said.lines.insert((i, s, e, seam));
+                    }
+                }
+            }
+        }
+        said
+    }
+
+    /// **A cut's record of its tool says of each loss just what the union's
+    /// own does**: which others it is one obstacle with, which edges run along
+    /// which of its sides, which it borders end to end, and which faces hold it
+    /// between them. Each is asked of scenes where some loss has it to say.
+    ///
+    /// *Breaks if* `record_tool` leaves out any one of them: a link
+    /// ([`Discard::with`]), a line that a member's edge says or that two
+    /// members share, an edge of [`Discard::whole`], or a part.
+    #[test]
+    fn a_tools_record_says_of_each_loss_what_its_unions_does() {
+        let of = |boxes: &[[(f64, f64); 3]]| {
+            let bodies: Vec<_> = boxes.iter().map(|&[x, y, z]| block(x, y, z)).collect();
+            union_of(&bodies)
+        };
+        // A bar across two plates laid flush, its side in the plane of theirs.
+        let flush = [
+            [(0.0, 2.0), (0.0, 2.0), (0.0, 1.0)],
+            [(2.0, 4.0), (0.0, 2.0), (0.0, 1.0)],
+            [(1.0, 3.0), (0.0, 1.0), (1.0, 2.0)],
+        ];
+        let mut all = [0; 4];
+        for run in [a_u_across_three_blocks().1, of(&flush)] {
+            let own = recorded(&run, |part| part);
+            let (body, tools) = recorded_as_a_tools(run);
+            let want = said(&own, &body);
+            assert_eq!(said(&tools, &body), want);
+            let by_member = want.lines.iter().filter(|(.., seam)| !seam).count();
+            let held = want.parts.iter().filter(|p| p.len() > 1).count();
+            let found = [want.links.len(), by_member, want.whole.len(), held];
+            all = [0, 1, 2, 3].map(|k| all[k] + found[k]);
+        }
+        assert!(all.iter().all(|&n| n > 0), "something to compare: {all:?}");
     }
 }

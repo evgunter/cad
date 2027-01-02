@@ -532,11 +532,11 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
 
     // The corpus the census is over.
-    assert_eq!(all.len(), 1873, "rows in the committed baseline");
-    assert_eq!(sized.len(), 100, "of them sized");
+    assert_eq!(all.len(), 1816, "rows in the committed baseline");
+    assert_eq!(sized.len(), 96, "of them sized");
     assert_eq!(
         sized_scenes(&rows).len(),
-        17,
+        15,
         "scenes carrying a sized face"
     );
 
@@ -551,15 +551,15 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
             "duct_adapter/duct_adapter",
             "lofts/loft_prism",
             "lofts/nonuniform_loft",
-            "projectbox/cutaway_spring",
-            "projectbox/spring",
+            "springs/spring_on_a_path",
+            "springs/spring_on_a_screw",
             "teapot/teapotvessel",
         ],
         "scenes carrying at least one such pair"
     );
 
     // …and the same count over every row, which is what the
-    // restriction to sized rows is worth: three orders of magnitude,
+    // restriction to sized rows is worth: hundreds of times as many,
     // and not one of them reaches a rule.
     //
     // This figure is dominated by ARITHMETIC rather than by geometry,
@@ -567,23 +567,24 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // no trim box and no divisions, so every identity column but
     // `chart` reads empty on it — which makes ALL of one scene's
     // planar rows one group, contributing `C(n, 2)` by construction.
-    // The impeller's three stops are planar throughout (56, 66 and 86
-    // faces), and 1540 + 2145 + 3655 = 7340 is exactly what they added
-    // when they landed. A number that grows quadratically in a scene's
+    // The impeller's three stops are planar but for the hub's two wall
+    // pieces (32, 42 and 62 planar faces), and carry
+    // 496 + 861 + 1891 = 3248 such pairs. A number that grows quadratically in a scene's
     // face count is not a budget reading and was never used as one;
     // what it measures is the size of the hole the sized-row census
     // above sits inside.
     let (all_pairs, _, all_scenes) = census(&all);
-    assert_eq!(all_pairs, 28_331, "pairs across every row");
-    assert_eq!(all_scenes.len(), 87, "scenes carrying one, corpus-wide");
+    assert_eq!(all_pairs, 24_270, "pairs across every row");
+    assert_eq!(all_scenes.len(), 88, "scenes carrying one, corpus-wide");
 }
 
 /// The other half of the paragraph: WHICH identity entries actually
 /// discriminate among the sized rows, which is the honest reading of
-/// how big the hole is. `chart` and the `u` edges of the trim box are
-/// constant there; the `v` edges separate only the walls a union cut
-/// (the joined teapot's spout), so elsewhere the live pair is `nu`/`nv`
-/// alone.
+/// how big the hole is. The `u` edges of the trim box are constant
+/// there; `chart` reads one tag on every scene but `springs`, whose screw
+/// has fitted walls, and one tag within any scene; the `v` edges separate
+/// only the walls a union cut (the joined teapot's spout), so within a
+/// scene the live pair is otherwise `nu`/`nv` alone.
 ///
 /// The split is DERIVED, column by column, from
 /// [`tess_lint::identity_readings`] rather than spot-checked, and both
@@ -632,27 +633,41 @@ fn these_identity_entries_discriminate_nothing_among_the_sized_rows() {
 
     assert_eq!(
         constant,
-        ["chart", "u0", "u1"],
+        ["u0", "u1"],
         "the identity entries that discriminate NOTHING among the \
          sized rows; readings per column {distinct:?}"
     );
     assert_eq!(
         discriminating,
-        ["v0", "v1", "nu", "nv"],
+        ["chart", "v0", "v1", "nu", "nv"],
         "the identity entries that do the separating among the sized \
          rows; readings per column {distinct:?}"
     );
-    // What the two constant halves ARE, which is why they are
-    // constant.  `chart` is the trivial member: `parse` admits the
-    // sizing block only under the charts that owe it, so every sized
-    // row of this corpus is one of those tags, and here it is the
-    // same one.
-    // The `v` edges are a sub-interval of the unit square's only on the
-    // walls a boolean trimmed, and those are named by scene.
+    // What the constant half IS, which is why it is constant: no
+    // sized face is trimmed in `u`. The `v` edges are a sub-interval of
+    // the unit square's only on the walls that a boolean trimmed or that a
+    // screw's end cut, and those are named by scene. The fitted walls are
+    // named the same way: `chart` tells one scene's rows from another's
+    // there, and no two sized rows of one scene apart.
+    let fitted: BTreeSet<&str> = sized
+        .iter()
+        .filter(|r| r.chart == "approx")
+        .map(|r| r.scene.as_str())
+        .collect();
+    assert_eq!(
+        fitted.into_iter().collect::<Vec<_>>(),
+        ["springs/spring_on_a_screw"],
+        "the scenes with a fitted wall"
+    );
     let mut cut = BTreeSet::new();
     for r in &sized {
         let n = r.nurbs.expect("filtered to sized rows");
-        assert_eq!(r.chart, "nurbs", "{} face {}", r.scene, r.face);
+        let tag = if r.scene == "springs/spring_on_a_screw" {
+            "approx"
+        } else {
+            "nurbs"
+        };
+        assert_eq!(r.chart, tag, "{} face {}", r.scene, r.face);
         assert_eq!(
             [n.u0, n.u1],
             [0.0, 1.0],
@@ -660,8 +675,11 @@ fn these_identity_entries_discriminate_nothing_among_the_sized_rows() {
             r.scene,
             r.face
         );
+        // A screw's wall is laid on a chart that leans along its straight
+        // flank, where the box may start before the wall's own `v` does.
+        let leans = tag == "approx";
         assert!(
-            0.0 <= n.v0 && n.v0 < n.v1 && n.v1 <= 1.0,
+            (leans || 0.0 <= n.v0) && n.v0 < n.v1 && n.v1 <= 1.0,
             "the trim box's v edges, {} face {}: [{}, {}]",
             r.scene,
             r.face,
@@ -674,9 +692,9 @@ fn these_identity_entries_discriminate_nothing_among_the_sized_rows() {
     }
     assert_eq!(
         cut.into_iter().collect::<Vec<_>>(),
-        ["teapot/teapotvessel"],
-        "the scenes whose sized faces a union trimmed in v: the joined teapot's spout \
-         walls, cut at the belly"
+        ["springs/spring_on_a_screw", "teapot/teapotvessel"],
+        "the scenes whose sized faces are trimmed in v: the screw's walls, which its \
+         ends cut, and the joined teapot's spout walls, which a union cut at the belly"
     );
 }
 
@@ -712,27 +730,25 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
     let scenes: BTreeSet<&str> = rows.iter().map(|r| r.scene.as_str()).collect();
     let gating: Vec<&str> = sized_scenes(&rows).into_iter().collect();
 
-    // 87 twice in this file, and NOT one figure asserted twice: this
-    // is every scene of the corpus, where the pair census's 87 is the
+    // 88 twice in this file, and NOT one figure asserted twice: this
+    // is every scene of the corpus, where the pair census's 88 is the
     // scenes carrying an indistinguishable pair among ALL rows. They
     // agree only because every scene currently carries one, and a
     // re-cut can end that without either assertion being wrong.
-    assert_eq!(scenes.len(), 87, "scenes in the committed baseline");
+    assert_eq!(scenes.len(), 88, "scenes in the committed baseline");
     assert_eq!(
         gating,
         [
             "duct_adapter/duct_adapter",
             "lily/lily_leaf_a",
-            "lily/lily_leaf_b",
-            "lily/lily_leaf_c",
             "lily/lily_sepal_a",
             "lily/lily_sepal_b",
             "lily/lily_sepal_c",
             "lofts/loft_prism",
             "lofts/nonuniform_loft",
             "lofts/twisted_loft",
-            "projectbox/cutaway_spring",
-            "projectbox/spring",
+            "springs/spring_on_a_path",
+            "springs/spring_on_a_screw",
             "teapot/teapotvessel",
             "twisted_duct/twisted_duct",
             "twisted_duct_shadow_y/twisted_duct_shadow_y",
@@ -740,7 +756,7 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
             "twisted_tube/twisted_tube",
         ],
         "the scenes carrying a sized face, where a re-key is a FINDING; \
-         in every other scene of the 87 it is a NOTE"
+         in every other scene of the 88 it is a NOTE"
     );
 
     // The SCENE-level spelling of "carries a sized face", which cannot
@@ -858,16 +874,15 @@ fn an_undetected_swap_costs_the_gate_nothing_on_the_committed_baseline() {
     // while their certificates and cell counts did not. The sepals have
     // since been rebuilt with fewer faces and carry no such pair.
     //
-    // It reads one pair now, faces 3 and 5 of both spring scenes: two
-    // opposite walls of the coil's square wire. Their whole-patch
-    // divisions agree (`nu` 1, `nv` 1348) while their per-cell grids
-    // do not (1048 cells against 1052). The two slacks are 1.478 and
-    // 1.484, 0.4% apart and far inside `GROWTH_TOLERANCE`, which is why
+    // It reads one pair now, faces 3 and 5 of the spring that is swept
+    // along a path: two opposite walls of its square wire. Their
+    // whole-patch divisions agree (`nu` 2, `nv` 1715) while their per-cell
+    // grids do not (2327 cells against 2342). The two slacks are 1.471 and
+    // 1.480, 0.6% apart and far inside `GROWTH_TOLERANCE`, which is why
     // the assertion above holds. A pair arriving reds here and is
     // read before it is pinned by name.
     let read = [
-        "projectbox/cutaway_spring faces 3/5: grid_cells/span_opt_cells 1048/709 against 1052/709",
-        "projectbox/spring faces 3/5: grid_cells/span_opt_cells 1048/709 against 1052/709",
+        "springs/spring_on_a_path faces 3/5: grid_cells/span_opt_cells 2327/1582 against 2342/1582",
     ];
     assert_eq!(
         drifted, read,
@@ -876,7 +891,7 @@ fn an_undetected_swap_costs_the_gate_nothing_on_the_committed_baseline() {
     );
 }
 
-/// What the `name` column contributes to these pairs: on two scenes,
+/// What the `name` column contributes to these pairs: on three scenes,
 /// the separation `C15` needs; everywhere else, nothing.
 ///
 /// The join-relevant claim, and it is deliberately NOT "no sized row
@@ -892,7 +907,7 @@ fn an_undetected_swap_costs_the_gate_nothing_on_the_committed_baseline() {
 /// name that SEPARATES them reds it, which is exactly the condition
 /// under which `C15` becomes dischargeable for that pair.
 ///
-/// **What a second scene does to the join: nothing yet.** It has one
+/// **What another scene does to the join: nothing yet.** It has one
 /// regime, the ordinal, on these scenes as on every other, since no rule
 /// reads `name`. A pair here that swapped ordinals would still be compared
 /// crosswise. A join on names would be a second regime, for the scenes that
@@ -927,7 +942,14 @@ fn the_name_column_separates_these_pairs() {
     // `v` interval, so every `IDENTITY_COLUMNS` entry agrees — same
     // `nurbs` chart, same trim box, same divisions — and the walls'
     // `Lateral` roles tell them apart. The spout's other walls are cut to
-    // different intervals, which the trim box separates. `name` is not an
+    // different intervals, which the trim box separates.
+    //
+    // The screw's one pair is the two walls of its square wire that face
+    // up the coil and down it: they are one wall slid along the axis, so
+    // every identity column agrees, and their `Lateral` pieces tell them
+    // apart.
+    //
+    // `name` is not an
     // identity column, which is what makes this the `C15` case and not a
     // re-key.
     //
@@ -936,7 +958,13 @@ fn the_name_column_separates_these_pairs() {
     // `work/instr/C15`.
     assert_eq!(
         (adapter.len(), others),
-        (64, vec![("teapot/teapotvessel", 17, 18)]),
+        (
+            64,
+            vec![
+                ("springs/spring_on_a_screw", 3, 5),
+                ("teapot/teapotvessel", 8, 26)
+            ]
+        ),
         "the pairs `name` separates and no IDENTITY_COLUMNS entry does. A pair \
          ARRIVING here is C15 becoming dischargeable somewhere new; a pair \
          LEAVING is the join having been re-keyed, or a scene having lost its \
@@ -986,7 +1014,11 @@ fn these_scenes_carry_both_a_sized_row_and_a_name() {
     // the pair claim.
     assert_eq!(
         both,
-        ["duct_adapter/duct_adapter", "teapot/teapotvessel"],
+        [
+            "duct_adapter/duct_adapter",
+            "springs/spring_on_a_screw",
+            "teapot/teapotvessel"
+        ],
         "the scenes carrying BOTH a sized row and a name: where the two columns \
          overlap today"
     );
@@ -1025,9 +1057,9 @@ fn the_committed_baseline_sizes_this_much() {
     // `the_committed_baseline_carries_this_many_indistinguishable_pairs`
     // above and is deliberately not restated here; the report prints
     // its two percentages from that pair against this one.
-    assert_eq!(t.triangles, 431_486, "triangles over the whole sweep");
+    assert_eq!(t.triangles, 439_880, "triangles over the whole sweep");
     assert_eq!(
-        t.nurbs_triangles, 308_394,
+        t.nurbs_triangles, 313_716,
         "triangles the Hessian-sized faces carry"
     );
 
@@ -1037,14 +1069,14 @@ fn the_committed_baseline_sizes_this_much() {
     // retired schedule's own (`NurbsColumns::nu` says so); the other
     // two are the optima the same certificates still admit
     // (whole-patch bound / per cell).
-    assert_eq!(t.grid_cells, 140_593.0, "grid cells the lane built");
-    assert_eq!(t.patch_cells, 125_267.0, "the whole-patch counterfactual");
+    assert_eq!(t.grid_cells, 142_755.0, "grid cells the lane built");
+    assert_eq!(t.patch_cells, 133_005.0, "the whole-patch counterfactual");
     assert_eq!(
-        t.opt_cells, 114_064.0,
+        t.opt_cells, 118_816.0,
         "cheapest split under the whole-patch bound"
     );
     assert_eq!(
-        t.span_opt_cells, 125_416.0,
+        t.span_opt_cells, 124_553.0,
         "per-cell sizing at the cheapest split in each cell"
     );
 
@@ -1052,11 +1084,11 @@ fn the_committed_baseline_sizes_this_much() {
     let held = t.span_held().expect("the sweep has Hessian-sized faces");
     let recoverable = t.recoverable().expect("the sweep has Hessian-sized faces");
     assert!(
-        (held - 0.8910).abs() < 5e-4,
+        (held - 0.9317).abs() < 5e-4,
         "the held span gain, patch_cells / grid_cells; got {held}"
     );
     assert!(
-        (recoverable - 1.1210).abs() < 5e-4,
+        (recoverable - 1.1461).abs() < 5e-4,
         "slack still recoverable, grid_cells / span_opt_cells; got {recoverable}"
     );
 }

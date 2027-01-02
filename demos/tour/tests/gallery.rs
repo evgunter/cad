@@ -136,20 +136,22 @@ mod tests {
             Shape {
                 name: "clevis",
                 doc: demo_tour::clevis::gallery_document(tol),
-                placements: 1,
+                placements: 2,
                 at_rest: 0,
                 // The foot's six, each merged across the mirror plane;
                 // on each side the ear's five planes (its two faces,
                 // its two flanks, the hub's end) and its arc top, and
                 // the hub's wall and the bore's each in two seam halves
-                // (a `Circle` loop is two arcs).
+                // (a `Circle` loop is two arcs). The pin's two ends and its
+                // wall's two halves.
                 product: Some(Product {
-                    solids: 1,
-                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                    solids: 2,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2) + 4,
                 }),
-                why: "one placement, the bored part: the ear and the hub are drawn, and the \
-                      bore placed, in the foot's space, not the world, and the mirror image \
-                      is unioned into the half before the bore",
+                why: "two placements, the bored part and its pin, which touch nowhere: the ear \
+                      and the hub are drawn, and the bore and the pin placed, in the foot's \
+                      space, not the world, and the mirror image is unioned into the half \
+                      before the bore",
             },
             Shape {
                 name: "soapdish",
@@ -194,6 +196,19 @@ mod tests {
                 why: "one placement, the loft, its bore a hole in every section",
             },
             Shape {
+                name: "spring",
+                doc: demo_tour::springs::document(tol).0,
+                placements: 1,
+                at_rest: 0,
+                // The square wire's four walls and its two flat ends.
+                product: Some(Product {
+                    solids: 1,
+                    faces: 4 + 2,
+                }),
+                why: "one placement, the spring swept along a screw; the scene's other spring \
+                      follows a path that leaves its plane, which no document holds",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,
@@ -227,7 +242,7 @@ mod tests {
                 }),
                 why: concat!(
                     "TEN placements — four bars, five pins, and the target pin — and TEN ",
-                    "copies: one bar extrude, each link placed against its parent, is ",
+                    "copies: one bar extrude, each link mated to its parent, is ",
                     "four copies, each its own output with its own names; the target ",
                     "stands in the world because the tip measure reads it beside the ",
                     "tip pin's copy. TEN at-rest findings, all interference and none ",
@@ -237,8 +252,7 @@ mod tests {
                     "with bars k-1 and k, the tip pin with bar 4 — and the target, standing ",
                     "where the tip pin does at nominal, with bar 4 and wholly with the ",
                     "tip pin (that one unlocalised, the two boundaries coinciding). ",
-                    "The bars' end caps only touch at the joints and are no at-rest finding. ",
-                    "No mate declares a joint",
+                    "The bars' end caps only touch at the joints and are no at-rest finding",
                 ),
             },
         ];
@@ -381,9 +395,9 @@ mod tests {
     /// the world. The product is one body, the cut part's own value.
     #[test]
     fn the_cut_plate_is_its_product() {
-        use demo_tour::plate::{RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB_BOUND, cut_plate};
+        use demo_tour::plate::{CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, cut_plate};
         let tol = Tol::witness();
-        let cut = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+        let cut = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
         let evaluation = evaluate::<f64>(
             &cut.doc,
             None,

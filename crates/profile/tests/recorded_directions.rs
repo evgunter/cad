@@ -12,10 +12,12 @@
     clippy::float_cmp
 )]
 
+use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
+    Arc2, Band, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
+    Vec2,
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
@@ -23,11 +25,16 @@ use profile::{
     ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile, start,
 };
 
+/// Where the plane instance and `profile::seg` differ on this suite's pairs
+/// today ([`plane::Difference`], which says who is right).
+const KNOWN: plane::Known = &[];
+
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+fn validated<T: geom::StoresFoot>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
+    plane::compare_at_a_lane(&loops, KNOWN, Band::linear(tol()).expect("the run's band"));
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")
@@ -121,7 +128,7 @@ fn a_circles_radials_are_exactly_plus_and_minus_x_over_a_box() {
             .unwrap()
             .into(),
     ]);
-    let segs = vp.loops()[0].segments();
+    let segs = vp.regions()[0].outer().segments();
     let (one, zero) = (1.0f64, 0.0f64);
     let want = [((one, zero), (-one, zero)), ((-one, zero), (one, zero))];
     for (k, ((sx, sy), (ex, ey))) in want.into_iter().enumerate() {
@@ -145,7 +152,7 @@ fn a_circles_radials_are_exactly_plus_and_minus_x_over_a_box() {
                 .into(),
         ]);
         let band = geom_core::Band::linear(tol()).unwrap();
-        let segs = vp.loops()[0].segments();
+        let segs = vp.regions()[0].outer().segments();
         for (k, ((sx, sy), (ex, ey))) in want.into_iter().enumerate() {
             let (start, end) = arc_radials(segs[k].kind);
             assert_eq!(
@@ -193,12 +200,11 @@ fn a_reversed_loop_swaps_its_radials_and_negates_its_directors() {
     let outer = validated(vec![circle().into()]);
     let square = profile::rectangle(Point2::new(0.0, 0.0), 4.0, 4.0, tol()).unwrap();
     let holed = validated(vec![square.into(), circle().into()]);
-    let hole = &holed.loops()[1];
-    assert_eq!(hole.role(), profile::LoopRole::Hole);
+    let hole = &holed.regions()[0].holes()[0];
     let n = hole.segments().len();
     for k in 0..n {
         let (s, e) = arc_radials(hole.segments()[k].kind);
-        let (os, oe) = arc_radials(outer.loops()[0].segments()[(n - k - 1) % n].kind);
+        let (os, oe) = arc_radials(outer.regions()[0].outer().segments()[(n - k - 1) % n].kind);
         assert_eq!((bits(s), bits(e)), (bits(oe), bits(os)), "hole segment {k}");
     }
     // A constructed loop read both ways: reversing negates a director
@@ -233,7 +239,7 @@ fn a_rectangles_directors_are_the_axes_over_a_box() {
         let vp = validated(vec![lp.into()]);
         let want = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
         for (k, (x, y)) in want.into_iter().enumerate() {
-            let d = line_director(vp.loops()[0].segments()[k].kind);
+            let d = line_director(vp.regions()[0].outer().segments()[k].kind);
             assert_eq!(bounds(d), [(x, x), (y, y)], "side {k}");
         }
     });
@@ -263,7 +269,7 @@ fn a_directed_leg_records_its_director_and_a_hop_its_true_width() {
             .line_to(Start, tol())
             .unwrap();
         let vp = validated(vec![lp.loop_]);
-        let segs = vp.loops()[0].segments();
+        let segs = vp.regions()[0].outer().segments();
         let d0 = line_director(segs[0].kind);
         assert_eq!(
             bounds(d0),
@@ -303,7 +309,7 @@ fn a_directed_leg_records_its_director_and_a_hop_its_true_width() {
 #[test]
 fn bulge_and_tangent_arcs_record_their_centre_to_vertex_radials() {
     let check = |vp: &ValidatedProfile<f64>, what: &str| {
-        let lp = &vp.loops()[0];
+        let lp = vp.regions()[0].outer();
         for (k, s) in lp.segments().iter().enumerate() {
             let profile::SegmentKind::Arc { arc, .. } = s.kind else {
                 continue;
@@ -475,9 +481,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
                 .unwrap()
                 .arc_to(End { p: p(0.25, 1.0) }, t)
                 .unwrap()
-                .arc_onto(Start, t)
-                .unwrap()
-                .toward(-1.0, 0.0, t)
+                .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), t)
                 .unwrap()
                 .loop_
                 .into_loop(),
@@ -576,7 +580,8 @@ fn a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs() {
         .validate(t)
         .expect("the table validates");
     let arc_of = |vp: &ValidatedProfile<f64>| {
-        let s = vp.loops()[0]
+        let s = vp.regions()[0]
+            .outer()
             .segments()
             .iter()
             .find(|s| matches!(s.kind, profile::SegmentKind::Arc { .. }))
@@ -631,7 +636,7 @@ fn a_hop_along_an_axis_mints_its_director_with_no_width() {
         let vp = validated(vec![lp.loop_]);
         let want = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
         for (k, (x, y)) in want.into_iter().enumerate() {
-            let d = line_director(vp.loops()[0].segments()[k].kind);
+            let d = line_director(vp.regions()[0].outer().segments()[k].kind);
             assert_eq!(bounds(d), [(x, x), (y, y)], "side {k}");
         }
     });
@@ -861,9 +866,7 @@ fn each_verb_records_what_it_holds_on_the_loop() {
             tol(),
         )
         .unwrap()
-        .arc_onto(Start, tol())
-        .unwrap()
-        .toward(-1.0, 0.0, tol())
+        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), tol())
         .unwrap()
         .loop_;
     assert_eq!(recorded_bits(b_loop.segments()[0]), line_rec(0.0, 1.0));
@@ -1033,13 +1036,23 @@ fn escalated_gate<T: Real>(
 }
 
 /// [`quad`]'s second side's stored director, the quad one unit tall.
-fn quad_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
+fn quad_director<T: geom::StoresFoot>(x1: T, x2: T) -> Vec2<T> {
     let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
-    line_director(validated(vec![lp]).loops()[0].segments()[1].kind)
+    line_director(validated(vec![lp]).regions()[0].outer().segments()[1].kind)
+}
+
+/// The same director as the verb stored it, unvalidated: at a scalar the
+/// planar reader does not read at.
+fn constructed_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
+    let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
+    match lp.segments()[1] {
+        profile::ConstructedSegment::Line { stride } => stride.director().get(),
+        ref other => panic!("a side is a line: {other:?}"),
+    }
 }
 
 /// [`quad_director`], as bounds.
-fn quad_hop<T: Decide + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
+fn quad_hop<T: geom::StoresFoot + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
     bounds(quad_director(x1, x2))
 }
 
@@ -1255,7 +1268,8 @@ fn the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses() {
             let vp = validated(vec![lp]);
             // Wound clockwise as drawn, so the outer loop is stored
             // reversed: the drawn hop is the stored one negated.
-            vp.loops()[0]
+            vp.regions()[0]
+                .outer()
                 .segments()
                 .iter()
                 .map(|s| bounds(line_director(s.kind)))
@@ -1300,7 +1314,7 @@ fn a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient() {
             ParamSymbol::new(test_utils::symbol_id("w")),
             Dual64::variable(1.0),
         );
-        let d = quad_director(w, w);
+        let d = constructed_director(w, w);
         Vec2::new(d.x.value(), d.y.value())
     });
     assert_eq!(parts(sym), literal, "Sym<Dual64>: the axis");
@@ -1338,7 +1352,8 @@ fn a_radial_takes_one_branch_at_every_valuation() {
                         .line_to(Start, tol())
                         .unwrap();
                     let vp: ValidatedProfile<Sym<f64>> = validated(vec![lp.loop_]);
-                    let arc = vp.loops()[0]
+                    let arc = vp.regions()[0]
+                        .outer()
                         .segments()
                         .iter()
                         .find(|s| matches!(s.kind, profile::SegmentKind::Arc { .. }))
@@ -1383,7 +1398,7 @@ fn a_radial_takes_one_branch_at_every_valuation() {
 #[test]
 fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
     let check = |vp: &ValidatedProfile<f64>, reversed: bool, what: &str| {
-        for (k, s) in vp.loops()[0].segments().iter().enumerate() {
+        for (k, s) in vp.regions()[0].outer().segments().iter().enumerate() {
             let want = |v: Vec2<f64>| v / v.norm();
             match s.kind {
                 profile::SegmentKind::Line { stride } => {
@@ -1473,7 +1488,7 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
         .unwrap();
     let vp = validated(vec![quad.loop_]);
     check(&vp, false, "a side from +0 to −0");
-    let last = line_director(vp.loops()[0].segments().last().unwrap().kind);
+    let last = line_director(vp.regions()[0].outer().segments().last().unwrap().kind);
     assert_eq!(
         bits(last),
         bits(Vec2::new(-0.0, -1.0)),
@@ -1708,10 +1723,11 @@ fn the_value_channel_keeps_an_arcs_radials_at_their_own_ends() {
         .expect("a point channel");
     let bits = |v: Vec2<f64>| (v.x.to_bits(), v.y.to_bits());
     let mut arcs = 0;
-    for (s, c) in vp.loops()[0]
+    for (s, c) in vp.regions()[0]
+        .outer()
         .segments()
         .iter()
-        .zip(channel.loops()[0].segments())
+        .zip(channel.regions()[0].outer().segments())
     {
         if matches!(s.kind, SegmentKind::Line { .. }) {
             continue;
@@ -1727,7 +1743,7 @@ fn the_value_channel_keeps_an_arcs_radials_at_their_own_ends() {
 
 /// What a build of [`quad`] came to: built and validated, or the head
 /// of the verb's or validation's refusal.
-fn outcome<T: Decide>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
+fn outcome<T: geom::StoresFoot>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
     let head = |s: String| s.chars().take(60).collect::<String>();
     match r {
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
@@ -1928,7 +1944,7 @@ fn a_bulge_of_zero_records_the_hops_minted_director() {
                 .line_to(Start, tol())
                 .unwrap();
             bounds(line_director(
-                validated(vec![lp.loop_]).loops()[0].segments()[1].kind,
+                validated(vec![lp.loop_]).regions()[0].outer().segments()[1].kind,
             ))
         });
         assert_eq!(side, AXIS_UP, "{kind:?}");
@@ -1975,11 +1991,11 @@ fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
 /// segment and not its directions validates to the unturned ones.
 #[test]
 fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
-    fn check<T: Decide + Bounds>(c: &ConstructedLoop<T>, what: &str) {
+    fn check<T: geom::StoresFoot + Bounds>(c: &ConstructedLoop<T>, what: &str) {
         let n = c.vertices().len();
         let (mut directors, mut arcs) = (0, 0);
         let canonical = validated(vec![c.reversed()]);
-        let got = canonical.loops()[0].segments();
+        let got = canonical.regions()[0].outer().segments();
         assert_eq!(got.len(), n, "{what}: the segment count");
         let point = |p: Point2<T>| enclosure_bits(Vec2::new(p.x, p.y));
         for (k, s) in got.iter().enumerate() {
@@ -2328,4 +2344,41 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
             }
         });
     }
+}
+
+/// Every pair and every ray of every row here, and every difference that a
+/// row lists still there: one that is mended comes off the list.
+#[test]
+fn every_row_shows_the_differences_it_lists() {
+    super::common::every_plane_row!(
+        KNOWN,
+        include_str!("recorded_directions.rs"),
+        a_circles_radials_are_exactly_plus_and_minus_x_over_a_box,
+        a_reversed_loop_swaps_its_radials_and_negates_its_directors,
+        a_rectangles_directors_are_the_axes_over_a_box,
+        a_directed_leg_records_its_director_and_a_hop_its_true_width,
+        bulge_and_tangent_arcs_record_their_centre_to_vertex_radials,
+        a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates,
+        a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs,
+        a_hop_along_an_axis_mints_its_director_with_no_width,
+        each_verb_records_what_it_holds_on_the_loop,
+        a_value_coincident_hop_takes_one_branch_at_every_valuation,
+        an_identity_that_rounds_mints_its_axis_at_every_valuation,
+        the_slabs_side_is_proved_in_every_session_and_never_escalates,
+        a_max_in_a_corner_is_no_identity_the_mint_proves,
+        the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses,
+        a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient,
+        a_radial_takes_one_branch_at_every_valuation,
+        at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign,
+        each_arc_verbs_stored_arc_is_exact_over_a_box,
+        the_value_channel_keeps_an_arcs_radials_at_their_own_ends,
+        a_chord_with_no_length_is_refused_in_every_lane,
+        the_axis_sign_is_read_at_the_least_band,
+        an_earlier_ask_does_not_move_the_branch,
+        a_graph_built_outside_its_session_stores_the_quotient,
+        a_bulge_of_zero_records_the_hops_minted_director,
+        a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds,
+        a_line_line_fillets_radials_are_its_legs_directors_turned,
+        an_endpoint_free_legs_radials_are_its_tangents_turned,
+    );
 }

@@ -689,8 +689,12 @@ pub(crate) fn walk_chains<T: Real, B: Clone>(links: Vec<Link<T, B>>) -> Vec<Chai
                     head = other;
                     head_link = next;
                 }
+                // Back where it began: closed at a junction, whose own turn
+                // of the walk below records it; at a corner, where other
+                // requested links end too, an open run whose two ends are
+                // the one vertex.
                 if head == tail {
-                    closed = true;
+                    closed = junction(head, &inc).is_some();
                     break;
                 }
             }

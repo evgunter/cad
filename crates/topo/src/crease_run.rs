@@ -111,17 +111,22 @@ pub enum PartingRefusal {
 // work-bound: cap — the edge is refused, as `PartingRefusal::Undecided`
 const CUTS: usize = 64;
 
+/// How two faces stand where their corner turns, in words.
+pub(crate) const fn turned(kind: ChangeKind) -> &'static str {
+    match kind {
+        ChangeKind::Fold => "fold back on each other",
+        ChangeKind::Pinch => "pinch to nothing",
+        ChangeKind::Flat => "lie flat",
+    }
+}
+
 impl fmt::Display for PartingRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotFlat { kind, .. } => write!(
                 f,
                 "along an edge the faces turn from a convex corner to a concave one where they {}",
-                match kind {
-                    ChangeKind::Fold => "fold back on each other",
-                    ChangeKind::Pinch => "pinch to nothing",
-                    ChangeKind::Flat => "lie flat",
-                }
+                turned(*kind)
             ),
             Self::Undecided { escalation, .. } => write!(
                 f,

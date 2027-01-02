@@ -263,7 +263,15 @@ pub fn floor(
             moved.bundle(),
         ),
     );
-    let top = fname(slab, RoleSeg::Cap(editor_core::CapEnd::End));
+    let top = fname(
+        slab,
+        editor_core::test_support::cap_role(
+            &doc,
+            slab,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
+    );
     let plane = plane(editor_core::Operand::select(
         editor_core::Operand::output(outer, 0),
         vec![top],
@@ -276,6 +284,7 @@ pub fn floor(
 /// split's tool at a height the document can drive (`by` a named
 /// variable).
 pub fn start_cap_at(
+    doc: &editor_core::ProfileDoc,
     extrude: RecipeNodeId,
     by: Formula,
 ) -> editor_core::pose::RoleRead<editor_core::Operand> {
@@ -284,7 +293,15 @@ pub fn start_cap_at(
         editor_core::Operand::Pose(Box::new(PoseDef::Flip {
             pose: RoleRead::plain(plane(editor_core::Operand::select(
                 extrude,
-                vec![fname(extrude, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    extrude,
+                    editor_core::test_support::cap_role(
+                        doc,
+                        extrude,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
             ))),
         }))
     };
@@ -539,7 +556,7 @@ pub fn bundle_edits(
         edits.push(DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         });
     }
@@ -572,7 +589,7 @@ pub fn into_new_space(doc: ProfileDoc, placement: RecipeNodeId) -> (ProfileDoc, 
         DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(editor_core::Operand::Var(space)),
+            value: editor_core::SlotValue::from(editor_core::Operand::Var(space)),
             fresh: Vec::new(),
         },
     )
@@ -705,7 +722,7 @@ pub fn solve(doc: &editor_core::ProfileDoc, o: &EvalOptions, tol: Tol) -> Solved
 /// pose ([`pin`]).
 pub fn pinned_where_solved(doc: ProfileDoc, o: &EvalOptions) -> ProfileDoc {
     let poses = solve(&doc, o, Tol::witness());
-    let placed: Vec<(RecipeNodeId, editor_core::Frame)> = doc
+    let placed: Vec<(RecipeNodeId, geom_core::RigidMotion<f64>)> = doc
         .placements()
         .into_iter()
         .filter(|&p| !bundle(&doc, p).is_empty() && !on_world(&doc, p))
@@ -727,7 +744,7 @@ pub fn pinned_where_solved(doc: ProfileDoc, o: &EvalOptions) -> ProfileDoc {
 pub fn pin(
     doc: ProfileDoc,
     placement: RecipeNodeId,
-    pose: &editor_core::Frame,
+    pose: &geom_core::RigidMotion<f64>,
     _o: &EvalOptions,
 ) -> ProfileDoc {
     let placed =
@@ -782,7 +799,7 @@ pub fn with_values(
 
 /// [`pin`] at the identity.
 pub fn pinned(doc: ProfileDoc, placement: RecipeNodeId, o: &EvalOptions) -> ProfileDoc {
-    pin(doc, placement, &editor_core::Frame::IDENTITY, o)
+    pin(doc, placement, &geom_core::RigidMotion::identity(), o)
 }
 
 /// **`node` inserted and pinned to the world at the identity**
@@ -901,6 +918,12 @@ pub fn head_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::Si
     editor_core::SitedFace::new(at, face(name))
 }
 
+/// **A part's face `name`, as its instance `at` holds it**: a mate side
+/// that reads the instance's copy.
+pub fn worn_at(at: RecipeNodeId, name: impl Into<StableName>) -> editor_core::SitedFace {
+    head_at(at, marked(at, name.into()))
+}
+
 /// **`name`'s product name**, read where it is read ([`Sited`]): the
 /// name itself where the product is the copy that carries it, else the
 /// product `⊔`'s name keyed by the copy it came from (`From { read }`),
@@ -968,8 +991,8 @@ pub fn assemble_world_copies(doc: ProfileDoc) -> ProfileDoc {
 }
 
 /// **A name and where it is read**: a name this document minted, at
-/// its mint; a part's name ([`resolver::PartName`]), at the instance whose
-/// copy carries it.
+/// its mint; a part's name ([`resolver::PartName`]), at the instance that
+/// marks it.
 pub trait Sited {
     /// The node the name is read at.
     fn site(&self) -> RecipeNodeId;
@@ -1045,7 +1068,7 @@ impl Sited for resolver::PartName {
         self.at
     }
     fn name(self) -> StableName {
-        self.name
+        self.marked()
     }
 }
 
@@ -1555,7 +1578,7 @@ pub fn xform(
     axis: [f64; 3],
     angle: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::Frame::rotate_then_translate(axis, angle, translation, band())
+    let at = editor_core::rotate_then_translate(axis, angle, translation, band())
         .expect("a rotation axis with a direction");
     against(doc, input, input, &at)
 }
@@ -1566,7 +1589,7 @@ pub const DEPTH: f64 = 0.125;
 pub const DIE_VOLUME: f64 = 7.8359375;
 
 /// **The witnessed band a placement axis is decided under** — what
-/// `Frame::rotate_then_translate` asks the direction door with. Rows
+/// `editor_core::rotate_then_translate` asks the direction door with. Rows
 /// whose axis is a literal pass this and unwrap; a row whose SUBJECT
 /// is the axis decision reads the refusal instead.
 /// The K funnel name a fixture decides a mate-frame axis or normal
@@ -1594,7 +1617,7 @@ pub use editor_core::test_support::{ang, axes_at, every_body, gathered, len, len
 pub fn in_world(
     doc: ProfileDoc,
     body: impl Into<editor_core::Operand>,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, placement) = editor_core::test_support::in_world(doc, body, at, Tol::witness());
     (assemble_world_copies(doc), placement)
@@ -1605,7 +1628,7 @@ pub fn against(
     doc: ProfileDoc,
     target: impl Into<editor_core::Operand>,
     body: impl Into<editor_core::Operand>,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     editor_core::test_support::against(doc, target, body, at, Tol::witness())
 }
@@ -1720,7 +1743,7 @@ pub fn slid(
     body: impl Into<editor_core::Operand>,
     by: [f64; 3],
 ) -> (ProfileDoc, RecipeNodeId) {
-    against(doc, target, body, &editor_core::Frame::translation(by))
+    against(doc, target, body, &editor_core::test_support::shift(by))
 }
 
 /// **The slot of `placement`'s value on `coord`**: the address a row
@@ -2002,15 +2025,13 @@ pub fn copy(instance: RecipeNodeId, _body: RecipeNodeId) -> editor_core::BodyRea
     editor_core::BodyRead::plain(editor_core::Operand::Node(instance))
 }
 
-/// **The body read a placement of `body` names**: a revolve named
-/// alone reads its `body` port (Q5 refuses a several-output node named
-/// alone, and a revolve's other port is its axis); any other operand as
-/// it is, so a split named alone still refuses.
+/// **The body read a placement of `body` names**: a revolve or a screw
+/// named alone reads its `body` port (Q5 refuses a several-output node
+/// named alone, and the other port of these is the axis); any other
+/// operand as it is, so a split named alone still refuses.
 pub fn body_read(doc: &ProfileDoc, body: editor_core::Operand) -> editor_core::Operand {
     match body {
-        editor_core::Operand::Node(id) if matches!(doc.node(id), Some(Node::Revolve { .. })) => {
-            editor_core::Operand::output(id, 0)
-        }
+        editor_core::Operand::Node(id) => editor_core::test_support::body_of(doc, id),
         other => other,
     }
 }
@@ -2414,7 +2435,7 @@ pub fn on_frame(
 /// If it is any other: the construction is placed there instead.
 pub fn own_frame(origin: [f64; 3], u: [f64; 3], v: [f64; 3]) {
     assert!(
-        axes_at(origin, u, v) == editor_core::Frame::IDENTITY,
+        axes_at(origin, u, v).is_identity_bits(),
         "a profile reads no plane: a construction drawn on {origin:?}, {u:?}, {v:?} is \
          placed there"
     );
@@ -2445,6 +2466,37 @@ pub fn revolve_about(
         .into(),
         angle,
     }
+}
+
+/// **A box whose side walls are stored as splines**: `outline` lofted straight
+/// up its own `z` by `h`. A body that it cuts a pocket in is left along the
+/// pocket's rim by a wall whose normal no point of the rim gives, so a boolean
+/// that has to place a shell by that rim refuses `CoincidentShell`
+/// (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+pub fn spline_walled(
+    doc: ProfileDoc,
+    outline: Vec<(f64, f64)>,
+    h: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, first) = insert(doc, Node::Profile(desc(vec![outline.clone()])));
+    let (doc, last) = insert(doc, Node::Profile(desc(vec![outline])));
+    insert(
+        doc,
+        Node::Loft {
+            first: first.into(),
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: last.into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(h),
+                }],
+            }],
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+    )
 }
 
 /// The heading along the profile's +x: the constant `0`.
@@ -2582,10 +2634,16 @@ impl Recorder {
         });
         // The copy slid `param` along the cube's own x: a plane mate of
         // its start cap to the cube's, the slide a value.
+        let start = editor_core::test_support::cap_role(
+            &self.doc,
+            cube,
+            CapEnd::Start,
+            geom_core::Tol::witness(),
+        );
         let cap = || {
             plane(editor_core::Operand::select(
                 cube,
-                vec![fname(cube, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(cube, start.clone())],
             ))
         };
         let copy = self.insert(stood(editor_core::BodyRead::plain(
@@ -2725,9 +2783,9 @@ impl Recorder {
     pub fn in_world(
         &mut self,
         body: impl Into<editor_core::Operand>,
-        at: &editor_core::Frame,
+        at: &geom_core::RigidMotion<f64>,
     ) -> RecipeNodeId {
-        if *at == editor_core::Frame::IDENTITY {
+        if at.is_identity_bits() {
             return self.place(body);
         }
         let read = body_read(&self.doc, body.into());
@@ -2860,7 +2918,7 @@ impl Recorder {
     pub fn in_world_each(
         &mut self,
         family: impl Into<editor_core::Operand>,
-        at: &editor_core::Frame,
+        at: &geom_core::RigidMotion<f64>,
     ) -> RecipeNodeId {
         let read = member_here(&self.doc, family.into());
         let placed = editor_core::Placed::of(
@@ -2892,7 +2950,7 @@ impl Recorder {
         &mut self,
         target: impl Into<editor_core::Operand>,
         body: impl Into<editor_core::Operand>,
-        at: &editor_core::Frame,
+        at: &geom_core::RigidMotion<f64>,
     ) -> RecipeNodeId {
         let target = body_read(&self.doc, target.into());
         let read = body_read(&self.doc, body.into());
@@ -3057,9 +3115,13 @@ pub fn in_world_by(
 pub fn in_world_square(
     doc: ProfileDoc,
     body: impl Into<editor_core::Operand>,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
-    in_world_by(doc, body, turned_to(at.translation, &square_turns(at)))
+    in_world_by(
+        doc,
+        body,
+        turned_to(at.origin().to_array(), &square_turns(at)),
+    )
 }
 
 /// **The turns of `at`, a frame whose axes are the world's up to sign
@@ -3070,7 +3132,7 @@ pub fn in_world_square(
 /// # Panics
 ///
 /// If a turn of `at` is not a whole number of quarter turns.
-pub fn square_turns(at: &editor_core::Frame) -> Vec<(editor_core::TargetAxis, Formula)> {
+pub fn square_turns(at: &geom_core::RigidMotion<f64>) -> Vec<(editor_core::TargetAxis, Formula)> {
     use std::f64::consts::FRAC_PI_2;
     let quarter = |a: f64| {
         let k = (a / FRAC_PI_2).round();
@@ -3087,7 +3149,7 @@ pub fn square_turns(at: &editor_core::Frame) -> Vec<(editor_core::TargetAxis, Fo
             _ => Some(Formula::neg(turn(4)).expect("an angle negates")),
         }
     };
-    editor_core::test_support::euler_turns(&at.columns)
+    editor_core::test_support::euler_turns(&at.linear().to_cols_array())
         .into_iter()
         .filter_map(|(axis, a)| quarter(a).map(|by| (axis, by)))
         .collect()
@@ -3101,14 +3163,17 @@ pub fn square_turns(at: &editor_core::Frame) -> Vec<(editor_core::TargetAxis, Fo
 /// # Panics
 ///
 /// If a turn of `at` is not a whole number of quarter turns.
-pub fn square_frame(own: editor_core::Operand, at: &editor_core::Frame) -> editor_core::Operand {
+pub fn square_frame(
+    own: editor_core::Operand,
+    at: &geom_core::RigidMotion<f64>,
+) -> editor_core::Operand {
     use editor_core::{FrameMove, TargetAxis};
     let spins = square_turns(at)
         .into_iter()
         .map(|(axis, by)| FrameMove::Spin(axis, by));
     let slides = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z]
         .into_iter()
-        .zip(at.translation)
+        .zip(at.origin().to_array())
         .filter(|&(_, by)| by != 0.0)
         .map(|(axis, by)| FrameMove::Slide(axis, len(by)));
     editor_core::moved_frame(own, &spins.chain(slides).collect::<Vec<_>>())
@@ -3299,7 +3364,10 @@ pub fn die() -> Die {
             let at: [f64; 3] = core::array::from_fn(|i| o[i] + a * u[i] + b * v[i]);
             let turn = axes_at([0.0; 3], u, v.map(|x| -x));
             let corner: [f64; 3] = core::array::from_fn(|i| {
-                at[i] + (0..3).map(|j| turn.columns[j][i] * c[j]).sum::<f64>()
+                at[i]
+                    + (0..3)
+                        .map(|j| turn.linear().to_cols_array()[j][i] * c[j])
+                        .sum::<f64>()
             });
             let frame = square_frame(cube_frame.clone(), &axes_at(corner, u, v.map(|x| -x)));
             let placed = r.stood_on(ext, own.clone(), frame);
@@ -3358,8 +3426,18 @@ pub fn fname(node: RecipeNodeId, seg: RoleSeg) -> StableName {
 }
 
 /// An extrude's cap, read at the extrude (authoring shorthand).
-pub fn cap_ref(node: RecipeNodeId, end: editor_core::CapEnd) -> editor_core::SitedRef {
-    editor_core::SitedRef::new(node, fname(node, editor_core::RoleSeg::Cap(end)))
+pub fn cap_ref(
+    doc: &editor_core::ProfileDoc,
+    node: RecipeNodeId,
+    end: editor_core::CapEnd,
+) -> editor_core::SitedRef {
+    editor_core::SitedRef::new(
+        node,
+        fname(
+            node,
+            editor_core::test_support::cap_role(doc, node, end, geom_core::Tol::witness()),
+        ),
+    )
 }
 
 /// One vertex name at a node (authoring shorthand).
@@ -3945,8 +4023,8 @@ pub fn flush_segs(doc: &editor_core::ProfileDoc, ext: RecipeNodeId) -> [RoleSeg;
     [
         wall(doc, ext, 0),
         wall(doc, ext, 2),
-        RoleSeg::Cap(CapEnd::Start),
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::Start, geom_core::Tol::witness()),
+        editor_core::test_support::cap_role(doc, ext, CapEnd::End, geom_core::Tol::witness()),
     ]
 }
 
@@ -4131,7 +4209,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
         | RoleSeg::ConventionalVertex(x)
-        | RoleSeg::Copy(x) => vec![x.as_ref()],
+        | RoleSeg::OfPart(x) => vec![x.as_ref()],
         RoleSeg::Seam { a: x, b: y }
         | RoleSeg::TrimEdge {
             edge: x,
@@ -4142,13 +4220,18 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
             support: y,
         }
         | RoleSeg::EndArc { vertex: x, edge: y }
-        | RoleSeg::HostFoot { vertex: x, edge: y } => vec![x.as_ref(), y.as_ref()],
+        | RoleSeg::HostFoot { vertex: x, edge: y }
+        | RoleSeg::RimCrossing {
+            edge: x, hollow: y, ..
+        } => vec![x.as_ref(), y.as_ref()],
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .flat_map(|l| std::iter::once(l.line.as_ref()).chain(sensed(&l.sense)))
             .collect(),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().collect(),
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimStrip(v) | RoleSeg::WallEnd(v) => {
+            v.iter().collect()
+        }
+        RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             std::iter::once(edge.as_ref()).chain(band).collect()
         }
         RoleSeg::Fragment(Qualifier::Borders(v) | Qualifier::Keeps(v) | Qualifier::Ends(v)) => {
@@ -4160,7 +4243,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::Turn(_)
         | RoleSeg::Leg(_)
         | RoleSeg::LegJoint(_)
-        | RoleSeg::Cap(_)
+        | RoleSeg::Cap(..)
         | RoleSeg::Lateral(_)
         | RoleSeg::RimEdge(..)
         | RoleSeg::LateralEdge(_)
@@ -4169,7 +4252,7 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         | RoleSeg::BandRim(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
-        | RoleSeg::RevolveCap(_)
+        | RoleSeg::RevolveCap(..)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::SplitBody
@@ -4379,10 +4462,15 @@ pub fn glued_rim(lift: f64) -> impl Fn(ProfileDoc) -> (ProfileDoc, Vec<RecipeNod
             doc,
             a,
             b,
-            &editor_core::Frame::translation([0.0, 0.0, 1.0 + lift]),
+            &editor_core::test_support::shift([0.0, 0.0, 1.0 + lift]),
         );
         let (doc, c) = glued_block(doc, (1.2, 2.5), (-0.2, 1.2), 1.3);
-        let (doc, c) = against(doc, a, c, &editor_core::Frame::translation([0.0, 0.0, 0.5]));
+        let (doc, c) = against(
+            doc,
+            a,
+            c,
+            &editor_core::test_support::shift([0.0, 0.0, 0.5]),
+        );
         (doc, vec![a, b, c])
     }
 }
@@ -4675,3 +4763,26 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
         _ => None,
     }
 }
+
+/// `name`, a part's in the part's ids, as the copy `instance` holds it.
+pub fn marked(instance: RecipeNodeId, name: StableName) -> StableName {
+    editor_core::PlacedPart { instance }.marked(name)
+}
+
+/// `name` without the marks of the placed parts it was copied out of: the
+/// innermost part's own name, in that part's ids.
+pub fn unmarked(name: &StableName) -> &StableName {
+    match name.copied() {
+        Some((_, of)) if name.path.len() == 1 => unmarked(of),
+        _ => name,
+    }
+}
+
+/// `name` in its part's ids, where `instance` marked it.
+pub fn in_the_part(instance: RecipeNodeId, name: &StableName) -> Option<&StableName> {
+    let (at, of) = name.copied()?;
+    (at == instance && name.path.len() == 1).then_some(of)
+}
+
+/// Faces opened flat, as [`Node::shell`] takes them.
+pub use topo::test_support::flat;

@@ -99,9 +99,11 @@ const OVER_BUDGET: &[(&str, usize)] = &[("NodeErrorKind::CrossingUnverified", 91
 // Main's, unjudged: `path_sweeps` joined the corpus, and apart from it
 // the totals fell to 45 322 and 317 258
 // (`work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`).
+// Twelve words since: `plate_param`'s profile writes two loops, so its
+// four cap names say which one they close, "over loop 0".
 const NAME_WORDS: [(&str, [usize; 4]); 2] = [
-    ("scoped faces", [16, 40, 57, 46_088]),
-    ("full", [19, 110, 196, 321_936]),
+    ("scoped faces", [16, 40, 57, 46_100]),
+    ("full", [19, 110, 196, 321_948]),
 ];
 
 /// **A digest of every word the corpus's names say** — each name a
@@ -113,8 +115,9 @@ const NAME_WORDS: [(&str, [usize; 4]); 2] = [
 /// words moved.
 // Main's, unjudged, as [`NAME_WORDS`], but for one move since: by tag, a
 // name that a cut, a blend or a shell keeps no longer says ", through read
-// … at node …" for that operation, which it is not named by (N1).
-const SAID_DIGEST: u64 = 0x79d0_b5fc_4e54_e156;
+// … at node …" for that operation, which it is not named by (N1), and
+// `plate_param`'s caps say "over loop 0".
+const SAID_DIGEST: u64 = 0x2eff_2297_2819_bc88;
 
 /// The tables an evaluation answers for a name it does not hold: a
 /// vanished name is in no table of the run that refuses it, and a
@@ -483,7 +486,7 @@ fn refusals(
     let band = || geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(geom_brep::PlaneEqRead::Offset.erased()),
+        predicate: geom_brep::PlaneEqRead::Offset.erased(),
         terminal_sliver: false,
     };
     let hit = |name: &StableName| PickHit {
@@ -588,7 +591,7 @@ fn moved(
     input: RecipeNodeId,
     by: [f64; 3],
 ) -> RecipeNodeId {
-    r.against(target, input, &editor_core::Frame::translation(by))
+    r.against(target, input, &editor_core::test_support::shift(by))
 }
 
 fn boolean(r: &mut Recorder, op: BooleanOp, a: RecipeNodeId, b: RecipeNodeId) -> RecipeNodeId {
@@ -1042,7 +1045,15 @@ fn two_copies_of_one_body_read_apart_where_a_sentence_names_both() {
     let doc = r.doc;
     let ev = fixture::run(&doc, &EvalOptions::default());
     // The copies' end caps carry one name: the extrude's.
-    let face = fixture::fname(block, editor_core::RoleSeg::Cap(editor_core::CapEnd::End));
+    let face = fixture::fname(
+        block,
+        editor_core::test_support::cap_role(
+            &doc,
+            block,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
+    );
     let by = Speaker::of(&doc).within(&ev);
     let (at_one, at_two) = (
         editor_core::test_support::node_text(&doc.spoken(one)),

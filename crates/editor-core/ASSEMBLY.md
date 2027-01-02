@@ -85,9 +85,8 @@ node ids.
   product. A copy marks its source's names as its own (names README,
   N1), so a selection names a part's face by the part's own name under
   the instance's mark.
-  *Not yet:* the first cut, blend or shell of the instance's copy writes
-  the mark, and the copy itself holds the part's names bare
-  (`work/perf/an-instance-marks-the-names-of-its-own-copy.md`).
+  *Not yet:* a placement marks nothing
+  (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
 - The world's space is minted with every document, and `Node::Space`
   mints others. Only a placement's target reads a space.
 - A reader of one piece of a copy reads a pick (`VarDef::Pick {
@@ -142,10 +141,17 @@ faces in one plane with an edge of each on one line.
   enough, they
   face opposite ways, they stand to each other otherwise on the copy than
   on the target, or an axis is not square to its plane, where a pivot
-  leaves a turn that the two fix.
+  leaves a turn that the two fix. An edge of the plane's own face cuts it
+  nowhere, and the one mate is the flag of the two. A flag's line lies in
+  its plane, so where the plane mate stands off, that flag does not hold
+  the axis mate as it was given: the two edges stand off too, one over the
+  other.
+- **Which mates a cut mate says** is `mate::said_apart`, the way back,
+  read off the definitions: each pair with its sense, or none where the
+  cut does not read one. The placement editor lists a mate's pairs by it.
 - **An overconstrained bundle's refusal names the one mate** by kinds
   alone, since an edit door reads no geometry, and says where it holds.
-  The placement editor offers it once it has measured it.
+  The placement editor writes it as the second pair is picked.
 - **A cut written by hand holds its first pose exactly** and reads the
   others only for what is left, so a side whose angle differs comes to the
   line and not level.
@@ -472,7 +478,9 @@ grows, so a pin it served once it always serves.
   versions. A `*.pncad` file is a document's *head*, its current state
   alone. The store has a *versions area*, every head and all that heads
   pin, transitively, which is the only thing `resolve` reads, and a
-  *history area*. The door that writes a version fixes which.
+  *history area*. The door that writes a version fixes which. A file that
+  a version names by its hash (a font) is kept once beside the areas,
+  written before the version, so a version held is held whole.
 - **What a pin is owed.** `resolve(id, pin)` serves any version held for
   `id`, whatever the head. A reference is current, behind or not held.
   One that is behind is drawn at its pin and offered the update, and

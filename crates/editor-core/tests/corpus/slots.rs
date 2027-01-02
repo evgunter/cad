@@ -24,18 +24,23 @@
 //! plus both subtracts).
 
 use super::PlacePart;
-use editor_core::{CapEnd, DocEdit, EntityKind, Node, RecipeNodeId, RoleSeg, SlotId, StableName};
+use editor_core::{CapEnd, DocEdit, EntityKind, Node, RecipeNodeId, SlotId, StableName};
 
 use crate::fixture::len;
 
 use super::{CorpusDoc, MassPin, Recorder};
 
 /// A cap face name at `node`.
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -72,7 +77,7 @@ pub fn document() -> CorpusDoc {
     let placed1 = r.against(
         plate,
         slot1,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let sub1 = r.insert(Node::Subtract {
         from: plate.into(),
@@ -95,7 +100,7 @@ pub fn document() -> CorpusDoc {
     let placed2 = r.against(
         plate,
         slot2,
-        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
     );
     let sub2 = r.insert(Node::Subtract {
         from: sub1.into(),

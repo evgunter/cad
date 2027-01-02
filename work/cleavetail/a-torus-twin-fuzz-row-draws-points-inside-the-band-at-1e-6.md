@@ -49,3 +49,7 @@ Then pin this seed as a deterministic row beside the fix.
 ## Drawn again (2026-11-09, PR 6665's hosted CI)
 
 Seed `0x2ca1e53eb1681d40` at `CAD_TOLERANCE_EPS=1e-6` draws `(u, v) = (0.2999972593156823, 0.5939409096622223)` and escalates on `curve_carrier_gap` with margin `6.617e-6` (band zero `1e-6`, escalate `1e-5`). It fails identically on `origin/main` `2e2570a4` and on PR 6665's head `9e9a1962`, so it is this row's class, not that PR's.
+
+## Drawn again (2026-12-29, PR 12237's hosted CI)
+
+Seed `0x01f5a82fd189a65d` at `CAD_TOLERANCE_EPS=1e-6` draws `(u, v) = (1.4617227858548127, -0.6999988790767966)`, `1.1e-6` rad off the rim at `-0.7`. Here the region answers `Ok(None)` where the row asks for `Some(true)`. Not run on main.

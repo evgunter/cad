@@ -1,10 +1,11 @@
 //! **One region per face, off the plane** (tier 3; `topo::one_region`),
 //! from an outside consumer's seat: each body is a solid of revolution
 //! built by `revolve`, with windows planted on its curved wall through
-//! the public Euler doors (`mev`, `mef`, `kemr`). A window's plug face
-//! keeps the shell closed, so the only thing wrong with a misplaced one
-//! is where its ring lies, and no other check sees it: the hole's area
-//! is subtracted from a face it is not in.
+//! the public Euler doors (`mev`, `mef`, `kemr`). A window's plug face,
+//! or the pocket behind it ([`plant_pocket`]), keeps the shell closed, so
+//! the only thing wrong with a misplaced one is where its ring lies, and no
+//! other check sees it: the hole's area is subtracted from a face it is not
+//! in.
 //!
 //! Every row is a pair: the window placed in the face validates, and the
 //! same window placed off it refuses `CycleOffFaceSide` on that face. The
@@ -21,7 +22,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 use topo::AtRestPolicy;
 use topo::LeafBody as _;
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
-use topo::{Body, FaceKey, LoopBoundary, ValidationError};
+use topo::{Body, FaceKey, HalfEdgeKey, LoopBoundary, ValidationError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -116,8 +117,9 @@ impl Frame {
                     },
                 )
             }
-            Surface::Cone { frame, slope } => {
-                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                 (apex, axis, u_ref, Kind::Cone { slope })
             }
             Surface::Sphere { frame, radius } => {
@@ -341,7 +343,7 @@ fn is_cylinder(s: &Surface<f64>) -> bool {
 }
 
 fn is_cone(s: &Surface<f64>) -> bool {
-    matches!(s, Surface::Cone { .. })
+    matches!(s, Surface::Cone(_))
 }
 
 fn is_sphere(s: &Surface<f64>) -> bool {
@@ -371,6 +373,93 @@ fn plant<T: Scalar>(
     plant_wound(body, face, frame, us, ss, false)
 }
 
+/// **[`plant`], with a pocket for the plug**: from the window's corners
+/// square to the axis, down to half the radius of its nearer parallel. Its
+/// four walls are planes, through the axis and across it, and its floor is a
+/// coaxial cylinder, so no face of it lies on the wall. A bare plug does, and
+/// where the wall is not a whole turn with its seam in it, check 12 has the
+/// two merged (`topo::merge_faces`).
+fn plant_pocket<T: Scalar>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    frame: Frame,
+    us: (f64, f64),
+    ss: (f64, f64),
+) {
+    let (window, sides) = grow(body, face, frame, us, ss, false);
+    let floor = {
+        let [(_, a), (_, b)] = [ss.0, ss.1].map(|s| frame.parallel(s));
+        0.5 * a.min(b)
+    };
+    let foot =
+        |u: f64, s: f64| frame.origin + frame.axis * frame.parallel(s).0 + frame.radial(u) * floor;
+    let corners = [(us.0, ss.0), (us.1, ss.0), (us.1, ss.1), (us.0, ss.1)];
+    let tops = corners.map(|(u, s)| pt::<T>(frame.at(u, s)));
+    let feet = corners.map(|(u, s)| pt::<T>(foot(u, s)));
+    let down: Vec<_> = (0..4)
+        .map(|i| {
+            let site = MevSite::Fan {
+                he1: sides[i],
+                he2: sides[i],
+            };
+            let line = EdgeCurveSpec::line_between(tops[i], feet[i]);
+            body.mev(site, feet[i], line, tol()).unwrap()
+        })
+        .collect();
+    let ring = |s: f64, forward: bool| {
+        let centre = frame.origin + frame.axis * frame.parallel(s).0;
+        let (axis, from) = if forward {
+            (frame.axis, us.0)
+        } else {
+            (-frame.axis, us.1)
+        };
+        circle_arc::<T>(centre, axis, floor, frame.radial(from), (0.0, us.1 - us.0))
+    };
+    let line = |i: usize, j: usize| EdgeCurveSpec::line_between(feet[i], feet[j]);
+    let round = |u: f64| frame.axis.cross(frame.radial(u));
+    let walls = [
+        (ring(ss.0, true), frame.axis),
+        (line(1, 2), -round(us.1)),
+        (ring(ss.1, false), -frame.axis),
+        (line(3, 0), round(us.0)),
+    ];
+    let placed = |at: Point3<f64>, w: Vec3<f64>, u: Vec3<f64>| {
+        geom::Frame::new(at, w, u).fixture_at(T::from_f64)
+    };
+    let sense = geom_brep::FaceSense::ALONG;
+    let mut halves: Vec<_> = down.iter().map(|d| d.he_plus).collect();
+    halves.extend(sides);
+    // Its half on the floor, once made: the last wall closes on it.
+    let mut first_side = None;
+    for (i, (curve, normal)) in walls.into_iter().enumerate() {
+        let across = frame.radial(if i == 1 { us.1 } else { us.0 });
+        let at = foot(corners[i].0, corners[i].1);
+        let surface = Surface::Plane {
+            frame: placed(at, normal, across),
+        };
+        let chords = MefSite::Chords {
+            he1: down[i].he_minus,
+            he2: if i == 3 {
+                first_side.unwrap()
+            } else {
+                down[i + 1].he_minus
+            },
+        };
+        let made = body
+            .mef(chords, curve, FaceSurface::New { surface, sense }, tol())
+            .unwrap();
+        halves.push(made.he_plus);
+        first_side.get_or_insert(made.he_plus);
+    }
+    let surface = Surface::Cylinder {
+        frame: placed(frame.origin, frame.axis, frame.radial(us.0)),
+        radius: geom::Radius::fixture(T::from_f64(floor), tol()),
+    };
+    body.set_face_surface(window, FaceSurface::New { surface, sense })
+        .unwrap();
+    describe(body, halves);
+}
+
 /// [`plant`], the window's corners walked the other way round when
 /// `as_outer`: the ring left on `face` is then wound as an outer loop, so
 /// it bounds the window's rectangle on the face's side rather than off it.
@@ -382,6 +471,31 @@ fn plant_wound<T: Scalar>(
     ss: (f64, f64),
     as_outer: bool,
 ) -> FaceKey {
+    let (plug, sides) = grow(body, face, frame, us, ss, as_outer);
+    describe(body, sides);
+    plug
+}
+
+/// Describes the edges of `halves` on the faces they now part, and mints the
+/// body's rows.
+fn describe<T: Scalar>(body: &mut Body<T>, halves: impl IntoIterator<Item = HalfEdgeKey>) {
+    for h in halves {
+        let edge = body.get_half_edge(h).unwrap().edge;
+        body.describe_at_rest(edge, tol()).unwrap();
+    }
+    topo::mint_pcurves(body, tol()).unwrap();
+}
+
+/// [`plant_wound`] with the window's edges not yet described: the plug, and
+/// its half-edges from corner 0 round to it again.
+fn grow<T: Scalar>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    frame: Frame,
+    us: (f64, f64),
+    ss: (f64, f64),
+    as_outer: bool,
+) -> (FaceKey, [HalfEdgeKey; 4]) {
     let f = body.get_face(face).unwrap();
     let LoopBoundary::Cycle { first } = body.get_loop(f.outer).unwrap().boundary else {
         panic!("the outer loop is a cycle")
@@ -437,15 +551,12 @@ fn plant_wound<T: Scalar>(
         )
         .unwrap();
     body.kemr(strut.he_plus, strut.he_minus).unwrap();
-    for edge in [a.edge, b.edge, c.edge, close.edge] {
-        body.describe_at_rest(edge, tol()).unwrap();
-    }
-    topo::mint_pcurves(body, tol()).unwrap();
     assert!(
         !body.get_face(face).unwrap().rings.is_empty(),
         "the window is a ring of the wall"
     );
-    close.face
+    let round = [a.he_plus, b.he_plus, c.he_plus, close.he_minus];
+    (close.face, round)
 }
 
 /// `face` of the `f64` body `at_f64`, in `body`: the face in the same arena
@@ -555,9 +666,9 @@ fn a_lemon_band_refuses_a_window_beyond_its_rim() {
         (v0 - frame.shift, v1 - frame.shift)
     });
     let mut honest = barrel.clone();
-    plant(&mut honest, face, frame, us, at(-0.2, 0.2));
+    plant_pocket(&mut honest, face, frame, us, at(-0.2, 0.2));
     let mut misplaced = barrel;
-    plant(&mut misplaced, face, frame, us, at(0.6, 0.8));
+    plant_pocket(&mut misplaced, face, frame, us, at(0.6, 0.8));
     assert_eq!(
         region_findings(&honest),
         [],
@@ -649,11 +760,11 @@ fn a_sphere_face_refuses_a_ring_inside_another() {
     let ball = revolved_disc::<f64>();
     let (face, frame) = wall(&ball, is_sphere);
     let mut honest = ball.clone();
-    plant(&mut honest, face, frame, (-0.9, -0.1), (1.0, 2.0));
-    plant(&mut honest, face, frame, (0.1, 0.9), (1.0, 2.0));
+    plant_pocket(&mut honest, face, frame, (-0.9, -0.1), (1.0, 2.0));
+    plant_pocket(&mut honest, face, frame, (0.1, 0.9), (1.0, 2.0));
     let mut misplaced = ball;
-    plant(&mut misplaced, face, frame, (-0.9, -0.1), (1.0, 2.0));
-    plant(&mut misplaced, face, frame, (-0.7, -0.3), (1.3, 1.7));
+    plant_pocket(&mut misplaced, face, frame, (-0.9, -0.1), (1.0, 2.0));
+    plant_pocket(&mut misplaced, face, frame, (-0.7, -0.3), (1.3, 1.7));
     honest_then_misplaced("sphere rings", &honest, &misplaced, face);
 }
 
@@ -760,7 +871,7 @@ fn a_sliver_beside_a_pole_passes() {
     }
     let mut ball = revolved_disc::<f64>();
     let (face, frame) = wall(&ball, is_sphere);
-    plant(&mut ball, face, frame, (-0.5, 0.5), (0.01, 0.01 + height));
+    plant_pocket(&mut ball, face, frame, (-0.5, 0.5), (0.01, 0.01 + height));
     assert_eq!(
         topo::validate_geometric_structural(&ball, tol()),
         Ok(()),
@@ -856,11 +967,11 @@ fn a_sphere_face_refuses_a_ring_inside_another_at_the_certified_scalar() {
     let ball = revolved_disc::<geom_core::Interval>();
     let face = same_face(&at_f64, face64, &ball);
     let mut honest = ball.clone();
-    plant(&mut honest, face, frame, (-0.9, -0.1), (1.0, 2.0));
-    plant(&mut honest, face, frame, (0.1, 0.9), (1.0, 2.0));
+    plant_pocket(&mut honest, face, frame, (-0.9, -0.1), (1.0, 2.0));
+    plant_pocket(&mut honest, face, frame, (0.1, 0.9), (1.0, 2.0));
     let mut misplaced = ball;
-    plant(&mut misplaced, face, frame, (-0.9, -0.1), (1.0, 2.0));
-    plant(&mut misplaced, face, frame, (-0.7, -0.3), (1.3, 1.7));
+    plant_pocket(&mut misplaced, face, frame, (-0.9, -0.1), (1.0, 2.0));
+    plant_pocket(&mut misplaced, face, frame, (-0.7, -0.3), (1.3, 1.7));
     honest_then_misplaced("interval: sphere rings", &honest, &misplaced, face);
 }
 
@@ -1376,8 +1487,8 @@ fn a_frustums_apex<T: Scalar>(scalar: &str) {
     let (k, apex) = at_f64
         .faces()
         .find_map(|(k, _)| match at_f64.face_surface(k) {
-            Ok(Surface::Cone { frame, .. }) => {
-                let apex = frame.origin();
+            Ok(Surface::Cone(cone)) => {
+                let apex = cone.apex();
                 Some((k, apex))
             }
             _ => None,

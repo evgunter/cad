@@ -2,10 +2,11 @@
 id: a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first
 kind: issue
 title: A groove whose tip runs along a slot's wall leaves an edge in three pieces when the slot is cut first and in one when it is cut last
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/split-crossing-names
 ---
 
 
@@ -58,3 +59,28 @@ merge glued no group, though its doc says the edges are joined once more where
 anything was parted.
 Next step: read off the `s, a` body whether the vertices share a `PointKey` with
 the corners, and whether anything was parted.
+
+## Read again and run (2026-12-26)
+
+**One vertex has to stay.** `joinable` in `crates/topo/src/edge_join.rs`
+takes no vertex that shares its point with another of its shell: the joined edge
+would run through the one that stays, a touch that no record names. Here the slot's
+corner stays. Where both can go, their edges are lines and the records tie them
+(`tied`), they do, and that was the cause of
+`two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract`. It does
+not change this row.
+
+**Curves are left out too.** Two that touch at a point and are joined there touch
+inside both, and nothing names it: a union of a plate cut tangent to a hole's rim
+then refuses as `UnrecordedContact`. The same missing record is what this row needs.
+
+**So the cure here is a record.** The body of `a, s` holds the whole edge with the
+slot's corners on it, so a boolean can record such a touch. In `s, a` the join would
+have to make the record as it joins.
+
+**The guess about the parting** ("the parting copied them after it") is not checked
+for this scene. For the pockets it held: a wall is parted after the first join, and
+the join after the parting ran only where faces had merged. It runs always now.
+
+`a_vertex_beside_a_corner_that_stays_is_not_joined` (`crates/sweep/tests`) holds the
+two bodies as they are.

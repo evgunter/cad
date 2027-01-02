@@ -443,6 +443,63 @@ pub fn entity_measure<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(crate::eval::measure_between(measure, cells, tol))
 }
 
+/// **Whether two faces I selected would share area, once the body of the
+/// first is moved by `motion`**: asked of two that then lie on one carrier,
+/// whether they face one way, as two sides brought level do, or each other,
+/// as a foot and what it rests on. Each body lies behind its own face, so two
+/// that face one way and share area put one body in the other.
+///
+/// Holes and curved edges are read as they are ([`topo::region_meeting`]).
+/// `motion` moves `a`'s body in the space that it is read in, which is `b`'s
+/// too. `None` where the two do not lie on one carrier, or the tolerance or a
+/// reading decides neither.
+///
+/// # Errors
+///
+/// As [`face_frame`]'s, for either name.
+pub fn faces_share_area(
+    ev: &Evaluation<f64>,
+    (a, a_name): (impl Into<crate::At>, &StableName),
+    (b, b_name): (impl Into<crate::At>, &StableName),
+    motion: &geom_core::RigidMotion<f64>,
+    tol: geom_core::Tol,
+) -> Result<Option<bool>, InterrogateError> {
+    let face = |entity: crate::names::EntityRef, name: &StableName| match entity.key {
+        EntityKey::Face(face) => Ok(face),
+        _ => Err(InterrogateError::WrongKind {
+            wanted: EntityKind::Face,
+            found: name.kind,
+        }),
+    };
+    let (own, entity) = entity_in(ev, a, a_name)?;
+    let own_face = face(entity, a_name)?;
+    let (met, entity) = entity_in(ev, b, b_name)?;
+    let met_face = face(entity, b_name)?;
+    let read = || {
+        let band = geom_core::Band::linear(tol).ok()?;
+        let into = met.relative(&own.moved(motion).ok()?).ok()?;
+        let held = match into {
+            Some(into) => own.holding().moved(&into, tol).ok()?,
+            None => own.holding().clone(),
+        };
+        let lie = topo::boolean::rest_pair_verdict(&held, own_face, met.body(), met_face, band);
+        let opposed = match lie.ok()? {
+            topo::RestVerdict::Rest(_) => true,
+            topo::RestVerdict::Ruled(by) if by.row == topo::RestRow::SensesAligned => false,
+            topo::RestVerdict::Ruled(_) => return None,
+        };
+        topo::region_meeting(
+            topo::CarrierRegion::new(&held, topo::RegionCell::Face(own_face), opposed),
+            topo::CarrierRegion::face(met.body(), met_face),
+            band,
+        )
+        .ok()?
+        .at_least(topo::RegionMeets::Area)
+        .ok()
+    };
+    Ok(read())
+}
+
 /// The face, edge or vertex `name` names in the table `at` names, and
 /// the body it is in.
 ///

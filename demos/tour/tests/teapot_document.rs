@@ -317,7 +317,7 @@ fn two_slits_on_one_meridian_carry_the_band_that_made_each() {
             .iter()
             .filter_map(|(n, _)| match (role, &n.path[..]) {
                 ("slit", [RoleSeg::BandSlit { edge, band }])
-                | ("cross", [RoleSeg::BandCross { edge, band }])
+                | ("cross", [RoleSeg::BandCross { edge, band, .. }])
                     if **edge == seam =>
                 {
                     Some(band.clone())
@@ -428,7 +428,7 @@ fn one_request_builds_the_kernels_body() {
                 }
                 Ok(Surface::Plane { .. }) => "plane".to_owned(),
                 Ok(Surface::Cylinder { .. }) => "cylinder".to_owned(),
-                Ok(Surface::Cone { .. }) => "cone".to_owned(),
+                Ok(Surface::Cone(_)) => "cone".to_owned(),
                 Ok(Surface::Sphere { .. }) => "sphere".to_owned(),
                 _ => "?".to_owned(),
             })

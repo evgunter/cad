@@ -172,7 +172,7 @@ fn r2_my_own_revolve_opens_at_a_chart_they_never_touch() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         0.021,
-        &chart,
+        &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -233,7 +233,7 @@ fn r2_revolved_tube_separates_seam_from_axis() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         0.05,
-        &chart,
+        &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     ) {
@@ -312,7 +312,7 @@ fn r2_partial_revolve_one_cap_face() {
             &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
                 .expect("a finished operand"),
             0.05,
-            &chart,
+            &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
             tol,
             pncad::geom_core::WorkAllowance::ONE,
         ) {
@@ -359,7 +359,7 @@ fn r2_ring_anatomy_on_a_drum() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &chart,
+        &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -480,7 +480,7 @@ fn r2_box_control_is_right() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &top,
+        &pncad::topo::test_support::flat(top.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -868,7 +868,7 @@ fn r2_annular_mouth_anatomy() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &chart,
+        &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -1078,15 +1078,14 @@ fn r2_the_scene_numbers() {
     );
     let spout = pncad::topo::transform_rigid(
         &spout,
-        &pncad::geom_core::RigidMotion::check_rigid(&pncad::geom_core::Affine3::from_parts(
-            pncad::geom_core::Mat3::from_cols(
-                Vec3::new(0.6, 0.8, 0.0),
-                Vec3::new(-0.8, 0.6, 0.0),
-                Vec3::unit_z(),
-            ),
-            Vec3::new(-1.0 / 32.0, 3.0 / 64.0, 0.0),
-        ))
-        .expect("a 3-4-5 turn is rigid"),
+        &pncad::geom_core::RigidMotion::from_axis_and_reference(
+            Point3::new(-1.0 / 32.0, 3.0 / 64.0, 0.0),
+            Vec3::unit_z(),
+            Vec3::new(0.6, 0.8, 0.0),
+            demo_tour::scalar::TourRead::FrameAxis,
+            pncad::geom_core::Band::least(),
+        )
+        .expect("an axis and a reference across it"),
     )
     .expect("spout placed");
     let spout = finished("the spout", spout, tol);

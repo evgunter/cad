@@ -53,6 +53,7 @@ fn a_face_cut_and_merged_in_one_pair_step_names_each_piece_for_what_it_holds() {
             )
     };
     let mut cut_parents = std::collections::BTreeSet::new();
+    let mut stretches = 0;
     for (row, _) in t.iter() {
         let Some(RoleSeg::Merged(set)) = row.path.first() else {
             continue;
@@ -62,10 +63,25 @@ fn a_face_cut_and_merged_in_one_pair_step_names_each_piece_for_what_it_holds() {
             node: row.node,
             path: vec![RoleSeg::Merged(set.clone())],
         };
+        // An edge along two flush rims says its stretch where another lies along
+        // one of the two, and else it is bare (N2, "What a name cites bare").
+        let along = |other: &StableName| match &other.path[..] {
+            [RoleSeg::Merged(of), ..] => set.iter().any(|c| of.contains(c)),
+            [head, ..] => set.iter().any(|c| c.path[..] == [head.clone()]),
+            [] => false,
+        };
+        let beside = |other: &StableName| {
+            other.kind == EntityKind::Edge && other.node == row.node && other != row && along(other)
+        };
+        let stretch = row.kind == EntityKind::Edge && t.iter().any(|(other, _)| beside(other));
         if is_piece_of(row, &merged) {
             cut_parents.insert(merged.clone());
+        } else if stretch {
+            stretches += 1;
+            let ends = matches!(row.path[1..], [RoleSeg::Fragment(Qualifier::Ends(_))]);
+            assert!(ends, "{row:?} says its stretch");
         } else {
-            assert_eq!(row, &merged, "a merged row is whole or a Borders piece");
+            assert_eq!(row, &merged, "a merged row is whole or a piece of its kind");
         }
         for c in set {
             assert!(
@@ -82,6 +98,10 @@ fn a_face_cut_and_merged_in_one_pair_step_names_each_piece_for_what_it_holds() {
             }
         }
     }
+    assert_eq!(
+        stretches, 2,
+        "`g` cuts the y = 0 wall's top and bottom edges"
+    );
     // `a`'s y = 0 wall is cut by `g` and partly merged with `b`'s: the
     // merged rest is a piece of the merge, and the piece `g` cuts off a
     // piece of `a`'s wall.

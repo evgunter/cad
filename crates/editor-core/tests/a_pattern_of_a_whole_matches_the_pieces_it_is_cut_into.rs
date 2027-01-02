@@ -11,7 +11,7 @@ use editor_core::{
     LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, NamePat, Node, PartEnd, PieceRole,
     ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
     RecipeNodeId, RoleSeg, SegPat, SegTag, Selector, SplitHalf, StableName, StationMove, StepId,
-    StrutId, select,
+    StrutId,
 };
 use geom_core::Tol;
 
@@ -107,7 +107,8 @@ fn tag(tag: SegTag) -> SegPat {
 
 /// How many names of `at` a pattern of `kind` and `path` selects.
 fn count((ev, at): &(Evaluation<f64>, RecipeNodeId), kind: EntityKind, path: Vec<SegPat>) -> usize {
-    select(ev, *at, &Selector::of(NamePat::of_kind(kind).path(path))).len()
+    editor_core::test_support::selected(ev, *at, &Selector::of(NamePat::of_kind(kind).path(path)))
+        .len()
 }
 
 /// **A whole's pattern selects a built loft's pieces, and none of its
@@ -226,7 +227,7 @@ fn a_pattern_matches_what_it_spells_and_pieces_beside() {
     let mut beside = 0;
     for split in [None, Some(0.1), Some(0.5)] {
         let (ev, loft) = evaluated(half_discs(split));
-        let names = select(&ev, loft, &Selector::of(NamePat::any()));
+        let names = editor_core::test_support::selected(&ev, loft, &Selector::of(NamePat::any()));
         for name in &names {
             for (path, pat) in &paths {
                 let (spelled, matched) = (spells(name, path), pat.matches(name));
@@ -401,4 +402,69 @@ fn a_whole_inside_a_seam_or_a_junction_matches_a_piece() {
         let pat = NamePat::any().path(lines.into_iter().map(|side| across(vec![side])));
         assert_eq!(pat.matches(&junction), want, "{what}");
     }
+}
+
+/// **A pattern of a seam, or of a set of flush edges, finds each stretch of it**,
+/// since such an edge states its ends wherever another shares its line. One that
+/// states the ends finds the stretches alone. A section line is not left out so:
+/// its pattern finds the lines that nothing divides.
+#[test]
+fn a_pattern_of_a_seam_finds_each_stretch_of_it() {
+    let name = |kind, path| StableName {
+        kind,
+        node: RecipeNodeId::new(0, 9),
+        path,
+    };
+    let face = |path| name(EntityKind::Face, path);
+    let edge = |line: &RoleSeg, ends: Option<u64>| {
+        let mut path = vec![line.clone()];
+        if let Some(at) = ends {
+            let end = |i| StableName {
+                kind: EntityKind::Vertex,
+                node: RecipeNodeId::new(0, i),
+                path: vec![RoleSeg::OutputBody],
+            };
+            let ends = vec![end(at), end(at + 1)];
+            path.push(RoleSeg::Fragment(Qualifier::Ends(ends)));
+        }
+        name(EntityKind::Edge, path)
+    };
+    let top = face(vec![editor_core::test_support::synthetic_cap(CapEnd::End)]);
+    let wall = face(vec![RoleSeg::LoftWall(Vec::new())]);
+    let seam = RoleSeg::Seam {
+        a: top.clone().into(),
+        b: wall.into(),
+    };
+    let rim = |i| StableName {
+        kind: EntityKind::Edge,
+        node: RecipeNodeId::new(0, i),
+        path: vec![RoleSeg::OutputBody],
+    };
+    let set = RoleSeg::Merged(vec![rim(1), rim(2)]);
+    let section = RoleSeg::SectionEdge { face: top.into() };
+
+    let by = |tags: &[SegTag]| {
+        NamePat::of_kind(EntityKind::Edge).path(tags.iter().copied().map(SegPat::tag))
+    };
+    for (line, tag, stretches) in [
+        (&seam, SegTag::Seam, true),
+        (&set, SegTag::Merged, true),
+        (&section, SegTag::SectionEdge, false),
+    ] {
+        let (whole, one, other) = (edge(line, None), edge(line, Some(20)), edge(line, Some(30)));
+        let bare = by(&[tag]);
+        assert!(bare.matches(&whole), "{tag:?}");
+        assert_eq!(bare.matches(&one), stretches, "{tag:?}");
+        assert_eq!(bare.matches(&other), stretches, "{tag:?}");
+        let ends = by(&[tag, SegTag::Fragment]);
+        assert!(!ends.matches(&whole), "{tag:?}");
+        assert!(ends.matches(&one) && ends.matches(&other), "{tag:?}");
+    }
+    // The two walls are asked for alike, stretch or no.
+    let cap = NamePat::any().seg(SegPat::tag(SegTag::Cap));
+    let loft = NamePat::any().seg(SegPat::tag(SegTag::LoftWall));
+    let pat = NamePat::any().seg(SegPat::tag(SegTag::Seam).of([cap.clone(), loft]));
+    assert!(pat.matches(&edge(&seam, Some(20))));
+    let pat = NamePat::any().seg(SegPat::tag(SegTag::Seam).of([cap.clone(), cap]));
+    assert!(!pat.matches(&edge(&seam, Some(20))));
 }

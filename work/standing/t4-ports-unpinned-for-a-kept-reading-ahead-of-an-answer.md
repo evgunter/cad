@@ -22,7 +22,7 @@ These four are not pinned, because no cheap fixture reaches a kept rung ahead of
 - **`boolean::carrier_touch::ball_off_face`** (`crates/topo/src/boolean/carrier_touch.rs`). A member's reading refuses only where `edge_clear_of_ball`'s `reduce::certified` refuses: an isolated member's `clear` and the box test never refuse. **Fixture:** a body whose face boundary holds an edge with an uncertifiable curve geometry (an in-band certificate), ahead of a member inside the ball.
 - **`boolean::carrier_touch::off_face`** (same file). A cluster refuses only through `ball_off_face`, so it needs that fixture, plus a carrier whose clusters reach that face: a cluster whose ball meets the uncertifiable edge, ahead of a cluster whose ball holds a face point.
 - **`shell::sides_turn`** (`crates/topo/src/shell.rs`). **Fixture:** a band face on a periodic chart whose two seam sides are half-edge runs, one read in band by `turn_of`, the other decided to come back (`Turn::Back`). `turn_of` refuses where a vertex's radial lever is in band of the chart's axis (`ShellRead::ChartLever`) or its winding is in band of half a turn (`ShellRead::ChartWinds`); the lever is the cheaper, a side with a vertex within the band of the axis.
-- **`shell::wraps_its_period`** (same file). **Fixture:** a face with two boundary cycles on a periodic chart, the first read in band by `turn_of` (as above, with a vertex within the band of the axis) and the second winding once.
+- **`shell::wraps_its_period`** (same file): pinned since 2026-12-29 by `a_rim_that_winds_answers_past_a_cycle_in_band` (`crates/topo/src/shell_question_rows.rs`).
 
 **QML T5 adds two** (`onecopy/refusal-standing`, after PR 6722). The reach probe saw neither answer past a kept reading in-suite.
 - **`stands::insides_at`**: pinned since 2026-12-26 by `a_witness_on_a_shell_answers_past_one_in_band` (`crates/topo/src/insides_question_rows.rs`). The ranking change (a limit before an in-band reading, where the old loop returned the first) has no pin: a second witness, at a limit on one shell and in band of another in that order, would be one.
@@ -58,14 +58,14 @@ A new `Any` ladder reds until it is named there. So **the register is this row's
 A pin's name is checked by the gate (it must be a `#[test]` or `#[rstest]` fn); that it reaches the answer past a kept rung is checked by `scripts/any-first-mutant.sh`, nightly, which runs every pin under `--cfg any_first_mutant` (`climb_evidence` refusing an `Any` ladder at its first kept rung) and reds one that stays green. A new pin is run under it before it is registered.
 
 The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each with the fixture its pin needs (a kept rung read ahead of an answering one, through the production function):
-- `geom-brep` `chart_singularity::holds`: a chart point whose first bounding reading is in band of the singular point, a later one decided outside.
+- `geom-brep` `chart_singularity::holds`: pinned since 2026-12-26 by `a_loop_that_leaves_a_pole_outside_answers_past_one_in_band` (`crates/geom-brep/src/pole_question_rows.rs`), two circles of a sphere, the first in band of the pole.
 - `topo` `boolean::fate::rehome`: a ring whose first vertex reads in band of the run's loop, a later one decided.
 - `topo` `rim_wedge::rim_exists` and `departures` (the abut climb): rim ends, one pair in band ahead of one that abuts.
 - `topo` `boolean::sectors::crescent`: a sector pair whose first bound pair is in band, a later one opening a crescent.
 - `topo` `census::arc_interiors_meet`: pinned since 2026-12-25 by `a_piece_inside_answers_past_one_in_band` (`crates/topo/src/census/ladder_question_rows.rs`), a block five zeros off half a disc's chord.
-- `topo` `link::place`: a link whose first piece reads in band ahead of a placing one. `a_degenerate_note_outranks_a_piece_in_band` reads `unread_or_rest`, not `place`.
+- `topo` `link::place`: pinned since 2026-12-29 by `a_wedge_that_holds_a_point_answers_past_one_in_band` (`crates/topo/src/link/place_question_rows.rs`), a fan that goes more than once round.
 - `topo` `offset_nappe::face_nappe_reading`: **no input reaches past a kept rung**, since `station_min ≤ station_max`: once the max is decided below the apex, the min is too. The register names it `proof min-le-max`, the reason stated at the site. The order holds by construction (`corner_stations` folds one set into its min and max); no assertion reads it, since `T` has no order of its own. Off this row.
-- `topo` `replace_face::carried_alike`: one side's transport escalating ahead of a side with no image.
+- `topo` `replace_face::carried_alike`: pinned since 2026-12-29 by `a_side_with_no_image_answers_past_one_in_band` (`crates/topo/src/replace_face_question_rows.rs`).
 - `topo` `side_reader::cast_aims`: off this row; the side reader reads its rays through the reader door (`geom_core::k_stats::read_in_turn`), no ladder, since `an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`.
 
 **The agreeing ladders** (fixtures sketched from each rung's reader, not yet built; `climb_agreeing`, registered since `climb_differing` joined the gate: an entry point that takes no `Answering` supersedes its kept rungs on every answer). A mutant run with only `climb_agreeing` and `climb_differing` mutated found a pin for `chord_join::IslandReading::read_paths` (`cone_ring_rows`' winding row) and none for these seven. Each needs one rung kept in band beside decided rungs that agree, with the agreement as the answer:
@@ -79,7 +79,7 @@ The 17 beyond the seven above (`measured_ends` and `loop_circle` are gone), each
 
 ## Pinned in batch 1 (`onecopy/refusal-standing`, after PR 6774)
 
-Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red mutated). Since PR 6783's review the script runs every pin with the mutant restricted to its own registered sites (the plan `AFM_PLAN`, compiled in; the caller read through `#[track_caller]`), so a test red only for another site it passes through fails as a pin.
+Seven sites, each checked under `scripts/any-first-mutant.sh` (green plain, red mutated). Since PR 6783's review the script runs every pin with the mutant restricted to its own registered sites (the plan, read from the file `AFM_PLAN_FILE` names; the caller read through `#[track_caller]`), so a test red only for another site it passes through fails as a pin.
 - `chord_join::ring_side`: `sibling_escalation_rows::a_planar_ring_vertex_escalating_hands_re_homing_to_the_next`, red under its own site's mutant.
 - `splitting::finish::shell_side`: `whole_body_side_rows::an_in_band_edge_refuses_typed_only_where_no_edge_decides`, red under its own site's mutant.
 - `slit::holding`'s ladder is `pieces_hold` (its pieces' readings, lazily), pinned by `piece_rung_rows::an_unread_piece_refuses_ahead_of_an_earlier_in_band_one`, which now calls it.

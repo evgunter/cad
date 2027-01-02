@@ -22,7 +22,7 @@
 
 use geom::Surface;
 use geom::{Curve3, NurbsCurve3};
-use geom_brep::ssi::{self, SsiDomain};
+use geom_brep::ssi::{self, SsiScale};
 use geom_brep::{EdgeCurve, EdgeCurveSpec};
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
@@ -94,13 +94,11 @@ fn ssi_branch() -> ssi::SsiBranch {
         ),
         radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
-    let slab = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.5,
+    let scale = SsiScale {
         extent: 2.0,
         floor_scale: 1.0,
     };
-    match ssi::cylinder_sphere_ssi(&cyl, &sph, slab, Band::linear(Tol::witness()).unwrap()) {
+    match ssi::cylinder_sphere_ssi(&cyl, &sph, scale, Band::linear(Tol::witness()).unwrap()) {
         Ok(out) => out.branches.into_iter().next().expect("two loops"),
         Err(e) => panic!("the planted fixture: {e}"),
     }

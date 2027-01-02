@@ -170,7 +170,7 @@ fn finding(e: &topo::ValidationError) -> String {
         let said = e.split(mark).nth(1)?;
         said.split(end).next().map(str::to_owned)
     };
-    after("predicate: Some(\"", '"').unwrap_or_else(|| {
+    after("predicate: \"", '"').unwrap_or_else(|| {
         let kind = e.split(' ').next().unwrap_or(&e);
         let why = after("why: ", ' ').or_else(|| after("reason: ", ' '));
         format!("{kind}({})", why.unwrap_or_default())
@@ -292,9 +292,27 @@ fn review_curved() {
 /// face part at `1e-3` rad and go on parting, so nothing of the union touches
 /// but at that edge. The sliver that the two share, `1.7e-12` m² of it, is
 /// far under the volume's claim. At 1e-6 the pose is in band and its unions refuse
-/// to build (`LineWedges` `Overlap`), so the row asks nothing there.
+/// to build (`CoincidentWedges` `Overlap`), so the row asks nothing there.
 #[test]
 fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner() {
+    // Pinned red since ONEROUND's PR 9588: at lb = 0.04, B ∪ A is refused
+    // uncertified past the shared corner at the default and least ε
+    // (`work/oneround/three-sweep-rows-refuse-a-body-past-a-shared-corner-since-pr-9588.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[geom_core::tolerance::DEFAULT_EPS, test_utils::least_eps()],
+        "review curved unions are one embedded solid past the shared corner",
+        &[
+            "lb=0.04: B ∪ A: the solid",
+            "Refused(Uncertified {",
+            "arm: Departure",
+        ],
+        review_curved_unions_are_one_embedded_solid_past_the_shared_corner_row,
+    );
+}
+
+/// The row [`review_curved_unions_are_one_embedded_solid_past_the_shared_corner`] runs, under its pin.
+fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner_row() {
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         return;
     }

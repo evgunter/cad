@@ -31,17 +31,17 @@ the header of the module that meets it.
 | C5 curve pairs | `src/curve_pair.rs` (`method`, `meet`), `src/curve_pair/`; two spans in one plane, `src/curve_pair/plane.rs` (`InOnePlane`) |
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
-| Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`, `shared_ruling.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
+| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `src/distance_form.rs` (the supports' distances, which the growth and the fit read); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs` |
-| O4 shell | `crates/topo/src/shell.rs`, `boolean/voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs`, `blend_fit/` |
+| O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
 A path with no crate is in this one.
@@ -83,8 +83,7 @@ cached for it. There are three rungs:
   hyperbola, and each is stored as a rational quadratic arc.
 - **A fitted curve is as small as its certificate allows.** Its spans
   come from the curve's shape and ε, and never from the steps of the
-  search that found it. *Not yet*
-  ([row](../../work/sect/a-fitted-section-holds-a-span-for-every-step-of-its-march.md)).
+  search that found it.
 - **There are no polylines.** Lines, circles and ellipses become NURBS
   only for export or meshing.
 
@@ -98,9 +97,14 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. A row that reaches a cone's apex refuses. *Not yet*: a
-row whose walls are not decided to do one or the other refuses too
-(`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+with each other. A row that reaches a cone's apex refuses, and a circle
+on a spindle torus has no row yet
+(`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), so it is still
+asked how its walls meet. *Not yet*: a row between two spline walls is
+still read over its whole length, and refuses where they are not decided
+to cross or to touch, since check 4 passes an edge beside a spline wall on
+its stations alone
+(`work/restfront/a-row-between-two-spline-walls-is-still-asked-how-they-meet.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -151,6 +155,8 @@ no tube is needed (`intersect::tube_bounds`).
   bound, since a change below ε in the surfaces can move that curve much
   farther than ε, or remove it. The figure describes the pair and says
   nothing against the edge, so it is stated and nothing refuses on it.
+  So the distance certifies an edge and does not say where it is: its
+  selector does ("Edge descriptions").
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -205,6 +211,18 @@ its caller, and no stored hint.
   point has two places on the wall. *Not yet*: a second place farther
   along the curve is not looked for
   (`work/sectarms/a-wall-image-reads-its-branch-as-unique-only-at-its-entry.md`).
+- The feet that place it are a search, and leave the record where its
+  certificate holds (`docs/predicate-dimension-audit.md`, F100).
+- **What chose the image's lap is on the record.** A certificate that reads an
+  image on a spline wall first asks whether the wall closes, of both channels,
+  at every member of a box and wherever the image lies. For each closed
+  channel it says which end of it the image stands at, since an edge along a
+  seam has two images, a lap apart (`chart_cover::laps::NetClosure`). A spline
+  pair reads each wall once for incidence and once for its tube. *Not yet*:
+  which of the two images is built turns on a rounding, and a reader of one
+  point of the wall asks whether it closes only where the point leaves the
+  knot rectangle
+  (`work/leafrecord/an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it.md`).
 - A curve that crosses a closed wall's seam is followed in the chart's
   cover, where one lap further is another point. The image breaks at the
   crossing, with its foot on the seam's line, and the certificate charges
@@ -242,16 +260,33 @@ accounting of the whole domain shows that none was missed.
   apex of a frustum's cone, is not read. *Today's means*: the region is
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
-  window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: every pair is read over one ball
-  for the whole operation
-  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
-  *Not yet*: the box a caller hands to the search in space
-  can still cut a branch
-  (`work/ssi/ssi-r3-slab-is-not-geometry.md`).
+  window along its axis from its apex, two cylinders read it by its
+  window along each axis, a plane and a cylinder of either kind by its
+  window along the wall's axis, and a pose levered over a ball reads the
+  cover's ball. *Not yet*: one kind is still read over one ball for
+  the whole operation: the cone pairs (a cone against a cylinder of
+  either kind or another cone), which decide their apex where no face
+  holds it
+  (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`);
+  inside the Boolean a held plane × cone pair is still read again at
+  other reaches: the plane wall lane's chord, the vertex fan at a cone's
+  apex and the pierce germ there, each through `chord_join` at the cone
+  face's own reach
+  (`work/sectcone/the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach.md`),
+  the sectors
+  (`work/sectcone/the-sectors-read-a-plane-cone-pair-at-their-own-window.md`)
+  and the interior-loop guard
+  (`work/sectcone/the-guard-reads-plane-cone-on-its-own-classifier.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
   (C5). Where a spline takes part, its boundary is solved first. Those
-  crossings, and nodes, are the only ends that a branch can have.
+  crossings, and nodes, are the only ends that a branch can have. Two
+  analytic surfaces whose ball holds their section have no boundary to
+  meet, and a branch that the region cuts ends where it crosses the
+  region's ball, wherever the march's steps happened to land. The ball
+  that cuts a section is not what its pose is levered at: a caller that
+  reads the section near one edge, whose own ball the edge touches, may
+  list it over a wider one (`section_domain`), and the levers stay the
+  edge's.
 - **Where the section runs along a side of the wall**, no crossing is
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
@@ -262,20 +297,64 @@ accounting of the whole domain shows that none was missed.
   second holds where the walls run on smoothly into one another
   (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
   names the side.
-- **More samples go only where the certificate asked for them.** When
-  limb 1 or 2 refuses, it names the spans it refused, and those are
+- **In a channel the wall closes in, its two sides are one line of the
+  wall.** A section along that seam is listed once, and reaches both
+  sides, and the two sides of the other channel, where its ends lie. A
+  wall that is not decided closed keeps two lines.
+- **A section that crosses such a seam does not end there.** The seam is
+  the chart's edge and not the wall's, so where one arc ends on the
+  channel's one side and another starts on its other, the two ends are one
+  point of the section, and the listing says so (`SectionJoint`). They are
+  joined only where that is decided: they stand at one point within the
+  band, no other arc ends there, they leave it in opposite directions, and
+  they cross the seam at an angle that the band does not hold. Anywhere
+  else the point is listed with why its ends are not joined
+  (`Unjoined`), and a Boolean that needs it refuses by that name. A
+  direction is read from the two surfaces' normals, since a fitted curve is
+  held to its place at its ends and not to its tangent. Two arcs that are
+  joined may meet inside a box round their joint, and nowhere else. The
+  Boolean puts a vertex at a joint inside both its faces, so an edge that
+  runs smoothly over a seam is left in two there
+  (`work/sectarms/an-edge-that-runs-smoothly-across-a-closed-walls-seam-is-left-in-two.md`).
+  *Not yet* where both surfaces are splines: that section lists no joint,
+  and its arcs end at the seam
+  (`work/sectarms/a-section-of-two-spline-walls-lists-no-joint-at-a-seam.md`).
+- **More spans go only where the fit or the certificate asked for
+  them.** The fitted curve holds none of the march's samples, and a span
+  of it that misses them is halved. When limb 1 or 2 refuses, it names
+  the spans it refused, and those are halved, with new samples where a
+  span has too few. Limb 3 reads its tube as one claim and names no
+  span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
-  with what each round refused.
+  with what each round of limbs 1 and 2 refused. The boxes that a branch
+  is read in are as wide as its spans are long, so a later reader that
+  refuses for their width has the branch halved in the same way.
 - **Finding every branch is part of the operation**, which returns all
   of them or refuses. Where the pose gives the number of components, the
   march has to match them one to one. Otherwise the whole domain is
   divided until each cell is shown to be empty, or to lie in the tube of
   a branch already found. A cell that is neither at the smallest size
   refuses.
+- **Two splines are shown apart in their own frames**, along each wall's
+  normal and tangent near the cell as well as along the world's axes, so
+  that whether they are turns less on how the pair is placed
+  (`src/ssi/own_frames.rs`). *Not yet*: a pair that is clear along a
+  world's axis and along no direction of either chart can refuse once it
+  is turned
+  (`work/sectarms/two-flat-strips-clear-along-no-chart-direction-refuse-once-turned.md`).
+  An arc's certificate is read along the world's axes, so a turned pair
+  can take several times the cells, and one that crosses at a low angle
+  can refuse
+  (`work/sectarms/a-low-angle-pairs-arc-certifies-as-drawn-and-escalates-once-turned.md`).
 - **Near a tangency** the angle between the surfaces is too small to
   measure over the room there is, and the search refuses toward C7. The
   room at a point is the smaller of the operation's size and the
   surfaces' radius of curvature there.
+- **A spline is read against an equation in the equation's own frame**,
+  its axis or a plane's normal one of the axes, so that an answer does
+  not turn on how the pair lies to the world's axes. *Not yet*: against a
+  plane this is so of the spline's slope across it alone
+  (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`).
 
 `Section` (two splines) and `ImplicitSection` (a spline and an equation)
 offer two questions. `all()` finds everything. `branch_at(seed)` gives
@@ -310,7 +389,13 @@ returns. A curve that no route can image refuses where the body is made.
   once, so there is nothing between samples to miss.
 - **Otherwise, on an analytic surface**, it stores the curve sent
   through the chart's own inverse (`Projected`), cut into pieces that
-  each stay in one sector of the angle. **On a spline surface** it
+  each stay in one sector of the angle. An elliptic cylinder's is the
+  round cylinder's that its section stretches to, where the angle, the
+  sides and the incidence are the wall's own; no length on the wall is
+  longer than its image, so the bounds read there hold. A spline's miss
+  comes back to the wall part by part; a conic's and a line's is kept at
+  the image's length, which is over the wall's own by the ratio of the
+  semi-axes at the most. **On a spline surface** it
   stores the image of C2, with a bound between its samples.
 - **The closed form is a faster lane and not a different answer** (D3).
   It is taken only where the curve is shown to have it, such as a line
@@ -321,8 +406,9 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane, and a curve on a spheroid has no lane of either kind
-  (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
+  general lane, and a curve on a spheroid has an image only where it is a
+  conic
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -338,6 +424,21 @@ the geometry does not say which turn it is on.
 - **At a pole or an apex** all angles are one point. The element there
   is the turn on the face's side, and an end that cannot be decided
   refuses.
+- **An edge that ends on a pole or an apex has its limit angle there.**
+  The angle near that end is read off the edge's distance from the axis
+  with the factor that vanishes at the end divided out, which gives the
+  same direction and is not zero there. The error bound pays for what the
+  division drops. *Today's means*: a circle or an ellipse that ends on a
+  sphere's pole, and a spline that ends on a sphere's pole or a cone's
+  apex, where the edge's producer has decided that it does
+  (`SingularEnds`). *Not yet*: a spline whose end there is not the end of
+  its own knots
+  (`work/sectcone/an-apex-end-inside-a-nets-domain-takes-no-reduced-radial.md`),
+  a spline of one knot span at `Interval`
+  (`work/sectarms/a-one-span-net-from-a-spheres-pole-certifies-at-f64-and-refuses-at-interval.md`),
+  and the volume of a face with a circle through its pole beside a spline
+  edge
+  (`work/sectarms/a-conic-through-a-spheres-pole-beside-a-spline-arc-has-no-azimuth-rate-in-the-volume.md`).
 - **The loop's coordinates are sums of those elements**, so nothing
   stored depends on which half-edge a loop starts from. A seam needs
   this: both of its halves are on one surface, with one image and two
@@ -371,26 +472,40 @@ cells there are, it escalates. Where it decides only which formula stands
 for a curve, it is a lane choice, and keeps the general form: the exact
 curve, which is right whichever way the reading goes. *Not yet*: a plane
 close to a cone's apex refuses in the band
-(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`).
+(`work/honeone/a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open.md`).
 
 #### Two surfaces
 
 *Which rung.* `intersect::route` is the table. It gives each pair of
 kinds its rung, and the pose then says whether a closed form serves.
 
-- **Rungs 1 and 2**: a plane with a plane, sphere, cylinder or cone, or
-  with a torus, where the plane holds the axis, is square to it, or is
+- **Rungs 1 and 2**: a plane with a plane, sphere, spheroid, cylinder,
+  elliptic cylinder or cone, or with a torus, where the plane holds the axis, is square to it, or is
   parallel to it and nearer than the inner equator; two spheres; the
   coaxial pairs that cut circles; and two cylinders that are parallel,
   or equal with axes that meet.
 - **Rung 3**: every other pose of the analytic kinds, and a spline with
-  anything.
+  anything. Two cylinders whose axes cross, round or elliptic, are read by
+  how wide each is along the common perpendicular: seen along it each is a
+  strip, and the strips say whether the walls are clear, cross in one loop
+  or cross in two (`CylinderCylinderPose`). On parallel axes, one of them
+  elliptic, they meet in the rulings through the common points of their
+  sections, which the certified walk of the one section on the other wall counts
+  (`CcStance::Abreast`). An elliptic cylinder and a sphere
+  or a torus are marched whole over the ball that holds the bounded one, with
+  no tangency decided ahead: a pair that touches is left to the march, which
+  refuses what it cannot account for (`EllipticMarchedPose`). A cone's
+  rulings are swept against an elliptic cylinder as against a round one, each
+  read on the round image that the wall shrinks to, where no length is longer
+  (`ConeRuledPose`).
 - *Not built*: a spindle torus with anything
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
-  a spheroid with a plane
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`)
-  or with a curved surface
+  a spheroid with a curved surface
   (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`);
+  an elliptic cylinder with a spline
+  (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`),
+  or with a cylinder of its own width across axes that meet
+  (`work/lathe/an-elliptic-wall-of-its-partners-width-has-no-bisector.md`);
   and two cones through one apex, and a cone whose apex touches a torus
   that it is not coaxial with
   (`work/sectcone/three-cone-poses-have-no-section.md`). Two cones of one
@@ -403,8 +518,7 @@ kinds its rung, and the pose then says whether a closed form serves.
   unsettled
   (`work/sectcone/a-cone-seam-parallel-to-the-partners-generator-pierces-unsettled.md`).
   Import asks for one line or circle that a swept bar's cones share, and
-  not for their section, so it reads `src/shared_ruling.rs` and
-  `src/coaxial_cones.rs` there.
+  not for their section, so it reads `src/shared_curves.rs` there.
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
@@ -458,15 +572,19 @@ arcs meet.
     the topology: each side of either that the other holds over the whole
     of it, whatever part of it their edges cover, since the reading is over
     the two whole charts; along any other side, each edge that runs along a
-    side of both, or the stretch of it that does; and each corner, of both
-    or of one where it stands on a side of the other.
+    side of both, or the stretch of it that does; and each corner, of both,
+    whether or not a cut left a face a vertex there, or of one where it
+    stands on a side of the other. A corner with no vertex is handed in
+    only where it is proved one point of both walls, and one that the
+    reading cannot read is as one not handed in. These are facts of
+    the walls, so they are gathered over every pair of faces on the two,
+    and the guard and the join read the one section. What is handed in is
+    still listed in it.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
-    and a corner near one of the other's corners and not at it refuses
-    before the guard is asked
-    ([near corners](../../work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md))
-    or in it
+    and a corner within the band's zero of one of the other's, and not at
+    it, can refuse
     ([half a zero off](../../work/sectarms/a-wide-boss-half-a-zero-off-a-corner-refuses-where-a-narrow-one-builds.md)).
   - What is set aside beside a shared edge leaves no strip of the side
     unread. A shared edge that ends within the band's zero of the side's
@@ -520,6 +638,27 @@ a plane along a cone's side meets it in that line.
   and so does a spline wall that crosses itself at a cone's apex
   (`work/sectarms/a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node.md`).
 
+- **A spline wall's pole on a plane is on it by structure.** A whole side
+  of the chart is that one point, so the height over the plane is zero all
+  along the side, and no search tells the section from it. Its place is
+  decided once, at the point: in band refuses. The section is then the
+  lines of the chart that lie in the plane, each an arc that ends at the
+  pole's own point, with a proof read off the net
+  (`pair_section/spline_implicit/pole_lines.rs`); with none it is the pole
+  alone, a touch. Two such arcs of one wall meet at the pole and are not
+  joined there: each crossing at the pole takes the one that leaves the
+  way it does (`CarriedSection::left`). The proof is of the plane as it was
+  stated: an edge on the plane stated otherwise (another origin, the normal
+  the other way) has the line proved again there, with what it stands off
+  charged (`LocusCertificate::restated`). *Not yet*: a section from a
+  pole that is no line of the chart
+  (`work/splice/a-plane-that-leans-through-a-spline-walls-pole-refuses-to-split.md`),
+  and a Boolean's reading of one
+  (`work/splice/a-boolean-with-a-plane-through-a-spline-walls-pole-refuses.md`).
+- **The wall's normal at a pole is the limit of its normals there**, where
+  that is one direction all along the side (`collapsed_normal.rs`). A cone's
+  apex and a fold have none, and refuse.
+
 #### Two curves
 
 `curve_pair::meet` takes two *spans*, each a curve and an interval of
@@ -531,6 +670,41 @@ it, and answers where they meet.
 - **A stretch with one meeting is that meeting.** With none or several
   it escalates, since between two meetings in one stretch the curves are
   never clearly apart, and they might as well be one run.
+  A meeting names what its stretch took in beside its own point: a span's
+  far end, or a place where the curves cross or come nearest
+  (`Meetings::took_in`). So a reader that excuses a meeting, as the vertex
+  that two edges share, sees where it would excuse a fold or a crossing.
+  What cannot be told from the meeting is the meeting: a place within the
+  band of its point, a touch, and a crossing of two curves that pass each
+  other by no more than they are stored to.
+  *Not yet*: it does not say how far its stretch runs, so a sliver between
+  two edges beside their vertex is excused
+  ([row](../../work/ovoid/a-meeting-does-not-say-how-far-its-stretch-runs.md));
+  and at a fine tolerance a shallow corner's own crossing is stored past the
+  band of it, and is named or refused
+  ([row](../../work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md));
+  and over a box a sound corner near a tangent, but no smooth joint of a line and a
+  conic, refuses where its root comes out wider than the band
+  ([row](../../work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md)).
+- **Over a box, where two spans share an end is what their holder says of it**, and the
+  reader takes it: each carrier's own end within so many of the band's zeros of the one
+  point, at every member. The numbers say it only to the width of the box. An edge's
+  certificate says it of its vertices (`Span::joined`), a cut of one curve is one point of
+  it (`Span::ending_at_cut`), and a sketch's segment passes on what its own checks showed
+  (`SketchSpan::landing_within`; `crates/profile/src/seg.rs`, `Landed`). Nothing behind
+  those doors reads it again, so a figure that is too small is a pair wrongly found clear,
+  and whoever states one decides it first. A span read off a surface's chart carries none
+  of it (`SketchSpan::charted`), and is read from the numbers.
+- **Two edges on one curve are one run, whatever nets they are stored
+  on**, decided once by a bound that holds all along the run and by no
+  search. The run's ends are the edges' own ends, each with its foot on the
+  other edge. The two parts between them are brought to one degree and one
+  set of knots, and no point of one is further from the other than the
+  farthest pair of their control points, with what their weights differ by.
+  *Not yet*: that bound pairs the parts parameter by parameter, so it shows
+  a run only where the two parameters keep step, and a straight spline that
+  runs unevenly along a line refuses
+  ([row](../../work/nearcopy/two-edges-on-one-curve-whose-parameters-do-not-keep-step-refuse.md)).
 - **A touch is an arc and not a point.** Two curves that touch stay
   within the band for a while. The answer gives a point and the arc.
   Whether the curves cross there, and on which side of each the other
@@ -544,14 +718,14 @@ it, and answers where they meet.
   only the census and the overlap ask it at an edge's end. The cut's fate,
   the slit, the split's cones and the link read the directions there
   ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
-  *Not yet*: of two conics the second's ends are the feet of the first's,
-  and can fall short of clear
-  ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
-  knows that they share it says so (`Span::joined`), because the two
-  ends can each be ε from the vertex and so 2ε from each other.
+  knows the vertex names it as each edge's end (`Span::joined`), because
+  the two ends can each be ε from the vertex and so 2ε from each other.
+  A caller that knows that an end of each is one vertex says that
+  (`InOnePlane::sharing`), and no distance is read there, because a
+  vertex that is a box is as far from itself as the box is wide.
 - **Whether two spans are apart is a narrower question**
   (`curve_pair::apart_past_ends`): every point of one definitely past the
   band from every point of the other, but beside an end that they share.
@@ -559,7 +733,11 @@ it, and answers where they meet.
   each other where the search for their meetings gives out. It reads the
   spans' control nets, and walks along them only beside a shared end and
   on a spiric, which has no net. "Not shown" is no answer, and never says
-  that they touch.
+  that they touch. In one plane, a refusal that found no meeting but the
+  shared vertices is put to the same question by another reading
+  (`InOnePlane::meet`, `parted_past_ends`), since two carriers can be in the
+  band of each other where neither span is. That one walks beside no shared
+  end: two legs part at their corner by a line through it, or are refused.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says
@@ -635,7 +813,7 @@ The fourth has one question and one answer, for every reader:
   inside it, unless the window shows that the curve keeps to that side
   there. An answer from short of the window does not. *Not
   yet* in the ring composite's walk
-  (`work/boxfinish/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
+  (`work/leafrecord/a-ring-composites-walk-leaves-its-cuts-on-the-record.md`).
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
@@ -676,16 +854,24 @@ The fourth has one question and one answer, for every reader:
   equation that it solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
-  distance.
+  distance. An elliptic cylinder's is the root of a quartic, which is not
+  solved for: a few moves bring a wall point to the foot (`foot`), from as
+  deep as half the radius that the section bends at at its sharpest, which is
+  the reach that a reader is handed. Farther off, it answers no distance but a
+  length under it and one over it, each by its own name (`Nearest::least`,
+  `Nearest::most`); and a distance in closed form is refused (`distance`).
 
 *Not yet*:
 
 - a `Spiric` against any face but a plane
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
-  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`) or a
-  spheroid face
-  (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`);
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), any but a
+  line, a circle and an ellipse against a spheroid face
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
+  and against an elliptic cylinder's face a touch of a circle or an ellipse,
+  whose roots are read, and any span of a spline or a spiric
+  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is
@@ -694,9 +880,8 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a conic's or a spline's run on a cone, whose end is read by its chord
-  alone
-  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
+- a conic's run on a spheroid, whose end is read by its chord alone
+  (`work/ovoid/a-conics-run-on-a-spheroid-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
@@ -865,14 +1050,37 @@ is within the band at any of its samples
   left unmarked and nothing refuses it, so two folded faces that pass
   through each other by 1 to 10 ε between its ends stand at rest
   (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
+- **Two sides that are smooth on one stretch and folded on another are not
+  one edge.** A tangency says that the faces' tangent planes agree, and not
+  which way each face leaves the edge, so a face that turns over inside the
+  edge touches its neighbour on both sides of the place. Whether the faces go
+  on across the edge or lie folded back is therefore read over the whole
+  edge, as the class is, and the stations' reading of it is taken only where
+  that agrees. Today's means, beside a row of a spline chart: each chart's
+  normal about the edge is bounded off zero on every piece, halving where it is
+  not, and then the two
+  compared (`contact::sides_along`), and an edge where they turn refuses
+  (`MixedStations::Fold`). At an end where a chart comes to a point, the
+  order that its normal vanishes to is divided out, and a turn that shows then
+  is one only where the normal itself shows it, past the band. *Not yet*: some
+  edges end unread, and check 4 lets those stand, folded or not. Today they are
+  an edge whose chart is past the reader's degree along it (14 where the edge is
+  a line, 7 where it is a spline), one beside a curved analytic face or a face
+  whose row it is not, one with a place that the reader cannot match between the
+  faces' charts, one whose folds are too narrow or too many for the reader's work
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`), and one
+  whose wall touches it, or clears it by up to some 100 ε, other than at
+  an end, or comes to it at an end to an order past the second or not cleanly
+  (`work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has
   no normal (a *pinch*). Past a fold the faces pass through each other,
   and a pinch is where flat turns to fold, so both refuse. The three are
-  told apart before the edge is cut: each piece is by itself a crease
-  that closes toward its end, so no reading of a piece can tell them
-  apart afterwards. One operation cuts, for whichever door gives the edge
+  told apart before the edge is cut, since each piece is by itself a crease
+  that closes toward its end. Once it is cut, the vertex tells them: tier 3
+  reads the faces there in the same way (`crates/topo/README.md`, "How the
+  wedge at an edge is read"). One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
   its own side has not changed, and has no vertex there. Today's means:
@@ -889,7 +1097,13 @@ is within the band at any of its samples
   the turn bound for any crease these do not decide (`contact`,
   `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline carrier is a fit,
   on its faces within its tolerance and not by construction, so along one
-  only a crease is read and never a tangency.
+  only a crease is read and never a tangency. Two planes, and one surface
+  on both sides of the edge, are the exceptions: they touch the same
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -899,26 +1113,65 @@ is within ε of the surface that it stands for, and says nothing exact of
 that surface's normal. So a tangency that the described surface has by
 construction can never be proved from the fit, and stations on the fit
 would answer with its error. Where a fitted face's description makes one
-of its edges the contact with a named surface, the class is read there: a
-rolling ball's band touches its supports, and a chamfer's crosses them.
+of its edges the contact with a named surface, what that says of the
+class is read there: a rolling ball's band touches its supports. A
+chamfer's is never read as a touch. That it crosses, and which way it
+turns, is proved over the whole edge as for any crease, since a chamfer's
+chord can go through its support's tangent plane on the way along, and the
+edge there turns from a ridge to a valley. Where that is not proved, the
+class is undecided, and a verb that needs the class refuses. *Not yet*:
+
+- a wide chamfer that turns one way is not always proved to
+  (`work/canal/a-chamfers-edge-that-turns-one-way-is-not-always-proved.md`);
+- tier 3 says nothing of a body with an edge left undecided so
+  (`work/canal/a-chamfers-edge-that-turns-from-ridge-to-valley-stands-in-silence.md`).
+
+What a description says is held to these rules:
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
+- A tangency that is stated and joins the faces smoothly is smooth
+  whatever is known of its bend. Where the faces fold back on each other
+  the bend tells a slit from a cusp, and one that is not decided leaves
+  the class undecided, which tier 3 reports. A bend that reads no number
+  decides neither. It is a claim about the whole edge, so where the
+  support's own bend changes along it, as inside a cone, that is bounded
+  over the edge and never read at a point.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
 
-*Not yet*: no description names a surface that its face touches
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+The edge says only which support of which band it runs along
+(`BandRow`), and `DescribedContact` is the one test of whether the face
+across still lies there: the same stored numbers, whatever holds them
+(`geom::Surface::same_values`). So the same plane in another frame, or
+with `−0.0` for `0.0`, is another surface to it, and the edge is
+measured. The stations still read which way the two materials lie. Every
+door that changes a face's surface asks which bands beside the face name
+the old one (`Body::bands_on`), whatever the edge between is stored as.
+A glue restates those bands on the kept record and refuses where one
+does not certify there. The other doors restate none and refuse, naming
+the blend (`BandUnrestated`; `BlendSupport` at the offsets and the
+draft).
+*Not yet*:
+
+- a support that is a spline, a spindle or a stretched quadric refuses at
+  the edge's certificate (`UnservedSupport`), since no band is fitted
+  against one
+  (`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`);
+- a scalar that cannot say that two stored numbers are the same (a dual,
+  the symbolic one) reads every such edge as any other
+  (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
 curve (`Tangent`), a conventional description of it is refused,
 `TangentNotIntrinsic`. This is asked only of the kinds that the
 certificate can prove (`tangent_certificate_lane`), and not beside a
-spline face. Where the surfaces agree to a higher order and leave the
-curve undetermined (`SmoothUnderdetermined`), nothing better can be
-asked for. The normal and the curvature are read from each face's chart
+spline face. Where the surfaces leave the curve undetermined
+(`SmoothUnderdetermined`), nothing better can be asked for: they agree to
+a higher order, or, along a blend's band, no bound on how they part is
+known. The normal and the curvature are read from each face's chart
 at the edge's pcurve point, so a spline face is classed and marked as an
 analytic one is.
 
@@ -936,6 +1189,42 @@ parameters. One part of clearance needs the plan's feet, so it runs
 after the sixth, and still before the body is changed. The code is
 `crates/sweep/src/blend/`, and `crates/sweep/README.md` has the arms,
 the ends and the corners.
+
+**Whether an edge grows into a blend is read over the growth, by
+enclosures and never by samples** (`src/growth.rs`). It is asked of any two
+supports whose distance has a closed form.
+
+- **The growth is a surface over (station, size), covered by cells.** Each
+  cell is a box of stations and sizes over which one Krawczyk step proves
+  exactly one centre at the size's distance from both supports. Each
+  cell's path runs into the part of the next where that centre is the only
+  one, a layer of sizes shares a size with the next, and a closed edge's
+  last cell runs into its first. So the edge is carried to one path, once
+  round. The smallest sizes start at the edge itself, where the centre is
+  the edge's own point.
+- **A stop is proved, too**, by a singular point of the surface of centres
+  equally far from both supports, joined to one that the growth reached.
+  The argument is on the module's page. A ball of the size asked for may
+  still rest on both supports elsewhere, and that says nothing of this
+  edge.
+- **An open edge is read between its two ends**, each carried along the
+  growth. What lies past them decides nothing.
+- **A stop says what is proved** (`Stop`): a size that the edge grows to,
+  and one that it does not grow past. It is where the growth stops only
+  where the two agree (`Stop::is_first`).
+- **A flat's feet have no such branch to follow.** Square to the edge each
+  support shows a curve, and the foot is where that curve leaves the circle
+  of the setback about the edge. The growth stops where the curve reaches
+  no farther, and where the two feet meet.
+- **What is neither proved nor refuted says so**, with the size it is
+  proved to. *Not yet*: a stop along a whole circle at once
+  (`work/canal/a-ball-caught-along-a-whole-circle-is-undecided.md`), and
+  two walls far from square to each other
+  (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
+
+The answer, `Growth`, can only be made by that proof. It carries the
+branch (`sections`) and the region swept (`region`, for a fillet) for
+whoever builds or clears the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
@@ -966,11 +1255,11 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: it refuses
-`SpineUnsupported`
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+not stored, since those determine it. *Not yet*: a band whose edge ends
+is not carved
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
-what they are (C7).
+what they are, and a fitted band's as its row (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -1012,7 +1301,10 @@ closed form for an analytic surface, and from the control net for a
 spline. It is built in arena order, with every tie broken and no hashing
 (`crates/bvh`). The boolean's edges against faces, the separation of
 placed parts, the census at rest, clearance, and picking in the viewport
-use it. *Not yet*: the intersection search (C3;
+use it. A sketch's validation drops a pair of segments by their boxes alone,
+without the tree (`curve_pair::SpanRegion`), and there a dropped pair can be
+one that the reader would have left open: it is clear, and the sketch
+validates. *Not yet*: the intersection search (C3;
 `work/ssi/the-intersection-search-does-not-use-the-box-tree.md`).
 
 ### NURBS scope
@@ -1030,11 +1322,13 @@ use it. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
-  *is* the wall and approximates nothing, so it owes no residual. Only what
-  is derived from it carries a certificate. A loft's wall whose exact form
-  the kernel cannot read is an `Approx` of the surface that its sections
-  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
+- **A loft's surface is defined by its sections, and a sweep's by its
+  section and its motion.** A NURBS that holds that surface exactly *is*
+  the wall and approximates nothing, so it owes no residual. Only what is
+  derived from it carries a certificate. A wall whose exact form the
+  kernel does not have, or cannot read, is an `Approx` of the surface so
+  defined (`crates/sweep/README.md`, "What a loft's wall is" and
+  `[sweep.frame]`). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
@@ -1057,17 +1351,35 @@ numbers are cited from code.
 3. **Splitting an edge** divides its interval and keeps its carrier
    (`EdgeCurve::split_specs`): both pieces hold the one statement of the
    curve (`StatedCurve`). So do the chords cut from one reading of a
-   section, whichever way each runs. The join of two edges asks whether
-   they hold one statement, and does not measure that they are one curve,
-   so a box joins them where its witness does (`src/stated_curve.rs` says
-   which doors keep the statement). A spline can pass one point twice, so
-   there it also reads that the two meet on the curve at one place.
-   *Not yet*: a section is read again for each face of a wall, for each
-   chord in a face crossed once, and by the Boolean for each chord, and
-   some doors move each edge's curve by itself. Two edges so made hold two
-   statements, and only equal numbers, which a box cannot compare, tell
-   that they are one
-   (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
+   section, whichever way each runs. A plane split chooses once what it cuts
+   a wall in, over every face on it that the plane crosses, and each face
+   takes its part (`[one-way.region]`). The choice is read from the crossing
+   vertex of least key, a fact of the body and the same over a box. It is no
+   fact of the shape: inside the band, another vertex can leave open what this
+   one decides. The join of two edges asks whether they
+   hold one statement. That is no measurement, so a box joins them where its
+   witness does (`src/stated_curve.rs` says which doors keep the statement).
+   A spline can pass one point twice, so there it also reads that the two
+   meet on the curve at one place. Two edges stated apart are walked onto
+   each other at every scalar, equal numbers or not.
+   *Not yet*: a section is read again by the Boolean for each chord
+   (`work/boxfinish/a-boolean-reads-a-plane-pairs-section-once-for-each-chord.md`),
+   each arc of an open conic is a spline of its own
+   (`work/leafrecord/two-arcs-of-one-open-conic-are-two-splines.md`), and
+   some doors move each edge's curve by itself
+   (`work/leafrecord/an-offset-and-a-blend-state-one-curve-once-for-each-edge.md`).
+   Two edges so made are walked, which a wide box can leave undecided.
+   *Not yet*: before the split joins, two readers still read a wall over one
+   face's own reach, for a germ at a cone's apex and for the angle that a
+   section leaves a vertex at, so near the band they can differ from the
+   wall's choice
+   (`work/leafrecord/a-split-reads-a-walls-section-over-one-face-for-an-apex-germ-and-a-sections-angle.md`).
+   *Not yet*: a plane that runs nearly along the rulings of a cylinder or a
+   cone is refused where neither kind of section can be held to the band. Off
+   the rulings by more than the band over the wall, it cuts no rulings, and
+   the conic that it does cut is held about a centre so far off that its own
+   rounding is past the band. The row has the leans
+   (`work/nearcopy/a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused.md`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
 5. **Merging faces** joins runs on one surface by the same ladder, on a
    margined verdict. A curved run that closes its chart's
@@ -1112,8 +1424,8 @@ it. So a face holds no pole inside, and lies on the side of its loop
 without one. From this:
 
 - **The face's sense bit is checked against that side** wherever a pole
-  lies off the loop, by the measurement and by tier 3 alike. A
-  contradiction refuses. A pole that is a vertex of the face, at the tip
+  lies off the loop, by the one reading that tier 3 and every later
+  reader ask (DESIGN `[topology.operators]`). A contradiction refuses. A pole that is a vertex of the face, at the tip
   of a spur that bounds nothing, counts as held by the face.
 - **A face whose loop has a pole on each side is refused** by tier 3,
   since whichever side it took would hold one. A loop whose poles are
@@ -1127,7 +1439,14 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself.
+  regions by itself. A region of circles is counted by its loops' turning,
+  and any other, as where a rod is drilled across the seam, by its faces'
+  areas, as a torus's is. A gap between the faces whose mean width is in the
+  band leaves that count undecided, whichever way the bits are, and the body
+  is refused, as the same gap inside one face is. *Not yet* told from its
+  turned twin: a sound body with such a gap, as a ball in two lunes with a
+  thin slot across their seam
+  (`work/scalar/a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,
@@ -1162,9 +1481,13 @@ loop, so the rest of the torus does not have it. From this:
   whole number of tori, and tier 3 and the measurement refuse any number
   but zero. *Not yet* across two regions of one surface that share no edge
   (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+  *Not yet* told: two faces that close the torus across a rim that only touches
+  it are claimed once whichever way their bits are, so they are refused, right
+  or turned
+  (`work/scalar/two-torus-faces-that-close-across-a-touching-rim-are-refused.md`).
 
 The arithmetic of the count is with the code
-(`src/props/quad/rotational/torus_cover.rs`).
+(`src/props/quad/rotational/region_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 
@@ -1214,7 +1537,13 @@ span, and each vertex's one stored point.
   with a tracker row, and never a pad ([verdicts]). An area, too, is
   read over the face, and never divided by something that vanishes as
   the face flattens. *Not yet*: an oblique cut of a needle cone near
-  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`).
+  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`), and
+  the offset of a spheroid's anchor, which is read of points carried to its
+  sphere and rounds at the radius
+  (`work/nearpoint/a-small-face-of-a-spheroid-rounds-its-offset-at-the-radius.md`).
+  Nor is a spheroid's area read narrowly over a box of radii: what encloses
+  it is right and wide
+  (`work/nearpoint/a-spheroids-area-over-a-box-is-wide.md`).
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto
@@ -1248,7 +1577,10 @@ span, and each vertex's one stored point.
   (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`), the
   cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
   the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
-  and the sphere (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
+  and the sphere, and so a spheroid, whose face is read on its sphere
+  (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
+  A spheroid's enclosures hold this real all the same: they are widened
+  by the most that the strip can move it (`props/curved/spheroid/carried.rs`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
@@ -1290,8 +1622,10 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
 (`work/shell/an-offset-cannot-be-trimmed-or-solved-for-its-distance.md`),
 the offset of a spindle torus
 (`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`),
-and the offset of a spheroid
-(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
+the offset of a spheroid
+(`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
+and the offset of an elliptic cylinder
+(`work/lathe/an-elliptic-cylinder-face-has-no-offset-blend-or-distance.md`).
 
 **O2 — A spline's offset is fitted, and says what it approximates.**
 Making the normal a unit vector takes a square root, so the offset of a
@@ -1313,16 +1647,24 @@ stores the intent, which is the base and the distance, beside a fit
   the description (O5). Anything that asks for the *kind* gets a kind of
   its own, and the closed enum makes every such place answer.
 
+**The band of a blend along a general spine is described the same way**
+(`SurfaceDescription::Blend`, C8): by its two supports, the side of each,
+one length, whether a ball or a chamfer makes it, and a point of the
+spine that says which branch is meant. Its supports are surfaces of any
+kind, since the definition names none, and which kinds have a fit is the
+fit's to say (O3).
+
 **A screw's wall is stored the same way** (`crates/sweep/README.md`
 `[sweep.screw]`): it describes the screw and the curve that it moves.
 Its certificate bounds one span of the turn and shows the others
 congruent, and what is asked of the wall is read off its flat section
 (`geom::surfaces::screw_fit`). A stage that reads one the general way is
-reported (`geom::surfaces::screw`).
-
-*Not yet*: any other description. The blend along a general spine would
-be the next, and what it describes is decided (C8;
-`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+reported (`geom::surfaces::screw`). A plane square to the axis meets the
+wall in one row of its chart, which is known from the plane's height and
+proved from its own control points, with nothing marched. A cylinder about
+the axis meets it in a column wherever the section's distance from the axis
+passes the radius, and the column is one point of the section moved by the
+screw (`src/screw_stand.rs`, `src/ssi/known_line.rs`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -1348,6 +1690,20 @@ true offset.
 *Not yet*: thinning the fit's knots afterwards
 (`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).
 
+**A blend's band is fitted and certified on the same terms**
+(`src/blend_fit.rs`). The fit goes through the band's own sections, and
+where the band closes it is made as a periodic spline, so it joins
+smoothly by construction. The certificate reads the supports and the
+stored fit alone. It finds the spine again, and proves that the fit is
+within ε of the band and the band of the fit, that each boundary row is
+within ε of the curve where the band meets its support, that the fit goes
+once along the band, and that it is the branch described. The argument is
+in `src/blend_fit/certificate.rs`. That the blend exists is asked before
+anything is fitted (C8), and is not part of this claim.
+
+*Not yet*: a support that is a spline, a spindle or a stretched quadric
+(`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`).
+
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness
 cannot be represented (D1), and nothing here needs one. The offset lies
@@ -1367,56 +1723,108 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). **A shell is the walls of the faces that are
-kept.** An opened face is one that has none, so what an opening looks
-like follows from what a wall is:
+*Opened* (`shell_open`). **An opened shell is the walls of the faces that
+are kept, and its author says how a wall ends beside an opened face.** The
+geometry does not settle it. No one way of ending a wall gives a level rim,
+keeps a leaning wall's full thickness to its end, and changes steadily as an
+edge becomes smooth. So the way is part of what the author means
+(`[intent.stored]`). The document stores it with the opened faces, and no
+door of the kernel has a default for it (`[intrinsic.no-guess]`).
 
-- **The wall of a set of faces** is those faces thickened by `t` along
-  their inward normals. At an edge between two of them it is found again
-  where the moved surfaces meet, as in the closed shell. At an edge that
-  only one of them has, it ends on that face's normals there: square.
-- **`shell(B, t, open)` is the wall of the faces of `B` that are not
-  opened.** With none opened, that is the closed shell.
+**A wall lies between a kept face and the same face moved in by `t`.**
+Between two kept faces it is found as in the closed shell. **Every wall that
+reaches an opened face has its own end there, and an end stops no wall but its
+own**, whether or not the two faces share an edge. A *mode* says how it ends.
+Today there are four:
 
-An opened face is not read at all, so nothing asks whether two faces meet
-smoothly, or at what angle:
+- **Flat**: its inner side is the moved face, as far as the opened one, which
+  has not moved. Every rim lies in the opened face.
+- **Square to the opening**: the inner side ends square to the opened face. It
+  is the moved face as far as the opened one, or goes straight out, along the
+  opened face's normals, from where the moved face lies `t` below the opened
+  one, whichever leaves the narrower rim. Every rim lies in the opened face here
+  too. The two agree where a wall stands upright, and the rim narrows steadily
+  to nothing as a wall comes to run smoothly into the opening, so nothing jumps.
+  A wall that leans in over the opening is thinner than `t` over its last `t`.
+- **Square to the wall**: straight in from the edge that the two faces share,
+  along the kept face's own normals, or where the moved face meets the opened
+  one if that comes first. The wall is `t` thick up to its end. The rim is flat
+  where the walls stand upright or the mouth widens, and square to its wall
+  where the mouth narrows or runs smoothly into it. At 90° the two are one
+  surface, so nothing jumps there.
+- **Mitred**: on the strip from the edge to where the moved face meets the
+  opened one moved in as well. That is the closed shell less the opened faces' share of it, and between
+  flat faces each end lies halfway between the two. The walls of two
+  separate sets of faces of one body fit together with no gap and no
+  overlap.
 
-- The rim is always at right angles to its wall. It lies in the opened
-  face only where the two faces meet at 90°. Where a mouth narrows, its
-  inner edge lies below the opened face, and where a mouth widens, above
-  it, outside `B`. A flat rim is a second step, a cut by a plane.
-- Where two walls that lean differently meet at the rim, their ends stand
-  at different heights, and a small face along the joint between the two
-  closes the step.
-- An edge between two opened faces bounds no wall, and is gone from the
-  result.
+**A mode that has no such end for a wall refuses, and names one that has.** None borrows another's end. Flat has none where the two faces run
+smoothly together, or where the wall does not reach the opened face. Square to
+the wall has none where a wall reaches the opened face behind a kept one that is
+narrower than itself, as behind a small chamfer or round, since it has no edge
+there to end straight in from. Mitred has none where there is no closed hollow.
 
-**One routine makes a set of faces thick**, and shell is its caller. Any
-other operation that thickens faces calls the same one. The result is as
-closed as any body. What opens is the shape, and not the topology.
+The result never leaves `B`. An edge between two opened faces bounds no
+wall, and is gone from it. Two walls join as their faces do. At a convex
+edge each runs on into the other, and both are kept. At a re-entrant one
+each is carried on, its end included, until it meets the other. Where two ends
+square to their walls stand at different heights, the step between them is part
+of a wall's inner side, and so no new kind of face.
 
-*Not yet*: the square end. The cavity is made closed first, and an opened
-face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
-straight nor a circle, and one that would run into another part of the
-body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+**One routine makes a set of faces thick**, with the mode as its argument,
+and shell is its caller. Any other operation that thickens faces calls the
+same one. The result is as closed as any body. What opens is the shape, and
+not the topology.
+
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
+(`work/shell/a-wall-does-not-end-square-to-the-opening.md`,
+`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
+`work/shell/a-shell-has-no-mitred-rim.md`). `OpeningMode::Square` is square to
+the wall. It and the mitred mode can be written, and refuse by name before any
+geometry is read (`ModeNotBuilt`). Square to the opening cannot be written.
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
+(`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
+and so do one on a curved surface where a hole's outline runs into an outer
+boundary
+(`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
+and a wall that goes all the way round between two flanges, or beside one
+(`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
+At first the end square to the wall will refuse along an edge that is neither
+straight nor a circle, and where two curved walls that lean differently meet at
+the rim. The end square to the opening will refuse where the wall uses up a
+face, as it does a round narrower than itself
+(`work/shell/a-face-that-the-wall-uses-up-refuses-the-whole-shell.md`); along
+an edge where the wall changes from leaning in to leaning out, as at a tube cut
+on a slant; beside two opened faces that share an edge; and on a curved opened
+face along an edge that neither runs along that face nor turns with it.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
-(`MovedEdgesMeet`),
-two parallel planar walls closer than `2t`, or a wall no
+(`MovedEdgesMeet`), or with an edge that meets itself
+(`MovedEdgeMeetsItself`), or where whether they do is not decided
+(`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`),
+two parallel planar walls with less than `2t` of material between
+them, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
-and a cavity that crosses itself (`CavityCrosses`).
+and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
+walls that leave none of the opening (`OpeningFilled`), and two walls of which
+one's outside just touches the other's inside, since something there is exactly
+`t` away (`OpeningTouched`).
 
-- *Not yet*: the last is asked only in the interval lanes. At `f64`
-  **two curved walls closer than `2t` make a body that crosses itself
-  and passes tier 3**, with a wrong volume. The engine cannot yet
+- *Not yet*: whether the cavity crosses itself is asked in the interval
+  lanes, and at `f64` only of a body that holds two flat walls closer
+  than `2t` with air between them, as a narrow slot's sides are. In any
+  other, at `f64`, **two curved walls closer than `2t` make a body that
+  crosses itself and passes tier 3**, with a wrong volume. The engine cannot yet
   certify enough valid shells at `f64`
-  (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
+  (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 - A moved face's boundary is read edge against edge: each edge that the
   move wrote, against every other edge of its two faces, in one loop or
   two and on any carrier. Two that meet anywhere but at a corner they
@@ -1424,25 +1832,66 @@ and a cavity that crosses itself (`CavityCrosses`).
   that offsets a solid's faces asks it of the body it made
   (`topo/src/edges_apart.rs`), and so does a draft. Two flat walls are
   then read against each other along the line their planes share, which
-  is exact only for a face whose boundary does not cross itself.
-  *Not yet*: an edge is not read against itself, so the offset serves a
-  spline edge that crosses itself, and a shell refuses one only where tier 3
-  finishes its body
-  (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
+  is exact only for a face whose boundary does not cross itself. So an
+  edge that the move wrote is read against itself too, as a spline edge
+  can cross itself and meet no other: on a face that a plane carries, by
+  the reading that tier 3 makes of it (`topo/src/loop_crossing.rs`).
+  *Not yet*: on any other face, a flat one on a spline surface among them,
+  such an edge is not read, and **the shell and the offset serve it
+  crossed** (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
-section value's one carry: the component that continues the old edge, read
-at three points of it, runs as it ran about the two surfaces. Points that
-name different components, or two equally near, refuse. A corner on that pair
-alone lands on their moved section, and at its node where the walls are
-tangent there. The march runs at `f64` alone, and another scalar refuses by
+section value's one carry: the component shown nearest the old edge, read at
+three points of it, run as the edge ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner where another
+wall crosses an edge stays at a crossing of its own sense, into that wall or
+out of it. A loop's arc between two corners is told by the order of the corners
+round the loop, and, where only two are known, by where the walls face as they
+did at the old arcs' middles. Two walls whose
+rulings share no direction meet in a bounded section, and it is read whole, so
+no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
+serve, or there is no such bound, the section is read near the edge. It is read
+there first where the whole is many times as long as the body, as between two
+walls a little out of parallel. That order is one of work alone: a move that
+refuses so is made again with every section read whole first, and no refusal
+rests on the shorter reading. The arc is held inside the region its section was read over, and
+read again over a wider one where it leaves the first. An edge on a loop that was
+read only in part, with an end that is not on that part, refuses and says so.
+A corner on that pair alone lands on their moved section, and at its node
+where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
-(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
-offset that slides a wall's seam past another corner, off the loop, or into
-another edge of its face
-(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
-The last is read as every moved face is (`MovedEdgesMeet`, above).
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`).
+
+*Cuts of a round wall.* A seam, or a ruling that parts two faces of one
+wall, keeps its own angle on the moved wall: the author's cut is neither
+turned nor moved aside. The loops it runs between do not keep theirs, so an
+inset can carry a cut past another's corner on a loop, off a loop, or into a
+hole. The body is moved as it stands, and a cut comes off only where that
+move refuses on it: where a corner of it has no place on the moved walls, or
+passes another, the face between them left no width among these; where it runs
+into another edge of its face; or where it is off its own wall. The cuts on its
+line then come off, those of every line found before them too, the rest of
+the wall moves, and all of them are laid again between the loops the moved
+wall has. Where taking a cut off leaves a corner between two arcs that do not
+join, the cut that passes it comes off in its place. The face has the parts
+it had. An edge of the result can be a part of an edge of the operand, or
+several of them in one, and the door returns which (`MovedCells`); a move
+that took no cut off returns the identity, and every reader reads the map
+(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
+Where the moved wall has other faces (one is used up, or in two, or two are
+one), the door returns what the move first refused on, and a cut that the band
+cannot tell from a touch refuses as undecided. *Not yet*: a cut that touches a
+moved loop and does not cross it, away from a corner, which refuses
+(`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
+a face that is used up, parted or joined to another beside a cut
+(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
+a cone's cut that leaves the edge of a flat beside it, a hyperbola in two arcs
+that do not join
+(`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`);
+and two cuts that pass each other between arcs that a file states on splines
+of their own, where neither cut leaves arcs that join
+(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
@@ -1455,18 +1904,35 @@ two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
 **O5 — A certificate is read only for what it proves.** It is a fact
-about exact data, its *support*, and one about a curve is proved over a
-span of it. One that the kernel derived in this process is read wherever
-its support is bit for bit the same, and for any piece of that span,
-since what holds at every point of a curve holds at every point of a
-piece of it. So it may stand where proving the piece alone would stop at
-a limit of the kernel, and it never claims more than was proved. What is
-about the piece's own ends or size is asked of the piece. Everywhere
-else a certificate is derived again, by the routine that first made it
+about exact data, its *support*, and it never claims more than was
+proved. One that the kernel derived in this process is read where it is
+shown to hold of what is asked. Where nothing shows that, a certificate
+is derived again, by the routine that first made it
 (`OffsetFitLane::recertify`). None is read from outside the process: a
 document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
+
+What shows it is an argument about the stored numbers, written where the
+code decides it, and never that two supports are near each other. Today's
+means are such as these:
+
+- **The same support, bit for bit** (`LocusCertificate::covers`; for how an
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
+- **A piece of the span** that a curve was proved over: what holds at
+  every point of a curve holds at every point of a piece of it. So a
+  proof may stand where proving the piece alone would stop at a limit of
+  the kernel. What is about the piece's own ends or size is asked of the
+  piece.
+- **A plane and its reverse, on a spline wall**: the two frames are one
+  set of points, and nothing that such a proof holds has a sign of the
+  normal.
+- **The plane as it is stated, where a search read it a rounding off**:
+  the shift is added to the distances, and the tube is read again of the
+  stated plane (`LocusCertificate::naming`).
 
 - *Not yet*: an edge between a cone and another analytic surface does not
   read the proof its curve was found with
@@ -1496,11 +1962,14 @@ are derived from it.
 **Which curve of the two surfaces is it?** The description's *selector*
 says, and it depends on whether the curve is known in advance.
 
-- **Structural**: a closed form, such as the line where a plane meets a
-  cylinder, the circle where two coaxial surfaces meet, or a row of a
-  swept wall. A construction that knows the curve states it. An import
-  finds the same closed form from the same surfaces, so a native body
-  and its imported copy agree.
+- **Structural**: a closed form, such as a line in two planes, the line
+  where a plane meets a cylinder, the circle where two coaxial surfaces
+  meet, or a row of a swept wall. It is stated by its image in each
+  chart, and no angle is read to choose it. A construction that knows
+  the curve states it. An import finds the same closed form from the
+  same surfaces, so a native body and its imported copy agree. The row along which a blend's band meets
+  its support is one, named by the band and the support's place in its
+  description (C7). *Not yet*: an import finds no such row.
 - **A witness**: a point on the branch, where the curve has to be found
   numerically. It is admitted only where a margin shows that the
   surfaces determine the curve there. The margin is taken across the
@@ -1522,7 +1991,7 @@ the planes' side). Neither is chosen over the other, no carrier is built from
 it, and at a point scalar the line is the chord alone.
 
 *Not yet*: three readers still take the stored line
-(`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
+(`work/leafrecord/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
 
 **The margin of a crossing is the angle** between the normals. Where
 they are independent, the implicit function theorem makes the section
@@ -1551,7 +2020,8 @@ cannot be seen in the geometry.
 *prefer-intrinsic* rule). A curve where the surfaces definitely cross is
 an `Intersection` (else `TransverseNotIntrinsic`). One where they
 definitely touch, and the touch determines it, is a
-`TangentIntersection` (else `TangentNotIntrinsic`). This says nothing of
+`TangentIntersection` (else `TangentNotIntrinsic`), unless it states a row
+that both charts share, which is known in advance. This says nothing of
 an edge on one surface, nor of one in the band. Beside a spline face the
 angle is read (C7), but no selector is asked for, and the edge keeps the
 description that its builder gave it.

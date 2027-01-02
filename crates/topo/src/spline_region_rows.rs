@@ -4,7 +4,8 @@
 //! straight edges whose images are iso lines.
 
 use super::{
-    Caps, ChartBands, Reading, Side, Trim, bezier_cells, read, read_capped, spline_chart_placement,
+    Caps, ChartBands, ChartSide, Reading, Side, Trim, bezier_cells, read, read_capped,
+    spline_chart_placement,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideStop, ChainSideUnread};
@@ -282,7 +283,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(SplineRegionRead::Carrier.erased()),
+        SplineRegionRead::Carrier.erased(),
         "{diag:?}"
     );
 }
@@ -313,7 +314,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == SplineTrimRead::Side.erased()),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -830,7 +831,11 @@ fn a_point_on_a_closed_charts_seam_is_placed() {
             ] {
                 let at = super::spline_chart_placement(body, face, (u, v), whole);
                 assert!(
-                    matches!(at, Ok(Some(got)) if got == want),
+                    matches!(
+                        (at, want),
+                        (ChartSide::In, FaceContainment::In)
+                            | (ChartSide::Out, FaceContainment::Out)
+                    ),
                     "{name}, by its chart point ({u}, {v}): {at:?}"
                 );
                 assert_eq!(
@@ -981,7 +986,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == SplineTrimRead::Side.erased()),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -1289,7 +1294,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         matches!(side, Side::Near(ChainSideUnread::InBand(_))),
         "{side:?}"
     );
-    assert_eq!((held, raised), (vec![], vec![Some(name)]));
+    assert_eq!((held, raised), (vec![], vec![name]));
 }
 
 /// **A trim's step in band leaves the record where something decided past
@@ -1359,13 +1364,13 @@ fn a_points_window_reads_the_cells_beside_it() {
     };
     let cell = |k: f64| k / 199.0;
     for (v, want, cells) in [
-        (cell(99.5), FaceContainment::In, 1),
-        (cell(100.0), FaceContainment::In, 2),
-        (cell(5.5), FaceContainment::Out, 1),
+        (cell(99.5), ChartSide::In, 1),
+        (cell(100.0), ChartSide::In, 2),
+        (cell(5.5), ChartSide::Out, 1),
     ] {
         let read = || spline_chart_placement(&body, face, (0.5, v), bands);
         let (got, read) = crate::spline_trim::probe::cells_read_by(read);
-        assert_eq!((got.unwrap(), read), (Some(want), cells), "at v = {v}");
+        assert_eq!((got, read), (want, cells), "at v = {v}");
     }
 }
 
@@ -1376,16 +1381,15 @@ fn even_strip(n: usize, long: f64, p: usize) -> NurbsSurface<f64> {
     kv.extend((1..n).map(|i| long * (i as f64 / n as f64)));
     kv.extend(vec![long; p + 1]);
     // The Greville places, so that `y` is `v`.
-    let y: Vec<_> = (0..n + p)
-        .map(|i| kv[i + 1..=i + p].iter().sum::<f64>() / p as f64)
-        .collect();
+    let kv = KnotVector::clamped(kv, p).unwrap();
+    let y: Vec<_> = kv.greville_abscissae().collect();
     let control = [-1.0, 1.0]
         .into_iter()
         .flat_map(|x| y.iter().map(move |&y| Point3::new(x, y, 0.0)))
         .collect();
     NurbsSurface::new(
         KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-        KnotVector::clamped(kv, p).unwrap(),
+        kv,
         control,
         vec![1.0; 2 * (n + p)],
     )
@@ -1717,7 +1721,6 @@ fn a_piece_exactly_the_querys_size_that_meets_it_keeps_it_near() {
 /// half, where its point in space reads in through the lower sheet.
 #[test]
 fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
-    use super::spline_chart_placement;
     let whole = |band| crate::spline_trim::ChartBands {
         chart: band,
         clear: None,
@@ -1726,18 +1729,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     let chart = twisted(0.6);
     let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
     let at = |uv| spline_chart_placement(&body, face, uv, whole(b));
-    assert!(
-        matches!(at((0.5, 0.5)), Ok(Some(FaceContainment::In))),
-        "inside the trim"
-    );
-    assert!(
-        matches!(at((0.9, 0.4)), Ok(Some(FaceContainment::Out))),
-        "past the trim"
-    );
+    assert!(at((0.5, 0.5)) == ChartSide::In, "inside the trim");
+    assert!(at((0.9, 0.4)) == ChartSide::Out, "past the trim");
     let step = (b.zero() + b.escalate()) / 2.0;
     let near = at((0.75 + step, 0.5));
     assert!(
-        matches!(near, Err(_) | Ok(None)),
+        matches!(near, ChartSide::Near(_) | ChartSide::Unread),
         "within the band of the trim along the chart: {near:?}"
     );
 
@@ -1750,12 +1747,12 @@ fn a_meetings_chart_point_is_placed_on_its_own_sheet() {
     );
     let upper = spline_chart_placement(&body, face, (0.5, 0.8), whole(b));
     assert!(
-        matches!(upper, Ok(Some(FaceContainment::Out))),
+        upper == ChartSide::Out,
         "the upper-half meeting is out of the lower-half face: {upper:?}"
     );
     let lower = spline_chart_placement(&body, face, (0.5, 0.2), whole(b));
     assert!(
-        matches!(lower, Ok(Some(FaceContainment::In))),
+        lower == ChartSide::In,
         "the lower-half meeting under it is in: {lower:?}"
     );
 }
@@ -2807,6 +2804,35 @@ fn a_cell_with_a_coordinate_of_no_value_is_a_leaf() {
     );
 }
 
+/// **A cell of interval coordinates has the size of the least of its
+/// members'**, so the walk quarters it as it does a cell of numbers, and stops
+/// where one of them may; one with no bound is a leaf.
+#[test]
+fn a_cell_of_interval_coordinates_has_an_extent() {
+    use geom_core::Interval;
+    let at = <Interval as geom_core::Real>::from_f64;
+    let cell = |far: Interval| super::Patch::<Interval> {
+        rect: super::Rect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        },
+        pu: 1,
+        pv: 1,
+        net: [
+            [at(0.0), at(0.0)],
+            [far, at(0.0)],
+            [at(0.0), at(4.0)],
+            [far, at(4.0)],
+        ]
+        .map(|[x, y]| [x, y, at(0.0), at(1.0)])
+        .to_vec(),
+        centre: Vec3::new(at(0.0), at(0.0), at(0.0)),
+    };
+    assert_eq!(cell(Interval::from_bounds(3.0, 3.5)).extent(), 5.0);
+    let unbounded = cell(Interval::from_bounds(2.5, f64::INFINITY)).extent();
+    assert!(unbounded.is_nan(), "{unbounded}");
+}
+
 /// **A spline face's stations read on its own chart, never off its
 /// carrier** (`crate::cell_region`'s held door). The twisted bilinear
 /// patch `(u, v, u·v)`, a sheet over `[0.1, 0.9]²` of it: every station
@@ -2926,7 +2952,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         assert!(placed.is_none(), "{what}");
         assert_eq!(
             raised,
-            [Some(crate::pcurves::RingPlaceRead::Unread.erased())],
+            [crate::pcurves::RingPlaceRead::Unread.erased()],
             "{what}"
         );
     }
@@ -3046,9 +3072,9 @@ fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
         let bracket = geom_core::k_stats::Bracket::open();
         let clear = super::none_within(&cells, &trim, (q, r), band());
         let log = bracket.finish();
-        let ball = Some(super::SplineRegionRead::Ball.erased());
+        let ball = super::SplineRegionRead::Ball.erased();
         let left = log.escalations.iter().any(|e| e.source.predicate == ball);
-        let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
+        let decided = log.verdicts.iter().any(|v| v.predicate == ball);
         assert!(!decided && !(clear && left), "the ball's tests are route");
         (clear, left)
     };

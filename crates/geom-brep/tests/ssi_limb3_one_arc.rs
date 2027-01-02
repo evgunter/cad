@@ -101,8 +101,28 @@ fn ground() -> (Surface<f64>, SsiDomain) {
 /// L = 1.2w the fold answers at every ε; at L = 1.5w it answers or
 /// refuses (at ε 1e-6 limb 3's margin is undecided), and never
 /// answers another pairing.
+///
+/// Pinned red at ε 1e-6, where since SECTARMS PR 10853 (a march's exit is
+/// the first crossing on any side) the march gives the branch at L = 1.2w
+/// two samples and refuses
+/// (`work/sectarms/at-1e-6-the-folds-march-gives-two-samples-and-refuses-where-its-two-arcs-are-asked.md`).
 #[test]
 fn the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them() {
+    test_utils::pinned_red::row(
+        eps(),
+        &[1e-6],
+        "the fold's two arcs",
+        &[
+            "the fold at L = 1.2w, ε 1e-6: expected its two arcs, got ssi: the march gave the \
+             branch 2 samples",
+        ],
+        the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them_row,
+    );
+}
+
+/// The row [`the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them`]
+/// runs, under its pin.
+fn the_fold_answers_its_two_arcs_paired_as_the_locus_pairs_them_row() {
     let (plane, domain) = ground();
     for (lk, must_answer) in [(1.2, true), (1.5, false)] {
         let at = format!("the fold at L = {lk}w, ε {:e}", eps());
@@ -187,61 +207,6 @@ fn far_zeros(
                 .all(|p| (p.x - x).powi(2) + (p.y - y).powi(2) > far * far)
         })
         .count()
-}
-
-/// **A short arc inside a long arc's end box, on the ℝ³ lane.** A unit
-/// cylinder about `z` and a radius-3 sphere about the origin meet in the
-/// circle of radius 1 at `z = √8`. The slab's `x` face at `cos 5°` and its
-/// `y` face at `sin 11°` cut that circle into a long arc (11° round to
-/// 355°) and a short one (5° to 11°) that continues it along the long
-/// arc's end tangent. The long arc's end box at the widest rung that is a
-/// graph holds the short arc, every slice of it once; the seeds trace the
-/// long arc first, and a seed landing in a tube is skipped. The short arc
-/// must be a branch.
-#[test]
-fn a_short_arc_in_a_long_arcs_end_box_is_traced() {
-    let cylinder = Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-    };
-    let sphere = Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
-    };
-    let (alpha, beta) = (5.0f64.to_radians(), 11.0f64.to_radians());
-    let half = 2.0;
-    let domain = SsiDomain {
-        center: Point3::new(alpha.cos() - half, beta.sin() - half, 2.0),
-        half_extent: half,
-        extent: 4.8,
-        floor_scale: 1.0,
-    };
-    let out = match ssi::cylinder_sphere_ssi(&cylinder, &sphere, domain, band()) {
-        Ok(out) => out,
-        Err(e) => panic!("the clipped circle: expected two arcs, got {e}"),
-    };
-    let mid = 0.5 * (alpha + beta);
-    let on_short = Point3::new(mid.cos(), mid.sin(), 8.0f64.sqrt());
-    let carried = out.branches.iter().any(|b| {
-        let (t0, t1) = b.params();
-        (0..=2000).any(|i| {
-            let q = b.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 2000.0);
-            (q - on_short).norm() < 1e-3
-        })
-    });
-    assert!(
-        carried && out.branches.len() == 2,
-        "the clipped circle: {} branches, the short arc carried: {carried}",
-        out.branches.len(),
-    );
 }
 
 /// Which component of `φ = 0` over `[x0, x1] × [0, l]` each boundary

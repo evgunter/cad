@@ -63,7 +63,7 @@ replaced by it.
 
 - 2026-12-26 (DEMOS, `s_duct` and `duct_adapter`): both scenes insert through `Recording`, and it does away with the insert helper. What still shows: it borrows its start, so an empty document has to be bound to a name of its own first, and `finish()` is one more unwrap for an error each `insert` has already given. `Node::Loft` and `Node::Sweep` are struct literals too, with `LoftSection { id: None }` and `first_id: None` for ids that the door mints, beside a `ProfileProgram { ids: Vec::new(), on: None }` for each profile and path.
 
-- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall` and `ring` use it. Copies left: `clevis`, `diefillet`, `teapot`, `heatsink` and `impeller`, whose files other open PRs held (`impeller` also has a `body_of` of its own, which reads a boolean's body); `plate`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
+- 2026-12-26 (DEMOS): the value read has one home in the tour, `demos/tour/src/world.rs`: `evaluated`, `held_of` and `body_of`. It is still the tour's, and the façade has none. `skinned`, `adapter`, `checks`, `bracket`, `tubewall`, `ring`, `plate`, `diefillet`, `heatsink`, `impeller` and `clevis` use it. Copies left: `teapot`, `chain`, `mcplate`, `mcchain`, `chaintol` and `assembly`. Some of those pass options or another scalar, so only their body read is a copy.
 
 ## 2026-12-26 (DEMOS, the `Recording` pilot)
 
@@ -87,8 +87,8 @@ own name, the binder's first index), in the spelling the scenes have:
   `rec.insert(Node::place(body, space, bundle))`. `seat` in
   `demos/tour/src/world.rs` is the tour's one spelling of it.
 - **A profile and its extrude** have one spelling in the tour too, `prism`
-  in the same file, which `impeller`, `heatsink`, `diefillet` and
-  `soapdish` call.
+  in the same file, which every scene written through
+  `Recording` that extrudes calls.
 - **Two error types meet in every builder.** An edit answers `EditError`,
   and a formula, a loop or a frame an error of its own, so a builder
   answers `Box<dyn Error>`, and its last line has to be
@@ -97,3 +97,11 @@ own name, the binder's first index), in the spelling the scenes have:
   it, but `Recording::tol` is crate-private, so a helper that takes the
   recording and needs the tolerance (`corner_frame`, an evaluation, a
   selection) takes both.
+
+- 2026-12-29 (LOFTMATCH, `springs`): a sweep along a screw is
+  `Node::Sweep { section, motion: SweepMotion::Screw { stance:
+  ScrewStance::Beside { axis }, climb, extent: ScrewExtent::Turns(turns) } }`,
+  and its axis, the sketch's own `y`, is `Pose2Def::moved(SketchAxis::Y,
+  [zero, zero], zero)` with three zeros written out. Python has
+  `Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")),
+  climb, turns))` (`document` in `demos/tour/src/springs.rs`).

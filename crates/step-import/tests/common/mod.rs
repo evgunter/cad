@@ -158,6 +158,18 @@ pub fn own_import_options() -> step_import::ImportOptions {
     step_import::ImportOptions::default()
 }
 
+/// `body` written to STEP and read back.
+pub fn read_back(label: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("{label}: it exports, got {e:?}"));
+    match step_import::import_step(&text, &own_import_options(), tol) {
+        Ok(step_import::StepImport::Solid { body, .. }) => body,
+        Ok(other) => panic!("{label}: no solid, {other:?}"),
+        Err(e) => panic!("{label}: it reads back, got {}", e.render()),
+    }
+}
+
 /// Imports a fixture's committed `.step`, panicking on refusal (the
 /// suites' entry point for files that must import).
 pub fn import_fixture(name: &str) -> step_import::StepImport {
@@ -396,7 +408,7 @@ pub fn assert_singular_points_are_vertices(name: &str, b: &Body<f64>) {
                 let (center, axis) = (frame.origin(), frame.axis());
                 vec![center + axis * radius.get(), center - axis * radius.get()]
             }
-            geom::Surface::Cone { frame, .. } => vec![frame.origin()],
+            geom::Surface::Cone(cone) => vec![cone.apex()],
             _ => continue,
         };
         for s in singular {

@@ -12,7 +12,7 @@
 use geom_core::{Affine3, Band, Interval, Mat3, Point3, RigidMotion, Tol, Vec3};
 use sweep::blend::{BlendRefusal, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, brick, corners, prism_at, realized};
-use topo::boolean::BooleanOp;
+use topo::boolean::{BooleanError, BooleanOp};
 use topo::{AtRestBody, Body, EdgeKey, SolidContainment};
 
 use crate::band_mixed_corner::{Scalar, edge, inset_at, l_prism};
@@ -311,9 +311,15 @@ fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
                     "{what}, and it holds the fill"
                 );
                 if says == Said::Overlap && !held {
-                    let piece = at_rest(&piece, tol());
-                    let gained = shared(&host.alone, &piece) - shared(&host.body, &piece);
-                    assert!(gained > 0.0, "{what}, and it shares {gained:e} more");
+                    let body = at_rest(&piece, tol());
+                    let shares = [&host.alone, &host.body].map(|of| shared(of, &body));
+                    let more = match shares {
+                        [Some(filled), Some(bare)] => filled > bare,
+                        // A meet in the band says nothing: finer points do.
+                        _ => lattice(-r, r, 64)
+                            .any(|p| holds(&piece, p) == Some(true) && host.adds(p)),
+                    };
+                    assert!(more, "{what}, and it shares no more: {shares:?}");
                 }
             }
             assert!(in_it > 5 && said_so > 5, "{in_it} overlap, {said_so} said");
@@ -321,28 +327,35 @@ fn a_leaning_piece_beside_a_fill_is_said_as_its_points_say() {
     }
 }
 
-/// The volume that `a` and `b` share.
-fn shared(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> f64 {
+/// The volume that `a` and `b` share; `None` where how they meet is within the
+/// band.
+fn shared(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<f64> {
     let sweep = topo::boolean::SweepStrategy::Realized;
     let met = topo::boolean::boolean_op_with(BooleanOp::Intersect, a, b, sweep, tol());
-    let met = met.unwrap_or_else(|e| panic!("the two meet: {e:?}"));
-    met.body().map_or(0.0, |b| {
+    let met = match met {
+        Ok(met) => met,
+        Err(BooleanError::Escalated(_)) => return None,
+        Err(e) => panic!("the two meet: {e:?}"),
+    };
+    Some(met.body().map_or(0.0, |b| {
         topo::test_support::pinned_volume("what they share", &b.body, tol()).volume
-    })
+    }))
 }
 
 /// **A wall a hair off a chamfer's face overlaps nothing**, and one in it by
 /// more than the band does: a slab whose wall is parallel to the strip on
 /// `x + y = 0.5` of the L, on its far side, at each gap `δ` from it. Off it by
-/// `1e-3` down to `3e-8` the slab is clear, and in it by as much it overlaps.
-/// Beside the round, whose own face is nowhere near, all of them are clear. Red
-/// where a place outside the material by less than some slack is taken as in
-/// it.
+/// `1e-3` down to `30 ε` the slab is clear, and in it by as much it overlaps.
+/// Within ε either way it rests on the strip, and overlaps nothing, as the
+/// filled L and the slab assembled say. Beside the round, whose own face is
+/// nowhere near, all of them are clear. Red where a place outside the material
+/// by less than some slack is taken as in it.
 #[test]
 fn a_wall_a_hair_off_a_strip_overlaps_nothing() {
     for round in [true, false] {
         let host = filled_ell(round);
-        for gap in [1e-3, 1e-4, 1e-6, 3e-8] {
+        let eps = tol().eps();
+        for gap in [1e-3, 100.0 * eps, 30.0 * eps, 0.5 * eps] {
             for side in [1.0, -1.0] {
                 // The wall `x + y = 0.5 + √2·δ`, half a metre wide.
                 let s = core::f64::consts::FRAC_1_SQRT_2;
@@ -357,12 +370,20 @@ fn a_wall_a_hair_off_a_strip_overlaps_nothing() {
                     place(0.15, 0.0),
                 ];
                 let slab = prism_at(corners(&ring), 0.25, 0.5, tol());
-                let want = if side < 0.0 && !round {
+                let rests = gap < eps;
+                let want = if side < 0.0 && !round && !rests {
                     Said::Overlap
                 } else {
                     Said::Clear
                 };
                 assert_eq!(host.says(&slab), want, "round {round}, {side} × {gap}");
+                let mut both = topo::Assembled::<f64>::new();
+                for body in [&host.alone, &at_rest(&slab, tol())] {
+                    both.graft_finished(body, None, tol()).unwrap();
+                }
+                let found = topo::finish_assembled(both, tol()).unwrap().findings;
+                let what = format!("round {round}, {side} × {gap}, assembled: {found:?}");
+                assert_eq!(!found.is_empty(), want == Said::Overlap, "{what}");
             }
         }
     }

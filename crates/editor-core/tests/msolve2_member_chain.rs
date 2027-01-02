@@ -179,7 +179,7 @@ impl Scene {
 
     /// `name`, an entity of the top's part, as the top wears it.
     fn on_top(&self, name: &StableName) -> StableName {
-        name.clone()
+        fixture::marked(self.top, name.clone())
     }
 
     /// **The seat of `cap` on the copy read at `at`, or at its member
@@ -196,7 +196,7 @@ impl Scene {
         wrap: &dyn Fn(StableName) -> StableName,
     ) -> Vec<Mate<Formula>> {
         let read = |name: &StableName| fixture::read_member(at, member, wrap(self.on_top(name)));
-        let own = |name: &StableName| SitedRef::new(cap, name.clone());
+        let own = |name: &StableName| SitedRef::new(cap, fixture::marked(cap, name.clone()));
         let slid = |pose: Operand, along: &StableName| {
             Operand::Pose(Box::new(PoseDef::Slide {
                 pose: RoleRead::plain(pose),
@@ -367,7 +367,7 @@ fn a1_a_nested_copy_seats_where_its_chain_stands() {
     assert_seated(
         &doc,
         &ev,
-        &wrap(s.top_cap().name),
+        &wrap(s.top_cap().marked()),
         &s.cap_bottom(),
         &control,
         "A1 nested copy",
@@ -399,7 +399,7 @@ fn a2d_a_rotating_outer_map_seats() {
     assert_seated(
         &doc,
         &ev,
-        &wrap(s.top_cap().name),
+        &wrap(s.top_cap().marked()),
         &s.cap_bottom(),
         &control,
         "A2′ rotating outer map",
@@ -428,7 +428,7 @@ fn a3a_a_member_read_at_its_family_seats() {
     assert_seated(
         &doc,
         &ev,
-        &wrap(s.top_cap().name),
+        &wrap(s.top_cap().marked()),
         &s.cap_bottom(),
         &control,
         "A3(a) a member read at its family",
@@ -494,7 +494,7 @@ fn a1c_three_levels_deep_seat() {
     assert_seated(
         &doc,
         &ev,
-        &wrap(s.top_cap().name),
+        &wrap(s.top_cap().marked()),
         &s.cap_bottom(),
         &control,
         "A1′(b) three levels",
@@ -582,7 +582,7 @@ fn a4c_the_read_index_is_evaluated_at_the_documents_bindings() {
     assert_seated(
         &doc,
         &ev,
-        &wrap(s.top_cap().name),
+        &wrap(s.top_cap().marked()),
         &s.cap_bottom(),
         &control,
         "A4′(b) at which = 1",

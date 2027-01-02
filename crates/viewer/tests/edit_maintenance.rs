@@ -113,10 +113,7 @@ fn shell_on(
 ) -> (Doc<ProfileProgram>, RecipeNodeId) {
     common::inserted(
         doc,
-        Node::Shell {
-            thickness: common::len(0.01),
-            open: pncad::document::Operand::select(at, vec![face]),
-        },
+        Node::shell(at, common::len(0.01), crate::common::flat(vec![face])),
         Tol::witness(),
     )
 }
@@ -124,7 +121,7 @@ fn shell_on(
 /// The selection a shell reads its open face through.
 fn face_of(doc: &Doc<ProfileProgram>, shell: RecipeNodeId) -> pncad::document::VarId {
     match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => *open,
+        Some(Node::Shell { open, .. }) => open.opening().expect("an opened shell").faces,
         other => panic!("a shell, got {other:?}"),
     }
 }
@@ -948,10 +945,11 @@ fn the_delete_button_does_not_count_a_name_the_delete_hands_back() {
     };
     let (doc, outer) = common::inserted(
         &doc,
-        Node::Shell {
-            thickness: common::len(0.01),
-            open: pncad::document::Operand::select(inner, vec![carried, minted.clone()]),
-        },
+        Node::shell(
+            inner,
+            common::len(0.01),
+            crate::common::flat(vec![carried, minted.clone()]),
+        ),
         tol,
     );
     let mut session = DocSession::inline(doc, tol);
@@ -1002,7 +1000,12 @@ fn the_delete_button_counts_a_name_an_instances_record_holds() {
     let outer = StableName {
         kind: EntityKind::Face,
         node: target,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            target,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let face = |name: StableName| FaceName::new(name).expect("a face name");
     let crossing = |cap| InterfaceCrossing::Mate {

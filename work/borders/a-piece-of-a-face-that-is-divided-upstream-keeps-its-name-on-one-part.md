@@ -60,3 +60,15 @@ or in pieces, so nothing in the name tells a part of the land from the land.
 **Reproduce:** `d7_a_land_divided_upstream`, on the branch
 `analysis/opus-first/perf-1224` at `7138177d2c7`, in
 `opus-first/perf-1224/pr-10961/probes/r1_second_d3.rs`.
+
+**A seam along such a face has it too** (the review of PR 12238, run there;
+1 of 598 dense recipes). A plate 6 × 4 × 2. An L-shaped notch in its top, 4 × 4
+with arms 1 wide, 1 deep, its corner at `(2.5, 0)`. Then a strip `y` in `0..1` is
+cut off over `x` in `2..6`. The notch slides to `x = 4.5`. The top's edge `y = 1`,
+`x` in `3.5..6`, is then in two, `2..4.5` and `5.5..6`, and the selection goes to
+`5.5..6`. Whether two edges have the same walls beside them is asked by the faces
+of the last operation's operands (`names/shared_lines.rs`), and the notch had cut
+the top into two of those.
+
+**The plan, and a draft of it,** are in
+`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`.

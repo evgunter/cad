@@ -136,7 +136,10 @@ fn a_shell_designation_of_another_kind_refuses_at_the_insert() {
         } else {
             vertex
         };
-        let err = insert_refused(&doc, Node::shell(body, len(0.1), vec![name]));
+        let err = insert_refused(
+            &doc,
+            Node::shell(body, len(0.1), crate::fixture::flat(vec![name])),
+        );
         assert_eq!(
             name_kind(&err),
             (OperandSlot::Open, 0, designate, EntityKind::Face),

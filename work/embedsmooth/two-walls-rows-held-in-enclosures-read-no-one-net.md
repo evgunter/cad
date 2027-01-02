@@ -78,3 +78,11 @@ structure". `a_loft_over_a_box_finishes_at_its_taker`
 box about 1.2, so that sentence does not hold of every boxed loft.
 So the first half of "Done when" needs a test of its own: that taker's route,
 with a loft whose strut or rim is smooth.
+
+## 2026-12-29: every test listed above passes with the refusal on
+
+At 1e-9, 1e-6 and 1.37e-12 with an unread edge refused at rest,
+`a_twisted_loft_holds_along_its_seams_at_both_scalars` among them (the count
+on `an-unread-edge-is-left-unmarked-not-refused-at-rest`). The pinned square's
+is the exception, for its collapsed corner. The other half of **Done when**, a
+smooth strut in boxes wider than points on a finished body, was not tried.

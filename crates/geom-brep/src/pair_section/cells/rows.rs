@@ -12,13 +12,17 @@ use geom_core::{Band, Interval, Point2, Point3, Tol, Vec3};
 use super::super::spline_implicit::carry_rows::{band, pt, rod, rod_arcs, wall};
 use super::super::spline_implicit::{Bracketed, SplineImplicitPose};
 use super::super::spline_pair::carry_rows::Sheet;
-use super::{Enclosure, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, clearing, stand};
+use super::{
+    Enclosure, Joint, Listed, OneWall, Stand, TwoWalls, Walls as _, apart, apart_but_at, clearing,
+    stand,
+};
 use crate::pair_section::{
     CarriedComponent, CarryError, CarryRefusal, ComponentEnds, ComponentShape, PadBox, PadsStop,
     TubeRun,
 };
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::four::Box4;
+use crate::ssi::own_frames::OwnFrames;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -237,6 +241,7 @@ fn cells_stand_apart_exactly_where_no_site_is_read_in_both() {
         let mid = |k: usize| 0.5 * (lo[k] + hi[k]);
         let carrier = geom::Curve3::line(pt(0.0, mid(1), mid(2)), geom_core::UnitVec3::exact_x());
         CarriedComponent {
+            line: None,
             witness: carrier.eval(0.5),
             carrier: crate::StatedCurve::new(carrier),
             span: (0.0, 1.0),
@@ -583,6 +588,80 @@ fn a_node_box_another_arc_does_not_share_does_not_stall_its_neighbour() {
             "escalation {escalate}: the node's box is whole"
         );
     }
+}
+
+/// **Two arcs meet at the joint that lists the two together, and nowhere
+/// else**: on the flat wall, two lines within twice the band's escalation
+/// of each other all along carry where the box of a joint of theirs holds
+/// all they share. Where it stops short of their end, though every cell of
+/// theirs reaches it, and where the joint is another pair's, refining does
+/// not part them, and both refuse `PadsMeet` when it stops.
+///
+/// Red against: any two arcs let meet in a joint's box; two cells let meet
+/// where both reach the box, though what they share runs out of it.
+#[test]
+fn two_arcs_meet_at_their_own_joint_alone() {
+    let (r, bd) = (0.09, band_escalating(0.1));
+    let net = flat();
+    let p = flat_rod(r);
+    let form = ImplicitForm::of(&p).expect("a cylinder has a form");
+    let partner = Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    let lines = [0.5 - r, 0.5 + r].map(|y| line(y, 0.0, &[0.5, 0.9], 0.04, [None, None]));
+    let meets = |arcs: (usize, usize), end: f64| {
+        let first = |b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], bd));
+        let mut read: Vec<Listed<OneWall<'_>>> = lines.iter().map(first).collect();
+        let at = boxed([-1.0; 3], [end, 2.0, 1.0]);
+        apart_but_at(&mut read, &[Joint { arcs, at }], bd)
+    };
+    let own = meets((0, 1), 2.0);
+    assert!(own.iter().all(Option::is_none), "at their joint: {own:?}");
+    for (what, arcs, end) in [("past it", (0, 1), 0.95), ("at another's", (0, 2), 2.0)] {
+        let met = meets(arcs, end);
+        assert!(
+            met.iter()
+                .all(|m| matches!(m, Some(CarryRefusal::PadsMeet { .. }))),
+            "{what}: {met:?}"
+        );
+    }
+}
+
+/// **Two joined arcs that run side by side past their joint carry
+/// neither**: on the flat wall, two lines within twice the band's
+/// escalation of each other all along, joined at one of their ends, are
+/// let meet near it ([`JOINT_REACH`]) and nowhere farther along.
+///
+/// Red against: a reach a hundred times as long, which holds both lines
+/// whole.
+#[test]
+fn two_arcs_side_by_side_past_their_joint_refuse() {
+    let (r, bd) = (0.009, band_escalating(0.01));
+    let net = flat();
+    let p = flat_rod(r);
+    let form = ImplicitForm::of(&p).expect("a cylinder has a form");
+    let partner = Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    let lines = [0.5 - r, 0.5 + r].map(|y| line(y, 0.0, &[0.5, 0.9], 0.004, [None, None]));
+    let first = |b| Listed::arc(Enclosure::first(b, &net, partner, [None, None], bd));
+    let mut read: Vec<Listed<OneWall<'_>>> = lines.iter().map(first).collect();
+    let joint = crate::SectionJoint {
+        point: pt(1.0, 0.5, 0.0),
+        joined: Ok(crate::JoinedEnds {
+            ends: [(0, crate::SpanEnd::End), (1, crate::SpanEnd::End)],
+            dir: Vec3::unit_x(),
+        }),
+    };
+    let joint = Joint::of(&joint, bd).expect("it joins two arcs");
+    let met = apart_but_at(&mut read, &[joint], bd);
+    assert!(
+        met.iter()
+            .all(|m| matches!(m, Some(CarryRefusal::PadsMeet { .. }))),
+        "{met:?}"
+    );
 }
 
 /// **Two arcs ending at different nodes whose boxes meet carry
@@ -1035,7 +1114,7 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
         for (a, b) in [(1.0, 1.0 + gap), (1.0 + gap, 1.0)] {
             let (a, b) = (sheet(a), sheet(b));
             let walls = TwoWalls {
-                boxes: [NurbsBoxes::new(&a), NurbsBoxes::new(&b)],
+                walls: OwnFrames::of([&a, &b].map(|w| NurbsBoxes::new(w))),
                 past,
                 pads: (0.1, 0.1),
             };
@@ -1045,7 +1124,7 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
         }
     }
     let walls = TwoWalls {
-        boxes: [NurbsBoxes::new(&level), NurbsBoxes::new(&level)],
+        walls: OwnFrames::of([&level, &level].map(|w| NurbsBoxes::new(w))),
         past,
         pads: (0.1, 0.1),
     };

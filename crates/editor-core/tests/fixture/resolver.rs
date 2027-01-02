@@ -41,6 +41,20 @@ impl PartStore {
     pub fn insert(&mut self, doc: ProfileDoc, tol: Tol) -> DocRef {
         let pin = content_pin(&doc, tol).expect("the pin computes");
         let id = doc.id();
+        for node in doc.ids() {
+            if matches!(
+                doc.node(node),
+                Some(
+                    editor_core::Node::Extrude { .. }
+                        | editor_core::Node::Revolve { .. }
+                        | editor_core::Node::Tube { .. }
+                        | editor_core::Node::HollowTube { .. }
+                        | editor_core::Node::Loft { .. }
+                )
+            ) {
+                record_regions(&doc, node);
+            }
+        }
         self.docs.insert(id, doc);
         DocRef { id, pin }
     }
@@ -92,6 +106,7 @@ impl PartStore {
         }
         .expect("the placed body defines its output");
         record_placement(body, placement, read);
+        record_regions(&doc, body);
         (self.insert(doc, tol), body)
     }
 
@@ -160,6 +175,39 @@ pub fn with_resolver(store: PartStore) -> EvalOptions {
 static PLACED: std::sync::Mutex<BTreeMap<RecipeNodeId, (RecipeNodeId, editor_core::VarId)>> =
     std::sync::Mutex::new(BTreeMap::new());
 
+/// The regions a stored part's sweeps are drawn over, start then end:
+/// a cap is named over its region, which is a step of the part's own
+/// document and none of the host's.
+static REGIONS: std::sync::Mutex<BTreeMap<RecipeNodeId, [editor_core::RegionRef; 2]>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+fn record_regions(doc: &ProfileDoc, body: RecipeNodeId) {
+    let regions = [CapEnd::Start, CapEnd::End].map(|end| {
+        editor_core::test_support::swept_region(doc, body, end, geom_core::Tol::witness())
+    });
+    REGIONS
+        .lock()
+        .expect("the region record")
+        .insert(body, regions);
+}
+
+/// **The role of `body`'s cap at `end`**, `body` a sweep of a part a
+/// [`PartStore`] holds.
+///
+/// # Panics
+///
+/// If no stored part holds `body` as a sweep.
+pub fn part_cap(body: RecipeNodeId, end: CapEnd) -> RoleSeg {
+    let regions = REGIONS.lock().expect("the region record");
+    let [start, finish] = regions
+        .get(&body)
+        .unwrap_or_else(|| panic!("{body:?} is no sweep of a part a store holds"));
+    RoleSeg::Cap(
+        end,
+        if end == CapEnd::Start { start } else { finish }.clone(),
+    )
+}
+
 fn record_placement(body: RecipeNodeId, placement: RecipeNodeId, read: editor_core::VarId) {
     PLACED
         .lock()
@@ -187,49 +235,47 @@ fn placed(body: RecipeNodeId) -> (RecipeNodeId, editor_core::VarId) {
         .unwrap_or_else(|| panic!("{body:?} is no body a part stored with `insert_part` placed"))
 }
 
-/// **A part's entity as an instance's copy carries it**: the part's
-/// own name, verbatim, and the instance it is read at. A host reads a
-/// part's name at the instance whose copy carries it — never at its
-/// mint, which is a node of the part's document, not the host's.
+/// **A part's entity as an instance's copy holds it**: the part's own name,
+/// and the instance that marks it. The name a host reads is
+/// [`Self::marked`], at the instance; the part's own is what a crossing's
+/// inner side states.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PartName {
-    /// The instance whose copy carries the name.
+    /// The instance whose copy holds the entity.
     pub at: RecipeNodeId,
     /// The part's own name.
     pub name: StableName,
 }
 
-impl From<PartName> for StableName {
-    fn from(part: PartName) -> Self {
-        part.name
+impl PartName {
+    /// The name as the instance's copy holds it.
+    pub fn marked(&self) -> StableName {
+        super::marked(self.at, self.name.clone())
     }
 }
 
-/// The name itself, wherever a reader wants only the name (a table
-/// lookup, a comparison with what a product says).
-impl std::ops::Deref for PartName {
-    type Target = StableName;
-    fn deref(&self) -> &StableName {
-        &self.name
+impl From<PartName> for StableName {
+    fn from(part: PartName) -> Self {
+        part.marked()
     }
 }
 
 impl PartialEq<StableName> for PartName {
     fn eq(&self, other: &StableName) -> bool {
-        self.name == *other
+        self.marked() == *other
     }
 }
 
 impl PartialEq<PartName> for StableName {
     fn eq(&self, other: &PartName) -> bool {
-        *self == other.name
+        *self == other.marked()
     }
 }
 
 /// **A cap face of `instance`'s part product**, as the instance's copy
-/// carries it: the part's own name for the face — a cap of `body`,
-/// which its placement's copy names as `body` does, and the part's
-/// product, that one copy, names verbatim ([`PartStore::insert_part`]).
+/// holds it: under the instance's mark, the part's own name for the face, a
+/// cap of `body`, which the part's product, its placement's one copy, names
+/// as `body` does ([`PartStore::insert_part`]).
 pub fn in_part(instance: RecipeNodeId, body: RecipeNodeId, cap: CapEnd) -> PartName {
     PartName {
         at: instance,
@@ -243,13 +289,13 @@ pub fn in_world(body: RecipeNodeId, cap: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(cap)],
+        path: vec![part_cap(body, cap)],
     }
 }
 
 /// **A part's own entity `seg` of kind `kind`, as an instance of it
-/// carries it**: the body's own name, verbatim through its placement's
-/// copy and the instance's.
+/// carries it**: the body's own name, which its placement's copy keeps,
+/// under the instance's mark.
 pub fn in_part_of(
     kind: editor_core::EntityKind,
     instance: RecipeNodeId,

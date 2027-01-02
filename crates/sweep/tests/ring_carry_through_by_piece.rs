@@ -150,7 +150,7 @@ fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     };
     assert_eq!(
         source.predicate,
-        Some(sweep::blend::BlendDecision::RingClearance.erased()),
+        sweep::blend::BlendDecision::RingClearance.erased(),
         "{what}: r = {r} is the ring meter's band"
     );
 }
@@ -436,10 +436,9 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
         assert!(
             matches!(
                 &r,
-                Err(topo::BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
-                    from,
-                    to,
+                Err(topo::BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
+                    run: topo::WedgeRun::Line { from, to },
                 }) if [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 0.8)")
                     && [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 1.0)")
             ),
@@ -520,7 +519,7 @@ mod interval_lane {
                 .error;
             assert!(
                 matches!(&err, BlendError::Escalated { source, .. }
-                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())
+                    if source.predicate == sweep::blend::BlendDecision::RingClearance.erased()
                         && source.terminal_sliver),
                 "r = {r}: a terminal sliver of the ring meter, got {err:?}"
             );

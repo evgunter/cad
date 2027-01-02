@@ -53,7 +53,7 @@ fn shellfix1_bitdump_corpus() {
     let bottom = plane_face_at_z(&body, 0.0);
     write_dump(
         "box_cup",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             &[top],
@@ -65,7 +65,7 @@ fn shellfix1_bitdump_corpus() {
     );
     write_dump(
         "box_tube",
-        &topo::shell_open(
+        &crate::common::shell_flat(
             &finished("the operand", body.clone(), Tol::witness()),
             t,
             &[top, bottom],

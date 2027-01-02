@@ -39,9 +39,16 @@ turns, so the two will meet on one edge.
 - or every `Fragment`, so that a pattern of a thing always matches its
   pieces, and "undivided" needs a form of its own?
 
-**Where.** `RoleSeg::is_piece` (`crates/editor-core/src/names/role.rs`) is the
-one place that says what a pattern may leave out, and `fits_in_order`
-(`names/select.rs`) reads it.
+**Settled for seams and sets of flush edges** (2026-12-29,
+`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`): a
+pattern of one finds each stretch of it, since such an edge states its ends
+wherever another shares its line, divided or not
+(`RoleSeg::left_out_after`). What is asked here is about the rest: a loft's
+seams and rims, and section lines.
+
+**Where.** `RoleSeg::left_out_after` (`crates/editor-core/src/names/role.rs`) is
+the one place that says what a pattern may leave out, by `RoleSeg::is_piece` and
+the segment before, and `fits_in_order` (`names/select.rs`) reads it.
 
 **Done when** `seg(tag(LoftSeam))` on a loft whose seam turns selects the
 seam's pieces, and the *Not yet* is gone from `names/README.md`,

@@ -20,7 +20,8 @@
 //!    singular point of the carrier, at the band, which a patch can be
 //!    connected through without being connected in the face: a cone's
 //!    apex, and on a torus the axis, where a spindle or horn torus meets
-//!    itself.
+//!    itself. A cell nearer a cone's apex than that, whose ball does not hold
+//!    it, may be read outside the face, and not inside ([`off_the_apex`]).
 //! 2. **Witness.** A connected patch that meets no point of the face's
 //!    trim on its carrier and no singular point of it lies wholly in one
 //!    component of the carrier minus the trim, so wholly in the face
@@ -76,6 +77,7 @@ use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_place
 use crate::containment::{conic_floor, held_arc_floor};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
+use crate::spline_region::ChartSide;
 use crate::validate::decide;
 
 geom_core::decisions! {
@@ -160,7 +162,8 @@ pub enum CellRegion {
     Undecided,
 }
 
-/// **The verdict on the cell `u × v` of `face`'s stored chart.**
+/// **The verdict on the cell `u × v` of `face`'s stored chart**, or of the
+/// cover of a closed spline chart.
 ///
 /// `u` and `v` are closed ranges of the face's own carrier parameters,
 /// the chart [`Surface::eval`] reads. A face that does not resolve, a
@@ -222,11 +225,41 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let ball = Ball::holding(station, surface.rect_enclosure(u, v));
     let clear_as =
         |row: CellRegionRead, distance: Interval| clear_at_band(row, distance, ball.reach, band);
-    if !(clear_of_singular(surface, station, &clear_as) && clear_of_boundary(boundary, ball, band))
-    {
+    let side = if clear_of_singular(surface, station, &clear_as) {
+        Sides::Both
+    } else if off_the_apex(surface, ball, band) {
+        Sides::OutsideAlone
+    } else {
+        return CellRegion::Undecided;
+    };
+    if !clear_of_boundary(boundary, ball, band) {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), (mu, mv), band)
+    match (
+        witness(body, face, (stored, boundary), (mu, mv), band),
+        side,
+    ) {
+        // It would be as right, but `Inside` is asked for something else.
+        // `Outside` says that the face is not there, and its readers drop
+        // the cell or its station by it. `Inside` is a proof: that two faces
+        // cross (`injective::shown_to_cross`), or that a face stands within
+        // the band of another there. Two faces that share an apex are
+        // conceded to touch within the band of it, and a crossing shown
+        // inside that concession is a question that nothing has asked for
+        // yet. So the two bars differ on purpose.
+        (CellRegion::Inside, Sides::OutsideAlone) => CellRegion::Undecided,
+        (region, _) => region,
+    }
+}
+
+/// **Which sides a cell may be read on**, by how far it stands from its
+/// carrier's singular points.
+#[derive(Clone, Copy, Debug)]
+enum Sides {
+    /// Past the band of each ([`clear_of_singular`]).
+    Both,
+    /// Nearer a cone's apex, and off it ([`off_the_apex`]).
+    OutsideAlone,
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
@@ -342,7 +375,8 @@ fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
 }
 
 /// **Where the face's point door places the point `(u, v)` of `face`'s
-/// stored chart**: [`crate::contfp`] on a plane,
+/// stored chart**, or of a closed spline chart's cover
+/// ([`geom_brep::eval_at_in_cover`]): [`crate::contfp`] on a plane,
 /// [`crate::contain::curved_face_placement`] on a curved carrier. `None`
 /// for a face that does not resolve, a door that refuses, and a curved
 /// door's unread remainder.
@@ -369,8 +403,113 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
-    let station = surface.eval_at(u, v);
+    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
     place(body, face, surface, station, (band, band))
+}
+
+/// **Where `face` holds the place `(u, v)` of its stored chart**, or of the
+/// cover of a closed spline chart, on the sheet that place lies on: what the
+/// walk admits a crossing's stations by.
+///
+/// [`station_region`] asks of the place's point, and a spline carrier may meet
+/// itself, so that point can be in the face by another sheet while the place
+/// lies off the trim. A crossing names places, and one off the trim is no
+/// place of the face. So a spline face's station is placed in its chart
+/// ([`crate::spline_region::spline_chart_placement`]).
+///
+/// **Where the chart gives no side**, on the trim or too near it, the point's
+/// answer is taken, but for one: an interior point of the face that is not
+/// this place's ([`is_its_foot`]). An analytic chart is one to one off its
+/// singular points, up to its turns, so there the point's answer is the
+/// place's.
+///
+/// **What is left to the point**: that a place the chart gives no side, whose
+/// point is in the band of an edge or a vertex of the face, is on it. The
+/// chart may give no side to a place many times the band off the trim
+/// ([`crate::spline_region::ChartSide::Near`]), and there the edge may be
+/// another sheet's.
+///
+/// It is not [`witness`], which places a station of a set already cleared of
+/// the trim and gives no answer for one on it.
+///
+/// # Panics
+///
+/// As [`station_region`] does.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub fn station_on_its_sheet<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    uv: (f64, f64),
+    band: Band,
+) -> Option<FaceContainment> {
+    let surface = body.face(face)?.surface().ok()?;
+    let by_its_point = || station_region(body, face, uv, band);
+    if surface.spline_chart().is_none() {
+        return by_its_point();
+    }
+    let bands = crate::spline_trim::ChartBands {
+        chart: band,
+        clear: None,
+    };
+    match crate::spline_region::spline_chart_placement(body, face, uv, bands) {
+        ChartSide::In => Some(FaceContainment::In),
+        ChartSide::Out => Some(FaceContainment::Out),
+        ChartSide::Near(_) | ChartSide::Unread => match by_its_point()? {
+            // Not decided to be its own foot, the station has no answer.
+            FaceContainment::In => match is_its_foot(body, face, uv, band) {
+                Ok(true) => Some(FaceContainment::In),
+                Ok(false) | Err(_) => None,
+            },
+            at => Some(at),
+        },
+    }
+}
+
+/// **Whether the place of the face that puts the point of `uv` in it is shown
+/// to be `uv`'s own**: the foot the point door found in the trim, and the chart
+/// between the two one point of the wall, its patch over the rectangle they
+/// span decided within the band of the station.
+///
+/// # Errors
+///
+/// The chart's distance from the station that no band decides.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs), lifting through Interval::from_certified
+pub(crate) fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    (u, v): (f64, f64),
+    band: Band,
+) -> Result<bool, geom_core::Escalation<crate::clearance::ClearanceRead>> {
+    let Some(Ok(surface)) = body.face(face).map(|f| f.surface()) else {
+        return Ok(false);
+    };
+    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
+    let read = crate::spline_region::spline_face_placement(body, face, station, band);
+    let Ok((_, Some(foot))) = read else {
+        return Ok(false);
+    };
+    let lifted: Surface<Interval> = geom_core::scalar_map::Reads::read_brackets(surface);
+    let (Some(chart), Some(stored)) = (lifted.spline_chart(), surface.spline_chart()) else {
+        return Ok(false);
+    };
+    // The place's copy beside the foot, which is in the knot domain.
+    let (u, v) = geom_brep::copy_beside(stored, (u, v), foot.uv, band);
+    let span = |a: f64, b: f64| (a.min(b), a.max(b));
+    let centre = lifted.eval_at(u, v);
+    let Some(net) = chart.rect_net(span(u, foot.uv.0), span(v, foot.uv.1)) else {
+        return Ok(false);
+    };
+    for p in net {
+        let off = Margin::of((p - centre).norm());
+        // question-mark: not-a-search — every point has to be decided within the band, so one
+        // that is not, undecided or past it, leaves the foot unshown whatever the others read.
+        if decide(crate::clearance::ClearanceRead::SelfGap, off, band)? != Sign::Zero {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `held` is the band the station's premise (it lies on the face's own
@@ -429,16 +568,19 @@ fn place<T: geom_brep::ScalarLanes>(
 ///
 /// A chart's singular point is no reason for `band` on a sphere, whose
 /// region is read in space, a ring torus, which stays off its axis, or a
-/// cone. A cone's door reads which nappe the centre is on, by the sign of
-/// its height over the apex, and refuses where that height is within the
-/// band returned. The centre lies on the carrier, so past any rounding that
-/// sign is the nappe, and the band's bottom is half an edge's certified
+/// cone. A cone's door reads which nappe the centre is on once, by the sign
+/// of its own height over the apex, and refuses where that height is within
+/// the band returned ([`crate::ruled_region`]). The centre lies on the carrier,
+/// so past any rounding that sign is the nappe, and the band's bottom is half an edge's certified
 /// error, never under half the `ε` it was certified at. An edge's nappe is
 /// read past the band's top, no less than the edge's own distance from the
 /// carrier. So the apex is not asked to be far:
-/// - a cell and a set about a piece hold no point within `band` of it
-///   ([`clear_of_singular`], [`cuts_in_one_piece`]), though on a flat cone
-///   the centre's height may be;
+/// - a cell read `Inside` and a set about a piece hold no point within
+///   `band` of it ([`clear_of_singular`], [`cuts_in_one_piece`]), though on a
+///   flat cone the centre's height may be;
+/// - a cell read `Outside` may be as near it as its own ball allows
+///   ([`off_the_apex`]). Its centre is off every stop past the stop's error,
+///   the apex among them where the face has it for a vertex;
 /// - a path's station ([`path_on_face`]) may be as near the apex as the
 ///   apex's own error as a stop. The door reads a point against the face's
 ///   vertices first, and the apex is one wherever the face holds it (tier
@@ -547,7 +689,8 @@ impl Ball {
 
 /// Is the carrier's singular set decided clear of the ball: the
 /// singular points of its one home but a sphere's poles, and a torus's
-/// or spindle sheet's axis.
+/// or spindle sheet's axis. A cell off a cone's apex by less is asked again
+/// ([`off_the_apex`]).
 ///
 /// A sphere's poles are not read. The carrier is a smooth sphere there,
 /// so a patch through a pole is connected in the carrier minus the
@@ -586,6 +729,34 @@ fn clear_of_singular(
         _ => true,
     };
     points_clear && axis_clear
+}
+
+/// **Whether a cell's ball holds no point of a cone's apex**, by certified
+/// distance and no band: what a cell nearer the apex than
+/// [`clear_of_singular`] asks is read `Outside` by, and never `Inside`
+/// ([`cell_region_lifted`] says why).
+///
+/// **Why `Outside` is then right.** The patch is connected, and with the
+/// apex out of its ball it lies on one nappe. The face ends in its double cone
+/// at its trim, so the patch, clear of every stop, is in the face whole or off
+/// it whole, however near the apex is. Which of the two the station says. Its
+/// nappe is read once, by its own height over the apex, at the trim's error
+/// ([`placement_band`]), and a height that does not decide places nothing.
+///
+/// - **An edge that ends at the apex, and the apex where it is a vertex, are
+///   stops**, so a cell nearer either than its error is undecided. The vertex
+///   is the only one where the edge is a seam, which is no stop, or where the
+///   vertex is a loop alone.
+/// - **A cap that holds the apex with no vertex there** has none for a stop:
+///   the ball alone keeps a cell off it.
+///
+/// **A cone alone.** A sphere's poles are no singular point of the sphere, and
+/// a ring torus never comes near its axis. A spindle sheet's apexes and a spline's
+/// collapsed side are kept at the band: their faces' stations are
+/// placed at the band as well, so a finer reading here would place nothing.
+fn off_the_apex(surface: &Surface<Interval>, ball: Ball, band: Band) -> bool {
+    let apex = surface.cone().map(geom::Cone::apex);
+    apex.is_some_and(|apex| ball.clear_of_point(apex, StopError::Certified(0.0), band))
 }
 
 /// The brackets of an edge's carrier, its spline spans' pieces kept as they
@@ -1137,7 +1308,9 @@ pub(crate) enum ClearedBy {
 ///   elsewhere. `m` falls as `|θ|` grows from `0` to `π`, so those angles
 ///   are one interval about `0`, or the whole turn: a disc, or a belt
 ///   round the nappe, and either is connected.
-/// - **A spheroid, a spindle sheet, a spline, a fitted surface**: not read.
+/// - **An elliptic cylinder, a spheroid, a spindle sheet, a spline, a fitted
+///   surface**: not read. A ball between the two flat sides of a thin oval
+///   wall cuts it in two pieces.
 pub(crate) fn cuts_in_one_piece(
     surface: &Surface<Interval>,
     piece: &NearPiece,
@@ -1152,15 +1325,17 @@ pub(crate) fn cuts_in_one_piece(
         SurfaceKind::Cone => {
             let radius = Interval::from_bounds(within, within);
             surface
-                .frame()
-                .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
+                .cone()
+                .and_then(|cone| piece_off_plane((cone.apex(), cone.axis_unit()), piece))
                 .is_some_and(|height| {
                     clear_at_band(CellRegionRead::ApexPlaneGap, height, radius, band)
                 })
         }
-        SurfaceKind::Spheroid | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => {
-            false
-        }
+        SurfaceKind::EllipticCylinder
+        | SurfaceKind::Spheroid
+        | SurfaceKind::Spindle
+        | SurfaceKind::Nurbs
+        | SurfaceKind::Approx => false,
     }
 }
 
@@ -1384,8 +1559,11 @@ fn open_range(surface: &Surface<Interval>, axis: usize, (lo, hi): (f64, f64)) ->
 /// **No path crosses a singular line.** A sphere's latitudes, a spindle
 /// sheet's tube angles and a spline's domain each end there, and a path's
 /// places are the chart's own. A cone's slants run through the apex onto the
-/// other nappe, so a path whose places lie on both nappes is refused. That
-/// costs a valid body nothing: there the apex is a vertex of the face, a
+/// other nappe, so a path whose places lie on both nappes is refused, a
+/// place's nappe the sign of the cone's radius there and not of its `v`,
+/// which is measured from where the cone is held. A place whose radius is
+/// not told from zero is the apex, to a rounding. The refusal costs a
+/// valid body nothing: there the apex is a vertex of the face, a
 /// stop that such a path meets. So the singular points need no clearing, as
 /// a cell's ball does ([`clear_of_singular`]), and a path may end at one or
 /// pass as near it as the stop's error.
@@ -1410,8 +1588,14 @@ pub(crate) fn path_on_face<T: geom_brep::ScalarLanes + CertifiedBounds>(
         side_of_station(body, face, (stored, boundary), uv, band) == CellRegion::Inside
     };
     let [from, to] = path.places;
-    let both_nappes = from.1.min(to.1) < 0.0 && from.1.max(to.1) > 0.0;
-    if surface.kind() == geom::SurfaceKind::Cone && both_nappes || !clear(path) {
+    let both_nappes = surface.cone().is_some_and(|cone| {
+        let radii = path
+            .places
+            .map(|(_, v)| cone.radius_along(Interval::from_certified(v)).ends());
+        let on = |side: fn(geom_core::Ends) -> bool| radii.into_iter().flatten().any(side);
+        on(|radius| radius.hi() < 0.0) && on(|radius| radius.lo() > 0.0)
+    });
+    if both_nappes || !clear(path) {
         return false;
     }
     if holds(to) || from != to && holds(from) {
@@ -1477,9 +1661,9 @@ fn side_of_station<T: geom_brep::ScalarLanes + CertifiedBounds>(
         clear: chart_clearance(body, face, (stored, boundary), band),
     };
     match crate::spline_region::spline_chart_placement(body, face, uv, bands) {
-        Ok(Some(FaceContainment::In)) => CellRegion::Inside,
-        Ok(Some(FaceContainment::Out)) => CellRegion::Outside,
-        Ok(_) | Err(_) => CellRegion::Undecided,
+        ChartSide::In => CellRegion::Inside,
+        ChartSide::Out => CellRegion::Outside,
+        ChartSide::Near(_) | ChartSide::Unread => CellRegion::Undecided,
     }
 }
 
@@ -2530,10 +2714,10 @@ pub(crate) mod margin_rows {
                 Box::new(move |rho, _| rho - r),
             ),
             Shape::Cone(a) => (
-                Surface::Cone {
-                    frame: along(-h / a.sin()),
-                    slope: geom::ConeSlope::fixture_half_angle(a),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    along(-h / a.sin()),
+                    geom::ConeSlope::fixture_half_angle(a),
+                )),
                 Box::new(move |rho, z| rho * a.cos() - z * a.sin()),
             ),
             Shape::Sphere(r) => (
@@ -2951,7 +3135,7 @@ pub(crate) mod margin_rows {
         let carrier = match curve.carrier() {
             geom::Curve3::Line(l) => geom::Curve3::line(
                 l.origin + off[0],
-                geom_core::UnitVec3::squared(l.dir.get() + (off[1] - off[0])),
+                geom_core::UnitVec3::along(l.dir.get() + (off[1] - off[0])),
             ),
             other => panic!("a line: {other:?}"),
         };

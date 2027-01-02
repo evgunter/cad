@@ -249,6 +249,7 @@ proved to be that branch. Dispatched. Tier: single, full.
 - 2026-12-26 — **Cause 2 is two mechanisms.** A march's last step can land in the band just past the edge's ball, and a whole loop grazes its own ball from inside, so the sweep cannot decide a cell there. **My rulings:** a state in the band at the ball is taken by its sign, for every caller whose certified ends decide the arc, since where a step lands says nothing of the surfaces (`march-exit`, its own PR from main, since the Boolean marches there too); then the sweep gets a domain apart from the pose's region, the edge's own ball first and twice it only where a cell stays undecided (`section-past-the-edge`, on PR 11562). Refused: a wider ball alone, which moves the graze and refuses other edges. Tier: single, full, each.
 - 2026-12-26 — **`march-exit` is dropped: SSI has built it** (`ssi/region-bounds-the-search`, 218a23a5a8a, no PR yet), and more fully. `section-past-the-edge` goes on PR 11562 and that branch, and lands after it. SSI's orchestrator is told. **The pitfall:** I ruled on a change to the shared march without running `work.py territory` on it, and the lane found the owner's branch.
 - 2026-12-26 — SSI's session does not answer to messages from here, so what we ask of it is on its log.
+- 2026-12-26 — **From NEWVERBS:** recognition leaves a patch a spline where one of its sides runs past a period of the surface that it would be promoted to (`runs_past_a_period`, `Reading::RecognizedPeriod`): such a chart has no image for that side. Found on a thread's crest over whole turns (`work/newverbs/a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half.md`). A file that itself states a cylinder with an edge wound more than once is still refused, as `AzimuthPeriodExceeded`.
 - 2026-12-26 — **PR 10471 merged** (`coaxial-blends`), second look APPROVE, no finding above NOTE: 15,228 Boolean results on both trees, none lost and 2,195 more built, each at its closed form. **`shared-curves` goes to the same session.** PR 11543 is APPROVE too, no finding above NOTE; a test of a turned ring with arc sides goes in with `near-equal-rods`.
 - 2026-12-26 — **PR 11639 opened** (`split-row-image`, the P0 row of an elbow cut across its joint), my read done, single full review dispatched. Two causes: a split child kept its parent's image of a shared row, and a Boolean restated that row as a tangency, which a torus's meridian cannot certify. 256 of 256 elbow cuts at 1e-9, 255 at 1e-6, no volume wrong. The survey of round trips starts.
 - 2026-12-26 — **Cloud sessions start again,** so two units get sessions of their own: `conic-cut-cones` (P0, taken over from the assembly lane, which has PRs 11408 and 11529 to finish) and `touching-pieces` (P1, `a-rod-cut-by-a-rod-of-its-own-radius…`, stacked on PR 11562: what a contact record claims and who may make one comes first, as a sketch). Tier of both: single, full.
@@ -256,3 +257,197 @@ proved to be that branch. Dispatched. Tier: single, full.
 - 2026-12-26 — **The touching halves: the row's cause is wrong, and the unit became a design question.** Import does look between two solids and records plain touches (blocks at an edge or a corner come back). It refuses whatever else the census says, "could not look" at a curved pair included, where a native `⊔` reports that and refuses nothing. Nothing ratified says what a file's solids get, so it is weighed by designers and goes to Ev; `a-pressed-assembly-we-export-is-refused-at-import` and dm1 are the same question. The lane builds the finding-on-the-result form meanwhile, unmerged, and measures what flips and whether a re-imported body answers unlike the native one without saying so.
 - 2026-12-26 — **What the refusal at import holds back.** With findings between solids reported and not refused, a later Boolean on the re-imported body can build a solid that touches itself and say nothing, where the native body, which has its records, refuses or records it (two rods side by side as a tool; a block through a touch). The same comes from the native `⊔` where its census could not look. So the hole is the Boolean's or the `⊔`'s, and import's refusal hides it. The `touching-pieces` lane reproduces it by a public door and files it; both designers get the fact once their first reports are in.
 - 2026-12-26 — **PR 11653 (`[ev]`): a file with several solids is an assembly of them.** Three questions: nothing between two solids refuses; an op that makes one solid of several pieces answers for how they meet; a round trip promises the solids and not the records. Both designers agreed after one round. **The hole is reachable without a file**, by a public door, and narrow: two touching rods put together by `Doc.assemble` and cut out of a block give one solid that touches itself along a line, unstated; the evaluation and export say nothing, `run_checks` lists it, import refuses the file. Said as a list or as a union the same cut refuses. It is EMBEDGATE's P0 embedding row, where the lane added the case. The `touching-pieces` branch holds the import half, unmerged, until Ev answers and the joining rule stands. The lane goes on with what flips in the tests and the corpus.
+- 2026-12-26 — **What reporting instead of refusing flips: two pins, both dm1's**, which comes in as 7 solids with 48 findings (30 could not look, 18 touches unrecorded, no overlap). The other third-party files were not to be had. By reading: what EMBEDGATE and REACHHOLD land goes to the check on a finished solid and not to the `⊔`'s census, so a curved touch between two solids of an assembly stays "could not look" with nobody building it. PR 11653 says so now; the lane looks for its row or files it.
+- 2026-12-26 — **Ev: yes to all three on PR 11653.** The joining rule comes first, then import. EMBEDGATE's gate asks it in general and is not close, so the `touching-pieces` lane builds it narrowly now, in one place in the Boolean's finish, to be retired by the gate; sketch first, with the price measured. The import half waits on its branch.
+- 2026-12-26 — **A union leaves the touch unstated too**, where it is at points: two rod halves built one by one, assembled, and joined by a bar. The lane had said that unions refuse, from touches along lines alone. The body of PR 11653 says so now. The joining rule has to hold for unions and cuts alike.
+- 2026-12-26 — **PR 11653 is on main.** `a-pressed-assembly-we-export-is-refused-at-import` is a build now, held for the joining rule.
+- 2026-12-26 — PR 11562 (bends with computed edges): review APPROVE-WITH-FIXES, no wrong body. A crease knot just inside an edge's end is newly refused in some files, and a vertex near two passes of its curve picks one in silence. Fixes with the lane; I read the delta.
+- 2026-12-26 — **PR 11562 is held: the survey finds ten ordinary parts it loses** (of 500 at 1e-9: crossing bores, crossing bars, blocks with several holes), beside 45 it gains. The review had drawn 282 round trips and lost none. Suspected: the search ball that now ends at the edge, which section-past-the-edge cures; the lane measures that.
+- 2026-12-26 — **The joining rule is sketched, and its price is nothing seen so far**: 95 ops in the fast tests join pieces, none newly refuses. It asks the result face pair by face pair, and the operand's census only where the result reads nothing; either alone refuses sound bodies. In `Held::joined`, one question with the area one. Agreed; built next, off main.
+- 2026-12-26 — PR 11529, second look: APPROVE-WITH-FIXES. A file that links both placements to the first of two uses refuses, and that stands: the link is the only record of which use a placement is of, so there is no one plain meaning. Fixes and main's merge with the lane; I read the delta.
+- 2026-12-26 — PR 11639, review: one MAJOR. A smooth joint cut and united stays cut, since the kept row is an `Intersection` and `joinable` joins one only where the surfaces cross. The split half held. Fix with the lane: teach `joinable` a smooth row if that holds; then a second look with the same draw.
+- 2026-12-26 — **Near-equal rods: draft PR 11709.** All 14 radii come back at 1e-9; at 1e-6 the eight distance refusals do, 0.3 and 0.49999 wait on section-past-the-edge, 0.499999 is our own union. In review (`importgate/review-near-equal-rods`).
+- 2026-12-26 — **PR 11408's report has a new name** (from ONEROUND, PR 11642): how far the two readings of a crosswise pair stand apart, where the band does not tell them apart, was a `PlacementReMinted` row, a kind that is gone. It is now a row of its own, `NormalizationKind::PlacementReadAsStated` (`placement_read_as_stated` in Python). What refuses is unchanged.
+- 2026-12-26 — **Hex nuts come back: draft PR 11714** (cones cut in a hyperbola, 400 of 400 against none, at three ε; nothing lost in the draw). In review. Cones cut by two planes wait on PR 11562. Some cuts near the apex read back with a volume outside the pads, on main as well: the lane and the reviewer both look at by how much.
+- 2026-12-26 — **PR 11562's ten lost parts are traced, and all come back on the stack.** The edge's own ball cuts the section at the edge's end, where a march's fit is loosest, so import starts its search a step wider (1.25, then 1.75 and 3). **PR 11562 and section-past-the-edge therefore land as one PR, after SSI's branch**; asked SSI on its log. **PR 11529**: second fix pass read; merging on a green gate.
+- 2026-12-26 — **The joining rule newly refuses one sound shape**: two hollow-ended rod halves up to 0.3 apart (radius 0.5), joined by a bar. The rule stays, since "could not look" may be a real touch. The lane first tries to settle such a pair by the two solids' own hulls; failing that, a P1 row. Told Ev.
+- 2026-12-26 — **The round-trip survey is in** (PR 11721): about 1,670 of our own bodies, none wrong, seven causes of refusal, one row each. Ours are dispatched: `importgate/two-bands` (P0 the circle between two bands, then P1 the loft's corner edge) and `importgate/holes-in-spline-walls` (P0 a spline wall against a quadric, P1 a ring in a spline wall). Both by cloud sessions, single full review each.
+- 2026-12-26 — **Correction to the entry on the joining rule's price**: rod halves moved apart along the rod build under the rule at every gap tried. What is refused is a rod's hollowed end standing 0.1 off the crossing rod's wall, one inside the other's hollow. The lane measures ordinary joints with clearance (a pin in a bore, coped ends) before it goes on. Told Ev.
+- 2026-12-26 — **PR 11529 is merged**: what a file states of a shape and is not read refuses or is reported, and an assembly that uses a part more often than it places it refuses. Two P0 rows close. Left: a P1 row, for a lost copy where nothing followed says whose a shape is; its lane first finds out whether any exporter writes that.
+- 2026-12-26 — **PR 11709's review stopped it: one MAJOR.** Its new path holds the built edge to the printed one and not the converse, so an edge that is nearly a whole loop can be built the short way round, and a wrong body imports without a word (a file made by hand; main refuses it). Fix pass out: the two trims have to cover each other. Second look by the same reviewer.
+- 2026-12-26 — **The joining rule no longer refuses ordinary joints with clearance.** As sketched it refused a rod coped to a crossing rod with 0.1 between them, in one order of a plain union and not the others. Where the census only "could not look", the op now unites the two pieces alone, by the n-ary door's own reader, and takes them as apart if that records no meeting. Pins, coped ends, crossed rods and balls with clearance build; the touches and the kisses inside both walls still refuse.
+- 2026-12-26 — **PR 11714 (hex nuts): APPROVE-WITH-FIXES, no MAJOR.** The bound held on 50,000 hostile nets, and the volumes near the apex are right to within ε. Fixes out: a cut at a cusp could move an end; edges with widely spread weights pass at rest unread, and keeping the pieces already computed settles most. I read the delta and merge.
+- 2026-12-26 — **Holes in spline walls: sketch agreed.** The reader exists (`ImplicitSection::read_about`, one certified branch through the printed middle) and import never asked it. Three PRs: the ringed spline face, the edge, then the vertex where a drill crosses a loft's corner edge (that row goes to P0). It uses the two-way cover check that PR 11709 is getting. PR 11729 merged: the lost-copy leftover is P3, since no file or exporter was found that writes it.
+- 2026-12-26 — **PR 11733 is merged**: two bands of one round wall come back with the circle between them, and two corpus documents with it. My own read, no second reviewer. New P1 row for the ellipse of a slanted cut, which the same lane takes after the loft's corner edge (whose row named the wrong pair of walls: it is a straight cap rim).
+- 2026-12-26 — **Shared curves: draft PR 11739, in review** (`importgate/review-shared-curves`, single full). One table of the closed-form curves that two walls share, with a tag that says what may rest on each; import lets the printed curve choose. 14,632 answers at 1e-6: none lost, 72 new. A fourth tag, `SidedBeside`, is agreed: a cone's one nappe touched and the other crossed.
+- 2026-12-26 — **Rings in a spline wall: draft PR 11743, in review** on ab104383b0. It stands on PR 11562, without which none of our pocketed walls comes back (1e-9: 9 of 26 on main, 26 here). It found **two more files that 11562 loses** (posts through lofted walls, stated at 1e-5 m); 11562's lane traces them, and 11562 stays held. **The joining rule** is written and its own tests pass; full suites are running.
+- 2026-12-26 — **A cone cut in a hyperbola or a parabola reads back: PR 11714 merged** (P0 closed). In 351 random bodies nothing reads worse than on main and 78 more come back. The gate was red twice for main's own reasons: a doc link in `screw_fit.rs` (PRs 11748 and 11749), and a chord-join row whose fixture fails at 1e-6 (`work/green/main-red-a-chord-sites-fixed-offset-is-inside-the-band-at-1e-6.md`). The doc gate's workspace pass was run by hand on the merge with current main and is clean. **Next for that lane**, raised to P1: some cones less a ball or a torus refuse on import. Traced: the bodies are the same bit for bit, the at-rest census that only import runs asks where the cone's own apex stands beside the other solid, and every ray from it counts as a graze. The cure is in `crates/topo/src/solid_contain.rs`, INSIDE's reader, taken here because INSIDE has no orchestrator.
+- 2026-12-26 — **11562's lost files**: the two posts through lofted walls come back, and the cause is proved (a section taken for a line at the file's band and held at the run's). The start of the search is now a check that the edge ends a whole span of the fit inside the branch. Surveys running before the fold.
+- 2026-12-26 — **Main did not compile for about 14 minutes** (PRs 11713 and 11177, each green alone, met on `UnitVec3::squared`). The cone lane saw it; cured by PR 11755, compiled before the merge. BOXFINISH opened the same change as 11754 at the same time, so that one is empty now.
+- 2026-12-27 — **State.** Reviews in, no MAJOR in any, fixes out: 11739 (shared curves; my ruling: a relation the file's band leaves undecided and the run's band decides, with nothing moved, is not `[import]`'s ambiguity), 11743 (rings in a spline wall). 11709 (rods of nearly one radius) has its fixes in, second look to come. In review: 11758 (a cone's missing apex in point-in-solid). 11760 (a loft's cap rim) read by me, held for a measurement on rounded files. 11562 waits on its surveys and on `ssi/region-bounds-the-search`, which has not moved since 26 December 17:00Z; Ev is asked whether SSI is running.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11739 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-27, 01:45Z — state of the open units
+
+- **11770** (the joining rule, `importgate/joining-rule`, code made on
+  `importgate/touching-pieces`): in full review. The rule did not count a
+  shared point key as a stated touch, so it refused halves that main joins
+  soundly. The fix is coming. Import's own change for touching solids
+  follows it.
+- **11639** (elbow joints): the second look found that lofts whose seam
+  turns from convex to concave refuse. A definite crease anywhere on the
+  edge now settles it. The new head goes to the reviewer.
+- **11709** (rods of nearly one radius): every built edge is read against
+  the printed one, both ways, lines and circles in closed form. Still to
+  do: an arc printed as its whole closed curve, started inside the arc.
+- **11739** (shared curves): approved, and its fixes are read. A wall that
+  import itself moved is not the file's word, so a curve of such a wall has
+  to hold at the file's band too. It merges after one small fix.
+- **11758** (a cone's apex in point-in-solid): approved with fixes.
+- **11760** (a loft's cap rim): rounded files were lost and are back. It
+  merges once its suites are in and the delta is read.
+- **11743** (rings in spline walls) and **11562** (marched results) wait on
+  `ssi/region-bounds-the-search`, which has no PR and has not moved since
+  2026-12-26. Whether SSI or this program finishes it is asked of Ev.
+
+## 2026-12-27, 02:35Z — 11760 and 11739 merged
+
+- **11760** (a loft's cap rim is its wall's row where the cap holds it at
+  the run's band). Its first version lost 96 of 96 rounded files that main
+  read, which only a draw of shifted files showed. A form that import picks
+  is chosen at the band that the edge is built at.
+- **11739** (which curves two walls share is read in one place). Merged
+  after its gate: every red there has a row on main, four in the slow set,
+  one at 1e-6.
+- **11709**'s second look: one MAJOR left, an arc whose closed printed
+  spline starts inside it.
+
+## 2026-12-27, 05:10Z — 11758 and 11709 merged; the joining rule is at its gate
+
+- **11758** (a ray through a cone's apex) and **11709** (rods and bends of
+  nearly equal radii, and the two-way cover check of a built edge) are on
+  main. A closed printed curve that starts inside its arc is read across
+  its own start.
+- **11770** (an op settles how the pieces it joins meet): reviewed. Its
+  one MAJOR was a tie by shared point that was not counted. A finding that
+  `census_finding_solids` places nowhere is skipped by the rule: a fix of
+  its own follows, and then the import change (a file's findings between
+  two solids are reported and not refused).
+- **11639** (a pipe cut across its joint): approved. All of its sweep reds
+  are main's; two were filed for GREEN.
+
+## 2026-12-27, 09:00Z — the joining rule and its import half are on main
+
+- **11770**, **11835** and **11836** merged, each after a full review. An op
+  refuses to join two pieces whose touch nothing states, and import reports
+  what lies between a file's solids. 11828 moved one slow test to the more
+  definite refusal that main now gives.
+- **11770 turned a slow `sweep` test red**
+  (`a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each`): its refusal is
+  the rule's, and the test is being re-pinned. The slow sets were not run
+  before the merge. The slow tests on operands of several solids are being
+  run now.
+- **11836's hosted gate never ran**: a push and an undraft in one second
+  left the draft run, whose `gate ok` is green with every job skipped.
+  Read the lint job before you believe a green gate. It merged on its
+  lane's runs.
+- **The 1e-6 survey** (753f9419a53 against eb0950bb039, about 2,600 parts a
+  side): none of 11639, 11709, 11758, 11739 and 11760 lost a file. Its 1e-9
+  half is running.
+- **11824** (slant cuts): reviewed, fixes in, last checks running. **11743**
+  (holes in spline walls, 51 of 51 back at 1e-9): in full review.
+- **11562** has main's lofted-wall losses left, and then its fold. It and
+  11743 wait for `ssi/region-bounds-the-search`; Ev is asked on 11562 who
+  finishes that branch.
+
+## 2026-12-27, 12:05Z — slant cuts merged; 11562 is whole and in its second look
+
+- **11824** merged (slant cuts inside one wall). Its follow-up: a hyperbola
+  that overruns by 1 to 10 uncertainties refuses where a longer one comes in.
+- **11862** re-pinned the kissing balls. A search of 721 slow tests on
+  operands of several solids found no other test that the joining rule breaks.
+- **The survey of main is done**: no file lost at 1e-9 or 1e-6 by five of our
+  merges. Four loft cuts were lost at BOXFINISH's 11156 (row on their folder).
+  The pad's rule for a volume that moved by what the import reports is on
+  `importgate/survey-pad-rule`.
+- **11562** holds `importgate/section-past-the-edge` now. Against main: 7536
+  readings back for 7226 at 1e-9, 7256 for 6751 at 1e-6, none wrong, seven
+  lost, each named in its body. **When it lands**: main merged again, SSI's
+  branch in first, and `geometry::taken` of 11786 joined with `spline_trim`
+  if that is on main (agreed with NEWVERBS).
+- **11743**: reviewed, one MAJOR (the printed curve is not asked for a whole
+  loop), being mended.
+
+- 2026-12-28 — **From EMBEDGATE, on the cut by two touching rods:** the gate refuses `block − (rod ⊔ rod)`, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12, as `BoundaryMeetsItself` at `(0.5, 0, 1.5)`. It does not record the touch. Your own rule (`JoinedTouchUnsettled`) is not in its tree yet; it names the two pieces, which the gate's finding does not, so we suggest keeping it when the gate lands. The gate also refuses `p` and `q` by themselves, which are sound: `work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md` holds that, and PR 10175 embeds both. (EMBEDGATE)
+- 2026-12-29 — **From SECTARMS: `two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another` has a pose** (PR 12185): a block less a ring and a rod that touch twice, with one touch on record, builds with the second touch unsaid, and did so before SECTARMS changed the rule. `JoinedPieces::states` now also counts a record that the op parted, for two pieces that each hold a part of it. It may be worth more than P2. (SECTARMS orchestrator)
+
+## 2027-01-02, 02:00Z — usage is back; SSI's branch is ours to land
+
+- **Ev (PR 11562, 29 December)**: we may pick up `ssi/region-bounds-the-search`
+  or wait for SSI. Taken: we pick it up, since two P0 PRs wait on it, and the
+  lane that stacked on it has solved most of its conflicts with main. It lands
+  from `importgate/region-bounds-the-search`, tier single, full. The
+  alternative, to wait for SSI's restart, would have cost the time of its
+  merge and review again.
+- **11562**: second look APPROVE-WITH-FIXES; joined with main on
+  `importgate/marched-results-with-main`. **11743**: second review
+  APPROVE-WITH-FIXES, being mended. **11932** (easy rows): gate green, waits on
+  one check of a new refusal. **11893**, **11892**, **11894** merged.
+- **Order of landing**: SSI's branch, 11562, 11743, then the closed-form rule.
+
+## 2027-01-02, 06:40Z — the region branch approved; the cones
+
+- **PR 12424** (SSI's region branch): single full review found two MAJORs,
+  both mended: pins that the merge took from the wrong side, and sections that
+  an apex just outside the ball made refuse (12 of 594 poses). APPROVE at
+  1f285a20d72, subject to draws of lofts. Nothing of main's is lost in 2,232
+  bodies. Adjudicated as a row and not as a fix: one pose of some 230 beside an
+  apex that the partner misses by microns, since main refuses its neighbours in
+  the same scattered way.
+- **11932** merged. Its reviewer's sort of refused cones led to **PR 12431**
+  (which bound of a cone is outer where no label says), in review. A cure of
+  `rooted` was taken out of it again, since 11743 reads the same corners and
+  more of them.
+- **11743** approved (third review), waits for 11562.
+- **A design question for later**, no lane on it:
+  `a-corner-of-four-faces-printed-coarser-than-eps-has-no-point`.
+
+## 2027-01-02, 07:55Z — the region branch is on main
+
+- **12424** merged (c5bba35ba43). Its loft draws are the same as main at 1e-9
+  and 1e-6. Two readings at the ε that the gate does not run: one test's bar
+  asks for more than ε gives at 1e-6 (a small PR follows), and a thin rod's
+  sweep is over its bar at 1.37e-12 on main alike (a row).
+- **12431**: F1 of its review mended, being read again.
+- **Next**: 11562, then 11743, then the closed-form rule, and the grading
+  beside a cone's apex as a PR of its own.
+
+## 2027-01-02, 14:30Z — marched results are on main
+
+- **11562** merged (b1354fb3ccb), after a third look: 3,672 readings and 1,845
+  cone tips, nothing of main's lost, no wrong body. The P0
+  `a-result-with-a-marched-edge-…` is closed; what still refuses has rows.
+- **12431** (which bound of a cone is outer) and **12439** (12424's pins at 1e-6)
+  merged before it.
+- **11743** holds 11562 and is in its fifth look. Its join lost 17 narrow cones
+  and two drilled walls at first, all mended on the branch.
+- **A regression of main that is not ours**: PR 11224 (fitted spans) made a rod
+  cut by a ball refuse its volume from 1e-7 to 2e-6, and some bored balls their
+  import at 1e-9. Found by 11562's third look and bisected; a row follows.
+- **The slotted cone** that waited on 11562 reads at 1e-9 and 1.37e-12 now, and
+  still refuses its winding at 1e-6; to be asked again once 11743 is in.
+- **Topo and sweep whole at 1e-6 on main**: 39 red of 15,984, each named in an
+  open row. Which of them 12424 made red is being read.
+
+## 2027-01-02, 16:20Z — holes in spline walls are on main
+
+- **11743** merged (3aebeb8233d). Its last looks cost it three cures: narrow
+  cones' bounds as seen along the axis, a touch beside a crossing, and a whole
+  loop cut at a knot. Its gate was red on rows of main's and on two timings, as
+  its comment says.
+- **No P0 row is open.** In hand: the closed-form rule for a flat spline wall's
+  section (the author of 11743), then the two closed-wall P1 rows and the sliver
+  beside a fitted knot; **PR 12458**, short steps beside every cone's apex, in
+  review.
+- **The reds of topo and sweep at 1e-6**: the same 39 on the main before 12424,
+  so none is that PR's. The rows that name them are being brought up to date.

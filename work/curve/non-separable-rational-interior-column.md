@@ -2,12 +2,25 @@
 id: non-separable-rational-interior-column
 kind: issue
 title: An interior column of a chart whose weight net varies along both parameters has no exact class - the composite bound without a tube
-status: open
+status: closed
 opened: 2026-09-04
+closed: 2026-12-29
+pr: 12176
 priority: P3
 cost: M
 ---
 
+## Closed
+
+Built by the cheaper route below, for a plane that cuts a rational wall of
+revolution along its meridian (SPLICE, PR 12176). `seam_envelope`
+(`crates/geom-brep/src/pcurve_cache.rs`) takes such a column from
+`nurbs_iso::interior_iso_u_of_any_weights`, reads the weights at the carrier's
+scale, and charges what they part by. Row: `interior_iso_column.rs::a2b_*`.
+`interior_iso_u` itself still refuses the net, since its callers state the row as
+geometry: an offset of such a wall is not built.
+
+What follows is the row as it stood.
 
 ## The residue
 

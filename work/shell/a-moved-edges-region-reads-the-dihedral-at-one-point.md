@@ -18,6 +18,19 @@ Filed by SHELL's moved-region unit (`the-offset-lane-asks-the-section-value-over
 
 **This costs hit rate, not soundness.** `replace_face::inside_its_reading` holds every derived section's edge, once its ends are read, inside the ball its poses were read across (`offset_moved_edge_in_region`). An under-sized ball therefore refuses (`ReplaceFaceError::MovedEdgeOffRegion`) or escalates; it never answers.
 
+**A corner past the ball is served.** Where a corner of the moved edge lands
+outside the ball, the section is read again over one that holds both corners
+(`replace_face::past_its_reading`), so a loop's tip that outruns its middle
+builds. An edge that bows out of the ball between two corners inside it is read
+again over one that holds the edge (`replace_face::over_a_wider_ball`). What is
+left is a pair with no root to place a corner by before the section is read, and
+the cost of the second reading.
+
+**Two ruled walls with a bounded section no longer use this ball**: they are read
+over one that holds the whole section (`geom_brep::pair_section::whole_section_ball`).
+It serves a plane beside a cylinder or a cone, walls that share a ruling's
+direction, and a loop that is not followed whole.
+
 ## Done when
 
 The slide reads a certified lower bound on the dihedral's sine over the old edge's span, and each surface's move as a distance rather than an implicit residual, so the ball holds the moved edge over a wider range of moves. A row with the sine dipping along the edge, and one with a large move off a thin cylinder: refused today by containment, served once this lands.

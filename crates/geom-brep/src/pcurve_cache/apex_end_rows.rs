@@ -49,10 +49,28 @@ fn cone(alpha: f64, oblique: bool) -> Surface<f64> {
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
-    Surface::Cone {
+    Surface::Cone(geom::Cone::at_apex(
         frame,
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
+}
+
+/// `s`, held at its apex, held `0.6` up its axis instead: the same cone at
+/// its circle there.
+pub(super) fn at_a_circle(s: &Surface<f64>) -> Surface<f64> {
+    let cone = s.cone().unwrap();
+    let (frame, up) = (cone.apex_frame(), 0.6);
+    Surface::Cone(geom::Cone::at_circle(
+        frame.with_origin(frame.origin() + frame.axis() * up),
+        geom::Radius::fixture(up * cone.slope().get(), geom_core::Tol::witness()),
+        cone.slope(),
+    ))
+}
+
+/// A cone's apex and its frame's axes.
+fn apex_axes(s: &Surface<f64>) -> (Point3<f64>, [Vec3<f64>; 3]) {
+    let frame = s.cone().unwrap().apex_frame();
+    (frame.origin(), [frame.u_ref(), frame.v_ref(), frame.axis()])
 }
 
 /// Which ends of a carrier lie on the apex.
@@ -111,11 +129,11 @@ fn net_on(
     add: &[f64],
     (lambda, shift): (f64, f64),
 ) -> Curve3<f64> {
-    let Surface::Cone { slope, .. } = *surface else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = slope.sin_cos();
-    let (o, e) = projected::chart_frame(surface).unwrap();
+    let (sa, ca) = cone.slope().sin_cos();
+    let (o, e) = apex_axes(surface);
     // Power-basis coefficients of the three frame channels.
     let (x, y, z): (Vec<f64>, Vec<f64>, Vec<f64>) = match ends {
         Ends::Both => (
@@ -175,24 +193,29 @@ fn net_on(
 /// two scales: `0.7`, and `2000` band zeros, small enough that the pieces
 /// by the apex lie within the band of the axis at any ε (the march's
 /// arcs at the default ε have spans that short). The small carrier's
-/// tangent at the apex stands at its coordinates' rounding.
+/// tangent at the apex stands at its coordinates' rounding. Each is read
+/// on the cone held at its apex and on it held at a circle.
 fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
     let mut out = Vec::new();
     for oblique in [false, true] {
         for alpha in [0.5_f64.atan(), 0.3, 1.1] {
-            let s = cone(alpha, oblique);
-            for ends in [Ends::Both, Ends::Leaving, Ends::Arriving] {
-                for sigma in [1.0, -1.0] {
-                    for (phi, scale) in [(0.4, 0.7), (2.9, 0.7), (2.9, 2000.0 * band().zero())] {
-                        out.push((
-                            format!(
-                                "{ends:?}, σ {sigma}, φ₀ {phi}, scale {scale:e}, α {alpha:.3}, {}",
-                                if oblique { "turned" } else { "at rest" }
-                            ),
-                            carrier(&s, ends, sigma, phi, scale),
-                            s.clone(),
-                            ends,
-                        ));
+            let at_apex = cone(alpha, oblique);
+            for (hold, s) in [("circle", at_a_circle(&at_apex)), ("apex", at_apex)] {
+                for ends in [Ends::Both, Ends::Leaving, Ends::Arriving] {
+                    for sigma in [1.0, -1.0] {
+                        for (phi, scale) in [(0.4, 0.7), (2.9, 0.7), (2.9, 2000.0 * band().zero())]
+                        {
+                            out.push((
+                                format!(
+                                    "{ends:?}, σ {sigma}, φ₀ {phi}, scale {scale:e}, \
+                                     α {alpha:.3}, {}, held at its {hold}",
+                                    if oblique { "turned" } else { "at rest" }
+                                ),
+                                carrier(&s, ends, sigma, phi, scale),
+                                s.clone(),
+                                ends,
+                            ));
+                        }
                     }
                 }
             }
@@ -204,7 +227,7 @@ fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Ends)> {
 /// The image of `carrier` over its domain `[0, 1]` with `ends` stated,
 /// and its certificate's envelope, at the scalar `T`, read through `lane`
 /// (the fitted door at `T`, `Some(FittedLane::certified())`).
-fn certified<T: Decide>(
+pub(super) fn certified<T: Decide>(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     ends: SingularEnds,
@@ -229,7 +252,7 @@ fn certified_over<T: Decide>(
     );
     let (t0, t1) = (at(a), at(b));
     let Pcurve::Projected(image) = chart_pcurve_over_ends(&c, t0, t1, ends, &s, band())? else {
-        panic!("a net's image on a cone is the projected one")
+        panic!("a net's image on a cone or a sphere is the projected one")
     };
     let cert = PcurveCache::certify_projected((*image).clone(), t0, t1, &c, &s, band(), lane)?;
     Ok((*image, cert))
@@ -239,7 +262,7 @@ fn certified_over<T: Decide>(
 /// scalar.** Leaving the apex, arriving at it, or both, on either nappe,
 /// at two azimuths, on cones of three half-angles at rest and turned off
 /// every axis with the apex moved: the image reads the stated ends
-/// (`ProjectedImage::apex`) and certifies against the cone alone, at
+/// (`ProjectedImage::net_singular_ends`) and certifies against the cone alone, at
 /// `f64` and at `Interval`, at a scale of the carrier and at one inside
 /// the band of the apex. Red under each mutant of the module docs: the
 /// azimuth read off the carrier's own radial at an apex end (the
@@ -259,7 +282,7 @@ fn a_net_ending_at_a_cones_apex_certifies_at_every_scalar() {
         )
         .unwrap_or_else(|e| panic!("{name}: certifies at f64, got {e:?}"));
         assert_eq!(
-            image.apex(),
+            image.net_singular_ends(),
             stated,
             "{name}: the image reads its stated ends"
         );
@@ -299,8 +322,8 @@ fn a_net_ending_at_a_cones_apex_with_no_end_stated_stops_at_the_apex() {
 }
 
 /// **At an apex end the image is the end's limit along the edge**, on
-/// the chart's degenerate edge: `v` (the slant) is zero there, where
-/// `S(u, 0)` is the apex whatever `u`, and `u` is the azimuth of the
+/// the chart's degenerate edge: the slant from the apex is zero there, where
+/// `S(u, v)` is the apex whatever `u`, and `u` is the azimuth of the
 /// carrier's tangent leaving the apex, or its tangent reversed arriving
 /// (an independent oracle, spelled here from the carrier's derivative
 /// in the chart frame, read on the image's own branch, where the tangent
@@ -322,7 +345,7 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
         let envelope = cert.certificate().limbs().1;
         let pcurve = Pcurve::Projected(Box::new(image));
         let (_, e) = projected::chart_frame(&s).unwrap();
-        let Surface::Cone { frame, .. } = s else {
+        let Surface::Cone(cone) = s else {
             unreachable!("the rows' chart is a cone")
         };
         for (at, leaving, on) in [(0.0, true, stated.start), (1.0, false, stated.end)] {
@@ -331,9 +354,9 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
             }
             let p = pcurve.eval(at);
             assert!(
-                p.y.abs() < 1e-12,
+                cone.slant_from_apex(p.y).abs() < 1e-12,
                 "{name} at {at}: the slant is zero, got {}",
-                p.y
+                cone.slant_from_apex(p.y)
             );
             let (_, d) = c.ders1(at);
             let d = if leaving { d } else { -d };
@@ -344,9 +367,12 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
             let want = (sigma * d.dot(e[1])).atan2(sigma * d.dot(e[0]));
             let off = (p.x - want).rem_euclid(core::f64::consts::TAU);
             let off = off.min(core::f64::consts::TAU - off);
+            // The tangent is read off a control about `10⁻⁶` m from the apex,
+            // which from a circle is rounded at the circle's distance.
+            let rounding = if cone.radius() > 0.0 { 1e-8 } else { 1e-9 };
             // The small carrier's tangent is at its coordinates' rounding.
             assert!(
-                d.norm() < 1e-3 || off < 1e-9,
+                d.norm() < 1e-3 || off < rounding,
                 "{name} at {at}: u = {} is the tangent's azimuth {want}",
                 p.x
             );
@@ -361,7 +387,7 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
                 );
             }
             assert!(
-                frame.origin().distance(s.eval(p.x, p.y)) < 1e-12,
+                cone.apex().distance(s.eval(p.x, p.y)) < 1e-12,
                 "{name}: S(P) at the apex"
             );
         }
@@ -386,88 +412,90 @@ fn image_nappe<T: Real>(pcurve: &Pcurve<T>) -> crate::offset::Nappe {
 /// and check 4's fidelity is charged it.
 #[test]
 fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
-    let s = cone(0.5_f64.atan(), true);
-    let at = Interval::from_f64;
-    let si = s.fixture_at(geom_core::lift::Stated(&at));
-    let base = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
-    let Curve3::Nurbs(net) = &base else {
-        unreachable!("the carrier is a net")
-    };
-    let (o, e) = projected::chart_frame(&s).unwrap();
-    let delta = 0.1 * band().zero();
-    let mut points = net.control().to_vec();
-    points[0] = o + e[0] * delta;
-    let moved =
-        NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap();
-    let c = Curve3::Nurbs(Arc::new(moved));
-    let ci = c.fixture_at(geom_core::lift::Stated(at));
-    let stated = Ends::Leaving.stated();
-    let Pcurve::Projected(image) =
-        chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
-    else {
-        panic!("a net's image on a cone is the projected one")
-    };
-    let twin = si.clone();
-    let (ot, et) = projected::chart_frame(&twin).unwrap();
-    let Curve3::Nurbs(cn) = &ci else {
-        unreachable!("the carrier is a net")
-    };
-    let twin_net = projected::framed_net(cn, ot, &et);
-    let hull = projected_hull_lane(
-        &image,
-        &twin_net,
-        &twin,
-        Parts::Each(projected::INCIDENCE_CUTS),
-        &projected::apex_cuts_for_rows(&image, &twin_net, band()),
-    )
-    .unwrap();
-    let FramedCarrier::Net(stored) = image.carrier() else {
-        unreachable!("the image's carrier is a net")
-    };
-    let pole =
-        projected::apex_read_for_rows(&image, stored, &hull, (at(0.0), at(1.0)), &twin, band())
-            .unwrap()
-            .pole
-            .hi();
-    let (terms, _) = projected::projected_envelope(
-        &image,
-        at(0.0),
-        at(1.0),
-        &image.chart_box(at(0.0), at(1.0)),
-        &ci,
-        &twin,
-        band(),
-        Some(crate::FittedLane::certified()),
-        Parts::Each(projected::INCIDENCE_CUTS),
-    )
-    .unwrap();
-    let fidelity = terms.0[EnvelopeTerm::Fidelity.slot()].hi();
-    assert!(
-        pole > 0.0 && fidelity >= pole,
-        "the envelope's fidelity {fidelity:e} is charged the pole term {pole:e}"
-    );
-    let Surface::Cone { slope, .. } = s else {
-        unreachable!("the rows' chart is a cone")
-    };
-    let (sa, ca) = slope.sin_cos();
-    let pcurve = Pcurve::Projected(image);
-    let mut most = 0.0_f64;
-    for k in 1..=200 {
-        let t = 0.5_f64.powf(f64::from(k) / 8.0);
-        let u = pcurve.eval(at(t)).x;
-        let u = 0.5 * (u.lo() + u.hi());
-        let xi = c.eval(t) - o;
-        let (x, y, z) = (xi.dot(e[0]), xi.dot(e[1]), xi.dot(e[2]));
-        let rho = x.hypot(y);
-        let slant = rho * sa + z * ca;
-        let foot = |azimuth: f64| (e[0] * azimuth.cos() + e[1] * azimuth.sin()) * (slant * sa);
-        most = most.max((foot(u) - foot(y.atan2(x))).norm());
+    let at_apex = cone(0.5_f64.atan(), true);
+    for s in [at_a_circle(&at_apex), at_apex] {
+        let at = Interval::from_f64;
+        let si = s.fixture_at(geom_core::lift::Stated(&at));
+        let base = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
+        let Curve3::Nurbs(net) = &base else {
+            unreachable!("the carrier is a net")
+        };
+        let (o, e) = apex_axes(&s);
+        let delta = 0.1 * band().zero();
+        let mut points = net.control().to_vec();
+        points[0] = o + e[0] * delta;
+        let moved =
+            NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap();
+        let c = Curve3::Nurbs(Arc::new(moved));
+        let ci = c.fixture_at(geom_core::lift::Stated(at));
+        let stated = Ends::Leaving.stated();
+        let Pcurve::Projected(image) =
+            chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
+        else {
+            panic!("a net's image on a cone or a sphere is the projected one")
+        };
+        let twin = si.clone();
+        let (ot, et) = projected::chart_frame(&twin).unwrap();
+        let Curve3::Nurbs(cn) = &ci else {
+            unreachable!("the carrier is a net")
+        };
+        let twin_net = projected::framed_net(cn, ot, &et);
+        let hull = projected_hull_lane(
+            &image,
+            &twin_net,
+            &twin,
+            Parts::Each(projected::INCIDENCE_CUTS),
+            &projected::apex_cuts_for_rows(&image, &twin_net, band()),
+        )
+        .unwrap();
+        let FramedCarrier::Net(stored) = image.carrier() else {
+            unreachable!("the image's carrier is a net")
+        };
+        let pole =
+            projected::apex_read_for_rows(&image, stored, &hull, (at(0.0), at(1.0)), &twin, band())
+                .unwrap()
+                .pole
+                .hi();
+        let (terms, _) = projected::projected_envelope(
+            &image,
+            at(0.0),
+            at(1.0),
+            &image.chart_box(at(0.0), at(1.0)),
+            &ci,
+            &twin,
+            band(),
+            Some(crate::FittedLane::certified()),
+            Parts::Each(projected::INCIDENCE_CUTS),
+        )
+        .unwrap();
+        let fidelity = terms.0[EnvelopeTerm::Fidelity.slot()].hi();
+        assert!(
+            pole > 0.0 && fidelity >= pole,
+            "the envelope's fidelity {fidelity:e} is charged the pole term {pole:e}"
+        );
+        let Surface::Cone(cone) = s else {
+            unreachable!("the rows' chart is a cone")
+        };
+        let (sa, ca) = cone.slope().sin_cos();
+        let pcurve = Pcurve::Projected(image);
+        let mut most = 0.0_f64;
+        for k in 1..=200 {
+            let t = 0.5_f64.powf(f64::from(k) / 8.0);
+            let u = pcurve.eval(at(t)).x;
+            let u = 0.5 * (u.lo() + u.hi());
+            let xi = c.eval(t) - o;
+            let (x, y, z) = (xi.dot(e[0]), xi.dot(e[1]), xi.dot(e[2]));
+            let rho = x.hypot(y);
+            let slant = rho * sa + z * ca;
+            let foot = |azimuth: f64| (e[0] * azimuth.cos() + e[1] * azimuth.sin()) * (slant * sa);
+            most = most.max((foot(u) - foot(y.atan2(x))).norm());
+        }
+        assert!(most > 0.1 * delta, "the move is there to bound: {most:e}");
+        assert!(
+            pole >= most,
+            "the pole term {pole:e} bounds the sampled move {most:e}"
+        );
     }
-    assert!(most > 0.1 * delta, "the move is there to bound: {most:e}");
-    assert!(
-        pole >= most,
-        "the pole term {pole:e} bounds the sampled move {most:e}"
-    );
 }
 
 /// **A two-span net with both ends on the apex reads each span at its
@@ -476,7 +504,7 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
 /// cone at rest and turned off every axis with its apex moved: its first
 /// span leaves the apex and its last arrives, so the knot they share is
 /// the far end of each, where `G` points along the carrier's own radial
-/// (`ApexEnds::of`). The image certifies at `f64` and at `Interval`, its
+/// (`NetEnds::of`). The image certifies at `f64` and at `Interval`, its
 /// azimuth is continuous through the knot, and sampled densely there and
 /// toward both ends `S(P)` stays within the envelope of `C`. Red under
 /// the reading the PR 9745 review found (mutant `two-span-both`: a point
@@ -551,73 +579,81 @@ fn a_two_span_net_with_both_ends_on_the_apex_reads_each_span_at_its_shared_knot(
 /// carrier's miss, so no envelope row sees it, PR 9745's review).
 #[test]
 fn the_apex_parts_whole_bound_holds_its_sampled_miss() {
-    let s = cone(0.5_f64.atan(), true);
-    let at = Interval::from_f64;
-    let si = s.fixture_at(geom_core::lift::Stated(&at));
-    let base = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
-    let Curve3::Nurbs(net) = &base else {
-        unreachable!("the carrier is a net")
-    };
-    let (o, e) = projected::chart_frame(&s).unwrap();
-    let delta = 0.1 * band().zero();
-    for (along, off) in [("the radial", e[0]), ("the axis", e[2])] {
-        let mut points = net.control().to_vec();
-        points[0] = o + off * delta;
-        let moved =
-            NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec()).unwrap();
-        let c = Curve3::Nurbs(Arc::new(moved));
-        let ci = c.fixture_at(geom_core::lift::Stated(at));
-        let stated = Ends::Leaving.stated();
-        let Pcurve::Projected(image) =
-            chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
-        else {
-            panic!("a net's image on a cone is the projected one")
-        };
-        let twin = si.clone();
-        let (ot, et) = projected::chart_frame(&twin).unwrap();
-        let Curve3::Nurbs(cn) = &ci else {
+    let at_apex = cone(0.5_f64.atan(), true);
+    for s in [at_a_circle(&at_apex), at_apex] {
+        let at = Interval::from_f64;
+        let si = s.fixture_at(geom_core::lift::Stated(&at));
+        let base = carrier(&s, Ends::Leaving, 1.0, 0.4, 0.7);
+        let Curve3::Nurbs(net) = &base else {
             unreachable!("the carrier is a net")
         };
-        let twin_net = projected::framed_net(cn, ot, &et);
-        let hull = projected_hull_lane(
-            &image,
-            &twin_net,
-            &twin,
-            Parts::Each(projected::INCIDENCE_CUTS),
-            &projected::apex_cuts_for_rows(&image, &twin_net, band()),
-        )
-        .unwrap();
-        let FramedCarrier::Net(stored) = image.carrier() else {
-            unreachable!("the image's carrier is a net")
-        };
-        let bound =
-            projected::apex_read_for_rows(&image, stored, &hull, (at(0.0), at(1.0)), &twin, band())
-                .unwrap_or_else(|e| panic!("{along}: the apex reading reads, got {e:?}"))
-                .apex_part
-                .hi();
-        let end = hull
-            .spans
-            .iter()
-            .find(|part| part.range.0 <= 0.0)
-            .unwrap()
-            .range
-            .1;
-        let pcurve = Pcurve::Projected(image);
-        let mut most = 0.0_f64;
-        for k in 0..=200 {
-            let t = end * 0.5_f64.powf(f64::from(k) / 8.0);
-            let q = pcurve.eval(at(t));
-            let (u, v) = (0.5 * (q.x.lo() + q.x.hi()), 0.5 * (q.y.lo() + q.y.hi()));
-            most = most.max(s.eval(u, v).distance(c.eval(t)));
+        let (o, e) = apex_axes(&s);
+        let delta = 0.1 * band().zero();
+        for (along, off) in [("the radial", e[0]), ("the axis", e[2])] {
+            let mut points = net.control().to_vec();
+            points[0] = o + off * delta;
+            let moved = NurbsCurve3::new(net.knot_values().clone(), points, net.weights().to_vec())
+                .unwrap();
+            let c = Curve3::Nurbs(Arc::new(moved));
+            let ci = c.fixture_at(geom_core::lift::Stated(at));
+            let stated = Ends::Leaving.stated();
+            let Pcurve::Projected(image) =
+                chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
+            else {
+                panic!("a net's image on a cone or a sphere is the projected one")
+            };
+            let twin = si.clone();
+            let (ot, et) = projected::chart_frame(&twin).unwrap();
+            let Curve3::Nurbs(cn) = &ci else {
+                unreachable!("the carrier is a net")
+            };
+            let twin_net = projected::framed_net(cn, ot, &et);
+            let hull = projected_hull_lane(
+                &image,
+                &twin_net,
+                &twin,
+                Parts::Each(projected::INCIDENCE_CUTS),
+                &projected::apex_cuts_for_rows(&image, &twin_net, band()),
+            )
+            .unwrap();
+            let FramedCarrier::Net(stored) = image.carrier() else {
+                unreachable!("the image's carrier is a net")
+            };
+            let bound = projected::apex_read_for_rows(
+                &image,
+                stored,
+                &hull,
+                (at(0.0), at(1.0)),
+                &twin,
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("{along}: the apex reading reads, got {e:?}"))
+            .apex_part
+            .hi();
+            let end = hull
+                .spans
+                .iter()
+                .find(|part| part.range.0 <= 0.0)
+                .unwrap()
+                .range
+                .1;
+            let pcurve = Pcurve::Projected(image);
+            let mut most = 0.0_f64;
+            for k in 0..=200 {
+                let t = end * 0.5_f64.powf(f64::from(k) / 8.0);
+                let q = pcurve.eval(at(t));
+                let (u, v) = (0.5 * (q.x.lo() + q.x.hi()), 0.5 * (q.y.lo() + q.y.hi()));
+                most = most.max(s.eval(u, v).distance(c.eval(t)));
+            }
+            assert!(
+                most > 0.1 * delta,
+                "{along}: the miss is there to bound: {most:e}"
+            );
+            assert!(
+                bound >= most,
+                "{along}: the apex part's bound {bound:e} holds its sampled miss {most:e}"
+            );
         }
-        assert!(
-            most > 0.1 * delta,
-            "{along}: the miss is there to bound: {most:e}"
-        );
-        assert!(
-            bound >= most,
-            "{along}: the apex part's bound {bound:e} holds its sampled miss {most:e}"
-        );
     }
 }
 
@@ -638,7 +674,7 @@ fn an_apex_images_rate_box_refuses_through_the_singular_set_over_every_span() {
             let Pcurve::Projected(image) =
                 chart_pcurve_over_ends(&c, 0.0, 1.0, ends.stated(), &s, band()).unwrap()
             else {
-                panic!("a net's image on a cone is the projected one")
+                panic!("a net's image on a cone or a sphere is the projected one")
             };
             let pcurve = Pcurve::Projected(image);
             for (a, b) in [(0.0, 1e-7), (1e-7, 2e-7), (0.2, 0.3), (0.0, 1.0)] {
@@ -677,7 +713,7 @@ fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incid
         let Pcurve::Projected(image) =
             chart_pcurve_over_ends(&c, shift, shift + 1.0, stated, &s, band()).unwrap()
         else {
-            panic!("a net's image on a cone is the projected one")
+            panic!("a net's image on a cone or a sphere is the projected one")
         };
         let twin = s.clone();
         let (ot, et) = projected::chart_frame(&twin).unwrap();
@@ -758,7 +794,7 @@ fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
     let Pcurve::Projected(image) =
         chart_pcurve_over_ends(&ci, at(0.0), at(1.0), stated, &si, band()).unwrap()
     else {
-        panic!("a net's image on a cone is the projected one")
+        panic!("a net's image on a cone or a sphere is the projected one")
     };
     assert_eq!(image.positivity(), projected::Positivity::Sign);
     let twin = si.clone();

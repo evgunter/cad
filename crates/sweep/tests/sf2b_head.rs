@@ -324,7 +324,7 @@ fn sf2b_bellied_pot_sealed_and_opened() {
         .map(|(k, _)| k)
         .collect();
     println!("[pot] mouth chart: {} face(s)", mouth.len());
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), tol),
         t,
         &mouth,

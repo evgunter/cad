@@ -35,11 +35,9 @@
 //!
 //! `diecomposed` follows its box-edge fillet with a second call that
 //! replaces all 21 pip rims with torus bands. There is no such second
-//! call here: the chamfer's arms are plane–plane and a cylinder meeting
-//! a plane square to its axis, so a pip's plane–sphere rim refuses
-//! `ChamferArmUnsupported`. The chamfered die therefore keeps its pip
-//! rims sharp, and that difference is the door's scope statement
-//! standing where you can see it, not an omission.
+//! call here: the scene is one call over the twelve box edges, so the
+//! pip rims stay sharp and the two dies differ in more than the band. A
+//! pip's plane–sphere rim chamfers to a cone when it is asked for.
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
@@ -65,7 +63,7 @@ use pncad::geom_core::{Point3, Tol};
 use pncad::prelude::{CurveKind, CurveKindSet, EdgeKey, chamfer_edges, fillet_edges, query};
 use pncad::topo::Body;
 
-use crate::booleans::finished;
+use crate::booleans::measured;
 use crate::diefillet::{L, R};
 use crate::{SceneBody, TourStop, View};
 
@@ -132,7 +130,6 @@ fn edge_material(a: f64, d: f64) -> f64 {
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let (cube, pipped) = crate::diefillet::source_bodies(tol);
-    let (cube, pipped) = (finished("cube", cube, tol), finished("pipped", pipped, tol));
 
     // ---- the blank, both verbs, at r == d ----
     let filleted = fillet_edges(&cube, &query::all_edges(&cube), R, tol)
@@ -197,17 +194,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the chamfer's census delta over the source, rings carried through"
     );
 
-    let src_props =
-        pncad::topo::mass_properties(&pipped, tol, crate::printed()).expect("source props");
-    let props =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&die, tol), tol, crate::printed())
-            .expect("die props");
-    let want = src_props.enclosure.volume - edge_material(L, D);
-    let slack = 1e-9 * want + src_props.enclosure.volume_pad + props.enclosure.volume_pad;
+    let src_props = measured(&pipped);
+    let props = measured(&die);
+    let want = src_props.volume - edge_material(L, D);
+    let slack = 1e-9 * want + src_props.volume_pad + props.volume_pad;
     assert!(
-        (props.enclosure.volume - want).abs() <= slack,
+        (props.volume - want).abs() <= slack,
         "the chamfer took exactly the box-edge material: {} vs {want}",
-        props.enclosure.volume
+        props.volume
     );
 
     let view = || View {
@@ -242,10 +236,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  cross — which is where the chamfer puts its foot by construction"
             )),
             view: view(),
-            bodies: vec![SceneBody::plain(
+            bodies: vec![SceneBody::finished(
                 "diechamferblank",
                 [0.66, 0.74, 0.70],
-                chamfered.into_body(),
+                chamfered,
             )],
         },
         TourStop {
@@ -264,24 +258,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  twelve edges and eight corners retired and twelve strips and eight patches \
                  arrived. V = {:.6} m³, which is the source's {:.6} less exactly the \
                  box-edge material 6·L·d² − (16/3)·d³ = {:.6} m³: the chamfer never reaches \
-                 a pip. The pip rims stay SHARP because the chamfer has no arm over a \
-                 plane–sphere rim — it refuses ChamferArmUnsupported, where \
-                 `diecomposed`'s second call rolls a torus band into it. \"The twelve box \
+                 a pip. The pip rims stay SHARP because this call names the box edges \
+                 alone, where `diecomposed`'s second call rolls a torus band into each \
+                 pip. \"The twelve box \
                  edges\" is said here with the kernel's own carrier-kind selector \
                  (`query::all_edges` filtered by `query::edge_carrier_matches`), the same \
                  one implementation `select_where` delegates to. This body has no \
                  document because the scene calls the verb DIRECTLY; the recipe door \
                  (`Node::chamfer`, LIB-G16) is what a document-modelling consumer uses",
-                props.enclosure.volume,
-                src_props.enclosure.volume,
+                props.volume,
+                src_props.volume,
                 edge_material(L, D)
             )),
             view: view(),
-            bodies: vec![SceneBody::plain(
-                "diechamfer",
-                [0.58, 0.70, 0.66],
-                die.into_body(),
-            )],
+            bodies: vec![SceneBody::finished("diechamfer", [0.58, 0.70, 0.66], die)],
         },
     ]
 }

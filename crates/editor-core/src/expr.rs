@@ -29,6 +29,7 @@ use geom_core::predicate::Decide;
 use crate::doc::VarName;
 use crate::node::{RecipeNodeId, SlotId};
 use crate::shared_map::SharedMap;
+use crate::threads::{ThreadLength, ThreadLengths};
 use crate::var::VarId;
 
 pub use crate::ratio::Ratio;
@@ -151,6 +152,14 @@ impl Dimension {
 /// Typed refusal from the construction-time dimension checker (spec D4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DimensionError {
+    /// A thread's size written with a diameter or a pitch that is no
+    /// length.
+    ThreadLengthOther {
+        /// Which of the two.
+        which: ThreadLength,
+        /// The dimension it has.
+        found: Dimension,
+    },
     /// Add/Sub/Min/Max/Atan2 over two different dimensions.
     Mismatch {
         /// The operation that was refused.
@@ -268,6 +277,11 @@ pub enum DimensionError {
 impl core::fmt::Display for DimensionError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::ThreadLengthOther { which, found } => write!(
+                f,
+                "a thread's {which} is a length, and this one is {} {found}",
+                found.article()
+            ),
             Self::Mismatch { op, left, right } => {
                 write!(f, "cannot apply `{op}` to {left} and {right}")
             }
@@ -479,7 +493,7 @@ where
     fn var_ids(&self, out: &mut Vec<VarId>) {
         let mut reads = Vec::new();
         ExprTree::var_reads(self, &mut reads);
-        out.extend(reads.into_iter().map(|(var, _)| var));
+        out.extend(reads.into_iter().map(|read| read.var));
     }
     fn nesting(&self) -> usize {
         usize::from(self.nesting)
@@ -603,6 +617,9 @@ pub enum AuthoredLeaf {
     /// A variable by NAME, which the edit door lowers to a reader of
     /// the variable the document names so.
     Name(VarName),
+    /// A length of a thread's size by the size's NAME, lowered as
+    /// [`Self::Name`] is (boxed, so a leaf costs what a name costs).
+    SizeLength(Box<VarName>, ThreadLength),
     /// Entry `i` of the edit's fresh table: a variable the edit mints,
     /// which the door lowers to a reader of the id it minted.
     Fresh(u16),
@@ -620,6 +637,11 @@ impl LeafSet for AuthoredLeaf {
     fn write(&self, dim: Dimension, out: &mut String) {
         match self {
             Self::Name(name) => out.push_str(name.as_str()),
+            Self::SizeLength(name, which) => {
+                out.push_str(name.as_str());
+                out.push('.');
+                out.push_str(which.word());
+            }
             Self::Fresh(index) => {
                 use core::fmt::Write as _;
                 let _ = write!(out, "fresh[{index}]");
@@ -661,22 +683,80 @@ fn unlowered(leaf: &AuthoredLeaf, dim: Dimension) -> Result<crate::LowerFault, Q
     match leaf {
         AuthoredLeaf::Name(name) => Ok(crate::LowerFault::Name(crate::NameFault {
             name: name.clone(),
-            dim,
+            read: crate::VarKind::from(dim),
+            why: Unlowered::Unheld,
+        })),
+        AuthoredLeaf::SizeLength(name, _) => Ok(crate::LowerFault::Name(crate::NameFault {
+            name: VarName::clone(name),
+            read: crate::VarKind::ThreadSize,
             why: Unlowered::Unheld,
         })),
         &AuthoredLeaf::Fresh(index) => Ok(crate::LowerFault::Fresh(crate::FreshFault {
             index,
-            dim,
+            read: crate::VarKind::from(dim),
             held: None,
         })),
         AuthoredLeaf::Quantity(q) => Err(**q),
     }
 }
 
+/// **A variable as one leaf of an expression reads it**: a scalar whole,
+/// or a length of a thread's size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VarRead {
+    /// The variable.
+    pub var: VarId,
+    /// The leaf's dimension.
+    pub dim: Dimension,
+    /// The length read, where the variable is a thread's size.
+    pub length: Option<ThreadLength>,
+}
+
+impl VarRead {
+    /// A read of the scalar `var` at `dim`.
+    pub fn whole(var: VarId, dim: Dimension) -> Self {
+        Self {
+            var,
+            dim,
+            length: None,
+        }
+    }
+
+    /// A read of the length `which` of the size `size`.
+    pub(crate) fn length(size: VarId, which: ThreadLength) -> Self {
+        Self {
+            var: size,
+            dim: Dimension::Length,
+            length: Some(which),
+        }
+    }
+
+    /// The kind that the variable is read as.
+    #[must_use]
+    pub fn kind(&self) -> crate::VarKind {
+        read_kind(self.dim, self.length)
+    }
+
+    /// This read, of `var` in its variable's place.
+    #[must_use]
+    pub fn of(self, var: VarId) -> Self {
+        Self { var, ..self }
+    }
+}
+
+/// The kind of the variable that a leaf of dimension `dim` reads, whole or
+/// for one length.
+pub(crate) fn read_kind(dim: Dimension, length: Option<ThreadLength>) -> crate::VarKind {
+    match length {
+        Some(_) => crate::VarKind::ThreadSize,
+        None => crate::VarKind::from(dim),
+    }
+}
+
 /// **One leaf of a tree**, as [`ExprTree::visit_terminals`] hands it.
 pub(crate) enum Terminal<'a, L> {
     /// A reader of a variable, by id.
-    Var(VarId),
+    Var(VarRead),
     /// A leaf of the form's own set.
     Leaf(&'a L),
     /// A constant.
@@ -1025,6 +1105,7 @@ macro_rules! leaf_kind {
             | ExprKind::Turn
             | ExprKind::Zero
             | ExprKind::Var(_)
+            | ExprKind::Size(..)
             | ExprKind::Leaf(_)
     };
 }
@@ -1051,6 +1132,10 @@ pub(crate) enum ExprKind<L: LeafSet> {
     /// The leaf's `dim` caches the variable's kind, which cannot change
     /// (VR3); the doors re-check the cache against the table.
     Var(VarId),
+    /// A length of a thread's size, by the size's identity (DESIGN
+    /// `[variables.threads]`), dimension `Length` (boxed, so a leaf costs
+    /// what a name costs).
+    Size(Box<VarId>, ThreadLength),
     /// A leaf of the form's own vocabulary ([`LeafSet`]).
     Leaf(L),
     /// Same-dimension addition.
@@ -1188,6 +1273,19 @@ impl<L: LeafSet> ExprTree<L> {
     /// kind; the doors re-check it against the document's table).
     pub fn var(var: VarId, dim: Dimension) -> Self {
         Self::leaf(dim, ExprKind::Var(var))
+    }
+
+    /// The length `which` of the thread's size `size`.
+    pub fn size_length(size: VarId, which: ThreadLength) -> Self {
+        Self::leaf(Dimension::Length, ExprKind::Size(Box::new(size), which))
+    }
+
+    /// The leaf that `read` is of.
+    pub(crate) fn reader(read: VarRead) -> Self {
+        match read.length {
+            Some(which) => Self::size_length(read.var, which),
+            None => Self::var(read.var, read.dim),
+        }
     }
 
     fn leaf(dim: Dimension, kind: ExprKind<L>) -> Self {
@@ -1406,11 +1504,12 @@ impl<L: LeafSet> ExprTree<L> {
         path.iter().try_fold(self, |e, &i| e.child(i))
     }
 
-    /// The variables this expression reads, with the dimension each
-    /// leaf reads it at, in pre-order.
-    pub fn var_reads(&self, out: &mut Vec<(VarId, Dimension)>) {
+    /// The variables this expression reads, as each leaf reads it, in
+    /// pre-order.
+    pub fn var_reads(&self, out: &mut Vec<VarRead>) {
         match &self.kind {
-            ExprKind::Var(var) => out.push((*var, self.dim)),
+            ExprKind::Var(var) => out.push(VarRead::whole(*var, self.dim)),
+            ExprKind::Size(size, which) => out.push(VarRead::length(**size, *which)),
             ExprKind::Ratio(_)
             | ExprKind::Integer(_)
             | ExprKind::Turn
@@ -1429,18 +1528,20 @@ impl<L: LeafSet> ExprTree<L> {
     pub fn reads(&self, var: VarId) -> bool {
         let mut reads = Vec::new();
         self.var_reads(&mut reads);
-        reads.iter().any(|&(read, _)| read == var)
+        reads.iter().any(|read| read.var == var)
     }
 
     /// Re-point every reader of a key of `map` at its value; a reader
     /// of any other variable is untouched.
     pub fn remap_vars(&mut self, map: &std::collections::BTreeMap<VarId, VarId>) {
-        match &mut self.kind {
-            ExprKind::Var(var) => {
-                if let Some(&to) = map.get(var) {
-                    *var = to;
-                }
+        let moved = |var: &mut VarId| {
+            if let Some(&to) = map.get(var) {
+                *var = to;
             }
+        };
+        match &mut self.kind {
+            ExprKind::Var(var) => moved(var),
+            ExprKind::Size(size, _) => moved(size),
             ExprKind::Ratio(_)
             | ExprKind::Integer(_)
             | ExprKind::Turn
@@ -1543,12 +1644,16 @@ impl<L: LeafSet> ExprTree<L> {
     /// than the reader's.
     pub fn substitute_vars(
         &self,
-        f: &mut impl FnMut(VarId) -> Option<Self>,
+        f: &mut impl FnMut(VarRead) -> Option<Self>,
     ) -> Result<Self, DimensionError> {
         use ExprKind as K;
-        let mut go = |e: &Self| e.substitute_vars(f);
-        match &self.kind {
-            K::Var(var) => match f(*var) {
+        let read = match &self.kind {
+            K::Var(var) => Some(VarRead::whole(*var, self.dim)),
+            K::Size(size, which) => Some(VarRead::length(**size, *which)),
+            _ => None,
+        };
+        if let Some(read) = read {
+            return match f(read) {
                 Some(by) if by.dim == self.dim => Ok(by),
                 Some(by) => Err(DimensionError::Mismatch {
                     op: "substitute",
@@ -1556,8 +1661,11 @@ impl<L: LeafSet> ExprTree<L> {
                     right: by.dim,
                 }),
                 None => Ok(self.clone()),
-            },
-            K::Ratio(_) | K::Integer(_) | K::Turn | K::Zero | K::Leaf(_) => Ok(self.clone()),
+            };
+        }
+        let mut go = |e: &Self| e.substitute_vars(f);
+        match &self.kind {
+            leaf_kind!() => Ok(self.clone()),
             K::Add(a, b) => Self::add(go(a)?, go(b)?),
             K::Sub(a, b) => Self::sub(go(a)?, go(b)?),
             K::Mul(a, b) => Self::mul(go(a)?, go(b)?),
@@ -1586,7 +1694,7 @@ impl<L: LeafSet> ExprTree<L> {
         use ExprKind as K;
         match &self.kind {
             K::Leaf(leaf) => visit(leaf, self.dim),
-            K::Ratio(_) | K::Integer(_) | K::Turn | K::Zero | K::Var(_) => {}
+            K::Ratio(_) | K::Integer(_) | K::Turn | K::Zero | K::Var(_) | K::Size(..) => {}
             K::Add(a, b)
             | K::Sub(a, b)
             | K::Mul(a, b)
@@ -1614,7 +1722,10 @@ impl<L: LeafSet> ExprTree<L> {
         use ExprKind as K;
         match &self.kind {
             K::Leaf(leaf) => visit(Terminal::Leaf(leaf), self.dim),
-            K::Var(var) => visit(Terminal::Var(*var), self.dim),
+            K::Var(var) => visit(Terminal::Var(VarRead::whole(*var, self.dim)), self.dim),
+            K::Size(size, which) => {
+                visit(Terminal::Var(VarRead::length(**size, *which)), self.dim);
+            }
             K::Ratio(_) | K::Integer(_) | K::Turn | K::Zero => visit(Terminal::Constant, self.dim),
             binary_kind!(a, b) => {
                 a.visit_terminals(visit);
@@ -1645,6 +1756,7 @@ impl<L: LeafSet> ExprTree<L> {
             K::Turn => K::Turn,
             K::Zero => K::Zero,
             K::Var(var) => K::Var(*var),
+            K::Size(size, which) => K::Size(size.clone(), *which),
             K::Add(a, b) => K::Add(map(a)?, map(b)?),
             K::Sub(a, b) => K::Sub(map(a)?, map(b)?),
             K::Mul(a, b) => K::Mul(map(a)?, map(b)?),
@@ -1913,6 +2025,13 @@ pub struct VarEnv<T> {
     /// of a turn ([`Expr::constant_turns`]), by variable: what a
     /// rotation reads its sine and cosine from ([`eval_angle`]).
     pub(crate) turns: SharedMap<VarId, Ratio>,
+    /// The lengths of each thread's size, by variable. A size is no
+    /// scalar, so it is bound here and not in [`Self::bindings`].
+    pub(crate) sizes: SharedMap<VarId, ThreadLengths<T>>,
+    /// The lengths of the rows that a run binds itself, by table and name:
+    /// the symbolic run's, whose symbol is the row's whichever size names
+    /// it. A size that names any other row reads its table.
+    pub(crate) rows: SharedMap<(VarId, crate::ThreadName), ThreadLengths<T>>,
 }
 
 impl<T> VarEnv<T> {
@@ -1930,14 +2049,28 @@ impl<T> VarEnv<T> {
     pub fn binding(&self, var: VarId) -> Result<&ParamValue<T>, EvalError> {
         match self.bindings.get(&var) {
             Some(bound) => Ok(bound),
-            None => Err(match self.refused.get(&var) {
-                Some(source) if self.written.contains_key(&var) => source.clone(),
-                Some(source) => EvalError::DefinitionRefused {
-                    var,
-                    source: Box::new(source.clone()),
-                },
-                None => EvalError::UnresolvedVar { var },
-            }),
+            None => Err(self.unbound(var)),
+        }
+    }
+
+    /// The lengths of the thread's size `size`, or why it has none.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::binding`]'s.
+    pub fn size(&self, size: VarId) -> Result<&ThreadLengths<T>, EvalError> {
+        self.sizes.get(&size).ok_or_else(|| self.unbound(size))
+    }
+
+    /// Why `var` has no value here.
+    fn unbound(&self, var: VarId) -> EvalError {
+        match self.refused.get(&var) {
+            Some(source) if self.written.contains_key(&var) => source.clone(),
+            Some(source) => EvalError::DefinitionRefused {
+                var,
+                source: Box::new(source.clone()),
+            },
+            None => EvalError::UnresolvedVar { var },
         }
     }
 }
@@ -1962,6 +2095,8 @@ impl<T> Default for VarEnv<T> {
             refused: SharedMap::default(),
             written: SharedMap::default(),
             turns: SharedMap::default(),
+            sizes: SharedMap::default(),
+            rows: SharedMap::default(),
         }
     }
 }
@@ -2058,6 +2193,16 @@ pub enum EvalError {
     /// a name, or a fresh-table entry — evaluated outside it: lower the
     /// formula in a document first.
     Unlowered(crate::LowerFault),
+    /// A thread's size names a row that its table does not have.
+    NoThread(Box<crate::NoThread>),
+    /// A thread's size is written out with a length that came to zero or
+    /// less.
+    ThreadLengthNotPositive {
+        /// The size.
+        size: VarId,
+        /// The length.
+        which: ThreadLength,
+    },
 }
 
 // The human-readable rendering (LIB-DOORS F6 shape): each arm states
@@ -2166,6 +2311,45 @@ impl crate::spoken::Say for EvalError {
                 "{fault}, and only a document's edit door resolves it. {}",
                 Recourse("evaluate the formula as the document lowers it")
             ),
+            Self::ThreadLengthNotPositive { size, which } => {
+                write!(f, "the {which} of ")?;
+                named(f, "the thread's size", *size)?;
+                write!(
+                    f,
+                    " comes to zero or less. {}",
+                    Recourse(format_args!(
+                        "write a {which} that is a positive length, or name a thread of the table"
+                    ))
+                )
+            }
+            Self::NoThread(missing) => {
+                let crate::NoThread {
+                    table,
+                    name,
+                    near,
+                    of_another_pitch,
+                } = &**missing;
+                named(f, "the table", *table)?;
+                write!(f, " has no thread {name}")?;
+                if let Some(row) = of_another_pitch {
+                    write!(f, ", and its {row} has another pitch")?;
+                } else if let Some((last, first)) = near.split_last() {
+                    f.write_str("; the nearest that it has ")?;
+                    f.write_str(if first.is_empty() { "is " } else { "are " })?;
+                    for (at, near) in first.iter().enumerate() {
+                        write!(f, "{}{near}", if at > 0 { ", " } else { "" })?;
+                    }
+                    write!(f, "{}{last}", if first.is_empty() { "" } else { " and " })?;
+                }
+                write!(
+                    f,
+                    ". {}",
+                    Recourse(
+                        "name a thread that the table has, add this one to it, or write out a \
+                         diameter and a pitch"
+                    )
+                )
+            }
         }
     }
 }
@@ -2315,6 +2499,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                         });
                     }
                 },
+                K::Size(size, which) => Visit::Value(params.size(**size)?.get(*which)),
                 K::Leaf(own) => Visit::Value(own.value(expr.dim)?),
                 K::CountToScalar(a) => Visit::Value(count_to_scalar(eval_count(a, params)?)?),
                 binary_kind!(a, b) => Visit::Two(a, b),
@@ -2380,6 +2565,7 @@ pub fn eval_count<T>(root: &ExprTree<impl LeafSet>, params: &VarEnv<T>) -> Resul
                 K::Neg(a) => Visit::One(a),
                 // Construction makes these unrepresentable at Count dimension.
                 K::Ratio(_)
+                | K::Size(..)
                 | K::Turn
                 | K::Div(..)
                 | K::Sin(_)
@@ -2442,6 +2628,7 @@ fn precedence<L: LeafSet>(expr: &ExprTree<L>) -> u8 {
         | ExprKind::Turn
         | ExprKind::Zero
         | ExprKind::Var(_)
+        | ExprKind::Size(..)
         | ExprKind::Leaf(_)
         | ExprKind::Sin(_)
         | ExprKind::Cos(_)
@@ -2611,6 +2798,11 @@ fn write_expr<L: LeafSet>(expr: &ExprTree<L>, names: Names<'_, '_>, out: &mut dy
         // one the document no longer holds — writes its full id, which
         // the parser does not read: such text names no variable.
         K::Var(var) => out.reader(*var, names(*var)),
+        K::Size(size, which) => {
+            out.reader(**size, names(**size));
+            out.push('.');
+            out.push_str(which.word());
+        }
         K::Add(a, b) => write_infix(a, "+", b, PREC_SUM, names, out),
         K::Sub(a, b) => write_infix(a, "-", b, PREC_SUM, names, out),
         K::Mul(a, b) => write_infix(a, "*", b, PREC_PRODUCT, names, out),

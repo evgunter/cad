@@ -37,11 +37,11 @@
 //! ([`crate::mate::reads_in`]), are one construction read twice, with
 //! the sense the mate's flips state, and being one construction is the
 //! equivalence the mates generate, closed over every pose kind
-//! ([`stated::Stated`]). A band a revolve mints is about the revolve's
-//! own `axis` output ([`stated::axis_of`]), so coaxiality is "one
-//! `Axis` read twice, directly or as projections of one construction":
-//! two faces whose planes are one class, or two cells whose axes are,
-//! are that rung's ([`stated_by_the_mates`]). A placed copy's frame is
+//! ([`stated::Stated`]). A band a revolve mints, or a wall a screw
+//! sweeps, is about that node's own `axis` output
+//! ([`stated::axis_of`]), so coaxiality is "one `Axis` read twice,
+//! directly or as projections of one construction": two faces whose
+//! planes are one class, or two cells whose axes are, are that rung's ([`stated_by_the_mates`]). A placed copy's frame is
 //! the construction its bundle states (`[placement.placement]`), so no
 //! replay reads the fold: the door reads what the mates state, and
 //! replays where they state nothing; the replay reads two cylinders'
@@ -99,7 +99,8 @@
 //! re-run, so a row at rest between anything but two faces has no form
 //! the door reads, and one whose replay decides the pair otherwise is
 //! [`Unreplayed::OtherDecisions`]. Parts are resolved only where such a
-//! row is left. A node's row on a part is not replayed, and a row at
+//! row is left, and for a tangency, whose traced face may be a part's: the
+//! part's document says what swept it. A node's row on a part is not replayed, and a row at
 //! rest between two of a part's pieces is neither walked nor replayed
 //! ([`Unreplayed::ThroughAPart`]).
 
@@ -805,8 +806,8 @@ pub enum MatePose {
         /// The face's name there.
         face: Box<StableName>,
     },
-    /// A pose variable: a revolve's `axis` output, or the pose another
-    /// copy is mated onto.
+    /// A pose variable: a revolve's or a screw's `axis` output, or the
+    /// pose another copy is mated onto.
     Read(crate::VarId),
 }
 
@@ -1280,9 +1281,7 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::ProfileJunction => "a profile junction no constructor made",
         topo::DecisionSite::SmoothJoin => "two faces a sweep read joined smoothly, one carrier",
         topo::DecisionSite::ArcOnFace => "an arc a boolean read lying in a face and parted",
-        topo::DecisionSite::LineOnCurvedFace => {
-            "a line a boolean read lying in a curved face and parted"
-        }
+        topo::DecisionSite::LineOnFace => "a line a boolean read lying in a face and parted",
     }
 }
 
@@ -1395,7 +1394,7 @@ fn by_the_recipe<P: crate::program::ProfilePayload>(
     let stated = stated::Stated::of(doc, tol);
     let answer = |row: &Decided| {
         let walked = constructions(doc, row, tol);
-        let traced = traced(doc, &stated, row, &walked, tol);
+        let traced = traced((doc, None), &stated, row, &walked, tol);
         if first_rung(doc, &stated, row, &walked, traced, tol) {
             return Proof::Structural(Rung::SameConstruction);
         }
@@ -1634,12 +1633,13 @@ struct Heading {
 ///    (`replay`'s `swept_along`);
 /// 3. the symmetry `F`'s construction states: `F` is an extrude's wall,
 ///    which its own extrude slides along its generators, and an axis
-///    read off it runs along them.
+///    read off it runs along them. A part's `F` was extruded in the part,
+///    whose document `parts` holds.
 ///
 /// `F` is the face the profile traces, read where the wall is read,
 /// or another face of its carrier ([`stated::carrier`]).
 fn traced<P: crate::program::ProfilePayload>(
-    doc: &crate::doc::Doc<P>,
+    (doc, parts): (&crate::doc::Doc<P>, PartsRead<'_>),
     stated: &dyn stated::Mates,
     row: &Decided,
     constructions: &[Result<Construction, Unwalked>],
@@ -1650,13 +1650,19 @@ fn traced<P: crate::program::ProfilePayload>(
     else {
         return Traced::No;
     };
-    swept_tangent(doc, stated, a, b, tol).max(swept_tangent(doc, stated, b, a, tol))
+    swept_tangent((doc, parts), stated, a, b, tol).max(swept_tangent(
+        (doc, parts),
+        stated,
+        b,
+        a,
+        tol,
+    ))
 }
 
 /// **How far `wall` is an extrude's wall over a piece leaving `face`'s
 /// trace along its tangent, slid along `face`'s generators** ([`traced`]).
 fn swept_tangent(
-    doc: &crate::ProfileDoc,
+    (doc, parts): (&crate::ProfileDoc, PartsRead<'_>),
     stated: &dyn stated::Mates,
     wall: &Construction,
     face: &Construction,
@@ -1706,7 +1712,7 @@ fn swept_tangent(
                 maps: wall.maps.iter().chain(&traced.maps).cloned().collect(),
             };
             if stated::carrier(doc, &read_here) != stated::carrier(doc, face)
-                || !slides_along_its_generators(&traced)
+                || !slides_along_its_generators(doc, parts, &traced, tol)
             {
                 return Traced::No;
             }
@@ -1813,7 +1819,7 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
             A::Radius { .. } => false,
         },
         S::EllipseTo { .. } => false,
-        // A leg from a leg end or a point alone.
+        // Its departure is its arrival reflected across the chord.
         S::ArcOnto(_) => false,
         // A fillet's sides, which are no `Leg`.
         S::Fillet(_)
@@ -1834,11 +1840,40 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
 }
 
 /// **Whether `face`'s construction slides it along its generators**:
-/// an extrude's wall (the one minter of a `Lateral` face), whose own
-/// extrude is that slide, so an axis read off it runs along them.
-fn slides_along_its_generators(face: &Construction) -> bool {
-    matches!(&face.origin, Origin::Minted(name) if matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]))
+/// an extrude's wall, whose own extrude is that slide, so an axis read
+/// off it runs along them. A `Lateral` is a screw's wall too, which no
+/// slide carries along itself, so the node that minted it is asked. A
+/// part's face is named in the part's ids, so the walk goes on in the
+/// part's document, from the body that the part exports; one that `parts`
+/// does not hold answers `false`.
+fn slides_along_its_generators(
+    doc: &crate::ProfileDoc,
+    parts: PartsRead<'_>,
+    face: &Construction,
+    tol: geom_core::Tol,
+) -> bool {
+    let Origin::Minted(name) = &face.origin else {
+        return false;
+    };
+    if let Some(part) = stated::part_of(doc, face) {
+        let Some(part) = parts.and_then(|parts| parts.resolve(&part, tol).ok()) else {
+            return false;
+        };
+        let read = part
+            .product()
+            .map(|body| construction(&part, body, name, tol));
+        return match read {
+            Some(Ok(within)) => slides_along_its_generators(&part, parts, &within, tol),
+            Some(Err(_)) | None => false,
+        };
+    }
+    matches!(name.path.as_slice(), [RoleSeg::Lateral(_)])
+        && matches!(doc.node(name.node), Some(Node::Extrude { .. }))
 }
+
+/// The parts that a cut instances, as they were read; `None` where the
+/// door was handed no resolver.
+type PartsRead<'a> = Option<&'a dyn crate::part::PartResolver>;
 
 /// Each cell of a row walked to its construction, or why it was not.
 type Walked = Vec<Result<Construction, Unwalked>>;
@@ -1944,9 +1979,10 @@ fn stated_by_the_mates<P: crate::program::ProfilePayload>(
 }
 
 /// **The axis the first rung reads a cell whose construction is
-/// `cell` about** ([`stated::axis_of`]): its revolve's `axis` output for
-/// a band a revolve of `doc` mints, else the cell's own. Public so the
-/// arm is checked against the symbolic evaluation as the door reads it.
+/// `cell` about** ([`stated::axis_of`]): its node's `axis` output for a
+/// band a revolve of `doc` mints or a wall a screw of it sweeps, else the
+/// cell's own. Public so the arm is checked against what an evaluation
+/// builds, as the door reads it.
 #[must_use]
 pub fn axis_of<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
@@ -2089,7 +2125,10 @@ fn on_face(
         return false;
     };
     match (seg, wall) {
-        (RoleSeg::RimEdge(end, _) | RoleSeg::CapVertex(end, _), RoleSeg::Cap(cap)) => end == cap,
+        (RoleSeg::RimEdge(end, _) | RoleSeg::CapVertex(end, _), RoleSeg::Cap(cap, _)) => {
+            // Every region's cap at one end is on the one end plane.
+            end == cap
+        }
         (RoleSeg::RimEdge(_, run), RoleSeg::Lateral(wall)) => run == wall,
         (RoleSeg::LateralEdge(v) | RoleSeg::CapVertex(_, v), RoleSeg::Lateral(wall)) => {
             bounds(cell.node, wall, v)
@@ -2198,7 +2237,7 @@ fn walk<P: crate::program::ProfilePayload>(
     copied: &mut Option<(crate::VarId, StableName)>,
 ) -> Result<Construction, Unwalked> {
     use crate::names::VerbatimEdge;
-    use crate::names::attribute::{SegOrigin, origin};
+    use crate::names::attribute::{CarriedAs, SegOrigin, origin};
     let node = |at: RecipeNodeId| doc.node(at).ok_or(Unwalked::Absent(at));
     let mut maps = Vec::new();
     let (mut read, mut name) = (read, name.clone());
@@ -2223,22 +2262,10 @@ fn walk<P: crate::program::ProfilePayload>(
         if at != name.node {
             read = match crate::names::verbatim_edge(doc, node(at)?) {
                 // A copy carries its source's names verbatim.
-                Some(VerbatimEdge::Copied {
-                    source: Some(source),
-                }) => {
+                Some(VerbatimEdge::Copied { source }) => {
                     copied.get_or_insert_with(|| (read, name.clone()));
                     maps.push(Map::World(at));
                     doc.through_sources(source).read
-                }
-                // A part's entity enters at its instance, where the
-                // walk stops: its name is the part's, in the part's ids.
-                Some(VerbatimEdge::Copied { source: None }) => {
-                    copied.get_or_insert_with(|| (read, name.clone()));
-                    maps.push(Map::World(at));
-                    return Ok(Construction {
-                        origin: Origin::Minted(name),
-                        maps,
-                    });
                 }
                 Some(VerbatimEdge::Intact { target }) => target,
                 Some(VerbatimEdge::Reflected { body, plane }) => {
@@ -2263,11 +2290,7 @@ fn walk<P: crate::program::ProfilePayload>(
                     }
                     body.ok_or(Unwalked::Unread(walls))?
                 }
-                Some(VerbatimEdge::Continued { body }) => {
-                    let body = body.ok_or(Unwalked::Through(at))?;
-                    name = doc.spelled_below(body, &name).into_owned();
-                    body
-                }
+                Some(VerbatimEdge::Continued { body }) => body.ok_or(Unwalked::Through(at))?,
                 None => return Err(Unwalked::Through(at)),
             };
             at = operation(doc, at, read)?;
@@ -2306,6 +2329,20 @@ fn walk<P: crate::program::ProfilePayload>(
                 };
             }
             SegOrigin::Unclassified => return Err(Unwalked::Unclassified(at)),
+            // A part's entity enters at its instance, where the walk stops:
+            // what is under the mark is spelled in the part's ids.
+            SegOrigin::Carried(of, CarriedAs::OfPart) => {
+                let held = StableName {
+                    path: vec![seg.clone()],
+                    ..name.clone()
+                };
+                copied.get_or_insert_with(|| (read, held));
+                maps.push(Map::World(at));
+                return Ok(Construction {
+                    origin: Origin::Minted(of.clone()),
+                    maps,
+                });
+            }
             SegOrigin::Carried(of, _) => of.clone(),
         };
         // A member is its operation at one value of its indices: its
@@ -2355,8 +2392,10 @@ fn piece<P: crate::program::ProfilePayload>(
             }
             let at = doc.operation_of(read).ok_or(Unwalked::Unread(read))?;
             let node = doc.node(at).ok_or(Unwalked::Absent(at))?;
+            if let crate::Node::InstantiatePart { .. } = node {
+                return Err(Unwalked::InAPart(at));
+            }
             if let Some(VerbatimEdge::Copied { source }) = crate::names::verbatim_edge(doc, node) {
-                let source = source.ok_or(Unwalked::InAPart(at))?;
                 maps.push(Map::World(at));
                 read = doc.through_sources(source).read;
                 continue;
@@ -2563,7 +2602,8 @@ pub(crate) fn name_rows(
 /// **A profile's decided junctions, as rows** (D1's profile tangency):
 /// each tangent joint validation decided Zero that no constructor made,
 /// its two cells the pieces the arriving and leaving segments are. The
-/// rows come in canonical order: loops outer first, joints ascending.
+/// rows come in canonical order: loops region by region, joints
+/// ascending.
 ///
 /// # Panics
 ///
@@ -2576,7 +2616,7 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
     pieces: &crate::eval::ProfilePieces,
 ) -> Vec<NamedCoincidence> {
     let mut rows = Vec::new();
-    for (loop_index, lp) in validated.loops().iter().enumerate() {
+    for (loop_index, lp) in validated.loops().enumerate() {
         let n = lp.segments().len();
         let piece = |segment: usize| -> NamedCell {
             let Some(piece) = pieces

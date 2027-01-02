@@ -81,6 +81,8 @@ pub use ::profile::{
     chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle, replay,
     start,
 };
+// A direction as `arc_onto`'s target writes it, and the target.
+pub use ::profile::{DirectedTarget, Direction, StartArrives, angle, toward};
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
 // spec that leaves binders free completes through.
@@ -88,9 +90,11 @@ pub use ::profile::path::{
     ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
     TangentIncoming, ViaArrival, ViaArrivalStart,
 };
-// `arc_onto`'s pending states: the target bound, its one director
-// pending.
-pub use ::profile::path::{ArcOnto, ArcOntoStart};
+// The one fillet verb's two sides, typed and as a step stores them.
+pub use ::profile::{
+    Ahead, Along, Arc, ArcArrival, ArrivingRadius, ArrivingVia, EndsAt, FilletArrival, FilletFrom,
+    FilletIncoming, FilletTo, FromForm, Line, LineArrival, Rounding, Rounds, ToForm,
+};
 // A path: a chain that ends open at a leg end (`PartialPath::end`),
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.
@@ -117,8 +121,9 @@ pub use ::profile::{
 // types a caller must be able to name.
 pub use ::profile::{
     ArcCheck, BlendArc, ContactKind, DecidedJoint, EllipseCheck, EscalationSite, FilletLeg,
-    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
-    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PairUnread,
+    ProfileError, RegionLoops, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedRegion, ValidatedSegment, ValueNotAPoint,
 };
 // A line's director and signed length, which `SegmentKind::Line` and
 // `ConstructedSegment::Line` hold: a caller reading a validated or a

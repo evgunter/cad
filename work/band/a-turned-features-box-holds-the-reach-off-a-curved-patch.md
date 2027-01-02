@@ -1,7 +1,7 @@
 ---
 id: a-turned-features-box-holds-the-reach-off-a-curved-patch
 kind: issue
-title: The reach reads a turned face through its world box, so a feature clear of a curved patch certifies only from far clearer
+title: "The reach reads a face through its world box, so a feature clear of a blend can refuse: turned in space, or in place where a wall goes more than half round"
 status: open
 opened: 2026-11-17
 priority: P1
@@ -35,6 +35,14 @@ seven tried (the review built it upright and in five others): the outline's
 plane through (0.3, -0.2, 0.7) with the normal n = (0.3, -0.5, 0.8), its x
 along n × (0.2, 1, 0.1) and its y along n × x, the block 3 deep and 13 wide.
 
+**Mouths have it more than feet.** Over a ladder of 45 sizes on drawn
+outlines (2026-12-26), of the requests that build in place, that same turned
+pose refused 240 of 2,600 whole feet, 340 of 2,592 whole mouths, 90 of 2,080
+pockets' floors and 31 of 2,090 plates' tops. A square 2 across with a
+corner clipped by 0.2, as a pocket's mouth: chamfered it builds in place at
+every size to 1.33 and turned stops at 0.51; filleted it stops at 0.91. These
+were sorted by building in place and not turned, and not each read.
+
 **Upright poses have it for wide holes turned in plan.** The outline (x, y;
 bulge) `(0, 0; 0) (1, 0; 1.58149) (-0.632342, -0.774689; 0)`, its top filleted
 at 0.26531, with a blind hole 0.109 across at (-0.2719, 0.1137) whose sides
@@ -61,3 +69,48 @@ it needs a straight outer cycle (its hull test, by the part read), and its
 `by_edges` arm asks the other solid for a point, so it is a pattern to adapt
 and not a call to add. It would cover the turned square holes' flat walls
 here, and not round ones.
+
+**A plain scene, on main by the review draws of PR 12249** (2026-12-29). A
+block 13 by 11 with its top at height 1.5, a post 2 by 2 on it with a corner at
+the outline's origin, and a second post 0.2 by 0.2 and 1.5 high beside its
+front side, turned 30° in plan. The first post's foot, chamfered or filleted
+at 0.4, with the second post 0.05 clear of the blend: it builds in place, and in
+the turned pose above it refuses `FaceClearance`. At 0.1 clear it builds turned
+too, and with the second post at 0° or 45° it builds at 0.01.
+
+Of 21,723 scenes drawn for that PR (a hole or a second post beside a foot or a
+mouth), 62 clear ones refuse so, all of them turned, and each builds with the
+right volume in place. The feature's walls stand on the blend's own side in all
+62: a post beside a boss's foot, or a hole beside a pocket's mouth. 11 of them
+stand 0.13 to 0.46 clear.
+
+**In place too, for a wall that goes more than half round** (2026-12-29). Scene
+200023 of the `strip-ends` draws of PR 12249's review: a curved slot through a
+plate, a post's sharp corner in its crook, the post's whole foot blended, 0.073
+clear. The ring's reading holds the slot clear; the reach refuses its inner
+wall, a cylinder, by -1.2e-8.
+
+A plain ladder of it: a post over (2, 0) (0, 0.6) (0, -0.6) on a block, its
+foot blended at 0.1 and at 0.2, fillet and chamfer, and a slot 0.1 wide bent
+about (2, 0) with its middle toward +x, the inner arc of radius 0.75, 0.8, 0.9
+and 1.2. The whole scene is turned in plan by the angle at the left, and the
+slot goes round by the angle at the top:
+
+| in plan | to 179° | 181° | 187° | 200° | 230° |
+|---|---|---|---|---|---|
+| 0° | all build | build | build | build | build |
+| 20° | all build | build | build | build | 8 of 16 refuse |
+| 33° | all build | 12 of 16 refuse | refuse | refuse | refuse |
+| 45° | all build | build | build | build | refuse |
+| 70° | all build | build | build | build | 8 of 16 refuse |
+
+Turned in space, a bent slot has it at less than half round as well: of 181
+answers read in the review of PR 12267, 61 (200 polygons, a slot of 5° to 355°
+round a corner).
+
+By reading: a wall that goes more than half round has a world box that can hold
+part of the opening between its two ends. The cylinder runs on there and the
+wall does not. The blend goes out through that opening, so a cell there lies on
+the surface and in the blend, and no halving clears it. So a frame of the
+face's own is not enough for this one: it needs the face's trim read, the
+second of the two cures above.

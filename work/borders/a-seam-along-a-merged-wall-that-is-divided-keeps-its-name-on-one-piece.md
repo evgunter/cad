@@ -2,11 +2,17 @@
 id: a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece
 kind: issue
 title: a seam edge along a wall that two cuts made keeps its name on one piece when the wall is divided, and a selection of it carries over silently
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 ---
 
+**Closed 2026-12-29**: a seam that shares its line with another edge states its
+ends, whatever that edge is named for (`names/shared_lines.rs`), so neither
+part has the name of the whole, and the refusal offers both. The case above and
+the one-tool case below are rows of
+`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`.
 
 **A silent wrong answer, on main too.** Found by the fuzzers of PR 10961's
 review, and run on main `479652a58`:
@@ -59,3 +65,9 @@ made. The means to give a lone piece its ends exist: `name_edge_pieces` takes a
 `Lone`, and `Lone::Piece` asks for the qualifier. In the pass that names both
 sides of a split, a base that starts with `RoleSeg::Seam` or `RoleSeg::Merged`
 is given `Lone::Whole`, so that pass has the same choice to make.
+
+## A document with one tool (2026-12-26, from BOXFINISH)
+
+A bar 5 long and 2 wide, with a step at height 1 over `x` in `4..5` and a V-groove from below at `x = 2`, trimmed by one box to height 1. The trim's face and the step's top are one merged face, and its whole front edge is filleted. Deepening the groove from 0.8 to 1.0, by its value alone, parts the face at `x = 2`. The half beside the step keeps the merged side and the other half has the trim's alone, so **the fillet now runs over `2..5` only, and nothing refuses**.
+
+Before the cure of `which-operand-faces-a-booleans-face-holds-follows-how-the-operand-was-written` both halves were named for the step, wrongly, and so the same edit refused, or panicked where the box stops at the step.

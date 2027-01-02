@@ -70,3 +70,15 @@ Two rows' worth:
 - then hunt the general-pose cone row over fresh seeds with a per-test
   time limit until one hangs, pin it, and find which winding read in
   `Sweeper::winds_about` fails to end.
+
+## A seed that hangs
+
+`CAD_FUZZ_SEED=0xfe4451d67356d57b`, at `CAD_FUZZ_EFFORT` unset, on `6d2af7b65c0` (ONEROUND's family E, which changes neither `pair_section::ruling` nor `pair_section::cones` nor this test). Found 2026-12-27: nextest prints a killed test's captured output at the end of a run that is stopped by a signal, so a `SIGTERM` to nextest shows the seed that killing the test does not.
+
+- One run was stopped at 2381 s, and two replays at 560 s. All three finish "oblique cylinder", "cylinder near the apex" and "cylinder near a tangency", and print no later arm: the pose that does not end is in "cylinder near the aperture".
+- The stack, sampled at 70 s, is the one above: `Sweeper::piece_box` from `winds_about`, `read_windings`, `run`, `cone_ruled`.
+
+```
+CAD_FUZZ_SEED=0xfe4451d67356d57b cargo test -p topo --lib --all-features -- --exact --nocapture \
+  boolean::section_cert::cone_pair_search::the_general_pose_cone_rows_agree_with_the_traced_section
+```

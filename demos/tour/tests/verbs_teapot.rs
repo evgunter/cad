@@ -1,11 +1,6 @@
-//! **What `shell` survives, tabulated** — the teapot scene's two
-//! findings, generalized past the teapot.
-//!
-//! `demos/tour/src/teapot.rs` pins both of them LIVE, on the teapot's
-//! own bodies: wall 1 is the bellied pot's hollow and wall 2 is the
-//! opened pot's mesh. A pin on one body says the door refused THAT
-//! body. This file is the other half — the claim the scene's prose
-//! makes about the CLASS, executed:
+//! **What `shell` survives, tabulated.** The teapot scene
+//! (`demos/tour/src/teapot.rs`) hollows one pot and opens it. This
+//! table holds the two claims that generalize it:
 //!
 //! 1. **the hollow refuses at OBLIQUE junctions, and curvature has
 //!    nothing to do with it.** A box and a right prism on an L hollow;
@@ -570,7 +565,7 @@ fn the_opened_rim_is_right_on_a_box() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         0.02,
-        &top,
+        &pncad::topo::test_support::flat(top.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
@@ -658,7 +653,7 @@ fn the_opened_rim_is_an_annulus_on_every_revolve() {
             &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
                 .expect("a finished operand"),
             t,
-            &chart,
+            &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
             tol,
             pncad::geom_core::WorkAllowance::ONE,
         )
@@ -789,7 +784,7 @@ fn the_annular_mouth_opens_to_two_disjoint_rims() {
         &pncad::topo::finish(pncad::topo::Built::of(body.clone()), tol)
             .expect("a finished operand"),
         t,
-        &chart,
+        &pncad::topo::test_support::flat(chart.to_vec()).expect("a face to open"),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )

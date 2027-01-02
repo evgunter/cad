@@ -2,10 +2,13 @@
 id: a-plane-through-a-spline-walls-pole-refuses-to-split
 kind: issue
 title: A plane through a spline wall's pole refuses to split the body: the corner's normal is read off an irregular jet
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
-cost: M
+cost: H
+branch: splice/pole-split
+pr: 12176
 ---
 
 Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall.
@@ -36,3 +39,22 @@ closed form.
 
 P1: `the-egg-and-the-elliptic-prism-meet-the-bar` asks for an egg cut by a plane.
 Filed by SPLINEWALL.
+
+## Closed
+
+The corner's normal was the first of five refusals in a row, and the row's fix
+is right in part: `S_uv × S_v` at one place of the side is there at a cone's
+apex too, and only turns along it. So the whole side is read
+(`geom-brep/src/collapsed_normal.rs`). Behind it stood the section, which
+refused any wall with a pole on the plane; it is now read as whole lines of the
+chart (`pair_section/spline_implicit/pole_lines.rs`), and the edge, its image
+and the finished half keep what the section proved.
+
+Rows: `topo/tests/a_plane_through_a_spline_walls_pole_splits_it.rs`, at ε 1e-6,
+1e-9 and 1.37e-12.
+
+Left, each on its row: `a-boolean-with-a-plane-through-a-spline-walls-pole-refuses`,
+`halves-of-an-egg-cut-through-its-poles-do-not-unite`,
+`a-plane-that-leans-through-a-spline-walls-pole-refuses-to-split`,
+`a-pole-whose-second-control-row-says-no-direction-reads-no-normal`, and QUAD's
+`a-half-turn-spline-walls-volume-takes-minutes-at-the-least-eps`.

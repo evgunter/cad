@@ -2,10 +2,11 @@
 id: main-red-a-slab-union-builds-a-face-whose-ring-touches-its-outer-loop
 kind: issue
 title: Main red (slow set): a union across a rod's touch on a plate builds a face whose ring touches its outer loop, and the two slab rows refuse since PR 10215
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-28
 ---
 
 Found by EMBEDGATE, 2026-12-24.
@@ -59,3 +60,30 @@ settle how the two fit.
 
 Not checked: where in the join the vertex and the splice belong, and whether
 an intersection or a subtraction builds such a ring.
+
+## Closed 2026-12-28
+
+Where a carried record says that two cycles of one face meet at a point, the
+Boolean puts a vertex there on both and makes them one cycle
+(`crates/topo/src/boolean/one_cycle.rs`, after the carry, which is the first
+step that has both cells and the point). A cycle's touch with itself keeps
+its record and gets no vertex, so the ruling on the bridge stands as it was.
+
+Two more things kept the two rows red:
+
+- a divided border edge was no longer found as the border of the region that
+  the union had lost, so the pieces of the plate's face had no name;
+- since PR 11770, the slab across the plate's whole face refused
+  `JoinedTouchUnsettled`. It parts the recorded touch in two, and the check
+  asked of the plate's piece above it and the rod's piece below it as if
+  nothing were recorded of their two faces. A record that the op parted now
+  states two pieces that each hold a part of it.
+
+Rows: `crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs`.
+Also `a_ring_and_a_rod_with_one_of_their_two_touches_on_record_refuse` in
+`an_op_settles_how_the_pieces_it_joins_meet.rs`, and the names in every order
+in `crates/editor-core/tests/union_fold_face_face_touch.rs`.
+What is left: `a-round-part-joined-to-its-host-first-refuses-the-slab-across-both`,
+`a-post-in-the-band-of-a-side-refuses-the-slab-in-three-of-four-orders`,
+`a-faces-count-hangs-on-the-order-its-union-is-folded-in` and
+`a-slab-over-two-rods-that-touch-at-their-seams-refuses-an-exact-zero-as-in-band`.

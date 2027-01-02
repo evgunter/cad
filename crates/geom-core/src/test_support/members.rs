@@ -82,6 +82,19 @@ impl Draw {
         }
     }
 
+    /// `at`, moved about the edges of the band, a place on either side of each,
+    /// or `far`: still, or with the parameter.
+    pub fn beside(&mut self, at: f64, far: f64, tol: Tol) -> Off {
+        let by = [0.0, 0.3, 0.97, 1.03, 5.0, 9.95, 10.05, 30.0].map(|n| n * tol.eps());
+        let near = self.pick(&by);
+        let by = self.pick(&[near, near, near, far]);
+        (
+            at,
+            self.pick(&[-1.0, 1.0]) * by,
+            self.pick(&[0.0, 1.0, -1.0]),
+        )
+    }
+
     /// A box's half width, a multiple of the tolerance: narrower than the
     /// band's zero, about as wide as the band, and far wider.
     pub fn half(&mut self, tol: Tol) -> f64 {
@@ -197,10 +210,44 @@ fn turns(n: usize, half: f64, tol: Tol) -> Vec<f64> {
     all.into_iter().cycle().skip(from).take(take).collect()
 }
 
+/// **`count` poses of a site, each read over a box against its members**
+/// ([`trial`]), what the boxes said printed beside the tally: `half` draws a
+/// pose's half width, `over` reads it over the box and `point` at a member.
+pub fn draws<P: core::fmt::Debug, O: PartialEq + core::fmt::Debug>(
+    (site, seed, count): (&str, u64, usize),
+    tol: Tol,
+    half: impl Fn(&mut Draw) -> f64,
+    mut pose: impl FnMut(&mut Draw) -> P,
+    over: impl Fn(Interval, &P) -> Option<O>,
+    point: impl Fn(f64, &P) -> Option<O>,
+) -> Tally {
+    let mut draw = Draw(seed);
+    let mut said = std::collections::BTreeMap::new();
+    let mut tally = Tally::default();
+    for _ in 0..count {
+        let pose = pose(&mut draw);
+        let half = half(&mut draw);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| {
+                let got = over(p, &pose);
+                *said.entry(format!("{got:?}")).or_insert(0_usize) += 1;
+                got
+            },
+            |p| point(p, &pose),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    std::eprintln!("{site}: {said:?} {tally:?}");
+    tally
+}
+
 /// **One box against members of it**: `over` reads the box
 /// `[-half, half]` of the pose's one parameter, and `member` a point of it.
-/// Counted where the box answers with no escalation left, which is what a
-/// leaf certifies on. The members are nine even ones, the middle one the
+/// Counted where the box answers and its record leaves nothing open
+/// ([`left_open`](crate::k_stats::Recorded::left_open)), which is what a leaf
+/// certifies on. The members are nine even ones, the middle one the
 /// witness, and some of those at which a reading of a [`Draw::moved`] place
 /// turns ([`turns`]).
 pub fn trial<O: PartialEq + core::fmt::Debug>(
@@ -216,7 +263,7 @@ pub fn trial<O: PartialEq + core::fmt::Debug>(
     let Some(got) = got else {
         return;
     };
-    if !log.escalations.is_empty() {
+    if log.left_open().any() {
         tally.open += 1;
         return;
     }

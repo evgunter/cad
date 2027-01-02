@@ -46,3 +46,28 @@ Read again on main at 4ac905217d9, ε 1e-9, against the closed form
 A float to either side of a knot reads the same.
 `a_round_loft_cut_on_its_walls_knots_holds_its_halves` holds these, and the
 slab from 1.4 to 1.5, to the closed form and to the resolution asked for.
+
+## Beside the knot (2026-12-26)
+
+A cut a few ε to either side of a knot, which leaves a sliver of a span in one
+half, reads in line with the cut on it. The lower half of the same loft on main
+at fd78c439ef6, ε 1e-9, against the closed form:
+
+| cut at z = 1.5 | below | miss |
+|---|---|---|
+| ± 10 ε | 8.018224040, 8.018224128, each ± 4.33e-6 | −1.4e-8 |
+| ± 500 ε | 8.018221897, 8.018226271, each ± 4.33e-6 | −1.4e-8 |
+| ± 2000 ε | 8.018215335, 8.018232833, each ± 4.33e-6 | −1.4e-8 |
+
+At 1.37e-12, ± 10 ε: each ± 8.4e-9, 3.4e-12 off the closed form.
+
+Both halves of a second round loft, radii 1, 1.4, 1.4, 1 in three arcs, its one
+knot at the middle, cut at the same six places and on the knot, at both ε. Its
+volume reads 16.145989249 ± 1.32e-5 at 1e-9 and 16.1459893112 ± 1.29e-8 at
+1.37e-12. The halves add up to it well inside those pads at every cut. A half
+cut beside the knot is ± 7.30e-6 at 1e-9, at every distance, and one cut on it
+± 6.43e-6; at 1.37e-12, ± 1.43e-8 and ± 1.27e-8.
+
+No test holds these: each cut takes the boolean some 50 s at 1e-9 (test build),
+and `a_round_loft_cut_on_its_walls_knots_holds_its_halves` holds the knot
+itself, a float beside it and 1e-14 beside it.

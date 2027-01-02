@@ -8,7 +8,7 @@
 //! circle × sphere roots and the sphere pair's join carry every op to
 //! it. The union's waist is a concave crease between two spheres on
 //! distinct centres, which is the configuration
-//! `BlendArm::SphereSphereTorus` names: the ball rolling in it stays
+//! `BlendArm::CoaxialTorus` names: the ball rolling in it stays
 //! outside both, at `Rᵢ + r` from each centre, so its spine is a level
 //! circle and the band is an exact torus.
 //!
@@ -45,9 +45,9 @@ use pncad::geom_core::{Point2, RigidMotion, Tol, Vec2};
 use pncad::prelude::{EdgeTurn, Start, fillet_edges, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
-use pncad::topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanResult, EdgeKey};
+use pncad::topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult, EdgeKey, Isometry};
 
-use crate::booleans::finished;
+use crate::booleans::{finished, measured};
 
 use crate::{SceneBody, TourStop, View};
 
@@ -187,15 +187,10 @@ fn band_delta_v() -> f64 {
 
 /// The body's volume against `expected`, read off closed-form faces
 /// only; returns the relative residual.
-pub fn assert_volume(what: &str, body: &Body<f64>, expected: f64, tol: Tol) -> f64 {
-    let p =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(body, tol), tol, crate::printed())
-            .unwrap_or_else(|e| panic!("{what}: mass properties, got {e:?}"));
-    assert_eq!(
-        p.enclosure.volume_pad, 0.0,
-        "{what}: closed-form faces only"
-    );
-    let v = p.enclosure.volume;
+pub fn assert_volume(what: &str, body: &AtRestBody<f64>, expected: f64) -> f64 {
+    let p = measured(body);
+    assert_eq!(p.volume_pad, 0.0, "{what}: closed-form faces only");
+    let v = p.volume;
     let residual = (v - expected).abs() / expected;
     assert!(
         residual <= SLACK,
@@ -217,23 +212,10 @@ fn waist(body: &AtRestBody<f64>) -> Vec<EdgeKey> {
 }
 
 /// The cell's bodies sit side by side along `x`.
-fn placed(body: &Body<f64>, slot: f64) -> Body<f64> {
-    pncad::topo::transform_rigid(
-        body,
-        &RigidMotion::translation(v3(slot * STEP, 0.0, 0.0)).expect("a finite translation"),
-    )
-    .expect("a translation is rigid")
-}
-
-/// A boolean result, placed in its slot and routed by
-/// [`crate::declares_no_contacts`].
-fn scene_body(name: &str, color: [f64; 3], bb: BooleanBody<f64>, slot: f64) -> SceneBody {
-    let body = placed(&bb.body, slot);
-    if crate::declares_no_contacts(bb.contacts()) {
-        SceneBody::plain(name, color, body)
-    } else {
-        SceneBody::seamed(name, color, body, bb.contacts().clone())
-    }
+fn placed(body: &AtRestBody<f64>, slot: f64, tol: Tol) -> AtRestBody<f64> {
+    let along = RigidMotion::translation(v3(slot * STEP, 0.0, 0.0)).expect("a finite translation");
+    body.moved_by(&Isometry::Proper(along), tol)
+        .expect("a translation is rigid")
 }
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
@@ -244,9 +226,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     let (va, vb, vl) = (ball_volume(R1), ball_volume(R2), lens_volume());
     let mut worst = [
-        assert_volume("bottom ∪ head", &snowman.body, va + vb - vl, tol),
-        assert_volume("bottom ∖ head", &bitten.body, va - vl, tol),
-        assert_volume("bottom ∩ head", &lens.body, vl, tol),
+        assert_volume("bottom ∪ head", &snowman.body, va + vb - vl),
+        assert_volume("bottom ∖ head", &bitten.body, va - vl),
+        assert_volume("bottom ∩ head", &lens.body, vl),
     ]
     .into_iter()
     .fold(0.0, f64::max);
@@ -260,7 +242,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the filleted snowman",
         &rolled.body,
         va + vb - vl + dv,
-        tol,
     ));
 
     let (rho, y) = roll_centre();
@@ -318,7 +299,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             "R = 0.3 below, 0.2 above, centres 0.4 apart, so they meet in a circle on the \
              radical plane at y = {x:.6}; every volume meets the spherical-cap closed form, \
              and the rolled waist's meets it plus the band's Pappus ΔV = {dv:.4e} m³. The \
-             band is a torus on BlendArm::SphereSphereTorus, its spine at {R1} + r and \
+             band is a torus on BlendArm::CoaxialTorus, its spine at {R1} + r and \
              {R2} + r from the two centres. A head moved off the axis, in the \
              seam plane or out of it, builds too, tilted section and all, and so does one \
              spun about the axis",
@@ -330,10 +311,18 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("snowman_rolled", snow, placed(&rolled.body, 0.0)),
-            scene_body("snowman_union", snow, snowman, 1.0),
-            scene_body("snowman_bitten", [0.55, 0.75, 0.95], bitten, 2.0),
-            scene_body("snowman_lens", [0.85, 0.55, 0.25], lens, 3.0),
+            SceneBody::finished("snowman_rolled", snow, placed(&rolled.body, 0.0, tol)),
+            SceneBody::finished("snowman_union", snow, placed(&snowman.body, 1.0, tol)),
+            SceneBody::finished(
+                "snowman_bitten",
+                [0.55, 0.75, 0.95],
+                placed(&bitten.body, 2.0, tol),
+            ),
+            SceneBody::finished(
+                "snowman_lens",
+                [0.85, 0.55, 0.25],
+                placed(&lens.body, 3.0, tol),
+            ),
         ],
     }]
 }

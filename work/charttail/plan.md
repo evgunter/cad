@@ -22,8 +22,7 @@ verdict's design record, whose measure half CLEAR's
 
 ## Order
 
-The P2 rows first. One is hard, and the other is medium:
-- `a-planar-face-with-a-conic-trim-has-no-region-door` (H);
+The P2 row first:
 - `a-seam-faces-image-refusal-is-dropped-so-off-and-uncovered-both-end-unplaced` (M).
 
 CHART's two region-door rows,
@@ -50,7 +49,6 @@ confirm pass reads. ATREST rebuilt that census under D10
 (`mates-declare-no-contact`, `the-at-rest-census-is-a-check`: nothing at
 rest refuses). Before dispatching these rows, read where that work left
 the door:
-- `a-planar-face-with-a-conic-trim-has-no-region-door`;
 - `chart-region-cylinder-pair-gates-tilt-and-offset-one-at-a-time`.
 
 A row whose consumer has become a check rather than a refusal may change

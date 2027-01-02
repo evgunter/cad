@@ -41,7 +41,7 @@ fn door(doc: &ProfileDoc, node: RecipeNodeId, rows: &[NamedCoincidence]) -> (Vec
 fn flush(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, NamedCoincidence) {
     let stand = |doc, x| {
         let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-        let at = editor_core::Frame::translation([x, 0.0, 0.0]);
+        let at = editor_core::test_support::shift([x, 0.0, 0.0]);
         (fixture::in_world(doc, body, &at).0, body)
     };
     let (doc, body) = stand(doc, 0.0);
@@ -110,13 +110,7 @@ fn a_row_costs_the_door_what_it_reads_and_nothing_beside_it() {
             selection: Operand::select(body, edges),
         },
     );
-    let (doc, _) = insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.05),
-            open: Operand::select(body, Vec::new()),
-        },
-    );
+    let (doc, _) = insert(doc, Node::shell(body, len(0.05), None));
     let (beside, ran) = door(&doc, node, rows);
     assert_eq!(
         ran,

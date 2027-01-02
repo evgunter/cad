@@ -122,7 +122,10 @@
 //! type's own docs say what its fact means at every scalar and which
 //! doors take it.
 //!
-//! The [`lsq`] submodule (M5 PR 4) is the one variable-size resident:
+//! [`gauss_jordan`] is the approximate inverse that an interval test
+//! preconditions with, over rows of any one length, at `f64`.
+//!
+//! The [`lsq`] submodule (M5 PR 4) is the other variable-size resident:
 //! `f64`-only structure machinery for the fitting systems (C6's f64
 //! lane), `Vec`-based with shapes validated at entry so every internal
 //! index is justified — the no-panic rule holds there too, with typed
@@ -131,6 +134,7 @@
 mod affine;
 mod angle;
 pub mod frame;
+pub mod gauss_jordan;
 pub mod lsq;
 mod mat;
 pub mod min_norm;
@@ -149,9 +153,11 @@ pub use frame::{FrameError, FrameInput};
 pub use mat::Mat3;
 pub use point::{Point2, Point3};
 pub use reflection::Reflection;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use rigid_motion::MINT_UNITS;
 pub use rigid_motion::{
-    LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidCheck, RigidMotion,
-    RigidMotionError, TurnError, not_rigid_reading,
+    LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidMotion, RigidMotionError,
+    SwingPlane, TurnError,
 };
 pub use svd::{Svd, Svd2x3, Svd3x4};
 pub use unit_vec::{

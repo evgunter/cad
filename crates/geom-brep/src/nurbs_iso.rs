@@ -74,7 +74,7 @@ pub fn boundary_iso_u<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let base = if end { (nu - 1) * nv } else { 0 };
     let control = s.control()[base..base + nv].to_vec();
-    let weights = s.weights()[base..base + nv].to_vec();
+    let weights = s.held_weights()[base..base + nv].to_vec();
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(Built::new)
 }
 
@@ -92,7 +92,9 @@ pub fn boundary_iso_v<T: SpanLocate>(
     let (nu, nv) = s.control_counts();
     let offset = if end { nv - 1 } else { 0 };
     let control = (0..nu).map(|iu| s.control()[iu * nv + offset]).collect();
-    let weights = (0..nu).map(|iu| s.weights()[iu * nv + offset]).collect();
+    let weights = (0..nu)
+        .map(|iu| s.held_weights()[iu * nv + offset])
+        .collect();
     NurbsCurve3::new(s.knot_values_u().clone(), control, weights).map_err(Built::new)
 }
 
@@ -140,6 +142,34 @@ fn collapse<T: SpanLocate, const N: usize>(
             .collect()
     })
     .unwrap_or_default()
+}
+
+/// The [`collapse`] over every held weight: at each `j` the point
+/// `Σᵢ Nᵢ·wᵢⱼ·P_ij / W_j` with the weight `W_j = Σᵢ Nᵢ·wᵢⱼ`.
+fn collapse_whole<T: SpanLocate>(
+    s: &NurbsSurface<T>,
+    u: T,
+    spans: core::ops::RangeInclusive<usize>,
+    scale: impl Fn(&[[T; 4]]) -> T,
+) -> Vec<[T; 4]> {
+    let w = s.held_weights();
+    let over = |sums: &[[T; 4]], j: usize| {
+        let [x, y, z, on] = sums[j];
+        [x / on, y / on, z / on, on / scale(sums)]
+    };
+    collapse(s, u, spans, |at| w[at], over)
+}
+
+/// A row this module computed, over the chart's own `v` knots.
+fn built<T: SpanLocate>(
+    s: &NurbsSurface<T>,
+    (control, weights): (Vec<Point3<T>>, Vec<T>),
+) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
+    NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
+        IsoRowError::Structure {
+            source: Built::new(e),
+        }
+    })
 }
 
 /// **The interior iso-curve `u = u*` of a clamped surface, by de Boor
@@ -201,13 +231,12 @@ pub fn interior_iso_u<T: SpanLocate>(
     u: T,
 ) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
     let (nu, nv) = s.control_counts();
-    // The separability tests read the weights' value channel, bitwise
-    // (structure decisions); the factors and the row's weights are the
-    // held weights.
-    let c = s.weights_f64_interim();
-    let w = s.weights();
-    let along_u_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[j]));
-    let along_v_constant = (0..nu).all(|i| (0..nv).all(|j| c[i * nv + j] == c[i * nv]));
+    // Separability is the net's own answer, of numbers compared exactly or
+    // of a net written over one column; the factors and the row's weights
+    // are the held weights.
+    let w = s.held_weights();
+    let constant = s.weights_constant();
+    let (along_u_constant, along_v_constant) = (constant.u, constant.v);
     // The per-row factor `ωᵢ` of `λᵢ ∝ Nᵢ(u*)·ωᵢ`, and the weights the
     // row is wrapped with (module docs: the two separable cases).
     let (omega, weights): (Vec<T>, Vec<T>) = if along_u_constant {
@@ -224,11 +253,7 @@ pub fn interior_iso_u<T: SpanLocate>(
         // A poison `u*` locates no span, and the row is poison in every
         // channel `u*` carries.
         let control = vec![Point3::<T>::origin().map(|_| geom_core::spline::poison_from(u)); nv];
-        return NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
-            IsoRowError::Structure {
-                source: Built::new(e),
-            }
-        });
+        return built(s, (control, weights));
     };
     let spans = || first.span().index()..=last.span().index();
     // `λᵢ = Nᵢ·ωᵢ / Σₖ Nₖ·ωₖ`. In the case constant along `u` `ωᵢ = 1` and
@@ -263,31 +288,50 @@ pub fn interior_iso_u<T: SpanLocate>(
         .map(|(j, (&[x, y, z], &on))| {
             let [x, y, z, on] = T::moving_as([x, y, z, on], w, || {
                 whole.get_or_init(|| {
-                    collapse(
-                        s,
-                        u,
-                        spans(),
-                        |at| w[at],
-                        |sums, j| {
-                            let [x, y, z, on] = sums[j];
-                            let scale = if along_u_constant {
-                                T::one()
-                            } else {
-                                sums[0][3]
-                            };
-                            [x / on, y / on, z / on, on / scale]
-                        },
-                    )
+                    collapse_whole(s, u, spans(), |sums| {
+                        if along_u_constant {
+                            T::one()
+                        } else {
+                            sums[0][3]
+                        }
+                    })
                 })[j]
             });
             (Point3::new(x, y, z), on)
         })
         .unzip();
-    NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
-        IsoRowError::Structure {
-            source: Built::new(e),
-        }
-    })
+    built(s, (control, weights))
+}
+
+/// **The interior iso-curve `u = u*`, whatever the net's weights**:
+/// [`interior_iso_u`]'s row where that gives one, and where the weights vary
+/// along both parameters the same collapse with its weights
+/// `W_j = Σᵢ Nᵢ(u*)·wᵢⱼ` computed.
+///
+/// **Which of the two a caller takes.** Such a row is exact in ℝ as the other
+/// is, and its weights are a rounding off the ones it stands for. A caller that
+/// states the row as geometry, or compares weights as stored numbers, takes
+/// [`interior_iso_u`], which refuses such a net. One that charges what computed
+/// weights may be off by takes this.
+///
+/// # Errors
+///
+/// [`IsoRowError::Structure`], as [`interior_iso_u`]'s.
+pub(crate) fn interior_iso_u_of_any_weights<T: SpanLocate>(
+    s: &NurbsSurface<T>,
+    u: T,
+) -> Result<NurbsCurve3<T>, IsoRowError<T>> {
+    match interior_iso_u(s, u) {
+        Err(IsoRowError::WeightsNotSeparable { .. }) => {}
+        row => return row,
+    }
+    let Some((first, last)) = s.knot_values_u().locate(u) else {
+        unreachable!("a poison parameter's row is given for any weights")
+    };
+    let spans = first.span().index()..=last.span().index();
+    let rows = collapse_whole(s, u, spans, |_| T::one());
+    let row = |[x, y, z, on]: [T; 4]| (Point3::new(x, y, z), on);
+    built(s, rows.into_iter().map(row).unzip())
 }
 
 /// Why [`iso_boundary_row`] or [`interior_iso_u`] could not hand back
@@ -620,7 +664,7 @@ mod tests {
                     let p = p.to_array().map(|x| x.value.to_bits());
                     assert_eq!(p, q.to_array().map(f64::to_bits), "{net:?}, {k}, u={u}");
                 }
-                for (p, q) in row.weights().iter().zip(plain.weights()) {
+                for (p, q) in row.held_weights().iter().zip(plain.weights()) {
                     assert_eq!(p.value.to_bits(), q.to_bits(), "{net:?}, {k}, u={u}");
                 }
                 for v in [0.0, 0.2, 0.7, 1.0] {
@@ -688,7 +732,7 @@ mod tests {
                         .unwrap();
                 let flat = |row: &NurbsCurve3<DualInterval>| -> Vec<DualInterval> {
                     let points = row.control().iter().flat_map(|p| p.to_array());
-                    points.chain(row.weights().iter().copied()).collect()
+                    points.chain(row.held_weights().iter().copied()).collect()
                 };
                 let boxed = flat(&boxed);
                 for member in 0..20_u32 {
@@ -698,7 +742,10 @@ mod tests {
                     w[k] = Dual64::new(net[k], rates[b]);
                     let member = row(&w, Dual64::new(u, turns[t]));
                     let points = member.control().iter().flat_map(|p| p.to_array());
-                    for (m, held) in points.chain(member.weights().iter().copied()).zip(&boxed) {
+                    for (m, held) in points
+                        .chain(member.held_weights().iter().copied())
+                        .zip(&boxed)
+                    {
                         let within = |x: f64, held: Interval| {
                             held.lo() - 1e-12 <= x && x <= held.hi() + 1e-12
                         };
@@ -910,6 +957,34 @@ mod tests {
             ),
             "{e}"
         );
+    }
+
+    /// **A net whose weights vary along both parameters has a row for a reader
+    /// that takes computed weights**, the surface's own at that parameter, and
+    /// one that ends at a collapsed side ends at its stored point.
+    #[test]
+    fn a_net_weighted_both_ways_has_a_row_of_computed_weights() {
+        let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let pole = Point3::new(0.1, 0.2, 0.3);
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, wu) in [(1.0, 0.0, 1.0), (1.0, 1.0, 0.7), (0.0, 1.0, 1.3)] {
+            for (r, z, wv) in [(0.0, 0.0, 0.9), (1.0, 0.1, 0.6), (0.8, 1.0, 1.7)] {
+                control.push(if r == 0.0 {
+                    pole
+                } else {
+                    Point3::new(r * x, r * y, z)
+                });
+                weights.push(wu * wv);
+            }
+        }
+        let s = NurbsSurface::<f64>::new(knots(), knots(), control, weights).unwrap();
+        assert!(interior_iso_u(&s, 0.3).is_err());
+        let c = super::interior_iso_u_of_any_weights(&s, 0.3).unwrap();
+        assert!(c.control()[0].equals_exactly(pole));
+        for i in 0..=8 {
+            let t = f64::from(i) / 8.0;
+            assert!(c.eval(t).distance(s.eval(0.3, t)) < 1e-15);
+        }
     }
 
     /// A parameter that is on the row for one member of a box and off it

@@ -69,10 +69,10 @@ impl Chart {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Self::Cone => Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
-            },
+            Self::Cone => Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(ALPHA),
+            )),
         }
     }
 
@@ -133,11 +133,8 @@ impl Net {
     }
 
     fn greville(&self) -> Vec<f64> {
-        let (p, knots) = (self.degree, self.knots());
-        #[allow(clippy::cast_precision_loss)]
-        (0..knots.len() - p - 1)
-            .map(|i| knots[i + 1..=i + p].iter().sum::<f64>() / p as f64)
-            .collect()
+        let knots = KnotVector::clamped(self.knots(), self.degree).unwrap();
+        knots.greville_abscissae().collect()
     }
 
     fn curve(&self, chart: Chart) -> NurbsCurve3<f64> {
@@ -163,7 +160,7 @@ impl Net {
     }
 
     /// The bumped control's basis function's largest value, by a dense
-    /// walk: the net's miss from its image peaks at `height` times it
+    /// walk of each knot span: the net's miss from its image peaks at `height` times it
     /// (the chart is affine along the image, so the miss is the bumped
     /// control's chord times its basis function).
     fn peak(&self) -> f64 {
@@ -172,10 +169,10 @@ impl Net {
         let mut unit = vec![Point2::new(0.0, 0.0); count];
         unit[self.bumped] = Point2::new(1.0, 0.0);
         let basis = NurbsCurve2::new(knots, unit, vec![1.0; count]).unwrap();
-        let n = 1u32 << 14;
-        (0..=n)
-            .map(|i| f64::from(i) / f64::from(n))
-            .chain(self.greville())
+        let n = 1u32 << 12;
+        self.knots()
+            .windows(2)
+            .flat_map(|w| (0..=n).map(move |i| w[0] + (w[1] - w[0]) * f64::from(i) / f64::from(n)))
             .map(|t| basis.eval(t).x)
             .fold(0.0, f64::max)
     }
@@ -519,10 +516,10 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
                 frame: geom::Frame::new(origin, axis, u_ref),
                 radius: geom::Radius::fixture(g.range(0.1, 5.0), geom_core::Tol::witness()),
             },
-            Chart::Cone => Surface::Cone {
-                frame: geom::Frame::new(origin, axis, u_ref),
-                slope: geom::ConeSlope::fixture_half_angle(g.range(0.1, 1.2)),
-            },
+            Chart::Cone => Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(origin, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(g.range(0.1, 1.2)),
+            )),
         };
         let degree = 1 + g.below(3);
         let knots = knots(g, degree);
@@ -608,8 +605,8 @@ fn stated_images_on_their_carriers(g: &mut fuzz::Rng) {
 fn a_cone_image_at_a_steep_sample_certifies() {
     /// The schedule's widest read at `f64`, at the computed stations.
     const F64_MAX_RESIDUAL: f64 = 2.512_147_933_894_040_3e-15;
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(1.2322203379484655, 8.256594057242634, -7.770083324538339),
             Vec3::new(0.703363688854479, -0.5626911754625069, -0.4343479737003985),
             Vec3::new(
@@ -618,8 +615,8 @@ fn a_cone_image_at_a_steep_sample_certifies() {
                 -0.11361528996160745,
             ),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(0.8623104825780505),
-    };
+        geom::ConeSlope::fixture_half_angle(0.8623104825780505),
+    ));
     let knots = vec![
         0.0,
         0.0,

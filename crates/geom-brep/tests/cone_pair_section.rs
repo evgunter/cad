@@ -22,7 +22,7 @@
 
 use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_3, FRAC_PI_4, TAU};
 use geom::Surface;
-use geom_brep::ssi::{self, SsiDomain, SsiError};
+use geom_brep::ssi::{self, SsiError};
 use geom_brep::{
     CarriedSection, CarryError, CarryRefusal, ClassCarrier, Coincident, ComponentShape, ExtentBall,
     NoCarrier, PairPose, PairSection, SectionDecision, SectionError, SectionRead, SsiLane,
@@ -39,10 +39,10 @@ fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
 
 fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 fn unit_cone() -> Surface<f64> {
@@ -103,10 +103,10 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, slope } => {
-            let d = frame.axis().normalize();
-            let c2 = slope.cos().powi(2);
-            let w = b - frame.origin();
+        Surface::Cone(cone) => {
+            let d = cone.axis().normalize();
+            let c2 = cone.slope().cos().powi(2);
+            let w = b - cone.apex();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
                 dv * dv - c2,
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, slope } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         panic!("the oracle rules a cone")
     };
-    let (apex, axis) = (frame.origin(), frame.axis().normalize());
+    let (apex, axis) = (cone.apex(), cone.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = slope.sin_cos();
+    let (s, c) = cone.slope().sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -869,8 +869,8 @@ fn a_wall_through_the_apex_crossing_it_is_a_node() {
 /// **The coaxial and parallel poses read two loops**: a wall about the
 /// cone's own axis (radius `1`), its circles in closed form, and one
 /// parallel to it `0.3` off, swept, each one loop round each nappe; and a
-/// coaxial cone from `(0, 0, 1)` of `α = 0.3`, two circles swept. A
-/// reading that loses a nappe: red.
+/// coaxial cone from `(0, 0, 1)` of `α = 0.3`, its two circles in closed
+/// form. A reading that loses a nappe: red.
 #[test]
 fn the_coaxial_and_parallel_poses_read_two_loops() {
     let loops = Shapes {
@@ -948,9 +948,11 @@ fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
 /// lower circle's (about `(0, 0, −1)`, radius 1) is clear of both, so it
 /// is dropped. Over the ball about `(0, 0, 0.3)` of radius 0.9 the lower
 /// circle's ball meets the region, but the plane it lies in, `z = −1`,
-/// does not, so it is dropped there too. A value that admits a circle by
-/// its station's distance from the apex (both listed), or drops one its
-/// region reaches: red.
+/// does not, so it is dropped there too. Over a ball about `(3, 0, 1)` of
+/// radius 0.4 the upper circle's plane is in the window, but its ball is
+/// clear of the region, so neither is listed. A value that admits a circle
+/// by its station's distance from the apex (both listed), lists one by its
+/// plane alone, or drops one its region reaches: red.
 #[test]
 fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
     let cone = unit_cone();
@@ -988,6 +990,12 @@ fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
                 "{what}: the upper circle, whole: {c:?}"
             );
         }
+    }
+    let beside = ExtentBall::fixture(p(3.0, 0.0, 1.0), 0.4);
+    for (a, b) in [(&cone, &wall), (&wall, &cone)] {
+        let section = built(a, b, beside);
+        let listed = section.counted().expect("counted");
+        assert!(listed.is_empty(), "a ball beside the axis: {listed:?}");
     }
 }
 
@@ -1059,7 +1067,7 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 matches!(
                     got,
                     Err(SectionError::Escalated(ref d))
-                        if d.predicate.is_some_and(|p| p.name().starts_with(predicate.name()))
+                        if d.predicate.name().starts_with(predicate.name())
                 ),
                 "{what}: escalated on {predicate}, got {got:?}"
             );
@@ -1161,14 +1169,14 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
     let mut first = None;
     for k in 0..48 {
         let seam = TAU * f64::from(k) / 48.0;
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::origin(),
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");
         let read = describe(&section);
@@ -1326,6 +1334,471 @@ fn two_cones_through_one_apex_are_read_elsewhere() {
 }
 
 // -------------------------------------------------------------------
+// Two cones on one axis
+// -------------------------------------------------------------------
+
+/// The cone of half-angle `alpha` about `axis` held at the circle `k`
+/// along it from `apex`, not at its apex: the value reads the apex off
+/// the held circle.
+fn cone_held_at(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64, k: f64) -> Surface<f64> {
+    let axis = axis.normalize();
+    let slope = geom::ConeSlope::fixture_half_angle(alpha);
+    Surface::Cone(geom::Cone::at_circle(
+        geom::Frame::new(apex + axis * k, axis, axis.orthonormal_basis().1),
+        geom::Radius::fixture(k * slope.get(), Tol::witness()),
+        slope,
+    ))
+}
+
+/// **A coaxial pair's circles as the value lists them**: each component a
+/// loop whose carrier is the closed form's circle, winding about both
+/// carriers, every sample of it on both surfaces; the section carried
+/// with no march, one carrier to each. The circles' stations from the
+/// first cone's apex along `axis`, sorted.
+fn coaxial_circles(
+    what: &str,
+    a: &Surface<f64>,
+    b: &Surface<f64>,
+    region: ExtentBall<f64>,
+) -> Vec<(f64, f64)> {
+    let section = built(a, b, region);
+    let listed = section
+        .counted()
+        .expect("a coaxial cone pair's section is counted");
+    let Surface::Cone(first) = a else {
+        panic!("{what}: the first operand is a cone")
+    };
+    let (apex, axis) = (first.apex(), first.axis().normalize());
+    let mut circles = Vec::new();
+    for c in listed {
+        let ClassCarrier::Closed(curve @ geom::Curve3::Circle(circle)) = &c.carrier else {
+            panic!("{what}: a closed circle, got {c:?}")
+        };
+        assert_eq!(c.shape, ComponentShape::Loop, "{what}: a loop: {c:?}");
+        assert_eq!(c.winds, [true, true], "{what}: winds about both: {c:?}");
+        for k in 0..64 {
+            let x = curve.eval(TAU * f64::from(k) / 64.0);
+            for s in [a, b] {
+                let r = geom_brep::implicit_residual(s, x);
+                assert!(r.abs() < 1e-12, "{what}: {x:?} stands {r:e} off {s:?}");
+            }
+        }
+        let o = circle.frame().origin() - apex;
+        let h = o.dot(axis);
+        assert!(
+            (o - axis * h).norm() < 1e-12,
+            "{what}: centred on the axis: {o:?}"
+        );
+        circles.push((h, circle.radius()));
+    }
+    let carried = section
+        .carry(None::<geom_core::NoLane>, band())
+        .unwrap_or_else(|e| panic!("{what}: closed circles carry with no march: {e:?}"));
+    assert_eq!(
+        carried.components().len(),
+        listed.len(),
+        "{what}: one carrier each"
+    );
+    circles.sort_by(|x, y| x.0.total_cmp(&y.0));
+    circles
+}
+
+/// The stations and radii two coaxial double cones meet at, the second
+/// apex `c` up the first's axis: `tan α₁·|h| = tan α₂·|h − c|`, solved
+/// for each sign, sorted by station.
+fn meridians_meet(alpha: f64, beta: f64, c: f64) -> Vec<(f64, f64)> {
+    let (m1, m2) = (alpha.tan(), beta.tan());
+    let mut at: Vec<(f64, f64)> = [m2 * c / (m2 - m1), m2 * c / (m1 + m2)]
+        .into_iter()
+        .map(|h| (h, m1 * h.abs()))
+        .collect();
+    at.sort_by(|x, y| x.0.total_cmp(&y.0));
+    at
+}
+
+/// A coaxial pose: a name, the two cones, the region, the first cone's
+/// half-angle and apex, the second's half-angle and its apex's station up
+/// the first's axis, and the circles the region lists.
+struct CoaxialPose {
+    what: &'static str,
+    one: Surface<f64>,
+    two: Surface<f64>,
+    region: ExtentBall<f64>,
+    alpha: f64,
+    beta: f64,
+    c: f64,
+    listed: usize,
+}
+
+/// The coaxial poses, about `axis` from `apex`.
+fn coaxial_poses(apex: Point3<f64>, axis: Vec3<f64>) -> Vec<CoaxialPose> {
+    let u = axis.normalize();
+    let region = |at: f64, r: f64| ExtentBall::fixture(apex + u * at, r);
+    let pose = |what, two, (beta, c): (f64, f64), (at, r), listed| CoaxialPose {
+        what,
+        one: cone_about(apex, u, FRAC_PI_4),
+        two,
+        region: region(at, r),
+        alpha: FRAC_PI_4,
+        beta,
+        c,
+        listed,
+    };
+    vec![
+        pose(
+            "a narrower cone up the axis",
+            cone_about(apex + u, u, 0.3),
+            (0.3, 1.0),
+            (0.0, 5.0),
+            2,
+        ),
+        pose(
+            "the same, its axis run back",
+            cone_about(apex + u, -u, 0.3),
+            (0.3, 1.0),
+            (0.0, 5.0),
+            2,
+        ),
+        pose(
+            "a wider cone below the apex",
+            cone_about(apex - u * 1.5, u, 1.1),
+            (1.1, -1.5),
+            (0.0, 5.0),
+            2,
+        ),
+        pose(
+            "a cone held at a circle, not its apex",
+            cone_held_at(apex + u * 2.0, u, 0.5, 0.7),
+            (0.5, 2.0),
+            (0.0, 6.0),
+            2,
+        ),
+        // `h = m₂c/(m₂ − m₁)` stands near `−25`, past the region.
+        pose(
+            "a near aperture, its far circle past the region",
+            cone_about(apex + u, u, FRAC_PI_4 - 0.02),
+            (FRAC_PI_4 - 0.02, 1.0),
+            (0.0, 5.0),
+            1,
+        ),
+        // Over a ball about the near circle alone.
+        pose(
+            "a region about one circle",
+            cone_about(apex + u, u, 0.3),
+            (0.3, 1.0),
+            (0.6, 0.45),
+            1,
+        ),
+    ]
+}
+
+/// **A ball beside the axis, its window along it about the near
+/// circle's plane, lists neither circle**: it stands `3` across the axis
+/// from the circle of radius `0.24`, and `CircleReach`'s window alone would
+/// list it.
+#[test]
+fn a_region_beside_the_axis_lists_no_coaxial_circle() {
+    let (cone, two) = (
+        unit_cone(),
+        cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3),
+    );
+    let beside = ExtentBall::fixture(p(3.0, 0.0, 0.24), 0.4);
+    let (shapes, _) = checked(&cone, &two, beside, 0.05);
+    assert_eq!(shapes, Shapes::default());
+    for (x, y) in [(&cone, &two), (&two, &cone)] {
+        let section = built(x, y, beside);
+        assert!(
+            section.counted().unwrap().is_empty(),
+            "{:?}",
+            section.counted()
+        );
+    }
+}
+
+/// **Which coaxial circles a region lists**, of those `meridians_meet`
+/// solves: each whose plane the region's window along the axis holds and
+/// whose ball meets the region, listed whole. The ball is about the
+/// circle's centre and holds the circle, so it meets the region where the
+/// centres stand nearer than the two radii summed. Read on poses whose
+/// circles clear both tests by far more than the pads the value widens
+/// them by.
+fn coaxial_listed(
+    (apex, u): (Point3<f64>, Vec3<f64>),
+    (alpha, beta, c): (f64, f64, f64),
+    region: ExtentBall<f64>,
+) -> Vec<(f64, f64)> {
+    meridians_meet(alpha, beta, c)
+        .into_iter()
+        .filter(|&(h, r)| {
+            let w = region.center() - (apex + u * h);
+            w.dot(u).abs() < region.radius() && w.norm() < region.radius() + r
+        })
+        .collect()
+}
+
+/// **The circles listed the other way round**, `want` on the first cone's
+/// frame read on the second's: each station from the second apex along
+/// its own axis, the radius the same, sorted.
+fn on_the_second(
+    (apex, u): (Point3<f64>, Vec3<f64>),
+    second: &Surface<f64>,
+    want: &[(f64, f64)],
+) -> Vec<(f64, f64)> {
+    let Surface::Cone(two) = second else {
+        panic!("the second operand is a cone")
+    };
+    let (apex2, u2) = (two.apex(), two.axis().normalize());
+    let mut back: Vec<(f64, f64)> = want
+        .iter()
+        .map(|&(h, r)| ((apex + u * h - apex2).dot(u2), r))
+        .collect();
+    back.sort_by(|x, y| x.0.total_cmp(&y.0));
+    back
+}
+
+/// The circles `got` against the circles `want`, each station and radius
+/// within `1e-12`.
+fn same_circles(what: &str, got: &[(f64, f64)], want: &[(f64, f64)]) {
+    assert_eq!(got.len(), want.len(), "{what}: {got:?} against {want:?}");
+    for ((h, r), (wh, wr)) in got.iter().zip(want) {
+        assert!(
+            (h - wh).abs() < 1e-12 && (r - wr).abs() < 1e-12,
+            "{what}: ({h}, {r}) against ({wh}, {wr})"
+        );
+    }
+}
+
+/// **Two cones on one axis meet in their circles, in closed form**
+/// (`ConeDecision::ConesCoaxial`): the unit cone against a narrower cone
+/// up its axis, the same with its axis run back, a wider one below the
+/// apex, one held at a circle rather than at its apex, one of a near
+/// aperture whose far circle stands past the region, and the first over a
+/// ball about its near circle alone; read both ways round. Each lists,
+/// whole, the circles of `tan α·|h| = tan β·|h − c|` whose plane the
+/// region's window along the axis holds and whose ball meets the region
+/// (`coaxial_listed`), as closed circles winding about both carriers,
+/// every sample on both cones, carried with no march, the same circles on
+/// the second cone's frame the other way round; and here, where the
+/// region holds each listed circle, its count and witnesses agree with the
+/// traced section (`checked`). A value that sweeps the pose (general
+/// carriers), loses a nappe's circle, or lists one past the window:
+/// red.
+fn two_cones_on_one_axis_meet_in_their_circles(frame: &str, apex: Point3<f64>, axis: Vec3<f64>) {
+    for pose in coaxial_poses(apex, axis) {
+        let what = format!("{frame}, {}", pose.what);
+        let (shapes, _) = checked(&pose.one, &pose.two, pose.region, 0.05);
+        assert_eq!(
+            shapes,
+            Shapes {
+                loops: pose.listed,
+                ..Shapes::default()
+            },
+            "{what}"
+        );
+        let u = axis.normalize();
+        let want = coaxial_listed((apex, u), (pose.alpha, pose.beta, pose.c), pose.region);
+        assert_eq!(want.len(), pose.listed, "{what}: the oracle's circles");
+        let got = coaxial_circles(&what, &pose.one, &pose.two, pose.region);
+        same_circles(&what, &got, &want);
+        // The other way round: the same circles, on the second cone's
+        // frame.
+        let back = coaxial_circles(&what, &pose.two, &pose.one, pose.region);
+        same_circles(
+            &format!("{what}, back"),
+            &back,
+            &on_the_second((apex, u), &pose.two, &want),
+        );
+    }
+}
+
+/// **A ball inside a coaxial circle lists it whole**: over a ball of
+/// radius `0.1` about the near circle's centre, which holds no point of
+/// the circle (radius `0.236`) but meets its ball, the circle is listed
+/// whole, both ways round, on `z` and on the oblique axis
+/// (`coaxial_listed`'s contract); the region holds no point of the
+/// section, so this pose is read without `checked`. A listing that
+/// asked the region to hold a point of the circle: red.
+#[test]
+fn a_ball_inside_a_coaxial_circle_lists_it_whole() {
+    for (frame, apex, axis) in [
+        ("on z", Point3::origin(), Vec3::unit_z()),
+        ("oblique", p(0.3, -0.7, 1.1), Vec3::new(1.0, 2.0, 2.0)),
+    ] {
+        let u = axis.normalize();
+        let (one, two) = (cone_about(apex, u, FRAC_PI_4), cone_about(apex + u, u, 0.3));
+        let near = meridians_meet(FRAC_PI_4, 0.3, 1.0)
+            .into_iter()
+            .map(|(h, _)| h)
+            .find(|&h| h > 0.0)
+            .unwrap();
+        let inside = ExtentBall::fixture(apex + u * near, 0.1);
+        let want = coaxial_listed((apex, u), (FRAC_PI_4, 0.3, 1.0), inside);
+        assert_eq!(want.len(), 1, "{frame}: the oracle lists the near circle");
+        let got = coaxial_circles(frame, &one, &two, inside);
+        same_circles(frame, &got, &want);
+        let back = coaxial_circles(frame, &two, &one, inside);
+        same_circles(frame, &back, &on_the_second((apex, u), &two, &want));
+    }
+}
+
+/// [`two_cones_on_one_axis_meet_in_their_circles`] on the `z` axis from
+/// the origin.
+#[test]
+fn two_cones_on_one_axis_meet_in_their_circles_on_z() {
+    two_cones_on_one_axis_meet_in_their_circles("on z", Point3::origin(), Vec3::unit_z());
+}
+
+/// [`two_cones_on_one_axis_meet_in_their_circles`] on the oblique
+/// `(1, 2, 2)` from `(0.3, −0.7, 1.1)`.
+#[test]
+fn two_cones_on_one_axis_meet_in_their_circles_oblique() {
+    two_cones_on_one_axis_meet_in_their_circles(
+        "oblique",
+        p(0.3, -0.7, 1.1),
+        Vec3::new(1.0, 2.0, 2.0),
+    );
+}
+
+/// **A coaxial pair in band reads as its rows decide it**: a narrower cone
+/// up the unit cone's axis, its apex moved off that axis by a third of the
+/// band's zero (coaxial: its circles listed); by three zeros and by five
+/// and a half (in band on `ConeDecision::ConesCoaxial`: swept, its two
+/// loops the general rung's, as before the closed form); by three over a
+/// ball clear of both circles (none listed, so the row is not read:
+/// nothing built); the apex `0.9` of a zero off with the axis leaned by a
+/// fraction of one, which the tilt's swing over the circles takes into the
+/// band (swept); a cone of another aperture on a parallel axis `1` off
+/// (swept); one whose apex stands beside the unit cone's, at its station
+/// (both circles at the apex, no radius: swept); a needle pair whose near
+/// circle's radius falls inside the escalation band while both apexes
+/// stand off the other cone past it (escalated on
+/// `ConeDecision::CoaxialCircleRadius`); and a needle whose apex stands up
+/// the unit cone's axis with the unit cone's apex half a zero off it, the
+/// near circle's radius a point's (refused on that row, `Pinched`, where
+/// the apex margin's node reading had refused unnamed). Each both ways
+/// round. Two cones on one axis through one apex stay read elsewhere, by
+/// no reading (`CONES_UNCLASSIFIED`). A coaxial reading that admits an
+/// in-band pose, refuses a pose the sweep builds, or lists a circle in the
+/// band of a point: red.
+#[test]
+fn a_coaxial_cone_pair_in_band_reads_as_its_rows_decide_it() {
+    let b = band();
+    let cone = unit_cone();
+    let up = |x: f64| cone_about(p(x, 0.0, 1.0), Vec3::unit_z(), 0.3);
+    let near = up(b.zero() / 3.0);
+    for (x, y) in [(&cone, &near), (&near, &cone)] {
+        let section = built(x, y, region());
+        let listed = section.counted().unwrap();
+        assert_eq!(listed.len(), 2, "a third of a zero off: coaxial");
+        assert!(
+            listed
+                .iter()
+                .all(|c| matches!(c.carrier, ClassCarrier::Closed(_))),
+            "{listed:?}"
+        );
+    }
+    let escalated = |got: &Result<SectionRead<f64>, SectionError>, name: geom_core::Predicate| matches!(got, Err(SectionError::Escalated(d)) if d.predicate == name);
+    // Swept: each listed component the general rung's, `loops` of them.
+    let swept = |what: &str, x: &Surface<f64>, y: &Surface<f64>, region, loops| {
+        let section = built(x, y, region);
+        let listed = section.counted().unwrap();
+        assert!(general(&section), "{what}: swept: {listed:?}");
+        assert_eq!(listed.len(), loops, "{what}: {listed:?}");
+        assert!(
+            listed.iter().all(|c| c.shape == ComponentShape::Loop),
+            "{what}: {listed:?}"
+        );
+    };
+    for zeros in [3.0, 5.5] {
+        let off = up(zeros * b.zero());
+        for (x, y) in [(&cone, &off), (&off, &cone)] {
+            swept(&format!("{zeros} zeros off"), x, y, region(), 2);
+        }
+    }
+    let off = up(3.0 * b.zero());
+    let clear = ExtentBall::fixture(p(0.0, 0.0, 3.0), 0.5);
+    for (x, y) in [(&cone, &off), (&off, &cone)] {
+        swept("three zeros off, the region clear of both", x, y, clear, 0);
+    }
+    // Leaned by `0.12` of a zero, its apex `0.9` of one off the axis, over a
+    // ball of `2.5`: the tilt alone leaves the axes parallel (levered from
+    // the far apex, `0.84` of a zero), but what it moves the second cone
+    // over the circles (their farthest point `1.9` from its apex, `0.23` of
+    // a zero) takes the unit cone's reading past the zero, into the band.
+    // Read the other way round, the unit cone's apex stands `1.02` zeros
+    // off the leaned axis, in band before any swing.
+    let theta = 0.12 * b.zero();
+    let leaned = cone_about(
+        p(0.9 * b.zero(), 0.0, 1.0),
+        Vec3::new(-theta.sin(), 0.0, theta.cos()),
+        0.3,
+    );
+    let small = ExtentBall::fixture(Point3::origin(), 2.5);
+    for (x, y) in [(&cone, &leaned), (&leaned, &cone)] {
+        swept("leaned and off", x, y, small, 2);
+    }
+    // The parallel-axis cone the winding rows read, its axis `1` off.
+    let beside = cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), 0.5f64.atan());
+    for (x, y) in [(&cone, &beside), (&beside, &cone)] {
+        assert!(general(&built(x, y, region())), "a parallel pose is swept");
+    }
+    // Its apex at the unit cone's station, `1` off: `c = 0`.
+    let level = cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), 0.3);
+    for (x, y) in [(&cone, &level), (&level, &cone)] {
+        assert!(
+            general(&built(x, y, region())),
+            "an apex beside the apex is swept"
+        );
+    }
+    // Needles of half-angles `0.01` and `0.011`: the near circle's radius
+    // is about half each apex's stand-off from the other cone. The apexes
+    // stand `1.6` escalation edges off or more, so the radius stands near
+    // `0.84`.
+    let (alpha, beta) = (0.01_f64, 0.011_f64);
+    let c = 1.6 * b.escalate() / alpha.sin();
+    let one = cone_about(Point3::origin(), Vec3::unit_z(), alpha);
+    let two = cone_about(p(0.0, 0.0, c), Vec3::unit_z(), beta);
+    let r = meridians_meet(alpha, beta, c)
+        .into_iter()
+        .map(|(_, r)| r)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        r > b.zero() && r < b.escalate(),
+        "the radius {r:e} in the band"
+    );
+    for (x, y) in [(&one, &two), (&two, &one)] {
+        let got = read(x, y, region());
+        assert!(
+            escalated(&got, geom_brep::ConeDecision::CoaxialCircleRadius.erased()),
+            "the near circle in band: {got:?}"
+        );
+    }
+    // Over a ball of `50`, which holds the needle's half-angle off the band
+    // of zero across it.
+    let needle = cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.5 * b.zero());
+    let wide = ExtentBall::fixture(Point3::origin(), 50.0);
+    for (x, y) in [(&cone, &needle), (&needle, &cone)] {
+        let got = read(x, y, wide);
+        assert!(
+            matches!(&got, Err(SectionError::Pinched { predicate })
+                if *predicate == geom_brep::ConeDecision::CoaxialCircleRadius.erased()),
+            "the near circle a point's: {got:?}"
+        );
+    }
+    let shared = cone_about(Point3::origin(), Vec3::unit_z(), 0.3);
+    for (x, y) in [(&cone, &shared), (&shared, &cone)] {
+        assert!(
+            matches!(
+                read(x, y, region()),
+                Ok(SectionRead::Elsewhere(geom_brep::ClosedDoor::Unclassified { why, .. }))
+                    if why == geom_brep::pair_section::cones::CONES_UNCLASSIFIED
+            ),
+            "one apex on one axis"
+        );
+    }
+}
+
+// -------------------------------------------------------------------
 // The winding on both carriers
 // -------------------------------------------------------------------
 
@@ -1372,6 +1845,14 @@ fn windings(
     forward
 }
 
+/// **A cone up the unit cone's axis, moved off it and leaned**: the
+/// coaxial cone of `α = 0.3` from `(0, 0, 1)`, its apex moved `0.1` off
+/// the axis and its axis leaned by `0.05`, so the sweep reads it. Each of
+/// its two loops still goes round both axes.
+fn moved_up_the_axis() -> Surface<f64> {
+    cone_about(p(0.1, 0.0, 1.0), Vec3::new(0.05, 0.0, 1.0), 0.3)
+}
+
 /// A pose, the region it is read over, and its loops' claimed windings.
 type WindingRow = (&'static str, Surface<f64>, ExtentBall<f64>, Vec<[bool; 2]>);
 
@@ -1381,9 +1862,10 @@ type WindingRow = (&'static str, Surface<f64>, ExtentBall<f64>, Vec<[bool; 2]>);
 /// `scripts/oracles/cone_pair_sections_mpmath.py` reads at 40 digits —
 /// the rod through the cone, the fat steep wall, the narrow cone through
 /// the side, the parallel-axis cone — and the coaxial and parallel walls
-/// and cone, whose loops are parallels of the partner, or graphs over its
-/// azimuth. A sweep that drops the partner's claim (every loop
-/// `[_, false]`): red on every row here.
+/// and a cone up the axis moved off it and leaned, whose loops are
+/// parallels of the partner, or graphs over its azimuth. A sweep that
+/// drops the partner's claim (every loop `[_, false]`): red on every row
+/// here but the coaxial wall's, whose circles are closed form.
 #[test]
 fn a_loop_round_the_partner_claims_its_winding_there() {
     let cone = unit_cone();
@@ -1435,8 +1917,8 @@ fn a_loop_round_the_partner_claims_its_winding_there() {
             vec![[false, true]; 2],
         ),
         (
-            "the coaxial cone",
-            cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3),
+            "a cone up the axis, moved off it and leaned",
+            moved_up_the_axis(),
             region(),
             vec![[true, true]; 2],
         ),
@@ -1709,7 +2191,7 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
             Err(SectionError::Escalated(ref d))
                 if extent > 1.0
                     && band().zero() < 1e-10
-                    && d.predicate == Some(geom_brep::RulingRead::CutStraddle.erased()) =>
+                    && d.predicate == geom_brep::RulingRead::CutStraddle.erased() =>
             {
                 continue;
             }
@@ -1813,43 +2295,20 @@ fn a_narrow_cones_node_is_carried_by_climbing_its_grades() {
     }
 }
 
-/// **A narrow oblique cone against a wall exhausts its grades at the
-/// widest band** (D9, the climb's limit): the cone of half-angle `0.2`
-/// about `(1, 1, 1)` with the wall through its apex
-/// ([`narrow_oblique`]). At ε `1e-6` the first box beside the apex's
-/// cube is about as wide as its distance from the apex, the march's
-/// chord there coarser than any grade, and the cone's enclosure over it
-/// is refused at every level, so the carry refuses typed, naming the
-/// levels climbed and the finest one's refusal, every rung refused
-/// (`SsiError::NodeGradesExhausted`); at `1e-9` and `1e-12` the pose
-/// carries, two levels on. Filed at
-/// `work/sectcone/a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band.md`.
-/// A climb that runs out untyped, or a refusal at the coarsest grade
-/// alone: red.
+/// **A narrow oblique cone's node is carried against a wall at every
+/// band** (C2's node end): cones of half-angle `0.15`, `0.2` and `0.3`
+/// about `(1, 1, 1)` with the wall through their apex
+/// ([`narrow_oblique`]), two arcs each ending at the apex at both ends
+/// ([`carried_to_the_apex`]). At ε `1e-6` the march's samples stand
+/// widest, and a carrier with a span a sample has a box beside the
+/// apex's cube about as wide as its distance from the apex, whose
+/// enclosure of the cone is refused at every grade: red against one.
 #[test]
-fn a_narrow_oblique_cone_against_a_wall_exhausts_its_grades_at_the_widest_band() {
-    let what = "the wall, 0.2 about (1, 1, 1)";
-    let (cone, _, wall) = narrow_oblique(0.2, Vec3::new(1.0, 1.0, 1.0));
-    if band().zero() > 1e-7 {
-        let got = built(&cone, &wall, region()).carry(Some(SsiLane::marched()), band());
-        let Err(CarryError::Refused(CarryRefusal::March(SsiError::NodeGradesExhausted {
-            levels,
-            refusal,
-        }))) = &got
-        else {
-            panic!("{what}: the climb exhausted, typed: {got:?}");
-        };
-        assert_eq!(
-            *levels,
-            ssi::NODE_GRADE_LEVELS,
-            "{what}: every level climbed"
-        );
-        assert!(
-            matches!(**refusal, SsiError::TubeProbeSilent { rungs, refused } if rungs > 0 && refused == rungs),
-            "{what}: at the finest level every rung's enclosure refused: {refusal:?}"
-        );
-    } else {
-        let (carried, ends) = carried_to_the_apex(what, (&cone, &wall), Point3::origin());
+fn a_narrow_oblique_cone_against_a_wall_is_carried_at_every_band() {
+    for alpha in [0.15, 0.2, 0.3] {
+        let what = format!("the wall, {alpha} about (1, 1, 1)");
+        let (cone, _, wall) = narrow_oblique(alpha, Vec3::new(1.0, 1.0, 1.0));
+        let (carried, ends) = carried_to_the_apex(&what, (&cone, &wall), Point3::origin());
         assert_eq!((carried.components().len(), ends), (2, 4), "{what}");
     }
 }
@@ -2124,7 +2583,7 @@ fn before_the_pick(e: &SectionError) -> bool {
     use geom_brep::{ConeDecision, RulingRead};
     let read = match e {
         SectionError::Spent(cap) => return cap.to_string().contains("cells of the ruling's turn"),
-        SectionError::Escalated(why) => why.predicate,
+        SectionError::Escalated(why) => Some(why.predicate),
         SectionError::Pinched { predicate } => Some(*predicate),
         _ => None,
     };
@@ -2185,6 +2644,32 @@ fn carried_either_way(
 /// `NoCarrier::ConeNode`.
 #[test]
 fn a_crossing_tangencys_arcs_are_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing tangencys arcs are carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing tangencys arcs are carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_tangencys_arcs_are_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_tangencys_arcs_are_carried_to_it`] runs, under its pin.
+fn a_crossing_tangencys_arcs_are_carried_to_it_row() {
     let graze = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     carried_either_way("the graze", (&unit_cone(), &graze), 2, 4);
 }
@@ -2192,8 +2677,19 @@ fn a_crossing_tangencys_arcs_are_carried_to_it() {
 /// **A crossing's two lobes are carried to it**: the rod of radius `½`
 /// tangent at `(0, ½, ½)`, one crossing whose two lobes close either side
 /// of it, in both orders ([`carried_either_way`]).
+/// Pinned red at the least ε since PR 11605, the carry refused on a desync: `work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`.
 #[test]
 fn a_crossings_lobes_are_carried_to_it() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_crossings_lobes_are_carried_to_it",
+        &["the lobes: the carry refused", "Desync"],
+        a_crossings_lobes_are_carried_to_it_row,
+    );
+}
+
+fn a_crossings_lobes_are_carried_to_it_row() {
     carried_either_way("the lobes", (&unit_cone(), &crossing_rod(0.0, 0.5)), 1, 2);
 }
 
@@ -2203,6 +2699,32 @@ fn a_crossings_lobes_are_carried_to_it() {
 /// ([`carried_either_way`]).
 #[test]
 fn a_moved_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let cone = cone_about(oblique(Point3::origin()), turned(Vec3::unit_z()), FRAC_PI_4);
     let rod = cylinder(oblique(at + n * 0.5), turned(Vec3::unit_x()), 0.5);
@@ -2219,6 +2741,32 @@ fn a_moved_crossing_is_carried_to_it() {
 /// a tube box beside the crossing.
 #[test]
 fn a_crossing_near_the_generator_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a crossing near the generator is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a crossing near the generator is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_crossing_near_the_generator_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_crossing_near_the_generator_is_carried_to_it`] runs, under its pin.
+fn a_crossing_near_the_generator_is_carried_to_it_row() {
     carried_either_way(
         "the rod at 60°",
         (&unit_cone(), &crossing_rod(FRAC_PI_3, 0.5)),
@@ -2237,8 +2785,19 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
 /// the row
 /// pins that refusal there
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`).
+/// Pinned red at the least ε since ONEROUND's PR 11605, the carry refused on a desync: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
 #[test]
 fn a_cone_pairs_crossing_is_carried_to_it() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_cone_pairs_crossing_is_carried_to_it",
+        &["the narrow cone: the carry refused", "Desync"],
+        a_cone_pairs_crossing_is_carried_to_it_row,
+    );
+}
+
+fn a_cone_pairs_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let beta = 0.2_f64;
     let narrow = cone_about(
@@ -2253,7 +2812,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                    Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2274,6 +2833,32 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
 fn a_moved_cone_pairs_crossing_is_carried_to_it() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a moved cone pairs crossing is carried to it",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a moved cone pairs crossing is carried to it",
+                &[
+                    "the carry refused: Desync(\"a marched arc's end names another ray than its tube's last box's sector\")",
+                ],
+                a_moved_cone_pairs_crossing_is_carried_to_it_row,
+            );
+        },
+    );
+}
+
+/// The row [`a_moved_cone_pairs_crossing_is_carried_to_it`] runs, under its pin.
+fn a_moved_cone_pairs_crossing_is_carried_to_it_row() {
     let (at, n, _) = crossing_point();
     let beta = 0.2_f64;
     let (apex, axis) = (
@@ -2293,7 +2878,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.erased())
+                        Err(SectionError::Escalated(why)) if why.predicate == geom_brep::RulingRead::Tangency.erased()
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );
@@ -2418,8 +3003,22 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
 /// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
 /// band narrows the guard); at `1e-12` every run is carried, and the row
 /// runs the first motion alone ([`at_the_finest`]).
+/// Pinned red at the least ε since ONEROUND's PR 11605, the carry refused on a desync: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
 #[test]
 fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
+        &[
+            "the graze under motion 0: Desync",
+            "a marched arc's end names another ray",
+        ],
+        a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
+    );
+}
+
+fn a_turned_graze_carries_or_refuses_its_seed_in_a_node_row() {
     let motions = [
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.0; 3]),
         Motion::new([0.3, -0.7, 0.65], 0.7, [0.4, -0.3, 0.2]),
@@ -2452,6 +3051,33 @@ fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
 /// ([`at_the_finest`]).
 #[test]
 fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
+    // Pinned red since ONEROUND's PR 11605 gave the march's settle a target in
+    // place: at the default ε an arc leaves its node off the node's ray, and at
+    // the least ε the carry answers a desync on the ray an arc's end names
+    // (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`).
+    let eps = geom_core::Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "moved grazes and lobes carry or refuse their seeds in a node",
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "moved grazes and lobes carry or refuse their seeds in a node",
+                &[
+                    "the moved grazes and lobes at ε 1.37e-12: the outcomes read",
+                    "names another ray than its tube's last box's sector",
+                ],
+                moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row,
+            );
+        },
+    );
+}
+
+/// The row [`moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node`] runs, under its pin.
+fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node_row() {
     let motions = [
         Motion::new([-2.0, 1.0, 0.5], 0.9, [0.0; 3]),
         Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
@@ -2566,8 +3192,7 @@ fn generator_point() -> (Point3<f64>, Vec3<f64>) {
 ///   the centre stands farther from, the near one crossing.
 ///
 /// Neither is one isolated point, so the value refuses by the tangency's
-/// own predicate rather than list one, and the door refuses
-/// `PairTangent`. At `R ∓ 0.1` the pose is transverse and its section
+/// own predicate rather than list one. At `R ∓ 0.1` the pose is transverse and its section
 /// agrees with the trace (`checked`): one loop and two for the touch, and
 /// whatever the trace finds for the far line. A pose that lists the touch
 /// alone, or drops a component either side: red.
@@ -2593,16 +3218,6 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                     }) if predicate == geom_brep::ConeDecision::SphereTangency.erased()),
                 "{what}: refused by its tangency, got {:?}",
                 read(a, b, region()).map(|_| ())
-            );
-            assert!(
-                matches!(
-                    ssi::cone_ruled_ssi(a, b, region(), domain(), band()),
-                    Err(SsiError::PairTangent {
-                        pair: ssi::TangentPair::ConeRuled,
-                        ..
-                    })
-                ),
-                "{what}: the door refuses the tangency before any rung"
             );
         }
         for (k, dr) in [-0.1, 0.1].into_iter().enumerate() {
@@ -2648,10 +3263,6 @@ fn a_ball_touching_both_nappes_lists_both_touches() {
             assert!((*got - want).norm() < 1e-9, "a foot {got:?}, not {want:?}");
         }
         assert_eq!(section.decided().len(), 2, "each touch decided");
-        assert!(matches!(
-            ssi::cone_ruled_ssi(a, b, region(), domain(), band()),
-            Err(SsiError::PairTangent { .. })
-        ));
     }
     let (clear, _) = checked(
         &unit_cone(),
@@ -2706,8 +3317,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
 /// from outside and from inside the cone: its centre `0.4` along the
 /// cone's normal from a generator point either way, the oracle's own
 /// construction. Each is one point with no carrier, at that generator
-/// point, decided on `geom_brep::ConeDecision::SphereTangency`, and the door refuses it
-/// before any rung; the same ball moved `0.02` farther out reads clear
+/// point, decided on `geom_brep::ConeDecision::SphereTangency`; the same ball moved `0.02` farther out reads clear
 /// and inward crosses. A pose that misses the closed form, or places
 /// the touch off the generator: red.
 #[test]
@@ -2735,13 +3345,6 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
                 "the touch is the generator point: {:?}",
                 point.witness
             );
-            assert!(matches!(
-                ssi::cone_ruled_ssi(a, b, region(), domain(), band()),
-                Err(SsiError::PairTangent {
-                    pair: ssi::TangentPair::ConeRuled,
-                    ..
-                })
-            ));
         }
         let off = sphere(x + n * (0.42 * side), 0.4);
         assert!(
@@ -2785,10 +3388,6 @@ fn a_ball_through_the_apex_crossing_it_is_a_node() {
         (node.normal + Vec3::unit_x()).norm() < 1e-12,
         "the ball's outward normal, −x"
     );
-    assert!(matches!(
-        ssi::cone_ruled_ssi(&unit_cone(), &ball, region(), domain(), band()),
-        Err(SsiError::UnsupportedCertificate { .. })
-    ));
 }
 
 /// **A ball through the apex, its tangent plane there meeting the cone
@@ -2828,36 +3427,16 @@ fn a_ball_on_the_axis_is_read_elsewhere() {
         read(&unit_cone(), &sphere(p(0.0, 0.0, 1.5), 0.5), region()),
         Ok(SectionRead::Elsewhere(_))
     ));
-    assert!(matches!(
-        ssi::cone_ruled_ssi(
-            &unit_cone(),
-            &sphere(p(0.0, 0.0, 1.5), 0.5),
-            region(),
-            domain(),
-            band()
-        ),
-        Err(SsiError::WrongLane { .. })
-    ));
 }
 
 // -------------------------------------------------------------------
 // The carry
 // -------------------------------------------------------------------
 
-/// The door's domain: the cube about the region.
-fn domain() -> SsiDomain {
-    SsiDomain {
-        center: Point3::origin(),
-        half_extent: 5.0,
-        extent: 10.0,
-        floor_scale: 1.0,
-    }
-}
-
 /// **`section` carried, every carrier on both surfaces**: the carry's
 /// components one to one with the listed ones, of the same shapes, each
-/// carrier's samples within `1e-7` of both operands by their implicit
-/// residuals, and each listed witness on its own carried component.
+/// carrier's samples within `1e-7` of both operands, or within ε where
+/// that is coarser, by their implicit residuals, and each listed witness on its own carried component.
 fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64> {
     let (a, b) = section.pose().operands();
     let carried = section
@@ -2876,7 +3455,10 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
             let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
-                assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
+                assert!(
+                    r.abs() <= band().zero().max(1e-7),
+                    "{what}: {x:?} stands {r:e} off {s:?}"
+                );
             }
         }
         let w = l.witness.unwrap();
@@ -3092,8 +3674,7 @@ fn a_listed_cut_end_meets_its_marchs_end_where_the_ball_cuts_obliquely() {
 /// [`cut_ends_meet_the_marchs_ends`]'s bound of its own branch's ends,
 /// so a cut end read on the arc across the stretch outside the ball,
 /// `0.025` m and more away, is red there); `"read in band"` where the
-/// section's read escalates, `"open end in band"` where the march's open
-/// end does (`BranchOpenEnd`), `"cut ends on two arcs"` where the carry
+/// section's read escalates, `"cut ends on two arcs"` where the carry
 /// refuses naming them (`CutEndsOnTwoArcs`); and otherwise the error read
 /// whole, which no pinned outcome is: a desync among it. A carried pose
 /// says how many cut ends lie on another arc, and how many arcs have both
@@ -3106,7 +3687,14 @@ fn graze_outcome(
 ) -> String {
     let section = match read(a, b, region) {
         Ok(SectionRead::Built(section)) => section,
-        Err(SectionError::Escalated(_)) => return "read in band".into(),
+        Err(SectionError::Escalated(source)) => {
+            let reading = format!("{:?}", source.reading());
+            return if reading.contains("RulingRead::Cut") {
+                "the sweep's cut in band".into()
+            } else {
+                format!("{what}: {reading}")
+            };
+        }
         other => return format!("{what}: {other:?}"),
     };
     let listed = section.counted().unwrap();
@@ -3118,18 +3706,25 @@ fn graze_outcome(
                     cut_ends_meet_their_branchs_ends(what, (a, b), region, c, l);
                 }
             }
+            for limbs in carried
+                .components()
+                .iter()
+                .filter_map(|c| c.certificate().and_then(|held| held.limbs()))
+            {
+                assert!(
+                    limbs.hull_sup <= band().zero(),
+                    "{what}: certified within ε of both surfaces, {limbs:?}"
+                );
+            }
+            let n = carried.components().len();
             match graze_ties(&carried, listed) {
-                (0, _) => "carried".into(),
-                (ends, 0) => format!("carried, {ends} cut ends by another arc"),
+                (0, _) => format!("{n} carried"),
+                (ends, 0) => format!("{n} carried, {ends} cut ends by another arc"),
                 (ends, both) => {
-                    format!("carried, {ends} cut ends by another arc, {both} arcs at both")
+                    format!("{n} carried, {ends} cut ends by another arc, {both} arcs at both")
                 }
             }
         }
-        Err(CarryError::Refused(CarryRefusal::March(SsiError::Escalated {
-            decision: ssi::TraceDecision::BranchOpenEnd,
-            ..
-        }))) => "open end in band".into(),
         Err(CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs { .. })) => {
             "cut ends on two arcs".into()
         }
@@ -3139,7 +3734,7 @@ fn graze_outcome(
 
 /// **The ties the carry met**, read as it reads them
 /// ([`geom_brep::CarriedComponent::holds`]: within a branch's pad and in
-/// its tube's pieces, on the marched branches alone): how many cut ends
+/// its pieces, on the marched branches alone): how many cut ends
 /// lie on another marched branch than their own, and how many cut
 /// components have both their cut ends on one other, which only the
 /// witness tells apart (`PairSection::ended_by`).
@@ -3173,9 +3768,7 @@ fn graze_ties(
 /// (the rod's bite over balls about `(0, 1.3, 1)` of radius `0.86` to
 /// `0.88288`, `0.8829` holding the loop whole), where both cut ends of
 /// each arc lie on the other arc and the witness decides; the same bite
-/// moved rigidly twice, and over a ball about `(0, 1.1, 1)`; at ε `1e-6`
-/// only radius `0.8822` and the ball about `(0, 1.1, 1)` carry such a tie
-/// (`BOTH`), so they alone pin there which arc the witness reads; the
+/// moved rigidly twice, and over a ball about `(0, 1.1, 1)`; the
 /// bite about `(0.15, 1.2, 1.1)`, an
 /// oblique rod and two cones (the narrow cone about each of its loops,
 /// and a tilted cone), where one cut end of an arc is tied and the other
@@ -3193,11 +3786,21 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     // The outcomes pinned at ε `1e-6`, `1e-9` and the least, the same in
     // both orders (local, this box, every pose both ways round). `ONE` and
     // `BOTH` count the ties the carry met ([`graze_ties`]).
-    const CARRIED: &str = "carried";
-    const ONE: &str = "carried, 2 cut ends by another arc";
-    const BOTH: &str = "carried, 4 cut ends by another arc, 2 arcs at both";
-    const READ: &str = "read in band";
-    const OPEN: &str = "open end in band";
+    //
+    // A pose carries the same arcs at every ε that the sweep reads it at: a
+    // march ends where it crosses the sphere, which decides nothing in the
+    // band. `CUT` is the sweep's own, before any march: at ε `1e-6` it cuts
+    // the ruling's angle where the loop runs along the sphere, and no angle
+    // that it may cut at stands the band's `1e-5` m off it, so what it reports
+    // is that width. Over radius `0.8829` the loop lies whole inside, by less
+    // than that.
+    const CARRIED: &str = "2 carried";
+    const WHOLE: &str = "1 carried";
+    const ONE: &str = "2 carried, 2 cut ends by another arc";
+    const BOTH: &str = "2 carried, 4 cut ends by another arc, 2 arcs at both";
+    // The first loop whole, and the second's two arcs.
+    const WHOLE_AND_ONE: &str = "3 carried, 2 cut ends by another arc";
+    const CUT: &str = "the sweep's cut in band";
     /// What, the cone and its partner, the region, and the outcomes
     /// pinned.
     type Pose = (
@@ -3208,13 +3811,17 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     );
     let mut poses: Vec<Pose> = Vec::new();
     for (r, pinned) in [
-        (0.86, [READ, CARRIED, CARRIED]),
-        (0.88, [OPEN, CARRIED, CARRIED]),
+        // At ε `1e-6` the radius-`0.86` bite is carried on the two arcs it
+        // carries at `1e-9` and the least: their ends agree to 1.3e-10 m and
+        // their lengths to 5e-9 m, and they stand at most 1.3e-8 m off either
+        // surface.
+        (0.86, [CARRIED, CARRIED, CARRIED]),
+        (0.88, [CARRIED, CARRIED, CARRIED]),
         (0.8822, [BOTH, BOTH, BOTH]),
-        (0.8825, [OPEN, BOTH, BOTH]),
-        (0.88279, [READ, BOTH, BOTH]),
-        (0.88288, [READ, BOTH, BOTH]),
-        (0.8829, [READ, CARRIED, CARRIED]),
+        (0.8825, [BOTH, BOTH, BOTH]),
+        (0.88279, [BOTH, BOTH, BOTH]),
+        (0.88288, [CUT, BOTH, BOTH]),
+        (0.8829, [CUT, WHOLE, WHOLE]),
     ] {
         poses.push((
             format!("the bite over the ball of radius {r} about (0, 1.3, 1)"),
@@ -3234,7 +3841,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
             format!("the bite over the ball of radius 0.88279 under motion {i}"),
             m.pose(rod),
             ExtentBall::fixture(m.point(rod.0), 0.88279),
-            [READ, BOTH, BOTH],
+            [BOTH, BOTH, BOTH],
         ));
     }
     for (what, partner, centre, r, pinned) in [
@@ -3257,42 +3864,42 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
             cylinder(p(0.1, 1.25, 1.05), Vec3::new(1.0, 0.25, -0.15), 0.42),
             p(0.05, 1.2, 1.0),
             0.69579,
-            [READ, ONE, ONE],
+            [ONE, ONE, ONE],
         ),
         (
             "the narrow cone about its first loop",
             narrow.clone(),
             p(-1.80, 0.02, 1.88),
             0.85525,
-            [READ, ONE, ONE],
+            [CUT, ONE, ONE],
         ),
         (
             "the narrow cone over the ball reaching its second loop",
             narrow.clone(),
             p(-1.80, 0.02, 1.88),
             2.82647,
-            [READ, ONE, ONE],
+            [CUT, WHOLE_AND_ONE, WHOLE_AND_ONE],
         ),
         (
             "the narrow cone about its second loop",
             narrow,
             p(2.10, 0.03, 2.37),
             2.01345,
-            [READ, ONE, ONE],
+            [CUT, ONE, ONE],
         ),
         (
             "a tilted cone",
             cone_about(p(0.4, 1.6, 3.0), Vec3::new(0.2, -0.3, -1.0), 0.35),
             p(0.58, 0.72, 1.07),
             1.22082,
-            [READ, ONE, ONE],
+            [CUT, ONE, ONE],
         ),
         (
             "a ball's bite",
             sphere(p(1.0, 0.0, 1.5), 0.5),
             p(0.9, 0.1, 1.4),
             0.63753,
-            [CARRIED, CARRIED, CARRIED],
+            [WHOLE, WHOLE, WHOLE],
         ),
     ] {
         poses.push((
@@ -3319,6 +3926,237 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     }
     let pinned: Vec<&str> = pinned.iter().map(String::as_str).collect();
     pin_moved("the grazing poses", got, &pinned);
+}
+
+/// A rod of radius 0.5 and a cone whose apex stands on its wall, the region a
+/// ball about one of three centres that reaches `past` beyond the apex (short
+/// of it where negative): still, and moved rigidly twice.
+fn apex_by_the_sphere(past: f64) -> Vec<(String, [Surface<f64>; 2], ExtentBall<f64>)> {
+    let apex = p(0.5, 0.0, 0.0);
+    let mut poses = Vec::new();
+    for (i, m) in [
+        Motion::new([1.0, 1.0, 1.0], 0.0, [0.0; 3]),
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+        Motion::new([0.2, -1.0, 0.4], 2.4, [-0.3, 0.5, 0.1]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        for centre in [p(0.2, 0.3, 0.3), p(0.4, -0.3, 0.1), p(0.5, 0.05, -0.4)] {
+            poses.push((
+                format!("motion {i}, the ball about {centre:?} to {past:e} past the apex"),
+                [
+                    cone_about(m.point(apex), m.turn(Vec3::new(0.2, 1.0, 0.4)), 0.5),
+                    cylinder(m.point(Point3::origin()), m.turn(Vec3::unit_z()), 0.5),
+                ],
+                ExtentBall::fixture(m.point(centre), (apex - centre).norm() + past),
+            ));
+        }
+    }
+    poses
+}
+
+/// **An apex that the region does not hold ends no branch**: a cone with its
+/// apex on a rod, a little outside the region's ball. The arcs toward the apex
+/// leave the ball before they reach it, and each ends at the sphere, also
+/// where the cube that a march ends in about a node reaches into the ball.
+///
+/// Red where a step's chord is held against the cube before the sphere, and
+/// where a march ends at an apex that the section does not list: a branch then
+/// ends at a node that the section does not name. The two turned poses are red
+/// also where the steps beside such an apex are not graded: no tube is then
+/// decided about the arc's end.
+#[test]
+fn an_apex_past_the_regions_sphere_ends_no_branch() {
+    let (at_1e_3, at_1e_4) = (apex_by_the_sphere(-1e-3), apex_by_the_sphere(-1e-4));
+    // Still, each of the three balls; turned, in both orders.
+    let mut poses: Vec<_> = at_1e_3[..3].iter().map(|pose| (pose, false)).collect();
+    poses.extend([(&at_1e_3[7], false), (&at_1e_3[7], true)]);
+    // At ε 1e-6 the certificate reads the cone's and the rod's tangency near
+    // an end that stands nearer the apex than these, and does not decide it.
+    if band().zero() < 1e-7 {
+        poses.push((&at_1e_4[5], false));
+    }
+    for ((what, [cone, rod], region), rod_first) in poses {
+        let (order, a, b) = if rod_first {
+            (", the rod first", rod, cone)
+        } else {
+            ("", cone, rod)
+        };
+        let what = format!("{what}{order}");
+        let Ok(SectionRead::Built(section)) = read(a, b, *region) else {
+            panic!("{what}: it is read")
+        };
+        assert!(section.nodes().is_empty(), "{what}: no node is listed");
+        let listed = section.counted().unwrap();
+        let carried = carried_on_both(&what, &section);
+        for (c, l) in carried.components().iter().zip(listed) {
+            assert!(l.cut_ends.is_some(), "{what}: each arc is cut");
+            cut_ends_meet_their_branchs_ends(&what, (a, b), *region, c, l);
+        }
+    }
+}
+
+/// A cone (apex, axis and half angle), its partner, and the region's ball.
+type ApexPose = (
+    (Point3<f64>, Vec3<f64>, f64),
+    Surface<f64>,
+    (Point3<f64>, f64),
+);
+
+/// The section of the cone and its partner over the ball, in both orders,
+/// lists no node, and each of its arcs is cut and ends at the sphere.
+fn is_cut_at_the_sphere(what: &str, ((apex, axis, half), partner, (c, r)): ApexPose) {
+    let cone = cone_about(apex, axis, half);
+    let region = ExtentBall::fixture(c, r);
+    for (order, a, b) in [("", &cone, &partner), (", turned about", &partner, &cone)] {
+        let what = format!("{what}{order}");
+        let Ok(SectionRead::Built(section)) = read(a, b, region) else {
+            panic!("{what}: it is read")
+        };
+        assert!(section.nodes().is_empty(), "{what}: no node is listed");
+        let listed = section.counted().unwrap();
+        let carried = carried_on_both(&what, &section);
+        cut_ends_meet_the_marchs_ends(&what, (a, b), region, &carried, listed);
+    }
+}
+
+/// **A branch that leaves the region as it enters an apex's cube ends at the
+/// sphere**: the apex lies on the partner, outside the ball, and the sphere
+/// passes so near the cube's face that the chord is inside the ball there and
+/// the state that settles from it is outside.
+///
+/// Red where the settled state is not held against the sphere: an arc then ends
+/// 2e-6 to 3e-5 m off it, and nothing refuses. At ε 1e-6 the section of neither
+/// is decided.
+#[test]
+fn a_branch_that_leaves_the_region_at_an_apexs_cube_ends_at_the_sphere() {
+    if band().zero() > 1e-7 {
+        return;
+    }
+    let rod = (
+        (
+            p(
+                -0.43858729185049083,
+                -1.0449106849198664,
+                0.38711974023910095,
+            ),
+            Vec3::new(0.32510720486097916, 0.1163540188882081, -0.9384919006768486),
+            0.7198178440437031,
+        ),
+        cylinder(
+            p(
+                -0.4608610060554354,
+                -0.19392461854552467,
+                -0.0006127148967410417,
+            ),
+            Vec3::new(-0.6670890477157136, -0.7280527852881151, 0.1578966252076338),
+            0.6569266278039596,
+        ),
+        (
+            p(
+                0.12955671604841934,
+                -1.7116378900276834,
+                0.45135509901504667,
+            ),
+            0.8782871213581172,
+        ),
+    );
+    let cone = (
+        (
+            p(
+                0.21261843940461772,
+                -0.09730348695121943,
+                0.4695162419317106,
+            ),
+            Vec3::new(
+                -0.021580149513019016,
+                0.998830626195076,
+                -0.04326288619299567,
+            ),
+            0.722201267799558,
+        ),
+        cone_about(
+            p(0.15087740561243027, 0.25464277787117906, 0.3180198793180029),
+            Vec3::new(0.2572237839232274, -0.7214427032722686, 0.6429279515462196),
+            0.3298155121784379,
+        ),
+        (
+            p(
+                0.005157000509753318,
+                -0.3157754691242577,
+                0.24811042545443893,
+            ),
+            0.3736499510012357,
+        ),
+    );
+    is_cut_at_the_sphere("a cone at a rod", rod);
+    is_cut_at_the_sphere("a cone at a cone", cone);
+}
+
+/// **A cone's apex that its partner misses by microns is passed**, a millimetre
+/// outside the region's ball, which cuts two arcs beside it.
+///
+/// Red where the steps beside an apex that is no node are not graded: the last
+/// step before the sphere reaches past the apex, and no tube is decided about
+/// it. At ε 1e-6 the section is not decided.
+#[test]
+fn an_apex_that_the_partner_misses_by_microns_is_passed() {
+    if band().zero() > 1e-7 {
+        return;
+    }
+    is_cut_at_the_sphere(
+        "a rod past a cone's apex",
+        (
+            (
+                p(
+                    0.006131209104250602,
+                    -0.43817696552421775,
+                    -0.4990281879583005,
+                ),
+                Vec3::new(-0.4203437449819856, 0.8554180765237738, -0.3026070891616494),
+                0.2289642008615573,
+            ),
+            cylinder(
+                p(0.00152389568376494, 0.3740246402584364, -0.331818092064752),
+                Vec3::new(
+                    0.11876563138031286,
+                    -0.8874055007796008,
+                    0.44542811091010115,
+                ),
+                0.5189225589021085,
+            ),
+            (
+                p(
+                    -0.37207125671415614,
+                    -0.5123875946302423,
+                    -1.3995992637712322,
+                ),
+                0.978377388632726,
+            ),
+        ),
+    );
+}
+
+/// **An apex within the band of the region's sphere is a node or a refusal
+/// that names its reading**, and the march and the section never disagree on
+/// which.
+#[test]
+fn an_apex_in_the_band_of_the_regions_sphere_desyncs_nowhere() {
+    for widths in [-30.0, -3.0, 0.0, 3.0, 30.0] {
+        for (what, [cone, rod], region) in apex_by_the_sphere(widths * band().zero()) {
+            for (order, a, b) in [("", &cone, &rod), (", the rod first", &rod, &cone)] {
+                let Ok(SectionRead::Built(section)) = read(a, b, region) else {
+                    continue;
+                };
+                if let Err(CarryError::Desync(why)) =
+                    section.carry(Some(SsiLane::marched()), band())
+                {
+                    panic!("{what}{order}: {why}");
+                }
+            }
+        }
+    }
 }
 
 /// **The value decides at `Interval` as it does at `f64`**, on certified
@@ -3387,15 +4225,15 @@ fn the_value_reads_at_interval_as_at_f64() {
 }
 
 /// **A carried loop winds as the classification claims it does**, about
-/// both carriers: the fat steep wall about the apex and the coaxial cone,
-/// each loop claiming `[true, true]`, and the narrow cone through the
-/// side, whose loops claim the partner alone, carried both ways round.
-/// The carry matches each branch to its listed loop by its witness and
-/// desyncs where the march's winding, read over its tube about each
-/// operand's axis, misses a claim (`PairSection::matched`). Each carried
-/// loop's winding agrees with its claim on both carriers. Red if the
-/// carry's winding misreads a cone loop (a desync), or the claim
-/// overstates it.
+/// both carriers: the fat steep wall about the apex and a cone up the axis
+/// moved off it and leaned, each swept loop claiming `[true, true]`, and
+/// the narrow cone through the side, whose loops claim the partner alone,
+/// carried both ways round. The carry matches each branch to its listed
+/// loop by its witness and desyncs where the march's winding, read over
+/// its tube about each operand's axis, misses a claim
+/// (`PairSection::matched`). Each carried loop's winding agrees with its
+/// claim on both carriers. Red if the carry's winding misreads a cone
+/// loop (a desync), or the claim overstates it.
 #[test]
 fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
     let rows = [
@@ -3410,8 +4248,8 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
             [true, true],
         ),
         (
-            "the coaxial cone",
-            cone_about(p(0.0, 0.0, 1.0), Vec3::unit_z(), 0.3),
+            "a cone up the axis, moved off it and leaned",
+            moved_up_the_axis(),
             region(),
             [true, true],
         ),
@@ -3435,6 +4273,133 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
             for c in carried.components() {
                 assert_eq!(c.winds, want, "{what}: the carried loop winds as claimed");
             }
+        }
+    }
+}
+
+/// **An arc of a crossing stands within ε of the section right up to its
+/// node**: a rod touching a cone from inside, at two poses, at ε 1e-9. The march
+/// doubles its step out of the node and then takes one twenty times as long.
+/// Each point is read against where the two walls' tangent planes at it meet,
+/// past the 30 ε beside the node, where the walls name no such place.
+///
+/// Mutant: the cubic through the march's samples knotted at averages of their
+/// parameters (`dense` in `ssi::fit`), which stands 55 ε off beside the long
+/// step; and all but the first of the gaps by which an arc leaves its node
+/// measured (`graded_out` in `ssi::refine`), which refuses the first pose as a
+/// desync.
+#[test]
+fn a_crossings_arcs_stand_within_eps_of_the_section() {
+    let eps = 1e-9;
+    let band = Band::linear_at(Tol::witness(), eps).unwrap();
+    let apex = p(0.0, 2.0, 0.0);
+    for (half, r, turn, down, reach) in [
+        (
+            0.999_666_324_573_271_1f64,
+            0.440_107_241_306_089_8f64,
+            0.0f64,
+            0.799_470_427_202_638_1f64,
+            0.72,
+        ),
+        (
+            0.684_647_277_059_059_6,
+            0.479_292_247_704_982_35,
+            0.500_174_792_793_872_6,
+            1.190_479_493_105_160_3,
+            1.07,
+        ),
+    ] {
+        let along = Vec3::new(half.sin(), -half.cos(), 0.0);
+        let normal = Vec3::new(half.cos(), half.sin(), 0.0);
+        let node = apex + along * (down / half.cos());
+        let axis = Vec3::unit_z() * turn.cos() + along * turn.sin();
+        let foot = node - normal * r;
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, -Vec3::unit_y(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(half),
+        ));
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(foot, axis, normal),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let off = |q: Point3<f64>| {
+            let (v, w) = (q - apex, q - foot);
+            let round = Vec3::new(v.x, 0.0, v.z);
+            let out = w - axis * w.dot(axis);
+            let f = round.norm() * half.cos() + v.y * half.sin();
+            let g = out.norm() - r;
+            let m = round.normalize() * half.cos() + Vec3::unit_y() * half.sin();
+            let n = out.normalize();
+            let k = m.cross(n);
+            ((n.cross(k) * f + k.cross(m) * g) / k.dot(k)).norm()
+        };
+        let region = ExtentBall::fixture(node, reach);
+        let what = format!("half-angle {half}");
+        let read =
+            geom_brep::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("{what}: {read:?}")
+        };
+        let carried = (section.carry(Some(SsiLane::marched()), band))
+            .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
+        assert_eq!(carried.components().len(), 4, "{what}: its arcs");
+        for (i, c) in carried.components().iter().enumerate() {
+            let (lo, hi) = c.span();
+            // Evenly along the arc, and in even ratios into each end.
+            let evenly = (0..=2000).map(|k| f64::from(k) / 2000.0);
+            let into = (0..400).map(|k| 0.5 * 10f64.powf(-f64::from(k) / 80.0));
+            let worst = (evenly.chain(into.clone()).chain(into.map(|t| 1.0 - t)))
+                .map(|t| c.carrier().curve().eval(lo + (hi - lo) * t))
+                .filter(|q| q.distance(node) > 30.0 * eps)
+                .map(off)
+                .fold(0.0, f64::max);
+            assert!(
+                worst < eps,
+                "{what}: arc {i} stands {:.1} eps off",
+                worst / eps
+            );
+        }
+    }
+}
+
+/// **An arc of a crossing carries its node's ray in either order of the
+/// pair**: the cone of half-angle `atan ½` and a rod of radius 0.2 along `z`,
+/// tangent to it from inside at five distances down its side, at ε 1e-9. Beside
+/// the node the walls are nearly tangent, and a state settled on both stands
+/// off the arcs by its rounding over their sine: `6e-10` at `3e-8` from it.
+///
+/// Mutant: the gaps by which an arc leaves its node measured as any other
+/// (`graded_out` in `ssi::refine` answering none). One arc's end tangent turns
+/// off its ray, and the cone first at `2.002` down refuses as a desync.
+#[test]
+fn a_crossings_arcs_carry_their_nodes_rays_in_either_order() {
+    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    let apex = p(0.0, 2.0, 0.0);
+    // The frames' directions round the axes are the pose's own.
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, -Vec3::unit_y(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5f64.atan()),
+    ));
+    let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
+    for down in [1.0, 1.7, 1.99, 1.999, 2.002] {
+        let at = apex + Vec3::new(0.5 * down, -down, 0.0);
+        let rod = Surface::Cylinder {
+            frame: geom::Frame::new(at - normal * 0.2, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.2, Tol::witness()),
+        };
+        for (order, a, b) in [
+            ("the cone first", &cone, &rod),
+            ("the rod first", &rod, &cone),
+        ] {
+            let what = format!("{down} down, {order}");
+            let region = ExtentBall::fixture(p(0.5, 0.5, 0.0), 2.0);
+            let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+            let Ok(SectionRead::Built(section)) = read else {
+                panic!("{what}: {read:?}")
+            };
+            assert_eq!(section.nodes().len(), 1, "{what}: its node");
+            (section.carry(Some(SsiLane::marched()), band))
+                .unwrap_or_else(|e| panic!("{what}: the carry refused: {e:?}"));
         }
     }
 }

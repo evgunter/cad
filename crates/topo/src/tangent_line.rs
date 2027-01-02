@@ -10,8 +10,11 @@
 //! vertex; and the census, of the record of a touch along a line
 //! ([`at_rest`]).
 
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
-use geom_core::{Band, Decide, Point3, Real};
+use geom_brep::curve_pair::{
+    AsOne, Hit, MeetFault, MeetKind, Meeting, Span, SpanEnd, meet, own_meeting,
+};
+use geom_core::ladder::{Climb, Rung, climb_agreeing};
+use geom_core::{Band, Decide, Indeterminate, Point3, Real};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -19,20 +22,43 @@ use crate::faces_meet::{faces_meet, meet_ball};
 
 /// How an edge meets the curve two faces have in common
 /// ([`span_on_locus`]).
-pub(crate) enum LocusMeetings<T: Real> {
+pub(crate) enum LocusMeetings<'a, T: Real> {
     /// Not read: there is no such curve, the edge has no window on it
-    /// ([`window`]), or the meeting reader refused.
+    /// ([`window`]), the meeting reader refused, or the edge both runs along
+    /// the curve and meets it beside.
     Unread,
-    /// The edge runs along the curve.
+    /// The edge runs along the curve, and meets it nowhere beside that.
     Along,
     /// Every meeting, each at a point.
-    Points {
-        /// Those strictly inside the edge, each at its parameter, in the
-        /// reader's order.
-        inside: Vec<(T, Point3<T>)>,
-        /// The ends of the edge that one is at.
-        ends: Vec<SpanEnd>,
-    },
+    Points(LocusPoints<'a, T>),
+}
+
+/// An edge's meetings with the curve, each at a point.
+pub(crate) struct LocusPoints<'a, T: Real> {
+    /// Those strictly inside the edge, each with its parameter there, in
+    /// the reader's order. The edge is the meeting's first curve.
+    pub(crate) inside: Vec<(T, Meeting<T>)>,
+    /// The ends of the edge that one is at.
+    pub(crate) ends: Vec<SpanEnd>,
+    /// The edge and the stretch of the curve that they were read on.
+    spans: (&'a Span<'a, T>, Span<'a, T>),
+}
+
+impl<T: Decide + geom::StoresFoot> LocusPoints<'_, T> {
+    /// **What a face says of each meeting strictly inside the edge**, asked by
+    /// `asks` of every place a member's own meeting can be
+    /// ([`own_meeting`]), and not of the one point found: where the face's
+    /// boundary runs among those places, some members meet inside it and others
+    /// past it. Where no such place is known, `asks` is handed what left it open,
+    /// and the meeting is unread. Each is asked as the iterator reaches it.
+    pub(crate) fn asked<A>(
+        &self,
+        band: Band,
+        mut asks: impl FnMut(Result<(T, Point3<T>), Indeterminate>) -> A,
+    ) -> impl Iterator<Item = A> {
+        let (edge, locus) = (self.spans.0, &self.spans.1);
+        (self.inside.iter()).map(move |(_, m)| asks(own_meeting((edge, locus), m, band)))
+    }
 }
 
 /// A meeting reader's kernel fault, which no pose accounts for.
@@ -40,6 +66,53 @@ pub(crate) enum LocusMeetings<T: Real> {
 pub(crate) struct ReaderFault {
     /// What faulted.
     pub(crate) what: &'static str,
+}
+
+/// **What an edge's faces say of the rims they were glued on**: each of
+/// `faces` the edge lies on, with its rim, is asked where the edge (`span`)
+/// meets that rim. Of one whose meetings are all read, `says` gives the face's
+/// answer, from the points strictly inside the edge and the ends that are on
+/// the rim. `None` where no face answers.
+///
+/// **Which faces are asked, and what one says, are the caller's**: a place and
+/// a side are not known to the same faces. The rest is here alone. A face
+/// passes where the edge runs along its rim or `says` has nothing to say, and
+/// one whose rim the edge is read against in vain is kept open
+/// ([`climb_agreeing`]): answered past at a point, and over a box only where
+/// no member could decide it.
+///
+/// # Errors
+///
+/// The meeting reader's fault, `says`' refusal, and `opposed` where two answers
+/// do not `agree`.
+pub(crate) fn ask_rims<T: Decide + geom::StoresFoot, F, A, E: From<ReaderFault>>(
+    span: &Span<'_, T>,
+    faces: impl IntoIterator<Item = (crate::rim_wedge::Rim<T>, F)>,
+    band: Band,
+    mut says: impl FnMut(F, &[(T, Meeting<T>)], &[SpanEnd]) -> Result<Option<A>, E>,
+    agree: impl Fn(&A, &A) -> bool,
+    opposed: impl FnOnce() -> E,
+) -> Result<Option<A>, E> {
+    let ask = |(rim, face): (crate::rim_wedge::Rim<T>, F)| {
+        let rim = rim.circle();
+        match span_on_locus(span, (&rim, whole_turn(&rim)), band) {
+            Ok(LocusMeetings::Points(met)) => match says(face, &met.inside, &met.ends) {
+                Ok(Some(answer)) => Rung::Answers(Ok(answer)),
+                Ok(None) => Rung::Passes,
+                Err(refusal) => Rung::Aborts(Err(refusal)),
+            },
+            Ok(LocusMeetings::Along) => Rung::Passes,
+            Ok(LocusMeetings::Unread) => Rung::InBand(()),
+            Err(fault) => Rung::Aborts(Err(fault.into())),
+        }
+    };
+    let one = |a: &Result<A, E>, b: &Result<A, E>| matches!((a, b), (Ok(a), Ok(b)) if agree(a, b));
+    // any-climb: pin — either_face_of_an_edge_says_where_it_leaves_a_rim
+    match climb_agreeing::<T, _, _, _>(faces, ask, one) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+        Ok(Climb::Passed | Climb::Undecided(())) => Ok(None),
+        Err(_) => Err(opposed()),
+    }
 }
 
 /// **An edge's span read against `locus`**, as two curves
@@ -50,32 +123,43 @@ pub(crate) struct ReaderFault {
 /// # Errors
 ///
 /// The meeting reader's fault ([`fault_or_unread`]).
-pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
-    span: &Span<'_, T>,
-    (locus, window): (&geom::Curve3<T>, Option<(T, T)>),
+pub(crate) fn span_on_locus<'a, T: Decide + geom::StoresFoot>(
+    span: &'a Span<'a, T>,
+    (locus, window): (&'a geom::Curve3<T>, Option<(T, T)>),
     band: Band,
-) -> Result<LocusMeetings<T>, ReaderFault> {
+) -> Result<LocusMeetings<'a, T>, ReaderFault> {
     let Some(window) = window else {
         return Ok(LocusMeetings::Unread);
     };
-    let meetings = match meet(span, &Span::new(locus, window), band) {
+    let locus = Span::new(locus, window);
+    let meetings = match meet(span, &locus, band) {
         Ok(meetings) => meetings,
         Err(refusal) => {
             return fault_or_unread(refusal.fault).map(|()| LocusMeetings::Unread);
         }
     };
-    if meetings.shared.is_some() {
-        return Ok(LocusMeetings::Along);
+    if let AsOne::One { beside, .. } = meetings.as_one() {
+        // An edge that also comes back over the curve does not only run along
+        // it.
+        return Ok(if beside.is_empty() {
+            LocusMeetings::Along
+        } else {
+            LocusMeetings::Unread
+        });
     }
     let mut inside = Vec::new();
     let mut ends = Vec::new();
     for m in meetings.points {
         match m.on_a {
-            Hit::On { t, .. } => inside.push((t, m.point)),
+            Hit::On { t, .. } => inside.push((t, m)),
             Hit::End(end) => ends.push(end),
         }
     }
-    Ok(LocusMeetings::Points { inside, ends })
+    Ok(LocusMeetings::Points(LocusPoints {
+        inside,
+        ends,
+        spans: (span, locus),
+    }))
 }
 
 /// A meeting reader's refusal, which leaves the meetings unread.

@@ -213,7 +213,7 @@
 //! on a tangent breaks the claim for the build, and one site reads the
 //! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
 //! here, whose readers pick a basis or a branch (`Weights::constant`,
-//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
+//! `topo`'s `link` and `region`,
 //! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
 //! The sweep for a second read every production read of a dual's tangent
@@ -626,6 +626,18 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// still, with its decoration trusted; one that merely holds zero is
     /// not.
     fn known_while_still(self, gap: Self) -> Self;
+
+    /// Whether a slot of this scalar encloses its rate. One that does not
+    /// carries a rule's own rate, which has no part for what the rule
+    /// leaves out.
+    const ENCLOSES: bool;
+
+    /// What a remainder's rate takes, either way, from a number whose own
+    /// slot is `moves` where the remainder's rate in it is `|slope|` at
+    /// most, or is not bounded ([`crate::RestsOn`]). `f64`: nothing.
+    /// `Interval`: `±slope·moves`, and the entire line for no bound, but
+    /// exactly nothing for a number that stands still.
+    fn swing(slope: Option<Self>, moves: Self) -> Self;
 }
 
 /// `f64` kink selectors: IEEE comparisons, exact and deterministic (D9).
@@ -649,6 +661,12 @@ impl KinkJacobian for f64 {
 
     fn known_while_still(self, gap: Self) -> Self {
         if gap == 0.0 { self } else { f64::NAN }
+    }
+
+    const ENCLOSES: bool = false;
+
+    fn swing(_: Option<Self>, _: Self) -> Self {
+        0.0
     }
 
     type Settle = ();
@@ -908,6 +926,12 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
+    }
+
     /// `(0, 0)`.
     fn zero() -> Self {
         Self::still(T::zero())
@@ -982,6 +1006,39 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         core::array::from_fn(|r| Self {
             value: value[r],
             ..v[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::unit_along`]); the derivative the
+    /// quotient's own.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_unit_along(v);
+        let value = T::unit_along(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::cross_of_units`]); the derivative the plain
+    /// cross's own.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_cross(u, v);
+        let value = T::cross_of_units(u.map(|x| x.value), v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
+        })
+    }
+
+    /// The value `T`'s ([`Real::meet_of_planes`]); the derivative Cramer's
+    /// rule's own.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        let plain = crate::real::plain_meet_of_planes(normals, sides);
+        let value = T::meet_of_planes(normals.map(|n| n.map(|x| x.value)), sides.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..plain[r]
         })
     }
 
@@ -1180,6 +1237,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
+        }
+    }
+
     /// `(meet_readings(a, b), a')`: the value channel is `T`'s meet, bit for
     /// bit the plain-`T` run's (DUAL-DESIGN's opening), and the tangent is
     /// `first`'s, poisoned where the met value is.
@@ -1280,11 +1344,25 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         )
     }
 
-    /// The bound's value through `T`'s door, and the rule's own tangent.
-    fn left_out(self) -> Self {
+    /// The bound's value through `T`'s door, and in each slot every
+    /// number's own tangent there times its slope, either way
+    /// ([`KinkJacobian::swing`]): nothing where none of them moves.
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        let still = self.deriv.map(|_| T::zero());
+        if !T::ENCLOSES {
+            return Self {
+                value: self.value.left_out(|| rests().map(|x| x.value)),
+                deriv: still,
+            };
+        }
+        let rests = rests();
+        let deriv = rests.each().fold(still, |sum, (slope, x)| {
+            let slope = slope.map(|s| s.value);
+            sum.zip(x.deriv, |sum, moves| sum + T::swing(slope, moves))
+        });
         Self {
-            value: self.value.left_out(),
-            deriv: self.deriv.map(|_| T::zero()),
+            value: self.value.left_out(|| rests.map(|x| x.value)),
+            deriv,
         }
     }
 
@@ -1388,6 +1466,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s, the derivative `atan2`'s.
+    fn direction_angle(self, x: Self) -> Self {
+        Self {
+            value: self.value.direction_angle(x.value),
+            ..self.atan2(x)
+        }
+    }
+
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
     /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
@@ -1461,6 +1547,16 @@ where
 
     fn point_value(self) -> Option<f64> {
         self.value.point_value()
+    }
+
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
     }
 
     fn structure_positive(self) -> bool {

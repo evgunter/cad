@@ -48,3 +48,20 @@ ring edges at z = 1 are splines, cut by a box whose face `x = 1` holds one
 of them. On main it refuses earlier, at the reading of that edge's normal.
 On a prototype that reads the normal it refuses here, `PcurveMint` with
 `SplineChart`. The prototype was on main at 1a12c31d22d and is not a branch.
+
+## The witness builds; the fate cut's own is still owed (SECTARMS, 2026-12-26)
+
+P1 while SECTARMS holds it. The witness above does not refuse at a fate cut:
+it refuses at the *parting* (`slit::part`), whose `mef` draws the edge's
+second copy into the wall beside it. That copy runs along an edge that the
+wall already stores an image of, so it now takes that image
+(`Body::rows_along`), and the pose builds. Its rows are in
+`crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`.
+
+A cut that runs along no edge of the wall (`fate::chord`) still refuses as
+filed, and still has no witness.
+
+## Back to P2 (PARTING, 2027-01-02)
+
+It was P1 while SECTARMS held it. Its own witness builds since then, and what is left,
+a `fate::chord` that runs along no edge of the wall, has never been witnessed.

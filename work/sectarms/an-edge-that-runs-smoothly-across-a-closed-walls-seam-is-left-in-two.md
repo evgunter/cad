@@ -1,0 +1,42 @@
+---
+id: an-edge-that-runs-smoothly-across-a-closed-walls-seam-is-left-in-two
+kind: issue
+title: An edge cut across a closed spline wall's seam is left in two, with a vertex on the seam
+status: open
+opened: 2026-12-26
+priority: P2
+---
+
+## What
+
+A section that crosses a closed spline wall's seam inside a face is two arcs
+of the listing, one on each side of the chart, and the Boolean joins them at
+a vertex it mints on the seam (`mint_joints`,
+`crates/topo/src/boolean/node.rs`). The edge is smooth there and neither
+solid has a corner, so the vertex is no part of the shape. The body is right
+and passes the at-rest checks; it has one edge and one vertex more for each
+crossing.
+
+The counts are pinned in
+`crates/sweep/tests/a_closed_spline_wall_cut_across_its_seam.rs`, faces,
+edges and vertices of the intersection, the difference and the union:
+
+| Partner | With the vertices | Without |
+| --- | --- | --- |
+| a pocket's brick, two crossings | 6 14 10, 9 20 14, 9 20 14 | 6 12 8, 9 18 12, 9 18 12 |
+| a notch from the top, one crossing | 6 13 9, 8 19 13, 10 25 17 | 6 12 8, 8 18 12, 10 24 16 |
+
+A level cut goes once round and crosses once. Its one arc has both its ends
+at the seam, and the wall's own two edges give it two vertices besides.
+PR 11652 lists that arc as a ring, which has no ends, so it has no joint.
+
+## What a fix has to settle
+
+An edge over the seam needs an image that crosses it and one carrier for the
+two fits. The image exists: a curve over a closed wall's seam is followed in
+the chart's cover (`crates/geom-brep/README.md`, C2). The carrier would be a
+single fit to both arcs, certified across the joint as one branch.
+
+## Done when
+
+The counts in that file are those of the right-hand column.

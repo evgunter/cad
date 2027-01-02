@@ -13,7 +13,7 @@ use crate::fixture::{insert, len, out, step};
 
 use editor_core::{
     CapEnd, DocEdit, EditError, EntityKind, Node, Operand, OperandSlot, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SlotId, SnapshotError, StableName, VarDecl, VarId, VarName,
+    RecipeNodeId, SlotId, SnapshotError, StableName, VarDecl, VarId, VarName,
 };
 use geom_core::Tol;
 
@@ -256,14 +256,16 @@ fn a_delete_hands_a_sources_definition_back() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, f) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(Operand::Node(b), vec![top]),
-        },
+        Node::shell(Operand::Node(b), len(0.1), crate::fixture::flat(vec![top])),
     );
     let (doc, _) = step(
         doc,
@@ -494,14 +496,16 @@ fn a_body_source_redefined_onto_a_family_is_refused_at_its_placement() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(Operand::Node(c), vec![top]),
-        },
+        Node::shell(Operand::Node(c), len(0.1), crate::fixture::flat(vec![top])),
     );
     let bracket = doc.var_named("bracket").expect("bracket");
     let refused = redefine(&doc, bracket, VarDecl::source(Operand::Node(row)))
@@ -533,7 +537,10 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     let (doc, ground, _) = floor(doc, Vec::new());
     let (doc, copy) = insert(doc, stood(Operand::Node(b)));
     let source = doc.copied_read(copy).expect("a source");
-    let bottom = fname(b, RoleSeg::Cap(CapEnd::Start));
+    let bottom = fname(
+        b,
+        editor_core::test_support::cap_role(&doc, b, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let m = opposed(
         plane(Operand::select(Operand::Var(source), vec![bottom])),
         ground,
@@ -556,14 +563,20 @@ fn a_placements_own_on_sides_are_its_reading_and_no_other_selection_is() {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            b,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let refused = insert_placed(
         &doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: Operand::select(Operand::Var(source), vec![top]),
-        },
+        Node::shell(
+            Operand::Var(source),
+            len(0.1),
+            crate::fixture::flat(vec![top]),
+        ),
     );
     assert!(
         matches!(refused, Err(EditError::SharedVarNeedsName { ref var }) if var.id() == source),
@@ -970,11 +983,12 @@ fn a_union_over_a_source_whose_body_is_gone_is_evaluations_to_refuse() {
     );
     let (doc, _, pattern) =
         crate::fixture::row(doc, union, ("k", 2), editor_core::TargetAxis::X, 5.0);
+    let tool = crate::fixture::start_cap_at(&doc, copy, len(0.5));
     let (doc, split) = insert(
         doc,
         Node::Split {
             target: union.into(),
-            tool: crate::fixture::start_cap_at(copy, len(0.5)),
+            tool,
         },
     );
     let doc = step(

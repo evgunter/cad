@@ -13,7 +13,8 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 
 use super::*;
-use geom_brep::quartic::depressed_quartic_roots;
+use geom_brep::curve_face::line_quadric::line_torus_roots;
+use geom_brep::quartic::{QuarticRoots, depressed_quartic_roots};
 use geom_core::{Band, Point3, Tol, Vec3};
 
 const R_MAJOR: f64 = 1.0;
@@ -35,7 +36,7 @@ fn roots(q: Point3<f64>, d: Vec3<f64>) -> Result<QuarticRoots<f64>, RootRefusal>
     line_torus_roots(
         geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::squared(d),
+            dir: geom_core::UnitVec3::along(d),
         },
         geom::Line {
             origin: centre(),
@@ -55,7 +56,7 @@ fn q_hat(q: Point3<f64>, d: Vec3<f64>) -> f64 {
     geom_brep::curve_face::line_quadric::line_torus_quartic(
         geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::squared(d),
+            dir: geom_core::UnitVec3::along(d),
         },
         geom::Line {
             origin: centre(),
@@ -331,7 +332,7 @@ fn a_far_rays_in_band_discriminant_escalates() {
         matches!(
             &answer,
             Err(RootRefusal::Escalated(diag))
-                if diag.predicate == Some(geom_brep::LineQuadricRead::TorusDisc.erased())
+                if diag.predicate == geom_brep::LineQuadricRead::TorusDisc.erased()
         ),
         "{answer:?}"
     );
@@ -504,11 +505,11 @@ fn far_coefficients(q: Point3<f64>, d: Vec3<f64>) -> (f64, f64, f64) {
 fn a_count_disagreement_blocks_the_ray_and_says_so() {
     let face = FaceKey::default();
     for (certified, constructed) in [(2, 4), (4, 2), (2, 0)] {
-        let roots: Result<QuarticRoots<f64>, Unsettled> = Err(Unsettled::CountDisagrees {
+        let disagree = Unsettled::CountDisagrees {
             certified,
             constructed,
-        });
-        let Err(RayFault::Blocked(e)) = torus_crossings(face, roots) else {
+        };
+        let Err(RayFault::Blocked(e)) = torus_crossings::<f64>(face, Err(disagree.into())) else {
             panic!("({certified}, {constructed}): the ray is blocked");
         };
         assert_eq!(

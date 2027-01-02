@@ -61,7 +61,7 @@ use pncad::geom_core::{Tol, Vec2};
 use pncad::prelude::{Start, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
-use pncad::topo::{Body, FaceKey};
+use pncad::topo::{AtRestBody, Body, FaceKey};
 
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::validated;
@@ -149,7 +149,7 @@ fn meridian(tol: Tol) -> ConstructedLoop<f64> {
 }
 
 /// The meridian revolved whole about `+y`.
-fn sleeve(tol: Tol) -> Body<f64> {
+fn sleeve(tol: Tol) -> AtRestBody<f64> {
     revolve(
         &validated(SketchPlane::xy(), vec![meridian(tol)], tol).expect("the meridian validates"),
         RevolveAxis {
@@ -161,7 +161,6 @@ fn sleeve(tol: Tol) -> Body<f64> {
     )
     .expect("the meridian revolves")
     .body
-    .into_body()
 }
 
 /// How many faces of each surface kind a body carries.
@@ -171,7 +170,7 @@ fn kinds(body: &Body<f64>) -> BTreeMap<&'static str, usize> {
         let name = match body.face_surface(fk) {
             Ok(Surface::Plane { .. }) => "Plane",
             Ok(Surface::Cylinder { .. }) => "Cylinder",
-            Ok(Surface::Cone { .. }) => "Cone",
+            Ok(Surface::Cone(_)) => "Cone",
             Ok(Surface::Sphere { .. }) => "Sphere",
             Ok(Surface::Torus { .. }) => "Torus",
             Ok(_) => "other",
@@ -232,18 +231,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         want_solid,
         "the meridian mints every analytic kind once, the plane and the cylinder twice"
     );
-    let solid =
-        pncad::topo::finish(pncad::topo::Built::of(solid), tol).expect("the operand: tier 3");
 
     // ---- the hollow ----
     let sealed = pncad::topo::shell(&solid, WALL, tol, pncad::geom_core::WorkAllowance::ONE)
         .expect("a five-kind vessel hollows in ONE call")
         .body;
-    assert_eq!(
-        pncad::topo::validate_geometric(&sealed, tol),
-        Ok(()),
-        "the sealed vessel: tier 3"
-    );
     assert_eq!(sealed.shells().count(), 2, "outer boundary + cavity");
 
     // **The scene's claim, read off the stored surfaces.** Every kind
@@ -327,7 +319,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     assert_eq!(
         radii(&sealed, |s| match s {
-            Surface::Cone { slope, .. } => Some(slope.get()),
+            Surface::Cone(cone) => Some(cone.slope().get()),
             _ => None,
         })
         .len(),
@@ -363,17 +355,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let cup = pncad::topo::shell_open(
         &solid,
         WALL,
-        &mouth,
+        &pncad::topo::Opening::of([mouth[0]], pncad::topo::OpeningMode::Flat),
         tol,
         pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("the same vessel opens at its mouth")
     .body;
-    assert_eq!(
-        pncad::topo::validate_geometric(&cup, tol),
-        Ok(()),
-        "the opened cup: tier 3"
-    );
     assert_eq!(
         cup.shells().count(),
         1,
@@ -394,7 +381,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         0.0,
     ))
     .expect("a finite offset");
-    let apart = pncad::topo::transform_rigid(&cup, &beside).expect("a translation is rigid");
+    let apart = cup
+        .moved_by(&pncad::topo::Isometry::Proper(beside), tol)
+        .expect("a translation is rigid");
     let trip = crate::step_round_trip("fivewall", &sealed, tol);
 
     vec![TourStop {
@@ -415,7 +404,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 same sleeve OPENED at its mouth — one annular rim, one shell",
         ops: "PATHS meridian (2 lines, arc about an OFF-axis centre, line, arc about an \
               ON-axis centre, 2 lines) -> revolve(+y, Full) -> shell(t = 15.625 mm) \
-              and shell_open(the mouth's face) -> transform_rigid to set the two side \
+              and shell_open(the mouth's face) -> moved_by to set the two side \
               by side",
         delta: DELTA,
         note: Some(format!(
@@ -429,8 +418,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'y',
         },
         bodies: vec![
-            SceneBody::plain("fivewall", [0.55, 0.63, 0.78], sealed.into_body()).transparent(55),
-            SceneBody::plain("fivewallcup", [0.78, 0.66, 0.50], apart),
+            SceneBody::finished("fivewall", [0.55, 0.63, 0.78], sealed).transparent(55),
+            SceneBody::finished("fivewallcup", [0.78, 0.66, 0.50], apart),
         ],
     }]
 }

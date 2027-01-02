@@ -1,4 +1,4 @@
-//! **The cuts a rational face's arm is read at**
+//! **The cuts a spline face's arm is read at**
 //! ([`crate::ChartArmCells::beside_edge`]): how many cells a crossing
 //! bounds, that the coarse cut's arm is a bound, and that which cut decided
 //! a crossing is on no record.
@@ -38,8 +38,10 @@ impl Wall {
     /// The quadratic graph `z = up(i, j)` over a net spread evenly by its knots, the
     /// weight at `(1, 1)` alone off one.
     fn graph(knots: [&[f64]; 2], up: impl Fn(usize, usize) -> f64) -> Self {
-        let along =
-            |k: &[f64]| -> Vec<f64> { (1..k.len() - 2).map(|i| 0.5 * (k[i] + k[i + 1])).collect() };
+        let along = |k: &[f64]| -> Vec<f64> {
+            let k = KnotVector::clamped(k.to_vec(), 2).unwrap();
+            k.greville_abscissae().collect()
+        };
         let [us, vs] = knots.map(along);
         let mut net = vec![];
         for (i, &x) in us.iter().enumerate() {
@@ -235,6 +237,33 @@ fn a_plain_crossing_bounds_one_cell_a_span_cell() {
     let (first, second) = (ask(), ask());
     assert!(first.class.is_some(), "{first:?}");
     assert_eq!((first.bounded, second.bounded), ([0, 2], [0, 0]));
+}
+
+/// **An integral wall's span cells are cut only where a crossing needs it.**
+/// A twisted wall of weights one, whose cell read whole says a bend many
+/// times its own: a plain crossing is decided there and cuts none. A box
+/// whose least sine is past the band only at the cut cells' arm cuts it, and
+/// reads the class its member reads over the same record. Red where the
+/// cells are cut first.
+#[test]
+fn an_integral_walls_cells_are_cut_only_where_a_crossing_needs_it() {
+    let mut wall = Wall::graph([&ONE, &ONE], |i, j| {
+        // Level where it leaves the edge.
+        [-3.0, 0.0, 3.0][i] * [0.0, 0.0, 1.0][j]
+    });
+    wall.net.iter_mut().for_each(|(_, w)| *w = 1.0);
+    let plain = at_point(&wall, Partner::Plane, 0.5, 1.0);
+    assert!(plain.class.is_some(), "{plain:?}");
+    assert_eq!(plain.bounded, [1, 0]);
+    let [coarse, cut] = arms(&wall, Partner::Plane);
+    assert!(1.5 * coarse < cut, "{coarse} against {cut}");
+    let least = band().escalate() / (coarse * cut).sqrt();
+    let member = 2.0 * band().escalate() / coarse;
+    let near = at_point(&wall, Partner::Plane, member, 1.0);
+    let boxed = over_box(&wall, Partner::Plane, (least, 2.0 * member), 1.0);
+    assert_eq!((near.whole, boxed.whole), (1, 2), "{near:?}, {boxed:?}");
+    assert!(near.class.is_some());
+    assert_eq!(near.said(), boxed.said());
 }
 
 /// **A bend in any one span cell cuts the coarse arm.** A wall of two by two

@@ -2,8 +2,9 @@
 id: two-members-tips-that-meet-on-a-joined-floor-refuse-their-names
 kind: issue
 title: Two members whose tips meet at a point of a floor that a third member joins flush refuse their union as a kernel bug
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -58,3 +59,16 @@ Next step: ask `said`, the member vertices that the fold's name descends from,
 across members as well. To check first: a finished vertex where two members'
 corners truly run together must still get both, so the fold's name there has to
 cite both.
+
+## Closed (2026-12-29)
+
+The cause was as read: each of the two finished vertices took both members'
+corners off the joined face. Where the finished body has several vertices on a
+point, a member's corner is now that of the vertex that holds a face of it which
+not all of them hold (`Flush::others_corners`, `names/emit_union.rs`). It is read
+off the finished body, so no order of the members shows. The fold's name, which the
+note above would have asked, is not.
+
+`two_members_corners_that_meet_on_a_joined_face_keep_their_own_names`
+(`crates/editor-core/tests/union_pinch_member_order.rs`) holds the two wedges, the
+wedges opposite each other and the walls that close a ring, in all six orders.

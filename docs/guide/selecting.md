@@ -48,7 +48,7 @@ after the body moves.
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // v4: the profile payload is its PROGRAM.
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
     .expect("finite corners");
@@ -78,7 +78,7 @@ let cap = |end| Selector::of(
 // The face the position rule is written against: the cube's own
 // bottom cap, the plane z = 0 with its outward normal along -z. It is
 // a name like any other, so the rule moves WITH the part.
-let [floor] = select(&ev, cube, &cap(CapEnd::Start)).try_into().expect("one bottom cap");
+let [floor] = select(&ev, cube, &cap(CapEnd::Start)).expect("a pattern that can match here").try_into().expect("one bottom cap");
 
 // EXACT: every edge of a box is a line. Exact atoms are TOTAL, so
 // this can never refuse — and an empty conjunction is plain
@@ -89,7 +89,7 @@ let straight = select_where(
     &params,
     tol,
 ).expect("exact atoms cannot refuse");
-assert_eq!(straight, select(&ev, cube, &edges));
+assert_eq!(straight, select(&ev, cube, &edges).expect("a pattern that can match here"));
 assert_eq!(straight.len(), 12);
 
 // EXACT, and UNORDERED across the edge: no plane/sphere rim here.
@@ -120,7 +120,7 @@ let top = select_where(
 ).expect("no candidate is in-band here");
 assert_eq!(
     top,
-    select(&ev, cube, &cap(CapEnd::End)),
+    select(&ev, cube, &cap(CapEnd::End)).expect("a pattern that can match here"),
 );
 
 // DECIDED: a mould's three questions, of the box pulled out the way its
@@ -161,6 +161,7 @@ assert!(matches!(
     ),
     Err(SelectRefusal::NotALength { .. }),
 ));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## The whole of it: evaluate, select, store
@@ -171,7 +172,7 @@ The rim of an extruded square's top face, with no coordinate written:
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // A unit box, authored through the document layer (v4: the
 // profile payload is its PROGRAM — a chain of Formula-bearing steps).
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
@@ -210,11 +211,12 @@ assert_eq!(all_bodies(&ev, cube).len(), 1);
 let top_rim = Selector::of(
     NamePat::of_kind(EntityKind::Edge).seg(SegPat::tag(SegTag::RimEdge).side(CapEnd::End)),
 );
-let names = select(&ev, cube, &top_rim);
+let names = select(&ev, cube, &top_rim).expect("a pattern that can match here");
 assert_eq!(names.len(), 4);
 
 // What comes back is a frozen, canonical set — ready to STORE.
 assert!(names.windows(2).all(|w| w[0] < w[1]));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## The forms a pattern takes
@@ -265,6 +267,9 @@ and `SegTag::RimEdge` every piece of their rims. Write
 The joint between two pieces is no piece, and is matched by
 `[SegTag::LoftWall, SegTag::SubArcJoint]`.
 
+A pattern of a seam between two faces likewise finds each stretch of it. A
+name says which stretch it is wherever another edge lies along the same line.
+
 Not yet: a rim or a seam that ends where its two faces turn from a convex
 corner to a concave one is also in pieces, and `SegTag::RimEdge` or
 `SegTag::LoftSeam` alone misses those. They end in `SegTag::Fragment`
@@ -294,7 +299,7 @@ let seam = StableName {
     kind: EntityKind::Edge,
     node,
     path: vec![RoleSeg::Seam {
-        a: face(vec![RoleSeg::Cap(CapEnd::End)]).into(),
+        a: face(vec![RoleSeg::Cap(CapEnd::End, RegionRef::Drawn { step: StepId::new(0, 0), member: Vec::new() })]).into(),
         b: face(vec![RoleSeg::Band(ProfileEdgeRef::Piece { step: StepId::new(0, 1), role: PieceRole::Leg, member: Vec::new() }.into())]).into(),
     }],
 };
@@ -354,7 +359,7 @@ count and not a list.
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // v4: the profile payload is its PROGRAM — a chain
 // of Formula-bearing steps.
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
@@ -387,7 +392,7 @@ let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(
 let top = Selector::of(
     NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::End)),
 );
-let names = select(&ev, cube, &top);
+let names = select(&ev, cube, &top).expect("a pattern that can match here");
 assert_eq!(names.len(), 1);
 
 // The name resolves uniquely...
@@ -418,6 +423,7 @@ assert!(matches!(
     face_frame(&ev, cube, edge),
     Err(InterrogateError::WrongKind { .. })
 ));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## Faces that touch are glued
@@ -431,7 +437,7 @@ A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 use pncad::prelude::*;
 use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis, straight};
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let mut insert = |doc: &Doc<ProfileProgram>, node| {
     let applied = apply(doc, &DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, tol).expect("the edit applies");
     (applied.doc, applied.record.minted.expect("a minted id"))
@@ -484,4 +490,5 @@ assert_eq!(
     5,
     "the one resting pair of faces, and the block's four corners on the cap"
 );
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```

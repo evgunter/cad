@@ -436,7 +436,7 @@ fn r1_sphere_gap_three_regimes_on_nested_balls() {
             doc,
             editor_core::Operand::output(large, 0),
             editor_core::Operand::output(small, 0),
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
         );
         let ev = eval(&doc);
         let socket_face = faces_of_kind(&ev, large, geom::SurfaceKind::Sphere)
@@ -499,7 +499,7 @@ fn rods(wide_r: f64, thin_r: f64, off: f64) -> (ProfileDoc, RecipeNodeId, Recipe
         },
     );
     // The thin rod joins the wide one's space where it stands.
-    let (doc, thin) = fixture::against(doc, wide, thin, &editor_core::Frame::IDENTITY);
+    let (doc, thin) = fixture::against(doc, wide, thin, &geom_core::RigidMotion::identity());
     (doc, wide, thin)
 }
 
@@ -648,7 +648,7 @@ fn r1_a_pin_in_a_real_bore_reads_its_fit() {
                 slide: editor_core::straight(),
             },
         );
-        let (doc, pin) = fixture::against(doc, plate, pin, &editor_core::Frame::IDENTITY);
+        let (doc, pin) = fixture::against(doc, plate, pin, &geom_core::RigidMotion::identity());
         let ev = eval(&doc);
         let (bore, wall_of_pin) = (wall(&ev, plate), wall(&ev, pin));
         for (refs, order) in [
@@ -711,7 +711,7 @@ fn r1_a_ball_in_a_real_socket_reads_its_fit() {
             doc,
             editor_core::Operand::output(socket, 0),
             editor_core::Operand::output(ball, 0),
-            &editor_core::Frame::IDENTITY,
+            &geom_core::RigidMotion::identity(),
         );
         let ev = eval(&doc);
         let hollow = faces_of_kind(&ev, socket, geom::SurfaceKind::Sphere)
@@ -1249,7 +1249,7 @@ fn r1_own_document_web_and_flip() {
         },
     );
     // The second hole joins the first's space where it stands.
-    let (d5, e2) = fixture::against(d5, e1, e2, &editor_core::Frame::IDENTITY);
+    let (d5, e2) = fixture::against(d5, e1, e2, &geom_core::RigidMotion::identity());
     let ev = eval(&d5);
     let (d6, measured) = fixture::measure(
         d5,

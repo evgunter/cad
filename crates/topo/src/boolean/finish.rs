@@ -32,19 +32,20 @@
 use geom_core::{Band, Decide};
 use slotmap::SecondaryMap;
 
-use super::combine::{GraftMap, graft_solid};
-use super::discard::{ChordsAcross, DiscardRow, discard_row};
+use super::discard::{ChordsAcross, DiscardRow, LostStretch, discard_row};
 use super::join::CompletedPolygonPair;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
+    Settled, ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells,
+    shell_verdict,
 };
 use super::zip::SeamCorrespondence;
 use super::{BooleanError, BooleanOp, BooleanReduction, Operand, SideCode};
 use crate::body::Body;
 use crate::carve::{carve, single_solid};
-use crate::entity::{EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::FaceSurface;
 use crate::face_boxes::Indexed;
+use crate::graft::{GraftMap, graft_solid};
 use crate::live::{BoundaryMember, proven};
 use geom_core::Tol;
 use std::collections::{BTreeMap, BTreeSet};
@@ -140,7 +141,7 @@ fn classify_shell<T: Decide + crate::props::AtRestPolicy>(
     side_of: &SecondaryMap<FaceKey, SideCode>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<ShellVerdict, BooleanError> {
@@ -163,7 +164,7 @@ fn classify_shell<T: Decide + crate::props::AtRestPolicy>(
     if let Some(s) = side {
         return Ok(ShellVerdict::Side(s));
     }
-    shell_verdict((body, shell, operand), other, coincident, band, tol)
+    shell_verdict((body, shell, operand), other, settled, band, tol)
 }
 
 /// Distributes and classifies one solid's shells; returns every
@@ -175,7 +176,7 @@ fn classify_solid<T: Decide + crate::props::AtRestPolicy>(
     side_of: &SecondaryMap<FaceKey, SideCode>,
     other: &Indexed<'_, T>,
     operand: Operand,
-    coincident: &[super::SettledPair],
+    settled: Settled<'_, T>,
     band: Band,
     tol: Tol,
 ) -> Result<Vec<(ShellKey, ShellVerdict)>, BooleanError> {
@@ -190,8 +191,7 @@ fn classify_solid<T: Decide + crate::props::AtRestPolicy>(
     }
     all.into_iter()
         .map(|shell| {
-            let verdict =
-                classify_shell(body, shell, side_of, other, operand, coincident, band, tol)?;
+            let verdict = classify_shell(body, shell, side_of, other, operand, settled, band, tol)?;
             Ok((shell, verdict))
         })
         .collect()
@@ -245,13 +245,19 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         band,
         tol,
     );
+    let (pairs, riding) = (&red.coincident[..], &red.riding[..]);
     let a_verdicts = classify_solid(
         &mut red.a,
         a_solid,
         &a_sides,
         b_pristine,
         Operand::A,
-        &red.coincident,
+        Settled {
+            pairs,
+            riding,
+            working: &red.b,
+            uncut: connected.uncut,
+        },
         band,
         tol,
     )?;
@@ -261,7 +267,12 @@ pub(super) fn setopfinish<T: Decide + crate::props::AtRestPolicy>(
         &b_sides,
         a_pristine,
         Operand::B,
-        &red.coincident,
+        Settled {
+            pairs,
+            riding,
+            working: &red.a,
+            uncut: connected.uncut,
+        },
         band,
         tol,
     )?;
@@ -500,20 +511,49 @@ fn discarded<T: crate::props::AtRestPolicy>(
                 &twin_of(across).map_or_else(|| Ok(BTreeSet::new()), on_face)?,
             )))
         };
-    let kept_ends = |mate: HalfEdgeKey, u, w| {
+    // A section edge the fate cut broke on this side alone is read as the edge it
+    // was, which is the kept side's: from the first unbroken end back along the
+    // section face's loop to the next one on, and whether this part of it runs to each.
+    let broken = |he: HalfEdgeKey| {
+        let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+        chords.0.is_broken_at(operand, start)
+    };
+    let whole = |mut he: HalfEdgeKey| {
+        let after = |h| proven(&body.half_edges, h, EntityId::HalfEdge).next;
+        let reaches = (!broken(after(he)), !broken(he));
+        while broken(he) {
+            he = proven(&body.half_edges, he, EntityId::HalfEdge).prev;
+        }
+        let mut next = after(he);
+        while broken(next) {
+            next = after(next);
+        }
+        let start = |h| proven(&body.half_edges, h, EntityId::HalfEdge).start;
+        (he, (start(next), start(he)), reaches)
+    };
+    let bordered = |edge: EdgeKey, mate: HalfEdgeKey| {
+        let (mate, (u, w), reaches) = whole(mate);
         let across = body
             .face_of_half_edge(mate)
             .ok_or_else(|| desync("a section half-edge has no face"))?;
         let (us, ws) = (kept_copies(u, across)?, kept_copies(w, across)?);
         if let (Some(ku), Some(kw)) = (one_kept(&us), one_kept(&ws)) {
-            return Ok((ku, kw));
+            return Ok(LostStretch {
+                edge,
+                ends: (ku, kw),
+                reaches,
+            });
         }
         // Several copies survive on the twin, which passes an end more
         // than once: the stretch's kept ends are its own copy's.
         let refuse = || desync("a section vertex's null-edge copies have not exactly one kept end");
         let twin = twin_of(across).ok_or_else(refuse)?;
+        let unbroken = section_loops(body, across)?
+            .into_iter()
+            .map(|l| l.into_iter().filter(|&he| !broken(he)).collect())
+            .collect::<Vec<Vec<_>>>();
         let at = twin_copy(
-            (&section_loops(body, across)?, &section_loops(body, twin)?),
+            (&unbroken, &section_loops(body, twin)?),
             mate,
             |he| proven(&body.half_edges, he, EntityId::HalfEdge).start,
             |x, y| copy.of(x).contains(&y),
@@ -524,7 +564,12 @@ fn discarded<T: crate::props::AtRestPolicy>(
         let kept = |b: VertexKey, of: &[(VertexKey, VertexKey)]| {
             of.iter().find(|&&(k, _)| k == b).map(|&(_, r)| r)
         };
-        kept(start, &us).zip(kept(end, &ws)).ok_or_else(refuse)
+        let ends = kept(start, &us).zip(kept(end, &ws)).ok_or_else(refuse)?;
+        Ok(LostStretch {
+            edge,
+            ends,
+            reaches,
+        })
     };
     let kept_across = |f: FaceKey| sides.contains_key(f);
     let own_to_result =
@@ -554,7 +599,7 @@ fn discarded<T: crate::props::AtRestPolicy>(
                     face,
                     operand,
                     &kept_across,
-                    &kept_ends,
+                    &bordered,
                     Some(&chords),
                 )?);
             }

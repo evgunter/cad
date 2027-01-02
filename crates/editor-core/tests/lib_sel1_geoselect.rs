@@ -27,7 +27,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Cmp, CurveKind, CurveKindSet, Dimension, EntityKind, EvalOptions,
     GeomPred, NamePat, Node, ProfileDoc, RecipeNodeId, SegPat, SegTag, SelectRefusal, Selector,
-    SurfaceKindSet, VarEnv, select, select_where,
+    SurfaceKindSet, VarEnv, select_where,
 };
 use geom::SurfaceKind;
 
@@ -63,7 +63,10 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
             slide: editor_core::straight(),
         },
     );
-    let floor = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::Start));
+    let floor = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::Start, geom_core::Tol::witness()),
+    );
     (doc, cube, floor)
 }
 
@@ -91,7 +94,7 @@ fn empty_geometry_is_plain_select() {
         EntityKind::Vertex,
         EntityKind::Body,
     ] {
-        let structural = select(&ev, cube, &all(kind));
+        let structural = editor_core::test_support::selected(&ev, cube, &all(kind));
         let filtered =
             select_where(&ev, cube, &all(kind), &[], &no_params(), Tol::witness()).unwrap();
         assert_eq!(structural, filtered, "{kind:?}");
@@ -115,7 +118,10 @@ fn carrier_kind_selects_the_box_edges() {
         Tol::witness(),
     )
     .unwrap();
-    assert_eq!(edges, select(&ev, cube, &all(EntityKind::Edge)));
+    assert_eq!(
+        edges,
+        editor_core::test_support::selected(&ev, cube, &all(EntityKind::Edge))
+    );
     assert_eq!(edges.len(), 12);
 
     // A curve atom against FACE names: total, and totally false.
@@ -171,7 +177,7 @@ fn surface_kind_selects_the_box_faces() {
     );
     assert_eq!(
         select_where(&ev, cube, &top_cap, &planes, &no_params(), Tol::witness()).unwrap(),
-        select(&ev, cube, &top_cap),
+        editor_core::test_support::selected(&ev, cube, &top_cap),
     );
     // No sphere anywhere on a box.
     assert!(
@@ -312,7 +318,7 @@ fn plane_distance_partitions_by_sign() {
     assert_eq!(n(Cmp::Greater, 0.0), 0, "the box is entirely inside");
     assert_eq!(n(Cmp::Greater, -1.0), 4);
     assert_eq!(n(Cmp::Less, -1.0), 0);
-    assert_eq!(select(&ev, cube, &v).len(), 8);
+    assert_eq!(editor_core::test_support::selected(&ev, cube, &v).len(), 8);
 }
 
 /// The face-side reading of "where is it": a face answers with its
@@ -331,7 +337,7 @@ fn plane_distance_reads_face_frames() {
         Tol::witness(),
     )
     .unwrap();
-    let named = select(
+    let named = editor_core::test_support::selected(
         &ev,
         cube,
         &Selector::of(
@@ -463,7 +469,7 @@ fn a_face_that_is_no_plane_refuses() {
     // body holds no such name.
     let ghost = fixture::fname(
         RecipeNodeId::new(0, 9999),
-        editor_core::RoleSeg::Cap(CapEnd::Start),
+        editor_core::test_support::synthetic_cap(CapEnd::Start),
     );
     assert!(matches!(
         select_where(
@@ -641,7 +647,7 @@ fn the_geometric_selector_materializes_the_authored_die_composed_selection() {
     // ...and the structural route agrees, so all three descriptions do.
     assert_eq!(
         materialized,
-        select(&ev, pipped, &corpus::die_composed::selector()),
+        editor_core::test_support::selected(&ev, pipped, &corpus::die_composed::selector()),
         "the geometric and structural selectors must not disagree",
     );
 
@@ -660,7 +666,7 @@ fn the_geometric_selector_materializes_the_authored_die_composed_selection() {
     assert_eq!(meridians.len(), 1, "the cavity's one seam meridian");
     assert!(meridians.iter().all(|m| !materialized.contains(m)));
     assert_eq!(
-        select(&ev, pipped, &edges).len(),
+        editor_core::test_support::selected(&ev, pipped, &edges).len(),
         14,
         "twelve straight + the rim + one meridian is the whole table",
     );
@@ -811,10 +817,10 @@ fn a_tied_name_meets_geometry_as_a_trilean() {
 fn a_turned_copys_caps_corners_are_selected_on_their_planes() {
     let (doc, cube, floor) = box_doc();
     let (c, s) = (0.6_f64, 0.8_f64);
-    let far = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]],
-        translation: [9.0e2 + 0.3, -3.0e2 - 0.7, 2.0e2 + 0.1],
-    };
+    let far = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]],
+        [9.0e2 + 0.3, -3.0e2 - 0.7, 2.0e2 + 0.1],
+    );
     let (doc, copy) = fixture::in_world(doc, cube, &far);
     let ev = eval(&doc);
     let on = select_where(

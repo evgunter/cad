@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
+    CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId,
     VarName,
 };
@@ -111,11 +111,10 @@ const PRE_PASS: usize = 42;
 /// on a straight edge): 24 more. After its box, each of those
 /// certifications asks the one length a line carrier stores, its axis
 /// point's distance from the box's centre, against the rounding reach
-/// (`geom_brep::SessionBoxRead::StoredReach`): 24 more. An edge that is a
-/// crease as a whole records that and its sign, and none of its stations
-/// (C7): 12 × 20 fewer where tier 3 reads them, and 168 where the
-/// certificates sample them.
-const EXTRUDE_LOG: usize = 545;
+/// (`geom_brep::SessionBoxRead::StoredReach`): 24 more. A line of two planes
+/// is certified by incidence alone, so none of them reads the faces' angle
+/// at its stations or their contact over the edge: 180 fewer.
+const EXTRUDE_LOG: usize = 773;
 /// The one-solid part's second pass: the op's own guided replay and
 /// validation, after the pre-pass in the Profile node's log.
 const LANE_OP: usize = 37;
@@ -138,8 +137,18 @@ const INSTANCE_LOG: usize = 19;
 /// Two instances, both pinned to the world, so both ops do the same
 /// work. `o` reaches the part they copy.
 fn placed(doc: ProfileDoc, ids: &[RecipeNodeId], o: &EvalOptions) -> ProfileDoc {
-    let doc = fixture::pin(doc, ids[0], &Frame::translation([0.0, 9.0, 0.0]), o);
-    fixture::pin(doc, ids[1], &Frame::translation([9.0, 0.0, 0.0]), o)
+    let doc = fixture::pin(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([0.0, 9.0, 0.0]),
+        o,
+    );
+    fixture::pin(
+        doc,
+        ids[1],
+        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        o,
+    )
 }
 
 fn logs(ev: &Evaluation<f64>, ids: &[RecipeNodeId]) -> Vec<usize> {

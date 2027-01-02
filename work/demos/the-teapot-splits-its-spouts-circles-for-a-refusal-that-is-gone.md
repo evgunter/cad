@@ -2,8 +2,10 @@
 id: the-teapot-splits-its-spouts-circles-for-a-refusal-that-is-gone
 kind: issue
 title: The teapot writes its spout's round sections as circles split in four for a mesher refusal that is gone, and its Python twin does too
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
+pr: 11611
 priority: P3
 cost: E
 ---
@@ -24,3 +26,6 @@ the split form's, and the names that `src/teapot.rs` and
 `tests/teapot_document.rs` read off the spout. `SPOUT_ARCS` then goes,
 and so does its copy in `crates/pncad-py/tests/test_north_star.py`
 (`SPOUT_ARCS`, "FOUR arcs so no lateral wall carries a C0 crease").
+
+**Closed 2026-12-26.** Both write plain circles, and `SPOUT_ARCS` is gone
+from both.

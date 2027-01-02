@@ -151,9 +151,10 @@ pub(crate) fn normalize_shell(
     let chart_band = Some(file.band());
     crate::knot_split::split_c0_knots(solid, file, mint, sink)?;
     band_seam(solid, file, mint, sink)?;
-    // The walls' orientation is read first: an inverted cone wall holds
-    // its apex on the side its bit claims, and is refused as inverted,
-    // not cut.
+    // The walls' orientation is read first. An inverted cone wall this
+    // leaves, its outer loop no rectangle, holds its apex on the side its
+    // bit claims, and the singularity pass refuses it as inverted before
+    // it cuts.
     wall_inversion(solid, chart_band)?;
     singularity::singularity_vertices(solid, file, mint, sink)
 }
@@ -240,7 +241,7 @@ fn mint_band(
     let chart_band = Some(file.band());
     let face_id = solid.faces[fi].id;
     let surface = solid.surface(fi).clone();
-    let sense = solid.faces[fi].sense;
+    let drawn = solid.faces[fi].drawn();
     let Some(frame) = band_frame(&surface) else {
         return Err(StepImportError::Topology {
             id: face_id,
@@ -347,15 +348,16 @@ fn mint_band(
                    than guessing",
         });
     }
-    // The region's start rim: the loop the face's boundary traverses
-    // in +u when `same_sense` (the CCW rectangle's low edge), in −u
-    // when reversed — the region runs v-INCREASING from it (band_seam
-    // docs; for the torus this SELECTS the v-interval, wrapping
-    // allowed).
-    let ls = usize::from(rim[0].0 != sense);
+    // The region's start rim, the one with the face above it: a rim's
+    // left is above it where its use runs in +u. The region runs
+    // v-INCREASING from it (band_seam docs; for the torus this SELECTS the
+    // v-interval, wrapping allowed).
+    let ls = usize::from(!drawn.interior_is_on(rim[0].0));
     let le = 1 - ls;
     let (v_s, v_e) = (rim[ls].1, rim[le].1);
-    if matches!(surface, Surface::Cone { .. }) && v_s * v_e <= 0.0 {
+    if matches!(surface, Surface::Cone(_))
+        && nappe_at(&surface, v_s) * nappe_at(&surface, v_e) <= 0.0
+    {
         return Err(StepImportError::Topology {
             id: face_id,
             what: "a seamless cone band whose two rims lie on either side of the apex: \
@@ -381,11 +383,7 @@ fn mint_band(
         }
     }
     // A cone's chart azimuth on its negative nappe is the one opposite.
-    let nappe = if matches!(surface, Surface::Cone { .. }) {
-        v_s.signum()
-    } else {
-        1.0
-    };
+    let nappe = nappe_at(&surface, v_s);
     let u_seam = band_seam_azimuth(solid, fi, frame, nappe, file)?;
     // Note which rims already carry a vertex at the seam azimuth
     // BEFORE any surgery, then ensure both do.
@@ -408,9 +406,14 @@ fn mint_band(
     let gen_id = mint();
     let turned = seam_frame(frame, u_seam);
     let carrier = match surface {
-        Surface::Cone { slope, .. } => crate::signed_zero::plus_zero_curve(
-            geom::pole_form::cone_generator(turned.motion(), slope),
-        ),
+        Surface::Cone(cone) => {
+            crate::signed_zero::plus_zero_curve(geom::pole_form::cone_generator(
+                turned
+                    .with_origin(cone.ruling_base(turned.u_ref()))
+                    .motion(),
+                cone.slope(),
+            ))
+        }
         // The meridian's parameter starts at the pole its axis points to, so
         // about the axis run back it grows with `v`, as every other arm's
         // carrier does: the seam runs from the low rim to the high one
@@ -525,10 +528,19 @@ fn mint_band(
 fn band_frame(surface: &Surface<f64>) -> Option<geom::Frame<f64>> {
     match *surface {
         Surface::Cylinder { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Sphere { frame, .. }
         | Surface::Torus { frame, .. } => Some(frame),
+        Surface::Cone(cone) => Some(cone.held_frame()),
         _ => None,
+    }
+}
+
+/// The nappe of a cone that the parallel at `v` is on, the sign of its
+/// radius, and `1.0` on any other surface.
+fn nappe_at(surface: &Surface<f64>, v: f64) -> f64 {
+    match surface {
+        Surface::Cone(cone) => cone.radius_along(v).signum(),
+        _ => 1.0,
     }
 }
 
@@ -538,7 +550,7 @@ fn seam_frame(frame: geom::Frame<f64>, u: f64) -> geom::Frame<f64> {
     if u == 0.0 {
         frame
     } else {
-        frame.turned_onto(frame.radial(u))
+        frame.turned_onto(frame.radial(u).get())
     }
 }
 
@@ -636,9 +648,7 @@ fn seam_vertex_on_loop(
         let vid = use_start(solid, *u);
         let p = solid.vertices[&vid];
         if let Some(uv) = crate::chart::uv_of(&surface, p, Some(file.band())) {
-            if matches!(surface, Surface::Cone { .. }) {
-                nappe = uv.y.signum();
-            }
+            nappe = nappe_at(&surface, uv.y);
             let gap = (surface.eval(u_seam, uv.y) - p).norm();
             match file.read(Reading::BandSeamVertex, gap) {
                 Read::Zero => return Ok(vid),
@@ -700,8 +710,9 @@ fn seam_vertex_on_loop(
 /// **The cylinder/cone wall orientation cross-check** (M6-6 rider, the
 /// torus check's pattern, read-only): a lateral face bounded by two
 /// rims whose stated `same_sense` disagrees with the winding of its
-/// own loop describes an inside-out solid. Adoption would carry the
-/// disagreement into a body verbatim (sense and traversal both copied)
+/// own loop ([`geom_brep::PolygonOrientation::of_face`]) describes an
+/// inside-out solid. Adoption would carry the disagreement into a body
+/// verbatim (sense and traversal both copied)
 /// and the kernel's tier-3 curved sense gate (check 6,
 /// `CurvedSenseInverted`) would refuse that body — but import returns
 /// certified bodies, so the honest surfacing is the whole-torus
@@ -712,17 +723,23 @@ fn seam_vertex_on_loop(
 /// its fundamental polygon: each rim's chart-`u` direction is sampled
 /// through the kernel's own chart inverse, and the CCW boundary of a
 /// chart rectangle traverses its low-`v` rim in `+u` (the high-`v` one
-/// in `−u`). `sense == ccw` is right-side-out; both ISO encodings
-/// (`.T.` CCW / `.F.` CW) adopt, the two inverted ones refuse. Scope
-/// is bounded to the shape the reading is exact on — a single-loop
-/// cylinder/cone face with exactly two distinct rims, opposite rim
-/// `u`-directions, distinct levels; anything else (one-rim caps,
+/// in `−u`). A winding that agrees with the sense is right-side-out; both
+/// ISO encodings (`.T.` CCW / `.F.` CW) adopt, the two inverted ones
+/// refuse. Scope
+/// is bounded to the shape the reading is exact on, a chart rectangle:
+/// a cylinder/cone face whose outer loop is generators and exactly two
+/// distinct rims, at distinct levels, with opposite `u`-directions. Two
+/// arcs beside any other edge may be the floor and ceiling of a slot
+/// between obliquely cut ends, which run the opposite way to a lower and
+/// an upper rim. Two rims that run the same way go round the axis
+/// together, the steps of a cone tip's base: the wall is on one side of
+/// both, and neither is its lower or upper rim. Anything but a rectangle
+/// (those walls, one-rim caps,
 /// unreadable charts, partial walls whose rims agree in direction) is
 /// left for the kernel's own ladder — which catches the CIRCLE-rimmed
-/// analytic class from below (executed on a three-rim wall). An
-/// ellipse-trimmed wall has no circle-rim pair to read here; the
-/// kernel's curved arm reads its side instead through the rotational
-/// quadrature lane's signed chart area, and refuses its flips
+/// analytic class from below (executed on a three-rim wall), and reads
+/// an ellipse-trimmed cylinder's side through the rotational quadrature
+/// lane's signed chart area, refusing its flips
 /// (`CurvedSenseInverted`; `step-export`'s `m6_6_sense_gate` rows).
 #[expect(
     clippy::disallowed_methods,
@@ -733,29 +750,29 @@ fn wall_inversion(
     chart_band: Option<geom_core::Band>,
 ) -> Result<(), StepImportError> {
     for face in &solid.faces {
-        let (Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. }) =
-            *solid.surface_of(face)
-        else {
-            continue;
+        let axis = match solid.surface_of(face) {
+            Surface::Cylinder { frame, .. } => frame.axis(),
+            Surface::Cone(cone) => cone.axis(),
+            _ => continue,
         };
-        let axis = frame.axis();
         // A ring says nothing of which way the wall between the rims faces.
         let Some(lp) = face.outer() else {
             continue;
         };
         // The rims: circle uses whose carrier axis is the surface axis
-        // (the torus check's `> 0.5` structural classifier).
+        // (the torus check's `> 0.5` structural classifier). A line on the
+        // wall is a generator, the rectangle's other two sides.
         let mut rims: Vec<(EdgeUse, f64, bool)> = Vec::new(); // (use, v, raises u)
         let mut readable = true;
         for use_ in &lp.uses {
             let spec = &solid.edges[&use_.edge];
-            let Curve3::Circle(the_circle @ geom::Circle { .. }) = spec.carrier else {
-                continue;
-            };
-            let frame = the_circle.frame();
-            let n_c = frame.axis();
-            if n_c.dot(axis).abs() <= 0.5 {
-                continue;
+            match &spec.carrier {
+                Curve3::Line(_) => continue,
+                Curve3::Circle(circle) if circle.frame().axis().dot(axis).abs() > 0.5 => {}
+                _ => {
+                    readable = false;
+                    break;
+                }
             }
             let Some(p) = chart_direction(
                 solid.surface_of(face),
@@ -781,14 +798,16 @@ fn wall_inversion(
             continue;
         };
         // Exact-shape gates: two DISTINCT rims at distinct levels,
-        // traversed in opposite chart-u directions (every coherent
-        // wall rectangle's property — a face outside it is not a clean
-        // reading and is left to the kernel gate).
+        // traversed in opposite chart-u directions, and generators alone
+        // beside them. A face outside them is not a clean reading and is
+        // left to the kernel gate.
         if !readable || ra.edge == rb.edge || va == vb || ru_a == ru_b {
             continue;
         }
-        let ccw = if va < vb { *ru_a } else { *ru_b };
-        if face.sense != ccw {
+        // The wall is above its lower rim, whose left is above it where its
+        // use runs in +u.
+        let lower_raises_u = if va < vb { *ru_a } else { *ru_b };
+        if !face.drawn().interior_is_on(lower_raises_u) {
             return Err(StepImportError::Topology {
                 id: face.id,
                 what: "an ORIENTATION-INVERTED cylinder/cone wall face: its stated same_sense \
@@ -805,7 +824,7 @@ fn wall_inversion(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use core::f64::consts::TAU;
 
@@ -883,6 +902,102 @@ mod tests {
         );
     }
 
+    /// **A seamless cone band takes one seam wherever its cone is held**: a
+    /// wall between two rims, on each nappe, from its apex and from two
+    /// circles, down to a slender wall. Each rim states its one vertex a
+    /// quarter turn from the chart's seam, so each is split where the seam
+    /// meets it, on the side its nappe puts the chart's azimuth, and the
+    /// seam runs up the wall's own ruling there.
+    #[test]
+    fn a_seamless_cone_band_takes_one_seam_wherever_its_cone_is_held() {
+        for k in [0.4_f64, 1e-3, 1.2e-7] {
+            let slope = geom::ConeSlope::fixture(k);
+            let tol = geom_core::Tol::witness();
+            let at =
+                |h: f64| geom::Frame::new(Point3::new(0.0, 0.0, h), Vec3::unit_z(), Vec3::unit_x());
+            let circle = |h: f64| {
+                geom::Cone::at_circle(at(h), geom::Radius::fixture(1.0 + k * h, tol), slope)
+            };
+            let cones = [
+                geom::Cone::at_apex(at(-1.0 / k), slope),
+                circle(0.0),
+                circle(0.5),
+            ];
+            for (cone, sign) in cones.into_iter().flat_map(|c| [(c, 1.0), (c, -1.0)]) {
+                // The wall one metre up from the unit rim, or its mirror
+                // image through the apex.
+                let base = if sign > 0.0 { 0.0 } else { -2.0 / k };
+                let heights = [base, base + sign];
+                let rim = |id: u64, h: f64, radius: f64| {
+                    let start = Point3::new(0.0, radius, h);
+                    let spec = EdgeSpec {
+                        start: id,
+                        end: id,
+                        carrier: Curve3::circle(
+                            Point3::new(0.0, 0.0, h),
+                            Vec3::unit_z(),
+                            geom_core::Size::fixture(radius),
+                            Vec3::unit_y(),
+                        ),
+                        t0: 0.0,
+                        t1: TAU,
+                        reversed: false,
+                        curve: None,
+                    };
+                    (id, start, spec)
+                };
+                let rims = [rim(1, heights[0], 1.0), rim(2, heights[1], 1.0 + k)];
+                // The lower rim runs with the chart's azimuth.
+                let bound = |id: u64, forward| LoopSpec {
+                    role: crate::entities::BoundRole::Rim,
+                    uses: vec![EdgeUse { edge: id, forward }],
+                };
+                let mut solid = SolidSpec {
+                    id: 100,
+                    faces: vec![FaceSpec {
+                        id: 101,
+                        record: 900,
+                        sense: true,
+                        loops: vec![bound(1, sign > 0.0), bound(2, sign < 0.0)],
+                    }],
+                    edges: rims.iter().map(|(id, _, e)| (*id, e.clone())).collect(),
+                    vertices: rims.iter().map(|&(id, p, _)| (id, p)).collect(),
+                    surfaces: crate::entities::records_of([(900, Surface::Cone(cone))]),
+                    made: crate::origin::Made::default(),
+                };
+                let what = format!("k = {k:e}, nappe {sign}, held at {:?}", cone.hold());
+                let mut minted = 1000;
+                let file = crate::interpret::FileBand::new(1e-9, tol).unwrap();
+                super::band_seam(
+                    &mut solid,
+                    file,
+                    &mut || {
+                        minted += 1;
+                        minted
+                    },
+                    &mut Vec::new(),
+                )
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let seam = solid
+                    .edges
+                    .values()
+                    .find(|e| matches!(e.carrier, Curve3::Line(_)))
+                    .unwrap_or_else(|| panic!("{what}: no seam"));
+                let ends = [seam.t0, seam.t1].map(|t| seam.carrier.eval(t));
+                let mut want = [(heights[0], 1.0), (heights[1], 1.0 + k)]
+                    .map(|(h, radius)| Point3::new(sign * radius, 0.0, h));
+                if sign < 0.0 {
+                    want.reverse();
+                }
+                // A point on the mirror nappe stands `2/k` off.
+                let near = 1e-12 + 8.0 * f64::EPSILON / k;
+                for (got, want) in ends.into_iter().zip(want) {
+                    assert!((got - want).norm() <= near, "{what}: {got:?} for {want:?}");
+                }
+            }
+        }
+    }
+
     /// A cone face whose loop states its seam twice in the SAME
     /// direction does not end that seam at a strut tip — the walk does
     /// not close over the seam — so the singularity pass declines and
@@ -951,14 +1066,10 @@ mod tests {
             vertices,
             surfaces: crate::entities::records_of([(
                 900,
-                Surface::Cone {
-                    frame: geom::Frame::new(
-                        apex,
-                        Vec3::new(0.0, 0.0, -1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(apex, Vec3::new(0.0, 0.0, -1.0), Vec3::new(1.0, 0.0, 0.0)),
+                    geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+                )),
             )]),
             made: crate::origin::Made::default(),
         };

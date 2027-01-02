@@ -13,9 +13,8 @@ use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
 use geom_core::{ArcSweep, Dual, Ellipse2, Interval, Point2, Real, Sym, Tol, UnitVec2, Vec2};
 use profile::lift::{Fidelity, LiftOutcome, LiftRefusal, lift_checked};
 use profile::{
-    ClosedLoop, ConstructedProfile, ConstructedSegment, Gate, LoopRole, PathError, PieceRole,
-    ProfileError, ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane, Step, Verb, ellipse,
-    replay,
+    ClosedLoop, ConstructedProfile, ConstructedSegment, Gate, PathError, PieceRole, ProfileError,
+    ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane, Step, Verb, ellipse, replay,
 };
 
 fn tol() -> Tol {
@@ -75,8 +74,7 @@ fn it_is_one_turn_at_the_end_of_its_first_semi_axis() {
             let vp = ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
                 .validate(tol())
                 .unwrap_or_else(|e| panic!("{what} validates alone: {e}"));
-            let out = &vp.loops()[0];
-            assert_eq!(out.role(), LoopRole::Outer);
+            let out = vp.regions()[0].outer();
             assert!(
                 matches!(
                     out.segments()[0].kind,
@@ -153,7 +151,7 @@ fn undecided<T: Real>(got: Result<ClosedLoop<T>, PathError<T>>) -> Gate {
 /// a circle and an ellipse, it is stored as the ellipse.
 #[test]
 fn it_draws_and_validates_at_every_lane() {
-    fn check<T: geom_core::Decide>(what: &str, a: T) {
+    fn check<T: geom::StoresFoot>(what: &str, a: T) {
         let v = T::from_f64;
         let closed = ellipse(
             Point2::new(v(C.x), v(C.y)),
@@ -185,8 +183,8 @@ fn it_draws_and_validates_at_every_lane() {
 }
 
 /// **With a hole, or as one, it refuses as unbuilt**, by name, and for no
-/// other reason: the pairs of an ellipse arc are not read yet
-/// (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`).
+/// other reason: the two loops are read to be clear of each other, and
+/// whether one lies inside the other is not read yet.
 #[test]
 fn with_another_loop_it_refuses_as_unbuilt() {
     let oval = |a, b| draw((3.0, 4.0), a, b).unwrap().loop_;
@@ -208,7 +206,7 @@ fn with_another_loop_it_refuses_as_unbuilt() {
             .validate(tol())
             .map(|_| ());
         assert!(
-            matches!(got, Err(ProfileError::EllipsePairUnbuilt { .. })),
+            matches!(got, Err(ProfileError::EllipseContainmentUnbuilt { .. })),
             "{what}: {got:?}"
         );
     }

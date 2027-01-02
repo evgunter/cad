@@ -272,7 +272,6 @@ impl Recording<'_, ProfileProgram> {
                     bodies.contains_key(&select.body.read)
                         || taken.sources.contains_key(&select.body.read)
                 }) || doc
-                    .read_of(carrier)
                     .spells(name)
                     .reads
                     .iter()
@@ -372,14 +371,11 @@ fn rebinds_of(
             let held = |of: &VarId| doc.through_sources(*of).read == *read;
             reads.iter().any(held)
         });
-        let placed = from
-            .and_then(|from| doc.placed_part(passing[from].0, &|_| false))
-            .and_then(|(part, marked)| (!marked).then_some(part));
         let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
             .iter()
             .map(|&(_, op)| op)
             .collect();
-        crate::names::successors(table, (op, &passing, placed.as_ref()), &reads)
+        crate::names::successors(table, (op, &passing), &reads)
     };
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by
@@ -481,9 +477,8 @@ struct Round {
 /// down a chain of name-carrying edges from it (a copy of the copy, a
 /// mirror, a split or a draft of it, today) walked over the one census of those
 /// edges (`names::verbatim_edge`), so a carrying node added there is
-/// followed here without being remembered. An instance's copy carries
-/// its part's names, read in no body of this document, and starts no
-/// chain.
+/// followed here without being remembered. An instance reads no body of
+/// this document, and marks what it holds, so it starts no chain.
 fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId, RecipeNodeId> {
     carrying_chains(doc, taken.copies.keys().copied())
 }

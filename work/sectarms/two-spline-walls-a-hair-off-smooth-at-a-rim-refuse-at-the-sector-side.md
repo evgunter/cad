@@ -69,3 +69,21 @@ the spline face past its tangent. The bound here is an edge with a curve,
 and both leave one rim: a reading of how the edge parts from the face over
 a stretch (what a departure is at the other faces) would say the side at
 the slope the band reads, and refuse where the two bend back together.
+
+## Measured again 2026-12-29
+
+With the smooth seam described as the walls' shared row, and nothing stepped
+past, on main at `ff38149a6ea`. `d` as above, in units of ε, both signs and
+both orders alike:
+
+| ε | builds | `SeamWedge` | `SectorSide` | `PierceCurvature` | builds from |
+|---|---|---|---|---|---|
+| 1e-6 | to 0.1 | 0.3 | 0.5 to 3 | 10 to 1000 (1e-5 to 1e-3) | 1e-2 |
+| 1e-9 | to 0.1 | 0.3 | 0.5 to 3 | 10 to 1e5 (1e-8 to 1e-4) | 1e-3 |
+| 1.37e-12 | to 0.1 | 0.3 | 0.5 to 3 | 10 to 1e4 (1.4e-11 to 1.4e-8) | 1e-5 |
+
+The long stretch refuses `Escalated { PierceCurvature }` where it was
+`CurvedSectorSideUnsupported`; what changed that is not traced. Planes at the
+same angles merge up to 0.3 ε, refuse from 0.5 to 3 ε, and build from 10 ε up.
+The band's own refusal at 0.3 ε is a row
+(`a_rim_in_the_band_refuses_between_spline_walls_and_merges_between_planes`).

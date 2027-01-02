@@ -388,18 +388,48 @@ impl Anchor {
 /// `surface` with its frame's origin at `origin`, its axes and radii kept;
 /// `None` for a surface of no frame.
 fn with_origin(surface: &Surface<f64>, origin: Point3<f64>) -> Option<Surface<f64>> {
-    let mut placed = surface.clone();
-    match &mut placed {
+    with_frame(surface, |frame| frame.with_origin(origin))
+}
+
+/// **`surface` written in `seat`**, its radii kept; `None` for a surface of
+/// no frame.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the surface's own frame, read whole in an enclosed orthonormal one: its axes enclose the square frame, so what `Frame::new` squares still holds it"
+)]
+pub(super) fn seated(
+    surface: &Surface<Interval>,
+    seat: &super::enclose::Seat,
+) -> Option<Surface<Interval>> {
+    let turned = |d: Vec3<Interval>| Vec3::from_array(seat.turn(&d.to_array()));
+    with_frame(surface, |frame| {
+        let origin = Point3::from_array(seat.point(frame.origin().to_array()));
+        geom::Frame::new(origin, turned(frame.axis()), turned(frame.u_ref()))
+    })
+}
+
+/// `surface` on the frame that `placed` makes of its own, its radii kept;
+/// `None` for a surface of no frame.
+fn with_frame<T: geom_core::Real>(
+    surface: &Surface<T>,
+    placed: impl FnOnce(&geom::Frame<T>) -> geom::Frame<T>,
+) -> Option<Surface<T>> {
+    let mut out = surface.clone();
+    match &mut out {
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
+        | Surface::EllipticCylinder { frame, .. }
         | Surface::Sphere { frame, .. }
         | Surface::Spheroid { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. }
-        | Surface::Spindle { frame, .. } => *frame = frame.with_origin(origin),
+        | Surface::Spindle { frame, .. } => *frame = placed(frame),
+        Surface::Cone(cone) => {
+            let frame = cone.held_frame_mut();
+            *frame = placed(frame);
+        }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     }
-    Some(placed)
+    Some(out)
 }
 
 /// What `map` makes of a net under `at`, or `None` where `at` has no answer
@@ -641,7 +671,7 @@ mod tests {
         let ruling = Curve3::Nurbs(std::sync::Arc::new(ruling));
         let lane = Lane::Spatial {
             pair: (&upright, &rod),
-            slab: Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5),
+            searched: Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5),
         };
         let marched = LocusCertificate::searched(ruling.clone(), lane, 0.4, band())
             .map_err(|refused| refused.error)

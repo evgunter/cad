@@ -56,6 +56,19 @@
 //! true one (an iteration stopped on a large patch, another local
 //! minimum) only leaves the walk to find the point.
 //!
+//! **A foot the middles stand on.** Over a box the foot can be undecided
+//! where the brackets' middles put it on the sample: the enclosures are
+//! wider than the band. The walk is not taken there, since no enclosure in
+//! it can show the sample off. A cell's floor encloses the floor that the
+//! middles have, which is at most their distance at a point of that cell,
+//! so the cell that holds the foot never clears. The sample is unsettled,
+//! by the foot's decision, after one evaluation in place of thousands of
+//! cells. At `f64` a middle is the number itself, and an undecided foot
+//! stands past the band's zero, so the walk is taken as ever. What is lost
+//! claims nothing: a sample that some cell's centre would have shown on
+//! where the foot does not, and one that a symbolic reading of a floor,
+//! narrower than its enclosure, would have shown off.
+//!
 //! **A weight not shown positive** leaves the cell's hull unproven, so
 //! its floor is the poison: its decision escalates with an unreadable
 //! margin, and the cell is kept as a leaf: halving does not cure the
@@ -196,25 +209,22 @@ fn span_incidence_as<N: geom_core::decision::Names, T: Decide<Value = T>>(
 
 /// **Where a spline carrier's own shape is set**, strictly inside
 /// `[t0, t1]`, each as its fraction of the span and its parameter: its
-/// breakpoints and its control points' Greville abscissae. A feature of the carrier narrower than the even schedule's
-/// step is made by control points close together, and peaks near their
-/// abscissae, so the read takes its samples there too. They place
-/// samples and decide nothing (each is read as any sample is), so they
-/// are taken on the brackets' middles. Empty for any other carrier.
+/// breakpoints and its control points' Greville abscissae. A feature of
+/// the carrier narrower than the even schedule's step is made by control
+/// points close together, and peaks near their abscissae, so the read
+/// takes its samples there too. They place samples and decide nothing
+/// (each is read as any sample is), so they are computed in `f64`, on the
+/// middles of the knots' brackets. Empty for any other carrier.
 fn own_parameters<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Vec<(f64, f64)> {
     let Curve3::Nurbs(net) = carrier else {
         return Vec::new();
     };
-    let knots = net.knot_values();
-    let values: Vec<f64> = knots.values().iter().map(|&k| middle(k)).collect();
-    let p = knots.degree();
-    let greville = (0..values.len().saturating_sub(p + 1))
-        .map(|i| values[i + 1..=i + p].iter().sum::<f64>() / p as f64);
+    let held = net.knot_values();
+    let knots: Vec<f64> = held.values().iter().copied().map(middle).collect();
     let (a, b) = (middle(t0), middle(t1));
-    values
-        .iter()
-        .copied()
-        .chain(greville)
+    held.breakpoints()
+        .map(middle)
+        .chain(held.structure().greville_abscissae(&knots))
         .map(|t| ((t - a) / (b - a), t))
         .filter(|(f, _)| *f > 0.0 && *f < 1.0)
         .collect()
@@ -465,6 +475,11 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                         return Read::On;
                     }
                     Ok(_) => {}
+                    // The cell that holds this foot never clears, so no walk
+                    // shows the sample off.
+                    Err(cause) if self.middles_meet(at, q, band) => {
+                        return Read::Unsettled(cause.erased());
+                    }
                     Err(cause) => foot_cause = Some(cause),
                 }
             }
@@ -583,6 +598,17 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         }))
     }
 
+    /// Whether the brackets' middles put the chart's point at `at` within
+    /// the band's zero of the sample (module docs, *A foot the middles
+    /// stand on*).
+    fn middles_meet(&self, at: (f64, f64), q: Point3<T>, band: Band) -> bool {
+        #[cfg(test)]
+        if super::mutants::spline_walk_past_a_met_foot() {
+            return false;
+        }
+        (self.shadow.eval_at(at.0, at.1) - q.map(middle)).norm() <= band.zero()
+    }
+
     /// [`Net::read_from`] by the walk alone, with no foot.
     #[cfg(test)]
     fn read(&self, q: Point3<T>, band: Band) -> Read<T> {
@@ -699,7 +725,7 @@ impl<T: Decide> Cut<T> {
         if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
             return None;
         }
-        let (control, weights) = (chart.control(), chart.weights());
+        let (control, weights) = (chart.control(), chart.held_weights());
         // Moved about the centre and out to homogeneous form.
         let homogeneous = |k: usize| -> Control<T> {
             let (p, w) = (control[k], weights[k]);
@@ -743,20 +769,77 @@ impl<T: Decide> Cut<T> {
 }
 
 impl<T: Decide> Cell<T> {
-    /// Whether the cell is longer along `u` than along `v`: each way, the
-    /// longest polyline of control points or chord between corners (points
-    /// of the chart, which a rational row of equal points but other
-    /// weights moves), on the brackets' middles. A cell is halved across
-    /// its longer way, so a way along which it does not move (a degree-one
-    /// span between equal rows of equal weights) is never cut.
+    /// **One cell of a chart's cut ([`Cut::of`]), without the rest**: the
+    /// one between the `i`-th breakpoint along `u` and the next, and the
+    /// `j`-th along `v` and the next. Its control points are the polar
+    /// form's values at the cell's own knots. `None` where the chart
+    /// has no such cell, or a knot has no value.
+    pub(crate) fn of_chart(
+        chart: &NurbsSurface<T>,
+        centre: Vec3<T>,
+        (i, j): (usize, usize),
+    ) -> Option<Self> {
+        let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
+        let (pu, pv) = (ku.degree(), kv.degree());
+        let (_, nv) = chart.control_counts();
+        let (u, v) = (piece(ku, i)?, piece(kv, j)?);
+        let homogeneous = |a: usize, b: usize| -> Option<Control<T>> {
+            let k = a * nv + b;
+            let (p, w) = (*chart.control().get(k)?, *chart.held_weights().get(k)?);
+            let at = |x: T, c: T| (x - c) * w;
+            Some([at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w])
+        };
+        let rows: Vec<Vec<Control<T>>> = (0..=pu)
+            .map(|a| {
+                let row = (0..=pv).map(|b| homogeneous(u.0 + a, v.0 + b));
+                piece_row(kv, v, &row.collect::<Option<Vec<_>>>()?)
+            })
+            .collect::<Option<_>>()?;
+        let mut net = vec![[T::zero(); 4]; (pu + 1) * (pv + 1)];
+        for b in 0..=pv {
+            let column: Vec<Control<T>> = rows.iter().map(|r| r[b]).collect();
+            for (a, h) in piece_row(ku, u, &column)?.into_iter().enumerate() {
+                net[a * (pv + 1) + b] = h;
+            }
+        }
+        let ends = |(a, b): (T, T)| (a.value_channel(), b.value_channel());
+        let ((u0, u1), (v0, v1)) = (ends(u.1), ends(v.1));
+        let sound = pu > 0 && pv > 0 && u0 < u1 && v0 < v1 && net.iter().all(|h| !h[3].is_poison());
+        sound.then_some(Self {
+            rect: [u0, u1, v0, v1],
+            net,
+            depth: 0,
+        })
+    }
+
+    /// Whether the cell is longer along `u` than along `v` ([`Self::ways`]).
+    /// A cell is halved across its longer way, so a way along which it does
+    /// not move (a degree-one span between equal rows of equal weights) is
+    /// never cut.
     pub(crate) fn longer_along_u(&self, pu: usize, pv: usize) -> bool {
+        let [along_u, along_v] = self.ways(pu, pv, [0.0; 3]);
+        along_v.partial_cmp(&along_u) != Some(core::cmp::Ordering::Greater)
+    }
+
+    /// How far the cell moves along `u` and along `v`, seen along the unit
+    /// direction `d` (from everywhere at zero): each way, the longest polyline
+    /// of control points or chord between corners (points of the chart, which
+    /// a rational row of equal points but other weights moves), on the
+    /// brackets' middles.
+    pub(crate) fn ways(&self, pu: usize, pv: usize, d: [f64; 3]) -> [f64; 2] {
         let at = |i: usize, j: usize| {
             let h = self.net[i * (pv + 1) + j];
             let w = middle(h[3]);
             [0, 1, 2].map(|k| middle(h[k]) / w)
         };
-        let gap =
-            |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt();
+        let gap = |a: [f64; 3], b: [f64; 3]| {
+            let by = [0, 1, 2].map(|k| b[k] - a[k]);
+            let along: f64 = (0..3).map(|k| by[k] * d[k]).sum();
+            (0..3)
+                .map(|k| (by[k] - along * d[k]).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
         let along_u = (0..=pv)
             .map(|j| (0..pu).map(|i| gap(at(i, j), at(i + 1, j))).sum::<f64>())
             .fold(0.0, f64::max)
@@ -765,7 +848,7 @@ impl<T: Decide> Cell<T> {
             .map(|i| (0..pv).map(|j| gap(at(i, j), at(i, j + 1))).sum::<f64>())
             .fold(0.0, f64::max)
             .max(gap(at(0, 0), at(0, pv)).max(gap(at(pu, 0), at(pu, pv))));
-        along_v.partial_cmp(&along_u) != Some(core::cmp::Ordering::Greater)
+        [along_u, along_v]
     }
 
     /// The cell split at the middle of its `u` range (`along_u`) or its
@@ -994,6 +1077,36 @@ pub(crate) fn refined<T: Decide>(
         read = next;
     }
     unread(row)
+}
+
+/// A spline's `i`-th nonempty piece: the index of its first pole, and the
+/// two knots that it stands between.
+fn piece<T: Decide>(knots: &Knots<T>, i: usize) -> Option<(usize, (T, T))> {
+    // The last knot of the breakpoint's run starts the piece.
+    let next: usize = knots.runs().take(i + 1).map(|(_, m)| m).sum();
+    let first = next.checked_sub(knots.degree() + 1)?;
+    let ends = (*knots.values().get(next - 1)?, *knots.values().get(next)?);
+    Some((first, ends))
+}
+
+/// The control points of that piece as a Bézier curve, from its own
+/// `poles` ([`geom_core::spline::pieces::span_row`], channel by channel).
+fn piece_row<T: Decide>(
+    knots: &Knots<T>,
+    (first, ends): (usize, (T, T)),
+    poles: &[Control<T>],
+) -> Option<Vec<Control<T>>> {
+    let channels: Vec<Vec<T>> = (0..4)
+        .map(|c| {
+            let row: Vec<T> = poles.iter().map(|h| h[c]).collect();
+            geom_core::spline::pieces::span_row(&row, knots.values(), first, ends)
+        })
+        .collect::<Option<_>>()?;
+    Some(
+        (0..poles.len())
+            .map(|k| core::array::from_fn(|c| channels[c][k]))
+            .collect(),
+    )
 }
 
 /// **The held breakpoint for a knot's `f64` value**: the first run, in

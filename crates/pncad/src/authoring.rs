@@ -156,7 +156,7 @@ pub fn v3<T: Real>(x: f64, y: f64, z: f64) -> Vec3<T> {
 /// use geom_core::Tol;
 /// use pncad::prelude::*;
 ///
-/// let tol = Tol::witness();
+/// let tol = Tol::try_witness()?;
 /// let square: ConstructedLoop<f64> =
 ///     polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], tol)?;
 /// assert_eq!(square.vertices().len(), 4);
@@ -203,30 +203,32 @@ pub fn polygon<T: Decide>(
 /// Fails loud: the typed [`ProfileError`] is returned unchanged. A
 /// demo may `.expect()` it — a library must not.
 ///
-/// The [`Decide`] bound is the kernel's own: validation makes
-/// *decisions* (is this segment tangent? is this loop closed?), and
-/// only a scalar that can answer trilean predicates may be asked.
+/// The [`geom::StoresFoot`] bound is the kernel's own: validation makes
+/// *decisions* (is this segment tangent? is this loop closed?), so it
+/// asks only a scalar that can answer trilean predicates, and the planar
+/// reader that reads an ellipse arc's pairs stores the nearest points it
+/// finds.
 ///
 /// ```
 /// use geom_core::Tol;
 /// use pncad::prelude::*;
 ///
-/// let tol = Tol::witness();
+/// let tol = Tol::try_witness()?;
 /// let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
 ///     .line_to(p2(1.0, 0.0), tol)?
 ///     .line_to(p2(1.0, 1.0), tol)?
 ///     .line_to(p2(0.0, 1.0), tol)?
 ///     .line_to(Start, tol)?;
 /// let profile = validated(SketchPlane::<f64>::xy(), vec![square.into()], tol)?;
-/// assert_eq!(profile.loops().len(), 1);
+/// assert_eq!(profile.regions().len(), 1);
 ///
 /// // No loops is the empty region: it validates, and what sweeps it
 /// // refuses with a typed error at its own door.
 /// let empty = validated(SketchPlane::<f64>::xy(), vec![], tol)?;
-/// assert!(empty.loops().is_empty());
+/// assert!(empty.regions().is_empty());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-pub fn validated<T: Decide>(
+pub fn validated<T: geom::StoresFoot>(
     plane: SketchPlane<T>,
     loops: Vec<ConstructedLoop<T>>,
     tol: Tol,

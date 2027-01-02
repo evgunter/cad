@@ -210,7 +210,6 @@ mod over_a_box_of_no_width {
         };
         pv.validated
             .loops()
-            .iter()
             .flat_map(|l| l.vertices().iter().flat_map(|q| [q.x, q.y]))
             .map(|v: Interval| (v.lo().to_bits(), v.hi().to_bits()))
             .collect()
@@ -370,7 +369,7 @@ fn the_probe_document_carries_the_parameter_only_in_the_profile() {
         &mut |_, read| Ok(read.clone()),
     );
     assert!(
-        program_refs.iter().any(|(v, _)| *v == var),
+        program_refs.iter().any(|read| read.var == var),
         "the program holds the parameter"
     );
     let Some(Node::Extrude { distance, .. }) = doc.node(extrude(&doc)) else {
@@ -380,7 +379,7 @@ fn the_probe_document_carries_the_parameter_only_in_the_profile() {
     doc.written(&editor_core::Expr::var(*distance, Dimension::Length))
         .var_reads(&mut refs);
     assert!(
-        refs.iter().all(|(v, _)| *v != var),
+        refs.iter().all(|read| read.var != var),
         "the extrude must hold no parameter: {refs:?}"
     );
 }

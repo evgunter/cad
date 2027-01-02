@@ -118,10 +118,8 @@
 //!   placements that are points are a family of one, built the same
 //!   way, so its walls enclose the `f64` loft by the rounding of their
 //!   own arithmetic. The skin's structure is what every value of the
-//!   family shares, and a carrier's weights and knots are points, so
-//!   an arc section (its weight `cos(Δ/2)` is an enclosure from
-//!   rounding alone), or an interior knot wider than a point, refuses
-//!   typed
+//!   family shares, and a carrier's knots are points, so an interior
+//!   knot wider than a point refuses typed
 //!   (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 //!   A loft's interior v knots are averages of chord-length parameters
 //!   read from its sections, so they are such knots; a path sweep's are
@@ -150,15 +148,15 @@ use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec};
 use geom_core::spline::{ProjectiveScalar, ProjectiveSplit, SplineError};
 use geom_core::{Affine3, Band, BandError, Decide, Indeterminate, Point2, Point3, Real, Tol};
-use profile::{SketchPlane, ValidatedProfile};
+use profile::{RegionLoops, SketchPlane, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey};
 
 use crate::skin::{
-    PathCarry, ProfileRefusal, RimCurve, Section, SectionLoop, SkinError, WallGrid, body_walls,
-    check_counts, check_degree, check_planes, compatible_strips, grid_rows, loft_curves,
-    on_stations, section_sides, station_sides, swept_curves, validate_at_t, validate_guided,
-    validate_loft,
+    PathCarry, ProfileRefusal, Section, SectionCurves, SectionLoop, SkinError, WallGrid,
+    body_walls, check_counts, check_degree, check_planes, compatible_strips, grid_rows,
+    loft_curves, on_stations, section_sides, station_sides, swept_curves, validate_at_t,
+    validate_guided, validate_loft,
 };
 use crate::strut::{LoftMatch, RimPiece, Struts, WallsMeet, cut_sections, resolve};
 use crate::swept::{
@@ -718,6 +716,39 @@ impl fmt::Display for SlabPair {
 }
 
 impl LoftError {
+    /// **The same refusal, each loop it names at `at` of its canonical
+    /// index**, as [`crate::ExtrudeError::renumbered`]. A wall is of one
+    /// loop of every section, and `at` gives that loop one number.
+    #[must_use]
+    pub fn renumbered(mut self, at: &dyn Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Self::Skin(error) => *error = error.clone().renumbered(at),
+            Self::TurnUndecided { loop_index, .. }
+            | Self::CornerRimFlat { loop_index, .. }
+            | Self::PinnedCorner { loop_index, .. }
+            | Self::CornerEscalated { loop_index, .. }
+            | Self::JointEscalated { loop_index, .. } => *loop_index = at(*loop_index),
+            Self::SectionsTouch { segments, .. }
+            | Self::ClearanceUndecided { segments, .. }
+            | Self::ClearanceFault { segments, .. } => {
+                for segment in segments {
+                    segment.loop_index = at(segment.loop_index);
+                }
+            }
+            Self::Band(_)
+            | Self::NotFinished { .. }
+            | Self::Euler(_)
+            | Self::SectionNotFinite { .. }
+            | Self::SectionRim { .. }
+            | Self::ReversedStacking { .. }
+            | Self::DegenerateStacking { .. }
+            | Self::FarSectionNotForward { .. }
+            | Self::FarStackingEscalated { .. }
+            | Self::StackingEscalated { .. } => {}
+        }
+        self
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -1128,7 +1159,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 
 /// A loft's walls `[loop][segment][slab]`, the v each section sits at
 /// and the stacking door's verdict, over sections validated at `T` and
-/// their curves `[section][loop][segment]`: the
+/// their curves: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
 /// joints the door pinned.
@@ -1136,7 +1167,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
     struts: &Struts<T>,
-    curves: &[Vec<Vec<RimCurve<T>>>],
+    curves: &SectionCurves<T>,
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
     tol: Tol,
@@ -1148,7 +1179,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let pinned =
         stacking::stacking_door(places, stretches, struts, &strips, &joints, v_degree, tol)?;
     let (walls, section_params) = body_walls(
-        compat,
+        (compat, curves.weights),
         v_degree,
         shares,
         &|l, j, s| pinned.at(l, j, s),
@@ -1220,8 +1251,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
     /// each section of loops validated at `T` with its decisions
     /// certified there, a family of one included. The skin's structure
     /// is what every value of the family shares, and where it is not (an
-    /// arc, whose weights are no points; an interior knot wider than a
-    /// point) the skin refuses typed ([`SkinError`]).
+    /// interior knot wider than a point) the skin refuses typed
+    /// ([`SkinError`]).
     fn enclosure(self) -> Self::Out {
         let canonical = match self.sections {
             SectionsAtT::Loops(sections) => {
@@ -1267,7 +1298,7 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
     let p = knots.degree();
     let runs: Vec<(T, usize)> = knots.runs().collect();
     let last = runs.len() - 1;
-    let (nu, nv) = wall.control_counts();
+    let nu = wall.control_counts().0;
     // The control column the net interpolates at run `r`.
     let column = |r: usize| match r {
         0 => 0,
@@ -1298,13 +1329,8 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
             }
             piece.push((T::one(), clamp));
             let knots_u = geom_core::spline::Knots::new(piece, p).unwrap_or_else(piece_refused);
-            let at = (column(a)..=column(b)).flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv));
-            let control = at.clone().map(|i| wall.control()[i]).collect();
-            let weights = at.map(|i| wall.weights()[i]).collect();
-            let knots_v = wall.knot_values_v().clone();
-            Arc::new(
-                NurbsSurface::new(knots_u, knots_v, control, weights).unwrap_or_else(piece_refused),
-            )
+            let piece = wall.over_rows(knots_u, column(a)..=column(b));
+            Arc::new(piece.unwrap_or_else(piece_refused))
         })
         .collect();
     (walls, joints.iter().map(|&(u, _)| u).collect())
@@ -1764,24 +1790,26 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // (`topo::surgery`), and the tier-2 check below subsumes it.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let bottom_cap = FaceSurface::New {
-        surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
-        sense: geom_brep::FaceSense::ALONG,
-    };
     let lamina_loops: Vec<&[SweptSeg<T>]> = bloops.iter().map(|segs| &segs[..]).collect();
     let lamina = crate::swept::lay_lamina(
         &mut body,
         places[0].frame(),
+        &[RegionLoops::of_built_section(lamina_loops.len())],
         &lamina_loops,
         &bq,
         |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
-        bottom_cap,
+        || FaceSurface::New {
+            surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
+            sense: geom_brep::FaceSense::ALONG,
+        },
         |_, li, _, _| -> Result<(crate::swept::FullTurn, ()), LoftError> {
             unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments")
         },
         tol,
     )?;
-    let (seed, bottom_face, bases) = (lamina.seed, lamina.start_face, lamina.hes);
+    let [sheet] = <[crate::swept::Sheet; 1]>::try_from(lamina.sheets)
+        .unwrap_or_else(|_| unreachable!("a section is one region, refused above otherwise"));
+    let (seed, bottom_face, bases) = (sheet.seed, sheet.start_face, lamina.hes);
     let top_face = seed.face;
 
     // ---- Phases 3–4: per loop, slab after slab, sweep struts and
@@ -2337,7 +2365,7 @@ fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Co
 
 /// [`loop_all`] for a canonical form.
 fn profile_all<T: Real>(profile: &ValidatedProfile<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
-    profile.loops().iter().all(|lp| {
+    profile.loops().all(|lp| {
         lp.vertices().iter().all(|p| point_all(p, holds))
             && lp.segments().iter().all(|s| {
                 point_all(&s.start, holds)

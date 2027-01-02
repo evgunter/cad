@@ -19,3 +19,12 @@ defeated, a wall that bulges 1e-3 across the plane finishes.
 The wall's whole net cannot say it, since both halves keep the operand's
 net, which stands across. What could: the section value's own loops asked
 of the finished half's wall, or the hull of the net cut to the half's trim.
+
+A reader of a spline wall against a plane exists since
+(`one_side::lowest`, `crates/topo/src/census/stands_on/one_side.rs`), and it
+can't be asked as it stands. A half's wall runs past the plane right beside
+its section edges, and the reader stops at the first corner of a cell past
+the plane that it can't place against the trim, so it says "not shown" of
+sound halves. What it lacks is an answer "a point inside the face is past the
+plane" that a corner not placed doesn't end, with a bound on the cells beside
+the section edges.

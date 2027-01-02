@@ -103,7 +103,6 @@ against the ceiling of 30 (`work/README.md`, Track size).
 | P3 | `a-split-half-loses-the-lineage-of-a-twice-crossed-edge` | M | A split half's split_root stops at a key the other half holds, so two pieces of one twice-crossed edge in one half read as two roots |
 | P3 | `a-wall-flush-with-a-fillets-tangent-line-refuses-the-pierce` | M | A planar wall standing on a fillet band's tangent line refuses CurvedPierceUnsupported |
 | P3 | `split-shoulder-refuses-one-orientation-at-the-reduction` | M | A split tangent to a rounded shoulder cuts under one plane orientation and refuses ConsecutiveOnSectors under the other |
-| P4 | `sweep-trace-counts-a-face-free-vertex-record-as-the-pairs-event` | E | The sweep trace counts a face-free vertex record as the (edge, face) pair's event, so the pruning superset check flags pairs whose boxes never meet |
 
 #### Arrived from CLEAVE (2026-10-26)
 
@@ -114,7 +113,6 @@ Moved by CLEAVE's priority-seam cut, ids and bodies unchanged, each with a dated
 | P3 | `graze-against-neighbours-is-unreached-on-a-gated-body-only-for-line-neighbours-at-k-over-four` | M | split: a grazed wall's material against its neighbours is unreachable on a gated body only for line neighbours at K > 4; the conic-neighbour bound is unproven |
 | P3 | `split-carrier-gate-rows-read-the-gate-past-the-door` | M | The split's carrier-gate rows whose fixture is not a finished body read the gate past the door: no finished fixture reaches the torus, spline, approx or spline-edge arm |
 | P3 | `split-result-gates-have-no-row-past-the-finished-operand` | E | No row reaches the split's ResultInvalid gate past the finished-operand gate, and Pieces is witnessed only at a dual |
-| P3 | `the-uncut-shell-witness-reads-no-curved-face-interior` | M | The uncut-shell witness reads no curved face's interior, so a shell whose vertices and edges all lie on the other boundary and whose other faces are curved refuses ShellWitnessExhausted |
 
 ### Exit criteria
 

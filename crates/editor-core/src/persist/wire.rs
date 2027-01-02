@@ -44,10 +44,11 @@
 //! # What is NOT here, and the consequence
 //!
 //! The document's own step vocabulary. `ProgramStep`, `ProgramTarget`,
-//! `ProgramArcData`, `LoopProgram` and `LoopEntry` derive serde where
-//! they are declared, so the document form IS the persisted form: there is one
-//! spelling of a verb in this crate and nothing to keep in step with
-//! anything. What that costs is that a RENAME in `program.rs` is a
+//! `ProgramDirectedTarget`, `ProgramDirection`, `ProgramArcData`,
+//! `LoopProgram` and `LoopEntry` derive serde where they are declared, so
+//! the document form IS the persisted form: there is one spelling of a
+//! verb in this crate and nothing to keep in step with anything. What
+//! that costs is that a RENAME in `program.rs` is a
 //! FORMAT change — held by two rows in
 //! `tests/switch_program_vocabulary.rs` and `tests/wire_rv_bytes.rs`,
 //! which is what used to be bought by the vocabulary stopping here.
@@ -105,6 +106,13 @@ macro_rules! wire_tree {
                 /// The dimension the reader reads at.
                 dim: Dimension,
             },
+            /// A length of a thread's size, by the size's id.
+            Size {
+                /// The size read.
+                size: crate::var::VarId,
+                /// The length of it.
+                length: crate::threads::ThreadLength,
+            },
             $(
                 $(#[$vmeta])*
                 $variant { $( $(#[$fmeta])* $field: $fty ),* },
@@ -152,6 +160,10 @@ macro_rules! wire_tree {
                         var: *var,
                         dim: e.dim(),
                     },
+                    ExprKind::Size(size, length) => $wire::Size {
+                        size: **size,
+                        length: *length,
+                    },
                     ExprKind::Leaf($leaf) => {
                         let $dim = e.dim();
                         $to
@@ -187,6 +199,7 @@ macro_rules! wire_tree {
                     $wire::Turn => Ok(<$form>::turn_leaf()),
                     $wire::Zero(dim) => Ok(<$form>::zero_leaf(*dim)),
                     $wire::Var { var, dim } => Ok(<$form>::var(*var, *dim)),
+                    $wire::Size { size, length } => Ok(<$form>::size_length(*size, *length)),
                     $($rebuild)*
                     $wire::Add(x, y) => <$form>::add(b(x)?, b(y)?),
                     $wire::Sub(x, y) => <$form>::sub(b(x)?, b(y)?),
@@ -247,6 +260,13 @@ wire_tree! {
             /// The dimension it is read at.
             dim: Dimension,
         }
+        /// A length of a thread's size, by the size's name.
+        SizeName {
+            /// The name.
+            name: VarName,
+            /// The length of it.
+            length: crate::threads::ThreadLength,
+        }
         /// Entry `index` of the edit's fresh table, with the dimension
         /// it is read at.
         Fresh {
@@ -280,6 +300,10 @@ wire_tree! {
             name: name.clone(),
             dim,
         },
+        AuthoredLeaf::SizeLength(name, length) => WireFormula::SizeName {
+            name: VarName::clone(name),
+            length: *length,
+        },
         &AuthoredLeaf::Fresh(index) => WireFormula::Fresh { index, dim },
         AuthoredLeaf::Quantity(q) => WireFormula::Quantity {
             value: q.value(),
@@ -290,6 +314,9 @@ wire_tree! {
     };
     rebuild {
         WireFormula::Name { name, dim } => Ok(Formula::named(name.clone(), *dim)),
+        WireFormula::SizeName { name, length } => {
+            Ok(Formula::named_size_length(name.clone(), *length))
+        }
         WireFormula::Fresh { index, dim } => Ok(Formula::fresh(*index, *dim)),
         // Strict door: the symbol must be in quantity's closed table
         // and its quantity must match the dimension — re-checked by the

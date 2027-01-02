@@ -5,10 +5,10 @@
 //! verdict is the face-pair door's, over the ball enclosing both faces.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{HeldRead, PlannedRun, RingPlan, held_reads};
-use crate::boolean::carrier_pair::carrier_pair_decided;
+use super::{HeldAt, PlannedRun, RingPlan, held_reads};
 use crate::boolean::sectors::Leaned;
 use crate::boolean::{BooleanError, Locus, Operand, VfContact};
+use crate::carrier_pair::carrier_pair_decided;
 use crate::entity::FaceKey;
 use crate::euler::FaceSurface;
 use crate::null::NewVertexSide;
@@ -69,7 +69,7 @@ fn held_at(
     own: FaceKey,
     p: Point3<f64>,
     z: (f64, f64),
-) -> Vec<Result<HeldRead<f64>, BooleanError>> {
+) -> Vec<Result<HeldAt<f64>, BooleanError>> {
     let tol = Tol::witness();
     let vertex = piercing
         .vertices()
@@ -271,7 +271,10 @@ fn a_wall_holding_the_point_on_a_splines_other_sheet_is_read() {
             }) if *face == holding
         )
     });
-    let seen: Vec<_> = reads.iter().map(|r| r.as_ref().map(|h| h.face)).collect();
+    let seen: Vec<_> = reads
+        .iter()
+        .map(|r| r.as_ref().map(|(h, _)| h.face))
+        .collect();
     assert!(
         refused,
         "the wall {holding:?} holding the point is not refused by name: {seen:?}"

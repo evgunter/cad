@@ -4,7 +4,7 @@
 //!
 //! - the carried loop itself: a cylinder × sphere section's fitted loop
 //!   (`geom_brep::PairSection::carry`), cut into one to three arcs with
-//!   their evidence of lying on the surfaces ([`SplineArc::of_section`]),
+//!   their evidence of lying on the surfaces ([`CertifiedArc::of_section`]),
 //!   read on the cylinder against membership in the ball and on the
 //!   sphere against membership in the cylinder, between points clustered
 //!   from 1e-5 to 5e-2 off the loop; and a sphere × torus section's oval
@@ -54,7 +54,7 @@ fn cut_into(component: &geom_brep::CarriedComponent<f64>, cuts: &[f64]) -> Vec<L
         .into_iter()
         .map(|piece| {
             let span = piece.domain();
-            LoopArc::Spline(SplineArc::of_section(component, span).unwrap())
+            LoopArc::Certified(CertifiedArc::of_section(component, span).unwrap())
         })
         .collect()
 }
@@ -520,12 +520,9 @@ fn conic_arcs(
                 vec![1.0, w, 1.0],
             )
             .unwrap();
-            LoopArc::Spline(
-                SplineArc::on_by_construction(
-                    &geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-                    (0.0, 1.0),
-                )
-                .unwrap(),
+            LoopArc::Certified(
+                CertifiedArc::unproven(&geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
+                    .unwrap(),
             )
         })
         .collect()
@@ -539,9 +536,8 @@ fn ruling(p: Point3<f64>, q: Point3<f64>) -> LoopArc<f64> {
         vec![1.0, 1.0],
     )
     .unwrap();
-    LoopArc::Spline(
-        SplineArc::on_by_construction(&geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0))
-            .unwrap(),
+    LoopArc::Certified(
+        CertifiedArc::unproven(&geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0)).unwrap(),
     )
 }
 
@@ -648,7 +644,7 @@ fn a_path_across_a_spline_bounded_cylinder_island_reads_the_membership_parity() 
 }
 
 /// **No spline arc is made without its evidence of lying on the
-/// surface**: [`spline_crossings`] reads meetings in space, which are
+/// surface**: [`certified_crossings`] reads meetings in space, which are
 /// crossings on the surface only for an arc on it, and an arc fifty bands
 /// off a cylinder reads hundreds of wrong parities in a few thousand
 /// paths (the dual review of PR 5894). So a closed-form arc's door makes
@@ -676,7 +672,7 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
         },
     );
     assert!(
-        SplineArc::of_section(&closed_form, (0.0, 1.0)).is_some(),
+        CertifiedArc::of_section(&closed_form, (0.0, 1.0)).is_some(),
         "a closed form's arc is made"
     );
     let stripped = closed_form.with_boxes(vec![geom_brep::PadBox {
@@ -686,7 +682,7 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
         node: None,
     }]);
     assert!(
-        SplineArc::of_section(&stripped, (0.0, 1.0)).is_none(),
+        CertifiedArc::of_section(&stripped, (0.0, 1.0)).is_none(),
         "a fitted component with no certificate gives no spline arc"
     );
 }

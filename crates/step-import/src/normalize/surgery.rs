@@ -159,9 +159,9 @@ pub(crate) fn split_edge(
 }
 
 /// Splits `edge` at its interior parameter `t`, the new vertex placed
-/// at `point` exactly, made for `why`, and both halves' intervals re-derived from their
-/// endpoints, as a re-import derives them ([`split_edge`] otherwise).
-/// Answers the new vertex.
+/// at `point` exactly, made for `why`, and both halves' intervals re-derived
+/// from their endpoints, as a re-import derives them; a spline's halves keep
+/// theirs ([`split_edge`] otherwise). Answers the new vertex.
 pub(crate) fn split_at_point(
     solid: &mut SolidSpec,
     edge: u64,
@@ -180,6 +180,12 @@ pub(crate) fn split_at_point(
         let Some(spec) = solid.edges.get_mut(&half) else {
             unreachable!("a piece `split_edge` minted is in `solid.edges`")
         };
+        // A spline's half keeps its part of the edge's own interval: the
+        // edge may run along a part of its spline, which its ends' vertices
+        // place only at the file's band.
+        if matches!(spec.carrier, Curve3::Nurbs(_)) {
+            continue;
+        }
         let self_loop = spec.start == spec.end;
         let (ps, pe) = (solid.vertices[&spec.start], solid.vertices[&spec.end]);
         let (t0, t1) = crate::geometry::endpoint_params(half, &spec.carrier, ps, pe, self_loop)?;
@@ -551,5 +557,34 @@ mod tests {
             vec![rev(103), rev(102)],
             "a reversed use walks them backwards, each reversed"
         );
+    }
+
+    /// **The halves of an edge along a part of its spline keep that part**,
+    /// one from the edge's start and the other to its end. Neither runs to
+    /// its piece's own end past the edge's vertex.
+    #[test]
+    fn a_split_spline_edge_keeps_its_part_of_the_spline() {
+        let (mut solid, _) = square(&[]);
+        let net = [0.0, 1.0, 2.0].map(|x| Point3::new(x, x * x, 0.0));
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1);
+        let n = geom::NurbsCurve3::new(knots.unwrap(), net.to_vec(), vec![1.0; 3]).unwrap();
+        let q = n.eval(0.5);
+        let edge = solid.edges.get_mut(&10).unwrap();
+        edge.carrier = Curve3::Nurbs(std::sync::Arc::new(n));
+        (edge.t0, edge.t1) = (0.25, 0.75);
+        let mut next = 99;
+        let why = crate::origin::MadeAt::Seam { face: 1 };
+        let v = split_at_point(&mut solid, 10, (0.5, q, why), &mut || {
+            next += 1;
+            next
+        })
+        .unwrap();
+        let halves = solid
+            .edges
+            .values()
+            .filter(|e| e.start == v || e.end == v)
+            .map(|e| (e.t0, e.t1))
+            .collect::<Vec<_>>();
+        assert_eq!(halves, [(0.25, 0.5), (0.5, 0.75)]);
     }
 }

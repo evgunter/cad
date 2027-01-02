@@ -50,8 +50,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
-    analysis::seed_env, expr::ParamValue,
+    ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, VarId, VarName, analysis::seed_env,
+    expr::ParamValue,
 };
 use geom_core::interval::Interval;
 use geom_core::{CertifiedEnclosure, Dual64, Tol};
@@ -281,8 +281,30 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let refs = vec![
         SitedRef::new(block, fname(block, wall(&r.doc, block, 3))),
         SitedRef::new(block, fname(block, wall(&r.doc, block, 1))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
     ];
     let measured = r.measure(
         &[
@@ -358,7 +380,7 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
         slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
-    let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
+    let pin = r.against(bore, pin, &geom_core::RigidMotion::identity());
     let ev = eval(&r.doc);
     let refs = vec![cyl_wall(&ev, &r.doc, bore), cyl_wall(&ev, &r.doc, pin)];
     let m = r
@@ -414,10 +436,32 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
         slide: editor_core::straight(),
     });
     // `b` joins `a`'s space where it stands.
-    let b_at = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b_at = r.against(a, b, &geom_core::RigidMotion::identity());
     let refs = vec![
-        SitedRef::new(a, fname(a, RoleSeg::Cap(CapEnd::End))),
-        SitedRef::new(b_at, fname(b, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            a,
+            fname(
+                a,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    a,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
+        SitedRef::new(
+            b_at,
+            fname(
+                b,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    b,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
     ];
     let angle = r
         .measure(&[MeasurePrimitive::Angle { a: 0, b: 1 }], &refs)

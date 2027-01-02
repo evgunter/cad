@@ -52,6 +52,8 @@
 //! # What it serves, and what it refuses
 //!
 //! - A **selected wall** is a plane ([`DraftError::NotPlanar`]).
+//! - A **selected wall** is no support of a blend
+//!   ([`DraftError::BlendSupport`]): the draft would not move the blend.
 //! - A **face that meets a drafted wall**, along an edge or at a vertex,
 //!   is a plane ([`DraftError::NeighbourNotPlanar`]): the line the wall
 //!   would meet a curved face in becomes a conic or a spline this pass
@@ -82,10 +84,22 @@
 //!   which is more than has to be refused (`runs_forward`);
 //! - **two walls interfere**: two faces, one of them changed, meet away
 //!   from where they are joined ([`DraftError::Interfere`]), or a wall
-//!   has passed a whole feature without crossing it, or has carried its
-//!   own solid into another ([`DraftError::Passes`],
-//!   [`DraftError::PassEachOther`]). The question is of the faces, never of
-//!   the planes run on past their edges.
+//!   has passed a whole feature of its own solid without crossing it
+//!   ([`DraftError::Passes`], [`DraftError::PassEachOther`]). The question is
+//!   of the faces, never of the planes run on past their edges.
+//!
+//! # A body of several solids
+//!
+//! A draft acts on each solid by itself (`docs/DESIGN.md`
+//! `[operations.operators]`), so each question above is asked within one
+//! solid, but for the pivot line's: walls of two solids that share a surface
+//! turn as one wall, and the line has to cross one of them or the span between
+//! (*not yet* each solid's own:
+//! `work/bypiece/whether-a-wall-drafts-depends-on-another-solids-wall-on-its-surface.md`).
+//! What the draft made is read against the other solids and refuses
+//! nothing ([`Drafted::made`]): a touch of a cell it changed is recorded, in
+//! place of any record that such a cell held, and material it added that
+//! overlaps another solid is stated (`draft/added.rs`).
 //!
 //! # Why the body that comes back does not cross itself
 //!
@@ -94,10 +108,9 @@
 //! it changes is flat, and four readings together answer:
 //!
 //! 1. **no two edges of a changed face meet** away from the vertices they
-//!    share, in one loop or in two. An edge that crosses itself, as a
-//!    spline can, is not read
-//!    (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`),
-//!    and what 2 to 4 say rests on there being none;
+//!    share, in one loop or in two. None crosses itself: one that moved
+//!    is a straight line, and any other is the operand's, which tier 3
+//!    passed;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
 //!    of its plane, and the parity by which a line cuts it is right;
@@ -109,7 +122,7 @@
 //!    clearance engine. That covers what 1 leaves out, a straight edge
 //!    that meets a curved edge of its own loop: the face across the
 //!    straight edge meets the curved face there;
-//! 4. **every two shells stand to each other as they stood.** By 3 their
+//! 4. **every two shells of a solid stand to each other as they stood.** By 3 their
 //!    surfaces are apart, so one vertex of each says whether either is
 //!    inside the other, and both are asked.
 //!
@@ -135,6 +148,8 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::offset_together::{CornerMiss, corner_arms, solve_planar_corner};
 use crate::replace_face::ReplaceFaceError;
+
+mod added;
 
 geom_core::decisions! {
     /// What a draft reads of its walls, edges and features.
@@ -186,6 +201,11 @@ pub struct Draft<T: Real> {
 pub struct Drafted<T: crate::props::AtRestPolicy> {
     /// The drafted body, finished. Every key is the operand's.
     pub body: T::Finished,
+    /// What the gate read of the cells the draft changed, against the other
+    /// solids, and what the material it added does to them
+    /// ([`crate::MadeRead`]). A record of the body cites a row of it by its
+    /// place, a draft deciding no coincidence of its own.
+    pub made: crate::MadeRead,
     /// The operand's geometry, which a record is carried by.
     source: crate::SourceGeometry,
 }
@@ -269,7 +289,7 @@ pub enum CornerFault {
     /// No three of them meet in one point: two have become one plane, or
     /// all share a direction.
     NoPoint,
-    /// Three of them meet in a point that another misses: the vertex
+    /// Three of them meet in a point that is off one of them: the vertex
     /// would split.
     Splits,
 }
@@ -300,6 +320,14 @@ pub enum DraftError<T: Real> {
         wall: FaceKey,
         /// Its kind.
         kind: geom::SurfaceKind,
+    },
+    /// A selected wall is a support that a blend was made against, which
+    /// the draft would not move with it ([`crate::ReplaceFaceError::BlendSupport`]).
+    BlendSupport {
+        /// The wall.
+        wall: FaceKey,
+        /// The blend's face.
+        band: FaceKey,
     },
     /// A face that meets a selected wall is not a plane.
     NeighbourNotPlanar {
@@ -385,9 +413,9 @@ pub enum DraftError<T: Real> {
         /// The other face.
         other: FaceKey,
     },
-    /// A wall has moved past a whole feature (a pocket, a boss, a void or
-    /// another solid) without crossing it, or has carried its own solid
-    /// or feature past another.
+    /// A wall has moved past a whole feature of its solid (a pocket, a boss
+    /// or a void) without crossing it, or has carried its own feature past
+    /// another.
     Passes {
         /// The drafted wall, where one wall is known to have done it: where
         /// several moved at once, none is.
@@ -427,7 +455,8 @@ pub enum DraftError<T: Real> {
         /// The containment reading's refusal.
         error: Box<crate::PointInSolidError>,
     },
-    /// A touch the body records is on a face the draft changes.
+    /// A touch the body records between two cells of one solid is on a face
+    /// the draft changes.
     RecordedTouch {
         /// A drafted wall.
         wall: FaceKey,
@@ -435,7 +464,7 @@ pub enum DraftError<T: Real> {
         cell: Cell,
     },
     /// A corner of a face the draft changes shares its point with another
-    /// vertex.
+    /// vertex of its solid.
     SharedPoint {
         /// A drafted wall, at the corner where one is.
         wall: FaceKey,
@@ -463,8 +492,7 @@ pub enum DraftError<T: Real> {
     /// A touch the body records could not be carried onto the result.
     Carry {
         /// The carry's refusal.
-        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-        refusal: crate::boolean::CarryRefusal,
+        refusal: crate::CarryRefusal,
     },
     /// The drafted body did not finish, so it was discarded.
     NotValid {
@@ -518,6 +546,17 @@ impl<T: Real> DraftError<T> {
                     f,
                     " is {}, and only a flat wall can be drafted. {NOT_YET_ENDING}",
                     kind.adjective()
+                )
+            }
+            Self::BlendSupport { wall, band } => {
+                f.write_str("the blend at ")?;
+                f.cell(Face(*band))?;
+                f.write_str(" was made against ")?;
+                f.cell(Face(*wall))?;
+                write!(
+                    f,
+                    ", and a draft does not move the blend with it. Recourse: draft the wall \
+                     first, then blend"
                 )
             }
             Self::NeighbourNotPlanar {
@@ -742,7 +781,8 @@ impl<T: Real> DraftError<T> {
     }
 }
 
-/// **How a refusal's sentence says a cell** ([`DraftError::say`]): its
+/// **How a refusal's sentence says a cell** ([`DraftError::say`],
+/// [`crate::ShellError::say`]): its
 /// kind and its key where the kernel tells it, a name of the reader's
 /// where the reader has one.
 pub trait SayCell: core::fmt::Write {
@@ -755,7 +795,7 @@ pub trait SayCell: core::fmt::Write {
 }
 
 /// Cells said by kind and key.
-struct ByKey<'a, 'f>(&'a mut core::fmt::Formatter<'f>);
+pub(crate) struct ByKey<'a, 'f>(pub(crate) &'a mut core::fmt::Formatter<'f>);
 
 impl core::fmt::Write for ByKey<'_, '_> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
@@ -804,6 +844,7 @@ impl<T: Real> DraftError<T> {
             Self::NeighbourNotPlanar {
                 wall, neighbour, ..
             } => vec![Face(*wall), Face(*neighbour)],
+            Self::BlendSupport { wall, band } => vec![Face(*wall), Face(*band)],
             Self::WallInPart { wall, left_out } => vec![Face(*wall), Face(*left_out)],
             Self::Corner { vertex, walls, .. } => core::iter::once(Vertex(*vertex))
                 .chain(walls.iter().map(|&wall| Face(wall)))
@@ -883,18 +924,21 @@ struct Wall<T: Real> {
     was: Vec3<T>,
     /// The outward normal after.
     outward: UnitVec3<T>,
+    /// How far along `outward` the turn takes a point of the wall, for each
+    /// unit that the point stands above the neutral plane.
+    by_height: T,
     /// The plane after, oriented as the stored chart was.
     surface: geom::Surface<T>,
 }
 
-/// A plane at a corner: its outward normal and a point of it, and what
-/// tells it from another plane at the same corner.
+/// A plane at a corner: its outward normal, how far it asks the corner to
+/// move along that, and what tells it from another plane at the same corner.
 struct Plane<T: Real> {
     key: SurfaceKey,
     /// The drafted wall it is, in the plan's list.
     wall: Option<usize>,
-    normal: Vec3<T>,
-    at: Point3<T>,
+    normal: UnitVec3<T>,
+    by: T,
 }
 
 /// [`draft_faces`] at its scalar: the body of the door
@@ -971,12 +1015,44 @@ pub(crate) fn draft_faces_at<T: crate::props::CertifiedPolicy + geom_core::Certi
 
     // ---- One finish. ----
     let lineage = crate::Lineage::new().from_source(source.clone());
-    let carried = crate::FinishedBody::records(operand)
-        .carried_through(0, &lineage, &staged, band, T::region_lane())
-        .map_err(|refusal| DraftError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(staged).recording(carried), tol)
-        .map_err(|findings| DraftError::NotValid { findings })?;
-    Ok(Drafted { body, source })
+    let material = added::added_material((body, &staged), &plan, band, tol);
+    // A draft decides no coincidence, so its gate's rows are its first.
+    let made = crate::Made::of(body, &lineage, &staged, 0, material);
+    let carried = carried_records(operand, (&lineage, &made), &staged, band)?;
+    let crate::FinishedMade { body, read } =
+        T::finish_made(crate::Built::of(staged).recording(carried), &made, tol)
+            .map_err(|findings| DraftError::NotValid { findings })?;
+    Ok(Drafted {
+        body,
+        made: read,
+        source,
+    })
+}
+
+/// **The operand's records on the drafted body**, less each touch of two
+/// solids that a changed cell is part of: the gate reads that pair again, and
+/// records it where it still touches ([`crate::Made`]).
+fn carried_records<T: crate::props::AtRestPolicy>(
+    operand: &T::Finished,
+    (lineage, made): (&crate::Lineage, &crate::Made),
+    staged: &Body<T>,
+    band: Band,
+) -> Result<crate::ContactRecords, DraftError<T>> {
+    let records = crate::FinishedBody::records(operand);
+    let of = |cell| (cell, crate::census_cell_solid(staged, cell));
+    let read_again = |(a, b): (Cell, Cell)| {
+        let cells = made.cells.as_ref();
+        cells.is_some_and(|cells| cells.reads(of(a), of(b)))
+    };
+    let kept: Vec<usize> = records
+        .cell_pairs()
+        .enumerate()
+        .filter(|&(_, pair)| !read_again(pair))
+        .map(|(k, _)| k)
+        .collect();
+    records
+        .carried_through_only(&kept, 0, lineage, staged, band, T::region_lane())
+        .map_err(|refusal| DraftError::Carry { refusal })
 }
 
 /// The selected faces grouped into walls: one surface, one outward side.
@@ -1009,6 +1085,13 @@ fn selection<T: Decide>(
             Some((.., faces)) => faces.push(wall),
             None => groups.push((face.surface, face.sense, vec![wall])),
         }
+    }
+    let bands = body.bands_on(selected.iter().copied());
+    if let Some(on) = bands.iter().find(|on| !selected.contains(&on.band)) {
+        return Err(DraftError::BlendSupport {
+            wall: on.support,
+            band: on.band,
+        });
     }
     for &wall in selected {
         let key = proven(&body.faces, wall, EntityId::Face).surface;
@@ -1130,14 +1213,17 @@ fn turned<T: geom_brep::ScalarLanes>(
 
     // ---- The pivot line, and how far the wall reaches from it. ----
     let (t, slope) = n.cross(m).direction_and_length();
-    let near = point_at(body, vertices_of(body, wall)[0]);
+    // The wall's own plane, near a corner that the body holds on it to ε: a
+    // line through the corner itself would shift the wall by what it is off.
+    let corner = point_at(body, vertices_of(body, wall)[0]);
+    let near = corner + n * n.dot(frame.origin() - corner);
     let pivot = near - (m - n * n.dot(m)) * ((near - o).dot(m) / slope.powi(2));
     // The distance to the line, and not to a point of it: a long low wall
     // does not reach far. The wall is bounded by lines, so a vertex is its
     // farthest point.
     let line = geom::Line {
         origin: pivot,
-        dir: UnitVec3::checked(t),
+        dir: UnitVec3::along(t),
     };
     let arm = faces
         .iter()
@@ -1196,12 +1282,8 @@ fn turned<T: geom_brep::ScalarLanes>(
         return Err(DraftError::MeetsNeutral { wall });
     }
 
-    let outward = UnitVec3::checked(after);
-    let axis = if record.sense.same_sense() {
-        outward
-    } else {
-        outward.reversed()
-    };
+    let outward = UnitVec3::along(after);
+    let axis = crate::face_normal::plane_outward_direction(record, outward);
     // The chart turns with the wall: its first axis keeps its part along
     // the pivot line, and its part square to that turns with the normal.
     let u = frame.u_ref();
@@ -1209,12 +1291,16 @@ fn turned<T: geom_brep::ScalarLanes>(
     let surface = geom::Surface::Plane {
         frame: geom::Frame::of_motion(&RigidMotion::squared_about_stated(pivot, axis, turned_u)),
     };
+    // A point of the wall stands on `climb` from the pivot line, whose rise
+    // over the neutral plane the wall's own rise has decided is not zero.
+    let climb = t.cross(n);
     Ok(Wall {
         faces,
         pivot,
         along: t,
         was: n,
         outward,
+        by_height: -(outward.get().dot(climb) / m.dot(climb)),
         surface,
     })
 }
@@ -1322,25 +1408,36 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             changed: Vec::new(),
         };
         let wall_index = |face: FaceKey| plan.walls.iter().position(|w| w.faces.contains(&face));
-        let plane = |face: FaceKey| {
+        // The plane of `face` as the draft leaves it, at a corner `height` over
+        // the neutral plane. A plane that holds asks nothing of the corner. A
+        // wall that turned asks what its turn does at that height, and so
+        // nothing on the neutral plane, where the corner stays. What the corner
+        // stood off the wall is no part of that: two near-parallel walls that
+        // turn alike would each ask a part of it, and their sine would divide
+        // the difference. So the corner's distance from the wall goes with the
+        // cosine of the wall's lean, and past ε the edge's certificate refuses.
+        let plane = |face: FaceKey, height: T| {
             let record = proven(&body.faces, face, EntityId::Face);
-            if let Some(i) = wall_index(face) {
-                let wall = &plan.walls[i];
-                return Plane {
-                    key: record.surface,
-                    wall: Some(i),
-                    normal: wall.outward.get(),
-                    at: wall.pivot,
-                };
-            }
             let geom::Surface::Plane { frame } = body.proven_face(face).expect_described() else {
                 unreachable!("{face:?} meets a drafted wall, and every such face was read a plane")
             };
+            let wall = wall_index(face);
+            let (normal, by) = wall.map_or_else(
+                || {
+                    let axis = frame.axis_unit();
+                    let held = crate::face_normal::plane_outward_direction(record, axis);
+                    (held, T::zero())
+                },
+                |i| {
+                    let wall = &plan.walls[i];
+                    (wall.outward, wall.by_height * height)
+                },
+            );
             Plane {
                 key: record.surface,
-                wall: None,
-                normal: crate::face_normal::plane_outward_normal(record, frame.axis()).vec(),
-                at: frame.origin(),
+                wall,
+                normal,
+                by,
             }
         };
 
@@ -1356,18 +1453,19 @@ impl<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy> Plan<T> {
             if drafted.is_empty() {
                 continue;
             }
+            let here = point_at(body, vertex);
+            let height = (here - neutral.origin).dot(neutral.normal.get());
             let mut planes: Vec<Plane<T>> = Vec::new();
             for &face in &faces {
-                let p = plane(face);
+                let p = plane(face, height);
                 if !planes.iter().any(|q| q.key == p.key && q.wall == p.wall) {
                     planes.push(p);
                 }
             }
-            let here = point_at(body, vertex);
             let arms = corner_arms(body, vertex).unwrap_or_else(|edge| {
                 unreachable!("{edge:?} is an edge of a body at rest, so it has a curve")
             });
-            let rows: Vec<(Vec3<T>, Point3<T>)> = planes.iter().map(|p| (p.normal, p.at)).collect();
+            let rows: Vec<(UnitVec3<T>, T)> = planes.iter().map(|p| (p.normal, p.by)).collect();
             let point = solve_planar_corner(here, &rows, &arms, band).map_err(|miss| {
                 let fault = match miss {
                     CornerMiss::TooFewPlanes | CornerMiss::Unresolved => CornerFault::NoPoint,
@@ -1488,7 +1586,7 @@ const CLIMB_WEIGHT: f64 = 1_048_576.0;
 /// backwards. **It refuses more than it need**: where a wall passes its
 /// neighbour's plane, the corner goes from the one to the other and a
 /// sound edge climbs the other way too
-/// (`work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
+/// (`work/demould/a-draft-that-turns-a-convex-edge-concave-refuses.md`).
 ///
 /// # Errors
 ///
@@ -1545,10 +1643,12 @@ fn passed_at<T: Real>(
     }
 }
 
-/// **No recorded touch, and no shared point, is on a face the draft
-/// changes.** Whether a touch holds after its wall turned, or two corners
-/// on one point part, is not decided here, and the interference reading
-/// would take a touch that stands still on a changed face for a new one.
+/// **No recorded touch, and no shared point, of one solid is on a face the
+/// draft changes.** Whether such a touch holds after its wall turned, or two
+/// corners on one point part, is not decided here, and the interference
+/// reading would take a touch that stands still on a changed face for a new
+/// one. One of two solids is read again at the gate ([`carried_records`]),
+/// and their corners part.
 fn untouched_records<T: Real>(
     body: &Body<T>,
     mut touches: impl Iterator<Item = (Cell, Cell)>,
@@ -1562,12 +1662,18 @@ fn untouched_records<T: Real>(
             .iter()
             .any(|f| plan.changed.contains(f))
     };
-    if let Some(cell) = touches.find_map(|(a, b)| [a, b].into_iter().find(changes)) {
+    let solid = |cell| crate::census_cell_solid(body, cell);
+    if let Some(cell) = touches
+        .find_map(|(a, b)| (solid(a) == solid(b)).then(|| [a, b].into_iter().find(changes))?)
+    {
         return Err(DraftError::RecordedTouch { wall, cell });
     }
     let groups =
         crate::replace_face::group_by_point(body, body.vertices().map(|(vertex, _)| vertex));
-    for group in groups.iter().filter(|g| g.len() > 1) {
+    let of_one_solid = groups
+        .iter()
+        .flat_map(|group| crate::replace_face::split_by_solid(body, group));
+    for group in of_one_solid.filter(|g| g.len() > 1) {
         if let Some(&vertex) = group.iter().find(|&&v| changes(&Cell::Vertex(v))) {
             let other = if group[0] == vertex {
                 group[1]
@@ -1589,9 +1695,8 @@ fn untouched_records<T: Real>(
     Ok(())
 }
 
-/// **No changed face meets another away from where they are joined**,
-/// over the whole body: two solids that stood apart may be brought
-/// together as two walls of one may.
+/// **No changed face meets another of its solid away from where they are
+/// joined.**
 ///
 /// Two planar faces are read by the shell's own reading
 /// ([`crate::shell::walls_cross`]), which is right for faces whose edges
@@ -1614,7 +1719,8 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
     faces.sort_by_key(|f| plan.wall_of(f.face).is_none());
     for (i, a) in faces.iter().enumerate() {
         for b in &faces[i + 1..] {
-            if !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
+            if a.solid != b.solid
+                || !(plan.changed.contains(&a.face) || plan.changed.contains(&b.face))
                 || crate::shell::boxes_apart(a, b, band)
             {
                 continue;
@@ -1644,6 +1750,9 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
         .collect();
     for face in plan.changed_walls_first() {
         for &curved in &curved_faces {
+            if staged.solid_of_face(curved) != staged.solid_of_face(face) {
+                continue;
+            }
             if crate::census::faces_apart((staged, face), (staged, curved), &[], pad, band) {
                 continue;
             }
@@ -1688,13 +1797,13 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    use crate::edges_apart::{HowEdgesMeet, Met, edges_stand_apart};
     let moved = plan.specs.iter().map(|&(e, _)| e).collect();
     edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
         let face = found.face;
         match found.how {
-            HowEdgesMeet::Meet => {
-                let (wall, other) = plan.named_where_edges_meet(staged, face, found.edges);
+            HowEdgesMeet::Meet(Met::Two(edges)) => {
+                let (wall, other) = plan.named_where_edges_meet(staged, face, edges);
                 DraftError::Interfere { wall, other }
             }
             HowEdgesMeet::Undecided(source) => DraftError::Undecided {
@@ -1702,7 +1811,10 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
                 question: DraftQuestion::Interference,
                 source,
             },
-            HowEdgesMeet::Unread(why) => DraftError::BoundaryUnread { face, why },
+            HowEdgesMeet::Unread(_, why) => DraftError::BoundaryUnread { face, why },
+            HowEdgesMeet::Meet(Met::Itself(edge)) | HowEdgesMeet::ItselfUnread(edge, _) => {
+                unreachable!("a draft moves straight edges alone, and {edge:?} meets itself")
+            }
         }
     })
 }
@@ -1879,11 +1991,10 @@ fn rings_nest<T: geom_brep::ScalarLanes>(
     Ok(())
 }
 
-/// **Every two shells stand to each other as they stood**, where the draft
-/// changes one of them. Their surfaces are apart ([`faces_stand_apart`]),
-/// so either is wholly inside the other or wholly outside it, and one
-/// vertex of each says which. Both are asked: a solid that moved whole into
-/// another holds no vertex of it.
+/// **Every two shells of a solid stand to each other as they stood**, where
+/// the draft changes one of them. Their surfaces are apart
+/// ([`faces_stand_apart`]), so either is wholly inside the other or wholly
+/// outside it, and one vertex of each says which. Both are asked.
 fn shells_nest<T: crate::props::CertifiedPolicy>(
     before: &Body<T>,
     after: &Body<T>,
@@ -1896,6 +2007,7 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
         shell: ShellKey,
         face: FaceKey,
         vertex: VertexKey,
+        solid: Option<crate::SolidKey>,
         changed: bool,
     }
     let shells: Vec<Seen> = after
@@ -1910,6 +2022,7 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
                 shell,
                 face,
                 vertex: vertices_of(after, face)[0],
+                solid: after.solid_of_face(face),
                 changed: after
                     .faces()
                     .filter(of)
@@ -1920,7 +2033,10 @@ fn shells_nest<T: crate::props::CertifiedPolicy>(
     for around in &shells {
         let mut faces = None;
         for of in &shells {
-            if around.shell == of.shell || !(around.changed || of.changed) {
+            if around.shell == of.shell
+                || around.solid != of.solid
+                || !(around.changed || of.changed)
+            {
                 continue;
             }
             let [was, is] = faces.get_or_insert_with(|| {

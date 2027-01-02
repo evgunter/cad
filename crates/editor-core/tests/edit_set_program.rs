@@ -191,7 +191,10 @@ fn selection_of(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> Vec<Stable
 /// A shell opening `face` — the payload carrier the rows that need a
 /// face name on a node use.
 fn shell_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileDoc, RecipeNodeId) {
-    insert(doc, Node::shell(at, fixture::len(0.01), vec![face]))
+    insert(
+        doc,
+        Node::shell(at, fixture::len(0.01), crate::fixture::flat(vec![face])),
+    )
 }
 
 /// An angle measured from `face` of `at` to `at`'s start cap — a
@@ -203,7 +206,18 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
         editor_core::MeasurePrimitive::Angle { a: 0, b: 1 },
         vec![
             editor_core::SitedRef::new(at, face),
-            editor_core::SitedRef::new(at, fname(at, RoleSeg::Cap(CapEnd::Start))),
+            editor_core::SitedRef::new(
+                at,
+                fname(
+                    at,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        at,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                ),
+            ),
         ],
     )
 }
@@ -211,7 +225,10 @@ fn measured_on(doc: ProfileDoc, at: RecipeNodeId, face: StableName) -> (ProfileD
 /// The face a shell opens, as the document holds it.
 fn opened_face(doc: &editor_core::ProfileDoc, shell: RecipeNodeId) -> StableName {
     match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => fixture::selected(doc, *open)[0].clone(),
+        Some(Node::Shell { open, .. }) => {
+            let opening = open.opening().expect("the shell is opened");
+            fixture::selected(doc, opening.faces)[0].clone()
+        }
         other => panic!("a shell, got {other:?}"),
     }
 }
@@ -673,7 +690,7 @@ fn a_name_on_a_dropped_step_inserts_and_one_on_a_never_minted_step_refuses() {
         node: Box::new(Node::shell(
             r.rod,
             fixture::len(0.01),
-            vec![unminted.clone()],
+            crate::fixture::flat(vec![unminted.clone()]),
         )),
         fresh: Vec::new(),
     });
@@ -3485,7 +3502,7 @@ fn the_empty_region_and_its_extrude(
     assert!(
         matches!(
             ev.value(profile).map(|v| &v.payload),
-            Some(editor_core::ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            Some(editor_core::ValuePayload::Profile(p)) if p.validated.regions().is_empty()
         ),
         "{what}: the profile evaluates to no loops: {:?}",
         ev.node_error(profile)

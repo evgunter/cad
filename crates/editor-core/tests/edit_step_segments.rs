@@ -62,7 +62,7 @@ use editor_core::{
 };
 use fixture::{insert, len, len2, on_frame, tol};
 use geom_core::{Point2, Vec2};
-use profile::{CanonicalStructure, ProfileStructure, SketchPlane, Step, Target};
+use profile::{CanonicalStructure, DirectedTarget, ProfileStructure, SketchPlane, Step, Target};
 use topo::{Body, EdgeKey, FaceKey};
 
 fn run(doc: &ProfileDoc) -> Evaluation<f64> {
@@ -134,7 +134,7 @@ fn records(doc: &editor_core::ProfileDoc, program: &ProfileProgram) -> Records {
         .map(|lp| {
             let mut want: Vec<_> = lp.vertices().iter().map(|&v| bits(v)).collect();
             want.sort_unstable();
-            let found = validated.loops().iter().position(|cl| {
+            let found = validated.loops().position(|cl| {
                 let mut got: Vec<_> = cl.vertices().iter().map(|&v| bits(v)).collect();
                 got.sort_unstable();
                 got == want
@@ -1216,7 +1216,11 @@ fn claim(step: &Step<f64>) -> Claim {
         | Step::Turn(_) => Claim::Binds,
         Step::Fillet { .. } => Claim::Rounds,
         Step::Line(len) => Claim::Straight(*len),
-        Step::LineTo(t) | Step::EllipseTo { target: t, .. } | Step::ArcOnto(t) => of_target(t),
+        Step::LineTo(t) | Step::EllipseTo { target: t, .. } => of_target(t),
+        Step::ArcOnto(t) => match t {
+            DirectedTarget::Point { p, .. } => Claim::EndsAt(*p),
+            DirectedTarget::Start { .. } | DirectedTarget::StartArriving => Claim::Closes,
+        },
         Step::LineToCoordinate { axis, at } => Claim::EndsWhere(*axis, *at),
         Step::ArcTo(spec) => of_spec(spec),
         Step::FarEndTo(p) => Claim::EndsAt(*p),
@@ -1231,9 +1235,10 @@ fn claim(step: &Step<f64>) -> Claim {
             width,
             height,
         } => Claim::Rectangle(*centre, *width, *height),
-        Step::FilletArc { .. } | Step::ArcFillet { .. } | Step::ArcFilletArc { .. } => {
-            Claim::Unread
-        }
+        Step::FilletArc { .. }
+        | Step::ArcFillet { .. }
+        | Step::ArcFilletArc { .. }
+        | Step::FilletOne(_) => Claim::Unread,
     }
 }
 
@@ -1246,6 +1251,7 @@ fn opens_a_fillet(step: &Step<f64>) -> bool {
             | Step::FilletArc { .. }
             | Step::ArcFillet { .. }
             | Step::ArcFilletArc { .. }
+            | Step::FilletOne(_)
     )
 }
 
@@ -1724,12 +1730,13 @@ fn a_record_and_map_of_another_program_refuse_together() {
 /// **A structure record that orders no loops refuses typed.**
 ///
 /// The anchor the door answers through is read off the record's own
-/// canonicalization, which orders the loops outer first. A record that
-/// calls no loop outer, or two, orders none; it is the caller's record,
+/// canonicalization, which orders each hole after the loop just outside
+/// it. A record that calls a loop a hole with no loop outside it orders
+/// none; it is the caller's record,
 /// not the evaluation's, so the door answers the caller rather than
 /// panicking.
 #[test]
-fn a_record_without_exactly_one_outer_loop_refuses() {
+fn a_record_whose_hole_has_no_loop_outside_it_refuses() {
     let (doc, profile, _) = prism(
         "step-segments-loop-order",
         vec![(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
@@ -1741,14 +1748,14 @@ fn a_record_without_exactly_one_outer_loop_refuses() {
     ev.value(profile).expect("evaluates");
     let r = records(&doc, program);
     let mut no_outer = r.structure.clone();
-    no_outer.canonical.loops[0].role = profile::LoopRole::Hole;
+    no_outer.canonical.loops[0].inside = vec![0];
     assert_eq!(
         program.profile_edges_of(&no_outer, &r.written, 0, 0),
-        Err(StepSegmentsError::LoopOrder { outer_loops: 0 })
+        Err(StepSegmentsError::LoopOrder { loop_index: 0 })
     );
     assert_eq!(
         program.segment_radii(&no_outer, &r.written, 0),
-        Err(StepSegmentsError::LoopOrder { outer_loops: 0 })
+        Err(StepSegmentsError::LoopOrder { loop_index: 0 })
     );
 }
 

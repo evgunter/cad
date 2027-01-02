@@ -390,18 +390,8 @@ fn verb_spelling(verb: Verb) -> Spelling {
     match verb {
         Verb::Start => Bound(&["start"]),
         Verb::At => Bound(&["PathOpen.at", "PathAngle.at"]),
-        Verb::Angle => Bound(&[
-            "PathOpen.angle",
-            "PathPoint.angle",
-            "PathArcOnto.angle",
-            "PathArcOntoStart.angle",
-        ]),
-        Verb::Toward => Bound(&[
-            "PathOpen.toward",
-            "PathPoint.toward",
-            "PathArcOnto.toward",
-            "PathArcOntoStart.toward",
-        ]),
+        Verb::Angle => Bound(&["PathOpen.angle", "PathPoint.angle"]),
+        Verb::Toward => Bound(&["PathOpen.toward", "PathPoint.toward"]),
         Verb::Tangent => Bound(&["PathDirectedPoint.tangent"]),
         Verb::Cusp => Bound(&["PathDirectedPoint.cusp"]),
         Verb::Turn => Bound(&["PathDirectedPoint.turn"]),
@@ -424,7 +414,11 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.ellipse_to",
             "PathDirected.ellipse_to",
         ]),
-        Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
+        Verb::ArcOnto => Bound(&[
+            "PathPoint.arc_onto",
+            "PathDirectedPoint.arc_onto",
+            "PathDirected.arc_onto",
+        ]),
         Verb::Fillet => Bound(&["PathDirected.fillet"]),
         Verb::FilletArc => Bound(&["PathDirected.fillet_arc"]),
         Verb::ArcFillet => Bound(&[
@@ -439,6 +433,15 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.arc_fillet_arc",
             "PathDirected.arc_fillet_arc",
         ]),
+        Verb::FilletOne => Spelling::NotBound {
+            would_be: &[
+                "PathPoint.fillet_one",
+                "PathDirectedPoint.fillet_one",
+                "PathDirected.fillet_one",
+            ],
+            reason: "the kernel's working name for the one fillet verb, which no document step \
+                     holds yet; Python takes it as `fillet` when the four older verbs go",
+        },
         // The far-end anchor and the close are both `to`: the Rust
         // names distinguish them by the state they are legal at, and
         // in Python the CLASS is that state, so one method name at two
@@ -524,8 +527,6 @@ fn state_step_spelling(state: TipState) -> Spelling {
         TipState::RadiusArrivalDir => Bound(&["PathRadiusArrivalDir.step"]),
         TipState::ViaArrival => Bound(&["PathViaArrival.step"]),
         TipState::ViaArrivalStart => Bound(&["PathViaArrivalStart.step"]),
-        TipState::ArcOnto => Bound(&["PathArcOnto.step"]),
-        TipState::ArcOntoStart => Bound(&["PathArcOntoStart.step"]),
         TipState::Closed => Bound(&["ClosedLoop.step"]),
     }
 }

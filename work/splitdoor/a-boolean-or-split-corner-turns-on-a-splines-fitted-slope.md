@@ -44,3 +44,12 @@ reader already has. A conic, an ellipse, a spiric and a line keep their own.
 A row: an operand whose corner's edge is a fit with a slope off its faces, cut
 by a plane between the slope and the true direction, its volume against the
 closed form.
+
+## A body that shows it (2026-12-29, SPLICE's `splice/torus-halves`)
+
+The torus of radii 2 and 1 about `y`, cut at `x = c` and united again, less its
+half past the cut, refuses at 1.37e-12 for `c` 1.5, 2, 2.3 and 2.6:
+`SectorPairRead::CutOnRay`, margin 3.3e-12 at 2.3. `sectors::cut_ray` reads a
+fitted bound's direction against the line its two faces meet in, and the edge
+runs along that line. At 1e-9 and 1e-6 the same operations build. This branch's
+`cut_ray` charges the direction's error there; not tried.

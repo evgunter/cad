@@ -70,8 +70,8 @@ fn copies_out(name: &str, dual: &Body<Dual64>, plain: &Body<f64>) {
     // under test, one that does not: `Debug`, against the plain body's
     // own copy, whose arenas are rebuilt alike (a vacated slot's version
     // and the free list's order are the copy's own). An edge's `Debug`
-    // leaves out its reading and its locus: the typed comparison holds
-    // both, the reading by its numbers through `Curve3`'s own door, the
+    // leaves out its reading, its locus and its contact: the typed comparison holds
+    // all three, the reading by its numbers through `Curve3`'s own door, the
     // locus by its support's carrier, span and pair through the same
     // doors and its band and recorded decisions by equality.
     let own = topo::copy_out::copied_out(plain, tol).expect("the plain body copies out");
@@ -140,9 +140,7 @@ fn a_carried_certificate_does_not_survive_the_copy() {
         "a carried certificate is derived again: {differ:?}"
     );
     assert!(
-        differ.iter().all(|d| d.ends_with(": certificate")
-            || d.ends_with(": locus")
-            || d.ends_with(": support")),
+        differ.iter().all(|d| topo::copy_out::is_derived_again(d)),
         "nothing but a certificate differs: {differ:?}"
     );
 }

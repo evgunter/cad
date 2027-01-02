@@ -84,7 +84,7 @@ fn known(rows: Vec<PairRow>, corners: Vec<PairCorner>) -> AdmittedPair {
     AdmittedPair {
         rows,
         corners,
-        stands: Vec::new(),
+        ..AdmittedPair::default()
     }
 }
 
@@ -558,6 +558,123 @@ fn walls_that_overlap_at_a_corner_clear_to_eps_alone() {
         let got = read((&a, &b), known(Vec::new(), vec![ORIGIN]));
         assert_eq!(alone(&got, 1), clears, "{bands}: {got:?}");
     }
+}
+
+/// These corners, as a cut left them: no vertex stands there.
+fn cut(corners: Vec<PairCorner>) -> AdmittedPair {
+    AdmittedPair {
+        cut_corners: corners,
+        ..AdmittedPair::default()
+    }
+}
+
+/// **A cut corner reads as a shared one does, and one that does not read is
+/// as one not handed in**: walls that part at the corner have it alone in
+/// common, and walls folded back on one another there refuse as they do with
+/// nothing handed in.
+#[test]
+fn a_cut_corner_is_read_or_left_to_the_walk() {
+    let a = wall(
+        height(&[((2, 0), 0.2), ((0, 2), 0.1)]),
+        (0.0, -1.0),
+        (0.0, -1.0),
+    );
+    let b = wall(height(&[((2, 0), 0.2), ((0, 1), 0.5)]), FULL, (0.0, 1.0));
+    let got = read((&a, &b), cut(vec![ORIGIN]));
+    assert!(alone(&got, 1), "{got:?}");
+    let flat = wall([[0.0; 4]; 3], FULL, FULL);
+    let folded = wall(height(&[((2, 0), 0.1), ((0, 2), 0.1)]), FULL, FULL);
+    let handed = read((&flat, &folded), cut(vec![ORIGIN]));
+    let bare = read((&flat, &folded), AdmittedPair::default());
+    assert!(bare.is_err(), "{bare:?}");
+    assert_eq!(format!("{handed:?}"), format!("{bare:?}"));
+}
+
+/// **Walls that share a corner and meet again in a loop are not cleared by
+/// the corner**, however near it the loop stands. The second wall rises off
+/// the first from the corner, by `y((y − c)² + (x − c)²/2 − 0.14c²) + 0.028c²x`:
+/// it is over it along all four sides, and under it about `(c, c)`.
+#[test]
+fn a_cut_corner_answers_for_no_loop_beside_it() {
+    let flat = wall([[0.0; 4]; 3], FULL, FULL);
+    for c in [0.6, 0.1, 0.01] {
+        let cc = c * c;
+        let dips = wall(
+            height(&[
+                ((0, 3), 1.0),
+                ((0, 2), -2.0 * c),
+                ((0, 1), 1.36 * cc),
+                ((1, 1), -c),
+                ((2, 1), 0.5),
+                ((1, 0), 0.028 * cc),
+            ]),
+            FULL,
+            FULL,
+        );
+        for pair in [(&flat, &dips), (&dips, &flat)] {
+            let got = read(pair, cut(vec![ORIGIN]));
+            assert!(!alone(&got, 1), "{c}: {got:?}");
+        }
+    }
+}
+
+/// The wall that runs along the curve `profile` over `u` and, `along` from it
+/// at `v = 1`, along that curve scaled by `r`.
+fn ruled(profile: [(f64, f64); 4], r: f64, along: f64) -> NurbsSurface<f64> {
+    let cubic = KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap();
+    let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let at = |(x, y): (f64, f64)| [Point3::new(x, y, 0.0), Point3::new(r * x, r * y, along)];
+    let control = profile.into_iter().flat_map(at).collect();
+    NurbsSurface::new(cubic, line, control, vec![1.0; 8]).unwrap()
+}
+
+/// **Two corners of a chart at one point are two cells, and each answers
+/// for its own**: on a closed wall whose seam ends at the point both read. A
+/// wall whose whole side is collapsed on the point has no direction along
+/// that side, so neither reads, and the pair refuses as with nothing handed
+/// in.
+#[test]
+fn two_corners_at_one_point_are_read_apart() {
+    let a = {
+        let corner = |x, z| Point3::new(x, 0.0, z);
+        let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = vec![
+            corner(0.0, 0.0),
+            corner(0.0, -1.0),
+            corner(-1.0, 0.0),
+            corner(-1.0, -1.0),
+        ];
+        NurbsSurface::new(line.clone(), line, control, vec![1.0; 4]).unwrap()
+    };
+    let end = |u| {
+        PairCorner([
+            ORIGIN.0[0],
+            ChartCorner {
+                u,
+                v: ChartEnd::Low,
+            },
+        ])
+    };
+    let both = vec![end(ChartEnd::Low), end(ChartEnd::High)];
+    let closed = ruled([(0.0, 0.0), (1.0, 0.8), (1.0, -0.8), (0.0, 0.0)], 1.0, 1.0);
+    let got = read((&a, &closed), cut(both.clone()));
+    assert!(alone(&got, 2), "{got:?}");
+    let collapsed = {
+        let cone = ruled([(0.5, 0.5), (0.8, 0.2), (0.8, -0.2), (0.5, -0.5)], 0.0, 1.0);
+        let (nu, nv) = cone.control_counts();
+        let turned = |i: usize, j: usize| {
+            let p = cone.control()[i * nv + (nv - 1 - j)];
+            Point3::new(p.x, p.y, 1.0 - p.z)
+        };
+        let control = (0..nu).flat_map(|i| (0..nv).map(move |j| (i, j)));
+        let control = control.map(|(i, j)| turned(i, j)).collect();
+        let (ku, kv) = (cone.knot_values_u().clone(), cone.knot_values_v().clone());
+        NurbsSurface::new(ku, kv, control, cone.weights().to_vec()).unwrap()
+    };
+    let handed = read((&a, &collapsed), cut(both));
+    let bare = read((&a, &collapsed), AdmittedPair::default());
+    assert!(bare.is_err(), "{bare:?}");
+    assert_eq!(format!("{handed:?}"), format!("{bare:?}"));
 }
 
 /// `b`'s corner at `u = 0`, `v = 0` standing on `a`'s `v = 0` side at `at`,

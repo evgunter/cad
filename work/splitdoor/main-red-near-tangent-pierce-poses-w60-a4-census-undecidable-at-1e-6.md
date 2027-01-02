@@ -2,12 +2,12 @@
 id: main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6
 kind: issue
 title: Main red at ε 1e-6: near_tangent_pierce_poses' w60 nt e1 a4 d1e-7 prism ∪ cube fails tier 3′ CensusUndecidable
-status: parked
+status: dispatched
 opened: 2026-11-01
 priority: P1
 cost: M
 branch: splitdoor/pierce-beside-a-touch
-blocked_on: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
+refs: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
@@ -114,3 +114,5 @@ as "the containment door refused", it reads a real pierce as nothing at
 `Interval` wherever the crossing's box is wider than the band: three
 `pierce_fuzz` tests went red. It holds only where the refusal's whole reading
 lies short of the band's escalation, so that no member is decided inside.
+
+**The undecided sides at 1e-6** (CENSUSREAD, PR 11081). The test stops before it counts its `UNREAD` poses, so no run checks that count at 1e-6. Read off the poses' census findings directly it was 7 on main `e5036646f6`, and is 1 with PR 11081 (`w345 nt e1 a12 d1e-7, cube ∖ prism`).

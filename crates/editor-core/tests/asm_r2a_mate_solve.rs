@@ -26,8 +26,8 @@ use editor_core::Formula;
 
 use editor_core::CapEnd;
 use editor_core::{
-    Coord, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame, Maintenance,
-    Mate, MateFault, MateRef, MateSide, Node, NodeErrorKind, Operand, ProfileDoc, ProfileVertexRef,
+    Coord, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Maintenance, Mate,
+    MateFault, MateRef, MateSide, Node, NodeErrorKind, Operand, ProfileDoc, ProfileVertexRef,
     RecipeNodeId, RoleSeg, StableName, TargetAxis, Value, VarId, apply, load, product,
     relative_freedom_components, save,
 };
@@ -112,7 +112,7 @@ impl Kit {
 
 /// **A read of `name` in the instance it is headed at.**
 fn read(name: PartName) -> Operand {
-    Operand::select(Operand::Node(name.at), vec![name.name])
+    Operand::select(Operand::Node(name.at), vec![name.marked()])
 }
 
 /// An assembly of `n` instances of one part, and the kit that reads
@@ -152,7 +152,12 @@ fn assembly(label: &str, n: usize) -> (ProfileDoc, Vec<RecipeNodeId>, Kit) {
 
 /// **`placement`'s bundle replaced by one world mate at `frame`** — how
 /// a copy is put at a world pose ([`fixture::pin`]).
-fn repin(doc: ProfileDoc, placement: RecipeNodeId, frame: &Frame, o: &EvalOptions) -> ProfileDoc {
+fn repin(
+    doc: ProfileDoc,
+    placement: RecipeNodeId,
+    frame: &geom_core::RigidMotion<f64>,
+    o: &EvalOptions,
+) -> ProfileDoc {
     let doc = fixture::stand_again(doc, placement);
     fixture::pin(doc, placement, frame, o)
 }
@@ -212,12 +217,19 @@ fn corner_frame(kit: &Kit, instance: RecipeNodeId, end: CapEnd) -> Operand {
 
 /// Whether two frames agree to `tol` in every stored coordinate — for
 /// poses that come out of a fold, where the claim is the VALUE.
-fn near(a: Frame, b: Frame, tol: f64) -> bool {
-    a.columns
+fn near(a: geom_core::RigidMotion<f64>, b: geom_core::RigidMotion<f64>, tol: f64) -> bool {
+    a.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(a.translation.iter())
-        .zip(b.columns.iter().flatten().chain(b.translation.iter()))
+        .chain(a.origin().to_array().iter())
+        .zip(
+            b.linear()
+                .to_cols_array()
+                .iter()
+                .flatten()
+                .chain(b.origin().to_array().iter()),
+        )
         .all(|(x, y)| (x - y).abs() <= tol)
 }
 
@@ -278,7 +290,7 @@ fn row1_a_coaxial_slid_and_clocked_pair_is_determined_and_evaluates() {
     );
     let relative = poses.relative(ids[1]).expect("a solved pose");
     assert!(
-        relative.bit_eq(&Frame::translation([0.0, 0.0, 2.0])),
+        relative.bit_eq(&editor_core::test_support::shift([0.0, 0.0, 2.0])),
         "the child stands its height plus a unit clear above the parent: {relative:?}"
     );
     assert!(
@@ -426,7 +438,12 @@ fn row3_a_second_rest_refuses_at_the_door_whatever_its_height() {
 fn row4b_removing_the_placing_constraint_leaves_the_copy_pinned() {
     let (doc, ids, joint, kit) = stacked_pair("asm-r2a-row4b");
     let o = kit.opts();
-    let doc = repin(doc, ids[0], &Frame::translation([0.0, 0.0, 4.0]), &o);
+    let doc = repin(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([0.0, 0.0, 4.0]),
+        &o,
+    );
     let applied = apply(
         &doc,
         &DocEdit::RemoveConstraint {
@@ -506,7 +523,7 @@ fn row4d_a_no_mates_document_round_trips_identically_below_the_header() {
     let (doc, ids, kit) = assembly("asm-r2a-row4d", 3);
     let o = kit.opts();
     let placed =
-        Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [2.0, 3.0, 0.0], fixture::band())
+        editor_core::rotate_then_translate([0.0, 0.0, 1.0], 0.25, [2.0, 3.0, 0.0], fixture::band())
             .expect("a literal axis has a definite direction");
     let doc = repin(doc, ids[2], &placed, &o);
     let poses = solve(&doc, &o, Tol::witness());
@@ -556,8 +573,18 @@ fn two_pairs() -> (ProfileDoc, Vec<RecipeNodeId>, Kit) {
         )
         .0;
     }
-    let doc = repin(doc, ids[0], &Frame::translation([3.0, 0.0, 0.0]), &o);
-    let doc = repin(doc, ids[2], &Frame::translation([7.0, 0.0, 0.0]), &o);
+    let doc = repin(
+        doc,
+        ids[0],
+        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
+        &o,
+    );
+    let doc = repin(
+        doc,
+        ids[2],
+        &editor_core::test_support::shift([7.0, 0.0, 0.0]),
+        &o,
+    );
     (doc, ids, kit)
 }
 
@@ -857,7 +884,7 @@ fn row6f_the_slot_door_repairs_a_stranded_side() {
                     constraint: mate_ref.id,
                     side: MateSide::To,
                 }),
-                value: editor_core::SlotValue::Read(plane(head(kit.cap(ids[2], CapEnd::End)))),
+                value: editor_core::SlotValue::from(plane(head(kit.cap(ids[2], CapEnd::End)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -939,7 +966,12 @@ fn row6i_a_loaded_mate_head_the_mint_never_minted_is_stranded() {
     let top = StableName {
         kind: EntityKind::Face,
         node: block,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            block,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let (doc, _) = add(
         doc,
@@ -1004,17 +1036,15 @@ fn row6j_the_name_door_reads_a_mates_heads_like_any_payload_name() {
         .is_ok(),
         "the instance-qualified heads resolve in the instance's own table"
     );
-    // A head wearing a role the part product has no entity for. A
-    // part's name is spelled in the part's ids, which this document's
-    // evaluation holds no value for, so the door defers it, and the
-    // placement refuses it where it evaluates (issue
-    // `a-part-name-in-the-host-is-spelled-in-the-parts-ids`).
+    // A head wearing a role the part product has no entity for. Under
+    // the instance's mark it is a name of the instance, which this
+    // evaluation holds a value for, so the door refuses it.
     let bogus = StableName {
         kind: EntityKind::Face,
         node: kit.body,
         path: vec![RoleSeg::Lateral(fixture::no_piece().into())],
     };
-    let deferred = editor_core::resolve::apply_with_names(
+    let refused = editor_core::resolve::apply_with_names(
         &doc,
         &add(rest(
             on,
@@ -1026,17 +1056,10 @@ fn row6j_the_name_door_reads_a_mates_heads_like_any_payload_name() {
         &ev,
         Tol::witness(),
     )
-    .expect("a part's name is deferred to the evaluation")
-    .doc;
-    let refused = run(&deferred, &kit.opts());
+    .map(|done| done.record.minted);
     assert!(
-        matches!(
-            refused.node_error(ids[1]).map(|e| &e.kind),
-            Some(NodeErrorKind::Mate(fault))
-                if matches!(**fault, editor_core::MateFault::SideUnevaluated { .. })
-        ),
-        "the placement refuses the head it cannot read: {:?}",
-        refused.node_error(ids[1])
+        matches!(refused, Err(EditError::NameUnresolvedInEvaluation { .. })),
+        "the door refuses a name its instance does not hold: {refused:?}"
     );
 }
 
@@ -1249,7 +1272,7 @@ fn a_lone_point_mates_chain_turns_its_copy_in_the_order_written() {
     );
     let ev = run(&placed, &o);
     let at = |end, v| {
-        let p = editor_core::vertex_position(&ev, ids[0], &kit.corner(ids[0], end, v))
+        let p = editor_core::vertex_position(&ev, ids[0], &kit.corner(ids[0], end, v).marked())
             .expect("the first copy's corner");
         [p.x, p.y, p.z]
     };
@@ -1260,7 +1283,7 @@ fn a_lone_point_mates_chain_turns_its_copy_in_the_order_written() {
         .placement(&placed, ids[1])
         .expect("the chain pins the copy");
     let linear: [[f64; 3]; 3] =
-        std::array::from_fn(|i| std::array::from_fn(|j| frame.columns[j][i]));
+        std::array::from_fn(|i| std::array::from_fn(|j| frame.linear().to_cols_array()[j][i]));
     let written = times(
         turn([0.0, 1.0, 0.0], ty),
         times(turn([1.0, 0.0, 0.0], tx), turn([0.0, 0.0, 1.0], tz)),
@@ -1282,7 +1305,7 @@ fn a_lone_point_mates_chain_turns_its_copy_in_the_order_written() {
     );
     assert!(off(linear, reversed) > 1e-3, "and not in the reverse");
     let landed: [f64; 3] = std::array::from_fn(|i| {
-        (0..3).map(|k| linear[i][k] * on[k]).sum::<f64>() + frame.translation[i]
+        (0..3).map(|k| linear[i][k] * on[k]).sum::<f64>() + frame.origin().to_array()[i]
     });
     let miss = landed
         .iter()

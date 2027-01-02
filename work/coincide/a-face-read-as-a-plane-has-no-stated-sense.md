@@ -4,7 +4,7 @@ kind: issue
 title: "A face reads as a plane" does not fix the plane's sense: angle reads the chart normal, gap and FaceFrame the outward normal
 status: open
 opened: 2026-10-10
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -49,3 +49,9 @@ measured.
 `demos/tour/src/heatsink.rs` makes that claim, and cites this row at it. Its
 fin is an extrude, on which the two senses agree. Until `angle` reads the
 outward normal, the two texts should say what it does read.
+
+## Measured on a washer (TOPO, 2026-12-26)
+
+At `122462aba6b`, eps 1e-9, through `pncad-py`: one washer (radii 1 and 2, 1 thick, volume 9.424778 either way). The angle between its two flat faces reads **0 degrees when it is revolved and 180 when it is extruded and bored**. Their outward normals are opposite both times. The revolve stores its lower face's chart normal pointing into the material.
+
+Raised to P0: a live wrong answer on a normal part, and by the reading above a claim of least draft can pass on an undercut wall. The cure is already in the design's other readers: a face's sense is its outward normal.

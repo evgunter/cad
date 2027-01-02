@@ -12,14 +12,18 @@ prompt to move a NO row to YES.
 """
 
 import inspect
+import itertools
 import math
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar
 
 from pncad import (
+    Opening,
+    OpeningMode,
     ArcSide,
     ArcSweep,
     AssertionRelation,
@@ -50,6 +54,7 @@ from pncad import (
     PoseDef,
     Radius,
     RoleRead,
+    ScrewStance,
     SegPat,
     SegTag,
     Selector,
@@ -57,11 +62,17 @@ from pncad import (
     Start,
     StationMove,
     SurfaceKind,
+    SweepMotion,
     TubeWindow,
     Via,
     circle,
     CapEnd,
+    CheckId,
+    DocRef,
     End,
+    Workspace,
+    content_pin,
+    run_checks,
     band,
     band_rim,
     circle_split,
@@ -76,6 +87,7 @@ from pncad import (
     start,
 )
 
+import bench_scene
 from placing import against as joined
 from placing import axes_at, own_frame, placed, plane_on, slid
 from measuring import BUDGET, met, pinned
@@ -1462,19 +1474,38 @@ class TestPlate(unittest.TestCase):
 
     def test_the_loop_set_is_validated_kernel_side(self):
         """Nothing about the loop SET is pre-checked at the boundary.
-        Two disjoint circles are not an outline and its hole, and the
-        refusal is the kernel's own profile validation reaching Python
-        typed, when the profile evaluates: the edit door reads no
-        value."""
+        Circles that cross bound no region, and the refusal is the
+        kernel's own profile validation reaching Python typed, when the
+        profile evaluates: the edit door reads no value."""
         doc = Doc()
         profile = doc.insert(
             Node.profile(
-                [circle((0 * m, 0 * m), 1 * m), circle((5 * m, 0 * m), 1 * m)],
+                [circle((0 * m, 0 * m), 1 * m), circle((1 * m, 0 * m), 1 * m)],
             )
         )
         with self.assertRaises(EvaluationError) as caught:
             evaluate(doc).value(profile)
         self.assertEqual(caught.exception.kind, "profile")
+        self.assertEqual(caught.exception.inner_kind, "non_simple")
+
+    def test_circles_apart_are_regions_of_one_profile(self):
+        """Circles that stand apart, and one inside a hole, are one
+        profile: one extrude builds a solid of each region."""
+        doc = Doc()
+        profile = doc.insert(
+            Node.profile(
+                [
+                    circle((0 * m, 0 * m), 1 * m),
+                    circle((5 * m, 0 * m), 3 * m),
+                    circle((5 * m, 0 * m), 2 * m),
+                    circle((5 * m, 0 * m), 1 * m),
+                ],
+            )
+        )
+        pegs = doc.insert(Node.extrude(profile, Formula.length_in(0.5, m)))
+        self.assertAlmostEqual(
+            volume_of(doc, pegs), 0.5 * math.pi * (1 + 9 - 4 + 1), delta=1e-9
+        )
 
 
 class TestAz(unittest.TestCase):
@@ -1992,10 +2023,8 @@ class TestDiechamferDie(DieScene, unittest.TestCase):
     `select_where` call feeds `Node.chamfer` directly — the identical
     line `TestDiecomposed` feeds `Node.fillet`, one verb over.
 
-    The pip rims stay sharp on purpose: the chamfer's arms are
-    plane-plane and a cylinder meeting a plane square to its axis, so a
-    plane-sphere rim would refuse `ChamferArmUnsupported`. That is the
-    door's scope, not an omission, and the scene says so."""
+    The pip rims stay sharp on purpose: the request names the box
+    edges alone."""
 
     DIE_D = 0.12  # the box-edge SETBACK, the filleted die's radius
 
@@ -2450,7 +2479,9 @@ class TestSDuct(unittest.TestCase):
             .arc_to(End((2 * r * m, 2 * r * m)))
             .end()
         )
-        duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), Formula.turn_over(4)))
+        duct = doc.insert(
+            Node.sweep(square, SweepMotion.path(doc.insert(Node.path(s)), Formula.turn_over(4)))
+        )
         ev = evaluate(doc)
         body = ev.value(duct).body()
         body.validate()
@@ -2515,6 +2546,41 @@ class TestDuctAdapter(unittest.TestCase):
         self.assertEqual(len(ev.all_faces(adapter)), 2 + 2 * 16)
 
 
+class TestSprings(unittest.TestCase):
+    """Tour scene `springs` (demos/tour/src/springs.rs, row 59 — NO, G2):
+    the right one of its two, a square-wire spring of four turns swept
+    along a screw. The left one follows a helix, a path that leaves its
+    plane.
+
+    The scene's closed form is Pappus's: the wire's section through the
+    axis, times the way its middle goes round."""
+
+    COIL_R: ClassVar[float] = 0.05
+    WIRE_H: ClassVar[float] = 0.01
+    PITCH: ClassVar[float] = 0.04
+    TURNS: ClassVar[int] = 4
+
+    def test_the_screwed_spring_meets_the_scenes_volume(self):
+        side = 2 * self.WIRE_H
+        doc = Doc()
+        wire = doc.insert(Node.profile([rectangle((self.COIL_R * m, 0 * m), side * m, side * m)]))
+        screw = SweepMotion.screw(
+            ScrewStance.beside(Pose2Def.moved("y")), self.PITCH * m, self.TURNS
+        )
+        spring = doc.insert(Node.sweep(wire, screw))
+        ev = evaluate(doc)
+        body = ev.value(spring).body()
+        body.validate()
+        # A millionth of the wire's half-side over the walls, as the scene
+        # asks.
+        props = met(body.mass_properties(Settle.resolution(1e-8 * m).within(BUDGET)))
+        want = side * side * math.tau * self.COIL_R * self.TURNS
+        self.assertLessEqual(abs(props.volume - want), props.volume_pad + 1e-9 * props.surface_area)
+        self.assertLess(props.volume_pad, 1e-5 * want)
+        # The wire's four walls and its two flat ends.
+        self.assertEqual(len(ev.all_faces(spring)), 6)
+
+
 class TestKlein(unittest.TestCase):
     """Tour scene `klein` (demos/tour/src/klein.rs, row 15 — NO, G2):
     the non-orientable stop, as the honest 3-D stand-in — a thin
@@ -2525,15 +2591,15 @@ class TestKlein(unittest.TestCase):
     annulus along a `Node.path` of two `arc_to(End(...))` legs, so its
     walls are the same exact tori.
 
-    The bulb is one FULL revolve of one meridian band, and that band
-    is the reason this row is interesting: it walks the neck down,
+    The scene hollows its bulb out of one outline. Here the bulb is one
+    FULL revolve of a band that draws both faces of the wall, and that
+    band is the reason this row is interesting: it walks the neck down,
     blends, flares, turns through the wide rim, comes back up the
     inner tube and closes — `.toward`/`.fillet`/`.to`/`.tangent`/
     `.arc_to(End(...))`/`.line` — and every one of those verbs is on the
     bound lattice, in an order the lattice admits.
 
-    Oracle: the bulb carries no closed form, so this row asserts the
-    scene's own discriminating pin — twelve faces, of which exactly
+    This row asserts a discriminating pin: twelve faces, of which exactly
     four are cylinders: the neck wall and the inner tube wall are the
     SAME cylinder about the SAME axis, and the revolve's cosurface
     merge is a run-ADJACENCY decision, so each of the four runs keeps
@@ -2550,8 +2616,7 @@ class TestKlein(unittest.TestCase):
 
     def meridian(self):
         """The band's derived geometry, in sketch coordinates
-        (radius, height) — the scene's own `meridian_at`, at the
-        bottle's own proportions."""
+        (radius, height), at the scene's own proportions."""
         half = self.WALL / 2.0
         sa, ca = math.sin(self.ALPHA), math.cos(self.ALPHA)
         gx = self.R + self.RRIM * (1.0 + ca)
@@ -2624,7 +2689,7 @@ class TestKlein(unittest.TestCase):
         path's left along the profile's +x, so the loop rises along the
         profile's +z and bends over toward +x."""
         path = doc.insert(Node.path(self.spine(legs)))
-        return doc.insert(Node.sweep(self.annulus(doc), path, 0 * deg))
+        return doc.insert(Node.sweep(self.annulus(doc), SweepMotion.path(path, 0 * deg)))
 
     def test_the_loop_sweeps_its_two_arcs_and_lands_on_the_bulbs_axis(self):
         md = self.meridian()
@@ -2854,10 +2919,10 @@ class TestTeapot(unittest.TestCase):
     """Tour scene `teapot` (row 28, demos/tour/src/teapot.rs):
     `shell`'s designated demo, as ONE document — a revolved pot
     hollowed by `Node.shell` and OPENED at its mouth, a revolved lid
-    whose three latitude rims roll through `Node.fillet`, a revolved
-    spout placed against the pot, a `Node.tube` handle, and the two
-    unions: the handle's builds and validates, the spout's builds or
-    refuses typed
+    whose three latitude rims roll through `Node.fillet`, a lofted
+    spout placed against the pot, a `Node.tube` handle, and a union of
+    the pot with each: the handle's builds and validates, the spout's
+    builds or refuses typed
     (`test_the_handle_join_builds_and_the_spout_join_builds_or_refuses_typed`).
 
     Every selection here is a NAME the evaluation answered: the mouth
@@ -2871,9 +2936,9 @@ class TestTeapot(unittest.TestCase):
     The oracles are the scene's own closed forms, restated here from
     the same dyadic constants — never a decimal copied out of a run.
 
-    The Rust scene pins WHERE the spout's union stops (its wall 3);
-    this row does not repeat that pin. It holds the binding's half: a
-    refusal arrives as `EvaluationError` with `kind == "boolean"`
+    The Rust scene joins all three at once, and holds the joins to their
+    operands (`demos/tour/tests/teapot.rs`). This row holds the binding's
+    half: a refusal arrives as `EvaluationError` with `kind == "boolean"`
     carrying the kernel's own DISPLAY prose, never a `Debug` dump.
     """
 
@@ -2919,22 +2984,6 @@ class TestTeapot(unittest.TestCase):
     SPOUT_BORE: ClassVar[float] = 3.0 / 4.0
     #: How many sections the skin is fitted through.
     SPOUT_STATIONS: ClassVar[int] = 7
-    #: And how many ARCS each circular section is authored as. The split
-    #: is left from a mesher refusal that is gone, and a plain `circle`
-    #: is what a person would draw
-    #: (`work/demos/the-teapot-splits-its-spouts-circles-for-a-refusal-that-is-gone.md`).
-    #:
-    #: The sections are ROUND, and at a tight eps that costs the body
-    #: its volume NUMBER rather than its certificate. A circle is
-    #: RATIONAL, so these walls are quadrature faces whose enclosure is
-    #: chased to a reporting target derived from eps, and at
-    #: eps = 1e-12 the walls stop at the budget short of it.
-    #: Tier 3 admits the body anyway -- its +V check consumes only the
-    #: SIGN of the enclosure, and the sign is decided at the round the
-    #: chase stops on, about 450 half-widths clear of zero -- so the Rust scene
-    #: certifies at every eps and its volume ribbon reports the
-    #: SIGN-level bracket where it has no number to report.
-    SPOUT_ARCS: ClassVar[int] = 4
     #: The spout's total bend, root tangent to tip tangent.
     SPOUT_BEND: ClassVar[float] = math.pi / 4
     SPOUT_ROOT: ClassVar[tuple] = (-1.0 / 32.0, 3.0 / 64.0, 0.0)
@@ -3126,23 +3175,98 @@ class TestTeapot(unittest.TestCase):
             out.append((station, self.SPOUT_R0 * (1 - t) + self.SPOUT_R1 * t))
         return out
 
+    def spout_skin_volume(self):
+        """The canal's volume, off its sections and the loft's rules and
+        no quadrature of the kernel's.
+
+        The sections are circles, so the skin at `v` is the ellipse
+        `C(v) + X(v)*cos + Y(v)*sin`, each of `C`, `X` and `Y` the cubic
+        spline through its sections' own. A disc's first moment about its
+        centre is zero, so the skin holds `pi * integral of (X x Y) . C'`,
+        and the bore, the same skin scaled about `C`, `SPOUT_BORE ** 2`
+        of it. The integrand is a polynomial of degree 8 between knots,
+        and five of Gauss's points read it exactly.
+        """
+        degree, count = 3, self.SPOUT_STATIONS
+        r_spine = self.SPOUT_LEN / self.SPOUT_BEND
+        rows = []
+        for i in range(count):
+            t = i / (count - 1)
+            sa, ca = math.sin(t * self.SPOUT_BEND), math.cos(t * self.SPOUT_BEND)
+            r = self.SPOUT_R0 * (1 - t) + self.SPOUT_R1 * t
+            # The centre, and the two radii along the section's axes.
+            rows.append((0.0, r_spine * (1 - ca), r_spine * sa, r, 0.0, 0.0, 0.0, r * ca, -r * sa))
+
+        # The parameters: each of the outer rim's control points' chord
+        # shares from section to section, averaged. Each half turn holds
+        # five, so the points that the two halves meet at count twice.
+        half = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)]
+        shares = []
+        for p, q in half + [(-p, -q) for p, q in half]:
+            at = [[w[k] + p * w[3 + k] + q * w[6 + k] for k in range(3)] for w in rows]
+            chords = [math.dist(a, b) for a, b in itertools.pairwise(at)]
+            shares.append([math.fsum(chords[:j]) / math.fsum(chords) for j in range(count)])
+        params = [math.fsum(share) / len(shares) for share in zip(*shares, strict=True)]
+        params[-1] = 1.0
+        inner = [math.fsum(params[j : j + degree]) / degree for j in range(1, count - degree)]
+        knots = [0.0] * (degree + 1) + inner + [1.0] * (degree + 1)
+
+        def basis(knots, degree, t):
+            last = len(knots) - degree - 2
+            if t >= 1.0:
+                return [0.0] * last + [1.0]
+            b = [float(lo <= t < hi) for lo, hi in itertools.pairwise(knots)]
+            for d in range(1, degree + 1):
+
+                def up(i, d=d):
+                    width = knots[i + d] - knots[i]
+                    return 0.0 if width == 0.0 else (t - knots[i]) / width
+
+                b = [up(i) * b[i] + (1.0 - up(i + 1)) * b[i + 1] for i in range(len(b) - 1)]
+            return b
+
+        # The control points, by elimination.
+        system = [basis(knots, degree, t) + list(row) for t, row in zip(params, rows, strict=True)]
+        for i in range(count):
+            pivot = max(range(i, count), key=lambda k: abs(system[k][i]))
+            system[i], system[pivot] = system[pivot], system[i]
+            system[i] = [x / system[i][i] for x in system[i]]
+            for k in range(count):
+                if k != i:
+                    f = system[k][i]
+                    system[k] = [x - f * y for x, y in zip(system[k], system[i], strict=True)]
+        control = [row[count:] for row in system]
+        slopes = [
+            [degree * (b - a) / (knots[i + degree + 1] - knots[i + 1]) for a, b in zip(p, q, strict=True)]
+            for i, (p, q) in enumerate(itertools.pairwise(control))
+        ]
+
+        def read(weights, points, channels):
+            return [math.fsum(w * p[k] for w, p in zip(weights, points, strict=True)) for k in channels]
+
+        near, far = (math.sqrt(5 + s * 2 * math.sqrt(10 / 7)) / 3 for s in (-1, 1))
+        rule = [(0.0, 128 / 225)]
+        for x, w in ((near, 322 + 13 * math.sqrt(70)), (far, 322 - 13 * math.sqrt(70))):
+            rule += [(x, w / 900), (-x, w / 900)]
+        terms = []
+        breaks = sorted(set(knots))
+        for lo, hi in itertools.pairwise(breaks):
+            for x, w in rule:
+                t = (lo + hi) / 2 + (hi - lo) / 2 * x
+                at = basis(knots, degree, t)
+                (x0, x1, x2), (y0, y1, y2) = read(at, control, (3, 4, 5)), read(at, control, (6, 7, 8))
+                cross = (x1 * y2 - x2 * y1, x2 * y0 - x0 * y2, x0 * y1 - x1 * y0)
+                along = read(basis(knots[1:-1], degree - 1, t), slopes, (0, 1, 2))
+                terms += [w * (hi - lo) / 2 * a * b for a, b in zip(cross, along, strict=True)]
+        return (1 - self.SPOUT_BORE**2) * math.pi * math.fsum(terms)
+
     def spout_loft(self, doc, stations):
-        """The canal: one `Node.loft` through annular sections, each
-        one `SPOUT_ARCS` arcs."""
+        """The canal: one `Node.loft` through annular sections."""
+        centre = (0 * m, 0 * m)
         profiles = []
         for station, outer in stations:
-
-            def arcs(radius):
-                return circle_split(
-                    (0 * m, 0 * m), radius * m, self.SPOUT_ARCS, 0 * rad
-                )
-
-            profiles.append(
-                (
-                    doc.insert(Node.profile([arcs(outer), arcs(outer * self.SPOUT_BORE)])),
-                    station,
-                )
-            )
+            ring = [circle(centre, r * m) for r in (outer, outer * self.SPOUT_BORE)]
+            profiles.append((doc.insert(Node.profile(ring)), station))
         (first, _), then = profiles[0], profiles[1:]
         return doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(3)))
 
@@ -3209,8 +3333,8 @@ class TestTeapot(unittest.TestCase):
             "the mouth disc is the meridian's fourth segment in program order",
         )
         mouth = [bands[seg_mouth]]
-        sealed = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), []))
-        cup = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), mouth))
+        sealed = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), None))
+        cup = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), Opening(mouth, OpeningMode.Flat)))
 
         # ---- the lid: three rims, by name ----
         lid_profile = doc.insert(Node.profile(self.lid_meridian()))
@@ -3324,7 +3448,7 @@ class TestTeapot(unittest.TestCase):
         seg = self.mouth_segment(ev, pot, bands)
         mouth = bands[seg]
 
-        node = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), [mouth]))
+        node = doc.insert(Node.shell(doc.output(pot, 0), Formula.length_in(self.WALL, m), Opening([mouth], OpeningMode.Flat)))
         ev = evaluate(doc)
         body = ev.value(node).body()
         body.validate()
@@ -3489,17 +3613,14 @@ class TestTeapot(unittest.TestCase):
         turn = math.atan2(-self.SPOUT_DIR[0], self.SPOUT_DIR[1])
         print(f"      spout turn: cos {math.cos(turn)!r}, sin {math.sin(turn)!r}")
 
-        # **The closed form a BENT tube still has.** A fitted skin
-        # through seven annuli has no elementary volume; the tube it
-        # approximates does, and it is the same frustum difference this
-        # scene used before the spout bent — because a bend about a
-        # spine through the sections' own CENTRES is volume-neutral.
-        # The volume element is `(1 - k*x) dA ds` with `x` toward the
-        # curvature centre, and a centred section's first moment is
-        # zero, so the curvature term integrates away and what is left
-        # is the STRAIGHTENED tube. The same cancellation runs over the
-        # lateral area.
-        #
+        # **The closed form a BENT tube still has.** A bend about a
+        # spine through the sections' own CENTRES is volume-neutral: the
+        # volume element is `(1 - k*x) dA ds` with `x` toward the
+        # curvature centre, and a centred section's first moment is zero.
+        # So the tube is as large as the STRAIGHTENED one, and the same
+        # cancellation runs over the lateral area. The fitted skin is not
+        # quite that tube: its volume stands two parts per million off,
+        # and the skin's own is `spout_skin_volume`.
         bore = self.SPOUT_BORE
         v_spout = (1 - bore * bore) * self.frustum_volume(
             self.SPOUT_R0, self.SPOUT_R1, self.SPOUT_LEN
@@ -3518,24 +3639,17 @@ class TestTeapot(unittest.TestCase):
 
         # **These walls are RATIONAL, so they are QUADRATURE faces and
         # the answer is an ENCLOSURE**, where every analytic body on
-        # this page publishes a pad of exactly 0. So what is asserted
-        # is the BRACKET -- the straightened frustum lies inside the
-        # kernel's own certified enclosure -- and that oracle
-        # self-calibrates with eps rather than being a bound measured
-        # at one of them.
-        #
-        # This binding runs at the default eps, where the door opens.
-        # The Rust scene runs the same body at 1e-12 too, where it does
-        # NOT: the enclosure is chased to a reporting target its walls
-        # stop short of, at the budget, so there is no volume
-        # NUMBER to bracket against. Tier 3 still certifies the body
-        # there, on the SIGN of that same enclosure, and the tour's
-        # ribbon prints the bracket instead.
+        # this page publishes a pad of exactly 0. An uncut wall is read
+        # once, to its rounding, so the volume's bracket is as narrow as
+        # that, and what is asserted is that it holds the skin's own
+        # volume, whose sums are themselves rounded.
+        skin = self.spout_skin_volume()
         self.assertLessEqual(
-            abs(props.volume - v_spout),
-            props.volume_pad,
+            abs(props.volume - skin),
+            props.volume_pad + 64 * math.ulp(skin),
             "the canal's V is inside the certified enclosure",
         )
+        self.assertLess(abs(skin - v_spout), 1e-5 * v_spout, "the skin is a bent tube's")
         self.assertLessEqual(
             abs(props.surface_area - a_spout),
             props.area_pad,
@@ -3573,7 +3687,7 @@ class TestTeapot(unittest.TestCase):
         # torus loops are carried, matched and seated; and PAST the
         # result's validation, since the vessel's chorded sphere face
         # and the handle's chorded torus face measure through the
-        # rotational lane (the Rust scene retired its wall 2 on this).
+        # rotational lane.
         self.assertTrue(ev.succeeded(handle_join))
         joined_body = ev.value(handle_join).body()
         joined_body.validate()
@@ -3587,8 +3701,7 @@ class TestTeapot(unittest.TestCase):
         self.assertLess(v_join, v_cup + v_handle)
 
         # spout union vessel: the kernel's frontier, which moves as
-        # the kernel grows (the tour's wall 3 pins where it stands). The
-        # row holds what the binding owes either way: a union that
+        # the kernel grows. The row holds what the binding owes either way: a union that
         # builds is a valid body held to the bounds the handle's is,
         # and one that refuses arrives as a typed boolean `EvaluationError`
         # whose message is prose, never a panic or a `Debug` dump.
@@ -3625,9 +3738,9 @@ class TestTorusvessel(unittest.TestCase):
     The oracle is the scene's own closed form at two thicknesses: the
     boundary moved inward by `t` is a foot cylinder, a torus band over
     `u ∈ [-a', a']` and a neck, so the wall is one form evaluated
-    twice and differenced. Row 46 (`torusvesselcup`) stays NO on its
-    named secondary, `Body::merge_coplanar_faces`, which no document
-    node binds.
+    twice and differenced. A quarter of the same vessel (row 58) is held
+    to a cavity summed by slices. Row 46 (`torusvesselcup`) has no test
+    here.
     """
 
     R_FOOT: ClassVar[float] = 5.0 / 64.0
@@ -3698,11 +3811,10 @@ class TestTorusvessel(unittest.TestCase):
         )
         return volume, area
 
-    def vessel(self, doc):
+    def meridian(self):
         """Base disc, foot, lower shoulder, ONE ARC about a centre off
-        the axis, upper shoulder, neck, mouth disc — then the sealed
-        hollow, which is `Node.shell` with nothing designated open."""
-        meridian = (
+        the axis, upper shoulder, neck, mouth disc."""
+        return (
             start((0 * m, 0 * m))
             .line_to((self.R_FOOT * m, 0 * m))
             .line_to((self.R_FOOT * m, self.Y_FOOT * m))
@@ -3719,8 +3831,12 @@ class TestTorusvessel(unittest.TestCase):
             .line_to((0 * m, self.Y_MOUTH * m))
             .line_to(Start)
         )
-        operand = fully_revolved(doc, teapot_axis(), meridian)
-        return operand, doc.insert(Node.shell(doc.output(operand, 0), Formula.length_in(self.WALL, m), []))
+
+    def vessel(self, doc):
+        """The meridian revolved, then the sealed hollow, which is
+        `Node.shell` with nothing designated open."""
+        operand = fully_revolved(doc, teapot_axis(), self.meridian())
+        return operand, doc.insert(Node.shell(doc.output(operand, 0), Formula.length_in(self.WALL, m), None))
 
     def test_a_torus_walled_vessel_hollows_through_the_document(self):
         doc = Doc()
@@ -3764,6 +3880,118 @@ class TestTorusvessel(unittest.TestCase):
         self.assertEqual(len(ev.all_faces(sealed)), 14)
         self.assertEqual(len(ev.all_vertices(sealed)), 12)
         self.assertEqual(len(ev.all_edges(sealed)), 18)
+
+    def quarter_cavity(self, t):
+        """The scene's `quarter_cavity`: a slice is a quarter disc of the
+        moved boundary's radius, less a strip `t` wide along each of its
+        straight sides. The band's slices are summed by Simpson's rule."""
+
+        def slice_area(rho):
+            chord = math.sqrt(rho * rho - t * t)
+            return rho * rho * (math.pi / 4 - math.asin(t / rho)) - t * (chord - t)
+
+        def band(u):
+            return slice_area(self.R_BELLIED + math.sqrt((self.R_TUBE - t) ** 2 - u * u))
+
+        a, steps = self.A_HALF - t, 4096
+        at = [band(2 * a * k / steps - a) for k in range(steps + 1)]
+        summed = (at[0] + at[-1] + 4 * sum(at[1:-1:2]) + 2 * sum(at[2:-1:2])) * 2 * a / steps / 3
+        return (
+            slice_area(self.R_FOOT - t) * self.Y_FOOT
+            + summed
+            + slice_area(self.R_NECK - t) * (self.Y_MOUTH - self.Y_SHOULDER)
+        )
+
+    def test_a_quarter_of_the_vessel_hollows_with_a_wall_behind_its_flat_sides(self):
+        """Tour scene `torusvesselquarter` (row 58)."""
+        doc = Doc()
+        profile = doc.insert(Node.profile(self.meridian()))
+        quarter = doc.insert(Node.revolve(profile, teapot_axis(), Formula.angle_in(90, deg)))
+        hollow = doc.insert(
+            Node.shell(doc.output(quarter, 0), Formula.length_in(self.WALL, m), None)
+        )
+        ev = evaluate(doc)
+        body = ev.value(hollow).body()
+        body.validate()
+        want = self.boundary(0.0)[0] / 4 - self.quarter_cavity(self.WALL)
+        # The cavity's torus wall and its flat ones are bounded by spirics,
+        # and are measured by quadrature: the closed form is in the
+        # enclosure.
+        props = pinned(body)
+        self.assertLess(props.volume_pad, 1e-7 * want)
+        self.assertLess(abs(props.volume - want), props.volume_pad + 1e-12 * want)
+        self.assertEqual(len(ev.all_faces(hollow)), 2 * 9)
+        self.assertEqual(len(ev.all_vertices(hollow)), 2 * 14)
+
+
+class TestBench(unittest.TestCase):
+    """Tour scenes `bench`, `bench60` and `bench90` (rows 44, 53 and 54),
+    demos/tour/src/assembly.rs: a mated bench with a crate on its shelf,
+    turned about a turntable's axis by one document parameter. The
+    documents are `bench_scene.bench`'s; the flat-pack beside the first
+    is `test_assembly_author.TestBenchLayout`'s.
+
+    The oracle is the tour's: every corner is its part's own corner,
+    carried by the translation the model's dimensions state and then
+    turned about the pivot, composed here."""
+
+    def test_the_bench_turns_about_its_pivot(self):
+        scratch = tempfile.TemporaryDirectory(prefix="pncad-bench-")
+        self.addCleanup(scratch.cleanup)
+        store = Workspace(scratch.name)
+        refs = []
+        for part in (bench_scene.post(), bench_scene.shelf(), bench_scene.crate()):
+            store.create(part, missing="refuse")
+            refs.append(DocRef(part.id, content_pin(part)))
+        doc, _, turned = bench_scene.bench(store, *refs)
+
+        section, height = bench_scene.POST_SECTION, bench_scene.POST_HEIGHT
+        length, depth = bench_scene.SHELF_LENGTH, bench_scene.SHELF_DEPTH
+        width, crate_depth = bench_scene.CRATE_WIDTH, bench_scene.CRATE_DEPTH
+        inset = (depth - section) / 2.0
+        top = height + bench_scene.SHELF_THICKNESS
+        # Each part's corner nearest the origin, and its size.
+        parts = [
+            ((0.0, inset, 0.0), (section, section, height)),
+            ((0.0, 0.0, height), (length, depth, bench_scene.SHELF_THICKNESS)),
+            ((length - section, inset, 0.0), (section, section, height)),
+            (
+                ((length - width) / 2.0 + bench_scene.CRATE_SLIDE, (depth - crate_depth) / 2.0, top),
+                (width, crate_depth, bench_scene.CRATE_HEIGHT),
+            ),
+        ]
+        square = [
+            tuple(o + c * s for o, c, s in zip(origin, corner, size, strict=True))
+            for origin, size in parts
+            for corner in itertools.product((0, 1), repeat=3)
+        ]
+        material = 2 * bench_scene.POST_VOLUME + bench_scene.SHELF_VOLUME + bench_scene.CRATE_VOLUME
+
+        prior = evaluate(doc, resolver=store)
+        for degrees in bench_scene.SWINGS:
+            with self.subTest(swing=degrees):
+                swing = math.radians(degrees)
+                doc.apply(DocEdit.set_var_value(VarName("swing"), FreeValue.angle(swing * rad)))
+                ev = evaluate(doc, resolver=store, prior=prior)
+                self.assertEqual(ev.recomputed, 1, "a swing re-runs the copy on the turntable alone")
+                self.assertAlmostEqual(pinned(ev.value(turned).body()).volume, material, delta=1e-12)
+
+                px, py, _ = bench_scene.PIVOT
+                cos, sin = math.cos(swing), math.sin(swing)
+                left = [
+                    (px + cos * (x - px) - sin * (y - py), py + sin * (x - px) + cos * (y - py), z)
+                    for x, y, z in square
+                ]
+                for name in ev.all_vertices(turned):
+                    at = [c.meters for c in ev.vertex_position(turned, name)]
+                    met = [q for q in left if math.dist(at, q) < 1e-12]
+                    self.assertEqual(len(met), 1, f"{name} at {at}")
+                    left.remove(met[0])
+                self.assertEqual(left, [], "every corner is met")
+
+                overlaps = [f for f in run_checks(doc, ev).findings if f.check == CheckId.AtRest]
+                self.assertEqual(overlaps, [], "the seats touch and nothing overlaps")
+                prior = ev
 
 
 class TestTwopeg(unittest.TestCase):
@@ -3876,7 +4104,7 @@ from test_mesh import mesh_signed_volume, unmatched_half_edges  # noqa: E402
 class TestClevis(unittest.TestCase):
     """Tour scene `clevis` (row 52): half a foot, one ear standing on it
     and the ear's hub, mirrored across the foot's own mid-plane, unioned
-    and bored through both ears.
+    and bored through both ears, and its pin through the bore.
 
     The hub is sketched on the ear's outer face. The scene draws the ear
     down to the foot's top, and thins the foot in one edit, which the ear
@@ -3891,10 +4119,16 @@ class TestClevis(unittest.TestCase):
     `2.5 + 13π/256` at the height drawn, and `1.8 + 13π/256` at the
     thinner foot that the scene edits it to. A copy of the half slid
     across the mid-plane has that volume too, so each vertex's reflection
-    is looked for as well."""
+    is looked for as well.
+
+    The document claims the pin's play in the bore, as the scene's does.
+    Python has no door that decides the claim
+    (`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`),
+    so what is checked is that it is recorded, and where the pin stands."""
 
     GAP, EAR, EAR_R, PIN_Y = 0.5, 0.25, 0.5, 1.5
     HUB_R, HUB, BORE_R, PAST = 0.375, 0.125, 0.25, 0.125
+    PIN_R, PROUD = 15 / 64, 0.25
 
     def about_the_pin(self, r):
         return circle((0 * m, self.PIN_Y * m), r * m)
@@ -3927,16 +4161,21 @@ class TestClevis(unittest.TestCase):
 
         mid_plane = plane_on(doc, foot, (0.0, 0.0, 0.0), (0.0, 0.0, -1.0))
         whole = doc.insert(Node.union([half, doc.insert(Node.mirror(half, mid_plane))]))
-        through = 2 * (self.GAP + self.EAR + self.HUB + self.PAST)
-        bore = doc.insert(Node.profile(self.about_the_pin(self.BORE_R)))
-        bore = doc.insert(Node.extrude(bore, through * m))
-        bore = joined(doc, foot, bore, slid(0, 0, -through / 2))
-        return doc, doc.insert(Node.subtract(whole, bore))
+        bore = self.bar(doc, foot, self.BORE_R, self.PAST)
+        pin = self.bar(doc, foot, self.PIN_R, self.PROUD)
+        return doc, doc.insert(Node.subtract(whole, bore)), pin
+
+    def bar(self, doc, foot, r, past):
+        """A round bar about the pin's axis, `past` each hub."""
+        long = 2 * (self.GAP + self.EAR + self.HUB + past)
+        bar = doc.insert(Node.profile(self.about_the_pin(r)))
+        bar = doc.insert(Node.extrude(bar, long * m))
+        return joined(doc, foot, bar, slid(0, 0, -long / 2))
 
     def test_it_builds_at_the_scenes_volume(self):
         for foot_h, straight in ((0.5, 2.5), (0.3, 1.8)):
             with self.subTest(foot_h=foot_h):
-                doc, part = self.clevis(foot_h)
+                doc, part, _ = self.clevis(foot_h)
                 ev = evaluate(doc)
                 body = ev.value(part).body()
                 body.validate()
@@ -3951,6 +4190,26 @@ class TestClevis(unittest.TestCase):
                         any(math.dist((x, y, -z), q) <= 1e-12 for q in at),
                         f"no vertex at the reflection of {(x, y, z)}",
                     )
+
+    def test_its_pin_stands_in_the_bore_and_the_play_is_claimed(self):
+        doc, part, pin = self.clevis(0.5)
+        ev = evaluate(doc)
+        end = self.GAP + self.EAR + self.HUB + self.PROUD
+        body = ev.value(pin).body()
+        body.validate()
+        self.assertAlmostEqual(pinned(body).volume, math.pi * self.PIN_R**2 * 2 * end, delta=1e-9)
+        at = sorted(
+            tuple(c.meters for c in ev.vertex_position(pin, v)) for v in ev.all_vertices(pin)
+        )
+        want = [(x, self.PIN_Y, z) for x in (-self.PIN_R, self.PIN_R) for z in (-end, end)]
+        for got, wanted in zip(at, want, strict=True):
+            self.assertLess(math.dist(got, wanted), 1e-12)
+
+        # As the pin and the part are, whole.
+        seats = [(node, ev.all_bodies(node)[0]) for node in (pin, part)]
+        play = doc.insert(Node.clearance(*seats, at_least=Formula.length_in(1 / 128, m)))
+        verdict = evaluate(doc).value(play).assertion()
+        self.assertEqual((verdict.status, verdict.refusal), ("Refused", "needs_certifying_lane"))
 
 
 class TestMeshCrossCheck(unittest.TestCase):
@@ -4428,6 +4687,10 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
         # as a node, and a profile carried along one. The positive
         # forms are `tests/test_path_sweep.py`, `TestKlein`'s loop and
         # `TestSDuct`.
+        #
+        # `releases` and `least_draft` are the two claims about a mould
+        # (DRAFT-DESIGN DR6). The positive form is
+        # `tests/test_mould_claims.py`.
         self.assertEqual(
             sorted(n for n in dir(Node) if not n.startswith("_")),
             [
@@ -4437,9 +4700,9 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "extrude",
                 "fillet", "grid",
                 "hollow_tube", "instantiate_part", "intersect",
-                "linear_pattern", "loft", "measure", "mirror", "path", "place",
-                "polygon", "profile", "revolve", "shell", "space",
-                "split", "subtract", "sweep", "tube", "union",
+                "least_draft", "linear_pattern", "loft", "measure", "mirror", "path", "place",
+                "polygon", "profile", "releases", "revolve", "shell",
+                "space", "split", "subtract", "sweep", "tube", "union",
             ],
         )
         #
@@ -4472,7 +4735,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "set_constraints", "set_drawn_on", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
-                "set_tolerance", "set_var_distribution", "set_var_unit",
+                "set_shell_open", "set_tolerance", "set_var_distribution", "set_var_unit",
                 "set_var_value", "set_yields", "update_reference",
             ],
         )

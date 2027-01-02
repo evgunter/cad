@@ -237,8 +237,9 @@ mod tests {
             (
                 "cone",
                 CanonicalSurface::Cone {
-                    cos2: p(0.75),
-                    sin2: p(0.25),
+                    radius: p(0.7),
+                    sin: p(0.6),
+                    cos: p(0.8),
                 },
                 10.0,
             ),

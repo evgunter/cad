@@ -370,7 +370,7 @@ fn a_shelled_vessel_of_revolution_certifies_and_its_inverted_rim_does_not() {
         })
         .map(|(k, _)| k)
         .collect();
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", vessel.clone(), tol()),
         t,
         &top,

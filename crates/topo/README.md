@@ -34,9 +34,15 @@ and re-exported by `lib.rs`, and nothing in it is `pub(crate)`. Nothing
 outside imports from it, tests included, and the two operations do not
 import each other. A shared reading refuses with an error type of its
 own. A predicate's name starts with the module that decides the margin,
-and not with a caller's. `scripts/gates/engine-leaves.sh` counts the
-places that still break this, and the count may only fall. When it goes
-red, what you need belongs at the root or lower.
+and not with a caller's.
+
+The compiler holds the insides: they are `pub(in crate::<operation>)`,
+so naming one from outside does not build.
+When you need one there, it belongs at the root or lower. An offer of
+one operation used inside the other belongs at the root too, and
+`scripts/gates/engine-doors-cross.sh` holds that. It reads each
+operation's offers from `lib.rs`'s re-exports and keeps no list of its
+own.
 
 ## Where in the code
 
@@ -49,7 +55,7 @@ Each module's header has its own rules and what it does not do yet.
 | Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Which cells of a result its door made | `made.rs` |
-| Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
+| Whether two faces are one surface or tangent | `carrier_pair.rs`, `contact_verify.rs`, `touch_at_rest.rs` (the line or circle that they touch along), reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface meet at all | `census/one_carrier.rs` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
@@ -59,14 +65,16 @@ Each module's header has its own rules and what it does not do yet.
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
+| A flat face against a region that flat sides bound | `flat_region.rs` |
 | A cell of a chart against a face | `cell_region.rs`, `pcurves/tier3.rs` |
 | Clearance between two sets of faces | `clearance.rs` |
 | Splitting by a plane | `splitting/`, `chord_join.rs`, `ring_path.rs`, `null.rs` |
 | The solid that some shells make | `carve.rs` |
-| Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
-| Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
+| Booleans | `boolean/`: `mod.rs` and `reduce.rs` (find the events), `vtxfac.rs`, `sectors.rs`, `recl.rs`, `tables.rs` (classify), `insert.rs`, `join.rs`, `finish.rs`, `zip.rs`, `one_cycle.rs`, `slit.rs` (build), `glue.rs`, `records.rs`, `nary.rs`, `material.rs`, `combine.rs`, `voids.rs`, `ops.rs`; and `meeting.rs` (which pairs the join takes, and what to advise for the others) |
+| Whether a point is in a face or a solid | `contain.rs`, `region.rs` and its arms `{sphere,spheroid,torus,ruled,spline}_region.rs`, `solid_contain.rs`, `rim_wedge.rs`, `surface_group.rs` |
 | Placed parts | `instance.rs`, `transform.rs`, `separation.rs`, `separating.rs` |
-| Shell, draft and offset surgery | `shell.rs`, `draft.rs` (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Shell, draft and offset surgery | `shell.rs`, `draft.rs` and `draft/added.rs`, what a draft adds against the other solids (`docs/DRAFT-DESIGN.md`), `replace_face.rs`, `offset_general.rs`, `offset_together.rs`, `offset_axial.rs`, `cuts.rs`, `moved_cells.rs`, `merge_faces.rs`; the rules are in `crates/geom-brep/README.md` (O1–O6) |
+| Which way a face leans against a pull, whether a body releases along one, and whether faces have a least draft | `lean.rs` (`docs/SELECT-DESIGN.md` §1), `release.rs` and `least_draft.rs` (`docs/DRAFT-DESIGN.md` DR6) |
 | Queries, read-back, mass properties | `query.rs` (`crates/verbs/README.md` S1), `readback.rs`, `props.rs`, `ray_walk.rs` |
 
 **A door whose argument is about the material takes a finished body. An
@@ -117,16 +125,26 @@ mode or setting changes what glues.
 `StaleContactDeclaration`. A touch between two solids that one operation
 made, with no record, is `UnrecordedContact`. Two copies or two imported
 parts had no operation to decide between them, so there the census
-decides, and writes the record that its next run confirms. A split and a
-shell decide between the solids of their result the same way, but only
-of the cells they **made** (`made.rs`). A cell is *carried* only where the
-door left both the cell and the material round it as they were, and two
-carried cells do to each other what the operand's did ([topology.tiers],
-"An op answers only for what it made"). So an edge of the operand that
-lies on a split's plane is made, though it keeps its place. These two
-doors only take material away, so an overlap that they meet is the
-operand's, and they say nothing of it. A pair that they cannot read is
-handed back beside the body (`MadeRead::unread`) and refuses nothing.
+decides, and writes the record that its next run confirms. A split, a
+shell, a blend and a draft decide between the solids of their result the
+same way, but only of the cells they **made** (`made.rs`). A cell is
+*carried* only where the door left both the cell and the material round
+it as they were, and two carried cells do to each other what the
+operand's did ([topology.tiers], "An op answers only for what it made").
+So an edge of the operand that lies on a split's plane is made, though it
+keeps its place. A pair that they cannot read is handed back beside the
+body (`MadeRead::unread`) and refuses nothing.
+
+A split and a shell only take material away, so an overlap that they
+meet is the operand's, and they say nothing of it. A blend that fills
+and a draft that leans a wall outward add material as well. What two
+solids share now and did not share before is theirs to say, once for the
+two solids: an overlap (`MadeRead::overlaps`), or a pair that they could
+not decide (`MadeRead::undecided`). Either is handed back beside the
+body and refuses nothing. A record that a blend carried
+onto an edge or a vertex it made stands only where this reading finds a
+touch there too, and not the materials meeting or a rest that holds it
+(`census/made_touches.rs`).
 
 Two copies can overlap in one place and rest on each other in another.
 The census then says both: it records a touch where it reads the two
@@ -176,8 +194,9 @@ Between two solids, the census asks of each pair of faces in reach:
 
 - unless a touch it found already says that they meet, whether a
   direction or a depth separates them (`separating.rs`,
-  `census::depth_gap`), or, for two planar faces, a reading in the plane
-  of one of them (`census::in_plane`);
+  `census::depth_gap`), or, where one is an elliptic wall, a gap all round
+  its axis (`census::elliptic_gap`), or, for two planar faces, a reading
+  in the plane of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.
   The meeting has to read as rest.
 
@@ -224,7 +243,25 @@ cells touch. It does not say that the materials keep apart, and it
 excuses no meeting and no face from being read. So every meeting of two
 solids is read for its sides, whether a sweep found it or a record named
 it. At a point, it is read once for the pair of solids, from every face
-that each has there.
+that each has there. Where an edge of each crosses the other, the two edges
+answer if they rest, and every cell of both solids answers otherwise.
+Such a rest leans on the census finding every other two cells there as a
+touch of their own, which it searches for and does not prove. *Not yet*:
+such a point with a curved wall there beside the two edges, which keeps
+the crossing that the edges read, and an edge that touches a round face
+that is hollow, or beside another curved wall
+(`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`),
+and a touch whose curved face or edge no reading reaches is held on its
+record, or on the confirmed pair that answers for it
+(`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
+
+The census reads all of these. The gate reads them but for a point that
+two solids share. At a vertex, or where two edges cross, it confirms the
+point, and where the solids lie is asked of the whole pieces (*Two solids
+are each outside the other*, below). *Not yet*: where an edge of one
+touches a face of the other inside both, it confirms the point, and
+nothing asks where the solids lie
+(`work/censusread/the-gate-reads-no-side-where-an-edge-touches-another-solids-face.md`).
 
 A refusal advises moving the geometry until the faces clearly touch or
 clearly part (`CONTACT_RECOURSE`). It does not mention a tolerance,
@@ -243,11 +280,14 @@ of touch it is follows from the two cells.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
-  the face. The edge has no normal of its own to face the other way, so
-  its side is its material wedge, which must lie clear of the face's
-  material. *Not yet*: a curved edge that lies in a face has no reading,
-  nor has the side of an edge whose own face is tangent to the other face
-  where one of the two is a cone
+  the face. Against a plane the edge may leave the surface past the
+  face, so long as it is on it at both ends of that piece. One that
+  leaves it over the face touches the face at a point, however slight
+  the angle, and is no curve touch. The edge has no normal of its own
+  to face the other way, so its side is its material wedge, which must
+  lie clear of the face's material. *Not yet*: a curved edge that lies
+  in a face has no reading, nor has the side of an edge whose own face
+  is tangent to the other face where one of the two is a cone
   (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
   `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 - **A point touch** is two cells whose insides meet at separate points
@@ -261,6 +301,20 @@ of touch it is follows from the two cells.
     near it over an arc whose length is enclosed. The bend is a sign the
     enclosure proves, so a slight bulge is read as one, and both faces
     must hold the whole arc.
+  - **A spline edge on a plane** touches where it turns back from the
+    plane once, inside a knot span or at a knot, with the turn's height read
+    as a coincidence (`crates/geom-brep/src/curve_face/composite.rs`). The
+    record names the edge and the face, and no point. At rest every touch of
+    the edge with that plane has to be inside a face that the edge is on
+    record with, and the walls beside it are read against the plane as rising
+    from there.
+  - **What stands beside a spline wall's touch** is clear of the wall where
+    it lies on the plane or behind it, and off the wall's near part. The near
+    part is held in a ball, outside which the whole wall stands over the
+    plane by more than the reading's pads. It is read the same whether the
+    wall touches inside itself or at its own edge. *Not yet*: a wall that
+    comes near the plane at two places has the one ball about both, so what
+    stands between them is undecided.
   - **An edge that ends a line touch** has its point on that line. Where
     a face–face record says that a face the edge bounds touches the other
     face, or a carried record of an edge that the operation merged into
@@ -270,10 +324,11 @@ of touch it is follows from the two cells.
     beside it, it is read against the surface.
 - **A patch** is two faces on one surface, facing opposite ways, whose
   areas definitely overlap. The overlap is exact where both outlines are
-  straight lines in the chart, as on a plane, or on a cylinder cut
-  square. Any other outline refuses, typed. No overlap means that the
-  record is stale. The area is never sampled, because a sample can miss
-  a hole.
+  straight lines in the chart, as on a cylinder cut square, or arcs of
+  circles and ellipses on a plane. Any other outline refuses, typed. No
+  overlap means that the record is stale, two faces that only touch along
+  their boundaries included. The area is never sampled, because a sample
+  can miss a hole.
 - **A vertex record** cites the decision that two vertices are one.
   Where a chain of such decisions implies it, it cites every one on each
   shortest chain.
@@ -303,6 +358,11 @@ four.
 | `Tangent` | two, touching along a certified curve | not claimed |
 | `Junction` | two, both ending on one circle | aligned, and no touch is claimed |
 
+**Two faces are glued only where they meet**, on one surface or on two
+that touch. A pair shown apart is no contact, however near its surfaces.
+*Not yet*: a pair that no reading answers is glued
+(`work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`).
+
 **A pair is decided once, where it is glued**, on both faces and every
 face that would move with them (`[topo.one-record.boolean]`). Its class
 is that record, and every later step reads it from there and measures
@@ -331,12 +391,16 @@ at fault (`CuspEdgesMissing`, `MaterialOnBothSides`).
   and `κ_rel` clear of zero. Two samples whose normals agree at one and
   oppose at the other have a crossing between them.
 - *`Junction`*: both faces end on one circle, the material fills half a
-  turn all round it, the two leave it on opposite sides, and each
-  operand's own edges there are convex. It needs no `κ_rel`, because
-  beside the rim the two faces do not meet: each runs on where the other
-  stops. So a straight tube may leave a bend smoothly although `κ_rel`
-  is zero at two points of the rim. Short of all four it is read as a
-  tangency.
+  turn all round it, the two leave it on opposite sides, and, where they
+  share a length of it, each operand's own edges there are convex. It
+  needs no `κ_rel`, because beside the rim the two faces do not meet: each
+  runs on where the other stops. So a straight tube may leave a bend
+  smoothly although `κ_rel` is zero at two points of the rim. Two faces
+  that share only points of the circle, as where a cut crosses a pipe's
+  joint, are not side by side anywhere along it, so no edge's convexity
+  bears on them. Two that share nothing of a circle whose surfaces run on
+  smoothly are not in contact there. A rim where any of this is not shown
+  is read as a tangency.
 
 **A continuation is not a contact**, so no record states one. Two flush
 walls at rest are a *flush pair*, which the assembly's check reports
@@ -354,10 +418,19 @@ is the operation's fault.
 **A seam is a joint of the result where two surfaces meet smoothly.**
 Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
-edge under a cut, and nothing at all. Where the four facts above hold,
-the pair is a `Junction`. The seam keeps the rim's own description:
-`TangentIntersection` where `κ_rel` is clear of zero along it, and
-otherwise the pair of surfaces.
+edge under a cut, and nothing at all. Where what a `Junction` needs holds, the
+pair is one. The seam keeps the rim's own description:
+the row that both walls share, where it is a side of two spline walls'
+charts; `TangentIntersection` where `κ_rel` is clear of zero along it; and
+otherwise the pair of surfaces. A row's curve is known in advance, so no
+second order is asked of it: its certificate holds each wall's side to the
+edge, at the edge's own parameter, and reads the touch along the whole of it.
+A side that runs along the edge at another speed refuses there. *Not yet*: a
+smooth seam of a spline wall that is no such row refuses,
+since the second order has no reading of a spline. That is one inside a
+wall's chart, and one between a spline wall and a wall of another kind, as
+where a cylinder stands under a loft that leans off its rim
+(`work/sectarms/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
 
 **An edge that only touches the other operand's surface is not an
 event.** An edge may end on that surface and never cross it, and then
@@ -376,6 +449,11 @@ the *one-sided cover*:
   A tangency round a shared axis does count, whatever the kinds, since
   its pose proves the side.
 - **The side comes from the parent carrier**, and never from a value.
+- **A sector that no reading shows off the other face is on that side**, at a
+  tangency whose cover is recorded: its face is too short there to leave the
+  other's tangent plane by ε. A pair of sectors that both read so crosses
+  nowhere. Where the two faces do not both run beside a bound, the cover gives
+  it no side (`sectors::tangent_lump`).
 - **At a junction whose kinds prove no side**, the end's root belongs to
   the junction, and no cover is claimed. The edge has to leave on its
   own side of the rim, over a window that holds no other root
@@ -389,12 +467,14 @@ the *one-sided cover*:
   circle. The pose is asked once, where the pair is glued
   (`meet_at_the_rim_alone`), and a junction whose pose does not show it
   is read as one whose kinds prove no side. It holds of a sphere with a
-  cylinder or a cone, and of a ring torus with a plane, a cylinder or a sphere.
+  cylinder or a cone, of a ring torus with a plane, a cylinder, a sphere or
+  another ring torus, and of some ring tori with a cone.
   - A cone's surface is both its nappes. A plane through the axis cuts it in
     two lines, one the mirror image of the other. A sphere on the axis is its
     own mirror image, so both lines touch it at the one circle and nowhere
-    else. A torus with a cone claims nothing: the other line may cross the
-    tube.
+    else. A cone's other line may cross a torus's tube, so the pose of
+    those two shows the circle to be all they share only where it decides
+    that line clear of the tube.
   - Two surfaces the band reads as touching may cross beside the circle, by
     less than the band. Then they stand within the band of each other the
     whole way, and one circle says where they meet.
@@ -403,15 +483,10 @@ the *one-sided cover*:
     within the band of that surface, so a reading against it decides nothing.
     The edge touches where it meets the circle, and there it is placed in the
     face. A plane face still reads an edge against its plane.
-  - Either of the edge's two faces may say so, and one is enough. It says so
-    where the side of the other surface that the face is on is read. A corner
-    of the face that is in band of that surface can leave the side unread, and
-    then the face says nothing.
-  *Not yet*: an edge's end is still read by its side of the other surface,
-  so a cut a little off the circle refuses
-  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
-  and two tori about one axis claim nothing, though they touch once too
-  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
+  - Both of the edge's faces are asked, and an end of the edge on either's
+    circle is on the circle. An end off it touches nothing, however near the
+    other surface it is: that nearness is how slowly the two surfaces part.
+    Which side of the other surface the face is on is not asked.
 - **How an edge leaves a junction's circle** is by the side its own surface
   is on, at any junction whose glue holds that side. An edge lies on both its
   faces, so either's junction says it: a flat side of a quarter ball leaves by
@@ -466,7 +541,9 @@ the result. So:
 - a touch is the tool's own decision, carried on and not decided again
   ([coincidence.booleans]). A planar face record between two solids is
   taken at its word, as a `Rest`. A false one refuses where the union
-  reads the glued faces, and never builds;
+  reads the glued faces, and never builds. No record says how the walls
+  beside a seat lie, which may be flush or tangent across it, so the union
+  of its two solids alone reads that;
 - an overlap is on no record, so it is read (`[topo.one-run]`). Only the
   solids that a seat or an overlap joins are united, and any other stands
   as it is. A record between two solids does not say that they overlap
@@ -483,20 +560,27 @@ the result. So:
 - a record that says less than a planar face record refuses
   `ToolSeatUnread`: one between curved faces, which may be an area or a
   line, or one between lower cells of two solids that do not overlap, where
-  the union is told of nothing but seats: the two have one, or seats alone
-  join their group. Any other two solids of a group are judged by their own
-  union, which has every meeting of theirs in it. A solid that touches itself
-  over an area is `TouchesItself`. `ToolFuseRefused` is a refusal of a union, or a pair
-  that the target reaches and no reading decides;
+  they have a seat or seats alone join their group. Any other two solids of a
+  group are judged by their own union, which has every meeting of theirs in
+  it. A solid that touches itself over an area is `TouchesItself`.
+  `ToolFuseRefused` is a refusal of a union, or a pair that the target
+  reaches and no reading decides;
 - the result is told in the tool's own cells, and not in the union's
   (`boolean/material.rs`). An edge that the union made has no such cell,
   so the naming is told what each is: a piece of an edge of the tool, or a
   seam between two of its solids, with the tool's faces on either side
-  (`BooleanNaming::operand_edge`). *Not yet*: a point that the union made,
-  and an edge that it joined of an edge of the tool and a seam, are not
-  told, and a cut that keeps one refuses its names
-  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`,
-  `work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+  (`BooleanNaming::operand_edge`). What the union took of the tool's faces
+  is told beside what the cut did (`LostRegions::fused`), since either can
+  divide a face of the tool. Where the union merged several faces of the tool
+  into one, a region of the cut under it is read against each, and holds
+  those that it meets (`Through::read_regions`). A reading in band is
+  refused, and never answered with all of them. An edge that the union
+  joined can be several of the tool's, or one of them and a seam, whatever
+  key it kept. The naming reads each by where it lies
+  (`crates/editor-core/src/names/README.md`, "Flush edges"). *Not yet*: a
+  point that the union made is not told, and a cut that keeps one refuses
+  its names
+  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
 
 **A point is asked of a body solid by solid.** `[topo.body-material]` A
 body's material is the union of its solids' materials (`BodyMaterial`).
@@ -522,15 +606,62 @@ result with each. One run holds it once. So:
   of an operand that a solid of the result holds are asked whether they
   overlap, and refuse `SolidsOverlap` if they do. So are two of which one
   has no face left: the other operand holds that one whole, so whatever
-  overlaps it was joined with it. Where `t` lies wholly inside both, the
-  assembly comes back as it was. The gate's own refusal of two joined solids
-  that rest on each other comes after;
+  overlaps it was joined with it. Where `t` lies wholly inside both, it
+  adds nothing to either and joins no two, so the assembly comes back as it
+  was: `[topo.by-solid]` answers so. *Not yet* in one run, which refuses there
+  (`work/bypiece/a-union-with-a-solid-inside-both-of-two-overlapping-pieces-refuses-in-one-run.md`).
+  The gate's own refusal of two joined solids that rest on each other comes
+  after;
 - a pair not decided refuses as one that overlaps does, and says what
   stopped the reading. To take it for a touch could keep the shared
   material once.
 
-*Not yet:* a run for each solid
-(`work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`).
+`[topo.by-solid]` is the door that answers there.
+
+**A Boolean of overlapping solids is a run for each.** `[topo.by-solid]`
+`(p ⊔ q) − t` is `(p − t) ⊔ (q − t)` ([operations.operators]), and one run
+cannot state it where `p` and `q` overlap (`[topo.one-run]`). Today's means
+is `boolean_by_solid`:
+
+- a solid that overlaps another of its operand, or that no reading at rest
+  shows to hold nothing in common with another, is a run of its own. The
+  others are read in one run. A solid run by itself is right either way, so
+  a pair that is not decided needs no decision. A cut's tool is always read
+  whole, as its material;
+- each run is published with the solids that it read, and its naming is
+  about the operands as the caller holds them;
+- the result says which solids of each operand each of its solids comes
+  from, in one form for one run or many (`SolidRuns::from`): a part of one
+  for a cut's target and for each side of a meet, every one it joins for a
+  union, and for a cut's tool those that left it a wall. The faces tell,
+  and of a solid that no face tells of, one that lies inside another, a
+  point of it does. Where neither decides it says which it may be, of those
+  whose boxes are not apart from its own;
+- a contact recorded between two solids of an operand that two runs read is
+  carried onto what the runs left of it, by the one carry of records, and
+  cites the operand's record ([coincidence.booleans]). One that lands
+  nowhere went with the material that a run removed. A cut's tool has
+  none: every run reads it whole, as one material, and its walls are that
+  run's;
+- what two runs' results do to each other where no one operand holds both
+  cells is read once, by the gate that every door has for what it made
+  ([topology.tiers]): a cell that a run made against any of another run's,
+  and a cell of A against a cell of B, each kept as it was. A touch there is
+  the operation's own record. An overlap is the operand's, and is not said
+  again. A vertex or an edge on the bound of a rest is held by the rest's own
+  record, so the gate puts it on none of its own. One run may, where a cut
+  makes a corner there;
+- a union joins two solids of its two operands where their own union is
+  one solid, and leaves every other solid standing. One that would so
+  fuse two overlapping solids of one operand refuses `SolidsOverlap`,
+  as `[topo.one-run]` says of one run. A solid that lies inside each of
+  several is of each, and joins none to another;
+- each run is the pair Boolean whole, so it settles how the pieces that it
+  joins meet, or refuses. No solid is joined of what two runs left.
+
+*Not yet*: a document's Boolean reads an overlapping pair whole where it
+is no assembly's
+(`work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`).
 
 **C5 — The gap between two faces is a signed length.** It is the
 distance from the outer face's surface to the point of the inner one
@@ -683,6 +814,10 @@ a maker and its undoer: `mvfs`/`kvfs`, `mev`/`kev`, `mef`/`kef`,
 `kemr`/`mekr`, `kfmrh`/`mfkrh`. With them goes `ring_move`, which is not
 an Euler operator. It moves a hole from face to face within a shell,
 because `mef` does not sort the holes of the face that it divides.
+Inside the crate one more step deletes topology: `delete_lone_ring`
+(`strut.rs`), a ring that is a lone vertex, with its vertex. It is `mekr`
+and the `kev` of its bridge taken as one, so that no bridge is drawn. It
+proves everything before it writes, and leaves the body that the pair does.
 
 - **An operator does all or nothing.** Everything that can fail is
   checked before anything changes, and a refusal uses no key.
@@ -717,7 +852,9 @@ promises. Here is how each is checked.
   them ([topology.tiers]). The outward normals at the edge say which
   case it is.
   - *They agree*: the faces run on to opposite sides of the edge, so they
-    part at any angle, curvature and width, and nothing more is asked.
+    part at any angle, curvature and width, and nothing more is asked than
+    that they agree, along the whole edge. Where that is not read, the
+    class decides as it does below.
   - *They oppose*: one face stands over the other, with a thin blade of
     material or a thin slit between. Its thickness is what is asked.
     Today's means: over the shorter face's run `R`, the greatest of
@@ -733,15 +870,54 @@ promises. Here is how each is checked.
   band by that length. An edge that is not, and has no certificate as a
   tangency (`crates/geom-brep/README.md`, C7), is undecided, and the
   reader refuses.
-- *Not yet*, for both: check 4 asks every edge for the class, at the
-  farther face's run and by the angle alone, and refuses one that it
-  cannot decide
-  (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`,
-  `work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
+- Where the normals agree and the class is undecided, check 4 keeps for
+  the edge that its faces run on and that its turn is not told
+  (`EdgeClass::Open`). It is no tangency, and the embedding question
+  concedes no zero rate beside it. A corner at one station and a tangency
+  at another is one class, a crease's or an open edge's; a convex corner
+  and a concave one are two, and refuse.
+- *Not yet*: the class, and the thickness of a blade or a slit, are read
+  at the farther face's run and by the angle alone
+  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
+- **A corner turns only where the faces lie flat**, at a vertex or inside
+  an edge ([topology.conventions]). Each piece of an edge that is cut at a
+  fold is by itself a sound crease up to its end, so the vertex is asked,
+  however it came to be there: cut by hand, by a Boolean, or read from a
+  file. A fold or a pinch refuses, and names the vertex and both edges
+  (`TurnFolds`); one that is not told refuses as undecided
+  (`TurnUndecidedAtRest`).
+  - *The vertex* is one that two edges between the same two faces share
+    with nothing else, the corner turned one way on the one and the other
+    way on the other. It is asked where checks 1 to 6 found nothing. A face
+    has one normal there, since no face chart holds a crease (check 1,
+    `CreasedSurface`), so a corner that turns there closes there. At a
+    cone's or a spindle's apex, or where a side of a spline chart is one
+    point, a face has no normal: a corner may turn there with nothing
+    folded, and the check says nothing. *Not yet* where a third edge ends at
+    the vertex too: a fold that is cut there passes
+    (`work/loftmatch/a-fold-cut-where-a-third-edge-ends-passes-tier-3.md`).
+  - *An edge that check 4 could not class* along its whole length may hold
+    the fold itself, in a stretch by its end that the class was not read
+    through. It is asked for each turn inside it, and one that is decided a
+    fold or a pinch refuses (`EdgeTurnFolds`), whatever another turn of the
+    edge leaves undecided. *Not yet*: where none is decided the edge is left
+    with no class, and nothing says that it is undecided
+    (`work/loftmatch/an-edge-with-no-class-whose-turn-is-not-decided-passes-tier-3.md`).
+    Beside a vertex an edge with no class has the turn that it is decided to
+    have just past ε from there.
+  - *An edge whose faces are read to run on* (`EdgeClass::Open`) holds no
+    fold, and is not asked.
+  - Today's means: the reading that the loft takes before it cuts
+    (`geom_brep::WedgeWalk::changes`, `turn_beside`, `stands_at`), between
+    two rows or a row and a plane, and at a vertex between two analytic
+    faces too. *Not yet*: a spline face beside a curved analytic one, and a
+    spline face with no certified image of the edge
+    (`work/loftmatch/a-turned-vertex-beside-a-spline-face-with-no-row-is-not-read.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
-  is legal only if `κ_rel` is clear of zero, and is then stored as the
+  is legal only if `κ_rel` is clear of zero. It is stored as the row of
+  both its faces' charts where it is one, and otherwise as the
   `TangentIntersection` that it is, wherever the tangent certificate can
   prove it. The two are legal together, as each is the other reversed.
   This admits no lamina, whose sheets part nowhere.
@@ -750,7 +926,13 @@ promises. Here is how each is checked.
   of exactly half a turn is a face going on, and the sectors are
   disjoint. So a doubled cusp is two edges at one place. A face that
   touches an edge from outside its wedge leaves one edge, and a contact.
-  No face passes through an edge's material.
+  No face passes through an edge's material. *Not yet*: a Boolean whose
+  join would pair the sheets otherwise, on a line or on a curve, refuses
+  (`BooleanError::CoincidentWedges`,
+  `work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`);
+  and two curved edges pass whose meeting is not read, or whose sheets are
+  not proved apart between the points read
+  (`work/sectarms/the-result-gate-passes-two-curved-edges-whose-meeting-is-not-read.md`).
 - **Such a line that ends inside a face** is a ring of that face with no
   area, which bounds nothing. Where it reaches the face's boundary it is
   a slit of that loop. Where it closes inside the face, it cuts the face
@@ -800,7 +982,26 @@ promises. Here is how each is checked.
   no loop of a planar face crosses itself (`loop_crossing.rs`). Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
-  handed over. A spline edge that turns back within the band's escalation
+  handed over. Two parts that touch leave touching sections on a face
+  that a boolean cuts across them. Where a record it carries names two
+  cycles of one face that meet at a point, the boolean makes them one
+  cycle that passes a vertex there twice (`boolean/one_cycle.rs`). Where a
+  circle had only the vertex the op gave it, the touch's vertex replaces that
+  one. A cycle that touches itself can leave the face in two regions that
+  meet at a point: the face lies between the two passes on both sides there,
+  and not the void. A boolean divides a planar face so left, as its last step
+  (`boolean/cut_apart.rs`): it joins the two passes by one vertex, at a
+  point that a record of the result states, and at no other. Where it is not
+  read whether the face is cut apart, the result gate answers first, and a body
+  that it passes is refused (`FaceCutApart`). So where touches
+  close a round (three rods, each on the other two), each of them is a
+  vertex, and the region that they close round is a face. *Not yet*: the gate
+  admits such a face, where its touch is recorded
+  (`work/borders/the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point.md`),
+  and a curved face is not divided
+  (`work/borders/a-curved-face-cut-apart-at-a-point-stays-one-face.md`).
+  Any other touch of a cycle with itself is left as its record.
+  A spline edge that turns back within the band's escalation
   of one place is undecided, as the band cannot tell it from a cusp. So
   is one with two knots nearer each other than its control points are
   held (an `Interval` net 1e-10 m wide, at the default ε), as which way it
@@ -813,14 +1014,16 @@ promises. Here is how each is checked.
   the band between; and, at the least ε, a crossing close beside a narrow
   crease. Tier 3 refuses the loop undecided
   (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
-  *Not yet*, on a spiric, spline or periodic edge: two cycles that meet
-  where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-  *Not yet*, off the plane: two cycles that meet so, on a spline chart only
-  on a face the region arm exempts (`one_region.rs` lists them)
-  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
+  *Not yet*, off the plane: two cycles that meet where neither has a
+  vertex, on a spline chart only on a face the region arm exempts
+  (`one_region.rs` lists them;
+  `work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
+  Two loops apart along a wall can touch in space where the wall comes back
+  on itself, which this rule does not ask. *Not yet*: no gate asks the
+  embedding question, which does
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read
@@ -847,8 +1050,8 @@ yet*, against that:
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
 - a gate asks for the record of only the touches that tier 3 hands it
-  (a split's and a shell's reads those of the cells they made between two
-  solids as well), so any other touch that no record names is finished at
+  (a split's, a shell's, a blend's and a draft's reads those of the cells
+  they made between two solids as well), so any other touch that no record names is finished at
   tier 3
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the
@@ -888,12 +1091,29 @@ into pieces, or *removed*. One carry reads that, for every operation:
 - **Between two cells that the operation made**: a split has one plane,
   so where its cells meet is where the record says. A boolean cuts with
   many surfaces, so it decides each such meeting, and the landing cites
-  that decision too. Any other operation refuses.
+  that decision too. A blend's gate reads the cells that the blend made
+  against the other solids, so between two solids the carry leaves the pair
+  to it. Any other operation refuses.
+- **A touch is recorded once.** Where a planar piece rests over an area of a
+  planar face, their rest holds its bound too, so the record of the two faces
+  is the record of what the operation made on that bound. A split says of two
+  cells that its plane made, one on each piece, that they meet, and keeps that
+  record too. Two faces that touch along a line or at a point alone hold no
+  more than that, and a cell made beside such a touch has its own record.
+- **What an operation made is new, and not where the touch was.** The carry
+  asks a made cell only whether the touch went there. For an operation whose
+  gate reads what it made, as a blend's does, a made cell that does not read
+  is no lost touch where the record landed elsewhere: the gate records what it
+  does to another solid, or says that it did not read it.
 - **Landing on nothing**: the record is used up where the touch itself
-  was removed, or where the two sides went to different bodies.
-  Otherwise it is stale. A cell that was not accounted for refuses.
-- **A cut copies a cell that lies on it once for each run of material
-  that the cell bounds there**, and says so where it makes the copy.
+  was removed, or where the two sides went to different bodies. An
+  operation that removes part of a cell names that part and the body it cut
+  it in, and the touch is read against it there. Where the touch is there and a
+  piece that is left of the same cell does not read, that piece is a cell that
+  the operation changed, so the operation decides its touches: a blend's gate
+  reads it, and any other operation refuses. A cell that the operation did not
+  change is never read afresh. It keeps its record, or the operation refuses.
+  Otherwise the record is stale. A cell that was not accounted for refuses.
 - **A cut copies a cell that lies on it once for each run of material
   that the cell bounds there**, and says so where it makes the copy.
 - **A cell that replaces another without holding it**, as a blend
@@ -931,10 +1151,30 @@ how a touch is kept.
   two surfaces is no answer by itself, since the two may stay within the
   band of each other over all of one face: it parts them only where a known
   point of each face is past the band from the other's surface
-  (`census/off_surface.rs`). Pieces that share a point or a line are
-  joined, and pieces that stay two solids are not
-  asked about. *Not yet*: two pieces that overlap
+  (`census/off_surface.rs`). A spline face is parted from any other by the
+  part of its wall that it covers (`census/spline_apart.rs`). A pair left
+  unread, such as a wall merged from both pieces and a face that it
+  borders, is asked again of the operand's own faces, and is parted where
+  every two that it came from are (`Held::apart_at_rest`). Pieces that stay
+  two solids are not asked about. *Not yet*: two pieces that overlap
   (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
+- **An op settles how the pieces it joins meet, or refuses.** Two solids
+  of one operand that end in one solid are joined where the op can show
+  that they meet nowhere, or where a tie says where they do: a record, or
+  a point that both hold. Otherwise it refuses `JoinedTouchUnsettled` and
+  names the two (`boolean/ops.rs`, `settles_the_pieces_it_joins`). Inside
+  one solid the census reads no two curved faces against each other, so
+  what it says of the result is no answer. Today the op asks, in turn,
+  whether each two faces of theirs are parted in the result, then what
+  the operand's own census leaves open between the two solids, and then,
+  where that is no more than that it could not look, whether a union of
+  the two alone reads them to meet nowhere. Two pieces within the band of
+  each other refuse as well, since that cannot be told from a touch. The
+  split joins no two solids of its operand, and the other operations keep
+  each solid's shells in a solid of its own. *Not yet*: two curved faces
+  that a tie says meet at one place may touch at another
+  that the census could not read
+  (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.
@@ -943,7 +1183,11 @@ how a touch is kept.
   `merge_coplanar_faces` removes them, and merging is never silent. A
   boolean merges its own output as its last step, since the seam makes
   such pairs. A planar group that it cannot merge refuses, so that its
-  output can always be an operand.
+  output can always be an operand. A curved face with a hole keeps one
+  edge as a bridge to it where the seam crossed the face more than once.
+  *Not yet*: which piece stays is a fact of the document. It follows the
+  order in which the join made the cells
+  (`work/selftouch/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`)
 - **Edges at rest are maximal.** A vertex is *joinable* where exactly
   two edges meet, between the same two faces, and are one curve: they
   lie on one curve of one pair of surfaces, or on one row of one chart,
@@ -953,7 +1197,14 @@ how a touch is kept.
   where it rested on reading a carrier, unless both edges are pieces of
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes
-  (DESIGN [topology.conventions]).
+  (DESIGN [topology.conventions]). *Not yet*: one that stands on a point
+  with another vertex, unless a boolean's records tie the two, both are of
+  one shell and all their edges are lines (`edge_join::tied`), or a record
+  names it and it is its shell's only one there (`edge_join::free_vertices`).
+  Joined, their edges would touch where no record says so
+  (`work/borders/a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first.md`),
+  and two shells' are not paired yet
+  (`work/borders/lumps-that-touch-along-a-line-keep-a-vertex-where-their-edges-run-on.md`).
 - **A closed edge keeps one vertex, its *conventional vertex***,
   wherever it falls. That place is the kernel's choice, so it has no
   identity of its own: it is named for its edge, and a reference or a
@@ -964,7 +1215,9 @@ how a touch is kept.
   edge that it makes, or, where that edge's end owns the touch
   (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
   carry decides which, for every operation that joins or merges
-  (`boolean/records.rs`, `landings`). *Not yet*: a touch on another edge
+  (`contact_records.rs`, `landings`). A boolean fuses two vertices of
+  its result after its merges, where they cut a face apart
+  (`boolean/cut_apart.rs`), and drops the record that said they touch. *Not yet*: a touch on another edge
   that the joined one meets twice
   (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
@@ -985,8 +1238,9 @@ does not carry its facts over
 Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
-is decided again.** An edge's class, a tied vertex, a pole: the question
-reads them from the verdict.
+is decided again.** An edge's class, a tied vertex, a pole, an edge that
+lies on both its faces' surfaces: the question reads them from the
+verdict.
 
 **Faces that share nothing** are more than K·ε apart.
 
@@ -1045,9 +1299,17 @@ and a corner is read by its angle only in a cell that holds the corner
 and little else. So a cell still wider than a small multiple of ε, today
 16, is split on, and the question counts those splits: today 2,048. A
 question that runs out of them refuses as it does at the share, by the
-same name. A caller that sets a larger share is answered at its own. What this gives up: a corner beside an edge shorter than
-about that width refuses on a large face, as does one that needs more
-splits.
+same name. One pair of cells left open refuses the question, so to find
+that pair soon the splits go to one pair at a time: after the first few of
+each two faces, today 256, a pair is taken as fine as it goes before the next
+is begun. Those first few go to every pair alike, a level at a time, since a
+crossing is an answer too and may lie in another pair. The order never costs a
+certificate, which needs every pair read. A caller that sets a larger
+share is answered at its own. What this gives up: a corner beside an edge
+shorter than about that width refuses on a large face, as does one that
+needs more splits. A crossing found only after the first few, or two places
+shown to coincide, may be told as a refusal, and then which of the two is told
+may turn on the order of the faces.
 
 **A cell beside what is shared is read as one that holds it.** The proof
 starts from what the two faces share, so a cell that does not reach it can
@@ -1059,6 +1321,34 @@ Whatever growing takes in is read too. *Not yet*: a straight edge on a curved
 face is not grown to, nor is a vertex of one, nor one of two faces that share
 an edge elsewhere
 (`work/embedgate/a-cell-beside-a-shared-vertex-is-grown-to-it-between-two-planes-that-share-no-edge-alone.md`).
+
+**A place that has two names is one place.** A spline chart that closes
+holds its seam at both ends of its knot domain, so a face asked against itself
+there would meet itself at no distance. The question reads such a face in one
+lap of the chart's cover, on the net its volume is read on, and a face on one
+side of the seam over the part of the domain that stops short of the other side.
+A clearance between two faces has no such need, and keeps the whole domain.
+Two places of one face that the wall itself joins within ε, round the seam or
+not, are one place too, and no crossing. Taking them for one proves nothing:
+their cells stay to be certified, or refuse. *Not yet*, and refused, by name or
+at the floor:
+
+- a face that winds the chart with no edge along its seam
+  (`work/embedwalk/a-seamless-face-round-a-closed-spline-wall-is-refused-by-the-embedding-question.md`);
+- one wrapped once round and cut off the seam
+  (`work/embedsmooth/a-face-wrapped-once-round-a-closed-spline-wall-is-refused-at-its-own-cut.md`);
+- one whose loops span more than a lap though no line across it does, as
+  between two slanted cuts;
+- one that touches both ends of its lap at a point or along part of an edge,
+  which is split to the floor first
+  (`work/embedwalk/a-face-that-touches-both-ends-of-its-lap-is-split-to-the-floor-and-refused.md`);
+- one across the seam of a net that does not repeat: weights that are not
+  equal, on knots that round when moved a lap;
+- one beside a seam that is one point;
+- one across a corner its wall turns at the seam, past about a right angle,
+  which is split to the floor first
+  (`work/embedwalk/a-trimmed-spline-face-across-a-sharp-corner-of-its-wall-reads-crosses-at-two-neighbouring-points.md`,
+  `work/embedwalk/a-spline-face-across-a-sharp-corner-of-its-wall-is-split-to-the-floor-before-it-refuses.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.
@@ -1078,7 +1368,31 @@ it.
   spline faces it is read so, and elsewhere by its size, which is no
   less.
 - The error of the shared vertex or edge itself is held within ε
-  separately.
+  separately. Of an edge read over a family against a plane, that error is one
+  sum: how far the edge is held from the plane, and the other face's image from
+  the edge.
+  It is one error for the pair. Each face holds its own image of the
+  vertex or edge, off the separator either way, and what lets the two
+  overlap is how far the one's image lies past the other's, read the way
+  that is least. That spread is what is held within ε. Where the reading
+  concedes a depth at the same points, the code adds the two and holds
+  the sum, which only refuses more. *Not yet*: at a vertex the pair
+  shares alone the spread is read across one plane between the two
+  corners, and not the way that is least
+  (`work/embedgate/two-planes-at-a-vertex-alone-are-held-by-which-one-slipped-further.md`);
+  where an image has no value read off the separator, as under the graph
+  of a curved edge, each face still concedes ε for itself
+  (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`);
+  and three readings hold the depth and the error beside it to ε each
+  (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
+- A shared edge that has no closed form on a face's chart is read along
+  by no value. Whether that face's image of it lies on the other face's
+  surface is tier 3's fact, one distance within ε. Where that surface is the
+  separator, how far the corner's next edge starts from the shared one's end
+  is added to it, and the sum is within ε. *Not yet*: an edge that tier 3
+  passed with no bound on its distance, as almost every edge on a cone,
+  keeps no such fact
+  (`work/embedgate/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.
@@ -1138,7 +1452,7 @@ faces have no one chart, and a planar pair is read in the plane of
 either (C3), certified within ε over its own extent. A cylinder pair has
 the like. *Not yet*: sphere, cone and torus pairs, which refuse
 `ChartDivergence`
-(`work/boxfinish/a-sphere-cone-or-torus-pair-under-two-keys-has-no-chart-authority-every-scalar-asks.md`).
+(`work/nearcopy/a-sphere-cone-or-torus-pair-under-two-keys-has-no-chart-authority-every-scalar-asks.md`).
 
 **Between two copies**, a touch that no record backs is no error. The
 census records it, and the `unproven-coincidence` check reports it. A
@@ -1165,14 +1479,47 @@ escalates. A yes or no would lose the difference.
 **Who reads sides at a touch:**
 
 - **Along a line**, one reading of the two wedges, for two edges at one
-  place or an edge in a face. A cylinder or cone face beside its own
-  ruling is read as its chord, no farther out than its verdict allows,
-  because at the edge's length the arc may have bent back.
-- **At a point between two solids**, the touch analysis (`rest::judge`).
-- **At a point where one solid touches itself**, all its faces there
-  together (`rest::one_material`). Where it cannot decide, it refuses,
+  place or an edge in a face. A face of a cylinder, round or elliptic, or
+  of a cone, beside its own ruling is read as its chord, no farther out
+  than its verdict allows, because at the edge's length the arc may have
+  bent back.
+  Two directions part by the angle between them times how far both run, so
+  a flat face beside a straight edge is weighed as far as it runs from the
+  edge, however long the edge is (`census::sheet_reach`): two tall blocks
+  whose narrow sides lean within ε as far as they run rest. Whether one goes
+  into the other is a claim ([verdicts.bound]): a gap between them that is in
+  band is a rest, since neither touching nor clear is an overlap, and a lean
+  into the other that is in band is undecided. On a flat side each direction
+  is held to the half of the side that it runs beside, since the two halves may
+  run very different lengths.
+  *Not yet*: a face is weighed at its farthest point from the edge's line,
+  also where that is beside another part of the line than the two share, so
+  an L-shaped face can be read as crossing where it is in band
+  (`work/honeone/a-line-wedge-weighs-a-face-beyond-the-part-beside-the-span.md`);
+  and a curved face, and both faces of a curved edge, are weighed at the
+  edge's length
+  (`work/honeone/a-line-wedge-weighs-a-curved-sheet-at-the-edges-length.md`).
+- **At a point inside two faces**, on which side of each the other lies
+  (`point::Sides`): each clear of the other's material is a rest, and one
+  clear and the other not is a crossing. Neither clear is the crescent
+  between them, which two solids would share and one solid may hold. A
+  third face between the two at the point parts them, and its own two
+  pairs are read instead. A spline wall's touch on a plane is always a rest:
+  its certificate reads the wall over the plane's outward side and the
+  wall's outward side facing the plane, and a wall that lies any other way
+  has no certificate and no lane. *Not yet*: a third face that has the point on its
+  boundary
+  (`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`).
+- **At any other point between two solids**, the touch analysis
+  (`rest::judge`).
+- **At any other point where one solid touches itself**, all its faces
+  there together (`rest::one_material`), at a vertex or where two of its
+  edges cross or one touches a face. Where it cannot decide, it refuses,
   and never passes the point (`BoundaryCrossesItselfUndecided`;
-  `TouchUnread` has the causes).
+  `TouchUnread` has the causes). *Not yet*, at the gate: a recorded point
+  with a curved face or edge that no reading reaches is held on its
+  record, and the body's bar is tier 3
+  (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 
 Every other use of a normal in the census does not depend on the sense.
 `src/link/README.md` has the arguments for these readings: the tangent
@@ -1183,9 +1530,30 @@ apex, and the chord.
 confirms their record, or where they are planar faces of two solids that
 it finds meeting over an area. It is decided once. A touch between a
 cell beside one and a cell beside the other belongs to the pair where it
-is in the closure of their overlap, and the pair answers for it, in the
-band too. Elsewhere it is decided by itself. A record whose pair is not
-confirmed answers for nothing.
+is in the closure of their overlap, and is decided by itself anywhere
+else. The pair answers for the record of a touch that it holds, in the
+band too, and not for its sides. Those are read once for the pair where
+every face beside its two, at the touch, is behind them: each solid is
+then on its own side of one plane (`Declared::parted_by_a_seat`). Where
+one is not, as where a web goes on through the plane that its flange
+rests on, they are read as any touch's are. *Not yet*: the sides of a
+touch whose own meeting is read in the band
+(`work/censusread/a-touch-in-band-beside-a-confirmed-pair-is-read-for-no-side.md`).
+A record whose pair is not confirmed answers for nothing.
+
+**Two walls with a seat between them.** Where two solids rest on each
+other, a wall of each may meet the other's along their rims, and no gap
+parts two faces that touch. The two have nothing to say of their own
+where each is shown to keep to its side of the seat's plane and to climb
+from it steeply. What they share is then at an edge or a vertex of each,
+and the sweeps ask for that one by one (`census::seat_between` has the
+argument). A wall that goes past the plane is not cleared, and neither is
+one that leaves it level, as a round tangent to the seat's face does: an
+edge can touch the inside of such a round, and no sweep asks for that.
+*Not yet*: a gap in the sliver band between an edge of one and the inside
+of a round wall of the other, whose rim is farther from that edge than
+the band, is not reported, as [topology.census] asks
+(`work/atrest/a-gap-in-the-band-beside-a-round-wall-over-a-seat-is-not-said.md`).
 
 **Pairs that cannot be read.** Two planes in the band of each other are
 one finding, `CensusUndecidable`, and not one for each of their edges
@@ -1194,6 +1562,25 @@ hides none thicker than the band, and blocks nothing else. `MayOverlap`
 blocks the other touches of those two solids. A pair whose area could
 not be read is `MayOverlap` too, unless another reading shows that it is
 not. A definite finding always stands.
+
+**A face beside a spline wall's touch.** Where a slab ends beside a touch,
+or has a pocket there, the wall and the slab's other faces run up to one
+plane, and no direction parts them. The touch's certificate does: outside
+the near part the whole wall is over the plane by a proved height, so a
+face on the plane or behind it, and clear of the near part, is clear of
+the wall (`point::clear_beside_touch`). The record only names which plane
+to read. A face that comes into the near part, or stands out of the
+plane, is left as it was.
+
+**An arc in a flat face's outline is read as a segment is.** Two flat
+faces whose outlines hold arcs of circles or ellipses share an area, or
+none, by the same reading as two polygons. A pair of flat faces that no
+direction parts is refused only where an arc of one could meet the inside
+of the other, since the sweeps read everything else that the two could
+share (`census/in_plane.rs`). Two flat walls with a seat between them may
+be cleared by either reading, and the seat's is asked first. *Not yet*: a
+touch that runs over the end of such an arc is left undecided
+(`work/atrest/a-touch-that-runs-to-where-an-arc-starts-is-undecided.md`).
 
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.
@@ -1228,10 +1615,9 @@ comes from structure is one record already.
   control nets, for a net of the same basis. Any other cell is as far
   from the kept record as the certificate that names that record says.
   Where a certificate names only the record that is given up, the
-  distance between the nets is added to it. *Not yet*: an edge whose
-  certificate names neither, and that has no pcurve on the face, reads
-  nothing, and the class refuses
-  (`work/sectarms/an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it.md`).
+  distance between the nets is added to it. Where it names neither, and
+  the edge has no pcurve on the face, it is read through another spline
+  record that it names: that record's distance from the kept one is added.
 - **`[topo.one-record.kept]` The first listed record that holds is
   kept.** The order is the act's own: a boolean lists A's before B's, a
   merge its first face's, an n-ary operation its members in order, a
@@ -1252,7 +1638,10 @@ comes from structure is one record already.
   every moved edge is certified at the usual gate, now or as the next
   clause says. The reading has
   already held each cell within ε, so a failure there is the kernel's
-  (`OneRecordUncertified`).
+  (`OneRecordUncertified`). A blend's band whose support moves is
+  described on the kept record and certified again in the same act, before
+  anything is written; one that does not certify there refuses and names
+  the blend (`BandUnrestated`), which is a limit and no defect.
 - **`[topo.one-record.withheld]` An edge that the merge is about to
   delete is not described first.** Two faces left on one record no
   longer need an edge between them, and a spline chart may have no
@@ -1296,8 +1685,15 @@ comes from structure is one record already.
   import does this to the file's faces before there is a body
   (`step_import`'s `one_record`).
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
-  record on both sides is a curve of that chart, and two records are
-  their intersection. No value is read.
+  record on both sides is a curve of that chart. Two records are an
+  intersection, whose selector says which curve on both it is. No value is
+  read. *Not yet*: an edge between two faces
+  of one spline record refuses where the wall turns a corner along it
+  (`work/sectarms/a-spline-wall-with-a-corner-along-its-parting-line-refuses.md`),
+  where it is no line of the chart
+  (`work/sectarms/an-edge-inside-one-spline-wall-on-a-general-image-refuses.md`),
+  and where it ends on a crease line
+  (`work/sectarms/an-edge-inside-one-spline-wall-that-ends-on-a-crease-line-refuses.md`).
 
 ## Related pages
 

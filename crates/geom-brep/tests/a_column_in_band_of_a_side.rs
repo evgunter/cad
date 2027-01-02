@@ -27,10 +27,9 @@ fn chart(inner: &[f64], wu: impl Fn(usize) -> f64) -> NurbsSurface<f64> {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
     let mut control = Vec::new();
     let mut weights = Vec::new();
-    for i in 0..4 + inner.len() {
-        // Greville abscissae, so a short span's rows stand close together
-        // and the chart's speed stays that of the whole.
-        let g = ku.knots()[i + 1..=i + 3].iter().sum::<f64>() / 3.0;
+    // Greville abscissae, so a short span's rows stand close together
+    // and the chart's speed stays that of the whole.
+    for (i, g) in ku.greville_abscissae().enumerate() {
         for j in 0..4 {
             let v = f64::from(j) / 3.0;
             control.push(Point3::new(
@@ -256,7 +255,7 @@ fn past_a_slow_side_refuses<T: Decide + Bounds + CertifiedEnclosure>() {
             geom_brep::IsoImageRead::Domain
         ]
         .into_iter()
-        .any(|read| cause.predicate == Some(read.erased())),
+        .any(|read| cause.predicate == read.erased()),
         "{refused:?}"
     );
     // As far inside it is a column of the chart.
@@ -273,11 +272,10 @@ fn past_a_slow_side_in_band_the_side_refuses_at_interval() {
     past_a_slow_side_refuses::<Interval>();
 }
 
-/// **In band inside a side, a chart whose weights vary both ways refuses
-/// by its weights**, as it does clear of the side: the band only picks the
-/// lane, and it is the lane it picks that has no way through.
+/// **In band inside a side, a chart whose weights vary both ways reads its
+/// column**, as it does clear of the side: the band only picks the lane.
 #[test]
-fn in_band_of_a_side_weights_that_do_not_separate_are_what_refuses() {
+fn in_band_of_a_side_a_chart_weighted_both_ways_reads_its_column() {
     let chart = slow_at_its_side(true);
     let s = stretch(&chart);
     let side = NurbsCurve3::new(
@@ -287,12 +285,13 @@ fn in_band_of_a_side_weights_that_do_not_separate_are_what_refuses() {
     )
     .unwrap();
     for metres in [2.0 * band().escalate(), 2.0 * band().zero()] {
-        let refused = certify::<f64>(&chart, &side, metres / s).unwrap_err();
-        assert!(
-            matches!(refused, PcurveCertifyError::IsoUnsupported { what }
-                if what.contains("weight net varies in both directions")),
-            "{metres:e} m inside: {}",
-            refused.render(geom_brep::recourse::Reading::Build)
-        );
+        let row = certify::<f64>(&chart, &side, metres / s).unwrap_or_else(|e| {
+            panic!(
+                "{metres:e} m inside: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        // The side is slow, so the column is nearer than its parameter says.
+        assert!(row.certificate().envelope.hi() <= band().zero());
     }
 }

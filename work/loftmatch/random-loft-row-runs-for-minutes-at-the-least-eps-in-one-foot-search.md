@@ -2,8 +2,11 @@
 id: random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search
 kind: issue
 title: The random loft row runs for over eight minutes at the least ε on two seeds, inside the search for a point's foot on a wall
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
+pr: 12204
+priority: P2
 ---
 
 Met by ATTEMPTS on main at `9b05102b77e`, 2026-12-26, while reading
@@ -58,3 +61,15 @@ two callers: `part_at_changes` reading each edge's image
 
 It is why the tour's `duct_adapter` runs its shell probe in the suite and not
 in the walk.
+
+## Closed (2026-12-29)
+
+On main at `1d9d98c7692` the row at its first seed takes about 5 s at both ε
+(4.8 s at 1e-9, 4.5 s at 1.37e-12, opt 0), and `NurbsSurface::invert_within` is
+called by none of its lofts, nor by the wrapped square to a circle at 0.4 m or
+4 m, at 1e-9, 1e-11 or 1.37e-12. So the search is gone from both bodies, and
+there is nothing to count. Which of the changes since 2026-12-26 took it away
+was not looked for, nor whether PR 10888 had doubled it. The second seed was
+not run.
+
+The row stays in the slow set, since 5 s is past the bar.

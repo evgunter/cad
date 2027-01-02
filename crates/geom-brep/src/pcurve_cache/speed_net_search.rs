@@ -45,6 +45,9 @@ fn true_speed(chart: &ProjectedChart<f64>, net: &geom::NurbsCurve3<f64>, t: f64)
             .abs()
             .max((d.z * cos - drho * sin).abs()),
         ProjectedChart::Sphere => (rho * d.z - p.z * drho) / (rho_sq + p.z * p.z),
+        ProjectedChart::Spheroid { unstretch: k } => {
+            k * (rho * d.z - p.z * drho) / (rho_sq + k * k * p.z * p.z)
+        }
         ProjectedChart::Torus { major } => {
             let a = rho - major;
             (a * d.z - p.z * drho) / (a * a + p.z * p.z)

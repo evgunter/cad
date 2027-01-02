@@ -82,7 +82,10 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let tol = pncad::tolerance::witness();
+    let tol = pncad::tolerance::try_witness().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1)
+    });
     let mut files: Vec<std::path::PathBuf> = Vec::new();
     for root in [dir.clone(), dir.join("assembly")] {
         let Ok(entries) = std::fs::read_dir(&root) else {
@@ -201,7 +204,10 @@ fn main() {
             {
                 session.perform(viewer::session::SessionOp::PreviewFreeMove {
                     node: row.id,
-                    frame: pncad::document::Frame::translation([0.5, 0.0, 0.0]),
+                    frame: pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(
+                        0.5, 0.0, 0.0,
+                    ))
+                    .into(),
                 });
                 session.perform(viewer::session::SessionOp::CommitFreeMove { node: row.id });
                 let marked = probe_parts(&session);
@@ -220,7 +226,7 @@ fn main() {
                 session.perform(viewer::session::SessionOp::BeginFreeMove { node: row.id });
                 session.perform(viewer::session::SessionOp::PreviewFreeMove {
                     node: row.id,
-                    frame: pncad::document::Frame::IDENTITY,
+                    frame: pncad::geom_core::RigidMotion::identity().into(),
                 });
                 session.perform(viewer::session::SessionOp::CommitFreeMove { node: row.id });
             } else {

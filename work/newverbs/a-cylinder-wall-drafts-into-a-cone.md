@@ -2,7 +2,7 @@
 id: a-cylinder-wall-drafts-into-a-cone
 kind: issue
 title: A cylinder wall cannot be drafted: it becomes a cone, and topo::draft_faces takes plane walls alone
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: H

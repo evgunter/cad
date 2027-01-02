@@ -52,3 +52,7 @@ second derivatives are as wide and stop the tie first, so a fix has to
 narrow both. It was not asked of the body.
 
 The test above is pinned red at this stop at ε 1e-6.
+
+**The pin is stale** (2026-12-29, main `2929bc5b02`, ε 1e-6): `a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners`
+still stops on the pair budget when turned, on `FaceKey(11v1)` and `FaceKey(13v3)`, where its pin names
+`FaceKey(15v1)`. So the row is red at 1e-6. Whether the two keys are the same wall was not read.

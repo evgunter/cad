@@ -54,6 +54,13 @@
 //!   corner is a point of the section, so the pairing only chooses which
 //!   corners are read.
 //!
+//! - **A cut corner** is a corner of each rectangle at one point, proved
+//!   so to within the band's zero (`SplineKnownRead::CutCorner`), where
+//!   no two faces have such vertices ([`chart_corners_met`]). As a side is
+//!   asked for whole, a corner is asked for whatever the cuts left of it: the
+//!   pair's reading is over the two whole charts, and meets the section
+//!   there. It is a point of both walls, and may be one of neither face.
+//!   One the pair's reading cannot read is as one not handed in.
 //! - **A corner on a side** ([`PairStand`]) is a vertex of one face at a
 //!   corner of its wall's rectangle that the operation decided inside an
 //!   edge of the other's ([`super::Mints::landed`]), that edge's image a
@@ -69,9 +76,11 @@
 
 use geom::Surface;
 use geom_brep::KnownPair;
-use geom_brep::ssi::{BoundaryChart, ChartAxis, ChartSide, PairStand};
+use geom_brep::ssi::{
+    BoundaryChart, ChartAxis, ChartCorner, ChartEnd, ChartSide, PairCorner, PairStand,
+};
 use geom_core::k_stats::{Magnitude, decide_magnitude, proved};
-use geom_core::{Band, Decide, Margin, Point3};
+use geom_core::{Band, Decide, Margin, Point3, Real};
 
 use super::Operand;
 use crate::BooleanError;
@@ -85,6 +94,8 @@ geom_core::decisions! {
     pub enum SplineKnownRead {
         /// Two corners are one point.
         SharedCorner,
+        /// Two corners of the charts are one point, with no vertex there.
+        CutCorner,
         /// Two edges along one side are one row.
         SharedRow,
         /// An end of one face's edge is a point of the other's.
@@ -96,117 +107,221 @@ geom_core::decisions! {
     }
 }
 
-/// **What the operation decided of its two bodies**, that a spline pair's
-/// rows and corners are read off.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct SplineSettled<'r> {
-    /// The face pairs settled one carrier, `(A face, B face)`.
-    pub(super) coincident: &'r [(FaceKey, FaceKey)],
-    /// The vertices of one decided inside an edge of the other.
-    pub(super) landed: &'r [super::Landed],
+/// **What the faces on one pair of spline walls share**, gathered over
+/// their face pairs ([`add_shared`]). A row is certified on both walls
+/// and a corner is one of both charts, so each is a fact of the two walls
+/// whichever faces it was read off, and one reading of the walls takes
+/// them all.
+///
+/// **Which rows and corners it holds does not turn on the order the face
+/// pairs are asked in**: a run held already is not added, a run that is an
+/// edge of both operands is held on `A`'s edge whichever was found first,
+/// and the reading orders rows and corners by where they lie
+/// ([`geom_brep::spline_pair_section`]). Two things do turn on it, and
+/// neither is an answer. A run that two edges of one operand show is held by
+/// the images of the one asked first, each certified on both walls. And an
+/// edge along a run held already is not asked, so where one face's edge
+/// certifies and another's along it does not, whether the second is refused
+/// is whether its pair was asked first.
+#[derive(Clone, Debug)]
+pub(super) struct Known<T: Real> {
+    pair: KnownPair<T>,
+    /// Where each of `pair`'s rows was found, in their order.
+    found: Vec<Found<T>>,
+    /// The sides of each wall's chart handed in whole ([`whole_sides`]),
+    /// once they are asked.
+    whole: Option<[Vec<ChartSide>; 2]>,
+    /// The landing each of `pair`'s corners on a side was read off, with the
+    /// corner and the side, in their order.
+    stood: Vec<(super::Landed, ChartCorner, ChartSide)>,
 }
 
-/// **The rows and corners `F` of `a` and `G` of `b` share** (module
-/// docs), in the order `[F, G]`. `settled` is what the operation
-/// already decided of the two bodies. Empty unless both faces lie on spline
-/// walls.
+/// Where a shared row was found.
+#[derive(Clone, Debug)]
+struct Found<T: Real> {
+    /// The operand whose edge it is.
+    of: Operand,
+    /// The side of each wall's chart it runs along.
+    sides: [Option<ChartSide>; 2],
+    /// Its stretch of the second wall's.
+    stretch: Stretch<T>,
+}
+
+/// **The stretch of a chart's side that a row's image covers**: the wall's
+/// points at its two ends and at the middle of it. The ends alone do not
+/// tell it: on a side that closes, each half of the rim has both.
+#[derive(Clone, Copy, Debug)]
+struct Stretch<T: Real> {
+    ends: [Point3<T>; 2],
+    middle: Point3<T>,
+}
+
+impl<T: Decide> Stretch<T> {
+    /// What `image` covers on `wall` over `span`.
+    fn of(wall: &Surface<T>, image: &geom_brep::Pcurve<T>, (t0, t1): (T, T)) -> Self {
+        let (p, q) = (image.eval(t0), image.eval(t1));
+        let m = p.mid(q);
+        Self {
+            ends: [wall.eval(p.x, p.y), wall.eval(q.x, q.y)],
+            middle: wall.eval(m.x, m.y),
+        }
+    }
+}
+
+impl<T: Decide> Found<T> {
+    /// The row of these two images, an edge of `of`.
+    fn of(of: Operand, walls: [&Surface<T>; 2], images: &[geom_brep::PcurveCache<T>; 2]) -> Self {
+        let side = |k: usize| geom_brep::side_row(walls[k], images[k].pcurve());
+        Self {
+            of,
+            sides: [side(0), side(1)],
+            stretch: Stretch::of(walls[1], images[1].pcurve(), images[1].params()),
+        }
+    }
+
+    /// **Whether `other` is this row**: the same stretch of the same side of
+    /// the second wall, and the same side of the first. A first wall that
+    /// closes has two sides along one curve, and each is a row. `A`'s own
+    /// edge says which it is, so between an edge of `A` and one of `B`, whose
+    /// image on the first wall is a pick, the first wall's is not compared.
+    fn is(&self, other: &Self, band: Band) -> bool {
+        (self.of != other.of || self.sides[0] == other.sides[0])
+            && self.sides[1].is_some()
+            && self.sides[1] == other.sides[1]
+            && one_run(&self.stretch, &other.stretch, band)
+    }
+}
+
+impl<T: Real> Default for Known<T> {
+    fn default() -> Self {
+        Self {
+            pair: KnownPair::default(),
+            found: Vec::new(),
+            whole: None,
+            stood: Vec::new(),
+        }
+    }
+}
+
+impl<T: Real> Known<T> {
+    /// The rows and corners, as the pair's reading takes them.
+    pub(super) fn pair(&self) -> &KnownPair<T> {
+        &self.pair
+    }
+}
+
+/// **Adds to `known` the rows and corners `F` of `a` and `G` of `b`
+/// share** (module docs), a run or a corner it holds already left as it is:
+/// none unless both faces lie on spline walls. `coincident` is the face pairs
+/// the operation settled one carrier, `(A face, B face)`. The corners that
+/// stand on a side are [`add_stands`]'s.
 ///
 /// # Errors
 ///
 /// [`BooleanError::KnownRowUncertified`] where a picked row's image does
-/// not certify on its wall.
-pub(crate) fn shared<T: Decide + AtRestPolicy>(
+/// not certify on its wall, the first met; every other run and corner is
+/// added all the same.
+pub(in crate::boolean) fn add_shared<T: Decide + AtRestPolicy>(
+    Known {
+        pair: known,
+        found,
+        whole,
+        stood: _,
+    }: &mut Known<T>,
     (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
     (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
-    settled: SplineSettled<'_>,
+    coincident: &[(FaceKey, FaceKey)],
     band: Band,
-) -> Result<KnownPair<T>, BooleanError> {
-    let mut known = KnownPair::default();
+) -> Result<(), BooleanError> {
     let (Some(na), Some(nb)) = (sf.spline_chart(), sg.spline_chart()) else {
-        return Ok(known);
+        return Ok(());
     };
     let one_carrier = |x: Operand, across: FaceKey| {
-        settled.coincident.contains(&match x {
+        coincident.contains(&match x {
             Operand::A => (across, g),
             Operand::B => (f, across),
         })
     };
-    // Each found row's side of `G`'s chart, with its curve's ends.
-    let mut found: Vec<(ChartSide, [Point3<T>; 2])> = Vec::new();
     let (rows_f, rows_g) = (images(a, f, band), images(b, g, band));
-    let whole = whole_sides([sf, sg], band);
-    known.rows.extend(whole.rows);
-    let mut from = |x: Operand, (body, face, own): (&Body<T>, FaceKey, &Surface<T>), other| {
-        let (mine, theirs) = match x {
-            Operand::A => (&rows_f, (b, rows_g.as_slice())),
-            Operand::B => (&rows_g, (a, rows_f.as_slice())),
-        };
+    // Facts of the two walls, so asked by the first face pair on them alone.
+    let whole = whole.get_or_insert_with(|| {
+        let WholeSides { rows, sides } = whole_sides([sf, sg], band);
+        for row in rows {
+            found.push(Found::of(Operand::A, [sf, sg], &row.images));
+            known.rows.push(row);
+        }
+        known.cut_corners = chart_corners_met([na, nb], band);
+        sides
+    });
+    let mut refused = None;
+    // Each operand's edges, with its wall, the other's wall and the other's
+    // edges.
+    let sides = [
+        (Operand::A, (a, f, sf), &rows_f, &whole[0], (b, sg), &rows_g),
+        (Operand::B, (b, g, sg), &rows_g, &whole[1], (a, sf), &rows_f),
+    ];
+    for (x, (body, face, own), mine, covered, (across, other), theirs) in sides {
         for (he, image) in mine {
             let he = *he;
-            let covered = match x {
-                Operand::A => &whole.sides[0],
-                Operand::B => &whole.sides[1],
-            };
-            if geom_brep::side_row(own, image.pcurve()).is_some_and(|side| covered.contains(&side))
-            {
+            let side = geom_brep::side_row(own, image.pcurve());
+            if side.is_some_and(|side| covered.contains(&side)) {
                 continue;
             }
             let Ok((carrier, t0, t1)) = crate::pcurves::half_edge_carrier(body, he) else {
                 continue;
             };
+            // Whether the span is a run of both walls, handed in or refused.
             let mut asked = |span: (T, T)| {
-                let ends = [carrier.eval(span.0), carrier.eval(span.1)];
-                // A run both faces have is one row, found from `F`'s.
-                if x == Operand::B
-                    && geom_brep::side_row(own, image.pcurve()).is_some_and(|side| {
-                        found
-                            .iter()
-                            .any(|row| row.0 == side && one_run(ends, row.1, band))
-                    })
-                {
-                    return Ok(true);
+                // A run both faces have is one row, found from `F`'s, and one
+                // that another face pair found from this edge is held.
+                if x == Operand::B && side.is_some() {
+                    let stretch = Stretch::of(own, image.pcurve(), span);
+                    if (found.iter())
+                        .any(|row| row.sides[1] == side && one_run(&row.stretch, &stretch, band))
+                    {
+                        return true;
+                    }
                 }
-                let Some([on_own, on_other]) = shared_row(
+                let row = shared_row(
                     (body, he),
                     (&carrier, span),
                     (own, image),
                     other,
                     |n| one_carrier(x, n),
                     band,
-                )
-                .map_err(|error| BooleanError::KnownRowUncertified {
-                    face,
-                    half_edge: he,
-                    error,
-                })?
-                else {
-                    return Ok(false);
-                };
-                let images = match x {
-                    Operand::A => [on_own, on_other],
-                    Operand::B => [on_other, on_own],
-                };
-                if let Some(side) = geom_brep::side_row(sg, images[1].pcurve()) {
-                    found.push((side, ends));
+                );
+                match row {
+                    Ok(None) => return false,
+                    Ok(Some(mut images)) => {
+                        // `A`'s wall first.
+                        if x == Operand::B {
+                            images.reverse();
+                        }
+                        let row = Found::of(x, [sf, sg], &images);
+                        hold_row((known, found), row, geom_brep::KnownRow { images }, band);
+                    }
+                    Err(error) => {
+                        refused.get_or_insert(BooleanError::KnownRowUncertified {
+                            face,
+                            half_edge: he,
+                            error,
+                        });
+                    }
                 }
-                known.rows.push(geom_brep::KnownRow { images });
-                Ok::<bool, BooleanError>(true)
+                true
             };
-            if asked((t0, t1))? {
+            if asked((t0, t1)) {
                 continue;
             }
-            let ends = theirs.1.iter().filter_map(|&(he, _)| {
-                let (c, s0, s1) = crate::pcurves::half_edge_carrier(theirs.0, he).ok()?;
+            let ends = theirs.iter().filter_map(|&(he, _)| {
+                let (c, s0, s1) = crate::pcurves::half_edge_carrier(across, he).ok()?;
                 Some([c.eval(s0), c.eval(s1)])
             });
             for span in stretches((&carrier, (t0, t1)), ends.flatten(), band) {
-                asked(span)?;
+                asked(span);
             }
         }
-        Ok::<(), BooleanError>(())
-    };
-    from(Operand::A, (a, f, sf), sg)?;
-    from(Operand::B, (b, g, sg), sf)?;
+    }
     let (corners_f, corners_g) = (corners(a, f, na), corners(b, g, nb));
     for &(cf, pf) in &corners_f {
         for &(cg, pg) in &corners_g {
@@ -219,29 +334,94 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                 Ok(Magnitude::Positive)
             );
             if !apart {
-                let pair = geom_brep::ssi::PairCorner([cf, cg]);
+                let pair = PairCorner([cf, cg]);
                 if !known.corners.contains(&pair) {
                     known.corners.push(pair);
                 }
             }
         }
     }
-    for landed in settled.landed {
+    // Handed in by the faces' own vertices, and not as a cut's.
+    let KnownPair {
+        corners,
+        cut_corners,
+        ..
+    } = known;
+    cut_corners.retain(|c| !corners.contains(c));
+    refused.map_or(Ok(()), Err)
+}
+
+/// **Holds `row`, which `is` tells, among the rows two walls share**: once
+/// however many face pairs hand it in, and on `A`'s edge where both operands
+/// have it.
+fn hold_row<T: Decide>(
+    (known, found): (&mut KnownPair<T>, &mut Vec<Found<T>>),
+    is: Found<T>,
+    row: geom_brep::KnownRow<T>,
+    band: Band,
+) {
+    match found.iter().position(|other| is.is(other, band)) {
+        Some(k) if found[k].of == Operand::B && is.of == Operand::A => {
+            found[k] = is;
+            known.rows[k] = row;
+        }
+        Some(_) => {}
+        None => {
+            found.push(is);
+            known.rows.push(row);
+        }
+    }
+}
+
+/// **Adds to `known` each corner of one wall that stands on a side of the
+/// other** (module docs), `landed` the vertices the operation decided
+/// inside an edge: those of `F` on an edge of `G`, and of `G` on one of `F`.
+/// One it holds already is left as it is.
+///
+/// Apart from [`add_shared`], since the operation decides where a vertex
+/// lands after the glue door has gathered what the walls' edges share
+/// (`SectionTable::hold_landings`).
+pub(super) fn add_stands<T: Decide + AtRestPolicy>(
+    known: &mut Known<T>,
+    (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
+    (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
+    landed: &[super::Landed],
+    band: Band,
+) {
+    let (Some(na), Some(nb)) = (sf.spline_chart(), sg.spline_chart()) else {
+        return;
+    };
+    for landed in landed {
         // The corner's wall, and the edge's.
-        let (of, (body_of, corners), (body, images, wall, theirs)) = match landed.edge_of {
-            Operand::B => (BoundaryChart::First, (a, &corners_f), (b, &rows_g, sg, nb)),
-            Operand::A => (BoundaryChart::Second, (b, &corners_g), (a, &rows_f, sf, na)),
+        let (of, (body_of, face_of, net), (body, face, wall, theirs)) = match landed.edge_of {
+            Operand::B => (BoundaryChart::First, (a, f, na), (b, g, sg, nb)),
+            Operand::A => (BoundaryChart::Second, (b, g, nb), (a, f, sf, na)),
         };
+        let edge_of =
+            |he| crate::live::proven(&body.half_edges, he, crate::entity::EntityId::HalfEdge).edge;
+        let on_face = body
+            .proven_face(face)
+            .boundary()
+            .any(|member| match member {
+                BoundaryMember::Edge { he, .. } => edge_of(he) == landed.edge,
+                BoundaryMember::Isolated { .. } => false,
+            });
+        if !on_face {
+            continue;
+        }
         let Ok(vertex) = crate::readback::vertex_point(body_of, landed.vertex) else {
             continue;
         };
         let one = |p, q| within(SplineKnownRead::StandsOn, p, q, band);
-        for &(corner, point) in corners.iter().filter(|c| one(vertex, c.1)) {
-            for (he, image) in images {
-                if crate::live::proven(&body.half_edges, *he, crate::entity::EntityId::HalfEdge)
-                    .edge
-                    != landed.edge
-                {
+        let mut corners = corners(body_of, face_of, net);
+        corners.retain(|c| one(vertex, c.1));
+        if corners.is_empty() {
+            continue;
+        }
+        let images = images(body, face, band);
+        for (corner, point) in corners {
+            for (he, image) in &images {
+                if edge_of(*he) != landed.edge {
                     continue;
                 }
                 let (Some(side), Ok((carrier, t0, t1))) = (
@@ -259,7 +439,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                 if !one(theirs.eval(q.x, q.y), point) {
                     continue;
                 }
-                known.stands.push(PairStand {
+                let stand = PairStand {
                     of,
                     corner,
                     side,
@@ -267,11 +447,44 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
                         ChartAxis::U => q.y,
                         ChartAxis::V => q.x,
                     },
-                });
+                };
+                let key = (*landed, corner, side);
+                if !known.stood.contains(&key) {
+                    known.stood.push(key);
+                    known.pair.stands.push(stand);
+                }
             }
         }
     }
-    Ok(known)
+}
+
+/// **Each corner of the one chart at one point with a corner of the
+/// other's**, proved so to within the band's zero.
+fn chart_corners_met<T: Decide>(nets: [&geom::NurbsSurface<T>; 2], band: Band) -> Vec<PairCorner> {
+    let [of_f, of_g] = nets.map(chart_corners);
+    let mut met = Vec::new();
+    for &(cf, pf) in &of_f {
+        for &(cg, pg) in &of_g {
+            if within(SplineKnownRead::CutCorner, pf, pg, band) {
+                met.push(PairCorner([cf, cg]));
+            }
+        }
+    }
+    met
+}
+
+/// The four corners of `net`'s chart, each with the wall's point there.
+fn chart_corners<T: Decide>(net: &geom::NurbsSurface<T>) -> [(ChartCorner, Point3<T>); 4] {
+    let (du, dv) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+    let ends = [ChartEnd::Low, ChartEnd::High];
+    core::array::from_fn(|k| {
+        let (u, v) = (ends[k / 2], ends[k % 2]);
+        let at = |end, (lo, hi)| match end {
+            ChartEnd::Low => lo,
+            ChartEnd::High => hi,
+        };
+        (ChartCorner { u, v }, net.eval(at(u, du), at(v, dv)))
+    })
 }
 
 /// The sides of two charts handed in whole ([`whole_sides`]).
@@ -290,7 +503,6 @@ struct WholeSides<T: AtRestPolicy> {
 /// faces' edges are not read: a shared side that is an edge of neither is
 /// in the pair's reading as any other is.
 fn whole_sides<T: Decide + AtRestPolicy>(walls: [&Surface<T>; 2], band: Band) -> WholeSides<T> {
-    use geom_brep::ssi::{ChartAxis, ChartEnd};
     let mut whole = WholeSides {
         rows: Vec::new(),
         sides: [Vec::new(), Vec::new()],
@@ -401,12 +613,14 @@ fn within<T: Decide>(read: SplineKnownRead, p: Point3<T>, q: Point3<T>, band: Ba
     )
 }
 
-/// Whether two edges along one side of a chart are one run of it: their
-/// ends meet, either way round. Ends not proved to meet leave them two rows,
-/// each read for itself.
-fn one_run<T: Decide>(p: [Point3<T>; 2], q: [Point3<T>; 2], band: Band) -> bool {
+/// **Whether two stretches of one side of a chart are one run of it**: their
+/// ends meet, either way round, and so do their middles, which those of the
+/// two halves of a side that closes do not. Points not proved to meet leave
+/// them two rows, each read for itself.
+fn one_run<T: Decide>(p: &Stretch<T>, q: &Stretch<T>, band: Band) -> bool {
     let meet = |p, q| within(SplineKnownRead::SharedRow, p, q, band);
-    (meet(p[0], q[0]) && meet(p[1], q[1])) || (meet(p[0], q[1]) && meet(p[1], q[0]))
+    let ends = |i: usize, k: usize| meet(p.ends[0], q.ends[i]) && meet(p.ends[1], q.ends[k]);
+    (ends(0, 1) || ends(1, 0)) && meet(p.middle, q.middle)
 }
 
 /// **`he`'s edge, `carrier` over `span`, as a row of its own wall and of `other`'s**, each image
@@ -454,7 +668,7 @@ fn shared_row<T: Decide + AtRestPolicy>(
 
 /// Each half-edge of `face` whose image on its wall is an iso row, with
 /// that image as the pick reads it ([`crate::pcurves::picked_pcurve_of`]:
-/// a picked arc rim unchecked, so [`shared`] is where its certificate
+/// a picked arc rim unchecked, so [`add_shared`] is where its certificate
 /// runs). A half-edge whose derivation refuses carries no picked row:
 /// what refuses there is a lane the pick sent it to (the general image,
 /// a tangency's) or an edge with no carrier, never a picked row's
@@ -507,8 +721,7 @@ fn corners<T: Decide + AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     net: &geom::NurbsSurface<T>,
-) -> Vec<(geom_brep::ssi::ChartCorner, Point3<T>)> {
-    use geom_brep::ssi::ChartCorner;
+) -> Vec<(ChartCorner, Point3<T>)> {
     use geom_core::period::domain_end as end;
     let (du, dv) = (net.knot_values_u().domain(), net.knot_values_v().domain());
     let mut out: Vec<(ChartCorner, Point3<T>)> = Vec::new();
@@ -554,6 +767,31 @@ mod known_row_rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A face, its body and its wall.
+    type On<'r, T> = (&'r Body<T>, FaceKey, &'r Surface<T>);
+
+    /// What `f` and `g` alone share, as the table gathers it.
+    fn shared<T: geom_core::Decide + crate::AtRestPolicy>(
+        f: On<'_, T>,
+        g: On<'_, T>,
+    ) -> Result<geom_brep::KnownPair<T>, BooleanError> {
+        let mut known = super::Known::default();
+        super::add_shared(&mut known, f, g, &[], band())?;
+        Ok(known.pair)
+    }
+
+    /// [`shared`], with the corners that `landed` stands on a side.
+    fn shared_landed(
+        f: On<'_, f64>,
+        g: On<'_, f64>,
+        landed: &[crate::boolean::Landed],
+    ) -> geom_brep::KnownPair<f64> {
+        let mut known = super::Known::default();
+        super::add_shared(&mut known, f, g, &[], band()).expect("reads");
+        super::add_stands(&mut known, f, g, landed, band());
+        known.pair
     }
 
     /// The fixture's ring: the unit cylinder over `TURN` in two rational
@@ -647,13 +885,7 @@ mod known_row_rows {
     fn two_true_rings_share_their_rims() {
         let (a, f, sf) = sheet(0.0);
         let (b, g, sg) = sheet(0.0);
-        let known = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        )
-        .expect("shared rows");
+        let known = shared((&a, f, &sf), (&b, g, &sg)).expect("shared rows");
         assert!(
             known.rows.len() >= 2,
             "both rims are shared: {} rows",
@@ -667,12 +899,7 @@ mod known_row_rows {
     fn a_row_picked_on_g_whose_certificate_refuses_is_the_booleans_finding() {
         let (a, f, sf) = sheet(0.0);
         let (b, g, sg) = sheet(in_band_push());
-        let got = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        );
+        let got = shared((&a, f, &sf), (&b, g, &sg));
         assert!(
             matches!(got, Err(BooleanError::KnownRowUncertified { face, .. }) if face == f),
             "{:?}",
@@ -688,12 +915,7 @@ mod known_row_rows {
     fn a_row_picked_on_f_whose_certificate_refuses_is_the_booleans_finding() {
         let (a, f, sf) = sheet(in_band_push());
         let (b, g, sg) = sheet(0.0);
-        let got = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        );
+        let got = shared((&a, f, &sf), (&b, g, &sg));
         assert!(
             matches!(got, Err(BooleanError::KnownRowUncertified { face, .. }) if face == f),
             "F's bent rim is left out with no finding: {:?}",
@@ -756,13 +978,7 @@ mod known_row_rows {
         let (a, f, sf) = sheet(0.0);
         for from in [0.25, 0.7, -0.45] {
             let (b, g, sg) = turned_sheet(from);
-            let known = super::shared(
-                (&a, f, &sf),
-                (&b, g, &sg),
-                super::SplineSettled::default(),
-                band(),
-            )
-            .expect("shared");
+            let known = shared((&a, f, &sf), (&b, g, &sg)).expect("shared");
             assert_eq!(known.rows.len(), 2, "from {from}: one stretch of each rim");
             for row in &known.rows {
                 let (t0, t1) = row.images[0].params();
@@ -771,6 +987,125 @@ mod known_row_rows {
                     "from {from}: {t0} to {t1}"
                 );
             }
+        }
+    }
+
+    /// The unit cylinder's whole turn about the axis through `(x, 0)`, over
+    /// these heights, in four rational arcs from the azimuth `from`, where
+    /// its two ends meet.
+    fn closed_ring(x: f64, from: f64, (z0, z1): (f64, f64)) -> NurbsSurface<f64> {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let mut ku = vec![0.0; 3];
+        for k in [0.25, 0.5, 0.75] {
+            ku.extend([k; 2]);
+        }
+        ku.extend([1.0; 3]);
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for j in 0..=8 {
+            let theta = from + f64::from(j % 8) * 0.5 * quarter;
+            let (reach, w) = if j % 2 == 1 {
+                (1.0 / (0.5 * quarter).cos(), (0.5 * quarter).cos())
+            } else {
+                (1.0, 1.0)
+            };
+            for z in [z0, z1] {
+                control.push(Point3::new(x + reach * theta.cos(), reach * theta.sin(), z));
+                weights.push(w);
+            }
+        }
+        NurbsSurface::new(
+            KnotVector::clamped(ku, 2).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            weights,
+        )
+        .unwrap()
+    }
+
+    /// What `lower` and `upper`'s faces share, asked in each of four orders,
+    /// and either operand first.
+    fn gathered(
+        lower: &[(Body<f64>, FaceKey, Surface<f64>)],
+        upper: &[(Body<f64>, FaceKey, Surface<f64>)],
+    ) -> Vec<geom_brep::KnownPair<f64>> {
+        let mut out = Vec::new();
+        for (first, second) in [(lower, upper), (upper, lower)] {
+            let pairs: Vec<_> = (0..first.len())
+                .flat_map(|i| (0..second.len()).map(move |k| (i, k)))
+                .collect();
+            for turn in 0..pairs.len() {
+                let mut known = super::Known::default();
+                for n in 0..pairs.len() {
+                    let (i, k) = pairs[(n + turn) % pairs.len()];
+                    let ((a, f, sf), (b, g, sg)) = (&first[i], &second[k]);
+                    super::add_shared(&mut known, (a, *f, sf), (b, *g, sg), &[], band())
+                        .expect("shared");
+                }
+                out.push(known.pair);
+            }
+        }
+        out
+    }
+
+    /// **The two halves of a rim that closes are two rows**: two cylinders,
+    /// one on the other, each one wall of a whole turn in two faces, the
+    /// seams a half turn apart, so neither wall holds the rim whole. The
+    /// halves run along one side of each wall between the same two points.
+    /// Whatever face pair is asked first both are held, and the walls read
+    /// as sharing the rim alone.
+    ///
+    /// Red where a run is told by its ends: one half is held, and the
+    /// section is `Pinched` along the other.
+    #[test]
+    fn the_two_halves_of_a_closed_rim_are_two_rows() {
+        use std::f64::consts::{PI, TAU};
+        let half = |from: f64, wall: (f64, f64)| {
+            [(0.0, PI), (PI, TAU)].map(|us| sheet_on(closed_ring(0.0, from, wall), us, wall))
+        };
+        let (low, high) = (half(0.0, (0.0, 1.0)), half(PI, (1.0, 2.0)));
+        for (n, known) in gathered(&low, &high).into_iter().enumerate() {
+            assert_eq!(known.rows.len(), 2, "asked {n}: {:?}", known.rows);
+            let (first, second) = if n < 4 { (&low, &high) } else { (&high, &low) };
+            let lane = Some(geom_brep::SsiLane::marched());
+            let read =
+                geom_brep::spline_pair_section(&first[0].2, &second[0].2, known, lane, band());
+            let section = read.unwrap_or_else(|e| panic!("asked {n}: {e:?}"));
+            let geom_brep::Components::Counted(parts) = section.components() else {
+                panic!("asked {n}: read whole")
+            };
+            assert_eq!(parts.len(), 2, "asked {n}: {parts:?}");
+        }
+    }
+
+    /// **A run along either of a seam's two sides is a run of its own**: the
+    /// first wall closes at a line which the second has for a side, so an
+    /// edge on it has an image along each of the first's two. Two edges of
+    /// `A` that run along one each are two rows. An edge of `B` there is
+    /// either's, since its image on the first wall is a pick of the two.
+    ///
+    /// Red where a run is told by its side of the second wall alone.
+    #[test]
+    fn a_run_along_either_side_of_a_seam_is_its_own() {
+        let first = Surface::Nurbs(Arc::new(closed_ring(0.0, 0.0, (0.0, 1.0))));
+        let second = Surface::Nurbs(Arc::new(ring_over(0.0, 0.0, (0.0, 1.0))));
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let along = |of, u: f64| {
+            let images = [(&first, u), (&second, 0.0)].map(|(wall, u)| {
+                let image = geom_brep::Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0));
+                geom_brep::PcurveCache::certify(image, 0.0, 1.0, &line, wall, band())
+                    .expect("on the wall")
+            });
+            super::Found::of(of, [&first, &second], &images)
+        };
+        let [low, high] = [0.0, 1.0].map(|u| along(crate::Operand::A, u));
+        assert!(low.is(&low, band()) && high.is(&high, band()));
+        assert!(!low.is(&high, band()) && !high.is(&low, band()));
+        for u in [0.0, 1.0] {
+            let picked = along(crate::Operand::B, u);
+            assert!(picked.is(&low, band()) && picked.is(&high, band()));
         }
     }
 
@@ -808,21 +1143,372 @@ mod known_row_rows {
     fn a_row_that_is_an_edge_of_one_face_alone_is_found_from_either() {
         let (a, f, sf) = sheet_over((0.0, 0.5), (0.0, 1.0));
         let (b, g, sg) = sheet_over((1.0, 2.0), (1.0, 2.0));
-        let ab = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        )
-        .expect("shared");
-        let ba = super::shared(
-            (&b, g, &sg),
-            (&a, f, &sf),
-            super::SplineSettled::default(),
-            band(),
-        )
-        .expect("shared");
+        let ab = shared((&a, f, &sf), (&b, g, &sg)).expect("shared");
+        let ba = shared((&b, g, &sg), (&a, f, &sf)).expect("shared");
         assert_eq!((ab.rows.len(), ba.rows.len()), (1, 1), "the rim at z = 1");
+    }
+
+    /// **The rows a pair of walls holds are the same whatever order its
+    /// face pairs are asked in**: two faces on the ring over `[0, 1]`, one
+    /// below the other, against two on a ring above it that starts farther
+    /// round, so neither wall holds a whole side of the other. The faces'
+    /// rim at `z = 1` is an edge of the lower wall's upper face and of the
+    /// upper wall's lower face; the pairs that lack the one or the other
+    /// find it from the edge they have. One row is held, on `A`'s edge.
+    ///
+    /// Red where a run handed in by one face pair is handed in again by the
+    /// next, and where the first one found is the one kept.
+    #[test]
+    fn a_walls_rows_are_the_same_whatever_order_its_face_pairs_are_asked_in() {
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let high = ring_over(0.3, 0.0, (1.0, 2.0));
+        let below = [(0.0, 0.5), (0.5, 1.0)].map(|vs| sheet_on(low.clone(), (0.5, 0.9), vs));
+        let above = [(1.0, 1.5), (1.5, 2.0)].map(|vs| sheet_on(high.clone(), (0.5, 0.9), vs));
+        let pairs = [(0, 0), (0, 1), (1, 0), (1, 1)];
+        let mut held = Vec::new();
+        for turn in 0..4 {
+            for back in [false, true] {
+                let mut order: Vec<_> = (0..4).map(|k| pairs[(k + turn) % 4]).collect();
+                if back {
+                    order.reverse();
+                }
+                let mut known = super::Known::default();
+                for &(i, k) in &order {
+                    let ((a, f, sf), (b, g, sg)) = (&below[i], &above[k]);
+                    super::add_shared(&mut known, (a, *f, sf), (b, *g, sg), &[], band())
+                        .expect("shared");
+                }
+                assert_eq!(known.pair().rows.len(), 1, "{order:?}");
+                assert_eq!(known.found[0].of, super::Operand::A, "{order:?}");
+                held.push(format!("{:?}", known.pair().rows[0].images));
+            }
+        }
+        assert!(held.windows(2).all(|w| w[0] == w[1]), "one row, one image");
+    }
+
+    /// **A side that two walls share whole is handed in once, whichever
+    /// and however many face pairs ask**: the rings of the row above with no
+    /// turn between them, whose rim at `z = 1` is a side of both.
+    ///
+    /// Red where each face pair hands the side in again.
+    #[test]
+    fn a_whole_side_is_one_row_over_every_face_pair() {
+        let below = [(0.0, 0.5), (0.5, 1.0)].map(|face| sheet_over(face, (0.0, 1.0)));
+        let above = [(1.0, 1.5), (1.5, 2.0)].map(|face| sheet_over(face, (1.0, 2.0)));
+        let mut known = super::Known::default();
+        for (a, f, sf) in &below {
+            for (b, g, sg) in &above {
+                super::add_shared(&mut known, (a, *f, sf), (b, *g, sg), &[], band())
+                    .expect("shared");
+            }
+        }
+        assert_eq!(known.pair().rows.len(), 1);
+        assert_eq!(known.found.len(), 1, "with where it was found");
+    }
+
+    /// Two faces, one above the other over these heights, on the ring over
+    /// `wall` from the azimuth `from`: the body, its faces, and the wall
+    /// with its key.
+    fn stacked(
+        from: f64,
+        heights: [(f64, f64); 2],
+        wall: (f64, f64),
+    ) -> (
+        Body<f64>,
+        [FaceKey; 2],
+        crate::geometry::SurfaceKey,
+        Surface<f64>,
+    ) {
+        let mut body = Body::<f64>::new();
+        let mut on = CylKey::Bare;
+        let made = heights.map(|heights| {
+            let (face, key) = cyl_wall_sheet_keyed(
+                &mut body,
+                CylFrame::canonical(1.0),
+                on,
+                (from, from + TURN),
+                heights,
+                Tol::witness(),
+            );
+            on = CylKey::Shared(key);
+            (face, key)
+        });
+        let (faces, key) = (made.map(|m| m.0), made[0].1);
+        let net = Surface::Nurbs(Arc::new(ring_over(from, 0.0, wall)));
+        let mut body = body.with_surface_moved_for_tests(key, net.clone()).unwrap();
+        crate::mint_pcurves_of(&mut body, &faces, Tol::witness()).expect("the walls' rows");
+        (body, faces, key, net)
+    }
+
+    /// **The corners that stand on a side are the walls', held once each
+    /// whatever order anything is asked in**: two faces on each of two rings
+    /// that meet along part of a rim, so each wall has a corner inside the
+    /// other's side. Each is an edge and a vertex of one face pair of the
+    /// four alone. Both are held whichever pair the door asks first and
+    /// whichever landing is given first or twice, and are found by every face
+    /// pair on the walls.
+    ///
+    /// Red where one face pair alone is asked for its landings, and where a
+    /// landing given twice is held twice.
+    #[test]
+    fn corners_on_a_side_are_held_once_whatever_order_they_are_asked_in() {
+        use crate::boolean::section_table::SectionTable;
+        use crate::boolean::{Landed, Operand};
+        let (a, low, ka, sa) = stacked(0.0, [(0.0, 0.5), (0.5, 1.0)], (0.0, 1.0));
+        let (b, high, kb, sb) = stacked(0.25, [(1.0, 1.5), (1.5, 2.0)], (1.0, 2.0));
+        // The vertex of `x` at `azimuth` on the rim, and the rim of `y`.
+        let landing = |edge_of, x: &Body<f64>, y: &Body<f64>, azimuth: f64| {
+            let at = Point3::new(azimuth.cos(), azimuth.sin(), 1.0);
+            let (vertex, _) = (x.vertex_points())
+                .find(|(_, p)| p.distance(at) < 1e-6)
+                .expect("the corner");
+            let (_, rim) = (y.half_edges())
+                .find(|&(he, _)| {
+                    let (c, t0, t1) = crate::pcurves::half_edge_carrier(y, he).expect("described");
+                    [t0, 0.5 * (t0 + t1), t1]
+                        .iter()
+                        .all(|&t| (c.eval(t).z - 1.0).abs() < 1e-6)
+                })
+                .expect("the rim");
+            Landed {
+                edge_of,
+                vertex,
+                edge: rim.edge,
+            }
+        };
+        let on_a = landing(Operand::A, &b, &a, 0.25);
+        let on_b = landing(Operand::B, &a, &b, TURN);
+        let pairs = [(0, 0), (0, 1), (1, 0), (1, 1)];
+        let held = |order: &[(usize, usize)], landed: &[Landed]| {
+            let mut reader = SectionTable::reader(None, None, band());
+            for &(i, k) in order {
+                let _ = reader.hold_splines((&a, low[i], ka, &sa), (&b, high[k], kb, &sb), &[]);
+            }
+            let mut table = reader.finish();
+            table.hold_landings(&a, &b, landed);
+            let all = pairs.map(|(i, k)| {
+                let mut stands = table.stands((&a, low[i]), (&b, high[k])).to_vec();
+                stands.sort_by_key(|p| p.of);
+                stands
+            });
+            assert!(all.iter().all(|s| *s == all[0]), "{order:?}: {all:?}");
+            all[0].clone()
+        };
+        let want = held(&pairs, &[on_a, on_b]);
+        assert_eq!(want.len(), 2, "one each way: {want:?}");
+        assert_ne!(want[0].of, want[1].of, "{want:?}");
+        for turn in 0..4 {
+            for back in [false, true] {
+                let mut order: Vec<_> = (0..4).map(|k| pairs[(k + turn) % 4]).collect();
+                if back {
+                    order.reverse();
+                }
+                for landed in [vec![on_a, on_b], vec![on_b, on_a], vec![on_a, on_b, on_a]] {
+                    let got = held(&order, &landed);
+                    assert_eq!(got, want, "{order:?}, {landed:?}");
+                }
+            }
+        }
+        assert_eq!(held(&pairs, &[]), []);
+    }
+
+    /// `body`, a sheet, as the glue door reads it: a finished body has a
+    /// surface on every face, so the one that is not `wall` is given the
+    /// plane through the origin of `normal`.
+    fn backed(body: Body<f64>, wall: FaceKey, normal: geom_core::Vec3<f64>) -> Body<f64> {
+        let back = body.faces().map(|(key, _)| key).find(|&key| key != wall);
+        let slot = body.get_face(back.unwrap()).unwrap().surface;
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), normal, geom_core::Vec3::unit_z()),
+        };
+        body.with_surface_moved_for_tests(slot, plane).unwrap()
+    }
+
+    /// **What the glue door decides about two walls' faces stays on its
+    /// record**, inside the pair's candidate: the section is read later, by
+    /// the guard and the join, with the rows and corners handed in as facts,
+    /// and nobody decides them again. The door leaves what
+    /// [`super::add_shared`] decides alone, in order, and names the pair
+    /// standing; one with a row that did not certify it names unread, with
+    /// what was decided. Red where the door answers clear, where it gathers
+    /// outside the candidate, where a refused row reads as standing, and
+    /// where the guard does not return a refused row's finding.
+    #[test]
+    fn what_the_door_decides_of_two_walls_stays_on_its_record() {
+        use crate::boolean::Glue;
+        use crate::boolean::glue::section_door;
+        use crate::face_boxes::Indexed;
+        use geom_core::k_stats::{Bracket, CandidateRead, Verdict};
+        let said = |verdicts: &[Verdict]| -> Vec<_> {
+            verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
+        };
+        for (push, certifies) in [(0.0, true), (in_band_push(), false)] {
+            // The corners are read off the rows that a finished body stores,
+            // so each sheet is minted, and `b` is bent after.
+            let whole = (0.0, 1.0);
+            let ((a, f, sf), (b, g, _)) = (sheet_over(whole, whole), sheet_over(whole, whole));
+            let sg = Surface::Nurbs(Arc::new(ring(push)));
+            let slot = b.get_face(g).unwrap().surface;
+            let b = b.with_surface_moved_for_tests(slot, sg.clone()).unwrap();
+            let a = backed(a, f, geom_core::Vec3::unit_x());
+            let b = backed(b, g, geom_core::Vec3::unit_y());
+            let bracket = Bracket::open();
+            let alone = shared((&a, f, &sf), (&b, g, &sg));
+            let want = bracket.finish();
+            assert_eq!(alone.is_ok(), certifies, "the premise at {push:e}");
+            let (ia, ib) = (Indexed::fresh(&a, band()), Indexed::fresh(&b, band()));
+            let bracket = Bracket::open();
+            let (table, _) = section_door(&ia, &ib, (&Glue::none(), &[]), None, band());
+            let record = bracket.finish();
+            assert_eq!(table.uncertified((&a, f), (&b, g)).is_none(), certifies);
+            // The guard returns a refused row's finding before it reads the
+            // walls' section, which that row was not handed to.
+            let guard =
+                crate::boolean::no_event_section_report(&a, &b, &[], Tol::witness()).map(|_| ());
+            match guard {
+                Ok(()) => assert!(certifies, "the refused row is let past"),
+                Err(e) => assert!(
+                    !certifies
+                        && matches!(e, BooleanError::KnownRowUncertified { face, .. } if face == f),
+                    "pushed {push:e}: {e:?}"
+                ),
+            }
+            let named: Vec<_> = (record.marks.iter().filter_map(|m| m.candidate()))
+                .map(|(read, _)| read)
+                .collect();
+            let read = if certifies {
+                CandidateRead::Stands
+            } else if record.escalations.is_empty() {
+                CandidateRead::Unread
+            } else {
+                CandidateRead::Undecided
+            };
+            assert_eq!(named, [read], "pushed {push:e}");
+            let from = record.marks[0].before;
+            assert_eq!(said(&record.verdicts[from..]), said(&want.verdicts));
+            assert_eq!(record.escalations.len(), want.escalations.len());
+            let corner = super::SplineKnownRead::SharedCorner.erased();
+            assert!(
+                said(&want.verdicts).iter().any(|v| v.0 == corner),
+                "pushed {push:e}: the walls' corners are decided"
+            );
+        }
+    }
+
+    /// **The guard meets no pair of walls that the glue door did not hold**,
+    /// though their boxes part by a rounding: both ask one search of the
+    /// same operands. The second sheet stands above the first, and its foot
+    /// is moved by single roundings across the height where the two faces'
+    /// boxes stop meeting. Red where the door holds fewer pairs than the
+    /// walk meets, or more.
+    #[test]
+    fn the_guard_meets_the_walls_that_the_door_held() {
+        use crate::boolean::Glue;
+        use crate::boolean::glue::{doors_pairs, section_door};
+        use crate::boolean::ops::{Exempt, SectionPath, section_pairs};
+        use crate::face_boxes::Indexed;
+        let (a, f, _) = sheet_over((0.0, 1.0), (0.0, 1.0));
+        let a = backed(a, f, geom_core::Vec3::unit_x());
+        let read = |foot: f64| {
+            let (b, g, _) = sheet_over((foot, 2.0), (foot, 2.0));
+            let b = backed(b, g, geom_core::Vec3::unit_y());
+            let (ia, ib) = (Indexed::fresh(&a, band()), Indexed::fresh(&b, band()));
+            let [met, ..] = doors_pairs(&ia, &ib);
+            let none = Glue::none();
+            let (table, _) = section_door(&ia, &ib, (&none, &[]), None, band());
+            assert_eq!(
+                table.held((&a, f), (&b, g)).is_some(),
+                met.contains(&(f, g)),
+                "at {foot}"
+            );
+            let walked = section_pairs(
+                &ia,
+                &ib,
+                &table,
+                band(),
+                SectionPath::Fallback,
+                Exempt::Glued(&[]),
+                |_, _| false,
+                false,
+            );
+            // A rim in band of the other's refuses its row; that is no pair
+            // the door did not hold.
+            assert!(
+                !matches!(walked, Err(BooleanError::ClassificationInvariant { .. })),
+                "at {foot}: {:?}",
+                walked.err()
+            );
+            met.contains(&(f, g))
+        };
+        // The least foot found to part the boxes, to one rounding.
+        let (mut meets, mut parts) = (1.0_f64, 1.5_f64);
+        assert!(read(meets) && !read(parts));
+        while meets.next_up() < parts {
+            let mid = geom::mid_param(meets, parts);
+            if read(mid) {
+                meets = mid;
+            } else {
+                parts = mid;
+            }
+        }
+        assert!(
+            parts < 1.0 + 1e3 * band().zero(),
+            "the boxes part at {parts}"
+        );
+        for foot in [meets.next_down(), parts.next_up()] {
+            assert_eq!(read(foot), foot < parts);
+        }
+    }
+
+    /// **A row that does not certify refuses the face pair that asked for
+    /// it, and no other on the two walls**: `A`'s wall is cut in two faces,
+    /// `B`'s is bent in band under its low side, and `B`'s face stops short
+    /// of that side. The lower face's rim there does not certify, and its
+    /// pair keeps the refusal for the guard to return. The upper face has
+    /// no edge on that side and neither has `B`'s, so their pair asked for
+    /// nothing. Red where one refusal is kept for the two walls, and where
+    /// the row is left out with no word.
+    #[test]
+    fn a_row_that_does_not_certify_refuses_its_own_face_pair() {
+        use crate::boolean::section_table::SectionTable;
+        let mut a = Body::<f64>::new();
+        let mut on = CylKey::Bare;
+        let faces = [(0.0, 0.5), (0.5, 1.0)].map(|heights| {
+            let (face, key) = cyl_wall_sheet_keyed(
+                &mut a,
+                CylFrame::canonical(1.0),
+                on,
+                (0.0, TURN),
+                heights,
+                Tol::witness(),
+            );
+            on = CylKey::Shared(key);
+            (face, key)
+        });
+        let [(lower, ka), (upper, _)] = faces;
+        let sa = Surface::Nurbs(Arc::new(ring(0.0)));
+        let a = a.with_surface_moved_for_tests(ka, sa.clone()).unwrap();
+        for (push, refused) in [(0.0, false), (in_band_push(), true)] {
+            let (b, g, _) = sheet_over((0.5, 1.0), (0.0, 1.0));
+            let kb = b.get_face(g).unwrap().surface;
+            let sb = Surface::Nurbs(Arc::new(ring(push)));
+            let b = b.with_surface_moved_for_tests(kb, sb.clone()).unwrap();
+            for order in [[lower, upper], [upper, lower]] {
+                let mut reader = SectionTable::reader(None, None, band());
+                for f in order {
+                    let _ = reader.hold_splines((&a, f, ka, &sa), (&b, g, kb, &sb), &[]);
+                }
+                let table = reader.finish();
+                let kept = |f| table.uncertified((&a, f), (&b, g));
+                assert_eq!(
+                    matches!(kept(lower), Some(BooleanError::KnownRowUncertified { .. })),
+                    refused,
+                    "pushed {push:e}: {:?}",
+                    kept(lower)
+                );
+                assert!(kept(upper).is_none(), "pushed {push:e}: {:?}", kept(upper));
+            }
+        }
     }
 
     /// How many corners are handed in on `F`'s sides, for `G`'s vertex at
@@ -856,16 +1542,8 @@ mod known_row_rows {
                     edge,
                 }]
             };
-            let read = |x, y, landed: &[crate::boolean::Landed]| {
-                let settled = super::SplineSettled {
-                    coincident: &[],
-                    landed,
-                };
-                super::shared(x, y, settled, band())
-                    .expect("reads")
-                    .stands
-                    .len()
-            };
+            let read =
+                |x, y, landed: &[crate::boolean::Landed]| shared_landed(x, y, landed).stands.len();
             let ab = read((a, *f, sf), (b, *g, sg), &landed(super::Operand::A));
             let ba = read((b, *g, sg), (a, *f, sf), &landed(super::Operand::B));
             assert_eq!(ab, ba, "either order");
@@ -926,11 +1604,7 @@ mod known_row_rows {
                     edge: he.edge,
                 })
                 .collect();
-            let settled = super::SplineSettled {
-                coincident: &[],
-                landed: &landed,
-            };
-            let known = super::shared((&a, f, &sf), (&b, g, &sg), settled, band()).expect("reads");
+            let known = shared_landed((&a, f, &sf), (&b, g, &sg), &landed);
             assert!(!known.stands.is_empty(), "{fixed:?}: handed in");
             let net = sf.spline_chart().unwrap();
             for stand in &known.stands {
@@ -1100,8 +1774,7 @@ mod known_row_rows {
             let (b, g, sg) = sheet_on(wall.clone(), (0.4, 0.8), (foot, 2.0));
             let (fa, gb) = ((&a, f, &sf), (&b, g, &sg));
             for (first, second) in [(fa, gb), (gb, fa)] {
-                let known = super::shared(first, second, super::SplineSettled::default(), band())
-                    .expect("shared");
+                let known = shared(first, second).expect("shared");
                 let [row] = &known.rows[..] else {
                     panic!("{what}: {} rows", known.rows.len())
                 };
@@ -1166,18 +1839,82 @@ mod known_row_rows {
         assert!(!whole(turned.clone()), "part of the side");
         let (a, f, sf) = sheet_on(low, (0.0, 0.4), (0.0, 1.0));
         let (b, g, sg) = sheet_on(turned, (0.8, 1.2), (1.0, 2.0));
-        let known = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        )
-        .expect("shared");
+        let known = shared((&a, f, &sf), (&b, g, &sg)).expect("shared");
         let [row] = &known.rows[..] else {
             panic!("{} rows", known.rows.len())
         };
         let span = row.images[0].params();
         assert_eq!(span, (0.8, 1.2), "`G`'s rim alone");
+    }
+
+    /// **A corner that two walls share is handed in once, whatever the cuts
+    /// left of it**: by the faces' vertices where both have one there, and
+    /// else by the walls, where the two are proved one point. Past the band's
+    /// zero, in the band or past it, a corner with no vertex is not handed
+    /// in. The pair clears by it from either side.
+    #[test]
+    fn a_corner_two_walls_share_is_handed_in_whatever_its_faces_cover() {
+        let low = ring_over(0.0, 0.0, (0.0, 1.0));
+        let up = |p: Point3<f64>| Point3::new(p.x, p.y, p.z + 1.0);
+        let high = moved(&ring_from(TURN, 0.0), false, up);
+        let whole = ((0.0, TURN), (0.0, 1.0));
+        let next = ((TURN, 2.0 * TURN), (1.0, 2.0));
+        let cut_low = ((0.2, 0.8), (0.2, 0.7));
+        let cut_high = ((TURN + 0.2, TURN + 0.8), (1.3, 2.0));
+        for (what, f, g, k, held, cut) in [
+            ("both", whole, next, 0.0, 1, 0),
+            ("the first cut", cut_low, next, 0.0, 0, 1),
+            ("the second cut", whole, cut_high, 0.0, 0, 1),
+            ("each cut", cut_low, cut_high, 0.0, 0, 1),
+            ("half an ε off", cut_low, cut_high, 0.5, 0, 1),
+            ("two ε off", cut_low, cut_high, 2.0, 0, 0),
+            ("twenty ε off", cut_low, cut_high, 20.0, 0, 0),
+        ] {
+            let wall = scaled(&high, false, 1.0 + k * band().zero());
+            let (mut a, fa, sf) = sheet_on(low.clone(), f.0, f.1);
+            let (mut b, gb, sg) = sheet_on(wall, g.0, g.1);
+            // The images a finished body stores, which a face's own corners
+            // are read off.
+            if k == 0.0 {
+                crate::mint_pcurves_of(&mut a, &[fa], Tol::witness()).expect("rows");
+                crate::mint_pcurves_of(&mut b, &[gb], Tol::witness()).expect("rows");
+            }
+            let (x, y) = ((&a, fa, &sf), (&b, gb, &sg));
+            for (first, second) in [(x, y), (y, x)] {
+                let known = shared(first, second).expect("shared");
+                let handed = (known.corners.len(), known.cut_corners.len());
+                assert_eq!(handed, (held, cut), "{what}");
+                assert!(known.rows.is_empty(), "{what}");
+                if held + cut == 1 {
+                    let lane = Some(geom_brep::SsiLane::marched());
+                    let got =
+                        geom_brep::spline_pair_section(first.2, second.2, known, lane, band());
+                    assert!(got.is_ok(), "{what}: {:?}", got.err());
+                }
+            }
+        }
+        // A wall in two faces, one of which has the corner.
+        let sheet = |net: &NurbsSurface<f64>, (us, vs): ((f64, f64), (f64, f64))| {
+            let (mut body, key, wall) = sheet_on(net.clone(), us, vs);
+            crate::mint_pcurves_of(&mut body, &[key], Tol::witness()).expect("rows");
+            (body, key, wall)
+        };
+        let faces = [sheet(&low, cut_low), sheet(&low, whole)];
+        let (b, g, sg) = sheet(&high, next);
+        for order in [[0, 1], [1, 0]] {
+            let mut known = super::Known::default();
+            for k in order {
+                let (a, f, sf) = &faces[k];
+                super::add_shared(&mut known, (a, *f, sf), (&b, g, &sg), &[], band())
+                    .expect("reads");
+            }
+            let geom_brep::KnownPair {
+                corners,
+                cut_corners,
+                ..
+            } = known.pair;
+            assert_eq!((corners.len(), cut_corners.len()), (1, 0), "{order:?}");
+        }
     }
 
     /// The wall on [`ring_over`]'s rim at `z = 1`, quadratic in height,
@@ -1236,13 +1973,7 @@ mod known_row_rows {
             let low = ring_over(0.0, 0.0, (0.0, 1.0));
             let (a, f, sf) = sheet_on(low, (0.0, 0.3), (0.0, 1.0));
             let (b, g, sg) = sheet_on(wall.clone(), (0.3, 0.6), (1.0, 2.0));
-            let known = super::shared(
-                (&a, f, &sf),
-                (&b, g, &sg),
-                super::SplineSettled::default(),
-                band(),
-            )
-            .expect("shared");
+            let known = shared((&a, f, &sf), (&b, g, &sg)).expect("shared");
             assert_eq!(known.rows.len(), 1, "the side alone is handed in");
             let lane = Some(geom_brep::SsiLane::marched());
             geom_brep::spline_pair_section(&sf, &sg, known, lane, band())
@@ -1275,12 +2006,7 @@ mod known_row_rows {
     fn an_in_band_known_row_refusal_is_not_a_limit_no_tolerance_moves() {
         let (a, f, sf) = sheet(0.0);
         let (b, g, sg) = sheet(in_band_push());
-        let Err(e) = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        ) else {
+        let Err(e) = shared((&a, f, &sf), (&b, g, &sg)) else {
             panic!("refuses")
         };
         assert!(
@@ -1299,12 +2025,7 @@ mod known_row_rows {
     fn a_known_row_read_off_its_wall_is_no_margin_a_tolerance_decides() {
         let (a, f, sf) = sheet(0.0);
         let (b, g, sg) = sheet(1e-3);
-        let Err(e) = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        ) else {
+        let Err(e) = shared((&a, f, &sf), (&b, g, &sg)) else {
             panic!("refuses")
         };
         assert!(
@@ -1326,12 +2047,7 @@ mod known_row_rows {
         use geom_core::Dual64;
         let (a, f, sf) = sheet_at::<Dual64>(0.0);
         let (b, g, sg) = sheet_at::<Dual64>(in_band_push());
-        let got = super::shared(
-            (&a, f, &sf),
-            (&b, g, &sg),
-            super::SplineSettled::default(),
-            band(),
-        );
+        let got = shared((&a, f, &sf), (&b, g, &sg));
         assert!(
             matches!(got, Err(BooleanError::KnownRowUncertified { .. })),
             "the dual answers as its base: {:?}",

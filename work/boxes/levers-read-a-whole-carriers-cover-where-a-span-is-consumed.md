@@ -12,8 +12,8 @@ opened: 2026-11-14
 `crates/geom-core/README.md` "Float rounding" builds a lever "only from
 the geometry consumed", and `cover-levers` narrowed `geom_brep::Reach`
 to the span. These levers still read the whole carrier's cover
-(`Curve3::cover`/`Surface::cover`, then `ExtentBall::of_covered(..).lever()`),
-each pinned as `whole` by `scripts/gates/cover-kind-match.sh`:
+(`Curve3::cover`/`Surface::cover`, then `ExtentBall::of_covered(..).lever()`).
+No gate counts them; a search for `.cover()` finds them:
 
 - `geom-brep` `props::curved` (ten sites: `require_one_chart_branch`,
   `cylinder_boundary`, `cone_boundary`, `sphere_boundary` and their

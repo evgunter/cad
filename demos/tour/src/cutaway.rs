@@ -18,9 +18,13 @@ use core::f64::consts::PI;
 
 use pncad::authoring::{p3, v3};
 use pncad::geom_core::{RigidMotion, Vec3};
-use pncad::topo::splitting::{PlaneSide, SplitPart, SplitPlane, plane_section, split};
+use pncad::topo::PlaneSide;
+use pncad::topo::splitting::{SplitPart, SplitPlane, plane_section, split};
+
+use pncad::topo::{AtRestBody, Isometry};
 
 use crate::SceneBody;
+use crate::booleans::measured;
 use crate::projectbox::{BORE_R, BOSS_AXES, BOSS_R, BOSS_Z, FLOOR_TOP};
 use crate::scalar::{Scalar, split_plane};
 use pncad::geom_core::Tol;
@@ -87,8 +91,6 @@ pub(crate) struct SectionNumbers {
     /// The half-width of `area`'s certified bracket: the bores' walls
     /// are measured by quadrature.
     pub area_pad: f64,
-    /// The translation the below half took off the section plane.
-    pub below_pull: Vec3<f64>,
 }
 
 /// How far each half is pulled off the section plane, along its
@@ -113,9 +115,9 @@ fn cos_tilt() -> f64 {
 /// The split + explode, generic (the Probe sweep runs the same ops):
 /// returns the two moved halves and the [`SectionNumbers`].
 pub(crate) fn build<S: Scalar>(
-    boxbody: &pncad::topo::AtRestBody<S>,
+    boxbody: &AtRestBody<S>,
     tol: Tol,
-) -> ((pncad::topo::Body<S>, pncad::topo::Body<S>), SectionNumbers) {
+) -> ((AtRestBody<S>, AtRestBody<S>), SectionNumbers) {
     let plane = section_plane::<S>(tol);
     let res = split(boxbody, &plane, tol).expect("split of the boolean-result box");
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&res.above, &res.below) else {
@@ -147,18 +149,16 @@ pub(crate) fn build<S: Scalar>(
 
     // The bores' walls are measured by quadrature, so each reading is a
     // certified bracket: midpoint and half-width.
-    let props = |b: &pncad::topo::Body<S>, what: &str| {
-        let p =
-            pncad::topo::mass_properties(&crate::booleans::at_rest(b, tol), tol, crate::printed())
-                .expect(what);
+    let props = |b: &AtRestBody<S>| {
+        let p = measured(b);
         (
-            (p.enclosure.volume.f(), p.enclosure.volume_pad),
-            (p.enclosure.surface_area.f(), p.enclosure.area_pad),
+            (p.volume.f(), p.volume_pad),
+            (p.surface_area.f(), p.area_pad),
         )
     };
-    let ((v_box, vpad_box), (s_box, apad_box)) = props(boxbody, "box props");
-    let ((v_above, vpad_above), (s_above, apad_above)) = props(above, "above props");
-    let ((v_below, vpad_below), (s_below, apad_below)) = props(below, "below props");
+    let ((v_box, vpad_box), (s_box, apad_box)) = props(boxbody);
+    let ((v_above, vpad_above), (s_above, apad_above)) = props(above);
+    let ((v_below, vpad_below), (s_below, apad_below)) = props(below);
     // A bracket check is only as sharp as its brackets, so each is
     // capped at a hundredth of the smallest thing it exists to see, so
     // losing that thing still lands a hundred brackets out.
@@ -196,8 +196,12 @@ pub(crate) fn build<S: Scalar>(
     let n = plane.normal.get() * S::from_f64(PULL);
     let pull = RigidMotion::translation(n).expect("a finite pull");
     let push = RigidMotion::translation(-n).expect("a finite pull");
-    let moved_above = pncad::topo::transform_rigid(above, &pull).expect("translate above half");
-    let moved_below = pncad::topo::transform_rigid(below, &push).expect("translate below half");
+    let moved_above = above
+        .moved_by(&Isometry::Proper(pull), tol)
+        .expect("translate above half");
+    let moved_below = below
+        .moved_by(&Isometry::Proper(push), tol)
+        .expect("translate below half");
     (
         (moved_above, moved_below),
         SectionNumbers {
@@ -207,7 +211,6 @@ pub(crate) fn build<S: Scalar>(
             gap,
             area,
             area_pad,
-            below_pull: (-n).map(Scalar::f),
         },
     )
 }
@@ -228,7 +231,7 @@ struct SectionReading {
 /// arcs, and its area is checked against the closed form
 /// `π (R² − r²) / cos φ`.
 fn read_section(
-    boxbody: &pncad::topo::AtRestBody<f64>,
+    boxbody: &AtRestBody<f64>,
     (split_area, split_pad): (f64, f64),
     tol: Tol,
 ) -> SectionReading {
@@ -298,24 +301,8 @@ pub(crate) const SECTION_GAP: f64 = 5.0;
 /// pulled them apart along the section normal — so placing them beside
 /// the whole box is the same act again, where moving the box would put
 /// the part somewhere its own narration does not say it is.
-///
-/// `spring` is the part standing in the box. The section splits it by
-/// the same plane, which passes over it, so it is all on the below
-/// side and travels with the below half.
-pub(crate) fn sectioned_beside(
-    boxbody: &pncad::topo::AtRestBody<f64>,
-    spring: &pncad::topo::AtRestBody<f64>,
-    tol: Tol,
-) -> (Vec<SceneBody>, String) {
+pub(crate) fn sectioned_beside(boxbody: &AtRestBody<f64>, tol: Tol) -> (Vec<SceneBody>, String) {
     let ((moved_above, moved_below), n) = build(boxbody, tol);
-    let spring_cut = split(spring, &section_plane(tol), tol).expect("split of the spring");
-    let (SplitPart::Empty, SplitPart::Body(spring_below)) = (&spring_cut.above, &spring_cut.below)
-    else {
-        panic!("the section plane passes over the spring: all of it is below");
-    };
-    let pull = RigidMotion::translation(n.below_pull).expect("a finite pull");
-    let spring_below = pncad::topo::transform_rigid(spring_below, &pull)
-        .expect("pull the spring with the below half");
     let reading = read_section(boxbody, (n.area, n.area_pad), tol);
     let note = format!(
         "first `topo::split` in the tour, ON a 15-op boolean result; section plane \
@@ -326,8 +313,8 @@ pub(crate) fn sectioned_beside(
          bored boss's pi (R^2 - r^2) / cos phi) against {split:.9} \
          ± {pad:.1e} from the halves' surface areas; halves partition the volume \
          within their certified brackets ({v_above:.6} + {v_below:.6} = {v_box:.6}, \
-         gap {gap:.1e}); halves then moved apart by rigid transforms (edge witnesses \
-         re-minted, #84) and revalidated",
+         gap {gap:.1e}); halves then moved apart by rigid motions (edge witnesses \
+         re-minted, the finish carried)",
         through = THROUGH,
         normal = NORMAL,
         faces = SECTION_RINGS.len(),
@@ -343,24 +330,20 @@ pub(crate) fn sectioned_beside(
     );
     let aside =
         RigidMotion::translation(Vec3::new(SECTION_GAP, 0.0, 0.0)).expect("a finite offset");
-    let above = pncad::topo::transform_rigid(&moved_above, &aside)
+    let aside = Isometry::Proper(aside);
+    let above = moved_above
+        .moved_by(&aside, tol)
         .expect("place the above half beside the box");
-    let below = pncad::topo::transform_rigid(&moved_below, &aside)
+    let below = moved_below
+        .moved_by(&aside, tol)
         .expect("place the below half beside the box");
-    let spring_below = pncad::topo::transform_rigid(&spring_below, &aside)
-        .expect("place the spring beside the box");
     (
         vec![
             // The plane frees the two bored bosses' tops: this half is
             // three pieces, so three solids of one shell each, which the
             // STEP writer exports without classifying a shell.
-            SceneBody::plain("cutaway_above", [0.40, 0.60, 0.72], above),
-            SceneBody::plain("cutaway_below", [0.78, 0.60, 0.35], below),
-            SceneBody::plain(
-                "cutaway_spring",
-                crate::projectbox::SPRING_COLOR,
-                spring_below,
-            ),
+            SceneBody::finished("cutaway_above", [0.40, 0.60, 0.72], above),
+            SceneBody::finished("cutaway_below", [0.78, 0.60, 0.35], below),
         ],
         note,
     )

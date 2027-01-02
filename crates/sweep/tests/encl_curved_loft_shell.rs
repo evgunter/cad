@@ -1255,6 +1255,35 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
     }
 }
 
+/// The unit box with its cap a biquadratic bump over `[-1, 3]²`, the middle
+/// control point raised 0.1 above `z = 1`, and the cap.
+fn box_under_a_bump() -> (Body<f64>, FaceKey) {
+    use crate::common::approx::{top_face, unit_box};
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+        .expect("a clamped quadratic knot vector");
+    let mut control = Vec::new();
+    for x in [-1.0, 1.0, 3.0] {
+        for y in [-1.0, 1.0, 3.0] {
+            let bump = if x == 1.0 && y == 1.0 { 0.1 } else { 0.0 };
+            control.push(geom_core::Point3::new(x, y, 1.0 + bump));
+        }
+    }
+    let patch =
+        geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).expect("a biquadratic bump");
+    let mut body = unit_box();
+    let cap = top_face(&body);
+    // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
+    body.set_face_surface_unvouched_for_tests(
+        cap,
+        topo::construction::FaceSurface::New {
+            surface: geom::Surface::Nurbs(std::sync::Arc::new(patch)),
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .expect("the cap takes a NURBS surface");
+    (body, cap)
+}
+
 /// **A curved fitted cap moves where its fit certifies.** The unit
 /// box's cap is swapped for a biquadratic NURBS bump over `[-1, 3]²`
 /// (its middle control point raised 0.1 above `z = 1`) and moved by
@@ -1280,32 +1309,9 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
 
 /// The row [`a_moved_curved_fitted_cap_builds_where_its_fit_certifies`] runs, under its pin.
 fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
-    use crate::common::approx::{top_face, unit_box};
-    use std::sync::Arc;
-    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
-        .expect("a clamped quadratic knot vector");
-    let mut control = Vec::new();
-    for x in [-1.0, 1.0, 3.0] {
-        for y in [-1.0, 1.0, 3.0] {
-            let bump = if x == 1.0 && y == 1.0 { 0.1 } else { 0.0 };
-            control.push(geom_core::Point3::new(x, y, 1.0 + bump));
-        }
-    }
-    let patch =
-        geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).expect("a biquadratic bump");
     let eps = Tol::witness().eps();
     for d in [0.05, -0.05] {
-        let mut body = unit_box();
-        let cap = top_face(&body);
-        // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
-        body.set_face_surface_unvouched_for_tests(
-            cap,
-            topo::construction::FaceSurface::New {
-                surface: geom::Surface::Nurbs(Arc::new(patch.clone())),
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .expect("the cap takes a NURBS surface");
+        let (mut body, cap) = box_under_a_bump();
         let moved = topo::replace_face_offset(
             &mut body,
             cap,
@@ -1390,6 +1396,50 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
             )
         });
     }
+}
+
+/// **A curved fitted cap moved into its box is embedded beside a side.** The
+/// box of [`a_moved_curved_fitted_cap_builds_where_its_fit_certifies`], its cap
+/// moved by `-0.05` and asked against one plane side. The cap's corner on that
+/// side is of two spline edges. Read as one run, its zero goes on along the next
+/// edge, off the side's plane, and nothing parts the pair on it. Read in columns
+/// along the next edge, its zero is the shared edge up to the vertex, and the plane
+/// signs that (`topo::injective`'s `next_edges_columns`).
+///
+/// Red, refused `Departure` on their edge, without that reading.
+///
+/// Below the fit's reach the move refuses, which the row above pins.
+#[test]
+fn a_curved_fitted_cap_moved_in_is_embedded_beside_a_side() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+    let tol = Tol::witness();
+    if tol.eps() < 4.382e-11 {
+        return;
+    }
+    let (mut body, cap) = box_under_a_bump();
+    topo::replace_face_offset(&mut body, cap, -0.05, tol, geom_core::WorkAllowance::ONE)
+        .expect("the cap moves in");
+    let body = Body::clone(&finished("the box under its moved cap", body, tol));
+    let side = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(body.face_surface(k), Ok(geom::Surface::Plane { frame })
+                if frame.axis().x.abs() > 0.5)
+        })
+        .expect("a plane side");
+    let of = topo::geometric(&body, tol).expect("the moved box passes tier 3");
+    let verdict = topo::clearance::embedded(
+        &of,
+        vec![cap, side],
+        geom_core::Band::linear(tol).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict;
+    assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
 }
 
 /// The box whose cap wears the planar NURBS patch over `[0, 2]²`, each

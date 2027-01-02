@@ -55,6 +55,7 @@ pub mod built;
 pub mod canonical_rows;
 pub mod compose;
 pub mod derivative;
+pub mod greville;
 pub mod hull;
 pub mod knot_values;
 pub mod knots;
@@ -71,7 +72,7 @@ pub mod weight_scale;
 pub mod weights;
 
 pub use algebra::{CurvePlan, KnotAlgebraError, RemovalStep, RingRefinement};
-pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
+pub use blossom::{BlossomError, SpanChannels, SpanRow, diagonal_in_span, restrict_segment};
 pub use built::{Built, Fact};
 pub use compose::{
     BernsteinSpans, ComposeError, ComposedCurve, ComposedSpans, CompositeForm, CurveCertData,
@@ -86,13 +87,15 @@ pub use derivative::{
     polynomial_area_pieces, span_derivative_scale, speed_pieces, speed_pieces_by_span,
     speed_pieces_of_span, stretch_pieces,
 };
+pub use greville::{AffineMap, linear_precision_hull};
 pub use hull::{
     C1Break, CoeffWindow, Derived, RationalCoeffs, RationalWindow, SplineCoeffs, SplineCoeffsBuf,
 };
 pub use knot_values::{KnotSpan, Knots};
 pub use knots::{
     KNOT_MAGNITUDE_MAX, KnotStructure, KnotVector, KnotVectorIssue, LooseKnots, Span, SplineError,
-    check_weight_value, check_weight_values, knot_difference, weight_in_regime,
+    check_weight_enclosures, check_weight_value, check_weight_values, knot_difference,
+    weight_in_regime,
 };
 pub use locate::{SpanLocate, SpanSet, poison_from};
 pub use net::{TensorChannels, TensorCoeffs, TensorNet};

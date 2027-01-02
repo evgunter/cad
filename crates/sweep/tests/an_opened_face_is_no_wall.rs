@@ -143,7 +143,7 @@ impl Tray {
             && self.slope != 0.0
             && tol.eps() < 1e-9
             && let Err(ShellError::Face { error, .. }) =
-                topo::shell_open(body, t, mouths, tol, geom_core::WorkAllowance::ONE)
+                crate::common::shell_flat(body, t, mouths, tol, geom_core::WorkAllowance::ONE)
             && matches!(*error, ReplaceFaceError::VertexDisagreement { .. })
         {
             test_utils::vacuity::stood_down(label, "that it opens at this tolerance");
@@ -175,7 +175,7 @@ fn square_to(body: &Body<f64>, axis: usize, at: f64) -> FaceKey {
 /// `body` opened at `mouths` has the volume `want` and passes tier 3.
 fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: f64) {
     let tol = Tol::witness();
-    let shelled = topo::shell_open(body, t, mouths, tol, geom_core::WorkAllowance::ONE)
+    let shelled = crate::common::shell_flat(body, t, mouths, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: opens, got {e}"))
         .body;
     assert_eq!(
@@ -199,7 +199,7 @@ fn opens(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, want: 
 /// `body` opened at `mouths` refuses since two faces leave no room, and
 /// says what they need.
 fn leaves_no_room(label: &str, body: &AtRestBody<f64>, mouths: &[FaceKey], t: f64, need: f64) {
-    match topo::shell_open(
+    match crate::common::shell_flat(
         body,
         t,
         mouths,
@@ -370,7 +370,7 @@ const LEAN: f64 = 30.0;
 /// sides of its neck cross on the way there, and the mouth's outline with
 /// them.
 fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
-    match topo::shell_open(
+    match crate::common::shell_flat(
         body,
         t * MM,
         &[mouth],
@@ -438,7 +438,7 @@ fn opened_ring(t: f64) -> f64 {
 
 /// **A ring whose two round walls lean in opens until they cross.** Past
 /// that `f64` does not ask about curved walls
-/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
 /// and builds a ring that crosses itself; the interval lane asks.
 #[test]
 fn a_ring_whose_round_walls_lean_in_opens() {
@@ -472,7 +472,7 @@ fn a_ring_whose_round_walls_cross_refuses_at_interval() {
         .collect();
     assert_eq!(mouth.len(), 1, "the mouth");
     let open = |t: f64| {
-        topo::shell_open(
+        crate::common::shell_flat(
             &body,
             Interval::from_f64(t * MM),
             &mouth,

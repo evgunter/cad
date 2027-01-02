@@ -175,14 +175,14 @@ fn notched_cone_tipped(past: f64) -> Result<Body<f64>, topo::EulerOpError> {
     b.set_face_surface(
         f0,
         FaceSurface::New {
-            surface: Surface::Cone {
-                frame: geom::Frame::new(
+            surface: Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::origin(),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -647,8 +647,8 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
                 // own, touching the cone's hole along the slit's ruling:
                 // the result's two coincident edges there refuse, or where
                 // the plane holds a cavity face, the edge it leaves in it.
-                Err(BooleanError::LineWedges {
-                    fault: topo::LineWedgeFault::Overlap { .. },
+                Err(BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
                     ..
                 }) if op == "h ∖ c" && cavity_beyond && !flush => {}
                 Err(BooleanError::EdgeInFace {

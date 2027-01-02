@@ -35,17 +35,13 @@
 //!
 //! # Why a second sheet module rather than one generalised drawing
 //!
-//! [`crate::mcplate`] is untouched by this unit, which is the unit's
-//! own scope line and not an accident of laziness: its sheet is a
-//! COMMITTED artifact that has to stay byte-identical, and a shared
-//! drawing module would put every future edit to this cell's layout
-//! one refactor away from moving the plate's pixels. What the two
-//! would actually share is `esc`, `text` and a metres-to-pixels map —
-//! about sixty lines — while their subjects share nothing: the plate
-//! draws two circles per sample at one scale and dimensions a web;
-//! this draws four walked polygons and five pins per sample, at a
-//! forty-eight millimetre extent, and dimensions a spread per joint.
-//! Two modules, and the duplication named rather than hidden.
+//! The two sheets' subjects share nothing: [`crate::mcplate`] draws two
+//! circles per sample at one scale and dimensions a web, and this draws
+//! four walked polygons and five pins per sample, at a forty-eight
+//! millimetre extent, and dimensions a spread per joint. Both are
+//! committed, so a layout of its own for each means that no edit to one
+//! moves the other. What they do share, how a line of text is written,
+//! is [`crate::svg`]'s.
 //!
 //! # The claim the picture makes, and how it is checked
 //!
@@ -118,6 +114,7 @@ use crate::chain::{
     CERTIFIED_PIN_BOX, Chain, JOINT_SIGMA, JointCensus, LINK_HEIGHT, LINK_LENGTH, LINKS,
     PIN_RADIUS, POSITION_BOUND, bent, census, joint_name, pin_axis, study,
 };
+use crate::svg::text;
 
 /// Metres to millimetres, for every printed number.
 const MM: f64 = 1e3;
@@ -224,7 +221,7 @@ fn body_at(ev: &Evaluation<f64>, id: RecipeNodeId, tol: Tol) -> Body<f64> {
 fn bar_outline(ev: &Evaluation<f64>, bar: RecipeNodeId) -> Vec<(f64, f64)> {
     let start_cap =
         NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start));
-    let caps = select(ev, bar, &Selector::of(start_cap));
+    let caps = select(ev, bar, &Selector::of(start_cap)).expect("a pattern that can match here");
     let [cap] = &caps[..] else {
         panic!("an extruded bar has one start cap, got {caps:?}");
     };
@@ -478,6 +475,7 @@ pub fn narration(tol: Tol) -> String {
         assertion.violated,
         certified_box_applies(tol),
         &config,
+        tol,
     )
 }
 
@@ -606,18 +604,6 @@ fn ratio(a: f64, b: f64) -> f64 {
 }
 
 // ---- the sheet ---------------------------------------------------
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;")
-}
-
-fn text(out: &mut String, x: f64, y: f64, size: f64, fill: &str, weight: &str, s: &str) {
-    let _ = writeln!(
-        out,
-        r##"<text x="{x:.1}" y="{y:.1}" font-family="DejaVu Sans, Helvetica, sans-serif" font-size="{size}" font-weight="{weight}" fill="{fill}">{}</text>"##,
-        esc(s)
-    );
-}
 
 /// One panel: a framed window on the part, at its own scale, centred
 /// where the panel's subject is.
@@ -904,6 +890,7 @@ fn sheet(
     violated: usize,
     certified: bool,
     config: &McConfig,
+    tol: Tol,
 ) -> String {
     let mut out = String::new();
     let _ = writeln!(
@@ -1179,7 +1166,7 @@ fn sheet(
         (
             format!(
                 "CERTIFIED: no enclosure is drawn here. The published enclosures are measured at the default \u{03b5}; this run is at \u{03b5} = {:e}.",
-                Tol::witness().eps()
+                tol.eps()
             ),
             [
                 "\u{2014} the tour's chaintol cell (demo-tour certified) measures them there and pins them."

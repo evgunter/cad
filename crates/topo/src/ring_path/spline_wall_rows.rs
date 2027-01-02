@@ -10,7 +10,7 @@ use geom_core::{Point3, Sign};
 
 use super::cone_islands::band;
 use super::spline_wall::{IsoPiece, SplineWall, WallPath};
-use super::{Carrier, CarrierPath, LoopArc, PathRefusal, SplineArc};
+use super::{Carrier, CarrierPath, CertifiedArc, LoopArc, PathRefusal};
 
 /// The piece's ends, in its order of travel.
 fn ends(piece: &IsoPiece<f64>) -> (Point3<f64>, Point3<f64>) {
@@ -79,8 +79,8 @@ fn island_in<T: geom_core::Decide>(
     let swapped = chart.transposed();
     let side = |net: &geom::NurbsSurface<f64>, at: f64, span: (f64, f64)| {
         let iso = geom_brep::interior_iso_u(net, at).unwrap().fixture_at(lift);
-        LoopArc::Spline(
-            SplineArc::on_by_construction(
+        LoopArc::Certified(
+            CertifiedArc::unproven(
                 &geom::Curve3::Nurbs(Arc::new(iso)),
                 (lift(span.0), lift(span.1)),
             )
@@ -218,9 +218,7 @@ fn kv(knots: Vec<f64>, degree: usize) -> KnotVector {
 /// construction.
 fn spline(curve: geom::NurbsCurve3<f64>) -> LoopArc<f64> {
     let span = curve.knot_values().domain();
-    LoopArc::Spline(
-        SplineArc::on_by_construction(&geom::Curve3::Nurbs(Arc::new(curve)), span).unwrap(),
-    )
+    LoopArc::Certified(CertifiedArc::unproven(&geom::Curve3::Nurbs(Arc::new(curve)), span).unwrap())
 }
 
 /// **An arc read on its value channel keeps its carrier's own view**: at
@@ -229,17 +227,17 @@ fn spline(curve: geom::NurbsCurve3<f64>) -> LoopArc<f64> {
 /// Red where a read copies the net, whose memos start empty.
 #[test]
 fn an_arcs_value_channel_reads_its_carriers_own_net() {
-    fn net<T: geom_core::Decide>(arc: &SplineArc<T>) -> &Arc<geom::NurbsCurve3<T>> {
+    fn net<T: geom_core::Decide>(arc: &CertifiedArc<T>) -> &Arc<geom::NurbsCurve3<T>> {
         match &arc.carrier {
             geom::Curve3::Nurbs(net) => net,
             _ => unreachable!("a clamped spline's arc is on its net"),
         }
     }
-    let LoopArc::Spline(arc) = segment(Point3::origin(), Point3::new(1.0, 2.0, 3.0)) else {
+    let LoopArc::Certified(arc) = segment(Point3::origin(), Point3::new(1.0, 2.0, 3.0)) else {
         unreachable!("the fixture is a spline arc")
     };
     assert!(Arc::ptr_eq(net(&arc), net(&arc.values())), "at f64");
-    let dual = SplineArc::on_by_construction(
+    let dual = CertifiedArc::unproven(
         &arc.carrier.fixture_at(geom_core::lift::Embed),
         (
             geom_core::Dual64::constant(0.0),
@@ -369,15 +367,9 @@ fn a_path_on_a_distorted_wall_crosses_a_slanted_island_by_the_even_odd_oracle() 
     );
 }
 
-/// **An island across a closed wall's seam is read from every side of
-/// it.** A whole cylinder as one rational spline wall, closed along `u`
-/// with its seam at azimuth 0, and an island over azimuths `±0.5` across
-/// it. Between points on either side of the island, and 0.01 off the seam
-/// on each side of it, every path decides, and as the island's membership
-/// says. *Breaks if* a point just below the seam has its foot on it: it is
-/// then offered no path.
-#[test]
-fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
+/// The unit cylinder about `z` over heights `0..1` as one rational spline
+/// wall, closed along `u` with its seam at azimuth 0.
+fn round_wall() -> geom::NurbsSurface<f64> {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     let ring = [
         (1.0, 0.0),
@@ -397,7 +389,7 @@ fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
             weights.push(if i % 2 == 0 { 1.0 } else { s });
         }
     }
-    let chart = geom::NurbsSurface::new(
+    geom::NurbsSurface::new(
         kv(
             vec![
                 0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
@@ -408,7 +400,19 @@ fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
         control,
         weights,
     )
-    .unwrap();
+    .unwrap()
+}
+
+/// **An island across a closed wall's seam is read from every side of
+/// it.** A whole cylinder as one rational spline wall, closed along `u`
+/// with its seam at azimuth 0, and an island over azimuths `±0.5` across
+/// it. Between points on either side of the island, and 0.01 off the seam
+/// on each side of it, every path decides, and as the island's membership
+/// says. *Breaks if* a point just below the seam has its foot on it: it is
+/// then offered no path.
+#[test]
+fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
+    let chart = round_wall();
     let wall = SplineWall::of(&geom::Surface::Nurbs(Arc::new(chart))).unwrap();
     let (t0, t1, z0, z1) = (-0.5, 0.5, 0.3, 0.7);
     let at = |t: f64, z: f64| Point3::new(t.cos(), t.sin(), z);
@@ -430,6 +434,140 @@ fn an_island_across_a_closed_walls_seam_is_read_from_either_side_of_the_seam() {
     assert!(
         unpathed == 0 && decided == asked,
         "{decided} of {asked} paths decided, {unpathed} pairs offered none"
+    );
+}
+
+/// The circle about `z` at height `z` of radius `r`, from azimuth `a0` to
+/// `a1`, on a circle carrier.
+fn round_arc<T: geom_core::Decide>(z: T, r: T, (a0, a1): (f64, f64)) -> LoopArc<T> {
+    let frame = geom::Frame::new(
+        Point3::new(T::zero(), T::zero(), z),
+        geom_core::Vec3::unit_z(),
+        geom_core::Vec3::unit_x(),
+    );
+    let circle = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+    let span = (T::from_f64(a0), T::from_f64(a1));
+    LoopArc::Certified(CertifiedArc::unproven(&circle, span).unwrap())
+}
+
+/// The straight run from `a` to `b`, on a line carrier.
+fn line_arc<T: geom_core::Decide>(a: Point3<T>, b: Point3<T>) -> LoopArc<T> {
+    let (line, length) = geom::Line::chord(a, b);
+    let span = (T::zero(), length);
+    LoopArc::Certified(CertifiedArc::unproven(&geom::Curve3::Line(line), span).unwrap())
+}
+
+/// The patch of [`round_wall`] over azimuths `-0.5..0.9` from the wall's own
+/// bottom rim to height `top`, its two arcs on circles whose radius is `off`
+/// from the wall's and its two sides on rulings that stand as far off it.
+fn rim_patch<T: geom_core::Decide>(off: T) -> Vec<LoopArc<T>> {
+    let (r, top) = (T::one() + off, T::from_f64(RIM_PATCH.1));
+    let (a0, a1) = RIM_PATCH.0;
+    let at = |a: f64, z: T| Point3::new(r * T::from_f64(a.cos()), r * T::from_f64(a.sin()), z);
+    vec![
+        round_arc(T::zero(), r, (a0, a1)),
+        line_arc(at(a1, T::zero()), at(a1, top)),
+        round_arc(top, r, (a0, a1)),
+        line_arc(at(a0, top), at(a0, T::zero())),
+    ]
+}
+
+/// [`rim_patch`]'s azimuths and height.
+const RIM_PATCH: ((f64, f64), f64) = ((-0.5, 0.9), 0.6);
+
+/// **A wall's own rim is read to within the band of the wall, and never
+/// wrong.** A patch of the closed round wall down to its bottom rim, its
+/// sides on circles and lines as a loft's cap rims and straight runs are.
+/// Such an edge is certified to within the band of the wall and not on it,
+/// so its carriers stand up to nine tenths of ε off, to either side. Between
+/// points in the patch and out of it, on the rim among them, no path that
+/// decides disagrees with the patch, and wherever both ends stand off the
+/// rim one does decide. An edge farther off, at the band's edge or between its
+/// two thresholds, leaves a path that meets it open: none reads as if the edge
+/// were not there.
+///
+/// Over a box of every offset at once a path says what it says at each of
+/// them, or is open.
+#[test]
+fn a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall() {
+    use geom_core::{Interval, Real as _};
+    let chart = round_wall();
+    let surface = geom::Surface::Nurbs(Arc::new(chart.clone()));
+    let boxed = geom::Surface::Nurbs(Arc::new(chart.fixture_at(Interval::from_f64)));
+    let (wall, wall_boxed) = (Carrier::of(&surface).unwrap(), Carrier::of(&boxed).unwrap());
+    let band = band();
+    let eps = band.zero();
+    let ((a0, a1), top) = RIM_PATCH;
+    // In the patch, on its rim among them, past each of its sides and over it.
+    let points = [
+        (-0.3, 0.0),
+        (0.4, 0.17),
+        (0.01, 0.41),
+        (1.3, 0.0),
+        (-2.0, 0.41),
+        (0.4, 0.83),
+    ]
+    .map(|(a, z)| {
+        let inside = a0 < a && a < a1 && z < top;
+        (Point3::new(f64::cos(a), f64::sin(a), z), inside)
+    });
+    let shares = [-0.9, -0.3, 0.0, 0.3, 0.9];
+    let patches = shares.map(|share| rim_patch(share * eps));
+    let patch_boxed = rim_patch(Interval::from_bounds(-0.9 * eps, 0.9 * eps));
+    // Edges no certificate puts on the wall: at the band's edge, and between
+    // its two thresholds.
+    let off = [1.0, 0.5 * (1.0 + band.escalate() / eps), 3.0]
+        .into_iter()
+        .flat_map(|share| [share, -share]);
+    let patches_off: Vec<_> = off.map(|share| rim_patch(share * eps)).collect();
+    let (mut said, mut said_boxed) = (0, 0);
+    for (i, a) in points.iter().enumerate() {
+        for b in &points[i + 1..] {
+            let clear = a.0.z > 0.0 && b.0.z > 0.0;
+            let paths = wall.paths((a.0, b.0), band).unwrap();
+            let lifted = |p: Point3<f64>| p.map(Interval::from_f64);
+            let paths_boxed = wall_boxed
+                .paths((lifted(a.0), lifted(b.0)), band)
+                .unwrap_or_default();
+            let mut decided = [false; 5];
+            for (k, path) in paths.iter().enumerate() {
+                let odds = patches
+                    .each_ref()
+                    .map(|arcs| path.parity(arcs, None, band).ok().flatten());
+                for (decided, odd) in decided.iter_mut().zip(odds) {
+                    if let Some(odd) = odd {
+                        assert_eq!(odd, a.1 != b.1, "{:?} → {:?}", a.0, b.0);
+                        *decided = true;
+                        said += 1;
+                    }
+                }
+                for arcs in &patches_off {
+                    if let Ok(Some(odd)) = path.parity(arcs, None, band) {
+                        assert_eq!(odd, a.1 != b.1, "{:?} → {:?}, off the wall", a.0, b.0);
+                    }
+                }
+                let Some(path) = paths_boxed
+                    .get(k)
+                    .filter(|_| paths_boxed.len() == paths.len())
+                else {
+                    continue;
+                };
+                if let Ok(Some(odd)) = path.parity(&patch_boxed, None, band) {
+                    assert_eq!(odds, [Some(odd); 5], "{:?} → {:?}, boxed", a.0, b.0);
+                    said_boxed += 1;
+                }
+            }
+            assert!(
+                !clear || decided == [true; 5],
+                "{:?} → {:?}: {decided:?}",
+                a.0,
+                b.0
+            );
+        }
+    }
+    assert!(
+        said > 50 && said_boxed > 0,
+        "{said} decided, {said_boxed} over the box"
     );
 }
 
@@ -576,7 +714,7 @@ fn an_iso_pieces_arm_reaches_across_the_turn_its_chord_does_not() {
 /// This pins the arm, on a piece built by hand, not the lean it levers.
 /// No row reaches `CarrierPath::lean`'s `RingPathRead::Lean` with this arm
 /// deciding: the lean is the cosine of the arriving piece against the
-/// closing chord's left normal, and a door body reads it between its
+/// arrived-on curve's left normal, and a door body reads it between its
 /// arm's thresholds only where an island's boundary arrives at the wall
 /// path within about `ε / arm` of tangent, which no suite builds; the
 /// slow set's six spline-wall booleans read it definite. No suite builds

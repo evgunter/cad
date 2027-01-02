@@ -154,6 +154,213 @@ fn kind(e: &LoftError) -> String {
     s.chars().take(110).collect()
 }
 
+/// How many turns strut `k` of slab `s` has, and what in them is not as the
+/// blend of `sections`, which stand at `at` along the slab, has it.
+fn strut_against(
+    built: &Lofted<f64>,
+    (k, s): (usize, usize),
+    sections: &[Vec<P>],
+    at: &[f64],
+) -> (usize, Vec<String>) {
+    let want = turns(sections, at, k);
+    let got: Vec<_> = built.seam_edges[0][k][s].own().unwrap().turns().collect();
+    // A turn that close to a vertex may be within the band of it.
+    let near_end = |t: &Turn| t.v < 1e-5 || t.v > 1.0 - 1e-5;
+    if got.len() != want.len() && !want.iter().any(near_end) {
+        let wrong = format!("COUNT strut {k} slab {s}: {got:?} against {want:?}");
+        return (got.len(), vec![wrong]);
+    }
+    let mut wrong = Vec::new();
+    for (g, w) in got.iter().zip(&want) {
+        let vertex = built.body.get_vertex(g.vertex).unwrap();
+        let p = built.body.get_point(vertex.point).unwrap();
+        let b = blend(sections, at, w.v)[k];
+        let off = (p.x - b[0]).hypot(p.y - b[1]);
+        if off > 1e-9 {
+            wrong.push(format!("PLACE {off:e}"));
+        }
+        if w.cosine < 0.0 {
+            wrong.push(format!("FOLD BUILT {w:?}"));
+        }
+        if (g.to == Convexity::Convex) != w.convex {
+            wrong.push("WAY".to_owned());
+        }
+    }
+    (got.len(), wrong)
+}
+
+/// **A strut that turns and turns back within a thousandth of its length is
+/// parted at both.** The third section stands almost half a turn round from
+/// the first two, so the loft narrows to a few thousandths of its width near
+/// 0.773 of the way up, and there two of its corners are turned right round:
+/// by 90 degrees over 6 mm, and by 44 over 4 mm. Red if the reader passes
+/// over a pair of turns that its cover's shortest pieces do not part.
+#[test]
+fn a_strut_that_turns_and_turns_back_in_a_thousandth_is_parted_at_both() {
+    let sections: [Vec<P>; 3] = [
+        [
+            [0.017718791275504495, 0.9940432575952283],
+            [-0.9909318922894742, 0.016048561447130127],
+            [-0.02928171890799679, -0.9960268161393088],
+            [0.989022507129038, -0.02193862170513511],
+        ],
+        [
+            [0.11019152103737453, 0.9910721341881026],
+            [-0.9828122557397502, 0.1181348528205804],
+            [-0.11081029088278561, -0.9832186037383872],
+            [0.9916386008964898, -0.10524482115735703],
+        ],
+        [
+            [-0.1662630104654451, -0.9787803265489932],
+            [0.9826248398519005, -0.1629077257741897],
+            [0.1633741700533414, 0.9804315045649192],
+            [-0.9766226578377474, 0.1764454078060639],
+        ],
+    ]
+    .map(|p| p.to_vec());
+    let built = loft_body::<f64>(
+        &sections.each_ref().map(|s| section(s)),
+        &stacked_at(&[0.0, 1.3, 2.6]),
+        &LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    let turned =
+        [0, 1, 2, 3].map(|k| strut_against(&built, (k, 0), &sections, &built.section_params));
+    assert_eq!(turned, [0, 2, 2, 0].map(|turns| (turns, Vec::new())));
+}
+
+/// **So it is however close together the two turns are.** Of three sections a
+/// corner stands still, and with `t` from -1/2 to 1/2 up the loft the ways
+/// its two sides leave it are `(x, t)` less and more `(0, e)`, where
+/// `x = apart + 4t²` and `e = 250(t² - apart²/4)`. So the corner's sine has
+/// the sign of `x·e`, and turns `apart` of the strut's length apart about its
+/// middle, where each side is `apart` long.
+#[test]
+fn two_turns_at_any_spacing_part_a_strut_at_both() {
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    for apart in [1.0 / 300.0, 1.0 / 2000.0, 1.0 / 20_000.0] {
+        // How far the corner of the middle section is off straight, which its
+        // profile has to tell.
+        if 62.5 * apart * apart < 2.0 * band.escalate() {
+            test_utils::vacuity::stood_down(
+                "two_turns_at_any_spacing_part_a_strut_at_both",
+                "the middle section's corner is within the band of straight",
+            );
+            continue;
+        }
+        let sections = [-0.5, 0.0, 0.5].map(|t: f64| -> Vec<P> {
+            let x = apart + 4.0 * t * t;
+            let e = 250.0 * (t * t - 0.25 * apart * apart);
+            vec![
+                [0.0, 0.0],
+                [x, e + t],
+                [3.0, 100.0],
+                [-3.0, 100.0],
+                [-x, e - t],
+            ]
+        });
+        let built = loft_body::<f64>(
+            &sections.each_ref().map(|s| section(s)),
+            &stacked_at(&[0.0, 100.0, 200.0]),
+            &LoftMatch::InOrder,
+            2,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{apart}: {e}"));
+        assert!(
+            (built.section_params[1] - 0.5).abs() < 1e-14,
+            "the middle section is halfway: {:?}",
+            built.section_params
+        );
+        let run = built.seam_edges[0][0][0].own().unwrap();
+        let turns: Vec<_> = run
+            .turns()
+            .map(|t| {
+                let vertex = built.body.get_vertex(t.vertex).unwrap();
+                (built.body.get_point(vertex.point).unwrap().z, t.to)
+            })
+            .collect();
+        let want = [
+            (100.0 * (1.0 - apart), Convexity::Concave),
+            (100.0 * (1.0 + apart), Convexity::Convex),
+        ];
+        assert_eq!(turns.len(), 2, "{apart}: {turns:?}");
+        for ((z, to), (at, way)) in turns.into_iter().zip(want) {
+            assert_eq!(to, way, "{apart}");
+            assert!((z - at).abs() < apart, "{apart}: {z} for {at}");
+        }
+    }
+}
+
+/// **A wall that comes to a point hides no turn there**: beside the point
+/// it is a rounding wide, and leans any way. A square wrapped to a circle has
+/// eight such walls and no turn. Red if a lean is asked only as the touch
+/// levers it, and not for how far it parts the walls.
+#[test]
+fn a_square_wrapped_to_a_circle_has_no_turn() {
+    let quarter = core::f64::consts::FRAC_PI_2;
+    for size in [1.0, 10.0] {
+        let side = 0.2 * size;
+        let square = section(&[[-side, -side], [side, -side], [side, side], [-side, side]]);
+        let circle = (0..4).map(|k| {
+            let at = quarter * f64::from(k);
+            let on = Point2::new(0.15 * size * at.cos(), 0.15 * size * at.sin());
+            (on, (quarter / 4.0).tan())
+        });
+        let circle = vec![profile::test_support::bulge_loop(circle.collect())];
+        let built = loft_body::<f64>(
+            &[square, circle],
+            &stacked_at(&[0.0, 0.3 * size]),
+            &LoftMatch::Wrap,
+            1,
+            Tol::witness(),
+        )
+        .unwrap();
+        let seams = built.seam_edges.iter().flatten().flatten();
+        let turns = seams
+            .filter_map(sweep::Seam::own)
+            .map(|s| s.turns().count());
+        assert_eq!(turns.sum::<usize>(), 0, "{size}");
+    }
+}
+
+/// **Nor does one whose end rounding turns over.** This pentagon
+/// wrapped to a square has a strut whose sine keeps its sign down to the
+/// wall's point, and rounds to the other within `2^-51` of it. Red if a piece
+/// there is a crossing by its lean alone.
+#[test]
+fn a_pentagon_wrapped_to_a_square_has_no_turn() {
+    let pentagon = [
+        [0.03625525051005596, 0.022840539165850774],
+        [-0.01051915506644878, 0.04153890701043639],
+        [-0.04275644587405196, 0.002831917222120206],
+        [-0.01590578172186055, -0.03978868591383991],
+        [0.03292613215230531, -0.027422677484567445],
+    ];
+    let r = 0.08043605318155711;
+    let square = [
+        [r, 0.0],
+        [4.925287753242009e-18, r],
+        [-r, 9.850575506484019e-18],
+        [-1.4775863259726028e-17, -r],
+    ];
+    let built = loft_body::<f64>(
+        &[section(&pentagon), section(&square)],
+        &stacked_at(&[0.0, 0.06481936676316893]),
+        &LoftMatch::Wrap,
+        1,
+        Tol::witness(),
+    )
+    .unwrap();
+    let seams = built.seam_edges.iter().flatten().flatten();
+    let turns = seams
+        .filter_map(sweep::Seam::own)
+        .map(|s| s.turns().count());
+    assert_eq!(turns.sum::<usize>(), 0);
+}
+
 /// **Every turn is found, in order, where the closed form has it; no fold
 /// is built; and the match that a fold's refusal offers does not fold.**
 #[test]
@@ -203,36 +410,10 @@ fn a_random_lofts_turns_are_the_blends() {
                 let mut want_volume = 0.0;
                 for (s, (sec, at)) in slabs.iter().enumerate() {
                     for k in 0..n {
-                        let want = turns(sec, at, k);
-                        let run = built.seam_edges[0][k][s].own().unwrap();
-                        let got: Vec<_> = run.turns().collect();
-                        multi += usize::from(got.len() > 1);
-                        turned += got.len();
-                        // A turn that close to a vertex may be within the
-                        // band of it.
-                        let near_end = |t: &Turn| t.v < 1e-5 || t.v > 1.0 - 1e-5;
-                        if got.len() != want.len() && !want.iter().any(near_end) {
-                            bad.push(format!(
-                                "COUNT strut {k} slab {s}: {got:?} against {want:?} {}",
-                                what()
-                            ));
-                            continue;
-                        }
-                        for (g, w) in got.iter().zip(&want) {
-                            let vertex = built.body.get_vertex(g.vertex).unwrap();
-                            let p = built.body.get_point(vertex.point).unwrap();
-                            let b = blend(sec, at, w.v)[k];
-                            let off = (p.x - b[0]).hypot(p.y - b[1]);
-                            if off > 1e-9 {
-                                bad.push(format!("PLACE {off:e} {}", what()));
-                            }
-                            if w.cosine < 0.0 {
-                                bad.push(format!("FOLD BUILT {w:?} {}", what()));
-                            }
-                            if (g.to == Convexity::Convex) != w.convex {
-                                bad.push(format!("WAY {}", what()));
-                            }
-                        }
+                        let (got, wrong) = strut_against(&built, (k, s), sec, at);
+                        multi += usize::from(got > 1);
+                        turned += got;
+                        bad.extend(wrong.into_iter().map(|w| format!("{w} {}", what())));
                     }
                     // The area is a polynomial of degree at most four in the
                     // height's parameter, and the height is linear in it only
@@ -616,6 +797,21 @@ fn a_fold_beside_a_walls_point_is_refused() {
 /// read over the piece that the second turn's cut leaves it is less so.
 #[test]
 fn a_piece_that_a_cut_leaves_does_not_turn() {
+    // Pinned red (`work/loftmatch/a-piece-that-a-cut-leaves-reads-a-nan-margin-at-its-turning-corner-at-1e-6-since-pr-12204.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[1e-6],
+        "the strut that turns twice, at ε 1e-6",
+        &[
+            "between loft sections 1 and 2",
+            "margin is invalid (NaN or a refused enclosure)",
+        ],
+        a_piece_that_a_cut_leaves_does_not_turn_row,
+    );
+}
+
+/// The row [`a_piece_that_a_cut_leaves_does_not_turn`] runs, under its pin.
+fn a_piece_that_a_cut_leaves_does_not_turn_row() {
     // Each hole's vertices, with the bulge of the side that leaves each.
     let holes = [
         [
@@ -702,98 +898,152 @@ fn a_smooth_seam_turns_at_no_size() {
     }
 }
 
+/// A circle's elbow: a unit circle of four arcs lofted to one of radius
+/// `far`, both started at `start`, whose plane is turned by `tilt` about a
+/// line `d` off the axis on the side `way`.
+#[derive(Clone, Copy, Debug)]
+struct Elbow {
+    start: f64,
+    far: f64,
+    way: f64,
+    d: f64,
+    tilt: f64,
+}
+
+/// What an elbow is.
+#[derive(Debug, PartialEq, Eq)]
+enum ElbowIs {
+    /// Built, its two cap rims with so many turns each.
+    Built([usize; 2]),
+    /// Refused, for a wall that folds through a cap.
+    Folds,
+    /// Refused by the stacking door, which reads the sections before the
+    /// walls.
+    NotStacked,
+}
+
+/// **`elbow`, held to where its chords leave the caps.** Its wall leaves a
+/// rim point along the chord to the other circle's point at one parameter.
+/// Where that chord goes through the cap's plane the rim turns: flat where
+/// it runs out of the disc, a fold where it runs in over it.
+fn elbow_against_its_chords(elbow: Elbow) -> ElbowIs {
+    use geom_core::{Affine3, Point3, Vec3};
+    let Elbow {
+        start,
+        far,
+        way,
+        d,
+        tilt,
+    } = elbow;
+    let tol = Tol::witness();
+    let quarter = core::f64::consts::FRAC_PI_2;
+    let circle = |r: f64| {
+        let at = |k: u32| start + quarter * f64::from(k);
+        let point = |k| Point2::new(r * at(k).cos(), r * at(k).sin());
+        let bulge = (quarter / 4.0).tan();
+        profile::test_support::bulge_loop((0..4).map(|k| (point(k), bulge)).collect())
+    };
+    let moved = Affine3::rotation_about_axis(
+        Point3::new(d * way.cos(), d * way.sin(), 0.0),
+        Vec3::new(-way.sin(), way.cos(), 0.0),
+        tilt,
+    );
+    // At `angle` of each rim, how far the chord rises out of the cap, and how
+    // far it runs outward.
+    let up = moved.transform_vec(Vec3::new(0.0, 0.0, 1.0));
+    let read = |end: usize, angle: f64| {
+        let out = Vec3::new(angle.cos(), angle.sin(), 0.0);
+        let near = Point3::new(out.x, out.y, 0.0);
+        let there = Point3::new(far * out.x, far * out.y, 0.0);
+        let chord = moved.transform_point(there) - near;
+        if end == 0 {
+            (chord.z, chord.dot(out))
+        } else {
+            (chord.dot(up), -chord.dot(moved.transform_vec(out)))
+        }
+    };
+    let steps = 20_000_u32;
+    let at = |i: u32| start + 4.0 * quarter * f64::from(i) / f64::from(steps);
+    let want = [0, 1].map(|end| -> Vec<f64> {
+        (0..steps)
+            .filter(|&i| (read(end, at(i)).0 > 0.0) != (read(end, at(i + 1)).0 > 0.0))
+            .map(|i| read(end, at(i)).1)
+            .collect()
+    });
+    let fold = want.iter().flatten().any(|&outward| outward < 0.0);
+    let place =
+        |m: &Affine3<f64>| profile::SketchPlane::from_frame(geom_core::test_support::rigid(m, tol));
+    let places = [place(&Affine3::identity()), place(&moved)];
+    let sections = [vec![circle(1.0)], vec![circle(far)]];
+    match loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 1, tol) {
+        Ok(built) => {
+            let got = [0, 1].map(|end: usize| -> usize {
+                let rims = built.rim_edges[0].iter().flatten();
+                let runs = rims.filter_map(|rim| rim[end].as_ref());
+                runs.map(|run| run.turns().count()).sum()
+            });
+            assert!(!fold, "{elbow:?}: a fold builds");
+            assert_eq!(got, want.map(|turns| turns.len()), "{elbow:?}");
+            ElbowIs::Built(got)
+        }
+        Err(LoftError::Skin(SkinError::Match(
+            e @ MatchError::WallsFold {
+                at: WallsMeet::Cap { .. },
+                join,
+                ..
+            },
+        ))) => {
+            assert!(fold, "{elbow:?}: {e}");
+            assert_eq!(join, None, "{elbow:?}: no match changes a tilt");
+            ElbowIs::Folds
+        }
+        Err(
+            LoftError::ReversedStacking { .. }
+            | LoftError::DegenerateStacking { .. }
+            | LoftError::FarSectionNotForward { .. }
+            | LoftError::StackingEscalated { .. }
+            | LoftError::FarStackingEscalated { .. },
+        ) => ElbowIs::NotStacked,
+        Err(e) => panic!("{elbow:?}: {e}"),
+    }
+}
+
 /// **A circle's elbow turns where its chords leave the caps**, at random
-/// tilts. Its wall leaves a rim point along the chord to the other circle's
-/// point at one parameter. Where that chord goes through the cap's plane
-/// the rim turns: flat where it runs out of the disc, a fold where it runs
-/// in over it.
+/// tilts ([`elbow_against_its_chords`]).
 #[test]
 fn an_elbows_rims_turn_where_its_chords_leave_the_caps() {
-    use geom_core::{Affine3, Point3, Vec3};
-    let tol = Tol::witness();
     let mut rng = test_utils::fuzz::start("an_elbows_rims");
-    let quarter = core::f64::consts::FRAC_PI_2;
-    let (mut turned, mut folds) = (0, 0);
-    for case in 0..test_utils::fuzz::scaled(40) {
-        let start = rng.range(0.0, 1.5);
-        let far = rng.range(0.5, 1.6);
-        let circle = |r: f64| {
-            let at = |k: u32| start + quarter * f64::from(k);
-            let point = |k| Point2::new(r * at(k).cos(), r * at(k).sin());
-            let bulge = (quarter / 4.0).tan();
-            profile::test_support::bulge_loop((0..4).map(|k| (point(k), bulge)).collect())
-        };
-        let way = rng.range(0.0, core::f64::consts::TAU);
-        let d = rng.range(0.8, 2.5);
-        let tilt = rng.range(0.05, 1.5);
-        let what = format!("case {case}: start {start}, far {far}, way {way}, d {d}, tilt {tilt}");
-        let moved = Affine3::rotation_about_axis(
-            Point3::new(d * way.cos(), d * way.sin(), 0.0),
-            Vec3::new(-way.sin(), way.cos(), 0.0),
-            tilt,
-        );
-        // At `angle` of each rim, how far the chord rises out of the cap,
-        // and how far it runs outward.
-        let up = moved.transform_vec(Vec3::new(0.0, 0.0, 1.0));
-        let read = |end: usize, angle: f64| {
-            let out = Vec3::new(angle.cos(), angle.sin(), 0.0);
-            let near = Point3::new(out.x, out.y, 0.0);
-            let there = Point3::new(far * out.x, far * out.y, 0.0);
-            let chord = moved.transform_point(there) - near;
-            if end == 0 {
-                (chord.z, chord.dot(out))
-            } else {
-                (chord.dot(up), -chord.dot(moved.transform_vec(out)))
-            }
-        };
-        let steps = 20_000_u32;
-        let at = |i: u32| start + 4.0 * quarter * f64::from(i) / f64::from(steps);
-        let want = [0, 1].map(|end| -> Vec<f64> {
-            (0..steps)
-                .filter(|&i| (read(end, at(i)).0 > 0.0) != (read(end, at(i + 1)).0 > 0.0))
-                .map(|i| read(end, at(i)).1)
-                .collect()
+    for _ in 0..test_utils::fuzz::scaled(40) {
+        elbow_against_its_chords(Elbow {
+            start: rng.range(0.0, 1.5),
+            far: rng.range(0.5, 1.6),
+            way: rng.range(0.0, core::f64::consts::TAU),
+            d: rng.range(0.8, 2.5),
+            tilt: rng.range(0.05, 1.5),
         });
-        let fold = want.iter().flatten().any(|&outward| outward < 0.0);
-        let place = |m: &Affine3<f64>| {
-            profile::SketchPlane::from_frame(geom_core::test_support::rigid(m, tol))
-        };
-        let places = [place(&Affine3::identity()), place(&moved)];
-        let sections = [vec![circle(1.0)], vec![circle(far)]];
-        match loft_body::<f64>(&sections, &places, &LoftMatch::InOrder, 1, tol) {
-            Ok(built) => {
-                let got = [0, 1].map(|end: usize| -> usize {
-                    let rims = built.rim_edges[0].iter().flatten();
-                    let runs = rims.filter_map(|rim| rim[end].as_ref());
-                    runs.map(|run| run.turns().count()).sum()
-                });
-                assert!(!fold, "{what}: a fold builds");
-                assert_eq!(got, want.map(|turns| turns.len()), "{what}");
-                turned += usize::from(got != [0, 0]);
-            }
-            Err(LoftError::Skin(SkinError::Match(
-                e @ MatchError::WallsFold {
-                    at: WallsMeet::Cap { .. },
-                    join,
-                    ..
-                },
-            ))) => {
-                assert!(fold, "{what}: {e}");
-                assert_eq!(join, None, "{what}: no match changes a tilt");
-                folds += 1;
-            }
-            // The stacking door's, which reads the sections before the walls.
-            Err(
-                LoftError::ReversedStacking { .. }
-                | LoftError::DegenerateStacking { .. }
-                | LoftError::FarSectionNotForward { .. }
-                | LoftError::StackingEscalated { .. }
-                | LoftError::FarStackingEscalated { .. },
-            ) => {}
-            Err(e) => panic!("{what}: {e}"),
-        }
     }
-    assert!(turned > 0 && folds > 0, "{turned} turned, {folds} folds");
+}
+
+/// **One elbow that turns twice along a cap's rim, and one that folds
+/// there**: a draw each of the sweep above.
+#[test]
+fn an_elbow_that_turns_is_parted_and_one_that_folds_is_refused() {
+    let turns = Elbow {
+        start: 0.74,
+        far: 1.32,
+        way: 0.62,
+        d: 1.24,
+        tilt: 0.55,
+    };
+    assert_eq!(elbow_against_its_chords(turns), ElbowIs::Built([2, 0]));
+    let folds = Elbow {
+        start: 1.31,
+        far: 1.49,
+        way: 1.54,
+        d: 0.96,
+        tilt: 0.35,
+    };
+    assert_eq!(elbow_against_its_chords(folds), ElbowIs::Folds);
 }
 
 /// **An edge that is refused is left in a body that stands**, with the

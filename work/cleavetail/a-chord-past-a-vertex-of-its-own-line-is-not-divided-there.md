@@ -31,7 +31,7 @@ reading stands in for the missing record, and goes when the chord is
 divided.
 
 With it the joiner orders the run in both orders, and what is left is after
-the join: `lumps ∪ slab` and `slab ∪ lumps` both refuse `LineWedges`.
+the join: `lumps ∪ slab` and `slab ∪ lumps` both refuse `CoincidentWedges`.
 
 Red scene: `FROM=5086 TO=5087` of
 `fuzz_ops_along_one_line::slit_slabs_against_touching_lumps`
@@ -55,4 +55,4 @@ divide the chord. `join::folds_back` then reads the run by its places.
 Take `join::corners_on_chord` out with it, its decision
 (`GermJoinUnraisedRead::RunCornerOnChord`) and its row in
 `docs/predicate-dimension-audit.md`. Whether the result holds for
-`LineWedges` is the next question.
+`CoincidentWedges` is the next question.

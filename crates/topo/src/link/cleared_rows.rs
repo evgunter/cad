@@ -1,7 +1,7 @@
 //! **A planar face with an edge that is not a line, read as the disc
 //! its other edges clear** ([`FaceSector::cleared`], [`clearance`]): the
 //! disc's radius, reach and side on a half-disc cap, a hole nearer than
-//! the outer loop, the curve clearance as a lower bound, and
+//! the outer loop, a corner of straight edges beside a hole, the curve clearance as a lower bound, and
 //! [`rest::judge`] over cleared sectors only, where an edge lying in a
 //! face of its own solid rests with its wedge outside the face's
 //! material, crosses as a keel whose wedge holds the face, and refuses
@@ -203,6 +203,161 @@ fn a_ring_nearer_than_the_outer_loop_bounds_the_disc() {
         (r - 0.1).abs() < 1e-12,
         "the ring clears, not the outer loop: {r}"
     );
+}
+
+/// A prism over `profile`, its top at `z = 1`, with the top face; and a round
+/// face of radius `hole.1` planted in the top about `hole.0`, which leaves it
+/// an edge that is not a line.
+fn holed(
+    profile: &[(f64, f64)],
+    hole: Option<((f64, f64), f64)>,
+) -> (Body<f64>, crate::entity::FaceKey) {
+    use crate::test_support_fixtures::{FaceGeometry, plant_disc_face, prism_ops};
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        profile,
+        (0.0, 1.0),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    let top = body
+        .faces()
+        .find(|(k, _)| {
+            crate::face_normal::face_outward_normal(&body, *k).is_some_and(|n| n.vec().z > 0.5)
+        })
+        .map(|(k, _)| k)
+        .expect("the prism's top");
+    if let Some(((x, y), r)) = hole {
+        let at = body
+            .half_edges()
+            .find(|(_, h)| body.get_loop(h.parent_loop).unwrap().face == top)
+            .map(|(k, _)| k)
+            .unwrap();
+        plant_disc_face(&mut body, at, p(x, y, 1.0), r, tol);
+    }
+    (body, top)
+}
+
+/// The sectors of `top` at its corner over `(x, y)`, by the door that reads a
+/// face by its edges.
+fn at_corner(
+    (body, top): &(Body<f64>, crate::entity::FaceKey),
+    (x, y): (f64, f64),
+) -> Result<Vec<FaceSector<f64>>, TouchUnread> {
+    let at = p(x, y, 1.0);
+    let v = body
+        .vertices
+        .keys()
+        .find(|&v| (position(body, v).unwrap() - at).norm() < 1e-12)
+        .expect("a corner there");
+    FaceSector::of_body_face(body, *top, at, &[Hold::Corner(v)], band())
+}
+
+/// **A corner of straight edges is the same sector with a hole elsewhere in
+/// the face as without one**: over an L, at a square corner, at the two obtuse
+/// ones beside a corner cut off, and at the corner that turns inwards. The
+/// polygon's sector is its piece of the face, made of the face's own corners;
+/// the cleared one runs from the same ray to the same ray the same way round,
+/// takes each point of the piece in, stands with its every chord past the
+/// face, and is the face's own out to the nearer of the hole and the edges'
+/// far ends. Red if a corner refuses, turns the other way round, or takes the
+/// radius off the far end of one edge alone.
+#[test]
+fn a_corner_of_straight_edges_is_read_as_the_polygons() {
+    let ell = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.0),
+        (3.0, 2.0),
+        (1.5, 2.0),
+        (1.5, 5.0),
+        (0.0, 5.0),
+    ];
+    let hole = ((0.75, 1.0), 0.25);
+    let (plain, with) = (holed(&ell, None), holed(&ell, Some(hole)));
+    let unit = |q: Point3<f64>, at: Point3<f64>| (q - at).normalize();
+    for (i, &(x, y)) in ell.iter().enumerate() {
+        let at = p(x, y, 1.0);
+        let whole = at_corner(&plain, (x, y)).expect("the polygon's corner");
+        let cleared = at_corner(&with, (x, y)).expect("the corner beside the hole");
+        assert_eq!((whole.len(), cleared.len()), (1, 1), "one pass at {x}, {y}");
+        let (whole, face) = (&whole[0].sector, &cleared[0].face);
+        let sector = &cleared[0].sector;
+        assert!(!sector.closed);
+        let bounds = |s: &Sector<f64>| (s.wedges[0].0, s.wedges[s.wedges.len() - 1].1);
+        let ((a0, b0), (a1, b1)) = (bounds(whole), bounds(sector));
+        for (q, r) in [(a0, a1), (b0, b1)] {
+            assert!((unit(q, at) - unit(r, at)).norm() < 1e-12, "at {x}, {y}");
+        }
+        // The turn between the bounds, summed over the wedges either way.
+        let turn = |s: &Sector<f64>| {
+            let one = |&(a, b): &Segment<f64>| {
+                let (a, b) = (unit(a, at), unit(b, at));
+                a.cross(b).dot(s.outward).atan2(a.dot(b))
+            };
+            s.wedges.iter().map(one).sum::<f64>()
+        };
+        assert!((turn(whole) - turn(sector)).abs() < 1e-12, "at {x}, {y}");
+        let far = (ell.iter())
+            .map(|&(x, y)| (p(x, y, 1.0) - at).norm())
+            .fold(0.0, f64::max);
+        for &w in &sector.wedges {
+            assert!(
+                to_segment(at, w) > far,
+                "a chord within the face at {x}, {y}"
+            );
+        }
+        let near = |j: usize| (p(ell[j].0, ell[j].1, 1.0) - at).norm();
+        let ends = near((i + 1) % 7).min(near((i + 6) % 7));
+        let round = (p(hole.0.0, hole.0.1, 1.0) - at).norm() - hole.1;
+        let across = if (x, y) == (1.5, 2.0) { 1.5 } else { ends };
+        let clear = face.clear.expect("a cleared radius");
+        assert!(
+            (clear - ends.min(round).min(across)).abs() < 1e-12,
+            "{clear} at {x}, {y}"
+        );
+    }
+}
+
+/// **A corner that is a spike in the band refuses**: the face's two edges
+/// there stand a few of the band apart at their far ends, so which way round
+/// the face lies is not told. Red if the corner's fan is built without
+/// asking that its rays stand apart.
+#[test]
+fn a_corner_too_narrow_to_turn_refuses() {
+    let thin = 4.0 * band().zero();
+    let sliver = [(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, thin)];
+    let with = holed(&sliver, Some(((3.5, 0.75), 0.125)));
+    assert_eq!(
+        at_corner(&with, (0.0, 0.0)).err(),
+        Some(TouchUnread::PieceInBand)
+    );
+}
+
+/// **An arc clears a point by the arc, and not by its circle.** The half-disc's
+/// arc runs on the far side of the chord. The circle's lowest point is `√2`
+/// from the arc's two ends, and stands on no edge. Red where the clearance is
+/// the whole carrier's.
+#[test]
+fn an_arc_clears_a_point_on_the_rest_of_its_circle() {
+    let cap = cap(Point3::origin(), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0));
+    let arc = (cap.body.half_edges())
+        .find(|(_, he)| !crate::census::edge_is_line(&cap.body, he.edge))
+        .map(|(key, _)| key)
+        .expect("the cap's arc");
+    let clear = |q| clearance(&cap.body, arc, q).expect("a circle reads");
+    for (q, off) in [
+        (p(0.0, -1.0, 0.0), 2.0_f64.sqrt()),
+        (p(0.0, 1.25, 0.0), 0.25),
+        (p(0.0, 0.0, 0.0), 1.0),
+        (p(2.0, 0.0, 0.0), 1.0),
+    ] {
+        let read = clear(q);
+        assert!((read - off).abs() < 1e-12, "{q:?}: {read} against {off}");
+    }
 }
 
 /// **A curve's clearance is a lower bound on the distance from its whole

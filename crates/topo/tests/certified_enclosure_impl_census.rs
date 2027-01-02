@@ -158,7 +158,7 @@ struct Roster {
 }
 
 /// The rosters, one per door value in the tree.
-const ROSTERS: [Roster; 13] = [
+const ROSTERS: [Roster; 14] = [
     Roster {
         door: "AnchorPlace",
         file: "crates/geom-brep/src/extent.rs",
@@ -197,6 +197,12 @@ const ROSTERS: [Roster; 13] = [
         door: "DraftDoor",
         file: "crates/topo/src/props.rs",
         helper: "holds_the_certified_draft_door",
+        formed: Formed::CertifyingScalars,
+    },
+    Roster {
+        door: "ReleaseDoor",
+        file: "crates/topo/src/props.rs",
+        helper: "holds_the_certified_release_door",
         formed: Formed::CertifyingScalars,
     },
     Roster {

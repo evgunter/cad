@@ -2,10 +2,12 @@
 id: main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops
 kind: issue
 title: Main red (slow set): The donut in the moved ball has 4 faces since PR 10527, and two slow rows ask for 7
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 cost: E
+branch: borders/donut-in-the-moved-ball
 ---
 
 
@@ -63,6 +65,19 @@ Found by SCALAR in PR 11080's slow runs. At ε 1e-6 the second row was red
 before this for a reason of its own
 (`main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6`).
 
+## 2026-12-25: what the fewer spans change (SECT, `sect/fitted-spans`)
+
+- **The number that is no line** is another spline of the face. The row that
+  ends past the line is read up to it, and the next one, which stands a little
+  past it too, is then the face's bound: 3.7e-13 off `π/2` on main.
+- With a fitted section on fewer spans the first check fails by 4.8e-11 on one
+  face's `v` at 1e-9. At 1e-6 no bound is read at a line on either axis, so the
+  row stops at `past == [2, 2]` with `[0, 0]`, and not at its pinned text. Main
+  does not stop at its pinned text at 1e-6 either.
+
+So the row needs a body where a spline certainly ends past the line, whatever
+the fit does (a planted carrier, as the unit row beside `past_line` has).
+
 ## Read 2026-12-26 (nothing run)
 
 Question: why an extent is read at a number that is no line. `hulls_of`
@@ -81,3 +96,40 @@ is held on `v`, the loop goes on, and an overshoot past `±π/2` stays in the hu
   The assert on `lines` stops the row before it gets there.
 - The pin at 1e-6 in the same row matches on the printed extents, so it moves
   with any mend of the reader.
+
+## 2026-12-28: the second row stops later, at ε 1e-9 too (EMBEDGATE)
+
+At ε 1e-9 `a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`
+now stops at `crates/sweep/tests/germ_sphere_torus_placements.rs:583`,
+`assert_eq!(past, [2, 2])`, with `[0, 0]`: no bound of a torus face is read at a
+line, on `u` or on `v`. It is what SECT read at 1e-6 above. Two heads were run
+and stop alike: main `82e48cc9ed`, and `2dd297381a`, PR 12037's head. The nightly
+of 2026-12-28 at `2d867c8eb8` stopped before it, at :575, on `FaceKey(2v3)`'s `v`.
+
+Between the two, PR 11224 (`2db5e2c2fe`, a fitted section on fewer spans) is the
+likely cause, by what SECT says of it above. Not bisected.
+
+**The torus faces' pairs go unasked meanwhile**: the row asks whether each is
+embedded only after this assertion, so no change to the embedding question is
+read against them.
+
+## Closed (2026-12-29)
+
+- **The body of four faces is embedded**, two faces of the donut and two of the
+  ball: `Embedded` whole at 1e-9 on main's reader of 2026-12-25 (`96c18da9ffd`),
+  and at 1e-9 and 1e-6 on main's of today (`1d9d98c7692`). Nothing wrong was
+  shipped.
+- **The number that is no line was one row's own end, and not a second
+  spline's.** `clearance::past_line` was asked about every end, and read what is
+  left of a projected row by the row's box, which is loose by the curve's bend.
+  So it left out about 2e-5 m before the box cleared the line, which is not at
+  the vertex, and the row kept its own end. It now reads the rest as the extent
+  itself is read (`box_of`), and the bounds are the lines to the bit.
+- **A second fault of the same reader**: a row past one line at both its ends
+  was read up to it at neither. Each end is now asked of its own half of the row.
+- The rows ask for four faces. The second asks that a face bounded by a line has
+  the line itself as its bound, which does not follow whether the fit ends past
+  the line or short of it, and takes a half donut for the line `u = 0`. The rows
+  that certainly end past a line are the quick ones beside `past_line`.
+- The pin at 1e-6 is gone, with
+  `the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6`.

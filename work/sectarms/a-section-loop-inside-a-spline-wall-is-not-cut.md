@@ -38,3 +38,13 @@ cylindrical coordinates:
 Not every such ball refuses: the 0.3 ball at 1.1, 135° and the one at 0.9,
 45° build and hold their volumes. What tells them apart is not traced. A
 ball whose section crosses a joint built at every pose tried.
+
+## Two lofts, a loop beside an open arc (2026-12-29)
+
+The pair of walls meets in a closed curve inside both **and** in an open arc
+elsewhere, and all three operations refuse `CurvedPairUnsupported` at
+`InteriorLoopGuard`, in 5 s in release (ε 1e-9, PR 11582). A is five squares of
+half-width 1 at `z` 0, 0.5, 1, 1.5 and 2, quadratic, the side `x = 1` bulged by
+0.4 (its tangent of a quarter of the arc) at `z` 0.5 and 2 and straight at the
+rest. B is a block with walls that are splines, `x` 1.2 to 3.2, `y` −2 to 2 and
+`z` −1 to 3.

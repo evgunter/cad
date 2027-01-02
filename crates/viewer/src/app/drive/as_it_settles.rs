@@ -515,6 +515,144 @@ fn a_shell_waits_for_the_body_its_thickness_is_read_off() {
     assert!(!greyed(&bench), "{}", bench.driver.dump());
 }
 
+/// **The shell tool asks how the walls end once a face is held**, and the
+/// shell's own rows ask it after. A mode that is not built is greyed with
+/// what it would do, and one written all the same refuses by name and is
+/// undone as any edit is.
+///
+/// *Red if* the row is drawn for a sealed hollow, a mode not built can be
+/// pressed, or the shell is written with another mode than the panel shows.
+#[test]
+fn a_shell_asks_how_its_walls_end_where_it_opens_a_face() {
+    use pncad::topo::OpeningMode;
+    let mut bench = Bench::at_rest();
+    bench.driver.app.tools.open(crate::tools::ToolKind::Shell);
+    bench.frames(2);
+    let asks = |bench: &Bench| bench.driver.shows("walls end");
+    assert!(!asks(&bench), "no face is held: {}", bench.driver.dump());
+    // The cut plate's top, beside the slot.
+    bench.click_at([0.005, 0.02, 0.01]);
+    bench.frames(2);
+    assert!(asks(&bench), "{}", bench.driver.dump());
+    for mode in [OpeningMode::Square, OpeningMode::Mitred] {
+        match bench.driver.click(mode.word(), 0) {
+            Err(super::DriveError::Disabled { why, .. }) => assert!(
+                why.contains("not built yet") && why.contains(crate::shelltool::mode_says(mode)),
+                "{why}"
+            ),
+            other => panic!("{mode:?} is not built: {other:?}"),
+        }
+    }
+    let commit = crate::tools::ToolKind::Shell.commit();
+    bench.driver.click(&commit, 0).expect("the shell is made");
+    bench.driver.settle().expect("settles");
+    let doc = bench.driver.session().doc();
+    let shell = (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(Node::Shell { .. })))
+        .expect("a shell");
+    let mode = |bench: &Bench| match bench.driver.session().doc().node(shell) {
+        Some(Node::Shell { open, .. }) => open.opening().map(|opening| opening.mode),
+        other => panic!("a shell, got {other:?}"),
+    };
+    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+    bench.driver.select(shell).expect("selected");
+    assert!(asks(&bench), "its own row: {}", bench.driver.dump());
+    let square = SessionOp::SetOpeningMode {
+        node: shell,
+        mode: OpeningMode::Square,
+    };
+    bench.driver.app.perform_batch(vec![square]);
+    bench.driver.settle().expect("settles");
+    assert_eq!(mode(&bench), Some(OpeningMode::Square));
+    assert!(
+        matches!(bench.row(shell), RowStatus::Failed { .. })
+            && bench.says("Recourse: open it flat"),
+        "{}",
+        bench.driver.dump()
+    );
+    bench.driver.click("Undo", 0).expect("undone");
+    bench.driver.settle().expect("settles");
+    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+}
+
+/// **A shell's re-pick asks how the walls end wherever it holds a face**, as
+/// the shell tool does: a closed one asks nothing until a face is picked,
+/// and what is written ends as the row says. One that is open starts at the
+/// mode it has, and keeps it.
+///
+/// *Red if* the row is missing from the re-pick, stands while no face is
+/// held, or the re-pick writes a mode that its row does not show.
+#[test]
+fn a_shell_re_picked_asks_how_its_walls_end() {
+    use pncad::topo::OpeningMode;
+    let mut bench = Bench::at_rest();
+    let sealed = SessionOp::AddShell {
+        target: bench.cut,
+        open: None,
+        thickness: len(0.001),
+    };
+    bench.driver.app.perform_batch(vec![sealed]);
+    bench.driver.settle().expect("settles");
+    let doc = bench.driver.session().doc();
+    let shell = (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(Node::Shell { .. })))
+        .expect("a shell");
+    let mode = |bench: &Bench| match bench.driver.session().doc().node(shell) {
+        Some(Node::Shell { open, .. }) => open.opening().map(|opening| opening.mode),
+        other => panic!("a shell, got {other:?}"),
+    };
+    assert_eq!(mode(&bench), None);
+    let re_pick = |bench: &mut Bench| {
+        let session = bench.driver.session();
+        let tool = crate::combine::RepickTool::aimed(
+            session.committed_doc(),
+            shell,
+            pncad::document::OperandSlot::Open,
+            session.tol(),
+        )
+        .expect("what a shell opens re-picks")
+        .reading(session.committed_doc(), session.evaluation());
+        bench.driver.app.tools.open_repick(tool);
+        bench.driver.settle().expect("settles");
+    };
+    let asks = |bench: &Bench| bench.driver.shows("walls end");
+    let commit = crate::tools::ToolKind::Repick.commit();
+
+    re_pick(&mut bench);
+    assert!(!asks(&bench), "no face is held: {}", bench.driver.dump());
+    bench.click_at([0.005, 0.02, 0.01]);
+    bench.driver.settle().expect("settles");
+    assert!(asks(&bench), "{}", bench.driver.dump());
+    bench.driver.click(&commit, 0).expect("the face is opened");
+    bench.driver.settle().expect("settles");
+    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+
+    let square = SessionOp::SetOpeningMode {
+        node: shell,
+        mode: OpeningMode::Square,
+    };
+    bench.driver.app.perform_batch(vec![square]);
+    bench.driver.settle().expect("settles");
+    re_pick(&mut bench);
+    assert!(asks(&bench), "{}", bench.driver.dump());
+    let held = |bench: &Bench| {
+        let tool = bench
+            .driver
+            .app
+            .tools
+            .repick()
+            .expect("the re-pick is open");
+        tool.opening().expect("a shell's").mode
+    };
+    assert_eq!(held(&bench), OpeningMode::Square, "the mode it has");
+    bench.driver.click("flat", 0).expect("flat is built");
+    bench.driver.settle().expect("settles");
+    assert_eq!(held(&bench), OpeningMode::Flat);
+    bench.driver.click(&commit, 0).expect("the mode is written");
+    bench.driver.settle().expect("settles");
+    assert_eq!(mode(&bench), Some(OpeningMode::Flat));
+}
+
 /// **What reads the node being worked out waits, by name**: its box in the
 /// graph, and the requirement on it, which is pending; what reads something
 /// else waits for no node.
@@ -888,7 +1026,7 @@ fn a_node_made_on_a_drawn_body_is_waited_for_and_is_no_failure() {
         let shell = SessionOp::AddShell {
             target: bench.cut,
             thickness: len(0.001),
-            open: Vec::new(),
+            open: None,
         };
         let before = bench.driver.session().doc().ids();
         bench.driver.app.perform_batch(vec![shell]);

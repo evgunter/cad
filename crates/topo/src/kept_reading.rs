@@ -37,22 +37,6 @@ struct Held<V> {
     checked: Cell<bool>,
 }
 
-/// A value held, or derived again to be checked against it.
-#[derive(Debug)]
-enum Either<'a, V> {
-    Held(&'a V),
-    Again(V),
-}
-
-impl<V> Either<'_, V> {
-    const fn value(&self) -> &V {
-        match self {
-            Self::Held(v) => v,
-            Self::Again(v) => v,
-        }
-    }
-}
-
 impl<V> Default for Kept<V> {
     fn default() -> Self {
         Self::new()
@@ -63,14 +47,19 @@ impl<V> Kept<V> {
     pub(crate) const fn new() -> Self {
         Self(OnceCell::new())
     }
+
+    /// Whether the reading has been taken.
+    #[cfg(test)]
+    pub(crate) fn is_taken(&self) -> bool {
+        self.0.get().is_some()
+    }
 }
 
 impl<V: core::fmt::Debug> Kept<V> {
     /// The reading, `derive`'s on the first ask. Every ask hands in the
     /// one derivation: what it reads is held beside the reading. A test build
     /// derives it again at the first ask that the record stands for, and
-    /// compares ([`replay_or_derive`]), by text, since a margin that is no
-    /// number is not equal to itself.
+    /// checks the two against each other ([`replay_or_derive`]).
     ///
     /// **Once for each reading held, and not at each ask**: a Boolean asks for
     /// one section in hundreds of frames, and a march at each costs a slow row
@@ -78,14 +67,16 @@ impl<V: core::fmt::Debug> Kept<V> {
     /// at that ask and another later. Each reading has one site that derives
     /// it, from what is held or borrowed beside it, so nothing it reads can
     /// change between.
-    pub(crate) fn get(&self, derive: impl FnOnce() -> V) -> &V {
+    pub(crate) fn get(&self, derive: impl Fn() -> V) -> &V {
         if let Some(held) = self.0.get() {
             leave_once(held.reading, || held.leave(derive));
             return &held.value;
         }
         let reading = HeldReading::mint();
         leave_once(reading, || {
-            let (value, record) = run_replayable(derive);
+            let Got::Derived(value, record) = replay_or_derive(None::<((), _)>, derive) else {
+                unreachable!("nothing is held yet")
+            };
             let _ = self.0.set(Held {
                 value,
                 record,
@@ -101,22 +92,19 @@ impl<V: core::fmt::Debug> Kept<V> {
 
 impl<V: core::fmt::Debug> Held<V> {
     /// Leaves what deriving the reading here would.
-    fn leave(&self, derive: impl FnOnce() -> V) {
-        if self.checked.get()
-            && let Some(here) = self.record.here()
-        {
+    fn leave(&self, derive: impl Fn() -> V) {
+        let Some(here) = self.record.here() else {
+            // The record does not stand for a derivation in this scope: the
+            // reading is taken again for what it records, and nothing is checked.
+            run_replayable(derive);
+            return;
+        };
+        if self.checked.get() {
             relog(&here);
             return;
         }
-        let held = Some((Either::Held(&self.value), &self.record));
-        let same = |a: &Either<'_, V>, b: &Either<'_, V>| {
-            format!("{:?}", a.value()) == format!("{:?}", b.value())
-        };
-        // Where the record does not stand for a derivation in this scope, the
-        // reading is taken again for what it records, and nothing is checked.
-        if let Got::Held(_) = replay_or_derive(held, || Either::Again(derive()), same) {
-            self.checked.set(true);
-        }
+        replay_or_derive(Some((&self.value, &self.record)), derive);
+        self.checked.set(true);
     }
 }
 
@@ -131,7 +119,7 @@ mod tests {
     use geom_core::ladder::{Refusal, climb_every};
     use geom_core::sym::deferred::with_deferred_session;
     use geom_core::{
-        Band, Margin, MarginDiag, ParamSymbol, Sym, SymBudget, SymRetry, SymRules, Tol,
+        Band, Margin, MarginDiag, ParamSymbol, Real as _, Sym, SymBudget, SymRetry, SymRules, Tol,
     };
 
     use super::Kept;
@@ -193,7 +181,8 @@ mod tests {
 
     /// **A held reading is checked once, however many ask**, each in a frame of
     /// its own, and every one of them leaves what the first left. Another
-    /// reading, of the same derivation, is checked anew. Red where each ask
+    /// reading, of the same derivation, is checked anew. Two derivations each,
+    /// the reading and the check, since no session is open. Red where each ask
     /// derives it again, or none does.
     #[test]
     fn a_held_reading_is_checked_once_however_many_ask() {
@@ -318,6 +307,118 @@ mod tests {
             kept.get(|| deferred(&[y, z], x));
             kept.get(|| deferred(&[y, y], x));
         });
+    }
+
+    /// Whether a reading that is `first` when it is taken, and `later` when it
+    /// is asked for again, passes the check. Between the two, an unknown is
+    /// minted, and the later ask stands in another mint scope.
+    fn agree(
+        first: impl Fn(&[Sym<f64>; 2]) -> Vec<Sym<f64>>,
+        later: impl Fn(&[Sym<f64>; 2]) -> Vec<Sym<f64>>,
+    ) -> bool {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let run = || {
+            // A parameter, and an unknown older than the reading.
+            let old = [
+                Sym::param(ParamSymbol::new(test_utils::symbol_id("x")), 1.0),
+                Sym::opaque(1.0),
+            ];
+            let kept = Kept::new();
+            kept.get(|| first(&old));
+            let _ = Sym::<f64>::opaque(1.0);
+            let _elsewhere = geom_core::sym::MintScope::current().child(&[7]).enter();
+            let ask = || {
+                kept.get(|| later(&old));
+            };
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(ask)).is_ok()
+        };
+        geom_core::sym::with_session(budget, run).0
+    }
+
+    /// **A held reading with an unknown minted in it is the one derived again**:
+    /// an unknown, an expression over two of them and a parameter, a place, and
+    /// one minted in a scope that the derivation opens. Red where the two
+    /// derivations name their unknowns apart.
+    #[test]
+    fn a_held_reading_with_a_minted_unknown_is_the_one_derived_again() {
+        let derive = |[x, _]: &[Sym<f64>; 2]| {
+            let (a, b) = (Sym::opaque(2.0), Sym::opaque(3.0));
+            let named = geom_core::sym::MintScope::current().child(&[3]).enter();
+            let inner = Sym::opaque(4.0);
+            drop(named);
+            vec![a, (a - b).sqrt() * *x, Sym::from_place(0.5), inner]
+        };
+        assert!(agree(derive, derive));
+    }
+
+    /// **What a derivation gives otherwise is refused, by its numbers or by its
+    /// expressions**: every pair below but the first reads the same numbers.
+    /// Red where the check leaves the expressions out.
+    #[test]
+    fn a_held_reading_whose_unknowns_stand_otherwise_is_refused() {
+        type Derive = fn(&[Sym<f64>; 2]) -> Vec<Sym<f64>>;
+        let pairs: [(&str, Derive, Derive); 7] = [
+            (
+                "another number",
+                |_| vec![Sym::opaque(1.0)],
+                |_| vec![Sym::opaque(2.0)],
+            ),
+            (
+                "one unknown for two",
+                |_| vec![Sym::opaque(1.0), Sym::opaque(1.0)],
+                |_| vec![Sym::opaque(1.0); 2],
+            ),
+            (
+                "two unknowns, the other way round",
+                |_| {
+                    let (a, b) = (Sym::opaque(1.0), Sym::opaque(1.0));
+                    vec![a, b]
+                },
+                |_| {
+                    let (a, b) = (Sym::opaque(1.0), Sym::opaque(1.0));
+                    vec![b, a]
+                },
+            ),
+            (
+                "two places at one number, the other way round",
+                |_| {
+                    let (a, b) = (Sym::from_place(1.0), Sym::from_place(1.0));
+                    vec![a, b]
+                },
+                |_| {
+                    let (a, b) = (Sym::from_place(1.0), Sym::from_place(1.0));
+                    vec![b, a]
+                },
+            ),
+            (
+                "an expression over another place",
+                |[x, _]| {
+                    let (a, _) = (Sym::from_place(1.0), Sym::<f64>::from_place(1.0));
+                    vec![a * *x]
+                },
+                |[x, _]| {
+                    let (_, b) = (Sym::<f64>::from_place(1.0), Sym::from_place(1.0));
+                    vec![b * *x]
+                },
+            ),
+            (
+                "a new unknown for an older one",
+                |[_, old]| vec![*old],
+                |_| vec![Sym::opaque(1.0)],
+            ),
+            (
+                "another expression",
+                |[x, _]| vec![*x * *x],
+                |[x, _]| vec![*x],
+            ),
+        ];
+        for (what, first, later) in pairs {
+            assert!(agree(first, first), "{what}: the premise");
+            assert!(!agree(first, later), "{what}");
+        }
     }
 
     /// The names the candidates on `record` have, in order.

@@ -765,3 +765,53 @@ fn a_short_arcs_run_is_its_length() {
     .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
     assert!(matches!(got, Ok(Contact::Crossing(_))), "{got:?}");
 }
+
+/// **What a wall's weights are all multiplied by is no part of what its arc
+/// reads**: a wall square to the floor crosses it, one in the floor touches it and
+/// leaves the arc one way, or two where it is folded back over part of the arc, and
+/// one whose far row lies some ε from the arc reads no class.
+#[test]
+fn an_arc_reads_alike_at_every_scale_of_its_walls_weights() {
+    let carrier = unit(1.0);
+    let ground = floor::<f64>();
+    let near = 4.0 * band().zero();
+    let out = |step: [f64; 3]| step.map(|x| [x, 0.0, 0.0]);
+    for (steps, class, leaves) in [
+        ([[0.0, 0.0, 1.0]; 3], "crossing", None),
+        (out([0.3; 3]), "touching", Some("one way")),
+        (out([0.3, 0.1, -0.5]), "touching", Some("turns")),
+        ([[0.0, 0.0, near]; 3], "open", None),
+    ] {
+        for scale in [1e-6, 1e-4, 1e-2, 1.0, 1e2, 1e4, 1e6] {
+            let mut wall = Rim::of(1.0, 1, [0.0; 3]);
+            wall.steps = steps.to_vec();
+            wall.ends = vec![scale; 2];
+            let surface = wall.surface::<f64>(1.0);
+            let held =
+                image(&wall, &surface, &carrier, (0.0, 1.0)).expect("the wall holds the arc");
+            let faces = [(&surface, Some(&held)), (&ground, None)];
+            let arm = geom_core::test_support::fixture_lever(1.0);
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let got = contact_over(faces, &carrier, (0.0, 1.0), arms, band());
+            let said = match &got {
+                Some(Ok(Contact::Crossing(_))) => "crossing",
+                Some(Ok(Contact::Touching)) => "touching",
+                None | Some(Err(_)) => "open",
+                Some(Ok(_)) => "another",
+            };
+            assert_eq!(said, class, "{steps:?}, scale {scale}: {got:?}");
+            let Some(leaves) = leaves else { continue };
+            let faces = faces.map(|(face, held)| (face, held.map(HeldImage::of)));
+            let got = sides_along(faces, &carrier, (0.0, 1.0), arm, band());
+            let said = match &got {
+                Some(Ok(Leaving::OneWay(_))) => "one way",
+                Some(Ok(Leaving::Turns { .. })) => "turns",
+                None | Some(Err(_)) => "open",
+            };
+            assert_eq!(said, leaves, "{steps:?}, scale {scale}: {got:?}");
+        }
+    }
+}

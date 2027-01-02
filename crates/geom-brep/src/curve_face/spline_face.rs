@@ -12,7 +12,10 @@
 //! with no meter: the box is **clear** where `|F|` over it is decided
 //! past the band, its enclosure the meet of the componentwise one
 //! (`C` over the parameter window minus the chart's box,
-//! [`NurbsBoxes::rect_box`]) and the mean-value one `F(m) + J(X)(X − m)`.
+//! [`NurbsBoxes::rect_box`]) and the mean-value one `F(m) + J(X)(X − m)`,
+//! or the mean-value one read along the one direction `F` stands off in
+//! over the box ([`apart`]), which is what clears a span that runs beside
+//! the chart, or ends beside its corner, a gap thinner than any box.
 //! A box that is not clear is read by the **Krawczyk operator**
 //! ([`crate::krawczyk`]), `J = [C′ | −S_u | −S_v]`: where its image lies
 //! strictly inside `X`, `X` holds exactly one solution and every
@@ -23,8 +26,10 @@
 //! largest box round it on which the test still holds, its **isolating
 //! boxes**: every box inside one is accounted for by its meeting, and
 //! only by it. Any other box is halved along its widest side in metres,
-//! down to a floor; a box there that no isolating box holds is a pass
-//! within the band, a tangency or a meeting on a crease, and the arm
+//! or, where its bend is what keeps it from reading clear, along the side
+//! that bends it most, until its widest is at a floor; a box there that no
+//! isolating box holds is a pass within the band, a tangency or a meeting
+//! on a crease, and the arm
 //! refuses: an in-band reading escalates and never prunes, and the
 //! operator's "no solution here" is no clearance.
 //!
@@ -48,13 +53,13 @@
 //!   the reach its test was read over; the label says where the refusal
 //!   stands, not how far.
 //! - **The span's ends are the end vertices'.** The walk reads the
-//!   carrier a little past each end that no sector holds (below,
-//!   [`END_REACH`]), as far as it runs smoothly (to its domain's end or
-//!   the nearest crease beyond the end), so a meeting at an end is
-//!   isolated like any other; one within the band of an end, or past it,
-//!   is not reported. So a box at the floor wholly past an end, its
-//!   carrier decided past the band of the end's point, holds no answer
-//!   of the span's and settles; one within the band of an end refuses
+//!   carrier a little past each end that no sector holds and that does
+//!   not stand off the chart (below, [`END_REACH`]), as far as it runs
+//!   smoothly (to its domain's end or the nearest crease beyond the end),
+//!   so a meeting at an end is isolated like any other; one within the
+//!   band of an end, or past it, is not reported. So a box at the floor
+//!   wholly past an end, its carrier decided past the band of the end's
+//!   point, holds no answer of the span's and settles; one within the band of an end refuses
 //!   like any other. At every end, of every kind of span, the walk also
 //!   tries an **end's box**: a box it reads, or one of the floor growths
 //!   it tries a proof on, that holds the end's state (the end's parameter
@@ -129,6 +134,8 @@ use crate::krawczyk::{
 use crate::pcurve_cache::spline_net_closes;
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
+
+mod apart;
 
 /// What the walk of a span and a chart counts: [`Budget::past`] those it
 /// starts from is its cap.
@@ -217,10 +224,19 @@ pub struct ChartMeeting<T: Real> {
 /// the crossing's angle: where the carrier runs no slower near the end
 /// than its pace, the reach covers every crossing steeper than
 /// `zero / (1024·escalate) < 1/1024` rad, and any other is the end's box's
-/// to account for or refuses. No answer but a refusal rests on its size:
-/// the walk reads every box over the span itself whatever the reach, so a
-/// carrier slower than its pace at an end, whose reach is the shorter for
-/// it, refuses more and misses nothing.
+/// to account for or refuses.
+///
+/// Past an end that stands off its foot by more than the band it reads
+/// nothing. A meeting of the carrier further on is not the span's:
+/// isolating it buys nothing, and it may lie where the walk can't, such as
+/// on the chart's edge. Where the foot was not the nearest and the end does
+/// lie on the chart, its meeting is the end's box's to account for or
+/// refuses.
+///
+/// No answer but a refusal rests on how far it reads: the walk reads every
+/// box over the span itself whatever the reach, so a carrier slower than
+/// its pace at an end, whose reach is the shorter for it, refuses more and
+/// misses nothing.
 const END_REACH: f64 = 1024.0;
 
 /// The reaches a sector at an end is tried at ([`Pair::sector`]), as
@@ -229,6 +245,11 @@ const END_REACH: f64 = 1024.0;
 /// at that end: so the ladder can turn a refusal into an answer, never
 /// into a wrong one.
 const SECTOR_REACHES: [f64; 4] = [1.0 / 8.0, 1.0 / 64.0, 1.0 / 512.0, 1.0 / 4096.0];
+
+/// The ball about a point in which the walk can read no box clear of it, in
+/// escalation lengths, with room for the angle the span and the chart cross
+/// at: the least an end's sector is tried at.
+const BALL: f64 = 8.0;
 
 /// The growth an isolating box is tried at, largest first, in
 /// escalation lengths mapped through `Y`: each is re-proved by the test
@@ -279,6 +300,21 @@ pub type OffTheFace<'a> = &'a dyn Fn([(f64, f64); 2]) -> bool;
 /// to reach a meeting beside it: the one growth (by its sides) every box
 /// gets, and at the floor four times them, a work bound with no answer
 /// but a refusal resting on it.
+///
+/// A box is also cut where it bends most, and may come to the floor a sliver,
+/// whose own sides reach nothing. So at the floor it is tried again with each
+/// side taken as long, in metres, as its longest ([`Cell::evened`]).
+///
+/// **A grown box is only tried, and what it settles it proves on itself.**
+/// It accounts for `x` where every solution in it is within the band of an end
+/// ([`Pair::holds_an_end`], whose bound is over the whole of the grown box), or
+/// where it holds exactly one solution, which is then listed. Neither is
+/// weaker for the box being larger: a second solution in it, or one farther from
+/// the end than the band, is in the box that the bound and the test read, and
+/// fails them. Nor for where it reaches: it stops at its block's sides, so at
+/// the chart's edge, where the chart is; and what it holds past the span's end,
+/// where the carrier is walked on, is a solution of the carrier, which
+/// [`settle`] places against the end as any other.
 const FLOOR_REACHES: [f64; 2] = [1.0, 4.0];
 
 /// [`FLOOR_REACHES`] for a box across a closed wall's seam. Where the wall
@@ -334,6 +370,19 @@ impl Cell {
         lo.0[k].1 = c;
         hi.0[k].0 = c;
         [lo, hi]
+    }
+
+    /// The box with each side at least `metres` long at the speeds `speeds`,
+    /// about its middle and inside `block`.
+    fn evened(self, metres: f64, speeds: [f64; 3], block: Self) -> Self {
+        Self(core::array::from_fn(|k| {
+            let (lo, hi) = self.0[k];
+            let short = ((metres / speeds[k] - (hi - lo)) / 2.0).max(0.0);
+            (
+                (lo - short).max(block.0[k].0).min(lo),
+                (hi + short).min(block.0[k].1).max(hi),
+            )
+        }))
     }
 
     /// The box grown by `by` of its own sides each way, inside `block`.
@@ -466,10 +515,13 @@ impl ClosedIn {
     /// Those of `chart`, decided at `band`.
     #[must_use]
     pub fn of<T: Decide>(chart: &NurbsSurface<T>, band: Band) -> Self {
-        let weights = chart.weights();
+        let weights = chart.held_weights();
+        // Alike as numbers, or as one symbol: two equal brackets may hold two
+        // weights, under which the two ends are two curves, so the wall is
+        // read as open.
         let alike = |a: T, b: T| {
-            let ends = |w: T| w.structure_ends().map(Ends::pair);
-            ends(a).is_some_and(|a| ends(b) == Some(a))
+            let numbers = a.point_value().zip(b.point_value());
+            numbers.map_or_else(|| a.same_in_every_channel(b), |(a, b)| a == b)
         };
         Self([ChartAxis::U, ChartAxis::V].map(|channel| {
             spline_net_closes(chart, channel, band)
@@ -477,6 +529,22 @@ impl ClosedIn {
                     .into_iter()
                     .all(|(a, b)| alike(weights[a], weights[b]))
         }))
+    }
+
+    /// Whether the wall closes in either channel.
+    #[must_use]
+    pub fn any(self) -> bool {
+        let [u, v] = self.0;
+        u || v
+    }
+
+    /// Whether the wall closes in `channel`.
+    pub(crate) fn holds(self, channel: ChartAxis) -> bool {
+        let [u, v] = self.0;
+        match channel {
+            ChartAxis::U => u,
+            ChartAxis::V => v,
+        }
     }
 
     /// `chart` with its last row put on its first in each closed channel:
@@ -504,7 +572,7 @@ impl ClosedIn {
             chart.knot_values_u().clone(),
             chart.knot_values_v().clone(),
             control,
-            chart.weights().to_vec(),
+            chart.held_weights().to_vec(),
         )
         .map(Some)
         .map_err(|_| SplineFaceRefusal::Unread("the chart closed on its seam forms no net"))
@@ -601,7 +669,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                     boxes: Box::new(NurbsBoxes::new(s)),
                 });
             }
-            // A periodic cubic's span is read on its clamped view, a
+            // A periodic spline's span is read on its clamped view, a
             // spline with a sheet; the loop itself has none.
             Curve3::Spiric { .. } | Curve3::Periodic(_) => return None,
         };
@@ -707,8 +775,8 @@ fn sheet<T: Decide>(carrier: &Curve3<T>) -> Option<NurbsSurface<T>> {
     let twice = NonZeroUsize::new(2)?;
     let across = Knots::new(vec![(T::zero(), twice), (T::one(), twice)], 1).ok()?;
     let control = net.control().iter().flat_map(|&p| [p, p]).collect();
-    let weights = net.weights().iter().flat_map(|&w| [w, w]).collect();
-    NurbsSurface::new(net.knot_values().clone(), across, control, weights).ok()
+    let knots = net.knot_values().clone();
+    NurbsSurface::over_one_column(knots, across, control, net.held_weights()).ok()
 }
 
 /// **A span's carrier as [`isolate`] reads it**: the carrier, and a NURBS
@@ -832,7 +900,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         match self.met_with_its_image(x) {
             Met::Still(x) => x,
             Met::Shrinking(x) => self.narrow_by_parts(x),
-            Met::Missed => x,
+            Met::Missed => {
+                debug_assert!(false, "{PROVED_AND_MISSED}");
+                x
+            }
         }
     }
 
@@ -882,6 +953,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
                 Met::Missed => false,
             });
             let Some(all) = parts.iter().copied().reduce(Cell::round) else {
+                debug_assert!(false, "{PROVED_AND_MISSED}");
                 return held;
             };
             idle = if all == held { idle + 1 } else { 0 };
@@ -1121,8 +1193,11 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let pt = |v: Vec3<f64>| [exact(v.x), exact(v.y), exact(v.z)];
         let v3 = |v: [f64; 3]| Vec3::new(v[0], v[1], v[2]);
         let unit = |v: Vec3<f64>| v.checked_direction().ok().map(|(d, _)| d);
-        for reach in SECTOR_REACHES {
-            let r = rho * reach;
+        // On a span a few bands long a share of it is less than the end's own
+        // ball, so the largest is no less than that.
+        let [widest, narrower @ ..] = SECTOR_REACHES.map(|share| rho * share);
+        let widest = max_bound(widest, BALL * band.escalate());
+        for r in core::iter::once(widest).chain(narrower) {
             let dt = (r / self.speeds[0]).min(domain.0[0].1 - domain.0[0].0);
             let t = if into > 0.0 {
                 (t0, t0 + dt)
@@ -1432,10 +1507,11 @@ fn isolate_asking<T: CertifiedBounds>(
             .as_ref()
             .and_then(|end| pair.sector(end, into, whole, rho, band, &mut lacked))
     });
-    // Past each other end of the span, as far as the carrier runs
-    // smoothly: to its domain's end or its nearest crease beyond the end,
-    // whichever comes first. A crease at an end is then a side of the
-    // walk, not a line through it, so the end's meeting is the end's.
+    // Past each other end of the span that does not stand off the chart
+    // ([`END_REACH`]), as far as the carrier runs smoothly: to its
+    // domain's end or its nearest crease beyond the end, whichever comes
+    // first. A crease at an end is then a side of the walk, not a line
+    // through it, so the end's meeting is the end's.
     let reach = END_REACH * band.escalate() / pace;
     let before = ts
         .iter()
@@ -1447,13 +1523,17 @@ fn isolate_asking<T: CertifiedBounds>(
         .copied()
         .filter(|&k| k >= b)
         .fold(carried.1, f64::min);
+    let stops_at = |i: usize| {
+        let off = |end: &End| certified_lo(norm(end.f)) > band.escalate();
+        sectors[i].is_some() || feet[i].as_ref().is_some_and(off)
+    };
     let t = (
-        if sectors[0].is_some() {
+        if stops_at(0) {
             a
         } else {
             (a - reach).max(before)
         },
-        if sectors[1].is_some() {
+        if stops_at(1) {
             b
         } else {
             (b + reach).min(after)
@@ -1520,9 +1600,21 @@ fn isolate_asking<T: CertifiedBounds>(
                 "two enclosures of the residual over a box are disjoint",
             ));
         };
+        // How far off zero `F` is over the box: by its axes, and along the
+        // one direction its linear part stands off in ([`apart`]).
+        let mut gap = norm(f);
+        let mut bends = None;
+        if gap.ends().is_none_or(|g| g.lo() <= band.escalate())
+            && let Some(along) = apart::along(x, &jac, fm, band.escalate())
+        {
+            bends = along.cut;
+            if let Some(g) = gap.ends().filter(|g| along.off > g.lo()) {
+                gap = Interval::from_bounds(along.off, max_bound(g.hi(), along.off));
+            }
+        }
         let clear = one_sided(
             SplineFaceRead::PastTheBand,
-            Margin::of(norm(f)),
+            Margin::of(gap),
             band,
             "a proof: a member's box past the band has every part past it, and holds no solution",
         );
@@ -1548,9 +1640,13 @@ fn isolate_asking<T: CertifiedBounds>(
         // seam is no such line, and a box across it holds both sides'
         // partials ([`Cover`]).
         let inner = cut_lines.inside(block);
-        let grown = reaches.iter().filter_map(|&by| {
-            let g = x.grown(by, inner);
-            g.within(inner).then_some(g)
+        let evened = at_floor.then(|| x.evened(length, pair.speeds, inner));
+        let evened = evened.filter(|&even| even != x);
+        let grown = (core::iter::once(x).chain(evened)).flat_map(|from| {
+            reaches.iter().filter_map(move |&by| {
+                let g = from.grown(by, inner);
+                g.within(inner).then_some(g)
+            })
         });
         // And then across a closed wall's seam, where the growth meets one.
         let seam_block = turns.past_the_seams(inner, [&us, &vs]);
@@ -1632,6 +1728,14 @@ fn isolate_asking<T: CertifiedBounds>(
             return Step::Settled;
         }
         if !at_floor {
+            // Where the box's bend holds the reading along its way back, on
+            // the side that bends it most, and past the floor where that
+            // side is the short one: a box a gap thin beside the chart is
+            // clear long before all its sides are at the floor. A side no
+            // longer than the band's zero is no different from a point.
+            let k = bends
+                .filter(|&k| (x.0[k].1 - x.0[k].0) * pair.speeds[k] > band.zero())
+                .unwrap_or(k);
             let [lo, hi] = x.halves(k);
             return Step::HalveWanting([(lo, block), (hi, block)], wanting);
         }
@@ -1757,6 +1861,10 @@ fn held(found: &[Found], ends: &[Cell], x: Cell, turns: Turns) -> bool {
 fn an_ends(ends: &[Cell], x: Cell, turns: Turns) -> bool {
     ends.iter().any(|e| turns.covers(*e, x))
 }
+
+/// A box proved to hold a solution whose image misses it: every solution in
+/// a box is in its image, so one of the two readings is wrong.
+const PROVED_AND_MISSED: &str = "spline face: no part of a proved box holds its solution";
 
 /// A meeting's box that does not hold its own middle: the walk's fault.
 const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";
@@ -1926,4 +2034,10 @@ mod past_end_rows;
 mod off_the_face_rows;
 
 #[cfg(test)]
+mod apart_rows;
+
+#[cfg(test)]
 mod crossing_parameter_rows;
+
+#[cfg(test)]
+mod floor_box_rows;

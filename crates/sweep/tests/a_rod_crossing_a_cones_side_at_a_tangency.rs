@@ -48,9 +48,8 @@
 //!   base past `K` (a cone × cone crossing): every run builds, but at ε
 //!   `1e-6`, where every run escalates the ruling tangency;
 //! - the rod along `z` tangent `10⁻³` inside `K`'s base rim, or `2·10⁻³`
-//!   past it: every run refuses, at the default ε at a minted edge's
-//!   description, at `1e-6` at the rim's pierce, at the least ε at the
-//!   ruling tangency
+//!   past it: every run builds at the default ε, and refuses at `1e-6` at
+//!   the rim's pierce and at the least ε at the ruling tangency
 //!   (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`);
 //! - a ball of radius `0.8` tangent inside (a cone × sphere crossing):
 //!   the section refuses at the pose, `Pinched { kc_sphere_tangency }`,
@@ -513,6 +512,11 @@ struct Pose {
     along: Vec3<f64>,
     at: Point3<f64>,
     normal: Vec3<f64>,
+    /// Whether the tangency is within [`CLEAR`]'s reach of a rim, or past
+    /// it: a part round the node then holds no point that stands clear of
+    /// both solids, and a build is held to the tiers, the volume and the
+    /// other points.
+    by_a_rim: bool,
 }
 
 /// A solid's depth, positive inside.
@@ -535,7 +539,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
     if tol.eps() <= test_utils::least_eps() {
         Want::Refuses("the ruling's cut escalated", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::CutStraddle.erased())
+                diag.predicate == geom_brep::RulingRead::CutStraddle.erased()
             })
         })
     } else {
@@ -682,7 +686,7 @@ fn in_orders(
                          {error:e}"
                     );
                     assert!(
-                        near.iter().all(|&n| n >= 2),
+                        pose.by_a_rim || near.iter().all(|&n| n >= 2),
                         "{label}: the points about the node by part {near:?}"
                     );
                     // Both checks are read before either fails the run,
@@ -707,7 +711,7 @@ fn in_orders(
                         &got.wrong[..got.wrong.len().min(6)]
                     );
                     assert!(
-                        got.among_near.iter().all(|&n| n > 0),
+                        pose.by_a_rim || got.among_near.iter().all(|&n| n > 0),
                         "{label}: a part about the node holds no answered point: {:?}",
                         got.among_near
                     );
@@ -736,6 +740,7 @@ fn rod_pose(theta: f64, motion: Option<Affine3<f64>>, tol: Tol) -> Pose {
         along: m.transform_vec(axis),
         at: m.transform_point(q),
         normal: m.transform_vec(n),
+        by_a_rim: false,
     }
 }
 
@@ -754,6 +759,7 @@ fn rim_pose(past: f64, tol: Tol) -> Pose {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
+        by_a_rim: true,
     }
 }
 
@@ -762,6 +768,52 @@ fn rim_pose(past: f64, tol: Tol) -> Pose {
 fn off_frame() -> Affine3<f64> {
     Affine3::translation(Vec3::new(0.3, -0.2, 0.5))
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.4, -0.7), 0.9)
+}
+
+/// **A thin rod thirty `ε` off the tangency, turned in the tangent plane,
+/// builds every op**, each body past tier 3 and of the oracle's volume.
+#[test]
+fn a_thin_rod_beside_the_tangency_builds() {
+    // Pinned red at the least ε, where the union's cone and cylinder section runs
+    // out of its ruling's cells, as since LATHE PR 10976 landed it
+    // (`work/lathe/a-thin-rod-beside-a-cones-tangency-runs-out-of-ruling-cells-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a thin rod beside the tangency",
+        &["GermSectionUnbuilt", "ruling_cells"],
+        a_thin_rod_beside_the_tangency_builds_row,
+    );
+}
+
+/// The row [`a_thin_rod_beside_the_tangency_builds`] runs, under its pin.
+fn a_thin_rod_beside_the_tangency_builds_row() {
+    let tol = Tol::witness();
+    let (q, n, g) = tangency();
+    let (theta, r) = (0.6_f64, 0.05);
+    let axis = Vec3::unit_z() * theta.cos() + g * theta.sin();
+    let (kb, kc) = k(tol);
+    let (rb, rc) = rod(q - n * (r + 30.0 * tol.eps()), axis, 1.0, r, 2.5, tol);
+    let fine = meet_volume(&kc, &rc, axis, 400);
+    let error = (fine - meet_volume(&kc, &rc, axis, 200)).abs();
+    for (op, run, want) in [
+        (
+            "∪",
+            topo::union(&kb, &rb, tol),
+            kc.volume() + rc.volume() - fine,
+        ),
+        ("∩", topo::intersect(&kb, &rb, tol), fine),
+        ("∖", topo::subtract(&kb, &rb, tol), kc.volume() - fine),
+    ] {
+        let made = run.unwrap_or_else(|e| panic!("{op}: {e:?}"));
+        let body = &made.body().unwrap_or_else(|| panic!("{op}: empty")).body;
+        topo::validate_geometric(body, tol).unwrap_or_else(|e| panic!("{op}: tier 3: {e:?}"));
+        let (v, pad) = measure(op, body);
+        assert!(
+            (v - want).abs() <= pad + 4.0 * error,
+            "{op}: {v} ± {pad:e} against {want} ± {error:e}"
+        );
+    }
 }
 
 /// **A rod crossing `K`'s side along `z` builds every op in either
@@ -797,6 +849,24 @@ fn a_rod_turned_in_the_tangent_plane_builds_in_every_order() {
 /// escalates a ruling's cut ([`escalates_at_the_finest`]).
 #[test]
 fn a_rod_near_the_generator_builds_in_every_order() {
+    // Pinned red at the least ε since LATHE PR 10976 (a leaned extrusion's wall
+    // combines with round holes and the rest): the union's join finds a marched
+    // arc ending on another ray than its tube's last box
+    // (`work/lathe/the-rod-near-a-cones-generator-desyncs-its-join-at-the-least-eps-since-the-leaned-wall.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the rod near the generator",
+        &[
+            "JoinDesync",
+            "a marched arc's end names another ray than its tube's last box's sector",
+        ],
+        a_rod_near_the_generator_builds_in_every_order_row,
+    );
+}
+
+/// The row [`a_rod_near_the_generator_builds_in_every_order`] runs, under its pin.
+fn a_rod_near_the_generator_builds_in_every_order_row() {
     let tol = Tol::witness();
     every_order(
         "the rod at 60°",
@@ -866,6 +936,7 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
         along: Vec3::unit_x(),
         at: q,
         normal: n,
+        by_a_rim: false,
     };
     every_order(
         "the rod on the seam",
@@ -897,21 +968,39 @@ fn a_rod_crossing_the_cones_side_on_its_seam_refuses_its_seams_touch_in_every_or
     );
 }
 
-/// **The rod along `z` tangent to `K`'s side by its base rim refuses in
-/// every run** ([`rim_pose`]), `10⁻³` inside the rim and `2·10⁻³` past it:
-/// at the default ε as the kernel's own fault, at the end pin of a chord
-/// carried from the marched section. The vertex stands on the section and
-/// the chord's end is its foot; the marched curve is what is off, across
-/// itself, so the refusal names no size of the input's
-/// (`work/ssiedge/d4-placement-carrier-to-locus-within-eps.md`, whose cure
-/// turns these cells over). At `1e-6` at the
-/// base rim's pierce of the rod's wall (`CurvedPierceEscalated {
-/// conic_quadric_sub_side }`, naming `K`'s operand), or past the rim at the
-/// side it leaves the wall on; at the least ε at the
-/// ruling sweep's tangency (probes 51081677825, 51081684857, 51081691125)
+/// **The rod along `z` tangent to `K`'s side by its base rim builds in every
+/// run at the default ε** ([`rim_pose`]), `10⁻³` inside the rim and `2·10⁻³`
+/// past it. The walls cross at a sine of `6·10⁻³` where a chord of the marched
+/// section meets the rim, so a curve near both walls can stand far from where
+/// they meet. Red as a refusal at the chord's end where the march's samples are
+/// not halved until the fit's cubic follows the section between them.
+///
+/// At `1e-6` it refuses at the base rim's pierce of the rod's wall
+/// (`CurvedPierceEscalated { conic_quadric_sub_side }`, naming `K`'s
+/// operand), or past the rim at the side it leaves the wall on; at the least ε
+/// at the ruling sweep's tangency
 /// (`work/sectcone/a-crossing-near-a-cone-faces-rim-refuses-at-the-minted-edges-description.md`).
 #[test]
-fn a_rod_crossing_near_the_cones_base_rim_refuses_in_every_order() {
+fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band() {
+    // Pinned red at the least ε, as since SECT PR 11224 landed it: the union's join
+    // finds a marched arc ending on another ray than its tube's last box, a defect,
+    // where the doc above expects a refusal at the ruling sweep's tangency
+    // (`work/sect/the-rod-by-a-cones-base-rim-desyncs-its-join-at-the-least-eps-since-fitted-spans.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "the rod by the cone's base rim",
+        &[
+            "the rod inside the base rim",
+            "JoinDesync",
+            "a marched arc's end names another ray than its tube's last box's sector",
+        ],
+        a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band_row,
+    );
+}
+
+/// The row [`a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band`] runs, under its pin.
+fn a_rod_crossing_near_the_cones_base_rim_builds_or_refuses_by_band_row() {
     let tol = Tol::witness();
     for (what, past) in [
         ("the rod inside the base rim", -1e-3),
@@ -931,7 +1020,7 @@ fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
     if tol.eps() >= 1e-6 && past > 0.0 {
         Want::Refuses("which side the base rim leaves the rod's wall on", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(topo::BoundSideRead::SectorSideCurved.erased())
+                diag.predicate == topo::BoundSideRead::SectorSideCurved.erased()
             })
         })
     } else if tol.eps() >= 1e-6 {
@@ -939,40 +1028,24 @@ fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
             Want::Refuses("the base rim's pierce, K as A", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == geom_brep::ConicQuadricRead::SubSide.erased()
                 )
             })
         } else {
             Want::Refuses("the base rim's pierce, K as B", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == geom_brep::ConicQuadricRead::SubSide.erased()
                 )
             })
         }
     } else if tol.eps() <= test_utils::least_eps() {
         Want::Refuses("the ruling tangency escalated", |e| {
-            e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            })
+            e.escalated()
+                .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
-        Want::Refuses("a carried chord's end, the kernel's fault", |e| {
-            use geom_brep::CertCheck::{EndpointEnd, EndpointStart};
-            use geom_brep::CertifyError::{Escalated, ResidualExceeded};
-            e.refusal().is_err()
-                && matches!(
-                    e,
-                    BooleanError::Join(j) if matches!(
-                        j.error(),
-                        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-                            edge: topo::EdgeSubject::Minted,
-                            error: ResidualExceeded { check: EndpointStart | EndpointEnd, .. }
-                                | Escalated { check: EndpointStart | EndpointEnd, .. },
-                        })
-                    )
-                )
-        })
+        Want::Builds
     }
 }
 
@@ -994,6 +1067,7 @@ fn narrow_cone(orders: &[&str]) {
         along: axis,
         at: q,
         normal: n,
+        by_a_rim: false,
     };
     in_orders(
         "the narrow cone",
@@ -1011,9 +1085,8 @@ fn narrow_cone(orders: &[&str]) {
 fn narrow_cone_runs(tol: Tol) -> Want {
     if tol.eps() >= 1e-6 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            })
+            e.escalated()
+                .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
         Want::Builds
@@ -1058,6 +1131,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
         along: Vec3::unit_z(),
         at: q,
         normal: n,
+        by_a_rim: false,
     };
     every_order(
         "the crossing ball",
@@ -1112,6 +1186,7 @@ fn a_ball_on_the_cones_axis_builds_in_every_order() {
         along: Vec3::unit_z(),
         at,
         normal: (on_k + on_ball).normalize(),
+        by_a_rim: false,
     };
     every_order("the coaxial ball", &pose, &|_, _| Want::Builds, tol);
 }

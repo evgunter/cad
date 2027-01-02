@@ -350,7 +350,7 @@ fn an_edit_refusal_names_each_node_as_the_document_holds_it() {
         DocEdit::SetParam {
             node: extrude,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Profile),
-            value: editor_core::SlotValue::Read(extrude.into()),
+            value: extrude.into(),
             fresh: Vec::new(),
         },
     );
@@ -380,10 +380,7 @@ fn a_strand_names_the_deleted_minting_node_with_the_label_it_had() {
     let named = fixture::fname(victim, fixture::wall(&doc, victim, 0));
     let (doc, carrier) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(kept, vec![named.clone()]),
-        },
+        Node::shell(kept, len(0.1), crate::fixture::flat(vec![named.clone()])),
     );
     let doc = set_label(doc, victim, Some("base plate"));
     let doc = set_label(doc, carrier, Some("mount"));
@@ -586,10 +583,7 @@ fn forward_reference(id: &str) -> (ProfileDoc, editor_core::StableName, RecipeNo
     let early = fixture::fname(b, fixture::wall(&doc, b, 0));
     let (doc, _shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.1),
-            open: editor_core::Operand::select(a, vec![early.clone()]),
-        },
+        Node::shell(a, len(0.1), crate::fixture::flat(vec![early.clone()])),
     );
     let (doc, [_, c]) = block(doc, 0.5);
     let late = fixture::fname(c, fixture::wall(&doc, c, 0));
@@ -1029,7 +1023,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
     use editor_core::{
         ChecksError, Cmp, EntityKind, HitTestError, InterrogateError, NamePat, NodePick,
         NodePickError, NodeStanding, Resolution, ResolveError, RoleSeg, RunCtx, SelectRefusal,
-        Selector, SlotId, resolve::Diagnosis, select, select_where,
+        Selector, SlotId, resolve::Diagnosis, select_where,
     };
 
     let tol = Tol::witness();
@@ -1109,7 +1103,7 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         "{poisoned}"
     );
 
-    let wall = select(&ev, extrude, &faces)
+    let wall = editor_core::test_support::selected(&ev, extrude, &faces)
         .into_iter()
         .next()
         .expect("the extrude names its faces");
@@ -1157,11 +1151,13 @@ fn a_selection_refusal_is_spoken_by_the_frame_from_its_document() {
         "{}",
         vanished.spoken(&doc, &ev)
     );
+    // With no document to say the profile draws one region, the cap's
+    // own is said.
+    let said = vanished.to_string();
     assert!(
-        vanished
-            .to_string()
-            .starts_with(&format!("the end cap of node {e} no longer resolves")),
-        "{vanished}"
+        said.starts_with("the end cap over the loop the profile step ")
+            && said.contains(&format!(" opens of node {e} no longer resolves")),
+        "{said}"
     );
 
     let (gone, _) = step(doc.clone(), DocEdit::DeleteNode { id: extrude });
@@ -1273,7 +1269,7 @@ fn an_edit_refusal_respoken_from_a_later_version_says_its_labels_now() {
         DocEdit::SetParam {
             node: extrude,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Profile),
-            value: editor_core::SlotValue::Read(other.into()),
+            value: other.into(),
             fresh: Vec::new(),
         },
     );

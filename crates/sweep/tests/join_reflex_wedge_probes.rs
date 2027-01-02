@@ -151,7 +151,7 @@ fn rw_coplanar_battery() {
     }
 }
 
-/// The poses' ops the result gate refuses (`BooleanError::LineWedges`):
+/// The poses' ops the result gate refuses (`BooleanError::CoincidentWedges`):
 /// each result carries the corner edge as two edges whose wedges
 /// overlap (210° and 200° in the intersections, 270° and 300°, 250° and
 /// 270° in the subtractions), which every tier passed. They return with
@@ -193,8 +193,8 @@ fn edge_edge_sites_at_a_reflex_wedge_build_sound() {
                 assert!(
                     matches!(
                         got,
-                        Err(BooleanError::LineWedges {
-                            fault: topo::LineWedgeFault::Overlap { .. },
+                        Err(BooleanError::CoincidentWedges {
+                            fault: topo::WedgeFault::Overlap { .. },
                             ..
                         })
                     ),

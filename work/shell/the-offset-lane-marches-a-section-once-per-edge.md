@@ -24,7 +24,7 @@ takes over a minute to move in a dev build
 
 A fix reads the pair's section once per move, over a ball that holds every edge on
 the pair, and gives each edge its component. One ball for all of them also cuts
-fewer loops, so fewer cuts can land in the band (`region_widths`).
+fewer loops, so fewer cuts can land in the band (`geom_brep::section_domain::section_widths`).
 
 A ring (radii 20 and 5 mm) with a rod of 2.5 mm through it has two loops of four
 edges on the pair, marched eight times: 8.9 s to shell in release beside 1.7 s for

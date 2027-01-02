@@ -10,9 +10,7 @@
 
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{
-    Decide, Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
-};
+use geom_core::{Expression, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol};
 use profile::{
     ConstructedLoop, ConstructedProfile, ConstructedSegment, Profile, SegmentKind, SketchPlane,
     Start, ValidatedProfile, start, test_support::bulge_loop,
@@ -43,7 +41,7 @@ fn worst_miss(lp: &ConstructedLoop<f64>) -> (f64, String) {
     let vp = ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
         .validate(tol())
         .expect("the loop validates");
-    for (k, side) in vp.loops()[0].segments().iter().enumerate() {
+    for (k, side) in vp.regions()[0].outer().segments().iter().enumerate() {
         if let SegmentKind::Line { stride } = side.kind {
             let miss = (stride.end_from(side.start) - side.end).norm();
             if miss > worst.0 {
@@ -198,7 +196,7 @@ fn in_session<R>(rules: SymRules, f: impl FnOnce() -> R) -> R {
 
 /// The rectangle `(x, 0) (x + w, 0) (x + w, h) (x, h)` as a table,
 /// wound counterclockwise or clockwise.
-fn table<T: Decide>(x: T, w: T, h: T, clockwise: bool) -> ValidatedProfile<T> {
+fn table<T: geom::StoresFoot>(x: T, w: T, h: T, clockwise: bool) -> ValidatedProfile<T> {
     let z = T::zero;
     let mut corners = vec![
         (Point2::new(x, z()), z()),
@@ -237,7 +235,7 @@ fn a_tables_side_along_each_axis_sense_reaches_its_end_as_a_form() {
                 param("h", 1.0),
                 clockwise,
             );
-            let sides = vp.loops()[0].segments();
+            let sides = vp.regions()[0].outer().segments();
             let mut senses = Vec::new();
             for (k, side) in sides.iter().enumerate() {
                 let SegmentKind::Line { stride } = side.kind else {
@@ -290,7 +288,7 @@ fn a_minted_stride_encloses_its_end_at_interval() {
     let vp = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the table validates");
-    for (k, side) in vp.loops()[0].segments().iter().enumerate() {
+    for (k, side) in vp.regions()[0].outer().segments().iter().enumerate() {
         let SegmentKind::Line { stride } = side.kind else {
             panic!("a table of lines")
         };

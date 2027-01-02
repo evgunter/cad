@@ -319,18 +319,18 @@ impl Interval {
     /// computation behind it.
     #[must_use]
     pub fn from_certified<T: CertifiedBounds>(x: T) -> Self {
-        let cap = if x.certified_bracket().is_some() {
-            Decoration::Def
-        } else {
-            Decoration::Trv
-        };
+        // Asked once where it certifies: a symbolic value's ends cost a
+        // read of its expression.
+        if let Some(e) = x.certified_bracket() {
+            return Self::at_most_defined(e.lo(), e.hi());
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "carried: the enclosure is capped below `Def`, so the refusal stays on it"
         )]
         let ends = x.unasked_ends();
         let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
-        Self(DInterval::from_bounds(lo, hi).with_dec_capped(cap))
+        Self(DInterval::from_bounds(lo, hi).with_dec_capped(Decoration::Trv))
     }
 
     /// `[lo, hi]` decorated `Def`: the conversion from
@@ -475,6 +475,14 @@ pub fn add_up(a: f64, b: f64) -> f64 {
     s.ends().map_or(a + b, crate::Ends::hi)
 }
 
+/// `a · b` rounded UP, as [`add_up`] rounds a sum: what a product of
+/// bounds, neither of them negative, has to stay.
+#[must_use]
+pub fn mul_up(a: f64, b: f64) -> f64 {
+    let p = Interval::from_bounds(a, a) * Interval::from_bounds(b, b);
+    p.ends().map_or(a * b, crate::Ends::hi)
+}
+
 impl Interval {
     /// `self · w` for a multiplier with a non-negative lower end, read
     /// on the two corners its signs select ([`DInterval::mul_nonneg`]).
@@ -534,6 +542,12 @@ impl Neg for Interval {
 impl Real for Interval {
     fn same_value(self, other: Self) -> bool {
         self.same_enclosure(other)
+    }
+
+    // owed(equal-wide-enclosures-are-read-as-one-value-by-six-readers) — Real::same_number at
+    //   Interval: an enclosure wider than a point is read as its copy's, and another real may hold it
+    fn same_number(self, other: Self) -> bool {
+        self.ends() == other.ends()
     }
 
     /// **EXACT**: the value channel is a CERTIFIED enclosure of the
@@ -928,6 +942,44 @@ impl Real for Interval {
     /// `v`, which encloses the unit vector.
     fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
         v
+    }
+
+    /// Each component's range over the box, found at two corners.
+    fn unit_along(v: [Self; 3]) -> [Self; 3] {
+        let squares = v.map(|x| x.powi(2));
+        let square = squares[0] + squares[1] + squares[2];
+        // Outside these the squares leave the format, or the box may hold
+        // the zero vector.
+        let in_range = |x: f64| (2f64.powi(-1000)..=2f64.powi(1000)).contains(&x);
+        if !(square.is_certified() && in_range(square.0.lo()) && in_range(square.0.hi())) {
+            return crate::real::plain_unit_along(v);
+        }
+        let point = |x: f64| Self::from_bounds(x, x);
+        let at = |x: f64, q: f64| {
+            if x == 0.0 || q == 0.0 {
+                // On its own axis, or square to it: exact.
+                return point(if x == 0.0 { x } else { x.signum() });
+            }
+            point(x) / (point(x).powi(2) + point(q)).sqrt()
+        };
+        core::array::from_fn(|i| {
+            let q = squares[(i + 1) % 3] + squares[(i + 2) % 3];
+            let (ql, qh) = (q.0.lo(), q.0.hi());
+            let (lo, hi) = (v[i].0.lo(), v[i].0.hi());
+            let least = at(lo, if lo < 0.0 { ql } else { qh }).0.lo().max(-1.0);
+            let most = at(hi, if hi > 0.0 { ql } else { qh }).0.hi().min(1.0);
+            Self(DInterval::from_bounds(least, most).with_dec_capped(square.0.decoration()))
+        })
+    }
+
+    /// The plain cross, which encloses it.
+    fn cross_of_units(u: [Self; 3], v: [Self; 3]) -> [Self; 3] {
+        crate::real::plain_cross(u, v)
+    }
+
+    /// Cramer's rule, which encloses it.
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        crate::real::plain_meet_of_planes(normals, sides)
     }
 
     /// **The exact foot at the inputs' middles, and each input's width once.**
@@ -1344,6 +1396,10 @@ impl Real for Interval {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self(enclosure_hull_of(lo.0, hi.0))
+    }
+
     /// The decision door over enclosures ([`Real::select_le_zero`]).
     ///
     /// **Decided** when the comparison holds at every point of the
@@ -1436,7 +1492,7 @@ impl Real for Interval {
         (Self(self.0.sin()), Self(self.0.cos()))
     }
 
-    fn left_out(self) -> Self {
+    fn left_out(self, _: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
         self * Self::from_bounds(-1.0, 1.0)
     }
 
@@ -1492,6 +1548,11 @@ impl Real for Interval {
     /// can decide nothing regardless.
     fn atan2(self, x: Self) -> Self {
         Self(self.0.atan2(x.0))
+    }
+
+    /// `atan2`, which answers a box that holds the origin uncertified.
+    fn direction_angle(self, x: Self) -> Self {
+        self.atan2(x)
     }
 
     /// The interval **envelope** minimum `[min(a.lo, b.lo),
@@ -1569,13 +1630,6 @@ impl Bounds for Interval {
 impl crate::real::CertifiedEnclosure for Interval {
     fn bracket_read(self) -> Interval {
         self
-    }
-
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {
@@ -1704,6 +1758,10 @@ impl crate::spline::SpanLocate for Interval {
 
     fn point_value(self) -> Option<f64> {
         self.ends()?.point()
+    }
+
+    fn same_in_every_channel(self, other: Self) -> bool {
+        self.same_structure(other)
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {
@@ -2023,6 +2081,18 @@ impl KinkJacobian for Interval {
         } else {
             Self(DInterval::nai())
         }
+    }
+
+    const ENCLOSES: bool = true;
+
+    fn swing(slope: Option<Self>, moves: Self) -> Self {
+        // A point zero is a number that stands still, whatever its slope.
+        if moves.is_certified() && moves.0.lo() == 0.0 && moves.0.hi() == 0.0 {
+            return Self::zero();
+        }
+        // A slope that is no number bounds nothing.
+        let slope = slope.filter(|s| s.is_certified());
+        slope.unwrap_or(Self(DInterval::entire())) * moves * Self::from_bounds(-1.0, 1.0)
     }
 
     /// Sign-definite `sign` scales by `±abs_sign_factor(self)` (σ applied

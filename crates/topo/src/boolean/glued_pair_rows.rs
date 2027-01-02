@@ -73,7 +73,11 @@ fn a_glued_pairs_row_carries_the_doors_margin() {
         let out = super::union(&a, &b, tol()).unwrap();
         let rows = &out.body().expect("the union builds").coincidences;
         let mut read = 0;
-        for pair in decls.pairs.iter().filter(|p| p.class().is_one_carrier()) {
+        for pair in decls
+            .pairs
+            .iter()
+            .filter(|p| p.class().is_some_and(|class| class.is_one_carrier()))
+        {
             let Ok(Ok(super::PairVerdict::One(verdict))) =
                 super::carrier_pair::carrier_pair_decided(&a, pair.a, &b, pair.b, band())
             else {
@@ -85,7 +89,7 @@ fn a_glued_pairs_row_carries_the_doors_margin() {
                 .filter(|r| r.face_pair() == Some((pair.a, pair.b)))
                 .collect();
             assert!(
-                matches!(&row[..], [r] if r.margin == margin && r.relation == pair.class().relation()),
+                matches!(&row[..], [r] if r.margin == margin && Some(r.relation) == pair.class().map(|class| class.relation())),
                 "{what}: {pair:?}'s row: {row:?}, the door's margin {margin:?}"
             );
             read += 1;
@@ -195,7 +199,7 @@ fn unites_as_glued_though_tilted_in_band(
     let glued = decls
         .pairs
         .iter()
-        .find(|p| p.class() == GlueClass::Rest)
+        .find(|p| p.class() == Some(GlueClass::Rest))
         .unwrap_or_else(|| {
             panic!(
                 "the door glues the top against the tilted bottom, Rest: {:?}, {:?}",
@@ -465,7 +469,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
     let tangent: Vec<_> = decls
         .pairs
         .iter()
-        .filter(|p| p.a == wall && p.class() == GlueClass::Tangent)
+        .filter(|p| p.a == wall && p.class() == Some(GlueClass::Tangent))
         .collect();
     let [pair] = tangent[..] else {
         panic!("the door glues the wall and the brick's face tangent: {tangent:?}");
@@ -558,7 +562,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
     let rest: Vec<_> = decls
         .pairs
         .iter()
-        .filter(|p| p.class() == GlueClass::Rest)
+        .filter(|p| p.class() == Some(GlueClass::Rest))
         .collect();
     let [pair] = rest[..] else {
         panic!(
@@ -599,8 +603,8 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
 /// ruling `x = 1, y = 0` from outside and from inside: each with the
 /// faces overlapping along the ruling, and stacked so they meet on it at
 /// one point (the rounded stack's corner). Two parallel walls tilted off
-/// z, one inside the other, whose extents along the ruling are disjoint
-/// while their boxes still meet, glue it too.
+/// z, one inside the other, whose extents along the ruling are 0.05 apart
+/// while their boxes still meet, stand apart: the pair is glued to nothing.
 #[test]
 fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     use crate::Operand;
@@ -702,12 +706,9 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         )),
         "the tilted walls' boxes meet"
     );
-    cases.push((
-        "tilted cylinders, disjoint along the ruling".into(),
-        a,
-        wall,
-        b,
-    ));
+    let none = Glue::none();
+    let apart = glue::decided_glue(&indexed(&a), &indexed(&b), &none, band()).unwrap();
+    assert!(apart.pairs.is_empty(), "walls apart: {:?}", apart.pairs);
     for (what, a, wall, b) in &cases {
         let none = Glue::none();
         let decls = glue::decided_glue(&indexed(a), &indexed(b), &none, band())
@@ -716,7 +717,7 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         let tangent: Vec<_> = decls
             .pairs
             .iter()
-            .filter(|p| p.a == *wall && p.class() == GlueClass::Tangent)
+            .filter(|p| p.a == *wall && p.class() == Some(GlueClass::Tangent))
             .map(|p| p.b)
             .collect();
         assert!(
@@ -800,7 +801,7 @@ fn a_glued_verdict_is_read_over_every_face_its_glue_moves() {
             face,
             b,
             pair.b,
-            (super::Operand::B, &census.moved),
+            (geom_brep::PairSide::Second, &census.moved),
             band(),
         )
         .unwrap()
@@ -969,7 +970,7 @@ fn the_result_lowering_takes_no_verdict_read_over_fewer_faces_than_it_moves() {
         .map(|(_, f)| f.surface)
         .find(|&k| k != wall_record)
         .unwrap();
-    let mut graft = super::combine::GraftMap::default();
+    let mut graft = crate::graft::GraftMap::default();
     graft
         .surfaces
         .insert(brick.get_face(face).unwrap().surface, elsewhere);
@@ -1013,7 +1014,7 @@ fn rest_and_a_rekeyed_copy() -> RestAndARekeyedCopy {
     let pair = decls
         .pairs
         .iter()
-        .find(|p| p.class() == GlueClass::Rest)
+        .find(|p| p.class() == Some(GlueClass::Rest))
         .map(|p| (p.a, p.b))
         .expect("the door glues the top and the bottom Rest");
     let mut rekeyed = (*upper).clone();
@@ -1137,5 +1138,137 @@ fn a_parted_pair_holds_its_carrier_and_decides_no_coincidence() {
             super::Operand::B,
             pair.b
         ));
+    }
+}
+
+/// **An edge that leaves a glued wall's carrier at the next wall's vertex is
+/// unread against the glued one, and its name says so.** A wedge lies on the
+/// unit cylinder along a ruling. The slanted edge of its flat side ends on that
+/// ruling past the wall, at a vertex of a second wall there, and runs back over
+/// the first. The end is off the first wall. The edge beside it is in the band
+/// of the carrier for a stretch, and no reading says that the stretch is off the
+/// wall too. Red where the pair goes as clear, which leaves nothing.
+#[test]
+fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
+    use super::Operand;
+    use super::reduce::{ContactAcc, SweepKnobs, SweepStrategy, sweep_direction};
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
+    use geom_core::k_stats::{Bracket, CandidateRead, Mark};
+    // The cylinder's axis is `y`, and its highest ruling is `x = 0`, `z = 1`.
+    let round = CylFrame {
+        axis: Vec3::unit_y(),
+        u_ref: Vec3::unit_z(),
+        ..CylFrame::canonical(1.0)
+    };
+    let mut walls = crate::Body::<f64>::new();
+    let wall = cyl_wall_sheet(&mut walls, round, (-0.5, 0.5), (0.0, 1.0), tol());
+    let next = cyl_wall_sheet(&mut walls, round, (0.0, 0.5), (1.5, 2.5), tol());
+    for face in [wall, next] {
+        set_sheet_sense(&mut walls, face, geom_brep::FaceSense::ALONG, tol());
+    }
+    let (on_wall, past_it, off) = ((0.0, 0.2), (0.0, 1.5), (-1.0, 0.2));
+    let mut wedge = prism_z::<f64>(&[on_wall, past_it, off], 1.0, 2.0, tol()).body;
+    let none = Glue::none();
+    let decls = glue::decided_glue(&indexed(&wedge), &indexed(&walls), &none, band())
+        .unwrap()
+        .into_owned();
+    let glued = decls
+        .pairs
+        .iter()
+        .any(|p| p.b == wall && p.class() == Some(GlueClass::Tangent));
+    assert!(
+        glued,
+        "the wedge touches the wall along the ruling: {:?}",
+        decls.pairs
+    );
+    let verified = verify_glued_contacts(&wedge, &walls, &decls, band()).unwrap();
+    let declared =
+        GluedPairs::build(&decls, verified, &wedge, &walls, Default::default(), band()).unwrap();
+    let slanted = wedge.edges().position(|(key, _)| {
+        let (u, v) = crate::query::edge_ends(&wedge, key);
+        let [u, v] = [u, v].map(|v| wedge.resolve_vertex_point(v, crate::live::Proven));
+        let is = |p: Point3<f64>, (x, y): (f64, f64)| (p - Point3::new(x, y, 1.0)).norm() < 1e-12;
+        (is(u, past_it) && is(v, off)) || (is(v, past_it) && is(u, off))
+    });
+    let place = [
+        slanted.unwrap(),
+        walls.faces().position(|(key, _)| key == wall).unwrap(),
+    ];
+    let tips = crate::sector_shape::SlitTips::of(&wedge);
+    let bracket = Bracket::open();
+    sweep_direction(
+        (&mut wedge, &tips),
+        &mut walls,
+        Operand::A,
+        &declared,
+        &mut ContactAcc::default(),
+        band(),
+        SweepStrategy::Realized,
+        &SweepKnobs::default(),
+        None,
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        tol(),
+    )
+    .unwrap();
+    let record = bracket.finish();
+    let named: Vec<_> = record.marks.iter().filter_map(Mark::candidate).collect();
+    let here = place.map(|k| u32::try_from(k).unwrap());
+    let read = named
+        .iter()
+        .find(|(_, pair)| *pair == here)
+        .map(|(read, _)| *read);
+    assert_eq!(
+        read,
+        Some(CandidateRead::Unread),
+        "{here:?} among {named:?}"
+    );
+}
+
+/// **A pair whose pieces touch and do not is one that touches**
+/// (`BooleanBody::respell_face_pairs`): the tool is a slab whose top is flush
+/// with a cube's and a bar that parts that top beside the cube, so one piece
+/// of the slab's top touches the cube's top and the other does not. Read back
+/// to the tool's own faces the two pieces are one face, on a row, and no pair
+/// shown apart.
+#[test]
+fn two_pieces_of_a_tools_face_read_back_to_one_pair_and_its_row() {
+    let square = |lo: f64, hi: f64| [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
+    let body = |sides: &[(f64, f64)], lo, hi| {
+        finished("a prism", prism_z::<f64>(sides, lo, hi, tol()).body, tol())
+    };
+    let cube = body(&square(0.0, 1.0), 0.0, 1.0);
+    let slab = body(&square(-0.5, 3.0), 0.5, 1.0);
+    let bar = [(-1.0, 3.4), (4.0, -1.6), (4.0, -1.2), (-1.0, 3.8)];
+    let bar = body(&bar, 0.7, 1.5);
+    let mut tool = crate::Assembled::<f64>::new();
+    for piece in [&slab, &bar] {
+        tool.graft_finished(piece, None, tol()).unwrap();
+    }
+    let tool = crate::finish_assembled(tool, tol()).unwrap().body;
+    let crate::BooleanResult::Body(cut) = crate::subtract(&cube, &tool, tol()).unwrap() else {
+        unreachable!("half the cube is left")
+    };
+    let rowed: Vec<_> = cut
+        .coincidences
+        .iter()
+        .filter_map(|r| r.face_pair())
+        .collect();
+    assert!(
+        !rowed.is_empty(),
+        "the premise: the flush tops are on a row"
+    );
+    for pair in &cut.parted {
+        assert!(
+            tool.get_face(pair.b()).is_some(),
+            "{pair:?} names no face of the tool"
+        );
+        assert!(
+            !rowed.contains(&(pair.a(), pair.b())),
+            "{pair:?} beside the rows {rowed:?}"
+        );
+    }
+    for v in &cut.verdicts {
+        assert!(rowed.contains(&(v.a(), v.b())), "a verdict beside its row");
     }
 }

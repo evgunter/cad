@@ -14,6 +14,7 @@ use super::join::{
     StraightError, face_pair_straight, germ_branch, germ_rides_carried, pair_section_straight_at,
 };
 use super::section_table::SectionTable;
+use super::vtxfac::apex_line_pair;
 use super::{BooleanError, HalfGerm, Locus};
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
@@ -78,7 +79,7 @@ fn apex_pair_faces(
             .find(|&k| keep(body.proven_face(k).surface().unwrap()))
             .unwrap()
     };
-    let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone { .. }));
+    let cone = face_of(cone_body, &|s| matches!(s, geom::Surface::Cone(_)));
     let plane = face_of(plane_body, &|s| {
         matches!(s, geom::Surface::Plane { frame, .. }
             if frame.axis().cross(x).norm() < 1e-9 && (frame.origin() - Point3::origin()).dot(x).abs() < 1e-9)
@@ -139,7 +140,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let (table, _) = super::glue::section_door(
                 &crate::face_boxes::Indexed::fresh(a, band()),
                 &crate::face_boxes::Indexed::fresh(b, band()),
-                &super::Glue::none(),
+                (&super::Glue::none(), &[]),
                 None,
                 band(),
             );
@@ -153,7 +154,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
             let germ = germ_inside(fa, fb, up);
             assert!(
                 matches!(
-                    germ_rides_carried(&table, (a, fa), (b, fb), &germ, band()),
+                    germ_rides_carried(&table, (a, fa), (b, fb), &germ),
                     Ok(true)
                 ),
                 "{what}: a germ inside both faces rides the carried lane"
@@ -164,7 +165,7 @@ fn the_door_holds_the_pair_and_its_germs_ride_its_components() {
                     (a, fa),
                     (b, fb),
                     (Locus::InFace(fa), Locus::InFace(fb)),
-                    Point3::origin() + up * t,
+                    (Point3::origin() + up * t, up),
                     band(),
                 )
             };
@@ -240,10 +241,10 @@ fn placed_plane(placed: Placed, at: Point3<f64>, normal: Vec3<f64>) -> geom::Sur
 /// [`cone_about_z`], placed.
 fn cone_placed(at: Placed) -> geom::Surface<f64> {
     let axis = at.vec(Vec3::unit_z());
-    geom::Surface::Cone {
-        frame: geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
-        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-    }
+    geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(at.point(Point3::origin()), axis, at.vec(Vec3::unit_x())),
+        geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+    ))
 }
 
 /// A lone face on `surface`, of a body of its own: a vertex on the
@@ -288,9 +289,55 @@ fn read_pair(sa: &geom::Surface<f64>, sb: &geom::Surface<f64>, at: Placed) -> Re
     let region = geom_brep::ExtentBall::fixture(at.point(Point3::origin()), 3.0);
     let mut reader = SectionTable::reader(None, Some(region), band());
     let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
-    reader.read((key(&a, fa), sa), (key(&b, fb), sb));
+    reader.read(
+        (key(&a, fa), sa),
+        (key(&b, fb), sb),
+        crate::boolean::section_table::PairRegion::Operation,
+    );
     let table = reader.finish();
     ((a, fa), (b, fb), table)
+}
+
+/// **The apex's question marches no spline wall**: a plane through a cone's
+/// apex answers it from its section, in either order, and a spline wall held
+/// against a plane answers that it is no such pair with its own section left
+/// unread, since reading a curved one's is a march. Red where the question asks
+/// for the section before the faces' kinds: a union asks it at every germ, and
+/// the first to stand on a lofted wall marched it.
+#[test]
+fn the_apex_question_marches_no_spline_wall() {
+    let at = Placed::identity();
+    let (cone, plane) = (cone_placed(at), plane_at(Point3::origin(), Vec3::unit_x()));
+    for (sa, sb) in [(&plane, &cone), (&cone, &plane)] {
+        let ((a, fa), (b, fb), table) = read_pair(sa, sb, at);
+        assert!(apex_line_pair(&table, ((&a, fa), (&b, fb))));
+    }
+
+    let line = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let corners =
+        [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| Point3::new(x, y, x - 0.5));
+    let wall = geom::Surface::Nurbs(std::sync::Arc::new(
+        geom::NurbsSurface::new(line(), line(), corners.to_vec(), vec![1.0; 4]).unwrap(),
+    ));
+    let level = plane_at(Point3::origin(), Vec3::unit_z());
+    for (sa, sb) in [(&level, &wall), (&wall, &level)] {
+        let ((a, fa), (b, fb)) = (face_on(sa), face_on(sb));
+        let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
+        let mut reader = SectionTable::reader(
+            <f64 as crate::props::AtRestPolicy>::ssi_lane(),
+            None,
+            band(),
+        );
+        reader.hold((key(&a, fa), sa), (key(&b, fb), sb));
+        let table = reader.finish();
+        assert!(!apex_line_pair(&table, ((&a, fa), (&b, fb))));
+        assert!(!table.is_read((&a, fa), (&b, fb)), "left unread");
+        assert!(
+            matches!(table.held((&a, fa), (&b, fb)), Some(Ok(_))),
+            "the wall's section is there to read"
+        );
+        assert!(table.is_read((&a, fa), (&b, fb)));
+    }
 }
 
 /// **Each of the apex's four rays is a component of its own, and the
@@ -324,7 +371,7 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
                 (&a, fa),
                 (&b, fb),
                 (Locus::InFace(fa), Locus::InFace(fb)),
-                p,
+                (p, Vec3::unit_z()),
                 band(),
             )
         };
@@ -413,7 +460,7 @@ fn an_open_conics_branches_are_components_and_a_tangency_refuses() {
                             (&a, fa),
                             (&b, fb),
                             (Locus::InFace(fa), Locus::InFace(fb)),
-                            at.point(site),
+                            (at.point(site), Vec3::unit_z()),
                             band(),
                         )
                     })

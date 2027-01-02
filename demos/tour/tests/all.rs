@@ -62,6 +62,8 @@ mod skinned;
 mod snowman;
 #[path = "soapdish.rs"]
 mod soapdish;
+#[path = "springs.rs"]
+mod springs;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]
@@ -84,7 +86,5 @@ mod verbs_teapot_r2_probes;
 mod verbs_torus_vessel;
 #[path = "wall_jets.rs"]
 mod wall_jets;
-#[path = "walls.rs"]
-mod walls;
 
 test_utils::every_suite_file_is_aggregated!();

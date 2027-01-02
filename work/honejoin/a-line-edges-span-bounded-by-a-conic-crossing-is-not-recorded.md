@@ -72,4 +72,18 @@ crossings there, so the record names the whole seam edge, whose
 interior meets the face's between them. The unspun pose (the rod ending
 on the rim, `review_5389_probes`) was not measured.
 
+## The span is recorded, and the check at rest still refuses (2026-12-29)
+
+Measured with the region door reading arcs (PR 12236). A wedge stands by its
+lowest edge on the top of a disc, and of a half-disc, across the arc of the rim
+and from one side of it to the other, with an end of the edge on the top or off
+it: eight poses, both orders of the union. In all sixteen the op records the
+edge against the top beside its crossings of the rim, so what this row says is
+not recorded is. In all sixteen the check at rest reports findings all the same,
+among them the wall at the arc against the wedge's two faces, which touch it at
+the crossing. "The census refuses every such configuration already" holds for
+these and not for the spun rod above, and it is no longer what the row's
+priority can rest on. The unspun rod (`review_5389_probes`) was not measured
+again.
+
 Moved from FLUSHTAIL to HONEJOIN on 2026-11-20, by `git mv`, when FLUSHTAIL merged into HONEJOIN: FLUSHTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEJOIN carries.

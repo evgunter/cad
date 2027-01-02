@@ -26,6 +26,8 @@ struct Arcs {
     /// The angle the second circle's tangent at `P` is turned by.
     turned: f64,
     plus: bool,
+    /// The longitude of `P`, everything above turned with it.
+    lon: f64,
 }
 
 /// A straight angle at latitude 0.6, off the poles.
@@ -35,17 +37,24 @@ const RUN: Arcs = Arcs {
     spans: [1.0, -1.0],
     turned: 0.0,
     plus: true,
+    lon: 0.0,
 };
 
 impl Arcs {
     fn p(&self) -> Vec3<f64> {
-        Vec3::new(self.at.cos(), 0.0, self.at.sin())
+        self.at_lon(self.at.cos(), self.at.sin())
+    }
+
+    /// The vector of the meridian plane of `P`, `out` from the axis and `z` up.
+    fn at_lon(&self, out: f64, z: f64) -> Vec3<f64> {
+        let (s, c) = self.lon.sin_cos();
+        Vec3::new(out * c, out * s, z)
     }
 
     /// The `i`th plane's unit normal, turned toward higher latitude.
     fn normal(&self, i: usize) -> Vec3<f64> {
         let (s, c) = self.normals[i].sin_cos();
-        let n = Vec3::new(c, 0.0, s);
+        let n = self.at_lon(c, s);
         if i == 0 {
             return n;
         }
@@ -101,6 +110,7 @@ impl Arcs {
             extent: None,
             walk: None,
             facts: None,
+            posed: false,
         }
         .with_tier_3_read()
     }
@@ -109,7 +119,8 @@ impl Arcs {
     /// `by`.
     fn cell(&self, h: f64, by: (f64, f64)) -> ((f64, f64), (f64, f64)) {
         let v = self.at + by.1;
-        ((by.0 - h, by.0 + h), (v - h, v + h))
+        let u = self.lon + by.0;
+        ((u - h, u + h), (v - h, v + h))
     }
 
     fn read(&self, cell: ((f64, f64), (f64, f64))) -> Result<SeamRead, String> {
@@ -327,6 +338,7 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
         extent: None,
         walk: None,
         facts: None,
+        posed: false,
     }
     .with_tier_3_read();
     let local = both_arcs();
@@ -419,4 +431,43 @@ fn a_spheres_run_off_brackets_is_read_only_where_they_are_fine() {
         "fine brackets: {fine:?}"
     );
     assert!(read(1e-2).is_err(), "coarse brackets: {:?}", read(1e-2));
+}
+
+/// What the cell of half-width `h` about `P` is read as with the first arc
+/// alone shared, and the pieces of the second read on the way.
+fn alone(arcs: &Arcs, h: f64) -> (Result<SeamRead, String>, usize) {
+    let (s, b, local) = (unit_sphere(), arcs.boundary(), both_arcs());
+    let before = super::super::NEXT_EDGE_PIECES.get();
+    let cell = arcs.cell(h, (0.0, 0.0));
+    let got = seam_read_on(&about_the_seam(&s, &b, &local, 1, cell), &[0]);
+    (got, super::super::NEXT_EDGE_PIECES.get() - before)
+}
+
+/// **A next edge that all but keeps to its meridian is not walked.** The arc
+/// read has no form past the vertex, and past it no arm reads a corner of two
+/// curves on a sphere, so the one thing asked of the next edge is whether the
+/// corner is reflex, which its piece at the vertex tells ([`leaves_reflex`]).
+/// The next edge is a great circle turned a ten-thousandth off the meridian of
+/// `P`, so its azimuth's rate is about that, of terms that cancel off longitude
+/// zero: its sign is told over no piece much longer than that, and asked one
+/// advance over the cell the edge takes 3,275 pieces. Red where the walk goes on
+/// past the vertex. No nearer the meridian: a great circle ten ε off the pole
+/// has no chart curve.
+#[test]
+fn a_next_edge_by_its_meridian_is_read_at_the_vertex_alone() {
+    use core::f64::consts::FRAC_PI_2;
+    for (quarter, span) in [(FRAC_PI_2, 1.0), (-FRAC_PI_2, -1.0)] {
+        for off in [1e-4, -1e-4] {
+            let arcs = Arcs {
+                normals: [1.6, RUN.at + FRAC_PI_2],
+                spans: [1.0, span],
+                turned: quarter + off,
+                lon: 0.7,
+                ..RUN
+            };
+            let (got, read) = alone(&arcs, 0.2);
+            assert!(got.is_ok(), "{quarter}, {off}: {got:?}");
+            assert!((1..=8).contains(&read), "{quarter}, {off}: {read} pieces");
+        }
+    }
 }

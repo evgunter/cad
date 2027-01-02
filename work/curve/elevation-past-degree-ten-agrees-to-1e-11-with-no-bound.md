@@ -4,7 +4,7 @@ kind: issue
 title: Degree elevation past degree 10 agrees to about 1e-11 of scale and surfaces no bound
 status: open
 opened: 2026-10-20
-priority: P3
+priority: P2
 design: true
 cost: M
 ---
@@ -157,3 +157,19 @@ Hosted run 47643517387, job `test (kernel)`, on `161d091996` (PR 8493,
 red at `p=25, 4 knots: 2.1603419863705862e-11`, `CAD_FUZZ_SEED=0x28ab2acd993deb15
 CAD_FUZZ_EFFORT=1`. It reproduces locally at that seed on that head
 (gate env, opt-level 1).
+
+## A seed past the cap (GREEN lane A, 2026-12-29)
+
+The 12-29 nightly (main `ea04d42367`) drew a jittered curve past the row's
+measured cap: `curves_elevation_conditioning::degree_eleven_elevates_within_its_measured_envelope`
+(`crates/geom/tests/curves/elevation_conditioning.rs`) reads a disagreement of
+2.797e-11 against `ELEVEN = 2.5e-11`. It replays red on main `f398916ed7e` at
+the default ε and at 1.37e-12:
+
+    CAD_FUZZ_SEED=0x603ffaf2a580358c CAD_FUZZ_EFFORT=1 cargo test -p geom --test all -- --exact curves_elevation_conditioning::degree_eleven_elevates_within_its_measured_envelope
+
+and passes there without the seed. The cap is about 3× the worst of 90 curves
+measured when it was set, so a wider draw reaches past it: the envelope this row
+asks for is what would bound it. Held here as a fuzz seed, from
+`work/green/main-red-fifty-six-new-nightly-rows-and-the-teapot-at-ea04d42367.md`;
+priority raised to P2 since the row now has a red seed.

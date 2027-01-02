@@ -10,9 +10,10 @@ use geom_core::decision::Decision;
 use geom_core::{Band, COINCIDENCE_RECOURSE, Decide, EndingKind, Sign};
 
 use crate::fillet_recourse::{
-    FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE, FILLET_FIT_RECOURSE,
-    FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
+    FILLET_ALONG_TURN_RECOURSE, FILLET_ANCHOR_TURN_RECOURSE, FILLET_ENCLOSING_RECOURSE,
+    FILLET_FIT_RECOURSE, FILLET_HALF_TURN_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
+    FILLET_NO_CORNER_RECOURSE, FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE,
+    JUNCTION_TURN_LEVER,
 };
 use crate::validate::{
     ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE,
@@ -132,15 +133,17 @@ gates! {
     CarrierCirclesIdentity => Sized(COINCIDENCE_RECOURSE), "whether two circles are one circle";
     /// Two circles' centre separation less the difference of their radii.
     CarrierCirclesInternal => Sized(COINCIDENCE_RECOURSE), "whether two circles touch from inside";
+    /// How far two ellipses are from one curve.
+    CarrierEllipsesIdentity => Sized(COINCIDENCE_RECOURSE), "whether two ellipses are one ellipse";
     /// A line's clearance from a circle: the radius against the line's distance from the centre.
     CarrierLineCircle => Sized(COINCIDENCE_RECOURSE), "whether a line and a circle cross, touch or miss";
     /// A point's lateral distance from a chord's line.
     ChordSide => Sized(COINCIDENCE_RECOURSE), "which side of a chord a point lies on";
-    /// A segment end's distance from a circle's centre less its radius, charged.
+    /// A segment end's distance from a circle's centre less its radius.
     CircleEndClear => Sized(COINCIDENCE_RECOURSE), "whether a segment's end lies definitely off a circle";
-    /// How far a computed extreme of an arc's circle lies off its span, charged.
+    /// How far along its circle an arc's end stands past the point nearest or farthest from another carrier.
     CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether the point of an arc's circle nearest or farthest from another carrier lies off the arc";
-    /// How far a circle centre's computed foot lies off a segment's span, charged.
+    /// How far a circle centre's foot lies off a segment's span.
     CircleFootPastSegment => Sized(COINCIDENCE_RECOURSE), "whether a circle's centre's foot on a line lies off the line's segment";
     /// Which side of an arc's carrier circle a point lies on, as its distance from the centre less the radius.
     CircleSide => Sized(COINCIDENCE_RECOURSE), "which side of an arc's circle a point lies on";
@@ -252,6 +255,8 @@ gates! {
     PathCornerAdvanceArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies ahead of its anchor on an arc side";
     /// The swept extent from the corner forward to a circular arrival's anchor, levered to metres.
     PathCornerReachArc => Sized(COINCIDENCE_RECOURSE), "whether the corner lies short of an arc arrival's anchor";
+    /// The turn between two straight sides at the corner, where the arrival has no end, levered by the fillet's radius: the length of the arc it draws.
+    PathAlongTurn => Sized(FILLET_ALONG_TURN_RECOURSE), "whether the path turns from the incoming line onto the arrival's";
     /// The turn BETWEEN the two carriers at the corner, levered by the anchor separation.
     PathCornerTurn => Sized(FILLET_ANCHOR_TURN_RECOURSE), "whether the two carriers turn at the corner";
     /// The sine of the angle from the direction bound at a tip to the start tangent of a leg whose own data fix it, levered by that leg's arm. Decided at the path door alone.

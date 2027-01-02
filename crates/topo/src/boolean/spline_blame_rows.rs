@@ -1,4 +1,4 @@
-//! **What a spline span's unread crossing blames** ([`super::spline_verdict`]):
+//! **What a spline span's unread crossing blames** ([`super::free_span_verdict`]):
 //! a reading the kernel does not have is the typed frontier, and a face whose
 //! own datum does not read is the operand's invalid input.
 
@@ -9,7 +9,7 @@ use geom_brep::curve_pair::MeetFault;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use crate::Body;
-use crate::boolean::{BooleanError, EdgeCarrierSite, Operand};
+use crate::boolean::{BooleanError, Operand};
 use crate::entity::{EdgeKey, FaceKey};
 use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, face_facing, set_sheet_sense};
 
@@ -24,7 +24,7 @@ fn straight(a: Point3<f64>, b: Point3<f64>, degree: u32) -> geom::NurbsCurve3<f6
     geom::NurbsCurve3::new(knots, net, vec![1.0; order]).unwrap()
 }
 
-/// What `spline_verdict` says of an edge of `A` on `net` against `face` of
+/// What `free_span_verdict` says of an edge of `A` on `net` against `face` of
 /// `B`, read on `surface`: its error, or the refusal it hands the lane.
 fn refusal(
     net: geom::NurbsCurve3<f64>,
@@ -44,14 +44,8 @@ fn refusal_of(
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let x = Body::<f64>::new();
     let edge = (&x, Operand::A, EdgeKey::default());
-    let answer = super::spline_cross(
-        edge,
-        (face, surface),
-        (&carrier, Some(&net), net.domain()),
-        EdgeCarrierSite::PlanarCrossing,
-        band,
-    )
-    .unwrap();
+    let span = geom_brep::curve_pair::Span::new(&carrier, net.domain());
+    let answer = geom_brep::curve_face::cross(&span, surface, band);
     let answer = match fault {
         None => answer,
         Some(fault) => Err(CrossRefusal {
@@ -67,7 +61,7 @@ fn refusal_of(
             open_end: false,
         }),
     };
-    match super::spline_verdict(
+    match super::free_span_verdict(
         edge,
         (y, face, surface),
         (&carrier, net.domain(), super::EdgeEnds::unnamed()),

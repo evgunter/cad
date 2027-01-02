@@ -1,7 +1,7 @@
 ---
 id: step-import-refuses-curved-faces-whose-bounds-leave-no-seam
 kind: issue
-title: step-import: a curved face refuses where no straight seam clears its rings, on a tube band, and on a spline wall
+title: step-import: a curved face refuses where no straight seam clears its rings, on a tube band, and on a closed spline band
 status: open
 opened: 2026-12-23
 priority: P3
@@ -37,6 +37,10 @@ is a face a sound file may state, and each refuses typed. No file of the
   axes for a pocketed zone, 4 refuse with one bound stated outer and 1 with
   any other or none. Trying each bound in turn would leave no refusal to the
   choice.
-- **A face with more than one bound on a spline surface** that recognition
-  makes no analytic kind: which bound is outer is not read on a spline's
-  chart.
+- **A band or a cap of a spline wall that closes on itself**, with several
+  bounds, one of which goes all the way round. The re-mint reads the round
+  kinds only, and the cap refuses with its seam to the pole stated as well.
+
+A spline wall's other bounds are read on its own chart since 2026-12-26
+(`crates/step-import/src/chart.rs`, `one_foot`), so a pocket in a loft's wall
+comes back, and one in a wall that ends in a pole.

@@ -574,7 +574,9 @@ fn implicit_value(surface: &ImplicitSurface, p: &[f64]) -> f64 {
 fn canonical_value(surface: &CanonicalSurface<f64>, [x, y, z]: [f64; 3]) -> f64 {
     let radial = x * x + y * y;
     match *surface {
-        CanonicalSurface::Cone { cos2, sin2 } => cos2 * radial - sin2 * z * z,
+        CanonicalSurface::Cone { radius, sin, cos } => {
+            cos * cos * radial - (sin * z + radius * cos).powi(2)
+        }
         CanonicalSurface::Torus { major, minor } => {
             let c = radial + z * z + major * major - minor * minor;
             c * c - 4.0 * major * major * radial
@@ -587,9 +589,10 @@ fn canonical_value(surface: &CanonicalSurface<f64>, [x, y, z]: [f64; 3]) -> f64 
 fn enclosed(surface: &CanonicalSurface<f64>) -> CanonicalSurface {
     let at = Interval::point;
     match *surface {
-        CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
-            cos2: at(cos2),
-            sin2: at(sin2),
+        CanonicalSurface::Cone { radius, sin, cos } => CanonicalSurface::Cone {
+            radius: at(radius),
+            sin: at(sin),
+            cos: at(cos),
         },
         CanonicalSurface::Torus { major, minor } => CanonicalSurface::Torus {
             major: at(major),
@@ -645,8 +648,9 @@ fn f4_compose_exactness_and_containment_all_surfaces() {
         let (sin, cos) = rng.range(0.2, 1.0).sin_cos();
         let framed = [
             CanonicalSurface::Cone {
-                cos2: cos * cos,
-                sin2: sin * sin,
+                radius: rng.range(-1.0, 1.0),
+                sin,
+                cos,
             },
             CanonicalSurface::Torus {
                 major: rng.range(1.0, 2.5),

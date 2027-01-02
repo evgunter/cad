@@ -29,7 +29,7 @@
 //! - the plate intersected with the joined blocks, where the two
 //!   pierces stay in two faces and so stay two vertices;
 //! - the plate minus the joined blocks, and a slab less them, which
-//!   refuse `LineWedges`: the blocks' contact runs inside the other
+//!   refuse `CoincidentWedges`: the blocks' contact runs inside the other
 //!   operand, where the complement pairs one block's faces with the
 //!   other's, and the result's two edges there overlap.
 //!
@@ -166,7 +166,7 @@ fn prism(
     match at {
         Stand::On(target) => crate::fixture::slid(doc, target, body, [0.0, 0.0, z0]),
         Stand::World => {
-            crate::fixture::in_world(doc, body, &editor_core::Frame::translation([0.0, 0.0, z0]))
+            crate::fixture::in_world(doc, body, &editor_core::test_support::shift([0.0, 0.0, z0]))
         }
     }
 }
@@ -691,9 +691,180 @@ fn a_pinch_union_publishes_one_table_in_every_member_order() {
     }
 }
 
+/// A wedge on z = 0 that rises from its tip at the world's origin along the
+/// bearing `phi`, so that the tip alone is there: what a triangle on the floor
+/// and a triangle on the side have in common.
+fn rising_wedge(doc: ProfileDoc, phi: f64) -> (ProfileDoc, RecipeNodeId) {
+    let (s, c) = phi.sin_cos();
+    let (along, across) = ([c, s, 0.0], [-s, c, 0.0]);
+    let standing = |doc, corners: [(f64, f64); 3], at| {
+        let (doc, p) = insert(
+            doc,
+            Node::Profile(crate::fixture::desc(vec![corners.to_vec()])),
+        );
+        let (doc, body) = insert(
+            doc,
+            Node::Extrude {
+                profile: p.into(),
+                distance: len(2.0),
+                slide: editor_core::straight(),
+            },
+        );
+        crate::fixture::in_world(doc, body, &at)
+    };
+    let axes = editor_core::test_support::axes_at;
+    let floor = [(0.0, 0.0), (2.2, -0.35), (2.2, 0.35)];
+    let side = [(0.0, 0.0), (2.2, -0.5), (2.2, 0.0)];
+    let (doc, plan) = standing(doc, floor, axes([0.0; 3], along, across));
+    let beside = axes(across.map(|x| -x), along, [0.0, 0.0, -1.0]);
+    let (doc, rise) = standing(doc, side, beside);
+    insert(
+        doc,
+        Node::Intersect {
+            members: editor_core::Bodies::spelled(vec![plan.into(), rise.into()]),
+        },
+    )
+}
+
+/// Two [`rising_wedge`]s, the second along `phi`, and a frame that joins their
+/// far ends, its floor flush with theirs.
+fn tips_on_a_floor(doc: ProfileDoc, phi: f64) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let (doc, one) = rising_wedge(doc, 0.0);
+    let (doc, two) = rising_wedge(doc, phi);
+    let square = |r: f64| [(-r, -r), (r, -r), (r, r), (-r, r)];
+    let (doc, plate) = prism(doc, Stand::World, &square(3.0), 0.0, 1.0);
+    let (doc, hole) = prism(doc, Stand::World, &square(1.5), -1.0, 3.0);
+    let (doc, frame) = insert(
+        doc,
+        Node::Subtract {
+            from: plate.into(),
+            tool: hole.into(),
+        },
+    );
+    (doc, vec![one, two, frame])
+}
+
+/// Two walls that close a ring on a slab. Their tops are one face, joined
+/// flush at one end, and at the other they touch along an upright line.
+fn walls_that_close_a_ring(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let left = [
+        (4.0, 1.0),
+        (2.0, 2.0),
+        (2.0, 6.0),
+        (4.0, 6.0),
+        (4.0, 7.0),
+        (1.0, 7.0),
+        (1.0, 1.0),
+    ];
+    let right = [
+        (4.0, 1.0),
+        (7.0, 1.0),
+        (7.0, 7.0),
+        (4.0, 7.0),
+        (4.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 2.0),
+    ];
+    let under = [(0.0, 0.0), (8.0, 0.0), (8.0, 8.0), (0.0, 8.0)];
+    let (doc, slab) = prism(doc, Stand::World, &under, -1.0, 1.0);
+    let (doc, left) = prism(doc, Stand::World, &left, 0.0, 1.0);
+    let (doc, right) = prism(doc, Stand::World, &right, 0.0, 1.0);
+    (doc, vec![slab, left, right])
+}
+
+/// **Two members' corners that meet at a point of one joined face keep each
+/// its own name, in every member order**: the body has a vertex there for
+/// each, and the joined face, which holds a face of both members, bounds both.
+/// Red if each is read as both members' corner held twice, which no discard
+/// divides.
+#[test]
+fn two_members_corners_that_meet_on_a_joined_face_keep_their_own_names() {
+    type Fixture = fn(ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>);
+    let rows: [(&str, Fixture, Point); 3] = [
+        ("tips", |doc| tips_on_a_floor(doc, 1.6), (0, 0, 0)),
+        (
+            "tips opposite each other",
+            |doc| tips_on_a_floor(doc, std::f64::consts::PI),
+            (0, 0, 0),
+        ),
+        (
+            "walls",
+            walls_that_close_a_ring,
+            (4_000_000, 1_000_000, 1_000_000),
+        ),
+    ];
+    for (label, fixture, at) in rows {
+        let mut first: Option<NamedShape> = None;
+        for order in orders(3) {
+            let (doc, m) = fixture(ProfileDoc::empty_derived("union_pinch", Tol::witness()));
+            let members: Vec<RecipeNodeId> = order.iter().map(|&i| m[i]).collect();
+            let (doc, u) = crate::fixture::union_over(doc, &members);
+            let what = format!("{label}, member order {order:?}");
+            let ev = run(&doc);
+            if let Some(e) = failure(&ev, u) {
+                panic!("{what}: refused: {e:?}");
+            }
+            let names = names_at(&ev, u, at);
+            assert_eq!(names.len(), 2, "{what}: a name for each: {names:#?}");
+            for name in &names {
+                assert!(
+                    !name.contains("Merged") && !name.contains("Borders"),
+                    "{what}: one member's corner, whole: {name}"
+                );
+            }
+            let here = named_shape(&ev, u);
+            match &first {
+                None => first = Some(here),
+                Some(f) => same_table(&here, f, &what),
+            }
+        }
+    }
+}
+
+/// **Two copies of one corner have one name, whichever pocket was cut last.**
+/// Three pockets on the square whose corners lie in a block's walls, one over
+/// another, are cut one after another. Each corner of the top one is two
+/// vertices, mirror images of each other, and nothing tells them apart. Red
+/// where a parted wall's edge that is joined after the parting is no seam any
+/// more: cut from the bottom up, one copy's name then lacks a wall.
+#[test]
+fn the_copies_of_a_corner_tie_in_every_order_of_the_cuts() {
+    let square = [(2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 2.0)];
+    let corners: [Point; 4] = square.map(|(x, y)| micron(x, y, 3.0));
+    for order in orders(3) {
+        let doc = ProfileDoc::empty_derived("pockets", Tol::witness());
+        let (doc, base) = block_of(doc, ((0.0, 4.0), (0.0, 4.0), 0.0, 3.0));
+        let (doc, low) = prism(doc, Stand::On(base), &square, 0.5, 0.5);
+        let (doc, mid) = prism(doc, Stand::On(base), &square, 1.0, 1.0);
+        let (doc, top) = prism(doc, Stand::On(base), &square, 2.0, 1.0);
+        let tools = [low, mid, top];
+        let (doc, last) = order.iter().fold((doc, base), |(doc, from), &i| {
+            let tool = tools[i].into();
+            insert(
+                doc,
+                Node::Subtract {
+                    from: from.into(),
+                    tool,
+                },
+            )
+        });
+        let ev = run(&doc);
+        if let Some(e) = failure(&ev, last) {
+            panic!("{order:?}: refused: {e:?}");
+        }
+        let body = body_of(&ev, last);
+        for at in corners {
+            let there = body.vertices().filter(|&(v, _)| at_point(&body, v) == at);
+            assert_eq!(there.count(), 2, "{order:?}: the copies at {at:?}");
+            let names = names_at(&ev, last, at);
+            assert_eq!(names.len(), 1, "{order:?}: one name at {at:?}: {names:#?}");
+        }
+    }
+}
+
 /// **The plate against the joined blocks: a union both ways round
 /// builds the member-order body, an intersection keeps the two
-/// footprints apart, and a subtraction refuses `LineWedges`**: the
+/// footprints apart, and a subtraction refuses `CoincidentWedges`**: the
 /// blocks' contact runs inside the plate, and ∖ does not build the
 /// re-pairing its complement needs, so the result's two edges there
 /// bound 270° each, overlapping.
@@ -742,7 +913,7 @@ fn the_plate_against_the_joined_blocks_builds_in_every_op() {
     // bound 270° each, overlapping.
     let refusal = failure(&ev, notched);
     assert!(
-        format!("{refusal:?}").contains("LineWedges { fault: Overlap"),
+        format!("{refusal:?}").contains("CoincidentWedges { fault: Overlap"),
         "plate ∖ blocks: {refusal:?}, not the overlap's refusal"
     );
 
@@ -763,7 +934,7 @@ fn the_plate_against_the_joined_blocks_builds_in_every_op() {
 /// keeps the blocks' contact inside the slab, where the complement pairs
 /// one block's faces with the other's. The result would carry the
 /// contact as two coincident edges bounding 270° each, overlapping, and
-/// the result gate refuses `LineWedges`. The six ops of that slab against the plate return
+/// the result gate refuses `CoincidentWedges`. The six ops of that slab against the plate return
 /// with the re-pairing
 /// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
 #[test]
@@ -778,7 +949,7 @@ fn a_slab_holding_the_contact_refuses_to_be_cut() {
     let ev = run(&doc);
     let refusal = failure(&ev, x);
     assert!(
-        format!("{refusal:?}").contains("LineWedges { fault: Overlap"),
+        format!("{refusal:?}").contains("CoincidentWedges { fault: Overlap"),
         "slab ∖ blocks: {refusal:?}, not the overlap's refusal"
     );
 }
@@ -1013,7 +1184,7 @@ fn the_junction_where_the_wedges_meet_has_one_name_in_every_member_order() {
 /// other wedge from outside, in either member order**: each leg lies
 /// outside the other wedge on both sides of the vertex. The fold reaches
 /// one wedge's copy of the vertex only through two fusions
-/// (`names::emit_topo::fused_partners`).
+/// (`names::emit_topo::Fused::stands_for`).
 #[test]
 fn two_wedges_name_their_meeting_point_the_touch_of_their_legs_in_either_order() {
     let mut first: Option<Vec<String>> = None;
@@ -1211,7 +1382,7 @@ fn two_edges_of_one_member_at_the_pinch_are_one_crossing() {
         let names = names_at(&ev, u, top());
         assert!(
             matches!(names.as_slice(), [n] if n.contains("path: [Crossing {")
-                && n.contains("Cap(End)")
+                && n.contains("Cap(End, ")
                 && n.contains("sense: Through")
                 && !n.contains("Seam {")),
             "{members:?}: the pinch is the contact's crossing of the plate's top: {names:?}"

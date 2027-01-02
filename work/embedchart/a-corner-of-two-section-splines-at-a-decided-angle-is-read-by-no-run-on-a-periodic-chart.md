@@ -115,3 +115,23 @@ on the corner; the exit itself was not logged.
 - Order of arms: `across_the_line` is asked only when the first readings are
   both presented and not parted, so a second reading put there also needs
   the first one opened at the exit above.
+
+## What PR 10438 reads, and what is left (2026-12-24)
+
+A corner under a straight angle is read in columns along its next edge, no curve
+read past its end (`injective::along_the_next_edge`), whether that edge is a
+spline, a spiric or a line. Where it is reflex it stays unread, and the pair is
+parted by the unread face's surface: the other face's side is a shared row, zero
+there by tier 3's fact that this face's image of the edge lies on that surface
+(`Tier3Facts::on_surface`, `edges_on_its_surface`).
+
+`f64`, at ε 1e-9 and 1.37e-12, against main `aff0984fb62`, which refuses each:
+- the two bodies this row was opened for are `Embedded` in every op
+  (`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each);
+- the box less the donut, above, is `Embedded` after 122 splits at 1e-9, where
+  main refuses after 543;
+- the box with `y` from −12 is `Embedded` too, `∩` the donut after 124 splits and
+  less it after 121, where main refuses after 617 and 674.
+
+**Left, and why this stays open**: the draft above, which the user meets, was not
+asked again. If `topo::draft_faces` answers it now, this closes.

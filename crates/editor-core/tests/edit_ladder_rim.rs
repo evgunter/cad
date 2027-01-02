@@ -88,7 +88,7 @@ use crate::fixture;
 use editor_core::{
     CapEnd, EntityKind, EvalOptions, LoopProgram, NameRef, NameTable, Node, ProfileDoc,
     ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, StableName,
-    names::EntityKey, names::Entry,
+    names::EntityKey, names::Entry, names::Sense,
 };
 // The name-table and body readers, and the name-authoring shorthands,
 // live in `fixture` — one home for what this suite and
@@ -107,6 +107,10 @@ const THICK: f64 = 1.0;
 /// The one blend radius, metres — under both hole radii, and under half
 /// the plate's thickness, so each band clears the far cap.
 const R: f64 = 0.05;
+
+/// The sense of every crossing here: a meridian runs up from the base cap,
+/// and each filleted rim is the one at its top.
+const INTO_THE_RIM: Sense = Sense::Enters;
 
 /// One of the document's two round holes: the circle it is in the
 /// sketch plane, and the profile loop [`plate`] authors it as.
@@ -328,8 +332,11 @@ fn meridian(
 /// The carve's own survivor of the filleted cap — the HOST support face
 /// every foot has to be a vertex OF, not merely in the plane of.
 /// It is carried through the blend's target, read at the block.
-fn host_support(block: RecipeNodeId) -> StableName {
-    fixture::fname(block, RoleSeg::Cap(CapEnd::End))
+fn host_support(doc: &ProfileDoc, block: RecipeNodeId) -> StableName {
+    fixture::fname(
+        block,
+        editor_core::test_support::cap_role(doc, block, CapEnd::End, geom_core::Tol::witness()),
+    )
 }
 
 /// Where a source name's piece sits on the profile `block` extrudes —
@@ -478,7 +485,7 @@ fn a_band_foot_is_the_host_support_vertex_retracted_from_its_source_rim_vertex()
     let ev = fixture::run(&doc, &EvalOptions::default());
     let (t, src) = (table(&ev, fillet), table(&ev, block));
     let (body, sbody) = (corpus::body_of(&ev, fillet), corpus::body_of(&ev, block));
-    let cap = face_of(t, "the host support", &host_support(block));
+    let cap = face_of(t, "the host support", &host_support(&doc, block));
     let extent = face_vertices(&body, cap);
     for rim in rims() {
         // The blend's closing join (`docs/DESIGN.md`, maximal edges)
@@ -569,6 +576,7 @@ fn a_band_crossing_lies_on_the_meridian_its_name_carries() {
                     RoleSeg::BandCross {
                         edge: NameRef::new(source),
                         band: band_of(&doc, block, rim),
+                        sense: INTO_THE_RIM,
                     },
                 ),
             );
@@ -745,6 +753,7 @@ fn a_slit_runs_along_the_meridian_it_was_slit_along() {
                 RoleSeg::BandCross {
                     edge: NameRef::new((**source).clone()),
                     band: band.clone(),
+                    sense: INTO_THE_RIM,
                 },
             ),
         );
@@ -937,6 +946,7 @@ fn the_closest_pair_a_row_must_tell_apart_is_a_mint_and_its_source() {
                         RoleSeg::BandCross {
                             edge: NameRef::new(m.clone()),
                             band: band_of(&doc, block, rim),
+                            sense: INTO_THE_RIM,
                         },
                     ),
                 ),

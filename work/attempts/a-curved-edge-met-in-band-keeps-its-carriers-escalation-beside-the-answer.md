@@ -2,10 +2,13 @@
 id: a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer
 kind: issue
 title: a curved edge met in band keeps its carrier's escalation beside the answer
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11018
+branch: attempts/curved-edge-sign
 ---
 
 
@@ -39,11 +42,10 @@ already met on the gap at the foot, an upper bound, asked whether it is
 past the band (`edge_gap::Gap::bounded`). Where that is within, the span's
 record goes, since the answer rests on none of it, and stays otherwise.
 
-## Read 2026-12-26 (nothing run)
+## Closed (2026-12-25, PR 11018)
 
-Still so in this checkout, and the fix has moved a little. In
-`curved_edges::passes` the `Err(SpanRefusal::Carrier(..))` arm now reads the gap by
-`Reach::under(CarrierRead::Gap, ..)`. Its `Reach::Within` branch answers
-`Passes::Inside(s, Ok(gap))` with nothing around `span.span().read(r, near, band)`
-that takes that reading's record off. That branch is the one the fix is for;
-`Reach::Unplaced` answers with the carrier's refusal and has to keep it.
+A met edge leaves one verdict under `CarrierRead::Gap`, whichever reading
+showed it, and the carrier's escalation goes where the distance at the place
+the ray is read at is within the band. No reading of the ends goes with it: the span refuses on
+its carrier alone only where both ends' chords and sides are decided. The
+driven cut is `a_cut_whose_side_is_read_past_a_cylinders_edge_in_band_certifies_whole`.

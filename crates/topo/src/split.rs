@@ -117,8 +117,8 @@ impl<T: Decide> Body<T> {
     /// The door [`Construct::split_edge`](crate::construction::Construct::split_edge) forwards to;
     /// documented there.
     // pcurve-posture: Transfers — restricts each parent half-edge's row to the two children's
-    // sub-intervals and re-certifies both before it mutates (`split_cache`), so no row it could
-    // have staled survives; a `Fitted`/`General` row is the one lane it leaves as found
+    // sub-intervals and re-certifies both before it mutates (`split_cache`), a
+    // `Fitted`/`General` one among them, so no row it could have staled survives
     // tier1: survives — sugar over an asserting operator: calls `split_edge_landing` with the
     // carrier's own point — same body, same assertion
     pub(crate) fn split_edge(
@@ -221,11 +221,6 @@ impl<T: Decide> Body<T> {
                     edge,
                     diag,
                     spent: escalation.ran_out(),
-                },
-                // The refusal the child's own certificate gives.
-                geom_brep::MustCarryRung::Kind(kind) => EulerOpError::DescriptionUncertified {
-                    edge: crate::EdgeSubject::Keyed(edge),
-                    error: geom_brep::CertifyError::KindUnbuilt { kind },
                 },
             }
         };
@@ -377,6 +372,10 @@ impl<T: Decide> Body<T> {
         // ---- Geometry gate (still no mutation): both children must
         // certify against their own endpoints.
         let (spec1, spec2) = curve.split_specs(t);
+        // An image that names a turn is placed over each child's own
+        // interval, as the child's pcurve rows are below.
+        let spec1 = self.placed_spec(EdgeSubject::Keyed(edge), spec1, band)?;
+        let spec2 = self.placed_spec(EdgeSubject::Minted, spec2, band)?;
         // The children lie between the parent's two faces, so every
         // reading of either is levered over one walk of each.
         let points = FacePoints::of(self);
@@ -386,8 +385,8 @@ impl<T: Decide> Body<T> {
         let origin =
             crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::SplitChild);
         // The first child keeps the parent's key and the second is
-        // minted; both read the parent's stored image, and its locus
-        // certificate, which covers each piece of its interval.
+        // minted; both read the parent's locus certificate, which covers
+        // each piece of its interval.
         let child = |subject, spec, start, end| {
             Self::certify_edge_spec(
                 &points,

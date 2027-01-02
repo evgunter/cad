@@ -1269,6 +1269,24 @@ fn tangent_rims_at_a_node_refuse_by_name() {
 /// first (`work/tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order.md`).
 #[test]
 fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
+    // Pinned red (`work/censusread/a-mouth-at-half-slope-with-a-rods-seam-in-band-of-the-node-unites-in-one-order-only-since-pr-11081.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[
+            geom_core::tolerance::DEFAULT_EPS,
+            1e-6,
+            test_utils::least_eps(),
+        ],
+        "the seam near a node",
+        &[
+            r#"a mouth at z = y/2, its seam 0.3 zeros off the node, ∪: [None, Some("ResultInvalid")]"#,
+        ],
+        a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order_row,
+    );
+}
+
+/// The row [`a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order`] runs, under its pin.
+fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order_row() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let half = 0.5_f64.atan();

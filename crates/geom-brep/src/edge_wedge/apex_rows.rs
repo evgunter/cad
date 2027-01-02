@@ -101,7 +101,7 @@ fn walked_at<T: Decide + geom_core::Certifies, R>(
             still.knot_values_u().clone(),
             still.knot_values_v().clone(),
             points.collect(),
-            still.weights().to_vec(),
+            still.held_weights().to_vec(),
         );
         Surface::Nurbs(std::sync::Arc::new(wall.unwrap()))
     };

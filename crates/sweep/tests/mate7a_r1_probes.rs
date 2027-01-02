@@ -117,7 +117,7 @@ pub(crate) fn arch_revolved() -> sweep::Revolved<f64> {
 /// frame origin); the joint is where the cap is centred.
 pub(crate) fn arch_joints() -> (Point3<f64>, Point3<f64>) {
     let caps = sweep::revolved_caps(&arch_revolved()).expect("a windowed tube has caps");
-    (caps.start.origin, caps.end.origin)
+    (caps[0].start.origin, caps[0].end.origin)
 }
 
 fn plane_faces(body: &Body<f64>) -> Vec<(FaceKey, Point3<f64>, Vec3<f64>)> {
@@ -514,7 +514,7 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
         section.tangency().is_none() && section.counted().is_some_and(|c| !c.is_empty()),
         "a transverse gap, its components listed"
     );
-    let got = geom_brep::torus_torus_ssi(&stem, &arch, section.pose().domain(), band);
+    let got = geom_brep::torus_torus_ssi(&stem, &arch, band);
     assert!(
         matches!(&got, Err(geom_brep::SsiError::CellBudget { .. })),
         "the door's stop on the lily's pair: {:?}",

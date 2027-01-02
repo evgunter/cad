@@ -27,9 +27,9 @@ use std::sync::Arc;
 
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation,
-    Frame, Node, ProfileDoc, RecipeNodeId, ResolveFailure, ResolveFault, UpdateError, content_pin,
-    load, mixed_pins, product, save, update_references,
+    CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Node,
+    ProfileDoc, RecipeNodeId, ResolveFailure, ResolveFault, UpdateError, content_pin, load,
+    mixed_pins, product, save, update_references,
 };
 use fixture::{insert, len, on_frame, square};
 use geom_core::Tol;
@@ -115,7 +115,12 @@ fn assembly(label: &str, refs: &[DocRef], o: &EvalOptions) -> (ProfileDoc, Vec<R
         #[allow(clippy::cast_precision_loss)]
         let dx = 10.0 * i as f64;
         let (next, id) = insert(doc, fixture::mated_instance(*r));
-        doc = fixture::pin(next, id, &Frame::translation([dx, 0.0, 0.0]), o);
+        doc = fixture::pin(
+            next,
+            id,
+            &editor_core::test_support::shift([dx, 0.0, 0.0]),
+            o,
+        );
         ids.push(id);
     }
     (fixture::assemble_world_copies(doc), ids)
@@ -150,7 +155,12 @@ fn repinned(
         .expect("the update applies")
         .doc;
     let doc = fixture::stand_again(doc, node);
-    fixture::pin(doc, node, &Frame::translation([dx, 0.0, 0.0]), o)
+    fixture::pin(
+        doc,
+        node,
+        &editor_core::test_support::shift([dx, 0.0, 0.0]),
+        o,
+    )
 }
 
 /// The reference a node carries — the value every row reads back.

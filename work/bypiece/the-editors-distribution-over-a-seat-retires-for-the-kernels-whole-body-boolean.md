@@ -2,12 +2,11 @@
 id: the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean
 kind: issue
 title: Once the kernel reads a declared seat locally, retire editor-core's distribution over ⊔ and key result pieces from the boolean's lineage
-status: parked
+status: open
 opened: 2026-11-09
 priority: P1
 cost: H
 refs: [a-vertex-piercing-two-declared-coincident-faces-reads-as-one, a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections]
-blocked_on: [a-boolean-of-a-body-whose-solids-overlap-refuses]
 parent: an-op-over-an-assembly-answers-only-for-what-it-made
 ---
 
@@ -18,6 +17,7 @@ Retiring it needs the kernel's result to say which operand solid each result sol
 
 - 2026-11-09 — opened: its trigger closed. The kernel reads a declared seat as one wall for every op the distribution covers (`⊔ − t`, `⊔ ∩ t`, `t ∩ ⊔`), at tier 3 and 3′ with the record carried (`crates/topo/tests/a_vertex_through_a_declared_seat.rs`), where the seat is an area record of two planar faces. A curved seat (a shaft in a bore) is not read as a wall (`work/seal/a-declared-wall-is-read-only-by-a-vertex-crossing-it.md`), and a seat the operation divides along a ring refuses `CarryRefused`: the distribution stays the editor's only path for those until that row lands. A `⊔` as a cut's tool still refuses (`ToolSeatCrossed`, `work/seal/a-cut-across-its-tools-seat-leaves-a-sliver-between-the-seats-two-sections.md`), which the distribution never built either. (SEAL lane)
 - 2026-11-12 — a `⊔` as a cut's tool needs no distribution: the kernel reads it as its material, fusing its pieces on their seats' records before the cut (`crates/topo/README.md` `[topo.cut-material]`), and names the result through the tool's own cells, so `subtract_from` hands the `⊔` whole as before. The editor's one change was naming: two faces of the tool meeting along a seam the fuse made name a seam between them, as a union's do (`names::emit_topo`, `topo::BooleanNaming::fused_seams`). (SEAL lane)
+- 2026-12-25 — the kernel's result now says which operand solid each of its solids came from, for `−`, `∩` and `∪`: `topo::boolean_by_solid` (`crates/topo/README.md`, `[topo.by-solid]`), whose `SolidRuns::from` answers for each solid of the result in one form, one run or many. A record between two solids that two runs read is carried and cites the operand's record, and only what the operation made is decided. One thing it does not settle: what two runs both hold has no name in a document (`work/bypiece/a-split-sides-cut-takes-one-run-over-pieces-that-overlap.md`). (BYPIECE lane)
 
 ## The unit (BYPIECE, 2026-12-26)
 
@@ -46,6 +46,35 @@ the split, the shell, the blend and the draft do.
   of the body that it is grafted into; a glue's regions are not turned, as a
   cut's are.
 - Whether a pick or a name that a document stores today still finds its cell.
+
+**What the probes say** (2026-12-29, on 5a97b30c60, f64; branch
+`bypiece/documents-probe`, never to merge, has the hooks, the grid and the tables
+in `analysis/bypiece-probe/`)
+
+- The editor's own tests cut or meet an assembly 458 times in what was run (the
+  fast set, and 570 of the 1,515 slow tests): the door builds each, with the same
+  faces, edges and vertices a solid.
+- Of 768 documents drawn for it (16 pairs of pieces, 12 tools, a cut and a meet,
+  both orders of the pieces), 64 build today and the door refuses. Where both
+  build, no solid's counts differ.
+- With a run for every solid, and not only for those that overlap, 48 are left,
+  and all are one refusal: a planar rest that the tool cuts along a circle or an
+  arc, such as a round hole through a post and its plate, `CarryRefused`
+  `Unread` on the new edge. The kernel row is
+  `work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
+  and it comes first.
+- The door keeps the assembly's records, and cites them. Today's path decides a
+  seat again, and in some documents it has no record where the assembly had one.
+- Not probed: names, stored picks, volumes, the other crates' documents.
+
+**What the door lacks for it** (reviews of PR 11130)
+
+- It takes two finished bodies in one frame, and the editor hands its operands
+  over placed (`topo::Placed`).
+- It takes one tool. A cut by several is one call for each, or an n-ary form.
+- A run that leaves nothing is not published, so a caller learns that a piece
+  went only by its absence.
+- `SolidRuns` has no accessor that resolves a `Decided` citation to its row.
 
 **Pins**
 

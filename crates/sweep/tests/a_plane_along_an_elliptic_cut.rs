@@ -2,7 +2,7 @@
 //! 2.5 and 0.5 whose major ends sit on the wall's two rulings, then
 //! split again by a plane through one major end that holds the
 //! ellipse's tangent there. At that vertex both elliptic edges depart in
-//! the plane, and the split reads their side by how they bend
+//! the plane, and their side is read by how they bend
 //! (`geom_brep::conic_bend_side`, the boolean's reading too).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -10,7 +10,7 @@ use geom_core::k_stats::Bracket;
 use geom_core::{Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::splitting::{SplitPart, split};
+use topo::splitting::{SplitPart, split, vertex_sides};
 use topo::{AtRestBody, mass_properties, validate_closed};
 
 const RADIUS: f64 = 0.5;
@@ -71,7 +71,8 @@ fn lower_piece(tol: Tol) -> (AtRestBody<f64>, f64, Point3<f64>) {
 
 /// Splits `piece` by the plane through `apex` along `normal`, and holds
 /// the whole piece to the Below side, closed and of `volume`. Returns
-/// the verdicts the split decided.
+/// the verdicts its vertices' sides were decided by, which a split reads only
+/// of a body that is on both.
 fn lands_whole_below(
     label: &str,
     piece: &AtRestBody<f64>,
@@ -81,9 +82,11 @@ fn lands_whole_below(
     tol: Tol,
 ) -> Vec<geom_core::k_stats::Verdict> {
     let plane = topo::test_support::split_plane(apex, normal, tol);
-    let bracket = Bracket::open();
     let out = split(piece, &plane, tol);
+    let bracket = Bracket::open();
+    let sides = vertex_sides(piece, &plane, tol);
     let verdicts = bracket.finish().verdicts;
+    assert!(sides.is_ok(), "{label}: {sides:?}");
     let r = out.unwrap_or_else(|e| panic!("{label}: the split refused: {e:?}"));
     assert!(
         matches!(r.above, SplitPart::Empty),

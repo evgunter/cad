@@ -909,6 +909,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
@@ -923,6 +924,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetBoundShape { .. }
         | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -1323,7 +1325,7 @@ pub const NOTICE_MARK: char = '\u{2022}';
 /// It was [`LIST_SEPARATOR`] until this rule existed, and the two
 /// being one spelling is what made the line ambiguous at two notices
 /// — a [`Withdrawal`] joins its own causes with the same string, and
-/// `DisplayFault::NonRigidFrame` writes one inside a single sentence,
+/// a preferences notice writes one inside a single sentence,
 /// so a reader met a separator that might be a boundary or might be
 /// the notice talking. The inner level is answered by its element
 /// type rather than by a second mark
@@ -1882,9 +1884,9 @@ impl core::fmt::Display for Withdrawal<'_> {
         // hope about wording is the element type: this joins
         // [`crate::display::AdmissionFault`]s, whose sentences are the whole
         // population the claim ranges over and which cannot gain one
-        // without an arm in its `Display`. `DisplayFault::NonRigidFrame`
-        // writes the mark inside one sentence and is outside that
-        // enum, so this join cannot reach it.
+        // without an arm in its `Display`. A
+        // [`crate::display::DisplayFault`] carrying the kernel's findings
+        // is outside that enum, so this join cannot reach it.
         for (position, entry) in withdrawn.iter().enumerate() {
             if position > 0 {
                 f.write_str(LIST_SEPARATOR)?;
@@ -2560,6 +2562,12 @@ pub fn tool_notice(
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }
+        ToolNotice::Assertion(crate::combine::AssertionEvent::Mould(event)) => match event {
+            crate::mouldtool::MouldEvent::Pull(event)
+            | crate::mouldtool::MouldEvent::PullLost(event) => plane_retold(event),
+            crate::mouldtool::MouldEvent::Faces(event) => faces_retold(event),
+            crate::mouldtool::MouldEvent::Curved(_) => Retold::Again,
+        },
         ToolNotice::Seated {
             event: SeatEvent::PickLost { .. },
             ..
@@ -2589,9 +2597,9 @@ pub fn tool_notice(
             | crate::combine::RepickEvent::FrameGone(_)
             | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
             // A declined pick: the same pick says it again.
-            crate::combine::RepickEvent::Refused(_)
-            | crate::combine::RepickEvent::NotADraftedFace
-            | crate::combine::RepickEvent::NotAFrame(_) => Retold::Again,
+            crate::combine::RepickEvent::Refused(_) | crate::combine::RepickEvent::NotAFrame(_) => {
+                Retold::Again
+            }
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
             crate::combine::RepickEvent::Faces(event) => faces_retold(event),

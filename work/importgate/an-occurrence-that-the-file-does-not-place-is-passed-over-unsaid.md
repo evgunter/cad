@@ -2,10 +2,13 @@
 id: an-occurrence-that-the-file-does-not-place-is-passed-over-unsaid
 kind: issue
 title: step-import: an assembly usage with no placement makes no copy and no refusal, so a part used twice and placed once imports once
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
+pr: 11529
 priority: P0
 cost: E
+branch: importgate/assembly-said
 ---
 
 ## What
@@ -37,3 +40,13 @@ is not required today: it is descriptive, and a file that omits it should
 still import. So the check has to tell an occurrence that is not placed from
 one whose placement is only not linked. Counting settles the plain cases:
 each occurrence of a part needs a placement of that part.
+
+## Resolution
+
+By matching (`crates/step-import/src/entities/said/uses.rs`). A placement
+answers for one use, of the part that it places by the product that it
+places it into: the use that it is linked to, or, linked to none, any that
+lacks one. A use that none answers for refuses
+(`StepImportError::UsesUnplaced`), except where it is the part's one use and
+nothing moves the part, which is reported. A use of a part that has no shape
+in the file is reported too.

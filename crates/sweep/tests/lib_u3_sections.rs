@@ -54,7 +54,8 @@ fn an_exactly_tangent_section_loop_lofts_and_records_its_joints() {
     let section = Profile::new(SketchPlane::xy(), tangent_bite())
         .validate(Tol::witness())
         .expect("the tangent bite validates");
-    let decided: Vec<usize> = section.loops()[0]
+    let decided: Vec<usize> = section.regions()[0]
+        .outer()
         .decided_joints()
         .iter()
         .map(|d| d.joint)

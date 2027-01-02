@@ -28,7 +28,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
     NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select, select_where,
+    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select_where,
 };
 
 // `table` panics on a node with no value rather than answering `None`,
@@ -360,12 +360,17 @@ fn the_chords_are_reachable_one_by_one_through_the_selector_layer() {
         doc.output(split, h.port())
             .expect("a split defines a port per half")
     });
-    let plain: Vec<StableName> = halves.iter().flat_map(|&h| select(&ev, h, &sel)).collect();
+    let plain: Vec<StableName> = halves
+        .iter()
+        .flat_map(|&h| editor_core::test_support::selected(&ev, h, &sel))
+        .collect();
     assert_eq!(plain.len(), 8, "two chords a cap a side: {plain:?}");
     assert!(
         halves.iter().all(|&h| {
             let t = ev.table(h).expect("each half evaluates");
-            select(&ev, h, &sel).iter().all(|n| !t.is_tied(n))
+            editor_core::test_support::selected(&ev, h, &sel)
+                .iter()
+                .all(|n| !t.is_tied(n))
         }),
         "a chord name is tied: {plain:?}"
     );
@@ -557,7 +562,7 @@ fn a_pair_booleans_seams_of_a_tied_face_tie_under_the_bare_name() {
         },
     );
     let ev = run(&doc);
-    let floor = tied_cap(table(&ev, sub), "Cap(Start)");
+    let floor = tied_cap(table(&ev, sub), "Cap(Start,");
     bare_ties_of_two("cut", &seams_citing(table(&ev, cut), floor));
 }
 
@@ -577,7 +582,7 @@ fn a_unions_seams_of_a_tied_face_tie_under_the_bare_name() {
         },
     );
     let ev = run(&doc);
-    let floor = tied_cap(table(&ev, sub), "Cap(Start)");
+    let floor = tied_cap(table(&ev, sub), "Cap(Start,");
     bare_ties_of_two("union", &seams_citing(table(&ev, union), floor));
 }
 
@@ -611,7 +616,7 @@ fn a_split_plane_parents_joined_seams_are_pieces_of_one_seam() {
         },
     );
     let ev = run(&doc);
-    let ceiling = tied_cap(table(&ev, sub), "Cap(End)");
+    let ceiling = tied_cap(table(&ev, sub), "Cap(End,");
     let t = crate::fixture::half(&ev, split, SplitHalf::Above);
     let seams: Vec<_> = seams_citing(t, ceiling)
         .into_iter()

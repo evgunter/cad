@@ -2,11 +2,13 @@
 id: the-operand-slot-door-cannot-write-a-read-through-a-role
 kind: issue
 title: The operand slot door cannot write a read's role (a frame's xy at a plane slot), nor change a body seat's index count
-status: dispatched
+status: closed
 priority: P1
 opened: 2026-12-06
 cost: M
 branch: doctail/slot-role
+closed: 2026-12-26
+pr: 11540
 ---
 
 
@@ -21,3 +23,9 @@ A draft's pull is a third. Off a datum or another body's face it is the plane re
 - 2026-12-23 — P1, unbanded until now: a design page marks this as *Not
   yet*, and in the GUI, a split's or mirror's plane cannot be re-picked
   onto a datum, though it can be placed on one.
+
+## Closed
+
+By PR 11540. The slot door takes a read as an insert writes it
+(`crate::SeatRead`), its role or its indices with it, and one lowering
+(`lower_seat`) serves both doors.

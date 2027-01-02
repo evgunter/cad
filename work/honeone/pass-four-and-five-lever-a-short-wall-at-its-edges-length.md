@@ -2,9 +2,11 @@
 id: pass-four-and-five-lever-a-short-wall-at-its-edges-length
 kind: issue
 title: Pass 4 and pass 5 lever a planar wall at its edge's length, and decide a short wall's in-band touch inside one solid
-status: open
+status: closed
+branch: honeone/wedge-lever
 opened: 2026-12-22
-priority: P2
+closed: 2026-12-29
+priority: P1
 cost: M
 refs: [arm-twos-line-touches-are-read-by-the-touch-analysis-where-pass-five-reads-the-wedges, unsourced-levers-await-a-source]
 ---
@@ -69,3 +71,17 @@ How far each could take arm 2's course:
 - **Pass 5 needs more.** `ee_overlap_sides` and `ee_wedges` take no `Geo`, are bounded by `T: Decide` alone where `wedges_answer_alone` needs `ScalarLanes`, and have no touch analysis to fall to: their readings end as an overlap, disjoint, or `CoincidentWedgesOverlapUndecided`. So its conservative course is the undecided finding, unless arm 2's coincident-edge reading is brought in.
 
 Passes over a curved face no longer go through this lever for the walls: `wall_beside` levers at the lesser run of the wall and the face. `strictly_inside` is still asked before it there.
+
+## 2026-12-29: no longer waiting on an answer
+
+Ev answered PR 9727 on 2026-12-22 (yes to both), so the measure over the
+narrower face's run is settled, and the conservative course under "Owed" is not
+needed. One unit takes this row with
+`line-wedges-lever-their-signs-by-the-edges-length`.
+
+## Closed
+
+Both passes read a planar sheet at its own run. The bodies above are pinned in
+`census::edge_in_face_agreement::passes_four_and_five_find_no_overlap_past_a_short_sheets_end`:
+none is read as an overlap, and a block whose sheet is as long as its edge and
+dips 12 ε still is.

@@ -507,6 +507,18 @@ pub trait AxisScalar: geom_core::Real {
         Self::axis_of(var, lo, hi)
     }
 
+    /// **The value of no width that `symbol` binds**: what is no variable
+    /// and is still one thing that two readers share, a length of a table of
+    /// threads. Anonymous at a scalar that binds no identities.
+    ///
+    /// # Errors
+    ///
+    /// As [`AxisScalar::axis`].
+    fn symbol(symbol: geom_core::ParamSymbol) -> Result<Self, SpanRefusal> {
+        let _ = symbol;
+        Self::axis(0.0, 0.0)
+    }
+
     /// The scalar's TYPE as a refusal states it
     /// ([`ParamBoxError::AxisUnbound`]): `Sym<f64>`,
     /// `Dual<Interval>`. Not [`geom_core::Real::NAME`], which names the
@@ -665,6 +677,10 @@ where
         named_span::<T>(symbol_in(scope, var), lo, hi)
     }
 
+    fn symbol(symbol: geom_core::ParamSymbol) -> Result<Self, SpanRefusal> {
+        named_span::<T>(symbol, 0.0, 0.0)
+    }
+
     fn scalar_name() -> String {
         format!("Sym<{}>", T::scalar_name())
     }
@@ -705,7 +721,7 @@ where
 /// over that box (DUAL-DESIGN DL3, [`crate::eval::BoundToRecord`]),
 /// which `Interval` cannot represent. What a derivative over a box is
 /// read at is open
-/// (`work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
+/// (`work/boxwidth/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`).
 impl<T: AxisScalar, D: geom_core::Tangent<T>> AxisScalar for geom_core::Dual<T, D>
 where
     geom_core::Dual<T, D>: geom_core::Real,
@@ -1645,8 +1661,32 @@ pub fn var_env_symbolic_pinned<T: AxisScalar + geom_core::predicate::Decide, P>(
         };
         bindings.insert(id, v);
     }
+    // A length that a table holds is a symbol too, one for every size that
+    // names its row: two rows may list one number, and no more follows from
+    // that than from one number typed twice.
+    let mut rows = BTreeMap::new();
+    for (size, def) in doc.sizes() {
+        let bind = |which, written: quantity::WrittenLength| {
+            let Some(row) = def.row_length(which) else {
+                return Ok(None);
+            };
+            let symbol = T::symbol(row.symbol_in(scope))
+                .map_err(|why| ParamBoxError::unbound::<T>(doc.spoken_var(size), 0.0, 0.0, why))?;
+            Ok(Some(crate::expr::authored::<T>(written.meters()) + symbol))
+        };
+        let Some((name, row)) = doc.row_of(def) else {
+            continue;
+        };
+        let diameter = bind(crate::ThreadLength::Diameter, row.diameter)?;
+        let pitch = bind(crate::ThreadLength::Pitch, row.pitch)?;
+        if let (Some(diameter), Some(pitch)) = (diameter, pitch) {
+            let lengths = crate::ThreadLengths { diameter, pitch };
+            rows.insert((def.table(), name.clone()), lengths);
+        }
+    }
     let mut env = crate::expr::VarEnv {
         bindings: bindings.into(),
+        rows: rows.into(),
         ..crate::expr::VarEnv::default()
     };
     doc.bind_definitions(&mut env);

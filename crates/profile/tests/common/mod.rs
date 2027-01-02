@@ -11,6 +11,8 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod plane_differential;
+
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
@@ -631,7 +633,9 @@ pub fn assert_pieces_name_one_segment_each(closed: &ClosedLoop<f64>) {
 /// reason: it rounds at ε·R whatever the run's length, and samples a
 /// quarter turn apart see a long arc whose ends alone look right.
 pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
-    use profile::{ArcData, ArcSide, PieceRole, Segment, Step, Target};
+    use profile::{
+        ArcArrival, ArcData, ArcSide, FilletFrom, FilletTo, PieceRole, Segment, Step, Target,
+    };
     let tol = Tol::witness();
     let reach = tol.k() * tol.eps();
     let pieces = &closed.structure.pieces;
@@ -651,6 +655,25 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
             Step::FilletArc { spec, .. } => (None, Some(*spec)),
             Step::ArcFillet { spec, .. } => (Some(*spec), None),
             Step::ArcFilletArc { spec, spec2, .. } => (Some(*spec), Some(*spec2)),
+            Step::FilletOne(fillet) => (
+                match fillet.from() {
+                    FilletFrom::Ahead => None,
+                    FilletFrom::Arc(spec) => Some(spec),
+                },
+                match fillet.to() {
+                    FilletTo::Line(_) => None,
+                    FilletTo::Arc(ArcArrival::Center { c, winding, target }) => {
+                        Some(ArcData::Center { c, winding, target })
+                    }
+                    FilletTo::Arc(ArcArrival::Radius { r, side, .. }) => {
+                        Some(ArcData::Radius { r, side })
+                    }
+                    FilletTo::Arc(ArcArrival::Via { q, .. }) => Some(ArcData::Via {
+                        q,
+                        target: Target::Start,
+                    }),
+                },
+            ),
             _ => continue,
         };
         // The side's carrier, the fillet arc's segment, and the vertex
@@ -1290,9 +1313,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
-        .arc_onto(Start, Tol::witness())
-        .unwrap()
-        .toward(-1.0, 0.0, Tol::witness())
+        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), Tol::witness())
         .unwrap();
 
     // 18. The tangent closer the token SUPPLIES: a `D` whose cap leaves
@@ -1465,7 +1486,31 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         d_by_end,
         capped_by_data,
         by_coordinates,
+        rounded_square(),
     ]
+}
+
+/// **PATHS-DESIGN §3's rounded square**, its sides at `±2` and its
+/// radius a half: each pose fixes one side's line, and the last fillet
+/// closes on the first side's midpoint.
+pub fn rounded_square() -> ClosedLoop<f64> {
+    use profile::{Ahead, Line, path::program::toward};
+    let (t, r) = (Tol::witness(), 0.5);
+    let side = |x, y, dx, dy| Line::along((Point2::new(x, y), toward(dx, dy)));
+    profile::start(Point2::new(0.0, -2.0))
+        .toward(1.0, 0.0, t)
+        .unwrap()
+        .fillet_one(Ahead, r, side(2.0, 0.0, 0.0, 1.0), t)
+        .unwrap()
+        .tangent()
+        .fillet_one(Ahead, r, side(0.0, 2.0, -1.0, 0.0), t)
+        .unwrap()
+        .tangent()
+        .fillet_one(Ahead, r, side(-2.0, 0.0, 0.0, -1.0), t)
+        .unwrap()
+        .tangent()
+        .fillet_one(Ahead, r, Line::ends_at(Start.arrives_tangent()), t)
+        .unwrap()
 }
 
 // ------------------------------------------------------------------
@@ -1619,7 +1664,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            source.predicate.map(|p| p.name())
+            Some(source.predicate.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
@@ -1671,7 +1716,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
+            && source.predicate == profile::Gate::FilletLegFit.erased()
         {
             taken.insert(n);
         }
@@ -1840,3 +1885,13 @@ pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitP
 pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
+
+/// [`plane_differential::still_there`] on every row named, which are every test of
+/// the file `$source` is the text of.
+macro_rules! every_plane_row {
+    ($known:expr, $source:expr, $($row:ident),* $(,)?) => {
+        $crate::common::plane_differential::names_every_test($source, &[$(stringify!($row)),*]);
+        $($crate::common::plane_differential::still_there($known, stringify!($row), $row);)*
+    };
+}
+pub(crate) use every_plane_row;

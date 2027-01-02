@@ -14,9 +14,9 @@
 //!
 //! The document-authored scenes are the ones that build a `Doc` and
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
-//! impeller, plate, chain, clevis, soapdish, s_duct, duct_adapter**,
-//! plus **assembly**, whose documents are a workspace of several files
-//! and are written by that scene's own store. `plate` is the document the
+//! impeller, plate, chain, clevis, soapdish, s_duct, duct_adapter,
+//! spring**, plus **assembly**, whose documents are a workspace of several
+//! files and are written by that scene's own store. `plate` is the document the
 //! tolerance and plate-density cells share, and `chain` the one the
 //! chain-density and certified chain cells share, at its four links.
 //! Each document places what its scene means as its product; the
@@ -62,6 +62,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("soapdish", crate::soapdish::gallery_document(tol)),
         ("s_duct", crate::skinned::s_duct_gallery_document(tol)),
         ("duct_adapter", crate::adapter::gallery_document(tol)),
+        ("spring", crate::springs::document(tol).0),
     ];
     for (name, _) in &documents {
         let last = dir.join(format!("{name}.pncad"));
@@ -147,9 +148,9 @@ fn write_one(store: &mut Workspace, name: &str, doc: &ProfileDoc, tol: Tol) {
 ///
 /// A count, never a verdict: the registry reports, it does not gate
 /// (`editor_core::checks`), and the scenes that report today —
-/// `checks`, whose finding is its subject, the teapot at ε 1e-12,
-/// whose spout the pot cannot join there, and the chain, whose joints
-/// no mate declares — are no reason to refuse their files.
+/// `checks`, whose finding is its subject, the teapot, whose union
+/// meets where no name says it does, and the chain, whose pins stand
+/// inside bars with no bores — are no reason to refuse their files.
 fn advisory(doc: &ProfileDoc, tol: Tol) -> String {
     let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
         .expect("nothing stops the run");

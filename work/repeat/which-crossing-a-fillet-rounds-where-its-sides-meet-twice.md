@@ -2,11 +2,13 @@
 id: which-crossing-a-fillet-rounds-where-its-sides-meet-twice
 kind: issue
 title: Which crossing a fillet rounds where its two sides meet twice
-status: open
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P1
 cost: M
-design: true
+pr: 11378
+branch: repeat/one-fillet
 ---
 
 
@@ -38,3 +40,16 @@ call asks for") takes the fillet that its ladder ranks first.
 
 `work/profile/a-fillet-whose-near-corner-overruns-is-built-at-the-carriers-far-crossing.md`
 is about the same choice.
+
+## Decided (Ev, PR 11492, 2026-12-26)
+
+The author writes it: where a side is an arc, the round is
+`Radius { r, side }`, and `side` is the way the fillet turns
+(`docs/PATHS-DESIGN.md` section 2, "Fillet"). Between two straight sides
+it is a length. There is no default, and a pairing without its round is a
+missing `impl`.
+
+PR 11378 builds it into `fillet_one`, and this row closes with that PR.
+The two *Not yet* marks in `crates/profile/README.md` are about the four
+old verbs: they go with
+`the-four-fillet-verbs-and-their-arrival-states-retire`.

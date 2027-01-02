@@ -101,11 +101,12 @@
 //! * **INV-C5 (the straight MAP reading, [`straight_map`]).** Where the
 //!   kernel reads a spline it holds as the affine map `ℓ` taking the
 //!   knot domain onto the chord (an iso column paired with an affine
-//!   chart image), the map itself is owed. With one constant weight the
-//!   polynomial basis reproduces affine functions of the parameter on
-//!   the Greville abscissae `ξᵢ` (linear precision), so
-//!   `|C(t) − ℓ(t)| = |Σ Nᵢ(t)(cᵢ − ℓ(ξᵢ))| ≤ maxᵢ |cᵢ − ℓ(ξᵢ)|` — the
-//!   seam-class chart limb's own hull. It carries the locus and the
+//!   chart image), the map itself is owed: `|C(t) − ℓ(t)|` within the
+//!   linear-precision hull `maxᵢ |cᵢ − ℓ(ξᵢ)|` at the Greville
+//!   abscissae (`geom_core::spline::greville`), the seam-class chart
+//!   limb's own bound. `ℓ` is an affine map onto the line the reading
+//!   returns, whose direction is the chord's rounded to `f64`, so that
+//!   rounding is metered. It carries the locus and the
 //!   segment with it, so it is the reading's whole residual. A rational
 //!   carrier has no linear-precision fact and refuses the reading.
 //!   Measured why it is owed there: a nonuniform
@@ -129,8 +130,12 @@
 //!   `cos`/`sin`), and the coverage's `f64` azimuth reads (`turning`'s
 //!   `total`, `low`, `high`) the arc's overrun is formed from; a fuzz of
 //!   the certificate measured the promoted carrier a few ulps past its
-//!   residual on that account. The line's projections and chord length
-//!   are the same: `f64` closed forms, compared outward.
+//!   residual on that account. The promoted line's direction is the same:
+//!   INV-C3 meters the locus from the line along the `f64` chord, and the
+//!   line promoted holds that chord's unit rounded to `f64`, so the two
+//!   part by a few ulps of the chord's length at its far end. Its
+//!   projections and overshoot (INV-C4) are metered against the direction
+//!   it holds.
 //!
 //!   **Hypothesis, stated rather than assumed**: the lower bound needs
 //!   `r − δ_s ≥ 0`. Where that fails the radicand `(r−δ_s)² − δ_p²`
@@ -208,6 +213,8 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
+use geom_core::scalar_map::Included as _;
+use geom_core::spline::AffineMap;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Interval, Point3, Vec2, Vec3};
 
@@ -500,13 +507,11 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
     }
     let line = Curve3::line(
         plus_zero_point(first),
-        geom_core::UnitVec3::stated(plus_zero(dir))?,
+        geom_core::UnitVec3::along(plus_zero(dir)),
     );
     Some((line, residual, length))
 }
 
-// `!(a < b)` forms below are deliberate, NaN-catching negations.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 /// **The straight MAP reading** (module docs, INV-C5): a spline the
 /// kernel holds, read as the line its chord spans AND as the affine map
 /// `ℓ` taking its knot domain onto that chord — the reading an affine
@@ -515,34 +520,25 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
 /// which holds only at one constant weight (linear precision; a rational
 /// spline refuses) and bounds `|C(t) − ℓ(t)|` everywhere, so it carries
 /// the locus and the segment with it: no composite is read, and its
-/// residual has no square-root floor. Each distance is read outward; the
-/// Greville abscissae `ξᵢ` and the affine positions `ℓ(ξᵢ)` they are
-/// compared with are `f64` closed forms treated as exact
-/// (`docs/DESIGN.md` `[simple.conditioned]`).
+/// residual has no square-root floor. `ℓ` runs along the line returned,
+/// `p₀ + d̂·s` with the `f64` direction it holds and `s` from 0 to the
+/// chord's `f64` length, and the hull is computed at `Interval` and read
+/// outward, so the residual bounds the spline's distance from that line
+/// and the rounding of its direction is inside it.
 pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(Curve3<f64>, f64)> {
-    let control = curve.control();
     let Chord {
-        first, chord, dir, ..
+        first, dir, length, ..
     } = chord_of(curve, file)?;
-    let degree = curve.knots_f64_interim().degree();
-    if degree == 0 || curve.constant_weight().is_none() {
+    let lifted = curve.included::<Interval>();
+    let (start, stop) = lifted.knot_values().domain();
+    let hull = certified_hi(lifted.linear_precision_hull(&AffineMap {
+        origin: first.map(Interval::point),
+        step: dir.map(Interval::point) * Interval::point(length),
+        start,
+        per: stop - start,
+    })?);
+    if !hull.is_finite() {
         return None;
-    }
-    let (d0, d1) = curve.domain();
-    let span = d1 - d0;
-    if !(span > 0.0) || !span.is_finite() {
-        return None;
-    }
-    let flat = curve.knots_f64_interim().knots();
-    let mut hull = 0.0f64;
-    for (i, p) in control.iter().enumerate() {
-        #[allow(clippy::cast_precision_loss)]
-        let xi = flat[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
-        let dev = distance_sup(*p, first + chord * ((xi - d0) / span));
-        if !dev.is_finite() {
-            return None;
-        }
-        hull = hull.max(dev);
     }
     if file.read(Reading::StraightMap, hull) != Read::Zero {
         return None;
@@ -550,16 +546,10 @@ pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(
     Some((
         Curve3::line(
             plus_zero_point(first),
-            geom_core::UnitVec3::stated(plus_zero(dir))?,
+            geom_core::UnitVec3::along(plus_zero(dir)),
         ),
         hull,
     ))
-}
-
-/// An upper bound on `|p − q|`, rounded outward.
-fn distance_sup(p: Point3<f64>, q: Point3<f64>) -> f64 {
-    let d = |a: f64, b: f64| (Interval::point(a) - Interval::point(b)).sqr();
-    (d(p.x, q.x) + d(p.y, q.y) + d(p.z, q.z)).sqrt().mag()
 }
 
 /// A certified circle, its residual, and an open arc's covered turn
@@ -600,12 +590,9 @@ pub(crate) fn try_circle(
     let Some((chord_dir, _)) = chord.checked_direction().ok() else {
         return Ok(None);
     };
-    let Some(chord_dir) = geom_core::UnitVec3::stated(chord_dir) else {
-        return Ok(None);
-    };
     let off = geom::Line {
         origin: s0,
-        dir: chord_dir,
+        dir: geom_core::UnitVec3::along(chord_dir),
     }
     .offset(s1);
     let sagitta = off.norm();
@@ -1553,6 +1540,41 @@ mod tests {
         );
     }
 
+    /// **The map's residual bounds the line it returns**, whose direction
+    /// is a rounded unit vector: 1.6 km along this chord the line passes
+    /// 1.3e-13 m from the far control, a point of the spline.
+    #[test]
+    fn the_straight_maps_residual_reaches_the_far_end_of_the_line_it_returns() {
+        let far = [
+            910.993_220_963_642_9,
+            -942.789_416_427_219_7,
+            975.616_734_138_814_1,
+        ];
+        let curve = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(far[0], far[1], far[2]),
+            ],
+            vec![1.0; 2],
+        )
+        .unwrap();
+        let (line, residual) =
+            straight_map(&curve, crate::interpret::FileBand::test(1e-6)).unwrap();
+        let geom::Line { origin, dir } = line.as_line().unwrap();
+        assert_eq!(origin.to_array(), [0.0; 3]);
+        // The far control's distance from the line along this direction, to
+        // four digits in exact rationals: an enclosure of it at `Interval`
+        // is as wide as it is.
+        let length = Vec3::new(far[0], far[1], far[2]).norm();
+        assert_eq!(dir.get().to_array(), far.map(|x| x / length));
+        let off = 1.285e-13;
+        assert!(
+            (off..1e-12).contains(&residual),
+            "{residual:e} against a far control {off:e} off the line"
+        );
+    }
+
     /// The rational gate is load-bearing for the MAP reading (INV-C5's
     /// hypothesis), and it asks constancy: straight degree-2 carriers
     /// whose weights VARY — a re-timed interior ([1, 2, 1]) and a
@@ -2076,53 +2098,6 @@ mod r2_probes {
         );
     }
 
-    /// R2-B2: C6's own curve, measured. Its `third` is `TAU/6` = 60
-    /// degrees, but its corner is placed at `2r` with weight 1/2 — the
-    /// 120-degree construction. So the span is NOT on the circle and
-    /// C6 refuses on the CERTIFICATE, never reaching the turning
-    /// witness it is named for.
-    #[test]
-    fn r2b2_c6s_curve_is_not_on_its_circle() {
-        let radius = 0.005f64;
-        let on = |t: f64| Point3::new(radius * t.cos(), radius * t.sin(), 0.0);
-        let corner = |t: f64| Point3::new(2.0 * radius * t.cos(), 2.0 * radius * t.sin(), 0.0);
-        let third = core::f64::consts::TAU / 6.0;
-        println!("C6 `third` = {} deg", third.to_degrees());
-        let control = vec![
-            on(0.0),
-            corner(third / 2.0),
-            on(third),
-            corner(third / 2.0),
-            on(0.0),
-        ];
-        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0], 2).unwrap();
-        let curve = NurbsCurve3::new(knots, control, vec![1.0, 0.5, 1.0, 0.5, 1.0]).unwrap();
-        println!("C6 azimuths: {:?}", azimuths(&curve));
-        // How far off the origin-centred circle the midpoint sits.
-        let m = curve.eval(0.5);
-        println!(
-            "C6 mid |P| = {} vs r = {radius}",
-            (m.x * m.x + m.y * m.y).sqrt()
-        );
-        println!(
-            "C6 outcome: {:?}",
-            recognize(&curve, crate::interpret::FileBand::test(EPS_IN))
-        );
-    }
-
-    /// R2-B: why C6 refuses — diagnostic, to see whether the witness
-    /// or something else does the work on the symmetric out-and-back.
-    #[test]
-    fn r2b_c6_diagnostic() {
-        let d = |x: f64| x.to_radians();
-        let curve = arc_chain(0.005, &[d(0.0), d(120.0), d(0.0)], &[0.5]);
-        println!("R2-B azimuths: {:?}", azimuths(&curve));
-        println!(
-            "R2-B outcome: {:?}",
-            recognize(&curve, crate::interpret::FileBand::test(EPS_IN))
-        );
-    }
-
     /// R2-C: CERTIFICATE SOUNDNESS. For a family of perturbed
     /// carriers, the certified residual must be an upper bound on the
     /// densely sampled true distance to the promoted circle.
@@ -2338,47 +2313,6 @@ mod r2_delta {
         );
     }
 
-    /// **D2b — is D2 EXPLOITABLE end to end?** For each carrier whose
-    /// gate mis-recovers, measure the locus arm too: the true max
-    /// deviation from the circle, the certified residual, and what
-    /// `recognize` actually answers.
-    #[test]
-    fn d2b_is_the_mis_recovery_exploitable() {
-        let (c, ax, u) = frame();
-        let pi = core::f64::consts::PI;
-        let mut fired = 0;
-        for a in 0..40 {
-            for b in 0..8 {
-                let eta = 4.0e-16 * 0.5f64.powi(a / 2) * (1.0 + 0.11 * f64::from(b));
-                let top = pi - eta;
-                let mid = top - 2.0e-16 * (1.0 + f64::from(b));
-                if !((top / 2.0).cos() > 0.0 && (mid / 2.0).cos() > 0.0) {
-                    continue;
-                }
-                let carrier = chain(&[0.0, top, top - mid]);
-                if !covers_one_full_turn(&carrier, c, ax, u) {
-                    continue;
-                }
-                fired += 1;
-                if fired > 3 {
-                    continue;
-                }
-                let (d0, d1) = carrier.domain();
-                let mut worst = 0.0f64;
-                for k in 0..=4000 {
-                    let p = carrier.eval(d0 + (d1 - d0) * f64::from(k) / 4000.0);
-                    worst = worst.max((p.x.hypot(p.y) - R).abs().max(p.z.abs()));
-                }
-                let corner_w = (mid / 2.0).cos();
-                println!(
-                    "GATE-TRUE eta={eta:e} corner_weight={corner_w:e} true_dev={worst:e} rec={:?}",
-                    recognize(&carrier, crate::interpret::FileBand::test(EPS_IN))
-                );
-            }
-        }
-        println!("D2b: {fired} carriers mis-recovered by the gate");
-    }
-
     /// A **cubic** rational Bezier arc `a -> b` on the circle, as the
     /// degree-elevation of the rational quadratic. Its middle weights
     /// are `(1 + 2cos((b-a)/2))/3`, which stay near 1/3 even as the
@@ -2486,103 +2420,12 @@ mod r2_delta {
         );
     }
 
-    /// **D6b — D6 with the near-pi span placed LAST**, so the
-    /// estimator's own three samples (fractions 0, 1/4, 1/2) all fall
-    /// on the forward legs and it derives the SAME +z frame the gate
-    /// is then asked about. Prints every stage.
-    #[test]
-    fn d6b_forged_turn_in_the_estimators_own_frame() {
-        let pi = core::f64::consts::PI;
-        for k in [40, 44, 48, 52] {
-            let eta = 1e-14 * 0.5f64.powi(k);
-            let top = pi - eta;
-            // forward top/2, forward top/2, then BACKWARD top.
-            let carrier = cubic_chain(&[0.0, top / 2.0, top, 0.0]);
-            let (a, b) = carrier.domain();
-            let sample = |f: f64| carrier.eval(a + (b - a) * f);
-            let (s0, s1, s2) = (sample(0.0), sample(0.25), sample(0.5));
-            let normal = (s1 - s0).cross(s2 - s0);
-            let axis = normal / normal.norm();
-            let mut worst = 0.0f64;
-            let (mut lo, mut hi) = (f64::MAX, f64::MIN);
-            for i in 0..=4000 {
-                let p = carrier.eval(a + (b - a) * f64::from(i) / 4000.0);
-                worst = worst.max((p.x.hypot(p.y) - R).abs().max(p.z.abs()));
-                let az = p.y.atan2(p.x);
-                lo = lo.min(az);
-                hi = hi.max(az);
-            }
-            let u = Vec3::new(1.0, 0.0, 0.0);
-            let gate_est = covers_one_full_turn(&carrier, Point3::new(0.0, 0.0, 0.0), axis, u);
-            println!(
-                "eta={eta:e} est_axis=({:.2},{:.2},{:.2}) dev={worst:e} covers={:.1}deg gate={gate_est} rec={:?}",
-                axis.x,
-                axis.y,
-                axis.z,
-                (hi - lo).to_degrees(),
-                recognize(&carrier, crate::interpret::FileBand::test(EPS_IN))
-            );
-        }
-    }
-
-    /// **D6c — which arm actually refuses D6b?**
-    #[test]
-    fn d6c_which_arm_refuses() {
-        let pi = core::f64::consts::PI;
-        let eta = 1e-14 * 0.5f64.powi(48);
-        for (tag, angles) in [
-            ("forged-half", vec![0.0, (pi - eta) / 2.0, pi - eta, 0.0]),
-            (
-                "honest-full",
-                vec![0.0, pi / 2.0, pi, 3.0 * pi / 2.0, 2.0 * pi],
-            ),
-        ] {
-            let carrier = cubic_chain(&angles);
-            let (a, b) = carrier.domain();
-            let sample = |f: f64| carrier.eval(a + (b - a) * f);
-            let (s0, s1, s2) = (sample(0.0), sample(0.25), sample(0.5));
-            let normal = (s1 - s0).cross(s2 - s0);
-            let axis = normal / normal.norm();
-            let uu = s1 - s0;
-            let vv = s2 - s0;
-            let uxv = uu.cross(vv);
-            let center = s0
-                + (uxv.cross(uu) * vv.norm_squared() + vv.cross(uxv) * uu.norm_squared())
-                    / (2.0 * uxv.norm_squared());
-            let radius = (s0 - center).norm();
-            let u_ref = (s0 - center) / radius;
-            let ps = composite_sup(
-                &carrier,
-                &ImplicitSurface::Plane {
-                    point: center.to_array(),
-                    normal: axis.to_array(),
-                },
-            );
-            let ss = composite_sup(
-                &carrier,
-                &ImplicitSurface::Sphere {
-                    center: center.to_array(),
-                    radius,
-                },
-            );
-            let dp = ps.abs();
-            let ds = ss.abs() / radius;
-            let inner = (radius - ds).powi(2) - dp.powi(2);
-            let lower = if inner > 0.0 { inner.sqrt() } else { 0.0 };
-            let residual = ds.max(radius - lower).hypot(dp);
-            println!(
-                "{tag}: r={radius:e} plane_sup={ps:e} sphere_sup={ss:e} residual={residual:e} \
-                 locus_ok={} gate={}",
-                residual <= EPS_IN,
-                covers_one_full_turn(&carrier, center, axis, u_ref)
-            );
-        }
-    }
-
     /// **D7 — the decisive sweep.** The forged construction, rotated
     /// and re-scaled over thousands of cases, run through the WHOLE
     /// pipeline. Any `Promoted` here is a half-covering carrier that
-    /// became a full circle. The guard that holds it is `turning`'s
+    /// became a full circle. Each carrier lies on its circle, so the
+    /// locus has nothing to object to, and the turn gate is asked in the
+    /// frame the estimator derives. The guard that holds it is `turning`'s
     /// recovered-step check `|step| ≤ π − δ/2` (the forged span's
     /// recovered step is a whole turn off), not the cone alone and not
     /// the azimuth containment.
@@ -2602,6 +2445,11 @@ mod r2_delta {
                 cases += 1;
                 let (a, b) = carrier.domain();
                 let sample = |f: f64| carrier.eval(a + (b - a) * f);
+                for i in 0..=16 {
+                    let p = sample(f64::from(i) / 16.0);
+                    let off = (p.x.hypot(p.y) - R).abs().max(p.z.abs());
+                    assert!(off < 1e-14, "the carrier must lie ON the circle: {off:e}");
+                }
                 let (s0, s1, s2) = (sample(0.0), sample(0.25), sample(0.5));
                 let normal = (s1 - s0).cross(s2 - s0);
                 if normal.norm() == 0.0 {
@@ -2632,6 +2480,7 @@ mod r2_delta {
             "D7: {cases} half-covering carriers; gate said one-turn on {gate_true}; \
              recognize promoted {promoted}"
         );
+        assert_eq!(gate_true, 0, "a half-covering carrier wound once");
         assert_eq!(
             promoted, 0,
             "a half-covering carrier promoted to a full circle"

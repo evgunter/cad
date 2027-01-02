@@ -1,7 +1,7 @@
-//! The counterexample search behind [`super::super::cover_box_in`] of an
-//! edge's cover (`boolean::crate::cover::edge_cover_over`): arcs
-//! of every curved carrier kind nobody chose, in frames nobody chose,
-//! sampled densely against the box the clearance gate folds for them.
+//! The counterexample search behind [`super::super::reach_along`]'s reading of
+//! an edge (`crate::cover::edge_cover_over`'s range along a direction): arcs
+//! of every curved carrier kind nobody chose, in directions nobody chose,
+//! sampled densely against the range the clearance gate folds for them.
 
 test_utils::gated_to![
     "crates/topo/src/containment.rs",
@@ -10,7 +10,6 @@ test_utils::gated_to![
     "crates/geom-core/src/linalg/",
 ];
 
-use super::super::{InPlane, cover_box_in};
 use geom_core::{Point3, Vec3};
 use std::sync::Arc;
 use test_utils::fuzz::Rng;
@@ -127,41 +126,33 @@ fn carrier(rng: &mut Rng, kind: usize, tol: geom_core::Tol) -> (geom::Curve3<f64
     }
 }
 
-/// **Every sampled point of an arc lies in the box the gate folds for
-/// it**, in a frame of its own, for circles, ellipses, spirics and
-/// rational splines.
+/// **Every sampled point of an arc is within the range the gate folds for
+/// it**, along two directions square to each other, for circles, ellipses,
+/// spirics and rational splines.
 #[test]
 fn every_arc_lies_in_its_footprint_box() {
     let mut rng = test_utils::fuzz::start("shell footprint box");
     for i in 0..test_utils::fuzz::scaled(2000) {
         let kind = i % 4;
         let (curve, (t0, t1)) = carrier(&mut rng, kind, super::run_tol());
-        let (u, n) = pair(&mut rng);
-        let frame = InPlane {
-            origin: point(&mut rng, 60.0),
-            u,
-            v: n.cross(u),
-            n,
-        };
+        let (u, v) = pair(&mut rng);
+        let from = point(&mut rng, 60.0);
         let ends = (curve.eval(t0), curve.eval(t1));
-        // cover-reader: examines — a fuzz row's oracle reads the edge's cover over a span to check the footprint box holds the arc: it decides nothing
+        // cover-reader: examines — a fuzz row's oracle reads the edge's cover over a span to check its range holds the arc: it decides nothing
         let cover =
             crate::cover::edge_cover_over(&curve, geom::cover::ParamWindow::new(t0, t1), ends)
                 .unwrap();
-        let [(ulo, vlo), (uhi, vhi)] = cover_box_in(&cover, &frame);
-        for k in 0..=400 {
-            let p = frame.point(curve.eval(t0 + (t1 - t0) * k as f64 / 400.0));
-            let scale = 1e-9 * (1.0 + p.x.abs().max(p.y.abs()));
-            assert!(
-                p.x >= ulo - scale
-                    && p.x <= uhi + scale
-                    && p.y >= vlo - scale
-                    && p.y <= vhi + scale,
-                "#{i} (kind {kind}): sample {k} at ({}, {}) is outside [{ulo}, {uhi}] x [{vlo}, {vhi}]; {}",
-                p.x,
-                p.y,
-                test_utils::fuzz::replay()
-            );
+        for way in [u, v] {
+            let (lo, hi) = cover.range_along(from, way);
+            for k in 0..=400 {
+                let at = (curve.eval(t0 + (t1 - t0) * k as f64 / 400.0) - from).dot(way);
+                let scale = 1e-9 * (1.0 + at.abs());
+                assert!(
+                    at >= lo - scale && at <= hi + scale,
+                    "#{i} (kind {kind}): sample {k} at {at} is outside [{lo}, {hi}]; {}",
+                    test_utils::fuzz::replay()
+                );
+            }
         }
     }
 }

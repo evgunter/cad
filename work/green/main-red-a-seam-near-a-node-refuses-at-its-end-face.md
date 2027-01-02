@@ -18,3 +18,12 @@ the node, ∪": the second order refuses
 Seen while verifying `bypiece/boolean-per-solid`, which fails it with the
 same message. When it went red was not looked for. No other row was found
 that names it as red.
+
+- 2026-12-30 (HONEONE, comparing PR 12311's slow set with main): red on main
+  at `6bdc3cc029`, at ε 1e-9, run alone, **with another message**. The square
+  mouth at `z = y/2`, its seam 0.3 zeros off the node, `∪`:
+  `[None, Some("ResultInvalid")]`. So one order of the operands builds and the
+  other makes a result that the gate rejects, which is worse than the two
+  refusals above. The nightly at `ea04d42367` (2026-12-29) did not have the row
+  red at the default ε, so a merge between those two commits turned it. Not
+  bisected.

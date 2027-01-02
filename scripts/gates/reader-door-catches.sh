@@ -398,6 +398,7 @@ gate_selftest() {
   done
   scanner_counts 'decide("n", m, b).is_ok()'
   scanner_counts 'decide("n", m, b) == Ok(Sign::Positive)'
+  scanner_counts 'matches!(decide_apart("n", m, b), Ok(Apart::Shown(_)))'
   scanner_counts 'if let Err(_) = decide("n", m, b) { return 1; }'
   scanner_counts 'let Err(e) = decide("n", m, b) else { return 1; };'
   scanner_counts 'decide("n", m, b).map(|s| s.flip()).ok()'
@@ -410,7 +411,7 @@ gate_selftest() {
   scanner_counts 'match decide("n", m, b) { Ok(s) => 1, Err(e) if e.terminal_sliver => 0, Err(e) => return 2 }'
   scanner_passes 'match decide("n", m, b) { Ok(s) => Ok(1), Err(e) => Err(e.into()) }'
   scanner_passes 'decide("n", m, b).map(|s| 1).map_err(E::from)'
-  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on (each carrier alone in its file) and its attempts read, an unreasoned held run, an alias of one, one taken as a value and one whose recording is let go, and stays RED when python3 cannot run; passes a reasoned one; the scanner names a call of each of the six items, and counts twelve forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on (each carrier alone in its file) and its attempts read, an unreasoned held run, an alias of one, one taken as a value and one whose recording is let go, and stays RED when python3 cannot run; passes a reasoned one; the scanner names a call of each of the six items, and counts thirteen forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

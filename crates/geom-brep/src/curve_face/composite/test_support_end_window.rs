@@ -252,7 +252,7 @@ fn exact(v: Vec3<f64>) -> [Q; 3] {
 ///
 /// # Panics
 ///
-/// On a surface other than a plane, cylinder, sphere or torus.
+/// On a surface other than a plane, cylinder, sphere, torus or cone.
 #[must_use]
 pub fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
     let p = point(net, t);
@@ -296,6 +296,12 @@ pub fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 
                 let four_r2 = Q::of(4.0).mul(&big).mul(&big);
                 sign(&s.mul(&s).sub(&four_r2.mul(&rho2)))
             }
+        }
+        Surface::Cone(cone) => {
+            // `ρ² − (r + k·h)²`, the form over `cos²α`.
+            let (h, rho2) = axial(cone.held_point(), cone.axis());
+            let wall = Q::of(cone.slope().get()).mul(&h).add(&Q::of(cone.radius()));
+            sign(&rho2.sub(&wall.mul(&wall)))
         }
         _ => panic!("no exact residual written for this surface"),
     }

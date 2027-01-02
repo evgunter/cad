@@ -28,6 +28,7 @@ use crate::common;
 use common::{coverage_corpus, owned_spans, pinned, pinned_constructed};
 use geom_core::Point2;
 use geom_core::Tol;
+use profile::Rounding;
 use profile::{
     ArcMode, ArcSweep, ClosedLoop, End, Open, PathError, ProfileLoop, RadiusRole, ReplayError,
     ReplayErrorKind, Start, Step, Target, TipState, Verb, replay, start,
@@ -68,7 +69,9 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
                 out.push(spec.mode());
                 out.push(spec2.mode());
             }
-            Step::Start(_)
+            Step::FilletOne(Rounding::OffArc { from, .. }) => out.push(from.mode()),
+            Step::FilletOne(Rounding::Lines { .. } | Rounding::OntoArc { .. })
+            | Step::Start(_)
             | Step::At(_)
             | Step::Angle(_)
             | Step::Toward { .. }
@@ -614,7 +617,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     match profile::rectangle(o, 5.0 * eps, 1.0, Tol::witness()) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            Some(profile::Gate::PathRectangleSide.erased()),
+            profile::Gate::PathRectangleSide.erased(),
             "an f64 width inside the band escalates on the rectangle's row"
         ),
         other => panic!("an f64 width inside the band must escalate, got {other:?}"),
@@ -632,7 +635,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     ) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            Some(profile::Gate::PathRectangleSide.erased()),
+            profile::Gate::PathRectangleSide.erased(),
             "a height straddling zero escalates on the rectangle's row"
         ),
         other => panic!("a height straddling zero must escalate, got {other:?}"),
@@ -1704,13 +1707,21 @@ fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
             | S::ArcFilletArc { radius, .. },
             RadiusRole::Fillet,
         ) => Some(*radius),
+        (S::FilletOne(fillet), RadiusRole::Fillet) => Some(fillet.radius()),
         (
-            S::ArcTo(spec) | S::ArcFillet { spec, .. } | S::ArcFilletArc { spec, .. },
+            S::ArcTo(spec)
+            | S::ArcFillet { spec, .. }
+            | S::ArcFilletArc { spec, .. }
+            | S::FilletOne(Rounding::OffArc { from: spec, .. }),
             RadiusRole::Carrier,
         )
         | (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, RadiusRole::Carrier2) => {
             r(spec)
         }
+        (S::FilletOne(fillet), RadiusRole::Carrier2) => match fillet.to() {
+            profile::FilletTo::Arc(profile::ArcArrival::Radius { r, .. }) => Some(r),
+            _ => None,
+        },
         _ => None,
     }
 }

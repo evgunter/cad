@@ -2,8 +2,9 @@
 id: a-cut-by-a-stepped-tool-finds-no-classified-piece-at-a-crossing
 kind: issue
 title: A cut by a stepped tool refuses its names as a kernel bug: a crossing's edge has no piece the boolean classified
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -39,12 +40,10 @@ the tool, so the crossing stands on a flush pair. The words are
 
 The three scenes build, with one set of names in every order of the parts.
 
-## Read 2026-12-26 (nothing run)
+## Closed
 
-`sense_of` finds nothing in either of two cases, and the words do not say which:
-`senses_at` (`emit_topo.rs`) made no entry for the edge, because no
-`BooleanNaming::edge_classes` row at the vertex's keys is on it, or it made one
-under another name than the crossing's line asks for (the match is on side and
-whole name). A tool edge that reads as `OperandEdge::Seam` is a third way in:
-`senses_at` puts it in the separate `fused` list, which `sense_of` is not given.
-Next step: print the vertex's keys, its class rows and the name asked for.
+The edge that crosses ran where one part had a rim that the uniting took: the parts still
+have it, and the naming looked rims up on the parts. It now takes a rim only where the
+united tool still has an edge along it, so the edge is the seam of its two faces. The
+three scenes build with one set of names in every order
+(`a_stepped_tools_glued_rim_names_no_edge_of_the_cut`).

@@ -154,7 +154,7 @@ No proof is given at three sites, which rest on draws: `line_patch`'s cuts,
 
 - `curved_edges::passes`: its closed-form arm asks `answers`. Its walk's arm drops
   what the walk leaves, and PR 11018 replaces both.
-- `is_whole` in the line-line arm, which PR 10980 mends, with `beside`.
-- `first_road` and its other ten callers, `EndOff` among them: the next PR, and
-  `a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two`.
+- `is_whole` in the line-line arm, now the `end_to_end` arm of `Laid::stand`:
+  `a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two`,
+  which also says what came of `first_road` and its other callers.
 - `a-parted-reading-inside-a-ladders-rung-is-drawn-by-no-row`.

@@ -319,6 +319,94 @@ fn a_split_through_a_union_pinch_fuses_its_cones_on_the_side_that_joins_them() {
     }
 }
 
+/// **Each piece of the section face that the fusion divides keeps the holes
+/// that lie in it.** The two-cone union with a void across x = 1 in the
+/// prism, in the cube and in both, split there either way up: the section of
+/// `x ≥ 1` is the prism's square and the cube's quadrilateral, and the void's
+/// opening is a hole of the one that it lies in. Each side at its closed
+/// form, tier 3.
+///
+/// Red where the fusion leaves every ring on the piece that keeps the face's
+/// key: the void on the other side of the chord refuses `RingOutsideOuter`.
+#[test]
+fn a_hole_of_the_section_goes_to_the_piece_it_lies_in() {
+    let two = united(&ell(), &cube()).body;
+    // `(y, z)` of each void, and its area; each runs over x from 0.7 to 1.3.
+    let in_prism = ((0.3, 0.6), (0.3, 0.6));
+    let in_cube = ((1.8, 2.1), (1.2, 1.5));
+    let [beyond, short] = halves_volumes();
+    for (label, voids) in [
+        ("in the prism", &[in_prism][..]),
+        ("in the cube", &[in_cube]),
+        ("in both", &[in_prism, in_cube]),
+    ] {
+        let body = voids.iter().fold(two.clone(), |body, &(y, z)| {
+            let void = common::brick::<f64>((0.7, 1.3), y, z, t());
+            match topo::subtract(&body, &finished("the void", void, t()), t()) {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => panic!("a void {label}: {other:?}"),
+            }
+        });
+        let taken = 0.3 * 0.3 * 0.3 * voids.len() as f64;
+        for up in [1.0, -1.0] {
+            let what = format!("voids {label}, the normal {up:+}x");
+            let plane = split_plane(Point3::new(1.0, 0.0, 0.0), Vec3::new(up, 0.0, 0.0), t());
+            let r = split(&body, &plane, t()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let parts = if up > 0.0 {
+                [&r.above, &r.below]
+            } else {
+                [&r.below, &r.above]
+            };
+            for ((part, want), side) in parts.into_iter().zip([beyond, short]).zip(["≥", "≤"]) {
+                let SplitPart::Body(b) = part else {
+                    panic!("{what}: x {side} 1 is empty");
+                };
+                let v = topo::test_support::pinned_volume("the side", b, t()).volume;
+                let want = want - taken;
+                assert!(
+                    (v - want).abs() < 1e-9 * want + t().eps(),
+                    "{what}, x {side} 1: volume {v}, closed form {want}"
+                );
+                assert_eq!(validate_geometric(b, t()), Ok(()), "{what}, x {side} 1");
+            }
+        }
+    }
+}
+
+/// **A hole of the section that touches its outline at the pinch refuses by
+/// name.** A bar joins the prism to the cube round the pinch, so the section
+/// of `x ≥ 1` is one region, with a triangular hole whose one corner is the
+/// pinch, on the region's outline too. The meet with a box beyond x = 1
+/// builds that side
+/// (`work/splitdoor/a-section-whose-hole-touches-its-outline-at-a-pinch-refuses-to-split.md`).
+#[test]
+fn a_hole_that_touches_the_outline_at_the_pinch_refuses_the_split() {
+    let bar = common::brick::<f64>((0.5, 1.5), (0.8, 1.8), (0.1, 0.3), t());
+    let two = united(&ell(), &cube()).body;
+    let body = united(&two, &finished("the bar", bar, t())).body;
+    for up in [1.0, -1.0] {
+        let plane = split_plane(Point3::new(1.0, 0.0, 0.0), Vec3::new(up, 0.0, 0.0), t());
+        let r = split(&body, &plane, t());
+        assert!(
+            matches!(
+                &r,
+                Err(topo::SplitError::Finish(
+                    topo::SplitFinishError::UnplacedHole(hole)
+                )) if hole.beside.is_none()
+            ),
+            "the normal {up:+}x: {:?}",
+            r.err()
+        );
+    }
+    let beyond = common::brick::<f64>((1.0, 20.0), (-20.0, 20.0), (-20.0, 20.0), t());
+    match topo::intersect(&body, &finished("the box", beyond, t()), t()) {
+        Ok(topo::BooleanResult::Body(b)) => {
+            assert_eq!(validate_geometric(&b.body, t()), Ok(()));
+        }
+        other => panic!("the meet builds: {other:?}"),
+    }
+}
+
 /// **No tilt in the band reaches the fusion's escalation**
 /// (`SplitFinishError::ConeCornerEscalated`'s doc). The cube's normal
 /// `(1, δ, 0.7)` puts its trace on x = 1 within an angle of about δ of

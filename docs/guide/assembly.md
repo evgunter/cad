@@ -192,8 +192,12 @@ block's, as `top` does here. If a side is later drafted, the block stays
 seated with its edge on the line.
 
 `doc.finer_mate(held, by)` writes the one mate from two that you would
-otherwise state apart, or raises `NoFinerMate` where no one mate says
-both. Its `variant` says why:
+otherwise state apart: two plane mates make a flag, a plane and an axis
+that crosses it make a pivot, and a plane and an axis read off an edge of
+its own face make a flag. It raises `NoFinerMate` where no one mate says
+both. The one exception is a face with its edge where the plane mate
+stands off: the two edges then stand off by as much, one over the other,
+and are not on one line. The refusal's `variant` says why:
 
 - `mates_opposite`: the two face opposite ways. Write the other sense in
   one of them.
@@ -252,9 +256,10 @@ bundle back.
 
 ### Naming a face of an instance
 
-`Evaluation.select`, asked of the instance, gives the name. Two
-instances of one part give their faces the same names, and the node you
-read says which copy is meant.
+`Evaluation.select`, asked of the instance, gives the name. An
+instance marks each name of its copy as its own, so two instances of one
+part share no name. A pattern says the mark as an `OfPart` segment over the
+part's own name, and one that leaves it out raises `SelectRefusal`.
 
 ```python
 import tempfile
@@ -303,12 +308,12 @@ def prism(seed, width, depth, height):
 def instance_cap(ev, instance, side):
     """One instance's cap face, read at the instance.
 
-    The part's own cap name: the part's placement copies its body's
-    names as they are, and the instance copies the part's product as
-    it is. Nothing reads inside a name.
+    The part's own cap name under the instance's mark. Nothing reads
+    inside a name.
     """
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    found = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
+    found = ev.select(instance, Selector.of(marked))
     assert len(found) == 1, f"expected one face, got {found}"
     return found[0]
 
@@ -690,7 +695,8 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    (found,) = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
+    (found,) = ev.select(instance, Selector.of(marked))
     return found
 
 
@@ -833,7 +839,8 @@ def prism(seed, width, depth, height):
 
 def instance_cap(ev, instance, side):
     cap = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(side))
-    (found,) = ev.select(instance, Selector.of(cap))
+    marked = NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.OfPart).of([cap]))
+    (found,) = ev.select(instance, Selector.of(marked))
     return found
 
 

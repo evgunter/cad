@@ -44,3 +44,11 @@ unbounded `most` is unbounded. `end_read_factor` asks exactly that of the coeffi
 Likely, then: at `Interval` a coefficient that is zero at `f64` is a narrow bracket about zero, and is not
 taken as zero, so the lower orders are never conceded. The next step is to print, on the end piece, the
 hulls of `down` and the first coefficient of `sine` at both scalars.
+
+## 2026-12-29: its test passes with the refusal on
+
+`lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`
+passes at 1e-9, 1e-6 and 1.37e-12 with an unread edge refused at rest (the
+count on `an-unread-edge-is-left-unmarked-not-refused-at-rest`), so all of the
+lens's edges are read at `Interval`. That looks like this row's **Done when**. What mended it
+was not looked for. It no longer blocks the refusal.

@@ -659,7 +659,7 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
         };
         let mut asked = 0;
         for &face in &faces {
-            let Ok(cone @ Surface::Cone { .. }) = body.face_surface(face) else {
+            let Ok(cone @ Surface::Cone(_)) = body.face_surface(face) else {
                 continue;
             };
             let place = |p, band| match curved_face_containment(body, face, p, band) {
@@ -774,6 +774,200 @@ fn the_body_two_tipped_cones_share_is_embedded() {
     }
 }
 
+/// **Two cones joined at one apex are embedded across the ellipse one cuts on
+/// the other's base.** Each pair is tipped, the second turned about it, and
+/// united: 20° and 50°, and 45° and 30°, turned by 0.02, where the wider cone
+/// holds all of the narrower but a sliver of its foot; and 45° and 30° turned
+/// by half their sum, where the two cross, about `z` and about an axis aslant.
+/// One face of the pair along the ellipse is a corner past a straight angle,
+/// which no reading presents, so the other, a cone's, is signed by the carrier
+/// of that one. Red, refused naming the ellipse's edge, if a section ellipse is
+/// read by its enclosures alone.
+#[test]
+fn two_cones_united_at_one_apex_are_embedded_across_their_section_ellipse() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let aslant = Vec3::new(1.0, 0.3, 1.0).normalize();
+    let half = 37.5_f64.to_radians();
+    for (alpha1, alpha2, axis, turn) in [
+        (20.0_f64, 50.0_f64, z, 0.02),
+        (45.0, 30.0, z, 0.02),
+        (45.0, 30.0, z, half),
+        (45.0, 30.0, aslant, half),
+    ] {
+        let tipped = |alpha: f64| one_wrap_edge(cone(alpha), true).0;
+        let m = Affine3::rotation_about_axis(NORTH, axis, turn);
+        let (a, b) = (
+            finished("a", tipped(alpha1), tol()),
+            moved(&tipped(alpha2), m),
+        );
+        let Ok(BooleanResult::Body(whole)) = union(&a, &b, tol()) else {
+            panic!("{alpha1} and {alpha2}, turned {turn} about {axis:?}: a union");
+        };
+        let report = embedded(
+            &whole.body.geometric(),
+            whole.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert_eq!(
+            report.verdict,
+            Embedding::Embedded,
+            "{alpha1} and {alpha2}, turned {turn} about {axis:?}: {:?}",
+            report.receipt
+        );
+    }
+}
+
+/// **A cut that stands off its cone is conceded to `ε` square to the cone, and no
+/// further**: the tip of a 65° cone cut 0.1 off square, and the disc that cuts it
+/// off moved toward the apex, its edge and the wall left as they stand. Moved
+/// 0.95 `ε`, which tier 3 lets it stand off its edge, the disc is up to 0.9 `ε`
+/// from the wall along that edge: embedded, by the rule that a distance is
+/// conceded within `ε` (`crates/topo/README.md`). Moved 1.65 `ε` it is 1.4 `ε`
+/// from the wall at least, and is not. Red if the value along the ellipse is read
+/// up to twice what it is, by its first enclosure alone.
+#[test]
+fn a_cut_off_its_cone_is_conceded_to_epsilon_square_to_the_cone() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let normal = Vec3::new(0.1_f64.sin(), 0.1_f64.cos(), 0.0);
+    let plane = topo::test_support::split_plane(Point3::new(0.0, 0.5, 0.0), normal, tol());
+    let whole = finished("the cone", one_wrap_edge(cone(65.0), true).0, tol());
+    let split = topo::splitting::split(&whole, &plane, tol()).expect("the cut splits");
+    let tip = split.above.body().expect("the tip");
+    let (key, frame) = tip
+        .faces()
+        .find_map(|(k, f)| match tip.face_surface(k) {
+            Ok(&geom::Surface::Plane { frame }) => Some((f.surface, frame)),
+            _ => None,
+        })
+        .expect("the disc");
+    for (off, conceded) in [(0.0, true), (0.95, true), (1.65, false)] {
+        let frame = frame.with_origin(frame.origin() + normal * (off * tol().eps()));
+        let moved = tip
+            .with_surface_moved_for_tests(key, geom::Surface::Plane { frame })
+            .unwrap();
+        let report = embedded(
+            &topo::Geometric::fixture(&moved),
+            moved.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1_024,
+            },
+        );
+        assert_eq!(
+            report.verdict == Embedding::Embedded,
+            conceded,
+            "moved {off} ε: {:?}",
+            report.verdict
+        );
+    }
+}
+
+/// **A flat face moved into the wall it ends on is never read embedded**, by a
+/// large or a small move square to itself: 1.5, 5 and 100 `ε` as built, and 1.5
+/// `ε` and a millimetre turned askew. Its edges and the wall are left as they
+/// stand, so the two cross along the ellipse that the moved plane cuts on the
+/// cone.
+///
+/// Each kind of pair that reads a section ellipse is asked: a cone's tip and the
+/// disc that cuts it off, the disc moved toward the apex, where it is wider than
+/// the cone; and two cones united, the base of one round the foot of the other,
+/// moved away from the apex, where that foot is wider than the hole. In place
+/// each is embedded within the same thousand cell pairs. Red if a value past `ε`
+/// is conceded along the ellipse.
+#[test]
+fn a_flat_face_moved_into_the_wall_across_its_ellipse_is_not_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let ask = |body: &topo::Body<f64>| {
+        embedded(
+            &topo::Geometric::fixture(body),
+            body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1_024,
+            },
+        )
+        .verdict
+    };
+    // The surface of each flat face that a section ellipse bounds.
+    let cut_by_an_ellipse = |body: &topo::Body<f64>| {
+        let ellipse = |h| {
+            let edge = body.get_half_edge(h).unwrap().edge;
+            let carrier = body.edge(edge).unwrap().certified().unwrap().carrier();
+            matches!(carrier, geom::Curve3::Ellipse(..))
+        };
+        let on_an_ellipse = |face| {
+            let mut loops = body.face(face).unwrap().loops();
+            loops.any(|(_, l, _)| match l.boundary {
+                topo::LoopBoundary::Cycle { first } => {
+                    body.loop_cycle(first).unwrap().into_iter().any(ellipse)
+                }
+                topo::LoopBoundary::Empty { .. } => false,
+            })
+        };
+        let flat = |f| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        let mut cut: Vec<_> = body
+            .faces()
+            .filter(|&(k, _)| flat(k) && on_an_ellipse(k))
+            .map(|(_, f)| f.surface)
+            .collect();
+        cut.dedup();
+        cut
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let normal = Vec3::new(0.3_f64.sin(), 0.3_f64.cos(), 0.0);
+    let plane = topo::test_support::split_plane(Point3::new(0.0, 0.5, 0.0), normal, tol());
+    let whole = finished("the cone", one_wrap_edge(cone(45.0), true).0, tol());
+    let split = topo::splitting::split(&whole, &plane, tol()).expect("the cut splits");
+    let tip = topo::Body::clone(split.above.body().expect("the tip"));
+    let a = finished("a", one_wrap_edge(cone(20.0), true).0, tol());
+    let b = moved(
+        &one_wrap_edge(cone(50.0), true).0,
+        Affine3::rotation_about_axis(NORTH, z, 0.02),
+    );
+    let Ok(BooleanResult::Body(united)) = union(&a, &b, tol()) else {
+        panic!("the union builds")
+    };
+    let united = topo::Body::clone(&united.body);
+    let askew = Affine3::from_parts(
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.4, -0.7, 0.6).normalize(), 1.1).linear,
+        Vec3::new(0.3, -1.2, 0.7),
+    );
+    for (what, body, into) in [("a tip", &tip, 1.0), ("two cones united", &united, -1.0)] {
+        let eps = tol().eps();
+        for (pose, offs) in [
+            (Affine3::identity(), vec![1.5 * eps, 5.0 * eps, 100.0 * eps]),
+            (askew, vec![1.5 * eps, 1e-3]),
+        ] {
+            let body = moved(body, pose);
+            let apex = pose.transform_point(NORTH);
+            assert_eq!(ask(&body), Embedding::Embedded, "{what}, in place");
+            let cut = cut_by_an_ellipse(&body);
+            assert!(!cut.is_empty(), "{what}: a flat face ends on an ellipse");
+            for key in cut {
+                let Ok(&geom::Surface::Plane { frame }) = body.get_surface(key) else {
+                    unreachable!("a plane")
+                };
+                let up = frame.axis() * (apex - frame.origin()).dot(frame.axis()).signum();
+                for &off in &offs {
+                    let frame = frame.with_origin(frame.origin() + up * (into * off));
+                    let crossed = body
+                        .with_surface_moved_for_tests(key, geom::Surface::Plane { frame })
+                        .unwrap();
+                    let verdict = ask(&crossed);
+                    assert_ne!(verdict, Embedding::Embedded, "{what}, moved {off:e}");
+                }
+            }
+        }
+    }
+}
+
 /// **Two parts of a cone glued along their half-planes refuse by name at
 /// the apex**, in both orders: the edges of the glued half-planes that the
 /// record puts on the other part bound the cone's fans, which have no
@@ -795,6 +989,111 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
         assert!(
             matches!(refused.kind(), topo::BooleanErrorKind::VertexPairAtConeApex),
             "{refused:?}"
+        );
+    }
+}
+
+/// The 45° cone twice as high as [`cone`]'s, its apex at the same place.
+fn tall_cone() -> topo::Body<f64> {
+    revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    )
+}
+
+/// **A cone less a shorter one tipped at its apex is embedded**: two of half a
+/// right angle's aperture, 1 and 2 high, the taller turned 0.6 about the apex.
+/// The cut leaves a notch in the taller wall between two rulings that meet at the
+/// apex, so every cell at the apex between them is near both, at any size. Red,
+/// out of cell pairs, if no such cell is dropped or parted there.
+#[test]
+fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tall = moved(
+        &one_wrap_edge(tall_cone(), true).0,
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
+    );
+    let short = finished("the shorter", one_wrap_edge(cone(45.0), true).0, tol());
+    let Ok(BooleanResult::Body(built)) = subtract(&tall, &short, tol()) else {
+        panic!("the difference builds")
+    };
+    let report = embedded(
+        &built.body.geometric(),
+        built.body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
+}
+
+/// **Two cones united at one apex are not refused beside it**: two of
+/// half-angles 20 and 50 about two turns of half their sum, and two of 45
+/// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
+/// the other's face at the apex, and the other cone goes on under it where that
+/// face does not. None is refused on that seam's rest. The first two are embedded,
+/// their section an ellipse that each cone is read along; the third, whose section
+/// is a hyperbola, is embedded or refused at it for the certificate there
+/// (`Uncertified` at `Departure`), which it is today at `ε` 1e-9, 1e-6 and
+/// 1.37e-12 alike. Red where no cell within the band of a cone's apex is placed
+/// off its face, and for the first two where a section ellipse is read by its
+/// enclosures alone.
+#[test]
+fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let skew = Vec3::new(1.0, 0.3, 1.0).normalize();
+    let half = 35f64.to_radians();
+    for (what, still, turned, axis, turn, elliptic) in [
+        ("20 and 50 about z", cone(20.0), cone(50.0), z, half, true),
+        ("20 and 50 aslant", cone(20.0), cone(50.0), skew, half, true),
+        (
+            "45 and 45, twice as tall",
+            cone(45.0),
+            tall_cone(),
+            z,
+            1.1,
+            false,
+        ),
+    ] {
+        let a = finished("a", one_wrap_edge(still, true).0, tol());
+        let b = moved(
+            &one_wrap_edge(turned, true).0,
+            Affine3::rotation_about_axis(NORTH, axis, turn),
+        );
+        let Ok(BooleanResult::Body(built)) = union(&a, &b, tol()) else {
+            panic!("{what}: the union builds")
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        let at_its_section = matches!(
+            report.verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                arm: CertificateArm::Departure,
+                ..
+            })
+        );
+        assert!(
+            report.verdict == Embedding::Embedded || (at_its_section && !elliptic),
+            "{what}: {:?}",
+            report.verdict
         );
     }
 }

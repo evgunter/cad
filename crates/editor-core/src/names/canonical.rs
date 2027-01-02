@@ -129,9 +129,12 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         }
         RoleSeg::Merged(set) => RoleSeg::Merged(sorted_set(set)),
         RoleSeg::BandFace(set) => RoleSeg::BandFace(sorted_set(set)),
-        RoleSeg::BandCross { edge, band } => RoleSeg::BandCross {
+        RoleSeg::RimStrip(set) => RoleSeg::RimStrip(sorted_set(set)),
+        RoleSeg::WallEnd(set) => RoleSeg::WallEnd(sorted_set(set)),
+        RoleSeg::BandCross { edge, band, sense } => RoleSeg::BandCross {
             edge,
             band: sorted_set(band),
+            sense: sorted_sense(sense),
         },
         RoleSeg::BandSlit { edge, band } => RoleSeg::BandSlit {
             edge,
@@ -169,9 +172,10 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimCrossing { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
-        | RoleSeg::Copy(_)
+        | RoleSeg::OfPart(_)
         | name_free_seg!() => seg,
     }
 }
@@ -222,7 +226,7 @@ mod tests {
                 of: NameRef::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, member),
-                    path: vec![RoleSeg::Cap(CapEnd::Start)],
+                    path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                 }),
             }],
         }
@@ -318,7 +322,7 @@ mod tests {
                 EntityKind::Face,
                 9,
                 vec![
-                    RoleSeg::Cap(CapEnd::Start),
+                    RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section),
                     RoleSeg::Fragment(Qualifier::Borders(w)),
                 ],
             )

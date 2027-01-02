@@ -8,7 +8,7 @@
 use eframe::egui;
 use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{ArcData, Step, Target, TipState, Verb};
+use pncad::profile::{ArcData, DirectedTarget, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
@@ -1394,7 +1394,9 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         |end: &Target<f64>| matches!(end, Target::Point(end) if end.equals_exactly(*start));
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
-        Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
+        Step::ArcOnto(at @ DirectedTarget::Point { p, .. }) if p.equals_exactly(*start) => {
+            Step::ArcOnto(sketch::re_ended(at, Target::Start))
+        }
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
         }),
@@ -1808,7 +1810,7 @@ pub(crate) fn step_rows_ui(
                     ui.set_max_width(VERB_MENU_WIDTH);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let driven = args.driven(place);
-                    for &option in Verb::ALL {
+                    for &option in sketch::offered_verbs() {
                         let picked = || {
                             reverb(
                                 (index, option, state, read),
@@ -2515,7 +2517,7 @@ mod tests {
             let mut grown = Vec::new();
             for chain in &chains {
                 let tip = sketch::tip_state_at(chain, chain.len(), tol);
-                for &verb in Verb::ALL {
+                for &verb in sketch::offered_verbs() {
                     if tip.is_none() || sketch::admits_at(tip, verb).is_err() {
                         continue;
                     }
@@ -2818,7 +2820,10 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{
+        ArcData, DirectedTarget, Direction, PathErrorKind, SketchPlane, Step, Target, TipState,
+        Verb,
+    };
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -3077,7 +3082,7 @@ mod tests {
 
     /// **The verb menu lists every verb by its phrase, its sentence
     /// beside it** — opened on a lone `start at` row, every verb of
-    /// `Verb::ALL` is offered (greyed or live) under
+    /// `sketch::offered_verbs` is offered (greyed or live) under
     /// [`Verb::phrase`], and its [`Verb::meaning`] is painted with
     /// it (cut to the row with `…`, whole on hover), so a person
     /// choosing reads what each does without hovering.
@@ -3093,7 +3098,7 @@ mod tests {
                 &mut steps,
             );
         });
-        for &verb in Verb::ALL {
+        for &verb in sketch::offered_verbs() {
             let phrase = verb.phrase();
             assert!(
                 opened.lines().any(|line| line == phrase),
@@ -3783,7 +3788,7 @@ mod tests {
             &doc,
             Node::Shell {
                 thickness: crate::test_support::len(0.001),
-                open: pncad::document::Operand::select(extrude, vec![wall.clone()]),
+                open: crate::test_support::flat(extrude, vec![wall.clone()]),
             },
             tol,
         );
@@ -4024,7 +4029,7 @@ mod tests {
             matches!(
                 session.committed_doc().node(carrier),
                 Some(Node::Shell { open, .. })
-                    if session.committed_doc().selection(*open).map(|s| s.names.clone())
+                    if session.committed_doc().selection(open.opening().expect("opened").faces).map(|s| s.names.clone())
                         == Some(vec![wall.clone()])
             ),
             "the carrier's name is untouched"
@@ -4359,11 +4364,12 @@ mod tests {
             "a removed step is said by its tag: {name}",
             name = pncad::document::Said(&name, pncad::document::Speaker::TAG).sentence()
         );
-        let Some(Node::Shell { open: face, .. }) = before.node(carrier) else {
+        let Some(Node::Shell { open, .. }) = before.node(carrier) else {
             panic!("the carrier is a shell")
         };
+        let face = open.opening().expect("the shell opens a face").faces;
         let expected = vec![Maintenance::StrandedSelection {
-            var: before.spoken_var(*face),
+            var: before.spoken_var(face),
             readers: vec![before.spoken(carrier)],
             name,
             took: pncad::document::Took::Step,
@@ -4575,7 +4581,7 @@ mod tests {
             &doc,
             Node::Shell {
                 thickness: crate::test_support::len(0.001),
-                open: pncad::document::Operand::select(extrude, vec![wall]),
+                open: crate::test_support::flat(extrude, vec![wall]),
             },
             tol,
         );
@@ -5265,10 +5271,9 @@ mod tests {
     #[test]
     fn every_field_names_the_argument_the_slot_walk_names() {
         use pncad::document::LoopProgram;
-        use pncad::profile::{ArcMode, Verb};
+        use pncad::profile::ArcMode;
 
-        let mut steps: Vec<Step<f64>> = Verb::ALL
-            .iter()
+        let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         for &mode in ArcMode::ALL {
@@ -5496,11 +5501,11 @@ mod tests {
     }
 
     /// review 6295: removing the outer loop of a plate with two holes
-    /// leaves two outers; the editor's preview refuses, and the removal
-    /// lands, the door reading no value (`[recipe.doors]`), so the
-    /// profile refuses at evaluation the way the preview did.
+    /// leaves two regions, one in each hole's place: the editor's preview
+    /// draws them, and once the removal lands the profile evaluates to
+    /// them.
     #[test]
-    fn review_6295_removing_the_outer_of_two_holes_refuses_in_the_preview() {
+    fn review_6295_removing_the_outer_of_two_holes_leaves_two_regions() {
         let (mut session, profile, _driven) = three_loop_plate();
         let before = session.committed_doc().clone();
         let mut drafts = Drafts::default();
@@ -5515,8 +5520,8 @@ mod tests {
             1e-4,
         );
         assert!(
-            matches!(&preview, Ok(p) if p.invalid.is_some()),
-            "the preview refuses: {preview:?}"
+            matches!(&preview, Ok(p) if p.invalid.is_none() && p.loops.len() == 2),
+            "the preview draws both: {preview:?}"
         );
         let out = remove_and_land(&mut session, &mut Drafts::default(), profile, 0)
             .expect("the door reads no value");
@@ -5532,10 +5537,11 @@ mod tests {
             &pncad::document::EvalOptions::default(),
             Tol::witness(),
         );
-        assert!(
-            ev.node_error(profile).is_some(),
-            "two outers refuse at evaluation"
-        );
+        let Some(pncad::document::ValuePayload::Profile(p)) = ev.value(profile).map(|v| &v.payload)
+        else {
+            panic!("the profile evaluates: {:?}", ev.node_error(profile));
+        };
+        assert_eq!(p.validated.regions().len(), 2);
     }
 
     #[test]
@@ -6308,7 +6314,10 @@ mod tests {
             }) => Step::ArcTo(ArcData::End {
                 target: Target::Point(far),
             }),
-            Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
+            Step::ArcOnto(DirectedTarget::Point { .. }) => Step::ArcOnto(DirectedTarget::Point {
+                p: far,
+                dir: Direction::Angle(HUGE),
+            }),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
                 along: pncad::geom_core::Vec2::new(HUGE, HUGE),
@@ -6350,8 +6359,7 @@ mod tests {
             length: pncad::quantity::MM,
             angle: pncad::quantity::DEG,
         };
-        let mut kinds: Vec<Step<f64>> = Verb::ALL
-            .iter()
+        let mut kinds: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
             .collect();
         kinds.extend([
@@ -6360,7 +6368,13 @@ mod tests {
             Step::ArcTo(ArcData::End {
                 target: Target::Start,
             }),
-            Step::ArcOnto(Target::Start),
+            Step::ArcOnto(DirectedTarget::Start {
+                dir: Direction::Angle(1.0),
+            }),
+            Step::ArcOnto(DirectedTarget::Start {
+                dir: Direction::Toward { dx: 0.0, dy: 1.0 },
+            }),
+            Step::ArcOnto(DirectedTarget::StartArriving),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
                 b: 0.5,

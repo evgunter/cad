@@ -28,7 +28,7 @@
 //!   closed-form deviation bound: [`sagitta_step`] and [`ellipse_step`]
 //!   here, [`curvature_step`] for a second-derivative bound,
 //!   [`torus_grid_steps`] for the torus chart, and
-//!   [`crate::nurbs_cert::NurbsFaceBound::grid_steps`] for a certified
+//!   [`crate::nurbs_cert::NurbsFaceBound::split_steps`] for a certified
 //!   NURBS patch. A step is its theorem's and nothing else: a vacuous
 //!   one is `+∞`.
 //! - a **count** — how many chords or grid divisions a span is cut
@@ -970,8 +970,9 @@ pub(crate) fn torus_grid_steps(target: f64, major: f64, minor: f64) -> (f64, f64
 /// A cone face's largest radius: the largest radius on its outer loop.
 /// A circle's is its radius; a ruling's runs monotone between its ends,
 /// which its neighbours hold, so it adds none; any other edge's is the
-/// largest `|v|·sin α` over its stored chart image's box on the edge's
-/// interval ([`geom_brep::Pcurve::chart_box`]), `v` being slant metres.
+/// largest `|r + v·sin α|` ([`geom::Cone::radius_along`]) over its stored
+/// chart image's box on the edge's interval
+/// ([`geom_brep::Pcurve::chart_box`]).
 /// A cone face whose lift is two rows has its widest side on a rim, so
 /// this is that face's `ρ_max`; the chord pass and the chart lane read
 /// it through the face's chart row
@@ -987,7 +988,7 @@ pub(crate) fn torus_grid_steps(target: f64, major: f64, minor: f64) -> (f64, f64
 pub(crate) fn cone_face_rho_max(
     body: &topo::Body<f64>,
     fk: topo::FaceKey,
-    slope: geom::ConeSlope<f64>,
+    cone: &geom::Cone<f64>,
 ) -> Result<f64, TessellateError> {
     let mut rho_max: Option<f64> = None;
     for (hek, ek, curve) in outer_loop_curves(body, fk)? {
@@ -1006,7 +1007,8 @@ pub(crate) fn cone_face_rho_max(
                     "a cone face's edge that is neither a circle nor a ruling carries no \
                      stored chart image, so the face's radius range is unread",
                 )?;
-                w.v_min.abs().max(w.v_max.abs()) * slope.sin()
+                let radius = |v| cone.radius_along(v).abs();
+                radius(w.v_min).max(radius(w.v_max))
             }
         };
         rho_max = Some(rho_max.map_or(rho, |m: f64| m.max(rho)));

@@ -31,6 +31,11 @@ with the brick `x 0.3..1.3, y 0.5..2, z 0.5..1.5`, whose edge at
 | 3e4 ε (3e-5 m) | refuses `Spent` |
 | 1e-3 m and more | builds, at its volume |
 
+At 1.37e-12 the pose at 3e-5 m builds, in both orders, at its volume, since a
+box is read along the one direction the edge and the wall stand apart in
+(2026-12-29). At 1e-9 and 1e-6 it refuses as in the table. Why the coarser two
+do not follow was not traced.
+
 An edge that only crosses the wall there refuses `Floor` at 30 and 300 ε as
 well (`an_edge_beside_the_trim_has_its_outcome` holds both), and builds from
 3e4 ε. Between those it was not run: by the walk's floor it should build from
