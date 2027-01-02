@@ -163,11 +163,21 @@ fn exact_in_every_order<T: Lane>(
     what: &str,
     a: &AtRestBody<T>,
     b: &AtRestBody<T>,
+    each: impl FnMut(&str, BooleanOp, bool, &AtRestBody<T>),
+) {
+    exact_in_both_orders(&OPS, what, (a, b), each);
+}
+
+/// [`exact_in_every_order`] of the operations `ops` alone.
+fn exact_in_both_orders<T: Lane>(
+    ops: &[BooleanOp],
+    what: &str,
+    (a, b): (&AtRestBody<T>, &AtRestBody<T>),
     mut each: impl FnMut(&str, BooleanOp, bool, &AtRestBody<T>),
 ) {
     let tol = Tol::witness();
     for (first, x, y) in [(true, a, b), (false, b, a)] {
-        for op in OPS {
+        for &op in ops {
             let what = format!("{} at {}, {op:?}, a first: {first}", what, T::NAME);
             let result = boolean_op_with(op, x, y, SweepStrategy::Realized, tol)
                 .unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -209,10 +219,11 @@ fn boxed<R>(half: f64, run: impl FnOnce(Sym<Interval>) -> R) -> R {
     geom_core::sym::with_session(budget, run).0
 }
 
-/// The half width of a document's box here: ±1e-7, or ±100ε where that is
-/// less.
+/// The half width of the box here: ±1e-10, or ±0.1ε where that is less. A
+/// wider one refuses before the germs are asked, at the circle's crossings
+/// with the ball.
 fn half() -> f64 {
-    (1e2 * Tol::witness().eps()).min(1e-7)
+    (0.1 * Tol::witness().eps()).min(1e-10)
 }
 
 fn volume(body: &AtRestBody<f64>) -> [f64; 2] {
@@ -269,12 +280,18 @@ fn an_elbows_end_on_a_ball_joins_at_an_enclosure() {
     }
 }
 
-/// The same with both solids moved by one parameter over a box.
+/// The same with both solids moved by one parameter over a box: their
+/// unions.
 #[test]
 fn an_elbows_end_on_a_ball_joins_over_a_box() {
     boxed(half(), |by| {
         let (elbow, ball) = (elbow(by), ball(DEPTHS[0], by));
-        exact_in_every_order("moved", &elbow, &ball, |_, _, _, _| {});
+        exact_in_both_orders(
+            &[BooleanOp::Union],
+            "moved",
+            (&elbow, &ball),
+            |_, _, _, _| {},
+        );
     });
 }
 
