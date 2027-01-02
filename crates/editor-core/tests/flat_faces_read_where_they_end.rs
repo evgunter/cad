@@ -509,7 +509,7 @@ fn a_leaning_face_is_read_in_its_own_bodys_frame() {
     let triangle = || vec![polygon(&[(EAST - h, -h), (EAST + h, -h), (EAST - h, h)])];
     // What the hole leaves has its middle `hole·off/(whole − hole)` west.
     let west = |hole: f64| -hole * off / (4.0 * h * h - hole);
-    let around = vec![(-h, -h), (h, -h), (h, h), (-h, h)];
+    let around = [(-h, -h), (h, -h), (h, h), (-h, h)];
     for (what, face, corners, mean) in [
         (
             "square hole",
@@ -571,7 +571,7 @@ fn a_leaning_face_is_read_in_its_own_bodys_frame() {
 /// for a tilt of exactly zero alone.
 #[test]
 fn a_gap_has_a_slope_where_its_faces_points_have_none() {
-    use editor_core::{ProgramStep, ProgramTarget, Seeding, VarDecl};
+    use editor_core::{ProgramStep, ProgramTarget, VarDecl};
     let eps = Tol::witness().eps();
     let at = |x: f64, y: f64| [len(x), len(y)];
     let size = |dim| Formula::named(VarName::from_static(LEAN), dim);
