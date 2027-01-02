@@ -16,9 +16,20 @@
 //! - `near`: the same, a piece shifted by 0.3 to 1000 ε;
 //! - `graft`: the body's added pieces as separate solids of one body, grafted;
 //! - `rest`: as `graft`, a piece in two resting on the wall by a face;
+//! - `tilt`: as `line`, a piece turned by 0.3 to 1000 ε about a point of the
+//!   line;
+//! - `both`: as `line`, the tool too a wall with two or three wedges;
+//! - `lap`: a body of grafted solids, two of them overlapping at the line. What
+//!   two of its solids hold may be in a result once or with each, and `LAPPED`
+//!   says that a volume is one of those;
+//! - `step`: the wall and the wedge stand on a block, the line's end at its top;
+//! - `row`: the tracker row's sweep, seeds 0 to 287;
 //! - `curved`: the wall a cylinder, the line one of its rulings.
 //!
-//! `CAD_TOLERANCE_EPS` picks the ε.
+//! `CAD_TOLERANCE_EPS` picks the ε. With `RECORD` set, a grafted body records
+//! its own solids' touches where the census can. Each result's records are
+//! checked against its cells' points: none names two cells that lie apart, and
+//! none is there twice.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -102,6 +113,28 @@ impl Piece {
         match self {
             Self::Prism(f, p, z) => Self::Prism([add(f[0]), f[1], f[2], f[3]], p.clone(), *z),
             Self::Tet(t) => Self::Tet(t.map(add)),
+            Self::Disk(..) => self.clone(),
+        }
+    }
+
+    /// Turned by the small `w` about `at`, to first order, its frame unit.
+    fn leaned(&self, w: P3, at: P3) -> Self {
+        let turn = |v: P3| {
+            let d = cross(w, v);
+            [v[0] + d[0], v[1] + d[1], v[2] + d[2]]
+        };
+        let about = |p: P3| {
+            let q = turn(sub(p, at));
+            [q[0] + at[0], q[1] + at[1], q[2] + at[2]]
+        };
+        match self {
+            Self::Prism(f, p, z) => {
+                let n = unit(turn(f[3]));
+                let u = turn(f[1]);
+                let v = unit(cross(n, u));
+                Self::Prism([about(f[0]), cross(v, n), v, n], p.clone(), *z)
+            }
+            Self::Tet(t) => Self::Tet(t.map(about)),
             Self::Disk(..) => self.clone(),
         }
     }
@@ -385,6 +418,86 @@ fn scene(family: &str, seed: u64, eps: f64) -> Scene {
         let (a, b) = bearings(r, from, from + 180.0);
         tool.push((wedge(r, a, b, z, curved), true));
     }
+    if family == "tilt" {
+        let k = r.of(&[0.3, 0.9, 1.5, 3.0, 10.0, 1000.0]) * eps;
+        let a = r.within(0.0, std::f64::consts::TAU);
+        let w = [k * a.cos(), k * a.sin(), 0.0];
+        let at = [0.0, 0.0, r.of(&[0.0, 0.5, 1.0])];
+        if r.chance(0.5) {
+            let last = body.len() - 1;
+            body[last].0 = body[last].0.leaned(w, at);
+        } else {
+            tool[0].0 = tool[0].0.leaned(w, at);
+        }
+    }
+    if family == "both" {
+        // The tool's own wall, its face on the line too, and its wedges.
+        let side = r.within(0.0, 360.0);
+        let (c, s) = dir(side);
+        let at = |x: f64, y: f64| (x * c - y * s, x * s + y * c);
+        let z = heights(r);
+        let own = vec![at(-0.7, -0.6), at(0.8, -0.6), at(0.8, 0.0), at(-0.7, 0.0)];
+        tool = vec![(Piece::Prism(WORLD, own, z), true)];
+        for _ in 0..r.of(&[1, 2, 2]) {
+            let z = heights(r);
+            let (a, b) = bearings(r, side + 1.0, side + 179.0);
+            tool.push((wedge(r, a, b, z, false), true));
+        }
+        let z = heights(r);
+        let (a, b) = bearings(r, turn + 1.0, turn + 179.0);
+        body.push((wedge(r, a, b, z, false), true));
+    }
+    if family == "lap" {
+        let z = heights(r);
+        let (from, to) = if r.chance(0.5) {
+            (1.0, 179.0)
+        } else {
+            (150.0, 320.0)
+        };
+        let (a, b) = bearings(r, turn + from, turn + to);
+        body.push((wedge(r, a, b, z, false), true));
+    }
+    if family == "step" {
+        let base = vec![(-2.0, -2.1), (2.2, -2.1), (2.2, 1.9), (-2.0, 1.9)];
+        let top = rim.0;
+        body.insert(0, (Piece::Prism(WORLD, base, (top - 1.0, top)), true));
+        // The wall stands level on the block, and so does the last wedge.
+        let (c, s) = dir(turn);
+        let f = [[0.0; 3], [-c, -s, 0.0], [0.0, 0.0, 1.0], [-s, c, 0.0]];
+        let side = vec![(-1.4, top), (1.6, top), (1.6, rim.1), (-1.4, rim.1)];
+        body[1].0 = Piece::Prism(f, side, (-1.7, 0.0));
+        let (a, b) = bearings(r, turn + 1.0, turn + 179.0);
+        let high = r.of(&[rim.1, rim.1 + 0.2, rim.1 - 0.1]);
+        body.truncate(2);
+        body.push((wedge(r, a, b, (top, high), true), true));
+        let (a, b) = bearings(r, 0.0, 360.0);
+        let low = r.of(&[top, top, top + 0.1, top - 0.3]);
+        let high = r.of(&[rim.1, rim.1, rim.1 + 0.2]);
+        tool = vec![(wedge(r, a, b, (low, high), true), true)];
+    }
+    if family == "row" {
+        let flat = |c: &[(f64, f64)], z| (Piece::Prism(WORLD, c.to_vec(), z), true);
+        let full = (0.0, 1.0);
+        let (k, width) = (seed % 24, [30.0, 45.0, 90.0][(seed / 24 % 3) as usize]);
+        let z = [(0.0, 1.0), (0.4, 1.0), (0.0, 0.6), (0.3, 0.7)][(seed / 72 % 4) as usize];
+        let (p, q) = (dir(15.0 * k as f64), dir(15.0 * k as f64 + width));
+        return Scene {
+            body: vec![
+                flat(&[(-3.0, 0.0), (3.0, 0.0), (3.0, 3.0), (-3.0, 3.0)], full),
+                flat(&[(0.0, 0.0), (-0.5, -2.0), (0.5, -2.0)], full),
+                flat(
+                    &[(-1.0, -3.0), (4.0, -3.0), (4.0, -2.0), (-1.0, -2.0)],
+                    full,
+                ),
+                flat(&[(2.5, -2.0), (4.0, -2.0), (4.0, 1.0), (2.5, 1.0)], full),
+            ],
+            tool: vec![flat(
+                &[(0.0, 0.0), (0.9 * p.0, 0.9 * p.1), (0.9 * q.0, 0.9 * q.1)],
+                z,
+            )],
+            pose: Pose::rest(),
+        };
+    }
     if family == "near" {
         let k = r.of(&[0.3, 0.9, 1.5, 3.0, 10.0, 1000.0]) * eps;
         let a = r.within(0.0, std::f64::consts::TAU);
@@ -420,6 +533,102 @@ fn short(e: &impl core::fmt::Debug) -> String {
     }
     out.truncate(150);
     out
+}
+
+/// `body` holding the records of its own solids' touches, or as it is where the
+/// census leaves one unread.
+fn recorded(body: AtRestBody<f64>, tol: Tol) -> AtRestBody<f64> {
+    let groups: std::collections::BTreeMap<_, u32> =
+        body.solids().map(|(s, _)| s).zip(0..).collect();
+    let got = topo::record_at_rest(
+        &body,
+        &topo::ContactRecords::default(),
+        |records| {
+            topo::validate_pseudomanifold(&body, records, tol)
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(tol).unwrap(),
+    );
+    if !got.findings.is_empty() {
+        return body;
+    }
+    topo::finish(
+        topo::Built::of(body.clone().into_body()).recording(got.records),
+        tol,
+    )
+    .unwrap_or(body)
+}
+
+/// The records that name two cells lying apart, or that are there twice: each
+/// vertex against a vertex, a straight edge or a plane, each pair of straight
+/// edges for a stretch in common or a crossing.
+fn bad_records(body: &Body<f64>, records: &topo::ContactRecords, eps: f64) -> Vec<String> {
+    use topo::ContactKind as K;
+    let at = |v| {
+        let p = topo::readback::vertex_point(body, v).unwrap();
+        [p.x, p.y, p.z]
+    };
+    let ends = |e| {
+        let (v, w) = body.edge_vertices(e).unwrap();
+        [at(v), at(w)]
+    };
+    let len = |v: P3| dot(v, v).sqrt();
+    // How far `p` lies from the segment.
+    let off = |p: P3, [a, b]: [P3; 2]| {
+        let d = sub(b, a);
+        let t = (dot(sub(p, a), d) / dot(d, d)).clamp(0.0, 1.0);
+        len(sub(p, [0, 1, 2].map(|i| a[i] + t * d[i])))
+    };
+    let near = 1e-13 + 20.0 * eps;
+    let mut seen: Vec<String> = Vec::new();
+    let mut bad = Vec::new();
+    for kind in records.kinds() {
+        let name = match kind {
+            K::EdgeEdge(a, b) => {
+                let mut both = [format!("{a:?}"), format!("{b:?}")];
+                both.sort();
+                both.join(" ")
+            }
+            K::VertexVertex(a, b) => {
+                let mut both = [format!("{a:?}"), format!("{b:?}")];
+                both.sort();
+                both.join(" ")
+            }
+            other => format!("{other:?}"),
+        };
+        if seen.contains(&name) {
+            bad.push("twice".to_owned());
+        }
+        seen.push(name);
+        match kind {
+            K::VertexVertex(a, b) if len(sub(at(a), at(b))) > near => bad.push("VV".into()),
+            K::VertexEdge(v, e) if off(at(v), ends(e)) > near => bad.push("VE".into()),
+            K::EdgeEdge(a, b) => {
+                let (p, q) = (ends(a), ends(b));
+                // On one line, they share a stretch: two ends of the four on
+                // the other edge, apart from each other.
+                let on: Vec<P3> = p
+                    .iter()
+                    .filter(|x| off(**x, q) <= near)
+                    .chain(q.iter().filter(|x| off(**x, p) <= near))
+                    .copied()
+                    .collect();
+                let stretch = on
+                    .iter()
+                    .any(|x| on.iter().any(|y| len(sub(*x, *y)) > near));
+                let (d, e) = (sub(p[1], p[0]), sub(q[1], q[0]));
+                let n = cross(d, e);
+                let crosses = len(n) > 1e-4 && (dot(sub(q[0], p[0]), n) / len(n)).abs() <= near;
+                if !stretch && !crosses {
+                    bad.push("EE".into());
+                }
+            }
+            _ => {}
+        }
+    }
+    bad
 }
 
 /// The kinds of finding the census named, each once, an unrecorded contact
@@ -463,6 +672,9 @@ fn verdict(
     if let Err(e) = topo::validate_pseudomanifold(&built.body, built.contacts(), tol) {
         say = format!("{say}, CENSUS {}", kinds(&e));
     }
+    for bad in bad_records(&built.body, built.contacts(), tol.eps()) {
+        say = format!("{say}, BADRECORD {bad}");
+    }
     (say, Some(built.body.clone()))
 }
 
@@ -470,6 +682,7 @@ fn run(family: &str, seed: u64) -> Vec<String> {
     let tol = Tol::witness();
     let eps = tol.eps();
     let curved = family == "curved";
+    let record = std::env::var_os("RECORD").is_some();
     let slack = if curved { 2e-4 } else { 1e-8 + 100.0 * eps };
     let s = scene(family, seed, eps);
     let mut lines = Vec::new();
@@ -483,11 +696,11 @@ fn run(family: &str, seed: u64) -> Vec<String> {
                 body = Some(p);
                 continue;
             };
-            if matches!(family, "graft" | "rest") && *add {
+            if matches!(family, "graft" | "rest" | "lap") && *add {
                 let mut both = b.clone().into_body();
                 topo::instance::graft_disjoint(&mut both, &p.into_body()).unwrap();
                 match topo::finish(topo::Built::of(both), tol) {
-                    Ok(b) => body = Some(b),
+                    Ok(b) => body = Some(if record { recorded(b, tol) } else { b }),
                     Err(e) => {
                         lines.push(format!("{seed:06} {name} {i}: REFUSED graft {}", short(&e)));
                         return lines;
@@ -552,7 +765,36 @@ fn run(family: &str, seed: u64) -> Vec<String> {
         let say = catch_unwind(AssertUnwindSafe(|| {
             verdict(op(x, y, tol), want, slack, tol).0
         }));
-        let say = say.unwrap_or_else(|_| "PANIC".into());
+        let mut say = say.unwrap_or_else(|_| "PANIC".into());
+        if family == "lap" && say.starts_with("WRONG volume ") {
+            // The solids of the body that hold a point: one more for each
+            // piece grafted, none past a cut.
+            let solids = |set: usize| {
+                s.body
+                    .iter()
+                    .enumerate()
+                    .fold(0_usize, |h, (j, p)| match (set >> j & 1, p.1) {
+                        (0, _) => h,
+                        (_, true) => h + 1,
+                        (_, false) => 0,
+                    })
+            };
+            let more = |f: &dyn Fn(bool) -> bool| {
+                (2..=3)
+                    .map(|m| count(&all, |set| solids(set) >= m && f(held(&s.tool, set >> n))))
+                    .sum::<f64>()
+            };
+            let got: f64 = say[13..].split(',').next().unwrap().parse().unwrap();
+            let within: &[f64] = &match tag {
+                "B+T" | "T+B" => [want + more(&|_| true), want + more(&|t| !t)],
+                "B-T" => [want + more(&|t| !t); 2],
+                "T-B" => [want; 2],
+                _ => [want + more(&|t| t); 2],
+            };
+            if within.iter().any(|w| (w - got).abs() <= slack) {
+                say = say.replacen("WRONG", "LAPPED", 1);
+            }
+        }
         lines.push(format!("{seed:06} {tag}: {say}"));
     }
     lines
