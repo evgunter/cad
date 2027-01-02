@@ -62,8 +62,9 @@ use pncad::prelude::{
     select, start,
 };
 use pncad::profile::ClosedLoop;
-use pncad::topo::{Body, mass_properties};
+use pncad::topo::AtRestBody;
 
+use crate::booleans::volume;
 use crate::world::{body_of, evaluated, prism, turn, with_product};
 use crate::{SceneBody, TourStop, View};
 
@@ -201,28 +202,22 @@ fn build_trim(
 }
 
 /// The split's `half`, read off its value at the half's port.
-fn half_at(ev: &Evaluation<f64>, split: RecipeNodeId, half: SplitHalf) -> Body<f64> {
+fn half_at(ev: &Evaluation<f64>, split: RecipeNodeId, half: SplitHalf) -> AtRestBody<f64> {
     ev.value(split)
         .expect("the split evaluated")
         .payload
         .output_body(u32::from(half.port()))
         .unwrap_or_else(|e| panic!("the {half:?} half holds material: {e}"))
-        .body()
+        .holding()
+        .at_f64()
         .clone()
-}
-
-fn volume(body: &Body<f64>, tol: Tol) -> f64 {
-    mass_properties(&crate::booleans::at_rest(body, tol), tol, crate::printed())
-        .expect("certified mass properties")
-        .enclosure
-        .volume
 }
 
 /// The volume of what `node` makes, inserted into `doc`.
 fn volume_with(doc: &Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> f64 {
     let mut rec = Recording::start(doc, tol);
     let made = rec.insert(node).expect("the insert applies");
-    volume(&body_of(&evaluated(rec.doc(), tol), made, tol), tol)
+    volume(&body_of(&evaluated(rec.doc(), tol), made, tol))
 }
 
 fn assert_volume(what: &str, got: f64, want: f64) {
@@ -235,7 +230,7 @@ fn assert_volume(what: &str, got: f64, want: f64) {
 /// The bracket, evaluated at the K-telemetry scalar: the same document
 /// the tour renders.
 #[cfg(feature = "probe")]
-pub(crate) fn probe_body(tol: Tol) -> Body<pncad::geom_core::k_stats::Probe> {
+pub(crate) fn probe_body(tol: Tol) -> AtRestBody<pncad::geom_core::k_stats::Probe> {
     let (doc, body) = scene_doc(tol);
     let ev = pncad::document::evaluate::<pncad::geom_core::k_stats::Probe>(
         &doc,
@@ -266,9 +261,9 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
 
     // The halves partition the body: each offcut is a trapezoid of
     // parallel sides 3 − CUT and 4 − CUT across a unit-wide leg.
-    let whole = volume(&body_of(&ev, body, tol), tol);
-    let off = volume(&half_at(&ev, split, SplitHalf::Above), tol);
-    let kept = volume(&half_at(&ev, split, SplitHalf::Below), tol);
+    let whole = volume(&body_of(&ev, body, tol));
+    let off = volume(&half_at(&ev, split, SplitHalf::Above));
+    let kept = volume(&half_at(&ev, split, SplitHalf::Below));
     assert_volume("the offcuts", off, 2.0 * DEPTH * ((3.0 - CUT) + 0.5));
     assert_volume("the halves' sum", off + kept, whole);
 
@@ -305,7 +300,7 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
     // fillet's tangent points, d·√2 < CUT − 2.5. Each end is cut off in
     // its side wall, oblique to the chord.
     let delta_v = 4.0 * SETBACK * SETBACK / 2.0 * SQRT_2;
-    let broken = volume(&body_of(&ev, chamfer, tol), tol);
+    let broken = volume(&body_of(&ev, chamfer, tol));
     assert_volume("the chamfered corner piece", broken, kept - delta_v);
     // The offcuts' chords likewise: two solids, each chord's band carved
     // inside its own and cut off at its leg's side walls.
@@ -334,7 +329,7 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
         .insert(Node::chamfer(corner, len(SETBACK), rim))
         .expect("the rims' chamfer applies");
     let rims_doc = rec.finish().expect("its one edit applied").doc;
-    let rimmed = volume(&body_of(&evaluated(&rims_doc, tol), rims, tol), tol);
+    let rimmed = volume(&body_of(&evaluated(&rims_doc, tol), rims, tol));
     assert_volume(
         "the corner piece, both section faces' rims chamfered",
         rimmed,
@@ -391,7 +386,7 @@ pub fn stop(tol: Tol) -> TourStop {
     let ev = evaluated(&doc, tol);
     assert_volume(
         "the bracket",
-        volume(&body_of(&ev, node, tol), tol),
+        volume(&body_of(&ev, node, tol)),
         DEPTH * (5.0 + R * R * (1.0 - PI / 4.0)),
     );
     let trimmed = trimmed_and_broken(&doc, node, tol);
@@ -415,7 +410,7 @@ pub fn stop(tol: Tol) -> TourStop {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("bracket", [0.36, 0.56, 0.86], body)
+            SceneBody::finished("bracket", [0.36, 0.56, 0.86], body)
                 .named(&ev, rims)
                 .of_node(&ev, rims, tol),
         ],

@@ -64,8 +64,9 @@ impl Pose {
         }
     }
 
-    /// The gap the built plane realizes: forming its origin rounds, and
-    /// `apex − origin` is then exact, so this reads it back.
+    /// The gap the built plane realizes off the built cone's apex: forming
+    /// its origin rounds, and `apex − origin` is then exact, so this reads
+    /// it back.
     fn realized_gap(&self) -> f64 {
         let Surface::Plane {
             frame: carrier_frame,
@@ -75,7 +76,10 @@ impl Pose {
             unreachable!()
         };
         let origin = carrier_frame.origin();
-        (self.apex - origin).dot(self.normal)
+        let Surface::Cone(cone) = self.cone() else {
+            unreachable!("a cone")
+        };
+        (cone.apex() - origin).dot(self.normal)
     }
 
     fn served(&self, extent: f64, band: Band) -> Result<PlaneConeSection<f64>, SectionError> {

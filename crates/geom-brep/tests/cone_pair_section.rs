@@ -3997,6 +3997,147 @@ fn an_apex_past_the_regions_sphere_ends_no_branch() {
     }
 }
 
+/// A cone (apex, axis and half angle), its partner, and the region's ball.
+type ApexPose = (
+    (Point3<f64>, Vec3<f64>, f64),
+    Surface<f64>,
+    (Point3<f64>, f64),
+);
+
+/// The section of the cone and its partner over the ball, in both orders,
+/// lists no node, and each of its arcs is cut and ends at the sphere.
+fn is_cut_at_the_sphere(what: &str, ((apex, axis, half), partner, (c, r)): ApexPose) {
+    let cone = cone_about(apex, axis, half);
+    let region = ExtentBall::fixture(c, r);
+    for (order, a, b) in [("", &cone, &partner), (", turned about", &partner, &cone)] {
+        let what = format!("{what}{order}");
+        let Ok(SectionRead::Built(section)) = read(a, b, region) else {
+            panic!("{what}: it is read")
+        };
+        assert!(section.nodes().is_empty(), "{what}: no node is listed");
+        let listed = section.counted().unwrap();
+        let carried = carried_on_both(&what, &section);
+        cut_ends_meet_the_marchs_ends(&what, (a, b), region, &carried, listed);
+    }
+}
+
+/// **A branch that leaves the region as it enters an apex's cube ends at the
+/// sphere**: the apex lies on the partner, outside the ball, and the sphere
+/// passes so near the cube's face that the chord is inside the ball there and
+/// the state that settles from it is outside.
+///
+/// Red where the settled state is not held against the sphere: an arc then ends
+/// 2e-6 to 3e-5 m off it, and nothing refuses. At ε 1e-6 the section of neither
+/// is decided.
+#[test]
+fn a_branch_that_leaves_the_region_at_an_apexs_cube_ends_at_the_sphere() {
+    if band().zero() > 1e-7 {
+        return;
+    }
+    let rod = (
+        (
+            p(
+                -0.43858729185049083,
+                -1.0449106849198664,
+                0.38711974023910095,
+            ),
+            Vec3::new(0.32510720486097916, 0.1163540188882081, -0.9384919006768486),
+            0.7198178440437031,
+        ),
+        cylinder(
+            p(
+                -0.4608610060554354,
+                -0.19392461854552467,
+                -0.0006127148967410417,
+            ),
+            Vec3::new(-0.6670890477157136, -0.7280527852881151, 0.1578966252076338),
+            0.6569266278039596,
+        ),
+        (
+            p(
+                0.12955671604841934,
+                -1.7116378900276834,
+                0.45135509901504667,
+            ),
+            0.8782871213581172,
+        ),
+    );
+    let cone = (
+        (
+            p(
+                0.21261843940461772,
+                -0.09730348695121943,
+                0.4695162419317106,
+            ),
+            Vec3::new(
+                -0.021580149513019016,
+                0.998830626195076,
+                -0.04326288619299567,
+            ),
+            0.722201267799558,
+        ),
+        cone_about(
+            p(0.15087740561243027, 0.25464277787117906, 0.3180198793180029),
+            Vec3::new(0.2572237839232274, -0.7214427032722686, 0.6429279515462196),
+            0.3298155121784379,
+        ),
+        (
+            p(
+                0.005157000509753318,
+                -0.3157754691242577,
+                0.24811042545443893,
+            ),
+            0.3736499510012357,
+        ),
+    );
+    is_cut_at_the_sphere("a cone at a rod", rod);
+    is_cut_at_the_sphere("a cone at a cone", cone);
+}
+
+/// **A cone's apex that its partner misses by microns is passed**, a millimetre
+/// outside the region's ball, which cuts two arcs beside it.
+///
+/// Red where the steps beside an apex that is no node are not graded: the last
+/// step before the sphere reaches past the apex, and no tube is decided about
+/// it. At ε 1e-6 the section is not decided.
+#[test]
+fn an_apex_that_the_partner_misses_by_microns_is_passed() {
+    if band().zero() > 1e-7 {
+        return;
+    }
+    is_cut_at_the_sphere(
+        "a rod past a cone's apex",
+        (
+            (
+                p(
+                    0.006131209104250602,
+                    -0.43817696552421775,
+                    -0.4990281879583005,
+                ),
+                Vec3::new(-0.4203437449819856, 0.8554180765237738, -0.3026070891616494),
+                0.2289642008615573,
+            ),
+            cylinder(
+                p(0.00152389568376494, 0.3740246402584364, -0.331818092064752),
+                Vec3::new(
+                    0.11876563138031286,
+                    -0.8874055007796008,
+                    0.44542811091010115,
+                ),
+                0.5189225589021085,
+            ),
+            (
+                p(
+                    -0.37207125671415614,
+                    -0.5123875946302423,
+                    -1.3995992637712322,
+                ),
+                0.978377388632726,
+            ),
+        ),
+    );
+}
+
 /// **An apex within the band of the region's sphere is a node or a refusal
 /// that names its reading**, and the march and the section never disagree on
 /// which.
