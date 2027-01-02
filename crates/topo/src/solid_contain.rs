@@ -259,7 +259,7 @@ use along::{Crossing, Run, Stretch};
 use geom::cover::to_spheroid;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
-    ConeRoots, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
+    ConeRoots, ConeWay, WallRoots, line_cone_roots, line_elliptic_roots, line_sphere_roots,
     line_spheroid_roots, line_wall_roots,
 };
 use geom_brep::roots::{RootRefusal, Unsettled};
@@ -3958,8 +3958,10 @@ struct RootCross<T: geom_core::Real> {
     /// is read by its chart rectangle ([`RootSide::Spline`]).
     solved: Option<(T, Point3<T>)>,
     side: RootSide,
-    /// Its place among its face's roots: two faces on one carrier read
-    /// the same roots in the same order.
+    /// Which of its carrier's crossings it is, one number to every face on
+    /// the carrier: its place among the roots, which each such face reads in
+    /// one order, and on a cone, where a face may read one root and another
+    /// both, the way the ray makes it ([`ConeWay`]).
     ordinal: usize,
 }
 
@@ -4835,7 +4837,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                     let Some(ball) = region.apex_ball() else {
                         unreachable!("a cone face's region holds its ball about the apex")
                     };
-                    let mut push = |t: T, stretch: Stretch<T>| {
+                    let mut push = |t: T, stretch: Stretch<T>, ordinal| {
                         roots.push(RootCross {
                             face,
                             t: value(t),
@@ -4843,20 +4845,24 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                             stretch: stretch.map(value),
                             solved: Some((t, line.at(t))),
                             side: RootSide::Cone,
-                            ordinal: roots.len() - first,
+                            ordinal,
                         });
                     };
                     match cone_door(ray, ((cone, slope), face), ball, band)? {
-                        // In no order: the quadratic's lead may be negative.
+                        // The way in and the way out, either of them first
+                        // along the ray.
                         ConeRoots::Two(ts) => {
-                            for (t, stretch) in ts.into_iter().zip(Stretch::halves(ts)) {
-                                push(t, stretch);
-                            }
+                            let [into, out] = Stretch::halves(ts);
+                            push(ts[0], into, ConeWay::In as usize);
+                            push(ts[1], out, ConeWay::Out as usize);
                         }
-                        // Nothing says where off the run the other is.
-                        ConeRoots::One(t) => push(t, Stretch::over(cone_run(line, ball))),
+                        // Nothing says where off the run the other is, and a
+                        // longer face of the cone may read both.
+                        ConeRoots::One(t, way) => {
+                            push(t, Stretch::over(cone_run(line, ball)), way as usize);
+                        }
                         ConeRoots::Miss => missed.push(face),
-                        ConeRoots::Apex(t) => push(t, Stretch::whole()),
+                        ConeRoots::Apex(t) => push(t, Stretch::whole(), 0),
                     }
                     return Ok(());
                 }
@@ -5603,8 +5609,8 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
     )?;
     let geo_of = |f: FaceKey| faces.geo_of(f);
     // A carrier crossing as one point of its carrier: faces on one carrier
-    // (a seam split) cross it at the same crossings, read in the same
-    // order, so the crossing is the carrier and its place among them.
+    // (a seam split) cross it at the same crossings, each of one number to all
+    // of them ([`RootCross::ordinal`]), so the crossing is the carrier and that.
     let surface = |f: FaceKey| body.get_face(f).map(|fc| fc.surface);
     let key = |f: FaceKey, c: Cross| {
         (
@@ -5955,7 +5961,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 // decide it either way.
                 let ts = match cone_door(ray, ((cone, slope), face), ball, band)? {
                     ConeRoots::Two(ts) => ts.to_vec(),
-                    ConeRoots::One(t) => vec![t],
+                    ConeRoots::One(t, _) => vec![t],
                     ConeRoots::Miss => continue,
                     // No region says whether the face holds the apex.
                     ConeRoots::Apex(_) => return Err(RayFault::Graze),

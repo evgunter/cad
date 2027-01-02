@@ -144,7 +144,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
             run: (from, from + length),
         };
         let t = match asked.read(band(eps)) {
-            Some(Ok(ConeRoots::One(root))) => root,
+            Some(Ok(ConeRoots::One(root, _))) => root,
             Some(Ok(ConeRoots::Miss)) => {
                 missed += 1;
                 let (lo, hi) = asked.run;
@@ -278,7 +278,7 @@ fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
     }
     for run in [(-2.0, 2.0), (at, 1.0), (-1.0, at), (-1e3, 1e3)] {
         let got = segment([0.5, 0.0, 0.0], [1.0, 0.0, 1.0], run, RIGHT).read(b);
-        let Some(Ok(ConeRoots::One(t))) = got else {
+        let Some(Ok(ConeRoots::One(t, _))) = got else {
             panic!("over {run:?}: {got:?}");
         };
         assert!((t - at).abs() < 1e-12, "over {run:?}: {t}, not {at}");
@@ -321,7 +321,7 @@ fn a_ruling_beside_a_needles_wall_does_not_meet_it() {
         };
         match asked.read(b) {
             Some(Ok(ConeRoots::Miss)) => {}
-            Some(Ok(ConeRoots::One(t))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
+            Some(Ok(ConeRoots::One(t, _))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
             got => panic!("{taper}: {got:?}"),
         }
     }
@@ -367,7 +367,7 @@ fn a_short_edge_near_a_generators_direction_has_its_root() {
             leads += usize::from(lead < 1e-5);
             asked += 1;
             let got = pose.read(b);
-            let Some(Ok(ConeRoots::One(t))) = got else {
+            let Some(Ok(ConeRoots::One(t, _))) = got else {
                 panic!("azimuth {azimuth}, {step}° off: {got:?}");
             };
             assert!(t.abs() < 1e-15, "azimuth {azimuth}, {step}° off: {t:e}");
@@ -420,7 +420,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                 &mut tally,
                 (half, tol),
                 |p| match read(p, moves)? {
-                    ConeRoots::One(t) => {
+                    ConeRoots::One(t, _) => {
                         held.set(Some(t));
                         Some("one")
                     }
@@ -429,7 +429,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                     ConeRoots::Apex(_) => Some("apex"),
                 },
                 |p| {
-                    let ConeRoots::One(t) = read(p, moves)? else {
+                    let ConeRoots::One(t, _) = read(p, moves)? else {
                         return Some("another");
                     };
                     let over: Interval = held.get().unwrap();
@@ -481,7 +481,7 @@ fn a_box_near_a_generators_direction_reads_a_root_as_its_members_do() {
         let slope = geom::ConeSlope::fixture(f(1.0));
         match line_cone_roots(line, (cone, slope), (T::zero(), along.norm()), band) {
             Ok(Ok(ConeRoots::Two(ts))) => Some(ts.to_vec()),
-            Ok(Ok(ConeRoots::One(t))) => Some(vec![t]),
+            Ok(Ok(ConeRoots::One(t, _))) => Some(vec![t]),
             _ => None,
         }
     }
@@ -698,13 +698,13 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
         line_cone_roots(line, (cone, slope), (f(0.3), f(0.5)), band).ok()
     }
     let got = read(Interval::from_bounds(0.9, 1.02));
-    let Some(Ok(ConeRoots::One(t))) = got else {
+    let Some(Ok(ConeRoots::One(t, _))) = got else {
         panic!("{got:?}");
     };
     for k in 0..=12 {
         let off = 0.9 + 0.01 * f64::from(k);
         match read(off) {
-            Some(Ok(ConeRoots::One(at))) => {
+            Some(Ok(ConeRoots::One(at, _))) => {
                 assert!(t.hi() - t.lo() < 1.0, "a root of no use: {t:?}");
                 assert!(t.lo() <= at && at <= t.hi(), "at {off}: {at} off {t:?}");
             }

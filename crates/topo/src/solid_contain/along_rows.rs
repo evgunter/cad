@@ -195,7 +195,7 @@ impl Carrier {
                 let run = (T::zero() - reach, reach);
                 let found: Vec<_> = match line_cone_roots(line, cone, run, band()).ok()?.ok()? {
                     ConeRoots::Two(ts) => ts.into_iter().zip(Stretch::halves(ts)).collect(),
-                    ConeRoots::One(t) => vec![(t, Stretch::over(run))],
+                    ConeRoots::One(t, _) => vec![(t, Stretch::over(run))],
                     _ => return None,
                 };
                 (found.into_iter())

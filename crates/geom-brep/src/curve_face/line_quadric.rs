@@ -1015,17 +1015,30 @@ pub(super) fn apex_root_spread<T: Decide>(
     t1.abs().max(t2.abs()) * speed
 }
 
+/// **Which way a line crosses a double cone**: into it or out of it, as the
+/// residual falls or climbs there. A line has no more than one crossing of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConeWay {
+    /// The residual falls.
+    In,
+    /// It climbs.
+    Out,
+}
+
 /// What [`line_cone_roots`] reads a line's run against a cone.
 #[derive(Clone, Copy, Debug)]
 pub enum ConeRoots<T> {
     /// Two definite roots of the line's own parameter, on the run or past
-    /// it, in [`Centred::roots`]' order: either way round, its `a` of either
-    /// sign. A reader takes them as a set.
+    /// it, in [`Centred::roots`]' order, either way round along the line, its
+    /// `a` of either sign: the one where the line goes into the double cone
+    /// ([`ConeWay::In`]), then the one where it comes out. A reader that wants
+    /// them as they come along the line sorts them.
     Two([T; 2]),
     /// The run goes one way across the cone, and so meets it once at most: the
-    /// one root that can be on it, on the run or past it. The line's other root,
-    /// where it has one, is off the run.
-    One(T),
+    /// one root that can be on it, on the run or past it, and which of the
+    /// line's two it is. The other, where there is one, is off the run, and a
+    /// run that holds both reads [`ConeRoots::Two`].
+    One(T, ConeWay),
     /// The run reaches the apex, where the cone has no tangent plane: the
     /// line's one root, a double one, at the end the apex is decided at,
     /// else at the line's foot from it. An edge reads it as its incidence
@@ -1043,7 +1056,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
     fn edge(self) -> CircleRoots<T> {
         match self {
             Self::Two(ts) => Roots::<T, 2>::all(ts).widen(),
-            Self::One(t) => Roots::<T, 1>::all([t]).widen(),
+            Self::One(t, _) => Roots::<T, 1>::all([t]).widen(),
             Self::Apex(t) => Roots::<T, 2>::all([t, t]).widen(),
             Self::Miss => CircleRoots::Miss,
         }
@@ -1123,7 +1136,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
     let read = || match super::pose::line_cone_read(line, (cone, slope), (t0, t1), &lies, band) {
-        Ok(ConeRead::OneWay) => Ok(Ok(ConeRoots::One(cone_root(line, (cone, slope), (t0, t1))))),
+        Ok(ConeRead::OneWay) => {
+            let run = (t0, t1);
+            let (root, way) = (
+                cone_root(line, (cone, slope), run),
+                cone_way(line, (cone, slope), run),
+            );
+            Ok(Ok(ConeRoots::One(root, way)))
+        }
         // A ruling, or a line parallel to one that goes no one way across the
         // cone: the quadratic degenerates.
         Ok(ConeRead::Lies(_) | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
@@ -1350,6 +1370,23 @@ fn cone_root<T: Decide>(
     let disc = centred.disc().max(least.max(T::zero()).powi(2));
     let [_, b, c] = centred.coeffs;
     centred.shift + crate::quartic::quadratic_near_root(b, c, disc)
+}
+
+/// **Which way a run shown to go one way across the cone does** ([`one_way`]):
+/// the quadratic's slope keeps its sign over the run, so any place of the run
+/// says it, and any member of a box.
+fn cone_way<T: Decide>(
+    line: geom::Line<T>,
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
+    run: (T, T),
+) -> ConeWay {
+    let centred = line_cone_quadratic(line, cone, slope, super::ascending(run));
+    let [a, b, _] = centred.coeffs;
+    let rate = a * (run.0 - centred.shift) + b;
+    match rate.middle() {
+        Some(rate) if rate < 0.0 => ConeWay::In,
+        _ => ConeWay::Out,
+    }
 }
 
 #[cfg(test)]
