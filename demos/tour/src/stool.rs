@@ -37,7 +37,7 @@ use pncad::topo::readback::euler_counts;
 
 use crate::assembly::at_rest;
 use crate::booleans::volume;
-use crate::world::{evaluated, held_of, prism, seat, set_in_world};
+use crate::world::{body_of, evaluated, prism, seat, set_in_world};
 use crate::{SceneBody, TourStop, View};
 
 /// The seat, and how far from its axis each leg's top is centred, in
@@ -396,15 +396,15 @@ impl Closed {
     /// If anything in it did not build, or is anything else.
     pub fn holds(&self, what: &str, recipe: &Recipe, ev: &Evaluation<f64>, tol: Tol) -> SceneBody {
         let measures = |part: &str, body: &AtRestBody<f64>, want: f64| {
-            let got = volume(body, tol);
+            let got = volume(body);
             assert!(
                 (got - want).abs() <= 1e-9 * want,
                 "{what}: {part} measures {got}, closed form {want}"
             );
         };
-        let seat = held_of(ev, recipe.seat, tol);
-        measures("the seat", seat.at_f64(), self.seat);
-        measures("a leg", held_of(ev, recipe.leg, tol).at_f64(), self.leg);
+        let seat = body_of(ev, recipe.seat, tol);
+        measures("the seat", &seat, self.seat);
+        measures("a leg", &body_of(ev, recipe.leg, tol), self.leg);
 
         // The seat is one solid, with a hole through it for each screw.
         // Its top is the field and, inside the O and the A, an island
