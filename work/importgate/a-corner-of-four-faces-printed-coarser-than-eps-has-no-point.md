@@ -10,9 +10,6 @@ design: true
 ---
 
 
-Found with
-[`a-corner-three-of-whose-faces-share-a-line-is-sought-where-two-of-them-cross`](a-corner-three-of-whose-faces-share-a-line-is-sought-where-two-of-them-cross.md).
-
 Ten bodies of two wedges stacked on one corner line and turned off the axes,
 each printed to 8 digits (declaring 1e-6) and to 7 (declaring 1e-5). At the
 run's ε, files that read:
@@ -20,10 +17,8 @@ run's ε, files that read:
 | Print | 1.37e-12 | 1e-9 | 1e-8 | 1e-6 |
 |---|---|---|---|---|
 | full | 10 of 10 | 10 | 10 | 10 |
-| 8 digits | 0 of 10 | 0 | 0 | 10 |
-| 7 digits | 0 of 10 | 0 | 0 | 5 |
-| 8 digits, PR 11743 | 0 of 10 | 0 | 2 | 10 |
-| 7 digits, PR 11743 | 0 of 10 | 0 | 0 | 10 |
+| 8 digits | 0 of 10 | 0 | 2 | 10 |
+| 7 digits | 0 of 10 | 0 | 0 | 10 |
 
 The rest refuse as an edge whose "description does not certify": the residual at
 its end is of the order of the print's rounding, 1e-8 to 9e-8 m at 8 digits and

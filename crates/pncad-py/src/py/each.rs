@@ -15,8 +15,8 @@
 //! the kernel refuses the yields, the document is as it was before the
 //! door, and the error propagates.
 
+use super::run_tol;
 use pncad::document as d;
-use pncad::tolerance::Tol;
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
@@ -177,8 +177,7 @@ fn open(py: Python<'_>, doc: &mut Doc, domain: &Domain, name: Option<&str>) -> P
             name: name.clone(),
             def: pncad::pattern::index_def(count.formula(py, d::Dimension::Count)?, indices.last()),
         };
-        let applied =
-            d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+        let applied = d::apply(&doc.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
         doc.accept(applied);
         indices.push(
             doc.inner
@@ -239,7 +238,7 @@ fn write_yields(
     added: &[d::VarId],
 ) -> PyResult<()> {
     let edit = d::DocEdit::yielding_more(&doc.inner, opened.binder, added);
-    let applied = d::apply(&doc.inner, &edit, Tol::witness()).map_err(|err| edit_err(py, &err))?;
+    let applied = d::apply(&doc.inner, &edit, run_tol()?).map_err(|err| edit_err(py, &err))?;
     doc.accept(applied);
     Ok(())
 }
@@ -328,7 +327,7 @@ pub(crate) fn preset<'py>(
         let node = node(&k)?;
         let id = slf
             .borrow_mut()
-            .insert_node(node.inner, None)
+            .insert_node(node.inner, None, run_tol()?)
             .map_err(|err| edit_err(py, &err))?;
         Ok(Bound::new(py, id)?.into_any())
     })?;

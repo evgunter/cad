@@ -186,12 +186,17 @@ fn a_spring_of_eight_turns_comes_back() {
 fn a_bolt_comes_back() {
     let tol = Tol::witness();
     if tol.eps() >= 1e-7 {
-        println!("a nominal shank joins no thread at so loose a tolerance");
+        test_utils::vacuity::stood_down(
+            "a bolt through STEP",
+            "no nominal shank joins a thread at 1e-7 or looser, so there is no bolt to read",
+        );
         return;
     }
     let (pitch, turns) = (1e-3, 1.3);
     let bar = |radius: f64, from: f64, high: f64| {
-        let plane = SketchPlane::xy_at(geom_core::Point3::new(0.0, 0.0, from));
+        // Square to the rod's axis, which is the world's x.
+        let at = geom_core::Point3::new(from, 0.0, 0.0);
+        let plane = SketchPlane::from_frame(geom_core::RigidMotion::axes_yz(at));
         let round = profile::circle(Point2::new(0.0, 0.0), radius, tol).unwrap();
         let round = ConstructedProfile::new(plane, vec![round.loop_])
             .validate(tol)

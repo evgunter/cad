@@ -190,6 +190,9 @@ pub(super) fn finest(what: &str, swept: &ScrewSwept<f64>) -> topo::VolumeEnclosu
 ///
 /// *Red where* the edges beside a cylinder are charged less than how far their
 /// helix is from the wall's stored column, or ten times that.
+/// At 1e-9 alone: at 1e-6 and at 1.37e-12 the quadrature is wider than the charge.
+/// `the_envelope_holds_the_stored_column`, of `geom-brep`'s `helix_edge`, is red
+/// without the charge at every tolerance.
 pub(super) fn as_wide_as_charged(
     what: &str,
     swept: &ScrewSwept<f64>,
@@ -829,8 +832,8 @@ fn a_crest_of_either_form_is_one_body() {
             Ok(swept) => swept,
             // At the finest tolerance a wall known so widely is not certified.
             Err(ScrewSweepError::Wall { source, .. }) if tol().eps() < 1.0e-11 => {
-                println!("{what}: {source}");
                 assert_eq!(expected, 0, "{what}: {source}");
+                test_utils::vacuity::clause_not_asked(what, "its volume", "the wall is refused");
                 continue;
             }
             Err(why) => panic!("{what}: {why}"),

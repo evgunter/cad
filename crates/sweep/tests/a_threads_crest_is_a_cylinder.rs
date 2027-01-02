@@ -121,7 +121,11 @@ fn joined_alike(
             assert_eq!(cells(a), cells(b), "{what}: the bar first");
             holds_walls(&format!("{what}: the bar first"), b, held, flanks);
         }
-        (None, None) => {}
+        (None, None) => test_utils::vacuity::clause_not_asked(
+            what,
+            "the joined body",
+            "both orders refuse at so loose a tolerance",
+        ),
         _ => panic!("{what}: one order joins, and the other refuses"),
     }
     one
@@ -143,6 +147,7 @@ fn bolted(what: &str, size: Size, pose: &Pose, (slide, hand): (f64, f64), turns:
     let shank = pose.bar(crest, (len, foot));
     let held = turns * size.within(crest) + bar_volume(crest, foot - len);
     let Some(shanked) = shanked(what, &thread, &shank, held) else {
+        test_utils::vacuity::stood_down(what, "its shank does not join, so no head is put on it");
         return;
     };
     stands_walls(&format!("{what}: shank"), &shanked, held, 2);
@@ -269,6 +274,7 @@ fn a_bolt_of_twenty_turns() {
     let shank = pose.bar(R, (len, len + more));
     let want = turns * M6.within(R) + bar_volume(R, more);
     let Some(bolt) = shanked("long", &thread, &shank, want) else {
+        test_utils::vacuity::stood_down("a long bolt", "its shank does not join");
         return;
     };
     holds_walls("long", &bolt, want, 2);
@@ -397,6 +403,11 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
                     why.to_string().contains("curve apart there is undecided"),
                     "{why}"
                 );
+                test_utils::vacuity::clause_not_asked(
+                    what,
+                    "which sides are cylinders",
+                    "it refuses",
+                );
                 continue;
             }
             Err(why) => panic!("{what}: {why}"),
@@ -456,6 +467,9 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
 ///
 /// *Red where* those edges are charged nothing for how far their helix is from
 /// the wall's stored column.
+/// At 1e-9 alone: at 1e-6 and at 1.37e-12 the quadrature is wider than the charge.
+/// `the_envelope_holds_the_stored_column`, of `geom-brep`'s `helix_edge`, is red
+/// without the charge at every tolerance.
 #[test]
 fn a_threads_volume_is_known_to_what_its_walls_are() {
     let pose = Pose::upright();
