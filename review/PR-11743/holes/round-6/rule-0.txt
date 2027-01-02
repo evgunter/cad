@@ -1,0 +1,20 @@
+the hump's top 1.1005779103986144
+BEYOND touch (-0.7255824385232993, -0.7255164925183378) seed -0.16244196036567496 root Some(-0.16244196036485614)
+the whole wall from 0.4, end, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(23v1), verdict: Graze { sine: -2.0031130633169956e-14 } }
+BEYOND touch (-0.7255824385234596, -0.7255164925181775) seed -0.16244196036456013 root Some(-0.16244196036485614)
+the whole wall from 0.4, end and roof, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(23v1), verdict: Graze { sine: -1.957551932321422e-14 } }
+BEYOND touch (-0.7255824385228598, -0.7255164925187665) seed -0.16244196036567518 root Some(-0.16244196036485659)
+the whole wall from 0.2, end, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(25v1), verdict: Graze { sine: 1.8175054170868085e-14 } }
+the whole wall from 0.2, end and roof, new rule off: refused CornerSection { vertex: VertexKey(25v1), edge: EdgeKey(18v5), verdict: Graze { sine: 3.4280354137676526e-15 } }
+BEYOND touch (-0.7255824385232993, -0.7255164925183378) seed -0.16244196036567496 root Some(-0.16244196036485614)
+the first hump from 0.4, end, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(19v1), verdict: Graze { sine: -2.0031130633169956e-14 } }
+BEYOND touch (-0.7255824385234596, -0.7255164925181775) seed -0.16244196036456013 root Some(-0.16244196036485614)
+the first hump from 0.4, end and roof, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(19v1), verdict: Graze { sine: -1.957551932321422e-14 } }
+BEYOND touch (-0.7255824385228598, -0.7255164925187665) seed -0.16244196036567518 root Some(-0.16244196036485659)
+the first hump from 0.2, end, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(19v1), verdict: Graze { sine: 1.8175054170868085e-14 } }
+BEYOND touch (-0.725582438523007, -0.7255164925186189) seed -0.16244196036511221 root Some(-0.16244196036485647)
+the first hump from 0.2, end and roof, new rule off: refused CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(19v1), verdict: Graze { sine: 1.7315091231550087e-14 } }
+before the second from 0.4, end, new rule off: [(0.3, 1.057520279307754, -0.1), (0.012949126060932015, 1.057520279307754, -0.1), (0.3, -0.5, -0.1), (0.3, -0.5, 0.24999999999999997), (0.3, 1.0582973590306377, 0.24999999999999997), (0.018129657546821665, 1.0582973590306377, 0.24999999999999997)]
+before the second from 0.4, end and roof, new rule off: [(0.29, 1.057520279307754, -0.1), (0.29, -0.5, -0.1), (0.002949126060931756, 1.057520279307754, -0.09999999999999999), (0.29, -0.5, 0.24999999999999997), (0.29, 1.0582973590306377, 0.24999999999999997), (0.008129657546823378, 1.058297359030638, 0.2500000000000001)]
+before the second from 0.2, end, new rule off: [(0.3, 1.057520279307754, -0.1), (0.012949126060930571, 1.057520279307754, -0.1), (0.3, -0.5, -0.1), (0.3, -0.5, 0.24999999999999997), (0.3, 1.0582973590306377, 0.24999999999999997), (0.018129657546820777, 1.0582973590306377, 0.24999999999999997)]
+before the second from 0.2, end and roof, new rule off: [(0.29, 1.057520279307754, -0.1), (0.29, -0.5, -0.1), (0.002949126060930868, 1.057520279307754, -0.09999999999999999), (0.29, -0.5, 0.24999999999999997), (0.29, 1.0582973590306377, 0.24999999999999997), (0.008129657546821878, 1.0582973590306377, 0.25000000000000006)]

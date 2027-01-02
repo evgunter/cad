@@ -1,0 +1,17 @@
+diff --git a/crates/topo/src/carrier_crossing.rs b/crates/topo/src/carrier_crossing.rs
+index 7b2f977a2d6..63c8a1498ac 100644
+--- a/crates/topo/src/carrier_crossing.rs
++++ b/crates/topo/src/carrier_crossing.rs
+@@ -148,8 +148,10 @@ impl Crossings {
+     /// the `root` read: it says nothing of which root is the seed's.
+     pub(crate) fn touch_beyond(&self, window: &(f64, f64), seed: f64, root: Option<f64>) -> bool {
+         let off = (window.0 - seed).max(seed - window.1);
+-        root.is_some_and(|root| (root - seed).abs() < off)
+-            && self.grazed.iter().any(|(arc, _)| arc == window)
++        let beyond = root.is_some_and(|root| (root - seed).abs() < off)
++            && self.grazed.iter().any(|(arc, _)| arc == window);
++        if beyond { eprintln!("BEYOND touch {window:?} seed {seed} root {root:?}"); }
++        beyond && std::env::var("RVBEYOND").map_or(true, |v| v != "0")
+     }
+ 
+     /// Why window `w` carries no root, as the verdict it is.
