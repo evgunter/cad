@@ -1,8 +1,8 @@
 # Review of PR 12424
 
 **Verdict at 1f285a20d72: APPROVE.** Both MAJORs are cured, and the merge with
-main reads clean. The lofts at ε 1e-9 are identical to main. The lofts at 1e-6 and
-1.37e-12, and the mutants of the cure, are still running.
+main reads clean. Lofts at ε 1e-9 and 1e-6 are identical to main. Those at
+1.37e-12 are identical as far as they have run (91 results).
 
 The first round read 30db5ab17d2 against its merge base 7be8f2974de, and its
 findings are below as they stood then. The second round is this section.
@@ -15,7 +15,8 @@ apex, in half of them running along one of its arcs (`r12424_cube.rs`).
 
 - At 1e-9 on 916beff8908, 696 reads with the apex on the partner: 0 lost. Main
   desyncs in 286 of them, and the cure in 28.
-- At 1e-6 on 1f285a20d72, 290 reads: 0 lost, 40 gained, desyncs from 40 to 0.
+- On 1f285a20d72, 502 reads at 1e-6: 0 lost, 60 gained, desyncs from 56 to 4.
+  At 1.37e-12, 288 reads so far: 0 lost, 64 gained, desyncs from 62 to 4.
 - Each end is on the sphere or at the apex, to 4ε. No carrier doubles back, and
   nothing sampled inside the ball is missed.
 - Where both carry, the cost is main's. Some gained poses, with the apex about
@@ -40,10 +41,28 @@ lost. This desync goes from 5 to 18, and main refuses those 13 too, in other
 words. It refuses and is never silent, since a listed cut end has to fall on a
 branch's end.
 
-**On main as well.** `r12424_draw cc 5021 1 1 0 1e-6`, two cylinders, panics on
-both trees on the debug coverage check of `march_cylinder_cylinder`: a meeting
+**On main as well.** Three poses, `r12424_draw cc 5021 1 1 0 1e-6` (two
+cylinders), `kc 5035 1 1 0 1e-5` and `kk 5078 1 1 0 1e-5`, panic on both trees on the debug coverage check of the march: a meeting
 inside the ball lies in no found branch's tube. Release builds keep debug
 assertions, so they panic too.
+
+**Mutants of the cure** (1f285a20d72, ε 1e-9; `delta-mutants.diff`), against the
+51 unit tests of `ssi::march` and the 43 integration rows that name an apex, a
+node or a crossing tangency. All are green unmutated.
+
+| n | mutant | result |
+|---|---|---|
+| 31 | an apex outside the region still ends a branch | red, `an_apex_past_the_regions_sphere_ends_no_branch` |
+| 32 | the chord is not held against the sphere at the cube's face | green |
+| 33 | no graded step beside an unlisted apex | red, the same row |
+| 34 | the entry, once settled, is not held against the sphere | green |
+| 35 | the first cube listed, for the first along the chord | green |
+| 36 | samples in an unlisted cube halve, as in a listed one | red, the same row |
+| 37 | those samples are not held against the sphere | red, the same row |
+
+**NOTE.** 32, 34 and 35 have no row. 32 and 34 may stand in for each other, as
+both ask the sphere at the cube's face; I did not run them together. 35 needs two
+cubes on one chord, and no row that ran has that.
 
 **The join.** In each conflict main's new names are kept and the open end's text
 stays deleted. In `march.rs` the other side changes an error's name alone.
@@ -54,7 +73,21 @@ degree 1 and 2, turned and tapered, against boxes, rods, frustums, balls and
 each other. No sketch segment is a spline, so an extruded or revolved spline
 profile cannot be built.
 
-LOFT_TABLE
+| ε | results, same of compared | Booleans built / refused | time, main / head |
+|---|---|---|---|
+| 1e-9 (36 pairs) | 504 of 504 | 140 / 4 | 2,040 s / 2,032 s |
+| 1e-6 (36 pairs) | 442 of 442 | 116 / 28 | 906 s / 914 s |
+| 1.37e-12 (partial) | 91 of 91 | 25 / 0 | 2,293 s / 2,307 s |
+
+"Same" is verdict, counts and volume to 1e-7, over union, intersection,
+difference, swapped union, three offsets of flat faces and a STEP round trip.
+
+- Volumes at 1e-9: S+I = vol(A) and U-S = vol(B) in all 70 cases, to 3e-6.
+- At 1e-6, 36 of 58 miss 1e-5, by up to 0.5 %, on both trees alike. In the four
+  worst draws each identity holds within the kernel's own volume intervals. The
+  other misses were not checked that way.
+- Most STEP round trips refuse (84 of 105 at 1e-9), alike on both trees, for the
+  most part `NotYetSupported`. So reading a spline back is covered thinly.
 
 # First round: 30db5ab17d2
 
@@ -173,18 +206,17 @@ that had run.
 | 3 | `reads_at` is "inside" (main's rule) | red, 1 | no red, 182 passed |
 | 4 | no check of a seed against the ball | red, 1 | no red, 110 passed |
 | 5 | no fallback for a seed that settles over a side | red, 1 | green, all 187 |
-| 6 | `BallExit` for every cylinder pair | green | no red, 43 passed |
-| 7 | `HeldExit` for every cylinder pair | green | no red, 22 passed |
+| 6 | `BallExit` for every cylinder pair | green | the 26 of `cylinder_pair_section` green |
+| 7 | `HeldExit` for every cylinder pair | green | red, 6 of `cylinder_pair_section` |
 | 8 | push the crossing without `close_at` | red, 1 | no red, 182 passed |
 | 10 | 6 bisections for 32 | red, 2 | not run |
 | 11 | a certain failed settle always reads as outside | red, 1 | not run |
 | 12 | the searched cube at 0.9 of the ball | red, 1 | not run |
-| 13 | `NodeExit::reads_at` does not ask the cube | green | not run |
+| 13 | `NodeExit::reads_at` does not ask the cube | green | the 62 of `cone_pair_section` green |
 | 20 | a node's entry past the ball is ignored | green | not run |
 
-So 6, 7, 13 and 20 have no row known to go red. 7 drops the region's end for two
-cylinders, and its rows had barely started. 20 is no fault: it is half of the
-cure that M2 needed.
+So 6, 13 and 20 have no row known to go red. 13 is a check that no test I ran
+holds (NOTE). 20 is no fault: it is half of the cure that M2 needed.
 
 Mutant 3 cures most of M2 and is red, so the fix is not simply main's rule again.
 
@@ -228,7 +260,10 @@ Q6: the deviation found, n2, is filed. Q7 and Q8 gave nothing beyond the above.
 
 ## Not covered
 
-- Spline walls were not drawn in this round. The second round draws lofts.
+- Lofts: no spline profile extruded or revolved (none can be built), no `shell`
+  of a loft (too slow to draw), and few STEP round trips that come back.
+- Second round: the analytic bodies were not redrawn at the cured head, beyond
+  the apex solids and the drilled rod.
 - Offsets beyond `shell`, fillets beyond one rim for each body, and tori cut by a
   region.
 - At 1.37e-12 the random cut-pair draws are partial: some of cylinder and
