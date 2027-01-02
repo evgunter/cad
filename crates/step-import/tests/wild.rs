@@ -107,17 +107,6 @@ pub(crate) enum Settles {
 }
 use Settles::{AtTheSecondTrip, AtTheThirdTrip, WithinTheBand};
 
-/// The class a refusal's message must name.
-#[derive(Clone, Copy)]
-enum Class {
-    /// This text, at every ε it is pinned at.
-    Says(&'static str),
-    /// The one its `tier_gate` pin at the run's ε names
-    /// ([`crate::tier_gate::refusal_at_run_eps`]).
-    ByEps,
-}
-use Class::{ByEps, Says};
-
 /// The file that imports with touches between its parts reported. It has a
 /// row of its own, `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`,
 /// which holds its volume and what is reported. The rows that sweep the
@@ -127,56 +116,55 @@ const WILD_REPORTED: [&str; 1] = ["stepcode/dm1-id-214.stp"];
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose.
-const WILD_REFUSALS: [(&str, Class); 9] = [
+const WILD_REFUSALS: [(&str, &str); 9] = [
     // Its cylinder #5130 bites parallel planes #5116 and #5144 by 56.8 µm, in
     // the band of the file's ε_in ≈ 34 µm: whether it is tangent is the
     // file's ambiguity, refused at the snap at every ε.
     (
         "nist/nist_ftc_09_asme1_rd.stp",
-        Says("(step_import::Reading::SnapRelation) lies in the band"),
+        "(step_import::Reading::SnapRelation) lies in the band",
     ),
     // `a-shape-aspects-own-representation-refuses-the-solids`.
     (
         "stepcode/io1-cm-214.stp",
-        Says("(ADVANCED_FACE) is outside the imported subset"),
+        "(ADVANCED_FACE) is outside the imported subset",
     ),
     // Each file below refuses for one cause its tracker row owns.
     // `degenerate-toroidal-surface-imports-as-a-spindle-sheet`.
     (
         "openbot/glue_connector_top_A.step",
-        Says("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
+        "(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset",
     ),
-    // `an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`; at a coarse ε
-    // the march of a section edge stops short of it
-    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`).
-    ("low_cost_robot/gripper_trigger.step", ByEps),
+    // `an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`.
+    (
+        "low_cost_robot/gripper_trigger.step",
+        "entity #422: a LINE edge whose end projects at or before its start",
+    ),
     // `an-untyped-uncertainty-value-refuses`.
     (
         "zoo/cube.step",
-        Says("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
+        "expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)",
     ),
     // `an-assembly-that-places-an-empty-component-refuses`.
     (
         "cad_to_dagmc/extrude_rectangle.stp",
-        Says("an assembly placement no component's placement chain reaches"),
+        "an assembly placement no component's placement chain reaches",
     ),
     // `three-assemblies-refuse-past-their-uncertainties`: Creo assemblies
     // whose parts declare different uncertainties, each read at its own. In
     // one part of each, ten times that reaches a real feature.
     (
         "framework/13_5_hinge_l_assy.stp",
-        Says("a circle's radius, which must be positive"),
+        "a circle's radius, which must be positive",
     ),
     (
         "framework/ExpansionCard_SelfTapping.stp",
-        Says("(step_import::Reading::SnapRelation) lies in the band"),
+        "(step_import::Reading::SnapRelation) lies in the band",
     ),
     // `a-surface-of-linear-extrusion-is-refused-at-import`.
     (
         "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        Says(
-            "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
-        ),
+        "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
     ),
 ];
 
@@ -816,11 +804,6 @@ fn wild_refusals_are_typed_and_name_their_class() {
             .err()
             .unwrap_or_else(|| panic!("{name}: this fixture must refuse"));
         let message = err.render();
-        let class = match class {
-            Says(class) => class,
-            ByEps => crate::tier_gate::refusal_at_run_eps(&format!("tests/fixtures/wild/{name}"))
-                .expect("its pin at this ε is a refusal"),
-        };
         assert!(
             test_utils::pinned_text::reads(&message, class),
             "{name}: refusal must name {class:?}, got: {message}"

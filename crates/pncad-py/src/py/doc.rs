@@ -232,6 +232,11 @@ fn boundary_edit_err(py: Python<'_>, refusal: BoundaryEdit<'_>, message: String)
     )
 }
 
+/// Raise `EditError` for what is no table of threads, or no thread's name.
+pub(crate) fn table_err(py: Python<'_>, fault: &d::ThreadTableFault) -> PyErr {
+    boundary_edit_err(py, BoundaryEdit::Threads(fault), fault.to_string())
+}
+
 /// Raise `PersistError` carrying the refusal's stable tag and the
 /// arm's payload.
 ///
@@ -957,7 +962,7 @@ impl Doc {
                     && held.kind().dimension().is_none()
                 {
                     return Err(pyo3::exceptions::PyTypeError::new_err(format!(
-                        "{} is an operation's output of kind {}, which no expression reads",
+                        "{} is a variable of kind {}, which has no value of its own",
                         pncad::document::sentence!(
                             pncad::document::Speaker::TAG.var(&self.inner.spoken_var(var))
                         ),
@@ -973,7 +978,9 @@ impl Doc {
                     | d::VarDef::Pose(_)
                     | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
-                    | d::VarDef::Source(_) => held.kind().dimension(),
+                    | d::VarDef::Source(_)
+                    | d::VarDef::Threads(_)
+                    | d::VarDef::Size(_) => held.kind().dimension(),
                 });
                 let Some(dim) = dim else {
                     let unheld = d::EvalError::UnresolvedVar { var };
@@ -2456,6 +2463,21 @@ impl Doc {
             .map(|expr| super::expr::Expr(expr.clone()))
     }
 
+    /// **The table of threads `var` holds**, or `None` for any other
+    /// variable.
+    fn thread_table(&self, var: &Var) -> Option<super::thread::ThreadTable> {
+        let table = self.inner.var(var.0)?.def().threads()?;
+        Some(super::thread::ThreadTable(table.clone()))
+    }
+
+    /// **The thread's size `var` is**, or `None` for any other variable.
+    /// Its lengths are a formula's to read (`eval` of `screw.pitch`).
+    fn thread_size(&self, var: &Var) -> Option<super::thread::ThreadSize> {
+        let def = self.inner.var(var.0)?.def().size()?;
+        let table = Var::of(&self.inner, def.table());
+        Some(super::thread::ThreadSize::of(table, def))
+    }
+
     /// The variable this document names `name`, or `None`.
     fn var(&self, name: &VarName) -> Option<Var> {
         self.inner
@@ -2604,8 +2626,8 @@ impl Doc {
     /// arrives as `variant == "dimension"` with the constructor's own
     /// tag as `kind`.
     fn parse_formula(&self, py: Python<'_>, source: &str) -> PyResult<super::expr::Formula> {
-        let declared = self.inner.var_scope();
-        d::parse_formula(source, &declared)
+        self.inner
+            .parse_formula(source)
             .map(super::expr::Formula)
             .map_err(|err| super::expr::parse_err(py, &err))
     }
@@ -4682,13 +4704,53 @@ impl VarDecl {
         Self(d::VarDecl::Source(body.read()))
     }
 
-    /// The defining expression, or `None` for a free variable, an
-    /// index or a source.
+    /// **A table of threads** (DESIGN `[variables.threads]`), whose sizes
+    /// (`thread_size`) refer to its rows.
+    #[staticmethod]
+    fn threads(table: &super::thread::ThreadTable) -> Self {
+        Self(d::VarDecl::Threads(table.0.clone()))
+    }
+
+    /// **A thread's size**: the row `name` of the table `table`, or a
+    /// `diameter` and a `pitch` written out. A formula reads its lengths
+    /// as `screw.diameter` and `screw.pitch`, so M6 becomes M8 by one
+    /// `define_var`. A name that the table does not have refuses where
+    /// the size is read (`no_thread`). `TypeError` for any other mix of
+    /// the three.
+    #[staticmethod]
+    #[pyo3(signature = (table, name=None, *, diameter=None, pitch=None))]
+    fn thread_size(
+        py: Python<'_>,
+        table: VarArg,
+        name: Option<String>,
+        diameter: Option<super::expr::SlotArg>,
+        pitch: Option<super::expr::SlotArg>,
+    ) -> PyResult<Self> {
+        let length = |slot: super::expr::SlotArg| slot.formula(py, d::Dimension::Length);
+        let size = match (name, diameter, pitch) {
+            (Some(name), None, None) => {
+                d::ThreadSize::Row(d::ThreadName::new(name).map_err(|fault| table_err(py, &fault))?)
+            }
+            (None, Some(diameter), Some(pitch)) => d::ThreadSize::Written {
+                diameter: length(diameter)?,
+                pitch: length(pitch)?,
+            },
+            _ => {
+                return Err(pyo3::exceptions::PyTypeError::new_err(
+                    "a thread's size is a name in its table, or a diameter and a pitch",
+                ));
+            }
+        };
+        Ok(Self(d::VarDecl::size(table.var_ref(), size)))
+    }
+
+    /// The defining expression, or `None` for any other declaration than
+    /// `defined`.
     #[getter]
     fn expr(&self) -> Option<super::expr::Formula> {
         match &self.0 {
-            d::VarDecl::Free(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
             d::VarDecl::Defined(expr) => Some(super::expr::Formula(expr.clone())),
+            _ => None,
         }
     }
 
@@ -4697,7 +4759,7 @@ impl VarDecl {
     fn value(&self) -> Option<FreeVar> {
         match &self.0 {
             d::VarDecl::Free(free) => Some(FreeVar(free.clone())),
-            d::VarDecl::Defined(_) | d::VarDecl::Index { .. } | d::VarDecl::Source(_) => None,
+            _ => None,
         }
     }
 
@@ -4706,7 +4768,7 @@ impl VarDecl {
     fn count(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { count, .. } => Some(super::expr::Formula(count.clone())),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            _ => None,
         }
     }
 
@@ -4717,7 +4779,7 @@ impl VarDecl {
     fn after(&self) -> Option<super::expr::Formula> {
         match &self.0 {
             d::VarDecl::Index { after, .. } => after.clone().map(super::expr::Formula),
-            d::VarDecl::Free(_) | d::VarDecl::Defined(_) | d::VarDecl::Source(_) => None,
+            _ => None,
         }
     }
 
@@ -4742,6 +4804,27 @@ impl VarDecl {
                 0 => format!("VarDecl.source({})", body.read),
                 _ => format!("VarDecl.source(a member of {})", body.read),
             },
+            d::VarDecl::Threads(table) => {
+                format!(
+                    "VarDecl.threads({})",
+                    super::thread::ThreadTable(table.clone()).__repr__()
+                )
+            }
+            d::VarDecl::Size { table, size } => {
+                let table = match table {
+                    d::VarRef::Id(id) => id.to_string(),
+                    d::VarRef::Name(name) => name.as_str().to_owned(),
+                };
+                let size = match &**size {
+                    d::ThreadSize::Row(name) => format!("{:?}", name.as_str()),
+                    d::ThreadSize::Written { diameter, pitch } => format!(
+                        "diameter={}, pitch={}",
+                        d::unparse(diameter, &|_| None),
+                        d::unparse(pitch, &|_| None)
+                    ),
+                };
+                format!("VarDecl.thread_size({table}, {size})")
+            }
         }
     }
 }

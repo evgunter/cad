@@ -42,7 +42,7 @@ use crate::say;
 use crate::sentence;
 use crate::spoken::SpokenVar;
 use crate::spoken::{SpokenName, SpokenNode};
-use crate::var::{VarId, VarKind, VarRef};
+use crate::var::{Var, VarId, VarKind, VarRef};
 
 /// Where a non-finite float sits (the D2 refusal's typed site).
 #[derive(Debug, Clone, PartialEq)]
@@ -450,7 +450,7 @@ fn read_refusal(
             slot,
             var: Box::new(snapshot.spoken_var(var)),
             found: declared,
-            expected: crate::SlotKind::Is(VarKind::from(referenced)),
+            expected: crate::SlotKind::Is(referenced),
         },
         (
             ReadAddress::Payload,
@@ -966,14 +966,18 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         if let Some(body) = var.def().source() {
             return source_read_fault(snapshot, id, body);
         }
-        let expr = var
-            .def()
-            .defined()
-            .or_else(|| var.def().index().map(|index| &index.count))?;
+        let def = var.def();
+        let table = def
+            .size()
+            .and_then(|size| snapshot.read_as(size.table(), VarKind::ThreadTable));
         let var = snapshot.spoken_var(id);
-        snapshot
-            .var_read_faults(expr)
+        table
             .into_iter()
+            .chain(
+                def.exprs()
+                    .into_iter()
+                    .flat_map(|expr| snapshot.var_read_faults(expr)),
+            )
             .find_map(|fault| match fault {
                 VarReadFault::Unminted { var: read } => {
                     Some(SnapshotError::DefinitionReadsUnmintedVar {
@@ -1159,7 +1163,8 @@ fn first_payload_read_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, VarR
 }
 
 /// The first variable, in declaration order, that has no name and that
-/// nothing reads, then the first with no name and more than one reader
+/// nothing reads, then the first with no name and more than one reader,
+/// then the first table of threads or thread's size with no name
 /// ([`Walk::UnnamedReader`]).
 fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     if let Some(&var) = snapshot.unread_anonymous_vars().first() {
@@ -1167,9 +1172,18 @@ fn first_unnamed_reader_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
             var: snapshot.spoken_var(var),
         });
     }
-    let var = *snapshot.shared_unnamed_vars().first()?;
-    Some(SnapshotError::SharedVarNeedsName {
-        var: snapshot.spoken_var(var),
+    if let Some(&var) = snapshot.shared_unnamed_vars().first() {
+        return Some(SnapshotError::SharedVarNeedsName {
+            var: snapshot.spoken_var(var),
+        });
+    }
+    let threads = |var: &Var| matches!(var.kind(), VarKind::ThreadTable | VarKind::ThreadSize);
+    let (var, _) = snapshot
+        .vars()
+        .iter()
+        .find(|&(&id, var)| threads(var) && snapshot.var_name(id).is_none())?;
+    Some(SnapshotError::ThreadsUnnamed {
+        var: snapshot.spoken_var(*var),
     })
 }
 
@@ -1704,7 +1718,7 @@ pub enum SnapshotError {
         /// The dimension the variable's kind reads at.
         declared: VarKind,
         /// The dimension the expression reads it at.
-        referenced: crate::expr::Dimension,
+        referenced: crate::VarKind,
     },
     /// A variable with no name that nothing reads (VR7: an anonymous
     /// variable goes with its reader).
@@ -1719,6 +1733,12 @@ pub enum SnapshotError {
         /// The variable.
         var: SpokenVar,
     },
+    /// A table of threads or a thread's size with no name, which the edit
+    /// door refuses to write ([`crate::EditError::ThreadsUnnamed`]).
+    ThreadsUnnamed {
+        /// The variable.
+        var: SpokenVar,
+    },
     /// A definition reading a variable id this document never minted.
     DefinitionReadsUnmintedVar {
         /// The defined variable.
@@ -1726,18 +1746,17 @@ pub enum SnapshotError {
         /// The id it reads.
         read: VarId,
     },
-    /// A definition reading a live variable at another dimension than
-    /// its kind, which the edit doors refuse through the same
-    /// predicate.
+    /// A definition reading a live variable as another kind than its own,
+    /// which the edit doors refuse through the same predicate.
     DefinitionVarKind {
         /// The defined variable.
         var: SpokenVar,
         /// The variable it reads.
         read: SpokenVar,
-        /// The dimension the read variable's kind reads at.
+        /// The read variable's kind.
         declared: VarKind,
-        /// The dimension the definition reads it at.
-        referenced: crate::expr::Dimension,
+        /// The kind that the definition reads it as.
+        referenced: crate::VarKind,
     },
     /// A definition reading its own variable back (VR3), directly or
     /// through other definitions.
@@ -2178,6 +2197,15 @@ impl crate::Say for SnapshotError {
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
+            Self::ThreadsUnnamed { var } => say!(
+                f,
+                by.var(var),
+                format_args!(
+                    " is a table of threads or a thread's size and has no name, and each keeps \
+                     one. {}",
+                    crate::sentence::Recourse(super::REGENERATE_RECOURSE)
+                )
+            ),
             Self::DefinitionReadsUnmintedVar { var, read } => say!(
                 f,
                 "the definition of ",
@@ -2368,7 +2396,7 @@ impl crate::Say for SnapshotError {
                 format_args!(
                     " as {} {referenced}, and it is \
                  declared {declared}",
-                    referenced.article()
+                    crate::sentence::article(&referenced.to_string())
                 )
             ),
             Self::InputList { node, fault } => {
@@ -2851,6 +2879,7 @@ mod tests {
             PayloadVarKind,
             AnonymousVarUnread,
             SharedVarNeedsName,
+            ThreadsUnnamed,
             DefinitionReadsUnmintedVar,
             DefinitionVarKind,
             ObservedRead,
@@ -2901,9 +2930,9 @@ mod tests {
             SnapshotError::PayloadVarKind { .. } => Walk::PayloadRead,
             SnapshotError::OperandUnminted { .. }
             | SnapshotError::PlacementReadsNoSource { .. } => Walk::OperandRead,
-            SnapshotError::AnonymousVarUnread { .. } | SnapshotError::SharedVarNeedsName { .. } => {
-                Walk::UnnamedReader
-            }
+            SnapshotError::AnonymousVarUnread { .. }
+            | SnapshotError::SharedVarNeedsName { .. }
+            | SnapshotError::ThreadsUnnamed { .. } => Walk::UnnamedReader,
             SnapshotError::DefinitionReadsUnmintedVar { .. }
             | SnapshotError::DefinitionVarKind { .. }
             | SnapshotError::SourceReadKind { .. }
@@ -3102,12 +3131,15 @@ mod tests {
                     Some(VarName::from_static("depth")),
                 ),
                 declared: crate::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: crate::VarKind::Length,
             },
             SnapshotError::AnonymousVarUnread {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
             },
             SnapshotError::SharedVarNeedsName {
+                var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
+            },
+            SnapshotError::ThreadsUnnamed {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
             },
             SnapshotError::DefinitionReadsUnmintedVar {
@@ -3118,7 +3150,7 @@ mod tests {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
                 read: crate::SpokenVar::new(crate::VarId::new(0, 8), None),
                 declared: crate::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: crate::VarKind::Length,
             },
             SnapshotError::DefinitionCycle {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),
