@@ -2,9 +2,9 @@
 //! ([`geom_brep::curve_face::line_quadric::line_torus_roots`]).
 //!
 //! A quarter turn's matrix holds `cos(π/2)` as it rounds, 6e-17, so a ray
-//! across the axis, turned with its torus, poses a quartic whose odd
-//! coefficient is 1e-66 where it was zero. Its fourth power is under the
-//! least `f64`, and says nothing of the roots.
+//! across the axis, turned with its torus, has a part along it of about 1e-17
+//! or less where it was zero. A fourth power of that is under the least `f64`,
+//! and says nothing of the crossings.
 
 #![allow(clippy::expect_used)]
 
@@ -13,12 +13,12 @@ use geom_brep::curve_face::line_quadric::line_torus_roots;
 use geom_brep::roots::Roots;
 use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
-/// **Every ray that meets the torus at rest meets it as many times, and
-/// at the same places along it, after any three quarter turns.** Rays along each axis from the centre, from
-/// inside the hole and from the tube's middle circle. Red where the
-/// quartic's signs are poison once a product of its coefficients runs
-/// under the least subnormal: the door then refuses a ray through the
-/// centre after two turns.
+/// **Every ray meets the torus as many times as at rest, and at the same
+/// places along it, after any three quarter turns.** Rays along each axis from
+/// the centre, from inside the hole and from the tube's middle circle, the
+/// axis itself among them. Red where the count is read off a product that runs
+/// under the least subnormal: the door then refuses a ray through the centre
+/// after two turns.
 #[test]
 fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
     let axes = [
@@ -61,12 +61,9 @@ fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
                 at
             })
     };
-    let mut read = 0;
     for start in starts {
         for i in 0..3 {
-            let Some(at_rest) = crossings(start, i, &[]) else {
-                continue;
-            };
+            let at_rest = crossings(start, i, &[]).expect("an answer at rest");
             for k in 1..=3u32 {
                 for code in 0..turns.len().pow(k) {
                     let seq: Vec<_> = (0..k)
@@ -83,14 +80,8 @@ fn a_ray_crosses_a_torus_as_often_after_any_three_quarter_turns() {
                         }),
                         "from {start:?} along axis {i}, turns {code} of {k}: {turned:?} for {at_rest:?}"
                     );
-                    read += 1;
                 }
             }
         }
     }
-    assert_eq!(
-        read,
-        8 * (6 + 36 + 216),
-        "every ray but one answers at rest"
-    );
 }

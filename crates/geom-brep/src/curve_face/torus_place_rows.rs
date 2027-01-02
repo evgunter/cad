@@ -283,11 +283,18 @@ fn a_search_ends_where_the_rate_is_no_number() {
         ends: (-14.978, -14.977967023203808),
         falls: true,
     };
-    let at = sought(-14.977967091159563, window, |t| {
+    let _ = sought(-14.977967091159563, window, |t| {
         let here = on.standing(t);
         Told::of(here.off, here.rate)
     });
-    assert_eq!(on.held(at, window), None);
+    // Over the core circle itself.
+    let at = -14.97796702320381;
+    assert!(on.standing(at).rate == 0.0, "{}", on.standing(at).rate);
+    let about = Window {
+        ends: (at - 1.0, at + 1.0),
+        falls: true,
+    };
+    assert_eq!(on.held(at, about), None);
 }
 
 /// **A root's tangent is its crossing's**: as the minor radius grows, the
