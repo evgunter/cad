@@ -35,7 +35,7 @@ rows are right, and a chamfer is straight between them, so a fit whose rows
 were the right ones would be right between them too. So either the two rows
 are paired at the wrong points, which is a wrong certificate, or the test's
 oracle pairs them at another spine. If the certificate is wrong, a body is
-built 126 times farther off than it is told to be, in silence.
+built 125 times farther off than it is told to be, in silence.
 
 ## Done when
 
