@@ -124,6 +124,13 @@ pub enum Course<T: Real> {
         /// ambiguity ratio). Then the arc is flat, and it runs on the circle
         /// on which it keeps its length.
         centre_left: T,
+        /// **How much length keeping to a circle of another radius takes
+        /// off the turn**: exactly zero where the leg runs on the drawn
+        /// arc's own circle, positive where it runs on a tighter one, and
+        /// negative on a wider. It says whether the circle is the arc's
+        /// own, which comparing two radii cannot, since they part by a
+        /// rounding.
+        taken_back: T,
     },
     /// Along an ellipse, which turns about no one axis.
     Ellipse,
@@ -170,6 +177,7 @@ impl<T: Decide> Course<T> {
         Self::Turn {
             angle,
             centre_left: own - back / angle,
+            taken_back: back,
         }
     }
 
@@ -178,6 +186,7 @@ impl<T: Decide> Course<T> {
         Self::Turn {
             angle: arc.sweep,
             centre_left: Self::centre_left(arc, ends),
+            taken_back: T::zero(),
         }
     }
 
@@ -484,7 +493,12 @@ impl<T: Decide> PlanarChain<T> {
             let drawn = leg.to - leg.from;
             let mut swept = drawn;
             let mut by = Vec2::new(T::one(), T::zero());
-            if let (Course::Turn { angle, centre_left }, Some(own)) = (leg.course, own)
+            if let (
+                Course::Turn {
+                    angle, centre_left, ..
+                },
+                Some(own),
+            ) = (leg.course, own)
                 && matches!(own.kind, seg::SegKind::Ellipse(_))
             {
                 let (sin, cos) = angle.sin_cos();

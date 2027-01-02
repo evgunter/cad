@@ -577,6 +577,62 @@ fn a_wide_sections_corner_after_a_round_leg_is_where_it_was_drawn() {
     }
 }
 
+/// **A second radius is told where the arc is really turned at one, and it
+/// is the fault**: an arc of radius 1 so short that half a tolerance at its
+/// start turns the path by a tenth more than the arc does, so the section is
+/// turned at a radius of 10/11. A section that reaches 0.95 would clear the
+/// arc as drawn, so both radii are told; one that reaches 1.05 would not, so
+/// the bend is too tight as it is drawn, and its one radius is told.
+#[test]
+fn a_short_arc_off_the_path_tells_both_its_radii_where_the_drawn_one_would_do() {
+    let eps = Tol::witness().eps();
+    // The turn that the path adds is half of ε over the arc's length, a
+    // tenth of the arc's own.
+    let sweep = (5.0 * eps).sqrt();
+    let tilt = 0.5 * eps / sweep;
+    for left in [1.0, -1.0] {
+        let along = tilt + sweep / 2.0;
+        let chord = 2.0 * (sweep / 2.0).sin();
+        let arc = ProgramStep::ArcTo(ProgramArcData::Bulge {
+            target: ProgramTarget::Point(len2([
+                1.0 + chord * along.cos(),
+                left * chord * along.sin(),
+            ])),
+            b: scl(left * (sweep / 4.0).tan()),
+        });
+        let said = |reach: f64| {
+            let doc = ProfileDoc::empty_derived("a_document_sweeps_along_its_path", Tol::witness());
+            let (doc, profile) = square(doc, if left > 0.0 { reach - 1.0 } else { -reach });
+            let steps = vec![
+                ProgramStep::Line(len(1.0)),
+                ProgramStep::Tangent,
+                arc.clone(),
+            ];
+            let (doc, sweep) = swept(doc, profile, steps);
+            let refusal = refusal_of(&doc, sweep);
+            assert!(
+                matches!(refusal, PathSweepRefusal::Bend { leg: 1, .. }),
+                "{refusal:?}"
+            );
+            refusal.to_string()
+        };
+        let both = said(0.95);
+        assert!(
+            both.contains("Its arc, drawn with a radius of 1 m,")
+                && both.contains("turns the section at a radius of 0.909 m")
+                && both.contains("That has to be greater than 0.95 m,")
+                && both.contains("start the arc along the path,"),
+            "{both}"
+        );
+        let one = said(1.05);
+        assert!(
+            one.contains("Its radius is 1 m and has to be greater than 1.05 m,")
+                && !one.contains("0.909"),
+            "{one}"
+        );
+    }
+}
+
 /// **A cusp refuses, naming the leg it turns back into**, in the
 /// author's count from one: the path has no side for the section to
 /// turn toward there.

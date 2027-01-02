@@ -682,7 +682,12 @@ fn a_paths_courses_run_end_to_end() {
                     let along = chord.y.atan2(chord.x);
                     (on(leg.from, departs, length), 0.0, along, eps)
                 }
-                (Course::Turn { angle, centre_left }, Segment::Arc(arc)) => {
+                (
+                    Course::Turn {
+                        angle, centre_left, ..
+                    },
+                    Segment::Arc(arc),
+                ) => {
                     arcs += 1;
                     if matches!(how, Drawn::Sweep) {
                         assert_eq!(
