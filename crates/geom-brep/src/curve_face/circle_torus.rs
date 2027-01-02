@@ -1,5 +1,6 @@
 //! **The circle × torus root door**: the certified crossings of a
-//! CIRCLE carrier with a torus, beside `topo`'s line × torus quartic.
+//! CIRCLE carrier with a torus. A line's are read without a polynomial
+//! ([`super::line_quadric::line_torus_crossings`]).
 //!
 //! # The polynomial is a quartic, not an octic
 //!

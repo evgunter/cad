@@ -9,24 +9,13 @@ use core::f64::consts::TAU;
 use geom::Line;
 use geom_core::exact::Dd;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Dual64, Interval, Point3, Real, Tol, UnitVec3, Vec3};
+use geom_core::{Dual64, Interval, Point3, Real, UnitVec3, Vec3};
 use test_utils::fuzz::Rng;
 
 use super::line_quadric::line_torus_roots;
 use super::torus_place::{LineOnTorus, Told, Window, sought};
+use super::torus_pose::{Pose, band};
 use crate::roots::{RootRefusal, Roots};
-
-/// A line against a torus: its centre and axis, and its radii.
-#[derive(Clone, Copy, Debug)]
-struct Pose {
-    line: Line<f64>,
-    torus: Line<f64>,
-    radii: (f64, f64),
-}
-
-fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
-}
 
 type V3 = [Dd; 3];
 
@@ -79,33 +68,6 @@ impl Pose {
         Some(a)
     }
 
-    /// Every number of the pose within `wide` of what is stored, and each
-    /// direction the unit along such numbers.
-    fn boxed(&self, wide: f64) -> (Line<Interval>, Line<Interval>, (Interval, Interval)) {
-        let x = |x: f64| Interval::from_bounds(x - wide, x + wide);
-        let line = |l: Line<f64>| Line {
-            origin: l.origin.map(x),
-            dir: UnitVec3::along(l.dir.get().map(x)),
-        };
-        (
-            line(self.line),
-            line(self.torus),
-            (x(self.radii.0), x(self.radii.1)),
-        )
-    }
-
-    /// A member of [`Self::boxed`]: each number moved by `part` of `wide`.
-    fn near(mut self, wide: f64, mut part: impl FnMut() -> f64) -> Self {
-        let mut near = |x: f64| x + wide * part();
-        for l in [&mut self.line, &mut self.torus] {
-            let (o, d) = (l.origin, l.dir.get());
-            l.origin = Point3::new(near(o.x), near(o.y), near(o.z));
-            l.dir = UnitVec3::along(Vec3::new(near(d.x), near(d.y), near(d.z)));
-        }
-        self.radii = (near(self.radii.0), near(self.radii.1));
-        self
-    }
-
     fn roots(&self) -> Result<Vec<f64>, RootRefusal> {
         read(self.line, self.torus, self.radii)
     }
@@ -125,7 +87,7 @@ fn read<T: geom_core::Decide>(
 
 /// A turned torus of radii `(big, big / ratio)`, and a line through a point of
 /// its tube. `square` has the line within forty of the band of square to the
-/// axis, where the quartic's odd coefficient is in the band.
+/// axis.
 fn drawn(rng: &mut Rng, (big, ratio): (f64, f64), square: bool) -> Pose {
     let mut draw = || {
         Vec3::new(
@@ -263,8 +225,8 @@ fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
 /// under the tube's top, through the ring's axis: over the core circle the
 /// distance's rate is exactly zero, so Newton's step there is no number and
 /// the reading is unlike itself. Runs on for ever where the search waits for
-/// a reading to come round again. The step from there is no place in the
-/// window, and is refused: red where a point's step is answered unlooked at.
+/// a reading to come round again. A place with no rate has no tangent and is
+/// refused: red where the place is answered without one.
 #[test]
 fn a_search_ends_where_the_rate_is_no_number() {
     let on = LineOnTorus::new(
@@ -295,6 +257,42 @@ fn a_search_ends_where_the_rate_is_no_number() {
         falls: true,
     };
     assert_eq!(on.held(at, about), None);
+}
+
+/// **A crossing is on the tube where the line's distance has next to no rate at
+/// it too**: an inflection of the distance, on the tube.
+///
+/// Red where Newton's step from the search's place is taken unread: it is a
+/// rounding over a rounding, and that crossing is then 3.4 mm off a tube of
+/// 0.75 m.
+#[test]
+fn a_crossing_where_the_rate_is_a_rounding_is_on_the_tube() {
+    let at = f64::from_bits;
+    let pose = Pose {
+        line: Line {
+            origin: Point3::new(
+                at(0xbfd2_01db_2983_8afb),
+                at(0xbff0_600d_06a2_f0e1),
+                at(0x3ff0_e841_6713_078f),
+            ),
+            dir: UnitVec3::along(Vec3::new(
+                at(0xbf80_ba33_1477_fc3f),
+                at(0xbfe5_0326_11fe_cb05),
+                at(0x3fe8_221e_4bc7_324b),
+            )),
+        },
+        torus: Line {
+            origin: Point3::origin(),
+            dir: UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
+        },
+        radii: (1.0, at(0x3fe8_14af_e302_6a37)),
+    };
+    let found = pose.roots().unwrap();
+    assert_eq!(found.len(), 2, "{found:?}");
+    for t in found {
+        let off = pose.off(Dd::of(t)).hi();
+        assert!(off.abs() < 1e-14, "at {t}: {off:e} m off the tube");
+    }
 }
 
 /// **A root's tangent is its crossing's**: as the minor radius grows, the

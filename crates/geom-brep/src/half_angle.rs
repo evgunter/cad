@@ -459,10 +459,8 @@ fn ladder_roots<N: geom_core::decision::Names, T: Decide>(
             - T::from_f64(3.0) * b3.powi(4) / T::from_f64(256.0);
         // Its answer is not read (the subdivision answers); an in-band
         // sign it meets is the door's escalation. A repeated root it reads
-        // is dropped with its count, as is its `CountDisagrees`, unlike
-        // the line × torus door's, where the quartic's coefficients are
-        // the residual's own and a disagreement is a classification
-        // invariant: here they come
+        // is dropped with its count, as is its `CountDisagrees`: the
+        // coefficients come
         // through the anchor rotation, pole division and rescale, whose
         // rounding nothing meters (module docs), and the module docs
         // record it disagreeing across definite crossings.

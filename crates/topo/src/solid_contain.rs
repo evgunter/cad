@@ -415,8 +415,8 @@ pub enum PointInSolidError {
     /// point meets this refusal, so an operation the gate admits can
     /// still meet it downstream, and that boundary is the honest one
     /// until the kind has a containment arm. Issue 1011 has landed
-    /// whole — the ray×cone quadratic and the ray×torus quartic with
-    /// its certified root count, each root read against the face's
+    /// whole — the ray × cone quadratic and the ray × torus crossings
+    /// with their certified count, each read against the face's
     /// region — and what this variant now carries is the spline kinds.
     KindUnsupported {
         /// The face.
@@ -1043,8 +1043,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// on every other member.
         representative: FaceKey,
     },
-    /// A torus face outside a closed group: the same ray/torus quartic as
-    /// [`FaceGeo::Torus`], with each root tested against the face's own
+    /// A torus face outside a closed group: the same ray × torus crossings as
+    /// [`FaceGeo::Torus`]'s, with each tested against the face's own
     /// region, read from its boundary edges ([`crate::torus_region`]).
     /// Like [`FaceGeo::SpherePatch`] this arm is per face.
     TorusPatch {

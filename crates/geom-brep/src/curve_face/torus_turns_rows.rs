@@ -8,23 +8,13 @@ use core::f64::consts::TAU;
 use geom::Line;
 use geom_core::exact::Dyadic;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Band, Interval, Point3, Real as _, Tol, UnitVec3, Vec3};
+use geom_core::{Interval, Point3, Real as _, UnitVec3, Vec3};
 use test_utils::fuzz::Rng;
 
 use super::line_quadric::line_torus_roots;
+use super::torus_place::LineOnTorus;
+use super::torus_pose::{Pose, band};
 use crate::roots::{RootRefusal, Roots};
-
-/// A line against a torus: its centre and axis, and its radii.
-#[derive(Clone, Copy, Debug)]
-struct Pose {
-    line: Line<f64>,
-    torus: Line<f64>,
-    radii: (f64, f64),
-}
-
-fn band() -> Band {
-    Band::linear(Tol::witness()).unwrap()
-}
 
 /// A polynomial, its constant first.
 type Poly = Vec<Dyadic>;
@@ -295,35 +285,13 @@ fn a_touch_is_no_count() {
     }
 }
 
-impl Pose {
-    /// Every number of the pose within `wide` of what is stored, and each
-    /// direction the unit along such numbers.
-    fn boxed(&self, wide: f64) -> Result<Vec<Interval>, RootRefusal> {
-        let x = |x: f64| Interval::from_bounds(x - wide, x + wide);
-        let line = |l: Line<f64>| Line {
-            origin: l.origin.map(x),
-            dir: UnitVec3::along(l.dir.get().map(x)),
-        };
-        let (major, minor) = (x(self.radii.0), x(self.radii.1));
-        Ok(
-            match line_torus_roots(line(self.line), line(self.torus), major, minor, band())? {
-                Roots::Certified(found) => found.roots().to_vec(),
-                Roots::Miss => Vec::new(),
-            },
-        )
-    }
-
-    /// A member of [`Self::boxed`]: each number moved by `part` of `wide`.
-    fn near(mut self, wide: f64, mut part: impl FnMut() -> f64) -> Self {
-        let mut near = |x: f64| x + wide * part();
-        for l in [&mut self.line, &mut self.torus] {
-            let (o, d) = (l.origin, l.dir.get());
-            l.origin = Point3::new(near(o.x), near(o.y), near(o.z));
-            l.dir = UnitVec3::along(Vec3::new(near(d.x), near(d.y), near(d.z)));
-        }
-        self.radii = (near(self.radii.0), near(self.radii.1));
-        self
-    }
+/// The crossings of the pose's box, none for a miss.
+fn boxed(pose: &Pose, wide: f64) -> Result<Vec<Interval>, RootRefusal> {
+    let (line, torus, (major, minor)) = pose.boxed(wide);
+    Ok(match line_torus_roots(line, torus, major, minor, band())? {
+        Roots::Certified(found) => found.roots().to_vec(),
+        Roots::Miss => Vec::new(),
+    })
 }
 
 /// How a line stands to a ring where its turns are hard to tell: along the
@@ -405,7 +373,7 @@ fn a_boxs_count_is_every_members() {
             for _ in 0..30 {
                 let small = rng.log_uniform(0.02, 0.9);
                 let pose = standing(&mut rng, stand, small);
-                let boxed = pose.boxed(wide);
+                let boxed = boxed(&pose, wide);
                 let point = pose.said();
                 alone += usize::from(point.is_ok());
                 let Ok(held) = boxed else { continue };
@@ -521,8 +489,115 @@ fn a_pair_of_turns_that_some_members_have_is_no_count() {
             continue;
         }
         parted += 1;
-        let got = pose.boxed(wide);
+        let got = boxed(&pose, wide);
         assert!(got.is_err(), "{wide:e} {counts:?} {pose:?}: {got:?}");
     }
     assert!(parted > 50, "{parted}");
+}
+
+/// **The turns of every member lie in the stretches**, whether or not the box
+/// is answered: outside them the rate of the distance keeps one sign.
+///
+/// Red where `Mark::clear` always holds, where its rising half does, and where an
+/// end of the concave stretch that the line does not turn at is left out.
+#[test]
+fn every_members_turns_are_in_the_stretches() {
+    let mut rng = Rng::from_seed(0x7e8);
+    let mut read = 0;
+    for i in 0..6_000 {
+        let stand = [Stand::Any, Stand::Pair, Stand::Three, Stand::Across][i % 4];
+        let (small, wide) = (rng.log_uniform(0.02, 0.9), rng.log_uniform(1e-3, 0.3));
+        let pose = standing(&mut rng, stand, small);
+        // The line's origin alone moves, along one direction of space.
+        let by = [0, 1, 2].map(|k| if k == i % 3 { wide } else { 0.0 });
+        let x = |x: f64, by: f64| Interval::from_bounds(x - by, x + by);
+        let o = pose.line.origin;
+        let line = Line {
+            origin: Point3::new(x(o.x, by[0]), x(o.y, by[1]), x(o.z, by[2])),
+            dir: UnitVec3::along(pose.line.dir.get().map(|d| x(d, 0.0))),
+        };
+        let torus = Line {
+            origin: pose.torus.origin.map(|o| x(o, 0.0)),
+            dir: UnitVec3::along(pose.torus.dir.get().map(|d| x(d, 0.0))),
+        };
+        let on = LineOnTorus::new(line, torus, (x(1.0, 0.0), x(pose.radii.1, 0.0)));
+        let Some(shape) = on.shape() else { continue };
+        let (lo, hi) = shape.ends();
+        if !on.ends_clear((lo, hi)) {
+            continue;
+        }
+        read += 1;
+        let stretches = on.stretches(&shape);
+        let mut from = lo;
+        let mut gaps = Vec::new();
+        for s in &stretches {
+            gaps.push((from, s.ends.0));
+            from = s.ends.1;
+        }
+        gaps.push((from, hi));
+        for part in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            let at = o + Vec3::new(by[0], by[1], by[2]) * part;
+            let (d, k) = (pose.line.dir.get(), pose.torus.dir.get());
+            let rate = |t: f64| {
+                let p = at + d * t - pose.torus.origin;
+                let across = p - k * p.dot(k);
+                p.dot(d) - across.dot(d) / across.norm()
+            };
+            for &(a, b) in &gaps {
+                let (mut up, mut down) = (false, false);
+                for n in 0..=400 {
+                    let rate = rate(a + (b - a) * f64::from(n) / 400.0);
+                    (up, down) = (up || rate > 1e-9, down || rate < -1e-9);
+                }
+                assert!(
+                    !(up && down),
+                    "{stand:?} {part}: a turn in {a}..{b}, {pose:?}"
+                );
+            }
+        }
+    }
+    assert!(read > 3_000, "{read}");
+}
+
+/// **A box whose member crosses past the numbers' own clear range is no
+/// miss**: the line runs beside the ring, its origin moves along it, and what
+/// is past the range at one member is in the tube at another.
+///
+/// Red where `ends_clear` is left out: none is said, of two.
+#[test]
+fn a_box_that_carries_the_tube_past_its_ends_is_no_miss() {
+    for s in [5.0, 6.0, 8.0] {
+        let x = Interval::from_f64;
+        let dir = Vec3::new(0.995, 0.1, 0.0);
+        let found = line_torus_roots(
+            Line {
+                origin: Point3::new(
+                    Interval::from_bounds(-0.195 - s, -0.195 + s),
+                    x(1.95),
+                    x(0.0),
+                ),
+                dir: UnitVec3::along(dir.map(x)),
+            },
+            Line {
+                origin: Point3::origin(),
+                dir: UnitVec3::along(Vec3::new(x(0.0), x(0.0), x(1.0))),
+            },
+            x(1.0),
+            x(0.5),
+            band(),
+        );
+        let member = Pose {
+            line: Line {
+                origin: Point3::new(-0.195 + s, 1.95, 0.0),
+                dir: UnitVec3::along(dir),
+            },
+            torus: Line {
+                origin: Point3::origin(),
+                dir: UnitVec3::along(Vec3::new(0.0, 0.0, 1.0)),
+            },
+            radii: (1.0, 0.5),
+        };
+        assert_eq!(member.crossings(), Some(2), "{s}");
+        assert!(!matches!(found, Ok(Roots::Miss)), "{s}: {found:?}");
+    }
 }

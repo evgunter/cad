@@ -5,7 +5,7 @@
 
 use super::*;
 use geom_brep::curve_face::line_quadric::line_torus_roots;
-use geom_brep::quartic::QuarticRoots;
+use geom_brep::roots::Roots;
 use geom_core::{Band, Point3, Tol, Vec3};
 
 const R_MAJOR: f64 = 1.0;
@@ -23,7 +23,7 @@ fn axis() -> Vec3<f64> {
     Vec3::new(0.0, 1.0, 0.0)
 }
 
-fn roots(q: Point3<f64>, d: Vec3<f64>) -> Result<QuarticRoots<f64>, RootRefusal> {
+fn roots(q: Point3<f64>, d: Vec3<f64>) -> Result<Roots<f64, 4>, RootRefusal> {
     line_torus_roots(
         geom::Line {
             origin: q,
@@ -66,10 +66,10 @@ fn every_outcome_is_reached_by_a_real_pose() {
     }
     for (q, d) in poses {
         match roots(q, d) {
-            Ok(QuarticRoots::Miss) => miss += 1,
-            Ok(QuarticRoots::Certified(found)) if found.count() == 2 => two += 1,
-            Ok(QuarticRoots::Certified(found)) if found.count() == 4 => four += 1,
-            Ok(QuarticRoots::Certified(found)) => {
+            Ok(Roots::Miss) => miss += 1,
+            Ok(Roots::Certified(found)) if found.count() == 2 => two += 1,
+            Ok(Roots::Certified(found)) if found.count() == 4 => four += 1,
+            Ok(Roots::Certified(found)) => {
                 let count = found.count();
                 panic!("a certified count is 2 or 4, never {count}")
             }
@@ -92,7 +92,7 @@ fn every_outcome_is_reached_by_a_real_pose() {
 fn a_level_ray_and_a_tilted_one_cross_on_the_tube() {
     // Through the hole in the midplane: at `±(R ± r)`.
     let (q, d) = (centre(), Vec3::new(1.0, 0.0, 0.0));
-    let Ok(QuarticRoots::Certified(found)) = roots(q, d) else {
+    let Ok(Roots::Certified(found)) = roots(q, d) else {
         panic!("the four-root midplane ray must certify")
     };
     let (count, ts) = (found.count(), found.roots());
@@ -109,7 +109,7 @@ fn a_level_ray_and_a_tilted_one_cross_on_the_tube() {
     }
 
     let (q, d) = (Point3::new(-2.0, -0.4, 0.2), Vec3::new(1.0, 0.35, 0.05));
-    let Ok(QuarticRoots::Certified(found)) = roots(q, d) else {
+    let Ok(Roots::Certified(found)) = roots(q, d) else {
         panic!("a definite pierce must certify")
     };
     let (count, ts) = (found.count(), found.roots());
@@ -131,7 +131,7 @@ fn every_root_on_a_lattice_is_on_the_tube() {
         for j in 0..7 {
             let q = Point3::new(-2.2 + 0.4 * f64::from(i), -0.45 + 0.15 * f64::from(j), 0.13);
             let d = Vec3::new(0.87, 0.21, 0.44);
-            if let Ok(QuarticRoots::Certified(found)) = roots(q, d) {
+            if let Ok(Roots::Certified(found)) = roots(q, d) {
                 let (count, ts) = (found.count(), found.roots());
                 certified += 1;
                 for &t in &ts[..count] {
@@ -153,21 +153,18 @@ fn every_root_on_a_lattice_is_on_the_tube() {
 fn a_ray_through_the_hole_crosses_four_times_or_none() {
     assert!(matches!(
         roots(centre(), Vec3::new(1.0, 0.0, 0.0)),
-        Ok(QuarticRoots::Certified(found)) if found.count() == 4
+        Ok(Roots::Certified(found)) if found.count() == 4
     ));
     // Tilted steeply enough to leave through the middle without meeting the
     // tube.
     assert!(
-        matches!(
-            roots(centre(), Vec3::new(0.02, 1.0, 0.0)),
-            Ok(QuarticRoots::Miss)
-        ),
+        matches!(roots(centre(), Vec3::new(0.02, 1.0, 0.0)), Ok(Roots::Miss)),
         "a steep ray up the hole meets nothing"
     );
     // And along the axis.
     assert!(matches!(
         roots(centre(), Vec3::new(0.0, 1.0, 0.0)),
-        Ok(QuarticRoots::Miss)
+        Ok(Roots::Miss)
     ));
 }
 
@@ -188,14 +185,14 @@ fn a_far_ray_is_counted_by_its_turns() {
     );
     let answer = far_ray(q, d);
     assert!(
-        matches!(&answer, Ok(QuarticRoots::Certified(found)) if found.count() == 4),
+        matches!(&answer, Ok(Roots::Certified(found)) if found.count() == 4),
         "{answer:?}"
     );
 }
 
 /// [`line_torus_roots`] at the `R = 1e6`, `r = 1e4` torus about the
 /// origin, at the band `(1e-9, 1e-8)`.
-fn far_ray(q: Point3<f64>, d: Vec3<f64>) -> Result<QuarticRoots<f64>, RootRefusal> {
+fn far_ray(q: Point3<f64>, d: Vec3<f64>) -> Result<Roots<f64, 4>, RootRefusal> {
     line_torus_roots(
         geom::Line {
             origin: q,
@@ -316,7 +313,7 @@ fn a_ray_that_crosses_past_the_band_is_no_miss() {
         let (q, d) = (Point3::new(q[0], q[1], q[2]), Vec3::new(d[0], d[1], d[2]));
         let answer = far_ray(q, d);
         assert!(
-            matches!(&answer, Ok(QuarticRoots::Certified(found)) if found.count() == 2),
+            matches!(&answer, Ok(Roots::Certified(found)) if found.count() == 2),
             "the ray {depth:e} inside the tube: {answer:?}"
         );
     }

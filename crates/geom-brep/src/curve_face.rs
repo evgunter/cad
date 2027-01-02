@@ -1009,6 +1009,8 @@ mod store_rows;
 mod torus_place;
 #[cfg(test)]
 mod torus_place_rows;
+#[cfg(test)]
+mod torus_pose;
 mod torus_turns;
 #[cfg(test)]
 mod torus_turns_rows;

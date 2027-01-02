@@ -291,7 +291,7 @@ fn torus_door_classifies_the_donut_interior_exterior_and_boundary() {
 /// crossings and reports the hole as free space, and that a probe a
 /// hair's breadth inside the near wall reads `In`.
 #[test]
-fn the_four_root_ray_through_the_hole_reads_the_nearest_wall() {
+fn the_ray_that_crosses_four_times_through_the_hole_reads_the_nearest_wall() {
     let body = donut();
     assert_eq!(
         pis(&body, Point3::origin()),

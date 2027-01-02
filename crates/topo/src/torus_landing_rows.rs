@@ -21,7 +21,7 @@ use super::{CurvedPlacement, curved_face_placement};
 use crate::solid_contain::torus_elevation;
 use crate::validate::decide;
 use geom_brep::curve_face::line_quadric::line_torus_roots;
-use geom_brep::quartic::QuarticRoots;
+use geom_brep::roots::Roots;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -184,7 +184,7 @@ fn every_certified_root_lands_on_the_tube_or_the_consumer_refuses() {
                 r,
                 band(),
             );
-            let Ok(QuarticRoots::Certified(found)) = got else {
+            let Ok(Roots::Certified(found)) = got else {
                 continue;
             };
             let (count, ts) = (found.count(), found.roots());

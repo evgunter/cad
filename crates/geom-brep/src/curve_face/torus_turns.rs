@@ -39,7 +39,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Sign, bracket_mid};
 
 use super::line_quadric::LineQuadricRead;
-use super::torus_place::{LineOnTorus, Told, Window, placed, sought};
+use super::torus_place::{LineOnTorus, Told, Window, placed, reads_numbers, sought};
 use crate::roots::{RootRefusal, Unsettled};
 
 /// `D′`, `D″` and `ρ′` at a parameter of the line.
@@ -103,19 +103,19 @@ struct Seed {
 }
 
 /// A part of the line that holds turns, and the place it was grown from.
-struct Stretch {
+pub(super) struct Stretch {
     at: f64,
-    ends: (f64, f64),
+    pub(super) ends: (f64, f64),
 }
 
 /// The line as its turns are looked for: numbers at the middle of the inputs.
-struct Shape {
+pub(super) struct Shape {
     /// The line's point nearest the centre, and how far from it every turn is
     /// (`R·√A`, `A` the squared sine of the line to the axis).
     nearest: f64,
     within: f64,
-    /// Where the line is outside the tube, either way from the nearest point.
-    clear: f64,
+    /// How far from it, either way, the line is outside the tube.
+    beyond: f64,
     /// The concave stretch, if there is one.
     concave: Option<Concave>,
 }
@@ -123,8 +123,8 @@ struct Shape {
 impl Shape {
     /// Two places that the line is outside the tube at and past, with every
     /// turn between them ([`LineOnTorus::ends_clear`]).
-    fn clear(&self) -> (f64, f64) {
-        (self.nearest - self.clear, self.nearest + self.clear)
+    pub(super) fn ends(&self) -> (f64, f64) {
+        (self.nearest - self.beyond, self.nearest + self.beyond)
     }
 }
 
@@ -158,12 +158,12 @@ impl<T: Decide> LineOnTorus<T> {
     }
 
     /// The line's [`Shape`]; `None` where a number of it has no middle.
-    fn shape(&self) -> Option<Shape> {
+    pub(super) fn shape(&self) -> Option<Shape> {
         let sine = self.leaning.norm().middle()?;
         let past_axis = self.past_axis().middle()?;
         let major = self.major.middle()?;
         let nearest = -self.along.middle()?;
-        let clear = 2.0 * (major + self.minor.middle()?);
+        let beyond = 2.0 * (major + self.minor.middle()?);
         let within = major * sine;
         // `ρ³ < R·V²` is reached where `V² < R²·A³`. At the stretch's ends, with
         // `u³ = V²/(R²·A³)`, `ρ = R·A·u` and `ρ′ = ∓√(A·(1 − u))`.
@@ -187,7 +187,7 @@ impl<T: Decide> LineOnTorus<T> {
         Some(Shape {
             nearest,
             within,
-            clear,
+            beyond,
             concave,
         })
     }
@@ -198,10 +198,10 @@ impl<T: Decide> LineOnTorus<T> {
         let Shape {
             nearest,
             within,
-            clear,
+            beyond,
             ..
         } = *shape;
-        let (lo, hi) = shape.clear();
+        let (lo, hi) = shape.ends();
         let turn = |at: f64, ends: (f64, f64), falls: bool| {
             let at = sought(at, Window { ends, falls }, |t| {
                 let here = self.lean(placed(t));
@@ -212,7 +212,7 @@ impl<T: Decide> LineOnTorus<T> {
             // Where `D″` is near zero it says nothing of where the next turn is.
             let grain = miss.map_or(0.0, |miss| {
                 let miss = 2.0 * miss.lo().abs().max(miss.hi().abs());
-                miss.min(clear * 2.0_f64.powi(-20))
+                miss.min(beyond * 2.0_f64.powi(-20))
             });
             Seed {
                 at,
@@ -257,20 +257,16 @@ impl<T: Decide> LineOnTorus<T> {
 
     /// **Stretches of the line that hold every turn of every member**, in order
     /// (module docs). At a point scalar each is a turn itself.
-    fn stretches(&self, shape: &Shape) -> Vec<Stretch> {
+    pub(super) fn stretches(&self, shape: &Shape) -> Vec<Stretch> {
         let mut seeds = self.seeds(shape);
-        let (lo, hi) = shape.clear();
-        let whole = T::between(placed(lo), placed(hi));
-        if whole
-            .structure_ends()
-            .is_some_and(|ends| ends.lo().total_cmp(&ends.hi()).is_eq())
-        {
+        if reads_numbers::<T>() {
             seeds.retain(|seed| seed.turns);
             return (seeds.iter())
                 .map(|&Seed { at, .. }| Stretch { at, ends: (at, at) })
                 .collect();
         }
-        let convex = self.bends_up(whole);
+        let (lo, hi) = shape.ends();
+        let convex = self.bends_up(T::between(placed(lo), placed(hi)));
         // The gap past each seed, and the one before the first, if it is clear.
         let gaps: Vec<Option<(f64, f64)>> = (0..=seeds.len())
             .map(|i| {
@@ -308,7 +304,7 @@ impl<T: Decide> LineOnTorus<T> {
     /// Whether every member is outside the tube at `lo` and before it, and at
     /// `hi` and past it, and turns only between them: each is past `R + r` of
     /// the line's point nearest the centre.
-    fn ends_clear(&self, (lo, hi): (f64, f64)) -> bool {
+    pub(super) fn ends_clear(&self, (lo, hi): (f64, f64)) -> bool {
         let along = |t| self.along + placed::<T>(t);
         let reach = self.major + self.minor;
         positive(along(lo) + reach) == Some(false) && positive(along(hi) - reach) == Some(true)
@@ -403,7 +399,7 @@ impl<T: Decide> LineOnTorus<T> {
     /// torus.
     pub(super) fn parts(&self, band: Band) -> Result<Parts, RootRefusal> {
         let shape = self.shape().ok_or(Unsettled::Reach)?;
-        let (lo, hi) = shape.clear();
+        let (lo, hi) = shape.ends();
         if !self.ends_clear((lo, hi)) {
             return Err(Unsettled::Reach.into());
         }

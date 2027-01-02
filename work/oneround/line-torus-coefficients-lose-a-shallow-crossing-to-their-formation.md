@@ -80,7 +80,7 @@ onto a reading of the ring. The row stands as filed.
 
 ## 2027-01-02: a wrong answer, past the band
 
-Moved here from INSIDE and raised to P1. The misses are not only in band. On
+Moved here from INSIDE and raised to P0. The misses are not only in band. On
 lines aimed 0.9 to 30 `Kε` inside the tube beside a random tangent point, at the
 least ε (1.37e-12) and `R` = 300 m, `line_torus_roots` certifies `Miss` on 2,135
 of 40,000 at R/r 1e3 to 1e5, on 3,788 at 1e5 to 1e7 and on 20 at 10 to 1e3. At

@@ -2147,9 +2147,6 @@ fn misses<T: geom_brep::ScalarLanes>(
 /// does not tell, or the pull is farther off the axis than a line is known
 /// to enter once from.
 ///
-/// The door that reads any line of a torus tells nothing of one that is off
-/// the axis by about ε over the torus's size: its quartic is there neither
-/// even nor clear of it.
 fn roots_about<T: geom_brep::ScalarLanes>(
     frame: &geom::Frame<T>,
     (major, minor): (T, T),

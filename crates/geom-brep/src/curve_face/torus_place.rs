@@ -163,20 +163,37 @@ impl<T: Decide> LineOnTorus<T> {
     /// members of boxes drawn at large and 9,600 beside a tangency, none was
     /// missed by the first guess's answer. They are here for the argument.
     ///
-    /// At a point scalar `X` is `c`, and this is Newton's step from it. At a
-    /// dual the tangent is that of the crossing, `−∂g/g′`: read over `X` where
-    /// the value is read so.
+    /// **At a point scalar the answer is a place, and it is on the line and the
+    /// torus to a rounding**: the search's, or Newton's step from it where the
+    /// distance reads less there. Along the line it is as near the crossing as
+    /// the distance is steep there, and no nearer (`crates/geom-core/README.md`,
+    /// DL5.2). Where the line's distance has an inflection on the tube, `g′` is
+    /// a rounding at the crossing and Newton's step a rounding over a rounding,
+    /// which may be anywhere. So it is read before it is taken.
+    ///
+    /// At a dual the tangent is that of the crossing, `−∂g/g′`: about the place
+    /// that is answered at a point scalar, and over `X` where the value is read
+    /// so.
     ///
     /// `None` where the answer is not in `window`, or `g′` reaches zero on `X`.
     pub(super) fn held(&self, at: f64, window: Window) -> Option<T> {
+        let (first, last) = window.ends;
         let c = placed::<T>(at);
         let here = self.standing(c);
         let step = c - here.off / here.rate;
-        let (mut lo, mut hi) = step.structure_ends()?.pair();
-        let (first, last) = window.ends;
-        if lo.total_cmp(&hi).is_eq() {
-            return (first < lo && lo < last).then_some(step);
+        if reads_numbers::<T>() {
+            let miss = |at: f64| {
+                let off = self.standing(placed(at)).off.middle();
+                off.map_or(f64::INFINITY, f64::abs)
+            };
+            let nearer = |step: &f64| first < *step && *step < last && miss(*step) < miss(at);
+            let place = step.middle().filter(nearer).unwrap_or(at);
+            let here = self.standing(placed(place));
+            let moves = (here.off - placed(here.off.middle()?)) / here.rate;
+            moves.middle()?;
+            return (first < place && place < last).then(|| placed::<T>(place) - moves);
         }
+        let (mut lo, mut hi) = step.structure_ends()?.pair();
         let (mut from, mut to) = (at, at);
         loop {
             let grown = (
@@ -254,6 +271,14 @@ pub(super) fn sought(mut at: f64, window: Window, read: impl Fn(f64) -> Option<T
         };
     }
     at
+}
+
+/// **Whether the scalar reads each value as one number**, so that a stretch of
+/// the line is a place of it.
+pub(super) fn reads_numbers<T: Decide>() -> bool {
+    T::between(T::zero(), T::one())
+        .structure_ends()
+        .is_some_and(|ends| ends.lo().total_cmp(&ends.hi()).is_eq())
 }
 
 /// **The step from a place to the scalar**: a parameter that the search chose

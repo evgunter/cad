@@ -15,8 +15,8 @@
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use geom_brep::curve_face::line_quadric::line_torus_roots;
-use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::RootRefusal;
+use geom_brep::roots::Roots;
 
 const R_MAJ: f64 = 1.0;
 const R_MIN: f64 = 0.3;
@@ -89,11 +89,11 @@ fn probe(q: Point3<f64>, d_raw: Vec3<f64>, band: Band) -> (Option<(usize, Vec<f6
         R_MIN,
         band,
     ) {
-        Ok(QuarticRoots::Miss) => (Some((0, Vec::new())), false),
+        Ok(Roots::Miss) => (Some((0, Vec::new())), false),
         Err(RootRefusal::Unsettled(_) | RootRefusal::Touch(_) | RootRefusal::Fault(_)) => {
             (None, false)
         }
-        Ok(QuarticRoots::Certified(found)) => {
+        Ok(Roots::Certified(found)) => {
             let (count, ts) = (found.count(), found.roots());
             let mut v: Vec<f64> = ts[..count].to_vec();
             v.sort_by(f64::total_cmp);
@@ -292,7 +292,7 @@ fn r2_extreme_radii_ratios_keep_the_certified_roots_honest() {
             pf = v;
         }
         match got {
-            Ok(QuarticRoots::Certified(found)) => {
+            Ok(Roots::Certified(found)) => {
                 let (count, ts) = (found.count(), found.roots());
                 assert_eq!(count, roots.len(), "count at ratio {rr}/{rm}");
                 let mut v: Vec<f64> = ts[..count].to_vec();

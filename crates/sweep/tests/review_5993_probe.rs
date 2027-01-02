@@ -1,5 +1,5 @@
 //! Review probe (PR 5993, R2): near-perpendicular bars through the donut's
-//! tube, the line × torus door's resolvent rung.
+//! tube, whose edges the line × torus door reads.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::operands::framed_bar;

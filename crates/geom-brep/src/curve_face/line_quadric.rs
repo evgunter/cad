@@ -16,7 +16,7 @@
 
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::curve_pair::MeetFault;
-use crate::quartic::{QuarticRoots, quadratic_roots};
+use crate::quartic::quadratic_roots;
 use crate::roots::{RootRefusal, Roots, Unsettled};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
@@ -899,7 +899,7 @@ pub fn line_torus_roots<T: Decide>(
     major_radius: T,
     minor_radius: T,
     band: Band,
-) -> Result<QuarticRoots<T>, RootRefusal> {
+) -> Result<Roots<T, 4>, RootRefusal> {
     let found = line_torus_crossings(line, torus, (major_radius, minor_radius), band)?;
     let at: Vec<T> = found.into_iter().map(|crossing| crossing.t).collect();
     Ok(Roots::of(&at).unwrap_or_else(|| unreachable!("three turns part four crossings")))
