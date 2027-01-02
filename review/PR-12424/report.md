@@ -35,15 +35,16 @@ branch off the sphere. In 200 reads at 1e-6 the two sides never disagreed, and 6
 draws aimed at it refuse earlier, by name. I have no pose for it.
 
 **m2 has poses.** Grazes of about 1e-6 m and less answer `Desync("a listed cut
-end lies on a closed branch")` (`r12424_draw kc 5013 1 1 0 1e-6`, and 5014). Of
-336 reads 1e-8 to 1e-4 m from grazing, main carries 278 and the head 284, with 0
-lost. This desync goes from 5 to 18, and main refuses those 13 too, in other
-words. It refuses and is never silent, since a listed cut end has to fall on a
+end lies on a closed branch")` (`r12424_draw kc 5013 1 1 0 1e-6`, and 5014). In
+the full set at 1e-9, 1,588 reads 1e-6 to 1e-4 m from grazing, main carries 1,399
+and the head 1,421, with 0 lost. This desync goes from 39 to 67, and none of the
+28 more is a pose that main carries. A smaller set down to 1e-8 m (336 reads)
+also lost none. It refuses and is never silent, since a listed cut end has to fall on a
 branch's end.
 
 **On main as well.** Three poses, `r12424_draw cc 5021 1 1 0 1e-6` (two
-cylinders), `kc 5035 1 1 0 1e-5` and `kk 5078 1 1 0 1e-5`, panic on both trees on the debug coverage check of the march: a meeting
-inside the ball lies in no found branch's tube. Release builds keep debug
+cylinders), `kc 5035 1 1 0 1e-5` and `kk 5078 1 1 0 1e-5`, panic on both trees
+on the debug coverage check of the march: a meeting inside the ball lies in no found branch's tube. Release builds keep debug
 assertions, so they panic too.
 
 **Mutants of the cure** (1f285a20d72, ε 1e-9; `delta-mutants.diff`), against the
