@@ -39,3 +39,9 @@ Decided: two PRs, each single, full, letter M. A touch read at one end is left o
 One lane, `pointlink/the-pierce-reads-whole-corners`, stacked on PR 11970 at c5f59104765 (BOXFINISH's word that the undivided star, `corner_pass::sides_passed` and the arc table keep their signatures). Its first phase gets the readings of its rows by run, and no code of the cure is written before I have read them, as the plan asks. Vertex against vertex follows it as a PR of its own. Tier: dual, letter H, so two reviewers at once on one frozen head.
 
 It runs on this session's machine, since the account's limit of sessions was reached today (FINETHREAD, 16:35Z).
+
+## 2027-01-02 — a touch is a row where either end reads it
+
+The rule decided above, which leaves a one-ended touch out, had a condition: it must not hide a real touch silently. By run it can. The finish raises an unrecorded meeting inside one solid only, so between two solids of the result a touch left out builds without a word (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, HELDRECORDS). No such body is known in a family of 7,200 operations, and no argument covers the rest.
+
+Decided: the row is written where either end reads the touch. The two edges lie on one line between the same two points whichever end read the material rightly, so a false row is a matter of its sides alone. The family is run again under it. It stops if anything that main builds is lost, or if a false touch whose two edges both survive is accepted silently.
