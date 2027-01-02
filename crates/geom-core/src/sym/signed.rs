@@ -266,9 +266,9 @@ fn enclose_indet(
     if let Places::Read(sess) = places
         && let Some(node) = sess.node_of(super::SymId(id))
         && matches!(node.op, SymOp::Numbered(_))
-        && let Some(x) = node.held_number()
+        && let Some((lo, hi)) = node.held_ends()
     {
-        return Some(Interval::from_bounds(x, x));
+        return Some(Interval::from_bounds(lo, hi));
     }
     if depth >= ENCLOSE_DEPTH {
         #[cfg(feature = "sym-profile-testing")]

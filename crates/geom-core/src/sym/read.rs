@@ -118,7 +118,9 @@
 //!   reads it there, the two forms as an atom again; a form that is zero but
 //!   for its bound then reads within the bound, a measured zero and never an
 //!   identity. That it holds at every member is its caller's debt
-//!   ([`crate::Allowance`]).
+//!   ([`crate::Allowance`]). A remainder ([`Numbered::Left`](super::Numbered::Left))
+//!   is a real that its rule has bounded at every member, so each method
+//!   reads it as the whole range within its bound.
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -954,8 +956,12 @@ fn node(
         }
         // A literal is its number; a place is one number at every member
         // of the box whose build chose it, so its point is its enclosure
-        // there; a margin's bound is one number for the box.
-        SymOp::Lit | SymOp::Numbered(_) => fresh(iv(n.held_number()?), np),
+        // there; a margin's bound is one number for the box; a remainder is
+        // anywhere within its own.
+        SymOp::Lit | SymOp::Numbered(_) => {
+            let (lo, hi) = n.held_ends()?;
+            fresh(Interval::from_bounds(lo, hi), np)
+        }
         SymOp::Pi => fresh(<Interval as Real>::pi(), np),
         // An opaque value has no expression: a proposal a check admitted
         // (within the band of its point, not enclosed by it), a value

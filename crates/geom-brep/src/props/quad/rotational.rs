@@ -1142,10 +1142,14 @@ fn harmonic_edge_integral(e: &TrimEdgeQ, anchor: f64, pieces: usize) -> (Interva
     } else if e.u.is_flat(true) && e.v.is_flat(false) {
         (p.c0 * e.u.cl * pt(span), 0.0)
     } else if e.u.is_flat(true) {
-        let (c0, s0) = e.trig0;
-        let (c1, s1) = e.trig1.unwrap_or_else(|| trig_at(e.trig0, span));
-        let mid = pt(0.5) * (pt(a) + pt(b));
-        let swept = (p.c0 + p.cl * mid) * pt(span) + p.ca * (s1 - s0) - p.cb * (c1 - c0);
+        // About the middle `m`, `h` half the span: `2h·p(m)` less
+        // `2·(h − sin h)` of its harmonic part. The integral's other form, a
+        // difference of its ends' sines, rounds at the conic's size however
+        // short the arc.
+        let (m, h) = (pt(0.5) * (pt(a) + pt(b)), pt(0.5) * (pt(b) - pt(a)));
+        let (sin, cos) = geom_core::Real::sin_cos(m);
+        let turned = p.ca * cos + p.cb * sin;
+        let swept = pt(2.0) * (h * p.eval(cos, sin, m) - geom_core::Real::less_sin(h) * turned);
         (swept * e.u.cl, 0.0)
     } else {
         harmonic_rule(e, p, pieces)
