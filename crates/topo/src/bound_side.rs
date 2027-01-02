@@ -529,6 +529,22 @@ pub(crate) enum ChargeLever<T: geom_core::Real> {
     Formed(T),
     /// A spline chart's certified arm.
     Bound(f64),
+    /// A wall's, of either kind.
+    Wall(WallLever<T>),
+}
+
+/// **A cylinder wall's charge lever**, of either kind: its section's, and the
+/// axis along which the wall is straight.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct WallLever<T: geom_core::Real> {
+    /// The least radius of curvature of the wall's section within half of it
+    /// of the point: a round wall's radius, and a bound on an elliptic one's
+    /// ([`geom_brep::bend_radius_about`]).
+    pub(crate) section: T,
+    /// Whether `section` is a bound.
+    pub(crate) formed: bool,
+    /// The wall's unit axis.
+    pub(crate) axis: Vec3<T>,
 }
 
 impl<T: geom_core::Real> geom_core::scalar_map::MapScalar<T> for ChargeLever<T> {
@@ -541,6 +557,7 @@ impl<T: geom_core::Real> geom_core::scalar_map::MapScalar<T> for ChargeLever<T> 
             Self::Read(lever) => ChargeLever::Read(lever.walked(walk)),
             Self::Formed(lever) => ChargeLever::Formed(lever.walked(walk)),
             Self::Bound(arm) => ChargeLever::Bound(*arm),
+            Self::Wall(wall) => ChargeLever::Wall(wall.walked(walk)),
         }
     }
 }
@@ -552,6 +569,33 @@ impl<T: geom_core::Real> ChargeLever<T> {
             Self::Read(lever) => geom_core::Held::read(lever),
             Self::Formed(lever) => geom_core::Held::bound_read(lever),
             Self::Bound(arm) => geom_core::Held::bound(arm),
+            Self::Wall(wall) if wall.formed => geom_core::Held::bound_read(wall.section),
+            Self::Wall(wall) => geom_core::Held::read(wall.section),
+        }
+    }
+
+    /// **The lever of a charge along the unit ray `dir`**, whose first order
+    /// the band decided: a wall's section's over `sin²`, the ray's angle to the
+    /// axis, and any other as it stands.
+    ///
+    /// A length `l` of the ray goes `l·sin` across the rulings, so the wall
+    /// departs its tangent plane by at most `(l·sin)²/section` along it. The
+    /// charge goes no farther than `slope·section/2sin²`, and the slope, a
+    /// cosine with a normal square to the axis, is at most `sin`: so it goes
+    /// `section/2` across at most, as far as the section's own lever holds.
+    /// The sine is as large as the slope, which is decided, so the divisor is
+    /// off zero.
+    fn along(self, dir: Vec3<T>) -> Self {
+        match self {
+            Self::Wall(wall) => {
+                let lever = wall.section / dir.cross(wall.axis).norm_squared();
+                if wall.formed {
+                    Self::Formed(lever)
+                } else {
+                    Self::Read(lever)
+                }
+            }
+            Self::Read(_) | Self::Formed(_) | Self::Bound(_) => self,
         }
     }
 }
@@ -994,8 +1038,9 @@ fn first_order_as<T: Decide>(
 /// does one that the reading's slack takes back from past the band: a better
 /// bound might clear the slack, so the slack hid no side.
 ///
-/// The charge is direction-agnostic on purpose, which is sound for
-/// either bend. A plane's lever is infinite, the sagitta underflows to
+/// The charge asks nothing of which way the face bends, which is sound for
+/// either. A wall's lever is its section's along the ray
+/// ([`ChargeLever::along`]), since a wall is straight along its axis. A plane's lever is infinite, the sagitta underflows to
 /// zero, and the charge reduces to the reading just decided definite.
 /// A tie takes no charge: it is not a side.
 ///
@@ -1036,7 +1081,7 @@ pub(crate) fn read<T: Decide>(
     // the side is the slack's tie, read one order down; at a lever that is a
     // bound it escalates as a charge in band.
     let slope = displacement / length;
-    let charge = metric::Charge::of(slope, lever, arm);
+    let charge = metric::Charge::of(slope, lever.along(dir), arm);
     match metric::settle_charge(BoundSideRead::SectorSideCurved, charge, rd) {
         Ok(cleared) => match Refused::of(cleared, band) {
             None => Ok(FirstOrder::Off(side)),
@@ -1310,7 +1355,11 @@ impl<T: Decide> Tie<T> {
         };
         let lever = match face.lever {
             None => None,
-            Some(ChargeLever::Read(lever) | ChargeLever::Formed(lever)) => Some(lever),
+            Some(
+                ChargeLever::Read(lever)
+                | ChargeLever::Formed(lever)
+                | ChargeLever::Wall(WallLever { section: lever, .. }),
+            ) => Some(lever),
             // A chart's bend is fitted, which this order does not read.
             Some(ChargeLever::Bound(_)) => return uncertified,
         };
@@ -1683,6 +1732,60 @@ mod tests {
             "formed"
         );
         assert_eq!(refused(ChargeLever::Bound(1.0)), (false, false), "a bound");
+    }
+
+    /// **A ray near a wall's rulings is charged for the bend along it**: one
+    /// whose charge at the section's own lever lies in the band has a side on a
+    /// wall it crosses 0.38 rad off the rulings, where the wall bends a seventh
+    /// as much, and none square across them. The charge is under what the ray
+    /// stands off the wall, from inside it, where the wall bends back to it.
+    ///
+    /// Mutants: the section's lever along every ray, red on the side; the sine
+    /// for its square's inverse, red on the charge.
+    #[test]
+    fn a_ray_near_a_walls_rulings_is_charged_for_the_bend_along_it() {
+        let b = band();
+        let (axis, z) = (Vec3::unit_y(), Vec3::unit_z());
+        let radius = 0.86;
+        let slope = (2.0 * (b.zero() + b.escalate()) / radius).sqrt();
+        for formed in [false, true] {
+            let lever = ChargeLever::Wall(WallLever {
+                section: radius,
+                formed,
+                axis,
+            });
+            for (across, clears) in [(0.38_f64.sin(), true), (1.0, false)] {
+                let ray = Vec3::new(
+                    (across * across - slope * slope).sqrt(),
+                    (1.0 - across * across).sqrt(),
+                    slope,
+                );
+                let bound = BoundSupport::Chord {
+                    base: Point3::origin(),
+                    far: Point3::origin() + ray,
+                };
+                let normal = OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG);
+                let face = FaceDatum::of_face(normal, FaceBend::cylinder(z, axis, radius), lever);
+                let read = read(ray, bound, face, Reading::plain(b));
+                assert_eq!(
+                    matches!(read, Ok(FirstOrder::Off(Side::Above))),
+                    clears,
+                    "{formed}, {across}"
+                );
+                let (ChargeLever::Read(along) | ChargeLever::Formed(along)) = lever.along(ray)
+                else {
+                    panic!("a wall's lever along a ray is a length")
+                };
+                // Where the charge peaks, off a wall about `z = radius`.
+                let l = 0.5 * slope * along;
+                let charge = slope * l - l * l / along;
+                let off = radius - (l * ray.x).hypot(radius - l * ray.z);
+                assert!(
+                    charge > 0.0 && charge <= off && off < 1.6 * charge,
+                    "{across}: a charge of {charge:e}, {off:e} off"
+                );
+            }
+        }
     }
 
     /// **A charge within the zero ties only at a lever that is read**: at

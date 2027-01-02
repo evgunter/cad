@@ -1253,7 +1253,10 @@ impl<T: Real> RuledCone<T> {
         }
     }
 
-    fn quadratic(&self, cell: &Cell<T>) -> Quadratic<T> {
+    fn quadratic(&self, cell: &Cell<T>) -> Quadratic<T>
+    where
+        T: Real<Value = T>,
+    {
         let Form {
             d,
             kappa,
@@ -1281,7 +1284,7 @@ impl<T: Real> RuledCone<T> {
         // cylinder's own form is `E = 4p₂(r² − δ²)`, which parts there.
         let e = match self.partner.kind {
             FormKind::Cylinder(r) | FormKind::Elliptic(OvalForm { least: r, .. }) => {
-                let (delta, _) = self.axis_distance(cell);
+                let (delta, _) = self.centred_axis_distance(cell);
                 let room = delta.square().from(r.powi(2));
                 let four = T::from_f64(4.0);
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -1304,6 +1307,21 @@ impl<T: Real> RuledCone<T> {
             e,
             de,
         }
+    }
+
+    /// **[`Self::axis_distance`] met with its mean value about the cell's
+    /// middle**, `δ(φ₀) ± |δ′|·w/2`. The direct quotient is wide as the cell
+    /// is. Beside a tangent ruling the clearance is the gap and a square of the
+    /// angle, so that quotient alone needs a number of cells that grows as
+    /// `1/√gap`. This one is wide as the cell times `δ′`, which vanishes
+    /// there, and needs a number that grows as the gap's logarithm.
+    fn centred_axis_distance(&self, cell: &Cell<T>) -> (Iv<T>, Iv<T>)
+    where
+        T: Real<Value = T>,
+    {
+        let (delta, slope) = self.axis_distance(cell);
+        let (mid, _) = self.axis_distance(&Cell::at(cell.mid()));
+        (delta.meet(mid.widen(slope.size() * cell.half_width)), slope)
     }
 
     /// `δ = |u·(v × d)| / |v × d|`, the ruling's distance from a
@@ -1413,7 +1431,7 @@ impl<T: Real> RuledCone<T> {
     }
 }
 
-impl<T: Real> Ruled<T> for RuledCone<T> {
+impl<T: Real<Value = T>> Ruled<T> for RuledCone<T> {
     fn lever(&self) -> geom_core::Lever<T> {
         self.lever
     }
@@ -1425,7 +1443,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 delta.from(r)
             }
             FormKind::Cylinder(r) | FormKind::Elliptic(OvalForm { least: r, .. }) => {
-                let (delta, _) = self.axis_distance(cell);
+                let (delta, _) = self.centred_axis_distance(cell);
                 delta.from(r)
             }
             FormKind::Cone(_) => {
@@ -1775,7 +1793,7 @@ impl<T: Real> DividedCone<'_, T> {
     }
 }
 
-impl<T: Real> Ruled<T> for DividedCone<'_, T> {
+impl<T: Real<Value = T>> Ruled<T> for DividedCone<'_, T> {
     fn lever(&self) -> geom_core::Lever<T> {
         self.0.lever
     }
@@ -4830,6 +4848,54 @@ mod tests {
             far > 0.0 && far <= reach && reach < 1.1 * far,
             "the cell's reach {reach:e}, its far edge's {far:e}"
         );
+    }
+
+    /// **The cells a sweep takes beside a tangency grow as its gap's
+    /// logarithm**: a thin rod by a cone whose generators fall one in two,
+    /// turned 0.6 rad out of square to one of them, at gaps down to thirty
+    /// times the least `ε`. Read with its distance as a quotient alone, the
+    /// gap of 4e-11 took over 32,769 cells, and each hundredth part of a gap
+    /// ten times as many.
+    ///
+    /// Mutant, red: that quotient left unmet with its mean value.
+    #[test]
+    fn a_sweep_beside_a_tangency_takes_cells_by_its_gaps_logarithm() {
+        use super::{Form, RuledCone, Sweeper};
+        let (down, out) = (-Vec3::unit_y(), Vec3::unit_x());
+        let normal = Vec3::new(1.0, 0.5, 0.0).normalize();
+        let generator = Vec3::new(1.0, -2.0, 0.0).normalize();
+        let dir = Vec3::unit_z() * 0.6_f64.cos() + generator * 0.6_f64.sin();
+        let r = 0.05;
+        let ball = ExtentBall::fixture(Point3::new(0.0, 1.0, 0.0), 1.5);
+        let cells = |gap: f64| {
+            let cone = RuledCone {
+                apex: Point3::new(0.0, 2.0, 0.0),
+                axis: down,
+                n: out,
+                m: down.cross(out),
+                sc: 0.5_f64.atan().sin_cos(),
+                partner: Form::cylinder(
+                    geom::Line {
+                        origin: Point3::new(0.5, 1.0, 0.0) - normal * (r + gap),
+                        dir: geom_core::UnitVec3::along(dir),
+                    },
+                    r,
+                ),
+                lever: ball.lever(),
+            };
+            let band = Band::new(1.37e-12, 1.37e-11).unwrap();
+            let mut sweeper = Sweeper::new(&cone, ball.into(), band, None);
+            let tiled = sweeper.tiled().unwrap_or_else(|e| panic!("{gap:e}: {e:?}"));
+            assert!(!tiled.is_empty());
+            sweeper.work.spent()
+        };
+        let counts = [4.1e-3, 4.1e-5, 4.1e-7, 4.1e-9, 4.1e-11].map(cells);
+        println!("{counts:?}");
+        // A hundredth part of the gap is under seven halvings of the cells
+        // either side of the two tangencies.
+        for pair in counts.windows(2) {
+            assert!(pair[1] <= pair[0] + 60, "{counts:?}");
+        }
     }
 
     /// **An elliptic wall's ceiling is over the ruling's clearance too**: a wall

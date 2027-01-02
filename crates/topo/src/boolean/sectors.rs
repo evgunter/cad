@@ -1301,9 +1301,9 @@ pub(in crate::boolean) enum PierceLever<T: geom_core::Real> {
     /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
     /// which no charge reads past: it reads at most half its lever.
     Within(f64),
-    /// [`Self::Within`] formed at `T`: an elliptic wall's
-    /// ([`geom_brep::bend_radius_about`]).
-    WithinFormed(T),
+    /// A wall's of either kind, every charge along a ray levered by the
+    /// ray's angle to the axis ([`crate::bound_side::WallLever`]).
+    Wall(crate::bound_side::WallLever<T>),
 }
 
 impl<T: Decide> PierceLever<T> {
@@ -1313,8 +1313,17 @@ impl<T: Decide> PierceLever<T> {
         match surface {
             geom::Surface::Cone(_) => Self::ConeAt(at_p),
             geom::Surface::EllipticCylinder { frame, section } => {
-                Self::WithinFormed(geom_brep::bend_radius_about(frame, *section, p))
+                Self::Wall(crate::bound_side::WallLever {
+                    section: geom_brep::bend_radius_about(frame, *section, p),
+                    formed: true,
+                    axis: frame.axis(),
+                })
             }
+            geom::Surface::Cylinder { frame, .. } => Self::Wall(crate::bound_side::WallLever {
+                section: at_p,
+                formed: false,
+                axis: frame.axis(),
+            }),
             _ => Self::Everywhere(geom_brep::spheroid_radius_beside(surface, p).unwrap_or(at_p)),
         }
     }
@@ -1324,7 +1333,7 @@ impl<T: Decide> PierceLever<T> {
         match self {
             Self::Everywhere(lever) => ChargeLever::Read(lever),
             Self::Within(arm) => ChargeLever::Bound(arm),
-            Self::WithinFormed(arm) => ChargeLever::Formed(arm),
+            Self::Wall(wall) => ChargeLever::Wall(wall),
             Self::ConeAt(rho) => ChargeLever::Read((rho - reach).max(rho * T::from_f64(2.0 / 3.0))),
         }
     }
