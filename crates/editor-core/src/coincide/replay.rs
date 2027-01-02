@@ -902,10 +902,10 @@ fn why_no_value(ev: &ReadEvaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
 /// Why a carrier verdict the replay reads is not proven.
 #[derive(Debug)]
 enum CarrierFail {
-    /// Its Zero over the faces is not discharged, for this reason; and,
-    /// but for two cylinders, what their verdict over the ball enclosing them
-    /// ([`topo::boolean::seated_carriers_over_ball`]) stands on, itself not
-    /// discharged.
+    /// The Zero that would prove it ([`carrier_verdict`]) is not
+    /// discharged, for this reason; and, where a ball enclosing the faces
+    /// answers ([`topo::boolean::seated_carriers_over_ball`]), what the
+    /// verdict over it stands on, itself not discharged.
     Undischarged(deferred::Undischarged, Option<Rests>),
     /// One cell's body could not be read into the other's frame.
     Frame,
@@ -946,11 +946,21 @@ fn unestablished(why: Unestablished) -> (Unreplayed, Recourse) {
 /// point is read by the margin that decided it, which the replay
 /// computes from the cells' symbolic carriers ([`Rung::MarginIdentity`]).
 ///
-/// Two faces whose verdict over them does not discharge are also read, but
-/// for two cylinders, over the ball enclosing them
-/// ([`topo::boolean::seated_carriers_over_ball`]): the carriers' own data,
-/// zero in the symbols where the two are one construction, which no range
-/// over a face's cover is. Either reading proves the row.
+/// The margin proven is the one over the ball enclosing the two faces
+/// ([`topo::boolean::seated_carriers_over_ball`]) wherever that ball
+/// decides the same relation. It proves the row because it is made of the
+/// carriers' own data (two planes' normals and offset, two spheres'
+/// centres and radii), so where it is zero in the symbols the two carriers
+/// are one surface everywhere, at whatever reach the ball has, and so over
+/// both faces. The faces' own margin is a range over their covers, which
+/// can be an identity only where those data are, so beside a ball it is not
+/// asked: where it is no identity, the tier's expansion of it is most of
+/// what the door costs on a document of many pairs. It is asked where no
+/// ball answers (a cylinder, a kind outside the ladder's inventory, a ball
+/// in band), and for a row at rest whose ball does not discharge. Such a
+/// row has no replayed margin that decided it, so what it tells its reader
+/// is this verdict's reason, and the ball's can be the budget where the
+/// faces' is read whole and is not zero, which no budget would prove.
 ///
 /// Two cylinders are also read by their axis and the numbers a rigid
 /// motion keeps ([`one_cylinder`]), the axis as the mates state it
@@ -988,18 +998,23 @@ fn carrier_verdict(
         }
         _ => None,
     };
-    // The faces' reason is the row's; the ball's margin is the residual
-    // a variable edit is read from. A ball not discharged is no proof, so
-    // the row goes on to its deciding margin ([`Rung::MarginIdentity`]).
+    let at_rest = row.site == topo::DecisionSite::CensusAtRest;
+    // The ball's margin is also the residual a variable edit is read from.
+    // A margin not discharged is no proof, so a row an operation decided
+    // goes on to its deciding margin ([`Rung::MarginIdentity`]).
     let kernel = || match topo::boolean::seated_pair_decided((a_in, fa), (b_in, fb), band) {
-        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => Some(
-            deferred::discharge_or_why(verdict.margin())
-                .map(|()| Rests::on(verdict.margin()))
-                .or_else(|why| match over_ball() {
-                    Some(ball) if deferred::discharge(ball) => Ok(Rests::on(ball)),
-                    ball => Err(CarrierFail::Undischarged(why, ball.map(Rests::on))),
-                }),
-        ),
+        Ok(Ok(topo::boolean::PairVerdict::One(verdict))) if verdict.relation() == wanted => {
+            let ball = over_ball().map(|ball| (Rests::on(ball), deferred::discharge_or_why(ball)));
+            Some(match ball {
+                Some((ball, Ok(()))) => Ok(ball),
+                Some((ball, Err(why))) if !at_rest => {
+                    Err(CarrierFail::Undischarged(why, Some(ball)))
+                }
+                ball => deferred::discharge_or_why(verdict.margin())
+                    .map(|()| Rests::on(verdict.margin()))
+                    .map_err(|why| CarrierFail::Undischarged(why, ball.map(|(ball, _)| ball))),
+            })
+        }
         _ => None,
     };
     match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {

@@ -2381,10 +2381,12 @@ fn two_documents_variables_are_two_symbols() {
 /// proves.
 ///
 /// Red if the walk drops the placement: same-cell rows between copies
-/// then read as one construction and go silent.
+/// then read as one construction and go silent. And red if an unproven
+/// row at rest gives the ball's reason: the ball's margin is past the
+/// term budget here, and no budget makes a typed move the block's width,
+/// so "raise the budget" would send the reader nowhere.
 #[test]
 fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
-    use editor_core::coincide::{Proof, Rung};
     let doc = ProfileDoc::empty_derived("coincide-copies-same-face", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, _) = crate::fixture::place(doc, the_box);
@@ -2401,39 +2403,34 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
     );
     let doc = crate::fixture::pin(doc, q, &turned, &EvalOptions::default());
     let ev = run(&doc);
-    let product = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("it gathers");
-    let proofs: Vec<(topo::Relation, Option<Rung>)> = product
-        .coincidences
+    // Asked at once, as the check asks them: a copy that a proven row reads
+    // is offered no mate, which would stand in the reason's place.
+    let rest = at_rest_rows(&doc, &ev);
+    let nodes: Vec<_> = rest
         .iter()
-        .map(|r| {
-            let (a, _) = r.copies;
-            let node = doc.operation_of(a.var).expect("a copy's placement");
-            let rows = [r.row.clone()];
-            let proof = editor_core::coincide::prove(
-                &doc,
-                &[(node, &rows[..])],
-                None,
-                Tol::witness(),
-                &editor_core::Stop::default(),
-            )
-            .expect("the door runs");
-            let rung = match proof[0][0] {
-                Proof::Structural(rung) => Some(rung),
-                Proof::Unproven { .. } => None,
-            };
-            (r.row.relation, rung)
-        })
+        .map(|(node, row)| (*node, std::slice::from_ref(row)))
         .collect();
-    let mut kinds = proofs.clone();
-    kinds.sort_by_key(|(relation, rung)| (format!("{relation:?}"), format!("{rung:?}")));
+    let stop = editor_core::Stop::default();
+    let proofs = coincide::prove(&doc, &nodes, None, Tol::witness(), &stop).expect("the door runs");
+    let mut kinds: Vec<(topo::Relation, String)> = rest
+        .iter()
+        .zip(&proofs)
+        .map(|((_, row), proof)| (row.relation, proof_words(&proof[0])))
+        .collect();
+    kinds.sort_by_key(|(relation, proof)| (format!("{relation:?}"), proof.clone()));
+    let kinds: Vec<_> = kinds
+        .iter()
+        .map(|(r, proof)| (*r, proof.as_str()))
+        .collect();
+    let by_value = "unproven/Numeric/OneConstruction";
     assert_eq!(
         kinds,
         vec![
-            (topo::Relation::SameOpposite, None),
-            (topo::Relation::SameOriented, None),
-            (topo::Relation::SameOriented, None),
-            (topo::Relation::SameOriented, Some(Rung::CarrierVerdict)),
-            (topo::Relation::SameOriented, Some(Rung::CarrierVerdict)),
+            (topo::Relation::SameOpposite, by_value),
+            (topo::Relation::SameOriented, "CarrierVerdict"),
+            (topo::Relation::SameOriented, "CarrierVerdict"),
+            (topo::Relation::SameOriented, by_value),
+            (topo::Relation::SameOriented, by_value),
         ],
         "the seat and the two side walls unproven, the top and bottom proven by their \
          carriers, none one construction"
