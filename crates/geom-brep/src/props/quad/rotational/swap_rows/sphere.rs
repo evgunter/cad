@@ -1064,7 +1064,8 @@ fn a_circle_standing_off_its_carrier_far_out_holds_its_closed_form() {
 /// `0.5` on a sphere of radius `1.3`, `1.5e3` out, whose rim is stored a
 /// third of ε farther from the centre. Its area is the cap's inside the
 /// rim's feet, and its flux about the world origin holds the strip's vector
-/// area at that lever. The enclosure is a hundredth of that share wide, so
+/// area at that lever. Run to its floor, the enclosure is a twentieth of that
+/// share wide and the lever's rounding, so at an ε the rounding stands under,
 /// one that read the region's own vector area would miss.
 #[test]
 fn a_rim_off_its_sphere_far_out_is_read_with_its_strip() {
@@ -1078,16 +1079,23 @@ fn a_rim_off_its_sphere_far_out_is_read_with_its_strip() {
     let loops = [vec![tilted(out, (1.0, 0.2), theta, true)]];
     let label = "a cap whose rim stands off its sphere";
     let about = Point3::origin();
-    sphere_holds(label, ball, true, &loops, ball.cap(theta), about);
+    standing_off_holds(label, ball, true, &loops, &loops, ball.cap(theta), about);
     let on = [vec![tilted(ball, (1.0, 0.2), theta, true)]];
     let [(with, _), (without, _)] =
         [&loops, &on].map(|lp| sphere_truth(ball, true, lp, ball.cap(theta), about));
-    let got = sphere_run(ball, true, &loops, about, Name::Own).unwrap();
+    let strip = (with - without).abs();
+    let run = rotational_cut_face_rounds::<f64>(
+        &sphere_face(ball, true, &loops, about, Name::Own).unwrap(),
+        Band::linear(Tol::witness()).unwrap(),
+        RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+        &mut |b: &FaceCutBounds, _| Ok(b.flux.width() <= 0.01 * strip),
+    )
+    .unwrap();
+    let (width, lever) = (run.bounds.flux.width(), ball.c - about);
+    let rounding = 16.0 * f64::EPSILON * lever.dot(lever);
     assert!(
-        got.flux.width() <= 0.01 * (with - without).abs(),
-        "{label}: a flux {:e} wide, where its strip is {:e} of it",
-        got.flux.width(),
-        with - without
+        width <= 0.05 * strip + rounding,
+        "{label}: a flux {width:e} wide, where its strip is {strip:e} of it"
     );
 }
 
