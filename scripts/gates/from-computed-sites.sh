@@ -293,6 +293,8 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/certify.rs:row_cut
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
   crates/geom-brep/src/curve_face/line_quadric.rs:beside
+  crates/geom-brep/src/curve_face/line_quadric.rs:placed
+  crates/geom-brep/src/curve_pair/beside.rs:held_still
   crates/geom-brep/src/curve_pair/parted.rs:placed
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/curve_face/line_patch.rs:own_across

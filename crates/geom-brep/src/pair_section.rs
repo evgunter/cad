@@ -757,7 +757,7 @@ pub(crate) fn where_reached(tangency: Option<ZeroVerdict>, listed: bool) -> Opti
 /// region lists it, as it lists every closed form over that side's ball.
 /// A choice of listing, so it records no margin.
 pub(crate) fn locus_listed<T: Decide>(
-    region: Option<ExtentBall<T>>,
+    region: Option<impl Into<crate::SectionDomain<T>>>,
     ball: ExtentBall<T>,
     band: Band,
 ) -> bool {
@@ -1676,7 +1676,10 @@ impl<T: Decide> PairPose<T> {
     /// neither is ever the ball: two cylinders, and a plane and a
     /// cylinder, are read over the region
     /// ([`CylinderCylinderPose::region`], [`PlaneCylinderPose::region`]),
-    /// which holds every section point the operation can use.
+    /// which holds every section point the operation can use. Their
+    /// section may be listed over a wider ball
+    /// ([`CylinderCylinderPose::domain`]); this one is what a direction's
+    /// angle to it is levered at.
     pub fn ball(&self) -> ExtentBall<T> {
         match self {
             Self::CylinderSphere(p) => p.ball(),
@@ -1701,6 +1704,17 @@ impl<T: Decide> PairPose<T> {
             Self::EllipticMarched(p) => p.ball(),
             Self::PlaneCone(p) => p.region(),
             Self::Door(p) => p.ball(),
+        }
+    }
+
+    /// **The ball the section is listed over**, which a march of it ends at: a
+    /// ruled pair's own domain ([`crate::section_domain`]), and any other
+    /// pair's [`Self::ball`].
+    pub(crate) fn domain(&self) -> crate::SectionDomain<T> {
+        match self {
+            Self::CylinderCylinder(p) => p.domain(),
+            Self::ConeCylinder(p) | Self::ConeCone(p) => p.domain(),
+            _ => self.ball().into(),
         }
     }
 }
@@ -1825,6 +1839,9 @@ pub enum SectionRead<T: Real> {
 /// pair's own faces can share ([`pair_section_over`]) hands it as a cover
 /// instead.
 ///
+/// The section is listed over the region too; [`pair_section_listed`] lists
+/// it over another ball.
+///
 /// `lane` is the march door: a spline wall (an approximating surface read
 /// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
 /// torus) are classified through it ([`spline_implicit`]), and two spline
@@ -1836,7 +1853,28 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
-    pair_section_read(a, b, region.map(crate::Reach::Ball), lane, band)
+    let over = region.map(|ball| (crate::Reach::Ball(ball), ball.into()));
+    pair_section_read(a, b, over, lane, band)
+}
+
+/// [`pair_section`], its pose levered across `region` and the section of a
+/// ruled pair (two cylinders, a cone and a cylinder, two cones) listed over
+/// `domain`: swept, cut and marched there ([`crate::section_domain`]). No
+/// other pair reads `domain`: a tangent locus of theirs is listed by `region`,
+/// and so are the circles a cone meets a coaxial cone or cylinder in, closed
+/// forms that no ball cuts.
+///
+/// # Errors
+///
+/// As [`pair_section`].
+pub fn pair_section_listed<T: Decide>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    (region, domain): (ExtentBall<T>, crate::SectionDomain<T>),
+    lane: Option<impl SsiLaneOf<T>>,
+    band: Band,
+) -> Result<SectionRead<T>, SectionError> {
+    pair_section_read(a, b, Some((crate::Reach::Ball(region), domain)), lane, band)
 }
 
 /// **[`pair_section`] over the region the pair's own faces can share**
@@ -1868,20 +1906,27 @@ pub fn pair_section_over<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
-    pair_section_read(a, b, region.map(crate::Reach::Region), lane, band)
+    let over = region.map(|cover| {
+        let reach = crate::Reach::Region(cover);
+        let domain = reach.ball().into();
+        (reach, domain)
+    });
+    pair_section_read(a, b, over, lane, band)
 }
 
 /// [`pair_section`] and [`pair_section_over`]: `region` a ball or a
-/// cover ([`crate::Reach::Ball`], [`crate::Reach::Region`]).
+/// cover ([`crate::Reach::Ball`], [`crate::Reach::Region`]), with the ball
+/// that a ruled pair's section is listed over.
 fn pair_section_read<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
-    region: Option<crate::Reach<T>>,
+    over: Option<(crate::Reach<T>, crate::SectionDomain<T>)>,
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
+    let (region, domain) = over.unzip();
     // The region's ball, for every arm that reads a ball: a placement or
     // a cut, and the levers of the cone pairs' and the closed forms'
     // poses. The arms levered from a foot on an axis (plane × cone, two
@@ -1891,6 +1936,8 @@ fn pair_section_read<T: Decide>(
     // A ball alone (`ball_of`), or the region as handed (`whole_of`).
     let ball_of = |pair| ball.ok_or(SectionError::NoRegion { pair });
     let whole_of = |pair| region.clone().ok_or(SectionError::NoRegion { pair });
+    // The ball a ruled pair's section is listed over.
+    let listed_in = |pair| domain.ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, ball, band).map(SectionRead::Built),
@@ -1923,15 +1970,19 @@ fn pair_section_read<T: Decide>(
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
-            let reach = whole_of("cylinder×cylinder")?;
-            match CylinderCylinderPose::decide(a, b, &reach, band) {
+            let (reach, domain) = (
+                whole_of("cylinder×cylinder")?,
+                listed_in("cylinder×cylinder")?,
+            );
+            match CylinderCylinderPose::decide_over(a, b, &reach, domain, band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
         }
         Arm::ConeRuled => {
-            let region = ball_of("a cone against a cylinder or a cone")?;
-            match ConeRuledPose::decide(a, b, region, band) {
+            const PAIR: &str = "a cone against a cylinder or a cone";
+            let (region, domain) = (ball_of(PAIR)?, listed_in(PAIR)?);
+            match ConeRuledPose::decide_over(a, b, region, domain, band) {
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
                 }
@@ -3807,6 +3858,8 @@ fn march_over_the_ball(
     };
     // A branch a reading here refuses is read again on shorter spans, and
     // the refusal stands once it has none left to halve (`ssi::refine`).
+    // It is marched over the ball that the section was listed over, whose sphere
+    // is where its listed cut ends stand.
     loop {
         let carried: Vec<_> = out.iter().map(carry).collect();
         let refused = |k: usize| matches!(&carried[k], Err(e) if e.spans_may_answer());
@@ -3814,7 +3867,7 @@ fn march_over_the_ball(
             // question-mark: not-a-search — every refused branch is asked, and one that does
             //   not certify on shorter spans leaves no section to carry.
             && let Some(finer) =
-                crate::ssi::finer_marched(out.clone(), refused, (a, b), (pose.ball(), swept), band)
+                crate::ssi::finer_marched(out.clone(), refused, (a, b), (pose.domain(), swept), band)
                     .map_err(CarryRefusal::March)?
         {
             out = finer;
@@ -8151,10 +8204,10 @@ mod wiring {
                 .unwrap_or_else(|e| panic!("{what}: the march: {e:?}"));
             let (a, b) = pose.operands();
             for pair in [(a, b), (b, a)] {
-                let read = coverage_of_either(pair, pose.region(), &tubes(&fitted, (a, b)))
+                let read = coverage_of_either(pair, pose.domain(), &tubes(&fitted, (a, b)))
                     .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert!(read.cells <= COVERAGE_CELLS / 64, "{what}: {read:?}");
-                let missed = coverage_of_either(pair, pose.region(), &tubes(&fitted[1..], (a, b)));
+                let missed = coverage_of_either(pair, pose.domain(), &tubes(&fitted[1..], (a, b)));
                 assert!(
                     matches!(missed, Err(Uncovered::Missed(_))),
                     "{what}: {missed:?}"
@@ -8174,8 +8227,21 @@ mod wiring {
     ///
     /// Mutants, each red: the discriminant's two terms read by their own hulls
     /// alone, and so on the rod's rulings alone.
+    ///
+    /// Pinned red at the least ε, where the walk takes more cells than the row
+    /// allows: `work/sectarms/main-red-a-thin-rod-beside-a-cones-tangency-takes-more-cells-than-its-row-allows-at-the-least-eps.md`.
     #[test]
     fn a_thin_rod_beside_a_cones_tangency_carries() {
+        test_utils::pinned_red::row(
+            geom_core::Tol::witness().eps(),
+            &[test_utils::least_eps()],
+            "a_thin_rod_beside_a_cones_tangency_carries",
+            &["Coverage { cells: 76558, depth: 13 }"],
+            a_thin_rod_beside_a_cones_tangency_carries_row,
+        );
+    }
+
+    fn a_thin_rod_beside_a_cones_tangency_carries_row() {
         use geom_core::{Point3, Vec3};
         let tol = geom_core::Tol::witness();
         let cone = geom::Surface::Cone(geom::Cone::at_apex(
@@ -8203,7 +8269,7 @@ mod wiring {
             panic!("a cone and a rod");
         };
         let pair = pose.operands();
-        let got = super::ruling::coverage_of_either(pair, pose.region(), &tubes(&fitted, pair));
+        let got = super::ruling::coverage_of_either(pair, pose.domain(), &tubes(&fitted, pair));
         let read = got.unwrap_or_else(|e| panic!("covered: {e:?}"));
         assert!(read.cells <= super::ruling::COVERAGE_CELLS / 4, "{read:?}");
         // Neither wall's rulings leave it to the other's.

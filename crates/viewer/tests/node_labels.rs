@@ -408,6 +408,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
@@ -870,6 +871,21 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
             angle: ang(0.03),
         },
         "leaned",
+    );
+    run(
+        &mut session,
+        SessionOp::AssertMould {
+            of: block,
+            pull: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: caps[0].clone(),
+                node: block,
+                body: 0,
+            }),
+            claim: viewer::session::MouldClaim::Releases {
+                on: caps[0].clone(),
+            },
+        },
+        "comes out",
     );
     run(
         &mut session,

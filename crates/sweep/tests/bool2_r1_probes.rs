@@ -121,18 +121,31 @@ fn tilted_cone() -> Body<f64> {
         .into_body()
 }
 
-/// Generator-parallel leading coefficient: the first two schedule rays have
-/// one root each on the tilted cone, the double cone's other being at no
-/// finite place, and the door answers on all three verdicts. A ray along the
-/// wall grazes and the next answers.
+/// Generator-parallel leading coefficient: the first schedule ray has one
+/// root on the tilted cone, the double cone's other being at no finite place,
+/// and it answers every point off the wall itself, in and out. Red where such a
+/// ray is answered wrong, which is the point's verdict, and where it grazes,
+/// which a later ray would answer past.
 #[test]
 fn probe_generator_parallel_schedule_rays_are_answered() {
     let body = tilted_cone();
     assert_all_tiers(&body);
+    let by_the_first_ray = |q: Point3<f64>| {
+        let watch = geom_core::k_stats::door_watch::watch();
+        let got = pis(&body, q);
+        let read = topo::SolidPointRead::Read.erased();
+        let seen = watch.finish();
+        let rays: Vec<_> = seen.iter().filter(|a| a.name == read).collect();
+        assert!(
+            matches!(rays[..], [ray] if ray.at == 0),
+            "{q:?} is answered by the first ray: {rays:?}"
+        );
+        got
+    };
 
     // Interior: strictly inside the half-angle and short of the cap.
     for q in [Point3::new(0.5, 0.3, 0.05), Point3::new(0.3, 0.25, -0.02)] {
-        assert_eq!(pis(&body, q), SolidContainment::In, "interior {q:?}");
+        assert_eq!(by_the_first_ray(q), SolidContainment::In, "interior {q:?}");
     }
     // Exterior: outside the half-angle, and beyond the cap plane.
     for q in [
@@ -140,7 +153,7 @@ fn probe_generator_parallel_schedule_rays_are_answered() {
         Point3::new(0.8, 0.8, 0.0),
         Point3::new(-0.2, -0.2, 0.1),
     ] {
-        assert_eq!(pis(&body, q), SolidContainment::Out, "exterior {q:?}");
+        assert_eq!(by_the_first_ray(q), SolidContainment::Out, "exterior {q:?}");
     }
     // ON the wall: a base-rim generator point (0.5, 0, 0) is on the
     // x-axis generator, and (0, 0.5, 0) on the y-axis one.

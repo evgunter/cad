@@ -144,7 +144,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
             run: (from, from + length),
         };
         let t = match asked.read(band(eps)) {
-            Some(Ok(ConeRoots::One(root))) => root,
+            Some(Ok(ConeRoots::One(root, _))) => root,
             Some(Ok(ConeRoots::Miss)) => {
                 missed += 1;
                 let (lo, hi) = asked.run;
@@ -278,7 +278,7 @@ fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
     }
     for run in [(-2.0, 2.0), (at, 1.0), (-1.0, at), (-1e3, 1e3)] {
         let got = segment([0.5, 0.0, 0.0], [1.0, 0.0, 1.0], run, RIGHT).read(b);
-        let Some(Ok(ConeRoots::One(t))) = got else {
+        let Some(Ok(ConeRoots::One(t, _))) = got else {
             panic!("over {run:?}: {got:?}");
         };
         assert!((t - at).abs() < 1e-12, "over {run:?}: {t}, not {at}");
@@ -321,7 +321,7 @@ fn a_ruling_beside_a_needles_wall_does_not_meet_it() {
         };
         match asked.read(b) {
             Some(Ok(ConeRoots::Miss)) => {}
-            Some(Ok(ConeRoots::One(t))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
+            Some(Ok(ConeRoots::One(t, _))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
             got => panic!("{taper}: {got:?}"),
         }
     }
@@ -367,7 +367,7 @@ fn a_short_edge_near_a_generators_direction_has_its_root() {
             leads += usize::from(lead < 1e-5);
             asked += 1;
             let got = pose.read(b);
-            let Some(Ok(ConeRoots::One(t))) = got else {
+            let Some(Ok(ConeRoots::One(t, _))) = got else {
                 panic!("azimuth {azimuth}, {step}° off: {got:?}");
             };
             assert!(t.abs() < 1e-15, "azimuth {azimuth}, {step}° off: {t:e}");
@@ -420,7 +420,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                 &mut tally,
                 (half, tol),
                 |p| match read(p, moves)? {
-                    ConeRoots::One(t) => {
+                    ConeRoots::One(t, _) => {
                         held.set(Some(t));
                         Some("one")
                     }
@@ -429,7 +429,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                     ConeRoots::Apex(_) => Some("apex"),
                 },
                 |p| {
-                    let ConeRoots::One(t) = read(p, moves)? else {
+                    let ConeRoots::One(t, _) = read(p, moves)? else {
                         return Some("another");
                     };
                     let over: Interval = held.get().unwrap();
@@ -442,6 +442,82 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
         }
     }
     tally.holds("a line across a cone over a box", 20);
+}
+
+/// **A box near a generator's direction reads a root as near as its members
+/// do**: lines a hundredth to a ten-thousandth of a radian off a generator of a
+/// right cone, crossing it a metre from its apex, with a coordinate of either end
+/// moved by a millionth. The root on the run holds every member's, and is as
+/// wide as they stand apart, to a factor of ten, or as the coordinate moves:
+/// across the plane of the line and the axis the members' root moves by less.
+/// Red where no root is read again at its own place: the first reading's roots
+/// are over the leading term, whose box is wide against its size there.
+#[test]
+fn a_box_near_a_generators_direction_reads_a_root_as_its_members_do() {
+    /// The roots on the run, two metres of the line about its crossing.
+    fn read<T: crate::ScalarLanes>(
+        (off, turn): (f64, f64),
+        (moves, by): (usize, T),
+    ) -> Option<Vec<T>> {
+        let f = T::from_f64;
+        let add = |k: usize, x: f64| if k == moves { f(x) + by } else { f(x) };
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        // Off the generator through `(s, 0, s)`: across the wall, and round it.
+        let d = [s - off * s, turn * off, s + off * s];
+        let from = [s - d[0], -d[1], s - d[2]];
+        let to = [s + d[0], d[1], s + d[2]];
+        let foot = Point3::new(add(0, from[0]), add(1, from[1]), add(2, from[2]));
+        let head = Point3::new(add(3, to[0]), add(4, to[1]), add(5, to[2]));
+        let along = head - foot;
+        let line = geom::Line {
+            origin: foot,
+            dir: UnitVec3::along(along),
+        };
+        let cone = geom::Line {
+            origin: Point3::new(T::zero(), T::zero(), T::zero()),
+            dir: UnitVec3::exact_z(),
+        };
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let slope = geom::ConeSlope::fixture(f(1.0));
+        match line_cone_roots(line, (cone, slope), (T::zero(), along.norm()), band) {
+            Ok(Ok(ConeRoots::Two(ts))) => Some(ts.to_vec()),
+            Ok(Ok(ConeRoots::One(t, _))) => Some(vec![t]),
+            _ => None,
+        }
+    }
+    let half = 1e-6;
+    let (mut judged, mut wide) = (0, Vec::new());
+    for off in [1e-2, 1e-3, 1e-4] {
+        for turn in [0.0, 0.5, 2.0] {
+            for moves in 0..6 {
+                let pose = (off, turn);
+                let Some(over) = read(pose, (moves, Interval::from_bounds(-half, half))) else {
+                    continue;
+                };
+                // The crossing a metre along the run.
+                let near = |t: &f64| (t - 1.0).abs() < 0.3;
+                let members: Vec<f64> = [-1.0, -0.5, 0.0, 0.5, 1.0]
+                    .into_iter()
+                    .filter_map(|k| read(pose, (moves, k * half))?.into_iter().find(near))
+                    .collect();
+                let held = |t: f64| over.iter().find(|o| o.lo() <= t && t <= o.hi());
+                let Some(root) = held(members[0]) else {
+                    panic!("the box holds its members' root")
+                };
+                for &t in &members {
+                    assert!(root.lo() <= t && t <= root.hi(), "{pose:?} {moves}: {t}");
+                }
+                let apart = members.iter().fold(f64::MIN, |a, t| a.max(*t))
+                    - members.iter().fold(f64::MAX, |a, t| a.min(*t));
+                judged += 1;
+                if root.hi() - root.lo() > 10.0 * apart + 4.0 * half {
+                    wide.push((pose, moves, root.hi() - root.lo(), apart));
+                }
+            }
+        }
+    }
+    assert!(judged >= 30, "the boxes are answered: {judged}");
+    assert!(wide.is_empty(), "roots wider than their members: {wide:?}");
 }
 
 /// Which turn a box is laid over: of the test that the run goes one way, or of
@@ -622,18 +698,63 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
         line_cone_roots(line, (cone, slope), (f(0.3), f(0.5)), band).ok()
     }
     let got = read(Interval::from_bounds(0.9, 1.02));
-    let Some(Ok(ConeRoots::One(t))) = got else {
+    let Some(Ok(ConeRoots::One(t, _))) = got else {
         panic!("{got:?}");
     };
     for k in 0..=12 {
         let off = 0.9 + 0.01 * f64::from(k);
         match read(off) {
-            Some(Ok(ConeRoots::One(at))) => {
+            Some(Ok(ConeRoots::One(at, _))) => {
                 assert!(t.hi() - t.lo() < 1.0, "a root of no use: {t:?}");
                 assert!(t.lo() <= at && at <= t.hi(), "at {off}: {at} off {t:?}");
             }
             Some(Ok(ConeRoots::Miss)) => {}
             one => panic!("at {off}: {one:?}"),
         }
+    }
+}
+
+/// **Two roots answered over a box are two roots**: a line that passes 0.1 µm from a cone's apex, all but along its
+/// wall, the apex moving along the axis by a micrometre either way. The depth is decided, on the discriminant
+/// formed by the vertex; the roots are read off one formed by the apex, whose box there reaches zero, and then a
+/// divisor does, and the root is poison inside an answer. Red at 0cc38ed46ac and 6005ccc1436, green at 71018560ec1
+/// and where the decided discriminant is met with the two that are formed after it.
+#[test]
+fn a_box_of_two_roots_answers_neither_with_poison() {
+    let f = Interval::from_f64;
+    let asked =
+        |origin: [f64; 3], dir: [f64; 3], slope: f64, run: (f64, f64), half: f64, eps: f64| {
+            let line = geom::Line {
+                origin: Point3::new(f(origin[0]), f(origin[1]), f(origin[2])),
+                dir: UnitVec3::along(Vec3::new(f(dir[0]), f(dir[1]), f(dir[2]))),
+            };
+            let cone = geom::Line {
+                origin: Point3::new(f(0.0), f(0.0), Interval::from_bounds(-half, half)),
+                dir: UnitVec3::exact_z(),
+            };
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            line_cone_roots(
+                line,
+                (cone, geom::ConeSlope::fixture(f(slope))),
+                (f(run.0), f(run.1)),
+                band,
+            )
+        };
+    let got = asked(
+        [-1.072_528_724_087_359_2e-7, 6.277_559_159_562_673e-9, 0.0],
+        [0.016_695_690_502_906_653, 0.0, 0.999_860_617_245_539_5],
+        0.069_546_776_455_880_25,
+        (0.0, 0.402_925_613_053_123_47),
+        1e-6,
+        1e-9,
+    );
+    let Ok(Ok(ConeRoots::Two(ts))) = got else {
+        panic!("two roots: {got:?}");
+    };
+    for t in ts {
+        assert!(
+            t.lo().is_finite() && t.hi().is_finite(),
+            "a root with no place: {ts:?}"
+        );
     }
 }

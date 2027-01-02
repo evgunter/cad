@@ -1,11 +1,11 @@
 //! **The line × quadric door** ([`super::Door::LineRoots`]): the method
-//! of a line against a cylinder's wall of either kind, a cone, a sphere or a torus — the
-//! roots of the surface's residual along the line, once the pose
-//! (`super::pose`) has decided the class: a wall's and a sphere's
+//! of a line against a cylinder's wall of either kind, a cone, a sphere or
+//! a torus — the roots of the surface's residual along the line, once the
+//! pose (`super::pose`) has decided the class: a wall's and a sphere's
 //! quadratic roots, each read about the line's closest approach to the
-//! quadric's axis or centre ([`Centred`]), the cone's, read about a point
-//! of the line beside the run ([`line_cone_quadratic`]), and the torus's quartic ladder ([`line_torus_roots`]), whose formation is its
-//! own.
+//! quadric's axis or centre ([`Centred`]), the cone's, read about points
+//! of the line beside the run ([`line_cone_quadratic`]), and the torus's
+//! quartic ladder ([`line_torus_roots`]), whose formation is its own.
 //!
 //! Its older entries read the pose and then the method, deciding
 //! nothing of their own: the sweep's `line_quadric_roots` (the door rows' reader), in the root
@@ -256,8 +256,8 @@ pub enum WallRoots<T> {
     /// `solid_contain/curved_edges.rs` drops every edge of a missed face, and an
     /// edge may stand `ε` off its carrier.
     Miss,
-    /// Two definite roots of the carrier's own parameter, ascending
-    /// ([`Centred::roots`]), in the window or past it.
+    /// Two definite roots of the carrier's own parameter, in the window or
+    /// past it, in [`Centred::roots`]' order: ascending, its `a` a square.
     Two([T; 2]),
 }
 
@@ -620,7 +620,9 @@ impl<T: Decide> Centred<T> {
     }
 
     /// **Both roots in the line's own parameter**, for a `disc` decided
-    /// definitely positive.
+    /// definitely positive: first the one where the quadratic falls, then
+    /// the one where it rises, so ascending where `a` is positive and
+    /// descending where it is negative.
     pub fn roots(&self, disc: T) -> [T; 2] {
         let [a, b, c] = self.coeffs;
         quadratic_roots(a, b, c, disc).map(|r| r + self.shift)
@@ -665,6 +667,13 @@ fn beside<T: Decide>(at: T, (lo, hi): (T, T)) -> T {
         .map_or(middle, |place| T::from_place(place).max(lo).min(hi))
 }
 
+/// **The place that `at` stands for, as one number**, over a box too, so that a
+/// quadratic formed there has no width of the place's in it: a choice that no
+/// answer depends on.
+fn placed<T: Decide>(at: T) -> T {
+    at.middle().map_or(at, T::from_place)
+}
+
 /// **The line × cone quadratic**: the cone's quadric form along the line
 /// `q + d·t`, `cos²α·ρ² − sin²α·h² = A s² + 2B s + C` in `s = t − shift`, `ρ`
 /// the distance from the axis and `h` the height from the apex along it. `A` is
@@ -696,7 +705,11 @@ pub(super) fn line_cone_quadratic<T: Decide>(
 ) -> Centred<T> {
     let middle = geom_core::mid_param(lo, hi);
     let [a, b, _] = cone_coefficients(line, cone, slope, middle);
-    cone_quadratic_from(line, (cone, slope), beside(middle - b / a, (lo, hi)))
+    cone_quadratic_from(
+        line,
+        (cone, slope),
+        placed(beside(middle - b / a, (lo, hi))),
+    )
 }
 
 /// [`line_cone_quadratic`] read from the line's point at `shift`.
@@ -731,25 +744,6 @@ fn cone_coefficients<T: Decide>(
         off.dot(across) * cos2 - height * along * sin2,
         off.norm_squared() * cos2 - height.powi(2) * sin2,
     ]
-}
-
-/// **A root read again at its own place**, twice: `t − G(t)/2g`, `g` half the
-/// quadratic's slope at the root, `G(t)` formed there. A root is moved by
-/// nothing, and a reading of one by what it was off, to the digits that `g`
-/// has. `g` is read from the run's length away too, so beside the apex the
-/// first reading leaves what it has lost.
-///
-/// The quadratic is formed a run's length from the root, and rounds at the
-/// product of the lengths there. That is a rounding of distance wherever the
-/// cone is as far from its axis, and not at a root beside the apex, where the
-/// factor between the quadratic and the distance falls to nothing.
-fn settled<T: Decide>(
-    line: geom::Line<T>,
-    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
-    (t, g): (T, T),
-) -> T {
-    let again = |t: T| t - cone_coefficients(line, cone, slope, t)[2] / (T::from_f64(2.0) * g);
-    again(again(t))
 }
 
 /// The certified roots of the LINE `q + d·t` against the sphere
@@ -899,6 +893,28 @@ pub fn line_torus_roots<T: Decide>(
     }
 }
 
+/// **Where a line's distance off a ring torus may turn**: the advances, in
+/// order, at which the quartic [`line_torus_roots`] solves is stationary,
+/// so between two neighbours it takes each value at most once. They are
+/// places, computed at the values' middles, and prove nothing: a reader
+/// decides on the surface at each. A pair of turns too close for the
+/// cubic to tell apart is left out, the quartic being flat between them.
+#[must_use]
+pub fn line_torus_turns<T: Decide>(
+    line: geom::Line<T>,
+    torus: geom::Line<T>,
+    major_radius: T,
+    minor_radius: T,
+) -> Vec<f64> {
+    let quartic = LineTorusQuartic::of(line, torus, major_radius, minor_radius);
+    let place = |x: T| x.middle().unwrap_or(f64::NAN);
+    let shift = place(quartic.shift);
+    crate::quartic::depressed_quartic_turns(place(quartic.p), place(quartic.q_hat))
+        .into_iter()
+        .map(|y| y - shift)
+        .collect()
+}
+
 /// **The depressed quartic [`line_torus_roots`] solves**: its
 /// coefficients `p`, `q̂`, `s` (that function's docs) and the shift
 /// `b = (q − c)·d` it was depressed by (`t = y − b`).
@@ -999,16 +1015,30 @@ pub(super) fn apex_root_spread<T: Decide>(
     t1.abs().max(t2.abs()) * speed
 }
 
+/// **Which way a line crosses a double cone**: into it or out of it, as the
+/// residual falls or climbs there. A line has no more than one crossing of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConeWay {
+    /// The residual falls.
+    In,
+    /// It climbs.
+    Out,
+}
+
 /// What [`line_cone_roots`] reads a line's run against a cone.
 #[derive(Clone, Copy, Debug)]
 pub enum ConeRoots<T> {
-    /// Two definite roots of the line's own parameter, unordered (`A`
-    /// may be negative).
+    /// Two definite roots of the line's own parameter, on the run or past
+    /// it, in [`Centred::roots`]' order, either way round along the line, its
+    /// `a` of either sign: the one where the line goes into the double cone
+    /// ([`ConeWay::In`]), then the one where it comes out. A reader that wants
+    /// them as they come along the line sorts them.
     Two([T; 2]),
     /// The run goes one way across the cone, and so meets it once at most: the
-    /// one root that can be on it, on the run or past it. The line's other root,
-    /// where it has one, is off the run.
-    One(T),
+    /// one root that can be on it, on the run or past it, and which of the
+    /// line's two it is. The other, where there is one, is off the run, and a
+    /// run that holds both reads [`ConeRoots::Two`].
+    One(T, ConeWay),
     /// The run reaches the apex, where the cone has no tangent plane: the
     /// line's one root, a double one, at the end the apex is decided at,
     /// else at the line's foot from it. An edge reads it as its incidence
@@ -1026,7 +1056,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
     fn edge(self) -> CircleRoots<T> {
         match self {
             Self::Two(ts) => Roots::<T, 2>::all(ts).widen(),
-            Self::One(t) => Roots::<T, 1>::all([t]).widen(),
+            Self::One(t, _) => Roots::<T, 1>::all([t]).widen(),
             Self::Apex(t) => Roots::<T, 2>::all([t, t]).widen(),
             Self::Miss => CircleRoots::Miss,
         }
@@ -1062,13 +1092,16 @@ impl<T: geom_core::Real> ConeRoots<T> {
 ///   without the lead's sign ([`ConeRoots::One`]), so a line parallel to a
 ///   generator is answered wherever it crosses the cone. Not shown, the rungs
 ///   below read the run, and two roots or a miss are the same answer.
-/// - **`EdgeFacePose::ConeLead`** — `A/|dir|²` levered by the run's
-///   reach from the apex's foot, about which the quadratic is centred:
-///   how far the line turns off a generator over the run. Zero:
+/// - **`EdgeFacePose::ConeLead`** — `A/|dir|²`, how far the line's direction
+///   is off a generator's, levered by the run's reach from the apex's foot,
+///   where the line passes nearest to the generator it would lie on: how far
+///   it parts from a parallel to one over the run. Zero:
 ///   the quadratic degenerates (a ruling, or a line parallel to one) and
 ///   the lane does not answer ([`Unsettled::Degenerate`]).
-/// - **`EdgeFacePose::ConeDepth`** — how deep the line's vertex `t*` stands in
-///   the cone: `G(t*) = −disc/A`, over the factor between `G` and the
+/// - **`EdgeFacePose::ConeDepth`** — how far past the cone the line's vertex
+///   `t*` stands, on the side that two roots need: inside it where `A` is
+///   positive, and outside, between the two nappes, where it is negative. It is
+///   `|G(t*)| = disc/|A|`, over the factor between `G` and the
 ///   residual there ([`cone_factor`]), read at the run's nearest point to
 ///   it. On the run it is the residual itself. Positive: two roots, read
 ///   on that arm alone; Zero: a tangency, [`Unsettled::Tangency`];
@@ -1103,7 +1136,14 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
     let read = || match super::pose::line_cone_read(line, (cone, slope), (t0, t1), &lies, band) {
-        Ok(ConeRead::OneWay) => Ok(Ok(ConeRoots::One(cone_root(line, (cone, slope), (t0, t1))))),
+        Ok(ConeRead::OneWay) => {
+            let run = (t0, t1);
+            let (root, way) = (
+                cone_root(line, (cone, slope), run),
+                cone_way(line, (cone, slope), run),
+            );
+            Ok(Ok(ConeRoots::One(root, way)))
+        }
         // A ruling, or a line parallel to one that goes no one way across the
         // cone: the quadratic degenerates.
         Ok(ConeRead::Lies(_) | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
@@ -1165,25 +1205,48 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
     )
 }
 
-/// **The line × cone method**: a crossing line's two roots, off its
-/// quadratic beside the run ([`line_cone_quadratic`]), on the depth's
-/// definitely positive arm, each read again where it is ([`settled`]). Over a
-/// box the two readings of a root are met, each holding it.
+/// **The line × cone method**: a crossing line's two roots, on the depth's
+/// definitely positive arm, in [`Centred::roots`]' order. Each is read twice
+/// off the quadratic ([`line_cone_quadratic`]), formed at another place each
+/// time. A quadratic's roots are right to the rounding of its three terms at the
+/// root, which are products of the lengths it is formed from, and off the wall
+/// by that over the wall's radius there.
+///
+/// - **From the run's nearest point to the apex.** A root on the run is no
+///   nearer to the apex than that point, so no length is over twice the root's
+///   own distance `D` from the apex, however far along the run the other root
+///   is. Formed by the vertex instead, a root beside the apex would be read
+///   across half the distance to the other.
+/// - **Again at the place found.** On a narrow cone, of half-angle `α`, `D` is
+///   many times the radius `ρ = D sin α` there. Formed about the place found,
+///   every length is the radius there, and the root is off the wall by a
+///   rounding of it. Once is enough: the first reading is off by a rounding of
+///   `D²/ρ = ρ/sin²α`, under the radius itself on every cone of more than a
+///   hundred-millionth of a radian, so the radius at the place found is the
+///   root's.
+///
+/// Over a box the two readings of a root are met, and of the discriminant,
+/// which is one number wherever the quadratic is formed. Each place is one
+/// number ([`placed`]). `A`'s box is wide against its size beside a generator's
+/// direction, and the second reading divides by it only where the vertex is no
+/// farther off than the place found.
 fn cone_roots<T: Decide>(
     line: geom::Line<T>,
     (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     run: (T, T),
 ) -> [T; 2] {
-    let centred = line_cone_quadratic(line, cone, slope, super::ascending(run));
-    let disc = centred.disc();
-    let half = disc.max(T::zero()).sqrt();
-    // The slope's half at each root, in [`quadratic_roots`]' order.
-    let [fall, rise] = centred.roots(disc);
-    [(fall, T::zero() - half), (rise, half)]
-        .map(|root| T::meet_readings(settled(line, (cone, slope), root), || root.0))
+    let about = |place: T| cone_quadratic_from(line, (cone, slope), placed(place));
+    let first = about(line.param_within(cone.origin, super::ascending(run)));
+    let disc = first.disc();
+    let found = first.roots(disc);
+    core::array::from_fn(|which| {
+        let near = about(found[which]);
+        let disc = T::meet_readings(near.disc(), || disc);
+        T::meet_readings(near.roots(disc)[which], || found[which])
+    })
 }
 
-/// **The most that the quadratic exceeds the residual by over a run**
+/// **The greatest factor of the quadratic over the residual on a run**, a length
 /// ([`line_cone_quadratic`]): `G = res·(ρ cos α + |h| sin α)` in magnitude, and
 /// the factor is convex along the line, so its greatest is at an end. By the
 /// apex's distance alone a needle's would be as far off as its apex.
@@ -1307,6 +1370,23 @@ fn cone_root<T: Decide>(
     let disc = centred.disc().max(least.max(T::zero()).powi(2));
     let [_, b, c] = centred.coeffs;
     centred.shift + crate::quartic::quadratic_near_root(b, c, disc)
+}
+
+/// **Which way a run shown to go one way across the cone does** ([`one_way`]):
+/// the quadratic's slope keeps its sign over the run, so any place of the run
+/// says it, and any member of a box.
+fn cone_way<T: Decide>(
+    line: geom::Line<T>,
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
+    run: (T, T),
+) -> ConeWay {
+    let centred = line_cone_quadratic(line, cone, slope, super::ascending(run));
+    let [a, b, _] = centred.coeffs;
+    let rate = a * (run.0 - centred.shift) + b;
+    match rate.middle() {
+        Some(rate) if rate < 0.0 => ConeWay::In,
+        _ => ConeWay::Out,
+    }
 }
 
 #[cfg(test)]
@@ -1980,12 +2060,19 @@ mod line_cone_rows {
         }
     }
 
+    /// How far `p` stands off the cone of `half_angle` about `+z` from the
+    /// origin, outside it positive.
+    fn stands_off(p: Point3<f64>, half_angle: f64) -> f64 {
+        let (sin, cos) = half_angle.sin_cos();
+        p.x.hypot(p.y) * cos - p.z.abs() * sin
+    }
+
     /// **A root beside a narrow cone is the exact one to rounding.** A line
     /// beside a cone of half-angle 0.3, crossing it twice within a metre and a
-    /// half, read over its two metres: each root lies within `10⁻¹²` m of the
-    /// exact one (by exact rational arithmetic on these bits and a 140-digit
-    /// `cos²α`). Read from the line's nearest point to the apex, one of them
-    /// stood `4.9·10⁻¹¹` off.
+    /// half, read over its two metres, against its exact roots (by exact
+    /// rational arithmetic on these bits and a 140-digit `cos²α`). Each crosses
+    /// the wall at a shallow slope, so a root is judged by its distance off the
+    /// wall, and along the line by that over the slope there.
     #[test]
     fn a_root_beside_a_narrow_cone_is_the_exact_one() {
         let line = bits_line(
@@ -2008,13 +2095,65 @@ mod line_cone_rows {
         let exact = [0x3fef_8c31_efd1_e9e2_u64, 0x3ff0_3a89_fb06_8e3c].map(f64::from_bits);
         let mut ts = ts;
         ts.sort_by(f64::total_cmp);
+        // A few spacings of the radius there, under a third of a metre.
+        let rounding = 2e-16;
         for (t, x) in ts.into_iter().zip(exact) {
+            let off = |t: f64| stands_off(line.at(t), 0.3);
+            let slope = ((off(x + 1e-4) - off(x - 1e-4)) / 2e-4).abs();
             assert!(
-                (t - x).abs() <= 1e-12,
-                "the root {t} lies {:e} from the exact {x}",
+                off(t).abs() <= rounding && (t - x).abs() <= rounding / slope,
+                "the root {t} stands {:e} off the wall, and {:e} along it, of slope {slope:e}, \
+                 from the exact {x}",
+                off(t),
                 (t - x).abs()
             );
         }
+    }
+
+    /// The roots on the run of the line from `near` to `on` against the cone of
+    /// `half_angle`, by how many `eps` each stands off the wall; `None` where
+    /// two are not answered.
+    fn off_the_wall(
+        (near, on): (Point3<f64>, Point3<f64>),
+        (lo, over): (f64, f64),
+        half_angle: f64,
+        eps: f64,
+    ) -> Option<Vec<f64>> {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let line = geom::Line {
+            origin: near,
+            dir: geom_core::UnitVec3::along(on - near),
+        };
+        let run = (lo, over * (on - near).norm());
+        let Ok(Ok(ConeRoots::Two(ts))) = line_cone_roots(line, upright(half_angle), run, band)
+        else {
+            return None;
+        };
+        let on_run = ts.into_iter().filter(|t| (run.0..run.1).contains(t));
+        Some(
+            on_run
+                .map(|t| stands_off(line.at(t), half_angle) / eps)
+                .collect(),
+        )
+    }
+
+    /// None of `read` stands over one ε off, and `least` or more are answered.
+    fn all_on_the_wall(read: &[(String, Vec<f64>)], least: usize) {
+        assert!(
+            read.len() >= least,
+            "the lines are answered: {}",
+            read.len()
+        );
+        let off: Vec<_> = read
+            .iter()
+            .filter(|(_, off)| off.iter().any(|by| by.abs() > 1.0))
+            .collect();
+        assert!(
+            off.is_empty(),
+            "{} of {} lines have a root off the wall, by this many ε: {off:?}",
+            off.len(),
+            read.len()
+        );
     }
 
     /// **A root stands on the cone however far off the line's other root is.**
@@ -2022,63 +2161,82 @@ mod line_cone_rows {
     /// to a kilometre on, so that it runs nearly along a generator, over its
     /// whole run: each root answered stands within ε of the wall, by the
     /// residual formed there from the apex, whose own rounding is under a tenth
-    /// of the least ε. The near root is read again by a slope that the far
-    /// root's distance cancels, so how often it is read again is what this asks.
-    fn roots_off_the_wall(eps: f64) {
-        let band = Band::new(eps, 10.0 * eps).unwrap();
-        let mut answered = 0;
-        let mut off = Vec::new();
-        for half_angle in [0.3_f64, 0.8, 0.91, 1.2] {
-            let (sin, cos) = half_angle.sin_cos();
-            for far in [30.0, 100.0, 300.0, 1000.0] {
-                for turn in 0..12 {
-                    let (up, out) = (f64::from(turn) * 0.5).sin_cos();
-                    let near = Point3::new(
-                        200.0 * eps * out * 0.8,
-                        200.0 * eps * 0.6,
-                        200.0 * eps * up * 0.8,
-                    );
-                    let d = Point3::new(far * sin, 0.0, far * cos) - near;
-                    let line = geom::Line {
-                        origin: near,
-                        dir: geom_core::UnitVec3::along(d),
-                    };
-                    let run = (-1e4 * eps, 1.2 * far);
-                    let Ok(Ok(ConeRoots::Two(ts))) =
-                        line_cone_roots(line, upright(half_angle), run, band)
-                    else {
-                        continue;
-                    };
-                    answered += 1;
-                    for t in ts.into_iter().filter(|t| (run.0..run.1).contains(t)) {
-                        let p = near + line.dir.get() * t;
-                        let stands = p.x.hypot(p.y) * cos - p.z.abs() * sin;
-                        if stands.abs() > eps {
-                            off.push((half_angle, far, turn, t, stands / eps));
-                        }
+    /// of the least ε. Red at the least ε where the quadratic is formed by the
+    /// vertex, halfway to the far root, and each root read again once.
+    #[test]
+    fn a_root_beside_the_apex_stands_on_the_cone_however_far_the_other_is() {
+        for eps in [1e-9, 1.37e-12] {
+            let mut read = Vec::new();
+            for half_angle in [0.3_f64, 0.8, 0.91, 1.2] {
+                let (sin, cos) = half_angle.sin_cos();
+                for far in [30.0, 100.0, 300.0, 1000.0] {
+                    for turn in 0..12 {
+                        let (up, out) = (f64::from(turn) * 0.5).sin_cos();
+                        let near = Point3::new(0.8 * out, 0.6, 0.8 * up);
+                        let near = Point3::origin() + (near - Point3::origin()) * (200.0 * eps);
+                        let on = Point3::new(far * sin, 0.0, far * cos);
+                        let off = off_the_wall((near, on), (-1e4 * eps, 1.2), half_angle, eps);
+                        read.extend(off.map(|off| (format!("{half_angle} {far} {turn}"), off)));
                     }
                 }
             }
+            all_on_the_wall(&read, 60);
         }
-        assert!(answered > 60, "the lines are answered: {answered}");
-        assert!(
-            off.is_empty(),
-            "{} of {answered} lines have a root off the wall, by this many ε: {off:?}",
-            off.len()
-        );
     }
 
-    /// [`roots_off_the_wall`] at 1e-9. Red where no root is read again.
+    /// **A root on a narrow cone stands on it, however far off its apex is.** A
+    /// line across a cone of a half-angle down to 1e-5, 30 m and more from its
+    /// apex, at the least ε. Read from the run's nearest point to the apex alone,
+    /// it is off the wall by a rounding of that distance squared over the
+    /// wall's radius, and more than ε: red where no root is read again at its
+    /// own place.
     #[test]
-    fn a_root_beside_the_apex_stands_on_the_cone_however_far_the_other_is() {
-        roots_off_the_wall(1e-9);
+    fn a_root_on_a_narrow_cone_stands_on_it_however_far_its_apex_is() {
+        let eps = 1.37e-12;
+        let mut read = Vec::new();
+        for half_angle in [1e-5_f64, 1e-4, 1e-3] {
+            let (sin, cos) = half_angle.sin_cos();
+            for far in [30.0, 100.0, 300.0] {
+                for turn in 0..12 {
+                    let (up, out) = (f64::from(turn) * 0.25).sin_cos();
+                    let on = Point3::new(far * sin, 0.0, far * cos);
+                    let back = Vec3::new(-0.9 * out, 0.1, -up) * (0.4 * far);
+                    let off = off_the_wall((on + back, on), (0.0, 1.5), half_angle, eps);
+                    read.extend(off.map(|off| (format!("{half_angle} {far} {turn}"), off)));
+                }
+            }
+        }
+        all_on_the_wall(&read, 60);
     }
 
-    /// [`roots_off_the_wall`] at the least ε. Red where the slope that a root is
-    /// read again by is the one that the far root's distance cancels.
+    /// **The depth is a distance whatever the wall's radius is.** A chord that
+    /// reaches a hundred ε inside a wall of a tenth of a millimetre's radius is
+    /// two roots, and one that reaches a tenth of ε inside a wall of 100 m's
+    /// touches it. Red where the discriminant is divided by `|A|` alone: the
+    /// quadratic is the distance times the wall's diameter, which reads the
+    /// first in the zero band and the second as two roots.
     #[test]
-    fn a_root_beside_the_apex_stands_on_the_cone_at_the_least_eps() {
-        roots_off_the_wall(1.37e-12);
+    fn the_depth_of_a_chord_is_a_distance_on_a_wall_of_any_radius() {
+        let eps = 1e-9;
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        // The cone of half-angle π/4, whose radius is the height.
+        for (radius, deep, two) in [(1e-4, 100.0 * eps, true), (100.0, 0.1 * eps, false)] {
+            let half = (2.0 * radius * deep * core::f64::consts::SQRT_2).sqrt();
+            let line = geom::Line {
+                origin: Point3::new(0.0, radius - deep * core::f64::consts::SQRT_2, radius),
+                dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+            };
+            let run = (-3.0 * half, 3.0 * half);
+            let got = line_cone_roots(line, upright(core::f64::consts::FRAC_PI_4), run, band);
+            assert!(
+                if two {
+                    matches!(got, Ok(Ok(ConeRoots::Two(_))))
+                } else {
+                    matches!(got, Ok(Err(Unsettled::Tangency)))
+                },
+                "{deep:e} inside a radius of {radius}: {got:?}"
+            );
+        }
     }
 
     /// **An edge through the apex has its one double root there**, as one
@@ -2270,8 +2428,10 @@ mod line_cone_rows {
                             Ok(Ok(CircleRoots::Certified(found))) => {
                                 let (count, thetas) = (found.count(), found.roots());
                                 certified += 1;
-                                let got: Vec<f64> =
+                                let mut got: Vec<f64> =
                                     thetas[..count].iter().copied().filter(inside).collect();
+                                // The door answers them unordered.
+                                got.sort_by(f64::total_cmp);
                                 assert_eq!(
                                     got.len(),
                                     truth.len(),
@@ -2310,7 +2470,7 @@ mod line_cone_rows {
     }
 
     /// **The lead is levered at the run's reach from the apex's foot**,
-    /// where the quadratic is centred, not at the run's length. A line a
+    /// where the line passes nearest to the apex, not at the run's length. A line a
     /// tenth of a millimetre off the apex, so that a metre on it stands off
     /// the cone by less than the band's edge and is not read clear of it,
     /// tilted `δ = 0.8·10⁻⁹` off a generator of the right cone in its own

@@ -85,7 +85,8 @@ geom_core::decisions! {
         ConeAcross,
         /// A line climbs steeper or shallower than the cone.
         ConeLead,
-        /// A line lies on the cone over its span.
+        /// A line lies on the cone over its span; or a conic on the cone or
+        /// the spheroid, its residual over the floor.
         ConeOnSurface,
         /// A line passes through the cone's apex.
         ConeApex,
@@ -93,7 +94,8 @@ geom_core::decisions! {
         ConeApexSpread,
         /// How deep a line's vertex sits in the cone.
         ConeDepth,
-        /// A line touches the cone at its vertex.
+        /// A line touches the cone at its vertex; or a conic the cone or the
+        /// spheroid at an extreme, its residual over the floor.
         ConeGraze,
         /// A line touches the spheroid at its vertex.
         SpheroidGraze,
@@ -980,6 +982,14 @@ pub(super) fn culled<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             ((m - frame.origin()).norm() - radius.get(), T::one())
         }
+        // The image's distance from its sphere, at most the point's.
+        geom::Surface::Spheroid { frame, radii } => {
+            let onto = geom::ToSphere::of(frame, radii);
+            (
+                onto.vector(m - onto.centre()).norm() - onto.radius(),
+                T::one(),
+            )
+        }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
@@ -1144,7 +1154,9 @@ pub(super) fn within<T: ScalarLanes>(
 /// surface by more than the band, so a reading on or off it reads that
 /// rounding. The session box's diagonal: the farthest two points of the box
 /// stand apart, and the least rounding reach of an admitted run
-/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A
+/// (`geom_core::tolerance::rounding_reach`), so it holds at every one. A cone's
+/// apex is asked against the run's own reach instead, where a line is read
+/// beside it ([`crate::implicit::apex_within_reach`]). A
 /// lever is read from above, off the span's cover, so a conic or a spiric
 /// whose cover stands past its points can be refused short of the reach. A
 /// surface stored farther off than that is admitted at a larger ε and is
@@ -2578,9 +2590,9 @@ pub(super) fn line_cone_read<T: Decide>(
     let centred = line_cone_quadratic(line, cone, slope, (lo, hi));
     let [a2, b2, _] = centred.coeffs;
     // The lead is the quadratic's wherever it is read from, so what it moves
-    // the run by is levered at the run's reach from there; a line's
-    // cover is its own, so that reach is exact, as both of the lead's
-    // signs, acted on, need.
+    // the run by is levered at the run's reach from where the line passes
+    // nearest to the apex; a line's cover is its own, so that reach is exact,
+    // as both of the lead's signs, acted on, need.
     // cover-reader: two-sided — the line run's reach from the apex's foot levers the cone lead, both of whose signs are acted on: a line's cover is exact, so the one reading is both bounds
     let crate::LeverBounds::Exact(run) =
         crate::span_reach_bounds(&geom::Curve3::Line(line), (lo, hi), line.at(foot))
@@ -2847,7 +2859,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|F|/|res|`.
+    /// and a spheroid its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2884,9 +2896,10 @@ pub(crate) fn quadric_harmonics<T: Decide>(
         }
         _ => {
             let ladder = door::quadric_ladder(conic, surface)?;
+            let short = matches!(surface, geom::Surface::Spheroid { .. });
             QuadricHarmonics::Lane {
                 h: ladder.h,
-                cone: None,
+                cone: short.then_some(ladder.h.floor),
             }
         }
     })
@@ -2943,6 +2956,10 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
             let ladder = door::quadric_ladder(&conic, surface)?;
             Some(lane_noise(&ladder.h))
         }
+        (_, geom::Surface::Spheroid { .. }) => {
+            let ladder = door::quadric_ladder(&conic, surface)?;
+            Some(lane_noise(&ladder.h) / ladder.h.floor)
+        }
         _ => None,
     }
 }
@@ -2954,8 +2971,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// the within-band reader has excluded `Lies` ([`unless_lies`]). It
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
-/// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|F|/|res|` where `F` is a cone's form.
+/// `conic_quadric::ladder_lane_fuzz`). `cone` is the floor on `|F|/|res|`
+/// where `F` is a cone's form or a spheroid's.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
