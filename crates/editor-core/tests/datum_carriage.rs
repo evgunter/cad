@@ -998,6 +998,15 @@ fn a_reader_of_a_datum(
                 Node::draft(Operand::from(cube), vec![face], neutral, pull, ang(0.05)),
             )
         }
+        "release" | "least draft" => {
+            let along = RoleRead::through(Operand::Var(own), PoseRole::X);
+            let node = if what == "release" {
+                Node::releases(Operand::from(cube), along)
+            } else {
+                Node::least_draft(Operand::from(cube), None, along, ang(0.0))
+            };
+            fixture::insert(doc, node)
+        }
         "measure" => {
             let corner = Operand::select(
                 editor_core::BodyRead::plain(Operand::from(cube)),
@@ -1793,4 +1802,27 @@ fn a_boss_a_datum_stands_past_the_box_refuses_naming_the_datum() {
             && by.parse::<f64>().is_ok_and(|m| (m - 15.0).abs() < 1e-6)),
         "past the +x face by 15 m: {read:?}"
     );
+}
+
+/// PROBE: where a claim's pull (once) and a draft's (twice) part.
+#[test]
+fn p_a_claims_pull_is_levered_once() {
+    for (name, height) in [("pole side", pole_side_height()), ("conditioning side", 40.0 * band_meet())] {
+        let side = height / 20.0;
+        let once = (height, height + 3.0 * side);
+        let twice = (2.0 * once.0, 2.0 * once.1);
+        println!("{name}: once {:e}..{:e} twice {:e}..{:e}", narrowest(once.0, once.1), widest(once.0, once.1), narrowest(twice.0, twice.1), widest(twice.0, twice.1));
+        let lo = widest(twice.0, twice.1).min(widest(once.0, once.1));
+        let hi = narrowest(twice.0, twice.1).max(narrowest(once.0, once.1));
+        for tilt in [0.3 * lo, (lo * hi).sqrt(), 4.0 * widest(twice.0, twice.1).max(widest(once.0, once.1))] {
+            for what in ["draft's pull", "release", "least draft"] {
+                let (doc, datum, reader) = a_reader_of_a_datum(what, tilt, height, side, [0.0, 0.0, height]);
+                let ev = eval(&doc);
+                let got = outcome(&ev, reader);
+                let said = match &got { Ok(()) => "ok".to_owned(), Err(Some(k)) if datum_backwards(k, datum) => "backwards".to_owned(), o => format!("{o:?}").chars().take(160).collect() };
+                let verdict = ev.value(reader).map(|v| match &v.payload { editor_core::ValuePayload::Assertion(a) => format!("{:?}", a.holds()), _ => "body".to_owned() });
+                println!("  tilt {tilt:e} {what}: {said} {verdict:?}");
+            }
+        }
+    }
 }

@@ -996,6 +996,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "review_claims_probes.rs"]
+mod review_claims_probes;
 #[path = "a_document_claims_release_and_least_draft.rs"]
 mod a_document_claims_release_and_least_draft;
 #[path = "a_draft_is_a_document_node.rs"]
