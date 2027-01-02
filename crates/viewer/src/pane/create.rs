@@ -2023,8 +2023,9 @@ impl ViewerBehavior<'_> {
     /// doing ([`PlacementEditor::prompt`]), the half a split picked whole
     /// waits for, the placement it edits, one line per mate row (its
     /// kind, its sense, its seats, whether it is removed, and whether it is
-    /// incomplete), the value rows the live mates leave, why a held draft
-    /// is pending where no row says it, and the control that discards it. Each change is offered to the
+    /// incomplete), the value rows the live mates leave, the one press that
+    /// mends two mates refused together and then why a held draft is
+    /// pending where no row says it, and the control that discards it. Each change is offered to the
     /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
     /// queued as one `SetBundle`; nothing waits on an Apply. Close closes
     /// the editor: its landed changes stay, and a held draft goes with it,

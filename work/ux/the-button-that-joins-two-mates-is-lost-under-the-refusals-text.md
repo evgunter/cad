@@ -55,12 +55,12 @@ written*). Its label today is the one press's own (`OneMate::label`:
 longer the `replace … with one frame mate` quoted above. The words stay whole
 under it: folding them was not needed for the press to be seen first.
 
-Driven in `one_mate::the_press_that_joins_two_mates_stands_above_the_refusal`
-(feature `app`), through a driver seam that opens the editor with its picks
-seated (`Driver::open_placement`), on square blocks, whose ends are a
-diamond's turned: a direction mate on the ends and an axis mate on upright
-edges, offered the axis alone. Ev's own picks were not replayed, since the
-document is not at hand: which pairs are offered nothing, and why, is the
-README's list under the same heading, and most overlapping pairs never
-reach the refusal, being made one mate as they are picked (*A second pair of
-picks makes the mate finer*).
+Driven in `app::tests::rv_the_offer_stands_above_the_refusal`, on the
+reviewers' tubes scene: the Place tool opened, a direction mate picked on the
+ends and an axis mate on the rims, refused together and offered `keep only
+mate 2`, which is drawn above the refusal. Ev's own picks on the diamond ends
+were not replayed, since the document is not at hand: that is
+`whether-ev-s-diamond-picks-were-offered-one-mate`. Which pairs are offered
+nothing, and why, is the README's list under the same heading, and most
+overlapping pairs never reach the refusal, being made one mate as they are
+picked (*A second pair of picks makes the mate finer*).
