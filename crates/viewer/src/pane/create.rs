@@ -1603,6 +1603,15 @@ const DRAFT_PICKS: &str = "pick the neutral plane first, a face or a datum: the 
      there. Then pick the walls to lean, on one body. A face picked again is let go. The angle is the \
      draft's row once made";
 
+/// What the assertion panel says of the picks of a claim about a mould: a
+/// release's, then a least draft's.
+const MOULD_PICKS: [&str; 2] = [
+    "add an assertion: pick the face or datum that the pull is square to, then, where that is not \
+     on the part, any face of the part",
+    "add an assertion: pick the face or datum that the pull is square to, then the faces that must \
+     lean, on one body. A face picked again is let go",
+];
+
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
      cut along that one; a box picked in the graph re-picks the body";
@@ -1930,6 +1939,10 @@ impl ViewerBehavior<'_> {
             self.drafts.assertion_measure.verb(),
             self.drafts.assertion_measure.seats(),
         ) {
+            (None, 0) => {
+                MOULD_PICKS
+                    [usize::from(self.drafts.assertion_measure == AssertionMeasure::LeastDraft)]
+            }
             (None, _) => {
                 "add an assertion: pick a face in the picture, or a body in the recipe graph, for each of its two seats"
             }
@@ -1953,34 +1966,57 @@ impl ViewerBehavior<'_> {
         let reads = self.session.pair_reads(&tool);
         assertion_claim_rows(ui, &self.theme, self.drafts, &tool, &reads);
         let measure = self.drafts.assertion_measure;
+        // The next pick goes where the choice just drawn reads it.
+        self.tools
+            .asks(self.session.doc(), measure, self.session.evaluation());
         super::hold::block(ui, "assertion inserted", |ui| {
-            crate::widgets::message_toned(
-                ui,
+            let bounded = |at: &str| {
                 format!(
-                    "inserted {} {}; both are then rows of the requirement",
+                    "inserted {} {at}; both are then rows of the requirement",
                     crate::combine::shape_label(tool.relation().into()),
-                    match measure {
-                        AssertionMeasure::Solids => "1",
-                        AssertionMeasure::Clearance
-                        | AssertionMeasure::Gap
-                        | AssertionMeasure::Distance => "contact",
-                    }
-                ),
-                &self.theme,
-                Tone::Advisory,
-            )
+                )
+            };
+            let inserted = match measure {
+                AssertionMeasure::Solids => bounded("1"),
+                AssertionMeasure::Clearance
+                | AssertionMeasure::Gap
+                | AssertionMeasure::Distance => bounded("contact"),
+                AssertionMeasure::Releases => {
+                    "inserted for the whole body; its pull is then a row of the requirement"
+                        .to_owned()
+                }
+                AssertionMeasure::LeastDraft => {
+                    "inserted at a usual draft; the angle is then a row of the requirement"
+                        .to_owned()
+                }
+            };
+            crate::widgets::message_toned(ui, inserted, &self.theme, Tone::Advisory)
         });
-        let work = self
-            .notation
-            .length_literal(0.0)
+        let draft = crate::drafttool::default_angle(self.notation.angle);
+        let work = (self.notation.length_literal(0.0))
+            .and_then(|contact| Ok((contact, draft?)))
             .map_err(CommitFault::from)
-            .and_then(|contact| {
+            .and_then(|(contact, draft)| {
                 if let Some(why) = tool.unmeasured(measure, &reads) {
                     return Err(CommitFault::Unmeasured(why));
                 }
-                formed(tool.op(measure.claim(tool.relation(), measure.at(contact))))
+                let claim = measure.claim(tool.relation(), measure.at(contact, draft));
+                if !measure.is_of_a_mould() {
+                    return formed(tool.op(claim));
+                }
+                self.read_flat(tool.mould().and_then(|mould| mould.pull_face()))?;
+                self.judged(tool.op_over(claim, self.session.evaluation()))
             });
-        self.tool_commit_row(ui, ToolKind::Assertion, None, work);
+        let held = tool.mould().map(|mould| {
+            let pull = usize::from(mould.pull().is_some());
+            (pull + mould.faces().picks().len(), Picked::Moulded)
+        });
+        if self.tool_commit_row(ui, ToolKind::Assertion, held, work) {
+            self.tools.clear_picks();
+        }
+        if measure == AssertionMeasure::LeastDraft {
+            after_a_later_edit(ui, crate::mouldtool::FREEZE_NOTE);
+        }
     }
 
     /// **The Place tool's panel, the placement editor**: what it is
@@ -4863,6 +4899,8 @@ pub(crate) enum Picked {
     Faces,
     /// The draft tool's neutral plane and walls.
     Walls,
+    /// The pull and the faces of a claim about a mould.
+    Moulded,
 }
 
 impl Picked {
@@ -4874,6 +4912,7 @@ impl Picked {
             Self::Sections => "drop every picked section",
             Self::Faces => "drop the body and every picked face, and start on any body",
             Self::Walls => "drop the neutral plane and every picked wall",
+            Self::Moulded => "drop the pull and every picked face",
         }
     }
 }
