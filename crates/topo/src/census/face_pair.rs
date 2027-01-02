@@ -293,10 +293,10 @@ fn parted_allowing<T: geom_brep::ScalarLanes>(
         // cover-reader: refuses — the one face-pair reading (the census backstop, the separation doors, the boolean's pair doors) reads each face's aimed cover along the pair's directions: a looser cover closes a gap that parts the pair, so it refuses a grant, never a wrong clear
         crate::cover::face_cover_toward(body, f, band, aim).ok()
     };
-    // No aim narrows a fitted wall's cover, and no decision is made for it, so
-    // it is read once for every direction.
+    // A cover that no aim narrows is one for every direction, and is read once
+    // where no decision is made for it. A cone's asks whether it holds its apex.
     let once = |held: &OnceCell<Option<geom::cover::Cover<T>>>, body: &Body<T>, f, aim| {
-        if kind(body, f) != Some(geom::SurfaceKind::Approx) {
+        if narrows(body, f) || kind(body, f) == Some(geom::SurfaceKind::Cone) {
             return toward(body, f, aim);
         }
         held.get_or_init(|| toward(body, f, aim)).clone()
