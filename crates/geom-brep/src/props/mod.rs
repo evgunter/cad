@@ -153,6 +153,7 @@ pub mod quad;
 pub mod rational_rim;
 pub mod spiric;
 pub(crate) mod taylor;
+mod thin;
 mod trig;
 
 pub use closure::ChartLoopRead;

@@ -248,6 +248,7 @@ use crate::props::taylor::{
     Integrand, Jet, ORDER, PIECE_TURN, Primitive, W_SPIRIC, composite_each, pieces_where,
     primitive_each, rate_bound_over, trig_jets, trig_of, w_rational,
 };
+use crate::props::thin::Thin;
 use crate::props::trig::{limit, rotate, spread_cos, spread_sin, trig_at, trig_over};
 
 /// Weight of one harmonic piece of a cylinder edge, in [`KERNEL_QUESTION_WORK`]'s unit.
@@ -1042,6 +1043,13 @@ impl HarmChan {
         self.c0 + self.ca * c + self.cb * s + self.cl * t
     }
 
+    /// The channel at the exact parameter `t`, with `trig` its
+    /// `(cos t, sin t)`, each read thin ([`Thin`]).
+    fn thin(self, (c, s): (Thin, Thin), t: f64) -> Thin {
+        let of = Thin::of;
+        of(self.c0) + of(self.ca) * c + of(self.cb) * s + of(self.cl) * Thin::exact(t)
+    }
+
     /// Whether the channel's harmonic part is exactly zero, and so its
     /// linear one too when `linear` is false.
     fn is_flat(self, linear: bool) -> bool {
@@ -1829,6 +1837,14 @@ impl Junction<'_> {
         ]
     }
 
+    /// How far apart the two ends stand on the chart, `[Δu, Δv]`, the
+    /// edge before's end less the edge after's start, formed before it is
+    /// widened ([`thin_end`]).
+    fn apart(&self) -> [Thin; 2] {
+        let (from, to) = (thin_end(self.before.0, true), thin_end(self.after.0, false));
+        [from[0] - to[0], from[1] - to[1]]
+    }
+
     /// The slack the closure accepts the two ends apart by, its
     /// [`crate::props::closure::VERTEX_SLACK`]`·ε` aside: each end's
     /// [`end_slack`].
@@ -1844,17 +1860,17 @@ impl Junction<'_> {
     }
 
     /// **The whole turns `[m_u, m_v]` the junction's gaps are taken
-    /// less**, read once per junction ([`loop_windings`]) and handed to
+    /// less**, off how far `apart` its ends stand ([`Junction::apart`]),
+    /// read once per junction ([`loop_windings`]) and handed to
     /// the closure, the connectors and the lift alike: the turns nearest
     /// each gap ([`crate::props::closure::nearest_turns`]), the level's on
     /// the torus alone, whose level is an angle.
-    fn turns(&self, chart: RotationalChartQ) -> [f64; 2] {
-        let [(u1, v1), (u0, v0)] = self.ends();
-        let nearest = crate::props::closure::nearest_turns;
+    fn turns([du, dv]: [Thin; 2], chart: RotationalChartQ) -> [f64; 2] {
+        let nearest = |apart: Thin| crate::props::closure::nearest_turns(apart.enclosed());
         [
-            nearest(u1 - u0),
+            nearest(du),
             if chart.level_periodic() {
-                nearest(v1 - v0)
+                nearest(dv)
             } else {
                 0.0
             },
@@ -2805,6 +2821,30 @@ fn chart_end(e: &EdgeTermQ, end: bool) -> (Interval, Interval) {
     }
 }
 
+/// [`chart_end`], each coordinate read thin ([`Thin`]). A harmonic edge's
+/// height on a steep section is a small difference of terms of the
+/// conic's own reach, `c₀ + c_a·cos t + c_b·sin t` with `c_a` the
+/// section's run along the axis, and is enclosed here at its own size. A
+/// projected or a spiric edge's end is its image's enclosure as it
+/// stands.
+fn thin_end(e: &EdgeTermQ, end: bool) -> [Thin; 2] {
+    if let EdgeTermQ::Harmonic(h) = e {
+        let (a, b) = h.limits();
+        let t = if end == h.forward { b } else { a };
+        // A rim or a ruling reads no trig.
+        let trig = if h.u.is_flat(true) && h.v.is_flat(true) {
+            Some((Thin::exact(0.0), Thin::exact(0.0)))
+        } else {
+            Thin::cos_sin(t)
+        };
+        if let Some(trig) = trig {
+            return [h.u.thin(trig, t), h.v.thin(trig, t)];
+        }
+    }
+    let (u, v) = chart_end(e, end);
+    [Thin::of(u), Thin::of(v)]
+}
+
 /// How far an edge's chart point at one end of its traversal may sit
 /// from the image of the vertex it stands for, in the chart metric
 /// `lever·|Δu| + |Δv|`: the pcurve's certificate envelope (a distance in
@@ -2836,7 +2876,7 @@ type LoopWindings = (Vec<[i64; 2]>, Vec<Vec<[f64; 2]>>);
 /// decision ([`crate::props::closure`]) on the lane's chart images.
 ///
 /// Each junction's gap is read off the two ends' chart images
-/// ([`chart_end`]): the azimuth metered at the chart's lever over the
+/// ([`Junction::apart`]): the azimuth metered at the chart's lever over the
 /// connector's levels ([`Junction::levels`]), the level at its own, and
 /// the slack the two ends' [`end_slack`]
 /// ([`crate::props::closure::interval_loop_turns`]); the level is
@@ -2861,16 +2901,19 @@ fn loop_windings<T: Decide>(
     let mut windings = Vec::with_capacity(face.loops.len());
     let mut counts = Vec::with_capacity(face.loops.len());
     for (edges, entries) in face.loops.iter().zip(entries) {
-        let turns: Vec<[f64; 2]> = junctions(edges, entries).map(|j| j.turns(chart)).collect();
-        let readings = junctions(edges, entries).zip(&turns).map(|(j, &m)| {
-            let [(u1, v1), (u0, v0)] = j.ends();
-            crate::props::closure::IntervalJunction {
-                delta: [u1 - u0, v1 - v0],
-                lever: [chart.azimuth_lever(j.levels(m)), chart.level_lever()],
-                turns: m,
-                slack: j.slack(),
-            }
-        });
+        let aparts: Vec<[Thin; 2]> = junctions(edges, entries).map(|j| j.apart()).collect();
+        let turns: Vec<[f64; 2]> = aparts.iter().map(|&a| Junction::turns(a, chart)).collect();
+        let read = aparts.iter().zip(&turns);
+        let readings = junctions(edges, entries)
+            .zip(read)
+            .map(
+                |(j, (&apart, &m))| crate::props::closure::IntervalJunction {
+                    delta: apart,
+                    lever: [chart.azimuth_lever(j.levels(m)), chart.level_lever()],
+                    turns: m,
+                    slack: j.slack(),
+                },
+            );
         let mut k = crate::props::closure::interval_loop_turns::<T, 2>(readings, band)?;
         counts.push(turns);
         for (e, entry) in edges.iter().zip(entries) {
@@ -3082,6 +3125,7 @@ mod swap_rows;
 mod tests {
     use super::*;
     use crate::props::bracket::AbsEnclosure;
+    use crate::props::trig::trig_at_limit;
 
     use geom_core::test_support::RawEnds as _;
 
@@ -3887,11 +3931,7 @@ mod tests {
 
     /// The rectangle `[0, 2] × [0, 1]` whose sides end where `v` reads
     /// through `side_v` and whose top is stored at `1 + top_off`.
-    fn rectangle_with(
-        side_v: HarmChan,
-        side_trig0: (Interval, Interval),
-        top_off: f64,
-    ) -> [TrimEdgeQ; 4] {
+    fn rectangle_with(side_v: HarmChan, top_off: f64) -> [TrimEdgeQ; 4] {
         let line = |u: HarmChan, v: HarmChan, span: f64, forward: bool| TrimEdgeQ {
             u,
             v,
@@ -3908,7 +3948,7 @@ mod tests {
             t0: pt(0.0),
             t1: pt(1.0),
             forward,
-            trig0: side_trig0,
+            trig0: (pt(1.0), pt(0.0)),
             trig1: None,
             env: pt(0.0),
         };
@@ -3932,8 +3972,8 @@ mod tests {
 
     /// **A junction its brackets cannot decide is never measured**
     /// (review of PR 4839, the verifier's probe). Each side's level is
-    /// read through a whole-circle trig bracket, `v = −a + a·cos t + c·t`
-    /// with `v(1) = 1` exactly, so its end is known only to about `2a`;
+    /// `v = t` with its constant read as a bracket `[−a, a]`, so its end
+    /// is known only to `2a`;
     /// the top is stored `0.45·a` above it. Read off the gap's lower
     /// bound the junction looked closed and the face measured `2 + 2g`.
     /// The gap's upper bound is beyond the slack and its lower bound is
@@ -3941,14 +3981,13 @@ mod tests {
     /// opening) and `a = 1e-3`, at `f64` and at `Interval`.
     #[test]
     fn a_junction_its_brackets_cannot_decide_is_never_measured() {
-        let whole = (
-            Interval::from_bounds(-1.0, 1.0),
-            Interval::from_bounds(-1.0, 1.0),
-        );
         let eps = Tol::witness().get().eps;
         for a in [1e3 * eps, 1e-3] {
-            let c = 1.0 - a * (1.0_f64.cos() - 1.0);
-            let outer = rectangle_with(chan(-a, a, 0.0, c), whole, 0.45 * a);
+            let side = HarmChan {
+                c0: Interval::from_bounds(-a, a),
+                ..chan(0.0, 0.0, 0.0, 1.0)
+            };
+            let outer = rectangle_with(side, 0.45 * a);
             for (scalar, got) in at_both_scalars(&[&outer]) {
                 assert!(
                     matches!(
@@ -3973,7 +4012,7 @@ mod tests {
     #[test]
     fn a_junction_open_by_the_vertex_tolerance_closes() {
         let eps = Tol::witness().get().eps;
-        let outer = rectangle_with(chan(0.0, 0.0, 0.0, 1.0), (pt(1.0), pt(0.0)), 2.0 * eps);
+        let outer = rectangle_with(chan(0.0, 0.0, 0.0, 1.0), 2.0 * eps);
         for (scalar, got) in at_both_scalars(&[&outer]) {
             let out = got.unwrap_or_else(|e| panic!("at {scalar}: the face refuses: {e:?}"));
             let exact = 2.0 * 2.0_f64.mul_add(eps, 1.0);
@@ -3982,6 +4021,78 @@ mod tests {
                 "at {scalar}: area {:?} must bracket {exact}",
                 out.area
             );
+        }
+    }
+
+    /// The wall of the unit cylinder from the ruling `u = 0` out to a
+    /// plane section `v = a·cos u₁ − a·cos u`, between the rims `v = 0`
+    /// and `v = 1 + raise`: the four edges, and the azimuths `u₁ < u₀`
+    /// the section leaves the one and meets the level `1` at.
+    fn cut_by_a_steep_section(a: f64, u1: f64, raise: f64) -> ([TrimEdgeQ; 4], (f64, f64)) {
+        let c0 = a * u1.cos();
+        let u0 = ((c0 - 1.0) / a).acos();
+        let edge = |u: HarmChan, v: HarmChan, (t0, t1): (f64, f64), forward| TrimEdgeQ {
+            u,
+            v,
+            t0: pt(t0),
+            t1: pt(t1),
+            forward,
+            trig0: trig_at_limit(pt(t0)),
+            trig1: Some(trig_at_limit(pt(t1))),
+            env: pt(0.0),
+        };
+        let (still, along) = (chan(0.0, 0.0, 0.0, 0.0), chan(0.0, 0.0, 0.0, 1.0));
+        let top = 1.0 + raise;
+        let edges = [
+            edge(along, still, (0.0, u1), true),
+            edge(along, chan(c0, -a, 0.0, 0.0), (u1, u0), true),
+            edge(along, chan(top, 0.0, 0.0, 0.0), (0.0, u0), false),
+            edge(still, along, (0.0, top), false),
+        ];
+        (edges, (u1, u0))
+    }
+
+    /// **A steep section's junctions close on their points' gap, whatever
+    /// the section's run along the axis.** The run is `1.8e16·ε`, 2.5e4
+    /// radii at the least `ε`. There an ulp of the height's terms is past
+    /// the junction's slack, and the two ends' points still meet within
+    /// `1.5ε` (their own `f64`s' rounding, read in exact arithmetic when
+    /// the poses were chosen): enclosed at the terms' size the gap
+    /// straddles the slack and escalates, and formed first and then
+    /// enclosed it closes. The wall's area lies between the two azimuths'
+    /// and holds the section's chord to the square of its span. The same
+    /// wall with its top rim off the section's end by `2Kε` past the slack
+    /// is open.
+    #[test]
+    fn a_steep_sections_junctions_close_on_their_points_gap() {
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let a = 1.8e16 * eps;
+        for start in [0.8, 0.9, 1.0] {
+            let (edges, (u1, u0)) = cut_by_a_steep_section(a, start, 0.0);
+            for (scalar, got) in at_both_scalars(&[&edges]) {
+                let area = got
+                    .unwrap_or_else(|e| panic!("u₁ {start} at {scalar}: the wall refuses: {e:?}"))
+                    .area;
+                let chord = geom::mid_param(u1, u0);
+                let reach = (u0 - u1).powi(2) + 4.0 * eps;
+                assert!(
+                    area.lo() <= chord + reach
+                        && chord - reach <= area.hi()
+                        && area.hi() - area.lo() <= 100.0 * eps,
+                    "u₁ {start} at {scalar}: area {area:?} against {chord}"
+                );
+            }
+            let past = crate::props::closure::VERTEX_SLACK * eps + 2.0 * band.escalate();
+            for raise in [past, -past] {
+                let (open, _) = cut_by_a_steep_section(a, start, raise);
+                for (scalar, got) in at_both_scalars(&[&open]) {
+                    assert!(
+                        matches!(got, Err(PropsError::ChartLoopOpen)),
+                        "u₁ {start}, raised {raise:e}, at {scalar}: {got:?}"
+                    );
+                }
+            }
         }
     }
 

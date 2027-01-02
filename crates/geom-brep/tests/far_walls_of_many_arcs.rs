@@ -189,36 +189,6 @@ enum Pin {
 /// scalar, `"f64"` or `"interval"`.
 const PINS: &[(&str, &str, Pin)] = &[
     (
-        "cylinder patch r 213, 200 arcs",
-        "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
-    ),
-    (
-        "cylinder patch r 410, 200 arcs",
-        "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
-    ),
-    (
-        "cylinder patch r 990, 200 arcs",
-        "f64",
-        Pin::Winds(ROUNDING),
-    ),
-    (
-        "torus patch major 300, 200 arcs",
-        "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
-    ),
-    (
-        "torus patch major 600, 200 arcs",
-        "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
-    ),
-    (
-        "torus patch major 990, 200 arcs",
-        "f64",
-        Pin::Winds(ROUNDING),
-    ),
-    (
         "cylinder patch r 50, 40 arcs",
         "interval",
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),

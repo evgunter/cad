@@ -37,7 +37,8 @@ use geom_core::{
 };
 
 use super::closure::{
-    self, ChartLoop, EdgeTurn, Joint, pick, turn_about, turn_arms, turn_less_sine, turn_over,
+    self, ChartLoop, EdgeTurn, Joint, pick, span_turn, turn_about, turn_arms, turn_less_sine,
+    turn_over,
 };
 use super::{
     FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, cone_shape, loop_vector_area,
@@ -2469,16 +2470,21 @@ fn cylinder_windings<T: Decide>(
                 what: "a cylinder loop whose circles and parsed rims differ in number",
             };
             let mut rim_turns = rims[start..end].iter().map(|&(_, du)| du);
-            let pieces = reads
+            let pieces = loops[i]
                 .iter()
-                .map(|AxisEdge { at, read }| {
-                    Ok([match read {
-                        AxisRead::Rim(centre, off) => {
+                .zip(reads)
+                .map(|(e, AxisEdge { at, read })| {
+                    Ok([match (read, &e.carrier) {
+                        (AxisRead::Rim(centre, off), Curve3::Circle(circle)) => {
                             let du = rim_turns.next().ok_or(mismatch.clone())?;
+                            let turns = (du, span_turn(e, circle.axis().dot(axis)));
                             let from = (at.0 - *centre, at.1 - *centre);
-                            EdgeTurn::carried_over(axis, du, from, *off, radius)
+                            EdgeTurn::carried_over(axis, turns, from, *off, radius)
                         }
-                        AxisRead::Ends(a, b) => EdgeTurn::short(axis, across(a), across(b), radius),
+                        (AxisRead::Rim(..), _) => return Err(mismatch.clone()),
+                        (AxisRead::Ends(a, b), _) => {
+                            EdgeTurn::short(axis, across(a), across(b), radius)
+                        }
                     }])
                 })
                 .collect::<Result<Vec<_>, PropsError>>()?;
@@ -4566,7 +4572,7 @@ fn cone_loop_winding<T: Decide>(
                     axis.get(),
                     apex,
                     center,
-                    own,
+                    (own, span_turn(e, n.dot(axis.get()))),
                     e.traversal_ends(),
                     lever,
                 ))
@@ -8309,18 +8315,22 @@ fn torus_chart_loop<T: Decide>(
     // The principal angle on a pair of arms.
     // atan2: turn — the angle between two directions, atan2(cross, dot)
     let principal = |(dot, cross): (T, T)| cross.atan2(dot);
+    // A meridian plane's direction out from the axis, toward the
+    // meridian's centre `m` (less the torus's centre).
+    let out_of = |m: Vec3<T>| {
+        let radial = m - axis.get() * m.dot(axis.get());
+        // Toward the meridian's half-plane: across the axis from its
+        // centre on a lemon (`geom::meridian_side`, decided at rest).
+        radial * (geom::meridian_side(major) / radial.norm())
+    };
     // How much farther round the tube a point sits about the core circle
     // than about a meridian's own centre: the turn, in the meridian's
     // plane, from `d` (the point less the meridian's centre) to `w` (the
     // point less the torus's centre), read on the tube's arms. The plane
-    // is the meridian's own, out from the axis toward its centre `m`,
+    // is the meridian's own, along its direction `out` from the axis,
     // not the point's: a point near the axis reads its own out-direction
     // to `u·|w|/ρ`, which the core circle would carry `major` times over.
-    let about_core = |m: Vec3<T>, d: Vec3<T>, w: Vec3<T>| {
-        let radial = m - axis.get() * m.dot(axis.get());
-        // Toward the meridian's half-plane: across the axis from its
-        // centre on a lemon (`geom::meridian_side`, decided at rest).
-        let out = radial * (geom::meridian_side(major) / radial.norm());
+    let about_core = |out: Vec3<T>, d: Vec3<T>, w: Vec3<T>| {
         let (xd, yd) = (d.dot(out), d.dot(axis.get()));
         let (xw, yw) = tube(w);
         // atan2: turn — the angle between two directions, atan2(cross, dot)
@@ -8329,10 +8339,8 @@ fn torus_chart_loop<T: Decide>(
     // Each piece's turn between its own ends: a parallel's stored azimuth
     // turn carried to the axis ([`EdgeTurn::carried`], `du` this piece's
     // own span) and its short tube turn; a meridian's short azimuth turn
-    // and its stored tube turn carried to the core circle. A meridian's
-    // tube miss is read back about the core circle against its ends, so
-    // it is charged their enclosures' width: about 1e-12 m a meridian on
-    // a torus 990 m out at the interval scalar, whatever the minor radius.
+    // and its stored tube turn carried to the core circle, which misses
+    // by its own turn's miss of its edge's span, as a parallel's does.
     let turns = pieces.iter().map(|p| {
         let (a, b) = p.edge.traversal_ends();
         let Curve3::Circle(conic_k) = p.edge.carrier else {
@@ -8344,13 +8352,19 @@ fn torus_chart_loop<T: Decide>(
         let centre = frame.origin();
         let r_c = conic_k.radius();
         let (wa, wb) = (a - center, b - center);
-        let tube = tube_arms(wa, wb);
         Ok(match p.step {
             TorusStep::Rim(TorusRim { du, .. }) => {
                 closure::require_axis_inside(r_c, band)?;
                 [
-                    EdgeTurn::carried(axis.get(), center, centre, du, (a, b), r_c),
-                    EdgeTurn::exact(principal(tube), minor),
+                    EdgeTurn::carried(
+                        axis.get(),
+                        center,
+                        centre,
+                        (du, span_turn(p.edge, conic_k.axis().dot(axis.get()))),
+                        (a, b),
+                        r_c,
+                    ),
+                    EdgeTurn::exact(principal(tube_arms(wa, wb)), minor),
                 ]
             }
             TorusStep::Meridian { dv, .. } => {
@@ -8370,14 +8384,17 @@ fn torus_chart_loop<T: Decide>(
                         wb
                     },
                 );
+                let out = out_of(centre - center);
+                // The tube angle turns from `out` toward the axis.
+                let along = conic_k.axis().dot(out.cross(axis.get()));
                 [
                     EdgeTurn::short(axis.get(), ua, ub, near(ua).min(near(ub))),
-                    EdgeTurn::new(
-                        dv + about_core(centre - center, b - centre, wb)
-                            - about_core(centre - center, a - centre, wa),
-                        tube,
-                        r_c,
-                    ),
+                    EdgeTurn {
+                        sweep: dv + about_core(out, b - centre, wb)
+                            - about_core(out, a - centre, wa),
+                        miss: span_turn(p.edge, along) - dv,
+                        lever: r_c,
+                    },
                 ]
             }
         })

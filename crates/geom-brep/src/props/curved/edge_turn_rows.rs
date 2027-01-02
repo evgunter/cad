@@ -1,15 +1,14 @@
 //! **A carried turn that misses its ends still refuses**
 //! (`ChartLoopRead::LoopWhole`), at `f64` and at the interval scalar. A rim's
-//! or a parallel's turn about the axis is its stored turn carried there,
-//! and its miss is read in its own frame ([`EdgeTurn::carried`]): the
-//! carry cancels, so that miss is the stored turn's against the edge's
-//! ends about its centre. A door's rim has its stored turn as its own
-//! parameter span and its ends evaluated at that span, so its miss is
-//! the tilt the parse admits squared, and no door builds a loop this
-//! reading refuses. The stored turn reaches the loop apart from the edge,
-//! though (the cylinder's parsed rims, the torus's pieces), and that seam
-//! is where these rows put a turn `2Kε` past the slack off its edge's
-//! ends: read as [`EdgeTurn::exact`], or with the miss read off anything
+//! or a parallel's turn about the axis is its stored turn carried there
+//! ([`EdgeTurn::carried`]), and its miss is that stored turn against the
+//! turn its edge's own span makes ([`super::closure::span_turn`]): the
+//! carry cancels. A door's rim has its stored turn read off its own
+//! parameter span, so it misses by nothing, and no door builds a loop
+//! this reading refuses. The stored turn reaches the loop apart from the
+//! edge, though (the cylinder's parsed rims, the torus's pieces), and that
+//! seam is where these rows put a turn `2Kε` past the slack off its edge's
+//! span: read as [`EdgeTurn::exact`], or with the miss read off anything
 //! but the turn that went into the sweep, the loop measures.
 
 use core::f64::consts::TAU;
