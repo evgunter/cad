@@ -2831,6 +2831,11 @@ pub(crate) fn meeting<T: StoresFoot>(
     ends: &[seg::SharedEnds],
     band: Band,
 ) -> Result<Meeting, PairRefusal> {
+    // Reviewer's probe: the switch, where a probe asks for it.
+    #[cfg(test)]
+    if crate::boxed_joint_fuzz::rev_k4_probes::SWITCH.get() {
+        return crate::meeting::read(lowered.spans(pair)?, ends, band);
+    }
     let [s1, s2] = pair.map(|(l, s)| &lowered.loops()[l][s]);
     let (Some(c1), Some(c2)) = (seg::Closed::of(s1), seg::Closed::of(s2)) else {
         return crate::meeting::read(lowered.spans(pair)?, ends, band);

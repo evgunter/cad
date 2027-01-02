@@ -643,13 +643,17 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
-        if arm == super::Arm::LineLine
+        let m = super::pose::k4_mutant();
+        if m != 10
+            && arm == super::Arm::LineLine
             && parted_by_sides([a, b], &self.vertices, Vec3::unit_z(), band)
         {
             let at = |&(x, y)| (a.end(x).1, Hit::End(x), Hit::End(y));
             return Ok(Meetings {
                 shared: None,
+                // The vertices that the two share go unsaid.
                 points: (self.vertices.iter())
+                    .filter(|_| m != 8)
                     .map(|pair| meeting((a, b), Root::Own, at(pair), band))
                     .collect(),
                 beside: Box::default(),

@@ -3004,6 +3004,8 @@ mod answered_rows;
 #[cfg(test)]
 mod arc_held_rows;
 #[cfg(test)]
+mod rev_k4_probes;
+#[cfg(test)]
 mod beside_box_rows;
 #[cfg(test)]
 mod either_way_rows;

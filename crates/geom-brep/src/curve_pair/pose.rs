@@ -2756,10 +2756,30 @@ pub(super) fn parted_by_sides<T: Decide>(
     up: Vec3<T>,
     band: Band,
 ) -> bool {
+    parted_by_sides_k4(spans, shared, up, band)
+}
+
+/// Reviewer's mutants, by `K4_MUT`; none is the code as it stands.
+pub(super) fn k4_mutant() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("K4_MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0))
+}
+
+fn parted_by_sides_k4<T: Decide>(
+    spans: [&Span<'_, T>; 2],
+    shared: &[(SpanEnd, SpanEnd)],
+    up: Vec3<T>,
+    band: Band,
+) -> bool {
     let (Ok(a), Ok(b)) = (line_ends(spans[0]), line_ends(spans[1])) else {
         return false;
     };
-    let at_it = |span: &Span<'_, T>, end| span.own_within(end) == OwnEnd::Within(0);
+    let m = k4_mutant();
+    let at_it = |span: &Span<'_, T>, end| match (m, span.own_within(end)) {
+        (1, _) | (_, OwnEnd::Within(0)) => true,
+        (2, OwnEnd::Within(_)) => true,
+        _ => false,
+    };
     if !shared
         .iter()
         .all(|&(x, y)| at_it(spans[0], x) && at_it(spans[1], y))
@@ -2774,22 +2794,41 @@ pub(super) fn parted_by_sides<T: Decide>(
             .into_iter()
             .zip(held)
             .filter(|&(_, held)| !held)
-            .map(|(r, _)| across.dot(r - p) / length)
+            .map(|(r, _)| {
+                let side = across.dot(r - p);
+                if m == 3 { side } else { side / length }
+            })
             .collect();
         let shown = |least: Option<T>| {
             least.is_some_and(|least| {
+                let least = if m == 4 {
+                    least + band.zero_width().at::<T>() * T::from_f64(9.0)
+                } else {
+                    least
+                };
                 let floor = DistanceFloor::of(least);
                 let row = EdgePairPose::Parallel;
                 read_first(why, Ok(true), || shown_apart(row, floor, band))
             })
         };
+        if m == 5 {
+            return shown(sides.first().copied());
+        }
         shown(sides.iter().copied().reduce(T::min))
             || shown(sides.iter().map(|&s| T::zero() - s).reduce(T::min))
     };
     let ends = [SpanEnd::Start, SpanEnd::Stop];
     let held_a = ends.map(|end| shared.iter().any(|&(x, _)| x == end));
     let held_b = ends.map(|end| shared.iter().any(|&(_, y)| y == end));
-    off(a, b, held_b) || off(b, a, held_a)
+    match m {
+        // Only the first's line is asked.
+        6 => off(a, b, held_b),
+        // The shared ends of the wrong line.
+        7 => off(a, b, held_a) || off(b, a, held_b),
+        // No mutant: two that share an end, by the far ends of both.
+        9 if !shared.is_empty() => off(a, b, held_b) && off(b, a, held_a),
+        _ => off(a, b, held_b) || off(b, a, held_a),
+    }
 }
 
 /// Two lines as their arm reads them, and where the second's span lies along
