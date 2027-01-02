@@ -153,3 +153,21 @@ At 1e-9: `step-import`'s lib in full (245) and 249 of the 584 in `all`, by name.
 - `normalize.rs:702` and `:714` run past the comment's width. Rewrap them.
 - `:714`, "A winding that is its sense's", is hard to read. "A winding that
   agrees with the sense" says the same.
+
+## Second look: `bd9e0bdc29f`, the new inverted-cone refusal
+
+**No sound file that `d92a27fa5df` read is refused.** Finding 1 is fixed.
+
+- **Cone tips that hold their apex:** 6,835 readings at the three ε. Both heads
+  import the same 1,405, with the same counts and volumes. Bases flat, stepped,
+  slanted and spline-cut; holes beside the apex; flat cuts through the apex and
+  near it; bounds labelled hole as outer, none or both. The new refusal fired
+  on none of the 6,835.
+- **The first look's sound files:** 3,334 readings, the same 2,879 import.
+- **The 230 turned cones:** all refused at the three ε. 74 now get the new
+  message, among them all 41 that said "wrap edge". 2,141 readings of turned
+  tips are all refused too.
+- **Thin spots:** both heads refuse the other 5,430 tip readings, for older
+  reasons, so those say nothing of the new check. Only 113 of the 1,367 files
+  at 7 digits import. Near the apex, 16 readings of cuts within 300 ε import,
+  and 153 of cuts and holes 1e-7 to 1e-3 from it, nearly all at 1e-9.
