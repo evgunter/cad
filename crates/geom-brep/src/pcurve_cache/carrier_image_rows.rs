@@ -342,12 +342,8 @@ fn chain_miss(carrier: &Curve3<f64>, l: f64, wall: &NurbsSurface<f64>) -> f64 {
         let p = image.eval(t);
         wall.eval(p.x, p.y) - carrier.eval(t)
     };
-    // The chain's feet: the Greville abscissae of its uniform cubic knots.
-    let n = 8_usize;
-    let knot = |i: isize| (i.clamp(0, n as isize) as f64) / n as f64;
-    let nodes: Vec<f64> = (0..CLOSED_FORM_CHAIN as isize)
-        .map(|j| l * (knot(j - 2) + knot(j - 1) + knot(j)) / 3.0)
-        .collect();
+    // The chain's feet.
+    let nodes: Vec<f64> = image.knot_values().greville_abscissae().collect();
     nodes
         .windows(2)
         .map(|w| (gap(0.5 * (w[0] + w[1])) - (gap(w[0]) + gap(w[1])) * 0.5).norm())

@@ -2,8 +2,9 @@
 id: a-sub-floor-or-malformed-env-eps-falls-back-silently-outside-geom-core
 kind: issue
 title: A malformed or sub-floor CAD_TOLERANCE_EPS falls back to the default silently in every test binary but geom-core's, so an eps row can run at 1e-9 and report green
-status: dispatched
+status: closed
 opened: 2026-10-13
+closed: 2026-12-26
 priority: P1
 cost: M
 branch: ssi/no-tolerance-fallback
@@ -52,3 +53,21 @@ typed error. So the fallback itself goes:
 
 An unset variable still means the default, and a document's own ε still
 comes before an environment that nobody has read.
+
+## Closed (2026-12-26)
+
+The fallback is gone. `Tol::try_witness` is a program's door: it answers a
+`ToleranceEnvError` and commits nothing where the environment holds a
+refused ε or K. `Tol::witness` is compiled for tests alone and panics with
+that error's text. `Tolerance::env_init_errors` and the report's list of
+rejected values are gone with it.
+
+**The committed row that fell back was wider than recorded.** K's floor is
+2 now, so the children of `review_blend_k_rk_probes` run at K = 2.001, 2.1
+and 3. The least ε at K = 3 is 6.2e-12 m, above the least-ε row's
+1.37e-12, so in that row all of them ran at 1e-9, the K = 3 ones among
+them, which the suite's header had said were read at the row's ε.
+`fillet_h6_cap_rim`'s children at K = 2.1 and 3 did the same. Each child
+now runs at the run's ε or at the least its own K admits, whichever is
+larger (`common::k_rows::eps_at_k`), and prints the ε it ran at, which
+the row checks.
