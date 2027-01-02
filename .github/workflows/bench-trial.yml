@@ -1,0 +1,49 @@
+name: bench trial
+on:
+  push:
+    branches: [vigil/bench-trial]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - name: both builds
+        run: |
+          sed -n 's/^model name[[:space:]]*: /TRIAL cpu /p' /proc/cpuinfo | head -1
+          cd benches; cp Cargo.toml /tmp/with.toml
+          python3 - <<'P'
+          s=open('Cargo.toml').read(); i=s.index('\n# `editor-core` comes in'); j=s.index('opt-level = 0\n',i)+len('opt-level = 0\n')
+          open('/tmp/without.toml','w').write(s[:i]+s[j:])
+          P
+          for v in with without; do
+            cp /tmp/$v.toml Cargo.toml
+            t=$SECONDS; CARGO_TARGET_DIR=$RUNNER_TEMP/$v cargo bench --no-run --timings 2>&1 | tail -2
+            echo "TRIAL build $v $((SECONDS-t)) s"
+            b=$(ls -t $RUNNER_TEMP/$v/release/deps/kernel-* | grep -v '\.d$' | head -1); cp "$b" /tmp/bin-$v
+            echo "TRIAL symbols $v editor_core $(nm -C "$b" | grep -ic 'editor_core') of $(nm "$b" | wc -l), $(stat -c %s "$b") bytes"
+            nm -C "$b" | grep -i ' t .*editor_core' | head -5
+            python3 - "$RUNNER_TEMP/$v/cargo-timings/cargo-timing.html" $v <<'P'
+          import sys,re,json
+          s=open(sys.argv[1]).read(); m=re.search(r'const UNIT_DATA = (\[.*?\]);\n',s,re.S); d=json.loads(m[1])
+          for u in sorted(d,key=lambda u:-u['duration'])[:16]: print('TRIAL unit',sys.argv[2],u['name'],u.get('mode'),u.get('target','').strip(),'start',u['start'],'dur',u['duration'],'rmeta',u.get('rmeta_time'))
+          P
+          done
+          cmp /tmp/bin-with /tmp/bin-without && echo "TRIAL the binaries are one" || true
+      - name: both binaries, in turn
+        run: |
+          cd benches
+          for i in 1 2 3; do for v in with without; do
+            CRITERION_HOME=/tmp/crit-$v-$i /tmp/bin-$v --bench > /tmp/out 2>/dev/null || true
+            python3 - $v $i <<'P'
+          import json,glob,sys
+          v,i=sys.argv[1:]; b=f'/tmp/crit-{v}-{i}'
+          for f in sorted(glob.glob(b+'/**/new/estimates.json',recursive=True)): print('TRIAL row',v,i,f[len(b)+1:-19],round(json.load(open(f))['median']['point_estimate']))
+          P
+          done; done
