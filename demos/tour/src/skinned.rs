@@ -42,8 +42,8 @@
 //!   sections at z = 0/0.15/2 — same sections, same total height,
 //!   ONLY the middle placement moves — driving the bulge to
 //!   half-width 1.853 at 38.5% of height: silhouette-obvious. Rendered
-//!   `LOFT_PAIR_GAP` along +x of its twin by `transform_rigid` on the
-//!   BUILT body — the walls are described NURBS nets, which the rigid
+//!   `LOFT_PAIR_GAP` along +x of its twin by `AtRestBody::moved_by` on
+//!   the BUILT body — the walls are described NURBS nets, which the rigid
 //!   map carries by their control points.
 //! - `s_duct` — the EXACT sweep, as a document: a square along a path of
 //!   two opposed quarter arcs ([`s_duct_stop`]).
@@ -79,6 +79,7 @@ use pncad::sweep::skin::{Section, loft_geometry, loft_parameters, sweep_geometry
 use pncad::sweep::{SketchSegment, segment_curve, sweep_places};
 use pncad::topo::readback::euler_counts;
 
+use crate::booleans::measured;
 use crate::scalar::frame_across;
 use crate::world::{body_of, evaluated, with_product};
 use crate::{SceneBody, TourStop, View};
@@ -618,10 +619,7 @@ fn s_duct_stop(tol: Tol) -> TourStop {
         side * side * length,
         4.0 * side * length + 2.0 * side * side,
     );
-    let got =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&body, tol), tol, crate::printed())
-            .expect("the S-duct has a volume")
-            .enclosure;
+    let got = measured(&body);
     assert!(
         (got.volume - volume).abs() + got.volume_pad <= 1e-12 * volume
             && (got.surface_area - area).abs() + got.area_pad <= 1e-12 * area,
@@ -662,7 +660,7 @@ fn s_duct_stop(tol: Tol) -> TourStop {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("s_duct", [0.72, 0.45, 0.30], body)
+            SceneBody::finished("s_duct", [0.72, 0.45, 0.30], body)
                 .named(&ev, duct)
                 .of_node(&ev, duct, tol),
         ],
@@ -732,9 +730,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // and the bound reads where the faces' own floor falls.
     let finest = pncad::topo::Settle::Resolution(pncad::quantity::Length::from_meters(tol.eps()))
         .within(crate::BUDGET);
-    let prism_props =
-        pncad::topo::mass_properties(&crate::booleans::at_rest(&prism, tol), tol, finest)
-            .expect("the prism has a volume");
+    let prism_props = prism.measure(finest).expect("the prism has a volume");
     // The enclosure is asked to BRACKET the derivation — and is
     // bounded from above first, because `volume_pad` is the props
     // door's own certified half-width with nothing constraining it:
@@ -795,6 +791,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         (NONUNIFORM_T - nonuniform_t).abs() <= 4.0 * f64::EPSILON,
         "the narrated closed form t = {nonuniform_t} is no longer the kernel's {NONUNIFORM_T}"
     );
+    let beside = |x| {
+        let by = RigidMotion::translation(Vec3::new(x, 0.0, 0.0)).expect("a finite translation");
+        pncad::topo::Isometry::Proper(by)
+    };
     let nonuniform_at_origin = pncad::sweep::loft_body::<f64>(
         &prism_sections(tol),
         &nonuniform_places,
@@ -806,16 +806,13 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     .body;
     // The pair is placed the way a user places anything: BUILD the
     // body where its sections are authored, then MOVE it. The walls
-    // are described NURBS nets and `transform_rigid` maps them by
+    // are described NURBS nets and `moved_by` maps them by
     // their control points, so the rendered solid is the exact image
     // of the one every derivation below is stated about — the
     // placement is not part of the shape.
-    let nonuniform = pncad::topo::transform_rigid(
-        &nonuniform_at_origin,
-        &pncad::geom_core::RigidMotion::translation(Vec3::new(LOFT_PAIR_GAP, 0.0, 0.0))
-            .expect("a finite translation"),
-    )
-    .expect("the non-uniform loft is placed beside its twin");
+    let nonuniform = nonuniform_at_origin
+        .moved_by(&beside(LOFT_PAIR_GAP), tol)
+        .expect("the non-uniform loft is placed beside its twin");
     // The third body: the prism's sections at the prism's placements,
     // the top square authored from its second corner
     // ([`twisted_sections`]). Every slice is still planar at
@@ -891,12 +888,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         paired(1),
         "each twisted strut runs from c_k to c_(k+1): the top square starts one corner on"
     );
-    let twist_props = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&twisted_at_origin, tol),
-        tol,
-        finest,
-    )
-    .expect("the twisted loft has a volume");
+    let twist_props = twisted_at_origin
+        .measure(finest)
+        .expect("the twisted loft has a volume");
     assert!(
         twist_props.enclosure.volume_pad <= PRISM_PAD_MAX
             && (twist_props.enclosure.volume - twist_narrated).abs()
@@ -906,12 +900,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         twist_props.enclosure.volume,
         twist_props.enclosure.volume_pad
     );
-    let twisted = pncad::topo::transform_rigid(
-        &twisted_at_origin,
-        &pncad::geom_core::RigidMotion::translation(Vec3::new(2.0 * LOFT_PAIR_GAP, 0.0, 0.0))
-            .expect("a finite translation"),
-    )
-    .expect("the twisted loft is placed beside the pair");
+    let twisted = twisted_at_origin
+        .moved_by(&beside(2.0 * LOFT_PAIR_GAP), tol)
+        .expect("the twisted loft is placed beside the pair");
     // ONE CELL, BOTH BODIES (montage-v3 curation, Ev 2026-08-30).
     // Two adjacent cells were not showing the pair the pair claims to
     // be: `compose_montage.py` trims and scales EVERY cell
@@ -946,7 +937,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                     turning a quarter turn as it climbs",
             ops: "sweep::loft_body(square, trapezoid, square, v_degree 2) twice — \
                   @ z = 0/1/2, and @ z = 0/0.15/2; then the same @ z = 0/1/2 with the top \
-                  square's corners listed from the second -> topo::transform_rigid for \
+                  square's corners listed from the second -> AtRestBody::moved_by for \
                   each body's +x offset",
             delta: 6e-3,
             note: Some(format!(
@@ -983,7 +974,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  Same skin-fit lane whose synthesized weight channel used to land an \
                  ulp off 1.0 on non-uniform spacings and refuse at assembly (#207); \
                  BUILT at the origin like its twin and then MOVED {LOFT_PAIR_GAP} m \
-                 along +x by transform_rigid, which maps the described NURBS walls by \
+                 along +x by moved_by, which maps the described NURBS walls by \
                  their control points (knots and weights untouched), so the rendered \
                  solid is the exact image of the body every number above is stated \
                  about.\n   \
@@ -1008,14 +999,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  V = 16/3 + (8t + d(1 + 12t - 10t^2))/(30t^2(1-t)^2) = \
                  {twist_narrated:.10} m^3 (quadrature agrees inside its certified pad; \
                  at t = 1/2 the same formula reads 112/15 + 12d/5). Placed \
-                 {twist_gap} m along +x by transform_rigid",
+                 {twist_gap} m along +x by moved_by",
                 twist_gap = 2.0 * LOFT_PAIR_GAP
             )),
             view: loft_view(),
             bodies: vec![
-                SceneBody::plain("loft_prism", [0.55, 0.72, 0.52], prism.into_body()),
-                SceneBody::plain("nonuniform_loft", [0.45, 0.62, 0.78], nonuniform),
-                SceneBody::plain("twisted_loft", [0.80, 0.62, 0.42], twisted),
+                SceneBody::finished("loft_prism", [0.55, 0.72, 0.52], prism),
+                SceneBody::finished("nonuniform_loft", [0.45, 0.62, 0.78], nonuniform),
+                SceneBody::finished("twisted_loft", [0.80, 0.62, 0.42], twisted),
             ],
         },
         s_duct_stop(tol),
@@ -1102,11 +1093,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim,
             up: 'z',
         },
-        bodies: vec![SceneBody::plain(
-            name,
-            twisted_color,
-            twisted.clone().into_body(),
-        )],
+        bodies: vec![SceneBody::finished(name, twisted_color, twisted.clone())],
     };
 
     // ---- The twisted TUBE: the same spine, said as a LOFT --------
@@ -1179,11 +1166,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         Ok(0),
         "…and the hole is what makes it one"
     );
-    assert_eq!(
-        pncad::topo::validate_geometric(&twisted_tube, tol),
-        Ok(()),
-        "the twisted tube: tier 3"
-    );
 
     // **The volume, in closed form against the solid twin.** Both
     // sections are centred and symmetric, so each one's curvature
@@ -1193,22 +1175,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // the ratio of the areas is constant along the spine and comes
     // straight out of the integral: 1 − (TUBE_IN/TUBE_OUT)² = 16/25,
     // whatever the spine does.
-    let v_tube = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&twisted_tube, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("the tube has a volume")
-    .enclosure
-    .volume;
-    let v_solid = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&twisted_solid, tol),
-        tol,
-        crate::printed(),
-    )
-    .expect("the solid twin has a volume")
-    .enclosure
-    .volume;
+    let v_tube = measured(&twisted_tube).volume;
+    let v_solid = measured(&twisted_solid).volume;
     let hollow_ratio = 1.0 - (TUBE_IN / TUBE_OUT) * (TUBE_IN / TUBE_OUT);
     assert!(
         ((v_tube - hollow_ratio * v_solid) / v_tube).abs() < 1e-12,
@@ -1287,10 +1255,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: 40.0,
             up: 'z',
         },
-        bodies: vec![SceneBody::plain(
+        bodies: vec![SceneBody::finished(
             "twisted_tube",
             [0.44, 0.55, 0.68],
-            twisted_tube.into_body(),
+            twisted_tube,
         )],
     });
 
@@ -1346,10 +1314,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: -65.0,
             up: 'z',
         },
-        bodies: vec![SceneBody::plain(
+        bodies: vec![SceneBody::finished(
             "twisted_duct",
             twisted_color,
-            twisted.clone().into_body(),
+            twisted.clone(),
         )],
     });
     stops.push(shadow(

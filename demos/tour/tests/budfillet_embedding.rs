@@ -20,9 +20,9 @@ fn every_budfillet_body_is_embedded() {
     let mut asked = 0;
     for stop in demo_tour::bud::stops(tol) {
         for sb in &stop.bodies {
-            let geometric = pncad::topo::geometric(&sb.body, tol)
+            let geometric = pncad::topo::geometric(sb.body(), tol)
                 .unwrap_or_else(|findings| panic!("{}: {findings:?}", sb.name));
-            let faces = sb.body.faces().map(|(k, _)| k).collect();
+            let faces = sb.body().faces().map(|(k, _)| k).collect();
             let report = embedded(&geometric, faces, band, budgets);
             assert!(
                 matches!(report.verdict, Embedding::Embedded),

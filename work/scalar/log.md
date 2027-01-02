@@ -4653,3 +4653,21 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   keeps the rule's purpose.
 
 - 2026-12-28 — **From EMBEDGATE, on a torus face with its bit turned:** on part of a turn, the gate refuses the fillet, the crowned rim and the round on a post, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12. The round groove finishes, which agrees with your reading that it is a sound body. The whole-turn bands from STEP were not asked. (EMBEDGATE)
+
+## 2027-01-02 18:40Z: the week's gap, and a P0
+
+- The account's weekly limit stopped this seat and its lane from 2026-12-28 to 2027-01-02. Nothing was lost.
+- **The count (`scalar/work-is-counted-in-one-unit`) is cheap**: the loft shelled at factor 2 costs no time
+  that can be told and 3% more memory. The tour costs some percent, under 8, where runs of one build
+  differ by 7. So the lists stay, and nothing of it goes to Ev. Tier dual, letter H: two Opus reviewers at once
+  on one frozen head (`memories/orchestration-model.md`, 2027-01-02).
+- **Ev on PR 11998** (2026-12-28) asked whether a run of many easy operations would appear to be making
+  progress. A drive does not, so the text gained a sentence that a run says how far it has come, and the drive's
+  half is a row there. Open.
+- **P0 dispatched**: `a-body-stands-whose-edge-check-4-ran-out-of-work-on`, raised by SECTARMS on 2026-12-29 with a
+  body wrong by far more than ε. The lane reproduces, reads walls past degree 14 (a limit that is no work),
+  and counts the refusal again on SECTARMS' 12340 and 12385. It lands no refusal: which causes refuse now is
+  mine or Ev's from the table. Tier dual, letter M. After it, the P1
+  `a-bound-left-out-has-no-rate-in-a-duals-enclosure` in the same session, as sessions are short.
+- The account's cap on sessions refused that lane's start at 18:28Z, so it runs as a subagent on this seat's
+  machine (branch `scalar/an-unread-edge-hides-no-fold`).

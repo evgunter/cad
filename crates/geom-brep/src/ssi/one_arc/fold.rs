@@ -46,6 +46,7 @@ type Step = (usize, f64);
 
 /// **The fold of a box's boundary about an edge or a corner** (module
 /// docs).
+#[derive(Debug)]
 pub(crate) struct Fold {
     /// The edge's or corner's point.
     c: [f64; 3],
@@ -63,8 +64,8 @@ pub(crate) struct Fold {
 /// What [`Fold::read`] proved over a box of the plane.
 pub(crate) enum Read {
     /// Exactly one solution in the fold's image of the box: its
-    /// enclosure in ℝ³.
-    One(Box3),
+    /// enclosures in the plane and in ℝ³.
+    One([Interval; 2], Box3),
     /// No solution there.
     None,
 }
@@ -318,8 +319,8 @@ impl Fold {
     /// solution in `p(w)`, enclosed; none; or `None` where it proves
     /// neither, or the fold's image of `w` leaves `r`'s faces.
     ///
-    /// - One where the Krawczyk image lies strictly inside `w`; its
-    ///   enclosure is then narrowed by the image ([`narrow`]).
+    /// - One where the Krawczyk image lies strictly inside `w`, which
+    ///   encloses it.
     /// - None where the image misses `w`.
     pub(crate) fn read<T: CertifiedBounds>(
         &self,
@@ -338,12 +339,24 @@ impl Fold {
         if !(inside(k[0], w[0]) && inside(k[1], w[1])) {
             return None;
         }
+        Some(Read::One(k, self.image(k)?))
+    }
+
+    /// The enclosure of the solution that `at` encloses in the plane, `at`
+    /// narrowed by its Krawczyk image ([`narrow`]).
+    pub(crate) fn narrowed<T: CertifiedBounds>(
+        &self,
+        s: (&Surface<T>, &Surface<T>),
+        at: [Interval; 2],
+    ) -> Box3 {
         let held = narrow(
-            k,
+            at,
             |q| meet_sides(q, self.krawczyk(s, q, &self.sectors(q)?)?),
             stalled,
         );
-        Some(Read::One(self.image(held)?))
+        // `held` lies in `at`, whose image was read, and holds the solution.
+        self.image(held)
+            .unwrap_or_else(|| unreachable!("a held solution has an image"))
     }
 
     /// Whether the face held at `face` (an axis, and whether at its high

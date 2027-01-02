@@ -169,6 +169,8 @@ mod a_cut_beside_a_lofts_seam_splits;
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+#[path = "a_cut_in_runs_to_a_spline_edge_of_its_sphere_face.rs"]
+mod a_cut_in_runs_to_a_spline_edge_of_its_sphere_face;
 #[path = "a_cut_ins_rows_name_the_inputs_edges.rs"]
 mod a_cut_ins_rows_name_the_inputs_edges;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
@@ -217,6 +219,8 @@ mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 mod a_flat_wall_has_no_end_there;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
+#[path = "a_fold_knows_two_untouching_faces_are_on_one_carrier.rs"]
+mod a_fold_knows_two_untouching_faces_are_on_one_carrier;
 #[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
 mod a_fold_that_is_cut_is_refused_at_rest;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
@@ -419,6 +423,8 @@ mod a_rim_cut_in_two_on_a_turned_sphere;
 mod a_rim_in_a_face_beside_a_resting_ridge;
 #[path = "a_rim_notch_in_a_lofted_wall_holds_its_volume.rs"]
 mod a_rim_notch_in_a_lofted_wall_holds_its_volume;
+#[path = "a_rim_vertex_on_a_balls_meridian.rs"]
+mod a_rim_vertex_on_a_balls_meridian;
 #[path = "a_ring_beside_a_cone_over_a_wide_box_ends_at_its_windows_middle.rs"]
 mod a_ring_beside_a_cone_over_a_wide_box_ends_at_its_windows_middle;
 #[path = "a_ring_on_a_cone_face.rs"]
@@ -473,6 +479,8 @@ mod a_slit_tip_on_a_curved_face_reads_its_full_turn;
 mod a_sliver_is_halved_across_before_its_length;
 #[path = "a_slots_air_is_no_wall.rs"]
 mod a_slots_air_is_no_wall;
+#[path = "a_small_ring_in_a_spline_bounded_cap_is_measured.rs"]
+mod a_small_ring_in_a_spline_bounded_cap_is_measured;
 #[path = "a_sphere_moved_across_a_sphere_and_its_bore.rs"]
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
@@ -945,6 +953,8 @@ mod two_rims_review_probes;
 mod two_rods_one_tilted_union;
 #[path = "two_round_rods_that_cross.rs"]
 mod two_round_rods_that_cross;
+#[path = "two_rounds_that_cross_square_are_cut_wherever_a_step_lands.rs"]
+mod two_rounds_that_cross_square_are_cut_wherever_a_step_lands;
 #[path = "two_torus_walls_apart_whose_tori_nearly_touch.rs"]
 mod two_torus_walls_apart_whose_tori_nearly_touch;
 #[path = "two_tubes_in_the_zero_band.rs"]
@@ -1124,6 +1134,8 @@ mod encl_curved_loft_shell;
 mod euler_site_row_frontiers;
 #[path = "euler_site_rows_equal_the_pass.rs"]
 mod euler_site_rows_equal_the_pass;
+#[path = "every_wall_moves_where_one_is_off_its_corners.rs"]
+mod every_wall_moves_where_one_is_off_its_corners;
 #[path = "extrude_acceptance.rs"]
 mod extrude_acceptance;
 #[path = "extrude_interval.rs"]
@@ -2101,6 +2113,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_booleans_searches_name_what_stands;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_corner_goes_as_far_as_its_steepest_wall_says.rs"]
+mod a_corner_goes_as_far_as_its_steepest_wall_says;
 #[path = "a_corner_past_a_grooves_middle_keeps_its_side.rs"]
 mod a_corner_past_a_grooves_middle_keeps_its_side;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
@@ -2135,6 +2149,8 @@ mod a_rest_on_a_cut_in_piece_lands_on_it;
 mod a_rest_with_an_arc_is_one_record;
 #[path = "a_ring_is_homed_beside_a_lofts_own_rim.rs"]
 mod a_ring_is_homed_beside_a_lofts_own_rim;
+#[path = "a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do.rs"]
+mod a_rod_at_a_blocks_edge_records_over_a_box_as_its_members_do;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
