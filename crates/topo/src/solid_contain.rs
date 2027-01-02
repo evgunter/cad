@@ -203,7 +203,8 @@
 //! - **`SolidPointRead::RootOffFace`**: how far a root of a ruled face's
 //!   carrier lies past twice the ball that holds the face (metres). Positive ⇒
 //!   the root is not on the face, and its trim is not read there
-//!   ([`root_off_the_face`]).
+//!   ([`root_off_the_face`]). Asked of a ray's nearest point to a cone face's
+//!   ball too: Positive ⇒ the ray misses the face, and the cone is not read.
 //! - **`SideAtInfinityRead::Advance`**, **`_denom`**, **`_clearance`**,
 //!   **`_beside`**, **`_order`**, **`_vertex`**, **`_edge`**,
 //!   **`_edge_span`** and **`_winding`**: the planar rows above, as a ray aimed
@@ -4601,7 +4602,8 @@ fn every_edge_read<T: geom_core::Real>(
 }
 
 /// The roots of a ray's trimmed curved carriers, and the faces whose
-/// carriers it definitely misses ([`carrier_roots`]).
+/// carriers it definitely misses, or whose ball, on a cone
+/// ([`cone_door`]), both off it by more than the band ([`carrier_roots`]).
 type CarrierRoots<T> = (Vec<RootCross<T>>, Vec<FaceKey>);
 
 /// The higher-ranked of a kept fault and `fault`, raised at `face`
@@ -4679,10 +4681,14 @@ impl RayFault<PointInSolidError> {
 }
 
 /// **A ray against a cone face's carrier**: the line × cone door
-/// ([`line_cone_roots`]) read over `run`, a window of the ray's line's
-/// parameter off which no point of the line is on the face.
+/// ([`line_cone_roots`]) read over the window of the ray's line's parameter
+/// that can reach `ball`, which holds the face.
 /// Its two roots, or the one that can be on the run, a definite miss, or the
 /// apex's double root, where the cone has no tangent plane.
+///
+/// A ray whose line passes far off the ball ([`root_off_the_face`]) misses the
+/// face, and the cone is not read: its carrier runs on without end, and the
+/// window can stand farther from the apex than the door reads.
 ///
 /// # Errors
 ///
@@ -4693,10 +4699,16 @@ impl RayFault<PointInSolidError> {
 fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     (cone, face): ((geom::Line<T>, geom::ConeSlope<T>), FaceKey),
-    run: (T, T),
+    ball: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<ConeRoots<T>, RayFault<PointInSolidError>> {
-    line_cone_roots(ray.line(), cone, run, band)
+    let line = ray.line();
+    let along = line.dir.get();
+    let nearest = line.at((ball.center() - line.origin).dot(along));
+    if root_off_the_face(ball, nearest) {
+        return Ok(ConeRoots::Miss);
+    }
+    line_cone_roots(line, cone, ball.range_along(line.origin, along), band)
         .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
         .map_err(|_| RayFault::Graze)
 }
@@ -4821,14 +4833,10 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                     ref region,
                     ..
                 } => {
-                    // No point of the ray's line off the run that can
-                    // reach the face's ball about the apex is on the face.
                     let Some(ball) = region.apex_ball() else {
                         unreachable!("a cone face's region holds its ball about the apex")
                     };
-                    let line = ray.line();
-                    let run = ball.range_along(line.origin, line.dir.get());
-                    match cone_door(ray, ((cone, slope), face), run, band)? {
+                    match cone_door(ray, ((cone, slope), face), ball, band)? {
                         // Unordered: `A` may be negative, and the count
                         // orders by advance anyway.
                         ConeRoots::Two(ts) => {
@@ -5938,12 +5946,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 // leaves undecided, or a `Zero` on a row below, grazes, as
                 // on the trimmable arm, since a tighter tolerance could
                 // decide it either way.
-                let ts = match cone_door(
-                    ray,
-                    ((cone, slope), face),
-                    ball.range_along(ray.line().origin, ray.line().dir.get()),
-                    band,
-                )? {
+                let ts = match cone_door(ray, ((cone, slope), face), ball, band)? {
                     ConeRoots::Two(ts) => ts.to_vec(),
                     ConeRoots::One(t) => vec![t],
                     ConeRoots::Miss => continue,
