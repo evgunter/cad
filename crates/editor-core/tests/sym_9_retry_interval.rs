@@ -704,11 +704,12 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// At ε 1e-6, and not at 1e-9 or the least ε, one more edge is read against a
 /// face's disc (`geom_brep::EdgeFacePose::Disc`) and two more points against
 /// a face (`topo::SolidPointRead::RootOffFace`): with what those ask, 24
-/// numeric readings more, and two more that freeze.
+/// numeric readings more, and two more that freeze, or four at
+/// [`LADDER_TERMS`].
 fn bracket_leaf(tol: Tol) -> [(usize, [u64; 4]); 2] {
     let (more, froze) = if tol.eps() < 1e-6 { (0, 0) } else { (24, 2) };
     [
         (DEFAULT_SYM_MAX_TERMS, [2965, 4767 + more, 0, 4 + froze]),
-        (LADDER_TERMS, [2963, 4769 + more, 0, 52 + froze]),
+        (LADDER_TERMS, [2963, 4769 + more, 0, 52 + 2 * froze]),
     ]
 }

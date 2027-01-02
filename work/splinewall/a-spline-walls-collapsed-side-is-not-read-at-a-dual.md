@@ -37,7 +37,7 @@ It is not new with corner walls. Run on `loftmatch/point-rim`, v-degree 1:
   channel (`bit_identity`'s `dual_has_no_channel`), so the answer there
   is always no.
 - A dual's finish gates the base values, but the pcurve rows are
-  completed first, at the dual (`AtRestPolicy::leaf`,
+  completed first, at the dual (`AtRestPolicy::finish`,
   `crates/topo/src/props.rs`, calls `finish::complete`). The joint at the
   collapsed side's vertex jumps along that side, which is allowed only at
   a singular point, and the mint finds none. So the base is never asked.

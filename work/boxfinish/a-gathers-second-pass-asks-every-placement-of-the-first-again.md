@@ -2,11 +2,10 @@
 id: a-gathers-second-pass-asks-every-placement-of-the-first-again
 kind: issue
 title: A gather's second census pass asks every placement of its first again
-status: parked
+status: open
 opened: 2026-12-24
 priority: P2
 cost: M
-blocked_on: [delete-the-box-scalar-sweep-leaf-switch, 10503]
 ---
 
 **What repeats.** `record_at_rest` (`crates/topo/src/census.rs:15603`)
@@ -63,3 +62,8 @@ certified its one box.
   profile (debug assertions on), with no test feature. A test build turns
   on `read-pins-testing`, which derives each held value again to check
   it, so its times are too high.
+
+## 2027-01-02: nothing blocks it
+
+PRs 10267 and 10503 have merged, and the switch is deleted. The drive's figures above are from a branch of the
+deletion in December and were not taken again.

@@ -62,7 +62,7 @@ mod tests {
     /// **A box about the nominal does not certify the whole product**, a
     /// ten-millionth of a radian either way. A minute, since the target and the tip pin nearly
     /// coincide over it
-    /// (`work/boxfinish/parts-that-nearly-coincide-over-a-box-cost-a-minute-and-a-half-to-leave-undecided.md`),
+    /// (`work/boxwidth/parts-that-nearly-coincide-over-a-box-cost-a-minute-and-a-half-to-leave-undecided.md`),
     /// so it runs in the nightly.
     #[test]
     fn a_box_about_the_nominal_leaves_the_whole_product_open() {

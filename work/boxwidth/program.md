@@ -12,8 +12,7 @@ keep_out: [opened 2026-12-28 (Ev, in chat) by splitting BOXFINISH per work/READM
 ---
 
 **A box a tenth of a millimetre wide on an ordinary part certifies, and
-soon.** Once the box-scalar switch is deleted, a sweep leaf is finished over
-the box itself. What then stops a drive is width, where an enclosure is wider
+soon.** A sweep is finished over the box itself, where it is built. What then stops a drive is width, where an enclosure is wider
 than what it encloses, and cost, where a leaf takes minutes or gigabytes.
 This track holds both, since the cure is often one: a closed form, an
 identity carried from the construction, or a search that gives up in time.

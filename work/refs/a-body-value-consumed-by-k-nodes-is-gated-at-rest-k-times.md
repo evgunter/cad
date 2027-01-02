@@ -87,3 +87,9 @@ repeated consumers (0.1%).
 The owner decides, with designers if it reads this as a fork.
 
 Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged into REFS: WIRETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one REFS carries.
+
+## 2027-01-02: no consumer gates at any scalar
+
+Since PR 6371 a value holds a finished body at `f64`. The box scalars' taker, which still finished a sweep once per
+consumer, is deleted (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`). By reading, nothing of this row is
+left; its program closes it.

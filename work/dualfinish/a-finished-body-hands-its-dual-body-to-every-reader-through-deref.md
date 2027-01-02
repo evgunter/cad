@@ -59,3 +59,8 @@ per read row with it.
 ## Merged from `a-duals-role-read-copies-its-operand-out-though-the-operands-finish-holds-the-base` (2026-12-24, tracker clean-up)
 
 The readers that ask a shell's role at a dual (`crates/topo/src/props.rs` `base_roles`, reached from `members_at_base` and `role_at_base`) are handed the dual body alone and copy it out for each read, though the operand's finish already holds its base body. Hand them the pair's `base()`. A body in construction (the Boolean's own working body) still copies, once per walk. Counted at the switch's head: `far brick` united with `needle` at `Dual64` copies out 3 times inside `topo::union`, 2 of them in role reads.
+
+## 2027-01-02: `LeafBody` and `Leaf` are gone
+
+The box-scalar sweep-leaf switch is deleted, so the pair holds the base's finished body alone, and `FinishedBody` is the
+one trait to take `Deref` off. The counts above are from before, and were not taken again.

@@ -77,3 +77,10 @@ for another place there, so role and attempt are the same by construction.
 (`crates/geom-brep/src/locus_certificate.rs`) relog what `Replayable::here` gave.
 So the row's list of three stands. A type that keeps a `Recorded` past its function would have to
 leave these four alone, or give them a bracket that puts its own record back.
+
+## 2027-01-02: one holder is left
+
+The box-scalar sweep-leaf switch is deleted, and the first two with it: a finished body holds no record for a taker,
+`AtRestBody::relog_held`, `KeptVerdict::held` and `Assembled::graft_leaf` are gone. What is left is the third, a
+profile's or a path's second pass (`pre.decided`, two sites in `crates/editor-core/src/eval/wire.rs`; searched for
+`relog(` in `crates/*/src`). No misrecord is known there either.

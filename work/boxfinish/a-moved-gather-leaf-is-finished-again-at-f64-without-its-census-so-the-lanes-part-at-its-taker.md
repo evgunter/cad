@@ -2,12 +2,12 @@
 id: a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker
 kind: issue
 title: A moved ⊔ leaf is finished again at f64 from values, without its census, so a drive's two lanes log different vectors at its taker
-status: dispatched
+status: closed
 opened: 2026-12-06
+closed: 2027-01-02
 priority: P1
 cost: E
 rides_with: delete-the-box-scalar-sweep-leaf-switch
-blocked_on: [delete-the-box-scalar-sweep-leaf-switch]
 branch: boxfinish/delete-sweep-leaf-switch
 ---
 
@@ -84,3 +84,9 @@ is a moved finished body at every lane. So this row is not a unit of
 its own. What it owes the switch's unit: a row that moves a `⊔` leaf
 and compares the two lanes' vectors at its taker (none exists), and the
 corrected sentence at `AtRestPolicy::leaf`.
+
+## Closed (2027-01-02): with the switch
+
+A moved `⊔` is a moved finished body at every lane, and the move runs no finish. The row that compares the lanes'
+vectors is `crates/topo`'s `a_moved_gather_logs_one_vector_at_f64_and_interval`, and through a drive
+`a_mirrored_gather_under_a_union_driven_certifies_in_one_leaf`. The sentence at `AtRestPolicy::leaf` went with it.

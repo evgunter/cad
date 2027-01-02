@@ -23,3 +23,8 @@ the switch on is not measured. Filed here because the two lanes' logs
 are compared row for row (`docs/predicate-dimension-audit.md` F34), and
 a finish one lane runs and the other does not is where that comparison
 breaks.
+
+- 2027-01-02: the switch is deleted and a move runs no finish at any scalar, so of the box lane's three the moved leaf's
+  is gone. The row it was seen in is now
+  `a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval::a_slab_placed_then_unioned_certifies_in_one_leaf`.
+  Whether the witness still finishes the slab twice was not counted.

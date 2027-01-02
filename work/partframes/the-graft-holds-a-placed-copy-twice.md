@@ -41,7 +41,7 @@ Is it still held twice? Yes, under other names. The `⊔`'s wiring
 pieces }` in its carry, and `distribute::assembled` collects `Piece`s beside a
 `topo::Assembling` it grafts into.
 `topo::boolean::graft_placed` is gone. The editor's door is `Framed::graft_into`
-(`eval/framed.rs`), over `Assembling::graft_finished` and `graft_leaf`. Its doc
+(`eval/framed.rs`), over `Assembling::graft_finished`. Its doc
 says "The image is the aggregate's data", and the aggregate's own finish decides
 over that image. So today the fused body is more than a cache: its verdict is
 read from the moved images, which is what the last sentence above warns of.

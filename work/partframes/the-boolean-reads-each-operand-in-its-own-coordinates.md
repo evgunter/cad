@@ -22,9 +22,9 @@ relative motion."
 - **The fold stops rewriting carriers.** Today a fold reads every other
   operand into one member's frame by moving its body:
   - `Framed::read_in` (`crates/editor-core/src/eval/framed.rs:394`)
-    takes the relative map and moves the operand's body through `Held::moved`;
-  - that calls `topo`'s `FinishedBody::moved_by` / `LeafBody::moved_by`
-    (`crates/topo/src/finish.rs:144`, `:233`), which rewrite every carrier.
+    takes the relative map and moves the operand's body through `FinishedBody::moved`;
+  - that calls `topo`'s `FinishedBody::moved_by` (`crates/topo/src/finish.rs`), which
+    rewrites every carrier.
   
   The boolean reads each operand in its own coordinates instead. Only
   the readings between two operands go through their relative motion:

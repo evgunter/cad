@@ -2,8 +2,9 @@
 id: no-interval-fixture-exercises-a-leaf-that-does-not-finish-at-its-take
 kind: issue
 title: No executed row exercises an Interval sweep leaf that does not finish at its taker
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2027-01-02
 priority: P2
 cost: E
 ---
@@ -62,3 +63,10 @@ Signed: (BOXFINISH orchestrator)
   this row cites (`onehome_switch_parity_interval`'s boxed-loft rows)
   run at `Sym<Interval>` there and pass. What the row asks is now a
   question about the pair's sweep leaf.
+
+## Closed (2027-01-02): there is no taker that finishes
+
+The switch is deleted (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`), and
+`NodeErrorKind::UnfinishedLeaf` and `CheckEvidence::NotAtRest` with it. A body too wide to finish refuses at the node
+that builds it, and the checks refuse the run there:
+`a_sweeps_finish_is_logged_alike_by_a_drives_two_lanes_interval::a_body_too_wide_to_finish_refuses_at_its_door`.

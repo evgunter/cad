@@ -2,8 +2,9 @@
 id: a-box-scalars-take-of-a-joins-leaf-drops-its-census-rows
 kind: issue
 title: A box scalar's take of a join's leaf keeps the body and drops the census's rows and findings its minted records cite
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2027-01-02
 priority: P2
 cost: E
 ---
@@ -46,3 +47,9 @@ not list. Neither of the new checks sees it: the value door checks
 would land on the taker's list where the taker is a door with one; at
 the product's gather they already do (a leaf with no finish runs the
 gather's own census, `Decided::censused` answering `None`).
+
+## Closed (2027-01-02): with the switch
+
+A `⊔` runs its gate, its census in it, at its own door at every scalar, and its value holds the rows
+(`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`). `a_gathers_record_is_its_doors_at_every_lane_and_no_reader_repeats_it`
+and `a_gather_of_a_gather_confirms_the_inner_ones_records_at_every_lane` hold it.

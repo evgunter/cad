@@ -19,8 +19,8 @@ sweep for readers does not find. Named by the three designers of the wide-suppor
   holds it stays. Say what it still closes with the door on.
 - **The split rule and its budgets** (`max_leaves: 512`): sized for
   leaves that bisect on width the door now reads through.
-- **The box-scalar sweep-leaf switch** (`AtRestPolicy::leaf`):
-  `delete-the-box-scalar-sweep-leaf-switch`.
+- **The box-scalar sweep-leaf switch**: deleted 2027-01-02
+  (`delete-the-box-scalar-sweep-leaf-switch`).
 - **Readings tried in turn outside one door**:
   `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
 - **Registrations added because a value read wide**: audit

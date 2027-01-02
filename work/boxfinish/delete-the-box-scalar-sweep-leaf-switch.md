@@ -2,8 +2,9 @@
 id: delete-the-box-scalar-sweep-leaf-switch
 kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
-status: dispatched
+status: closed
 opened: 2026-11-02
+closed: 2027-01-02
 priority: P0
 cost: M
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
@@ -340,3 +341,10 @@ grazes an edge at the nominal (`blocks_on_one_floor`, eight variables)
 is no such case: there the reader records too much, and the certificate
 is still owed. The drive's paragraph on what a leaf has not
 had now names the `⊔`.
+
+## Closed (2027-01-02): the switch is gone
+
+Every sweep, loft and `⊔` finishes at its own door at every scalar. What went is the list at the top, less one
+item: the `B` parameter on `Lofted` and `Revolved` stays, and `Extruded` gains it, since a builder makes a sweep
+around a body in construction and the type says which of the two it is. `corpus_finish_count` reads 316. The price,
+what main certified and is refused now, and what holds the claim of each test that went are in the PR's body.
