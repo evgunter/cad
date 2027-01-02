@@ -217,6 +217,10 @@ const AREA_MISS: f64 = 64.0 * f64::EPSILON;
 /// 2e-12 of a wall's area at 100 m and 4e-10 at 200 km, and 3e-9 of a
 /// needle's, a millimetre across at its rim
 /// (`work/nearpoint/a-placed-ellipse-cuts-interval-area-is-an-ulp-of-its-axis-at-the-apexs-distance.md`).
+///
+/// The steepest wall's shape term turns on two terms at its apex's distance,
+/// 50 m, each some 1.5e5 m³, and is read to a few of their roundings: 5.4e-14
+/// of its area, where its flux, off the same sums, is read to 2.9e-15.
 #[rustfmt::skip]
 // A whole turn of a unit slant has an area a rounding off τ.
 #[allow(clippy::approx_constant)]
@@ -273,7 +277,7 @@ const READINGS: [[Reading; 2]; 33] = [
      reading([-343.063964841784, 2.0193091114892985, 1.0230384892389952], [3e-13, 7e-13, 6e-13], [3e-11, 6e-12])],
     [reading([1228.609911170537, 732.3683268689923, 1889.349899151662], [3e-14, 4e-14, AREA_MISS], [4e-10, 1e-12]),
      reading([-252772.01038502576, 732.3683268689931, 1889.3498991516333], [2e-13, 1e-12, 3e-14], [2e-9, 3e-12])],
-    [reading([5377.764281321425, 3115.0346337983733, 6043.86732385544], [4e-14, 6e-14, AREA_MISS], [2e-9, 2e-12]),
+    [reading([5377.764281321425, 3115.0346337983733, 6043.86732385544], [2.2e-13, 6e-14, AREA_MISS], [2e-9, 2e-12]),
      reading([-1104154.5894482771, 3115.0346337983683, 6043.867323855073], [2e-13, 2e-12, AREA_MISS], [4e-9, 5e-12])],
     [reading([1.46403181723641e-09, 0.0034319628173731685, 2.2513804758500144e-09], [3e-16, 6e-16, AREA_MISS], [5e-11, 2e-13]),
      reading([-0.08547482596067506, 0.0034319628173636305, 2.2513804267140066e-09], [7e-15, 2e-11, 7e-12], [2e-9, 2e-9])],
