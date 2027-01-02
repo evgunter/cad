@@ -8,20 +8,22 @@ priority: P3
 cost: E
 ---
 
-**A few arcs of conics 1 to 30 ε across are refused beside a sphere or a round wall
+**A few arcs, nearly all of conics 5 to 30 ε across, are refused beside a sphere or a round wall
 where the first harmonic of the squared distance named one touch.** The distance
 pose (`geom_brep::conic_distance`) answers hundreds of times as many that the
-harmonic refused, so this is what is left, and not a step back.
+harmonic refused, so this is what is left, and not a step back. In 216,000 draws
+beside walls and spheres, at the three ε, they are 19, one of them of a conic 420 ε
+across and one of a 0.7 mm circle at the least ε.
 
 Two causes, each read on the poses:
 
 - **The arc's farthest point stands at ε.** `curve_face::pose`'s `conic_round` asks
   whether the whole arc lies on the surface (`unless_lies`), and that reader stops
-  on a kernel limit: the farthest point stands 1.0006 to 1.13 ε off, and its bound
-  can't say to which side of ε. `conic_round` hands the walk an arc that reads in the
+  on a kernel limit: the arc's far end stands 1.00 to 1.25 ε off, and the bound
+  can't say to which side of ε. Twelve of the 19. `conic_round` hands the walk an arc that reads in the
   band's gap, and not one that stops so.
-- **A full turn dips twice, and its middle between the two reads in the gap**
-  (`ConicQuadricRead::SubSide`, at 2.5 to 3.3 ε): one touch or two is not decided.
+- **The touch's side reads in the gap** (`ConicQuadricRead::SubSide`, at 2.5 to
+  5.3 ε), most on a conic whose farthest point stands 10 ε off. Seven of the 19.
 
 Two poses, as `f64`:
 
@@ -44,5 +46,5 @@ Two poses, as `f64`:
 **To try for the first**: an arc whose reader stops on a kernel limit goes to the
 walk, as one that reads in the gap does.
 
-**Done when** the first pose reads a touch or lies, in a row, and the second's refusal
-is a row that says why it can't be told.
+**Done when** the first pose reads a touch or lies, in a row, and the second is
+explained, and answers or is a row that says why it can't.
