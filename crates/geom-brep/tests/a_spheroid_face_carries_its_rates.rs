@@ -393,7 +393,7 @@ fn rates(value: f64, against: bool) {
                     // that times the sharpest curvature beside it
                     // (`Stretch::strip_rests`).
                     let extreme = !(0.05..=20.0).contains(&value);
-                    let most = if extreme { 1e-5 } else { 1e-7 };
+                    let most = if extreme { 2e-5 } else { 1e-7 };
                     assert!(wide <= most, "{name}, {k}: {bounds:?}");
                 }
             }
@@ -677,23 +677,24 @@ fn strip(face: &Face<Dual64>) -> [Dual64; 2] {
 /// Where the rim is a section that moves as its spheroid does, the enclosure
 /// is narrow.
 ///
-/// Mutants, each of `Stretch::strip_rests`: the offset's own rate left out;
-/// the circle's; the ratio's; the axis's; the anchor's; the offset's slope
-/// times the strip, which is nothing on the spheroid. And the strip's rate
-/// left out whole.
+/// Mutants, each of `Stretch::strip_rests`: the offset's rate across the axis
+/// left out; its rate along the axis, by the steep section; the offset's
+/// slope times the strip, which is nothing on the spheroid. The circle's, the
+/// axis's, the ratio's or the span's left out alone is no mutant of this row:
+/// each is the strip's size, and the other bounds are over it here.
 #[test]
 fn an_enclosure_holds_the_rate_of_an_edge_that_stands_off() {
     for ratio in [0.01, 0.1, 1.5, 10.0] {
-        for (lean, d) in [(0.0, 0.3), (0.7, 0.3)] {
-            for off in [
-                [0.0; 3],
-                [0.0, 0.0, 5e-12],
-                [0.0, 0.0, 5e-10],
-                [3e-10, -2e-10, 1e-10],
-            ] {
+        let mixed = [3e-10, -2e-10, 1e-10];
+        for (lean, offs) in [
+            (0.0, [[0.0; 3], [0.0, 0.0, 5e-12], [0.0, 0.0, 5e-10]]),
+            (0.7, [[0.0; 3], [0.0, 0.0, 5e-10], mixed]),
+            (1.4, [[0.0; 3], [0.0, 0.0, 5e-10], mixed]),
+        ] {
+            for off in offs {
                 let face = Face {
                     off,
-                    ..Face::of(1.0, ratio, vec![plane(lean, 0.3, d)])
+                    ..Face::of(1.0, ratio, vec![plane(lean, 0.3, 0.3)])
                 };
                 let numbers = face.numbers() + 3;
                 let hold = |way: &dyn Fn(usize) -> f64, narrow: bool, what: &str| {

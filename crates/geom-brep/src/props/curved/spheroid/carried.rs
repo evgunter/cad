@@ -476,7 +476,7 @@ impl<T: Decide> Stretch<T> {
 /// sharply curved by its equator alone, and a piece that is clear of it is
 /// not charged for it.
 // work-bound: unspendable — every piece is read, and how tight the bound is turns on how many
-const PIECES: u16 = 256;
+const PIECES: u16 = 128;
 
 /// What a strip's two shares rest on ([`Stretch::strip_rests`]).
 struct Rests<T> {

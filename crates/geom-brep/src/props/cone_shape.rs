@@ -1210,4 +1210,68 @@ mod tests {
             }
         }
     }
+
+    /// An arc's two sums over its own frame, and which reading they are
+    /// ([`Far::proved`]), at the numbers of its cone and its section: the
+    /// half angle, the anchor's slant and the section's slope, then how far
+    /// the arc is raised, by how much the cone is wider than the one the
+    /// section was cut from, and where the arc starts.
+    fn sums<T: Decide>([alpha, v, slope, up, wider, t0]: [T; 6]) -> [T; 3] {
+        let ((sin, cos), zero, one) = (alpha.sin_cos(), T::zero(), T::one());
+        let (r, z, tan) = (v * sin, v * cos, sin / cos);
+        let radius = r * (one - tan * slope);
+        let flat = one - (tan * slope).powi(2);
+        let (along, across) = (radius / flat, radius / flat.sqrt());
+        let lean = (one + slope.powi(2)).sqrt();
+        let centre = tan * slope * along;
+        let carrier = Curve3::ellipse(
+            Point3::new(centre, zero, z + slope * (centre - r) + up),
+            Vec3::new(-slope, zero, one) / lean,
+            geom_core::Size::new(along * lean).unwrap(),
+            geom_core::Size::new(across).unwrap(),
+            Vec3::new(one, zero, slope) / lean,
+        )
+        .unwrap();
+        let (p, q) = (carrier.eval(t0), carrier.eval(T::from_f64(0.9)));
+        let du = (p.x * q.y - p.y * q.x).atan2(p.x * q.x + p.y * q.y);
+        let arc = LoopEdge::hand_built(carrier, t0, T::from_f64(0.9), true, 0, 1);
+        let slope = geom::ConeSlope::from_half_angle(alpha + wider).unwrap();
+        let face = face(slope, Vec3::new(r, zero, z), &arc);
+        let frame = Frame::of(&face).unwrap();
+        let (area, bend) = ellipse(&frame, &face, &arc, du);
+        [area, bend, ellipse_far(&frame, &face, &arc).proved]
+    }
+
+    /// **An arc's rate is not bounded, and its enclosure says so**: the whole
+    /// line, by either reading, where any one number of its cone or of its
+    /// section moves, and nothing where none does.
+    ///
+    /// Mutant: a remainder that rests on nothing, whose rate is the rule's own
+    /// and misses where the arc is raised.
+    #[test]
+    fn a_moving_arcs_rate_is_not_known() {
+        use geom_core::DualInterval;
+        for (steepness, quadrature) in [(0.05, true), (0.6, false)] {
+            let at = [0.4, 1.0, steepness / Real::tan(0.4), 0.0, 0.0, -1.3];
+            for moves in (0..at.len()).map(Some).chain([None]) {
+                let read = sums(core::array::from_fn(|i| {
+                    let x = Interval::from_f64(at[i]);
+                    if moves == Some(i) {
+                        DualInterval::variable(x)
+                    } else {
+                        DualInterval::constant(x)
+                    }
+                }));
+                assert_eq!(read[2].value.lo() > 0.0, quadrature, "{steepness}");
+                for rate in [read[0].deriv, read[1].deriv] {
+                    let bounds = [rate.lo(), rate.hi()];
+                    let want = match moves {
+                        Some(_) => [f64::NEG_INFINITY, f64::INFINITY],
+                        None => [0.0; 2],
+                    };
+                    assert!(bounds == want, "{steepness}, {moves:?}: {bounds:?}");
+                }
+            }
+        }
+    }
 }
