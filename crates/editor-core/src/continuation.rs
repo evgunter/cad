@@ -563,7 +563,8 @@ impl<P: crate::program::ProfilePayload> SegRewrite for Returning<'_, P> {
 /// named read (shared, so not this reader's to
 /// rewrite) that reaches a deleted operation. `at` is the reader and the
 /// seat holding `read`, `None` for the product slot, which writes a whole
-/// body.
+/// body. A selection's names are left where those that they return from
+/// stood, for the seat's writer to order ([`in_stored_order`]).
 fn handed<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     dead: &Dead,
@@ -624,7 +625,7 @@ fn handed<P: crate::program::ProfilePayload>(
                     .map(|name| of_member(member, returned(doc, dead, name)));
                 Operand::Select {
                     body: Box::new(now),
-                    names: canonical(names.collect()),
+                    names: names.collect(),
                 }
             }))
         }
@@ -662,17 +663,17 @@ fn handed<P: crate::program::ProfilePayload>(
     }
 }
 
-/// `names` in the order that a selection of their kind stores them.
-fn canonical(names: Vec<StableName>) -> Vec<StableName> {
-    let edges = names
-        .first()
-        .is_some_and(|name| name.kind == crate::names::EntityKind::Edge);
-    let kind = if edges {
-        crate::VarKind::Edges
-    } else {
-        crate::VarKind::Faces
-    };
-    crate::var::Select::canonical(kind, names)
+/// `read`, what a seat reading a variable of `kind` is handed, with the names
+/// of a selection in the order that one of its kind stores them: what they
+/// return to can sort otherwise. (A selection within a pose holds one name.)
+fn in_stored_order(kind: crate::VarKind, read: Operand) -> Operand {
+    match read {
+        Operand::Select { body, names } => Operand::Select {
+            body,
+            names: crate::var::Select::canonical(kind, names),
+        },
+        read => read,
+    }
 }
 
 /// [`handed`] of a selection's or a source's body, which spells a member:
@@ -896,8 +897,14 @@ fn hand<P: crate::program::ProfilePayload>(
                     })
                 }
             },
-            None => handed(doc, dead, &doc.written_operand(var), Some((n, seat)))?
-                .map(|read| Seat { read, at: None }),
+            None => {
+                let kind = doc.var(var).map(crate::Var::kind);
+                let read = handed(doc, dead, &doc.written_operand(var), Some((n, seat)))?;
+                read.zip(kind).map(|(read, kind)| Seat {
+                    read: in_stored_order(kind, read),
+                    at: None,
+                })
+            }
         };
         match rewritten {
             Some(read) => seats.push((seat, read)),

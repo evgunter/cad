@@ -6752,10 +6752,11 @@ impl Maintenance {
     /// rows are a name the document keeps whose referent an edit took
     /// (DM7), one variant of [`NameCarrier`] per arm that is.
     ///
-    /// Two rows of one action can answer the same carrier and name — a
-    /// re-point that takes the minting node out of reach and a delete
-    /// of that node each report it — so a caller counting the names an
-    /// action stranded counts the distinct answers.
+    /// Two rows of one action answer the same carrier and name only where
+    /// the carrier holds the name at two seats, as an instance's interface
+    /// record can ([`MaintenanceNet`]: an action says each loss once), so a
+    /// caller counting the names an action stranded counts the distinct
+    /// answers.
     pub fn stranded_name(&self) -> Option<NameCarrier<'_>> {
         match self {
             Self::Strand { node, name, .. } => Some(NameCarrier::Payload {
@@ -6780,6 +6781,17 @@ impl Maintenance {
             | Self::AnonymousVarRemoved { .. }
             | Self::YieldRemoved { .. }
             | Self::BoundDropped { .. } => None,
+        }
+    }
+
+    /// **What the edit took from the name this row reports stranded**:
+    /// `Some` exactly where [`Self::stranded_name`] is.
+    fn took(&self) -> Option<Took> {
+        match self {
+            Self::Strand { took, .. }
+            | Self::StrandedSelection { took, .. }
+            | Self::StrandedAppearance { took, .. } => Some(*took),
+            _ => None,
         }
     }
 
@@ -6898,9 +6910,15 @@ impl crate::Say for ValuesDropped<'_> {
 /// [`Maintenance::StrandedAppearance`]), said in the row: the node that
 /// minted it or made part of what it says (a delete), a profile step it
 /// names (a reshaping that dropped the step), or a piece, a run or a
-/// corner of kept steps a reshaping stopped drawing. Ordered as a
-/// reshaping ranks what it took from one name: a piece over its run, a
-/// run over its corner.
+/// corner of kept steps a reshaping stopped drawing.
+///
+/// **Ordered by what tells the person more**, the most first. A reshaping
+/// ranks by it what it took from one name (a piece over its run, a run over
+/// its corner), and [`MaintenanceNet`] what two edits of one action did. The
+/// delete of the node that minted the name is first, since it says which node
+/// went. A re-pointed read is last: it says how the action took the name and
+/// not what it took, and where the node out of reach is one within the name,
+/// the minter that it speaks of can still be upstream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Took {
     /// The node that minted the name was deleted.
@@ -6920,12 +6938,12 @@ pub enum Took {
     Corner,
     /// The step the name names was kept, and another step opens its loop.
     Region,
-    /// A read was re-pointed, and the node that minted the name is no
-    /// longer upstream of the node that carries it.
-    Reach,
     /// The operation defining the body read an appearance key reads
     /// its name in was deleted (NAMES N1: the key is the read's).
     Body,
+    /// A read was re-pointed, and the node that minted the name is no
+    /// longer upstream of the node that carries it.
+    Reach,
 }
 
 impl Took {
@@ -7287,6 +7305,13 @@ fn stranded_references<P: crate::program::ProfilePayload>(
 /// ([`Took::Within`]), itself or by a read of its body. `None` where the name
 /// spells nothing of `node`, and where the body it is read in is gone, since
 /// the delete that took the body reported it.
+///
+/// The re-point door asks another question, [`taken_out_of_reach`]: whether
+/// the name's nodes are still upstream of where it is read. Only this one
+/// finds a name whose reader no edit of the action re-pointed, or one that
+/// cites the node by a read of its body alone, and only this one can say that
+/// the node is gone. Where an action has both answers, [`MaintenanceNet`]
+/// settles which is said.
 fn names_node<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     carrier: NameCarrier<'_>,
@@ -7701,11 +7726,24 @@ pub struct Applied<P> {
 ///   edit that deleted the reader or re-pointed the operand took it
 ///   back.
 ///
+/// # Each loss once
+///
+/// Two edits of one action can each strand one name on one carrier: a
+/// delete's hand-over re-points the read past a node, and the delete then
+/// takes the node. Of the edits whose rows survive, the net keeps the rows of
+/// the one that tells the person more, the least [`Took`], and of two that
+/// say the same, the later, whose readers are nearer to the end's. Each edit
+/// says what it sees and knows nothing of the others. One edit's rows about
+/// one name all stay: it reports one for each seat that holds the name.
+///
 /// Surviving rows keep the order the edits reported them in, each
 /// edit's rows in [`Applied::maintenance`]'s own order.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MaintenanceNet {
-    rows: Vec<Maintenance>,
+    /// Each row with how many edits came before the one that reported it.
+    rows: Vec<(usize, Maintenance)>,
+    /// How many edits have been folded in.
+    edits: usize,
 }
 
 impl MaintenanceNet {
@@ -7718,78 +7756,95 @@ impl MaintenanceNet {
     /// them. [`Applied`] carries the rows with the document they were
     /// read out of, so the rows are a door's by construction.
     pub fn push<P>(&mut self, edit: &Applied<P>) {
-        self.rows.extend(edit.maintenance.iter().cloned());
+        let at = self.edits;
+        self.rows
+            .extend(edit.maintenance.iter().cloned().map(|row| (at, row)));
+        self.edits += 1;
     }
 
     /// Fold in a row the action reports itself, beside its edits' own.
     pub(crate) fn report(&mut self, row: Maintenance) {
-        self.rows.push(row);
+        self.rows.push((self.edits, row));
     }
 
     /// The rows that survive, against `start` — the document the first
     /// pushed edit was applied to — and `end`, the one the last
-    /// produced.
+    /// produced — each loss said once.
     pub fn finish<P: crate::program::ProfilePayload>(
         self,
         start: &Doc<P>,
         end: &Doc<P>,
     ) -> Vec<Maintenance> {
-        self.rows
-            .into_iter()
-            .filter(|row| match row {
-                row if redrawn(start, end, row) => false,
-                Maintenance::Strand { node, name, .. } => end
-                    .node(node.id())
-                    .is_some_and(|carrier| carrier.payload_names().contains(&name.name())),
-                Maintenance::StrandedSelection { var, name, .. } => end
-                    .selection(var.id())
-                    .is_some_and(|select| select.names.contains(name.name())),
-                Maintenance::StrandedAppearance { body, name, .. } => {
-                    end.appearance_of(body.id(), name.name()).is_some()
-                }
-                Maintenance::StrandedAxis { node, piece, .. } => {
-                    end.profile_drawing(piece).is_none()
-                        && end
-                            .node(node.id())
-                            .and_then(|reader| end.axis_line(reader))
-                            .is_some_and(|(_, line)| line.piece() == Some(piece))
-                }
-                Maintenance::StrandedStrut {
-                    node,
-                    section,
-                    piece,
-                    ..
-                } => {
-                    end.profile_drawing(piece).is_none()
-                        && end
-                            .node(node.id())
-                            .and_then(Node::loft_match)
-                            .is_some_and(|matching| {
-                                matching.struts().iter().any(|strut| {
-                                    strut.ends.get(*section).is_some_and(|e| e.piece() == piece)
-                                })
+        let survive = self.rows.into_iter().filter(|(_, row)| match row {
+            row if redrawn(start, end, row) => false,
+            Maintenance::Strand { node, name, .. } => end
+                .node(node.id())
+                .is_some_and(|carrier| carrier.payload_names().contains(&name.name())),
+            Maintenance::StrandedSelection { var, name, .. } => end
+                .selection(var.id())
+                .is_some_and(|select| select.names.contains(name.name())),
+            Maintenance::StrandedAppearance { body, name, .. } => {
+                end.appearance_of(body.id(), name.name()).is_some()
+            }
+            Maintenance::StrandedAxis { node, piece, .. } => {
+                end.profile_drawing(piece).is_none()
+                    && end
+                        .node(node.id())
+                        .and_then(|reader| end.axis_line(reader))
+                        .is_some_and(|(_, line)| line.piece() == Some(piece))
+            }
+            Maintenance::StrandedStrut {
+                node,
+                section,
+                piece,
+                ..
+            } => {
+                end.profile_drawing(piece).is_none()
+                    && end
+                        .node(node.id())
+                        .and_then(Node::loft_match)
+                        .is_some_and(|matching| {
+                            matching.struts().iter().any(|strut| {
+                                strut.ends.get(*section).is_some_and(|e| e.piece() == piece)
                             })
-                }
-                Maintenance::StrandedRead { node, slot, var } => {
-                    end.node(node.id()).is_some_and(|reader| {
-                        reader.operand_rows().into_iter().any(|(at, read)| {
-                            at == *slot
-                                && end.selection(read).map_or(read, |s| s.body.read) == var.id()
                         })
+            }
+            Maintenance::StrandedRead { node, slot, var } => {
+                end.node(node.id()).is_some_and(|reader| {
+                    reader.operand_rows().into_iter().any(|(at, read)| {
+                        at == *slot && end.selection(read).map_or(read, |s| s.body.read) == var.id()
                     })
-                }
-                Maintenance::StrandedSpace { node, .. } => end.space_fault(node.id()).is_some(),
-                Maintenance::ProductOutsideWorld { read, .. } => {
-                    end.product() == Some(read.id()) && product_fault(end, read.id()).is_some()
-                }
-                Maintenance::ValueDropped { .. }
-                | Maintenance::ValueRemeasured { .. }
-                | Maintenance::AnonymousVarRemoved { .. }
-                | Maintenance::YieldRemoved { .. }
-                | Maintenance::BoundDropped { .. } => true,
-            })
-            .collect()
+                })
+            }
+            Maintenance::StrandedSpace { node, .. } => end.space_fault(node.id()).is_some(),
+            Maintenance::ProductOutsideWorld { read, .. } => {
+                end.product() == Some(read.id()) && product_fault(end, read.id()).is_some()
+            }
+            Maintenance::ValueDropped { .. }
+            | Maintenance::ValueRemeasured { .. }
+            | Maintenance::AnonymousVarRemoved { .. }
+            | Maintenance::YieldRemoved { .. }
+            | Maintenance::BoundDropped { .. } => true,
+        });
+        said_once(survive.collect())
     }
+}
+
+/// **`rows` with each loss said once** ([`MaintenanceNet`]): of the edits
+/// that report one name on one carrier, each numbered beside its rows, the
+/// rows of the one that tells the person more.
+fn said_once(rows: Vec<(usize, Maintenance)>) -> Vec<Maintenance> {
+    let rank = |(edit, row): &(usize, Maintenance)| (row.took(), core::cmp::Reverse(*edit));
+    let said_better = |held: &(usize, Maintenance)| {
+        held.1.stranded_name().is_some_and(|lost| {
+            rows.iter()
+                .any(|row| row.1.stranded_name() == Some(lost) && rank(row) < rank(held))
+        })
+    };
+    let kept: Vec<bool> = rows.iter().map(|row| !said_better(row)).collect();
+    (rows.into_iter().zip(kept))
+        .filter_map(|((_, row), kept)| kept.then_some(row))
+        .collect()
 }
 
 /// **Whether `row` reports a reshaping that took nothing over an
@@ -7800,13 +7855,7 @@ fn redrawn<P: crate::program::ProfilePayload>(
     end: &Doc<P>,
     row: &Maintenance,
 ) -> bool {
-    let (
-        Maintenance::Strand { took, .. }
-        | Maintenance::StrandedSelection { took, .. }
-        | Maintenance::StrandedAppearance { took, .. },
-        Some(carrier),
-    ) = (row, row.stranded_name())
-    else {
+    let (Some(took), Some(carrier)) = (row.took(), row.stranded_name()) else {
         return false;
     };
     let draws = |doc: &Doc<P>| drawn(doc, &doc.spells(carrier.name()));
@@ -9132,6 +9181,23 @@ fn write_reads<P: crate::program::ProfilePayload>(
     })
 }
 
+/// **Whether a re-point took `name` out of reach**: a node that it or a
+/// name it carries was minted at was reached before the edit (`was`) and is
+/// not after it (`now`). A name an instance marked is reached where the
+/// instance is.
+///
+/// The delete door asks another question, [`names_node`]: whether the name
+/// spells the node deleted. Only this one finds a name whose nodes all stay
+/// in the document, a read having been re-pointed past one of them.
+fn taken_out_of_reach<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    was: &std::collections::BTreeSet<RecipeNodeId>,
+    now: &std::collections::BTreeSet<RecipeNodeId>,
+    name: &StableName,
+) -> bool {
+    (before.spells(name).nodes.iter()).any(|node| was.contains(node) && !now.contains(node))
+}
+
 /// **The names a re-point of `id`'s reads strands**: for `id` and every
 /// node downstream of it in `new`, each payload name it carries whose
 /// minting node was upstream of it in `before` and is not in `new`; then
@@ -9143,19 +9209,6 @@ fn write_reads<P: crate::program::ProfilePayload>(
 /// there could. Payload rows in document order, within a node in
 /// [`Node::payload_names`]' order; then selection rows; then the
 /// appearance keys read in such a body, in key order.
-/// **Whether a re-point took `name` out of reach**: a node that it or a
-/// name it carries was minted at was reached before the edit (`was`) and is
-/// not after it (`now`). A name an instance marked is reached where the
-/// instance is.
-fn taken_out_of_reach<P: crate::program::ProfilePayload>(
-    before: &Doc<P>,
-    was: &std::collections::BTreeSet<RecipeNodeId>,
-    now: &std::collections::BTreeSet<RecipeNodeId>,
-    name: &StableName,
-) -> bool {
-    (before.spells(name).nodes.iter()).any(|node| was.contains(node) && !now.contains(node))
-}
-
 fn stranded_by_repoint<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,

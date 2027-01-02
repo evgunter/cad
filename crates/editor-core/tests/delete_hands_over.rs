@@ -20,8 +20,8 @@ use crate::fixture::{self, ang, len};
 use editor_core::names::{EntityKey, Entry};
 use editor_core::{
     Bodies, BodyRead, DocEdit, EntityKind, EvalOptions, Evaluation, Maintenance, NameTable, Node,
-    Operand, OperandSlot, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SlotValue, StableName, VarId,
-    pose::RoleRead,
+    Operand, OperandSlot, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SlotValue, StableName, Took,
+    VarId, pose::RoleRead,
 };
 use geom_core::Tol;
 
@@ -515,21 +515,81 @@ fn a_pose_that_reads_a_deleted_gather_and_past_it_is_handed_over() {
     assert!(ev.stand(split).is_ok(), "{:?}", ev.node_error(split));
 }
 
-/// **A delete repairs no name but what its own node carried**: a selection
-/// that never resolved, by the name that a part's copy has only past an
-/// operation, is as it was once some other body is deleted.
+/// **A delete neither rewrites nor reports a name that it did not strand**: a
+/// selection in a bevelled block of an edge of another body, which never
+/// resolved there, is as it was once the bevel is deleted.
 #[test]
 fn a_delete_leaves_a_name_that_it_did_not_strand() {
-    let mut chain = Chain::placed();
-    let copy = chain.end.clone();
-    chain.put(Step::Chamfer(1), 0.0);
-    let past = chain.upright(2);
-    let read = BodyRead::plain(copy);
-    let held = chain.insert(Node::chamfer(read, len(0.25), vec![past.clone()]));
-    let other = chain.bar((8.0, 9.0), (0.0, 1.0), (0.0, 1.0));
-    let doc = deleted(&chain.doc, other);
+    let mut chain = Chain::new();
+    chain.boss();
+    let edge = fixture::prism_edges(&chain.doc, chain.boss_extrude(), 4)[1].clone();
+    let bevel = chain.bevel(0);
+    let held = chain.insert(Node::chamfer(read(bevel), len(0.1), vec![edge.clone()]));
+    built(&chain.doc, bevel, &chain.opts).expect("the bevel builds");
+    built(&chain.doc, held, &chain.opts).expect_err("the edge is not the block's");
+    let (doc, said) = try_deleted(&chain.doc, bevel).unwrap().expect("it applies");
     let names = fixture::selected(&doc, fixture::selection_read(&doc, held));
-    assert_eq!(names, [past]);
+    assert_eq!(names, [edge]);
+    let lost: Vec<_> = said.iter().filter_map(Maintenance::stranded_name).collect();
+    assert!(lost.is_empty(), "{lost:?}");
+}
+
+/// **A delete says each selection that it loses once** (DM7), however many of
+/// its edits take the name: on a union of two and of three, an edge of a boss
+/// and the seam at its foot, each held past a bevel of the union, and the
+/// boss deleted by its placement, its extrude or its profile. Each is said by
+/// the delete of a node where there is one to say, which names what went.
+#[test]
+fn a_delete_says_each_lost_selection_once() {
+    let mut wrong = Vec::new();
+    for three in [false, true] {
+        let mut c = Chain::new();
+        let boss = c.boss();
+        let drawn = c.boss_extrude();
+        let is_profile = |id: &RecipeNodeId| matches!(c.doc.node(*id), Some(Node::Profile(_)));
+        let profile = c.doc.upstream(drawn).into_iter().find(is_profile).unwrap();
+        let mut members = vec![c.block, boss];
+        if three {
+            members.push(c.bar((3.0, 3.5), (1.0, 2.0), (1.0, 3.0)));
+        }
+        let union = c.unite(&members);
+        let of_boss = c.name(&fixture::prism_edges(&c.doc, drawn, 4)[1]);
+        let ev = fixture::run(&c.doc, &c.opts);
+        let is_foot = |name: &StableName| {
+            whole_seam(name) && format!("{name:?}").contains(&format!("{drawn:?}"))
+        };
+        let table = ev.table_at(union).unwrap();
+        let foot = (table.iter().map(|(name, _)| name))
+            .find(|name| name.kind == EntityKind::Edge && is_foot(name))
+            .unwrap()
+            .clone();
+        let bevel = c.bevel(2);
+        for name in [&of_boss, &foot] {
+            c.insert(Node::chamfer(read(bevel), len(0.05), vec![name.clone()]));
+        }
+        for (what, target) in [
+            ("placement", boss),
+            ("extrude", drawn),
+            ("profile", profile),
+        ] {
+            let (_, said) = try_deleted(&c.doc, target).unwrap().expect("it applies");
+            let lost: Vec<_> = said.iter().filter_map(Maintenance::stranded_name).collect();
+            let by_reach = |row: &Maintenance| {
+                matches!(
+                    row,
+                    Maintenance::StrandedSelection {
+                        took: Took::Reach,
+                        ..
+                    }
+                )
+            };
+            if lost.len() != 2 || lost[0] == lost[1] || said.iter().any(by_reach) {
+                let rows = lost.len();
+                wrong.push(format!("three {three}, the {what}: {rows} rows, {said:#?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// **One member of a family handed back** gives its names as the member's
@@ -777,11 +837,13 @@ fn whole_seam(name: &StableName) -> bool {
     }
 }
 
-/// Whether `now` is what is left of `was`, or `was` grown: on its line and
-/// over a part of it, or in its plane. A seam may stand on another stretch of
-/// its line: its name is the two faces that meet there (names README, N1), and
-/// where they meet can change with what trims them. So for a `seam` the line
-/// is enough, and for no other edge.
+/// Whether `now` is where an entity named as `was` may stand: a face anywhere
+/// in `was`'s plane, a `seam` anywhere on its line, and any other edge on its
+/// line and over a part of it. A name says what made the entity (names
+/// README, N1), a face's the wall or the cap that it is of and a seam's the
+/// two faces that meet there, and with a body gone that trimmed them they can
+/// stand on another area of that plane, or another stretch of that line. So
+/// this does not tell a face from another of its plane.
 fn same_carrier(was: &Place, now: &Place, seam: bool) -> bool {
     let f = |p: [i64; 3]| p.map(|x| x as f64 / 1e6);
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -816,7 +878,8 @@ fn same_carrier(was: &Place, now: &Place, seam: bool) -> bool {
 /// What became of the names that a delete's readers held.
 #[derive(Default, Debug)]
 struct Names {
-    /// Those that denote their entity, or what is left of it.
+    /// Those that denote their entity, or one that stands where
+    /// [`same_carrier`] accepts it.
     held: usize,
     /// Those whose entity went, and that resolve to nothing.
     lost: usize,
@@ -826,8 +889,9 @@ struct Names {
     /// Those that resolve to nothing though the entity stands, and spell no
     /// deleted node.
     missed: Vec<String>,
-    /// Those that denote something else, were changed and resolve to nothing
-    /// by a node that is gone, or that went and nobody said.
+    /// The faults, each of one of three sorts: a name that denotes an entity
+    /// somewhere else; a name that was rewritten and still spells a deleted
+    /// node; and a name that spells a deleted node and is not in the report.
     wrong: Vec<String>,
 }
 
@@ -1036,6 +1100,14 @@ impl Chain {
         self.bar((1.0, 2.0), (1.0, 2.0), (1.0, 3.0))
     }
 
+    /// The extrude of the one body drawn besides the block.
+    fn boss_extrude(&self) -> RecipeNodeId {
+        let drawn = |id: &RecipeNodeId| {
+            *id != self.block && matches!(self.doc.node(*id), Some(Node::Extrude { .. }))
+        };
+        self.doc.ids().into_iter().find(drawn).expect("a boss")
+    }
+
     fn apart(&mut self) -> RecipeNodeId {
         self.bar((9.0, 10.0), (0.0, 1.0), (0.0, 1.0))
     }
@@ -1234,9 +1306,7 @@ fn a_name_through_an_assembles_piece_refuses_and_is_no_others() {
 fn a_selection_of_two_names_is_handed_over() {
     let mut c = Chain::new();
     let boss = c.boss();
-    let is_boss =
-        |id: &RecipeNodeId| *id != c.block && matches!(c.doc.node(*id), Some(Node::Extrude { .. }));
-    let drawn = c.doc.ids().into_iter().find(is_boss).unwrap();
+    let drawn = c.boss_extrude();
     let bevel = c.bevel(0);
     let union = c.unite(&[bevel, boss]);
     let rim = fixture::prism_edges(&c.doc, drawn, 4)[1].clone();
@@ -1273,9 +1343,11 @@ fn a_paint_that_spells_a_deleted_node_is_reported() {
     assert_eq!(paints.count(), 1, "{said:?}");
 }
 
-/// **Random chains, one feature deleted from each**: no name lands on another
-/// entity, none is half rewritten, none that spells a deleted node goes
-/// unsaid, and no delete is refused by a door.
+/// **Random chains, one feature deleted from each**: no name lands off the
+/// plane or the line of its entity ([`same_carrier`]), none is half
+/// rewritten, none that spells a deleted node goes unsaid, and no delete is
+/// refused by a door. What is deleted is any step of the chain, a cut or a
+/// union itself included, or the bar or the copy that one reads.
 #[test]
 fn no_random_delete_moves_a_name_or_strands_one_unsaid() {
     let mut rng = test_utils::fuzz::start("delete-hands-over-every-name");
@@ -1337,7 +1409,7 @@ fn no_random_delete_moves_a_name_or_strands_one_unsaid() {
             }));
             if let Ok(target) = put {
                 ends.push(next.at());
-                gone.push(target);
+                gone.extend(BTreeSet::from([target, next.at()]));
                 chain = next;
             }
         }
