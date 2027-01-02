@@ -473,7 +473,9 @@ fn a_count_a_written_size_reads_does_not_reproduce() {
     assert_eq!(done.doc.written_would_not_reproduce(), [count]);
 }
 
-/// A size that an edit mints is bounded as one that it declares.
+/// A size that an edit mints is bounded as one that it declares, through the
+/// formula that reads it: a size's length is read by a formula and never by
+/// a slot alone, so no size that an edit mints goes unasked.
 #[test]
 fn a_fresh_size_past_the_expansion_bound_refuses() {
     let Three { mut doc, table, .. } = three();
