@@ -9242,10 +9242,16 @@ pub fn refused_face_kind(e: &BooleanError) -> Option<geom::SurfaceKind> {
 /// interior-loop guards prove inside a sphere face ([`interior_cuts`])
 /// is cut in the same way, across its marched tube
 /// ([`CutSection::Loop`]).
+///
+/// **A spheroid's face is cut so too**, across a plane's section of it.
+/// The section is stated on the image that [`geom::ToSphere`] maps the
+/// spheroid to, where it is a circle: the centre, the radius and the
+/// section here are the image's ([`plane_cut_of_spheroid`]), the meridian
+/// plane is both's, and [`apply_cut_ins`] runs the cut on the spheroid.
 struct SphereCutIn<T: Real> {
     /// The operand holding the face.
     operand: Operand,
-    /// The sphere face the section circle lies inside.
+    /// The face the section lies inside, on a sphere or a spheroid.
     face: FaceKey,
     /// The sphere's center.
     center: Point3<T>,
@@ -9747,6 +9753,32 @@ fn plane_cut_of_sphere<T: Decide>(
     }
 }
 
+/// **The cut a plane crossing a spheroid asks of `holder`**: the cut the
+/// plane's image asks of the spheroid's image sphere
+/// ([`geom::ToSphere`]), whose circle is the section's. The map keeps the
+/// meridian planes and draws points together, so a circle that is read
+/// crossing one there is crossed on the spheroid by no less.
+///
+/// # Errors
+///
+/// As [`plane_cut_of_sphere`].
+fn plane_cut_of_spheroid<T: Decide>(
+    at: (Operand, FaceKey),
+    frame: geom::Frame<T>,
+    radii: geom::SpheroidRadii<T>,
+    plane: geom::Frame<T>,
+    band: Band,
+) -> Result<Option<SphereCutIn<T>>, BooleanError> {
+    let onto = geom::ToSphere::of(frame, radii);
+    let image = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        onto.point(plane.origin()),
+        geom_core::UnitVec3::along(onto.normal(plane.axis())),
+        onto.vector(plane.u_ref()),
+    ));
+    let radius = radii.least_radius().size();
+    plane_cut_of_sphere(at, onto.centre(), radius, image, band)
+}
+
 /// **The cut a sphere pair's crossing asks of `holder`**, the face of
 /// `operand`'s sphere `x` that holds the circle `x` crosses the sphere
 /// `y` in. The circle is the pair's radical-plane section, read from
@@ -9923,6 +9955,40 @@ fn meridian_arc<T: Decide>(
     .map_err(|refusal| refusal.error)
 }
 
+/// **The cut's arc on a spheroid's meridian**, from the low end to the
+/// high, and its span from zero: the ellipse held at the low end, about
+/// the meridian plane's normal `k` reversed, its first semi-axis toward
+/// the lower pole and its second along `h`, the cut's half-plane. Both
+/// ends lie on the closed half-meridian, so each one's part along `h` is
+/// not negative and the turn between them is in `(0, π]`.
+fn spheroid_meridian_arc<T: Real>(
+    (center, axis): (Point3<T>, Vec3<T>),
+    radii: geom::SpheroidRadii<T>,
+    (k, h): (geom_core::UnitVec3<T>, Vec3<T>),
+    [lo, hi]: [Point3<T>; 2],
+) -> (geom::Curve3<T>, T) {
+    let (polar, equatorial) = (radii.polar(), radii.equatorial());
+    let phase = |p: Point3<T>| {
+        let d = p - center;
+        let (cos, sin) = (
+            -axis.dot(d) / polar.get(),
+            (h.dot(d) / equatorial.get()).abs(),
+        );
+        let norm = (cos.powi(2) + sin.powi(2)).sqrt();
+        (cos / norm, sin / norm)
+    };
+    let ((c0, s0), (c1, s1)) = (phase(lo), phase(hi));
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
+    let span = (c0 * s1 - s0 * c1).abs().atan2(c0 * c1 + s0 * s1);
+    let frame = geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+        lo,
+        k.reversed(),
+        -axis,
+    ));
+    let arc = geom::Ellipse::anchored_at(frame, (polar, equatorial), (c0, s0));
+    (geom::Curve3::Ellipse(arc), span)
+}
+
 /// **The sphere cut's meridian plane** on its normal `k`, which the
 /// cut decided a direction (`InteriorCutRead::Meridian`) and holds, and
 /// `h` square to it: the frame they state about the held normal
@@ -10050,7 +10116,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         side.divisions.push((one.piece, one.face));
         side.edges.push(one.edge);
         side.arc_splits.extend(one.arc_splits);
-        side.surfaces.push(one.sphere);
+        side.surfaces.push(one.surface);
     }
     Ok(made)
 }
@@ -10065,8 +10131,8 @@ struct OneCut {
     edge: EdgeKey,
     /// The arcs its ends split ([`ChartCuts::arc_splits`]).
     arc_splits: Vec<(VertexKey, EdgeKey, EdgeKey)>,
-    /// The sphere.
-    sphere: SurfaceKey,
+    /// The record of the face's surface, a sphere or a spheroid.
+    surface: SurfaceKey,
 }
 
 /// **One cut-in along one meridian** ([`apply_cut_ins`]): the plane on the
@@ -10088,17 +10154,31 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
         face,
         what,
     };
-    let r = cut.radius.get();
     let sign_as =
         |name: BooleanOpsRead, m: Margin<T>| decide(name, m, band).map_err(BooleanError::from);
     let face = body.proven_face(cut.face);
-    let sphere = face.record().surface;
-    let &geom::Surface::Sphere { frame, .. } = face.expect_described() else {
-        return Err(corrupt("cut-in: the face is not on a sphere"));
+    let surface = face.record().surface;
+    // A spheroid's meridian planes and half-planes are its image
+    // sphere's, so the meridian is charted on that sphere and the
+    // face's own edges are read against it.
+    let (axis, record, onto, r) = match face.expect_described() {
+        on @ geom::Surface::Sphere { frame, .. } => (
+            frame.axis(),
+            geom_brep::curve_pair::on_surface::Charted::record(surface, on),
+            None,
+            cut.radius.get(),
+        ),
+        &geom::Surface::Spheroid { frame, radii } => {
+            let onto = geom::ToSphere::of(frame, radii);
+            (
+                frame.axis(),
+                geom_brep::curve_pair::on_surface::Charted::held(surface, onto.sphere()),
+                Some((onto, radii)),
+                radii.equatorial_radius().max(radii.polar_radius()),
+            )
+        }
+        _ => return Err(corrupt("cut-in: the face is on no sphere and no spheroid")),
     };
-    let axis = frame.axis();
-    let record =
-        geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
     let axis = axis.normalize();
     let read = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
     // A loop's tube along a direction from the centre.
@@ -10158,21 +10238,22 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             return Err(AskedReading::held(AskedReading::of_cut_in_seam(&why)));
         }
         Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
-            return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
+            return Err(refuse_at(cut.face, "the cut's meridian is a point"));
         }
         Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoFrame { .. }) => {
-            return Err(refuse_at(cut.face, "the sphere's meridian has no plane"));
+            return Err(refuse_at(cut.face, "the cut's meridian has no plane"));
         }
         // The meridian's radius is the sphere's witness, a size.
         Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Size { .. }) => {
-            return Err(corrupt("cut-in: the sphere's meridian radius is no size"));
+            return Err(corrupt("cut-in: the meridian's radius is no size"));
         }
         Err(geom_brep::curve_pair::on_surface::FamilyRefusal::NoSuchFamily(refused)) => {
             unreachable!("a sphere has meridians: {refused:?}")
         }
     };
     // A point of the half-meridian by its coordinates across and
-    // along the axis, `r·(cos φ, sin φ)`.
+    // along the axis: `r·(cos φ, sin φ)` on a sphere, and
+    // `(a·cos φ, c·sin φ)` on a spheroid.
     let latitude = |p: Point3<T>| (h.dot(p - cut.center), axis.dot(p - cut.center));
     // The circle's two crossings, both on the half-plane `h`. A loop
     // names none: where every piece of its tube lies in the half-plane
@@ -10191,7 +10272,12 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
                 along.is_none(),
                 read,
             )? {
-                Ok(crossings) => Some(crossings),
+                // The section is read on the image, and what it
+                // names on the face.
+                Ok(crossings) => Some(match onto {
+                    Some((onto, _)) => crossings.map(|p| onto.point_back(p)),
+                    None => crossings,
+                }),
                 Err(miss) => {
                     return Err(refuse_at(
                         cut.face,
@@ -10257,7 +10343,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             let Some([lo, hi]) = crossings else {
                 return Err(refuse_at(
                     cut.face,
-                    "a marched section loop on a sphere face a cut divided, whose piece \
+                    "a marched section loop on a face that a cut divided, whose piece \
                      is not read",
                 ));
             };
@@ -10267,14 +10353,14 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
                 let unread = || {
                     refuse_at(
                         piece,
-                        "a piece of the cut sphere face cannot be read against the section \
+                        "a piece of the cut face cannot be read against the section \
                          circle's crossings",
                     )
                 };
                 let read = |e: crate::solid_contain::PointInSolidError| {
                     AskedReading::of_cut_in_piece(&e).map_or_else(unread, AskedReading::raise)
                 };
-                let region = crate::sphere_region::sphere_face_region(body, piece)
+                let region = crate::solid_contain::globe_region(body, piece)
                     .map_err(read)?
                     .ok_or_else(unread)?;
                 // The region's own refusal: in band of an arc, or no
@@ -10308,7 +10394,9 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
     let view = body.proven_face(face);
     // `x` lies above `y` by `r·sin(φx − φy)`, a length linear in the
     // arc between them (both lie on the closed half-meridian, so the
-    // angle between them is short of π).
+    // angle between them is short of π). On a spheroid `r` is the
+    // greater radius, and the length the lesser's times that sine, no
+    // more than the two are apart.
     let above = |x: (T, T), y: (T, T)| {
         sign_as(
             BooleanOpsRead::SphereCutOrder,
@@ -10374,12 +10462,12 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
         pole: bool,
         vertex: Option<VertexKey>,
         /// The arc, the root's parameter, whether the parameter
-        /// rises along the arc's edge, and the arc's radius.
+        /// rises along the arc's edge, and the arc's least speed.
         split: Option<(EdgeKey, T, bool, T)>,
     }
     let mut hits: Vec<Hit<T>> = Vec::new();
     // A point loop on the meridian would be a hit no arc reads.
-    let point = || refuse("the sphere face carries a loop with no extent");
+    let point = || refuse("the face carries a loop with no extent");
     let area = view.area_loops().map_err(|_| point())?;
     if !area.point_rings().is_empty() {
         return Err(point());
@@ -10395,25 +10483,31 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             };
             let (t0, t1) = curve.params();
             let carrier = curve.carrier();
-            let &geom::Curve3::Circle(conic_k) = carrier else {
-                // Where the edge meets the meridian is read for a circle
-                // alone. One clear of it is no hit, whatever its carrier, and
-                // one not read clear, in band included, may be one.
-                let clear = crate::cover::edge_cover_linked(body, ed).is_ok_and(|cover| {
-                    interior_cuts::clear_of_meridian(&cover, (cut.center, h, k), band) == Ok(true)
-                });
-                if clear {
-                    continue;
+            // The least speed along the edge: a circle's is its radius.
+            let cr = match (carrier, onto) {
+                (geom::Curve3::Circle(circle), _) => circle.radius(),
+                (geom::Curve3::Ellipse(ellipse), Some(_)) => geom::Conic::speed_lo(ellipse),
+                // Where the edge meets the meridian is read for a plane
+                // section of the face's surface alone. One clear of it is no
+                // hit, whatever its carrier, and one not read clear, in band
+                // included, may be one.
+                _ => {
+                    let clear = crate::cover::edge_cover_linked(body, ed).is_ok_and(|cover| {
+                        interior_cuts::clear_of_meridian(&cover, (cut.center, h, k), band)
+                            == Ok(true)
+                    });
+                    if clear {
+                        continue;
+                    }
+                    return Err(refuse(
+                        "a boundary edge of the face, no plane section of its surface, may \
+                         meet the cut's meridian",
+                    ));
                 }
-                return Err(refuse(
-                    "a boundary edge of the sphere face, no circle, may meet the cut's \
-                     meridian",
-                ));
             };
-            let cr = conic_k.radius();
             let uncertified = || {
                 refuse(
-                    "a boundary arc of the sphere face meets the cut's meridian plane where \
+                    "a boundary arc of the face meets the cut's meridian plane where \
                      its roots are not certified",
                 )
             };
@@ -10496,7 +10590,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
                     geom_brep::curve_pair::on_surface::AcrossRefusal::NoPlane
                     | geom_brep::curve_pair::on_surface::AcrossRefusal::AgainstTheTable,
                 ) => {
-                    unreachable!("the table reads a circle edge across a sphere meridian's plane")
+                    unreachable!("the table reads a conic edge across a sphere meridian's plane")
                 }
                 // Every piece inherits the cut face's record (the
                 // `mef` below): a piece on another is a fault here.
@@ -10504,7 +10598,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
                     edge,
                     curve,
                 }) => unreachable!(
-                    "cut-in: a piece of the sphere face on another record than the \
+                    "cut-in: a piece of the face on another record than the \
                      face's: the piece's {edge:?}, the face's {curve:?}"
                 ),
             };
@@ -10513,7 +10607,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
                 Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
             )? == Sign::Positive;
             for meeting in roots {
-                // A circle against a plane is a closed form: solved.
+                // A conic against a plane is a closed form: solved.
                 let Some((t, p)) = meeting.place.solved() else {
                     return Err(corrupt(
                         "cut-in: a boundary arc's crossing of the cut's meridian plane \
@@ -10588,7 +10682,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             Sign::Positive => overs.push(k),
             Sign::Zero => {
                 return Err(refuse(
-                    "the sphere face's boundary meets the cut's meridian inside the section",
+                    "the face's boundary meets the cut's meridian inside the section",
                 ));
             }
         }
@@ -10621,7 +10715,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
                 *unpicked.refusal(
                     || {
                         Box::new(refuse(
-                            "the cut's meridian meets the sphere face's boundary at two \
+                            "the cut's meridian meets the face's boundary at two \
                              points of one latitude, so which one the cut runs to is not \
                              determined",
                         ))
@@ -10639,7 +10733,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
     );
     let (Some(below), Some(over)) = (below, over) else {
         return Err(refuse(
-            "the cut's meridian leaves the sphere face through no boundary",
+            "the cut's meridian leaves the face through no boundary",
         ));
     };
     let (below_split, below_vertex) = (below.split, below.vertex);
@@ -10687,9 +10781,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             for (slot, v) in ends.iter_mut().zip([v_lo, v_hi]) {
                 if start == v {
                     if slot.is_some() {
-                        return Err(refuse(
-                            "the cut's end vertex recurs on the sphere face's loops",
-                        ));
+                        return Err(refuse("the cut's end vertex recurs on the face's loops"));
                     }
                     *slot = Some((lk, he));
                 }
@@ -10700,35 +10792,43 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
         return Err(corrupt("cut-in: a cut end is not on the face's loops"));
     };
     if l_lo != l_hi {
-        return Err(refuse(
-            "the cut's meridian joins two loops of the sphere face",
-        ));
+        return Err(refuse("the cut's meridian joins two loops of the face"));
     }
     let p_lo = body.resolve_vertex_point(v_lo, crate::live::Proven);
     let p_hi = body.resolve_vertex_point(v_hi, crate::live::Proven);
-    let u_arc = (p_lo - cut.center) / r;
-    let w = -k;
-    let to_hi = (p_hi - cut.center) / r;
-    // Both ends lie on the closed half-meridian `h`, the low one
-    // below, so the turn about `w` from one to the other is in
-    // `(0, π]`: the cross term's sign is known, and where both ends
-    // are poles it is a rounded zero of either sign.
-    // atan2: turn — the angle between two directions, atan2(cross, dot)
-    let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
-    let carrier = geom::Curve3::Circle(geom::Circle::new(
-        meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(|refusal| {
-            AskedReading::of_cut_in_arc(&refusal).map_or_else(
-                || {
-                    refuse(
-                        "the cut's low end stands on its meridian's axis: its arc has \
+    let (carrier, span) = match onto {
+        Some((_, radii)) => {
+            spheroid_meridian_arc((cut.center, axis), radii, (k_dir, h), [p_lo, p_hi])
+        }
+        None => {
+            let u_arc = (p_lo - cut.center) / r;
+            let w = -k;
+            let to_hi = (p_hi - cut.center) / r;
+            // Both ends lie on the closed half-meridian `h`, the low one
+            // below, so the turn about `w` from one to the other is in
+            // `(0, π]`: the cross term's sign is known, and where both ends
+            // are poles it is a rounded zero of either sign.
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
+            let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
+            let circle = geom::Curve3::Circle(geom::Circle::new(
+                meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
+                    |refusal| {
+                        AskedReading::of_cut_in_arc(&refusal).map_or_else(
+                            || {
+                                refuse(
+                                    "the cut's low end stands on its meridian's axis: its arc has \
                              no seam",
-                    )
-                },
-                AskedReading::raise,
-            )
-        })?,
-        cut.radius,
-    ));
+                                )
+                            },
+                            AskedReading::raise,
+                        )
+                    },
+                )?,
+                cut.radius,
+            ));
+            (circle, span)
+        }
+    };
     let plane = body.add_plane(geom::Surface::Plane {
         frame: meridian_plane(cut.center, k_dir, h),
     });
@@ -10739,7 +10839,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
         },
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::Intersection {
-                pair: geom_brep::SurfacePair::new(sphere, plane),
+                pair: geom_brep::SurfacePair::new(surface, plane),
                 selector: geom_brep::CurveSelector::Witness(carrier.mid_point(T::zero(), span)),
             },
             carrier: geom_brep::StatedCurve::new(carrier),
@@ -10757,10 +10857,10 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
             use crate::chord_join::JoinError;
             let unread = || match &unplaced {
                 JoinError::RingHomingAmbiguous { .. } | JoinError::DegeneratePath { .. } => {
-                    refuse("a hole of the sphere face is read on neither side of the cut")
+                    refuse("a hole of the face is read on neither side of the cut")
                 }
                 JoinError::SectionInvariant { what, .. } => corrupt(what),
-                _ => corrupt("cut-in: a sphere face's holes do not go to the cut's pieces"),
+                _ => corrupt("cut-in: a face's holes do not go to the cut's pieces"),
             };
             AskedReading::of_cut_in_hole(&unplaced).map_or_else(unread, AskedReading::raise)
         })?;
@@ -10769,7 +10869,7 @@ fn cut_in_along<T: Decide + crate::props::AtRestPolicy>(
         piece,
         edge: created.edge,
         arc_splits,
-        sphere,
+        surface,
     }))
 }
 

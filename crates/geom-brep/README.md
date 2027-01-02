@@ -401,8 +401,8 @@ returns. A curve that no route can image refuses where the body is made.
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
   general lane, and a curve on a spheroid has an image only where it is a
-  parallel or a meridian of it
-  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`).
+  conic
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -852,8 +852,8 @@ The fourth has one question and one answer, for every reader:
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`), any but a
-  line against a spheroid face
-  (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`),
+  line, a circle and an ellipse against a spheroid face
+  (`work/ovoid/a-spheroid-face-has-no-offset-blend-or-section-with-a-curved-face.md`),
   and against an elliptic cylinder's face a touch of a circle or an ellipse,
   whose roots are read, and any span of a spline or a spiric
   (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
@@ -865,6 +865,8 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
+- a conic's run on a spheroid, whose end is read by its chord alone
+  (`work/ovoid/a-conics-run-on-a-spheroid-is-read-by-its-chord-alone.md`);
 - a reader that still places a root that a run joins to an end by a rule
   of its own
   (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
