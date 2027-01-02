@@ -402,6 +402,20 @@ residue, asked again now that the thin torus's row is closed, and the slow-set m
 Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
 at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.
 
+## Tried again with shown crossings alone (NEWVERBS, PR 11527, 2026-12-27)
+
+At f64 a shell of a plate with 80 round holes (166 faces) took 3.0 s, and
+85 to 92 s once its cavity's faces were asked by pairs and only a pair shown
+to cross refused (`crates/topo/src/faces_moved_apart.rs`). Of 89 s timed, the
+engine took 30 s, on 769 pairs, each a flat or round face and the round
+face beside it. The other 58 s or so went to finding the pairs, which reads
+every loop of both faces for each pair, and grows about as the cube of the
+faces. So over half the cost is no engine's.
+
+It refused no valid shell of the offset and shell rows of `sweep`, and caught
+`shell5_r2_probes::r2_a_thin_curved_wall_shells_silently_into_crossing_walls`
+as a crossing. The offset doors ask it so; a shell does not, on the cost.
+
 ## A drilled rod reaches it (SHELL `shell/one-reach`, 2026-12-29)
 
 A blind hole's flat floor clears the rod's far wall, and runs through the inset

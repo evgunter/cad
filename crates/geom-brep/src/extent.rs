@@ -309,6 +309,14 @@ impl<T: Real> ExtentBall<T> {
         Self::new(self.center, self.radius * by)
     }
 
+    /// The ball about the same centre, wide enough to hold `other` as well.
+    /// The centre is not read again from `other`, so one that is exact stays
+    /// so, and what is held about it ([`Self::center`]) is as sharp.
+    #[must_use]
+    pub fn reaching(self, other: Self) -> Self {
+        Self::new(self.center, self.radius.max(other.reach_from(self.center)))
+    }
+
     /// The ball about a cone's apex that every meeting of its rulings with a
     /// partner lies in: `beside`, a length read off the pair, over the sine
     /// of the least angle between the two walls' rulings.

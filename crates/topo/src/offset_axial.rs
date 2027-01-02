@@ -367,7 +367,7 @@ use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::offset_restate::{chart_moves, keep_turn, reauthor};
 use crate::offset_together::{ChartMove, unmoved_in_scope, unplaced_in_scope};
-use crate::replace_face::{ReplaceFaceError, Unmoved};
+use crate::replace_face::{ReplaceFaceError, Then, Unmoved};
 use slotmap::SecondaryMap;
 
 geom_core::decisions! {
@@ -699,11 +699,11 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let moved = offset_charts_together_staged(body, moves, band, tol, true)?;
+    let moved = offset_charts_together_staged(body, moves, band, tol, Then::Done)?;
     Ok(crate::replace_face::OffsetOutcome::of(source, moved))
 }
 
-/// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
+/// [`offset_charts_together`], ending as `then` says. Under [`Then::Shell`] the
 /// result is construction state a later step must join: the shell's
 /// cavity, whose naming rows are keyed by the moved body's cells.
 pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPolicy>(
@@ -711,7 +711,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
-    join: bool,
+    then: Then,
 ) -> Result<crate::replace_face::StagedMove, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = crate::offset_together::well_formed(body, moves)?;
@@ -723,9 +723,9 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         body,
         ("offset_charts_together", &seen),
         |body, key, line, at| carried(body, moves, key, line, at, band),
-        |body, taken, join| {
+        |body, taken, then| {
             let Some(taken) = taken else {
-                return move_together(body, moves, (band, tol), join);
+                return move_together(body, moves, (band, tol), then);
             };
             let left: Vec<ChartMove<T>> = moves
                 .iter()
@@ -734,10 +734,10 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                     distance: m.distance,
                 })
                 .collect();
-            move_together(body, &left, (band, tol), join)
+            move_together(body, &left, (band, tol), then)
         },
         (band, tol),
-        join,
+        then,
     )?;
     Ok(crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins, moved))
 }
@@ -775,13 +775,13 @@ fn carried<T: Decide>(
 
 /// **The move of the axial solids that `moves` name, on `body` as it
 /// stands**: every chart of them at once, on a clone that is adopted where the
-/// move goes through. The joins it ended with come back, where `join` asks for
+/// move goes through. The joins it ended with come back, where `then` asks for
 /// them.
 fn move_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
     (band, tol): (Band, Tol),
-    join: bool,
+    then: Then,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     let scope = crate::offset_together::scope_of_moves(body, moves)?;
 
@@ -1199,10 +1199,10 @@ fn move_together<T: Decide + crate::props::AtRestPolicy>(
     work.close_gated("offset_charts_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
-    let joins =
-        crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
-    body.adopt(staged);
-    Ok(joins)
+    let cells = crate::MovedCells::default();
+    crate::replace_face::adopt_moved(body, (staged, &cells), then, tol, &|v| {
+        scope.holds_vertex(v)
+    })
 }
 
 /// **No moved planes' meeting line changes its region against a curved

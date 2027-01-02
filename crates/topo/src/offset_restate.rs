@@ -367,6 +367,21 @@ fn is_zero<T: Decide>(
     }
 }
 
+/// **Whether a point stands `off` where it was recorded**, which only says
+/// how its record is written. A record moved by `off` is right wherever the
+/// point is, so one is written wherever the point is not shown to stand
+/// still, and a hair's move is no refusal.
+fn moved_off<T: Decide>(name: OffsetRestateRead, off: T, band: Band) -> bool {
+    geom_core::k_stats::one_sided(
+        name,
+        Margin::of(off),
+        band,
+        "a proof: the record moved by what is read is the point's, whether it moved or not",
+    )
+    .prunes(geom_core::SizedPass::Zero)
+    .is_none()
+}
+
 /// **A sketch record drawn again between the two points its moved edge
 /// runs between**, on `carrier`. What each kind takes from the old record
 /// is checked against the moved ends, and refuses where it does not hold:
@@ -477,19 +492,19 @@ pub(crate) fn reauthor<T: Decide>(
             let shift_as = |name, p: Point3<T>, station: Option<T>| {
                 let reached = (p - from).dot(along.get());
                 let off = station.map_or(reached, |u| reached - length * u);
-                Ok((!zero(name, off)?).then(|| off / length))
+                moved_off(name, off, band).then(|| off / length)
             };
             let moved = range.moved(
                 shift_as(
                     OffsetRestateRead::ReauthorExtrudeStart,
                     p_start,
                     range.start(),
-                )?,
+                ),
                 shift_as(
                     OffsetRestateRead::ReauthorExtrudeEnd,
                     p_end,
                     Some(range.at(T::one())),
-                )?,
+                ),
             );
             let apart = geom::Line {
                 origin: p_start,
@@ -502,7 +517,7 @@ pub(crate) fn reauthor<T: Decide>(
                 ));
             }
             let at = moved.start().map_or(p_start, |u| p_start - vec * u);
-            let (point, place) = point_on(place, at, band)?;
+            let (point, place) = point_on(place, at, band);
             MappedCurve {
                 source: geom_brep::MappedSource::ExtrudedPoint { point, place, vec },
                 range: moved,
@@ -532,7 +547,7 @@ pub(crate) fn reauthor<T: Decide>(
             let turn_as = |name, theta: Option<T>, p: Point3<T>| {
                 let to = axis_line.offset(back(theta, p));
                 let (across, along) = (a.get().dot(was.cross(to)), was.dot(to));
-                if !zero(name, across / radius)? {
+                if moved_off(name, across / radius, band) {
                     // atan2: turn — the angle between two directions, atan2(cross, dot)
                     return Ok(Some(across.atan2(along)));
                 }
@@ -572,7 +587,7 @@ pub(crate) fn reauthor<T: Decide>(
                 (None, Some(phi)) => Some(phi),
                 (Some(start), Some(phi)) => Some(start + phi),
             };
-            let (point, place) = point_on(place, back(read_at, p_start), band)?;
+            let (point, place) = point_on(place, back(read_at, p_start), band);
             MappedCurve {
                 source: geom_brep::MappedSource::RevolvedPoint {
                     point,
@@ -596,14 +611,14 @@ fn point_on<T: Decide>(
     place: Affine3<T>,
     at: Point3<T>,
     band: Band,
-) -> Result<(geom_core::Point2<T>, Affine3<T>), ReplaceFaceError<T>> {
+) -> (geom_core::Point2<T>, Affine3<T>) {
     let q = place.inverse().transform_point(at);
-    let place = if is_zero(OffsetRestateRead::ReauthorPlane, q.z, band)? {
-        place
-    } else {
+    let place = if moved_off(OffsetRestateRead::ReauthorPlane, q.z, band) {
         place_shifted(place, place.linear.c2 * q.z)
+    } else {
+        place
     };
-    Ok((geom_core::Point2::new(q.x, q.y), place))
+    (geom_core::Point2::new(q.x, q.y), place)
 }
 
 /// **The turn-keeping rule**: a re-read sweep `read` of a periodic
@@ -1225,7 +1240,8 @@ mod reauthor_rows {
     }
 
     /// **A strut follows its line whatever plane its point is stated on**:
-    /// its ends along its vector, and the whole of it across. Two ends on
+    /// its ends along its vector, and the whole of it across, however little:
+    /// red where whether an end moved has to be decided. Two ends on
     /// no one line along the vector refuse, and a vector of no length.
     #[test]
     fn a_strut_moves_along_and_across_its_vector_on_any_plane() {
@@ -1235,7 +1251,15 @@ mod reauthor_rows {
             let strut = imported_strut(p, vec);
             let at = |ends| reauthor(strut, &carrier, ends, EdgeKey::default(), band());
             let aside = Vec3::new(0.0, 1.0, -1.0);
-            for (u0, u1, across) in [(-0.5, 1.0, 0.0), (0.0, 1.25, 0.0), (0.25, 0.75, 0.5)] {
+            // The last two move by a hair, inside the band.
+            let hair = 3.0 * band().zero();
+            for (u0, u1, across) in [
+                (-0.5, 1.0, 0.0),
+                (0.0, 1.25, 0.0),
+                (0.25, 0.75, 0.5),
+                (0.0, 1.0 + hair, 0.0),
+                (hair, 1.0, hair),
+            ] {
                 let on = |s: f64| p + aside * across + vec * (u0 + (u1 - u0) * s);
                 let moved = at((on(0.0), on(1.0))).expect("it follows its line");
                 assert!(off(&moved, on) < 1e-14, "{vec:?}, {u0} to {u1}");
@@ -1281,11 +1305,15 @@ mod reauthor_rows {
                 out,
             );
             let at = |ends| reauthor(record, &carrier, ends, EdgeKey::default(), band());
+            let hair = 3.0 * band().zero();
             for (r, h, t0, t1) in [
                 (2.0, 0.5, 0.0, 1.75),
                 (2.0, 0.5, -0.25, 1.5),
                 (1.5, 0.5, 0.0, 1.5),
                 (1.75, 0.875, 0.125, 1.25),
+                // By a hair, inside the band.
+                (2.0, 0.5, 0.0, 1.5 + hair),
+                (2.0, 0.5 + hair, hair, 1.5),
             ] {
                 let want = |s: f64| on(r, h, t0 + (t1 - t0) * s);
                 let moved = at((want(0.0), want(1.0))).expect("it follows its circle");

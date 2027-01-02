@@ -2300,14 +2300,14 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 &moves,
                 band,
                 tol,
-                false,
+                crate::replace_face::Then::Shell,
             ),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
                 band,
                 tol,
-                false,
+                crate::replace_face::Then::Shell,
             )
             .map(|joins| {
                 crate::replace_face::StagedMove::asking_nothing_of_the_factor(
@@ -2321,7 +2321,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 band,
                 tol,
                 allowance,
-                false,
+                crate::replace_face::Then::Shell,
             ),
         };
         let moved = outcome.map_err(|error| {
@@ -5261,6 +5261,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::MovedEdgeMeetsItself { wall: face, .. }
         | ReplaceFaceError::MovedEdgeItselfUnread { wall: face, .. }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
+        | ReplaceFaceError::MovedFacesMeet { face, .. }
+        | ReplaceFaceError::MovedFacesUnread { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
         | ReplaceFaceError::TogetherAxialCorner { vertex, .. }

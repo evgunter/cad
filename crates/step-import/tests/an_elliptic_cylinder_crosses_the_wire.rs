@@ -542,6 +542,42 @@ fn a_boolean_cuts_an_elliptic_wall_and_joins_a_body_clear_of_it() {
     );
 }
 
+/// **A flat wall across an elliptic one is not drafted yet**: the pull runs
+/// across the post, and its square foot is the wall. Its new edge is found, and
+/// no clearance reading takes the elliptic face, so the draft refuses by that
+/// (`work/lathe/an-elliptic-cylinder-face-is-not-read-by-the-embedding-or-clearance.md`).
+#[test]
+fn a_flat_end_of_an_elliptic_post_is_not_drafted() {
+    let post = import(&POST.step(Swept::Section)).expect("a post");
+    let down = turned([0.0, 0.0, -1.0]);
+    let foot = (post.faces().map(|(f, _)| f))
+        .find(|&f| {
+            // The top leans, and the foot is square to the axis.
+            matches!(post.face_surface(f), Ok(Surface::Plane { frame })
+                if frame.axis().cross(down).norm() < 1e-9)
+        })
+        .expect("the foot is flat");
+    let across = geom_core::UnitVec3::along(turned([1.0, 0.0, 0.0]));
+    for angle in [2.0_f64, -2.0, 20.0] {
+        let draft = topo::Draft {
+            pull: across,
+            neutral: topo::NeutralPlane {
+                origin: geom_core::Point3::new(0.25, -1.5, 0.75),
+                normal: across,
+            },
+            angle: geom_core::Angle::radians(angle.to_radians()),
+        };
+        let error = topo::draft_faces(&post, &[foot], draft, Tol::witness())
+            .map(|_| ())
+            .expect_err("nothing reads the two faces clear of each other");
+        assert!(
+            matches!(error, topo::DraftError::InterferenceUncertified { wall, .. } if wall == foot)
+                && error.to_string().contains("an elliptic cylinder face"),
+            "{angle}: {error}"
+        );
+    }
+}
+
 /// **A point within the tolerance of a wall's edge is on that edge, however
 /// far from round the section**, and one past the band is in the face or
 /// out of it: beside each seam and, where the leaned top runs steepest,

@@ -1,8 +1,8 @@
 # Draft (DRAFT-DESIGN DR1–DR6)
 
 Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
-(`crates/topo/src/draft.rs`), which drafts plane walls among plane
-neighbours (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
+(`crates/topo/src/draft.rs`), which drafts plane walls, whose neighbours
+may be planes or curved faces that they cross (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
 angle with the pull direction afterwards, whatever the wall leaned by
 before. In a document it is `Node::Draft`, in Python `Node.draft`, and in
 the viewer the draft tool (`crates/viewer/src/drafttool.rs`). The two
@@ -14,9 +14,13 @@ certified. What the page asks for beyond all of them:
 
 | *Not yet* | row |
 |---|---|
-| a drafted cylinder (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
+| a drafted cylinder, and so a wall that runs smoothly into a fillet, which has to be drafted with it (DR1) | [a cylinder wall drafts into a cone](../work/newverbs/a-cylinder-wall-drafts-into-a-cone.md) |
 | any other curved wall (DR1) | [a cone or spline wall](../work/demould/a-cone-or-spline-wall-cannot-be-drafted.md) |
-| a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
+| a plane wall that would cut a cone in a parabola or a hyperbola, or uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
+| a plane wall that moves out across a cone which another face cuts in a hyperbola, as a conical groove in the top (DR1) | [a cone that another face cuts open](../work/newverbs/a-wall-beside-a-cone-that-another-face-cuts-open-cannot-be-drafted.md) |
+| a wall whose rim, or a corner of it, would move across a ball's or a cylinder's seam (DR2) | [a rim across a seam](../work/newverbs/a-drafted-rim-cannot-cross-a-seam.md) |
+| a wall that crosses a torus or a spline face, at `Interval`, and about one pose in four of a torus at `f64`, which is left undecided (DR1) | [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) |
+| a wall that crosses an elliptic cylinder, which only an import has (DR1) | [an elliptic cylinder and the clearance reading](../work/lathe/an-elliptic-cylinder-face-is-not-read-by-the-embedding-or-clearance.md) |
 | a recorded touch between two cells of one solid, or a corner on a point two vertices of it share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/demould/a-draft-that-moves-a-recorded-touch-refuses.md) |
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/demould/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |

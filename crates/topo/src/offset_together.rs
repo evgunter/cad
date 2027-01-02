@@ -116,7 +116,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, SolidKey, VertexKey};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, linked, proven};
 use crate::offset_restate::chart_moves;
-use crate::replace_face::ReplaceFaceError;
+use crate::replace_face::{ReplaceFaceError, Then};
 
 geom_core::decisions! {
     /// What an offset of planes together reads of its corners.
@@ -206,7 +206,7 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
+    let joins = offset_planes_together_staged(body, moves, band, tol, Then::Done)?;
     Ok(crate::replace_face::OffsetOutcome::of(
         source,
         crate::replace_face::StagedMove::asking_nothing_of_the_factor(
@@ -216,7 +216,7 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     ))
 }
 
-/// [`offset_planes_together`], ending with the join where `join` is set. Unset, the
+/// [`offset_planes_together`], ending as `then` says. Under [`Then::Shell`] the
 /// result is construction state a later step must join: the shell's
 /// cavity and lift offsets, which key their naming rows by the moved
 /// body's cells.
@@ -225,7 +225,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     moves: &[ChartMove<T>],
     band: Band,
     tol: Tol,
-    join: bool,
+    then: Then,
 ) -> Result<Vec<crate::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the chart moves are well formed. ----
     let seen = well_formed(body, moves)?;
@@ -565,10 +565,10 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     work.close_gated("offset_planes_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
     crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
-    let joins =
-        crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
-    body.adopt(staged);
-    Ok(joins)
+    let cells = crate::MovedCells::default();
+    crate::replace_face::adopt_moved(body, (staged, &cells), then, tol, &|v| {
+        scope.holds_vertex(v)
+    })
 }
 
 /// **The line of a moved edge between two planes**, whose corners moved
@@ -949,8 +949,8 @@ pub(crate) fn unplaced_in_scope(vertex: VertexKey) -> ! {
 ///   restriction of them that is the same check narrowed rather than a
 ///   different one. Built with the `per-op-postcondition` feature,
 ///   every setter sweeps the whole body as well.
-/// - **One more tier-1 walk where the door joins anything** (`join`
-///   set, as every public door does). The join
+/// - **One more tier-1 walk where the door joins anything**
+///   ([`Then::Done`], as every public door does). The join
 ///   (`replace_face::staged_join` → [`Body::join_edges_within`](crate::construction::Construct::join_edges_within)) runs
 ///   on the staged body after the gated scope has closed, in a scope
 ///   of its own: its kills (`kev_describing`) check their arena deltas,

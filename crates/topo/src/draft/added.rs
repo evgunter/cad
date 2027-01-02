@@ -8,10 +8,10 @@
 //! faces that enter them. A cell that no face the draft changed enters is
 //! added whole or not at all, and one that no face of the other solid enters
 //! is in that solid whole or not at all, so a place in the cell says which.
-//! Every changed face is flat. A curved face of the other solid parts
-//! nothing: in a cell that is added whole it is left out where it is certified
-//! clear of the added material, and elsewhere the cell is halved, some times
-//! over, for a place in both.
+//! A curved face parts nothing. One of the other solid's is left out of a cell
+//! that is added whole where it is certified clear of the added material. Any
+//! other, and a changed one of the drafted solid, whose boundary a wall moved,
+//! leaves the cell to be halved, some times over, for a place in both.
 //!
 //! Where nothing certain is read the pair is said undecided. A cell that only
 //! touches is no overlap: the gate's reading of the cells the draft made
@@ -181,11 +181,11 @@ struct Pair<'r, T: Real> {
     band: Band,
 }
 
-/// A curved face of the other solid.
+/// A curved face that may enter a cell.
 struct Round<T: Real> {
     cover: Option<geom::cover::Cover<T>>,
-    /// Whether it is certified clear of the added material. It may still run
-    /// through the rest of a cell.
+    /// Whether it is the other solid's, and certified clear of the added
+    /// material. It may still run through the rest of a cell.
     clear: bool,
 }
 
@@ -195,6 +195,8 @@ struct Faces<T: Real> {
     own: Vec<FlatFace<T>>,
     /// How many of `own` are as they were.
     were: usize,
+    /// The changed faces that are curved, as they were and as they are.
+    own_round: Vec<Round<T>>,
     other: Vec<FlatFace<T>>,
     round: Vec<Round<T>>,
 }
@@ -204,6 +206,7 @@ struct Faces<T: Real> {
 struct Cell<T: Real> {
     sides: Vec<Sheet<T>>,
     own: Vec<usize>,
+    own_round: Vec<usize>,
     other: Vec<usize>,
     round: Vec<usize>,
     /// How often it was halved for the curved faces in it.
@@ -218,7 +221,7 @@ enum Read<T: Real> {
     Shared([f64; 3]),
     /// Nothing certain, about the place.
     Undecided([f64; 3]),
-    Parted([Cell<T>; 2]),
+    Parted(Box<[Cell<T>; 2]>),
 }
 
 // bounds: at-rest — 2026-12-23, the certified at-rest validator: the draft door's reading of what it
@@ -243,7 +246,7 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
                 Read::Undecided(at) => {
                     undecided.get_or_insert((at, false));
                 }
-                Read::Parted(parts) => open.extend(parts),
+                Read::Parted(parts) => open.extend(*parts),
             }
         }
         undecided
@@ -255,14 +258,24 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             FlatFace::of(body, face)
                 .unwrap_or_else(|cell| unreachable!("{cell:?} is of a gated body"))
         };
-        let changed = |body| {
-            self.own.changed.iter().map(move |&face| {
-                flat(body, face).unwrap_or_else(|| {
-                    unreachable!("the draft changes {face:?}, and it was read a plane")
-                })
+        // A draft turns planes alone, so a face is flat on both bodies or on
+        // neither.
+        let changed = |body| self.own.changed.iter().filter_map(move |&f| flat(body, f));
+        let own: Vec<_> = changed(before).collect();
+        let (were, own) = (own.len(), own.into_iter().chain(changed(after)).collect());
+        let curved = |body: &'r Body<T>| {
+            let curved = self
+                .own
+                .changed
+                .iter()
+                .filter(move |&&f| flat(body, f).is_none());
+            curved.map(move |&face| Round {
+                // cover-reader: prunes — a curved face whose cover is past a side of a cell is not looked for in it; a bigger cover leaves the pair undecided, never clear
+                cover: crate::cover::face_cover(body, face, self.band).ok(),
+                clear: false,
             })
         };
-        let own: Vec<_> = changed(before).chain(changed(after)).collect();
+        let own_round = curved(before).chain(curved(after)).collect();
         let (mut other, mut round) = (Vec::new(), Vec::new());
         for &face in &self.other.faces {
             match flat(after, face) {
@@ -278,8 +291,9 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             }
         }
         Faces {
-            were: self.own.changed.len(),
+            were,
             own,
+            own_round,
             other,
             round,
         }
@@ -346,8 +360,10 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             enters(&faces.own[k], solid)
         });
         let adds = |x| solids.adds(x);
+        cell.own_round
+            .retain(|&k| mark_outcome(ENTERS, faces.own_round[k].enters(&region, zero)));
         let added = adds(at);
-        if cell.own.is_empty() {
+        if cell.own.is_empty() && cell.own_round.is_empty() {
             if whole(added, &adds) == Some(false) {
                 return Read::Clear;
             }
@@ -361,13 +377,13 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
             return Read::Shared(at);
         }
         if let Some(sheet) = cell.parting(faces) {
-            Read::Parted(cell.cut(sheet))
-        } else if !cell.round.is_empty() && cell.halved < HALVINGS {
+            Read::Parted(Box::new(cell.cut(sheet)))
+        } else if !(cell.round.is_empty() && cell.own_round.is_empty()) && cell.halved < HALVINGS {
             // The blend looks along the straight edges of a flat face for a
             // place in a round band. Here the material is flat and the other
             // face round, with no such edge, so the cell is halved instead.
             cell.halved += 1;
-            Read::Parted(cell.cut(halving(&corners, at)))
+            Read::Parted(Box::new(cell.cut(halving(&corners, at))))
         } else {
             Read::Undecided(at)
         }
@@ -439,6 +455,7 @@ impl<T: Real> Cell<T> {
                 side(lo, -z, [x, y]),
             ],
             own: (0..faces.own.len()).collect(),
+            own_round: (0..faces.own_round.len()).collect(),
             other: (0..faces.other.len()).collect(),
             round: (0..faces.round.len()).collect(),
             halved: 0,

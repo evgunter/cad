@@ -48,14 +48,34 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
         E::WallRepeated { wall } => E::WallRepeated { wall },
         E::NotPlanar { wall, kind } => E::NotPlanar { wall, kind },
         E::BlendSupport { wall, band } => E::BlendSupport { wall, band },
-        E::NeighbourNotPlanar {
+        E::NeighbourTangent {
             wall,
             neighbour,
             kind,
-        } => E::NeighbourNotPlanar {
+        } => E::NeighbourTangent {
             wall,
             neighbour,
             kind,
+        },
+        E::LeavesNeighbour {
+            wall,
+            neighbour,
+            shallow,
+        } => E::LeavesNeighbour {
+            wall,
+            neighbour,
+            shallow,
+        },
+        E::NeighbourUnserved {
+            wall,
+            neighbour,
+            kind,
+            why,
+        } => E::NeighbourUnserved {
+            wall,
+            neighbour,
+            kind,
+            why,
         },
         // Either sign refuses: the end farther from zero.
         E::Angle { angle } => {
@@ -99,15 +119,17 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
             neighbour,
             edge,
         },
-        E::Interfere { wall, other } => E::Interfere { wall, other },
+        E::Interfere { wall, moved, other } => E::Interfere { wall, moved, other },
         E::Passes { wall, feature } => E::Passes { wall, feature },
         E::PassEachOther { shell, other } => E::PassEachOther { shell, other },
         E::InterferenceUncertified {
             wall,
+            moved,
             other,
             refusal,
         } => E::InterferenceUncertified {
             wall,
+            moved,
             other,
             refusal,
         },

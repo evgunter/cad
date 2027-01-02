@@ -264,6 +264,53 @@ fn a_drafted_box_is_its_frustum_under_the_boxs_names() {
     }
 }
 
+/// **A wall with a round hole through it drafts**: the hole keeps its
+/// bore, whose axis meets the turned wall as far in as the wall is at its
+/// height, and every name stands.
+#[test]
+fn a_drafted_wall_keeps_its_round_hole() {
+    let (doc, base) = block();
+    let disc = editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite");
+    let outline = editor_core::ProfileProgram {
+        loops: vec![disc.into()],
+        ..fixture::desc(Vec::new())
+    };
+    let (doc, disc) = fixture::insert(doc, Node::Profile(outline));
+    let (doc, rod) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: disc.into(),
+            distance: len(6.0),
+            slide: editor_core::straight(),
+        },
+    );
+    // The rod's own z along the block's x.
+    let at = editor_core::test_support::pose(
+        [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+        [-1.0, 1.5, 1.2],
+    );
+    let (base, rod) = (Operand::output(base, 0), Operand::output(rod, 0));
+    let (doc, rod) = fixture::against(doc, base.clone(), rod, &at);
+    let (doc, part) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: base.into(),
+            tool: Operand::output(rod, 0).into(),
+        },
+    );
+    let wall = facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
+    let angle = 5.0 * DEG;
+    let node = from_level(&doc, part, vec![wall], 0.0, angle);
+    let (doc, draft) = fixture::insert(doc, node);
+    let ev = eval::<f64>(&doc);
+    let drafted =
+        topo::test_support::finished("the drafted body", body(&ev, draft).clone(), Tol::witness());
+    let got = topo::test_support::pinned_volume("the drafted body", &drafted, Tol::witness());
+    let hole = core::f64::consts::PI * 0.25 * (4.0 - 1.2 * angle.tan());
+    let want = 24.0 - 6.0 * angle.tan() - hole;
+    assert!((got.volume - want).abs() < 1e-5, "{} is {want}", got.volume);
+}
+
 /// **The box with a pocket**, every upright wall selected by name off the
 /// evaluated part: the block widens downward and the pocket narrows to
 /// its floor.
@@ -583,14 +630,15 @@ fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
 }
 
 /// **A refusal says its walls by their document names**: the pocket's
-/// wall that runs into the block's names both, as the document does, and
-/// no kernel key. The angle that fits builds.
+/// wall that carries its side into the block's names all three, as the
+/// document does, and no kernel key. The angle that fits builds.
 #[test]
 fn a_refusal_names_its_walls_as_the_document_does() {
     // A pocket 0.1 inside the block's x = 4 wall.
     let (doc, part) = pocketed_by(block(), rect((1.0, 3.9), (1.0, 2.0)), (0.5, 3.0));
     let outside = facing(&doc, part, [1.0, 0.0, 0.0], [4.0, 1.5, 1.0]);
     let inside = facing(&doc, part, [-1.0, 0.0, 0.0], [3.9, 1.5, 1.0]);
+    let side = facing(&doc, part, [0.0, -1.0, 0.0], [2.0, 2.0, 1.0]);
     // From the floor, 1.5 below the top, it reaches the block's wall
     // where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
@@ -598,12 +646,12 @@ fn a_refusal_names_its_walls_as_the_document_does() {
     let (doc, draft) = fixture::insert(doc, node);
     let (error, cited) = draft_refusal(&doc, draft);
     assert!(matches!(error, DraftError::Interfere { .. }), "{error:?}");
-    assert_eq!(cited, [inside.clone(), outside.clone()]);
+    assert_eq!(cited, [inside.clone(), side.clone(), outside.clone()]);
     let text = refusal(&doc, draft).to_string();
     assert_eq!(
         text,
         format!(
-            "the draft op refused: at the draft angle {inside} runs into {outside}. Recourse: \
+            "the draft op refused: at the draft angle {inside} carries {side} into {outside}. Recourse: \
              use an angle nearer to zero, or move the neutral plane closer to where the walls \
              come together"
         )

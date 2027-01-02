@@ -1118,10 +1118,14 @@ mod copied_carriers_at_interval;
 mod corner_patch_chart_poles;
 #[path = "draft_beside.rs"]
 mod draft_beside;
+#[path = "draft_curved_neighbours.rs"]
+mod draft_curved_neighbours;
 #[path = "draft_fuzz.rs"]
 mod draft_fuzz;
 #[path = "draft_plane_walls.rs"]
 mod draft_plane_walls;
+#[path = "draft_rims_that_slide.rs"]
+mod draft_rims_that_slide;
 #[path = "edges_lying_in_a_face_part_wherever_they_lie.rs"]
 mod edges_lying_in_a_face_part_wherever_they_lie;
 #[path = "ellipse_torus.rs"]
@@ -1965,6 +1969,8 @@ mod a_grazed_rim_never_pinches;
 mod an_axial_offset_reads_a_cone_and_a_cap_once;
 #[path = "an_offset_corner_travels_along_its_held_edge.rs"]
 mod an_offset_corner_travels_along_its_held_edge;
+#[path = "an_offset_past_where_its_holes_cross.rs"]
+mod an_offset_past_where_its_holes_cross;
 #[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
 mod an_op_never_joins_two_pieces_that_rest_on_each_other;
 #[path = "an_op_settles_how_the_pieces_it_joins_meet.rs"]

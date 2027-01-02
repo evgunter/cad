@@ -19,7 +19,7 @@ A cast or extruded heatsink has tapered fins, so `demos/tour/src/heatsink.rs` dr
 ## Read 2026-12-26 (nothing run)
 
 What a draft would move in `demos/tour/src/heatsink.rs`, by reading `crates/topo/src/draft.rs`'s contract. A positive angle narrows a wall's section on the pull's side of the neutral plane and widens it on the other. So with the pull up and the fin's own bottom cap as the neutral plane, no section of the fin grows, and the foot clearances that the header argues for the base fillet (1/16 at the ninth fin's outer wall) do not shrink. A neutral plane higher up the fin widens the sunk part below it.
-The fin is a rectangular extrude, so its walls and their neighbours are planes, which is what `DraftError::NotPlanar` and `NeighbourNotPlanar` ask, as long as the draft comes before the union and the fillet.
+The fin is a rectangular extrude, so its walls are planes, which `DraftError::NotPlanar` asks, and none runs smoothly into a round, which `DraftError::NeighbourTangent` asks, as long as the draft comes before the fillet.
 A drafted fin is no longer a box, so `FIN_GAIN`, the closed-form gain that the volumes are checked with, has to become a frustum's. `HEATSINK_NAMES_AT_5` is likely unmoved, since every drafted face keeps its key, but the node's own naming was not read.
 
 ## Closed (2026-12-26, PR 11446)

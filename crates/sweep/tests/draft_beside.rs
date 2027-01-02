@@ -269,6 +269,36 @@ fn a_ball_that_dips_into_the_wedge_does_not_go_unsaid() {
     }
 }
 
+/// **A wall with a round hole that leans out**: the draft changes the bore
+/// too, and what the two add together is the wedge less the bore. A box over
+/// the hole is in the wedge, one past the wedge is clear of it, a plate across
+/// the bore is in the wedge though its middle is not, and one in the bore's
+/// own way is never said to be in the material.
+#[test]
+fn a_holed_wall_that_leans_out_is_read_with_its_bore() {
+    fn at<T: Lane>(other: [(f64, f64); 3]) -> Said {
+        let bore = super::draft_curved_neighbours::bar([-1.0, 1.5, 1.0], [7.0, 1.5, 1.0], 0.3);
+        let [x, y, z] = other;
+        let operand = beside::<T>(&[less(block(), bore), boxed(x, y, z)]).body;
+        let wall = right::<T>(&operand);
+        said(&drafted::<T>(&operand, &[wall], from_level(0.0, -f64::atan(0.5))).made)
+    }
+    let over = [(4.1, 4.2), (1.4, 1.6), (1.5, 1.6)];
+    let past = [(5.1, 6.0), (1.4, 1.6), (0.5, 1.6)];
+    let within = [(4.1, 4.2), (1.45, 1.55), (0.95, 1.05)];
+    let across = [(4.1, 4.2), (0.5, 2.5), (0.5, 1.5)];
+    for (other, want) in [
+        (over, Said::Overlap),
+        (past, Said::Clear),
+        (across, Said::Overlap),
+    ] {
+        assert_eq!(at::<f64>(other), want, "{other:?}");
+        assert_eq!(at::<Interval>(other), want, "{other:?} at Interval");
+    }
+    assert_ne!(at::<f64>(within), Said::Overlap);
+    assert_ne!(at::<Interval>(within), Said::Overlap);
+}
+
 /// **A solid at the corner of two drafted walls**: it is past both walls and
 /// inside the corner they turn to, and neither wall alone reaches it.
 #[test]

@@ -242,6 +242,7 @@ pub mod face_boxes;
 pub mod face_normal;
 pub(crate) mod face_reach;
 pub(crate) mod faces_meet;
+pub(crate) mod faces_moved_apart;
 mod finish;
 #[cfg(test)]
 mod fit_mutants;
@@ -2353,8 +2354,8 @@ pub use containment::{
 pub use cover::CoverRead;
 pub use cuts::{CutRead, CutTrouble};
 pub use draft::{
-    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, SayCell,
-    draft_faces,
+    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeighbourLimit,
+    NeutralPlane, SayCell, draft_faces,
 };
 pub use edge_join::EdgeJoinRead;
 pub use edge_join::{

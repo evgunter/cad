@@ -1837,6 +1837,16 @@ one's outside just touches the other's inside, since something there is exactly
   *Not yet*: on any other face, a flat one on a spline surface among them,
   such an edge is not read, and **the shell and the offset serve it
   crossed** (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
+- An offset of a solid's faces reads the faces of what it made against each
+  other too, since two holes can cross behind a wall that moves out while
+  their rims on it stand apart. Two that are shown to cross refuse
+  (`MovedFacesMeet`, `topo/src/faces_moved_apart.rs`). Two that are not read,
+  one of them a spline or the pair not decided, refuse too where a rim of one
+  passed the other's on the way, or is not shown not to have
+  (`MovedFacesUnread`): each rim is followed on its face and on the moved wall,
+  as both are at each time of the move.
+  *Not yet*: two that are not read and have no rim on one moved wall are served
+  (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the

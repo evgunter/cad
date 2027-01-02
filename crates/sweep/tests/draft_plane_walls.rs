@@ -24,7 +24,7 @@ use crate::common::draft_scene::{
 };
 
 /// The acceptance row's angle.
-const TWO: f64 = 2.0 * DEG;
+pub(super) const TWO: f64 = 2.0 * DEG;
 
 /// The block with the pocket `[1,3] × [1,2]` cut from the top down to
 /// `z = 0.5`.
@@ -32,13 +32,13 @@ fn pocketed<T: Lane>() -> Body<T> {
     less(block(), slab(&[&rect((1.0, 3.0), (1.0, 2.0))], (0.5, 3.0)))
 }
 
-fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
+pub(super) fn normal_of<T: Lane>(body: &Body<T>, face: FaceKey) -> Option<[f64; 3]> {
     topo::face_normal::face_plane(body, face)
         .map(|p| [mid(p.normal.x), mid(p.normal.y), mid(p.normal.z)])
 }
 
 /// The plane faces whose outward normal is more than 60° from `z`.
-fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
+pub(super) fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
     body.faces()
         .map(|(f, _)| f)
         .filter(|&f| normal_of(body, f).is_some_and(|n| n[2].abs() < 0.5))
@@ -48,7 +48,7 @@ fn upright<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
 /// The body's volume holds `want`, to the rounding the fixture's own
 /// dimensions carry.
 #[track_caller]
-fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
+pub(super) fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
     let v = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("the drafted body measures")
         .enclosure
@@ -63,7 +63,7 @@ fn volume_is<T: Lane>(body: &Done<T>, want: f64) {
 }
 
 /// The keys of a body's faces, edges and vertices.
-fn keys<T: Real>(body: &Body<T>) -> (Vec<FaceKey>, Vec<EdgeKey>, Vec<topo::VertexKey>) {
+pub(super) fn keys<T: Real>(body: &Body<T>) -> (Vec<FaceKey>, Vec<EdgeKey>, Vec<topo::VertexKey>) {
     (
         body.faces().map(|(k, _)| k).collect(),
         body.edges().map(|(k, _)| k).collect(),
@@ -79,7 +79,7 @@ fn frustum(a: f64, b: f64, p: f64, from: f64, to: f64) -> f64 {
 }
 
 /// The drafted block's volume, all four walls, neutral at `z0`.
-fn block_volume(z0: f64, angle: f64) -> f64 {
+pub(super) fn block_volume(z0: f64, angle: f64) -> f64 {
     frustum(4.0, 3.0, -2.0 * angle.tan(), -z0, 2.0 - z0)
 }
 
@@ -379,7 +379,7 @@ fn a_pocket_wall_that_runs_into_the_outside_refuses_naming_both() {
     // block's where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
     draft_faces(&operand, &[inside], from_level(0.5, meets - 1e-3), tol()).unwrap();
-    let Err(DraftError::Interfere { wall, other }) =
+    let Err(DraftError::Interfere { wall, other, .. }) =
         draft_faces(&operand, &[inside], from_level(0.5, meets + 1e-3), tol())
     else {
         panic!("the pocket's wall reaches the block's");
@@ -512,7 +512,7 @@ fn a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind() {
     let beside = topo::edge_faces(&plain, edge)[0];
     assert!(matches!(
         draft_faces(&rounded, &[beside], from_level(0.0, TWO), tol()),
-        Err(DraftError::NeighbourNotPlanar { wall, kind: geom::SurfaceKind::Cylinder, .. })
+        Err(DraftError::NeighbourTangent { wall, kind: geom::SurfaceKind::Cylinder, .. })
             if wall == beside
     ));
 }
@@ -1305,5 +1305,34 @@ fn a_refusal_names_its_wall_and_its_recourse() {
             "the neutral plane does not cross face {wall}: it passes 3 m from it. Recourse: move \
              the neutral plane so that it crosses the wall"
         )
+    );
+}
+
+/// **A wall that comes within a few ε of a flat face is not drafted**: the
+/// pocket's `x = 3` side leans out under the end of a slot from the block's
+/// own side. Whether the two meet is then not decided, and a draft is made
+/// only where they are shown apart.
+#[test]
+fn a_wall_that_leans_to_within_epsilon_of_a_slot_is_undecided() {
+    let lean = 0.1_f64;
+    let draft = |gap: f64| {
+        let end = 3.0 + lean + gap;
+        let slot = boxed((end, 5.0), (1.2, 1.8), (1.0, 1.5));
+        let operand = at_rest(less(pocketed::<f64>(), slot));
+        let wall = facing(&operand, [-1.0, 0.0, 0.0], [3.0, 1.5, 1.0]);
+        draft_faces(&operand, &[wall], from_level(0.5, lean.atan()), tol()).map(|_| ())
+    };
+    draft(0.05).expect("clear of the slot");
+    assert!(matches!(draft(-0.05), Err(DraftError::Interfere { .. })));
+    let near = draft(0.3 * tol().eps() / lean);
+    assert!(
+        matches!(
+            near,
+            Err(DraftError::Undecided {
+                question: DraftQuestion::Interference,
+                ..
+            })
+        ),
+        "{near:?}"
     );
 }

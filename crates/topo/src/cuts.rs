@@ -48,7 +48,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::moved_cells::{MovedCells, NewCorner, Trace};
-use crate::replace_face::{MayTurnOn, MovedEdgeCause, PassCause, ReplaceFaceError};
+use crate::replace_face::{MayTurnOn, MovedEdgeCause, PassCause, ReplaceFaceError, Then};
 use crate::validate::WedgeSide;
 use crate::wedge_reach::edge_faces;
 
@@ -1112,14 +1112,14 @@ impl<T: geom_core::Real> From<ReplaceFaceError<T>> for NotMoved<T> {
 
 /// **A door's move of `body`, with the cuts that it refuses on taken off for
 /// it** and laid again on the moved walls: the joins it ended with, where
-/// `join` asks for them, and what each cell is of the body before.
+/// `then` asks for them, and what each cell is of the body before.
 ///
 /// `door` names the door, and the faces it moves. `carried` is the
 /// translation the move of a body gives a line of a chart through a point of it
 /// ([`CutLine::through`]). `try_move` is the move itself, of the body it is
 /// handed and with the lines off that it is handed ([`TakenOff::standing`]
 /// says which faces are left); it writes that body only where it goes through,
-/// keeps every key, and ends with the join where it is asked to.
+/// keeps every key, and ends as it is asked to.
 ///
 /// # Errors
 ///
@@ -1136,12 +1136,12 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
     mut try_move: impl FnMut(
         &mut Body<T>,
         Option<&TakenOff<T>>,
-        bool,
+        Then,
     ) -> Result<Vec<EdgeJoin>, ReplaceFaceError<T>>,
     (band, tol): (Band, Tol),
-    join: bool,
+    then: Then,
 ) -> Result<(Vec<EdgeJoin>, MovedCells), ReplaceFaceError<T>> {
-    let first = match try_move(body, None, join) {
+    let first = match try_move(body, None, then) {
         Ok(joins) => return Ok((joins, MovedCells::default())),
         Err(refusal) => refusal,
     };
@@ -1193,7 +1193,7 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
             return Err(stands.unwrap_or(named));
         };
         lines.push(line);
-        match move_without(body, door, lines.clone(), &mut try_move, (band, tol), join) {
+        match move_without(body, door, lines.clone(), &mut try_move, (band, tol), then) {
             Ok(moved) => return Ok(moved),
             Err(NotMoved::Move(refused)) => {
                 let Refused {
@@ -1227,15 +1227,15 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
     try_move: &mut impl FnMut(
         &mut Body<T>,
         Option<&TakenOff<T>>,
-        bool,
+        Then,
     ) -> Result<Vec<EdgeJoin>, ReplaceFaceError<T>>,
     (band, tol): (Band, Tol),
-    join: bool,
+    then: Then,
 ) -> Result<(Vec<EdgeJoin>, MovedCells), NotMoved<T>> {
     let mut staged = body.clone();
     let mut work = staged.begin_surgery();
     let taken = TakenOff::of(body, &mut work, lines, band, tol)?;
-    if let Err(refusal) = try_move(&mut work, Some(&taken), false) {
+    if let Err(refusal) = try_move(&mut work, Some(&taken), Then::CutsAreLaid) {
         let cut = refused_on(&work, &refusal);
         let (refusal, left) = match taken.unjoined(&work, &refusal) {
             Some((unjoined, corner)) => (unjoined, Some(corner)),
@@ -1287,8 +1287,9 @@ fn move_without<T: Decide + crate::props::AtRestPolicy>(
         )
         .filter_map(|h| staged.get_half_edge(h).map(|h| h.start))
         .collect();
-    let joins = crate::replace_face::staged_join(&mut staged, join, tol, &|v| ends.contains(&v))?;
-    body.adopt(staged);
+    let joins = crate::replace_face::adopt_moved(body, (staged, &moved), then, tol, &|v| {
+        ends.contains(&v)
+    })?;
     Ok((joins, moved))
 }
 
@@ -1349,7 +1350,7 @@ fn join_freed<T: Decide + crate::props::AtRestPolicy>(
     freed: &BTreeSet<VertexKey>,
     tol: Tol,
 ) -> Result<Vec<(EdgeKey, EdgeKey)>, ReplaceFaceError<T>> {
-    let joins = crate::replace_face::staged_join(body, true, tol, &|v| freed.contains(&v))?;
+    let joins = crate::replace_face::staged_join(body, tol, &|v| freed.contains(&v))?;
     Ok(joins.iter().map(|join| (join.kept, join.gone)).collect())
 }
 

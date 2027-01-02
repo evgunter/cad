@@ -1025,7 +1025,7 @@ mod kernel {
         /// `DraftError`'s arms, for the `Draft/` rows.
         pub(super) const DRAFT_ERROR: DraftError = [
             Band, NoWalls, WallStale, WallRepeated, NotPlanar, BlendSupport,
-            NeighbourNotPlanar, Angle,
+            NeighbourTangent, LeavesNeighbour, NeighbourUnserved, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
             Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
             BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
@@ -1039,7 +1039,7 @@ mod kernel {
             Band, StaleFace, BlendSupport, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, ApexInsideFace, NeighborPairUnroutable,
-            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedFacesMeet, MovedFacesUnread, MovedEdgesUnread,
             MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, CutNotLaid, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
@@ -1326,7 +1326,9 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::WallRepeated { .. }
                 | D::NotPlanar { .. }
                 | D::BlendSupport { .. }
-                | D::NeighbourNotPlanar { .. }
+                | D::NeighbourTangent { .. }
+                | D::LeavesNeighbour { .. }
+                | D::NeighbourUnserved { .. }
                 | D::Angle { .. }
                 | D::ParallelToNeutral { .. }
                 | D::PivotMissesWall { .. }
@@ -7974,11 +7976,30 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
             ),
             ("BlendSupport", D::BlendSupport { wall, band: other }),
             (
-                "NeighbourNotPlanar",
-                D::NeighbourNotPlanar {
+                "NeighbourTangent",
+                D::NeighbourTangent {
                     wall,
                     neighbour: other,
                     kind: geom::SurfaceKind::Cylinder,
+                },
+            ),
+            (
+                "LeavesNeighbour",
+                D::LeavesNeighbour {
+                    wall,
+                    neighbour: other,
+                    shallow: true,
+                },
+            ),
+            (
+                "NeighbourUnserved",
+                D::NeighbourUnserved {
+                    wall,
+                    neighbour: other,
+                    kind: geom::SurfaceKind::Cone,
+                    why: topo::NeighbourLimit::Section(topo::SectionVerdict::OpenConic {
+                        conic: geom_brep::OpenConic::Hyperbola,
+                    }),
                 },
             ),
             ("Angle", D::Angle { angle: 1.6 }),
@@ -8016,7 +8037,14 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     edge,
                 },
             ),
-            ("Interfere", D::Interfere { wall, other }),
+            (
+                "Interfere",
+                D::Interfere {
+                    wall,
+                    moved: third,
+                    other,
+                },
+            ),
             (
                 "Passes",
                 D::Passes {
@@ -8036,6 +8064,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 "InterferenceUncertified",
                 D::InterferenceUncertified {
                     wall,
+                    moved: third,
                     other,
                     refusal: topo::clearance::EngineRefusal::Uncertified {
                         a: wall,
@@ -8050,7 +8079,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 "BoundaryUnread",
                 D::BoundaryUnread {
                     face: wall,
-                    why: unread,
+                    why: topo::SelfMeetingUnread::Unread(unread),
                 },
             ),
             (
@@ -8262,6 +8291,11 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     edge,
                     other: edge,
                 },
+            ),
+            ("MovedFacesMeet", R::MovedFacesMeet { face, other: face }),
+            (
+                "MovedFacesUnread",
+                R::MovedFacesUnread { face, other: face },
             ),
             (
                 "MovedEdgesUnread",

@@ -1752,8 +1752,10 @@ the part keeps its size there.
   the height, and that plane's normal.
 - **Every name survives.** The drafted body's faces, edges and vertices
   are called what the target's are.
-- **The walls are planes among planes.** A curved wall, or a curved
-  neighbour, refuses and names the face.
+- **The walls are planes, and what is beside them holds.** A hole or a
+  boss in a wall keeps its round face, and its rim follows the wall. A
+  curved wall refuses, and so does one that runs smoothly into a curved
+  face, such as a fillet: draft first, and round the edge afterwards.
 
 ```python
 import math
