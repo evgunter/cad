@@ -69,6 +69,8 @@ mod a_ball_beside_a_lemon_unites;
 mod a_ball_cut_by_planes_keeps_and_loses_its_own_holes;
 #[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
 mod a_ball_cut_from_a_cone_beside_its_apex;
+#[path = "a_ball_in_its_cup_is_cut_in_beside_it.rs"]
+mod a_ball_in_its_cup_is_cut_in_beside_it;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_bands_edges_read_as_its_description_says.rs"]

@@ -40,7 +40,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 use super::super::refusal_routes::AskedReading;
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
-use super::super::{BooleanDecision, SphereQuestion};
+use super::super::{BooleanDecision, SettledPair, SphereQuestion};
 use super::{CutSection, PairOutcome, SphereCutIn};
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -444,10 +444,12 @@ fn off_sections<T: Decide>(
 ///   decidedly off every first-pass section's plane on the face. A
 ///   first-pass section is read where the crossing layer met the cut face
 ///   (`events`): a partner plane's own plane, or a partner sphere's
-///   radical plane. Any other partner on a cut face (a cylinder, a cone, a
-///   torus) is not read, and the op does not cut in. Where no turn clears
-///   and one was read in band, the op escalates as that turn's reading;
-///   only where every turn is decidedly blocked does it go on uncut;
+///   radical plane. A partner settled on the cut face's own surface
+///   (`coincident`) has no section with it, and is passed over. Any other
+///   partner on a cut face (a cylinder, a cone, a torus) is not read, and
+///   the op does not cut in. Where no turn clears and one was read in
+///   band, the op escalates as that turn's reading; only where every turn
+///   is decidedly blocked does it go on uncut;
 /// - **a loop's cut** runs in its own meridian (through its net's sum,
 ///   [`loop_cut_in`]), off every first-pass section's plane on the face
 ///   as above, or the op does not cut in.
@@ -478,7 +480,7 @@ fn off_sections<T: Decide>(
 pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
     (a, b): (&Body<T>, &Body<T>),
     cut_ins: Vec<SphereCutIn<T>>,
-    events: &BTreeSet<(FaceKey, FaceKey)>,
+    (events, coincident): (&BTreeSet<(FaceKey, FaceKey)>, &[SettledPair]),
     band: Band,
 ) -> Result<Option<Vec<SphereCutIn<T>>>, BooleanError> {
     let sign = |name: InteriorCutRead, m: T| decide(name, Margin::of(m), band);
@@ -527,6 +529,12 @@ pub(super) fn closing_meridians<T: Decide + AtRestPolicy>(
                 Operand::B if fb == cut.face => fa,
                 _ => continue,
             };
+            // A partner face on the cut face's own surface crosses it nowhere,
+            // and two spheres on one centre state no radical plane. Its edges
+            // lie on the cut face, where a cut may run along one.
+            if coincident.iter().any(|s| (s.a, s.b) == (fa, fb)) {
+                continue;
+            }
             let (at, normal) = match (partner.proven_face(other).expect_described(), radius) {
                 (&geom::Surface::Plane { frame: plane }, _) => (plane.origin(), plane.axis()),
                 (
