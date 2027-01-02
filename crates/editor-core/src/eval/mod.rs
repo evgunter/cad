@@ -77,7 +77,7 @@ pub use resident::KeptResults;
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
-pub use underway::{Halted, NotStanding, Owed, PriorRun, RunWatch, Underway};
+pub use underway::{Halted, HowFar, NotStanding, Owed, PriorRun, RunWatch, Underway};
 pub use wire::DirectionRefusal;
 
 use std::collections::{BTreeMap, BTreeSet};

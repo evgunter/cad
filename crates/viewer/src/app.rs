@@ -1333,6 +1333,10 @@ pub(crate) struct DocumentDerived {
     /// landing's checks were last in: the room they keep while a newer
     /// landing's are not, so that what comes after them stays.
     checks_room: [f32; 2],
+    /// What of the run's progress has gone on for long enough to be told,
+    /// and how wide it stood: what comes after it moves only to give it
+    /// more room, until the run ends.
+    telling: (drawn::Telling, f32),
 }
 
 impl DocumentDerived {
@@ -1347,6 +1351,7 @@ impl DocumentDerived {
             fit_from: None,
             fit_refused: false,
             checks_room: [0.0; 2],
+            telling: Default::default(),
             budget_delta: None,
             release_focus: true,
         }
@@ -2069,7 +2074,7 @@ impl ViewerApp {
         };
         let resting = !matches!(
             self.session.outstanding(),
-            crate::session::Outstanding::Evaluating | crate::session::Outstanding::Canceling
+            crate::session::Outstanding::Evaluating(_) | crate::session::Outstanding::Canceling
         );
         // Another document's last picture stands until there is something
         // of this one to draw.
@@ -3687,6 +3692,30 @@ impl ViewerApp {
         wide
     }
 
+    /// **How far the run has come**, once it has gone on for long enough, in
+    /// `most` points at most: cut short past that, and whole on hover, with
+    /// what it counts.
+    fn run_far(&mut self, ui: &mut egui::Ui, far: Option<crate::session::RunFar>, most: f32) {
+        let now = ui.input(|input| input.time);
+        let (telling, room) = &mut self.derived.telling;
+        let told = far.and_then(|far| {
+            let named = telling.tells(self.session.generation(), far.at, now)?;
+            Some(frame::how_far_line(self.session.doc(), far, named))
+        });
+        let Some(line) = told else {
+            *room = 0.0;
+            return;
+        };
+        let from = ui.cursor().left();
+        ui.scope(|ui| {
+            ui.set_max_width(most);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            let drawn = ui.weak(line.as_str());
+            drawn.on_hover_text(format!("{line}\n{}", frame::HOW_FAR_COUNTS));
+        });
+        *room = keep_room(ui, from, 0.0, *room, true);
+    }
+
     /// **The toolbar's second row, before its status line**: the reads
     /// that badge the document's state, the reddest at the left — the
     /// nodes that failed, the product's verdict and its recourse — then
@@ -3761,13 +3790,15 @@ impl ViewerApp {
         // doing, so the toolbar never lights two spinners for
         // the same moment.
         match self.progress() {
-            Some(frame::Progress::Evaluating) => {
+            Some(frame::Progress::Evaluating(far)) => {
                 ui.separator();
                 ui.spinner();
                 ui.label("evaluating…");
                 if ui.button(crate::widgets::CANCEL).clicked() {
                     ops.push(SessionOp::CancelEvaluation);
                 }
+                // After the button, which its words would move.
+                self.run_far(ui, far, shown / 2.0);
                 // A background result is not a user event, so
                 // nothing else would wake the frame loop to
                 // collect it.
@@ -5531,7 +5562,7 @@ mod tests {
             session.pump();
             match outstanding {
                 Outstanding::Current => {}
-                Outstanding::Evaluating => {
+                Outstanding::Evaluating(_) => {
                     session.perform(SessionOp::Reevaluate);
                 }
                 Outstanding::Canceling => {
@@ -5583,12 +5614,12 @@ mod tests {
             (Outstanding::Current, IndexSeam::Idle, vec![]),
             (Outstanding::Current, IndexSeam::Building, vec!["indexing…"]),
             (
-                Outstanding::Evaluating,
+                Outstanding::Evaluating(None),
                 IndexSeam::Idle,
                 vec!["evaluating…", "Cancel"],
             ),
             (
-                Outstanding::Evaluating,
+                Outstanding::Evaluating(None),
                 IndexSeam::Building,
                 vec!["evaluating…", "Cancel"],
             ),
@@ -9633,7 +9664,7 @@ mod properties_pane_tests {
             });
         assert_eq!(
             pane.app.session.outstanding(),
-            crate::session::Outstanding::Evaluating,
+            crate::session::Outstanding::Evaluating(None),
             "the startup run is still held after the first frame"
         );
         let gained = pane.gained_hovering(crate::pane::properties::DISPLAY);

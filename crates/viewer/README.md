@@ -1012,6 +1012,22 @@ one type that mean different things can be swapped with nothing to show
 it. Names prevent that, here and wherever else (`platform`'s `Zenity`
 and `SessionBus`).
 
+**How far the run has come is part of that fact** (`Outstanding::Evaluating`),
+read from the newest state of it that was seen, and there is no record of it
+beside. The toolbar says it after Cancel, so that the words do not move the
+button: "12 of 20 features done, working out Fillet 3 and 2 more".
+
+- *Nothing is said of a run until it has gone on for a glance*
+  (`drawn::GLANCE`), and no node is named until it has run for one. Each run
+  is a wait of its own, so a drag of quick runs says nothing.
+- *The node named is the one that has run the longest*, which is the one
+  that the person waits for.
+- *A feature is a node*, as the recipe graph draws it, a pattern too. One that
+  was refused is done, and so is one that an edit left as it was. No time is
+  promised.
+- *In a browser's page* a run ends within the poll that began it, so there is
+  nothing to say.
+
 **Each answer comes from whichever record knows it.** A worker knows
 that it is busy. The code that asked knows whether the result is still
 wanted.

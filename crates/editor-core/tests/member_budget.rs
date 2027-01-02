@@ -55,7 +55,8 @@ const OUT_AT_B: u64 = 6;
 
 /// `ran` ran out at `b` after `a`, holding `a` and not `b`, and hands out
 /// what a reader asks of `a` alone. Red if a run that stopped hands out
-/// nothing, or lets a reader have the family it did not build.
+/// nothing, lets a reader have the family it did not build, or counts it
+/// out of what it was asked for.
 fn out_at_b(ran: Ran, a: RecipeNodeId, b: RecipeNodeId, what: &str) -> Underway<f64> {
     let run = ran.expect_err(what);
     assert_eq!(
@@ -75,6 +76,12 @@ fn out_at_b(ran: Ran, a: RecipeNodeId, b: RecipeNodeId, what: &str) -> Underway<
         run.owed(b),
         Some(Owed::Stopped),
         "{what}: the crossing family holds no result"
+    );
+    let (far, settled) = (run.how_far(), run.stands().count());
+    assert_eq!(
+        (far.settled, far.of),
+        (settled, settled + 1),
+        "{what}: `b` alone is short of the count"
     );
     let settled = run.reads(&[a]).expect("the first family settled");
     assert!(

@@ -115,11 +115,120 @@ fn cancel_answers_before_the_operation_has_ended() {
     bench.heights(20.0);
     assert_eq!(
         bench.driver.session().outstanding(),
-        Outstanding::Evaluating
+        Outstanding::Evaluating(None)
     );
     bench.driver.settle().expect("settles");
     let session = bench.driver.session();
     assert_eq!(session.outstanding(), Outstanding::Current);
+}
+
+/// What the toolbar says of how far the run has come.
+fn how_far(bench: &Bench) -> Option<String> {
+    (bench.driver.screen().iter())
+        .find(|run| run.visible().is_some() && run.text.contains(" done"))
+        .map(|run| run.text.clone())
+}
+
+/// The nodes of the bench's document that a run has a result for.
+fn nodes_run(bench: &Bench) -> usize {
+    let doc = bench.driver.session().doc();
+    (doc.ids().iter())
+        .filter(|&&id| !matches!(doc.node(id), Some(Node::Space)))
+        .count()
+}
+
+/// **The toolbar says how far the run has come, and names the node it is
+/// in, once each has gone on for a glance**: beside Cancel, which stays where
+/// it is, and until the run has ended or is told to stop.
+///
+/// *Red if* it is said at once, said of a node by another name than the
+/// graph's, or moves the button.
+#[test]
+fn the_toolbar_says_how_far_the_run_has_come() {
+    let mut bench = Bench::at_rest();
+    assert_eq!(how_far(&bench), None);
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    let cancel = |bench: &Bench| {
+        let mut runs = bench.driver.screen().iter();
+        runs.find(|run| run.text == "Cancel")?.visible()
+    };
+    bench.frames(1);
+    assert!(bench.says("evaluating…"), "the premise");
+    let (at, mut said) = (cancel(&bench).expect("a button"), vec![how_far(&bench)]);
+    for _ in 0..PAST_A_GLANCE {
+        bench.frames(1);
+        said.push(how_far(&bench));
+        assert_eq!(cancel(&bench), Some(at), "the button stays");
+    }
+    assert!(said[..A_GLANCE].iter().all(Option::is_none), "{said:?}");
+    let nodes = nodes_run(&bench);
+    let name = crate::nodes::name_of(bench.driver.session().doc(), bench.cut);
+    let whole = format!("{} of {nodes} features done, working out {name}", nodes - 1);
+    assert_eq!(said.last(), Some(&Some(whole)));
+    let button = at.center();
+    bench.paced.keep_quiet(true);
+    bench.press(button);
+    bench.frames(1);
+    assert!(bench.says("canceling…"), "the premise");
+    assert_eq!(how_far(&bench), None);
+    bench.paced.keep_quiet(false);
+    bench.paced.hold(None);
+    bench.frames(2);
+    assert_eq!(how_far(&bench), None);
+}
+
+/// **A quick run says nothing of how far it has come, nor does a drag of
+/// them**, however long the drag.
+///
+/// *Red if* the wait is the worker's and not the run's.
+#[test]
+fn quick_runs_say_nothing_of_how_far_they_have_come() {
+    let mut bench = Bench::at_rest();
+    let mut seen = false;
+    for step in 0..PAST_A_GLANCE {
+        bench.paced.hold(Some(bench.cut));
+        bench.heights(11.0 + step as f64);
+        for frame in 0..A_GLANCE - 1 {
+            bench.frames(1);
+            seen |= matches!(
+                bench.driver.session().outstanding(),
+                Outstanding::Evaluating(Some(_))
+            );
+            assert_eq!(how_far(&bench), None, "step {step}, frame {frame}");
+        }
+    }
+    assert!(seen, "the premise: how far the runs had come was seen");
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+}
+
+/// **A long run of quick nodes counts them and names none**, and the count
+/// only rises.
+///
+/// *Red if* each node's name is shown for a frame.
+#[test]
+fn quick_nodes_are_counted_and_not_named() {
+    let mut bench = Bench::at_rest();
+    let doc = bench.driver.session().doc().clone();
+    let steps = PacedEvaluator::by_steps();
+    bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(steps));
+    bench.driver.app.document_replaced();
+    let mut said = Vec::new();
+    while bench.driver.session().running() {
+        bench.frames(1);
+        said.extend(how_far(&bench));
+    }
+    let of = format!(" of {} features done", nodes_run(&bench));
+    let counts: Vec<usize> = (said.iter())
+        .map(|line| {
+            let count = line.strip_suffix(&of);
+            count.unwrap_or_else(|| panic!("a count alone: {line}"))
+        })
+        .map(|count| count.parse().expect("a number"))
+        .collect();
+    assert!(counts.is_sorted(), "{counts:?}");
+    assert!(counts.first() < counts.last(), "{counts:?}");
 }
 
 /// **What is shown and hidden is as the document, the run and the toggles

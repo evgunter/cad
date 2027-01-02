@@ -51,6 +51,26 @@ pub enum Owed {
     Stopped,
 }
 
+/// **How far a run has come, counted in nodes** ([`Underway::how_far`]).
+///
+/// - A node is one whatever its work: a family is one however many members
+///   it has, and an instance is one however large its part. So it is no
+///   share of the work, and says nothing of the time left.
+/// - A node is settled once it has its result: worked out, taken from an
+///   earlier run ([`Underway::reused`] says how many), refused, or without
+///   one because something it reads was refused.
+/// - Within a run `settled` never falls and `of` stays. They are equal once
+///   the run has settled everything, and a run that stops short
+///   ([`Underway::halted`]) leaves them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct HowFar {
+    /// The nodes that have settled.
+    pub settled: usize,
+    /// The nodes that the run was asked for: of a whole document every one
+    /// but its spaces, which hold nothing to evaluate.
+    pub of: usize,
+}
+
 /// **Why a run stopped short.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Halted {
@@ -201,7 +221,9 @@ struct Progress<T: topo::AtRestPolicy + Decide> {
     of: Arc<Of<T>>,
     nodes: Settled<T>,
     written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
-    running: BTreeSet<RecipeNodeId>,
+    /// The nodes that run, each by its turn: how many had started before it.
+    running: BTreeMap<RecipeNodeId, usize>,
+    started: usize,
     halted: Option<Halted>,
     recomputed: usize,
     reused: usize,
@@ -219,6 +241,7 @@ impl<T: topo::AtRestPolicy + Decide> Clone for Progress<T> {
             nodes: self.nodes.clone(),
             written: self.written.clone(),
             running: self.running.clone(),
+            started: self.started,
             halted: self.halted,
             recomputed: self.recomputed,
             reused: self.reused,
@@ -368,7 +391,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 
     fn owed_in_schedule(&self, id: RecipeNodeId) -> Owed {
         let run = &*self.0;
-        if run.running.contains(&id) {
+        if run.running.contains_key(&id) {
             return Owed::Running;
         }
         let past_budget = (run.of.exhausted.as_ref()).is_some_and(|(_, past)| past.contains(&id));
@@ -387,7 +410,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             if !seen.insert(read) {
                 continue;
             }
-            if run.running.contains(&read) {
+            if run.running.contains_key(&read) {
                 return Owed::Waiting { on: read };
             }
             let before = next.len();
@@ -397,6 +420,44 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             }
         }
         queued.map_or(Owed::Queued, |on| Owed::Waiting { on })
+    }
+
+    /// **How far the run has come**, in nodes settled of those it was asked
+    /// for.
+    ///
+    /// ```
+    /// # use editor_core::{CancelToken, EvalOptions, ProfileDoc, RunWatch, evaluate_seen};
+    /// # fn evaluate(doc: &ProfileDoc, tol: geom_core::Tol) {
+    /// let (watch, cancel) = (RunWatch::<f64>::new(), CancelToken::new());
+    /// std::thread::scope(|threads| {
+    ///     threads.spawn(|| evaluate_seen(doc, None, &cancel, &EvalOptions::default(), &watch, tol));
+    ///     // `None` where the run went no step since the last look.
+    ///     if let Some(run) = watch.look() {
+    ///         let far = run.how_far();
+    ///         println!("{} of {}, in {:?}", far.settled, far.of, run.running());
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn how_far(&self) -> HowFar {
+        let run = &*self.0;
+        let asked = run.of.upstream.keys();
+        HowFar {
+            settled: (asked.clone().filter(|id| run.nodes.contains_key(id))).count(),
+            of: asked.len(),
+        }
+    }
+
+    /// **The nodes that run now** ([`Owed::Running`]), the one that started
+    /// first ahead: several where nodes run at once, or where several
+    /// instantiate the part being built, and none between one node and the
+    /// next.
+    #[must_use]
+    pub fn running(&self) -> Vec<RecipeNodeId> {
+        let mut running: Vec<_> = self.0.running.iter().collect();
+        running.sort_unstable_by_key(|&(_, turn)| turn);
+        running.into_iter().map(|(&id, _)| id).collect()
     }
 
     /// The first node that is owed, in the document's order, and why.
@@ -579,7 +640,8 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             of: Arc::new(of),
             nodes,
             written: BTreeMap::new(),
-            running: BTreeSet::new(),
+            running: BTreeMap::new(),
+            started: 0,
             halted: None,
             recomputed: 0,
             reused: 0,
@@ -594,7 +656,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     }
 
     pub(super) fn runs(&mut self, ids: impl IntoIterator<Item = RecipeNodeId>) {
-        self.progress().running.extend(ids);
+        self.progress().starts(ids);
     }
 
     /// `ids`' part is built, by the step at `place`: `row` where the next
@@ -643,7 +705,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
     pub(super) fn waits(&mut self, ids: &[RecipeNodeId], on: super::kept::Working) {
         let run = self.progress();
         match on {
-            super::kept::Working::OnIt => run.running.extend(ids),
+            super::kept::Working::OnIt => run.starts(ids.iter().copied()),
             super::kept::Working::OnOthers => {
                 for id in ids {
                     run.running.remove(id);
@@ -699,6 +761,14 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Progress<T> {
+    /// `ids` run from here on; one that runs already keeps its turn.
+    fn starts(&mut self, ids: impl IntoIterator<Item = RecipeNodeId>) {
+        for id in ids {
+            self.running.entry(id).or_insert(self.started);
+            self.started += 1;
+        }
+    }
+
     /// An evaluation of `nodes`, which hold all they read; no appearance
     /// resolved.
     fn evaluation(

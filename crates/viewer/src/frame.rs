@@ -254,8 +254,8 @@ use crate::scene::FittedDelta;
 use crate::scene::SceneError;
 use crate::seats::SeatEvent;
 use crate::session::{
-    AtRestBadge, Current, EdgeSelection, FaceSelection, OpOutcome, Outstanding, Refusal, Selection,
-    SessionOp,
+    AtRestBadge, Current, EdgeSelection, FaceSelection, OpOutcome, Outstanding, Refusal, RunFar,
+    Selection, SessionOp,
 };
 use crate::tools::{PanelRefusal, ToolKind, ToolNotice};
 use crate::vocab::{partial_mirror, vocabulary};
@@ -4275,8 +4275,9 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     /// A run is in flight: the picture is older than the document and
-    /// someone is doing something about it.
-    Evaluating,
+    /// someone is doing something about it. How far it has come, where
+    /// something of it was seen ([`how_far_line`] says it).
+    Evaluating(Option<RunFar>),
     /// The run was told to stop, and the operation it is in goes on to its
     /// end ([`Outstanding::Canceling`]): work that is still being done, and
     /// that no button stops.
@@ -4327,7 +4328,7 @@ pub enum Progress {
 /// a whole evaluation is still ahead of it.
 pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> {
     match (outstanding, index) {
-        (Outstanding::Evaluating, _) => Some(Progress::Evaluating),
+        (Outstanding::Evaluating(far), _) => Some(Progress::Evaluating(far)),
         (Outstanding::Canceling, _) => Some(Progress::Canceling),
         (Outstanding::Canceled, index) => Some(Progress::Canceled { index }),
         (Outstanding::Exhausted(out), index) => Some(Progress::Exhausted { index, out }),
@@ -4335,6 +4336,27 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
         (Outstanding::Current, IndexSeam::Idle) => None,
     }
 }
+
+/// **How far a run of `doc` has come, in words**: the features settled of all
+/// there are and, where `named`, the one being worked out, by the name that
+/// the recipe graph gives it, with how many more are worked out beside it.
+#[must_use]
+pub fn how_far_line(doc: &Doc<ProfileProgram>, far: RunFar, named: bool) -> String {
+    let pncad::document::HowFar { settled, of } = far.count;
+    let features = if of == 1 { "feature" } else { "features" };
+    let done = format!("{settled} of {of} {features} done");
+    let Some(at) = far.at.filter(|_| named) else {
+        return done;
+    };
+    let at = crate::nodes::name_of(doc, at);
+    match far.beside {
+        0 => format!("{done}, working out {at}"),
+        more => format!("{done}, working out {at} and {more} more"),
+    }
+}
+
+/// What [`how_far_line`]'s count counts, said on hover.
+pub const HOW_FAR_COUNTS: &str = "Every feature of the document counts once, a pattern too,      however long it takes. One that is refused is done, and so is one that an edit left as it was.";
 
 /// **Whether a folded event stream is a camera event at all**: it
 /// applied a camera operation, refused one, or both — a fold stops at

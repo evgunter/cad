@@ -243,7 +243,11 @@ section is how it is met today (`src/eval/crew.rs`).
 
 `evaluate_seen` keeps the run in progress (`Underway`) where another
 thread can look at it (`RunWatch`). In it a node is settled, running,
-waiting for a node that it names, queued, or stopped. A run that is
+waiting for a node that it names, queued, or stopped. `Underway::how_far`
+counts the settled ones of those that the run was asked for, and
+`Underway::running` lists those that run, the first to start ahead. A
+family is one node in the count whatever its members, and an instance
+whatever its part, so the count is no share of the work. A run that is
 watched pays for the looks taken, a copy of its list of results for each,
 and nothing for a step after which nobody looked.
 
