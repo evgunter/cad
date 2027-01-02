@@ -237,6 +237,8 @@ mod a_held_section_at_sym_is_the_one_derived_again;
 mod a_hole_square_to_a_balls_poles_builds;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;
+#[path = "a_join_compares_the_germs_of_one_pair_of_faces.rs"]
+mod a_join_compares_the_germs_of_one_pair_of_faces;
 #[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
 mod a_joint_typed_a_hair_off_tangent_builds;
 #[path = "a_keel_on_a_bores_ruling.rs"]

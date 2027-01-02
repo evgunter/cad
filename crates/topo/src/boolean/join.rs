@@ -1516,6 +1516,15 @@ std::thread_local! {
     /// ([`join_segments_in_order`]).
     static SEGMENT_ORDER: core::cell::RefCell<Option<Vec<usize>>> =
         const { core::cell::RefCell::new(None) };
+    /// How many pairs of germ slots [`partners`] has compared.
+    static COMPARED: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+}
+
+/// How many pairs of germs the joins on this thread have compared for
+/// partners ([`partners`]) since this was last asked. `sweep-testing` only.
+#[cfg(feature = "sweep-testing")]
+pub fn germs_compared() -> u64 {
+    COMPARED.with(|n| n.replace(0))
 }
 
 /// Makes every boolean on this thread whose join holds `order.len()`
@@ -2651,6 +2660,8 @@ fn partners<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Option<PartnerDistance<T>>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
+    #[cfg(feature = "sweep-testing")]
+    COMPARED.with(|n| n.set(n.get() + 1));
     if cand == entry {
         return Ok(None);
     }

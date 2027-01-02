@@ -348,7 +348,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 #[cfg(feature = "sweep-testing")]
-pub use join::join_segments_in_order;
+pub use join::{germs_compared, join_segments_in_order};
 pub use nary::{
     Apart, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp,
     NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
@@ -3961,7 +3961,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
 /// bounds, so a face does not name it; the edge does. The sweep splits
 /// an edge at every crossing, so both ends of a section segment along
 /// an edge name the same key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Locus {
     /// Inside this face, off every edge of it.
     InFace(FaceKey),
