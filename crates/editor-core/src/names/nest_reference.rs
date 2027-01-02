@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 pub(super) use super::role::{
     CapEnd, EdgeTurnTo, EntityKind, LoftFacing, LoftRim, MeridianEnd, PartEnd, PieceRole, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, RimSupport, SectionCircle,
+    ProfileEdgeRef, ProfileVertexRef, RegionRef, RimSupport, SectionCircle,
 };
 pub(super) use crate::names::ImportedCell;
 pub(super) use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
@@ -125,7 +125,7 @@ pub(super) enum Qualifier {
 pub(super) enum RoleSeg {
     OutputBody,
 
-    Cap(CapEnd),
+    Cap(CapEnd, RegionRef),
     Lateral(PieceRun),
     RimEdge(CapEnd, PieceRun),
     LateralEdge(ProfileVertexRef),
@@ -144,13 +144,11 @@ pub(super) enum RoleSeg {
     Leg(u32),
     LegJoint(u32),
 
-    Imported(Box<ImportedCell>),
-
     Band(PieceRun),
     BandRim(ProfileVertexRef),
     Meridian(MeridianEnd, PieceRun),
     MeridianVertex(MeridianEnd, ProfileVertexRef),
-    RevolveCap(MeridianEnd),
+    RevolveCap(MeridianEnd, RegionRef),
     Pole(ProfileVertexRef),
     AxisEdge(PieceRun),
 
@@ -216,6 +214,7 @@ pub(super) enum RoleSeg {
     BandCross {
         edge: NameRef,
         band: Vec<StableName>,
+        sense: Sense,
     },
     BandCut(NameRef),
     BandSection {
@@ -242,5 +241,13 @@ pub(super) enum RoleSeg {
         edge: NameRef,
     },
     ConventionalVertex(NameRef),
-    Copy(NameRef),
+    OfPart(NameRef),
+    RimStrip(Vec<StableName>),
+    RimCrossing {
+        edge: NameRef,
+        hollow: NameRef,
+        enters: bool,
+    },
+    WallEnd(Vec<StableName>),
+    Imported(Box<ImportedCell>),
 }

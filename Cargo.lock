@@ -792,6 +792,7 @@ dependencies = [
  "step-import",
  "sweep",
  "test-utils",
+ "text-outlines",
  "topo",
  "verbs",
 ]

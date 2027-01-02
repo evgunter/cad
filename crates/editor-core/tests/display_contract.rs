@@ -121,7 +121,7 @@ fn face_name() -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(7)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     }
 }
 
@@ -517,7 +517,7 @@ fn in_band(predicate: geom_core::Predicate) -> geom_core::Indeterminate {
     geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(3e-11),
         band: geom_core::Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(predicate),
+        predicate,
         terminal_sliver: false,
     }
 }
@@ -674,6 +674,8 @@ test_utils::f6_variants! {
         UnknownUnit,
         UnknownFunction,
         WrongArity,
+        UnknownSizeLength,
+        NoNumber,
         UnknownParam,
         Dimension,
     ];
@@ -756,6 +758,21 @@ fn parse_error_display_names_its_content_not_its_struct() {
                 found: 1,
             },
             vec!["byte 0", "atan2", "2 argument", "with 1"],
+        ),
+        (
+            ParseError::UnknownSizeLength {
+                pos: 5,
+                word: "lead".to_string(),
+            },
+            vec!["byte 5", "lead", "a diameter and a pitch"],
+        ),
+        (
+            ParseError::NoNumber {
+                pos: 4,
+                name: VarName::new("screw").expect("a name"),
+                kind: editor_core::VarKind::ThreadSize,
+            },
+            vec!["byte 4", "a thread's size", "screw.diameter or screw.pitch"],
         ),
         (
             ParseError::UnknownParam {
@@ -867,7 +884,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), Some(name.clone())),
             node: held(3, "Measure"),
             declared: editor_core::VarKind::Length,
-            referenced: Dimension::Count,
+            referenced: Dimension::Count.into(),
         },
         &["is declared length", "reads it as count"],
         &dumps,
@@ -1060,11 +1077,13 @@ test_utils::f6_variants! {
         NameOnMissingVar,
         IndexSeat,
         VarNameTwice,
+        TextIds,
         ReaderOfUnmintedVar,
         SlotVarKind,
         PayloadVarKind,
         AnonymousVarUnread,
         SharedVarNeedsName,
+        ThreadsUnnamed,
         DefinitionReadsUnmintedVar,
         DefinitionVarKind,
         DefinitionCycle,
@@ -1245,7 +1264,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Revolve 000000000005 cannot turn about its line",
-                "not in the coordinates of the profile being turned",
+                "which is drawn in other coordinates",
             ],
         ),
         (
@@ -1318,6 +1337,8 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 "is stored as a length",
                 "the body port of",
                 "defines a body",
+                "the file was written when that operation had other ports",
+                "Recourse: regenerate the file",
             ],
         ),
         (
@@ -1369,6 +1390,15 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             ],
         ),
         (
+            SnapshotError::ThreadsUnnamed {
+                var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec![
+                "#0:0000000000070000 is a table of threads or a thread's size and has no name",
+                "regenerate the file",
+            ],
+        ),
+        (
             SnapshotError::DefinitionReadsUnmintedVar {
                 var: editor_core::SpokenVar::new(
                     editor_core::VarId::new(0, tagged(7)),
@@ -1392,7 +1422,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     Some(VarName::from_static("w")),
                 ),
                 declared: editor_core::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
             vec!["w is declared angle but the definition of h reads it as length"],
         ),
@@ -1447,6 +1477,23 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec!["yields #0:0000000000080000, which is an index"],
         ),
         (
+            SnapshotError::TextIds {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("part_number")),
+                ),
+                fault: editor_core::TextIdFault::Count {
+                    characters: 3,
+                    given: 2,
+                },
+            },
+            vec![
+                "part_number",
+                "no text that an edit wrote",
+                "3 characters and 2 identities",
+            ],
+        ),
+        (
             SnapshotError::VarNameTwice {
                 name: VarName::from_static("width"),
                 a: editor_core::VarId::new(0, tagged(7)),
@@ -1485,7 +1532,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     Some(VarName::from_static("depth")),
                 ),
                 declared: editor_core::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
             vec![
                 // The NODE, which is this arm's whole reason for
@@ -1595,7 +1642,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     StableName {
                         kind: EntityKind::Face,
                         node: RecipeNodeId::new(0, tagged(5)),
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
                     },
                     node(),
                 ),
@@ -1664,7 +1711,9 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                             of: StableName {
                                 kind: EntityKind::Face,
                                 node: RecipeNodeId::new(0, tagged(4)),
-                                path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+                                path: vec![editor_core::test_support::synthetic_cap(
+                                    editor_core::CapEnd::End,
+                                )],
                             }
                             .into(),
                         }],
@@ -1721,7 +1770,9 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     StableName {
                         kind: EntityKind::Face,
                         node: RecipeNodeId::new(0, tagged(5)),
-                        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+                        path: vec![editor_core::test_support::synthetic_cap(
+                            editor_core::CapEnd::End,
+                        )],
                     },
                     node(),
                 ),
@@ -1844,7 +1895,7 @@ fn the_two_doors_spell_the_var_read_refusals_the_same_way_and_each_reports_its_a
             var: var(),
             node: node(),
             declared: editor_core::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         }),
         arm(&EditError::PayloadUnresolvedVar {
             var: var(),
@@ -1863,7 +1914,7 @@ fn the_two_doors_spell_the_var_read_refusals_the_same_way_and_each_reports_its_a
             node: node(),
             var: var(),
             declared: editor_core::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         }),
     ];
 
@@ -1966,7 +2017,7 @@ fn a_border_delta_names_the_walls_that_moved() {
     let wall = |n| StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(n)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     assert_f6(
         &Diagnosis::BorderDelta {
@@ -2304,7 +2355,7 @@ fn an_entity_kind_carries_the_article_that_agrees_with_it() {
     let edge_name = StableName {
         kind: EntityKind::Edge,
         node: RecipeNodeId::new(0, tagged(7)),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
 
     let shown = editor_core::FaceName::new(edge_name.clone())
@@ -2589,7 +2640,7 @@ fn a_second_name_on_one_entity_refuses_as_entity_named() {
     let cap = |end| StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, tagged(7)),
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::synthetic_cap(end)],
     };
     let ent = EntityRef {
         body: 0,
@@ -2661,7 +2712,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
             },
             vec!["minted twice"],
@@ -2671,12 +2722,12 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 held: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::Start)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
                 }),
             },
             vec!["seated on a face", "already names"],
@@ -2686,7 +2737,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 found: EntityKind::Vertex,
             },
@@ -2697,7 +2748,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, tagged(7)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 candidates: 0,
             },
@@ -2759,7 +2810,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 name: Box::new(StableName {
                     kind: EntityKind::Vertex,
                     node: RecipeNodeId::new(0, tagged(41)),
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
                 }),
                 shape: editor_core::UnionNameShape::JunctionLinesCollide,
             },
@@ -2909,7 +2960,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.erased()),
+                    predicate: editor_core::names::NameRead::OnMemberEdge.erased(),
                     terminal_sliver: false,
                 },
             },
@@ -3486,8 +3537,8 @@ fn step_segments_error_display_names_its_content_not_its_struct() {
             vec!["loop 1", "authors 5 steps", "describes 4"],
         ),
         (
-            StepSegmentsError::LoopOrder { outer_loops: 2 },
-            vec!["calls 2 loops outer", "exactly one"],
+            StepSegmentsError::LoopOrder { loop_index: 2 },
+            vec!["loop 2", "do not nest"],
         ),
         // The WHOLE sentence, not three substrings of it: every
         // radius-role label already ends in the word "radius"

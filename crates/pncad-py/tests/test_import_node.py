@@ -158,7 +158,18 @@ class TestImportNode(unittest.TestCase):
 
     def test_the_record_is_the_reports(self):
         """The node's value says what `import_step` reports of the file."""
-        file = (FIXTURES / "cube.step").read_bytes()
+        file = (FIXTURES / "cube.step").read_text()
+        # A plane of construction geometry, which the reader passes over.
+        end = file.rindex("ENDSEC;")
+        file = (
+            file[:end]
+            + "#900001 = CONSTRUCTIVE_GEOMETRY_REPRESENTATION('',(#900002),#900003);\n"
+            + "#900002 = PLANE('',#900004);\n"
+            + "#900003 = GEOMETRIC_REPRESENTATION_CONTEXT('','',3);\n"
+            + "#900004 = AXIS2_PLACEMENT_3D('',#900005,$,$);\n"
+            + "#900005 = CARTESIAN_POINT('',(0.,0.,5.));\n"
+            + file[end:]
+        )
         doc = Doc()
         part = doc.insert(Node.import_step(file))
         ev = evaluate(doc)
@@ -168,6 +179,11 @@ class TestImportNode(unittest.TestCase):
         self.assertEqual(
             [(n.face, n.kind) for n in record.normalizations],
             [(n.face, n.kind) for n in report.normalizations],
+        )
+        self.assertEqual([p.id for p in report.passed_over], [900002])
+        self.assertEqual(
+            [(p.id, p.why) for p in record.passed_over],
+            [(p.id, p.why) for p in report.passed_over],
         )
 
 

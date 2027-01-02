@@ -22,7 +22,7 @@ fn in_band() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3e-11),
         band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     }
 }
@@ -146,9 +146,9 @@ fn readback_error_display_names_its_content_not_its_struct() {
 }
 
 /// **`TogetherEdgeDisagreement`'s sentence is true at every meter that
-/// raises it** (VERBS-RIMCAP fix pass). THREE sites raise the variant:
-/// `topo::OffsetTogetherRead::EdgeAgreement` and `topo::OffsetAxialRead::EdgeAgreement`
-/// meter an independently solved ENDPOINT against the edge's carrier,
+/// raises it**. Two sites raise the variant:
+/// `topo::OffsetAxialRead::EdgeAgreement`
+/// meters an independently solved ENDPOINT against the edge's carrier,
 /// while `topo::OffsetAxialRead::EdgeOnSurface` meters the minted carrier's
 /// own MIDPOINT against a moved surface — no endpoint pair is compared
 /// there at all. The pre-fix text asserted the endpoint mechanism
@@ -160,10 +160,10 @@ fn readback_error_display_names_its_content_not_its_struct() {
 /// (the payloads mean different lengths: an endpoint's miss off the
 /// carrier; the lune's measured midpoint residual `gap = t = 0.05`)
 /// and the rendering is pinned to carry the payload's own fields and
-/// to name BOTH mechanisms rather than asserting one of them for all
-/// three sites.
+/// to name BOTH mechanisms rather than asserting one of them for both
+/// sites.
 #[test]
-fn together_edge_disagreement_display_is_true_at_all_three_meters() {
+fn together_edge_disagreement_display_is_true_at_both_meters() {
     // As `topo::OffsetAxialRead::EdgeAgreement` (param_on) raises it: the
     // endpoint's distance off the minted carrier.
     let endpoint_meter = ReplaceFaceError::<f64>::TogetherEdgeDisagreement {
@@ -185,7 +185,7 @@ fn together_edge_disagreement_display_is_true_at_all_three_meters() {
             &err.render(geom_brep::recourse::Reading::Build),
             &["curve", "moved surface", "endpoint", "midpoint", gap],
             // Deliberately ONE identifier, not an enum mirror: this row
-            // is about one variant's sentence being true at three
+            // is about one variant's sentence being true at two
             // raising sites, so the ban list is that variant and the
             // field roster is what its own payload would dump.
             &["TogetherEdgeDisagreement"],

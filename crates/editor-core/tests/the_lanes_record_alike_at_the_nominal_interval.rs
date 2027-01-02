@@ -33,10 +33,6 @@ use geom_core::Tol;
 
 use crate::corpus::{self, CorpusDoc};
 
-/// The row that holds the shell's cavity gate, asked at the box lane
-/// alone.
-const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
-
 /// The row that holds the import's other scalars: a file is read at `f64`
 /// alone, so the box lane's import refuses before it decides anything.
 const IMPORT_F64: &str = "work/export/an-import-is-built-at-f64-alone.md";
@@ -177,12 +173,8 @@ witnesses! {
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
-    cup: corpus::cup::document() => Some((
-        "topo::AtRestRead::LoopsMeet:Negative:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
-    ));
-    vessel: corpus::vessel::document() => Some((
-        "topo::AtRestRead::LoopsMeet:Negative:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
-    ));
+    cup: corpus::cup::document() => None;
+    vessel: corpus::vessel::document() => None;
     drafted_box: corpus::drafted_box::document() => None;
     imported_cube: corpus::imported_cube::document() => Some((
         "step_import::Frame::LineDirectionUnit:Positive:Choice", "end:Failed", IMPORT_F64,

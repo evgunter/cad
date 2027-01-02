@@ -374,7 +374,16 @@ fn a_general_pose_builds_to_its_volume() {
                 "{pose}, {op}: tier 3"
             );
             if let Some(wants) = wants {
-                let got = topo::test_support::pinned_volume(op, &body.body, Tol::witness()).volume;
+                // Measured at the width the claim below asks.
+                let got = crate::common::differential::measured_within(
+                    &body.body,
+                    Tol::witness(),
+                    1e-5 * vt,
+                )
+                .unwrap_or_else(|e| panic!("{pose}, {op}: measures: {e:?}"))
+                .met()
+                .unwrap_or_else(|e| panic!("{pose}, {op}: {e}"))
+                .volume;
                 assert!(
                     (got - wants[k]).abs() < 1e-5 * vt,
                     "{pose}, {op}: volume {got} against {}",

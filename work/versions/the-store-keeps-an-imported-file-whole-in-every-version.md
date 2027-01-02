@@ -57,7 +57,12 @@ its name, `Evaluation::held_version`, and Python's `canonical_bytes`. Nothing
 takes a saved head's bytes to be its canonical bytes: a head is loaded, and
 its pin is derived again.
 
-A font's file held by a document (`[variables.text]`) wants the same store.
+**A font's file is kept the second way** (`[variables.text]`): the document
+and its canonical bytes spell it by its SHA-256 (`editor_core::File`,
+`FileHash`), a save writes its bytes once in base64 under `"files"`, and the
+store keeps it beside the versions (`editor_core::persist::Version`,
+`files_named`). So that store is there to use. Spelling an import's file so changes the
+pin of every document that holds one, and costs least before any is kept.
 
 ## Done when
 

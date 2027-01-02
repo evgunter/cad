@@ -18,5 +18,5 @@ Its callers hand it matrices, not motions:
 - `crates/viewer/tests/bundle_editor.rs:270`, over a product of turns.
 
 What is owed (the mate lane):
-- Take `RigidMotion<f64>`, so each caller admits its matrix at the `f64` door first (`RigidMotion::check_rigid`) and a non-rigid one refuses there by name.
+- Take `RigidMotion<f64>`, which is a rotation by its construction, so a caller has to hold a motion to ask. No door makes one from a matrix (`crates/geom-core/README.md`, "A stored frame"); a suite's columns go through `test_support::pose`.
 - `read_back` would then take the gesture's motion, not its map.

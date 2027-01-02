@@ -13,9 +13,9 @@ use crate::errors::{
     ErrorClass, QuantityOpMismatch, canonical_unit, dimension_tag, reads_as_prose, var_kind_tag,
 };
 use crate::tags::{
-    expr_dimension_error_tag, normalization_kind_tag, path_error_tag, persist_error_tag,
-    promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, step_import_error_tag,
-    workspace_error_tag,
+    expr_dimension_error_tag, normalization_kind_tag, passed_over_tag, path_error_tag,
+    persist_error_tag, promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag,
+    step_import_error_tag, workspace_error_tag,
 };
 use pncad::document::Dimension;
 use pncad::tolerance::Tol;
@@ -183,7 +183,11 @@ fn var_kind_tags_are_stable() {
             VarKind::Vertex,
             VarKind::Faces,
             VarKind::Edges,
+            VarKind::ThreadTable,
+            VarKind::ThreadSize,
             VarKind::Space,
+            VarKind::Text,
+            VarKind::Font,
         ]
         .map(var_kind_tag),
         [
@@ -204,14 +208,19 @@ fn var_kind_tags_are_stable() {
             "vertex",
             "faces",
             "edges",
-            "space"
+            "thread_table",
+            "thread_size",
+            "space",
+            "text",
+            "font"
         ]
     );
 }
 
 /// What an operand slot admits is a kind's own word, or the one word
 /// of its own: the placers' `placeable`, a measure's `measured`, a
-/// clearance seat's `cleared`, a value claim's bound's `number`.
+/// clearance seat's `cleared`, a least draft's faces' `leaning`, a value
+/// claim's bound's `number`.
 #[test]
 fn slot_kind_tags_are_stable() {
     use pncad::document::{SlotKind, VarKind};
@@ -228,6 +237,7 @@ fn slot_kind_tags_are_stable() {
         "measured"
     );
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Cleared), "cleared");
+    assert_eq!(crate::errors::slot_kind_tag(SlotKind::Leaning), "leaning");
     assert_eq!(crate::errors::slot_kind_tag(SlotKind::Number), "number");
 }
 
@@ -2245,10 +2255,13 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-        thickness: 1e-12,
-        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
-    }));
+    let op = NodeErrorKind::Shell {
+        error: Box::new(ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+        }),
+        site: Box::default(),
+    };
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2312,6 +2325,7 @@ fn node_error_tags_are_the_published_words() {
         Skin => "skin",
         Loft => "loft",
         PathSweep => "path_sweep",
+        ScrewSweep => "screw_sweep",
         MissingInput => "missing_input",
         ToleranceConflict => "tolerance_conflict",
         ParamBox => "param_box",
@@ -2360,6 +2374,7 @@ fn node_error_tags_are_the_published_words() {
         Import => "import",
         ImportNotOneSolid => "import_not_one_solid",
         ImportLaneUnsupported => "import_lane_unsupported",
+        LeastDraft => "least_draft",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
@@ -2439,8 +2454,8 @@ fn inner_arm_tags_are_stable() {
         ("tube", Some("degenerate_window"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Extrude(ExtrudeError::ObliqueExtrusion)),
-        ("extrude", Some("oblique_extrusion"))
+        pair(&NodeErrorKind::Extrude(ExtrudeError::DegenerateExtrusion)),
+        ("extrude", Some("degenerate_extrusion"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
@@ -2449,10 +2464,13 @@ fn inner_arm_tags_are_stable() {
         ("transform", Some("no_carrier"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: 1e-12,
-            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
-        }))),
+        pair(&NodeErrorKind::Shell {
+            error: Box::new(ShellError::Thickness {
+                thickness: 1e-12,
+                refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+            }),
+            site: Box::default(),
+        }),
         ("shell", Some("thickness"))
     );
     assert_eq!(
@@ -2461,6 +2479,20 @@ fn inner_arm_tags_are_stable() {
             site: Box::default(),
         }),
         ("draft", Some("no_walls"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::LeastDraft {
+            error: Box::new(pncad::document::LeastDraftRefusal::NoFaces),
+        }),
+        ("least_draft", Some("no_faces"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::LeastDraft {
+            error: Box::new(pncad::document::LeastDraftRefusal::Angle(
+                pncad::topo::AskedDraft { angle: 2.0 }
+            )),
+        }),
+        ("least_draft", Some("angle"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),
@@ -2485,6 +2517,16 @@ fn inner_arm_tags_are_stable() {
             }
         )),
         ("path_sweep", Some("no_legs"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::ScrewSweep(Box::new(
+            pncad::document::ScrewSweepRefusal {
+                source: pncad::sweep::ScrewSweepError::OutlineOpen,
+                section: pncad::document::RecipeNodeId::new(0, 1),
+                segments: Vec::new(),
+            }
+        ))),
+        ("screw_sweep", Some("outline_open"))
     );
     // The blend's carrier word is the VERB, so the two words here are
     // "which blend" and "what it refused about" — the clearest case
@@ -2601,8 +2643,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     use crate::edit_payload::edit_payload;
     use pncad::document::{
         AttrKind, ContentPin, Dimension, DimensionError, Distribution, DocumentId, EditError as E,
-        FileId, Frame, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault,
-        VarName,
+        FileId, FreeValue, MetaVersionError, RecipeNodeId, SlotId, StepId, StepIdFault, VarName,
     };
     use pncad::prelude::StableName;
     use pncad::select::{EntityKind, RoleSeg};
@@ -2652,6 +2693,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
     carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetShellOpenOnNonShell { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),
@@ -2861,7 +2903,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             var: spv(),
             node: sp(1),
             declared: pncad::document::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         },
         &["node", "param", "expected", "found"],
     );
@@ -2883,6 +2925,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(&E::VarNameUnchanged { var: spv() }, &["param"]);
     carries(&E::AnonymousVarUnread { var: spv() }, &["param"]);
     carries(&E::SharedVarNeedsName { var: spv() }, &["param"]);
+    carries(&E::ThreadsUnnamed { var: spv() }, &["param"]);
     carries(&E::DeleteAnonymousVar { var: spv() }, &["param"]);
     carries(
         &E::SlotUnknownVarName {
@@ -3170,8 +3213,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["param"],
     );
     let band = pncad::geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let axis = Frame::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
-        .expect_err("a zero axis has no definite direction");
+    let refused =
+        pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band);
+    let Err(pncad::document::PlacementRefusal::Axis(axis)) = refused else {
+        panic!("a zero axis has no definite direction: {refused:?}");
+    };
     carries(&E::from(axis), &[]);
     carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the
@@ -3302,7 +3348,8 @@ fn promoted_kind_tags_are_stable() {
 #[test]
 fn import_report_row_tags_are_stable() {
     use pncad::step_import::{
-        NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
+        NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+        SnapRelation,
     };
     // The snap relation's word is the kernel's own name for it, one
     // spelling in both languages.
@@ -3330,11 +3377,18 @@ fn import_report_row_tags_are_stable() {
             "face_split_at_c0_knot",
         ),
         (
-            NormalizationKind::PlacementReMinted {
+            NormalizationKind::PlacementSnappedToIdentity {
                 transform: 9002,
                 moved_by: 4.5e-9,
             },
-            "placement_re_minted",
+            "placement_snapped_to_identity",
+        ),
+        (
+            NormalizationKind::PlacementReadAsStated {
+                transform: 9002,
+                moved_by: 4.5e-9,
+            },
+            "placement_read_as_stated",
         ),
         (
             NormalizationKind::OneRecord {
@@ -3373,6 +3427,19 @@ fn import_report_row_tags_are_stable() {
         ),
     ] {
         assert_eq!(normalization_kind_tag(&kind), word);
+    }
+    for (why, word) in [
+        (PassedOverWhy::Restated, "restated"),
+        (PassedOverWhy::Linked, "linked"),
+        (PassedOverWhy::NoMaterial, "no_material"),
+        (PassedOverWhy::NotThePartsShape, "not_the_parts_shape"),
+        (PassedOverWhy::Unheld, "unheld"),
+        (PassedOverWhy::StatesNoPlace, "states_no_place"),
+        (PassedOverWhy::NoShapeRead, "no_shape_read"),
+        (PassedOverWhy::PlacedMoreOften, "placed_more_often"),
+        (PassedOverWhy::Unknown, "unknown"),
+    ] {
+        assert_eq!(passed_over_tag(why), word);
     }
     for kind in [
         PromotedKind::Plane,
@@ -3539,7 +3606,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-7),
                 band,
-                predicate: Some(decision.predicate()),
+                predicate: decision.predicate(),
                 terminal_sliver: false,
             },
         };
@@ -4064,7 +4131,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
                 // The cause is threaded, not read: this crate projects
                 // the SUBJECT and has no word for the cause yet, which is
                 // LIB's row. `what` is production's own string, from
-                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                // `topo::contact_verify`'s Rest-ladder arm.
                 cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
                     what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
@@ -4114,7 +4181,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         },
@@ -4346,7 +4413,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4361,7 +4428,7 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
             source: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a well-ordered band"),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
                 terminal_sliver: false,
             },
         })
@@ -4643,13 +4710,13 @@ fn the_edit_and_snapshot_maps_agree_on_the_var_read_words() {
                 var: var(),
                 node: spoken.clone(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
             SnapshotError::PayloadVarKind {
                 node: spoken.clone(),
                 var: var(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
         ),
     ];
@@ -4838,7 +4905,7 @@ fn the_edge_joins_refusal_is_spelled_alike_at_every_door() {
         reading: JoinReading::Regularity(Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: Band::linear(Tol::witness()).expect("the witness band"),
-            predicate: Some(pncad::topo::EdgeJoinRead::RegularPoint.erased()),
+            predicate: pncad::topo::EdgeJoinRead::RegularPoint.erased(),
             terminal_sliver: false,
         }),
     });
@@ -6044,18 +6111,18 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 4,
+        literals: 5,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own five words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 18,
+        literals: 22,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the twenty-two words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

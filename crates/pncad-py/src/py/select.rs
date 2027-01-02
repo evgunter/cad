@@ -175,7 +175,11 @@ pub(crate) enum SegTag {
     HostFoot,
     // Any op, appended
     ConventionalVertex,
-    Copy,
+    OfPart,
+    // Shell, appended
+    RimStrip,
+    RimCrossing,
+    WallEnd,
 }
 
 impl SegTag {
@@ -239,7 +243,10 @@ impl SegTag {
             Self::HoleRim => s::SegTag::HoleRim,
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
-            Self::Copy => s::SegTag::Copy,
+            Self::OfPart => s::SegTag::OfPart,
+            Self::RimStrip => s::SegTag::RimStrip,
+            Self::RimCrossing => s::SegTag::RimCrossing,
+            Self::WallEnd => s::SegTag::WallEnd,
         }
     }
 }
@@ -398,6 +405,7 @@ impl CurveKind {
 pub(crate) enum SurfaceKind {
     Plane,
     Cylinder,
+    EllipticCylinder,
     Cone,
     Sphere,
     Spheroid,
@@ -420,6 +428,7 @@ pub(crate) fn surface_kind(kind: KSurfaceKind) -> SurfaceKind {
         KSurfaceKind::Cylinder => SurfaceKind::Cylinder,
         KSurfaceKind::Cone => SurfaceKind::Cone,
         KSurfaceKind::Sphere => SurfaceKind::Sphere,
+        KSurfaceKind::EllipticCylinder => SurfaceKind::EllipticCylinder,
         KSurfaceKind::Spheroid => SurfaceKind::Spheroid,
         KSurfaceKind::Torus => SurfaceKind::Torus,
         KSurfaceKind::Spindle => SurfaceKind::Spindle,
@@ -435,6 +444,7 @@ impl SurfaceKind {
             Self::Cylinder => KSurfaceKind::Cylinder,
             Self::Cone => KSurfaceKind::Cone,
             Self::Sphere => KSurfaceKind::Sphere,
+            Self::EllipticCylinder => KSurfaceKind::EllipticCylinder,
             Self::Spheroid => KSurfaceKind::Spheroid,
             Self::Torus => KSurfaceKind::Torus,
             Self::Spindle => KSurfaceKind::Spindle,
@@ -681,8 +691,9 @@ impl NamePat {
     /// Constrains the role path, segment for segment. Which piece of a
     /// thing a name is may be left out: `[LoftWall]` matches every piece
     /// of a loft's wall, and `[LoftWall, SubArc]` the pieces of the cut
-    /// arcs alone. A rim or a seam cut where its crease turns is not
-    /// covered yet
+    /// arcs alone. So may which stretch of a seam, or of a set of flush
+    /// edges: `[Seam]` matches each of them. A rim or a loft's seam cut
+    /// where its crease turns is not covered yet
     /// (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
     /// A seam junction's lines, a set, come in any order.
     fn path(&self, path: Vec<SegPat>) -> Self {
@@ -974,7 +985,10 @@ pub(crate) fn select_refusal(
                 error.spoken(doc)
             )
         }
-        R::Frame { name, .. } | R::LeanUnread { name, .. } | R::TurnUnread { name, .. } => {
+        R::Frame { name, .. }
+        | R::LeanUnread { name, .. }
+        | R::TurnUnread { name, .. }
+        | R::Unmarked { name, .. } => {
             let name = match crate::py::doc::name_text(py, name) {
                 Ok(t) => t,
                 Err(failed) => return failed,
@@ -1135,7 +1149,10 @@ mod growth_tripwire {
             s::SegTag::HoleRim => SegTag::HoleRim,
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
-            s::SegTag::Copy => SegTag::Copy,
+            s::SegTag::OfPart => SegTag::OfPart,
+            s::SegTag::RimStrip => SegTag::RimStrip,
+            s::SegTag::RimCrossing => SegTag::RimCrossing,
+            s::SegTag::WallEnd => SegTag::WallEnd,
         }
     }
 
@@ -1171,7 +1188,7 @@ mod growth_tripwire {
             s::CurveKind::Circle => CurveKind::Circle,
             s::CurveKind::Ellipse => CurveKind::Ellipse,
             s::CurveKind::Spiric => CurveKind::Spiric,
-            // An edge on a periodic cubic reads as its clamped view, a
+            // An edge on a periodic spline reads as its clamped view, a
             // spline: the kind a selection sees.
             s::CurveKind::Nurbs | s::CurveKind::Periodic => CurveKind::Nurbs,
         }

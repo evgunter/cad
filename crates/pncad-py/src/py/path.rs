@@ -450,6 +450,7 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::Motion(_)
         | K::Skin { .. }
         | K::Loft(_)
+        | K::ScrewSweep(_)
         | K::MissingInput { .. }
         | K::ToleranceConflict { .. }
         | K::ParamBox { .. }
@@ -490,13 +491,14 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
         | K::UnschedulableCycle
         | K::Naming(_)
         | K::FoldStep { .. }
-        | K::Shell(_)
+        | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
         | K::Draft { .. }
         | K::DraftLaneUnsupported { .. }
         | K::Import(_)
         | K::ImportNotOneSolid { .. }
         | K::ImportLaneUnsupported { .. }
+        | K::LeastDraft { .. }
         | K::WitnessBifurcation(_)
         | K::Part { .. }
         | K::Mate(_)

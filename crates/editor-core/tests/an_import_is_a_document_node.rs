@@ -11,7 +11,7 @@
 use crate::fixture::{self, len};
 use editor_core::appearance::{Attr, Rgba8};
 use editor_core::names::imported::{FaceOrigin, FaceSource, ImportedCell, ImportedOrigin};
-use editor_core::names::{EntityKey, EntityRef};
+use editor_core::names::{EntityKey, EntityRef, PlacedPart, Qualifier};
 use editor_core::{
     AuthoredNode, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, FileId, FileIdBreak,
     ImportFile, ImportUncertainty, Maintenance, Node, NodeErrorKind, Operand, PersistError,
@@ -99,6 +99,14 @@ fn stated_faces(bytes: &[u8]) -> Vec<u64> {
         .collect()
 }
 
+/// `faces` opened.
+fn opening(faces: Operand) -> editor_core::ShellOpen<editor_core::Formula> {
+    editor_core::ShellOpen::Faces(topo::Opening {
+        faces,
+        mode: topo::OpeningMode::Flat,
+    })
+}
+
 /// A document of the cube imported, shelled open at one of its faces, and
 /// that face painted: the document, the import, the shell and the face.
 fn opened_cube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, StableName) {
@@ -113,7 +121,7 @@ fn opened_cube_in(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, S
         doc,
         Node::Shell {
             thickness: len(0.125),
-            open: Operand::select(Operand::output(node, 0), vec![top.clone()]),
+            open: opening(Operand::select(Operand::output(node, 0), vec![top.clone()])),
         },
     );
     let doc = edited(
@@ -141,7 +149,7 @@ fn a_name_under_a_file_nobody_minted_is_refused() {
     let shell = DocEdit::InsertNode {
         node: Box::new(Node::Shell {
             thickness: len(0.125),
-            open: Operand::select(Operand::output(node, 0), vec![name]),
+            open: opening(Operand::select(Operand::output(node, 0), vec![name])),
         }),
         fresh: Vec::new(),
     };
@@ -632,5 +640,156 @@ fn a_name_of_a_replaced_file_refuses_a_split_and_an_inline() {
             assert_eq!((name.name(), file), (&top, was));
         }
         other => panic!("expected NameOnReplacedFile, got {other:?}"),
+    }
+}
+
+// ---- What is done to its names. ----
+
+/// **An instance marks the names of an imported body as any other's**
+/// (names README, N1): under the mark stands the part's own name, in the
+/// part's file id. The host answers for no id there, so it paints such a
+/// name and is saved, whether or not it minted the same id itself; its own
+/// file, replaced, strands its own names and none of the part's; and an
+/// inline gives the file an id of the host's. Red if the file of a marked
+/// name were read as the host's.
+#[test]
+fn an_instances_copy_of_an_imported_cell_is_named_under_its_mark() {
+    use crate::fixture::resolver::{PartStore, with_resolver};
+    let whole = |doc| {
+        let (doc, node) = fixture::insert(doc, import(CUBE));
+        let (doc, _) = fixture::place(doc, node);
+        (doc, node)
+    };
+    let paint = |doc: &ProfileDoc, at, name: &StableName| DocEdit::SetAppearance {
+        body: doc.output(at, 0).unwrap(),
+        name: name.clone(),
+        attr: Attr::Color(Rgba8::opaque(200, 30, 30)),
+    };
+    let (part, there) = whole(empty("part"));
+    let theirs = face(&eval(&part), there, stated_faces(CUBE)[0]);
+    let file = file_id(&part, there);
+    let mut store = PartStore::default();
+    let doc_ref = store.insert(fixture::assemble_world_copies(part), Tol::witness());
+    let opts = with_resolver(store.clone());
+    let instance = |doc| fixture::insert_pinned(doc, fixture::mated_instance(doc_ref), &opts);
+
+    // A host that minted no such file, and one whose own first import is
+    // under the very id that the part's is.
+    let (bare, at) = instance(empty("host"));
+    let (held, own) = fixture::insert(empty("host"), import(CUBE));
+    assert_eq!(
+        file_id(&held, own),
+        file,
+        "the premise: one id, two documents"
+    );
+    let (held, beside) = instance(held);
+
+    for (doc, at, mints) in [(bare, at, false), (held, beside, true)] {
+        assert_eq!(doc.mint().has_file(file), mints);
+        let ev = fixture::run(&doc, &opts);
+        let marked = PlacedPart { instance: at }.marked(theirs.clone());
+        let faces = names(&ev, at, EntityKind::Face);
+        assert_eq!(faces.len(), 6);
+        assert!(faces.contains(&marked), "{faces:?}");
+
+        let painted = edited(&doc, &paint(&doc, at, &marked));
+        let text = save(&painted, Tol::witness()).expect("saves");
+        assert_eq!(load(&text, Tol::witness()).expect("loads"), painted);
+        if mints {
+            let replaced = apply(
+                &edited(&painted, &paint(&painted, own, &theirs)),
+                &DocEdit::ReplaceImportFile {
+                    node: own,
+                    file: ImportFile::new(NOTCHED),
+                },
+                Tol::witness(),
+            )
+            .expect("replaces");
+            let stranded: Vec<_> = (replaced.maintenance.iter())
+                .map(|m| match m {
+                    Maintenance::StrandedAppearance { name, took, .. } => (name.name(), *took),
+                    other => panic!("only the host's own paint strands, got {other:?}"),
+                })
+                .collect();
+            assert_eq!(stranded, [(&theirs, Took::File)]);
+        }
+
+        let store = std::sync::Arc::new(store.clone());
+        let inlined = editor_core::inline(
+            &painted,
+            at,
+            &(store as std::sync::Arc<dyn editor_core::PartResolver>),
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("inlines: {e}"));
+        let here = inlined.node_map[&there];
+        assert_eq!(inlined.file_map[&file], file_id(&inlined.doc, here));
+        assert_ne!(inlined.file_map[&file], file);
+        let painted: Vec<_> = (inlined.doc.appearance().iter())
+            .map(|(key, _)| (key.name.node, said_cell(&key.name).file))
+            .collect();
+        assert_eq!(painted, [(here, inlined.file_map[&file])]);
+    }
+}
+
+/// **An imported face or edge that an operation divides is a parent like any
+/// other** (names README, N2): each part is its name with what tells the part,
+/// the walls that bound a face's and the ends of an edge's, and no part has
+/// the name that the whole had. Red if a part's name lost the entity of the
+/// file, or the whole's name stayed on one.
+#[test]
+fn a_part_of_an_imported_cell_says_which_it_is() {
+    let (doc, node) = fixture::insert(empty("divided"), import(CUBE));
+    let slot = fixture::desc(vec![vec![
+        (0.375, -1.0),
+        (0.625, -1.0),
+        (0.625, 2.0),
+        (0.375, 2.0),
+    ]]);
+    let (doc, slot) = fixture::insert(doc, Node::Profile(slot));
+    let (doc, slot) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: slot.into(),
+            distance: len(2.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, slot) = fixture::slid(doc, node, slot, [0.0, 0.0, 0.5]);
+    let (doc, cut) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: node.into(),
+            tool: slot.into(),
+        },
+    );
+    let ev = eval(&doc);
+    for (kind, divided) in [(EntityKind::Face, 1), (EntityKind::Edge, 2)] {
+        let kept = names(&ev, cut, kind);
+        let mut parts = std::collections::BTreeMap::<StableName, usize>::new();
+        for name in &kept {
+            if let [whole @ RoleSeg::Imported(_), RoleSeg::Fragment(told)] = name.path.as_slice() {
+                assert!(
+                    match kind {
+                        EntityKind::Face =>
+                            matches!(told, Qualifier::Borders(walls) if walls.len() == 1),
+                        _ => matches!(told, Qualifier::Ends(ends) if ends.len() == 2),
+                    },
+                    "{name:?}"
+                );
+                let mut of = name.clone();
+                of.path = vec![whole.clone()];
+                *parts.entry(of).or_default() += 1;
+            }
+        }
+        assert_eq!(
+            parts.values().copied().collect::<Vec<_>>(),
+            vec![2; divided]
+        );
+        let was = names(&ev, node, kind);
+        for whole in parts.keys() {
+            assert!(was.contains(whole), "{whole:?}");
+            assert!(!kept.contains(whole), "{whole:?} is on a part");
+        }
     }
 }

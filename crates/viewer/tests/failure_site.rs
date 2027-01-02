@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Doc, Frame, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
+    Bodies, BodyRead, Doc, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
 use viewer::nodes::RowStatus;
@@ -45,15 +45,24 @@ fn world_block(
     common::world_copy(&doc, body, tol)
 }
 
-/// The block side, and a block `SIDE` square and `SIDE` tall at the
-/// origin, with a pocket sunk up into it from its bottom face: the
-/// document, the block and the pocketed block.
+/// The side of [`pocketed`]'s block.
 const SIDE: f64 = 0.02;
 
+/// A block [`SIDE`] square and [`SIDE`] tall at the origin, with a pocket
+/// sunk up into it from its bottom face by a box whose walls are splines,
+/// so that its rim says no side of that face: the document, the block and
+/// the pocketed block.
 fn pocketed(name: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let doc = Doc::empty_derived(name, tol);
     let (doc, block) = world_block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
-    let (doc, pocket) = world_block(&doc, [0.001, 0.015], [0.004, 0.004], SIDE / 2.0, tol);
+    let outline = vec![
+        (0.001, 0.015),
+        (0.005, 0.015),
+        (0.005, 0.019),
+        (0.001, 0.019),
+    ];
+    let (doc, pocket) = crate::fixture::spline_walled(doc, outline, SIDE / 2.0);
+    let (doc, pocket) = common::world_copy(&doc, pocket, tol);
     let (doc, pocketed) = common::inserted(
         &doc,
         Node::Subtract {
@@ -417,7 +426,7 @@ fn the_site_follows_a_free_moved_stand_in() {
         SessionOp::BeginFreeMove { node: body },
         SessionOp::PreviewFreeMove {
             node: body,
-            frame: Frame::translation([0.0, 0.0, lift]),
+            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
         },
     ] {
         let outcome = session.perform(op.clone());
@@ -709,7 +718,12 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: cube,
-            path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                pncad::prelude::CapEnd::End,
+                geom_core::Tol::witness(),
+            )],
         },
         node: cube,
         body: 0,
@@ -734,7 +748,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         SessionOp::BeginFreeMove { node: cube },
         SessionOp::PreviewFreeMove {
             node: cube,
-            frame: Frame::translation([0.0, 0.0, lift]),
+            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
         },
     ] {
         let outcome = session.perform(op.clone());
