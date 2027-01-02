@@ -226,3 +226,16 @@ large sum at a small place, and ends up to 28ε off where main is exact, refuses
 where main builds, and can leave a union in two solids. The survey drew only
 outlines that stay near their written height. The author widens it, and looks for
 a form that is never worse than either. Leaving main's pen is a possible answer.
+
+## 2027-01-02, 17:05Z: the pen's new form, and shallow legs reopened
+
+- **The pen** (`lever/pen-from-written-fix`): a tip is its last written numbers
+  and the steps since, summed once by a new `Real::sum`. `Sym` is numbered by the
+  base's sum, so it agrees with `f64` bit for bit. The swept arc's chord is out:
+  it gained nothing that anyone draws, and it caused both MINORs. The cost of n
+  steps with nothing written is to be measured before the freeze.
+- **The 15:05Z decision on shallow legs is withdrawn.** It rested on a survey in
+  which nothing passed the headroom at 1e-9. The wider one has a 1 km leg and then
+  1:100000 past it, silently, on main too. The row
+  (`a-shallow-leg-after-long-ones-ends-past-the-headroom`) goes to P1 with its own
+  unit: the cure first, and a typed refusal where a cure doesn't reach.
