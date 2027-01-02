@@ -552,6 +552,7 @@ fn nurbs_patch<T: Decide, R>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::super::net::{RVec3, lines_collapsed_by};
+    use super::super::run::LaneEnd;
     use super::*;
     use crate::props::quad::test_target::{CALIBRATING_FACE_WORK, met, patch, to_target};
 

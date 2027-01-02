@@ -1436,8 +1436,8 @@ refuses `ApproxLaneUnsupported`.
 that reads it needs.** The enclosure is sound, and its first reading is a
 fixed grid's. A question whose answer waits on the area narrows it, block
 by block where its width lies, as it narrows a volume
-(`src/props/quad/area_blocks.rs`), and nobody pays for a tighter one than a
-question needs. That is by decision (Ev). *Not yet:* no question asks for the
+(`src/props/quad/area_blocks.rs`). By decision (Ev), a tighter one is built when
+a caller needs it. *Not yet:* no question asks for the
 area itself, to a width of its own
 (`work/quad/a-measured-area-has-no-width-asked-of-it.md`).
 
