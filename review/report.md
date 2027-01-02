@@ -95,8 +95,8 @@ its middle alone.
    real and a dual owes no certificate, so I see no wrong answer from it. It is for the author to
    say why DL5.3 does not reach it.
 2. **`Sym<Dual64>` is shut out of `curved_face*`.** DEMONSTRATED, sure. It is `Decide`, which was
-   the bound, and is not `EdgeRule` (`t6_scalars` holds both; the line that does not compile is a comment there). Nobody in
-   the tree measures a face at it. `read_exactly` has an arm for it.
+   the bound, and is not `EdgeRule` (`t6_scalars` holds both; the
+   line that does not compile is a comment there). Nobody in the tree measures a face at it. `read_exactly` has an arm for it.
 3. **`HALVINGS`' comment is false from 1e8 to one.** DEMONSTRATED by a port, sure.
    `rule.rs:107-112`. The branch's place is `acosh` of `1 + κ²/2`, which rounds to 1 at 1e8, so the
    branch reads as on the real line and the walk goes to its full depth there, and not "only past
@@ -141,9 +141,11 @@ its middle alone.
    A face of one loop aslant that holds both poles refuses `SenseContradicted`, as the certified
    quadrature does, so I have no rate there.
 2. **`DualInterval`: the rate held, the value broken (MINOR 1).** At points the truth is in every
-   rate's enclosure. Over boxes, 169 faces of widths to 3e-10 were read and every
-   rate held it at five places in the box. A wider box is refused and never misread: of 100 faces
-   at widths from 1e-4 to 2, none was read. The rule's own error (`review/rule_error.py`, the walk
+   rate's enclosure. Over boxes the test
+   is narrow. 169 of 300 faces were read at widths from 1e-13 to 3e-10, and every rate's enclosure
+   held the truth at five places in the box. Of 400 faces at wider boxes, to 2, one was read (one
+   parameter, 1.7e-4 wide), and it held too. The others were refused, mostly as undecided against
+   the band, so I say nothing of a wide box that is read. The rule's own error (`review/rule_error.py`, the walk
    ported and summed at 45 digits over 270 circles, 1e-3 to 1e3): at most 5e-22 of the value's
    scale and 1.2e-20 of a rate's. The derivation: on the ellipse of `ρ = 8 + √63` the error is
    `64/15·M·ρ⁻¹⁶/(1 − ρ⁻²)`, 2.5e-19·M. A rate has `w` in a denominator, so `M` is unbounded on
