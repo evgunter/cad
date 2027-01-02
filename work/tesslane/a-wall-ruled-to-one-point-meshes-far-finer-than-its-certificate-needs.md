@@ -101,3 +101,8 @@ deviation 0.52, 0.59 and 0.69.
 
 What still takes the general lattice is
 `work/tesslane/a-spline-cone-with-a-hole-or-a-cut-apex-takes-the-general-lattice.md`.
+
+A ruling is laid to no point past another on the same side of the wall. Where a
+neighbour chords the ruling between them, the points are one line in space, and
+laid past one of them it made a triangle with no winding: 4 of 81 cut ducts
+refused `UnresolvedWinding` before that.

@@ -7,7 +7,9 @@ use std::collections::BTreeSet;
 use geom::NurbsCurve3;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
-use sweep::test_support::{rectangle_to_circle, sketch_from_axes, stacked_at};
+use sweep::test_support::{
+    cylinder_of_arcs_at, finished, rectangle_to_circle, sketch_from_axes, stacked_at,
+};
 use sweep::{LoftMatch, loft_body, sweep_body};
 use topo::AtRestBody;
 
@@ -127,6 +129,27 @@ fn a_wall_ruled_to_one_point_costs_its_rims_chords() {
             );
         }
     }
+}
+
+/// **A wall ruled to one point meshes beside a neighbour that chords the
+/// ruling between them.** A post cut through the duct leaves the one wall a
+/// fan and gives the other, which lost its point or has a notch, points all
+/// along that side. They are one line in space.
+///
+/// *Breaks if* a ruling is laid past a point of the side it runs along: the
+/// three make a triangle that has no winding, and the face refuses.
+#[test]
+fn a_wall_ruled_to_one_point_meshes_beside_a_side_with_points_along_it() {
+    let tol = Tol::witness();
+    // Of nine posts tried, the one whose side reads a rounding off its line.
+    let post = cylinder_of_arcs_at(2, 1.0, Point2::new(4.5, 4.5), -3.0, 12.0, tol);
+    let cut = topo::subtract(&duct(), &finished("the post", post, tol), tol).expect("cuts");
+    let cut = finished("the cut duct", cut.body().unwrap().body.clone(), tol);
+    assert_eq!(
+        faces(&cut, 3e-1).len(),
+        12,
+        "the duct's ten faces and the post's two"
+    );
 }
 
 /// **No wall's grid has more cells than one step pair for the whole of it

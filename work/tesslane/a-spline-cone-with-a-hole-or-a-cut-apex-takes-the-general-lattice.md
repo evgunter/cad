@@ -32,7 +32,7 @@ at height 6, after one subtraction:
 | a bore across it | 3e-1, 3e-2, 5e-3 | 7208, 38492, 185584 | 2036, 16598, 94364 |
 | a cylinder along its axis | 3e-1, 3e-2, 5e-3 | 7058, 37980, 184522 | 734, 5388, 29822 |
 
-Every one of the 20 cut ducts that were tried meshes at all three deltas; the
+Every one of the 81 cut ducts that were tried meshes at all three deltas; the
 cost is triangles alone.
 
 ## What would settle it

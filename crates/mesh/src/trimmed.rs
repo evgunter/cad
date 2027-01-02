@@ -1551,17 +1551,39 @@ impl TrimmedFace<'_> {
     /// each ruling is inside it, and one that the triangulation will not
     /// take is left out: the certificate reads the triangles that are there.
     /// Like the crease lines they are no side of the face.
+    ///
+    /// **A side that runs along a ruling is that ruling.** Another is laid to
+    /// no point that the boundary reaches from one nearer the apex on the same
+    /// ruling ([`Self::along_a_ruling`]): the points between are on it in
+    /// space, and a rounding off it in the plane, so it would cut them off in
+    /// triangles of three points of one line.
     fn lay_rulings(&self, at: &mut Cdt) {
         let is_apex = |i: usize| self.singular.contains(&self.polygon.points[i].2);
         let Some(apex) = (0..at.handles.len()).find(|&i| is_apex(i)) else {
             return;
         };
+        let p = self.polygon;
         for i in (0..at.handles.len()).filter(|&i| !is_apex(i)) {
+            if [p.prev(i), p.next(i)]
+                .into_iter()
+                .any(|near| !is_apex(near) && self.along_a_ruling(apex, near, i))
+            {
+                continue;
+            }
             let (from, to) = (at.handles[apex], at.handles[i]);
             if from != to {
                 let _ = at.cdt.try_add_constraint(from, to);
             }
         }
+    }
+
+    /// Whether the polygon's points `near` and `far` are on one ruling from the
+    /// point `apex`, `near` the nearer: the three are one line in space, as far
+    /// as a triangle's winding can tell ([`crate::validate::resolved_normal`]).
+    fn along_a_ruling(&self, apex: usize, near: usize, far: usize) -> bool {
+        let at = [apex, near, far].map(|i| self.shared[self.polygon.points[i].2 as usize]);
+        (at[1] - at[0]).norm() < (at[2] - at[0]).norm()
+            && crate::validate::resolved_normal(at).is_err()
     }
 
     /// The emit pass: even-odd interior flags, the kept grid points
