@@ -13,9 +13,9 @@
 // Gated to the readings it checks: the census and the touch analysis.
 test_utils::gated_to![
     "crates/topo/src/census.rs",
-    "crates/topo/src/census",
+    "crates/topo/src/census/",
     "crates/topo/src/link.rs",
-    "crates/topo/src/link",
+    "crates/topo/src/link/",
 ];
 
 use super::*;
