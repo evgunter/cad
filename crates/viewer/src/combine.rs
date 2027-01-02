@@ -1392,6 +1392,8 @@ impl Repicking {
             // A revolve's line is picked by the tool that picks it for a
             // new one (`crate::axispick::AxisTool`).
             O::AxisLine => None,
+            // No picking writes a string or a font.
+            O::Text(_) | O::Font(_) => None,
             // No node's operand rows hold these.
             O::Input | O::Of | O::Axis | O::Face => None,
         }

@@ -825,6 +825,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::RepeatedProfile { .. }
         | K::ProfileReplay { .. }
         | K::ProfileLaneReplay { .. }
+        | K::Text { .. }
         | K::Trace { .. }
         | K::Extrude { .. }
         | K::Revolve { .. }
