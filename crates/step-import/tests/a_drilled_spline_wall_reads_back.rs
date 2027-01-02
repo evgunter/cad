@@ -317,3 +317,47 @@ fn a_countersunk_wall_printed_to_nine_digits_reads_back() {
     );
     comes_back(&native, &cut_to(&text.unwrap(), 9, 1e-9), 1e-9);
 }
+
+/// A loft of two rectangles, whose wall at `+x` is a flat spline leaning by
+/// 0.18 rad, drilled by a rod of radius `r` that leans past it by `lean`.
+fn drilled_along(r: f64, lean: f64) -> Body<f64> {
+    let sections = [(1.0, 0.8, -1.0), (1.4, 1.12, 1.2)].map(|(x, y, z)| {
+        let corners = [(-x, -y), (x, -y), (x, y), (-x, y)].map(|(x, y)| Point2::new(x, y));
+        let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
+        Profile::new(plane, vec![RawLoop::polygon(corners)])
+            .validate(tol())
+            .unwrap()
+    });
+    let lofted = sweep::loft_profiles(&sections, &sweep::LoftMatch::InOrder, 1, tol()).unwrap();
+    let side = [(0.0, -0.1), (r, -0.1), (r, 3.0), (0.0, 3.0)];
+    let side = side.map(|(r, x)| (Point2::new(r, x), 0.0)).to_vec();
+    let rod = at_rest(&ts::revolved_about_y(side, Revolution::Full, tol()));
+    let up = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), FRAC_PI_2);
+    let up = geom_core::test_support::rigid(&up, tol());
+    let rod = at_rest(&topo::transform_rigid(&rod, &up).unwrap());
+    let by = (0.4_f64 / 2.2).atan() + lean;
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), by);
+    let turn = geom_core::test_support::rigid(&turn, tol());
+    let rod = at_rest(&topo::transform_rigid(&rod, &turn).unwrap());
+    let to = geom_core::RigidMotion::translation(Vec3::new(0.95, 0.05, -0.5)).unwrap();
+    let rod = at_rest(&topo::transform_rigid(&rod, &to).unwrap());
+    match topo::subtract(&at_rest(&lofted.body), &rod, tol()).unwrap() {
+        BooleanResult::Body(r) => (*r.body).clone(),
+        other => panic!("a hole leaves a body: {other:?}"),
+    }
+}
+
+/// **An edge of a flat spline wall drilled at a small angle reads back from a
+/// file of few digits**: the wall reads as a plane and its section with the
+/// drill as an ellipse, which the printed curve stands past the file's
+/// uncertainty from, though it is within it of the wall and of the drill.
+#[test]
+fn a_flat_wall_drilled_at_a_small_angle_reads_back() {
+    let native = drilled_along(0.05, 0.3);
+    let text = step_export::step_string(
+        &at_rest(&native),
+        &step_export::StepOptions::default(),
+        tol(),
+    );
+    comes_back(&native, &cut_to(&text.unwrap(), 9, 1e-8), 1e-8);
+}

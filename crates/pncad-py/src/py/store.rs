@@ -26,12 +26,12 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString};
 
+use super::run_tol;
 use crate::errors::ErrorClass;
 use crate::py::doc::persist_err;
 use crate::py::typed_err;
 use crate::tags::workspace_error_tag;
 use pncad::document as d;
-use pncad::tolerance::Tol;
 use pncad::workspace as ws;
 
 /// Parse the canonical 32-hex-digit identity spelling.
@@ -492,7 +492,7 @@ impl History {
     fn state(&self, py: Python<'_>, name: &HistoryNodeId) -> PyResult<super::doc::Doc> {
         let node = self.held(name)?;
         self.area
-            .state(self.id, node.pin, Tol::witness())
+            .state(self.id, node.pin, run_tol()?)
             .map(|inner| super::doc::Doc {
                 inner,
                 maintenance: Vec::new(),
@@ -663,7 +663,7 @@ impl Workspace {
     ///
     /// Raises `WorkspaceError`, typed.
     fn resolve(&self, py: Python<'_>, reference: &DocRef) -> PyResult<super::doc::Doc> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.inner
             .resolve(&reference.0, tol)
             .map(|inner| super::doc::Doc {
@@ -684,7 +684,7 @@ impl Workspace {
     /// Raises `WorkspaceError`, typed: `unknown_id` for an id the scan
     /// never saw, `load` or `pin` for a head that does not read.
     fn head(&self, py: Python<'_>, id: &str) -> PyResult<(super::doc::Doc, ContentPin)> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.inner
             .head(document_id(id)?, tol)
             .map(|(inner, pin)| {
@@ -705,7 +705,7 @@ impl Workspace {
     ///
     /// Raises `WorkspaceError`, typed, as `head`.
     fn current_pin(&self, py: Python<'_>, id: &str) -> PyResult<ContentPin> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.inner
             .head(document_id(id)?, tol)
             .map(|(_, pin)| ContentPin(pin))
@@ -737,7 +737,8 @@ impl Workspace {
         let err = |e: ws::WorkspaceError| workspace_err(py, &e);
         let area = ws::HistoryArea::over(Arc::clone(self.inner.store())).map_err(err)?;
         let has_head = self.inner.documents().contains_key(&id);
-        let head = has_head.then(|| self.inner.head(id, Tol::witness()));
+        let tol = run_tol()?;
+        let head = has_head.then(|| self.inner.head(id, tol));
         let (attached, head_refused) = match head {
             Some(Ok((_, pin))) => (area.attach(id, pin).map_err(err)?, None),
             refused => {
@@ -807,7 +808,7 @@ impl Workspace {
         from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
         slf.borrow_mut()
@@ -845,7 +846,7 @@ impl Workspace {
         from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let replaces = self::replaces(replaces)?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
@@ -903,7 +904,7 @@ impl Workspace {
         from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<String> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let replaces = self::replaces(replaces)?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
@@ -954,7 +955,7 @@ impl Workspace {
         from_: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<(String, String)> {
         let py = slf.py();
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let sources = self::sources(from_)?;
         let missing = self::missing(missing)?;
         slf.borrow_mut()
@@ -997,7 +998,7 @@ impl Workspace {
         doc: &super::doc::Doc,
         id: &str,
     ) -> PyResult<Vec<super::doc::DocEdit>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         ws::update_to_store(&doc.inner, document_id(id)?, &self.inner, tol)
             .map(|edits| {
                 edits
@@ -1057,7 +1058,7 @@ pub(crate) fn random_document_id(py: Python<'_>) -> PyResult<String> {
 /// Raises `PersistError`, typed.
 #[pyfunction]
 pub(crate) fn canonical_bytes(py: Python<'_>, doc: &super::doc::Doc) -> PyResult<Py<PyBytes>> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let bytes = d::canonical_bytes(&doc.inner, tol).map_err(|err| persist_err(py, &err))?;
     Ok(PyBytes::new(py, &bytes).unbind())
 }
@@ -1067,7 +1068,7 @@ pub(crate) fn canonical_bytes(py: Python<'_>, doc: &super::doc::Doc) -> PyResult
 /// Raises `PersistError`, typed.
 #[pyfunction]
 pub(crate) fn content_pin(py: Python<'_>, doc: &super::doc::Doc) -> PyResult<ContentPin> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     d::content_pin(&doc.inner, tol)
         .map(ContentPin)
         .map_err(|err| persist_err(py, &err))

@@ -2,7 +2,8 @@
 id: one-fillet-verb-draws-every-piece-at-its-own-step
 kind: unit
 title: fillet(from, r, to) takes both its sides and draws every piece at its own step
-status: review
+status: closed
+closed: 2027-01-02
 opened: 2026-12-26
 priority: P1
 cost: H
@@ -14,7 +15,7 @@ pr: 11378
 A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The spec is `docs/PATHS-DESIGN.md` §2 *Fillet* and
 *Closure* (the seam fillet), and §2a item 4.
 
-**It does not land alone.** Rust has no overloading, so the new verb takes
+**It lands under a working name.** Rust has no overloading, so the new verb takes
 the name `fillet` only when the old one goes. This unit builds it in
 `crates/profile` under the working name `fillet_one`, and
 `the-four-fillet-verbs-and-their-arrival-states-retire` stacks on it, renames it and deletes the four old verbs. This unit

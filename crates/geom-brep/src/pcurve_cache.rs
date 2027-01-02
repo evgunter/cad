@@ -184,7 +184,7 @@ use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
 use geom_core::k_stats::{
-    AttemptEnd, Ended, ProofSought, Replayable, decide, read_in_turn, run_replayable,
+    AttemptEnd, BandSide, Ended, ProofSought, Replayable, decide, read_in_turn, run_replayable,
 };
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
@@ -9966,6 +9966,194 @@ pub(crate) fn conic_miss<T: Real>(carrier: &Curve3<T>, wall: &RoundWall<T>) -> O
     Some(centre + off(1).min(off(-1)))
 }
 
+/// **How far a conic turns with its wall's axis**, signed, in metres
+/// (`ChartClass::Orientation`'s margin): the area of its radial pair on the
+/// image `wall`, over the radius. Zero for a conic in a plane along the axis,
+/// and within the band for one too small beside the wall for its turn to show.
+fn conic_orientation<T: Real>((a_r, b_r): (Vec3<T>, Vec3<T>), wall: &RoundWall<T>) -> Margin<T> {
+    Margin::over_lever(a_r.cross(b_r).dot(wall.frame.axis()), wall.radius)
+}
+
+/// **A conic edge of an elliptic wall, as the wall's plane section turned
+/// from the edge's own start** ([`section_arc`]): at the eccentric anomaly
+/// `δ` past the start it stands `climb·sin δ − level·(1 − cos δ)` above it.
+pub(crate) struct SectionArc<T> {
+    /// The signed turn of the eccentric anomaly, start to end.
+    pub(crate) turn: T,
+    /// The start's height above the conic's centre.
+    pub(crate) level: T,
+    /// The height's rate in the anomaly at the start.
+    pub(crate) climb: T,
+}
+
+/// **What a conic edge of an elliptic wall is there** ([`wall_conic`]).
+pub(crate) enum WallConic<T> {
+    /// The wall's own plane section, over the edge.
+    Section(SectionArc<T>),
+    /// It turns about the axis by no more than the band, and its height moves
+    /// off its centre's by no more.
+    Level,
+    /// It turns about the axis by no more than the band, and its height moves
+    /// past it: a conic lying along the wall, which holds to it over about the
+    /// square root of the band.
+    Along,
+}
+
+/// **Which edge of an elliptic wall a conic is** ([`WallConic`]): one shown to
+/// turn about the axis ([`conic_orientation`]) is read as the wall's section
+/// ([`section_arc`]), and one shown not to by whether its height moves.
+///
+/// # Errors
+///
+/// As [`section_arc`]; and by the class's name, a turn or a height known only
+/// to within more than the band.
+pub(crate) fn wall_conic<T: Decide>(
+    carrier: &Curve3<T>,
+    edge: (T, T, bool),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<WallConic<T>, PcurveCertifyError> {
+    if let Some(arc) = section_arc(carrier, edge, surface, band)? {
+        return Ok(WallConic::Section(arc));
+    }
+    read_edge_incidence(carrier, edge.0, edge.1, surface, band)?;
+    let (Some(conic), Some(frame)) = (carrier.conic(), surface.frame()) else {
+        unreachable!("wall_conic: a conic on an elliptic cylinder's wall")
+    };
+    // Whether its height is known to stay within the band, and not whether it
+    // is known to move: a height open between the two is refused as that.
+    let (a, b) = conic.semi_diameters();
+    let rise = harmonic_sup_scalar(a.dot(frame.axis()), b.dot(frame.axis()));
+    Ok(
+        match past_band(ChartClass::CylinderAxial, Margin::of(rise), band)? {
+            BandSide::Past => WallConic::Along,
+            BandSide::Within(_) => WallConic::Level,
+        },
+    )
+}
+
+/// Whether a class's `length` lies past the band, or its refusal by name.
+fn past_band<T: Decide>(
+    class: ChartClass,
+    length: Margin<T>,
+    band: Band,
+) -> Result<BandSide, PcurveCertifyError> {
+    geom_core::k_stats::decide_past(class, length, band).map_err(|cause| {
+        PcurveCertifyError::Escalated {
+            check: PcurveCheck::ChartClass,
+            sample: 0,
+            cause: cause.erased(),
+        }
+    })
+}
+
+/// **The edge of a conic over `[t0, t1]`, run `forward` or back, read as a
+/// plane section of the elliptic `surface`**: the section's arc, shown to
+/// follow the edge over its span and not only to hold its points on the
+/// wall. A circle that touches the wall is on it for a short way and turns
+/// about its axis at another rate.
+///
+/// A point of the conic keeps its height on the arc, so the two stand apart
+/// by a harmonic square to the axis, whose size over the span is bounded
+/// twice, and the lesser taken:
+///
+/// - from the edge's start, by the two's distance there, their rates' over
+///   the sine of the span and their bends' over its versine, which keep an
+///   edge a small part of a section kilometres long from reading the
+///   rounding of its far side;
+/// - over the whole conic ([`conic_miss`]), as check 4 meters the edge's
+///   stored image. That section is turned as the conic is, and not from the
+///   edge's start, so where only this bound holds, the arc returned can stand
+///   off the edge along the wall by more, on a flat section some tens of the
+///   band
+///   (`work/lathe/a-flat-sections-edge-is-measured-from-its-start-where-the-whole-conics-bound-shows-it.md`).
+///
+/// Either bound shows that the edge is on the wall, so that is not asked apart:
+/// it is read ([`read_edge_incidence`]) only to name an edge that neither bound
+/// shows. `None` for a conic that turns about the axis by no more than the band
+/// ([`conic_orientation`]), on the wall or off it.
+///
+/// # Errors
+///
+/// As [`read_edge_incidence`], for an edge not shown on the wall; and a
+/// residual past the band, or in it, for one that is on it and is not shown to
+/// follow its section.
+fn section_arc<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1, forward): (T, T, bool),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<Option<SectionArc<T>>, PcurveCertifyError> {
+    let (Some(conic), Some(wall), Surface::EllipticCylinder { frame, section }) =
+        (carrier.conic(), RoundWall::of(surface), surface)
+    else {
+        unreachable!("section_arc: a conic on an elliptic cylinder's wall")
+    };
+    let (a, b) = conic.semi_diameters();
+    let mapped = |v: Vec3<T>| {
+        let v = wall.vector(v);
+        v - wall.frame.axis() * v.dot(wall.frame.axis())
+    };
+    let orientation = conic_orientation((mapped(a), mapped(b)), &wall).value();
+    let turns = Margin::of(orientation.abs());
+    if let BandSide::Within(_) = past_band(ChartClass::Orientation, turns, band)? {
+        return Ok(None);
+    }
+    // copysign-mint: asked — which way a conic shown to turn about the axis turns
+    let sense = orientation.unit_sign();
+    let (from, to, along) = if forward {
+        (t0, t1, T::one())
+    } else {
+        (t1, t0, -T::one())
+    };
+    let axis = frame.axis();
+    let radial = |v: Vec3<T>| v - axis * v.dot(axis);
+    let two = T::from_f64(2.0);
+    // The conic about its centre at the start, and its rate there.
+    let (s, c) = from.sin_cos();
+    let (out, ahead) = (a * c + b * s, b * c - a * s);
+    // The section about the axis there, and its rate in the anomaly.
+    let start = carrier.eval(from) - frame.origin();
+    let (x, y) = section.unit_of(frame, start);
+    let square = x.powi(2) + y.powi(2);
+    let far = square.sqrt();
+    let (x, y) = (x / far, y / far);
+    let (along_u, along_v) = (
+        frame.u_ref() * section.semi_u(),
+        frame.v_ref() * section.semi_v(),
+    );
+    let (at, on) = (along_u * x + along_v * y, along_v * x - along_u * y);
+    let span = t1 - t0;
+    let sine = (span - T::pi() / two).select_le_zero(span.sin(), T::one());
+    let versine = (span - T::pi()).select_le_zero((span / two).sin().powi(2) * two, two);
+    // The start stands off the section along its own ray from the axis, by
+    // `ρ − 1` of the section's point there: read so, and not as a difference
+    // of the two points, an enclosure carries the start's width once.
+    let standoff = at.norm() * ((square - T::one()) / (far + T::one())).abs();
+    let from_start =
+        standoff + (radial(ahead) - on * sense).norm() * sine + (radial(out) - at).norm() * versine;
+    let bound = conic_miss(carrier, &wall).map_or(from_start, |whole| from_start.min(whole));
+    let turn = sense * along * span;
+    let end = || {
+        let (s, c) = turn.sin_cos();
+        (radial(carrier.eval(to) - frame.origin()) - (at * c + on * s)).norm()
+    };
+    if let Err(refusal) = envelope_verdict(
+        Held::bound_read(bound),
+        ((T::zero(), T::zero()), end),
+        band,
+        || PcurveCheck::EnvelopeTerm(EnvelopeTerm::Radius),
+    ) {
+        read_edge_incidence(carrier, t0, t1, surface, band)?;
+        return Err(refusal);
+    }
+    Ok(Some(SectionArc {
+        turn,
+        level: out.dot(axis),
+        climb: ahead.dot(axis) * sense,
+    }))
+}
+
 /// How far a conic's radial pair on the image stands from the section
 /// circle turned `beta` with it, read on the wall.
 fn turned_miss<T: Real>(wall: &RoundWall<T>, beta: i32, pair: (Vec3<T>, Vec3<T>)) -> T {
@@ -13085,30 +13273,34 @@ fn seam_envelope<T: Decide>(
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<Held<T>, PcurveCertifyError> {
     let span = t1 - t0;
-    // **The LINE-carrier limb** (#388): a straight ruling
-    // edge whose carrier was promoted to `Curve3::Line`
-    // upstream (D7 curve recognition) claims the same
-    // boundary column a spline seam claims, and the bound is
-    // a linear-precision hull. With `B` the traversed
-    // column (constant weights, gated below), `t(v)` the
-    // affine inverse of the image's `v(t)`, and
-    // `M(v) := C(t(v))` — affine in `v`, a line composed
-    // with an affine map — the B-spline basis reproduces `M`
-    // exactly on the Greville abscissae, so on the column's
-    // own knot domain
-    //   |B(v) − M(v)| = |Σ Nᵢ(v)·(bᵢ − M(ξᵢ))|
-    //                 ≤ maxᵢ |bᵢ − M(ξᵢ)|   (the hull),
-    // and sup |S(P(t)) − C(t)| ≤ slack_u + hull + the banded
-    // domain-excursion fold — each term an inequality, no
-    // sampling. A RATIONAL column (`constant_weight` answers `None`)
-    // refuses typed: linear precision is a polynomial-basis fact.
+    // **The LINE-carrier limb** (#388): a straight ruling edge whose
+    // carrier was promoted to `Curve3::Line` upstream (D7 curve
+    // recognition) claims the same boundary column a spline seam claims,
+    // and the bound is a linear-precision hull. With `B` the traversed
+    // column (constant weights, gated below), `t(v)` the affine inverse of
+    // the image's `v(t)`, and `M(v) := C(t(v))`, affine in `v` (a line
+    // composed with an affine map):
+    //   sup |S(P(t)) − C(t)| ≤ slack_u + hull + the banded
+    //   domain-excursion fold,
+    // each term an inequality, no sampling (`geom_core::spline::greville`
+    // derives the hull). A RATIONAL column has none and refuses typed.
     if let Some(geom::Line { origin, dir }) = carrier.as_line() {
         let Traversed {
             row: b,
             slack: slack_u,
             ..
         } = traversed_column(payload, u_start, stretch_u, band, esc)?;
-        if b.constant_weight().is_none() {
+        // The moving channel is decided to move (`run_iso_checks`),
+        // so `t(v) = (v − v0) / rate` divides by a nonzero rate. The
+        // hull runs over the FULL column: for an image trimmed to part of
+        // the domain that is a superset bound, sound and conservative, and
+        // no measured caller exercises the partial case.
+        let Some(hull) = b.linear_precision_hull(&geom_core::spline::AffineMap {
+            origin,
+            step: dir.get(),
+            start: v0,
+            per: rate,
+        }) else {
             return Err(PcurveCertifyError::IsoUnsupported {
                 what: "a LINE seam on a RATIONAL chart column: the Greville hull \
                            is a linear-precision fact and the rational basis has none \
@@ -13116,23 +13308,7 @@ fn seam_envelope<T: Decide>(
                            re-expressed in that column's own space, the arc-rim \
                            class's construction",
             });
-        }
-        let (p, kn) = (b.knots_f64_interim().degree(), b.knot_values().values());
-        let mut hull = T::zero();
-        // The moving channel is decided to move (`run_iso_checks`),
-        // so the `t_at` division is over a nonzero rate. The hull
-        // runs over the FULL column —
-        // for an image trimmed to part of the domain that is
-        // a superset bound: sound and conservative, and no
-        // measured caller exercises the partial case.
-        for (i, cp) in b.control().iter().enumerate() {
-            // The Greville abscissa of the held knots, summed in
-            // order from the first (`f64`'s sum from `-0.0` is that).
-            let window = &kn[i + 1..=i + p];
-            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::integer(p);
-            let t_at = (xi - v0) / rate;
-            hull = hull.max((*cp - (origin + dir.get() * t_at)).norm());
-        }
+        };
         // Domain containment, the siblings' gate verbatim on
         // this class's moving channel: the hull bound holds on
         // the column's own knot domain only.
@@ -15832,12 +16008,8 @@ fn cylinder_class<T: Decide>(
             // section's orientation is the radius): its azimuth
             // swings and returns, no class of the cylinder, so
             // it takes the general lane, as on the cone.
-            let orient = a_r.cross(b_r).dot(axis);
-            let sense = match decide(
-                ChartClass::Orientation,
-                Margin::over_lever(orient, radius),
-                band,
-            ) {
+            let orientation = conic_orientation((a_r, b_r), wall);
+            let sense = match decide(ChartClass::Orientation, orientation, band) {
                 Ok(Sign::Positive) => Turning::Forward,
                 Ok(Sign::Negative) => Turning::Backward,
                 Ok(Sign::Zero) => return Err(incidence::general_lane(shown, None)),
