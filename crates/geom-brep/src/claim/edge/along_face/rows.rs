@@ -1,5 +1,7 @@
 //! What a piece is bounded by, against its own points.
 
+#![allow(clippy::unwrap_used)]
+
 use geom_core::{Size, Tol, UnitVec3};
 use test_utils::fuzz;
 

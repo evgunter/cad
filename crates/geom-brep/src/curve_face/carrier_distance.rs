@@ -1609,11 +1609,10 @@ pub(super) fn dips<T: Decide<Value = T>>(
 /// `−β² − 2·|out·rate − β·rate·b̂|`. The distance falls by no more than that
 /// over the end's own.
 fn dips_in<T: Decide<Value = T>>(out: Vec3<T>, rate: Vec3<T>, bend: Vec3<T>) -> Option<T> {
-    let size = bend.norm();
+    let (toward, size) = bend.direction_and_length();
     if !at_least(size, T::zero()) || at_least(T::zero(), size) {
         return None;
     }
-    let toward = bend / size;
     let beta = out.dot(toward);
     let slid = out.dot(rate) - beta * rate.dot(toward);
     Some((beta.powi(2) + T::integer(2) * slid.abs()) / out.norm())

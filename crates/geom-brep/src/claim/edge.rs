@@ -514,26 +514,23 @@ pub fn edge_side<T: crate::ScalarLanes>(
         in_one_plane((part, against, told(roles)), n, face, band)
     });
     let shorter_first = roles;
-    // At a point scalar this is `planar`. An enclosure may show neither, and
-    // then the plane is decided.
-    let lines = values.iter().all(|e| e.carrier.as_line().is_some())
-        && (planar || !at_least(most_off, band.zero_width().at()));
+    let lines = planar && values.iter().all(|e| e.carrier.as_line().is_some());
     // Two with a wall, out of a point that a parameter moves: no point
     // scalar comes to this.
-    let moved = !lines
-        && firm == [true; 2]
-        && (planar || !at_least(most_off, band.zero_width().at()))
-        && met_unseen(&values, band);
+    let moved = planar && !lines && firm == [true; 2] && met_unseen(&values, band);
+    // Asked where `planar` holds, which it decides.
+    let one_plane = || match decide(EdgeSideRead::Plane, Margin::of(most_off), band) {
+        Ok(Sign::Zero) => Ok(()),
+        Ok(Sign::Positive | Sign::Negative) => Err(Unread::NoCommonPlane.into()),
+        Err(why) => Err(in_band(why)),
+    };
     let by_the_wall = |(read, held): (usize, usize)| {
         let edges = [first, second];
         against_wall((edges[read], edges[held]), told((read, held)), face, band)
     };
     let whole = || -> Result<Walked<T::Value>, EdgeSideRefusal> {
-        let walked = if lines
-            && matches!(
-                decide(EdgeSideRead::Plane, Margin::of(most_off), band),
-                Ok(Sign::Zero)
-            ) {
+        let walked = if lines {
+            one_plane()?;
             two_lines(&Pair {
                 part: &values[roles.0],
                 against: &values[roles.1],
@@ -546,12 +543,8 @@ pub fn edge_side<T: crate::ScalarLanes>(
         } else if let Some((upto, most)) = stated {
             let found = together(most, band)?;
             Walked::Read { upto, found }
-        } else if moved
-            && matches!(
-                decide(EdgeSideRead::Plane, Margin::of(most_off), band),
-                Ok(Sign::Zero)
-            )
-        {
+        } else if moved {
+            one_plane()?;
             by_their_bends(&Pair {
                 part: &values[roles.0],
                 against: &values[roles.1],
@@ -567,10 +560,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
             // A line or a circle has its wall where this comes to nothing.
             read?
         } else if planar {
-            match decide(EdgeSideRead::Plane, Margin::of(most_off), band).map_err(in_band)? {
-                Sign::Zero => {}
-                Sign::Positive | Sign::Negative => return Err(Unread::NoCommonPlane.into()),
-            }
+            one_plane()?;
             walk(&Pair {
                 part: &values[roles.0],
                 against: &values[roles.1],
@@ -2152,16 +2142,15 @@ fn by_their_bends<V: StoresFoot<Value = V>>(
         let off = V::integer(2) * gap / (V::one() + root);
         let ahead = along * cosine - left * sine;
         let beside = along * sine + left * cosine;
-        let foot = match against.bend {
-            None => ahead,
-            Some((radius, way)) => ahead.atan2(radius - beside * way.unit()),
+        // The foot is well under a radian round a circle, by `turns` below.
+        let last = match against.bend {
+            None => against.span,
+            Some((radius, way)) => {
+                (radius - beside * way.unit()) * against.span.min(V::one()).tan()
+            }
         };
         let turns = (part.curvature().abs() + V::integer(2) * other.abs()) * run;
-        (
-            off,
-            run,
-            at_least(half(), turns) && at_least(against.span, foot),
-        )
+        (off, run, at_least(half(), turns) && at_least(last, ahead))
     };
     let whole = end(SHARES);
     // No point of the part stands farther off the other than this.
