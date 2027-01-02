@@ -9,8 +9,9 @@
 //!
 //! [`point_in_loop`] first certifies its plane: the loop and `q` lie
 //! in the plane it is handed (the `LoopRead::Plane` and `LoopRead::Query`
-//! rows below). It then reads the loop on its edges' own carriers. A loop of lines is the polygon through its vertices, and
-//! its walk — the boundary pre-pass and one ray's parity count — is
+//! rows below). It then reads the loop on its edges' own carriers. A loop
+//! of lines is the polygon through its vertices, and its walk — the
+//! boundary pre-pass and one ray's parity count — is
 //! [`crate::ray_walk`], shared with the 2-D chart-space consumer. A
 //! loop bearing any other edge crosses each conic on its conic, and
 //! each spiric or spline arc piece by piece (the `point_in_arc_loop_*`
@@ -1912,8 +1913,9 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
 
 /// **[`point_in_loop`]'s preconditions, certified**: the whole loop lies
 /// in `plane`, and so does `q` (the module docs' two rows). A wrong plane
-/// is a different region, so anything but a definite `Zero` refuses. An edge is read at its cover's range along the
-/// normal (`crate::cover::edge_cover`); null scaffolding at its vertex.
+/// is a different region, so anything but a definite `Zero` refuses. An edge
+/// is read at its cover's range along the normal
+/// (`crate::cover::edge_cover`); null scaffolding at its vertex.
 fn certify_plane<T: Decide>(
     lp: AreaCycle<'_, T>,
     plane: geom::Frame<T>,

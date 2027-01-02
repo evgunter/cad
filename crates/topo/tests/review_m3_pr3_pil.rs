@@ -466,8 +466,6 @@ fn an_in_band_schedule_arm_takes_the_next_member() {
     }
 }
 
-/// **Each walk site tags its own question.** A point at the band's
-/// midpoint off a square's edge escalates in the pre-pass on `Boundary`.
 /// **The loop and the query are read on the plane that is handed**: a square's
 /// top reads on a plane that it stands 0.9 ε off, the query 0.9 ε off it the
 /// other way. A plane that the top stands past the band off refuses the loop,
@@ -497,6 +495,8 @@ fn a_loop_and_a_query_are_read_on_the_plane_that_is_handed() {
     }
 }
 
+/// **Each walk site tags its own question.** A point at the band's
+/// midpoint off a square's edge escalates in the pre-pass on `Boundary`.
 /// The 15-gon of `ray_exhausted_is_reachable`, each vertex moved off its
 /// schedule ray's line by the band's midpoint, leaves every ray from the
 /// centre in band, so the walk refuses on `Ray`. Each carries its
