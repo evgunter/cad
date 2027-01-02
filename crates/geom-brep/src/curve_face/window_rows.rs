@@ -1204,14 +1204,12 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
     );
 }
 
-/// **A line × cone root whose slack the meter refuses is a window over
-/// the root ± its slack** (`LineQuadricRead::ConeRootSlack`): a line at
-/// height 1 passing `δ = 1e-6` inside the cone of half-angle `0.5`, at
-/// `ε = 1e-12`. Its two shallow roots are each in a local window, which
-/// holds the double-double root `2 ± √(δ(2R − δ))`. Red where the slack's
-/// window is the whole span.
+/// **A line's two shallow roots on a cone are answered where they are**: a
+/// line at height 1 passing `δ = 1e-6` inside the cone of half-angle `0.5`, at
+/// `ε = 1e-12`. Each lies within a rounding over the crossing's own slope of
+/// the double-double root `2 ± √(δ(2R − δ))`.
 #[test]
-fn a_line_cones_refused_slack_is_a_window_over_each_root() {
+fn a_line_cones_shallow_roots_are_answered() {
     let b = band(1e-12);
     let cone = Surface::Cone(geom::Cone::at_apex(
         Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -1225,16 +1223,12 @@ fn a_line_cones_refused_slack_is_a_window_over_each_root() {
     });
     let depth = Dd::of(r) - Dd::of(y);
     let half = (depth * (Dd::of(2.0 * r) - depth)).sqrt().hi();
-    let Err(got) = cross(&Span::new(&l, (0.0, 4.0)), &cone, b) else {
-        panic!("the slack refuses")
-    };
-    for root in [2.0 - half, 2.0 + half] {
-        assert!(
-            got.windows.iter().any(|w| w.window.0 <= root
-                && root <= w.window.1
-                && w.window.1 - w.window.0 < 1e-6),
-            "a local window holds the root at {root}: {got:?}"
-        );
+    let got = cross(&Span::new(&l, (0.0, 4.0)), &cone, b).expect("both roots are answered");
+    let mut at: Vec<f64> = got.meetings.iter().map(|m| m.place.value()).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at.len(), 2, "{got:?}");
+    for (t, root) in at.iter().zip([2.0 - half, 2.0 + half]) {
+        assert!((t - root).abs() <= 1e-12, "{t} against {root}");
     }
 }
 

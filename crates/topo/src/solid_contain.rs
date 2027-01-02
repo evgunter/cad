@@ -145,13 +145,12 @@
 //!   Zero ⇒ a tangent ray — graze, retry; Negative ⇒ definite miss.
 //!   The outward sign at each root is read off the SAME decided
 //!   discriminant (`d·(p − c)/r = ±√disc/r`), never re-decided.
-//! - **`line_quadric_cone_{apex, apex_spread, across, lead, depth, root_slack}`**:
+//! - **`line_quadric_cone_{apex, apex_spread, across, lead, depth}`**:
 //!   the line × cone door's rungs (`line_cone_roots`), the one reading
 //!   of a line against a cone, read over the run of the ray's line
 //!   inside the ball holding the face. A run that goes one way across the
 //!   cone has one root there at most, parallel to a generator or not. A ray
-//!   along a generator, a tangency or a root the meter cannot place grazes,
-//!   retry; a run at
+//!   along a generator or a tangency grazes, retry; a run at
 //!   the apex has one double root there, read as any root is; a definite
 //!   miss is a miss.
 //! - **`SolidPointRead::RayConeNappe`**: the hit's height over the apex along
@@ -3544,11 +3543,9 @@ pub(crate) struct RayHit<T> {
     /// both its faces.
     pub(crate) at: T,
     /// The rounding a crossing read off its carrier is charged: `pair`
-    /// orders two crossings only past both. A cone's root carries its
-    /// quadratic's charge (`line_quadric::ConeCharge`, read at that root);
-    /// a torus's the moving back of the depressed quartic's root. Zero for
-    /// a plane's, a wall's and a sphere's, each read on its pose's definite
-    /// arm, for an edge's passage, which its span holds, and for a mark.
+    /// orders two crossings only past both. A torus's root carries the moving
+    /// back of the depressed quartic's. Zero for a plane's, a wall's, a
+    /// sphere's and a cone's, each read on its pose's definite arm, for an edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
     /// What the ray reads nothing at here ([`edge_meets`]), if anything:
     /// a mark counts nothing and is sideless, so it matters only where
@@ -3657,8 +3654,8 @@ impl<T: Copy> RayHit<T> {
             return Ok(());
         }
         // Signed: the gap less both slacks is negative where the two lie
-        // within each other's rounding, which is no gap at all. A wall's
-        // or a sphere's root carries no slack, though a shallow one is
+        // within each other's rounding, which is no gap at all. A wall's,
+        // a sphere's or a cone's root carries no slack, though a shallow one is
         // placed along the ray only to its residual's rounding over the
         // sine of incidence. What keeps two faces' crossings ordered past
         // that: a crossing the shallow root could be mis-ordered against
@@ -4668,15 +4665,14 @@ impl RayFault<PointInSolidError> {
 /// **A ray against a cone face's carrier**: the line × cone door
 /// ([`line_cone_roots`]) read over `run`, a window of the ray's line's
 /// parameter off which no point of the line is on the face.
-/// Its two roots, or the one that can be on the run, each with its slack, a
-/// definite miss, or the apex's
-/// double root, where the cone has no tangent plane.
+/// Its two roots, or the one that can be on the run, a definite miss, or the
+/// apex's double root, where the cone has no tangent plane.
 ///
 /// # Errors
 ///
 /// A graze: a ray needs an outward side at each crossing, so what the
-/// door leaves undecided (a tangency, a line along a generator, a root
-/// the meter cannot place) grazes. A rung in band, escalated at `face`.
+/// door leaves undecided (a tangency, a line along a generator)
+/// grazes. A rung in band, escalated at `face`.
 fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
     (cone, face): ((geom::Line<T>, geom::ConeSlope<T>), FaceKey),
@@ -4819,11 +4815,11 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                         // Unordered: `A` may be negative, and the count
                         // orders by advance anyway.
                         ConeRoots::Two(ts) => {
-                            for (t, slack) in ts {
-                                push(t, slack, RootSide::Cone);
+                            for t in ts {
+                                push(t, T::zero(), RootSide::Cone);
                             }
                         }
-                        ConeRoots::One((t, slack)) => push(t, slack, RootSide::Cone),
+                        ConeRoots::One(t) => push(t, T::zero(), RootSide::Cone),
                         ConeRoots::Miss => missed.push(face),
                         ConeRoots::Apex(t) => push(t, T::zero(), RootSide::Cone),
                     }
@@ -5937,7 +5933,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                     // No region says whether the face holds the apex.
                     ConeRoots::Apex(_) => return Err(RayFault::Graze),
                 };
-                for (t, _) in ts {
+                for t in ts {
                     let ahead = ray_walk::crossing_side(
                         ray.ahead(t, rows.advance(), band).map_err(N::erase),
                     )

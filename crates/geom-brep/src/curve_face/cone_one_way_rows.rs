@@ -102,12 +102,12 @@ fn across(
 /// **The one root of a drawn run is where the exact form changes sign**: cones
 /// from a needle to a nearly flat one, at sizes from a millimetre to a thousand
 /// kilometres, on either nappe, by lines whose lead runs from nothing past the
-/// band's edge to either side, at the three ε. The form changes sign within the
-/// slack that the root is read with, and an end of the run that the root is past
-/// has the sign of the other end. A miss has one sign wherever it is read.
+/// band's edge to either side, at the three ε. The form changes sign within
+/// `32u` of the apex's distance of the root, over the slope that it crosses at,
+/// and an end of the run that the root is past has the sign of the other end. A miss has one sign wherever it is read.
 ///
 /// Mutants: the root read off the far arm; the root divided by the lead; the
-/// slack a hundredth of its own.
+/// quadratic formed in the square of the apex's distance.
 #[test]
 fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
     let mut r = test_utils::fuzz::start("the one root of a line across a cone");
@@ -143,7 +143,7 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
             slope,
             run: (from, from + length),
         };
-        let (t, slack) = match asked.read(band(eps)) {
+        let t = match asked.read(band(eps)) {
             Some(Ok(ConeRoots::One(root))) => root,
             Some(Ok(ConeRoots::Miss)) => {
                 missed += 1;
@@ -156,13 +156,20 @@ fn the_one_root_of_a_drawn_run_is_where_the_exact_form_changes_sign() {
         };
         one += 1;
         parallel += usize::from(off == 0.0);
-        let label = format!("{asked:?} ε {eps}: root {t}, slack {slack:e}");
         let (lo, hi) = asked.run;
-        assert!(slack >= 0.0, "{label}");
+        // The least that the residual falls by along the line at a root.
+        let cone = (asked.cone, geom::ConeSlope::fixture(asked.slope));
+        let way = one_way(
+            &line_cone_quadratic(asked.line, cone.0, cone.1, asked.run),
+            asked.run,
+            1.0,
+        );
+        let falls = 2.0 * way.least / cone_factor(asked.line, cone, asked.run);
+        let reach = (asked.line.origin - asked.cone.origin).norm() + t.abs();
+        let by = 32.0 * geom_core::UNIT_ROUNDOFF * reach / falls;
+        let label = format!("{asked:?} ε {eps}: root {t}, within {by:e}");
         assert_eq!(asked.inward(lo), asked.inward(hi), "{label}");
-        // A slack under the parameter's own spacing rounds away.
-        let by = slack.max(2.0 * f64::EPSILON * t.abs());
-        if t > lo - slack && t < hi + slack {
+        if t > lo - by && t < hi + by {
             on_the_run += 1;
             assert_ne!(asked.inside(t - by), asked.inside(t + by), "{label}");
         } else {
@@ -209,7 +216,7 @@ fn a_slope_of_rounding_is_not_read_to_go_one_way() {
         };
         let (lo, hi) = asked.run;
         let held = geom::ConeSlope::fixture(slope);
-        let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
+        let centred = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
         let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
         let read = one_way(&centred, asked.run, factor);
         if read.clear > 1.37e-11 {
@@ -271,7 +278,7 @@ fn a_line_parallel_to_a_generator_crosses_the_double_cone_once() {
     }
     for run in [(-2.0, 2.0), (at, 1.0), (-1.0, at), (-1e3, 1e3)] {
         let got = segment([0.5, 0.0, 0.0], [1.0, 0.0, 1.0], run, RIGHT).read(b);
-        let Some(Ok(ConeRoots::One((t, _)))) = got else {
+        let Some(Ok(ConeRoots::One(t))) = got else {
             panic!("over {run:?}: {got:?}");
         };
         assert!((t - at).abs() < 1e-12, "over {run:?}: {t}, not {at}");
@@ -314,7 +321,7 @@ fn a_ruling_beside_a_needles_wall_does_not_meet_it() {
         };
         match asked.read(b) {
             Some(Ok(ConeRoots::Miss)) => {}
-            Some(Ok(ConeRoots::One((t, _)))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
+            Some(Ok(ConeRoots::One(t))) => assert!(!(-0.1..=0.6).contains(&t), "{taper}: {t}"),
             got => panic!("{taper}: {got:?}"),
         }
     }
@@ -360,7 +367,7 @@ fn a_short_edge_near_a_generators_direction_has_its_root() {
             leads += usize::from(lead < 1e-5);
             asked += 1;
             let got = pose.read(b);
-            let Some(Ok(ConeRoots::One((t, _)))) = got else {
+            let Some(Ok(ConeRoots::One(t))) = got else {
                 panic!("azimuth {azimuth}, {step}° off: {got:?}");
             };
             assert!(t.abs() < 1e-15, "azimuth {azimuth}, {step}° off: {t:e}");
@@ -413,7 +420,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                 &mut tally,
                 (half, tol),
                 |p| match read(p, moves)? {
-                    ConeRoots::One((t, _)) => {
+                    ConeRoots::One(t) => {
                         held.set(Some(t));
                         Some("one")
                     }
@@ -422,7 +429,7 @@ fn a_box_about_a_parallel_line_reads_as_its_members() {
                     ConeRoots::Apex(_) => Some("apex"),
                 },
                 |p| {
-                    let ConeRoots::One((t, _)) = read(p, moves)? else {
+                    let ConeRoots::One(t) = read(p, moves)? else {
                         return Some("another");
                     };
                     let over: Interval = held.get().unwrap();
@@ -494,7 +501,7 @@ fn a_box_over_a_turn_leaves_its_members_record() {
             let held = geom::ConeSlope::fixture(slope);
             match turn {
                 Turn::Way => {
-                    let (centred, _) = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
+                    let centred = line_cone_quadratic(asked.line, asked.cone, held, asked.run);
                     let factor = cone_factor(asked.line, (asked.cone, held), asked.run);
                     one_way(&centred, asked.run, factor).clear - least
                 }
@@ -596,8 +603,8 @@ fn a_lead_in_the_band_is_left_open_behind_the_test_a_split_shows() {
 /// every member. The nearer ones cross the cone on the run, and the ones past 1
 /// never meet it, their discriminant negative.
 ///
-/// Red where the root is read off a discriminant with no floor, whose slack is
-/// then no length the meter can place.
+/// Red where the root is read off a discriminant with no floor, whose
+/// enclosure is then the whole line.
 #[test]
 fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
     fn read<T: crate::ScalarLanes>(off: T) -> Option<Result<ConeRoots<T>, Unsettled>> {
@@ -615,13 +622,14 @@ fn a_box_with_a_miss_in_it_reads_its_crossings_root() {
         line_cone_roots(line, (cone, slope), (f(0.3), f(0.5)), band).ok()
     }
     let got = read(Interval::from_bounds(0.9, 1.02));
-    let Some(Ok(ConeRoots::One((t, _)))) = got else {
+    let Some(Ok(ConeRoots::One(t))) = got else {
         panic!("{got:?}");
     };
     for k in 0..=12 {
         let off = 0.9 + 0.01 * f64::from(k);
         match read(off) {
-            Some(Ok(ConeRoots::One((at, _)))) => {
+            Some(Ok(ConeRoots::One(at))) => {
+                assert!(t.hi() - t.lo() < 1.0, "a root of no use: {t:?}");
                 assert!(t.lo() <= at && at <= t.hi(), "at {off}: {at} off {t:?}");
             }
             Some(Ok(ConeRoots::Miss)) => {}

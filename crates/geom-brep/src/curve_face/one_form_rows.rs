@@ -309,13 +309,12 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -
             (line.origin - axis.origin, line.dir.get()),
             radius.get(),
         ))),
-        // The door's cone is negated.
-        Surface::Cone(cone) => {
-            let slope = cone.slope();
-            Some(-quadratic(
-                line_quadric::line_cone_quadratic(line, axis, slope, run).0,
-            ))
-        }
+        Surface::Cone(cone) => Some(quadratic(line_quadric::line_cone_quadratic(
+            line,
+            axis,
+            cone.slope(),
+            run,
+        ))),
         Surface::Torus { ring, .. } => {
             let q = LineTorusQuartic::of(line, axis, ring.major_radius(), ring.minor_radius());
             Some(horner(&[q.s, q.q_hat, q.p, 0.0, 1.0], t + q.shift))

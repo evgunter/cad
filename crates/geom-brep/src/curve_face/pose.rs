@@ -2422,7 +2422,7 @@ pub(super) enum ConeRead<T: Real> {
     Lies(MarginDiag),
     /// Off the apex, one way across the cone over the whole run: the
     /// quadratic is monotone there, with one root on the run at most, the
-    /// one nearer the foot. The line may be parallel to a generator, or not
+    /// one nearer the point the quadratic is read from. The line may be parallel to a generator, or not
     /// told from one that is.
     OneWay,
     /// Off the apex, parallel to a generator, and shown neither to go one way
@@ -2455,27 +2455,23 @@ pub(super) enum ConeRead<T: Real> {
     Apart,
     /// A definitely positive depth: two roots, the method's.
     Two,
-    /// A depth in the zero band: the vertex, a lower bound on the
-    /// residual's magnitude there, and on its second derivative.
+    /// A depth in the zero band: the run's line touches the cone at its
+    /// vertex. Where the run holds the vertex each length is the residual's.
     Graze {
         /// The vertex's parameter.
         at: T,
-        /// The residual there.
+        /// How deep it stands in the cone.
         value: T,
-        /// `|F″|` in the line's parameter.
+        /// The residual's second derivative there in the line's parameter,
+        /// in magnitude.
         bend: T,
         /// The vertex's distance from the apex.
         scale: T,
-        /// The vertex's residual read through the cone's floor in the
-        /// zero band, or the depth's zero reading rejected
-        /// (`EdgeFacePose::ConeGraze`).
-        confirm: Result<(), PoseRefusal>,
     },
 }
 
-/// **A line against a cone**: its quadratic read about its closest
-/// approach to the apex held to the run (`super::line_quadric`'s
-/// `line_cone_quadratic`), on its rungs, each a length:
+/// **A line against a cone**: its quadratic read beside the run
+/// (`super::line_quadric`'s `line_cone_quadratic`), on its rungs, each a length:
 ///
 /// - **the apex** (`EdgeFacePose::ConeApex`), the run's distance from
 ///   it: not definitely positive, the run reaches the apex, at the end
@@ -2496,21 +2492,16 @@ pub(super) enum ConeRead<T: Real> {
 ///   a box some members may be shown it and others not. Anything else the rungs
 ///   find leaves the test open ahead of what they leave;
 /// - **the lead** off the apex, `A/|d|²` levered by the run's reach
-///   from the apex's foot, where the quadratic is centred: Zero, a
+///   from the apex's foot: Zero, a
 ///   generator's segment off the apex lies on the cone (its reach through
 ///   the floor in the zero band), and otherwise, `Lies` excluded by
 ///   `lies`, the line runs parallel to a generator, the method's
 ///   degenerate form;
-/// - **the depth** (`EdgeFacePose::ConeDepth`), `disc/(|A|·R)`, `R`
-///   at least the residual's factor over the run, `disc` held to its
-///   rounding from the apex's distance (`line_quadric::ConeCharge`):
-///   positive, two roots; negative, apart; Zero, a
-///   graze at the vertex once the vertex's residual read through the
-///   floor is in the zero band too (`EdgeFacePose::ConeGraze`).
-///
-/// No class is decided on a zero reading of `F` alone: `|F| ≤ |res|`, so
-/// a definite sign of `F` is the residual's, but `F` in the zero band
-/// bounds the residual only through the floor `m = min(sin α, cos α)`.
+/// - **the depth** (`EdgeFacePose::ConeDepth`), `disc/(|A|·f)`, `f` the
+///   quadratic's factor over the residual at the run's nearest point to the
+///   line's vertex: how deep the vertex stands in the cone, a distance where
+///   the run holds it. Positive, two roots; negative, apart; Zero, a graze at
+///   the vertex.
 ///
 /// `lies` is the within-band reader on the run, its margin within the
 /// band ([`within`]).
@@ -2518,9 +2509,7 @@ pub(super) enum ConeRead<T: Real> {
 /// # Errors
 ///
 /// [`PoseRung::Apex`], [`PoseRung::ApexSpread`], [`PoseRung::ConeLead`]
-/// or [`PoseRung::Discriminant`] in band (a depth in the zero band whose
-/// residual through the floor is past it, the depth's zero reading
-/// rejected); [`PoseRefusal::Meter`] for a spread definitely past the
+/// or [`PoseRung::Discriminant`] in band; [`PoseRefusal::Meter`] for a spread definitely past the
 /// band; `lies`' refusal.
 pub(super) fn line_cone_read<T: Decide>(
     line: geom::Line<T>,
@@ -2540,9 +2529,9 @@ pub(super) fn line_cone_read<T: Decide>(
     let at = |t: T| w0 + dir.get() * t;
     let (lo, hi) = super::ascending((t0, t1));
     let foot = line.param_within(apex, (lo, hi));
-    let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
-    let [a2, b2, c2] = centred.coeffs;
-    // The lead is the quadratic's centred at the foot, so what it moves
+    let centred = line_cone_quadratic(line, cone, slope, (lo, hi));
+    let [a2, b2, _] = centred.coeffs;
+    // The lead is the quadratic's wherever it is read from, so what it moves
     // the run by is levered at the run's reach from there; a line's
     // cover is its own, so that reach is exact, as both of the lead's
     // signs, acted on, need.
@@ -2665,54 +2654,26 @@ pub(super) fn line_cone_read<T: Decide>(
             }
             return Ok(lies()?.map_or(ConeRead::Parallel, ConeRead::Lies));
         }
-        let disc = centred.disc();
+        // How deep the vertex stands in the cone, `−G` there, over the
+        // factor between `G` and the residual: the residual itself where the
+        // run holds the vertex. Past the run the factor is its nearest
+        // point's, which the apex's rung holds off zero, where a vertex at
+        // the apex has none.
         let vertex = centred.shift - b2 / a2;
-        let reach = at(lo).norm().max(at(hi).norm()).max(at(vertex).norm());
-        let depth = geom_core::k_stats::decide_reported(
-            EdgeFacePose::ConeDepth,
-            Margin::of(charge.charged(&centred, disc) / (a2.abs() * reach)),
-            band,
-        )
-        .map_err(|e| PoseRefusal::in_band(PoseRung::Discriminant)(e.erased()))?;
-        match depth.sign {
+        let held = vertex.max(lo).min(hi);
+        let factor = super::line_quadric::factor_at(line, (cone, slope), held);
+        let (size, deep) = (a2.abs(), centred.disc() / (a2.abs() * factor));
+        match decide(EdgeFacePose::ConeDepth, Margin::of(deep), band)
+            .map_err(|e| PoseRefusal::in_band(PoseRung::Discriminant)(e.erased()))?
+        {
             Sign::Positive => Ok(ConeRead::Two),
             Sign::Negative => Ok(ConeRead::Apart),
-            // `|res| ≥ |G|/R`, `G` the quadratic, so the depth in the zero
-            // band bounds the residual only from below: its graze is read
-            // through the floor (`EdgeFacePose::ConeGraze`), `|res| ≤
-            // |G|/(m·|q|)` at the vertex (`on_surface` above), past which the
-            // vertex's residual is undecided, a crossing or a miss, and the
-            // depth's zero reading is rejected. Read in the band, its value
-            // and curvature are `G`'s over `R`.
-            Sign::Zero => {
-                // `|res(v)| ≤ |G(v)|/(m·|q(v)|)`, and `≤ |q(v)|` (the residual
-                // is 1-Lipschitz and zero at the apex), which holds at the
-                // apex itself.
-                let (sin, cos) = slope.sin_cos();
-                let qv = at(vertex).norm();
-                let above =
-                    qv.min(charge.disc_bound(&centred, disc) / (a2.abs() * sin.min(cos) * qv));
-                let confirm = match decide(EdgeFacePose::ConeGraze, Margin::of(above), band) {
-                    Ok(Sign::Zero) => Ok(()),
-                    Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
-                        PoseRung::Discriminant,
-                        EdgeFacePose::ConeDepth,
-                        depth,
-                        band,
-                    )),
-                    Err(diag) => Err(PoseRefusal::InBand {
-                        rung: PoseRung::Discriminant,
-                        diag: PoseMargin::of(diag.erased()),
-                    }),
-                };
-                Ok(ConeRead::Graze {
-                    at: vertex,
-                    value: (c2 - b2.powi(2) / a2) / reach,
-                    bend: a2.abs() / reach,
-                    scale: qv,
-                    confirm,
-                })
-            }
+            Sign::Zero => Ok(ConeRead::Graze {
+                at: vertex,
+                value: deep,
+                bend: T::from_f64(2.0) * size / factor,
+                scale: at(vertex).norm(),
+            }),
         }
     };
     past_a_bound(
@@ -2772,7 +2733,6 @@ fn line_cone<T: ScalarLanes>(
             value,
             bend,
             scale,
-            confirm,
         } => {
             let graze = Graze {
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -2784,7 +2744,7 @@ fn line_cone<T: ScalarLanes>(
                 scale,
                 harmonic: false,
                 turn: false,
-                confirm,
+                confirm: Ok(()),
             };
             return kappa(span, on, graze, band);
         }
