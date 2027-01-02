@@ -157,7 +157,7 @@ pub(super) enum Posed {
 
 impl Posed {
     /// Every reading, in the order of their payloads.
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 24] = [
         Self::DifferenceDot,
         Self::HarmonicBelly,
         Self::QuarticDisc,
