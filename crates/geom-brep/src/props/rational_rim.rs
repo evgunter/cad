@@ -796,6 +796,17 @@ pub(super) fn rational_vector_area_each(
     (if e.forward { va } else { va.map(|x| -x) }, removable)
 }
 
+/// **`∫ g(B, B′, w) dt` over a rim edge**, at `pieces` per span, traversal
+/// folded in, and the part of each width a later round removes.
+pub(super) fn rational_rim_integrals<const N: usize>(
+    e: &RationalEdgeQ,
+    pieces: usize,
+    g: impl Fn(&[Jet; 3], &[Jet; 3], Jet) -> [Jet; N],
+) -> ([Interval; N], [f64; N]) {
+    let (sums, removable) = rational_integrals_each(e, |_| pieces, |j| g(&j.b, &j.db, j.w));
+    (if e.forward { sums } else { sums.map(|x| -x) }, removable)
+}
+
 /// **One rational rim edge's strip sum `∫ h dω`** over the plane whose
 /// normal is `normal` and which the reference stands `offset` over
 /// (`super::planar`), at `pieces` per span, traversal folded in, and the

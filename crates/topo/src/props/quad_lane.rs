@@ -1018,22 +1018,40 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
         Surface::Cone(cone) => {
             let slope = cone.slope();
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
-            geom_brep::props::require_cone_cap(
+            let nappe = geom_brep::props::require_cone_cap(
                 (cone.apex(), cone.axis_unit(), slope),
                 &edges,
                 band,
             )?;
-            let (apex, axis) = (cone.apex(), cone.axis());
             let loops: Vec<Vec<LoopEdge<Interval>>> = loops
                 .iter()
                 .map(|(edges, _)| edges.iter().map(lift).collect())
                 .collect();
-            let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
-            let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
+            let surface = certified_surface(surface);
+            let Surface::Cone(cone) = surface else {
+                return Err(PropsError::Defect {
+                    what: "a cone read by its brackets as another kind",
+                });
+            };
+            let (apex, axis, slope) = (cone.apex(), cone.axis_unit(), cone.slope());
+            let edges: Vec<&[LoopEdge<Interval>]> = loops.iter().map(Vec::as_slice).collect();
+            let strip = geom_brep::props::cone_cap_strip(
+                &surface,
+                (apex, axis, slope),
+                iv(nappe),
+                &edges,
+                band,
+            )?;
+            let axis = axis.get() * strip.nappe;
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(slope, Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
-            return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
+            let cone = spiric::ConeCapQ {
+                axis: rv(axis),
+                slope: slope.sin_cos(),
+                moment: strip.moment,
+                flux: strip.flux,
+            };
+            return spiric::cone_cap_rounds::<T>(&face, cone, band, window, accept);
         }
         _ => {
             return Err(PropsError::QuadratureUnsupported {

@@ -10,7 +10,7 @@
 //! stand up to 200 km off: nearly cylindrical ones, small patches of wide
 //! cones, nearly flat ones, walls cut by an oblique plane, whole bands,
 //! and sectors that hold the apex. Each is read at home and again turned
-//! 1.3 rad about `(1, 2, 3)` and moved 600 m. The references are 60-digit
+//! 1.3 rad about `(1, 2, 3)` and moved 600 m. The references are 50-digit
 //! readings of each face's stored record
 //! (`scripts/oracles/cone_face_mpmath.py`). Read about the apex, the
 //! placed walls missed by up to 1.8e-2 of their area, in their flux and in
@@ -165,7 +165,7 @@ const fn along_a_generator(cot: f64, less: f64) -> Top {
     Cut(cot * (1.0 - less))
 }
 
-/// One record's 60-digit readings: its flux about the world origin, its
+/// One record's 50-digit readings: its flux about the world origin, its
 /// area and its shape term about its anchor; and what its `f64` shape
 /// term, flux and area are held to, and its interval flux's and area's
 /// widths, all over its area. A guard is four times what was read, rounded
@@ -500,7 +500,7 @@ fn an_interval_cone_face_encloses_its_readings() {
 /// **The records' stored values, for `scripts/oracles/cone_face_mpmath.py`**:
 /// one `CONEDUMP` JSON line per record, with the reading's `f64` flux,
 /// area and shape term and its interval flux and area, which the oracle
-/// meets with its 60-digit readings.
+/// meets with its 50-digit readings.
 #[test]
 #[ignore = "an oracle dump: cargo nextest run -p geom-brep --run-ignored only -E 'test(dump_for_the_mpmath_oracle)' --no-capture"]
 #[allow(clippy::disallowed_methods)]

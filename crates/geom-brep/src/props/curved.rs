@@ -3157,9 +3157,11 @@ fn empty_boundary() -> PropsError {
 /// about the world origin `c` is `(a − c)·A⃗ + S(a)`, `a` the face's
 /// anchor ([`super::face_anchor`]), `A⃗` its boundary's vector area summed
 /// about the anchor's lever ([`loops_vector_area`]), and `S(a) =
-/// ∫(x − a)·n dA` the face's shape term; its area is the chart's. Both of
-/// those are read by Green on the cone's chart ([`cone_shape`]), and the
-/// apex levers no term. Every edge's part is a closed form but an ellipse
+/// ∫(x − a)·n dA` the face's shape term; its area is the chart's. The face is
+/// its cone out to its boundary's feet and the strip that joins the two
+/// (`[geom-brep.face-anchored.strip]`): `A⃗` and `S` are both parts', and the
+/// area the cone's alone. `S` and the area are read by Green on the cone's
+/// chart ([`cone_shape`]), and the apex levers no term. Every edge's part is a closed form but an ellipse
 /// arc's far from the apex, which is a fixed rule whose remainder is bounded
 /// and stated. The traversal's winding orients every one, so no
 /// sense bit is read.
@@ -3232,19 +3234,13 @@ pub fn cone_face_contribution<T: Decide>(
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
     let (read, turns) = cone_face_read(cone, apex, axis, slope, loops, band)?;
-    let edges = loops.iter().flat_map(|lp| lp.iter());
-    assert_eq!(
-        edges.clone().count(),
-        turns.edges.len(),
-        "a cone face's turns are its edges', one each"
-    );
     let measured = cone_shape::shape_and_area(&cone_shape::ConeFace {
         apex,
         axis: axis.get(),
         slope,
         nappe: read.nappe,
         anchor: read.anchor,
-        edges: edges.zip(turns.edges).collect(),
+        loops: with_turns(loops, turns.loops),
         holds_apex: turns.holds_apex,
         va: read.va,
     })
@@ -3252,6 +3248,86 @@ pub fn cone_face_contribution<T: Decide>(
     Ok(FaceContribution {
         flux: read.anchor.from(Point3::origin()).dot(read.va) + measured.shape,
         area: measured.area.abs(),
+    })
+}
+
+/// Each loop's edges with their turns.
+fn with_turns<'a, T: Real>(
+    loops: &[&'a [LoopEdge<T>]],
+    turns: Vec<Vec<T>>,
+) -> Vec<Vec<(&'a LoopEdge<T>, T)>> {
+    let read = |(edges, turns): (&&'a [LoopEdge<T>], Vec<T>)| {
+        assert_eq!(edges.len(), turns.len(), "a cone loop has one turn an edge");
+        edges.iter().zip(turns).collect()
+    };
+    assert_eq!(
+        loops.len(),
+        turns.len(),
+        "a cone face has its turns by loop"
+    );
+    loops.iter().zip(turns).map(read).collect()
+}
+
+/// **The strip of a cone cap about its apex** (`[geom-brep.face-anchored.strip]`),
+/// over every edge but a spiric's or a spline's own, which the cap's
+/// quadrature reads, and over every junction between two edges: its moment
+/// along `axis`, taken on the face's side of the apex, and its flux about the
+/// apex.
+#[derive(Clone, Copy, Debug)]
+pub struct ConeCapStrip<T> {
+    /// The face's nappe, `±1` along the stored axis.
+    pub nappe: T,
+    /// `∮w·(ρ − ½w·cos α) du`, `w` a boundary point's stand off the cone,
+    /// `ρ` its distance from the axis and `u` its azimuth about the axis
+    /// taken into the nappe.
+    pub moment: T,
+    /// The same with the slant of the point's foot beside it: the strip's
+    /// flux about the apex.
+    pub flux: T,
+}
+
+/// [`ConeCapStrip`] of a cap past [`require_cone_cap`], whose boundary lies
+/// on the nappe `nappe`.
+///
+/// # Errors
+///
+/// [`PropsError::DegenerateFace`] for a cap of no edge, and the refusals of
+/// an ellipse's turn about the axis ([`PropsError::ConeLoop`]).
+pub fn cone_cap_strip<T: Decide>(
+    surface: &Surface<T>,
+    (apex, axis, slope): (Point3<T>, UnitVec3<T>, geom::ConeSlope<T>),
+    nappe: T,
+    loops: &[&[LoopEdge<T>]],
+    band: Band,
+) -> Result<ConeCapStrip<T>, PropsError> {
+    let turn = |e: &LoopEdge<T>| match e.carrier {
+        Curve3::Circle(_) | Curve3::Ellipse(_) => {
+            let one = core::slice::from_ref(e);
+            cone_loop_winding(surface, apex, axis, one, AtApex::Refuse, band)
+                .map(|w| w.turns.into_iter().fold(T::zero(), |_, turn| turn))
+        }
+        _ => Ok(T::zero()),
+    };
+    let turns = loops
+        .iter()
+        .map(|edges| edges.iter().map(turn).collect())
+        .collect::<Result<Vec<Vec<T>>, PropsError>>()?;
+    let anchor = super::loops_anchor(loops).ok_or_else(empty_boundary)?;
+    let strip = cone_shape::strip_about_apex(&cone_shape::ConeFace {
+        apex,
+        axis: axis.get(),
+        slope,
+        nappe,
+        anchor,
+        loops: with_turns(loops, turns),
+        holds_apex: true,
+        va: Vec3::zero(),
+    })
+    .ok_or(PropsError::DegenerateFace)?;
+    Ok(ConeCapStrip {
+        nappe,
+        moment: strip.moment,
+        flux: strip.flux,
     })
 }
 
@@ -3357,17 +3433,14 @@ fn cone_face_read<T: Decide>(
         require_cone_loop_vertices_distinct(apex, axis, r, band)?;
     }
     require_cone_holes(&read, &windings, band)?;
-    let edges = core::iter::once(&w)
-        .chain(&rings)
-        .flat_map(|w| w.turns.iter().copied())
-        .collect();
-    Ok((read, ConeTurns { edges, holds_apex }))
+    let loops = core::iter::once(w).chain(rings).map(|w| w.turns).collect();
+    Ok((read, ConeTurns { loops, holds_apex }))
 }
 
 /// How a cone face's edges turn about its axis ([`cone_face_read`]).
 struct ConeTurns<T> {
-    /// Each edge's turn, loop by loop ([`ConeWinding::turns`]).
-    edges: Vec<T>,
+    /// Each loop's edges' turns ([`ConeWinding::turns`]).
+    loops: Vec<Vec<T>>,
     /// Whether the face's closure holds the apex: a loop passes it, or
     /// the loops wind it on balance.
     holds_apex: bool,
@@ -3506,8 +3579,9 @@ fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
 /// with its conic span decided (`require_cone_conic_spans`), and every
 /// edge's slant range, read off its cover over its span along the axis
 /// (`Curve3::cover_over`, a spline's its control hull's), lies on one
-/// nappe (`cone_nappe`). A spline's or a
-/// spiric's distance off the cone is not decided here, nor charged
+/// nappe (`cone_nappe`), which is returned as `±1` along `axis`. A spline's
+/// or a spiric's distance off the cone is not decided here: the strip that
+/// joins them is read ([`cone_cap_strip`]) however wide it is
 /// (`work/sectcone/the-cone-cap-lane-charges-no-pad-for-a-fitted-edge-off-the-cone.md`).
 ///
 /// # Errors
@@ -3518,7 +3592,7 @@ pub fn require_cone_cap<T: Decide>(
     (apex, axis, slope): (Point3<T>, UnitVec3<T>, geom::ConeSlope<T>),
     loops: &[&[LoopEdge<T>]],
     band: Band,
-) -> Result<(), PropsError> {
+) -> Result<T, PropsError> {
     let cos_a = slope.cos();
     let mut ends = Vec::new();
     for &edges in loops {
@@ -3537,7 +3611,7 @@ pub fn require_cone_cap<T: Decide>(
         }
         require_cone_conic_spans(edges, band)?;
     }
-    cone_nappe(&ends, band).map(|_| ())
+    cone_nappe(&ends, band)
 }
 
 /// **An edge lies on the cone**, each incidence decided at the true

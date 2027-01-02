@@ -512,14 +512,96 @@ pub(super) fn wall_turn(
     .0[0]
 }
 
+/// **A cone cap's record** as its edges' strip reads it
+/// (`[geom-brep.face-anchored.strip]`, `super::cone_shape`), every point
+/// taken from the apex. With `z` a boundary point's height along `axis`, `ρ`
+/// its distance from it and `u` its azimuth about it, its foot stands at the
+/// slant `v = z·cos α + ρ·sin α` and it stands `w = ρ·cos α − z·sin α` off the
+/// cone. The strip's moment along the axis is `∮w·(ρ − ½w·cos α) du`, and its
+/// flux about the apex the same with `v` beside it, both exactly.
+#[derive(Clone, Copy, Debug)]
+pub struct ConeCapQ {
+    /// The unit axis from the apex into the cap's nappe.
+    pub axis: RVec3,
+    /// `(sin α, cos α)` of its half angle.
+    pub slope: (Interval, Interval),
+    /// The strip's moment along the axis over the closed-form edges and every
+    /// junction ([`super::cone_cap_strip`]).
+    pub moment: Interval,
+    /// Its flux about the apex over the same.
+    pub flux: Interval,
+}
+
+impl ConeCapQ {
+    /// **The strip's two integrands** at a boundary point `h/h₀` from the
+    /// apex, given homogeneous, `dh` the numerator's rate: an edge with no
+    /// weight hands `h₀ = None`.
+    fn strip(&self, h: &[Jet; 3], dh: &[Jet; 3], weight: Option<Jet>) -> [Jet; 2] {
+        let k = &self.axis;
+        let (sin_a, cos_a) = self.slope;
+        let along = |v: &[Jet; 3]| v[0].scale(k[0]).add(v[1].scale(k[1])).add(v[2].scale(k[2]));
+        let up = along(h);
+        let [x, y, z] = [0, 1, 2].map(|i| h[i].sub(up.scale(k[i])));
+        let square = x.sqr().add(y.sqr()).add(z.sqr());
+        // The weight cancels in the azimuth's rate, `k·(h × h′)/|h⊥|²`.
+        let rate = along(&[
+            y.mul(dh[2]).sub(z.mul(dh[1])),
+            z.mul(dh[0]).sub(x.mul(dh[2])),
+            x.mul(dh[1]).sub(y.mul(dh[0])),
+        ])
+        .mul(square.recip());
+        let (up, rho) = match weight.map(Jet::recip) {
+            Some(by) => (up.mul(by), square.sqrt().mul(by)),
+            None => (up, square.sqrt()),
+        };
+        let slant = up.scale(cos_a).add(rho.scale(sin_a));
+        let stand = rho.scale(cos_a).sub(up.scale(sin_a));
+        let arm = rho.sub(stand.scale(cos_a * pt(0.5)));
+        let moment = stand.mul(arm).mul(rate);
+        [moment, moment.mul(slant)]
+    }
+
+    /// One spiric edge's strip, at `pieces`, traversal folded in, and the
+    /// part of the flux's width a later round removes. The edge's centre is
+    /// taken from the apex.
+    fn spiric(&self, e: &SpiricEdgeQ, pieces: usize) -> ([Interval; 2], f64) {
+        let m = cross(&e.axis, &e.normal);
+        let (sums, rem) = composite(e.t0, e.t1, pieces, |_, c, s| {
+            let (rho, f) = rho_f(e.major, e.minor, e.offset, c);
+            // `f′ = −r·sin t·ρ/f`.
+            let df = s.mul(rho).mul(f.recip()).scale(-e.minor);
+            let point = [0, 1, 2].map(|i| {
+                Jet::cst(e.centre[i] + e.normal[i] * e.offset)
+                    .add(f.scale(m[i]))
+                    .add(s.scale(e.axis[i] * e.minor))
+            });
+            let ahead = [0, 1, 2].map(|i| df.scale(m[i]).add(c.scale(e.axis[i] * e.minor)));
+            self.strip(&point, &ahead, None)
+        });
+        (if e.forward { sums } else { sums.map(|x| -x) }, rem[1])
+    }
+
+    /// [`Self::spiric`] of a spline rim, at `pieces` a span.
+    fn rational(
+        &self,
+        e: &super::rational_rim::RationalEdgeQ,
+        pieces: usize,
+    ) -> ([Interval; 2], f64) {
+        let (sums, rem) = super::rational_rim::rational_rim_integrals(e, pieces, |b, db, w| {
+            self.strip(b, db, Some(w))
+        });
+        (sums, rem[1])
+    }
+}
+
 /// How a cap reads its boundary: a plane through its record, its area
 /// `|A⃗·N|/|N|` and its flux less its strip's; a cone's area is
-/// `|â·A⃗|/sin α`, since its every normal makes the angle `π/2 − α` with
-/// its axis `â`.
+/// `|cos α·M − k·A⃗|/sin α`, `M` its strip's moment along its axis `k`, since
+/// its every normal makes the angle `π/2 + α` with `k`.
 #[derive(Clone, Copy, Debug)]
 enum CapArea {
     Plane(PlaneCapQ),
-    Cone { axis: RVec3, sin_a: Interval },
+    Cone(ConeCapQ),
 }
 
 /// The cap's enclosures at `pieces` resolution, and the part of the
@@ -568,7 +650,22 @@ fn face_bounds(
             flux = flux - strip / nn;
             dot(&plane.normal, &va).abs_enclosure() / nn.sqrt()
         }
-        CapArea::Cone { axis, sin_a } => dot(&axis, &va).abs_enclosure() / sin_a,
+        CapArea::Cone(cone) => {
+            let (mut moment, mut strip) = (cone.moment, cone.flux);
+            let edges = face
+                .spirics
+                .iter()
+                .map(|e| cone.spiric(e, pieces))
+                .chain(face.rationals.iter().map(|e| cone.rational(e, pieces)));
+            for ([m, f], rem) in edges {
+                moment = moment + m;
+                strip = strip + f;
+                removable += rem;
+            }
+            flux = flux + strip;
+            let (sin_a, cos_a) = cone.slope;
+            (cos_a * moment - dot(&cone.axis, &va)).abs_enclosure() / sin_a
+        }
     };
     Ok((FaceCutBounds { flux, area }, removable))
 }
@@ -602,21 +699,22 @@ pub fn rim_face_rounds<T: Decide>(
 
 /// **A cone cap bounded by a spiric or a spline rim**: [`rim_face_rounds`]
 /// on `face` read about the apex (`lever` the apex less the centre, every
-/// term about the apex), whose area is `|â·A⃗|/sin α`. On a cone `x − A`
-/// lies along the generator, in the tangent plane, so the position flux
-/// is `A·∫n dS = A·A⃗`, and `A⃗ = ½∮(x − A) × dx` is the boundary's.
+/// term about the apex), and `cone` its record, which holds what its
+/// closed-form edges read of its strip ([`ConeCapQ`]). On the cone `x − A`
+/// lies along the generator, in the tangent plane, so the flux about the apex
+/// is the strip's alone, and `A⃗ = ½∮(x − A) × dx` is the boundary's.
 ///
 /// # Errors
 ///
 /// As [`rim_face_rounds`] on a cap.
 pub fn cone_cap_rounds<T: Decide>(
     face: &RimFaceQ,
-    (axis, sin_a): (RVec3, Interval),
+    cone: ConeCapQ,
     band: Band,
     window: RoundWindow,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    rounds::<T>(face, CapArea::Cone { axis, sin_a }, band, window, accept)
+    rounds::<T>(face, CapArea::Cone(cone), band, window, accept)
 }
 
 fn rounds<T: Decide>(
