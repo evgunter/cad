@@ -45,7 +45,10 @@
 # also counts, by crate, the FIELDS of structs and enum variants, named
 # or tuple, that hold `f64` knots or weights:
 #   - any field whose type is `KnotVector` or a wrapper of it (`&'a`,
-#     `Option`, `Cow`, `Arc`, `Rc`, `Box`, `Vec`);
+#     `Option`, `Cow`, `Arc`, `Rc`, `Box`, `Vec`), by its bare name or
+#     through a path of plain names (`geom_core::spline::KnotVector`). A
+#     path that opens with `::`, and a wrapper itself named through a
+#     path, are not matched;
 #   - a named field called for knots, breaks or weights (`knots*`,
 #     `breaks*`, `ku`, `kv`, `weights*`, `weight_channel`, `channel`)
 #     whose type is an `f64` sequence (`Vec<f64>`, `&'a [f64]`,
@@ -81,7 +84,7 @@ NAMES = ("knots_f64_interim", "knots_u_f64_interim", "knots_v_f64_interim", "str
          "point_knots")
 CALL = re.compile(r"\b(?:" + "|".join(NAMES) + r")\s*\(")
 DECL = re.compile(r"\bfn\s+(?:" + "|".join(NAMES) + r")\s*\(")
-KV = re.compile(r"^(?:&'[a-z_]+)?(?:(?:Option|Cow|Arc|Rc|Box|Vec)<(?:'[a-z_]+,)?)?(?:&'[a-z_]+)?KnotVector>?$")
+KV = re.compile(r"^(?:&'[a-z_]+)?(?:(?:Option|Cow|Arc|Rc|Box|Vec)<(?:'[a-z_]+,)?)?(?:&'[a-z_]+)?(?:[A-Za-z_]\w*::)*KnotVector>?$")
 F64 = re.compile(r"^(?:Vec<f64>|&'[a-z_]+\[f64\]|Option<Vec<f64>>|Box<\[f64\]>|\[f64;[^\]]+\]|Cow<'[a-z_]+,\[f64\]>)$")
 HOLD_NAME = re.compile(r"^(?:knots\w*|breaks\w*|ku|kv|weights\w*|weight_channel|channel)$")
 # `point` is a value channel's name only as a sequence, never a fixed
@@ -255,6 +258,10 @@ plant_new_holder() {
   printf 'pub struct Copy(Option<KnotVector>);\n' >> "$1/crates/clean/src/lib.rs"
 }
 
+plant_new_holder_by_path() {
+  printf 'pub struct Net<'"'"'a> {\n    pub knots: &'"'"'a geom_core::spline::KnotVector,\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
 plant_new_weight_holder() {
   printf 'pub struct Held<T> {\n    pub(crate) weight_channel: Vec<f64>,\n    values: Vec<T>,\n}\n' \
     >> "$1/crates/clean/src/lib.rs"
@@ -271,6 +278,7 @@ plant_not_holders() {
 gate_selftest() {
   gate_selftest_clean
   gate_selftest_case "knot or weight holders rose" plant_new_holder
+  gate_selftest_case "knot or weight holders rose" plant_new_holder_by_path
   gate_selftest_case "weight holders rose" plant_new_weight_holder
   gate_selftest_passes "parameters, a test module's fixture and a geometric point" plant_not_holders
   gate_selftest_case "readers rose" plant_new_caller
@@ -280,7 +288,7 @@ gate_selftest() {
   done
   gate_selftest_case "readers or holders fell" plant_lowered_unrecorded
   gate_selftest_passes "a caller at its baseline beside the accessor's declaration" plant_at_baseline
-  printf '%s selftest OK: passes a clean fixture and one at its baseline, passes parameters, a test fixture and a geometric point, fires on a rise of readers (each name alone in its file), of knot holders or of weight holders and on an unrecorded fall\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture and one at its baseline, passes parameters, a test fixture and a geometric point, fires on a rise of readers (each name alone in its file), of knot holders (by bare name and through a path) or of weight holders and on an unrecorded fall\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

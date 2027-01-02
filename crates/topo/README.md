@@ -682,12 +682,13 @@ parallel axes, and a plane with a sphere or a cylinder.
 - For a pin in a bore, the gap has no single derivative where the two
   axes coincide. There the derivative is enclosed as the whole unit
   ball.
-- **A vertex or an edge** has a gap too: how far it stands out of the
-  other's material.
+- **A vertex or an edge** has a gap from a face too: how far it stands
+  out of that face's material. Two cells of which neither is a face have a
+  distance, which has no sign.
 
 A document measures it as an offset of the inner from the outer: the bare
 offset between two flat faces, and otherwise the `min` or the `max`
-(ERROR-DESIGN E3). The author says which is the outer, and nothing infers
+(ERROR-DESIGN E3), and as a `min distance` where neither is a face. The author says which is the outer, and nothing infers
 it. *Not yet:* all are `MeasurePrimitive::Gap { outer, inner }`
 (`crates/editor-core/src/measure.rs`,
 `work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
@@ -1193,7 +1194,12 @@ how a touch is kept.
   lie on one curve of one pair of surfaces, or on one row of one chart,
   and that curve is regular there. The vertex then says which branch
   both are on, and nothing is compared. Where the pair does not fix the
-  curve, the two carriers are compared. A boolean records the decision
+  curve, the two carriers are compared. Two planes that barely part do not
+  fix it for an edge shown to be off the line that they meet in. Two that
+  are too near parallel for the run to show it count as one line. *Not
+  yet*, there: a real corner is joined away
+  (`work/topo/a-corner-of-two-planes-closer-than-the-rounding-budget-is-still-joined-away.md`).
+  A boolean records the decision
   where it rested on reading a carrier, unless both edges are pieces of
   one input edge. A pole, an apex or a crossing is never joinable, and
   neither is a vertex where the way the two faces meet changes

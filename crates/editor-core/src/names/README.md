@@ -123,9 +123,6 @@ tells apart only what that variable holds.
     does not hear a tool that is moved so that the parts share nothing that
     the name cites
     (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
-    *Not yet* for a face that a split leaves whole and whose edge lies in
-    its plane: in one facing it is named as a piece of itself
-    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -273,14 +270,26 @@ author wrote one thing, the loop, and the body says what is in it.
   shortens it renames nothing. A wall says which stretch it has only where
   the face holds more of that edge, a longer edge that took some of it in
   included. Today a stretch is said by its two ends (N2). A corner never
-  says one.
+  says one. What a blend leaves of an edge that it cuts (`BandCut`) is that
+  edge, shortened, and is cited so.
+- **The locators.** `ProfileEdgeRef::Edge { step, edge }` is a side, and
+  `ProfileVertexRef::Between { step, from, to }` a corner. A wall over
+  several sides on one carrier is said by all of them, as a set in name
+  order, since nobody wrote an order. A side whose edge an operation joined
+  from several is said by each of those (N3), so joining them renames no
+  wall that stood over them all. A corner cites a joined side as joined, since
+  no record says which of the edges came to the corner's end of it, so joining
+  a side renames the corner at each of its ends. Two corners between the same
+  edges in the same order are a tie, and so are the two halves that a circle is
+  swept as, in every sweep: its author wrote one thing, so nothing written tells
+  them apart, as `Piece(0)` and `Piece(1)` tell the halves of a drawn one.
+  *Not yet:* a mirror turns the walk round and marks no name, so on a loop of
+  two sides each corner's name is the other's on the mirrored face
+  (`work/refs/a-mirrored-faces-two-sided-loop-swaps-its-corners-names.md`).
 - **Without the body, the text answers what it knows**: that the step is
   there, and that its pieces are edges of the face. So an edit that keeps
   the step takes nothing from it, and one that drops it says at once whose
   selections went.
-
-*Not yet:* no profile holds such a loop
-(`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
 
 **What each sweep builds:**
 
@@ -762,9 +771,7 @@ not which edge.** It resolves while something is left of the edge and all of
 it lies in one hole of the face: in one stretch or several, or as part of a
 longer edge that it was joined into. It refuses where nothing is left, where
 the stretches lie in different loops, and where the table cannot say what
-became of every stretch (N4). *Not yet:* it is built with the loop that
-asks it
-(`work/faceloop/a-profile-on-a-face-holds-that-faces-outline-or-a-hole.md`).
+became of every stretch (N4).
 
 **`Vanished` says why, as far as the evidence goes.** Every node records
 its verdicts, each as a *choice* (another sign would build or name
@@ -813,7 +820,11 @@ entry as a `Tombstone` for drawing a ghost. A tool holds a name and its
 tombstone, never a key. The only repair is `DocEdit::Rebind { body,
 from, to }`, a recorded edit: with a body it rewrites that body's
 selections, and without one the names no selection holds. Nothing
-rebinds automatically.
+rebinds automatically. The wall over a side of a face's own loop (N1) is
+offered the walls over the other parts of that side's edge, so a selection
+made before the side was divided is offered what it became. What stands over
+a corner of one is offered likewise, where each of its two sides shares a line
+with the old corner's.
 
 ## N6 — A cell's construction is read from the document
 

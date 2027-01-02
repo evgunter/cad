@@ -2,10 +2,11 @@
 id: a-crossing-of-a-joined-edge-says-enters-or-leaves-by-the-order-of-its-parts
 kind: issue
 title: Where a face crosses an edge that a union joined from two of its parts, the vertex is named Enters in one order of the parts and Leaves in the other
-status: open
+status: dispatched
 opened: 2026-12-28
 priority: P1
 cost: M
+branch: partorder/vertices-of-the-finished-body
 ---
 
 ## What a user meets

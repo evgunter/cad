@@ -792,12 +792,12 @@ pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
     CurveKind, CurveKindSet, Denotation, EdgeTurn, EdgeTurnSet, EntityKind, GeomPred, GlueClass,
     InterrogateError, Lean, LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef,
-    NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError,
-    RegionRef, RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, SegPat, SegTag,
-    SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf, StepId, SurfaceKindSet, TagPat,
-    TurnUnread, all_bodies, all_edges, all_faces, all_vertices, attribute, denotation,
-    edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name, select,
-    select_where, vertex_position,
+    NameTable, OffsetIs, OffsetUnread, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef,
+    ProfileVertexRef, ReadbackError, RegionRef, RimSupport, RolePath, RoleSeg, RunLine,
+    SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf,
+    StepId, SurfaceKindSet, TagPat, TurnUnread, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds
