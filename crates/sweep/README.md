@@ -498,9 +498,9 @@ The door is `screw_sweep`, and its steps, stances and refusals are
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
   (`work/finethread/a-screw-sweep-refuses-a-dual.md`);
-- the self-crossing check reading the section, and with it the census of a
-  thread of about ten turns or more, cut or not, which gives up
-  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);
+- the census of a thread turned or bored within a hair of its crest or root, or
+  of turns that stand a few bands apart, which gives up
+  (`work/newverbs/the-census-of-a-screws-body-searches-its-walls-and-gives-up.md`);
 - the census of a threaded part that a cut leaves in two pieces
   (`work/finethread/a-tapped-plate-cut-in-two-is-not-checked-whole.md`);
 - two threads near enough for their boxes to overlap, in one cut
