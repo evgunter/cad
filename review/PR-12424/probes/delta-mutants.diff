@@ -1,5 +1,5 @@
 diff --git a/crates/geom-brep/src/ssi/march.rs b/crates/geom-brep/src/ssi/march.rs
-index d0a82b7a8c1..e1560ab9b7b 100644
+index d8f60a154d9..946560d98c7 100644
 --- a/crates/geom-brep/src/ssi/march.rs
 +++ b/crates/geom-brep/src/ssi/march.rs
 @@ -1332,6 +1332,7 @@ impl NodeCube {
@@ -68,5 +68,5 @@ index d0a82b7a8c1..e1560ab9b7b 100644
  }
 +
 +fn rm(n: u32) -> bool {
-+    std::env::var("R_MUT").is_ok_and(|v| v == n.to_string())
++    std::env::var("R_MUT").is_ok_and(|v| v.split(',').any(|v| v == n.to_string()))
 +}

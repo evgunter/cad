@@ -1,8 +1,8 @@
 # Review of PR 12424
 
 **Verdict at 1f285a20d72: APPROVE.** Both MAJORs are cured, and the merge with
-main reads clean. Lofts at ε 1e-9 and 1e-6 are identical to main. Those at
-1.37e-12 are identical as far as they have run (91 results).
+main reads clean. Lofts at the three ε are identical to main. The PR merged while the last
+draws ran.
 
 The first round read 30db5ab17d2 against its merge base 7be8f2974de, and its
 findings are below as they stood then. The second round is this section.
@@ -13,21 +13,30 @@ findings are below as they stood then. The second round is this section.
 poses, both operand orders, the sphere 3e-7 m to 0.1 m inside or outside the
 apex, in half of them running along one of its arcs (`r12424_cube.rs`).
 
-- At 1e-9 on 916beff8908, 696 reads with the apex on the partner: 0 lost. Main
-  desyncs in 286 of them, and the cure in 28.
-- On 1f285a20d72, 502 reads at 1e-6: 0 lost, 60 gained, desyncs from 56 to 4.
-  At 1.37e-12, 288 reads so far: 0 lost, 64 gained, desyncs from 62 to 4.
-- Each end is on the sphere or at the apex, to 4ε. No carrier doubles back, and
-  nothing sampled inside the ball is missed.
-- Where both carry, the cost is main's. Some gained poses, with the apex about
-  1e-5 m outside, take 7 to 18 s where main refused at once.
+- On 1f285a20d72, with the apex on the partner or up to some centimetres off it:
 
-**NOTE, an apex slightly off the partner.** One section that main carries
-refuses `TubeProbeSilent`, in both orders (`r12424_cube kc 48 1 1 0 2`; the apex
-3.8e-6 m off, 1 mm outside the ball). It is not a region that is lost: of 90
-poses around it the head loses none and gains one, where main gives the same
-refusal (`R_OFF=-3.8e-6 R_DEP=-1.4e-3`). Such an apex is no node, so the cure's
-graded steps do not reach it. I did not trace the probe.
+  | ε | reads | carried, main / head | gained | lost | desyncs, main / head |
+  |---|---|---|---|---|---|
+  | 1e-9 | 1,200 | 397 / 683 | 288 | 2 | 354 / 32 |
+  | 1e-6 | 1,800 | 298 / 567 | 269 | 0 | 258 / 8 |
+  | 1.37e-12 | 1,556 | 772 / 990 | 220 | 2 | 268 / 22 |
+
+- With the apex on the partner, none is lost. The four lost reads are two poses
+  with the apex slightly off it (next note).
+- Each end is on the sphere or at the apex, to 4ε, and nothing sampled inside the
+  ball is missed. A carrier doubles back in six reads at 1e-9, with the same
+  answer on main.
+- Where both carry, the cost is main's. Some gained poses, with the apex about
+  1e-5 m outside, are slow: 7 to 18 s a read at 1e-9, and 70 to 90 s at 1.37e-12
+  (`kk 26 1 1 0 1`), where main refuses in 2.5 s. Main takes as long on such a pose
+  that it carries (`kc 44 1 1 0 1`).
+
+**NOTE, an apex slightly off the partner.** Two sections that main carries refuse
+`TubeProbeSilent`, in both orders: `r12424_cube kc 48 1 1 0 2` at 1e-9 (the apex
+3.8e-6 m off, 1 mm outside the ball) and `kc 68 1 1 0 2` at 1.37e-12 (3.3e-9 m off,
+0.2 mm outside). Of 90 poses around the first the head loses none and gains one,
+where main gives the same refusal (`R_OFF=-3.8e-6 R_DEP=-1.4e-3`). Of 48 around the second, both trees carry the
+same 16 and refuse the same 32, five of them `TubeProbeSilent`. Such an apex is no node, so the cure's graded steps do not reach it. I did not trace the probe.
 
 **NOTE, the cube's entry is held against the sphere before it is settled**
 (`NodeExit::meets`). A chord outside the ball whose arc is inside would end a
@@ -61,9 +70,11 @@ node or a crossing tangency. All are green unmutated.
 | 36 | samples in an unlisted cube halve, as in a listed one | red, the same row |
 | 37 | those samples are not held against the sphere | red, the same row |
 
-**NOTE.** 32, 34 and 35 have no row. 32 and 34 may stand in for each other, as
-both ask the sphere at the cube's face; I did not run them together. 35 needs two
-cubes on one chord, and no row that ran has that.
+**NOTE.** 32, 34 and 35 have no row. On 800 apex reads at 1e-9 and 1e-6 each
+alone changes nothing. 32 and 34 together end a branch off the sphere, by 1e-6 to
+3e-5 m, in 6 reads, and nothing refuses. So one of the two checks is needed, and
+no row holds it. Poses for a row, at 1e-9: `r12424_cube kc 28 1 1 0 1`,
+`kk 27 1 1 0 1`, `kk 39 1 1 0 1`. I have no pose for 35.
 
 **The join.** In each conflict main's new names are kept and the open end's text
 stays deleted. In `march.rs` the other side changes an error's name alone.
@@ -78,12 +89,13 @@ profile cannot be built.
 |---|---|---|---|
 | 1e-9 (36 pairs) | 504 of 504 | 140 / 4 | 2,040 s / 2,032 s |
 | 1e-6 (36 pairs) | 442 of 442 | 116 / 28 | 906 s / 914 s |
-| 1.37e-12 (partial) | 91 of 91 | 25 / 0 | 2,293 s / 2,307 s |
+| 1.37e-12 (36 pairs) | 504 of 504 | 140 / 4 | 9,031 s / 9,081 s |
 
 "Same" is verdict, counts and volume to 1e-7, over union, intersection,
 difference, swapped union, three offsets of flat faces and a STEP round trip.
 
-- Volumes at 1e-9: S+I = vol(A) and U-S = vol(B) in all 70 cases, to 3e-6.
+- Volumes at 1e-9 and 1.37e-12: S+I = vol(A) and U-S = vol(B) in all 70 cases
+  of each, to 3e-6.
 - At 1e-6, 36 of 58 miss 1e-5, by up to 0.5 %, on both trees alike. In the four
   worst draws each identity holds within the kernel's own volume intervals. The
   other misses were not checked that way.
