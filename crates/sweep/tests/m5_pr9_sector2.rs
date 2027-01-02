@@ -43,16 +43,17 @@ fn cylinder_body() -> Body<f64> {
     .into_body()
 }
 
-/// A half-round nose of radius 0.5 whose tip is at x = 0.5, a meridian edge
-/// down it, on a block whose foot runs out below it to x = 1.
+/// A nose of two quarter rounds, of radius 0.4 below its tip at x = 0.5 and
+/// 0.5 above, so that a meridian edge parts their walls there, on a block
+/// whose foot runs out below it to x = 1.
 fn nose_over_a_foot() -> Body<f64> {
     let quarter = (core::f64::consts::PI / 8.0).tan();
     let corners = [
         ((-2.0, -2.0), 0.0),
         ((1.0, -2.0), 0.0),
         ((1.0, -1.5), 0.0),
-        ((0.0, -1.5), 0.0),
-        ((0.0, -0.5), quarter),
+        ((0.1, -1.5), 0.0),
+        ((0.1, -0.4), quarter),
         ((0.5, 0.0), quarter),
         ((0.0, 0.5), 0.0),
         ((-2.0, 0.5), 0.0),
@@ -105,7 +106,8 @@ fn the_tangent_graze_resolves_past_first_order() {
     // side of the seam's neighbours, send it with them, and the plane cuts
     // the foot alone.
     let r = out.expect("the nose stays with its block, and the foot is cut");
-    let whole = 2.0 * 2.5 + 0.5 + std::f64::consts::PI / 8.0;
+    let rounds = std::f64::consts::PI * (0.25 + 0.16) / 4.0;
+    let whole = 2.0 * 2.5 + 0.5 + 0.1 * 1.5 + rounds;
     for (part, want) in [(&r.above, 0.25), (&r.below, whole - 0.25)] {
         let part = part.body().expect("two sides");
         let vol = topo::test_support::pinned_volume("the measured body", part, Tol::witness());

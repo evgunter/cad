@@ -115,6 +115,17 @@ fn assert_left_to_door_one(read: [Read; 2]) {
     }
 }
 
+/// Both orders are two carriers, by a point known past the band, and what
+/// they leave is Door 1's own, nothing undecided.
+#[track_caller]
+fn assert_two_by_door_one(read: [Read; 2]) {
+    for (one, left, own) in read {
+        assert_eq!(one, "two", "{left:?}");
+        assert!(left.escalations.is_empty(), "{left:?}");
+        assert!(own, "{left:?}");
+    }
+}
+
 /// `read` of a height from `lo` to `hi`, in ε, that is one length at every
 /// place it is used.
 fn over_box<R>((lo, hi): (f64, f64), read: impl FnOnce(Sym<Interval>) -> R) -> R {
@@ -187,8 +198,10 @@ fn a_face_beside_another_is_clear_from_a_band_and_their_own_error() {
 /// **A corner on the plane or in the gap over it is no corner past the
 /// band**: a small face whose corners all lie within ε of the other's plane,
 /// and one over the other of which one end is past the band and the other in
-/// the gap, whichever comes first. Red where a zero counts as a side of the
-/// plane, or where the first corner speaks for one that is undecided.
+/// the gap, whichever comes first. The end past the band says that the two
+/// are on two carriers, and not that they stand clear. Red where a zero
+/// counts as a side of the plane, or where the first corner speaks for one
+/// that is undecided.
 #[test]
 fn a_corner_that_is_not_past_the_band_shows_nothing() {
     let small = [(0.4, 0.6), (0.4, 0.6)];
@@ -196,7 +209,7 @@ fn a_corner_that_is_not_past_the_band_shows_nothing() {
     let wide = [(0.1, 0.9), (0.4, 0.6)];
     for ends in [[11.0, 7.0], [7.0, 11.0]] {
         let read = both_orders(&SQUARE, wide, ends.map(|h| h * EPS));
-        assert_left_to_door_one(read);
+        assert_two_by_door_one(read);
     }
 }
 
@@ -242,9 +255,10 @@ fn a_disc_beside_a_face_is_clear_over_the_box() {
 
 /// **The corners of a face with a curved edge do not bound it**: a leaning
 /// cap over the other face, its two corners past the band and the arc between
-/// them down in the gap. Red where the corners alone say that it is clear.
+/// them down in the gap. The corners say that the two are on two carriers,
+/// and no more. Red where they alone say that it is clear.
 #[test]
-fn a_cap_whose_arc_dips_into_the_gap_is_left_undecided() {
+fn a_cap_whose_arc_dips_into_the_gap_is_not_shown_clear() {
     let (radius, tol) = (0.4, Tol::witness());
     // In ε: the corners, half the radius up the lean, stand 11 over the
     // plane, and the far side of the arc 7.7. The lean is slight enough
@@ -262,7 +276,7 @@ fn a_cap_whose_arc_dips_into_the_gap_is_left_undecided() {
     let (mut body, cap) = arc_cap(circle, (sixth, 5.0 * sixth), Vec3::unit_y() * 0.0, tol);
     let faces = FaceGeometry::Certified;
     let low = prism_ops(&mut body, &SQUARE, (0.0, 1.0), identity_map, faces, tol);
-    assert_left_to_door_one([(low.seed.face, cap), (cap, low.seed.face)].map(|p| read(&body, p)));
+    assert_two_by_door_one([(low.seed.face, cap), (cap, low.seed.face)].map(|p| read(&body, p)));
 }
 
 /// The unit sphere's face below its rim at height `rim`, and a block whose

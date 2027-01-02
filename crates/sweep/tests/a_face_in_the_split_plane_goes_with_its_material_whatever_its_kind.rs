@@ -216,13 +216,16 @@ fn refused(label: &str, body: &AtRestBody<f64>, cut: &topo::SplitPlane<f64>) -> 
 }
 
 /// **A strip not proved in the plane is read as before**, and refuses in
-/// band:
+/// band where the plane may cut the bar:
 ///
 /// - **bowing `3ε`**: its crest is in the band, and its arcs graze the
 ///   plane there;
 /// - **bowing `0.2ε`, the plane turned `100ε` a unit about the chord of
 ///   one of its arcs**: that arc lies in the plane to the band and the
 ///   strip, one long, does not, so the arc's bend is read.
+///
+/// Turned the other way the plane stands over the whole bar, strip and all,
+/// and touches it along that arc: the bar stays whole under it.
 ///
 /// Red on the second where an arc's flatness stands for its face's claim.
 #[test]
@@ -248,16 +251,14 @@ fn a_strip_not_proved_in_the_plane_is_read_as_before() {
             100.0 * eps,
             geom_brep::ConicBendRead::Bend.erased(),
         ),
-        (
-            "turned −100ε",
-            0.2,
-            -100.0 * eps,
-            geom_brep::ConicBendRead::Bend.erased(),
-        ),
     ] {
         let cut = plane(at, Vec3::new(0.0, 1.0, tilt));
         assert_eq!(refused(label, &strip(bow).body(), &cut), want, "{label}");
     }
+    let (label, body) = ("turned −100ε", strip(0.2).body());
+    let cut = plane(at, Vec3::new(0.0, 1.0, -100.0 * eps));
+    let got = split(&body, &cut, Tol::witness()).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+    stays_whole(label, &body, &got);
 }
 
 /// **A cone's face in the plane goes with its material at its apex too.**
@@ -645,10 +646,11 @@ fn a_plate_cut_under_its_boss_parts_the_same_at_interval() {
 /// **A flat that runs into a wide wall nearly tangent to it is refused
 /// where they meet.** The bar with its flat top in the plane, running into
 /// a wall of radius 1 that bows `0.2ε` over its first `w ≈ 4e-5` and then
-/// leaves the plane for good, bulging and hollow. The wall's arcs leave
-/// the flat on one side of the plane and end on the other, and pass it so
-/// close to the vertex that no crossing is read there: the vertex refuses,
-/// saying so. A bow from there to the band's edge is no profile: its flat
+/// leaves the plane for good, bulging and hollow. The hollow wall's arcs
+/// leave the flat on one side of the plane and end on the other, and pass it
+/// so close to the vertex that no crossing is read there: the vertex refuses,
+/// saying so. The bulging one bows over the plane by less than the band and
+/// ends under it, so the whole bar is under it and stays whole. A bow from there to the band's edge is no profile: its flat
 /// and its arc are neither tangent nor apart. The same wall bowing `1e3·ε` is parted from the flat.
 ///
 /// Red where the two readings of the arc are not compared: the split then
@@ -673,6 +675,9 @@ fn a_flat_running_nearly_tangent_into_a_wide_wall_is_refused_at_the_vertex() {
                     if bow == 1e3 {
                         let got = got.unwrap_or_else(|e| panic!("{label}: {e:?}"));
                         parts(&label, &bar, &got);
+                    } else if bulges {
+                        let got = got.unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                        stays_whole(&label, &bar, &got);
                     } else {
                         assert!(
                             matches!(

@@ -165,6 +165,7 @@ fn a_chord_on_an_oval_is_an_arc_on_its_own_parameter() {
             for along in [1.0, -1.0] {
                 let leave = Departure {
                     dir: oval.deriv(v1).normalize() * along,
+                    back: None,
                     datum: Datum::Germ,
                 };
                 let what = format!("{name}, {v1} → {v2}, along {along}");

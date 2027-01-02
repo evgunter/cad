@@ -25,7 +25,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use geom_brep::claim::{
-    All, AllRefused, AllZero, SomeNonzero, SomeRefused, all_points_between, some_point_as,
+    All, AllRefused, AllZero, SomeNonzero, SomeRefused, all_points_between, known_off_as,
+    some_point_as,
 };
 use geom_brep::one_net::{NetsUndecided, OneNetRead, hull_clearance, one_surface};
 use geom_brep::{
@@ -862,16 +863,9 @@ pub(super) fn faces_parted<T: ScalarLanes>(
             .faces
             .first()
             .unwrap_or_else(|| unreachable!("each seat reads its decided face"));
-        let parted = reach.known().iter().any(|&point| {
-            some_point_as(
-                reach,
-                point,
-                &seat_held.against,
-                CarrierPairRead::SomePoint,
-                band,
-            )
-            .is_ok()
-        });
+        let parted = known_off_as(reach, &seat_held.against, CarrierPairRead::SomePoint, band)
+            .next()
+            .is_some();
         if parted {
             continue;
         }
@@ -920,26 +914,15 @@ pub(super) fn faces_parted<T: ScalarLanes>(
 }
 
 /// **A point known on a face read, past the band from the other seat's
-/// carrier** ([`some_point_as`]): the first, seat by seat, face by face
+/// carrier** ([`known_off_as`]): the first, seat by seat, face by face
 /// in key order, point by point as the region lists them; `None` where
 /// no known point of any face stands past it.
 fn first_known<T: ScalarLanes>(held: &[Held<T>; 2], band: Band) -> Option<SomeNonzero<T>> {
-    held.iter()
-        .flat_map(|seat| {
-            seat.faces.iter().flat_map(move |(_, reach)| {
-                reach.known().iter().filter_map(move |&point| {
-                    some_point_as(
-                        reach,
-                        point,
-                        &seat.against,
-                        CarrierPairRead::SomePoint,
-                        band,
-                    )
-                    .ok()
-                })
-            })
+    held.iter().find_map(|seat| {
+        seat.faces.iter().find_map(|(_, reach)| {
+            known_off_as(reach, &seat.against, CarrierPairRead::SomePoint, band).next()
         })
-        .next()
+    })
 }
 
 /// **A point known on a face read, whose reading from the other seat's

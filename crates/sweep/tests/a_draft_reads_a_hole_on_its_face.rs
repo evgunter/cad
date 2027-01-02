@@ -26,6 +26,27 @@ fn drafts_to(body: &topo::AtRestBody<f64>, walls: &[topo::FaceKey], angle: f64, 
     );
 }
 
+/// `body` with the plane of its top turned about `at`, a point of it, to rise
+/// `rise` ε per unit of x; its corners stay where they are.
+fn top_turned(mut body: topo::Body<f64>, at: [f64; 3], rise: f64) -> topo::Body<f64> {
+    let top = facing(&body, [0.0, 0.0, 1.0], at);
+    let sense = body.get_face(top).unwrap().sense;
+    let Ok(geom::Surface::Plane { frame }) = body.face_surface(top) else {
+        panic!("the top is flat");
+    };
+    let tilt = UnitVec3::along(frame.axis() + Vec3::unit_x() * (rise * tol().eps()));
+    let [x, y, z] = at;
+    let tilted = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::new(x, y, z), tilt.get(), frame.u_ref()),
+    };
+    let charts = vec![topo::construction::Rechart::new(tilted, top, sense)];
+    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(specs);
+    body.set_face_surfaces_describing(charts, &specs, tol())
+        .unwrap();
+    body
+}
+
 /// **A box with a square hole, its top's plane tilted off its corners**, up to
 /// 0.9 ε either way: all four walls draft. Red where the hole's corner is read
 /// off the plane through a corner of the outline, past a tilt of half an ε: the
@@ -34,22 +55,8 @@ fn drafts_to(body: &topo::AtRestBody<f64>, walls: &[topo::FaceKey], angle: f64, 
 fn a_box_whose_top_stands_off_its_corners_drafts_round_its_hole() {
     for off in [0.4, 0.55, 0.9] {
         let hole = [(0.4, 0.4), (0.4, 0.6), (0.6, 0.6), (0.6, 0.4)];
-        let mut body: topo::Body<f64> = slab(&[&rect((0.0, 1.0), (0.0, 1.0)), &hole], (0.0, 0.5));
-        let top = facing(&body, [0.0, 0.0, 1.0], [0.5, 0.5, 0.5]);
-        let sense = body.get_face(top).unwrap().sense;
-        let Ok(geom::Surface::Plane { frame }) = body.face_surface(top) else {
-            panic!("the top is flat");
-        };
-        let tilt = UnitVec3::along(frame.axis() + Vec3::unit_x() * (2.0 * off * tol().eps()));
-        let tilted = geom::Surface::Plane {
-            frame: geom::Frame::new(Point3::new(0.5, 0.5, 0.5), tilt.get(), frame.u_ref()),
-        };
-        let charts = vec![topo::construction::Rechart::new(tilted, top, sense)];
-        let specs = body.carried_redescriptions(&charts).unwrap();
-        let specs = topo::construction::Redescription::keeping_curves(specs);
-        body.set_face_surfaces_describing(charts, &specs, tol())
-            .unwrap();
-        let body = at_rest(body);
+        let body = slab(&[&rect((0.0, 1.0), (0.0, 1.0)), &hole], (0.0, 0.5));
+        let body = at_rest(top_turned(body, [0.5, 0.5, 0.5], 2.0 * off));
         let walls = [
             ([1.0, 0.0, 0.0], [1.0, 0.5, 0.25]),
             ([-1.0, 0.0, 0.0], [0.0, 0.5, 0.25]),
@@ -65,34 +72,59 @@ fn a_box_whose_top_stands_off_its_corners_drafts_round_its_hole() {
     }
 }
 
+const HOLE: [(f64, f64); 4] = [(0.3, 0.3), (0.3, 0.7), (0.7, 0.7), (0.7, 0.3)];
+
 /// Three plates side by side, one with a hole, their heights `up` ε over the
-/// middle one's and `down` ε under it, glued: the top is one face.
-fn plates(up: f64, down: f64) -> topo::AtRestBody<f64> {
+/// middle one's and `down` ε under it, glued: where the last joins, the top
+/// is one face.
+fn plates(up: f64, down: f64) -> Result<topo::AtRestBody<f64>, topo::BooleanError> {
     let eps = tol().eps();
-    let hole = [(0.3, 0.3), (0.3, 0.7), (0.7, 0.7), (0.7, 0.3)];
     let plate = |x: f64| rect((x, x + 1.0), (0.0, 1.0));
-    let holed = at_rest::<f64>(slab(&[&plate(0.0), &hole], (0.0, 1.0 + up * eps)));
+    let holed = at_rest::<f64>(slab(&[&plate(0.0), &HOLE], (0.0, 1.0 + up * eps)));
     let middle = at_rest::<f64>(slab(&[&plate(1.0)], (0.0, 1.0)));
     let third = at_rest::<f64>(slab(&[&plate(2.0)], (0.0, 1.0 - down * eps)));
     let glue = |a: &topo::AtRestBody<f64>, b: &topo::AtRestBody<f64>| {
-        let out = topo::union(a, b, tol()).unwrap();
-        out.body().unwrap().body.clone()
+        topo::union(a, b, tol()).map(|out| out.body().unwrap().body.clone())
     };
     // The middle plate first: its top is the one that the others join.
-    glue(&glue(&middle, &holed), &third)
+    glue(&glue(&middle, &holed).unwrap(), &third)
 }
 
-/// The heights of the outer two [`plates`] off the middle one's.
-const HEIGHTS: [(f64, f64); 4] = [(0.55, 0.5), (0.6, 0.6), (0.3, 0.8), (0.9, 0.9)];
+/// Long plates with a hole at one end, whose tops stand off their corners on
+/// opposite sides at the two ends: three glued with their heights an ε apart
+/// at most, and one whose top's plane is turned to stand up to 0.9 ε off each
+/// end, so that its corners are up to 1.8 ε apart across it.
+fn long_plates() -> impl Iterator<Item = topo::AtRestBody<f64>> {
+    let glued = [(0.55, 0.4), (0.3, 0.6)].map(|(up, down)| plates(up, down).unwrap());
+    let turned = [0.55, 0.6, 0.9].map(|off: f64| {
+        let body = slab(&[&rect((0.0, 3.0), (0.0, 1.0)), &HOLE], (0.0, 1.0));
+        at_rest(top_turned(body, [1.5, 0.5, 1.0], 2.0 * off / 3.0))
+    });
+    glued.into_iter().chain(turned)
+}
 
-/// **Three plates side by side, one with a hole, their heights under an ε
-/// apart, drafted on each free wall in turn.** The union reads the three tops
-/// as one face, which stands off the outer two's corners on opposite sides. Red
-/// where the hole's corner is read off the plane through another corner.
+/// **A plate does not join a top that any corner of stands past an ε off its
+/// own**: two plates' tops are one face, and the third's top is under an ε off
+/// that face's plane and more than one off a corner of it. Each face has to lie
+/// on the other's plane at every point, so the union refuses in the band.
 #[test]
-fn plates_glued_at_heights_under_eps_apart_draft_on_every_wall() {
-    for (up, down) in HEIGHTS {
-        let all = plates(up, down);
+fn a_third_plate_over_an_eps_off_a_corner_of_the_top_it_meets_refuses() {
+    for (up, down) in [(0.55, 0.5), (0.6, 0.6), (0.3, 0.8), (0.9, 0.9)] {
+        let refused = plates(up, down).map(|_| ()).unwrap_err();
+        let topo::BooleanError::Escalated(asked) = &refused else {
+            panic!("{up}, {down}: {refused:?}");
+        };
+        let asks = topo::VertexFaceRead::Plane.erased();
+        assert_eq!(asked.predicate, asks, "{up}, {down}");
+    }
+}
+
+/// **Long plates whose tops stand off their corners on opposite sides, drafted
+/// on each free wall in turn.** Red where the hole's corner is read off the
+/// plane through another corner.
+#[test]
+fn a_long_plate_whose_top_stands_off_its_corners_drafts_on_every_wall() {
+    for all in long_plates() {
         for (n, at, wide) in [
             ([1.0, 0.0, 0.0], [3.0, 0.5, 0.5], 1.0),
             ([-1.0, 0.0, 0.0], [0.0, 0.5, 0.5], 1.0),
@@ -106,12 +138,12 @@ fn plates_glued_at_heights_under_eps_apart_draft_on_every_wall() {
     }
 }
 
-/// **The same three plates, hollowed through their top and split beside the
+/// **The same plates, hollowed through their top and split beside the
 /// hole.** The shell places the hole's offset in its outline and the split's
 /// join homes the hole's ring, each on the merged top. Red where either is
 /// read off the plane through another corner.
 #[test]
-fn plates_glued_at_heights_under_eps_apart_shell_and_split_round_the_hole() {
+fn a_long_plate_whose_top_stands_off_its_corners_shells_and_splits_round_its_hole() {
     let eps = tol().eps();
     let volume = |body: &topo::AtRestBody<f64>| {
         let resolution = topo::test_support::pinned_resolution(tol());
@@ -122,9 +154,7 @@ fn plates_glued_at_heights_under_eps_apart_shell_and_split_round_the_hole() {
     };
     let is =
         |got: f64, want: f64| assert!((got - want).abs() < 20.0 * eps + 1e-12, "{got} for {want}");
-    for (up, down) in HEIGHTS {
-        let all = plates(up, down);
-
+    for all in long_plates() {
         let top = facing(&all, [0.0, 0.0, 1.0], [0.5, 0.1, 1.0]);
         let cup =
             crate::common::shell_flat(&all, 0.05, &[top], tol(), geom_core::WorkAllowance::ONE)

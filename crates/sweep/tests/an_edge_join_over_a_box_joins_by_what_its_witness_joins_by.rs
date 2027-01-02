@@ -86,7 +86,8 @@ fn assert_one_record(what: &str, witness: &Recorded, boxed: &Recorded) {
     );
     assert!(
         boxed.escalations.is_empty(),
-        "{what}: undecided over the box"
+        "{what}: undecided over the box: {:?}",
+        boxed.escalations
     );
 }
 

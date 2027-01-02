@@ -4,9 +4,8 @@
 //! only where it stands. Each row here is an edge whose samples all read
 //! transversal while the surfaces turn tangent between two of them, so
 //! the refusal is the span's reading: the analytic lane's contact over
-//! the whole edge, or a spline lane's uniqueness tube. One more row reads
-//! the contact over an edge whose samples all read a definite sine and
-//! which runs across the crossing rather than along it.
+//! the whole edge, or a spline lane's uniqueness tube. One more row
+//! holds that a line on two planes is asked none of this.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -119,21 +118,18 @@ fn a_villarceau_arc_through_the_planes_touch_refuses_as_turning() {
     }
 }
 
-/// **An analytic edge across the crossing refuses as the other class**
-/// (C7). Two planes cross along the x axis at the angle `θ = 10³·ε`, and
-/// the carrier is a line of the first plane square to the crossing line,
-/// short enough (`10⁻³`) to stay within the band of the second. Each
-/// sample reads the normals' sine, `θ`, definite past the band. The
-/// contact over the whole edge reads whether the normals' cross runs
-/// along the edge: here it is square to it, so the faces touch along
-/// the carrier rather than cross, and the `Intersection` refuses as
-/// [`CertifyError::ContactContrary`]. The same span along the crossing
-/// line certifies.
+/// **A line on two planes certifies whichever way it runs** (C2): that it
+/// lies on both is all the certificate asks of it, and the faces' contact is
+/// not read. Two planes cross along the x axis at the angle `θ = 10³·ε`, and
+/// the carrier is a line along the crossing, or one of the first plane
+/// square to it, short enough (`10⁻³`) to stay within the band of the
+/// second.
 ///
-/// Red against: the contact over the whole edge left unread for a
-/// crossing (`edge_contact` answering `Ok` for an `Intersection`).
+/// Red against: the contact over the whole edge read for a line of two
+/// planes, which finds the faces touching along the one square to the
+/// crossing.
 #[test]
-fn an_analytic_edge_across_the_crossing_refuses_as_the_other_class() {
+fn a_line_on_two_planes_certifies_across_their_crossing() {
     let theta = 1e3 * Tol::witness().get().eps;
     let half = 0.5e-3;
     let first = Surface::Plane {
@@ -147,14 +143,13 @@ fn an_analytic_edge_across_the_crossing_refuses_as_the_other_class() {
         ),
     };
     let line = |along: Vec3<f64>| Curve3::line(Point3::origin(), geom::stated_direction(along));
-    for (scalar, got) in at_both((&first, &second), &line(Vec3::unit_y()), (-half, half)) {
-        assert!(
-            matches!(got, Err(CertifyError::ContactContrary { crossing: false })),
-            "{scalar}: across the crossing: {got:?}"
-        );
-    }
-    for (scalar, got) in at_both((&first, &second), &line(Vec3::unit_x()), (-half, half)) {
-        assert!(got.is_ok(), "{scalar}: along the crossing: {got:?}");
+    for (way, along) in [
+        ("along the crossing", Vec3::unit_x()),
+        ("across it", Vec3::unit_y()),
+    ] {
+        for (scalar, got) in at_both((&first, &second), &line(along), (-half, half)) {
+            assert!(got.is_ok(), "{scalar}: {way}: {got:?}");
+        }
     }
 }
 

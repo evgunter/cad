@@ -102,7 +102,7 @@ use std::sync::Arc;
 
 use geom::Surface;
 use geom::cover::Cover;
-use geom_core::k_stats::{decide_across_ends, decide_reported, prove, unlogged};
+use geom_core::k_stats::{decide_across_ends, decide_reported, prove, step, unlogged};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Names, NonzeroSign, Point3, Real, Sign,
 };
@@ -482,6 +482,31 @@ pub fn all_points_as<N: Names, T: Decide>(
     decided_over(reach, against, range, names, band)
 }
 
+/// **The All door where a known point may answer in its place**: as
+/// [`all_points_as`], and a range in the band leaves nothing on the record
+/// where a point known on `reach` stands past the band ([`known_off_as`],
+/// under `known`). That `reach` is not Zero rests on the point then, which
+/// the caller reads for itself.
+///
+/// # Errors
+///
+/// As [`all_points_as`].
+pub fn all_points_unless_known_as<N: Names, T: Decide>(
+    reach: &Arc<Reach<T>>,
+    against: &Surface<T>,
+    (names, known): ([N; 2], N),
+    band: Band,
+) -> Result<All<T>, AllRefused> {
+    step(
+        "a point known on the reach that stands past the band",
+        || all_points_as(reach, against, names, band),
+        |read| {
+            matches!(read, Err(AllRefused::InBand(_)))
+                && known_off_as(reach, against, known, band).next().is_some()
+        },
+    )
+}
+
 /// **The one-sided door**: whether every point of `reach` stands off
 /// `against` on `side` or Zero, by the end of its cover's range
 /// ([`Cover::stand_off_range`]) farthest off that side, decided as `name`
@@ -832,6 +857,26 @@ pub fn some_point_as<N: Names, T: Decide>(
         side: signed.then_some(side),
         floor: value.abs(),
         margin: decided.margin,
+    })
+}
+
+/// **The points known on `reach` that stand past the band from `against`**,
+/// each a claim of the Some door ([`some_point_as`]), in the order that the
+/// reach lists them. A point that makes no claim, Zero or in band, leaves
+/// nothing on the record: an answer that two differ rests on the one that
+/// does. A caller that refuses for want of one reads what it refuses on.
+pub fn known_off_as<'a, N: Names + 'a, T: Decide>(
+    reach: &'a Reach<T>,
+    against: &'a Surface<T>,
+    name: N,
+    band: Band,
+) -> impl Iterator<Item = SomeNonzero<T>> + 'a {
+    reach.known().iter().filter_map(move |&point| {
+        step(
+            "a known point that stands past the band, or what the caller reads without one",
+            || some_point_as(reach, point, against, name, band).ok(),
+            Option::is_none,
+        )
     })
 }
 

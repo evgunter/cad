@@ -89,16 +89,7 @@ impl<T: Decide> FaceClaim<T> {
     /// The points known on the face that stand past the band, each a
     /// [`SomeNonzero`] with its side.
     fn known_off(&self) -> impl Iterator<Item = SomeNonzero<T>> + '_ {
-        self.region.known().iter().filter_map(|&point| {
-            geom_brep::claim::some_point_as(
-                &self.region,
-                point,
-                &self.against,
-                SplitFaceRead::Clear,
-                self.band,
-            )
-            .ok()
-        })
+        geom_brep::claim::known_off_as(&self.region, &self.against, SplitFaceRead::Clear, self.band)
     }
 
     /// **The face on `side` of the plane or on it, over its region**
@@ -178,10 +169,13 @@ impl<T: geom_brep::ScalarLanes> FaceClaims<T> {
     ) -> Result<&Arc<FaceClaim<T>>, FaceRegionUnread> {
         if !self.read.contains_key(face) {
             let region = face_region(body, face, self.band)?;
-            let claim = match geom_brep::claim::all_points_as(
+            let claim = match geom_brep::claim::all_points_unless_known_as(
                 &region,
                 &self.against,
-                [SplitFaceRead::Coplanar, SplitFaceRead::CoplanarFloor],
+                (
+                    [SplitFaceRead::Coplanar, SplitFaceRead::CoplanarFloor],
+                    SplitFaceRead::Clear,
+                ),
                 self.band,
             ) {
                 Ok(all) => Ok(all),

@@ -3572,7 +3572,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    ([`crate::analytic_edge_limbs`]), then the faces' contact over
     ///    the whole edge ([`CertifyError::ContactTurns`],
     ///    [`CertifyError::ContactContrary`]); a contact it leaves unread
-    ///    or in band certifies (`edge_contact`).
+    ///    or in band certifies (`edge_contact`). A line on two planes is
+    ///    asked for the limbs alone.
     ///
     /// # Errors
     ///
@@ -14306,9 +14307,7 @@ mod edge_contact_tests {
     /// equator, so an `Intersection` there is refused.
     ///
     /// The samples read the normals' sine; this reads whether the normals'
-    /// cross runs along the edge. At the certificate the contrary arm is
-    /// `an_analytic_edge_across_the_crossing_refuses_as_the_other_class`
-    /// and the turning one
+    /// cross runs along the edge. At the certificate the turning arm is
     /// `a_villarceau_arc_through_the_planes_touch_refuses_as_turning`.
     #[test]
     fn a_contrary_contact_refuses_the_certificate() {
