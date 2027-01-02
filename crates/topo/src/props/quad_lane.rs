@@ -884,7 +884,8 @@ fn helix_edge<T: Decide + geom_core::CertifiedBounds>(
     };
     let across = body.mate(he)?;
     let wall = body
-        .face_surface(body.face_of_half_edge(across)?)
+        .face(body.face_of_half_edge(across)?)?
+        .surface()
         .ok()?
         .approx()?
         .screw_net()?;

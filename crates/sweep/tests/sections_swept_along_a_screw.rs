@@ -177,14 +177,21 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         "{what}: {measured:?} for {want:e}"
     );
     // An edge beside a cylinder is read as the helix that it is near, and the
-    // bracket holds how near it was certified to be: that is within the
-    // tolerance, all along the edge. It comes to 0.27 of a tolerance over the
-    // body's area at the most of these, and 0.02 of one at 1e-6.
-    let edges = match fitted(swept).count() == swept.walls.iter().flatten().flatten().count() {
-        true => 0.0,
-        false => 0.3 * tol().eps() * measured.surface_area,
-    };
-    assert!(hi - lo <= 1e-6 * want + by + edges, "{what}: {measured:?}");
+    // bracket holds how near the wall's column is to that, and next to nothing
+    // more: what is left is the fits' own quadrature. The charge is taken at the
+    // cylinder's radius, and the bracket's at the lever of the whole face, a
+    // third more or a tenth less over these sections.
+    let charged = charged(swept);
+    println!(
+        "{what}: {:e} wide, {:e} charged, {:e} for the volume and the strays",
+        hi - lo,
+        charged,
+        1e-6 * want + by
+    );
+    assert!(
+        hi - lo >= 0.85 * charged && hi - lo <= 5e-8 * want + 1.35 * charged,
+        "{what}: {measured:?}, {charged:e} charged"
+    );
 }
 
 /// The walls that are fits, with their faces: all of them but the cylinders
@@ -193,6 +200,44 @@ fn fitted(swept: &ScrewSwept<f64>) -> impl Iterator<Item = (topo::FaceKey, &Surf
     (swept.walls.iter().flatten().flatten())
         .map(|&face| (face, swept.body.face_surface(face).unwrap()))
         .filter(|(_, wall)| !matches!(wall, Surface::Cylinder { .. }))
+}
+
+/// What the volume's bracket is charged for the columns of fitted walls that
+/// bound cylinders, which it reads as helices: for each, the most that its
+/// points are from its helix, by its length and the cylinder's radius, once for
+/// each side of the edge.
+fn charged(swept: &ScrewSwept<f64>) -> f64 {
+    let body = &swept.body;
+    let mut sum = 0.0;
+    for edge in body.edge_views() {
+        let sides = topo::readback::edge_sides(body, edge.key()).unwrap();
+        let faces = [sides.plus.face, sides.minus.face].map(|f| body.face_surface(f).unwrap());
+        let round = faces.iter().find_map(|s| match s {
+            Surface::Cylinder { radius, .. } => Some(radius.get()),
+            _ => None,
+        });
+        let curve = edge.certified().unwrap();
+        let (Some(radius), geom_brep::EdgeDescription::Chart(column)) =
+            (round, curve.description())
+        else {
+            continue;
+        };
+        let wall = body.get_surface(column.surface).unwrap();
+        let net = wall.approx().unwrap().screw_net().unwrap();
+        let (a, b) = curve.params();
+        let at = |t: f64| curve.carrier().eval(t);
+        let length: f64 = (0..200_u32)
+            .map(|k| {
+                let t = |k: u32| a + (b - a) * f64::from(k) / 200.0;
+                at(t(k)).distance(at(t(k + 1)))
+            })
+            .sum();
+        // The wall's own first or last column, whichever this is.
+        let (first, last) = wall.approx().unwrap().fit().knot_values_u().domain();
+        let off = [first, last].map(|u| net.helix(u).unwrap().off);
+        sum += 2.0 * off[0].max(off[1]) * length * radius;
+    }
+    sum
 }
 
 /// The most that any fitted wall stands from its screw, proved again off the
@@ -404,11 +449,14 @@ fn a_point_between_two_turns_is_beside_their_crests_cylinder() {
                 "{turn}, {off}: {between:?}"
             );
             let crest = says(turn, 0.0, off);
-            assert_eq!(
-                crest.is_err(),
-                off != 0.0,
-                "{turn}, {off} on the crest: {crest:?}"
-            );
+            // And at the crest's own edge, which is the face's boundary.
+            for (where_, says) in [("crest", crest), ("edge", says(turn, 0.25, off))] {
+                let on = matches!(says, Ok(topo::SolidContainment::OnBoundary));
+                assert!(
+                    if off == 0.0 { on } else { says.is_err() },
+                    "{turn}, {off} on the {where_}: {says:?}"
+                );
+            }
         }
     }
 }
@@ -441,12 +489,13 @@ fn a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third() {
     starts_at(16..24);
 }
 
-/// **A longer screw asks no more questions**: the verdicts of a finish are
-/// as many for eleven turns as for one, where every wall is a fit. Beside a
-/// cylinder an edge is in pieces, and each asks its own: no more a turn than
-/// the whole of a rod of one turn asks.
+/// **A longer screw of fits asks no more questions, and one with a cylinder as
+/// many more for each turn**: the verdicts of a finish are as many for eleven
+/// turns as for one, where every wall is a fit. Beside a cylinder an edge is in
+/// pieces, and each asks its own: five turns more ask the same whatever came
+/// before them.
 #[test]
-fn a_longer_screw_is_decided_by_no_more_questions() {
+fn a_longer_screw_asks_by_its_pieces_and_not_by_its_turns() {
     let sharp = outline::<f64>(&[(R, 0.0), (R - DEPTH, 0.5 * P), (R, P)]);
     let asked = |outline: &PlanarChain<f64>, turns: f64| {
         let section = ScrewSection::Around {
@@ -463,8 +512,11 @@ fn a_longer_screw_is_decided_by_no_more_questions() {
         eleven <= one + one / 10,
         "{one} for a turn, {eleven} for eleven"
     );
-    let (one, eleven) = (asked(&m6(0.0), 1.0), asked(&m6(0.0), 11.0));
-    assert!(eleven <= 11 * one, "{one} for a turn, {eleven} for eleven");
+    let [one, six, eleven] = [1.0, 6.0, 11.0].map(|turns| asked(&m6(0.0), turns));
+    assert!(
+        eleven - six <= (six - one) + (six - one) / 10,
+        "{one} for a turn, {six} for six, {eleven} for eleven"
+    );
 }
 
 /// Part of a turn, the hand, the side of the axis that the section stands

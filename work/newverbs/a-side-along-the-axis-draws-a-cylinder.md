@@ -18,13 +18,14 @@ along, which refuses
 
 The sweep states such a wall as one `Surface::Cylinder` face, however many
 turns it goes round by. It is one only where the numbers that the author wrote
-say so exactly (`Stood::round`), never by a measured band, and not where two
+cannot say otherwise (`runs_along`): a running bound on the rounding of a
+section and an axis turned in their sketch, never the tolerance. And not where two
 such sides follow one another in one line, whose strut would lie in one
 cylinder on both of its sides. The edges beside it are cut every half turn
 (`ScrewSeam::ByHalfTurns`), and are named by which piece they are. A vertex
 stands at each cut, and a plane or a tool's end within some ten tolerances of
 one refuses, where a fit had none there. The cuts are off every round part of
-a turn for that (`FIRST_CUT`).
+a turn for that (`ScrewSeam::FIRST_CUT`).
 
 The volume reads the edge beside it as the straight line that a helix is on
 its cylinder, padded by how far the stored spline is from that line, which
@@ -34,11 +35,15 @@ its cylinder, padded by how far the stored spline is from that line, which
 
 - A bolt drawn by its nominal size joins: a thread, a shank of the crest's
   radius on its end and a head on that. M3, M6, M8 x 1 and M12, either hand,
-  on a leaning axis, at three tolerances, with its mesh and its STEP file.
+  on a leaning axis, with either part first, at 1e-9 and 1.37e-12, with its
+  mesh and its STEP file. At 1e-6 no nominal shank joins: the flanks are fits,
+  and each is off its screw by more than that beside the crest
+  (`work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`).
 - No scene that is served before refuses after, but for a plane or a tool's end
   near a vertex of the edge, whose share by pitch is in
   `work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`.
-- At 20 turns the default volume of a document and of Python is met.
+- A bolt of 20 turns in a document is measured at the resolution that the
+  suites ask for.
 
 What it leaves refused has rows of its own:
 `a-shank-as-wide-as-the-crest-overlaps-the-thread`,

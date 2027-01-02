@@ -38,9 +38,10 @@
 //! A straight side of the section that runs along the axis keeps one
 //! distance from it, so its wall is no fit but a cylinder about the axis,
 //! one face however many turns there are: a thread's crest and its root.
-//! It is so only where the numbers that the author wrote say it, the side's
-//! two ends and the axis' direction, and never because the band cannot tell
-//! ([`Stood::round`]). Its rims are arcs. The strut between it and the wall
+//! It is so only where the numbers that the sketch holds, the side's two
+//! ends and the axis' direction, cannot say otherwise than by their own
+//! rounding, and never because the band cannot tell ([`runs_along`]). Two
+//! such sides in one line, one after the other, are both fits. Its rims are arcs. The strut between it and the wall
 //! beside is that wall's column, which goes round the cylinder by all the
 //! turns, and is cut every half turn ([`ScrewSeam::ByHalfTurns`]), since an
 //! edge that goes once round a cylinder or more is placed on it by no one reading.
@@ -169,14 +170,34 @@ pub enum ScrewSeam {
     /// One edge from end to end.
     Whole(EdgeKey),
     /// The edge beside a wall that is a cylinder about the axis, in pieces:
-    /// the first is 0.451 of a turn long and each after it half a turn, so
-    /// piece `k` starts at one place whatever the number of turns. The last
-    /// runs to the far end, and is from a quarter to three quarters of a turn
-    /// long.
+    /// the first is [`ScrewSeam::FIRST_CUT`] of a turn long and each after it
+    /// half a turn, so piece `k` starts at one place whatever the number of
+    /// turns. The last runs to the far end: where there are several it is from
+    /// a quarter to three quarters of a turn long, and where there is one it is
+    /// as long as the screw.
     ByHalfTurns(Vec<EdgeKey>),
 }
 
 impl ScrewSeam {
+    /// **Where the first cut of a seam in half turns stands**
+    /// ([`ScrewSeam::ByHalfTurns`]), in turns from the near end. The names of
+    /// the pieces and of the vertices between them stand by it.
+    ///
+    /// A vertex stands at each cut, and a plane, a tool's end or the thread's
+    /// own end within ten tolerances of one is refused, so the cuts keep off
+    /// the heights that people write. Above all they keep off the whole, half
+    /// and quarter turns: at a tolerance of 1e-6 such a height is ten
+    /// micrometres or more from every cut, at every pitch from 0.25 mm.
+    /// Of other heights there, as the mean over twelve of those pitches (0.25,
+    /// 0.35, 0.45, 0.5, 0.7, 0.8, 1, 1.25, 1.5, 1.75, 2 and 3 mm) and from either
+    /// end, 3.2 % in steps of 0.1 mm come so near a cut, 3.9 % in steps of
+    /// 0.05 mm and 8.1 % of `k/n` of a turn to `n` = 24
+    /// (`the_cuts_keep_off_the_heights_that_are_written`).
+    ///
+    /// A cut just beside a quarter turn, at 0.249, would come near 2.9, 2.6 and
+    /// 5.2 % of them. But those would be the quarter turns, at every pitch.
+    pub const FIRST_CUT: f64 = 0.451_213_7;
+
     /// Its edges, from the near end to the far one.
     #[must_use]
     pub fn edges(&self) -> &[EdgeKey] {
@@ -786,9 +807,8 @@ struct Round<T: Real> {
 
 impl<T: Decide> Stood<T> {
     /// **The cylinder that the wall of `piece` is**, or `None` where it is a
-    /// fit: its segment is a line whose two ends stand off each other along
-    /// the axis, exactly, in the sketch's own numbers.
-    fn round(&self, piece: &Piece<T>, rate: T, band: Band) -> Option<Round<T>> {
+    /// fit: its segment is a line that [`runs_along`] the axis.
+    fn round(&self, piece: &Piece<T>, rate: T, band: Band, tol: Tol) -> Option<Round<T>> {
         let Placed::Along { about, axis, .. } = &self.stance else {
             return None;
         };
@@ -796,13 +816,7 @@ impl<T: Decide> Stood<T> {
         let SweptKind::Line { .. } = s.kind.get() else {
             return None;
         };
-        let exact = |x: T| {
-            let e = x.structure_ends()?;
-            (e.lo() == e.hi()).then(|| Interval::from_bounds(e.lo(), e.hi()))
-        };
-        let along = |to: T, from: T| Some(exact(to)? - exact(from)?);
-        let off = along(s.b.x, s.a.x)? * exact(axis.y)? - along(s.b.y, s.a.y)? * exact(axis.x)?;
-        if off.ends()?.point() != Some(0.0) {
+        if !runs_along((s.a, s.b), *axis, tol.eps()) {
             return None;
         }
         let radius = about.r(s.a);
@@ -822,8 +836,10 @@ impl<T: Decide> Stood<T> {
     /// Which walls of `pieces`, a loop as it is walked, are cylinders. Two
     /// sides in one line, one after the other, are not: the strut between
     /// them would lie in one cylinder on both of its sides.
-    fn rounds(&self, pieces: &[Piece<T>], rate: T, band: Band) -> Vec<Option<Round<T>>> {
-        let rounds: Vec<_> = pieces.iter().map(|p| self.round(p, rate, band)).collect();
+    fn rounds(&self, pieces: &[Piece<T>], rate: T, band: Band, tol: Tol) -> Vec<Option<Round<T>>> {
+        let rounds: Vec<_> = (pieces.iter())
+            .map(|p| self.round(p, rate, band, tol))
+            .collect();
         let n = rounds.len();
         (0..n)
             .map(|j| {
@@ -832,6 +848,72 @@ impl<T: Decide> Stood<T> {
             })
             .collect()
     }
+}
+
+/// The most that rounding leans a side that runs along the axis, over the
+/// side: so many times the unit roundoff `u` of the farther of its ends from
+/// the sketch's origin and of its length together.
+///
+/// It is counted from what a section turned in its sketch goes through. A
+/// corner is two products and their sum in each coordinate, which puts it off
+/// across the axis by `(1 + √2)·u` of its distance at most, and a side has two
+/// corners: 4.9. A sine and a cosine are each within an ulp, `2u`, which turns
+/// the side by `2u` and the axis by as much again, and an angle of up to half a
+/// turn in radians is held to `2u`: 6 of the length. Over twenty thousand
+/// angles a thread's crest and root lean by 1.9 at most.
+const ROUNDINGS: f64 = 6.0;
+
+/// **Whether the side from `a` to `b` runs along `axis`**, by the numbers that
+/// the sketch holds and what rounding does to them: how much nearer to the axis
+/// one end stands than the other is no more than [`ROUNDINGS`] allow.
+///
+/// Nothing is measured against the tolerance `eps` to say that it does. Where
+/// the allowance, or all that the lean may be, is not small beside it, as some
+/// tens of metres from the sketch's origin at the finest one, the answer is
+/// that it does not, and the wall is a fit.
+///
+/// A number known to an interval is read at its middle, and the whole of what
+/// the intervals allow must be as narrow as their own outward rounding leaves
+/// it. An interval's sine and cosine are up to `8u` wide and a product or a sum
+/// adds `2u` or so, which makes a corner some `14u` wide across the axis and a
+/// side `28u`, and the axis is as wide as its sine: under eight times the
+/// [`ROUNDINGS`]. A side that a parameter moves over a box is therefore no
+/// cylinder.
+fn runs_along<T: Decide>(
+    (a, b): (Point2<T>, Point2<T>),
+    axis: geom_core::Vec2<T>,
+    eps: f64,
+) -> bool {
+    let ends = |x: T| x.structure_ends().map(|e| (e.lo(), e.hi()));
+    let held = [a.x, a.y, b.x, b.y, axis.x, axis.y].map(ends);
+    let [Some(ax), Some(ay), Some(bx), Some(by), Some(dx), Some(dy)] = held else {
+        return false;
+    };
+    let lean = |[ax, ay, bx, by, dx, dy]: [(f64, f64); 6]| {
+        let [ax, ay, bx, by, dx, dy] =
+            [ax, ay, bx, by, dx, dy].map(|(lo, hi)| Interval::from_bounds(lo, hi));
+        ((bx - ax) * dy - (by - ay) * dx)
+            .ends()
+            .map(|e| (e.lo(), e.hi()))
+    };
+    let whole = [ax, ay, bx, by, dx, dy];
+    let middles = whole.map(|(lo, hi)| {
+        let at = geom_core::mid_param(lo, hi);
+        (at, at)
+    });
+    let (Some(at), Some(over)) = (lean(middles), lean(whole)) else {
+        return false;
+    };
+    let [ax, ay, bx, by, dx, dy] = middles.map(|(at, _)| at);
+    let reach = ax.hypot(ay).max(bx.hypot(by)) + (bx - ax).hypot(by - ay);
+    let allowed = ROUNDINGS * 0.5 * f64::EPSILON * reach;
+    let along = dx.hypot(dy);
+    // The whole of what the lean may be, which the edge beside is charged.
+    let most = over.1.max(-over.0);
+    allowed <= 0.01 * eps
+        && most <= 0.01 * eps * along
+        && at.0.max(-at.1) <= allowed * along
+        && over.1 - over.0 <= 8.0 * allowed * along
 }
 
 /// How a section stands to the axis, as [`walls_apart`] reads it.
@@ -1203,7 +1285,7 @@ pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
             pieces
                 .iter()
                 .zip(fits)
-                .zip(stood.rounds(pieces, screw.rate(), band))
+                .zip(stood.rounds(pieces, screw.rate(), band, tol))
                 .map(|((p, fit), round)| {
                     let spec = geom::surfaces::screw_fit::wall(&described(p), fit, spans)
                         .map_err(refused(p))?;
@@ -1559,30 +1641,27 @@ fn rim_arc<T: Decide>(
     }
 }
 
-/// How far up the first cut of a strut stands, in half turns: 0.451 of a turn.
-/// A vertex stands at each cut, and a plane, a tool's end or the thread's own
-/// end within ten tolerances of one is refused, so the cuts keep off the
-/// heights that people write.
-///
-/// Scanned at a tolerance of 1e-6 over the ISO pitches from 0.25 to 3 mm,
-/// from either end: 2.3 % of heights in steps of 0.1 mm come so near, 2.7 % in
-/// steps of 0.05 mm and 8.3 % of `k/n` of a turn to `n` = 24, against 6.9, 7.0
-/// and 6.9 % at the golden ratio's part of a half turn; no place is better by
-/// more than a thirtieth.
-const FIRST_CUT: f64 = 0.902_427_4;
-
 /// **Where a strut beside a cylinder is cut**, in the chart's `v`, which
-/// reaches `top` at the height `rise`: at [`FIRST_CUT`] and every half turn
-/// on, but not within a quarter of a turn of the far end. Each is one number,
-/// whatever `rise` and `pitch` are known to: where the cut stands is a choice,
-/// and the vertex is put on the edge there.
+/// reaches `top` at the height `rise`: at [`ScrewSeam::FIRST_CUT`] and every
+/// half turn on, but not within a quarter of a turn of the far end. Each is one
+/// number, whatever `rise` and `pitch` are known to: where the cut stands is a
+/// choice, and the vertex is put on the edge there.
+///
+/// Nowhere where a turn is no part of the strut's length that can be counted:
+/// the strut is then one piece.
 fn half_turns<T: Decide>(pitch: T, rise: T, top: T) -> Vec<T> {
     let mid = |x: T| {
-        x.structure_ends()
-            .map_or(0.0, |e| geom_core::mid_param(e.lo(), e.hi()))
+        let ends = x.structure_ends()?;
+        Some(geom_core::mid_param(ends.lo(), ends.hi()))
     };
-    let (each, top) = (0.5 * mid(pitch) / mid(rise), mid(top));
-    let cuts = (0..).map(|k| (f64::from(k) + FIRST_CUT) * each);
+    let (Some(pitch), Some(rise), Some(top)) = (mid(pitch), mid(rise), mid(top)) else {
+        return Vec::new();
+    };
+    let each = 0.5 * pitch / rise;
+    if !(each.is_finite() && each > 0.0) {
+        return Vec::new();
+    }
+    let cuts = (0..).map(|k| (f64::from(k) + 2.0 * ScrewSeam::FIRST_CUT) * each);
     // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
     // where on its edge a cut stands, chosen at f64
     cuts.take_while(|at| at + 0.5 * each <= 1.0)
@@ -1767,5 +1846,130 @@ mod tests {
         assert_eq!(of(down), (1, 3));
         assert!(reached((0.0, f64::INFINITY), (0.0, 1.0), (1.0, 1.0), 0.0).is_none());
         assert!(reached((0.0, 1.0), (0.0, 1.0), (-0.1, 0.1), 0.0).is_none());
+    }
+
+    const LOW: f64 = 2.458_734_123e-3;
+
+    /// The side at `r` from `h` to `k` along its axis, and the axis, turned by
+    /// `angle` in the sketch and then set down at `far`, with the second end
+    /// `off` further from the axis.
+    fn turned<T: Decide>(
+        angle: T,
+        (r, h, k): (f64, f64, f64),
+        off: f64,
+        far: f64,
+    ) -> ((Point2<T>, Point2<T>), geom_core::Vec2<T>) {
+        let (sin, cos) = angle.sin_cos();
+        let at = |x: f64, y: f64| {
+            let (x, y, far) = (T::from_f64(x), T::from_f64(y), T::from_f64(far));
+            Point2::new(cos * x - sin * y + far, sin * x + cos * y + far)
+        };
+        let axis = geom_core::Vec2::new(T::zero() - sin, cos);
+        ((at(r, h), at(r + off, k)), axis)
+    }
+
+    /// **However a sketch is turned, a side along its axis is one**, at both
+    /// scalars, by what rounding leaves, and one that is written to lean is
+    /// not, though far under any tolerance.
+    #[test]
+    fn a_side_runs_along_its_axis_at_every_angle() {
+        let eps = 1.0e-9;
+        let crest = (3.0e-3, 0.1e-3, 0.225e-3);
+        let sides = [crest, (LOW, 0.5375e-3, 0.7875e-3), (4.5e-3, -0.01, 0.01)];
+        for k in -500..=500 {
+            let angle = 0.006_283 * f64::from(k);
+            for side in sides {
+                for far in [0.0, 1.0, -37.0] {
+                    let (ends, axis) = turned(angle, side, 0.0, far);
+                    assert!(runs_along(ends, axis, eps), "{angle}, {side:?}, {far}");
+                    let (ends, axis) = turned(Interval::from_f64(angle), side, 0.0, far);
+                    assert!(
+                        runs_along(ends, axis, eps),
+                        "{angle}, {side:?}, {far}: an interval"
+                    );
+                }
+                let (ends, axis) = turned(angle, side, 1.0e-14, 0.0);
+                assert!(!runs_along(ends, axis, eps), "{angle}, {side:?}: leans");
+            }
+        }
+        // The axis alone, spun by a half turn in radians.
+        let (ends, _) = turned(0.0, crest, 0.0, 0.0);
+        let (_, axis) = turned(core::f64::consts::PI, crest, 0.0, 0.0);
+        assert!(runs_along(ends, axis, eps));
+    }
+
+    /// A side that a parameter moves over a box is none, though the box holds
+    /// where it runs along; nor is one so far off that the rounding there is
+    /// not small beside the tolerance.
+    #[test]
+    fn a_side_known_too_widely_runs_along_nothing() {
+        let eps = 1.0e-9;
+        let crest = (3.0e-3, 0.1e-3, 0.225e-3);
+        let (ends, _) = turned(Interval::zero(), crest, 0.0, 0.0);
+        let (_, axis) = turned(Interval::from_bounds(-1.0e-9, 1.0e-9), crest, 0.0, 0.0);
+        assert!(!runs_along(ends, axis, eps));
+        let (ends, axis) = turned(0.0, crest, 0.0, 1.0e5);
+        assert!(!runs_along(ends, axis, eps));
+        for (far, runs) in [(1.0, true), (100.0, false)] {
+            let (ends, axis) = turned(0.0, crest, 0.0, far);
+            assert_eq!(runs_along(ends, axis, 1.37e-12), runs, "{far}");
+        }
+    }
+
+    /// **What is said of [`ScrewSeam::FIRST_CUT`]**: no whole, half or quarter
+    /// turn comes within the band of a cut at 1e-6, at any ISO pitch, and the
+    /// share of other heights that does is as stated there.
+    #[test]
+    fn the_cuts_keep_off_the_heights_that_are_written() {
+        const PITCHES: [f64; 12] = [
+            0.25, 0.35, 0.45, 0.5, 0.7, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0,
+        ];
+        // The band's reach at 1e-6 and a twentieth, in millimetres.
+        let near = |turns: f64, pitch: f64, cut: f64| {
+            let off = (turns - cut).rem_euclid(0.5);
+            off.min(0.5 - off) * pitch < 0.0105
+        };
+        // Whole turns of a height in steps of `step`, and the distinct `k/n`.
+        let steps = |step: f64, pitch: f64| -> Vec<f64> {
+            let many = (60.0 / step) as u32;
+            (1..=many).map(|i| f64::from(i) * step / pitch).collect()
+        };
+        let mut parts: Vec<f64> = (1..=24_u32)
+            .flat_map(|n| (0..n).map(move |k| f64::from(k) / f64::from(n)))
+            .collect();
+        parts.sort_by(f64::total_cmp);
+        parts.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+        let shares = |cut: f64| {
+            let mean = |heights: &dyn Fn(f64) -> Vec<f64>| {
+                let share = |&pitch: &f64| {
+                    let heights = heights(pitch);
+                    let hit: usize = (heights.iter())
+                        .map(|h| {
+                            usize::from(near(*h, pitch, cut)) + usize::from(near(-h, pitch, cut))
+                        })
+                        .sum();
+                    50.0 * hit as f64 / heights.len() as f64
+                };
+                PITCHES.iter().map(share).sum::<f64>() / 12.0
+            };
+            [
+                mean(&|p| steps(0.1, p)),
+                mean(&|p| steps(0.05, p)),
+                mean(&|_| parts.clone()),
+            ]
+        };
+        let quarters = |cut: f64| {
+            let at = |&p: &f64| (0..4).any(|k| near(0.25 * f64::from(k), p, cut));
+            PITCHES.iter().filter(|p| at(p)).count()
+        };
+        for (cut, said, met) in [
+            (ScrewSeam::FIRST_CUT, [3.2, 3.9, 8.1], 0),
+            (0.249, [2.9, 2.6, 5.2], 12),
+        ] {
+            for (found, said) in shares(cut).into_iter().zip(said) {
+                assert!((found - said).abs() < 0.06, "{cut}: {found} for {said}");
+            }
+            assert_eq!(quarters(cut), met, "{cut}");
+        }
     }
 }

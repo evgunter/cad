@@ -29,7 +29,7 @@ one.
 Each cut leaves four vertices at one height, and a plane or a tool's end within
 some ten tolerances of that height is refused
 (`Coincide::ThreadVertexOnFace`), where a thread of fits alone is cut. The
-cuts stand off the round parts of a turn (`FIRST_CUT` in
+cuts stand off the round parts of a turn (`ScrewSeam::FIRST_CUT` in
 `crates/sweep/src/screw.rs`). An edge that needs no cuts takes the refusal
 away with them.
 
@@ -40,6 +40,23 @@ What else reads the image and is told `Projected`:
 - `geom_brep::projected` counts periods for each edge and refuses more than
   one and a half (`AzimuthPeriodExceeded`), which is why the edge is cut at
   every half turn.
+
+**What comes out again once the edge is a helix in one piece**:
+
+- `ScrewSeam::ByHalfTurns`, `ScrewSeam::FIRST_CUT`, `half_turns` and `cut_at`
+  in the sweep, and the tests on where the cuts stand;
+- `VertexFaceRead::AlongThread`, `Coincide::ThreadVertexOnFace` with its
+  lever, and `a_threads_vertex_is_told` in the boolean;
+- the pad of `TrimEdgeQ::of_helix` with `ScrewNet::helix`, and the recognizer
+  `props::quad_lane::helix_edge`;
+- the names `[LateralEdge, SubArc(q)]` and `[LateralEdge, SubArcJoint(q)]`.
+
+**The names are the cost.** A saved selection of an edge beside a crest was
+made by `[LateralEdge]` before the edge was cut, and by a piece since. It
+changes a second time then, so the pieces' names need a way to the whole.
+
+What stays: a side that runs along the axis is a cylinder (`Stood::round`), its
+rims are arcs, and an edge is charged its own stretch of its carrier's length.
 
 **This is a design question, to be weighed before anyone builds it.** A curve
 that is a helix exactly is a new kind of `Curve3`, and every reader of a curve

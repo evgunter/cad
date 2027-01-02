@@ -16,7 +16,7 @@ use profile::PlanarChain;
 use sweep::{ScrewExtent, ScrewSeam, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanDecision, BooleanError, BooleanResult, Coincide};
 
-use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made, stands_walls};
+use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made, rounds, stands_walls};
 use super::screw_walls_turned_and_bored::{M6, Size};
 use super::sections_swept_along_a_screw::{
     DEPTH, P, R, axis, box_at, m6, none_but_a_ray, outline, tol,
@@ -82,6 +82,17 @@ fn shanked(
     shank: &AtRestBody<f64>,
     held: f64,
 ) -> Option<BooleanBody<f64>> {
+    joined_alike(what, thread, shank, held, 2)
+}
+
+/// [`shanked`], of a thread of so many `flanks`.
+fn joined_alike(
+    what: &str,
+    thread: &AtRestBody<f64>,
+    shank: &AtRestBody<f64>,
+    held: f64,
+    flanks: usize,
+) -> Option<BooleanBody<f64>> {
     let joined = |[a, b]: [&AtRestBody<f64>; 2]| {
         let join = || topo::union(a, b, tol());
         if tol().eps() < 1.0e-7 {
@@ -105,7 +116,7 @@ fn shanked(
         (Some(a), Some(b)) => {
             let cells = |b: &BooleanBody<f64>| (b.body.faces().count(), b.body.edges().count());
             assert_eq!(cells(a), cells(b), "{what}: the bar first");
-            holds_walls(&format!("{what}: the bar first"), b, held, 2);
+            holds_walls(&format!("{what}: the bar first"), b, held, flanks);
         }
         (None, None) => {}
         _ => panic!("{what}: one order joins, and the other refuses"),
@@ -118,6 +129,11 @@ fn shanked(
 ///
 /// *Red where* the crest is a fit, which such a shank runs along.
 fn bolted(what: &str, size: Size, pose: &Pose, (slide, hand): (f64, f64), turns: f64) {
+    let counted = |what: &str, body: &BooleanBody<f64>| {
+        let found = [size.crest, size.root()].map(|radius| rounds(body, radius));
+        // The crest, the shank's two halves, and the root.
+        assert_eq!(found, [3, 1], "{what}");
+    };
     let thread = size.thread(pose, (slide, hand), turns);
     let (len, crest) = (turns * size.pitch, size.crest);
     let (foot, top) = (len + 0.7 * crest, len + 1.1 * crest);
@@ -127,6 +143,7 @@ fn bolted(what: &str, size: Size, pose: &Pose, (slide, hand): (f64, f64), turns:
         return;
     };
     stands_walls(&format!("{what}: shank"), &shanked, held, 2);
+    counted(what, &shanked);
 
     let head = pose.bar(1.6 * crest, (foot, top));
     let held = held + bar_volume(1.6 * crest, top - foot);
@@ -136,6 +153,58 @@ fn bolted(what: &str, size: Size, pose: &Pose, (slide, hand): (f64, f64), turns:
     ] {
         let bolt = made(&what, || topo::union(a, b, tol()));
         stands_walls(&what, &bolt, held, 2);
+        counted(&what, &bolt);
+    }
+    // The head and the shank first, and then the thread.
+    let plain = made("plain", || topo::union(&head, &shank, tol())).body;
+    for (what, [a, b]) in [
+        (format!("{what}: thread last"), [&plain, &thread]),
+        (format!("{what}: thread first"), [&thread, &plain]),
+    ] {
+        let bolt = made(&what, || topo::union(a, b, tol()));
+        holds_walls(&what, &bolt, held, 2);
+        counted(&what, &bolt);
+    }
+}
+
+/// **A thread of several starts has a shank as well**, and a neck: each crest
+/// is one face on the cylinder that the shank's two halves are on, whichever
+/// comes first, and so is each root on a neck's.
+///
+/// *Red where* the edges of a crest that goes onto another's cylinder are
+/// described again on it, beside flanks that are fits.
+#[test]
+fn a_shank_joins_a_thread_of_several_starts() {
+    let low = R - DEPTH;
+    for (starts, pose, hand) in [
+        (2_u32, Pose::upright(), 1.0),
+        (3, Pose::leaning(), -1.0),
+        (3, Pose::upright(), 1.0),
+    ] {
+        let mut across = Vec::new();
+        for k in 0..starts {
+            let at = |r: f64, h: f64| (r, (0.1 + f64::from(k) + h) * P);
+            across.extend([at(R, 0.0), at(R, 0.125), at(low, 0.4375), at(low, 0.6875)]);
+        }
+        let climb = f64::from(starts) * P;
+        across.push((R, 0.1 * P + climb));
+        let turns = 1.3;
+        let thread = wound(&pose, &outline(&across), hand * climb, turns).body;
+        let (len, more) = (turns * climb, 2.0e-3);
+        let (flanks, count) = (2 * starts as usize, starts as usize);
+        for (radius, want) in [(R, [count + 2, count]), (low, [count, count + 2])] {
+            for ends in [(len, len + more), (-more, 0.0)] {
+                let what = format!("{starts} starts, {hand}: {radius} at {ends:?}");
+                let held = len / P * M6.within(R) + bar_volume(radius, more);
+                let bar = pose.bar(radius, ends);
+                let Some(joined) = joined_alike(&what, &thread, &bar, held, flanks) else {
+                    continue;
+                };
+                holds_walls(&what, &joined, held, flanks);
+                let found = [R, low].map(|radius| rounds(&joined, radius));
+                assert_eq!(found, want, "{what}");
+            }
+        }
     }
 }
 
@@ -240,9 +309,57 @@ fn the_sides_along_the_axis_are_cylinders() {
     }
 }
 
-/// **By structure, and not by the band**: a side that leans by one step of
-/// its last bit keeps its fit, and so do the two halves of a crest that the
-/// outline starts in the middle of. A thread whose root is a corner has its crest alone.
+/// **A thread drawn turned in its sketch has the same cylinders**, whatever
+/// the angle's sine and cosine round to.
+#[test]
+fn a_thread_drawn_at_any_angle_has_its_crest_and_its_root() {
+    let low = R - DEPTH;
+    let pose = Pose::leaning();
+    let written = [(0.6, 0.8), (3.0, 4.0), (1.0, 1.0)].map(|(x, y): (f64, f64)| {
+        // The axis as it is written, and the section drawn beside it.
+        let long = x.hypot(y);
+        ((x, y), (-x / long, y / long), 1.0)
+    });
+    let angles = [PI / 6.0, 0.25 * PI, 1.0, -2.2, PI];
+    let turned = angles.map(|angle| {
+        let (sin, cos) = f64::sin_cos(angle);
+        ((-sin, cos), (sin, cos), -1.0)
+    });
+    for (dir, (sin, cos), hand) in written.into_iter().chain(turned) {
+        let turned = |r: f64, h: f64| {
+            let (x, y) = (r, (0.1 + h) * P);
+            (cos * x - sin * y, sin * x + cos * y)
+        };
+        let across = outline(&[
+            turned(R, 0.0),
+            turned(R, 0.125),
+            turned(low, 0.4375),
+            turned(low, 0.6875),
+            turned(R, 1.0),
+        ]);
+        let section = ScrewSection::Around {
+            outline: &across,
+            plane: pose.along(0.0),
+            axis: sweep::RevolveAxis {
+                origin: super::sections_swept_along_a_screw::p2(0.0, 0.0),
+                dir: geom_core::Vec2::new(dir.0, dir.1),
+            },
+        };
+        let swept = screw_sweep(section, hand * P, ScrewExtent::Turns(1.3), tol())
+            .unwrap_or_else(|e| panic!("{dir:?}: {e}"));
+        let found = cylinders(&swept);
+        for (at, want) in [(0, R), (2, low)] {
+            let (radius, _) = found[at].unwrap_or_else(|| panic!("{dir:?}: {at} is a fit"));
+            assert!((radius - want).abs() < 1e-17, "{dir:?}: {radius:e}");
+        }
+        assert!(found[1].is_none() && found[3].is_none(), "{found:?}");
+    }
+}
+
+/// **By its numbers, and not by the band**: a side that is written to lean by
+/// far less than any tolerance keeps its fit, and so do the two halves of a
+/// crest that the outline starts in the middle of. A thread whose root is a
+/// corner has its crest alone.
 #[test]
 fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
     let low = R - DEPTH;
@@ -251,7 +368,7 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
         at(R, 0.0),
         at(R, 0.125),
         at(low, 0.4375),
-        at(low.next_up(), 0.6875),
+        at(low + 1.0e-16, 0.6875),
         at(R, 1.0),
     ]);
     let split = outline(&[
@@ -287,8 +404,9 @@ fn a_side_that_only_measures_as_parallel_keeps_its_fit() {
 }
 
 /// **An edge beside a cylinder is cut every half turn from the near end**, at
-/// no round part of a turn, and its last piece is never under a quarter of one. Piece `q` starts at
-/// one place whatever the turns, for the names that say so.
+/// no round part of a turn, and the last of several pieces is never under a
+/// quarter of one. Piece `q` starts at one place whatever the turns, for the
+/// names that say so.
 #[test]
 fn an_edge_beside_a_cylinder_is_in_half_turns() {
     let pose = Pose::upright();
@@ -315,7 +433,7 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
                     topo::readback::vertex_point(&swept.body, v).unwrap().z / P
                 });
                 up.sort_by(f64::total_cmp);
-                let cut = |q: usize| 0.5 * (q as f64 - 1.0) + 0.451_213_7;
+                let cut = |q: usize| 0.5 * (q as f64 - 1.0) + ScrewSeam::FIRST_CUT;
                 let from = if q == 0 { 0.0 } else { cut(q) };
                 let to = if q + 1 == pieces { turns } else { cut(q + 1) };
                 assert!(
@@ -327,11 +445,16 @@ fn an_edge_beside_a_cylinder_is_in_half_turns() {
     }
 }
 
-/// **The volume of a long thread is as close as a short one's**, turn for
-/// turn, and its area is its walls': the crest's and the root's in closed
-/// form.
+/// **A thread's volume is known to what its walls are**, however long it is:
+/// to a share of the tolerance over its area, which does not grow with its
+/// turns; and its area is its walls', the crest's and the root's in closed
+/// form. The bracket holds the thread that was written, and not only the one
+/// whose walls are fitted.
+///
+/// *Red where* the edges beside the crest and the root are charged nothing for
+/// how far their helix is from the wall's stored column.
 #[test]
-fn a_long_threads_measure_is_as_close_as_a_short_ones() {
+fn a_threads_volume_is_known_to_what_its_walls_are() {
     let pose = Pose::upright();
     let thread = m6(0.1 * P);
     let width = |turns: f64| {
@@ -347,8 +470,10 @@ fn a_long_threads_measure_is_as_close_as_a_short_ones() {
         .enclosure();
         let want = turns * M6.within(R);
         let (lo, hi) = measured.volume.expect("a volume").pair();
-        let stray = 0.3 * tol().eps() * measured.surface_area;
-        assert!(lo - stray <= want && want <= hi + stray, "{turns}");
+        assert!(
+            lo <= want && want <= hi,
+            "{turns}: {want:e}, [{lo:e}, {hi:e}]"
+        );
         // The flanks' area is a little over their cones'.
         let low = R - DEPTH;
         let cone = PI * (R + low) * (DEPTH * DEPTH + (0.3125 * P).powi(2)).sqrt();
@@ -360,10 +485,14 @@ fn a_long_threads_measure_is_as_close_as_a_short_ones() {
             "{turns}: {area:e} for {:e}",
             walls + ends
         );
-        (hi - lo) / want
+        let share = (hi - lo) / (tol().eps() * area);
+        println!("{turns} turns: {share} of a tolerance over the area");
+        share
     };
-    let (short, long) = (width(3.0), width(12.0));
-    assert!(long <= 6.0 * short, "{long:e} for {short:e}");
+    for turns in [0.6, 3.0, 12.0] {
+        let share = width(turns);
+        assert!(share <= 0.5, "{turns}: {share}");
+    }
 }
 
 /// The heights of the vertices that part a thread's edges, over its pitch,
@@ -470,11 +599,53 @@ fn of_a_vertex(why: &BooleanError) -> bool {
         )
 }
 
-/// **A plane near a vertex of a crest's edge** cuts the thread rightly or is
-/// refused as such, at the height itself and up to a hundred tolerances off.
+/// **A face that comes nowhere near the thread is not asked where a vertex of
+/// its edge is**, though its plane be at the vertex's height: a washer with a
+/// clearance hole, and the floor of a bore narrower than the root.
 ///
-/// *Red where* a body comes out wrong, or a refusal says nothing of the
-/// vertex, which no user can see.
+/// *Red where* the vertex is read against the face's plane.
+#[test]
+fn a_face_clear_of_the_thread_stands_at_any_height() {
+    let (turns, eps) = (2.0, tol().eps());
+    let whole = turns * M6.within(R);
+    for (pose, hand) in [(Pose::upright(), 1.0), (Pose::leaning(), -1.0)] {
+        let thread = pose.thread((0.1 * P, hand), (0.0, turns * P));
+        for off in [0.5, 3.0, -7.0, 10.0] {
+            let h = (1.0 + ScrewSeam::FIRST_CUT) * P + off * eps;
+            let what = format!("hand {hand}, {off} tolerances");
+            let (from, hole) = (h - 0.4e-3, 1.2 * R);
+            let washer = made("washer", || {
+                let hole = pose.bar(hole, (from - P, h + P));
+                topo::subtract(&pose.plate((from, h)), &hole, tol())
+            })
+            .body;
+            let ring = 1.0e-4 * 0.4e-3 - bar_volume(hole, 0.4e-3);
+            for (what, [a, b]) in [
+                (format!("{what}: washer last"), [&thread, &washer]),
+                (format!("{what}: washer first"), [&washer, &thread]),
+            ] {
+                let both = made(&what, || topo::union(a, b, tol()));
+                assert_eq!(both.body.solids().count(), 2, "{what}");
+                holds_walls(&what, &both, whole + ring, 2);
+                let shared = topo::intersect(a, b, tol());
+                assert!(matches!(shared, Ok(BooleanResult::Empty)), "{what}");
+            }
+            let what = format!("{what}: bore");
+            let radius = 0.5 * (R - DEPTH);
+            let bore = pose.bar(radius, (h, (turns + 0.6) * P));
+            let bored = made(&what, || topo::subtract(&thread, &bore, tol()));
+            let want = whole - bar_volume(radius, turns * P - h);
+            holds_walls(&what, &bored, want, 2);
+        }
+    }
+}
+
+/// **A plane near a vertex of a crest's edge** cuts the thread rightly or is
+/// refused as such: it cuts on the vertex and clear of its band, and is refused
+/// from a twentieth of a tolerance to ten.
+///
+/// *Red where* a body comes out wrong, a refusal says nothing of the vertex,
+/// which no user can see, or the move that it asks for does not clear it.
 #[test]
 fn a_plane_beside_a_vertex_of_a_crests_edge_cuts_or_says_so() {
     let (turns, eps) = (2.0, tol().eps());
@@ -485,11 +656,15 @@ fn a_plane_beside_a_vertex_of_a_crests_edge_cuts_or_says_so() {
         let foot = 0.6;
         let plate = pose.plate((foot * P, 1.7 * P));
         let tapped = made("tapped", || topo::subtract(&plate, &thread, tol())).body;
-        for height in [0.451_213_7, 1.451_213_7] {
-            for off in [0_u32, 1, 3, 5, 10, 11, 20, 30, 100] {
+        for height in [ScrewSeam::FIRST_CUT, 1.0 + ScrewSeam::FIRST_CUT] {
+            // Hundredths of a tolerance.
+            for off in [
+                0_u32, 6, 20, 50, 90, 100, 300, 500, 1000, 1100, 2000, 10_000,
+            ] {
                 for side in [-1.0, 1.0] {
-                    let h = height + side * f64::from(off) * eps / P;
-                    let what = format!("hand {hand}, {height} and {side} * {off} tolerances");
+                    let off_by = side * 0.01 * f64::from(off) * eps / P;
+                    let h = height + off_by;
+                    let what = format!("hand {hand}, {height} and {side} * {off} hundredths");
                     let [below, above] = parted(&thread, &pose, h, turns);
                     let screw = |up: f64| up * M6.within(R);
                     let mut cuts = vec![(below, screw(h)), (above, screw(turns - h))];
@@ -512,14 +687,28 @@ fn a_plane_beside_a_vertex_of_a_crests_edge_cuts_or_says_so() {
                             Ok(BooleanResult::Empty) => panic!("{what}: empty"),
                         }
                     }
+                    // What the refusal says to do, either way.
+                    if [6, 1000].contains(&off) {
+                        for way in [-1.0, 1.0] {
+                            let h = h + way * 3.0 * 10.5 * eps / P;
+                            let [below, _] = parted(&thread, &pose, h, turns);
+                            let what = format!("{what}, moved {way}");
+                            let Ok(BooleanResult::Body(body)) = below else {
+                                panic!("{what}: {below:?}")
+                            };
+                            holds_walls(&what, &body, screw(h), 2);
+                        }
+                    }
                 }
             }
         }
     }
-    for (off, (_, refused)) in &cut_at {
+    for (off, (built, refused)) in &cut_at {
+        let told = (6..=1000).contains(off);
+        let none = if told { built } else { refused };
         assert!(
-            *refused == 0 || (1..=10).contains(off),
-            "on the vertex or clear of the band: {cut_at:?}"
+            *none == 0,
+            "{off}: in the band and nowhere else, {cut_at:?}"
         );
     }
 }

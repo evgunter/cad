@@ -260,9 +260,10 @@ fn a_square_wire_spring_keeps_a_face_to_its_axis() {
             "step {at}'s wall is at {radius} all the way: {held:?}"
         );
         let heights: BTreeSet<i64> = held.iter().map(|&(_, y)| y).collect();
-        // Each corner is on a side along the axis, so its edge is cut 0.451
-        // of a turn up and every half turn on.
-        let want = BTreeSet::from([0, 902, 1_902, 2_500]);
+        // Each corner is on a side along the axis, so its edge is cut a
+        // part of a turn up and every half turn on.
+        let first = (2.0e3 * sweep::ScrewSeam::FIRST_CUT).round() as i64;
+        let want = BTreeSet::from([0, first, first + 1_000, 2_500]);
         assert_eq!(heights, want, "from end to end");
     }
 }
@@ -683,7 +684,9 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
         (Some(SlotId::Climb), len(3.0 * P), 9_000),
         (Some(SlotId::Climb), len(-2.0 * P), 6_000),
         // The axis turned round, so the wire climbs down the sketch.
-        (Some(spin), half_turn.clone(), -6_000),
+        (Some(spin), half_turn, -6_000),
+        // And by half a turn in radians, which is a rounding off it.
+        (Some(spin), ang(PI), -6_000),
         (Some(SlotId::Turns), scl(20.0), 40_000),
     ] {
         let doc = slot.map_or_else(|| s.doc.clone(), |slot| set(&s.doc, s.screw, slot, value));
@@ -726,19 +729,6 @@ fn the_names_survive_the_climb_the_hand_the_axis_and_the_turns() {
             assert_eq!(found, BTreeSet::from([height]), "{slot:?}: {end:?}");
         }
     }
-
-    // Pi in radians is a number beside the half turn, so no side runs along
-    // that axis and no edge is in half turns: every other name stays.
-    let near = names(&eval(&set(&s.doc, s.screw, spin, ang(PI))), s.screw);
-    let whole = |name: &&StableName| {
-        !matches!(
-            name.path[..],
-            [_, RoleSeg::SubArc(_) | RoleSeg::SubArcJoint(_)]
-        )
-    };
-    let kept: BTreeSet<_> = held.iter().filter(whole).cloned().collect();
-    assert!(kept.is_subset(&near), "{near:?}");
-    assert_eq!(near.len(), kept.len() + 4, "and each corner's edge, whole");
 }
 
 /// **A rod's walls are named by its outline's legs, one a leg however many
@@ -800,12 +790,16 @@ fn a_threads_crest_reads_its_major_diameter() {
 }
 
 /// **An edge beside a rod's crest or root is named by its half turn**: the
-/// first cut of the corner's edge is 0.451 of a turn up and each other half a
-/// turn on, and the vertex between two pieces is named as well. A rod too short
+/// first cut of the corner's edge is `ScrewSeam::FIRST_CUT` up and each other
+/// half a turn on, and the vertex between two pieces is named as well. A rod too short
 /// to be cut names the one piece so too.
 #[test]
 fn a_rods_edges_are_named_by_their_half_turns() {
-    for (turns, ups) in [(0.25, vec![0, 250]), (1.7, vec![0, 451, 951, 1700])] {
+    let first = (1.0e3 * sweep::ScrewSeam::FIRST_CUT).round() as i64;
+    for (turns, ups) in [
+        (0.25, vec![0, 250]),
+        (1.7, vec![0, first, first + 500, 1700]),
+    ] {
         let s = rod(turns);
         let ev = eval(&s.doc);
         for k in 1..=4 {
@@ -832,6 +826,89 @@ fn a_rods_edges_are_named_by_their_half_turns() {
             }
         }
     }
+}
+
+/// **The whole of an edge beside a crest, as it was named before the edge was
+/// cut, is refused with its pieces offered**, all of them, for a selection that
+/// was saved by that name.
+#[test]
+fn a_cut_edges_whole_is_refused_with_its_pieces() {
+    let s = rod(1.7);
+    let ev = eval(&s.doc);
+    let edge = RoleSeg::LateralEdge(piece(&s, 1).start());
+    let name = |path| StableName {
+        kind: editor_core::EntityKind::Edge,
+        node: s.screw,
+        path,
+    };
+    let ctx = editor_core::RunCtx {
+        doc: &s.doc,
+        eval: &ev,
+    };
+    let read = s.doc.output(s.screw, 0).expect("the screw's body");
+    let found = editor_core::resolve(ctx, read, &name(vec![edge.clone()])).unwrap();
+    let editor_core::Resolution::Failed(refused) = found else {
+        panic!("{found:?}")
+    };
+    assert!(
+        matches!(refused.error, editor_core::ResolveError::Vanished { .. }),
+        "{refused:?}"
+    );
+    let offered: BTreeSet<StableName> = refused.offers.into_iter().collect();
+    let pieces = (0..3).map(|q| name(vec![edge.clone(), RoleSeg::SubArc(q)]));
+    assert_eq!(offered, pieces.collect());
+}
+
+/// **A bolt in a document**: a thread of twenty turns, and the head and the
+/// shank as one turned part beside it, joined. Its volume is met at the
+/// resolution that the suites ask for.
+///
+/// *Red where* the shank runs along the crest, or joins only as the second
+/// part.
+#[test]
+fn a_document_joins_a_bolt_of_twenty_turns() {
+    if Tol::witness().eps() >= 1.0e-7 {
+        println!("a nominal shank joins no thread at so loose a tolerance");
+        return;
+    }
+    let turns = if Tol::witness().eps() < 1.0e-10 {
+        4.0
+    } else {
+        20.0
+    };
+    let whole = rod(turns);
+    let (len, neck, top, wide) = (turns * P, 2.0e-3, 4.0e-3, 5.0e-3);
+    let (foot, end) = (len + neck, len + top);
+    let half = program(
+        &[
+            (0.0, len),
+            (R, len),
+            (R, foot),
+            (wide, foot),
+            (wide, end),
+            (0.0, end),
+        ],
+        true,
+    );
+    let (doc, profile) = insert(whole.doc, Node::Profile(half));
+    let (doc, plain) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: upright(0.0).into(),
+            angle: ang(TAU),
+        },
+    );
+    let (doc, thread) = fixture::place(doc, whole.screw);
+    let (doc, plain) = fixture::place(doc, plain);
+    let (doc, bolt) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![plain.into(), thread.into()]),
+        },
+    );
+    let want = turns * rod_climb() + PI * (R * R * neck + wide * wide * (top - neck));
+    holds("bolt", &eval(&doc), bolt, want);
 }
 
 /// **A rod's corners are its outline's**: the corner that step `k + 1`

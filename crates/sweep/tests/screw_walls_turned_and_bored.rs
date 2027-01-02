@@ -36,7 +36,7 @@ impl Size {
         }
     }
 
-    fn root(self) -> f64 {
+    pub(super) fn root(self) -> f64 {
         self.crest - DEPTH / P * self.pitch
     }
 
@@ -169,10 +169,12 @@ fn every_body(what: &str, pose: &Pose, start: (f64, f64), turns: f64, radius: f6
 
     let turned = tried(what, || topo::intersect(&thread, &through, tol()));
     check(&format!("{what}: turned"), &turned, kept, 2);
+    counted(what, &turned, M6, [0, 1]);
 
     let bored = tried(what, || topo::subtract(&thread, &through, tol()));
     let ridge = turns * m6_climb() - kept;
     check(&format!("{what}: bored"), &bored, ridge, 2);
+    counted(what, &bored, M6, [1, 0]);
 
     let tap = pose.thread(start, (-over, len + over));
     let block = pose.bar(4.0e-3, (-0.3 * P, len + 0.3 * P));
@@ -194,6 +196,7 @@ fn joined(what: &str, pose: &Pose, start: (f64, f64), turns: f64, radius: f64, c
     let bolt = tried(what, || topo::union(&thread, &shank, tol()));
     let want = turns * m6_climb() + bar_volume(radius, 1.0e-3);
     check(&format!("{what}: shank"), &bolt, want, 2);
+    counted(what, &bolt, M6, [1, 1]);
 }
 
 /// *Red where* a column's chord lands off the wall or the cylinder, or a
@@ -444,14 +447,15 @@ fn sizes_are_cut(sizes: &[(f64, f64)]) {
 }
 
 /// Where a tool's two ends stand against a thread of so many turns
-/// ([`tool_of`]).
-type Ends = (&'static str, fn(f64) -> (f64, f64));
+/// ([`tool_of`]), and in how many places the root is left beside it: below it
+/// and above it, where it ends inside the thread.
+type Ends = (&'static str, fn(f64) -> (f64, f64), usize);
 
 const ENDS: [Ends; 4] = [
-    ("through", |turns| (-0.6, turns + 0.6)),
-    ("flush", |turns| (0.0, turns)),
-    ("in from the start to a turn", |_| (-1.0, 2.0)),
-    ("inside", |_| (0.8, 2.25)),
+    ("through", |turns| (-0.6, turns + 0.6), 0),
+    ("flush", |turns| (0.0, turns), 0),
+    ("in from the start to a turn", |_| (-1.0, 2.0), 1),
+    ("inside", |_| (0.8, 2.25), 2),
 ];
 
 /// A thread's size and stance, a radius between its root and its crest, and
@@ -473,6 +477,19 @@ fn bored(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
     let all = cut.3 * cut.0.within(cut.0.crest);
     let left = tried(what, || topo::subtract(thread, &tool, tol()));
     stands_walls(what, &left, all - kept, 2);
+    counted(what, &left, cut.0, [1, end.2]);
+}
+
+/// How many faces a body that [`tried`] made has on the thread's crest's
+/// cylinder and on its root's.
+fn counted(what: &str, made: &Option<BooleanBody<f64>>, size: Size, want: [usize; 2]) {
+    if let Some(made) = made {
+        let found = [size.crest, size.root()].map(|radius| square::rounds(made, radius));
+        assert_eq!(
+            found, want,
+            "{what}: on the crest's cylinder and the root's"
+        );
+    }
 }
 
 /// What the two share, either first.
@@ -481,6 +498,7 @@ fn turned(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
     for (a, b) in [(thread, &tool), (&tool, thread)] {
         let shared = tried(what, || topo::intersect(a, b, tol()));
         stands_walls(what, &shared, kept, 2);
+        counted(what, &shared, cut.0, [0, 1]);
     }
 }
 
@@ -491,6 +509,7 @@ fn joined_to(what: &str, thread: &AtRestBody<f64>, cut: Cut<'_>, end: Ends) {
     for (a, b) in [(thread, &tool), (&tool, thread)] {
         let one = tried(what, || topo::union(a, b, tol()));
         stands_walls(what, &one, all + bar - kept, 2);
+        counted(what, &one, cut.0, [1, end.2]);
     }
 }
 
