@@ -263,7 +263,7 @@ fn the_enclosure_holds_the_typed_corner() {
 /// as one run to the same written coordinate is. The face stands at
 /// `y = 600`, and the leg meets it 1 m along.
 #[test]
-#[ignore = "red: 1136 eps off at slope 1e-7, eps 1e-9 (a-shallow-drawn-legs-end-is-fixed-only-as-well-as-its-pen)"]
+#[ignore = "red: 1136 eps off at slope 1e-7, eps 1e-9 (a-sketch-frame-slid-back-from-600-m-keeps-its-rounding)"]
 fn a_leg_onto_a_flat_trace_is_placed_or_refused() {
     use editor_core::{
         DrawnOn, Operand, TraceCrossing, TracePassage, all_faces, face_carrier_kind,
