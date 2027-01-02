@@ -16,15 +16,15 @@ use geom_core::{Band, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 use super::conic_oracle::{exact, settled_outside, unit};
-use super::cross::{CrossRefusal, CrossWhy, Crossings, MeetingKind};
+use super::cross::{CrossRefusal, Crossings, MeetingKind};
 use super::{Pose, cross};
-use crate::curve_pair::{Span, SpanEnd};
+use crate::curve_pair::Span;
 
-fn band(eps: f64) -> Band {
+pub(super) fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()
 }
 
-fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
+pub(super) fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
     Surface::Cone(geom::Cone::at_apex(
         geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
         geom::ConeSlope::fixture_half_angle(half_angle),
@@ -79,11 +79,59 @@ fn judged(
     .map(|()| true)
 }
 
-/// **Three arcs of the conic roots' review**, each ending beside a shallow
-/// crossing. The first starts in the band's gap, and is refused on that end.
-/// The other two start and stop on the cone, and each end holds its meeting.
+/// **An arc that starts in the band's gap of a cone is refused at that end,
+/// and nowhere else**: a unit circle level with the unit section of a cone
+/// of slope 1, set off by its radius, so the two cross steeply at `2π/3`.
+/// The arc starts three bands off the cone, short of the crossing or past it.
 ///
-/// Mutant: a cone's end and run unread, red on all three.
+/// Mutant: a conic's end in the gap of a cone read as off it, red.
+#[test]
+fn an_arc_starting_in_the_gap_of_a_cone_is_refused_at_that_end() {
+    use crate::curve_pair::SpanEnd;
+    let surface = cone(Point3::origin(), Vec3::unit_z(), FRAC_PI_4);
+    let circle = conic(
+        [1.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        (1.0, 1.0),
+    );
+    for eps in [1e-6, 1e-9, 1.37e-12] {
+        for side in [-1.0, 1.0] {
+            // The distance from the cone falls by `√(3/8)` a radian there.
+            let start = TAU / 3.0 + side * 3.0 * eps / 0.375_f64.sqrt();
+            let read = cross(
+                &Span::new(&circle, (start, start + 0.3)),
+                &surface,
+                band(eps),
+            );
+            let Err(super::cross::CrossRefusal { windows, .. }) = read else {
+                panic!("ε {eps:e}, side {side}: the start is in the gap, {read:?}")
+            };
+            assert!(
+                matches!(
+                    windows.as_slice(),
+                    [super::Undecided {
+                        why: super::CrossWhy::End {
+                            end: SpanEnd::Start,
+                            ..
+                        },
+                        ..
+                    }]
+                ),
+                "ε {eps:e}, side {side}: {windows:?}"
+            );
+        }
+    }
+}
+
+/// **Three arcs of the conic roots' review**, each ending beside a shallow
+/// crossing. The first starts in the band's gap and is refused on its root's
+/// own reading, which is in the gap too
+/// ([`an_arc_starting_in_the_gap_of_a_cone_is_refused_at_that_end`] is the end
+/// refused alone). The other two start and stop on
+/// the cone, and each end holds its meeting.
+///
+/// Mutant: a cone's end and run unread, red on the last two.
 #[test]
 fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
     let circle = conic(
@@ -111,18 +159,9 @@ fn an_arc_ending_at_a_shallow_crossing_of_a_cone_owes_its_ends() {
     );
     let arc = (9.22358583036649, 9.22391871775135);
     let read = cross(&Span::new(&circle, arc), &flat, band(1.37e-12));
-    let refused = read.unwrap_err();
-    assert!(
-        matches!(
-            refused.leading().why,
-            CrossWhy::End {
-                end: SpanEnd::Start,
-                ..
-            }
-        ),
-        "{:?}",
-        refused.leading()
-    );
+    // It refuses on its root's own split from the one beside it.
+    let why = format!("{:?}", read.as_ref().map_err(|e| &e.windows));
+    assert!(why.contains("ConicQuadricRead::SplitLead"), "{why}");
     for (eps, carrier, surface, arc) in [
         (
             1.37e-12,
