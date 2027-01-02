@@ -251,3 +251,40 @@ fn a_turned_pins_rim_runs_decide_over_its_radius() {
         assert!(runs.is_empty(), "gate {:?}: {left:?}", gate.is_ok());
     });
 }
+
+/// **A bend's torus faces turned are counted over a box too**: the two claim
+/// the torus twice, their claims read by the closed form that measures them.
+/// The sound bend at `± 1e-6` on its major radius is
+/// [`a_bend_decides_at_sym_at_a_micron`]'s.
+#[test]
+fn a_bend_whose_torus_faces_are_turned_is_counted_over_a_box() {
+    if !the_door_builds_over_microns() {
+        return;
+    }
+    let tol = Tol::witness();
+    in_session(|| {
+        let window = TubeWindow::Arc {
+            t0: Boxed::from_f64(0.0),
+            t1: Boxed::from_f64(1.0),
+        };
+        let major = boxed("major", 2.0, 1e-6);
+        let minor = Boxed::from_f64(0.5);
+        let bend = tube_along_arc(RigidMotion::identity(), major, window, minor, tol).unwrap();
+        let faces: Vec<_> = bend
+            .body
+            .faces()
+            .map(|(f, _)| f)
+            .filter(|&f| matches!(bend.body.face_surface(f), Ok(geom::Surface::Torus { .. })))
+            .collect();
+        assert_eq!(faces.len(), 2);
+        let turned = faces.iter().fold(bend.body.into_body(), |b, &f| {
+            b.flipped_face_sense_for_tests(f, tol).unwrap()
+        });
+        let found = topo::validate_geometric(&turned, tol).unwrap_err();
+        let twice = topo::ValidationError::SeamRegionOvercovered {
+            face: faces[0],
+            times: 2,
+        };
+        assert!(found.contains(&twice), "{found:?}");
+    });
+}

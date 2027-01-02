@@ -234,3 +234,30 @@ fn a_pinched_elbow_is_embedded_however_its_rims_are_cut() {
     }
     assert_eq!(arcs, 8, "each rim is four arcs");
 }
+
+/// **A seam between two of its walls may be two edges as well**: each of the
+/// elbow's four seams cut part way along, at a vertex that nothing else meets,
+/// untilted and tilted. The two walls are smooth to each other there, and are
+/// parted by the one graph over the seam's two pieces. Asked on fixture facts,
+/// since no door leaves such a vertex.
+///
+/// Red if two pieces of one spline offer no graph.
+#[test]
+fn a_pinched_elbow_with_a_seam_in_two_edges_is_embedded() {
+    let tol = Tol::witness();
+    for tilt in [0.0, 0.3] {
+        let elbow = elbow(tilt, false, tol);
+        let seams = edges(&elbow, |c| matches!(c, geom::Curve3::Nurbs(_)));
+        assert_eq!(seams.len(), 4, "tilted by {tilt}");
+        for e in seams {
+            for share in [0.4, 0.7] {
+                embedded_within(
+                    &format!("{e:?} cut at {share}, tilted by {tilt}"),
+                    &Geometric::fixture(&cut(&elbow, e, share, tol)),
+                    1_000,
+                    tol,
+                );
+            }
+        }
+    }
+}

@@ -328,7 +328,7 @@ impl<'a> Writer<'a> {
                 payload.control(),
                 payload.weights(),
             )?,
-            // An edge on a periodic cubic is written as its clamped view
+            // An edge on a periodic spline is written as its clamped view
             // over the edge's span, the arm above.
             Curve3::Periodic(_) => unreachable!(
                 "edge {edge_key:?} reads a whole periodic spline: `EdgeCurve::carrier` \
@@ -493,6 +493,83 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// `conical_surface`: S(u, v) = location + (radius + v·tan
+    /// α)·(cos u·x + sin u·y) + v·z, with the placement's location free
+    /// to sit anywhere on the axis. The kernel holds the cone at such a
+    /// point beside its radius there, so both go in verbatim: location =
+    /// the held point, and the radius, `0.0` for a cone held at its apex
+    /// (ISO 10303-42's WHERE rule on `conical_surface` is
+    /// `radius >= 0.0`, which the kernel's radius keeps).
+    ///
+    /// The one field that is NOT an identity: STEP's v runs along the
+    /// AXIS while the kernel's runs along the SLANT (|∂S/∂v| = 1,
+    /// `Surface::Cone`'s docs). The two parameterizations of the same
+    /// locus differ by the fixed factor cos α. That is invisible here:
+    /// this writer emits no pcurves and no trim parameters, so only the
+    /// surface LOCUS crosses the wire, and the locus is identical. (When
+    /// pcurves land, the cos α factor is the thing to carry.)
+    /// `semi_angle` is the angle of the kernel's slope, in radians: a
+    /// file's own angle comes back to within a rounding or two of itself.
+    fn conical_surface(&mut self, cone: &geom::Cone<f64>) -> Result<u64, StepExportError> {
+        let placement = self.axis2_placement(
+            &cone.held_frame(),
+            ["cone point", "cone axis", "cone u_ref"],
+        )?;
+        let angle = fmt_real(cone.slope().half_angle(), "cone half-angle")?;
+        let r = fmt_real(cone.radius(), "cone radius")?;
+        Ok(self.emit(&format!("CONICAL_SURFACE('', #{placement}, {r}, {angle})")))
+    }
+
+    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its half meridian at
+    /// `u = 0`, turned about its polar axis.
+    ///
+    /// `surface_of_revolution`: S(u, v) is `swept_curve(v)` turned by `u`
+    /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. So
+    /// `u` is the kernel's, and a meridian that runs from the south pole to
+    /// the north gives the kernel's normal, outward, which is what
+    /// `same_sense` is written against. The crate docs say why the meridian
+    /// is no `ELLIPSE`.
+    fn spheroid_surface(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let meridian = self.half_meridian(frame, radii)?;
+        let location = self.cartesian_point(frame.origin(), "spheroid centre")?;
+        let direction = self.direction(frame.axis_unit(), "spheroid axis")?;
+        let turned_about = self.emit(&format!("AXIS1_PLACEMENT('', #{location}, #{direction})"));
+        Ok(self.emit(&format!(
+            "SURFACE_OF_REVOLUTION('', #{meridian}, #{turned_about})"
+        )))
+    }
+
+    /// A spheroid's meridian through `u_ref` from its south pole to its
+    /// north, as one rational cubic Bézier span on `[0, 1]`. With `a` the
+    /// equatorial radius, `c` the polar and `q = v(1 − v)`, it stands
+    /// `a·2q / (1 − 2q)` off the axis and `c·(2v − 1) / (1 − 2q)` along it,
+    /// which is the half ellipse exactly.
+    ///
+    /// One span, because Open CASCADE's volume integral runs across an
+    /// interior knot: two quadratic spans are as exact, and it measures the
+    /// whole spheroid 2.3e-4 short from them.
+    fn half_meridian(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap_or_else(|e| unreachable!("one cubic span is a knot vector: {e}"));
+        let control = [
+            (0.0, -polar),
+            (2.0 * equatorial, -polar),
+            (2.0 * equatorial, polar),
+            (0.0, polar),
+        ]
+        .map(|(off, along)| frame.at_local((off, 0.0, along)));
+        self.b_spline_curve(&knots, &control, &[1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0])
+    }
+
     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as
     /// `FACE_OUTER_BOUND` (outer) or `FACE_BOUND` (ring), with
     /// orientation `.T.`: the stored traversal direction is already
@@ -613,12 +690,12 @@ impl<'a> Writer<'a> {
             self.body.face_surface(face_key).ok(),
             format_args!("a surface for face {face_key:?}"),
         );
-        // The surface printers: every ELEMENTARY_SURFACE of the
-        // kernel's closed enum maps to its exact AP214 twin, the
-        // kernel frame going in verbatim as the placement (see
-        // [`Self::axis2_placement`]) — never a B-spline approximation
-        // of an analytic kind (crate docs). A DESCRIBED NURBS surface
-        // prints natively since M6-3 (`Self::b_spline_surface`, the
+        // The surface printers: every analytic kind that prints maps to
+        // its exact AP214 twin, the kernel frame going in verbatim as the
+        // placement (see [`Self::axis2_placement`]) — never a B-spline
+        // approximation of an analytic kind (crate docs; a spheroid's
+        // half meridian is an exact one). A DESCRIBED
+        // NURBS surface prints natively (`Self::b_spline_surface`, the
         // loft walls).
         // The analytic arms' placement is the surface's own frame.
         let frame = || {
@@ -646,32 +723,7 @@ impl<'a> Writer<'a> {
                 let r = fmt_real(radius.get(), "cylinder radius")?;
                 self.emit(&format!("CYLINDRICAL_SURFACE('', #{placement}, {r})"))
             }
-            // `conical_surface`: S(u, v) = location + (radius + v·tan
-            // α)·(cos u·x + sin u·y) + v·z, with the placement's
-            // location free to sit anywhere on the axis. The kernel
-            // stores the APEX, so the exact encoding is location =
-            // apex with `radius = 0.0` (ISO 10303-42's WHERE rule on
-            // conical_surface is `radius >= 0.0` — the apex placement
-            // is inside the schema, and it is the encoding that needs
-            // no invented offset constant, D9).
-            //
-            // The one field that is NOT an identity: STEP's v runs
-            // along the AXIS while the kernel's runs along the SLANT
-            // (|∂S/∂v| = 1, `Surface::Cone`'s docs). The two
-            // parameterizations of the same locus differ by the fixed
-            // factor cos α. That is invisible here — this writer emits
-            // no pcurves and no trim parameters, so only the surface
-            // LOCUS crosses the wire, and the locus is identical.
-            // (When pcurves land, the cos α factor is the thing to
-            // carry.) `semi_angle` is the angle of the kernel's slope, in
-            // radians: a file's own angle comes back to within a rounding
-            // or two of itself.
-            Surface::Cone { slope, .. } => {
-                let placement =
-                    self.axis2_placement(&frame(), ["cone apex", "cone axis", "cone u_ref"])?;
-                let angle = fmt_real(slope.half_angle(), "cone half-angle")?;
-                self.emit(&format!("CONICAL_SURFACE('', #{placement}, 0.0, {angle})"))
-            }
+            Surface::Cone(cone) => self.conical_surface(&cone)?,
             // `spherical_surface`: S(u, v) = centre + radius·(cos v·
             // (cos u·x + sin u·y) + sin v·z) — the kernel's `Sphere`
             // formula field for field (longitude u about the pole
@@ -682,6 +734,8 @@ impl<'a> Writer<'a> {
                 let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
+            // AP214 names no spheroid: `Self::spheroid_surface`.
+            Surface::Spheroid { radii, .. } => self.spheroid_surface(&frame(), radii)?,
             // `toroidal_surface`: S(u, v) = centre + (R + r·cos v)·(cos
             // u·x + sin u·y) + r·sin v·z — the kernel's `Torus`
             // formula field for field (major azimuth u about `axis`,
@@ -706,6 +760,29 @@ impl<'a> Writer<'a> {
             // entity when every weight is exactly 1.0, otherwise the
             // `RATIONAL_B_SPLINE_SURFACE` complex instance.
             Surface::Nurbs(ref payload) => self.b_spline_surface(payload)?,
+            // `surface_of_linear_extrusion`: S(u, v) = C(u) + v·V, here the
+            // section ellipse at the frame's origin and the unit axis —
+            // the kernel's formula field for field, its normal `C′ × V`
+            // the chart's own, away from the axis.
+            Surface::EllipticCylinder { section, .. } => {
+                let stated = frame();
+                let placement = self.axis2_placement(
+                    &stated,
+                    [
+                        "elliptic cylinder origin",
+                        "elliptic cylinder axis",
+                        "elliptic cylinder u_ref",
+                    ],
+                )?;
+                let a = fmt_real(section.semi_u(), "elliptic cylinder semi-axis along u_ref")?;
+                let b = fmt_real(section.semi_v(), "elliptic cylinder semi-axis across u_ref")?;
+                let swept = self.emit(&format!("ELLIPSE('', #{placement}, {a}, {b})"));
+                let along = self.direction(stated.axis_unit(), "elliptic cylinder axis")?;
+                let vector = self.emit(&format!("VECTOR('', #{along}, 1.0)"));
+                self.emit(&format!(
+                    "SURFACE_OF_LINEAR_EXTRUSION('', #{swept}, #{vector})"
+                ))
+            }
             // A screw's wall has no STEP entity, as a spiric has none:
             // AP214 sweeps along a line and about an axis and by no
             // screw. So its fit is written, at the bound that its
@@ -730,14 +807,6 @@ impl<'a> Writer<'a> {
                 }
                 self.screw_bound = Some(self.screw_bound.map_or(bound, |worst| worst.max(bound)));
                 self.b_spline_surface(wall.fit())?
-            }
-            // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
-            // of an ellipse arc, whose printer is not written yet.
-            Surface::Spheroid { .. } => {
-                return Err(StepExportError::UnsupportedSurface {
-                    face: face_key,
-                    kind: surface.kind().name(),
-                });
             }
             // AP214's twin is `DEGENERATE_TOROIDAL_SURFACE`, whose
             // printer is not written yet.
@@ -1121,6 +1190,32 @@ mod tests {
             })
             .collect();
         assert_eq!(rebuilt, flat);
+    }
+
+    /// **A cone is written where it is held**: its radius beside the
+    /// placement's point, and `0.0` at the apex.
+    #[test]
+    fn a_cone_is_written_with_its_radius_at_the_point_it_is_held_at() {
+        use geom_core::Vec3;
+        let tol = geom_core::Tol::witness();
+        let frame = geom::Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
+        let slope = geom::ConeSlope::fixture(0.5);
+        let radius = geom::Radius::fixture(0.25, tol);
+        let body = empty();
+        for (cone, r) in [
+            (geom::Cone::at_circle(frame, radius, slope), "0.25"),
+            (geom::Cone::at_apex(frame, slope), "0.0"),
+        ] {
+            let mut w = Writer::new(&body, tol.eps(), tol);
+            w.conical_surface(&cone).expect("a cone prints");
+            assert!(w.data.contains("CARTESIAN_POINT('', (1.0, 2.0, 3.0))"));
+            let record = w.data.lines().next_back().expect("a record");
+            assert!(
+                record.contains(&format!("CONICAL_SURFACE('', #4, {r}, ")),
+                "{}",
+                w.data
+            );
+        }
     }
 
     /// **The `Surface::Nurbs` arms emit.** This row pins the surface

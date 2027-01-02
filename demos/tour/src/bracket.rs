@@ -57,9 +57,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{Coord, Operand, Placed, TargetAxis};
 use pncad::geom_core::Tol;
 use pncad::prelude::{
-    Dimension, Doc, DocEdit, EntityKind, Evaluation, Formula, LoopProgram, NamePat, Node, Open,
+    Dimension, Doc, DocEdit, EntityKind, Evaluation, Formula, LoopProgram, NamePat, Node,
     ProfileProgram, RecipeNodeId, SegPat, SegTag, Selector, SplitHalf, StableName, Start, apply,
-    p2, select,
+    p2, select, start,
 };
 use pncad::profile::ClosedLoop;
 use pncad::topo::{Body, mass_properties};
@@ -89,7 +89,7 @@ fn len(v: f64) -> Formula {
 /// carry `sin(PI) = 1.22e-16` into both trim vertices), and the
 /// filleted side ends at its far vertex through `.to(p)`.
 fn outline(tol: Tol) -> ClosedLoop<f64> {
-    Open.at(p2(0.0, 0.0))
+    start(p2(0.0, 0.0))
         .line_to(p2(3.0, 0.0), tol)
         .expect("bracket base")
         .line_to(p2(3.0, 1.0), tol)
@@ -223,7 +223,8 @@ fn trimmed_and_broken(doc: &Doc<ProfileProgram>, body: RecipeNodeId, tol: Tol) -
         &evaluated(&doc, tol),
         half_read(&doc, split, SplitHalf::Below),
         &chord_selector(),
-    );
+    )
+    .expect("a pattern that can match here");
     let chamfer = insert(
         &mut doc,
         Node::chamfer(half(split, SplitHalf::Below), len(SETBACK), chords.clone()),
@@ -316,7 +317,8 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
             &ev,
             half_read(doc, split, SplitHalf::Below),
             &edges(vec![SegPat::tag(SegTag::SectionEdge)]),
-        ),
+        )
+        .expect("a pattern that can match here"),
     ]
     .concat();
     rim.sort();
@@ -325,7 +327,8 @@ fn split_and_break(trimmed: &Trimmed, body: RecipeNodeId, tol: Tol) -> Broken {
         &ev,
         half_read(doc, split, SplitHalf::Above),
         &chord_selector(),
-    );
+    )
+    .expect("a pattern that can match here");
 
     // Each chord's chamfer, ending on the leg's two parallel side walls
     // a unit apart, is a right-angle prism of section d²/2 that a 45°

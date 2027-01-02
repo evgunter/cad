@@ -361,7 +361,7 @@ fn a_pull_is_the_way_its_face_faces() {
 fn keyhole(half: f64, below: f64) -> LoopProgram<Formula> {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     LoopProgram::Chain(vec![
-        ProgramStep::At(pt(-half, -below)),
+        ProgramStep::Start(pt(-half, -below)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(half, -below))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
@@ -452,11 +452,11 @@ fn rounded(of: impl Fn([f64; 3], [f64; 3]) -> bool) -> (ProfileDoc, RecipeNodeId
 }
 
 /// A turn about no axis of the world's, and a step away.
-fn turn() -> editor_core::Frame {
-    editor_core::Frame {
-        columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-        translation: [310.3, -120.7, 77.1],
-    }
+fn turn() -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::pose(
+        [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+        [310.3, -120.7, 77.1],
+    )
 }
 
 /// **A blend tangent to a wall leans one way**: a roll along a top edge
@@ -599,13 +599,13 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
     let (h, p, q) = (d.dot(a), d.dot(u), d.dot(a.cross(u)));
     let v = match surface {
         Surface::Cylinder { .. } => h,
-        Surface::Cone { slope, .. } => h / slope.cos(),
+        Surface::Cone(cone) => h / cone.slope().cos(),
         Surface::Sphere { radius, .. } => (h / radius.get()).clamp(-1.0, 1.0).asin(),
         Surface::Torus { ring, .. } => h.atan2(p.hypot(q) - ring.major_radius()),
         _ => panic!("not a surface of revolution"),
     };
     // A cone's `v < 0` nappe is charted from the other side of its axis.
-    let round = if matches!(surface, Surface::Cone { .. }) && h < 0.0 {
+    let round = if matches!(surface, Surface::Cone(_)) && h < 0.0 {
         (-q).atan2(-p)
     } else {
         q.atan2(p)
@@ -723,7 +723,7 @@ fn the_bounds_hold_the_marched_run() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(pt(1.0, 0.0)),
+                    ProgramStep::Start(pt(1.0, 0.0)),
                     line(3.0, 0.0),
                     // A cylinder, a torus bulging, a cone, a torus hollow and
                     // a sphere about the axis.
@@ -924,7 +924,7 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
     let past = 0.1 * Tol::witness().get().eps.sqrt();
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(3.0, -0.75)),
+        ProgramStep::Start(pt(3.0, -0.75)),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(3.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -1090,7 +1090,7 @@ fn a_long_strip_is_read_to_its_ends() {
         })
     };
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, half)),
+        ProgramStep::Start(pt(0.0, half)),
         round(half / 2.0, -half),
         ProgramStep::LineTo(ProgramTarget::Point(pt(long, -half))),
         round(long - half / 2.0, half),
@@ -1123,7 +1123,7 @@ fn a_long_strip_is_read_to_its_ends() {
 fn a_ball_runs_its_radius() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let quarter = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, 0.0)),
+        ProgramStep::Start(pt(0.0, 0.0)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
@@ -1144,7 +1144,7 @@ fn a_ball_runs_its_radius() {
     }
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::At(pt(0.0, -1.0)),
+        ProgramStep::Start(pt(0.0, -1.0)),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -1266,7 +1266,7 @@ fn a_tubes_overrun_is_read_to_second_order_along_its_axis() {
     for (past, leans_back) in [(0.5 * eps.sqrt(), false), (10.0 * eps.sqrt(), true)] {
         let from = pt(2.0 + past.cos(), -past.sin());
         let bull = LoopProgram::Chain(vec![
-            ProgramStep::At(pt(1.0, -past.sin())),
+            ProgramStep::Start(pt(1.0, -past.sin())),
             ProgramStep::LineTo(ProgramTarget::Point(from)),
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c: pt(2.0, 0.0),

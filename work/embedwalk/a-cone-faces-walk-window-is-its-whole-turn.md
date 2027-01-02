@@ -2,10 +2,13 @@
 id: a-cone-faces-walk-window-is-its-whole-turn
 kind: issue
 title: A cone face's walk window is its whole turn in azimuth; the cylinder's bounded-side reading carries over only with a radius floor and a nappe guard
-status: open
+status: closed
 opened: 2026-12-03
 priority: P3
 cost: E
+branch: embedwalk/cone-window
+pr: 12015
+closed: 2026-12-28
 ---
 
 
@@ -68,3 +71,24 @@ That does not reach the cone. The cone has no chart channel
 to zero at the apex, and `window_of` gives it the whole turn without
 asking. The radius floor and nappe guard this row names are still what
 it needs.
+
+## 2026-12-28: the body that drives it, and the arm
+
+**The body** is `rounded_outlines_at_their_limits_chamfer_whole`'s first
+outline (`sweep`, `band_closed_mixed_chain_shapes`), chamfered: two quarter
+cones that end on parallel rulings `200 ε` apart, a flat strip between them.
+Asked for its embedding at ε 1e-9 it refused at the pair budget after 65,386
+splits. Of the 69,593 pairs asked at depth 30 or deeper every one held a cell
+wholly off its face, past a ruling, and such cells of the two cones overlap:
+nothing parts them at any size.
+
+**The arm** is `cover::ChartChannels::of`'s, with both guards, on the radius
+the cone itself gives at a slant, so it does not matter where the cone is held.
+The nappe guard is `n·sin 2α > 2a`: the `min(1, …)` above
+never clamps. The argument is at `PeriodicChartWindow`, "a cone". The face's side is read as
+the cylinder's is, which
+`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
+will change for both.
+
+A face with a spline rim keeps its whole turn: its loop's side is not decided,
+which that same row's reading is to change.

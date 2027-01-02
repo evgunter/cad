@@ -106,7 +106,7 @@ fn every_surgery_verb_carries_a_corner_kiss() {
     let opened = topo::shell_open(
         &base.body,
         0.1,
-        &[face_at_x(&base.body, 0.0)],
+        &topo::Opening::of([face_at_x(&base.body, 0.0)], topo::OpeningMode::Flat),
         tol(),
         geom_core::WorkAllowance::ONE,
     )
@@ -319,7 +319,7 @@ fn a_rim_that_opens_under_a_resting_corner_refuses_its_record_stale() {
     let opened = topo::shell_open(
         &base.body,
         0.1,
-        &[top],
+        &topo::Opening::of([top], topo::OpeningMode::Flat),
         tol(),
         geom_core::WorkAllowance::ONE,
     );
@@ -378,7 +378,7 @@ fn a_rest_on_the_openings_boundary_lands_on_the_ring() {
     let opened = topo::shell_open(
         &base.body,
         0.1,
-        &[top],
+        &topo::Opening::of([top], topo::OpeningMode::Flat),
         tol(),
         geom_core::WorkAllowance::ONE,
     )

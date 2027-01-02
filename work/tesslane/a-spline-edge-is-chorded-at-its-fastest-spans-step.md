@@ -52,8 +52,8 @@ follow it. Every spline edge's mesh moves, so the digests re-pin.
 The bound is also read past the edge's own span. On the cut at `d = 3e-2`,
 with each edge holding the hyperbola's arc over the whole region, the far
 piece of the wall's edge asks 43,521 chords and needs 68 by the bound over its
-own run. `chord_join::cut_arc` hides this today by cutting an open conic's
-chord to its span; it goes when this does
+own run. `chord_join` hides this today by cutting an open conic's
+chord to its span (`geom::NurbsCurve3::cut_to`); it goes when this does
 (`work/sectarms/a-section-chord-cut-as-its-own-net-never-rejoins.md`).
 
 Tried and not landed: `chords.rs`'s `rational_carrier_m_bound` took the edge's
