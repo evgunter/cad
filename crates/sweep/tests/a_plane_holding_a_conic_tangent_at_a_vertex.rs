@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::{Bracket, Verdict};
-use geom_core::{Band, Point2, Point3, Sign, Tol, Vec3};
+use geom_core::{Affine3, Band, Mat3, Point2, Point3, Sign, Tol, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::splitting::{SplitPart, split, vertex_sides};
@@ -301,5 +301,80 @@ fn a_plane_just_off_a_quarter_arc_cap_leaves_the_cylinder_above() {
                     && v.sign == Sign::Zero),
             "m = {m}: a cap arc standing {m}·ε off the plane does not lie in it"
         );
+    }
+}
+
+/// **A long rim is read off its tangent at its tip and on its flat side.**
+/// A rod of radius 0.05 is cut aslant, its rim 25 and 40 times as long as
+/// it is wide. A half space's face holds the rim's tangent at a vertex, at
+/// the rim's far tip or halfway along it, and leans five ways about that
+/// tangent. What the half space leaves of the rod and what it takes measure
+/// the whole rod together, and the union adds what it leaves.
+///
+/// Mutant: the rim's rise off its tangent bounded by its least curvature.
+#[test]
+fn a_long_rim_is_read_at_its_tip_and_on_its_flat_side() {
+    const THIN: f64 = 0.05;
+    const SIDE: f64 = 9.0;
+    let tol = Tol::witness();
+    let rod = cylinder(&[Point2::new(-THIN, 0.0), Point2::new(THIN, 0.0)], 1.0, tol);
+    let volume = |body: &AtRestBody<f64>| {
+        let resolution = topo::test_support::pinned_resolution(tol);
+        topo::mass_properties(body, tol, resolution)
+            .unwrap()
+            .enclosure
+            .volume
+    };
+    for (cos, at_tip) in [
+        (0.04_f64, true),
+        (0.04, false),
+        (0.025, true),
+        (0.025, false),
+    ] {
+        let sin = cos.acos().sin();
+        let (cut, along, height) = if at_tip {
+            (Vec3::new(-sin, 0.0, cos), Vec3::unit_y(), THIN * sin / cos)
+        } else {
+            (Vec3::new(0.0, -sin, cos), Vec3::new(0.0, cos, sin), 0.0)
+        };
+        let middle = Point3::new(0.0, 0.0, DEPTH / 2.0);
+        let piece = split(
+            &rod,
+            &topo::test_support::split_plane(middle, cut, tol),
+            tol,
+        )
+        .unwrap()
+        .below
+        .body()
+        .unwrap()
+        .clone();
+        let vertex = Vec3::new(THIN, 0.0, DEPTH / 2.0 + height);
+        for lean in [0.01_f64, 0.27, 1.32, 3.15, 5.25] {
+            let what = format!("cos {cos}, at the tip {at_tip}, lean {lean}");
+            let up = cut * lean.cos() + along.cross(cut) * lean.sin();
+            let frame = Affine3::from_parts(Mat3::from_cols(along, up.cross(along), up), vertex);
+            let block =
+                sweep::test_support::brick::<f64>((-SIDE, SIDE), (-SIDE, SIDE), (0.0, SIDE), tol);
+            let block = topo::test_support::finished("the block", block, tol);
+            let laid = topo::transform_rigid(&block, &geom_core::test_support::rigid(&frame, tol));
+            let block = topo::test_support::finished("the block, laid", laid.unwrap(), tol);
+            let measure = |got: Result<topo::BooleanResult<f64>, topo::BooleanError>| {
+                got.unwrap_or_else(|e| panic!("{what}: {e:?}"))
+                    .body()
+                    .map_or(0.0, |built| volume(&built.body))
+            };
+            let left = measure(topo::subtract(&piece, &block, tol));
+            let taken = measure(topo::intersect(&piece, &block, tol));
+            let both = measure(topo::union(&piece, &block, tol));
+            let slack = 1e-5 * volume(&piece);
+            assert!(
+                (left + taken - volume(&piece)).abs() < slack,
+                "{what}: {left} left and {taken} taken"
+            );
+            assert!(
+                (both - volume(&block) - left).abs() < slack,
+                "{what}: {both} together, with {left} left"
+            );
+        }
     }
 }
