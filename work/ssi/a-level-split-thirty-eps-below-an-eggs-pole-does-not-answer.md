@@ -2,10 +2,11 @@
 id: a-level-split-thirty-eps-below-an-eggs-pole-does-not-answer
 kind: issue
 title: A level split 30 ε below an egg's pole gives no answer in fifteen minutes
-status: open
+status: dispatched
 opened: 2026-12-30
 priority: P1
 cost: M
+branch: ssi/egg-pole-split
 ---
 
 Found by the review of PR 12336, in release, at f64, ε 1e-9. That PR did not
