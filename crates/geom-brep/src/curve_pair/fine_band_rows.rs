@@ -426,6 +426,8 @@ const HOWS: [Meets; 5] = [
 fn the_instance_decides_what_the_reader_in_space_does() {
     let mut rng = fuzz::start("the_instance_decides_what_the_reader_in_space_does");
     let mut faults = Vec::new();
+    // Pairs whose drawing is read, and those too near a touch or an end for it.
+    let mut drawn = [0; 2];
     println!("refused by the instance alone, by the reader in space alone, by both");
     for (how, kinds) in HOWS.iter().flat_map(|h| KINDS.map(|k| (*h, k))) {
         for tilted in [false, true] {
@@ -440,10 +442,9 @@ fn the_instance_decides_what_the_reader_in_space_does() {
                 for pair in [[&a, &b], [&b, &a]] {
                     read += 1;
                     let [held, space] = answers(pair, &frame, at);
-                    let at_odds = |got| {
-                        drawn_meetings(pair[0], pair[1])
-                            .and_then(|want| wrong(got, &want, &frame, at))
-                    };
+                    let want = drawn_meetings(pair[0], pair[1]);
+                    drawn[usize::from(want.is_none())] += 1;
+                    let at_odds = |got| wrong(got, want.as_ref()?, &frame, at);
                     let unlike = space.as_ref().ok().and_then(at_odds);
                     let unlike = unlike.map(|f| format!("the reader in space: {f}"));
                     let fault = match (&held, &space) {
@@ -470,6 +471,12 @@ fn the_instance_decides_what_the_reader_in_space_does() {
             println!("{how:?} {kinds:?}, tilted {tilted}: {refused:?} of {read}");
         }
     }
+    println!("{drawn:?} drawings read and not");
+    assert!(
+        drawn[0] >= 9 * drawn[1],
+        "{drawn:?} drawings read and not; {}",
+        fuzz::replay()
+    );
     assert!(
         faults.is_empty(),
         "{} faults; {}\n{}",
@@ -607,6 +614,62 @@ fn a_shallow_crossing_is_placed_to_the_zero() {
             }
         }
         println!("{kinds:?}: {answered} answered of {read}");
+        assert!(
+            10 * answered >= read,
+            "{kinds:?}: {answered} answered of {read}; {}",
+            fuzz::replay()
+        );
+    }
+}
+
+/// **A root that nothing shows to be where its box is, and whose box reads
+/// past a span's end, is refused and not called no meeting**: two pairs of
+/// ellipses that cross a second time at a shallow angle, past the first's end.
+/// Red where a place is taken from a box that is not proved to hold the root.
+#[test]
+fn an_unproved_root_past_an_end_is_refused() {
+    let oval = |turn, axes, t, span| Drawn {
+        kind: Kind::Ellipse,
+        turn,
+        axes,
+        t,
+        span,
+    };
+    let pairs = [
+        (
+            oval(
+                3.001_468_568_980_034,
+                (11.825_257_310_317_01, 7.416_020_742_041_374),
+                1.423_877_728_119_679_3,
+                (-1.756_497_085_757_159_1, -3.674_831_935_387_127e-12),
+            ),
+            oval(
+                -1.525_098_689_931_169_6,
+                (13.528_762_674_044_93, 7.565_680_944_978_032),
+                -1.380_369_442_842_101,
+                (-0.808_044_846_808_796_3, 1.162_997_494_295_597_6),
+            ),
+            [1.026_793_613_338_387_7, 3.510_323_128_935_436],
+        ),
+        (
+            oval(
+                0.943_879_121_518_667,
+                (32.002_634_400_234_94, 19.602_191_663_873_715),
+                -1.660_177_002_198_438_3,
+                (-0.212_521_569_951_274_75, 0.767_327_740_619_060_8),
+            ),
+            oval(
+                -0.098_052_979_114_367_39,
+                (27.756_272_580_906_39, 8.062_878_788_722_418),
+                -1.152_270_919_798_655,
+                (-0.685_313_885_646_821_8, 1.977_936_639_932_068_4),
+            ),
+            [-4.042_141_298_253_446, 4.797_326_457_678_221],
+        ),
+    ];
+    for (a, b, at) in &pairs {
+        let [held, _] = answers([a, b], &frame(false), *at);
+        assert!(held.is_err(), "answered: {held:?}, {a:?} and {b:?}");
     }
 }
 

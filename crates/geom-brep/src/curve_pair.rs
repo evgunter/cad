@@ -1327,9 +1327,20 @@ pub(crate) fn place_of<T: Decide>(x: T) -> T {
     }
 }
 
+/// **Where a root of two curves in one plane is**: a parameter on each, and
+/// whether the two are shown to hold it ([`narrowed`]).
+#[derive(Clone, Copy, Debug)]
+enum RootAt<T> {
+    /// At an enclosure, boxes proved to hold the one root of each member. At a
+    /// point scalar, the arm's own two numbers.
+    Held(T, T),
+    /// The arm's own two boxes, which nothing here shows to hold a root.
+    Near(T, T),
+}
+
 /// **A root of two curves in one plane near `(ta, tb)`, in boxes that are
-/// proved to hold it.** At a point scalar, and where no proof is found, the
-/// two as they are.
+/// proved to hold it** ([`RootAt::Held`]), or the two as they are
+/// ([`RootAt::Near`]) where no proof is found.
 ///
 /// One step of the interval Newton method, for `f(s, t) = b(t) − a(s)`, whose
 /// two components are the plane's `x` and `y`: both carriers lie in `z = 0`.
@@ -1355,9 +1366,9 @@ fn narrowed<T: Decide>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     (ta, tb): (T, T),
     band: Band,
-) -> (T, T) {
+) -> RootAt<T> {
     if matches!(T::WITNESS, geom_core::Witness::Inexact) {
-        return (ta, tb);
+        return RootAt::Held(ta, tb);
     }
     let near = |span: &Span<'_, T>, t: T| {
         let by = band.zero_width().at::<T>() / span.speed_sup().get();
@@ -1370,15 +1381,15 @@ fn narrowed<T: Decide>(
     let (da, db) = (a.carrier().deriv(sa), b.carrier().deriv(sb));
     let cross = |x: Vec3<T>, y: Vec3<T>| x.x * y.y - x.y * y.x;
     let turn = cross(da, db);
-    let held = (s + cross(w, db) / turn, t + cross(w, da) / turn);
+    let (x, y) = (s + cross(w, db) / turn, t + cross(w, da) / turn);
     let within = |x: T, of: T| match (x.structure_ends(), of.structure_ends()) {
         (Some(x), Some(of)) => of.lo() <= x.lo() && x.hi() <= of.hi(),
         _ => false,
     };
-    if within(held.0, sa) && within(held.1, sb) {
-        held
+    if within(x, sa) && within(y, sb) {
+        RootAt::Held(x, y)
     } else {
-        (ta, tb)
+        RootAt::Near(ta, tb)
     }
 }
 
@@ -1534,18 +1545,23 @@ impl<T: Decide> Found<T> {
     /// places, which a meeting reports ([`Hit::On`]), also backs the arm's
     /// root: in the band's gap it escalates, and past the band the root is
     /// no point of both curves, which refuses and is never read as no
-    /// meeting. A place decided off a span needs no gap.
+    /// meeting.
     ///
-    /// **At an enclosure the pair is first narrowed** ([`narrowed`]), and then
-    /// two things are read apart that the gap between its boxes' points adds
-    /// up. How far along its curve a box lays its point is held to the zero,
-    /// so two readings of the place are one point to the band, as a touch's
-    /// are (`EdgePairPose::TouchSpread`; `pose`, "A touch's spread"). How far
-    /// apart the two curves are is the gap at one parameter of each box, its
-    /// middle: those points are on the two curves at every member, and each is
-    /// where its box is against its span's ends, since that is read over the
-    /// box. Where the two do not both read zero, the gap between the boxes'
-    /// points answers or refuses.
+    /// **At an enclosure the root is first held** ([`narrowed`]). Past a span's
+    /// end it is no meeting, and needs no gap, only where it is
+    /// ([`RootAt::Held`]): a box that may leave a member's root out says
+    /// nothing of where that one is, and refuses there as an undecided gap
+    /// does.
+    ///
+    /// Then two things are read apart that the gap between the boxes' points
+    /// adds up. How far along its curve a place's box lays its point is held
+    /// to the zero, as a touch's is (`EdgePairPose::TouchSpread`; `pose`, "A
+    /// touch's spread"), so each reading of the place is within the zero of
+    /// every other. How far apart the two curves are is the gap at one
+    /// parameter of each box, its middle: those points are on the two curves
+    /// at every member, and each is where its box is against its span's ends,
+    /// since that is read over the box. Where the two do not both read zero,
+    /// the gap between the boxes' points answers or refuses.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped: the gap at the middles, where it or a spread does not read zero, is not what answers (ledger row F84); where both do, it is spliced whole"
@@ -1554,11 +1570,12 @@ impl<T: Decide> Found<T> {
     where
         T: geom::StoresFoot,
     {
+        let root = narrowed((a, b), (c.ta, c.tb), band);
+        let (RootAt::Held(ta, tb) | RootAt::Near(ta, tb)) = root;
         // The gap is between the places a meeting reports, on each span's
         // own turn: moving a parameter by a turn rounds, at a carrier's size.
-        // A place against the ends is the arm's own parameter's, whose turn
-        // is read there ([`Span::turn_about_middle`]).
-        let (ta, tb) = narrowed((a, b), (c.ta, c.tb), band);
+        // A place against the ends is read before that move, on its own turn
+        // ([`Span::turn_about_middle`]).
         let on_turn = (a.turn_about_middle(ta), b.turn_about_middle(tb));
         let pair = Pair::of(a, b, on_turn);
         let gap = || {
@@ -1579,6 +1596,11 @@ impl<T: Decide> Found<T> {
             let _not_what_answers = middles.dropped_under("F84");
             pair.gap(band)
         };
+        let unsettled = || {
+            MeetFault::Unsettled(Unsettled::Meter {
+                row: MeetRead::PairGap.erased(),
+            })
+        };
         let read = || {
             let places = (PlaceRead::of(a, ta, band), PlaceRead::of(b, tb, band));
             if [&places.0, &places.1]
@@ -1587,12 +1609,13 @@ impl<T: Decide> Found<T> {
             {
                 geom_core::k_stats::splice(places.0.record);
                 geom_core::k_stats::splice(places.1.record);
-                return Ok(None);
+                return match root {
+                    RootAt::Held(..) => Ok(None),
+                    RootAt::Near(..) => Err(unsettled()),
+                };
             }
             match pair_both(a, b, &pair, gap(), places) {
-                (Ok(None), _) => Err(MeetFault::Unsettled(Unsettled::Meter {
-                    row: MeetRead::PairGap.erased(),
-                })),
+                (Ok(None), _) => Err(unsettled()),
                 (read, _) => read.map_err(MeetFault::from),
             }
         };

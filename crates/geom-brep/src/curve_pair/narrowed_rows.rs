@@ -16,7 +16,7 @@ use geom_core::lift::Stated;
 use geom_core::{Band, Bounds as _, Interval, Point3, Real, Size, Vec3};
 use test_utils::fuzz;
 
-use super::{Span, narrowed};
+use super::{RootAt, Span, narrowed};
 
 const Z: f64 = 1e-12;
 
@@ -82,14 +82,13 @@ fn root(a: &Curve3<f64>, b: &Curve3<f64>, from: [f64; 2]) -> Option<([f64; 2], f
     (near && sine > 0.05).then(|| ([s, t], 60.0 * 64.0 * f64::EPSILON / (sine * slow)))
 }
 
-/// **Every member's root is in the boxes handed on**, wherever they are not
-/// the ones handed in, and so wherever those held it. Three ways the boxes
+/// **Every member's root is in the boxes that are said to hold it.** Three ways the boxes
 /// handed in stand to the members' roots: about them all with some to spare;
 /// about them all but for a part of the zero, as an ellipse's foot can stand;
 /// and about no more than one point near them.
 ///
-/// It counts the boxes that were taken, by width, so that handing each back
-/// does not pass.
+/// It counts the boxes said to, by the curves' own width, so that saying it
+/// of none does not pass.
 ///
 /// Red where the two tangents are read at the boxes' middles alone, where a
 /// step is taken that does not lie in the boxes, and where a step is turned
@@ -160,18 +159,16 @@ fn narrowed_boxes_hold_every_members_root() {
         );
         let spans = [(&a, s), (&b, t)].map(|(c, t)| Span::new(c, (i(t - 1.0), i(t + 1.0))));
         let got = narrowed((&spans[0], &spans[1]), (ta, tb), band);
+        let kept = matches!(got, RootAt::Near(..));
         let ends = |x: Interval| x.ends().unwrap().pair();
-        let kept = ends(got.0) == ends(ta) && ends(got.1) == ends(tb);
         if k % 3 == 0 {
             let of = &mut taken[usize::from(wide >= Z)];
             of[1] += 1;
             of[0] += usize::from(!kept);
         }
-        if kept {
-            continue;
-        }
+        let RootAt::Held(ta, tb) = got else { continue };
         for (root, off) in &roots {
-            for (x, got) in root.iter().zip([got.0, got.1]) {
+            for (x, got) in root.iter().zip([ta, tb]) {
                 let (lo, hi) = ends(got);
                 assert!(
                     lo - off <= *x && *x <= hi + off,
