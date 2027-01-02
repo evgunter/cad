@@ -87,8 +87,7 @@ pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
 };
 
 /// What [`BuildQuestion::Tangency`] asks.
-pub(crate) const TANGENCY_SUBJECT: &str =
-    "whether an edge's surfaces, tangent at the file's precision, touch along it";
+pub(crate) const TANGENCY_SUBJECT: &str = "whether an edge's surfaces touch along it";
 
 /// **Whether an edge's surfaces touch along it**, read at the run's band:
 /// it passes only where they do, so no tolerance keeps a distance between
@@ -130,8 +129,8 @@ pub enum BuildQuestion {
     /// Where the surfaces meet: a smaller tolerance that calls the
     /// reading answers it.
     Meeting,
-    /// Whether the surfaces of an edge the file's band reads tangent
-    /// touch along it: only their touching answers it.
+    /// Whether an edge's surfaces touch along it: only their touching
+    /// answers it.
     Tangency,
     /// Whether an edge's surfaces meet along the circle it is an arc of, to
     /// cross or to touch there: only their meeting answers it.
@@ -414,17 +413,11 @@ pub enum StepImportError {
         /// counts along the extracted COLUMN, not through the net.
         source: geom_core::spline::Built<geom_core::spline::SplineError>,
     },
-    /// D7's typed ambiguity at ε_in (stage-1 surface recognition,
-    /// ruling #256): a face that cannot import WITHOUT promotion (a
-    /// multi-bound curved face — the trim-ring class) sits on a NURBS
-    /// surface whose recognition estimator is ill-conditioned by its
-    /// own margin trilean (e.g. a cylinder axis from a patch whose
-    /// azimuth samples are collinear within ε_in). No answer exists at
-    /// the interpretation budget, so the refusal names the condition
-    /// rather than guessing a kind or falling back to the bare
-    /// topology refusal. An IMPORTABLE face with the same marginal
-    /// recognition stays NURBS instead — this variant fires only where
-    /// promotion was the face's only door.
+    /// A face that cannot import without promoting its NURBS surface, whose
+    /// recognition estimator is ill-conditioned at ε_in. The import refuses
+    /// no face with it: a surface that no estimator answers for stays NURBS,
+    /// and the face's bounds are read on the spline's own chart
+    /// (`work/importgate/no-import-refuses-recognition-ambiguous.md`).
     RecognitionAmbiguous {
         /// The `ADVANCED_FACE` entity instance that needed promotion.
         id: u64,
@@ -548,7 +541,7 @@ pub enum StepImportError {
         file: FileCoincidence,
     },
     /// A placed assembly instance refused to graft into the result
-    /// body at the kernel's own [`topo::graft_disjoint`] door — the
+    /// body at the kernel's own [`topo::graft_disjoint_all_keyed`] door — the
     /// transplant found the placed component ill-formed. That is a
     /// kernel-side refusal about a body this reader had already built
     /// and gated, and it is not silently absorbed.
@@ -582,12 +575,12 @@ pub enum StepImportError {
     /// construct** (`[import]`, D7 step 3): the description the file's
     /// statements are evidence of has no construction in this kernel, so
     /// no cache can be built from it, and no value the file printed stands
-    /// in.
+    /// in. Or a face whose measure has none, known before it is built.
     NotYetSupported {
         /// Which kind of entity `id` is.
         entity: BuiltEntity,
         /// The `EDGE_CURVE` entity instance, or the `VERTEX_POINT` the
-        /// build does not construct.
+        /// build does not construct, or the `ADVANCED_FACE`.
         id: u64,
         /// What has no construction: the pair or kind and why.
         what: String,
@@ -626,6 +619,40 @@ pub enum StepImportError {
         out: geom_core::work::RanOut,
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
+    },
+    /// **An assembly transform whose two placements the representations
+    /// list the other way round, where the two ways to read it place a part
+    /// apart.** Its first placement belongs to the
+    /// representation placed and its second to the one it is placed into
+    /// (ISO 10303-43), and the lists have them crosswise. The two readings
+    /// are inverse motions, told apart at the file's band or not settled
+    /// there, and nothing in the file says which it means.
+    PlacementsCrossed {
+        /// The `ITEM_DEFINED_TRANSFORMATION`.
+        id: u64,
+        /// The placement it names first, an item of `holder`.
+        first: u64,
+        /// The placement it names second, an item of `placed`.
+        second: u64,
+        /// The representation the relationship places.
+        placed: u64,
+        /// The representation it is placed into.
+        holder: u64,
+    },
+    /// **The file uses a part more often than it places it.** Each
+    /// `NEXT_ASSEMBLY_USAGE_OCCURRENCE` is one use, or as many as the
+    /// quantity that it states, and one that no
+    /// placement is stated for has nowhere to stand. A placement that the
+    /// file links to another use is that one's, however many it has.
+    UsesUnplaced {
+        /// The first occurrence that no placement answers for.
+        id: u64,
+        /// The product definition that it uses.
+        part: u64,
+        /// The uses that the file's occurrences make of the part.
+        uses: usize,
+        /// Those of them that no placement answers for.
+        unplaced: usize,
     },
     /// **A cap of the kernel's was reached before the file's assembly was
     /// laid out**: it asks for more copies than one import makes, or for
@@ -867,6 +894,31 @@ impl StepImportError {
                 }
                 Ok(())
             }
+            Self::PlacementsCrossed {
+                id,
+                first,
+                second,
+                placed,
+                holder,
+            } => write!(
+                f,
+                "step import: the assembly transform #{id} names #{first} as the placement in \
+                 #{placed}, the representation placed, and #{second} as the one in #{holder}, \
+                 which holds it, but #{holder} lists #{first} and #{placed} lists #{second} — \
+                 read each way the pair places the part at another place, and nothing in the file \
+                 says which it means"
+            ),
+            Self::UsesUnplaced {
+                id,
+                part,
+                uses,
+                unplaced,
+            } => write!(
+                f,
+                "step import: the assembly uses part #{part} {uses} times, and {unplaced} of \
+                 those uses have no place, the first being occurrence #{id} — each needs a \
+                 placement of its own, and one that is linked to another use is that one's"
+            ),
             Self::AssemblySpent { id, out } => {
                 write!(
                     f,
@@ -1063,7 +1115,7 @@ mod join_text {
         let diag = Indeterminate {
             margin,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::WedgeRead::Arm.erased()),
+            predicate: geom_brep::WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let error = StepImportError::Join {
@@ -1206,7 +1258,7 @@ mod nested_at_the_door {
                 cause: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                     terminal_sliver: false,
                 },
             },

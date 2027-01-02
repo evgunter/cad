@@ -46,7 +46,7 @@ fn the_f64_seam_answers_every_public_door() {
         panic!("the cap wears the approximating surface");
     };
 
-    let contacts = topo::boolean::ContactRecords::default();
+    let contacts = topo::ContactRecords::default();
     for (door, r) in [
         (
             "validate_geometric",
@@ -223,7 +223,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
     )
     .expect("the attach-layer door accepts a live face");
 
-    let contacts = topo::boolean::ContactRecords::default();
+    let contacts = topo::ContactRecords::default();
     for (door, r) in [
         (
             "validate_geometric",
@@ -238,7 +238,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
             panic!("{door}: the interval scalar has no fit, so the Approx face must be reported");
         };
         let found = errors.iter().find(
-            |e| matches!(e, topo::ValidationError::ApproxLaneUnsupported { face: f, scalar: "interval" } if *f == face),
+            |e| matches!(e, topo::ValidationError::ApproxLaneUnsupported { face: f, scalar: "interval", .. } if *f == face),
         );
         let found = found.unwrap_or_else(|| {
             panic!("{door}: the face must be reported, naming the interval scalar: {errors:?}")
@@ -246,7 +246,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
         assert!(
             found
                 .render(geom_brep::recourse::Reading::AtRest)
-                .contains("no offset-fit door"),
+                .contains("no fitting door"),
             "{door}: the text says which absence this is; got {found_at}",
             found_at = found.render(geom_brep::recourse::Reading::AtRest)
         );

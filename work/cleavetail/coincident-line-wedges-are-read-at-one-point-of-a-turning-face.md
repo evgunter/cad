@@ -2,11 +2,13 @@
 id: coincident-line-wedges-are-read-at-one-point-of-a-turning-face
 kind: issue
 title: Tier 3′ and the Boolean gate read two coincident line edges' wedges at one point, which a face whose tangent plane turns along the line does not stand for
-status: open
+status: closed
 opened: 2026-10-25
 priority: P3
 cost: M
 refs: [tier-3-prime-reads-no-side-between-coincident-curved-edges]
+closed: 2026-12-26
+branch: sectarms/image-crosses-the-seam
 ---
 
 
@@ -72,3 +74,13 @@ Moved from `work/contacthold/` to `work/cleavetail/` on 2026-11-25, when CONTACT
   gate reaches it for two straight edges only once their spline faces' normals
   are read: `EdgeAt::line` carries no chart points, so such a pair refuses
   today.
+
+## Closed (2026-12-26)
+
+`line_wedges` reads a spline face beside a straight edge at the edge's stored
+image, and then proves the pair's sheets apart along the whole run with
+`run_sheets::keep_apart`, or refuses `SheetsNotShownApart`. A plane, a
+cylinder and a cone keep one tangent plane along a line in them, and those
+are the other faces that the reading takes. The row is
+`a_line_pair_beside_a_turning_spline_face_is_proved_along_its_run` in
+`crates/topo/src/census.rs`.

@@ -9,8 +9,8 @@ cost: E
 ---
 
 
-**What happens.** The ratcheted gates (`engine-leaves.sh`, `reader-door-catches.sh`,
-`cover-kind-match.sh`, `lever-doors.sh` and the rest that read `gate_base_tree` in
+**What happens.** The ratcheted gates (`reader-door-catches.sh`,
+`lever-doors.sh` and the rest that read `gate_base_tree` in
 `scripts/gates/lib.sh`) compare their counts with the tree `GATE_BASE` names. Only
 `.github/workflows/ci.yml`'s lint step sets it. Run by hand, each prints `OK`, with "no base given
 (GATE_BASE unset), so no count was compared with one" inside the line, and exits 0.

@@ -1,5 +1,5 @@
 //! Reviewer rows for the place node ([`Numbered::Place`](super::Numbered::Place),
-//! [`Real::from_place`]): each of the read door's two methods alone, a
+//! [`Real::from_place`]): each of the read door's first two methods alone, a
 //! place the session did not mint, a `select` whose decision is a place,
 //! the point reading, each scalar's own step, and the door's sign against
 //! members' own.
@@ -143,7 +143,7 @@ fn a_select_on_a_place_takes_no_arm_in_the_identity_test() {
     assert!(!proved, "no theorem through the number");
     let d = decided.expect("the door reads the arm the value took");
     assert_eq!(d.sign, Sign::Zero);
-    assert!(!d.margin.proven(), "a read is no theorem");
+    assert!(!d.margin.marked_proven(), "a read is no theorem");
 }
 
 /// **The point reading reads a place as its number**, so a margin that

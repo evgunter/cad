@@ -81,16 +81,19 @@ fn refused_bound(error: &DimensionError) -> usize {
 fn deep_document(levels: usize) -> (Recorder, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)])),
-            ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point([deep_length(2.0, levels), len(1.0)]),
-                b: scl(0.25),
-            }),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)])),
+                ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: ProgramTarget::Point([deep_length(2.0, levels), len(1.0)]),
+                    b: scl(0.25),
+                }),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -147,10 +150,14 @@ fn pose_chain_document(levels: usize, slides: usize) -> Recorder {
     use editor_core::pose::{PoseDef, PoseRole, RoleRead};
     use editor_core::{Mate, Operand};
     let (mut r, extrude) = extrude_document(len(0.5));
+    let doc = r.doc.clone();
     let cap = |end| {
         fixture::plane(Operand::select(
             extrude,
-            vec![fixture::fname(extrude, editor_core::RoleSeg::Cap(end))],
+            vec![fixture::fname(
+                extrude,
+                editor_core::test_support::cap_role(&doc, extrude, end, geom_core::Tol::witness()),
+            )],
         ))
     };
     let top = cap(editor_core::CapEnd::End);
