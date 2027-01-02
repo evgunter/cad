@@ -5351,6 +5351,55 @@ mod tests {
         case::<Interval>(|b| Interval::from_bounds(b - w, b + w));
     }
 
+    /// **A stretch short at one end of the edge needs the run from that end
+    /// and no other**: a wall that narrows to a corner there is short beside
+    /// it at any angle, and a dihedral whose turn spends from the far end all
+    /// the reads there are is halved from the near one alone. One that closes
+    /// where the wall is wide is short there too, and refuses. Red where a
+    /// short piece has what is in its way halved from both ends.
+    #[test]
+    fn a_dihedral_that_turns_beside_a_corner_closes_nothing() {
+        fn case<T: Decide + Debug>(about: impl Fn(f64) -> T) {
+            // Each width is its square's coefficients, a wall a metre wide
+            // where it is widest.
+            let corner = [0.0, 0.0, 1.0];
+            for (what, sine, square, passes) in [
+                ("level", vec![0.5], corner, true),
+                ("turning from square", vec![1.0, 0.5], corner, true),
+                ("and back", vec![1.0, 0.0, 1.0], corner, true),
+                ("closing halfway", vec![1.0, -1.0, 1.0], corner, false),
+            ] {
+                for back in [false, true] {
+                    let (mut sine, mut square) = (sine.clone(), square);
+                    if back {
+                        sine.reverse();
+                        square.reverse();
+                    }
+                    let sine = Bern(sine.into_iter().map(&about).collect());
+                    let mut cover = cover_of(std::slice::from_ref(&sine));
+                    cover[0].runs = vec![WallRun {
+                        rows: vec![(Bern(square.map(c).to_vec()), Bern::constant(T::one()))],
+                        weight: Bern::constant(T::one()),
+                        tangent: Bern::constant(T::one()),
+                    }];
+                    cover[0].facing = Some(Facing {
+                        form: Bern::constant(c(-1.0)),
+                        squares: vec![Bern::constant(T::one()); 2],
+                    });
+                    let crease = Folded {
+                        sign: NonzeroSign::Positive,
+                        senses_agree: true,
+                        ends: Ends::Vertices,
+                    };
+                    let got = opens_from_ends(cover, crease, unit_arms(), None, band());
+                    assert_eq!(got.is_ok(), passes, "{}: {what}, {back}: {got:?}", T::NAME);
+                }
+            }
+        }
+        case::<f64>(|b| b);
+        case::<Interval>(|b| Interval::from_bounds(b - 1e-12, b + 1e-12));
+    }
+
     /// **Which end of the edge is read first decides nothing, where the
     /// reads run out too**: a piece whose sign changes near one end, beside
     /// one to thirty that lean in the band to the side it turns to and that no

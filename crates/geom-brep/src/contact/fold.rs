@@ -184,7 +184,9 @@ fn joint<T: Decide>([before, after]: [&Paced<T>; 2], sign: NonzeroSign, way: Way
 /// band**, which a member of a box may reach before its box does. A piece is
 /// halved where it is short in no run, and where it lies in the way of one
 /// that is and closes by more than its share of ε. So no run stops at a sum
-/// of small falls that nothing halves.
+/// of small falls that nothing halves. One run is enough for a short piece,
+/// so what is halved is in the way from the end that has the less in it: a
+/// side that no halving clears comes to have the more.
 ///
 /// Nothing is recorded where it answers `Ok`, which holds of every member of
 /// a box.
@@ -248,17 +250,35 @@ pub(super) fn opens_from_ends<T: Decide>(
         let short: Vec<usize> = (start..n.saturating_sub(finish))
             .filter(|&k| !stands(&read, k, |p| p.piece.open, clear))
             .collect();
-        let (Some(&first), Some(&last)) = (short.first(), short.last()) else {
+        let Some(&first) = short.first() else {
             return Ok(());
         };
         let closes = |k: usize, way: Way| {
             let fall = read[k].fall(sign, way);
             fall.is_none_or(|fall| !within(fall * T::integer(n)))
         };
+        // What lies in the way of each short piece's run, from the end with
+        // the less of it, and from both where they have as much.
+        let [from_start_closes, from_finish_closes] =
+            [End::Start, End::Finish].map(|way| (0..n).map(|k| closes(k, way)).collect::<Vec<_>>());
+        let count = |over: &[bool]| over.iter().filter(|&&closes| closes).count();
+        let (mut before, mut after) = (0, n);
+        for &k in &short {
+            let (from_start, from_finish) = (
+                count(&from_start_closes[..k]),
+                count(&from_finish_closes[k + 1..]),
+            );
+            if from_start <= from_finish {
+                before = before.max(k);
+            }
+            if from_finish <= from_start {
+                after = after.min(k + 1);
+            }
+        }
         let halved: Vec<bool> = (0..n)
             .map(|k| {
                 let in_the_way =
-                    (k < last && closes(k, End::Start)) || (k > first && closes(k, End::Finish));
+                    (k < before && from_start_closes[k]) || (k >= after && from_finish_closes[k]);
                 read[k].piece.depth < DEPTH
                     && norm_bounds(&read[k].piece).is_ok()
                     && (short.contains(&k) || in_the_way)
