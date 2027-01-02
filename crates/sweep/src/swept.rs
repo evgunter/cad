@@ -58,7 +58,7 @@ use geom_core::decision::{Escalation, Names};
 use geom_core::{
     Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Indeterminate, Margin, MarginDiag, Point2,
     Point3, Real, RigidMotion, RigidMotionError, Sign, Tol, UnitVec2, UnitVec3, Vec3,
-    scalar_map::resting_on,
+    scalar_map::{MapScalar, resting_on, slope_resting_on},
 };
 use profile::SegmentKind;
 use topo::construction::Construct;
@@ -2044,12 +2044,39 @@ pub(crate) struct Chain {
     pub(crate) face: FaceKey,
 }
 
+/// A cell of a chain a sweep lays ([`build_chain`]), by its index in the
+/// loop's swept order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChainCell {
+    /// The vertex at swept position `j`.
+    Vertex(usize),
+    /// Segment `j`'s edge.
+    Edge(usize),
+}
+
+/// No cell of the chain stands for another copy of itself
+/// ([`build_chain`]'s `gaps`).
+pub(crate) fn no_gaps<T>(_: ChainCell) -> Vec<T> {
+    Vec::new()
+}
+
+/// **`x` as the data of a cell that stands for every copy `gaps` are
+/// measured to**: each of its numbers with no known slope along a parameter
+/// that moves one of the gaps ([`geom_core::Decide::slope_resting_on`]), and
+/// no value moved.
+pub(crate) fn resting_on_gaps<T: Decide, X: MapScalar<T, At<T> = X>>(x: X, gaps: &[T]) -> X {
+    gaps.iter().fold(x, |x, gap| slope_resting_on(&x, *gap))
+}
+
 /// **The chain a sweep lays down before it sweeps**: `segs` — two or
 /// more; a one-segment loop is swept whole ([`build_full_turn`]) — grown
 /// as a closed chain in `r#loop` from `anchor` (the loop's only vertex,
 /// an `mvfs` seed or a bridge tip), one `mev` per swept position, closed
 /// by an `mef` whose new face takes `cap`. Every edge is the segment
 /// placed by `place` ([`placed_segment_spec`]) from its start in `qs`.
+/// `gaps` says what each cell's numbers hold only while it stays zero
+/// ([`resting_on_gaps`]; [`no_gaps`] where the chain's cells are its own
+/// alone). The anchor's point is the caller's.
 ///
 /// A start lamina's outer chain, each of its hole rings and a full
 /// revolve's seam lamina differ only in the loop they grow from and the
@@ -2062,17 +2089,18 @@ pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
     anchor: topo::VertexKey,
     segs: &[S],
     qs: &[Point3<T>],
+    gaps: &dyn Fn(ChainCell) -> Vec<T>,
     cap: FaceSurface<T>,
     tol: Tol,
 ) -> Result<Chain, EulerOpError> {
     let n = segs.len();
+    let vertex = |j: usize| resting_on_gaps(qs[j], &gaps(ChainCell::Vertex(j)));
+    let edge = |j: usize| {
+        let spec = placed_segment_spec(&segs[j], place, qs[j], tol);
+        resting_on_gaps(spec, &gaps(ChainCell::Edge(j)))
+    };
     let mut hes = Vec::with_capacity(n);
-    let first = body.mev(
-        MevSite::Lone { r#loop },
-        qs[1],
-        placed_segment_spec(&segs[0], place, qs[0], tol),
-        tol,
-    )?;
+    let first = body.mev(MevSite::Lone { r#loop }, vertex(1), edge(0), tol)?;
     hes.push(first.he_plus);
     let mut verts = vec![anchor, first.vertex];
     let mut prev = first;
@@ -2082,8 +2110,8 @@ pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
                 he1: prev.he_minus,
                 he2: prev.he_minus,
             },
-            qs[j],
-            placed_segment_spec(&segs[j - 1], place, qs[j - 1], tol),
+            vertex(j),
+            edge(j - 1),
             tol,
         )?;
         hes.push(m.he_plus);
@@ -2095,7 +2123,7 @@ pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
             he1: prev.he_minus,
             he2: first.he_plus,
         },
-        placed_segment_spec(&segs[n - 1], place, qs[n - 1], tol),
+        edge(n - 1),
         cap,
         tol,
     )?;
@@ -2143,7 +2171,8 @@ pub(crate) struct Lamina<R> {
 /// [`transient_disc`] the same-shell `kfmrh` demotes into the start cap.
 /// Genus rises by one per hole. `regions` says which of `loops` bound
 /// each region, and between them they name every one; `place` places the
-/// chains and `points` are their swept positions placed.
+/// chains and `points` are their swept positions placed. `gaps` is each
+/// loop's [`build_chain`] one.
 ///
 /// A one-segment loop (D1's full turn) has no chain: it is swept whole
 /// where its chain would be laid, far rim first, by `full_turn(body,
@@ -2162,6 +2191,7 @@ pub(crate) fn lay_lamina<T, S, R, E>(
     regions: &[profile::RegionLoops],
     loops: &[&[S]],
     points: &[Vec<Point3<T>>],
+    gaps: &dyn Fn(usize, ChainCell) -> Vec<T>,
     far: impl Fn(usize) -> Point3<T>,
     start_cap: impl Fn() -> FaceSurface<T>,
     mut full_turn: impl FnMut(
@@ -2182,6 +2212,7 @@ where
             .unwrap_or_else(|| unreachable!("half-edge {he:?} was minted just now"))
             .start
     };
+    let first = |li: usize| resting_on_gaps(points[li][0], &gaps(li, ChainCell::Vertex(0)));
     let mut sheets = Vec::with_capacity(regions.len());
     let mut hes: Vec<Vec<HalfEdgeKey>> = vec![Vec::new(); loops.len()];
     let mut verts: Vec<Vec<topo::VertexKey>> = vec![Vec::new(); loops.len()];
@@ -2197,7 +2228,7 @@ where
             early[li] = Some(swept);
             (seed, turn.near_face, turn.far_kept)
         } else {
-            let seed = body.mvfs(points[li][0], geom_brep::FaceSense::ALONG)?;
+            let seed = body.mvfs(first(li), geom_brep::FaceSense::ALONG)?;
             let chain = build_chain(
                 body,
                 place,
@@ -2205,6 +2236,7 @@ where
                 seed.vertex,
                 segs,
                 &points[li],
+                &|cell| gaps(li, cell),
                 start_cap(),
                 tol,
             )?;
@@ -2230,7 +2262,7 @@ where
             // closes is the transient disc, consumed into the start cap:
             // its loop becomes the cap's ring, the same-shell genus
             // supplier.
-            let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
+            let (ring, ring_vertex) = plant_hole_ring(body, anchor, first(li), tol)?;
             let chain = build_chain(
                 body,
                 place,
@@ -2238,6 +2270,7 @@ where
                 ring_vertex,
                 segs,
                 &points[li],
+                &|cell| gaps(li, cell),
                 transient_disc(start_surface),
                 tol,
             )?;

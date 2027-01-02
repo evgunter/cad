@@ -160,8 +160,8 @@ use crate::skin::{
 };
 use crate::strut::{LoftMatch, RimPiece, Struts, WallsMeet, cut_sections, resolve};
 use crate::swept::{
-    CapEnd, SweptKind, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key,
-    placed_segment_spec,
+    CapEnd, ChainCell, SweptKind, SweptSeg, cap_plane, describe_face_rim_at_rest, face_surface_key,
+    placed_segment_spec, resting_on_gaps,
 };
 
 /// **What a strut or a sub-arc joint is across one slab**
@@ -1756,11 +1756,73 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                 .collect()
         })
         .collect();
-    // The bottom section's own outline: its sides, and the point each
-    // starts at.
+    // A cell held through a run of slabs is laid once, from the run's first
+    // section, and stands for every section of it. The door reads the
+    // copies one on their values, and at a dual they may part: the cell
+    // then goes two ways at once, and its numbers have no slope. So each is
+    // laid resting on the gaps between the first section's copy and the
+    // others' (`Decide::slope_resting_on`); the walls are skinned from
+    // every section's own copy, and keep their slopes.
+    let run = |held: &dyn Fn(usize) -> bool, b: usize| -> core::ops::Range<usize> {
+        let end = (b..slabs).find(|&s| !held(s)).unwrap_or(slabs);
+        at(b) + 1..at(end) + 1
+    };
+    let apart = |p: Point3<T>, q: Point3<T>| {
+        let d = q - p;
+        [d.x, d.y, d.z]
+    };
+    // The gaps of boundary `b`'s vertex `v`, over every piece that starts
+    // at it.
+    let vertex_gaps = |li: usize, b: usize, v: usize| -> Vec<T> {
+        (0..rims_at[at(b)][li].len())
+            .filter(|&q| names_vertex(li, at(b), q) == v)
+            .flat_map(|q| {
+                let q_of = |section: usize| q_at[section][li][q];
+                run(&|s| pinned_at(li, q, s), b)
+                    .flat_map(move |section| apart(q_of(at(b)), q_of(section)))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    // The gaps of piece `q`'s edge on boundary `b`: its ends', and an arc's
+    // centre's, which with the ends fixes the circle of a sub-arc short of a
+    // half turn.
+    let edge_gaps = |li: usize, b: usize, q: usize| -> Vec<T> {
+        let datum = |section: usize| {
+            let n = q_at[section][li].len();
+            let centre = rims_at[section][li][q]
+                .side()
+                .and_then(|seg| match seg.kind.get() {
+                    SweptKind::Arc { arc, .. } => {
+                        Some(world(&places[section].placement(), arc.centre))
+                    }
+                    SweptKind::Line { .. } => None,
+                });
+            [q_at[section][li][q], q_at[section][li][(q + 1) % n]]
+                .into_iter()
+                .chain(centre)
+        };
+        run(&|s| flat(li, q, s), b)
+            .flat_map(|section| {
+                datum(at(b))
+                    .zip(datum(section))
+                    .flat_map(|(p, q)| apart(p, q))
+            })
+            .collect()
+    };
+    // The bottom section's own outline: its sides, the piece each is, and
+    // the point each starts at.
     let bloops: Vec<Vec<SweptSeg<T>>> = rims_at[0]
         .iter()
         .map(|rims| rims.iter().filter_map(RimPiece::side).copied().collect())
+        .collect();
+    let bottom_sides: Vec<Vec<usize>> = rims_at[0]
+        .iter()
+        .map(|rims| {
+            (0..rims.len())
+                .filter(|&q| rims[q].side().is_some())
+                .collect()
+        })
         .collect();
     let bq: Vec<Vec<Point3<T>>> = rims_at[0]
         .iter()
@@ -1797,6 +1859,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
         &[RegionLoops::of_built_section(lamina_loops.len())],
         &lamina_loops,
         &bq,
+        &|li, cell| match cell {
+            ChainCell::Vertex(j) => vertex_gaps(li, 0, bottom_sides[li][j]),
+            ChainCell::Edge(j) => edge_gaps(li, 0, bottom_sides[li][j]),
+        },
         |li| unreachable!("loop {li} is cut at its sub-arc joints, so it has two segments"),
         || FaceSurface::New {
             surface: cap_plane(place_bottom.frame(), false, CapEnd::Start),
@@ -1902,7 +1968,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                             he1: from,
                             he2: from,
                         },
-                        far_q[j],
+                        resting_on_gaps(far_q[j], &vertex_gaps(li, s + 1, j)),
                         tol,
                     )?;
                     top[j] = Some(m.he_minus);
@@ -1939,7 +2005,10 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         he1: live(top[j], "a far rim's start"),
                         he2: live(top[far_vertex[(j + 1) % n]], "a far rim's end"),
                     },
-                    placed_segment_spec(far_side, places[at(s + 1)].frame(), far_q[j], tol),
+                    resting_on_gaps(
+                        placed_segment_spec(far_side, places[at(s + 1)].frame(), far_q[j], tol),
+                        &edge_gaps(li, s + 1, j),
+                    ),
                     wall_surface(li, j, s),
                     tol,
                 )?;

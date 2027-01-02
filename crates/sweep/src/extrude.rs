@@ -1395,6 +1395,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         &regions,
         &loops,
         &points,
+        &|_, cell| swept::no_gaps(cell),
         |li| points[li][0] + ctx.sweep.w,
         || FaceSurface::New {
             surface: cap_plane(ctx.place, reverse, CapEnd::Start),

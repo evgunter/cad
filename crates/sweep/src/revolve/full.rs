@@ -610,6 +610,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
         seed.vertex,
         segs,
         &qs,
+        &crate::swept::no_gaps,
         // A pending face has no chart normal to state a side against;
         // the bit is provisional, and the disc is killed by the zip.
         FaceSurface::Pending {

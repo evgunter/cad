@@ -109,6 +109,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         &regions,
         &loops,
         &points,
+        &|_, cell| crate::swept::no_gaps(cell),
         |li| rpoints[li][0],
         // A start cap plane is derived from the sketch data alone — it
         // reads no entity and mints none — so the closing surface can be

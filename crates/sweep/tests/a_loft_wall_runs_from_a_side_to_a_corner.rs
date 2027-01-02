@@ -403,17 +403,18 @@ fn an_interior_section_gives_a_corner_to_both_slabs() {
     watertight("interior", &l);
 }
 
-/// **The walls build at an enclosure scalar as at `f64`**: the antiprism
-/// at `Interval`, each corner one stored point of the walls beside it.
-/// **At a dual the loft refuses its finish**, as every loft with a
-/// collapsed side does there: a dual has no identity channel to read the
-/// corner's row by
-/// (`work/splinewall/a-spline-walls-collapsed-side-is-not-read-at-a-dual.md`).
-/// The refusal is pinned so the row goes red when that lands. Once it
-/// does, ask here that the loft builds.
+/// **The walls build at every scalar as at `f64`**: the antiprism at
+/// `Interval` and at a dual, each corner one stored point of the walls
+/// beside it, read on the values.
 #[test]
 fn a_wall_comes_to_a_corner_at_every_scalar() {
-    use geom_core::{Dual, Interval};
+    fn collapsed<T: geom_core::Decide>(body: &topo::Body<T>) -> usize {
+        body.faces()
+            .map(|(f, _)| body.face_surface(f).unwrap())
+            .map(|s| geom_brep::chart_singularity::singular_points(s).len())
+            .sum()
+    }
+    use geom_core::{Dual64, Interval};
     let sections = [
         vec![polygon(&regular(3, 2.0, 0.0))],
         vec![polygon(&regular(3, 2.0, 1.0 / 6.0))],
@@ -427,30 +428,16 @@ fn a_wall_comes_to_a_corner_at_every_scalar() {
         tol(),
     )
     .unwrap_or_else(|e| panic!("Interval: the antiprism builds, got {e}"));
-    let collapsed: usize = l
-        .body
-        .faces()
-        .filter_map(|(f, _)| l.body.face_surface(f).ok())
-        .map(|s| geom_brep::chart_singularity::singular_points(s).len())
-        .sum();
-    assert_eq!(collapsed, 6, "Interval: one collapsed side a wall");
-    let dual = loft_body::<Dual<f64>>(
+    assert_eq!(collapsed(&l.body), 6, "Interval: one collapsed side a wall");
+    let l = loft_body::<Dual64>(
         &lift_sections(&sections),
         &lift_places(&places, tol()),
         &vertex_struts(&[&ANTIPRISM]),
         1,
         tol(),
-    );
-    match dual {
-        Err(LoftError::NotFinished { findings }) => {
-            assert_eq!(
-                findings.as_slice().len(),
-                6,
-                "Dual: one finding a wall, {findings:?}"
-            );
-        }
-        other => panic!("Dual: the finish refuses the walls' rows, got {other:?}"),
-    }
+    )
+    .unwrap_or_else(|e| panic!("Dual: the antiprism builds, got {e}"));
+    assert_eq!(collapsed(&l.body), 6, "Dual: one collapsed side a wall");
 }
 
 /// **A refusal that says the struts have two orders names a match that

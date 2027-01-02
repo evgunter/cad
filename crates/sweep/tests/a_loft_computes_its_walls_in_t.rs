@@ -1219,7 +1219,9 @@ fn at_height<T: Real>(z: T) -> SketchPlane<T> {
 /// is elevated and every curve refined onto the union of their knots
 /// (`make_compatible`), the parameters read the bulge through the
 /// chord lengths, and the averaged v knots hold one interior knot.
-fn strip_skin<T: geom_core::spline::ProjectiveScalar>(b: T) -> geom::NurbsSurface<T> {
+fn strip_skin<T: geom_core::spline::ProjectiveScalar + geom_core::Decide>(
+    b: T,
+) -> geom::NurbsSurface<T> {
     use geom_core::Arc2;
     use sweep::{SketchLine, SketchSegment, make_compatible, segment_curve, skin};
     let (a, e) = (
