@@ -101,6 +101,8 @@ mod a_corner_rounded_to_a_tolerance_certifies_over_its_box;
 mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
+#[path = "a_direction_ends_a_turn.rs"]
+mod a_direction_ends_a_turn;
 #[path = "a_divided_thing_leaves_its_name.rs"]
 mod a_divided_thing_leaves_its_name;
 #[path = "a_document_sweeps_along_a_screw.rs"]

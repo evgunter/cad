@@ -172,6 +172,19 @@ pub(crate) fn cut(plane: Operand, by: Operand) -> Operand {
     })
 }
 
+/// `pose` taken with the direction `by` reads.
+pub(crate) fn cut_by(pose: Operand, by: RoleRead<Operand>) -> Operand {
+    self::pose(PoseDef::Cut {
+        pose: pose.into(),
+        by,
+    })
+}
+
+/// Which way `face` looks.
+pub(crate) fn facing(face: Operand) -> RoleRead<Operand> {
+    RoleRead::through(face, PoseRole::Normal)
+}
+
 pub(crate) fn pivot(body: RecipeNodeId, of: &StableName) -> Operand {
     pose(PoseDef::Pivot { of: cell(body, of) })
 }

@@ -64,6 +64,8 @@ mod fixture;
 
 #[path = "a_drag_is_drawn.rs"]
 mod a_drag_is_drawn;
+#[path = "a_turn_by_picks.rs"]
+mod a_turn_by_picks;
 #[path = "assembly_display.rs"]
 mod assembly_display;
 #[path = "assembly_walk.rs"]

@@ -219,7 +219,11 @@ fn turned_beside<P>(
         odd_flips(doc, next, true) != before
     };
     match def {
-        PoseDef::Cut { pose: cut, by } if pose.role == Some(PoseRole::Line) => {
+        // Taken with a direction, an axis is the line itself.
+        PoseDef::Cut { pose: cut, by }
+            if pose.role == Some(PoseRole::Line)
+                && super::side_kind(doc, *cut) == Some(crate::VarKind::Plane) =>
+        {
             turned_beside(doc, *cut, count) != beside(*by)
         }
         PoseDef::Through { axis, .. } => pose.flip_reverses() == Some(true) && beside(*axis),
@@ -229,7 +233,7 @@ fn turned_beside<P>(
                 PoseDef::Carried { .. } => Beside::Everywhere,
                 _ => count,
             };
-            def.sensed_through(&pose)
+            def.sensed_through(&pose, |&read| doc.var(read).map(crate::Var::kind))
                 .into_iter()
                 .fold(false, |odd, next| odd != turned_beside(doc, next, count))
         }
@@ -265,10 +269,13 @@ fn odd_flips<P>(
             doc.var(read.read).and_then(|v| v.def().pose()),
         ) {
             (Some(_), Some(PoseDef::Carried { .. })) if !through_carried => false,
-            (Some(reverses), Some(def)) => def.sensed_through(&read).into_iter().fold(
-                reverses && matches!(def, PoseDef::Flip { .. }),
-                |odd, next| odd ^ walk(doc, next, through_carried, walked),
-            ),
+            (Some(reverses), Some(def)) => def
+                .sensed_through(&read, |&read| doc.var(read).map(crate::Var::kind))
+                .into_iter()
+                .fold(
+                    reverses && matches!(def, PoseDef::Flip { .. }),
+                    |odd, next| odd ^ walk(doc, next, through_carried, walked),
+                ),
             (None, _) | (_, None) => false,
         };
         walked.insert(read, odd);

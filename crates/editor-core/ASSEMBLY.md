@@ -116,17 +116,35 @@ faces in one plane with an edge of each on one line.
 - **A finer mate is built by a cut** (`PoseDef::Cut`), which holds its
   first pose whole and reads the second only for what the first leaves
   open: a plane by a plane is a flag, a plane by an axis or an axis by a
-  plane a pivot, and a flag by a plane a frame. So a block goes into a
-  corner by three pairs of faces, and no value is left.
+  plane a pivot, and a flag by a plane or an axis a frame. So a block goes
+  into a corner by three pairs of faces, and no value is left.
+- **A direction ends the turn about an axis**, by the way it points across
+  it: an axis taken with one is a flag, and a pivot a frame. It is a role, a
+  face's normal or the way an edge runs, so a flat beside a bolt's hole says
+  which way the bolt faces, and its distance from the hole is not stated. A
+  face that leans to the axis is read for the part of its normal across it.
+- **How near its axis a direction may run** has two limits. One that the
+  band cannot tell from the axis refuses where the pose is read. Past that,
+  the turn is a quotient by the sine of the angle between the two, so
+  rounding moves the copy's far points by its arm over that sine: the
+  placement holds that lever to the run's rounding reach
+  (`crates/geom-core/README.md`, "Float rounding"), as it does the least
+  turn's, and refuses `Unleverable`. A direction or an axis read off a turn
+  that was itself ended so carries that turn's error, so the two are held
+  to the product of their sines. *Not yet*: a datum, or a profile's
+  frame, built so is asked only the first
+  (`work/coincide/a-meet-decides-a-sine-against-a-length-band.md`).
 - **A flip of the pose cut turns over what it makes**: the pivot's axis, or
   the flag with its side kept. The frame of a flag turned over is
   half-turned about its `y`, and so is no `Flip` of the frame, which turns
   it about its `x`. Two faces that meet are written by flipping the plate's
   plane inside the innermost cut.
-- **A flip of what cuts is no flip of the result**, except that a plane cut
-  by a plane reads which side the second faces. There it says which side of
-  the line is kept, which is another flag; the line then runs the other
-  way, so an axis mate that reads it counts the flip.
+- **A flip of what cuts is no flip of the result**, with two exceptions. A
+  plane cut by a plane reads which side the second faces. There it says
+  which side of the line is kept, which is another flag; the line then runs
+  the other way, so an axis mate that reads it counts the flip. And a
+  direction says which of two opposite turns is meant, so an opposed pair is
+  a flip of the target's.
 - **A flip inside a carried pose is that pose's own**, so it refuses no
   mate, except a flip of the plane that a line is cut by, or of the axis
   that a frame is built through. Those were not counted at first, and
@@ -140,8 +158,11 @@ faces in one plane with an edge of each on one line.
   holds both. Else it says why: one of the two would refuse alone, one is
   enough, they
   face opposite ways, they stand to each other otherwise on the copy than
-  on the target, or an axis is not square to its plane, where a pivot
-  leaves a turn that the two fix. An edge of the plane's own face cuts it
+  on the target, or an axis is square to its plane on neither part, where a
+  pivot leaves a turn that the two fix. Where only the parts' shapes differ, the
+  refusal carries by how much, and the mate that holds the first all the
+  same: a script stops there, and its author takes that mate in one line.
+  An edge of the plane's own face cuts it
   nowhere, and the one mate is the flag of the two. A flag's line lies in
   its plane, so where the plane mate stands off, that flag does not hold
   the axis mate as it was given: the two edges stand off too, one over the
@@ -151,7 +172,9 @@ faces in one plane with an edge of each on one line.
   cut does not read one. The placement editor lists a mate's pairs by it.
 - **An overconstrained bundle's refusal names the one mate** by kinds
   alone, since an edit door reads no geometry, and says where it holds.
-  The placement editor writes it as the second pair is picked.
+  The placement editor writes it as the second pair is picked, and where the
+  parts differ it lands the mate that the refusal carries and says the
+  difference in the pair's row, since somebody is looking there.
 - **A cut written by hand holds its first pose exactly** and reads the
   others only for what is left, so a side whose angle differs comes to the
   line and not level.

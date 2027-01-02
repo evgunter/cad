@@ -261,7 +261,8 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
                 }
                 LeverRefusal::OutOfRange { .. }
                 | LeverRefusal::BelowZeroBand { .. }
-                | LeverRefusal::PastRoundingReach { .. } => (None, None, None),
+                | LeverRefusal::PastRoundingReach { .. }
+                | LeverRefusal::AlongItsAxis { .. } => (None, None, None),
             };
             MateFaultPayload {
                 mate: Some(*mate),

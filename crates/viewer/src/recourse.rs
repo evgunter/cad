@@ -728,9 +728,9 @@ enum NodeAct {
 /// the tolerance's, where no orientation clears it; nothing otherwise.
 fn lever_act(refusal: &LeverRefusal) -> NodeAct {
     match refusal {
-        LeverRefusal::BelowZeroBand { .. } | LeverRefusal::PastRoundingReach { .. } => {
-            NodeAct::Unoffered(Unoffered::Tolerance)
-        }
+        LeverRefusal::BelowZeroBand { .. }
+        | LeverRefusal::PastRoundingReach { .. }
+        | LeverRefusal::AlongItsAxis { .. } => NodeAct::Unoffered(Unoffered::Tolerance),
         LeverRefusal::Reach { .. }
         | LeverRefusal::Shape { .. }
         | LeverRefusal::Carried { .. }
@@ -790,7 +790,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
             // finer one), or reaches past its rounding (bring it nearer
             // the origin in the placement editor, or commit a coarser one).
             MateFault::Unleverable { mate, refusal } => match &**refusal {
-                LeverRefusal::PastRoundingReach { .. } => {
+                LeverRefusal::PastRoundingReach { .. } | LeverRefusal::AlongItsAxis { .. } => {
                     NodeAct::EditPlacementOr(mate.placement, Unoffered::Tolerance)
                 }
                 LeverRefusal::BelowZeroBand { .. }

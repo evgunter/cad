@@ -441,17 +441,26 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     ///   the plane crosses it at;
     /// - a flag cut by a plane is a **frame**: its origin where the
     ///   flag's line crosses the plane, its `z` the flag's normal and its
-    ///   `x` along the line.
+    ///   `x` along the line;
+    /// - a flag cut by an axis is that **frame** at the point of the flag's
+    ///   line nearest the axis;
+    /// - an axis taken with a direction across it is a **flag**: its line
+    ///   the axis, its plane the one through the axis that faces the part of
+    ///   the direction across it;
+    /// - a pivot taken with a direction across its axis is a **frame**: its
+    ///   origin the pivot's point, its `z` the axis and its `x` that part of
+    ///   the direction.
     ///
     /// A cut of a pose flipped is turned over with it
-    /// ([`Self::sensed_through`]); but for the flag's side, nothing reads
-    /// which way round the cutting pose is. Two that do not cross refuse
+    /// ([`Self::sensed_through`]). Which way round the second pose is, is
+    /// read of a flag's side and of a direction alone
+    /// ([`CutOf::reads_the_sense_of_by`]). Two that do not cross refuse
     /// typed at evaluation.
     Cut {
-        /// The pose cut: a `Plane`, an `Axis` or a `Flag` read.
+        /// The pose cut: a `Plane`, an `Axis`, a `Pivot` or a `Flag` read.
         pose: RoleRead<R>,
-        /// What it is cut by: a `Plane` read, or an `Axis` read where a
-        /// plane is cut.
+        /// What it is cut by: a `Plane`, an `Axis` or a `Direction` read, as
+        /// [`cut_of`] pairs them.
         by: RoleRead<R>,
     },
     /// **A pivot read off geometry**: a circular edge's axis and centre,
@@ -1029,9 +1038,9 @@ pub enum PoseAdmits {
     Slid,
     /// A direction or an axis: what a slide is along.
     Heading,
-    /// A plane, an axis or a flag: what a cut cuts.
+    /// A plane, an axis, a pivot or a flag: what a cut cuts.
     Cut,
-    /// A plane or an axis: what a cut cuts by.
+    /// A plane, an axis or a direction: what a cut cuts by.
     Cutter,
     /// Any pose: what a copy carries and a spin turns.
     Any,
@@ -1131,7 +1140,17 @@ impl PoseFault {
                 "read the unflipped pose instead, through the role the inner flip reads it \
                  through if it reads one",
             ),
-            Self::NoCut { .. } => Some("cut it by a plane"),
+            Self::NoCut { pose, .. } => Some(match pose {
+                crate::VarKind::Axis => {
+                    "cut it by a plane, or by a direction across it: a plane's normal, or an \
+                     axis's direction"
+                }
+                crate::VarKind::Pivot => {
+                    "cut it by a direction across its axis: a plane's normal, or an axis's \
+                     direction"
+                }
+                _ => "cut it by a plane or an axis",
+            }),
             _ => None,
         }
     }
@@ -1251,10 +1270,7 @@ impl<R, S> PoseDef<R, S> {
     /// two make ([`cut_kind`]). `None` where a read has none, or the cut's
     /// two make nothing.
     pub fn kind_over(&self, read: impl Fn(&R) -> Option<crate::VarKind>) -> Option<crate::VarKind> {
-        let of = |r: &RoleRead<R>| match r.role {
-            Some(role) => Some(role.kind()),
-            None => read(&r.read),
-        };
+        let of = |r: &RoleRead<R>| kind_through(r, &read);
         match self {
             Self::Cut { pose, by } => cut_kind(of(pose)?, of(by)?),
             _ => self.kind().or_else(|| of(self.kept()?)),
@@ -1295,22 +1311,46 @@ impl<R, S> PoseDef<R, S> {
     /// over by the pose cut alone: a flag by a plane flipped is another
     /// flag, on the line's other side. A frame cut from a flag has its `z`
     /// off the flag's plane and its `x` off its line, and its `y` is `z ×
-    /// x`, turned over where one of the two is.
+    /// x`, turned over where one of the two is. Taken with a direction, an
+    /// axis gives its flag the line and a pivot its frame the `z`, and the
+    /// direction gives the plane and the `x`. `kind` answers a read's own
+    /// kind, which says which cut it is.
     #[must_use]
-    pub fn sensed_through(&self, read: &RoleRead<R>) -> Vec<RoleRead<R>>
+    pub fn sensed_through(
+        &self,
+        read: &RoleRead<R>,
+        kind: impl Fn(&R) -> Option<crate::VarKind>,
+    ) -> Vec<RoleRead<R>>
     where
         R: Clone,
     {
         use PoseRole as P;
         match self {
             Self::Cut { pose, by } => {
-                let flag = |role| RoleRead::through(pose.read.clone(), role);
-                match read.role {
-                    Some(P::Line) => vec![pose.clone(), by.clone()],
-                    Some(P::Z | P::Xy) => vec![flag(P::Plane)],
-                    Some(P::X | P::Yz) => vec![flag(P::Line)],
-                    Some(P::Y | P::Zx) => vec![flag(P::Plane), flag(P::Line)],
+                let of = |read: &RoleRead<R>| kind_through(read, &kind);
+                let part = |role| RoleRead::through(pose.read.clone(), role);
+                // What turns a frame's `z` over, and its `x`.
+                let axes = |z: RoleRead<R>, x: RoleRead<R>| match read.role {
+                    Some(P::Z | P::Xy) => vec![z],
+                    Some(P::X | P::Yz) => vec![x],
+                    Some(P::Y | P::Zx) => vec![z, x],
                     _ => vec![pose.clone()],
+                };
+                match of(pose).zip(of(by)).and_then(|(pose, by)| cut_of(pose, by)) {
+                    Some(CutOf::AxisByDirection) => match read.role {
+                        Some(P::Plane) => vec![by.clone()],
+                        _ => vec![pose.clone()],
+                    },
+                    Some(CutOf::PivotByDirection) => axes(part(P::Axis), by.clone()),
+                    Some(CutOf::FlagByPlane | CutOf::FlagByAxis) => {
+                        axes(part(P::Plane), part(P::Line))
+                    }
+                    Some(CutOf::PlaneByPlane) if read.role == Some(P::Line) => {
+                        vec![pose.clone(), by.clone()]
+                    }
+                    Some(CutOf::PlaneByPlane | CutOf::PlaneByAxis | CutOf::AxisByPlane) | None => {
+                        vec![pose.clone()]
+                    }
                 }
             }
             // `x` runs towards the point, and `y` is `z × x`.
@@ -1524,6 +1564,12 @@ pub enum CutOf {
     AxisByPlane,
     /// A flag cut by a plane, a frame.
     FlagByPlane,
+    /// A flag cut by an axis that is not parallel to its line, a frame.
+    FlagByAxis,
+    /// An axis taken with a direction across it, a flag.
+    AxisByDirection,
+    /// A pivot taken with a direction across its axis, a frame.
+    PivotByDirection,
 }
 
 impl CutOf {
@@ -1531,10 +1577,39 @@ impl CutOf {
     #[must_use]
     pub const fn kind(self) -> crate::VarKind {
         match self {
-            Self::PlaneByPlane => crate::VarKind::Flag,
+            Self::PlaneByPlane | Self::AxisByDirection => crate::VarKind::Flag,
             Self::PlaneByAxis | Self::AxisByPlane => crate::VarKind::Pivot,
-            Self::FlagByPlane => crate::VarKind::Frame,
+            Self::FlagByPlane | Self::FlagByAxis | Self::PivotByDirection => crate::VarKind::Frame,
         }
+    }
+
+    /// **Whether the pose made is another where what cuts is turned over**: a
+    /// flag's side, and which of two opposite turns a direction ends. Every
+    /// other cut takes a point from the second pose alone.
+    #[must_use]
+    pub const fn reads_the_sense_of_by(self) -> bool {
+        match self {
+            Self::PlaneByPlane | Self::AxisByDirection | Self::PivotByDirection => true,
+            Self::PlaneByAxis | Self::AxisByPlane | Self::FlagByPlane | Self::FlagByAxis => false,
+        }
+    }
+
+    /// Whether it ends a turn by the way a direction points across an axis,
+    /// so the turn is only as well known as the direction runs across.
+    #[must_use]
+    pub const fn is_by_a_direction(self) -> bool {
+        matches!(self, Self::AxisByDirection | Self::PivotByDirection)
+    }
+}
+
+/// `read`'s kind through its role, `kind` answering its variable's own.
+fn kind_through<R>(
+    read: &RoleRead<R>,
+    kind: impl Fn(&R) -> Option<crate::VarKind>,
+) -> Option<crate::VarKind> {
+    match read.role {
+        Some(role) => Some(role.kind()),
+        None => kind(&read.read),
     }
 }
 
@@ -1548,6 +1623,9 @@ pub const fn cut_of(pose: crate::VarKind, by: crate::VarKind) -> Option<CutOf> {
         (K::Plane, K::Axis) => Some(CutOf::PlaneByAxis),
         (K::Axis, K::Plane) => Some(CutOf::AxisByPlane),
         (K::Flag, K::Plane) => Some(CutOf::FlagByPlane),
+        (K::Flag, K::Axis) => Some(CutOf::FlagByAxis),
+        (K::Axis, K::Direction) => Some(CutOf::AxisByDirection),
+        (K::Pivot, K::Direction) => Some(CutOf::PivotByDirection),
         _ => None,
     }
 }
@@ -1605,8 +1683,8 @@ const POSES: [crate::VarKind; 7] = {
 };
 
 /// What a cut cuts, and what it cuts by.
-const CUT: [crate::VarKind; 3] = cut_admits(false);
-const CUTTER: [crate::VarKind; 2] = cut_admits(true);
+const CUT: [crate::VarKind; 4] = cut_admits(false);
+const CUTTER: [crate::VarKind; 3] = cut_admits(true);
 
 /// **The kind a read through `role` reads, where `found` offers it and
 /// `admits` admits it**; `None` otherwise: the one rule both doors
@@ -1853,15 +1931,29 @@ impl crate::Say for PoseConstruction {
             Self::Cut { cut } => match cut {
                 CutOf::PlaneByAxis => {
                     "the axis runs along the plane, so it cuts it at no one point. Recourse: cut \
-                     the plane by an axis that crosses it"
+                     the plane by an axis that crosses it, or take the axis with the plane's \
+                     normal, which ends the turn about it"
                 }
                 CutOf::AxisByPlane => {
                     "the axis runs along the plane, so the plane cuts it at no one point. \
-                     Recourse: cut the axis by a plane that crosses it"
+                     Recourse: cut the axis by a plane that crosses it, or take it with the \
+                     plane's normal, which ends the turn about it"
                 }
                 CutOf::FlagByPlane => {
                     "the flag's line runs along the plane, so the plane cuts it at no one point. \
                      Recourse: cut the flag by a plane that crosses its line"
+                }
+                CutOf::FlagByAxis => {
+                    "the flag's line runs along the axis, so no one point of it is nearest the \
+                     axis. Recourse: cut the flag by an axis that is not parallel to its line"
+                }
+                CutOf::AxisByDirection => {
+                    "the direction runs along the axis, so it says nothing of the turn about it. \
+                     Recourse: take the axis with a direction across it"
+                }
+                CutOf::PivotByDirection => {
+                    "the direction runs along the pivot's axis, so it says nothing of the turn \
+                     about it. Recourse: take the pivot with a direction across its axis"
                 }
                 CutOf::PlaneByPlane => {
                     "the planes are parallel, so neither cuts the other. Recourse: cut the plane \

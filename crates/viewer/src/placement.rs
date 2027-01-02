@@ -157,7 +157,7 @@ use pncad::select::{EntityKind, Resolution};
 
 use crate::marks::{Gives, PairRole, Paired, Referent};
 use crate::nodes::{DrawnBody, HeldPick, Named, PickedEntity};
-use crate::one_mate::Asked;
+use crate::one_mate::{Apart, Asked};
 use crate::pickindex::{PickKinds, PickedKind};
 use crate::session::select::resolves;
 use crate::session::{EdgeSelection, FaceSelection, Hovered, Refusal, SessionOp, VertexSelection};
@@ -3578,6 +3578,8 @@ enum Change {
     WholeOffset(usize, Option<Formula>),
     Strike(usize, bool),
     StrikeReading(Vec<Reading>),
+    /// The mate a row is of moved before the others.
+    HoldFirst(usize),
     Type(Coord, Formula),
     Target(PlaceTarget),
 }
@@ -3600,6 +3602,7 @@ impl Change {
             Self::Offset(row, by) => Self::Offset(to(row)?, by),
             Self::WholeOffset(row, by) => Self::WholeOffset(to(row)?, by),
             Self::Strike(row, struck) => Self::Strike(to(row)?, struck),
+            Self::HoldFirst(row) => Self::HoldFirst(to(row)?),
             Self::StrikeReading(reading) => {
                 let reading: Vec<Reading> = reading
                     .into_iter()
@@ -4208,11 +4211,12 @@ pub struct PlacementProposal {
     /// reads**: a face that one names is read itself in the flag it makes
     /// with an edge of its own.
     pub names_gone: Vec<VarId>,
-    /// **The pairs that do not meet where their mate stands the copy**, by
-    /// their rows, and the angle they stand apart by, in radians: a mate
-    /// holds its first pair whole, and a later edit may turn the bodies'
-    /// own faces. Measured for the panel's words alone.
-    pub apart: Vec<(usize, f64)>,
+    /// **The pairs that do not meet where their mate stands the copy**: a
+    /// mate holds its first pair whole, and the two parts' own faces may
+    /// differ, or it reads a pair for the way it looks alone; and a mate of
+    /// two frames holds their axes, and of their points the way alone.
+    /// Measured for the panel's words alone.
+    pub apart: Vec<Apart>,
     /// The target the copy is placed into.
     pub target: PlaceTarget,
     /// The bundle written: the mates, then the values.
@@ -6318,6 +6322,12 @@ impl PlacementEditor {
         self.make(None, Change::Strike(row, struck));
     }
 
+    /// **The mate of row `row` put before the others**, so a pair picked
+    /// beside it is read for what it leaves.
+    pub fn hold_first(&mut self, row: usize) {
+        self.make(None, Change::HoldFirst(row));
+    }
+
     /// **Type `by` on `coord`**: the number the bundle writes on that
     /// freedom while the mates leave it, whatever it held.
     pub fn type_value(&mut self, coord: Coord, by: Formula) {
@@ -6448,6 +6458,19 @@ impl PlacementEditor {
                         Reading::Value(_) => {}
                     }
                 }
+            }
+            Change::HoldFirst(at) => {
+                let Some(first) = draft.rows.get(at).cloned() else {
+                    return false;
+                };
+                let mates = |row: &MateRow| row.key == first.key || row.pairs_with(&first);
+                let keys = |draft: &PlaceDraft, at: Option<usize>| {
+                    at.and_then(|at| draft.rows.get(at)).map(MateRow::key)
+                };
+                let kept = [keys(draft, draft.active), keys(draft, draft.just_landed)];
+                draft.rows.sort_by_key(|row| !mates(row));
+                [draft.active, draft.just_landed] =
+                    kept.map(|key| draft.rows.iter().position(|row| Some(row.key) == key));
             }
             Change::Type(coord, by) => {
                 draft.typed.retain(|(c, _)| *c != coord);

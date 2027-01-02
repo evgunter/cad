@@ -1364,6 +1364,9 @@ BOUND_AS = {
     "finer_mate": "Doc.finer_mate",
     "FinerOrder": "MateFault.finer_kind",
     "Paired": "NoFinerMate.which",
+    # How far apart the parts leave the second mate: its two arms are two
+    # attributes, in radians and in metres.
+    "Gap": "NoFinerMate.angle",
     # A reversed side: its flips are said, and the side and the sense to
     # write are read off the fault.
     "Reversal": "MateFault.sense",

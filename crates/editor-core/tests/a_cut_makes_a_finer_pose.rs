@@ -8,10 +8,10 @@
 
 use crate::fixture::{self, ang, len};
 use crate::flag_and_pivot_mates::{
-    BASE, Cells, Driven, HOLE, block, bolted, cell, close, copy_of, cut, empty, flag, on_plane, p,
-    plane, pose, prism, stands, stood_base, v, values, written,
+    BASE, Cells, Driven, HOLE, block, bolted, cell, close, copy_of, cut, cut_by, empty, facing,
+    flag, on_plane, p, plane, pose, prism, stands, stood_base, v, values, written,
 };
-use editor_core::mate::{FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose};
+use editor_core::mate::{FinerOrder, Gap, NoFinerMate, Paired, finer_mate, finer_pose};
 use editor_core::pose::{
     PoseConstruction, PoseDef, PoseFault, PoseRole, RoleRead, cut_kind, cut_of,
 };
@@ -170,7 +170,37 @@ fn a_sensed_mate_refuses_a_cut_exactly_where_its_flips_reverse_what_it_reads() {
             flipped(plane(b, &at.front), on(f, 1)),
         )
     };
-    let made: [(u32, &[R], Made<'_>); 5] = [
+    // The way the front looks, flipped where `turned`.
+    let ahead = |b, turned| {
+        let front = facing(plane(b, &at.front));
+        match turned {
+            true => pose(PoseDef::Flip { pose: front }).into(),
+            false => front,
+        }
+    };
+    let made: [(u32, &[R], Made<'_>); 8] = [
+        (
+            2,
+            &[R::Line, R::Plane],
+            Box::new(|b, f| cut_by(flipped(axis(b, &at.back), on(f, 0)), ahead(b, on(f, 1)))),
+        ),
+        (
+            4,
+            &[R::X, R::Y, R::Z, R::Xy, R::Yz, R::Zx],
+            Box::new(|b, f| {
+                let pivot = cut(flipped(plane(b, &at.top), on(f, 0)), axis(b, &at.back));
+                let made = cut_by(flipped(pivot, on(f, 1)), ahead(b, on(f, 2)));
+                flipped(made, on(f, 3))
+            }),
+        ),
+        (
+            4,
+            &[R::X, R::Y, R::Z, R::Xy, R::Yz, R::Zx],
+            Box::new(|b, f| {
+                let by = flipped(axis(b, &at.back), on(f, 2));
+                flipped(cut(planes(b, f), by), on(f, 3))
+            }),
+        ),
         (
             2,
             &[R::Axis],
@@ -276,12 +306,24 @@ fn a_cut_that_does_not_cross_refuses_with_the_bands_margin() {
     let turned = |what: Operand, by: f64| spun(what, axis(body, &at.end), ang(by * eps));
     let top = || plane(body, &at.top);
     let line = || axis(body, &at.low);
+    // The pivot of that line at the prism's end.
+    let end = Cells::of(&doc, body).face([4.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let along = |by: f64| {
+        pose(PoseDef::Spin {
+            pose: RoleRead::through(line(), PoseRole::Direction),
+            about: axis(body, &at.end).into(),
+            by: ang(by * eps),
+        })
+    };
     let steps = [0.0, 0.5, -0.5, 5.0, -5.0, 20.0, -20.0];
     let pairs = [
         (VarKind::Plane, VarKind::Plane),
         (VarKind::Plane, VarKind::Axis),
         (VarKind::Axis, VarKind::Plane),
         (VarKind::Flag, VarKind::Plane),
+        (VarKind::Flag, VarKind::Axis),
+        (VarKind::Axis, VarKind::Direction),
+        (VarKind::Pivot, VarKind::Direction),
     ];
     let asked: Vec<_> = pairs
         .into_iter()
@@ -290,15 +332,17 @@ fn a_cut_that_does_not_cross_refuses_with_the_bands_margin() {
             let held_pose = match held {
                 VarKind::Plane => top(),
                 VarKind::Axis => line(),
+                VarKind::Pivot => cut(line(), plane(body, &end)),
                 _ => flag(body, &at.top, &at.low),
             };
             let by = match by_kind {
                 VarKind::Axis => turned(line(), by),
+                VarKind::Direction => along(by),
                 _ => turned(top(), by),
             };
-            let role = match held {
-                VarKind::Flag => PoseRole::X,
-                _ if by_kind == held => PoseRole::Line,
+            let role = match cut_kind(held, by_kind) {
+                Some(VarKind::Frame) => PoseRole::X,
+                Some(VarKind::Flag) => PoseRole::Line,
                 _ => PoseRole::Axis,
             };
             (cut(held_pose, by), role)
@@ -307,9 +351,12 @@ fn a_cut_that_does_not_cross_refuses_with_the_bands_margin() {
     let read = values(&doc, body, &asked);
     let recourse = [
         "cut the plane by one that crosses it",
-        "cut the plane by an axis that crosses it",
+        "cut the plane by an axis that crosses it, or take the axis with the plane's normal",
         "cut the axis by a plane that crosses it",
         "cut the flag by a plane that crosses its line",
+        "cut the flag by an axis that is not parallel to its line",
+        "take the axis with a direction across it",
+        "take the pivot with a direction across its axis",
     ];
     for (((pose, by), says), read) in pairs
         .into_iter()
@@ -360,9 +407,10 @@ fn a_cut_of_a_pair_that_makes_nothing_refuses_at_both_doors() {
         written(&doc, copy, vec![mate], values)
     };
     let line = || axis(stood, &at.low);
-    for (held, kind) in [
-        (line(), VarKind::Axis),
-        (flag(stood, &at.top, &at.low), VarKind::Flag),
+    let pivot = || cut(plane(stood, &at.top), axis(stood, &at.back));
+    for (held, kind, says) in [
+        (line(), VarKind::Axis, "by a direction across it"),
+        (pivot(), VarKind::Pivot, "by a direction across its axis"),
     ] {
         let refused = mated(cut(held, line())).expect_err("no such cut");
         assert!(
@@ -370,10 +418,7 @@ fn a_cut_of_a_pair_that_makes_nothing_refuses_at_both_doors() {
                 if *pose == kind),
             "{refused:?}"
         );
-        assert!(
-            refused.to_string().contains("cut it by a plane"),
-            "{refused}"
-        );
+        assert!(refused.to_string().contains(says), "{refused}");
     }
     // The pivot of the axis by the top, its cutter then read as the axis.
     let doc = mated(cut(axis(stood, &at.back), plane(stood, &at.top))).expect("a pivot's axis");
@@ -577,16 +622,23 @@ fn a_drafted_side_lands_along_the_line() {
         matches!(
             refused,
             NoFinerMate::Misfit {
-                kind: VarKind::Flag
+                kind: VarKind::Flag,
+                ..
             }
         ),
         "{refused:?}"
     );
+    let Some(Gap::Angle(apart)) = refused.apart() else {
+        panic!("an angle, not {:?}", refused.apart())
+    };
+    assert!((apart - (lean / 0.5).atan()).abs() < 1e-9, "{apart}");
     let turned = |face| fixture::flip(plane(stood, face));
     let one = fixture::mate(
         cut(plane(body, &foot), plane(body, &side)),
         cut(turned(&tread), turned(&riser)),
     );
+    let carried = refused.one().expect("the mate it would have written");
+    assert_eq!(*carried, Mating::from(one.clone()));
     let doc = written(&doc, copy, vec![one], vec![(Coord::SLIDE, len(0.4))]).expect("a flag mate");
     let (at, to) = (stands(&doc, copy), stands(&doc, stood));
     let on_tread = (&to, [4.0, 1.0, 0.0], [0.0, 1.0, 0.0]);
@@ -914,23 +966,27 @@ fn the_pairs_that_make_a_finer_pose_are_these() {
         made,
         [
             (K::Axis, K::Point, K::Frame),
+            (K::Axis, K::Direction, K::Flag),
             (K::Axis, K::Plane, K::Pivot),
             (K::Plane, K::Axis, K::Pivot),
             (K::Plane, K::Plane, K::Flag),
+            (K::Pivot, K::Direction, K::Frame),
+            (K::Flag, K::Axis, K::Frame),
             (K::Flag, K::Plane, K::Frame),
         ]
     );
 }
 
-/// Three copies of a block, each mated by a cut whose cutting pose
+/// Six copies of a block, each mated by a cut whose cutting pose
 /// `moved` turns about or slides along what it is handed, on a base stood by
-/// `stand`: a pivot of the top, a pivot of an upright, and a frame of the
-/// flag of the top and its front edge.
+/// `stand`: a pivot of the top, a pivot of an upright, a frame of the flag of
+/// the top and its front edge, cut by a plane and by an axis, and the upright
+/// and a pivot on it, each taken with the way the riser looks.
 fn driven(
     dimension: editor_core::Dimension,
     stand: impl Fn(Formula) -> Vec<(Coord<Operand>, Formula)>,
     moved: impl Fn(Operand, Operand, Operand, Formula) -> Operand,
-) -> Driven<3> {
+) -> Driven<6> {
     use crate::flag_and_pivot_mates::named;
     use editor_core::Dimension::{Angle, Length};
     let (doc, q) = named(empty("cut_lanes"), "q", dimension, 0.0);
@@ -943,7 +999,10 @@ fn driven(
     let (doc, body, first) = block(doc);
     let (doc, second) = copy_of(doc, body);
     let (doc, third) = copy_of(doc, body);
-    let copies = [first, second, third];
+    let (doc, fourth) = copy_of(doc, body);
+    let (doc, fifth) = copy_of(doc, body);
+    let (doc, sixth) = copy_of(doc, body);
+    let copies = [first, second, third, fourth, fifth, sixth];
     let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
     let bottom = plane(body, &over.face([0.0; 3], [0.0, 0.0, -1.0]));
     let near = plane(body, &over.face([0.0; 3], [0.0, -1.0, 0.0]));
@@ -958,8 +1017,10 @@ fn driven(
     let far = pose(PoseDef::Slide {
         pose: plane(stood, &at.riser).into(),
         along: RoleRead::through(plane(stood, &at.riser), PoseRole::Normal),
-        by: s,
+        by: s.clone(),
     });
+    let beside = |what, by: &Formula| facing(moved(what, back(), oblique(), by.clone()));
+    let pinned = cut(bottom.clone(), upright.clone());
     let mates = [
         (
             fixture::opposed(
@@ -970,18 +1031,42 @@ fn driven(
         ),
         (
             fixture::same(
-                cut(upright, bottom.clone()),
+                cut(upright.clone(), bottom.clone()),
                 cut(back(), moved(top(), low(), oblique(), q.clone())),
             ),
             vec![(Coord::SPIN, t)],
         ),
         (
             fixture::mate(
-                cut(cut(bottom, near), left),
+                cut(cut(bottom.clone(), near.clone()), left.clone()),
                 cut(
                     fixture::flip(flag(stood, &at.top, &at.low)),
-                    moved(far, back(), oblique(), q),
+                    moved(far.clone(), back(), oblique(), q.clone()),
                 ),
+            ),
+            Vec::new(),
+        ),
+        (
+            fixture::mate(
+                cut(cut(bottom, near), upright.clone()),
+                cut(
+                    fixture::flip(flag(stood, &at.top, &at.low)),
+                    moved(back(), low(), oblique(), q.clone()),
+                ),
+            ),
+            Vec::new(),
+        ),
+        (
+            fixture::mate(
+                cut_by(upright, facing(left.clone())),
+                cut_by(back(), beside(far.clone(), &q)),
+            ),
+            vec![(Coord::SLIDE, s)],
+        ),
+        (
+            fixture::mate(
+                cut_by(pinned, facing(left)),
+                cut_by(fixture::flip(cut(top(), back())), beside(far, &q)),
             ),
             Vec::new(),
         ),
@@ -1492,8 +1577,28 @@ fn a_pair_one_mate_says_or_no_copy_holds_is_told_so() {
         (axis(body, &lean), up(stood)),
         (up(body), axis(stood, &lean)),
     ] {
-        for refused in pairs(&level, &fixture::same(on, to)) {
-            assert!(matches!(refused, NoFinerMate::Misfit { .. }), "{refused:?}");
+        // An edge runs either way, and read the wrong way round it is the
+        // sense that is at fault.
+        let read = [
+            fixture::same(on.clone(), to.clone()),
+            fixture::opposed(on, to),
+        ];
+        for held_first in [0, 1] {
+            let both = read
+                .each_ref()
+                .map(|by| pairs(&level, by)[held_first].clone());
+            let apart: Vec<_> = both.iter().map(NoFinerMate::apart).collect();
+            let ((Some(Gap::Angle(by)), None) | (None, Some(Gap::Angle(by)))) =
+                (apart[0], apart[1])
+            else {
+                panic!("one sense leaves them near: {both:?}")
+            };
+            assert!((by - (0.4_f64 / 1.5).atan()).abs() < 1e-9, "{by}");
+            assert!(
+                both.iter().any(|r| matches!(r, NoFinerMate::Misfit { .. }))
+                    && both.iter().any(|r| matches!(r, NoFinerMate::Opposite)),
+                "{both:?}"
+            );
         }
     }
 }
@@ -1604,9 +1709,11 @@ fn a_moved_flags_line_is_enclosed_as_closely_as_the_line_moved() {
 /// **A cut mate comes apart into the mates it was made of**, each with its
 /// sense where the one mate reads it, and what those make in turn is the
 /// mate again: a flag of two planes in either sense of each, a pivot in
-/// either order, and a frame of three planes. A flag turned over whole is
-/// its held plane turned over. What is no cut of planes and axes comes back
-/// as it is.
+/// either order, a frame of three planes, and an axis or a pivot taken with a
+/// direction, each in either sense. A flag turned over whole is its held
+/// plane turned over, or the axis and the direction it is made of; a frame of
+/// a pivot turned over is the pivot turned over. What is no cut comes back as
+/// it is.
 #[test]
 fn a_cut_mate_comes_apart_into_the_mates_it_says() {
     use editor_core::mate::{finer_written, said_apart};
@@ -1629,6 +1736,11 @@ fn a_cut_mate_comes_apart_into_the_mates_it_says() {
     let front = |o| mate(o, &near, plane(stood, &at.front));
     let end = |o| mate(o, &left, plane(stood, &at.riser));
     let pin = |o| mate(o, &rim, axis(stood, &at.back));
+    let ahead = |o| Mating {
+        on: facing(near.clone()),
+        to: facing(plane(stood, &at.front)),
+        ..front(o)
+    };
     let sense = |of: &Mating| of.sensed.map(|s| s.sense);
     let both = [false, true];
     let mut cases = Vec::new();
@@ -1637,6 +1749,8 @@ fn a_cut_mate_comes_apart_into_the_mates_it_says() {
         cases.push((vec![foot(a), front(b), end(false)], 2));
         cases.push((vec![foot(a), pin(false)], 1));
         cases.push((vec![pin(a), foot(false)], 1));
+        cases.push((vec![pin(a), ahead(b)], 2));
+        cases.push((vec![foot(a), front(b), pin(false)], 2));
     }
     for (mates, sensed) in cases {
         let one = |mates: &[Mating]| {
@@ -1662,6 +1776,23 @@ fn a_cut_mate_comes_apart_into_the_mates_it_says() {
     let flag_of = |a, b| finer_written(&doc, &foot(a), &front(b)).expect("a flag");
     let turned = said_apart(&doc, &over(flag_of(false, false)));
     assert_eq!(turned, said_apart(&doc, &flag_of(true, false)));
+    // A pivot of a plane and an axis, whose own sense is the plane's.
+    let seated = |o| finer_written(&doc, &foot(o), &pin(false)).expect("a pivot");
+    for (a, b) in both.into_iter().flat_map(|a| both.map(|b| (a, b))) {
+        let framed = |a, b| finer_written(&doc, &seated(a), &ahead(b)).expect("a frame");
+        let parts = said_apart(&doc, &framed(a, b));
+        let read: Vec<_> = parts.iter().map(sense).collect();
+        assert_eq!(read, [sense(&foot(a)), None, sense(&ahead(b))], "{parts:?}");
+        assert_eq!(
+            said_apart(&doc, &over(framed(a, b))),
+            said_apart(&doc, &framed(!a, b))
+        );
+        let faced = |a, b| finer_written(&doc, &pin(a), &ahead(b)).expect("a flag");
+        assert_eq!(
+            said_apart(&doc, &over(faced(a, b))),
+            said_apart(&doc, &faced(!a, !b))
+        );
+    }
     let frame = finer_written(&doc, &flag_of(true, false), &end(false)).expect("a frame");
     let edge = Mating::from(fixture::mate(
         flag(body, &foot_face(&doc, body), &foot_edge(&doc, body)),
@@ -1899,6 +2030,77 @@ fn what_repeats_an_equation_is_off_the_kinds() {
         for other in [Axis, Direction, Flag, Frame, Pivot, Plane, Point] {
             let apart = matches!((kind, other), (Point, Direction) | (Direction, Point));
             assert_eq!(repeat_an_equation(&[kind, other]), !apart, "{kind} {other}");
+        }
+    }
+}
+
+/// **A pivot of an axis and a plane that do not agree is carried only where
+/// it is as near as the two come.** With the axis square to the plane on one
+/// part, every spin leaves the faces as far apart as the other part leans.
+/// Leaning on both, by however little the leans differ, the spin moves the one
+/// against the other, so no pivot is offered for the pair.
+#[test]
+fn a_pivot_that_lets_a_lean_turn_away_is_not_offered() {
+    let scene = |name: &str, ends: [f64; 2]| {
+        let wedge = |doc, end: f64| {
+            let outline = [(0.0, 0.0), (2.0, 0.0), (end, 1.5), (0.0, 1.5)];
+            prism(doc, &outline, 1.0)
+        };
+        let (doc, plate) = wedge(empty(name), ends[1]);
+        let (doc, stood) = copy_of(doc, plate);
+        let far = editor_core::Placed::unmated(vec![(Coord::slide(TargetAxis::X), len(9.0))]);
+        let (doc, _) = fixture::write_bundle(doc, stood, far.bundle());
+        let (doc, body) = wedge(doc, ends[0]);
+        let (doc, copy) = copy_of(doc, body);
+        let read = |body, on, end: f64| {
+            let at = Cells::of(&doc, body);
+            let run = v([end - 2.0, 1.5, 0.0]) * (1.0 / (end - 2.0).hypot(1.5));
+            let edge = at.edge([2.0, 0.0, 0.0], [run.x, run.y, run.z]);
+            (
+                plane(on, &at.face([0.0; 3], [0.0, -1.0, 0.0])),
+                axis(on, &edge),
+            )
+        };
+        let (own, its) = (read(body, body, ends[0]), read(plate, stood, ends[1]));
+        let pair = [fixture::same(own.0, its.0), fixture::same(own.1, its.1)];
+        (doc, [copy, stood], pair.map(Mating::from))
+    };
+    let lean = |end: f64| ((2.0 - end) / 1.5).atan();
+    for (name, ends) in [
+        ("lean_far", [1.6, 1.7]),
+        ("lean_near", [1.6, 1.6 + 1e-5]),
+        ("lean_swapped", [1.7, 1.6]),
+    ] {
+        let (doc, _, [level, along]) = scene(name, ends);
+        for (held, by) in [(&level, &along), (&along, &level)] {
+            let refused = said_as_one(&doc, held, by).expect_err("a turn is left");
+            assert!(
+                matches!(refused, NoFinerMate::NotSquare),
+                "{name}: {refused:?}"
+            );
+            assert!(refused.one().is_none());
+        }
+    }
+    let down = v([0.0, -1.0, 0.0]);
+    for (name, ends) in [("lean_on", [1.6, 2.0]), ("lean_to", [2.0, 1.6])] {
+        let (doc, [copy, stood], [level, along]) = scene(name, ends);
+        let refused = said_as_one(&doc, &along, &level).expect_err("one leans");
+        let Some(editor_core::mate::Gap::Angle(by)) = refused.apart() else {
+            panic!("{refused:?}")
+        };
+        let off = lean(ends[0]).max(lean(ends[1]));
+        assert!((by - off).abs() < 1e-9, "{by} beside {off}");
+        let one = refused.one().expect("the pivot").clone();
+        for spin in [0.0, 2.0] {
+            let mate = one.clone().oriented(editor_core::Orientation::IDENTITY);
+            let values = vec![(Coord::SPIN, ang(spin))];
+            let placed = written(&doc, copy, vec![mate], values).expect("a pivot mate");
+            let (at, to) = (stands(&placed, copy), stands(&placed, stood));
+            let apart = (at.linear * down).cross(to.linear * down).norm();
+            assert!(
+                (apart - off.sin()).abs() < 1e-9,
+                "{name} at {spin}: {apart}"
+            );
         }
     }
 }

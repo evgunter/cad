@@ -809,16 +809,27 @@ class NoFinerMate(PncadError):
     own refusal. For the two together: `one_mate_enough` (`which` holds
     what the other asks: write it alone), `no_finer_pose` (they do not cross
     on `side`, `error`), `mates_opposite` (write the other sense in one of
-    them), `axis_not_square` (a pivot leaves a turn that the plane mate
-    does not: write a frame through the axis and a point), `mates_misfit`
+    them), `axis_not_square` (the plane is square to the axis on neither
+    part, so a pivot leaves a turn that the plane mate does not: take the
+    axis with the plane's normal, or write a frame through the axis and a
+    point), `mates_misfit`
     (no copy holds both), `one_mate_unwritten` (a `side` that no document
     stores) and `mates_undecided` (within the tolerance).
+
+    On `mates_misfit` the two parts differ, by `angle` (radians) or by
+    `distance` (metres): how far apart what `by` reads stands with `held` in
+    place. `one` is the mate that holds `held` and brings `by` that near, on
+    `mates_undecided` too, so an author who accepts the difference writes
+    `doc.place(part, space, [refused.one])`.
     An attribute is `None` where the reason has none."""
 
     variant: str
     which: Optional[str]
     side: Optional[MateSide]
     error: Optional[str]
+    angle: Optional[float]
+    distance: Optional[float]
+    one: Optional[Mate]
 
 class ProductError(PncadError):
     """The whole-document gather refused. A product is the body the
@@ -3466,6 +3477,15 @@ class PoseDef:
         - A flag cut by a plane is a frame: its origin where the flag's
           line crosses the plane, `z` the flag's normal and `x` along its
           line.
+        - A flag cut by an axis that is not parallel to its line is that frame
+          at the point of the line nearest the axis.
+        - An axis taken with a direction across it is a flag: its line the
+          axis, its plane the one through the axis that faces the direction. A
+          pivot taken with one is a frame: its origin the pivot's point, `z`
+          the axis and `x` the part of the direction across it. The direction
+          is a role, `RoleRead(PoseDef.plane(body, flat), "normal")` or
+          `RoleRead(PoseDef.axis(body, edge), "direction")`: it says which way
+          the part faces, and not how far the face stands from the axis.
 
         So three faces place a block in a corner, with no value left:
         `cut(cut(bottom, side), front)` mated to the same of the plate's,
@@ -5205,8 +5225,10 @@ class Doc:
         """The one mate that says what `held` and `by` say together, or
         `None` where their kinds make none in this order: a flag mate for
         two plane mates, a pivot mate for a plane and an axis mate, a
-        frame mate for a flag and a plane mate or an axis and a point
-        mate. `held` is held whole, and `by` places only what `held`
+        frame mate for a flag and a plane or an axis mate or for an axis
+        and a point mate; and with a direction mate that says which way the
+        part faces, a flag mate for an axis and a frame mate for a pivot.
+        `held` is held whole, and `by` places only what `held`
         leaves open. A pivot mate keeps `held`'s sense; in a flag or a
         frame mate, a `to` pose is flipped where its mate is opposed.
         Three plane mates are one frame mate, asked twice. A plane mate and
@@ -5217,7 +5239,8 @@ class Doc:
         place it leaves the copy holds both. The one exception is that
         flag where the plane mate stands off: its two edges stand off by
         as much, one over the other, and are not on one line. `resolver=` reads an
-        instance's part. Raises NoFinerMate."""
+        instance's part. Raises NoFinerMate, which carries the amount and
+        the mate where the two parts differ."""
 
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the
@@ -8461,7 +8484,7 @@ class MateFault:
         (`part_unresolved`, `face_unbounded`, `face_pending`,
         `malformed_body`, `no_extent`, `no_finite_bound`, with the
         instance it is about as `instance` or the copied shape as
-        `shape`, or `out_of_range`, `below_zero_band` and
+        `shape`, or `out_of_range`, `below_zero_band`, `along_its_axis` and
         `past_rounding_reach`, about the pair's lever rather than one
         body, with neither). `None` on an
         arm with no nested refusal."""

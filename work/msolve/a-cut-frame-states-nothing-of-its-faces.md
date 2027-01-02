@@ -39,3 +39,12 @@ a pivot's cells.
 
 **Done when** the block's three pairs carry no finding, and a number typed
 twice still leaves one.
+
+## 2026-12-29: a bolt turned to a ledge too
+
+A pivot taken with a direction is a frame, and an axis taken with one a flag
+(`[variables.poses]`). So a bolt mated by its rims, whose contact the pivot
+states, is mated by a frame once a flat is picked to end its turn, and that
+frame states nothing of the rims. The pivot is a role of the frame here as a
+flag's plane is above: its `z` is the pivot's axis and its origin the pivot's
+point. `pose_at` reads the line of a flag so made as the axis's own.

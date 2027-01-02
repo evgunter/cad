@@ -176,6 +176,9 @@ by)` holds `pose` whole and reads `by` only for what `pose` leaves open:
 | plane | axis | a pivot: the plane's normal, where the axis crosses it | `Coord.spin()` |
 | axis | plane | a pivot: the axis, where the plane crosses it | `Coord.spin()` |
 | flag | plane | a frame: on the line, where the plane crosses it | nothing |
+| flag | axis | a frame: on the line, at its point nearest the axis | nothing |
+| axis | direction | a flag: the axis, and which way the part faces about it | `Coord.slide()` |
+| pivot | direction | a frame: the pivot, and which way the part faces about it | nothing |
 
 So a block goes into a corner by three pairs of faces, which need share
 no edge. The first pair seats exactly, the second only along the line,
@@ -191,21 +194,43 @@ Flip a plane of the plate's inside the cut where its face looks at the
 block's, as `top` does here. If a side is later drafted, the block stays
 seated with its edge on the line.
 
+**A flat beside an axis says which way the part faces.** Once the axis is
+held, no movement changes how far a flat stands from it, so the flat is
+read as a direction, and that distance is neither held nor checked. A bolt
+in its hole, with the flat of its head facing a ledge of the plate's:
+
+```text
+flat = RoleRead(PoseDef.plane(bolt, head_flat), "normal")
+ledge = RoleRead(PoseDef.plane(plate, ledge_face), "normal")
+seat = Mate(PoseDef.pivot(bolt, rim), PoseDef.pivot(plate, hole_rim), sense=MateSense.Same)
+turn = Mate(flat, ledge, sense=MateSense.Opposed)
+doc.place(bolt, doc.world, [doc.finer_mate(seat, turn)])
+```
+
+`MateSense.Same` there turns the bolt half round. A flat that leans to the
+axis is read for the part of its normal across it, and one whose normal
+runs along the axis is refused.
+
 `doc.finer_mate(held, by)` writes the one mate from two that you would
 otherwise state apart: two plane mates make a flag, a plane and an axis
-that crosses it make a pivot, and a plane and an axis read off an edge of
-its own face make a flag. It raises `NoFinerMate` where no one mate says
+that crosses it make a pivot, an axis with a direction makes a flag and a
+pivot with one a frame, and a plane and an axis read off an edge of its
+own face make a flag. It raises `NoFinerMate` where no one mate says
 both. The one exception is a face with its edge where the plane mate
 stands off: the two edges then stand off by as much, one over the other,
 and are not on one line. The refusal's `variant` says why:
 
 - `mates_opposite`: the two face opposite ways. Write the other sense in
   one of them.
-- `axis_not_square`: the axis is not square to the plane, so a pivot would
-  leave a turn that the plane mate does not. Write a frame through the
+- `axis_not_square`: the axis is square to the plane on neither part, so a
+  pivot would leave a turn that the plane mate does not. Take the axis with
+  the plane's normal, which leaves the slide, or write a frame through the
   axis and a point off it.
 - `mates_misfit`: what the two read stands at another angle or distance on
-  the block than on the plate, so no copy holds both.
+  the block than on the plate, so no copy holds both. The refusal says how
+  far apart the second is left, `angle` in radians or `distance` in metres,
+  and `one` is the mate that holds the first all the same. To accept it,
+  write `refused.one`.
 - `one_mate_enough`: one of the two already holds what the other asks.
   Write that one alone; `which` names it.
 - The word that a mate refuses under alone, such as `mate_unoriented` for

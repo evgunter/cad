@@ -28,3 +28,10 @@ Found by all three designers of the fork on PR 12232.
 
 A second pair of parallel axes off a pivot's axis makes a frame, and an axis
 with one a flag, by picks and in `finer_mate`; or the row says why not.
+
+## 2026-12-29
+
+The placement editor refuses the second pair by saying that it runs along the
+first's axis and says nothing of the turn (`Why::AlongTheAxis` in
+`crates/viewer/src/one_mate.rs`), and so does `finer_mate`
+(`NoFinerMate::OneSays`, a direction mate that the pivot holds already).

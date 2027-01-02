@@ -10,6 +10,7 @@ finer pose is read through its role, and a seat holds its kind.
 """
 
 
+import math
 import unittest
 
 import pncad
@@ -384,6 +385,109 @@ class TestAFlagAndAPivot(unittest.TestCase):
                 [Mate(seat(self.body), PoseDef.cut(line, line), sense=MateSense.Same)],
             )
         self.assertEqual(caught.exception.variant, "pose_shape")
+
+    def test_a_direction_ends_the_turn_about_a_pivot_and_an_axis(self):
+        """The cube set corner on corner turns until its right side looks
+        the way the base's front does, or against it: a frame. By the
+        upright alone it is a flag, whose slide is left. A direction along
+        the axis is refused."""
+        top, front, right = (self.face(n) for n in ((0, 0, 1), (0, -1, 0), (1, 0, 0)))
+        upright = next(
+            e
+            for e in self.ev.all_edges(self.body)
+            for frame in [self.ev.edge_frame(self.body, e)]
+            if abs(abs(frame.axis[2]) - 1) < 1e-12
+            and all(abs(c.meters) < 1e-12 for c in frame.origin[:2])
+        )
+
+        def looks(body, face):
+            return RoleRead(PoseDef.plane(body, face), "normal")
+
+        def on(read, *of):
+            return Mate(read(self.body, *of), read(self.base, *of), sense=MateSense.Same)
+
+        pivot = on(PoseDef.pivot_at, top, self.corner(0, 0, 1))
+        axis = on(PoseDef.axis, upright)
+        for sense, box in (
+            (MateSense.Same, [(0.0, -1.0), (1.0, 0.0)]),
+            (MateSense.Opposed, [(-1.0, 0.0), (0.0, 1.0)]),
+        ):
+            turn = Mate(looks(self.body, right), looks(self.base, front), sense=sense)
+            for held, values, up in ((pivot, [], 0.0), (axis, [MateValue(Coord.slide(), 2 * m)], 2.0)):
+                one = self.doc.finer_mate(held, turn)
+                assert one is not None
+                copy = self.doc.place(self.body, self.doc.world, [one, *values])
+                self.assertIsNone(solve_document(self.doc).fault(copy))
+                lo, hi = self.box(copy)
+                self.assertEqual([lo[:2], hi[:2]], box)
+                self.assertAlmostEqual(abs(lo[2]), up)
+        for held in (pivot, axis):
+            along = Mate(looks(self.body, right), looks(self.base, top), sense=MateSense.Same)
+            with self.assertRaises(pncad.NoFinerMate) as caught:
+                self.doc.finer_mate(held, along)
+            refused = caught.exception
+            self.assertEqual((refused.variant, refused.error), ("no_finer_pose", "pose_degenerate"))
+            self.assertIsNone(refused.one)
+
+    def test_parts_that_differ_are_refused_with_the_amount_and_the_mate(self):
+        """A prism whose right side leans, and whose far edge stands twice
+        as far back: the refusal says how far off the second is left, by an
+        angle or a distance, and its `one` is a mate to place it by."""
+        doc = self.doc
+        outline = [(0, 0), (1, 0), (1.5, 1), (1.5, 2), (0, 2)]
+        drawn = doc.insert(Node.polygon(
+            [(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in outline],
+        ))
+        part = doc.insert(Node.extrude(drawn, Formula.length_in(1, m)))
+        ev = evaluate(doc)
+
+        def face(normal):
+            for f in ev.all_faces(part):
+                frame = ev.face_frame(part, f)
+                axis = frame.axis if frame.sense else tuple(-c for c in frame.axis)
+                if all(abs(a - n) < 1e-9 for a, n in zip(axis, normal, strict=True)):
+                    return f
+            raise AssertionError(normal)
+
+        def upright(body, x, y):
+            for e in ev.all_edges(body):
+                frame = ev.edge_frame(body, e)
+                at = [c.meters for c in frame.origin]
+                if abs(abs(frame.axis[2]) - 1) < 1e-12 and abs(at[0] - x) + abs(at[1] - y) < 1e-12:
+                    return e
+            raise AssertionError((x, y))
+
+        def level(on, to):
+            return Mate(
+                PoseDef.plane(part, on), PoseDef.plane(self.base, self.face(to)), sense=MateSense.Same
+            )
+
+        front = level(face((0, -1, 0)), (0, -1, 0))
+        lean = math.atan(0.5)
+        side = level(face((math.cos(lean), -math.sin(lean), 0)), (1, 0, 0))
+        with self.assertRaises(pncad.NoFinerMate) as caught:
+            doc.finer_mate(front, side)
+        refused = caught.exception
+        self.assertEqual((refused.variant, refused.distance), ("mates_misfit", None))
+        self.assertAlmostEqual(refused.angle, lean, delta=1e-9)
+        self.assertIn("26.57 deg apart", str(refused))
+        copy = doc.place(part, doc.world, [refused.one, MateValue(Coord.slide(), 0)])
+        self.assertIsNone(solve_document(doc).fault(copy))
+
+        flush = doc.finer_mate(level(face((0, 0, 1)), (0, 0, 1)), front)
+        far = Mate(
+            PoseDef.axis(part, upright(part, 1.5, 2)),
+            PoseDef.axis(self.base, upright(self.body, 1, 1)),
+            sense=MateSense.Same,
+        )
+        with self.assertRaises(pncad.NoFinerMate) as caught:
+            doc.finer_mate(flush, far)
+        refused = caught.exception
+        self.assertEqual((refused.variant, refused.angle), ("mates_misfit", None))
+        self.assertAlmostEqual(refused.distance, 1.0, delta=1e-9)
+        copy = doc.place(part, doc.world, [refused.one])
+        self.assertIsNone(solve_document(doc).fault(copy))
+        self.assertEqual(self.box(copy), [(-0.5, 0.0, 0.0), (1.0, 2.0, 1.0)])
 
     def test_a_pivot_puts_a_corner_on_a_corner_and_leaves_the_spin(self):
         top = self.face((0, 0, 1))

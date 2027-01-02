@@ -1841,10 +1841,36 @@ decisions are:
 - **A second pair of picks makes the mate finer** (DESIGN
   `[placement.placement]`, `[variables.poses]`). A row that repeats an
   equation of a mate before it becomes a pair of that mate as it is
-  completed, in one undo step, where the kernel has one mate that holds
-  both: `finer_mate` decides that and the order, and the viewer keeps no
-  table of kinds. A bracket's foot is rested on a plate, and then the
-  bracket's side and the plate's side are picked: one mate, of two pairs.
+  completed, in one undo step, where the kernel has one mate for the two:
+  `finer_mate` decides that and the order, and the viewer keeps no table of
+  kinds. A bracket's foot is rested on a plate, and then the bracket's side
+  and the plate's side are picked: one mate, of two pairs.
+  - **Two faces or two edges beside an axis say which way the copy faces.**
+    A bolt set on its hole, or a shaft on its hub's axis, still turns. A
+    flat picked on each part then ends the turn, and is read for the way it
+    looks, not for how far it stands from the axis: its row is a
+    `direction` pair and says that distance ("8 mm apart"), and the angle
+    too where the two parts' differ, the distance then being from the middle
+    of the copy's face. An offset that it had goes, and is said to. Beside
+    an axis alone it is read so where the two parts' faces together look at
+    least as near to square to the axis as along it. Two that look along it
+    say where the copy stands along the axis, as a bolt's head on a plate
+    does. What runs along a pivot's axis ends no turn, and is refused.
+  - **Two faces that look along an axis and lean to it on both parts are
+    refused**, since the axis with one of them for a stop would let the
+    copy turn the leans against each other. The refusal says to make them a
+    `direction` mate, which turns the copy and leaves the slide; picked again
+    as planes they then meet.
+  - **Two that cannot be held in full still land**: a face that leans 3° on
+    one part alone, or holes 2 mm further from the edge. The first pair is
+    held, the second comes as near as that allows, and its row says how far
+    off it is. A corner picked on each part beside their axes turns the one
+    towards the other, and the row of the frame that they make says how far
+    apart the two corners stand.
+  - **The first pair is never held for less than it said, unasked.** Two
+    flats picked before the axes that run along them are refused with a
+    button, `hold mate 2 first`: the axis is then held, and the flats' row
+    says how far apart they stand.
   - **Each pair has a row.** A mate that says several pairs opens as a row
     for each, numbered `mate 1 pair 2`, however it was made and whoever
     wrote it (the kernel's `said_apart`). Each is picked again, turned,
@@ -1870,8 +1896,10 @@ decisions are:
     and all (`pncad::select::faces_share_area`). A block's side is brought
     level with the side of the plate that it rests on, which is all below
     it, and its back is set against the wall that stands beside it.
-    Where no one mate says the likelier way, the other is taken if one does.
-    The row shows which, and one press turns it.
+    Where the likelier way makes no one mate, the other is taken if it does:
+    of two ways round, only the nearer turn makes one. Where the parts'
+    angles differ, the question is asked with this pair's faces quite level.
+    The row shows which way, and one press turns it.
     - It is asked where the copy stands along the line that the two pairs
       leave it: a block that rests clear of a wall is brought level with the
       wall's end. A copy that rests on nothing there, being drawn off the
@@ -1880,6 +1908,12 @@ decisions are:
       that is the middle of the piece picked, so a block that stands off that
       piece and into the post is brought level, though it is not clear there.
     - An offset that sinks the first pair is taken out for the question.
+  - **Beside an axis, two faces open the way that fits them about it**: each
+    face stands ahead of the axis, the way it looks, or behind it. Two
+    alike are brought level, and two unlike are set against each other. So
+    the flat of a shaft, which stands ahead of the axis, comes against the
+    hub's, which looks back at it, however either part was drawn. Where the
+    axis runs through a face's plane, and for edges, it is the nearer turn.
   - **The first pair opens opposed, whatever it is**, since nothing says
     what it is for. So the order matters where the first pair is of two
     sides that look the same way: a rest and then the sides stands the block
@@ -1895,9 +1929,9 @@ decisions are:
     mate is shown over its pairs, where the document has one. A face and an
     edge of its own make a flag, whose line is in its plane, so an offset of
     the face raises the edge with it.
-  - **Where the parts' angles part after the mate was made**, the first
-    pair is held and the row of the other says by how much it is off.
-    The editor measures that for its words alone.
+  - **Where the parts come to differ after the mate was made**, the same
+    holds: the first pair is held and the row of the other says by how much
+    it is off. The editor measures that for its words alone.
   - **What a change lets go of is said in the status line as it lands**: a
     number on a freedom that the mates now fix, a variable or an expression
     that sets nothing any more, one in a removed pair's offset among them,
@@ -1910,10 +1944,12 @@ decisions are:
   (`src/one_mate.rs`):
   - the second adds nothing, whose recourse is an assertion;
   - the second reads a face that the first already holds against another;
-  - the two parts' own angles differ, by how much, or their distances do;
+  - the second is parallel to the first and stands at another distance or
+    angle, so nothing of it is left to hold;
   - this tolerance cannot tell;
-  - faces that run along a pivot's axis would set the turn that it leaves,
-    which no one mate says: the `spin` is set by its number;
+  - what the second reads looks or runs along the axis that the first holds,
+    a second hole beside a first among them, and says nothing of the turn: a
+    face or an edge beside the axis does, or the `spin` by its number;
   - any other two, a corner on a corner beside a rest or an edge among them, each fix
     some of what the other does: other faces or edges are to be picked;
   - the two are a datum's, which are never made one, since its near side is
@@ -1921,7 +1957,8 @@ decisions are:
 
   Two that ask the copy to face opposite ways are said to, with the sense
   that would agree where one would, and one press takes it. Where one of the
-  two says both, one press keeps it alone. A button is offered only where the
+  two says both, one press keeps it alone; where only the second held first
+  makes one mate, one press does that. A button is offered only where the
   draft then lands.
 - **The next pick starts another pair, unless a mate was pressed to be
   picked again.** A click on a mate's name, its kind or its picks makes it

@@ -19,7 +19,8 @@ use pncad::document::{
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Point3};
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-use viewer::one_mate::{OneMate, Says};
+use pncad::quantity::{MM, Notation};
+use viewer::one_mate::{Apart, ApartOf, OneMate, Says};
 use viewer::placement::{MatePick, PlacementEditor, typed_value};
 use viewer::session::{
     DocSession, EdgeSelection, FaceSelection, Refusal, SessionOp, VertexSelection,
@@ -458,6 +459,56 @@ fn an_axis_and_a_point_off_it_become_one_frame_mate() {
     );
 }
 
+/// **Corners at two distances from the axis cannot meet**: the copy is
+/// turned with its corner towards the other's, and told how far apart the two
+/// parts' own distances leave them.
+#[test]
+fn corners_at_two_distances_from_the_axis_land_and_say_how_far_apart() {
+    let sides = [SIDE, WIDE];
+    let mut scene = Scene::blocks(sides);
+    let axis = scene.axes(sides);
+    let point = [
+        scene.vertex(RIGHT, [0.025, 0.025, 0.0]),
+        scene.vertex(LEFT, [0.02, 0.02, MATING_HEIGHT[LEFT]]),
+    ];
+    let tool = scene.joined([(VarKind::Axis, false, axis), (VarKind::Point, false, point)]);
+    assert_eq!(scene.holds(), (vec![VarKind::Frame], 0));
+    let at = scene.stands();
+    let corner = at.transform_point(Point3::new(MATING_AT[RIGHT] + 0.025, 0.025, 0.0));
+    let foot = at.transform_point(Point3::new(MATING_AT[RIGHT] - 0.025, -0.025, 0.0));
+    let top = MATING_HEIGHT[LEFT];
+    assert!(
+        near(corner, [0.03, 0.03, top]) && near(foot, [-0.02, -0.02, top]),
+        "coaxial, corner past corner: {corner:?} {foot:?}"
+    );
+    let (doc, ev) = scene.session.landed_pair().expect("landed");
+    let told = tool.proposal(doc, ev, scene.session.tol());
+    let told = told.expect("as it landed").apart;
+    let by = (WIDE - SIDE) * std::f64::consts::SQRT_2;
+    let [apart] = told[..] else {
+        panic!("{told:?}")
+    };
+    let Apart {
+        row: 0,
+        angle: None,
+        distance: Some(off),
+        of: ApartOf::Points,
+    } = apart
+    else {
+        panic!("{apart:?}")
+    };
+    assert!((off - by).abs() < 1e-9, "{off}");
+    let in_mm = Notation {
+        length: MM,
+        ..Notation::CANONICAL
+    };
+    let said = apart.said(in_mm);
+    assert!(
+        said.contains("the two points stand 14.142") && said.contains("which way"),
+        "{said}"
+    );
+}
+
 /// **A direction mate beside a mate along the same direction says
 /// nothing more**: the other alone is offered, the direction struck.
 #[test]
@@ -490,14 +541,6 @@ fn a_pair_no_one_mate_says_is_offered_nothing() {
     assert_eq!(
         offered(EVEN, &|scene| [
             (Axis, false, scene.axes(EVEN)),
-            (Plane, true, [scene.wall(RIGHT), scene.wall(LEFT)]),
-        ]),
-        None,
-        "faces along the axis"
-    );
-    assert_eq!(
-        offered(EVEN, &|scene| [
-            (Axis, false, scene.axes(EVEN)),
             (
                 Plane,
                 true,
@@ -506,21 +549,6 @@ fn a_pair_no_one_mate_says_is_offered_nothing() {
         ]),
         None,
         "one face square to the axis and one not"
-    );
-    assert_eq!(
-        offered([SIDE, WIDE], &|scene| [
-            (Axis, false, scene.axes([SIDE, WIDE])),
-            (
-                Point,
-                false,
-                [
-                    scene.vertex(RIGHT, [0.025, 0.025, 0.0]),
-                    scene.vertex(LEFT, [0.02, 0.02, top]),
-                ]
-            ),
-        ]),
-        None,
-        "corners at two distances from the axis: they cannot meet"
     );
     assert_eq!(
         offered(EVEN, &|scene| [

@@ -638,9 +638,10 @@ pub(super) struct PoseAt {
 /// selection's body; a revolve's or a screw's `axis` output is itself, read
 /// off that node's body; a flag or a pivot is itself, read off its first cell's
 /// body. A role of one is what the definition read it off: a flag's plane
-/// its face's, or the plane it cuts; a pivot's axis and point its cell's.
+/// its face's, or the plane it cuts, and its line the axis that a direction
+/// was taken with; a pivot's axis and point its cell's.
 /// Any other pose is itself through its role, read off no body, or off the
-/// body its plane is where it is a cut. `None` where the selection is not
+/// body what it cuts is where it is a cut. `None` where the selection is not
 /// one entity or the walk stops.
 pub(super) fn pose_at<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
@@ -692,12 +693,17 @@ pub(super) fn pose_at<P: crate::program::ProfilePayload>(
         (PoseDef::Plane { face }, None) | (PoseDef::Flag { face, .. }, Some(PoseRole::Plane)) => {
             entity(*face)
         }
-        // A flag is the one kind of cut with a plane for a role; a cut of
-        // any other kind is itself through each role it has.
+        // A flag's plane is the plane it cuts, or its line the axis taken
+        // with a direction; a cut is itself through each other role it has.
         (PoseDef::Cut { pose, .. }, role) => {
-            let (plane, turned) = crate::mate::unwound(doc, *pose);
-            let cut = pose_at(doc, plane, tol)?;
-            if role != Some(PoseRole::Plane) {
+            let held = match crate::mate::side_kind(doc, *pose) {
+                Some(crate::VarKind::Plane) => Some(PoseRole::Plane),
+                Some(crate::VarKind::Axis) => Some(PoseRole::Line),
+                _ => None,
+            };
+            let (pose, turned) = crate::mate::unwound(doc, *pose);
+            let cut = pose_at(doc, pose, tol)?;
+            if role.is_none() || role != held {
                 return Some(own(cut.body));
             }
             Some(PoseAt {

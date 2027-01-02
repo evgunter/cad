@@ -614,3 +614,49 @@ fn every_statement_holds_at_any_numbers() {
     assert_eq!(met.seen, 2 * met.statements, "{met:?}");
     assert!(met.statements > 0 && met.joined > 0, "{met:?}");
 }
+
+/// **A mate of the line of an axis taken with a direction states what a mate
+/// of the axis does**: two copies, one mated to each, are stated on one line.
+#[test]
+fn the_line_of_an_axis_taken_with_a_direction_is_the_axis() {
+    let (doc, parts) = parts(ProfileDoc::empty_derived("stated_line", Tol::witness()));
+    let part = &parts[0];
+    let Some((Of::Flag(face, edge), _)) = part.poses.first() else {
+        panic!("the box's flag")
+    };
+    let (body, space) = (
+        body_of(&doc, part.body),
+        Operand::Var(doc.node_space(part.body).unwrap()),
+    );
+    let axis = || {
+        pose(PoseDef::Axis {
+            of: cell(&body, edge),
+        })
+    };
+    let ahead = pose(PoseDef::Plane {
+        face: cell(&body, face),
+    });
+    let taken = pose(PoseDef::Cut {
+        pose: axis().into(),
+        by: RoleRead::through(ahead, PoseRole::Normal),
+    });
+    let mut doc = doc;
+    for to in [axis().into(), RoleRead::through(taken, PoseRole::Line)] {
+        let mate = Mate {
+            on: axis().into(),
+            to,
+            sensed: Some(Sensed::new(MateSense::Same)),
+        };
+        let values = vec![(Coord::Slide(None), len(1.0)), (Coord::SPIN, ang(0.3))];
+        let mates = vec![mate];
+        let bundle = crate::Placed { mates, values }.bundle();
+        let read = crate::BodyRead::plain(body.clone());
+        doc = inserted(&doc, Node::place(read, space.clone(), bundle)).0;
+    }
+    let stated = Stated::of(&doc, Tol::witness());
+    let [first, second] = &stated.statements[..] else {
+        panic!("{:?}", stated.statements)
+    };
+    let shared = |a: &Key| second.keys().contains(a);
+    assert!(first.keys().iter().any(shared), "{first:?}\n{second:?}");
+}

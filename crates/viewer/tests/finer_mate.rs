@@ -17,7 +17,7 @@ use pncad::document::{
 };
 use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
 use pncad::select::EntityKind;
-use viewer::one_mate::Why;
+use viewer::one_mate::{Apart, Why};
 use viewer::placement::{MatePick, PlacementEditor};
 use viewer::session::{DocSession, SessionOp};
 use viewer::test_support::{MATING_AT, MATING_HEIGHT, block_section, len};
@@ -645,6 +645,14 @@ impl Scene {
         self.session.pump();
     }
 
+    /// The pairs of `tool`'s mates that do not meet.
+    fn apart(&self, tool: &PlacementEditor) -> Vec<Apart> {
+        let (doc, ev) = self.session.landed_pair().expect("landed");
+        tool.proposal(doc, ev, self.session.tol())
+            .expect("a bundle")
+            .apart
+    }
+
     /// The block's leaning side, and the plate's `x` side.
     fn leaning_side(&self, by: f64) -> Vec<MatePick> {
         vec![
@@ -654,12 +662,12 @@ impl Scene {
     }
 }
 
-/// **The three refusals keep apart in words**: a pair that adds nothing is
-/// sent to an assertion, one whose bodies' angles differ says by how much,
-/// and one the tolerance cannot tell says that. Each leaves the document as
-/// it was, and taken out again leaves nothing held.
+/// **The refusals keep apart in words**: a pair that adds nothing is sent to
+/// an assertion, one that asks for another distance says so, and one that
+/// reads a face held already names it. Each leaves the document as it was,
+/// and taken out again leaves nothing held.
 #[test]
-fn a_pair_that_does_not_join_says_which_of_three_it_is() {
+fn a_pair_that_does_not_join_says_which_it_is() {
     // Parallel, and where the first already puts them, or at another height.
     for (parallel, adds_nothing) in [(REST, true), ((UP, UP), false), ((UP, DOWN), false)] {
         let mut scene = Scene::blocks();
@@ -702,36 +710,55 @@ fn a_pair_that_does_not_join_says_which_of_three_it_is() {
         assert_eq!(why, Why::HeldAlready(side, EntityKind::Face), "{again:?}");
         assert!(said.contains(whose) && !said.contains("angle"), "{said}");
     }
+}
 
+/// **A pair whose parts' angles differ lands all the same**, the first pair
+/// held and the second as near as that lets it, the way round it opens where
+/// they agree, and its row says by how much. One
+/// that the tolerance cannot tell from held lands with nothing said, and so
+/// does one within it.
+#[test]
+fn a_pair_whose_angles_differ_lands_and_says_so() {
     let eps = pncad::geom_core::Tol::witness().eps();
     let small = (1e2 * eps).to_degrees();
+    let square = {
+        let mut scene = leaning(0.0);
+        scene.mated(&[FRONT_LEVEL, RIGHT_LEVEL]).rows()[1].flip()
+    };
     for degrees in [3.0_f64, -0.5, 0.0125, small] {
         let by = degrees.to_radians();
         let mut scene = leaning(by);
         let mut tool = scene.mated(&[FRONT_LEVEL]);
         let picks = scene.leaning_side(by);
-        let (why, said) = refused(&mut scene, &mut tool, picks);
-        let Why::AnglesDiffer(apart) = why else {
-            panic!("{why:?}")
+        scene.pick_pair(&mut tool, picks);
+        assert!(scene.holds(FRONT_LEVEL, -1.0), "the first is held");
+        assert_eq!(tool.rows()[1].flip(), square, "{degrees}: turned over");
+        let [apart] = scene.apart(&tool)[..] else {
+            panic!("{degrees}: {:?}", scene.apart(&tool))
         };
-        assert!((apart - by.abs()).abs() < 1e-9, "{apart}");
+        assert_eq!(apart.row, 1);
+        let Some(off) = apart.angle else {
+            panic!("{apart:?}")
+        };
+        assert!((off - by.abs()).abs() < 1e-9, "{off}");
+        let said = apart.said(pncad::quantity::Notation::CANONICAL);
         let words = format!("{}° apart", degrees.abs());
         assert!(degrees == small || said.contains(&words), "{said}");
+        scene.undo();
+        assert!(scene.holds(FRONT_LEVEL, -1.0) && scene.counts() == (1, 3));
     }
-
-    // Somewhere under the angles it tells apart is one it cannot.
-    let told = (0..40).any(|k| {
-        let by = eps * 1e-4 * 1.3_f64.powi(k);
+    // Under the angles it tells apart, held or too close to tell, it lands.
+    let mut unsaid = 0;
+    for k in 0..12 {
+        let by = eps * 1e-5 * 10.0_f64.powf(f64::from(k) / 2.0);
         let mut scene = leaning(by);
         let mut tool = scene.mated(&[FRONT_LEVEL]);
         let picks = scene.leaning_side(by);
-        scene.give(&mut tool, picks);
-        !scene.offered(&mut tool)
-            && (scene.session.way_out(&tool).why).is_some_and(|why| {
-                why.why == Why::Undecided && why.to_string().contains("too close to tell")
-            })
-    });
-    assert!(told, "no lean is undecided");
+        scene.pick_pair(&mut tool, picks);
+        assert_eq!(scene.counts(), (1, 1), "leant {by:e}");
+        unsaid += usize::from(scene.apart(&tool).is_empty());
+    }
+    assert!((1..12).contains(&unsaid), "premise: both, {unsaid}");
 }
 
 /// **A mate whose bodies' angles part after it was made keeps its first pair
@@ -743,14 +770,15 @@ fn a_pair_that_parts_later_says_its_angle_and_stays_editable() {
     let mut scene = leaning(0.0);
     scene.mated(&[FRONT_LEVEL, RIGHT_LEVEL]);
     scene.lean(by);
-    let apart = |scene: &Scene| {
-        let tool = scene.editor();
-        let (doc, ev) = scene.session.landed_pair().expect("landed");
-        tool.proposal(doc, ev, scene.session.tol())
-            .expect("a bundle")
-            .apart
-    };
-    let [(1, angle)] = apart(&scene)[..] else {
+    let apart = |scene: &Scene| scene.apart(&scene.editor());
+    let [
+        Apart {
+            row: 1,
+            angle: Some(angle),
+            ..
+        },
+    ] = apart(&scene)[..]
+    else {
         panic!("the second pair: {:?}", apart(&scene))
     };
     assert!((angle - by).abs() < 1e-9, "{angle}");
@@ -1204,50 +1232,6 @@ fn a_datums_second_mate_is_held_and_says_what_to_do() {
     assert!(said.contains("frame mate"), "{said}");
 }
 
-/// **Faces picked along a pivot's axis, to end the turn it leaves, are
-/// refused in words that say what does end it**, whichever came first, and
-/// it does: the pair removed, the spin typed turns the copy about the axis.
-/// Faces across the axis are not said so.
-#[test]
-fn flats_beside_a_pivot_say_that_the_turn_is_a_number() {
-    for flats in [(BACK_X, BACK_X), (X, X)] {
-        let mut scene = Scene::blocks();
-        let mut tool = scene.mated(&[REST]);
-        let edges = scene.upright();
-        scene.pick_pair(&mut tool, edges);
-        let picks = scene.faces(flats);
-        let (why, said) = refused(&mut scene, &mut tool, picks);
-        assert_eq!(why, Why::TurnLeft(0), "{flats:?}");
-        assert!(
-            said.contains("Remove mate 2") && said.contains("`spin`"),
-            "{said}"
-        );
-        tool.strike(2, true);
-        let corner = [-HALF[RIGHT], -HALF[RIGHT], 0.0];
-        let (was, stood) = (scene.stands().linear.c0, scene.at(corner));
-        tool.type_value(Coord::SPIN, viewer::test_support::ang(0.3));
-        scene.lands(&mut tool);
-        let turned = was.dot(scene.stands().linear.c0);
-        assert!((turned - 0.3_f64.cos()).abs() < 1e-9, "turned: {turned}");
-        assert!(near(scene.at(corner), stood), "about the axis");
-    }
-    let mut scene = Scene::blocks();
-    let mut tool = scene.mated(&[REST]);
-    let edges = scene.upright();
-    scene.pick_pair(&mut tool, edges);
-    let tops = scene.faces((UP, UP));
-    scene.give(&mut tool, tops);
-    assert!(!scene.offered(&mut tool));
-    let why = scene.session.way_out(&tool).why;
-    assert!(!matches!(
-        why,
-        Some(viewer::one_mate::Unjoined {
-            why: Why::TurnLeft(_),
-            ..
-        })
-    ));
-}
-
 /// A profile through `corners`, off the body's own axis.
 fn section(corners: &'static [[f64; 2]]) -> impl Fn([f64; 2]) -> pncad::document::AuthoredNode {
     move |[x, y]| {
@@ -1648,15 +1632,13 @@ fn a_parted_mate_turned_says_its_parts_own_angle() {
         let mut tool = scene.editor();
         let turned = !tool.rows()[0].flip();
         tool.set_sense(0, turned);
-        assert!(!scene.offered(&mut tool), "it is held");
-        let why = scene.session.way_out(&tool).why.expect("said");
-        let said = why.to_string();
-        assert!(
-            said.contains("mate 1 pair 1 in place")
-                && said.contains(&format!("mate 1 pair {parted} brings"))
-                && said.contains("3° apart"),
-            "{said}"
-        );
+        scene.lands(&mut tool);
+        let [apart] = scene.apart(&tool)[..] else {
+            panic!("{:?}", scene.apart(&tool))
+        };
+        assert_eq!(apart.row + 1, parted);
+        let said = apart.said(pncad::quantity::Notation::CANONICAL);
+        assert!(said.contains("3° apart"), "{said}");
     }
 }
 
@@ -2009,11 +1991,14 @@ fn an_axis_that_makes_no_pivot_says_how_it_stands() {
         })
         .to_vec();
     let (why, said) = refused(&mut scene, &mut tool, leaning);
-    let Why::OffSquare(by) = why else {
+    let Why::OffSquare([by, _]) = why else {
         panic!("{why:?}")
     };
     assert!((by - 0.1_f64.atan()).abs() < 1e-9, "{by}");
-    assert!(said.contains("off square"), "{said}");
+    assert!(
+        said.contains("square to the face on neither part"),
+        "{said}"
+    );
 
     let mut scene = Scene::blocks();
     let mut tool = scene.mated(&[REST]);
@@ -2035,10 +2020,16 @@ fn a_pivot_parted_on_either_part_says_its_angle() {
         scene.pick_pair(&mut tool, edges);
         scene.slant(body, 0.1 * MATING_HEIGHT[body]);
         let tool = scene.editor();
-        let (doc, ev) = scene.session.landed_pair().expect("landed");
-        let proposal = (tool.proposal(doc, ev, scene.session.tol())).expect("a bundle");
-        let [(1, by)] = proposal.apart[..] else {
-            panic!("{body}: {:?}", proposal.apart)
+        let apart = scene.apart(&tool);
+        let [
+            Apart {
+                row: 1,
+                angle: Some(by),
+                ..
+            },
+        ] = apart[..]
+        else {
+            panic!("{body}: {apart:?}")
         };
         assert!((by - 0.1_f64.atan()).abs() < 1e-9, "{body}: {by}");
     }

@@ -2688,12 +2688,12 @@ impl ViewerBehavior<'_> {
             let landed = self.session.placement_proposal(tool);
             let apart = landed.and_then(|landed| {
                 let proposal = (*landed.proposed).as_ref().ok()?;
-                proposal.apart.iter().find(|(row, _)| *row == at).copied()
+                proposal.apart.iter().find(|apart| apart.row == at).copied()
             });
-            if let Some((_, by)) = apart {
+            if let Some(apart) = apart {
                 crate::widgets::message_toned(
                     ui,
-                    crate::one_mate::said_apart_by(by),
+                    apart.said(*self.notation),
                     &self.theme,
                     Tone::Advisory,
                 );

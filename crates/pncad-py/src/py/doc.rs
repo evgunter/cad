@@ -1472,7 +1472,9 @@ impl Doc {
     /// **The one mate that says what `held` and `by` say together**, or
     /// `None` where their kinds make none in this order: a flag mate for
     /// two plane mates, a pivot mate for a plane and an axis mate, a frame
-    /// mate for a flag and a plane mate or an axis and a point mate. `held`
+    /// mate for a flag and a plane or an axis mate or for an axis and a
+    /// point mate; and with a direction mate that says which way the part
+    /// faces, a flag mate for an axis and a frame mate for a pivot. `held`
     /// is held whole, and `by` places only what `held` leaves open. A pivot
     /// mate keeps `held`'s sense; in a flag or a frame mate, a `to` pose is
     /// flipped where its mate is opposed. Three plane mates are one frame
@@ -1487,7 +1489,9 @@ impl Doc {
     /// same words; two that do not cross; two that face opposite ways; an
     /// axis not square to the plane, where a pivot leaves a turn that the
     /// plane mate does not; two that stand to each other otherwise on the
-    /// copy than on the target. `resolver=` reads an instance's part.
+    /// copy than on the target, which carries how far off they are and the
+    /// mate that holds `held` all the same. `resolver=` reads an instance's
+    /// part.
     #[pyo3(signature = (held, by, *, resolver=None))]
     fn finer_mate(
         &self,

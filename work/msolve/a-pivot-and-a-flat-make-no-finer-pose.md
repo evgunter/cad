@@ -2,8 +2,9 @@
 id: a-pivot-and-a-flat-make-no-finer-pose
 kind: issue
 title: A pivot mate and a pair of flat faces make no one mate, so a keyed shaft cannot be levelled by picks
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -61,12 +62,6 @@ DESIGN `[variables.poses]` has the rule (PR 12232).
   here: brought level, the two flats of a D-shaped shaft and its hub lie on
   opposite sides of the axis, share no area, and so would stay level.
 
-To look at while building: `new_row` keeps the first sense that joins, and
-`level_is_inside` rests on `joined`, so each needs to ask which sense holds
-more once a pair that is not held can land. How close to the axis a direction
-may run before its turn is too uncertain for a copy of the part's size is not
-worked out.
-
 ## Done when
 
 - The bolt levels to the ledge by picks, follows it when it is turned, and its
@@ -74,3 +69,24 @@ worked out.
   axis make a frame.
 - `finer_mate` and Python have the three rows, and `ASSEMBLY.md` and the
   viewer's README say what they do.
+
+## What it became
+
+All of it. `crates/editor-core/ASSEMBLY.md` and `crates/viewer/README.md`
+have it in the present tense. What the design left open:
+
+- **How near the axis a direction may run**: past the band, the copy's arm
+  over the sine of the angle is held to the run's rounding reach at the
+  placement (`MateRead::TurnAcross`, `LeverRefusal::AlongItsAxis`), by the
+  rule of `crates/geom-core/README.md`, "Float rounding".
+- **The editor lands** a pair that cannot be held in full, of any kinds that
+  make one mate, and does not ask first. It asks where the first pair would be
+  held for less (`hold mate 2 first`).
+- **Beside an axis with no point**, a pair of faces is read for the way it
+  looks where it is nearer to square to the axis than along it.
+
+Left: `a-second-hole-does-not-end-the-turn-of-a-pivot`,
+`a-face-held-first-cannot-take-the-direction-of-an-axis-that-runs-along-it`,
+`an-edge-on-one-part-and-a-flat-face-on-the-other-make-no-pair` and
+`add-a-mate-opens-its-row-with-the-kinds-out-of-sight`, the last two found by
+driving the panel.

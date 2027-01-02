@@ -569,7 +569,9 @@ pyo3::create_exception!(
      `variant` (the stable tag), `which` of the two is at fault (`held` or \
      `by`), the `side` that did not read or evaluate, and `error`, the tag \
      an `EvaluationError` gives that side's own refusal: each `None` where \
-     the reason has none."
+     the reason has none. Where the parts differ, `angle` (radians) or \
+     `distance` (metres) is how far apart `by` is left, and `one` is the \
+     mate that holds `held` and brings `by` that near."
 );
 pyo3::create_exception!(
     pncad,

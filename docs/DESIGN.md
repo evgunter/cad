@@ -1730,8 +1730,6 @@ placement's alone.
   points across an axis, which ends the turn about it: an axis taken with one
   is a flag whose line is the axis, and a pivot taken with one is a frame.
   Either refuses where the second says nothing of what is open.
-  *Not yet*: a flag cut by an axis, and either use of a direction
-  (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is

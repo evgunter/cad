@@ -52,8 +52,8 @@ pub(crate) mod value;
 pub use corner::{PinRefusal, corner_frame, corner_frame_in};
 pub use coset::{Coset, PoseSymmetry, Subgroup, SubgroupFamily};
 pub use finer::{
-    FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose, finer_written, one_direction,
-    repeat_an_equation, said_apart, stand_alike,
+    FinerOrder, Gap, NoFinerMate, Paired, finer_mate, finer_pose, finer_written, leans,
+    one_direction, repeat_an_equation, said_apart, stand_alike, stands_apart,
 };
 pub use member::{Headed, Member, Placing, head_face, head_of, member_of, member_reading};
 pub use orient::{Orientation, SignedAxis};
@@ -1279,6 +1279,22 @@ pub enum LeverRefusal {
         /// The run's rounding reach, in metres.
         reach: f64,
     },
+    /// **A direction that ends a turn runs too nearly along its axis for
+    /// what the turn carries** (`crate::pose::CutOf::is_by_a_direction`):
+    /// the arm over the sine of the angle between them is longer than the
+    /// run's rounding can hold, or cannot be decided shorter. Of a direction
+    /// or an axis read off such a turn before it, the sine is the product of
+    /// the two.
+    AlongItsAxis {
+        /// The sine, read for the report.
+        across: f64,
+        /// How many turns in a row it is the product of, `1` for a direction
+        /// and an axis read off none.
+        turns: usize,
+        /// The least that holds what the turn carries: its arm over the
+        /// run's rounding reach.
+        least: f64,
+    },
 }
 
 // The part's own refusal is numbered in the part, so it is said by its
@@ -1344,6 +1360,39 @@ impl crate::spoken::Say for LeverRefusal {
                  Recourse: bring what the turn carries nearer its origin, or commit a coarser \
                  tolerance"
             ),
+            // No angle in the document is the product's.
+            Self::AlongItsAxis {
+                turns: turns @ 2.., ..
+            } => write!(
+                f,
+                "its turn is read off a pose that was itself turned so, {turns} turns in a row: \
+                 what rounding leaves of the first is multiplied by those after it, and would \
+                 leave the copy turned wrong by more than the tolerance. Recourse: end the \
+                 earliest of those turns by a face or an edge that stands further across the \
+                 axis it turns about, read this turn off the parts' own faces and edges, or \
+                 commit a coarser tolerance"
+            ),
+            Self::AlongItsAxis { across, least, .. } => {
+                use geom_core::{Dimension, Notation, Tell as _, Told};
+                let degrees = |sine: &f64| {
+                    let off =
+                        Told::computed(&geom_core::Real::asin(sine.min(1.0)), Dimension::Angle);
+                    off.told_in(Notation {
+                        angle: geom_core::quantity::DEG,
+                        ..Notation::CANONICAL
+                    })
+                    .to_string()
+                };
+                write!(
+                    f,
+                    "what is to end its turn about its axis runs almost along that axis, {} off \
+                     it, so rounding would leave the copy turned wrong by more than the \
+                     tolerance: a copy of this size needs {} or more. Recourse: read a face or an \
+                     edge that stands further across the axis, or commit a coarser tolerance",
+                    degrees(across),
+                    degrees(least)
+                )
+            }
         }
     }
 }
@@ -1610,6 +1659,10 @@ pub(crate) const DECISION_WORDS: &[(geom_core::Predicate, &str)] = &[
         MateRead::SlidesIndependent.erased(),
         "whether a placement's slides, along the directions they name, are independent",
     ),
+    (
+        MateRead::TurnAcross.erased(),
+        "whether the direction that ends a copy's turn runs far enough across its axis to say it over the copy",
+    ),
 ];
 
 geom_core::decisions! {
@@ -1644,6 +1697,10 @@ geom_core::decisions! {
         /// Whether a bundle's slides, along the directions they name,
         /// are independent.
         SlidesIndependent,
+        /// Whether a direction that ends a turn runs far enough across its
+        /// axis for the copy it turns: the run's rounding reach times the
+        /// sine of the angle between them, less the copy's arm.
+        TurnAcross,
         /// The snap's least turn ([`turn_onto`]).
         SnapTurn,
         /// A seat's direction, carried back into the copy's own

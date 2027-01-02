@@ -5,7 +5,7 @@
 //! everything the two it stands for say. [`said_apart`] is the way back:
 //! the mates a finer one was made of.
 
-use geom_core::linalg::Point3;
+use geom_core::linalg::{Point3, Vec3};
 use geom_core::{Band, Tol, UnitVec3};
 
 use super::solve::mate_implies;
@@ -62,6 +62,35 @@ impl Paired {
             Self::Held => "held",
             Self::By => "by",
         }
+    }
+}
+
+/// **How far apart two poses stand that a mate would bring together**,
+/// measured where another mate stands the copy ([`stands_apart`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Gap {
+    /// Their directions, by this many radians. How far apart they then are
+    /// depends on where along them it is asked, and is not said.
+    Angle(f64),
+    /// They face one way, and stand this many metres apart.
+    Distance(f64),
+}
+
+/// Its number, in degrees or metres.
+impl core::fmt::Display for Gap {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use geom_core::{Dimension, Notation, Tell as _, Told};
+        let (told, notation) = match self {
+            Self::Angle(by) => (
+                Told::computed(by, Dimension::Angle),
+                Notation {
+                    angle: geom_core::quantity::DEG,
+                    ..Notation::CANONICAL
+                },
+            ),
+            Self::Distance(by) => (Told::computed(by, Dimension::Length), Notation::CANONICAL),
+        };
+        write!(f, "{}", told.told_in(notation))
     }
 }
 
@@ -132,20 +161,29 @@ pub enum NoFinerMate {
     },
     /// The two ask the copy to face opposite ways, so no copy holds both.
     Opposite,
-    /// An axis and a plane not square to each other, at one angle on the
-    /// copy and on the target: a pivot leaves a turn
-    /// that the plane mate does not.
+    /// An axis and a plane that is square to it on neither part: a pivot
+    /// leaves a turn that the plane mate does not. Where the plane is square
+    /// to the axis on one part, every turn leaves the two as far apart, and
+    /// the pivot is as near as they come ([`Self::Misfit`]).
     NotSquare,
     /// The two stand to each other otherwise on the copy than on the
     /// target, so no copy holds both.
     Misfit {
         /// The kind of the one mate.
         kind: K,
+        /// How far apart what `by` reads stands with `held` in place;
+        /// `None` where the two are of kinds that have no one number for it.
+        apart: Option<Gap>,
+        /// **The one mate**, which holds `held` and brings `by` as near as
+        /// that lets it: what an author who accepts the difference writes.
+        one: Box<Mating>,
     },
     /// The tolerance cannot tell whether the one mate holds both.
     Undecided {
         /// The kind of the one mate.
         kind: K,
+        /// The one mate, as [`Self::Misfit`] has it.
+        one: Box<Mating>,
     },
 }
 
@@ -185,6 +223,25 @@ impl NoFinerMate {
             | Self::NotSquare
             | Self::Misfit { .. }
             | Self::Undecided { .. } => None,
+        }
+    }
+
+    /// **The mate that holds the `held` one whole and the `by` one where it
+    /// can**, where the refusal is only that it does not hold both.
+    #[must_use]
+    pub fn one(&self) -> Option<&Mating> {
+        match self {
+            Self::Misfit { one, .. } | Self::Undecided { one, .. } => Some(one),
+            _ => None,
+        }
+    }
+
+    /// How far apart what `by` reads then stands, where that is measured.
+    #[must_use]
+    pub fn apart(&self) -> Option<Gap> {
+        match self {
+            Self::Misfit { apart, .. } => *apart,
+            _ => None,
         }
     }
 
@@ -251,24 +308,35 @@ impl Say for NoFinerMate {
             ),
             Self::NotSquare => f.write_str(
                 "the axis is not square to the plane, so a pivot mate leaves a turn that the \
-                 plane mate does not. Recourse: write one frame mate, each side the frame \
-                 through the axis and a point off it (`PoseDef.through`)",
+                 plane mate does not. Recourse: take the axis with the plane's normal, which \
+                 ends the turn and leaves the slide, or write one frame mate, each side the \
+                 frame through the axis and a point off it (`PoseDef.through`)",
             ),
-            Self::Misfit { kind } => say!(
-                f,
-                format_args!(
-                    "no copy holds both mates: what they read stands at another angle or another \
-                     distance on the copy than on the target. Recourse: write the other sense in \
-                     one of them where it was read the wrong way round, or write by hand the \
-                     {kind} mate that holds the `held` mate and meets the `by` mate where it can"
+            Self::Misfit { kind, apart, .. } => {
+                let stands = match apart {
+                    Some(by) => format!(
+                        "with the `held` mate in place, what the `by` mate reads stands {by} apart"
+                    ),
+                    None => "what they read stands at another angle or another distance on the \
+                             copy than on the target"
+                        .to_owned(),
+                };
+                say!(
+                    f,
+                    format_args!(
+                        "no copy holds both mates: {stands}. Recourse: write the other sense in \
+                         one of them where it was read the wrong way round, or accept the \
+                         difference and write the {kind} mate that this refusal carries as \
+                         `one`, which holds the `held` mate and meets the `by` mate where it can"
+                    )
                 )
-            ),
-            Self::Undecided { kind } => say!(
+            }
+            Self::Undecided { kind, .. } => say!(
                 f,
                 format_args!(
                     "the tolerance cannot tell whether one {kind} mate holds both mates. \
                      Recourse: read faces and edges that stand to each other on the copy as they \
-                     do on the target"
+                     do on the target, or write the {kind} mate that this refusal carries as `one`"
                 )
             ),
         }
@@ -288,7 +356,8 @@ impl core::error::Error for NoFinerMate {}
 /// whole: each side the finer pose ([`finer_pose`]) of the two mates'. A
 /// pivot mate holds `held`'s sense and orientation. A flag or a frame mate
 /// holds none, so what a mate asks opposed is turned over inside its
-/// `to`: `held`'s pose, and the plane a flag's side is read off.
+/// `to`: `held`'s pose, and what cuts it where the cut reads which way round
+/// that is ([`crate::pose::CutOf::reads_the_sense_of_by`]).
 ///
 /// An axis read off a straight edge that bounds the plane's own face cuts it
 /// nowhere, and the one mate is then the flag of the two. A flag's line lies
@@ -303,7 +372,10 @@ impl core::error::Error for NoFinerMate {}
 /// # Errors
 ///
 /// [`NoFinerMate`]: a mate the bundle's door would refuse alone, one whose
-/// pose does not evaluate, and a pair that the one mate would not say.
+/// pose does not evaluate, and a pair that the one mate would not say. Where
+/// it would hold `held` and only near `by`, the refusal carries it
+/// ([`NoFinerMate::one`]) and how far off it leaves `by`
+/// ([`NoFinerMate::apart`]).
 pub fn finer_mate(
     doc: &ProfileDoc,
     ev: &Evaluation<f64>,
@@ -360,15 +432,18 @@ pub fn finer_mate(
         },
     };
     let kind = to.kind();
-    let undecided = NoFinerMate::Undecided { kind };
+    let undecided = |one| NoFinerMate::Undecided {
+        kind,
+        one: Box::new(one),
+    };
     let Some(band) = band else {
-        return Err(undecided);
+        return Err(undecided(one));
     };
     for asked in &asked {
         match mate_implies((&on, &to), (&asked.on, &asked.to), band) {
             Some(true) => {}
-            Some(false) => return Err(asked.why((&on, &to), band)),
-            None => return Err(undecided),
+            Some(false) => return Err(asked.why((&on, &to), one, band)),
+            None => return Err(undecided(one)),
         }
     }
     Ok(Some(one))
@@ -454,24 +529,124 @@ impl Asked {
         })
     }
 
-    /// Why the one mate of the poses `one` does not hold this one.
-    fn why(&self, one: (&PoseValue<f64>, &PoseValue<f64>), band: Band) -> NoFinerMate {
+    /// Why the one mate `written`, of the poses `one`, does not hold this
+    /// one.
+    fn why(
+        &self,
+        one: (&PoseValue<f64>, &PoseValue<f64>),
+        written: Mating,
+        band: Band,
+    ) -> NoFinerMate {
         let kind = one.1.kind();
+        let apart = stands_apart(one, (&self.on, &self.to), band);
+        let misfit = NoFinerMate::Misfit {
+            kind,
+            apart,
+            one: Box::new(written),
+        };
         let (Some(on), Some(to)) = (one_direction(&self.on), one_direction(&self.to)) else {
-            return NoFinerMate::Misfit { kind };
+            return misfit;
         };
         let faces = |dir| {
             let asks = [on, dir].map(|dir| PoseValue::Direction { dir });
             mate_implies(one, (&asks[0], &asks[1]), band) == Some(true)
         };
-        if faces(-to) {
+        // Past a right angle, it is the sense that they contradict and not
+        // the shapes that differ.
+        let over = matches!(apart, Some(Gap::Angle(by)) if by > core::f64::consts::FRAC_PI_2);
+        if over || faces(-to) {
             NoFinerMate::Opposite
-        } else if stand_alike(one, (on, to), band) == Some(true) {
+        } else if kind == K::Pivot && lean(one.0, on, band) && lean(one.1, to, band) {
             NoFinerMate::NotSquare
         } else {
-            NoFinerMate::Misfit { kind }
+            misfit
         }
     }
+}
+
+/// Whether `dir` runs off `pose`'s own direction by more than the tolerance.
+fn lean(pose: &PoseValue<f64>, dir: UnitVec3<f64>, band: Band) -> bool {
+    one_direction(pose).is_some_and(|own| {
+        let off = own.get().cross(dir.get());
+        UnitVec3::new(off, topo::PoseQueryRead::UnitNorm, band).is_ok()
+    })
+}
+
+/// **How far apart the poses of the mate `pair` stand where the mate `held`
+/// stands the copy**, each mate its copy's pose and its target's; `None`
+/// where `held` holds `pair`, the tolerance cannot tell, or the poses have no
+/// one number for it. Where `held` leaves a turn about one direction, it is
+/// how far `pair`'s directions stand from that one on the copy, less how far
+/// they do on the target, which no turn changes.
+///
+/// What it measures decides nothing: whether a mate is held is
+/// [`mate_implies`]'s to say.
+#[must_use]
+pub fn stands_apart(
+    held: (&PoseValue<f64>, &PoseValue<f64>),
+    pair: (&PoseValue<f64>, &PoseValue<f64>),
+    band: Band,
+) -> Option<Gap> {
+    if mate_implies(held, pair, band) != Some(false) {
+        return None;
+    }
+    let at = super::solve::mate_coset(held.0, held.1)
+        .ok()?
+        .representative;
+    let heads = one_direction(pair.0).zip(one_direction(pair.1));
+    if let Some((on, to)) = heads
+        && stand_alike(held, (on, to), band) != Some(true)
+    {
+        let own = one_direction(held.0).zip(one_direction(held.1));
+        return Some(Gap::Angle(match own {
+            Some((own_on, own_to)) => {
+                (angle(own_on.get(), on.get()) - angle(own_to.get(), to.get())).abs()
+            }
+            None => angle(at.transform_vec(on.get()), to.get()),
+        }));
+    }
+    let point = |pose: &PoseValue<f64>| at.transform_point(super::solve::pose_origin(pose));
+    let by = match pair {
+        (PoseValue::Plane { .. } | PoseValue::Axis(_) | PoseValue::Point { .. }, to) => {
+            crate::pose::pose_distance(to, point(pair.0))?.abs()
+        }
+        (PoseValue::Pivot { .. }, PoseValue::Pivot { point: to, .. }) => {
+            (point(pair.0) - *to).norm()
+        }
+        _ => return None,
+    };
+    // What parts them is then no distance.
+    (by > band.zero()).then_some(Gap::Distance(by))
+}
+
+/// **The angle between the lines that two mates' own directions run along**,
+/// on the copy and on the target, in radians up to a right angle: how far off
+/// one looks to the other. `None` where either does not evaluate, or brings
+/// no one direction together. Measured for a choice of what to write, and
+/// decides nothing.
+#[must_use]
+pub fn leans(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+    (a, b): (&Mating, &Mating),
+    tol: Tol,
+) -> Option<[f64; 2]> {
+    let mut minted = doc.clone();
+    let mut heads = |mate| {
+        let asked = Asked::read(&mut minted, ev, mate, tol).ok()?;
+        Some([one_direction(&asked.on)?, one_direction(&asked.to)?])
+    };
+    let ([a_on, a_to], [b_on, b_to]) = (heads((Paired::Held, a))?, heads((Paired::By, b))?);
+    Some([(a_on, b_on), (a_to, b_to)].map(|(a, b)| {
+        let by = angle(a.get(), b.get());
+        by.min(core::f64::consts::PI - by)
+    }))
+}
+
+/// The angle between two unit vectors, in radians.
+fn angle(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
+    // atan2: user — an angle the user reads
+    geom_core::Real::atan2(a.cross(b).norm(), a.dot(b))
 }
 
 /// **The one direction of a pose that has one**: a plane's normal, an
@@ -600,11 +775,18 @@ fn along_an_edge(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Along> 
         (K::Axis, K::Plane) => (by, (Paired::Held, held)),
         _ => return None,
     };
+    let is_an_edge = |of: &Operand| match of {
+        Operand::Select { names, .. } => {
+            (names.iter()).all(|name| name.kind == crate::names::EntityKind::Edge)
+        }
+        of => super::pin::operand_kind(doc, of) == Some(K::Edge),
+    };
     let edge = |side: &RoleRead<Operand>| {
         let side = defined(doc, side);
         match (&side.read, side.role) {
             (Operand::Pose(def), None) => match &**def {
-                PoseDef::Axis { of } => Some(of.clone()),
+                // A round face's axis is no edge's.
+                PoseDef::Axis { of } if is_an_edge(of) => Some(of.clone()),
                 _ => None,
             },
             _ => None,
@@ -694,7 +876,7 @@ pub fn repeat_an_equation(kinds: &[K]) -> bool {
 /// no mate the door would take alone, is answered as it is.
 ///
 /// A part whose sense the cut does not read holds none (`sensed` is `None`):
-/// what a pivot or a frame is cut by, whose flip changes nothing.
+/// what a pivot is cut by, or a flag to a frame, whose flip changes nothing.
 #[must_use]
 pub fn said_apart(doc: &ProfileDoc, mate: &Mating) -> Vec<Mating> {
     apart(doc, mate).unwrap_or_else(|| vec![mate.clone()])
@@ -724,6 +906,18 @@ fn apart(doc: &ProfileDoc, mate: &Mating) -> Option<Vec<Mating>> {
     let opposed = mate.sensed.is_some_and(|s| s.sense == MateSense::Opposed);
     let orient = mate.orient();
     match of {
+        // Turned over, a flag keeps its side, which is across the axis and
+        // the way that the direction points.
+        CutOf::AxisByDirection => Some(vec![
+            part(held_on, held_to, over)?,
+            part(by_on, by_to, over)?,
+        ]),
+        // Turned over, a frame keeps its `x`, which is the direction's.
+        CutOf::PivotByDirection => {
+            let mut parts = said_apart(doc, &part(held_on, held_to, over)?);
+            parts.push(part(by_on, by_to, false)?);
+            Some(parts)
+        }
         // Turned over, a flag keeps the side its line is cut on.
         CutOf::PlaneByPlane => Some(vec![
             part(held_on, held_to, over)?,
@@ -740,7 +934,7 @@ fn apart(doc: &ProfileDoc, mate: &Mating) -> Option<Vec<Mating>> {
             };
             Some(vec![held, by])
         }
-        CutOf::FlagByPlane if !over => {
+        CutOf::FlagByPlane | CutOf::FlagByAxis if !over => {
             let held = Mating {
                 on: held_on,
                 to: held_to,
@@ -754,7 +948,7 @@ fn apart(doc: &ProfileDoc, mate: &Mating) -> Option<Vec<Mating>> {
             Some(parts)
         }
         // A frame's half turn is about its `x`, which no flag's is.
-        CutOf::PlaneByAxis | CutOf::AxisByPlane | CutOf::FlagByPlane => None,
+        CutOf::PlaneByAxis | CutOf::AxisByPlane | CutOf::FlagByPlane | CutOf::FlagByAxis => None,
     }
 }
 
@@ -770,7 +964,7 @@ fn unflipped(doc: &ProfileDoc, side: &RoleRead<Operand>) -> (RoleRead<Operand>, 
     (at, over)
 }
 
-/// One plane or axis of a cut mate as a mate alone, opposed where the flips
+/// One pose of a cut mate as a mate alone, opposed where the flips
 /// on its two sides and `over` are odd; `None` where a side still reads
 /// reversed, which the door refuses.
 fn alone(
@@ -819,7 +1013,8 @@ pub fn finer_written(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Option<Mat
     } else {
         turned(held)
     };
-    let across = if of == K::Flag {
+    let cut = crate::pose::cut_of(kind(&held.on)?, kind(&by.on)?);
+    let across = if cut.is_some_and(crate::pose::CutOf::reads_the_sense_of_by) {
         turned(by)
     } else {
         by.to.clone()

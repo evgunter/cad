@@ -50,3 +50,14 @@ the origin, with no division by the angle. Its docs say the direction is still
 the solve's, so the bare-sine decision applies there too. `crossing` has no
 such arm, and divides by `climb` once, where the row's "square of the sine" is
 the two-plane form.
+
+## 2026-12-29: three more cuts, and one lever
+
+A flag cut by an axis is decided the same way, by the length of the cross of
+the two directions, and places its origin by a quotient by that length squared
+(`nearest_the`). An axis and a pivot taken with a direction are decided so too
+(`towards`), and then once more at the placement, where the copy's arm over
+the sine is held to the run's rounding reach (`mate::solve::holds_its_turn`,
+fed by `turned_across`). That second decision is the lever this row asks for,
+for one reader of two of the cuts. A datum or a profile's frame built so is
+not asked it, and neither are the other cuts at a placement.

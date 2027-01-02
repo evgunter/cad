@@ -1052,6 +1052,21 @@ pub(crate) fn no_finer_mate_err(
         .side()
         .and_then(|side| Py::new(py, MateSide::from_kernel(side)).ok())
         .map_or_else(|| py.None(), Py::into_any);
+    let one = refusal
+        .one()
+        .and_then(|one| Py::new(py, Mate(one.clone())).ok())
+        .map_or_else(|| py.None(), Py::into_any);
+    let number = |by: Option<f64>| {
+        by.map_or_else(
+            || py.None(),
+            |by| pyo3::types::PyFloat::new(py, by).unbind().into_any(),
+        )
+    };
+    let (angle, distance) = match refusal.apart() {
+        Some(d::Gap::Angle(by)) => (Some(by), None),
+        Some(d::Gap::Distance(by)) => (None, Some(by)),
+        None => (None, None),
+    };
     typed_err(
         py,
         ErrorClass::FinerMate,
@@ -1061,6 +1076,9 @@ pub(crate) fn no_finer_mate_err(
             ("which", word(which)),
             ("side", side),
             ("error", word(error)),
+            ("angle", number(angle)),
+            ("distance", number(distance)),
+            ("one", one),
         ],
     )
 }
