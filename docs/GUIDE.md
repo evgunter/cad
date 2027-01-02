@@ -2521,6 +2521,9 @@ drilled = doc.parse_formula("(screw.diameter - screw.pitch + screw_fit) / 2")
 square = rectangle((0 * mm, 0 * mm), 13 * mm, 13 * mm)
 plate = doc.insert(Node.extrude(doc.insert(Node.profile([square, circle((0 * mm, 0 * mm), drilled)])), 5 * mm))
 nut = doc.thread(plate, *top(plate), screw, length=6 * mm, fit=fit, hole=True)
+
+built = evaluate(doc)
+assert all(built.value(check).assertion().holds for check in stud.checks + nut.checks)
 ```
 
 Make `screw` an M8 and the bar, the thread and its clearance all follow.
