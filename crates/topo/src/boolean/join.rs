@@ -1019,17 +1019,9 @@ fn open_records<T: crate::props::AtRestPolicy>(
 
 /// **Every segment the join builds**: the matched ones
 /// ([`matched_records`]), then each one-site loop
-/// ([`one_site_segments`]).
-pub(super) fn join_segments<T: crate::props::AtRestPolicy>(
-    red: &BooleanReduction<T>,
-    band: Band,
-) -> Result<Vec<SectionSegment<T>>, BooleanError> {
-    Ok(partnered_segments(red, band)?.0)
-}
-
-/// [`join_segments`], with the partners they were matched by.
+/// ([`one_site_segments`]); with the partners they were matched by.
 #[allow(clippy::type_complexity)] // (segments, partners)
-fn partnered_segments<T: crate::props::AtRestPolicy>(
+fn join_segments<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     band: Band,
 ) -> Result<(Vec<SectionSegment<T>>, Partners<T>), BooleanError> {
@@ -1477,7 +1469,8 @@ pub(super) fn segment_sites(
                 what: "germ site has no point",
             })
     };
-    let segments = join_segments(red, band)?
+    let (segments, _) = join_segments(red, band)?;
+    let segments = segments
         .iter()
         .map(|s| Ok([site(s.ends[0])?, site(s.ends[1])?]))
         .collect::<Result<_, BooleanError>>()?;
@@ -1573,7 +1566,7 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Connected, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
-    let (segments, partners) = partnered_segments(red, band)?;
+    let (segments, partners) = join_segments(red, band)?;
     #[cfg(feature = "sweep-testing")]
     let segments = in_armed_order(segments);
     let pairs = segments
