@@ -6231,7 +6231,7 @@ impl ValidationError {
                     crate::JOIN_SUBJECT,
                     diag.payload(),
                     ended(at.map(|at| diag.ending_noted(
-                        crate::JOIN_LEVER,
+                        undecided.lever(),
                         geom_brep::recourse::unreadable_margin_note(at)
                     )))
                 ),

@@ -2358,8 +2358,8 @@ pub use draft::{
 };
 pub use edge_join::EdgeJoinRead;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
-    join_covers, joinable_vertices, joined_cell, joined_edge,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, PLANES_JOIN_LEVER,
+    SplineFaceUnread, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};
