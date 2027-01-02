@@ -1,6 +1,7 @@
 //! The confirm lane for a **point touch** (C3): two cells whose
 //! interiors meet at isolated points without crossing — an edge's span
-//! touching a face's carrier, a plane on a sphere, two spheres.
+//! touching a face's carrier, a plane on a sphere or a spheroid, two
+//! spheres.
 //!
 //! An edge against a face is read through the curve × face crossing
 //! reading ([`geom_brep::curve_face::cross()`]), every pair its table has
@@ -81,6 +82,17 @@ pub(crate) enum Surface<T: Real> {
         /// The sphere's curvature arm, read off the face's carrier.
         arm: geom_core::Lever<T>,
     },
+    Spheroid(Spheroid<T>),
+}
+
+/// A spheroid as these lanes read it, against a plane alone.
+#[derive(Clone, Copy)]
+pub(crate) struct Spheroid<T: Real> {
+    pub(crate) center: Point3<T>,
+    axis: Vec3<T>,
+    radii: geom::SpheroidRadii<T>,
+    /// The curvature arm of its image sphere ([`geom::ToSphere`]).
+    pub(crate) arm: geom_core::Lever<T>,
 }
 
 /// **Which sides two faces' materials lie on where the faces touch at a
@@ -153,7 +165,7 @@ impl Sides {
         }
     }
 
-    /// A plane, the first, against a sphere: `in_front` whether the centre
+    /// A plane, the first, against a sphere or a spheroid: `in_front` whether the centre
     /// is in front of the plane's face, and `convex` whether the sphere's
     /// material is on its centre's side.
     fn on_plane(in_front: bool, convex: bool) -> Self {
@@ -205,19 +217,62 @@ impl<T: Real> Surface<T> {
                     arm: geom_brep::uniform_curvature_arm(carrier),
                 })
             }
+            geom::Surface::Spheroid { frame, radii } => Some(Surface::Spheroid(Spheroid {
+                center: frame.origin(),
+                axis: frame.axis(),
+                radii,
+                arm: geom_brep::uniform_curvature_arm(&geom::ToSphere::of(frame, radii).sphere()),
+            })),
             _ => None,
+        }
+    }
+
+    /// A sphere or a spheroid toward the plane `(origin, normal)`, with the
+    /// arm of its [`Toward::kappa`]; none for a plane.
+    fn toward(
+        &self,
+        (origin, normal): (Point3<T>, Vec3<T>),
+    ) -> Option<(Toward<T>, geom_core::Lever<T>)> {
+        let foot = |center| plane_foot(origin, normal, center);
+        match self {
+            &Surface::Sphere {
+                center,
+                radius,
+                arm,
+            } => Some((Toward::of(center, radius, foot(center)), arm)),
+            Surface::Spheroid(ball) => {
+                Some((Toward::of_spheroid(ball, foot(ball.center)), ball.arm))
+            }
+            Surface::Plane { .. } => None,
         }
     }
 }
 
-/// **A sphere `(c, r)` and the point `foot` of a plane or a line nearest
-/// its centre**: the one closed form of that touch, read by the confirm
+/// What a [`Toward`]'s ball is.
+#[derive(Clone, Copy)]
+enum Ball<T: Real> {
+    /// A sphere of this radius.
+    Sphere(T),
+    /// A spheroid about this unit axis.
+    Spheroid {
+        axis: Vec3<T>,
+        radii: geom::SpheroidRadii<T>,
+    },
+}
+
+/// **A sphere or a spheroid about `c` and the point `foot` of a plane
+/// nearest `c`**: the one closed form of that touch, read by the confirm
 /// lane here and by the boolean's point-touch door
 /// (`boolean/point_touch.rs`).
+///
+/// A spheroid reaches `h = √(a²·n⊥² + c²·n∥²)` from its centre along a unit
+/// `n`, its support function, and touches the plane square to `n` there at
+/// `c + (a²·n⊥ + c²·n∥)/h`. So `d − h` is how far it stands off the
+/// plane, exactly.
 #[derive(Clone, Copy)]
 pub(crate) struct Toward<T: Real> {
     c: Point3<T>,
-    r: T,
+    ball: Ball<T>,
     w: Vec3<T>,
     /// The centre's distance from `foot`.
     pub(crate) d: T,
@@ -225,29 +280,97 @@ pub(crate) struct Toward<T: Real> {
 
 impl<T: Real> Toward<T> {
     pub(crate) fn of(c: Point3<T>, r: T, foot: Point3<T>) -> Self {
+        Self::ball(c, Ball::Sphere(r), foot)
+    }
+
+    pub(crate) fn of_spheroid(of: &Spheroid<T>, foot: Point3<T>) -> Self {
+        let &Spheroid {
+            center,
+            axis,
+            radii,
+            ..
+        } = of;
+        Self::ball(center, Ball::Spheroid { axis, radii }, foot)
+    }
+
+    fn ball(c: Point3<T>, ball: Ball<T>, foot: Point3<T>) -> Self {
         let w = foot - c;
         Self {
             c,
-            r,
+            ball,
             w,
             d: w.norm(),
         }
     }
 
-    /// How far the carrier stands off the sphere: zero where they touch.
-    pub(crate) fn gap(&self) -> T {
-        self.d - self.r
+    /// `c → foot` with its part across a spheroid's axis scaled by `a` and
+    /// its part along it by `c`, `times` over.
+    fn stretched(&self, axis: Vec3<T>, radii: geom::SpheroidRadii<T>, times: i32) -> Vec3<T> {
+        let up = self.w.dot(axis);
+        (self.w - axis * up) * radii.equatorial_radius().powi(times)
+            + axis * (up * radii.polar_radius().powi(times))
     }
 
-    /// The sphere's point along `c → foot`, read once `d` is decided
+    /// How far the ball reaches from its centre toward `foot`, read once
+    /// `d` is decided positive.
+    pub(crate) fn reach(&self) -> T {
+        match self.ball {
+            Ball::Sphere(r) => r,
+            Ball::Spheroid { axis, radii } => self.stretched(axis, radii, 1).norm() / self.d,
+        }
+    }
+
+    /// How far the carrier stands off the ball: zero where they touch,
+    /// read once `d` is decided positive.
+    pub(crate) fn gap(&self) -> T {
+        self.d - self.reach()
+    }
+
+    /// The ball's point farthest toward `foot`, read once `d` is decided
     /// positive.
     pub(crate) fn at(&self) -> Point3<T> {
-        self.c + self.w * (self.r / self.d)
+        match self.ball {
+            Ball::Sphere(r) => self.c + self.w * (r / self.d),
+            Ball::Spheroid { axis, radii } => {
+                self.c + self.stretched(axis, radii, 2) / (self.d * self.reach())
+            }
+        }
     }
 
-    /// `κ_rel` across the touch.
+    /// `κ_rel` across the touch: a sphere's, and for a spheroid its image
+    /// sphere's ([`geom::ToSphere`]), levered by that sphere's arm. The map
+    /// takes a tangent plane to a tangent plane and draws points together,
+    /// so the spheroid leaves its plane by no less than the image leaves
+    /// its own.
     pub(crate) fn kappa(&self) -> T {
-        T::one() / self.r
+        T::one()
+            / match self.ball {
+                Ball::Sphere(r) => r,
+                Ball::Spheroid { radii, .. } => radii.least(),
+            }
+    }
+
+    /// **How wide the ball's cap is on the plane it touches**: `(r, lean)`,
+    /// where the points of the ball under a height `m` over the plane stand
+    /// within `√(2rm) + lean·m` of the touch, along the plane.
+    ///
+    /// The plane at the height `m` cuts a spheroid in an ellipse similar to
+    /// its section through the centre, `√(2m/h − (m/h)²)` the size, whose
+    /// semi-axes are `a` and `ac/h`; and the ellipses' centres run along the
+    /// line from the touch to the spheroid's centre, which leans off the
+    /// plane's normal by `e` over the height `h`. So `r = max(a, ac/h)²/h`,
+    /// the greatest radius of curvature at the touch, and `lean = e/h`. A
+    /// sphere leans none.
+    pub(crate) fn cap(&self) -> (T, Option<T>) {
+        match self.ball {
+            Ball::Sphere(r) => (r, None),
+            Ball::Spheroid { radii, .. } => {
+                let (a, h) = (radii.equatorial_radius(), self.reach());
+                let widest = a.max(a * radii.polar_radius() / h);
+                let off = (self.at() - self.c) - self.w * (h / self.d);
+                (widest.powi(2) / h, Some(off.norm() / h))
+            }
+        }
     }
 }
 
@@ -457,21 +580,20 @@ fn coincident<T: Decide>(
     )
 }
 
-/// A sphere `(c, r)` against a line or a plane whose nearest point to
-/// `c` is `foot` (`κ_rel = 1/r`).
-fn on_sphere<T: Decide>(
-    (c, r, arm): (Point3<T>, T, geom_core::Lever<T>),
-    foot: Point3<T>,
+/// A sphere or a spheroid against a plane, `toward` it from the centre
+/// and `arm` the lever of [`Toward::kappa`].
+fn on_plane<T: Decide>(
+    toward: Toward<T>,
+    arm: geom_core::Lever<T>,
     band: Band,
     errors: &mut impl TakesUndecided,
 ) -> Option<Touch<T>> {
-    let toward = Toward::of(c, r, foot);
-    // The touch point is on the sphere along `c → foot`, so a foot at
+    // The touch point is on the ball toward `foot`, so a foot at
     // the centre (the carrier through it) crosses.
     if decided_as(PointTouchRead::Centre, Margin::of(toward.d), band, errors)? != Sign::Positive {
         return Some(Touch::Apart);
     }
-    let touch = coincident(toward.d, r, toward.at(), band, errors)?;
+    let touch = coincident(toward.d, toward.reach(), toward.at(), band, errors)?;
     nondegenerate(touch, toward.kappa(), arm, band, errors)
 }
 
@@ -578,7 +700,7 @@ fn refused(what: &'static str, reach: crate::contact::ContactReach) -> CensusUns
 /// Whether `face` holds `p`, a touch point on its carrier, strictly
 /// inside it. The touch is the closed form of a point of both carriers
 /// (a plane's foot, or a sphere's point the touch's own reading decided
-/// on it, [`on_sphere`], [`sphere_sphere`]), on each to within the band
+/// on it, [`on_plane`], [`sphere_sphere`]), on each to within the band
 /// ([`super::placed`]).
 fn in_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1152,7 +1274,7 @@ fn holds_arc<T: geom_brep::ScalarLanes>(
 }
 
 /// One face–face record read as a point touch, where its two carriers
-/// are a sphere and a plane, two spheres, or a spline wall and a plane it
+/// are a sphere or a spheroid and a plane, two spheres, or a spline wall and a plane it
 /// stands on at one point ([`WallOnPlane`]); `None` for other carriers.
 pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1161,7 +1283,7 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Option<FaceTouch<T>> {
-    use Surface::{Plane, Sphere};
+    use Surface::{Plane, Sphere, Spheroid};
     if let Some(wall) = wall_on_plane(body, a, b, band) {
         let touch = coincident(wall.gap(), T::zero(), wall.at(), band, errors);
         let holds =
@@ -1177,45 +1299,33 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
     let along = |f: FaceKey| body.face(f).map(|face| face.sense().same_sense());
     let (along_a, along_b) = (along(a)?, along(b)?);
     let carriers = surface(body, a).zip(surface(body, b))?;
-    // A sphere and the plane of a face, each beside whether its face's
-    // outward normal runs along its carrier's.
-    let on_plane =
-        |(center, radius, arm), convex, (origin, normal), along, errors: &mut PairFindings| {
-            let foot = plane_foot(origin, normal, center);
-            let touch = on_sphere((center, radius, arm), foot, band, errors)?;
-            if matches!(touch, Touch::Apart) {
-                return Some((touch, None));
-            }
-            // The centre stands off the plane by the distance the touch read
-            // decided positive, so its side is decided with it.
-            let offset = Margin::of(geom::plane_offset(origin, normal, center));
-            let in_front = positive(PointTouchRead::Side, offset, band, errors)? == along;
-            Some((touch, Some(Sides::on_plane(in_front, convex))))
-        };
+    // A sphere or a spheroid and the plane of a face, each beside whether its
+    // face's outward normal runs along its carrier's.
+    let against = |(toward, arm): (Toward<T>, _),
+                   convex,
+                   (origin, normal),
+                   along,
+                   errors: &mut PairFindings| {
+        let touch = on_plane(toward, arm, band, errors)?;
+        if matches!(touch, Touch::Apart) {
+            return Some((touch, None));
+        }
+        // The centre stands off the plane by the distance the touch read
+        // decided positive, so its side is decided with it.
+        let offset = Margin::of(geom::plane_offset(origin, normal, toward.c));
+        let in_front = positive(PointTouchRead::Side, offset, band, errors)? == along;
+        Some((touch, Some(Sides::on_plane(in_front, convex))))
+    };
     let read = match carriers {
-        (
-            Plane { origin, normal },
-            Sphere {
-                center,
-                radius,
-                arm,
-            },
-        ) => on_plane(
-            (center, radius, arm),
+        (Plane { origin, normal }, round @ (Sphere { .. } | Spheroid(_))) => against(
+            round.toward((origin, normal))?,
             along_b,
             (origin, normal),
             along_a,
             errors,
         ),
-        (
-            Sphere {
-                center,
-                radius,
-                arm,
-            },
-            Plane { origin, normal },
-        ) => on_plane(
-            (center, radius, arm),
+        (round @ (Sphere { .. } | Spheroid(_)), Plane { origin, normal }) => against(
+            round.toward((origin, normal))?,
             along_a,
             (origin, normal),
             along_b,
@@ -1241,7 +1351,9 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
             errors,
         )
         .map(|(touch, sides)| (touch, Some(sides))),
-        (Plane { .. }, Plane { .. }) => return None,
+        (Plane { .. }, Plane { .. })
+        | (Spheroid(_), Sphere { .. } | Spheroid(_))
+        | (Sphere { .. }, Spheroid(_)) => return None,
     };
     let (touch, sides) = read.map_or((None, None), |(touch, sides)| (Some(touch), sides));
     let holds = |f, p, errors: &mut PairFindings| in_face(body, f, p, band, errors);
@@ -1433,6 +1545,8 @@ pub(super) fn skew_cylinders<T: geom_brep::ScalarLanes>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use geom_core::Vec3;
+
     use super::*;
 
     /// How far the touch point the curve × face pose reads stands off
@@ -1493,6 +1607,88 @@ mod tests {
             off <= 1e-15,
             "the touch point stands {off:e} off the circle's"
         );
+    }
+
+    /// **A ball's point toward a plane is its farthest that way, and what
+    /// stands under a height over the plane is inside the cap stated**, for
+    /// spheroids from a hundredth to a hundred and a sphere, by the ball's
+    /// own points. The cap is no wider than twice what is needed.
+    ///
+    /// Mutants: either radius for the other in the support; the cap's
+    /// section `a·c/h` or its lean dropped.
+    #[test]
+    fn a_ball_toward_a_plane_reaches_its_farthest_and_holds_its_cap() {
+        let c = Point3::new(0.3, -0.2, 0.1);
+        let axis = Vec3::new(0.6, 0.0, 0.8);
+        let (u, v) = (Vec3::new(0.8, 0.0, -0.6), Vec3::new(0.0, 1.0, 0.0));
+        for (a, p) in [
+            (1.0, 1.5),
+            (1.5, 1.0),
+            (1.0, 100.0),
+            (100.0, 1.0),
+            (2.0, 2.0),
+        ] {
+            let radii = geom::SpheroidRadii::fixture(a, p, geom_core::Tol::witness());
+            for lat in [
+                0.0_f64,
+                0.02,
+                0.4,
+                0.8,
+                1.2,
+                1.55,
+                core::f64::consts::FRAC_PI_2,
+            ] {
+                let n = u * lat.cos() + axis * lat.sin();
+                let foot = c + n * (3.0 * a.max(p));
+                let ball = if a == p {
+                    Toward::of(c, a, foot)
+                } else {
+                    let frame = geom::Frame::new(c, axis, u);
+                    let Some(Surface::Spheroid(of)) =
+                        Surface::of(&geom::Surface::Spheroid { frame, radii })
+                    else {
+                        panic!("a spheroid is on the lane")
+                    };
+                    Toward::of_spheroid(&of, foot)
+                };
+                let (h, at) = (ball.reach(), ball.at());
+                let most = a.max(p);
+                assert!(
+                    (n.dot(at - c) - h).abs() < 1e-12 * most,
+                    "({a}, {p}) at {lat}"
+                );
+                assert!((ball.gap() - (3.0 * most - h)).abs() < 1e-12 * most);
+                let (r, lean) = ball.cap();
+                // About the touch on the unit ball the spheroid is a
+                // stretch of, a circle of points at each height.
+                let stretched = |q: Vec3<f64>| {
+                    u * (a * q.dot(u)) + v * (a * q.dot(v)) + axis * (p * q.dot(axis))
+                };
+                let on = {
+                    let d = at - c;
+                    Vec3::new(d.dot(u) / a, d.dot(v) / a, d.dot(axis) / p)
+                };
+                let on = u * on.x + v * on.y + axis * on.z;
+                assert!((on.norm() - 1.0).abs() < 1e-12, "({a}, {p}) at {lat}");
+                for share in [1e-6, 1e-3, 0.1] {
+                    let m = share * h;
+                    let (up, wide) = (1.0 - share, (2.0 * share - share * share).sqrt());
+                    let bound = (2.0 * r * m).sqrt() + lean.unwrap_or(0.0) * m;
+                    let mut widest = 0.0_f64;
+                    for k in 0..64 {
+                        let (s, t) = (f64::from(k) * core::f64::consts::TAU / 64.0).sin_cos();
+                        let q = on * up + (v * s + on.cross(v) * t) * wide;
+                        let d = c + stretched(q) - at;
+                        assert!((n.dot(d) + m).abs() < 1e-11 * most, "({a}, {p}) at {lat}");
+                        widest = widest.max((d + n * m).norm());
+                    }
+                    assert!(
+                        widest <= bound * (1.0 + 1e-9) && bound <= 2.0 * widest,
+                        "({a}, {p}) at {lat}: {widest} against {bound}"
+                    );
+                }
+            }
+        }
     }
 }
 

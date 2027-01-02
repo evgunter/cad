@@ -16,7 +16,7 @@ use sweep::Revolution;
 use sweep::test_support::{brick, finished, spheroid_zone};
 use topo::{AtRestBody, BooleanError, BooleanResult};
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
@@ -39,7 +39,7 @@ fn planed() -> impl Iterator<Item = (f64, f64)> {
 /// fine beside their least bend. A corner's side of the wall is read over the
 /// wall's bend there, whatever its edges' angles, and a coarse band holds
 /// that.
-fn radii() -> impl Iterator<Item = (f64, f64)> {
+pub(crate) fn radii() -> impl Iterator<Item = (f64, f64)> {
     planed().filter(|&(a, c)| {
         let (least, most) = (a.min(c), a.max(c));
         least * least / most > 2e4 * tol().eps()
@@ -73,7 +73,7 @@ impl Draws {
     }
 }
 
-fn egg<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
+pub(crate) fn egg<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
     (a, c): (f64, f64),
 ) -> AtRestBody<T> {
     let whole = spheroid_zone::<T>((a, c), (-FRAC_PI_2, FRAC_PI_2), Revolution::Full, tol());
@@ -81,7 +81,7 @@ fn egg<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
 }
 
 /// The brick of these sides, each in the spheroid's radius along it.
-fn block<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
+pub(crate) fn block<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
     (a, c): (f64, f64),
     [x, y, z]: Sides,
 ) -> AtRestBody<T> {
@@ -93,9 +93,9 @@ fn block<T: Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
     )
 }
 
-type Sides = [(f64, f64); 3];
+pub(crate) type Sides = [(f64, f64); 3];
 
-fn moved(body: &AtRestBody<f64>) -> AtRestBody<f64> {
+pub(crate) fn moved(body: &AtRestBody<f64>) -> AtRestBody<f64> {
     let turn = Affine3::rotation_about_axis(
         Point3::new(0.3, -0.2, 0.1),
         Vec3::new(0.3, 0.5, 0.7).normalize(),
@@ -105,12 +105,13 @@ fn moved(body: &AtRestBody<f64>) -> AtRestBody<f64> {
     finished("moved", topo::transform_rigid(body, &rigid).unwrap(), tol())
 }
 
-type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
+pub(crate) type Op =
+    fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
 
 /// `op` of the two, at rest, with its volume `want` within the measure's own
 /// bound and rounding, a part of the `parts` that it is summed from.
 #[track_caller]
-fn measures(
+pub(crate) fn measures(
     at: &str,
     op: Op,
     (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
@@ -134,15 +135,15 @@ fn measures(
 
 /// The volumes of a pair: the spheroid's, the other's and what they share.
 #[derive(Clone, Copy)]
-struct Volumes {
-    egg: f64,
-    other: f64,
-    shared: f64,
+pub(crate) struct Volumes {
+    pub(crate) egg: f64,
+    pub(crate) other: f64,
+    pub(crate) shared: f64,
 }
 
 /// Every op on the two measures its closed form.
 #[track_caller]
-fn every_op(at: &str, (e, o): (&AtRestBody<f64>, &AtRestBody<f64>), v: Volumes) {
+pub(crate) fn every_op(at: &str, (e, o): (&AtRestBody<f64>, &AtRestBody<f64>), v: Volumes) {
     let parts = v.egg + v.other;
     for (name, op, of, want) in [
         ("∪", topo::union as Op, (e, o), parts - v.shared),
@@ -184,7 +185,7 @@ fn half_chord(y: f64, z: f64) -> f64 {
 const Y: (f64, f64) = (-0.3, 0.35);
 const Z: (f64, f64) = (-0.32, 0.3);
 
-fn volumes((a, c): (f64, f64), sides: Sides, shared: f64) -> Volumes {
+pub(crate) fn volumes((a, c): (f64, f64), sides: Sides, shared: f64) -> Volumes {
     let unit = a * a * c;
     let block: f64 = sides.iter().map(|(lo, hi)| hi - lo).product();
     Volumes {

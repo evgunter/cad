@@ -422,7 +422,7 @@ pub(super) enum Root {
 }
 
 /// Whether a point's distance from `surface` along `carrier` is read here
-/// ([`height`]): on every surface of one reach, on a cone, and along a line
+/// ([`side_at`]): on every surface of one reach, on a cone, and along a line
 /// on a spheroid, whose reach no run of another carrier has yet.
 fn reads<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
     use geom::SurfaceKind::{Cone, Spheroid};
@@ -445,7 +445,7 @@ fn reading<T: Decide>(
         return RunReading::Unread;
     }
     let line = ConvexLine::of(surface, carrier);
-    let dist = |q| height(surface, q);
+    let dist = |q| side_at(surface, q);
     let read_root = !(root == Root::Held && line.is_some());
     let ends = (run.end, read_root.then_some(run.root));
     let pieces = || {
@@ -990,7 +990,7 @@ pub(super) fn end_reading<T: Decide>(
             let from_plane = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
             Some(crate::within_band::line_height(from_plane, t))
         }
-        _ => height(surface, carrier.eval(t)).map(|at| at.least),
+        _ => side_at(surface, carrier.eval(t)).map(|at| at.least),
     };
     dist.map_or(RunReading::Unread, |dist| end_at(dist, band))
 }
@@ -1692,7 +1692,7 @@ fn run_point<T: Decide>(dist: T, band: Band) -> Result<Sign, geom_core::Indeterm
 /// Whether a point is decided off the surface, as [`between`] reads one:
 /// never on a surface with no distance here.
 pub(super) fn off<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>, band: Band) -> bool {
-    height(surface, q).is_some_and(|at| {
+    side_at(surface, q).is_some_and(|at| {
         matches!(
             run_point(at.least, band),
             Ok(Sign::Positive | Sign::Negative)
@@ -1749,7 +1749,7 @@ pub(super) fn between<T: Decide>(
     band: Band,
 ) -> Between {
     let run = Run { root, end };
-    let dist = |q| height(surface, q);
+    let dist = |q| side_at(surface, q);
     let walk = || {
         let read = |t| dist(carrier.eval(t)).map(|at| run_point(at.least, band));
         // Both ends are read, so the record is alike from either end.
@@ -1771,11 +1771,11 @@ pub(super) fn between<T: Decide>(
     recorded_run(walk)
 }
 
-/// [`foot`]'s reading, and a spheroid's, whose distance is read
-/// from above by its distance to one of its points
-/// ([`geom::cover::beside_spheroid`]): a point read on is on, and one read
-/// off is, the two parting by a thirtieth beside the surface.
-fn height<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<Nearest<T>> {
+/// **How far a point stands off a surface, and to which side**: [`foot`]'s
+/// reading, and off a spheroid the distance to one of its points, which is
+/// no less than the point's own ([`geom::cover::beside_spheroid`]). Beside
+/// the surface it is more by a thirtieth at most.
+pub fn side_at<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<Nearest<T>> {
     if let geom::Surface::Spheroid { frame, radii } = *surface {
         return Some(Nearest::at(geom::cover::beside_spheroid(frame, radii, q)));
     }
@@ -1846,7 +1846,7 @@ fn cone_reach<T: Decide>(
 }
 
 /// **Which side of a surface a span leaves one of its ends to**
-/// ([`departure`]), by its distance from it ([`foot`]): along its normal, or
+/// ([`departure`]), by the surface's [`side_at`]: along its normal, or
 /// against it, or on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaves {
@@ -1861,7 +1861,8 @@ pub enum Leaves {
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no one [`reach`] here (a cone, a spline).
+    /// The surface has no one [`reach`] here and is no spheroid (a cone, a
+    /// spline).
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1883,7 +1884,7 @@ pub enum DepartureRefusal<E> {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its distance ([`foot`]; `name`, the caller's reading): its far end where that
+/// by its [`side_at`] (`name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
@@ -1910,7 +1911,7 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
-    if reach(surface).is_none() {
+    if reach(surface).is_none() && surface.kind() != geom::SurfaceKind::Spheroid {
         return Err(DepartureRefusal::Unread);
     }
     let (read, side) = k_stats::step(
@@ -2133,7 +2134,7 @@ where
     };
     let mut in_band = None;
     for t in samples {
-        let Some(at) = foot(&on, carrier.eval(t)) else {
+        let Some(at) = side_at(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
         match decide(name, Margin::of(at.least), band) {

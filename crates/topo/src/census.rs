@@ -4015,8 +4015,8 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
         OneCarrier::Distinct | OneCarrier::Unread(_) => return None,
     }
     // A point touch on the point lane's own carriers ([`point::face_face`]):
-    // a sphere and a plane, two spheres, or a spline wall on a plane
-    // (below). A sphere against any other
+    // a sphere or a spheroid and a plane, two spheres, or a spline wall on
+    // a plane (below). A sphere against any other
     // carrier is the locus lane's, whose coaxial circle this reading has
     // no contact for: only a line is one.
     let kind = |f: FaceKey| body.face(f).and_then(|d| Some(d.surface().ok()?.kind()));
@@ -4025,7 +4025,11 @@ fn pair_contact<T: geom_brep::ScalarLanes>(
             Some(geom::SurfaceKind::Sphere),
             Some(geom::SurfaceKind::Plane | geom::SurfaceKind::Sphere),
         )
-        | (Some(geom::SurfaceKind::Plane), Some(geom::SurfaceKind::Sphere)) => {
+        | (Some(geom::SurfaceKind::Spheroid), Some(geom::SurfaceKind::Plane))
+        | (
+            Some(geom::SurfaceKind::Plane),
+            Some(geom::SurfaceKind::Sphere | geom::SurfaceKind::Spheroid),
+        ) => {
             return Some(PairContact::Point);
         }
         _ => {}

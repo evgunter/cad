@@ -529,6 +529,9 @@ pub(crate) enum ChargeLever<T: geom_core::Real> {
     Formed(T),
     /// A spline chart's certified arm.
     Bound(f64),
+    /// A spheroid beside the vertex, whose radius is read as far as the
+    /// charge reads the bound ([`Self::charged`]).
+    Spheroid(geom_brep::BesideSpheroid<T>),
 }
 
 impl<T: geom_core::Real> geom_core::scalar_map::MapScalar<T> for ChargeLever<T> {
@@ -541,17 +544,29 @@ impl<T: geom_core::Real> geom_core::scalar_map::MapScalar<T> for ChargeLever<T> 
             Self::Read(lever) => ChargeLever::Read(lever.walked(walk)),
             Self::Formed(lever) => ChargeLever::Formed(lever.walked(walk)),
             Self::Bound(arm) => ChargeLever::Bound(*arm),
+            Self::Spheroid(beside) => ChargeLever::Spheroid(beside.walked(walk)),
         }
     }
 }
 
 impl<T: geom_core::Real> ChargeLever<T> {
-    /// The lever as a charge computes with it.
+    /// The lever as a computation holds it that reads the face at no known
+    /// slope: a spheroid's at any.
     pub(crate) fn held(self) -> geom_core::Held<T> {
         match self {
             Self::Read(lever) => geom_core::Held::read(lever),
             Self::Formed(lever) => geom_core::Held::bound_read(lever),
             Self::Bound(arm) => geom_core::Held::bound(arm),
+            Self::Spheroid(beside) => geom_core::Held::read(beside.radius()),
+        }
+    }
+
+    /// The lever as the charge of a ray leaving at `slope` within `reach`
+    /// computes with it.
+    fn charged(self, slope: T, reach: T) -> geom_core::Held<T> {
+        match self {
+            Self::Spheroid(beside) => geom_core::Held::read(beside.charged_radius(slope, reach)),
+            Self::Read(_) | Self::Formed(_) | Self::Bound(_) => self.held(),
         }
     }
 }
@@ -1120,8 +1135,8 @@ pub(crate) fn read_plane_side<T: Decide>(
 ///
 /// `lever` may be a bound, and the charge is then one.
 pub(crate) fn sagitta_charge<T: Decide>(slope: T, lever: ChargeLever<T>, reach: T) -> Held<T> {
+    let lever = lever.charged(slope, reach);
     let [slope, half, reach] = [slope, T::from_f64(0.5), reach].map(Held::read);
-    let lever = lever.held();
     let l = geom_core::Arithmetic::min(slope * half * lever, reach);
     slope * l - geom_core::Arithmetic::powi(l, 2) / lever
 }
@@ -1311,6 +1326,7 @@ impl<T: Decide> Tie<T> {
         let lever = match face.lever {
             None => None,
             Some(ChargeLever::Read(lever) | ChargeLever::Formed(lever)) => Some(lever),
+            Some(ChargeLever::Spheroid(beside)) => Some(beside.radius()),
             // A chart's bend is fitted, which this order does not read.
             Some(ChargeLever::Bound(_)) => return uncertified,
         };

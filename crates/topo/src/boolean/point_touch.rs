@@ -24,8 +24,8 @@
 //!
 //! **The lanes** are the ones the at-rest census confirms a point record
 //! on, read from its closed forms so the two never part
-//! (`census::point`'s [`Toward`] and [`Outside`]): a convex sphere on a
-//! plane it stands outside of, two convex spheres outside one another,
+//! (`census::point`'s [`Toward`] and [`Outside`]): a convex sphere or
+//! spheroid on a plane it stands outside of, two convex spheres outside one another,
 //! and a convex spline wall on a plane it stands outside of
 //! ([`WallOnPlane`], whose point and bend are a certificate's). Any other
 //! pair is none of this door's.
@@ -37,7 +37,9 @@
 //! of radius `ρ = 2√(2rm) + m` about the point is placed inside the
 //! face ([`clearance`]; `r` the smaller radius, read from above: `ρ` is
 //! twice the disc's own bound `√(2rm) + m`, and at `r = 1` it is 4e-4
-//! at ε = 1e-9). A wall's disc is the one its certificate encloses.
+//! at ε = 1e-9). A spheroid's `r` is its greatest radius of curvature at
+//! the touch, and its cap leans besides ([`Toward::cap`]). A wall's disc
+//! is the one its certificate encloses.
 //! Inside both faces, no edge of either comes within the
 //! band of the other carrier over the other face, so the pair carries no
 //! event. At a vertex of the sphere's face the plane's face holds the
@@ -81,14 +83,14 @@ pub(super) struct PointTouch {
 pub(in crate::boolean) enum Where {
     /// Inside both: a face–face record.
     Held,
-    /// At this vertex of the named operand's face, a sphere's, inside
-    /// the other face, a plane's: the vertex's own record.
+    /// At this vertex of the named operand's face, a sphere's or a
+    /// spheroid's, inside the other face, a plane's: the vertex's own record.
     AtVertex(Operand, VertexKey),
 }
 
 pub(super) const PAIRS: SearchSite = SearchSite::new(
     "bool_point_touch_pairs",
-    "the sphere, plane and spline face pairs whose boxes meet, read for a point touch",
+    "the sphere, spheroid, plane and spline face pairs whose boxes meet, read for a point touch",
 );
 
 /// Whether a face's carrier is one this door's lanes read.
@@ -99,13 +101,13 @@ pub(super) fn on_lane<T: geom_core::Real>(s: &geom::Surface<T>) -> bool {
 /// Two carriers on one of the door's lanes, as the census's closed
 /// forms read them.
 enum Form<T: geom_core::Real> {
-    /// A convex sphere and a plane: the sphere toward the plane's foot,
-    /// its centre's height over the plane's outward side, and whether
-    /// the sphere is A's.
+    /// A convex sphere or spheroid and a plane: the ball toward the
+    /// plane's foot, its centre's height over the plane's outward side, and
+    /// whether the ball is A's.
     OnPlane {
         toward: Toward<T>,
         height: T,
-        sphere_is_a: bool,
+        ball_is_a: bool,
     },
     /// Two convex spheres.
     Spheres(Outside<T>),
@@ -121,9 +123,9 @@ struct Read<T: geom_core::Real> {
 
 /// What sizes the near band, and what the second order is levered by.
 enum Bend<T: geom_core::Real> {
-    /// The sphere of the smaller radius, centre and radius, and its
-    /// curvature arm.
-    Sphere((Point3<T>, T), geom_core::Lever<T>),
+    /// The ball's cap, by its centre and [`Toward::cap`] (of two spheres,
+    /// the smaller's), and its curvature arm.
+    Ball((Point3<T>, T, Option<T>), geom_core::Lever<T>),
     /// The near arc's length, enclosed by the certificate that read the
     /// second order.
     Arc(f64),
@@ -143,47 +145,44 @@ fn read<T: geom_brep::ScalarLanes>(
             form: Form::Wall(wall),
         });
     }
-    let on_plane = |sphere: (Point3<T>, T, geom_core::Lever<T>),
-                    plane: (Point3<T>, geom_core::Vec3<T>, bool),
-                    sphere_is_a| {
-        let ((center, radius, arm), (origin, normal, outward)) = (sphere, plane);
+    let on_plane = |ball: Surface<T>, plane: (Point3<T>, geom_core::Vec3<T>, bool), ball_is_a| {
+        let (origin, normal, outward) = plane;
+        let foot = |center| plane_foot(origin, normal, center);
+        let (center, toward, arm) = match ball {
+            Surface::Sphere {
+                center,
+                radius,
+                arm,
+            } => (center, Toward::of(center, radius, foot(center)), arm),
+            Surface::Spheroid(ball) => (
+                ball.center,
+                Toward::of_spheroid(&ball, foot(ball.center)),
+                ball.arm,
+            ),
+            Surface::Plane { .. } => return None,
+        };
         let s = geom::plane_offset(origin, normal, center);
-        Read {
+        let (radius, lean) = toward.cap();
+        Some(Read {
             form: Form::OnPlane {
-                toward: Toward::of(center, radius, plane_foot(origin, normal, center)),
+                toward,
                 // A plane face of sense false has its material on the
                 // stored normal's side.
                 height: if outward { s } else { -s },
-                sphere_is_a,
+                ball_is_a,
             },
-            bend: Bend::Sphere((center, radius), arm),
-        }
+            bend: Bend::Ball((center, radius, lean), arm),
+        })
     };
     match (Surface::of(sa)?, Surface::of(sb)?) {
         (
-            Surface::Sphere {
-                center,
-                radius,
-                arm,
-            },
+            ball @ (Surface::Sphere { .. } | Surface::Spheroid(_)),
             Surface::Plane { origin, normal },
-        ) if sense_a => Some(on_plane(
-            (center, radius, arm),
-            (origin, normal, sense_b),
-            true,
-        )),
+        ) if sense_a => on_plane(ball, (origin, normal, sense_b), true),
         (
             Surface::Plane { origin, normal },
-            Surface::Sphere {
-                center,
-                radius,
-                arm,
-            },
-        ) if sense_b => Some(on_plane(
-            (center, radius, arm),
-            (origin, normal, sense_a),
-            false,
-        )),
+            ball @ (Surface::Sphere { .. } | Surface::Spheroid(_)),
+        ) if sense_b => on_plane(ball, (origin, normal, sense_a), false),
         (
             Surface::Sphere {
                 center: c1,
@@ -197,7 +196,7 @@ fn read<T: geom_brep::ScalarLanes>(
             },
         ) if sense_a && sense_b => Some(Read {
             form: Form::Spheres(Outside::of((c1, r1), (c2, r2))),
-            bend: Bend::Sphere((c1, r1.min(r2)), arm1.min(arm2)),
+            bend: Bend::Ball((c1, r1.min(r2), None), arm1.min(arm2)),
         }),
         _ => None,
     }
@@ -231,15 +230,15 @@ impl<T: geom_brep::ScalarLanes> Form<T> {
         }
     }
 
-    /// Which operand's face is the sphere's vertex arm's: the sphere of
-    /// a sphere and a plane.
-    fn sphere_on_plane(&self) -> Option<Operand> {
+    /// Which operand's face is the vertex arm's: the ball of a ball and a
+    /// plane.
+    fn ball_on_plane(&self) -> Option<Operand> {
         match self {
             Self::OnPlane {
-                sphere_is_a: true, ..
+                ball_is_a: true, ..
             } => Some(Operand::A),
             Self::OnPlane {
-                sphere_is_a: false, ..
+                ball_is_a: false, ..
             } => Some(Operand::B),
             Self::Spheres(_) | Self::Wall(_) => None,
         }
@@ -248,13 +247,14 @@ impl<T: geom_brep::ScalarLanes> Form<T> {
 
 impl<T: geom_core::Real> Bend<T> {
     /// How far the touch's point is placed clear of a boundary ([`clearance`]): a
-    /// ball's `ρ = 2√(2rm) + m` (module docs), `above` bounding its
-    /// radius from above, or the certificate's.
+    /// ball's `ρ = 2√(2rm) + m` (module docs) and twice what its cap leans,
+    /// `above` bounding each from above, or the certificate's.
     fn length(&self, above: impl Fn(Point3<T>, T) -> f64, band: Band) -> f64 {
         match *self {
-            Self::Sphere((center, radius), _) => {
+            Self::Ball((center, radius, lean), _) => {
                 let m = geom_brep::wall_touch::near_height(band);
-                2.0 * (2.0 * above(center, radius) * m).sqrt() + m
+                let lean = lean.map_or(0.0, |lean| 2.0 * above(center, lean) * m);
+                2.0 * (2.0 * above(center, radius) * m).sqrt() + m + lean
             }
             Self::Arc(arc) => arc,
         }
@@ -341,7 +341,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
         if gap.sign != Sign::Zero {
             return None;
         }
-        if let (Some(kappa), Bend::Sphere(_, arm)) = (read.form.kappa(), &read.bend)
+        if let (Some(kappa), Bend::Ball(_, arm)) = (read.form.kappa(), &read.bend)
             && !matches!(
                 decide(PairTouchRead::Kappa, Margin::sagitta(kappa, *arm), band),
                 Ok(Sign::Positive)
@@ -362,7 +362,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     };
     let point = (
         read.form.at().map(T::without_tangent),
-        read.form.sphere_on_plane(),
+        read.form.ball_on_plane(),
     );
     let at = placed((a, fa), (b, fb), point, read.bend.length(above, band), band)?;
     let touch = at.map(|at| PointTouch {
@@ -394,7 +394,7 @@ pub(super) fn given<T: geom_brep::ScalarLanes>(
         Some(read) => {
             let point = (
                 read.form.at().map(T::without_tangent),
-                read.form.sphere_on_plane(),
+                read.form.ball_on_plane(),
             );
             placed((a, fa), (b, fb), point, read.bend.length(above, band), band)
         }

@@ -37,11 +37,9 @@ fn corner<T: Decide>(p: T, [start, end]: [Bound; 2]) -> BoolSector<T> {
                 bend: ConicBend {
                     curvature: lay(b.0, T::zero(), at(bend)),
                     bounds: geom_brep::BendBounds::Planar {
-                        least: T::one(),
-                        reach: T::from_f64(core::f64::consts::FRAC_PI_2),
-                        rise: T::one(),
-                        arc: T::one(),
-                        lifts_to: T::from_f64(core::f64::consts::PI),
+                        reach: T::one().sin(),
+                        rise: T::one() - T::one().cos(),
+                        along: T::one().sin(),
                     },
                 },
                 arc: None,

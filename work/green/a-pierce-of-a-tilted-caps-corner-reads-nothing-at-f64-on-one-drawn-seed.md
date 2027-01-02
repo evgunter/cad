@@ -22,3 +22,7 @@ the cap (width 2.429e-3, `kind: 2`), `f64` reads `Nothing` and `Interval` refuse
 and that PR's head give the same. The row is on the slow list, and its seed is new in each run, so it can turn
 any PR red that asks for `topo`'s census rows. Until it is mended, replay the seed on main before you look for
 the cause in your own change.
+
+**A third seed (2027-01-02).** `CAD_FUZZ_SEED=0xe01857eea8d5bb8a CAD_FUZZ_EFFORT=1`: at ε 1e-12 the edge pierces
+3.783e-9 inside the cap (width 5.956e-5, `kind: 2`), `f64` reads `Nothing` and `Interval` refuses. Main at
+`dd113ab36ef` gives the same.

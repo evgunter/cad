@@ -91,7 +91,7 @@ is. What each part became:
   as a sphere's is, on the image sphere (`boolean::ops`'s
   `plane_cut_of_spheroid` and `cut_in_along`).
 - The curvature beside a cut is the least radius near its vertex and not of
-  the whole body (`curvature_arm::spheroid_radius_beside`), which refused
+  the whole body (`curvature_arm::BesideSpheroid`), which refused
   every cut at 1:100.
 - The loops' side is
   `a-spheroid-face-with-an-edge-aslant-has-no-loop-side`.

@@ -224,8 +224,8 @@ pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, cur
 pub use conic_distance::ConicDistanceRead;
 pub use contact::{ContactRead, EdgeOnRow};
 pub use curvature_arm::{
-    chart_curvature_arm, circle_curvature_arm, curvature_lever_arm, parallel_curvature_arm,
-    spheroid_radius_beside, uniform_curvature_arm, within_carrier_bend,
+    BesideSpheroid, chart_curvature_arm, circle_curvature_arm, curvature_lever_arm,
+    parallel_curvature_arm, uniform_curvature_arm, within_carrier_bend,
 };
 pub use curve_face::{
     CircleTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EdgeFacePose, EllipseTorusRead,
