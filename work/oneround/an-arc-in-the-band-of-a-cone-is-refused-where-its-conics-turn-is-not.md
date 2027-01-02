@@ -2,8 +2,9 @@
 id: an-arc-in-the-band-of-a-cone-is-refused-where-its-conics-turn-is-not
 kind: issue
 title: An arc within the band of a cone is refused where its conic's full turn leaves it
-status: open
+status: closed
 opened: 2027-01-02
+closed: 2027-01-02
 priority: P1
 cost: E
 ---
@@ -25,3 +26,9 @@ All twelve are in `zz_replay` on `oneround/cone-lost-poses-never-merge` (`5e6cd2
 **The cure to try**: in the cone's arm, ask the within-band reader before an extreme or the constant refuses in the gap. It can only turn a refusal into a `Lies` that is certified.
 
 **Done when** the twelve poses read `Lies`, in a row, and the table loses none to `Extreme` or `Constant`.
+
+## Closed 2027-01-02 (`oneround/cone-in-band-arc`)
+
+On a cone or a spheroid, a turn refused in the gap on its constant or its extreme hands the span to the within-band reader (`curve_face::pose::lies_past_the_gap`). What the reader holds is `Lies`, and anything else of its leaves the refusal as it was. The reader is not asked where the turn is definite, so no answer changes.
+
+The twelve poses read `Lies`. Three of them are `cone_band_rows::three_drawn_arcs_in_the_band_of_a_cone_lie_on_it`, and the places where an arc's answer turns are the other rows of that module. A spheroid refused the same arcs and is asked the same way. A long one is still refused: `the-within-band-reader-reads-a-spheroids-offset-too-long-by-its-radii`. Run again, the near-level table loses none to `Extreme` or `Constant` at any slope: at ε 1e-9 and slopes 2, 6, 20 and 60 the losses go from 13, 21, 74 and 62 to 6, 13, 72 and 60. Those left are the ladder's slack (`a-conic-nearly-on-a-cone-is-refused-on-the-quartic-ladders-slack`).
