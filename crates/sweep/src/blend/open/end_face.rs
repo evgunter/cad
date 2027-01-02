@@ -234,15 +234,18 @@ impl<T: Decide + Bounds> EndCut<T> {
             }
             (EndSection::Ellipse(ellipse), Some(spine)) => {
                 // Held at `face_a`'s foot, which stands off the spine along
-                // `toward_a`; its centre, the spine's crossing, runs off
-                // as the end face nears the spine.
-                let held = ellipse.through(foot_a, spine.toward_a).map_err(|_| {
-                    BlendError::SurgeryInvariant {
-                        at: EntityId::Vertex(vertex),
-                        detail: "an oblique end face's ellipse has no frame, though its normal \
+                // the band's own seam, its frame's axis in a bare vector;
+                // its centre, the spine's crossing, runs off as the end
+                // face nears the spine.
+                let out = UnitVec3::checked(spine.toward_a);
+                let held =
+                    ellipse
+                        .through(foot_a, out)
+                        .map_err(|_| BlendError::SurgeryInvariant {
+                            at: EntityId::Vertex(vertex),
+                            detail: "an oblique end face's ellipse has no frame, though its normal \
                                  and its major direction are unit and square",
-                    }
-                })?;
+                        })?;
                 round(held)?
             }
             (_, None) => {

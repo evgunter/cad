@@ -1422,7 +1422,8 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     } else {
         // Held level with the reach's pivot on the axis.
         let f = reach.foot_on(geom::Line { origin: o, dir: a });
-        let section = TiltedSection::new(n, a.get(), r)?;
+        // The plane's normal as it is held, a frame's axis in a bare vector.
+        let section = TiltedSection::new(UnitVec3::checked(n), a, r)?;
         let (e, _) = section.level_with(f, geom::plane_offset(q, n, f))?;
         PlaneCylinderSection::TiltedEllipse(e)
     };
@@ -2236,7 +2237,7 @@ pub fn cylinder_cylinder_section<T: Decide>(
     region: &ExtentBall<T>,
     band: Band,
 ) -> Result<EqualCylinderSection<T>, SectionError> {
-    use crate::pair_section::cylinders::ParallelSection;
+    use crate::pair_section::cylinders::{AxesCross, ParallelSection};
     use crate::{CcNode, CcStance, CylinderCylinderPose};
     let pose = CylinderCylinderPose::decide(c1, c2, &Reach::Ball(*region), band).ok_or(
         SectionError::WrongLane {
@@ -2257,13 +2258,20 @@ pub fn cylinder_cylinder_section<T: Decide>(
     }
     match pose.stance() {
         CcStance::Crossing {
+            foot,
+            normal,
+            pivot,
+            along,
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
-            let [e1, e2] = pose
-                .bisector_ellipses()
-                .unwrap_or_else(|| unreachable!("a bisector stance's pose states its ellipses"))?
-                .map(|e| e.curve);
+            let cross = AxesCross {
+                foot,
+                normal,
+                pivot,
+                along,
+            };
+            let [e1, e2] = pose.bisector_ellipses(cross)?.map(|e| e.curve);
             let nodes = pose.nodes();
             Ok(EqualCylinderSection::TwoEllipses {
                 e1,

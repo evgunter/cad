@@ -3286,6 +3286,8 @@ pub fn cap_transverse<T: Decide + Bounds>(
                      radius the headroom decided positive",
                 )
             })?;
+            // Both normalized above: unit by their construction.
+            let [n, tau] = [n, tau].map(UnitVec3::checked);
             geom_brep::TiltedSection::new(n, tau, minor)
                 .map(EndSection::Ellipse)
                 .map_err(|_| {

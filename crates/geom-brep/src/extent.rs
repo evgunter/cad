@@ -598,8 +598,9 @@ pub(crate) struct CommonPerpendicular<T: Real> {
     pub(crate) foot: Point3<T>,
     /// The reach's pivot on the first line ([`Reach::foot_on`]).
     pub(crate) pivot: Point3<T>,
-    /// How far `foot` stands along the first line from `pivot`: read as
-    /// a length, so it holds its digits however far off that is.
+    /// How far `foot` stands along the first line from `pivot`: a length
+    /// to a few `u/sin` of itself, where `foot`'s coordinates add the
+    /// rounding of their own size.
     pub(crate) along: T,
     /// Its unit direction, `a₁ × a₂` normalized.
     pub(crate) normal: Vec3<T>,

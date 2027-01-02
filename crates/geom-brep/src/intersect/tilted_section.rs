@@ -10,15 +10,15 @@
 //! takes a centre.
 
 use geom::Curve3;
-use geom_core::{Point3, Real, Size, Vec3};
+use geom_core::{Decide, Point3, Real, Size, UnitVec3, Vec3};
 
 use super::{SectionError, section_size, tilted_section_major};
 
 /// **A cylinder's tilted section, not yet placed**: its plane's unit
 /// normal `n`, its principal directions and its two sizes. It is placed
-/// by a point of its arc: a point it is known to pass through
-/// ([`Self::through`]), or the point level with where the section is read
-/// ([`Self::level_with`]).
+/// by a point of its arc: one it is known to pass through
+/// ([`Self::through`], [`Self::through_minor`]), or the one level with
+/// where the section is read ([`Self::level_with`]).
 ///
 /// With `û` the major direction and `v̂ = n × û` the minor, the point at
 /// eccentric anomaly `θ` stands off the axis along
@@ -27,9 +27,9 @@ use super::{SectionError, section_size, tilted_section_major};
 #[derive(Clone, Copy, Debug)]
 pub struct TiltedSection<T: Real> {
     /// The plane's unit normal.
-    n: Vec3<T>,
+    n: UnitVec3<T>,
     /// The cylinder's unit axis.
-    a: Vec3<T>,
+    a: UnitVec3<T>,
     /// `a·n`, the tilt's cosine, off zero.
     c: T,
     /// `û`.
@@ -45,15 +45,15 @@ pub struct TiltedSection<T: Real> {
 }
 
 impl<T: Real> TiltedSection<T> {
-    /// The section of the cylinder of radius `r` about the unit axis `a`
-    /// by a plane of unit normal `n`, decided neither square to the axis
-    /// nor along it.
+    /// The section of the cylinder of radius `r` about the axis `a` by a
+    /// plane of normal `n`, decided neither square to the axis nor along
+    /// it.
     ///
     /// # Errors
     ///
     /// [`SectionError::Size`] where the major semi-axis is no size.
-    pub fn new(n: Vec3<T>, a: Vec3<T>, r: Size<T>) -> Result<Self, SectionError> {
-        Self::at_tilt(n, a, a.dot(n), r)
+    pub fn new(n: UnitVec3<T>, a: UnitVec3<T>, r: Size<T>) -> Result<Self, SectionError> {
+        Self::at_tilt(n, a, a.get().dot(n.get()), r)
     }
 
     /// [`Self::new`] at a tilt whose cosine `c = a·n` the caller holds
@@ -64,9 +64,14 @@ impl<T: Real> TiltedSection<T> {
     /// # Errors
     ///
     /// As [`Self::new`].
-    pub(crate) fn at_tilt(n: Vec3<T>, a: Vec3<T>, c: T, r: Size<T>) -> Result<Self, SectionError> {
-        let u = tilted_section_major(n, a.cross(n));
-        let v = n.cross(u);
+    pub(crate) fn at_tilt(
+        n: UnitVec3<T>,
+        a: UnitVec3<T>,
+        c: T,
+        r: Size<T>,
+    ) -> Result<Self, SectionError> {
+        let u = tilted_section_major(n.get(), a.get().cross(n.get()));
+        let v = n.get().cross(u);
         Ok(Self {
             n,
             a,
@@ -76,7 +81,7 @@ impl<T: Real> TiltedSection<T> {
             // copysign-mint: owed — the cone section's in-plane direction turned by the sign of c, the
             // normal's axial component; the nominal census not re-asked since it arrived;
             // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-            w: v.cross(a) * c.unit_sign(),
+            w: v.cross(a.get()) * c.unit_sign(),
             // `c` is decided off zero and `|c| ≤ 1`, so `r/|c| ≥ r`: a
             // size wherever it is bounded.
             major: section_size(r.get() / c.abs(), "tilted ellipse's major semi-axis")?,
@@ -99,30 +104,45 @@ impl<T: Real> TiltedSection<T> {
     /// The plane's unit normal, which the ellipse winds about.
     #[must_use]
     pub fn normal(&self) -> Vec3<T> {
-        self.n
+        self.n.get()
     }
+}
 
-    /// **The section held at `at`, a point it passes through** whose unit
-    /// direction off the axis is `out`: `out`'s components along `ŵ` and
-    /// `v̂` are the point's anomaly. Its parameter is zero there.
+impl<T: Decide> TiltedSection<T> {
+    /// **The section held at `at`, a point it passes through** that stands
+    /// off the axis along `out`, square to it: `out`'s components along
+    /// `ŵ` and `v̂` are the point's anomaly. Its parameter is zero there.
     ///
     /// # Errors
     ///
     /// [`SectionError::Carrier`] where the ellipse has no frame.
-    pub fn through(&self, at: Point3<T>, out: Vec3<T>) -> Result<Curve3<T>, SectionError>
-    where
-        T: geom_core::Decide,
-    {
+    pub fn through(&self, at: Point3<T>, out: UnitVec3<T>) -> Result<Curve3<T>, SectionError> {
+        debug_assert!(
+            geom_core::RigidMotion::square_to_rounding(self.a, out.get()),
+            "a point of the wall stands off its axis square to it"
+        );
+        let out = out.get();
         self.held_at(at, (out.dot(self.w), out.dot(self.v)))
+    }
+
+    /// **The section held at `at`, its minor vertex along `v̂`**: the
+    /// anomaly `π/2`, whose pair is exact.
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::Carrier`] where the ellipse has no frame.
+    pub(crate) fn through_minor(&self, at: Point3<T>) -> Result<Curve3<T>, SectionError> {
+        self.held_at(at, (T::zero(), T::one()))
     }
 
     /// **The section held at its point on the ruling level with the pivot
     /// `f`**, a point of the axis `height` over the plane, held off its
-    /// major vertices.
+    /// major vertices; with that point's anomaly as `(cos θ₀, sin θ₀)`.
     ///
     /// Level with `f`, the section's anomaly has
-    /// `cos θ = ξ = −height / (r·(ŵ·n))`, read at the pivot's scale: `ξ`
-    /// divides by `ŵ·n`, of order one, not by the tilt `c`. `cos θ₀` is
+    /// `cos θ = ξ = −height / (r·(ŵ·n))`, read at the pivot's scale:
+    /// `ŵ·n` is the tilt's sine, which vanishes only on a plane square to
+    /// the axis. `cos θ₀` is
     /// `ξ` held to `±(1 − |c|/2)`, so `sin θ₀ ≥ √(|c|/2)` and no root of a
     /// difference with one widens its enclosure; of the two points,
     /// `sin θ₀ ≥ 0`. Where `ξ` is held the anchor steps along its ruling
@@ -134,8 +154,7 @@ impl<T: Real> TiltedSection<T> {
     /// `work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
     /// The anchor stands on the wall and the plane to the rounding of
     /// `f`, `r` and `height`, and its pair is its anomaly on the frame
-    /// minted from `û` by construction. Answers the section and that pair,
-    /// `(cos θ₀, sin θ₀)`.
+    /// minted from `û` by construction.
     ///
     /// # Errors
     ///
@@ -144,12 +163,9 @@ impl<T: Real> TiltedSection<T> {
         &self,
         f: Point3<T>,
         height: T,
-    ) -> Result<(Curve3<T>, (T, T)), SectionError>
-    where
-        T: geom_core::Decide,
-    {
+    ) -> Result<(Curve3<T>, (T, T)), SectionError> {
         let (c, r) = (self.c, self.minor.get());
-        let wn = self.w.dot(self.n);
+        let wn = self.w.dot(self.n.get());
         let one = T::one();
         let xi = T::zero() - height / (r * wn);
         let held = one - c.abs() * T::from_f64(0.5);
@@ -164,18 +180,15 @@ impl<T: Real> TiltedSection<T> {
         let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
         let rho = self.w * c0 + self.v * s0;
         let s = r * wn * excess / c;
-        let section = self.held_at(f + rho * r + self.a * s, (c0, s0))?;
+        let section = self.held_at(f + rho * r + self.a.get() * s, (c0, s0))?;
         Ok((section, (c0, s0)))
     }
 
     /// The section held at `at`, its anomaly's `(cos, sin)` `phase`.
-    fn held_at(&self, at: Point3<T>, phase: (T, T)) -> Result<Curve3<T>, SectionError>
-    where
-        T: geom_core::Decide,
-    {
+    fn held_at(&self, at: Point3<T>, phase: (T, T)) -> Result<Curve3<T>, SectionError> {
         Ok(Curve3::ellipse_anchored_at(
             at,
-            self.n,
+            self.n.get(),
             self.u,
             (self.major, self.minor),
             phase,
