@@ -199,7 +199,7 @@ fn torus() -> pncad::topo::AtRestBody<f64> {
 /// its middle, where it is `width` across: two rational walls of six knot
 /// spans each. A leaf blade, or any swept section with a rounded side.
 fn lens_loft(width: f64) -> pncad::topo::AtRestBody<f64> {
-    let tol = Tol::witness();
+    let tol = run_tol();
     let section = |half: f64| -> Vec<ProfileLoop<f64>> {
         let arc = |q: f64, p: Point2<f64>| Via { q: p2(0.0, q), p };
         let ridge = Open
@@ -279,7 +279,7 @@ fn tessellation(c: &mut Criterion) {
     }
     group.measurement_time(Duration::from_secs(3));
     let mesh = |body: &pncad::topo::AtRestBody<f64>| {
-        tessellate(black_box(body), black_box(1e-3), Tol::witness()).expect("the lens tessellates")
+        tessellate(black_box(body), black_box(1e-3), run_tol()).expect("the lens tessellates")
     };
     // A bound is held under its wall's numbers, so a first tessellation is
     // of a loft whose numbers no iteration has had: each a nanometre wider.
