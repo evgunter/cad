@@ -133,7 +133,10 @@ and a family is spliced into a written one as `[a, …xs]`, or as
 `[a, …xs less xs[k]]` for all of it but a member. A left-out key is read
 as a member's is: one outside the family's range, or of other indices
 than the family's, is unresolved and typed, and the members that stay
-keep their own keys and names. Every reader of
+keep their own keys and names. An edit that points the entry at another
+family without writing its left-out keys keeps what each says, by its own
+indices where the new family has them, and refuses where that is not
+known. Every reader of
 a `Bodies` takes any of these. A list of one builds that body, and an
 empty one builds the typed empty body, so a family whose count reaches 1
 or 0 still builds. *Not yet:* naming a written-out list so that several

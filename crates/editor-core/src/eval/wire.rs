@@ -5092,6 +5092,7 @@ fn member_at<'v, T: topo::AtRestPolicy + Decide>(
                 seat: key.seat,
                 left_out: None,
             },
+            held: None,
             key: key.at.clone(),
             over: members.over.to_vec(),
         });

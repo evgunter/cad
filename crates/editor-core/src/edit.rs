@@ -3357,6 +3357,22 @@ pub enum EditError {
         /// What is wrong with the read.
         fault: crate::node::InputFault,
     },
+    /// **A key that nothing says a member or a row of the family read
+    /// for**: its counts are of other indices (DESIGN `[repetition.keys]`).
+    /// Refused where an edit points a list's entry at another family without
+    /// writing the keys that it leaves out, and one of them neither names
+    /// there what it named before nor has that family's indices; and where a
+    /// split or an inline would carry a key whose index stays behind.
+    KeyOfOthers {
+        /// The node whose key it is.
+        node: SpokenNode,
+        /// Where the key stands.
+        at: crate::KeySeat,
+        /// The index that each count of the key is of, in order.
+        key: Vec<SpokenVar>,
+        /// The family's indices, outermost first; none for one body.
+        over: Vec<SpokenVar>,
+    },
     /// `SetMembers` aimed at a node that has no list input — a
     /// subtract's operands are named slots,
     /// and replacing "the list" of a node that has none is not a
@@ -4659,6 +4675,17 @@ impl EditError {
             | Self::SeatUnread { node } => {
                 *node = node.respoken(doc);
             }
+            Self::KeyOfOthers {
+                node,
+                at: _,
+                key,
+                over,
+            } => {
+                *node = node.respoken(doc);
+                for var in key.iter_mut().chain(over) {
+                    *var = var.respoken(doc);
+                }
+            }
             Self::SlotVarKind {
                 node,
                 var,
@@ -5027,6 +5054,34 @@ impl EditError {
                 let (refused, recourse) = fault.refused_and_recourse();
                 say!(f, by.mention(node), format_args!(" {refused}: {fault}"))?;
                 tail.recourse(f, format_args!("{recourse}"))
+            }
+            Self::KeyOfOthers {
+                node,
+                at,
+                key,
+                over,
+            } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    format_args!(" cannot say which member {at} is: its key is by "),
+                    by.spoken_vars_as("index", key),
+                )?;
+                if over.is_empty() {
+                    f.write_str(", and what it is read of is one body")?;
+                } else {
+                    say!(
+                        f,
+                        ", and the members there are told apart by ",
+                        by.spoken_vars_as("index", over)
+                    )?;
+                }
+                tail.recourse(
+                    f,
+                    format_args!(
+                        "write the list's entry again with its key, or make the operation again"
+                    ),
+                )
             }
             Self::PoseShape { slot, fault, .. } => {
                 // A seat, which is no step's argument.
@@ -8922,6 +8977,66 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     Ok(())
 }
 
+/// **A left-out key as an edit leaves it that points its entry at a family
+/// over `over`** and does not write the key (DESIGN `[repetition.keys]`).
+/// `was` is the indices of the family that the entry read, `None` where that
+/// is gone. `None` where nothing says which member or row is meant.
+///
+/// - A key of the family it was read in is re-pointed by place, where that
+///   keeps what it named: a member a member, and a row a row.
+/// - Any other says what it is of by its own indices. Where they are among
+///   `over`, each count is of its own, in whatever order the key has them;
+///   where only some are, nothing says which member is meant.
+/// - Where none is there and the family it was of is gone, a key as long as
+///   `over` is taken for a member's, by place: whether it named a member or a
+///   row is not known.
+fn left_out_again(
+    key: &[crate::KeyCount<VarId>],
+    was: Option<&[VarId]>,
+    over: &[VarId],
+) -> Option<Vec<crate::KeyCount<VarId>>> {
+    // More counts than the family has indices is the rank rule's to refuse
+    // ([`Node::input_fault`]).
+    if key.len() > over.len() {
+        return Some(key.to_vec());
+    }
+    let is_of = |key: &[crate::KeyCount<VarId>], over: &[VarId]| {
+        crate::is_key_of(key.iter().map(crate::KeyCount::index), over, true)
+    };
+    let by_place = || {
+        (over.iter().zip(key))
+            .map(|(&of, &crate::KeyCount { count, .. })| crate::KeyCount { of, count })
+            .collect()
+    };
+    let member = key.len() == over.len();
+    if let Some(was) = was.filter(|was| is_of(key, was)) {
+        return ((key.len() == was.len()) == member).then(by_place);
+    }
+    if key.iter().all(|at| !over.contains(&at.of)) {
+        return (was.is_none() && member).then(by_place);
+    }
+    let mut key = key.to_vec();
+    key.sort_by_key(|at| over.iter().position(|&index| index == at.of));
+    is_of(&key, over).then_some(key)
+}
+
+/// The refusal of a key of `node` of the indices `of`, for a family over
+/// `over` ([`EditError::KeyOfOthers`]), spoken in `doc`.
+pub(crate) fn key_of_others<P: Clone + crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: RecipeNodeId,
+    at: crate::KeySeat,
+    (of, over): (&[VarId], &[VarId]),
+) -> EditError {
+    let spoken = |vars: &[VarId]| vars.iter().map(|&var| doc.spoken_var(var)).collect();
+    EditError::KeyOfOthers {
+        node: doc.spoken(node),
+        at,
+        key: spoken(of),
+        over: spoken(over),
+    }
+}
+
 /// **[`DocEdit::SetParam`] at an operand** (DM6): `read` lowered as an
 /// insert lowers it ([`lower_seat`]) and written over the node's read,
 /// under every check the insert door makes of a node ([`write_reads`]).
@@ -8993,58 +9108,29 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
     if let Some(body) = rewritten.body_read_mut(slot) {
         body.at = at;
     }
-    // The keys that an entry leaves out are not in the read written, so each
-    // is of what is now read, by place, where that keeps what it named: a
-    // member a member, and a row a row. One of another family's indices has
-    // named nothing since, and stays as it is if this family is the one it
-    // was of. Where neither holds, nobody has said which member is left out,
-    // and the edit is refused.
+    // The keys that an entry leaves out are not in the read written.
     let was = (doc.node(node).and_then(|held| held.body_read(slot)))
         .and_then(|read| doc.family_indices(read.read));
-    let left_out_again = |at: crate::KeySeat, key: &[crate::KeyCount<VarId>]| {
+    let less = (rewritten.family_read(slot)).map_or_else(Vec::new, <[_]>::to_vec);
+    for (left_out, key) in less.iter().enumerate() {
         let unresolved = || EditError::OperandUnresolved {
             node: spoken(),
             slot: SlotId::Operand(slot),
             read: Box::new(read.clone()),
         };
         let over = new.family_indices(var).ok_or_else(unresolved)?;
-        let of: Vec<VarId> = key.iter().map(|at| at.of).collect();
-        let is_of =
-            |over: &[VarId]| crate::is_key_of(key.iter().map(crate::KeyCount::index), over, true);
-        let (by_place, as_it_is) = match &was {
-            // A key gone with its family is taken for a member's alone.
-            None => (key.len() == over.len(), false),
-            Some(was) if is_of(was) => {
-                let member = |over: &[VarId]| key.len() == over.len();
-                (member(was) == member(&over), false)
-            }
-            Some(_) => (false, is_of(&over)),
-        };
-        // More counts than the family has indices is the rank rule's to
-        // refuse ([`Node::input_fault`]).
-        if as_it_is || key.len() > over.len() {
-            Ok(of)
-        } else if by_place {
-            Ok(over[..key.len()].to_vec())
-        } else {
-            Err(EditError::IndexedRead {
-                node: spoken(),
-                fault: crate::node::InputFault::KeyOfOthers { at },
-            })
+        let again = left_out_again(key, was.as_deref(), &over).ok_or_else(|| {
+            let of: Vec<VarId> = key.iter().map(|at| at.of).collect();
+            let at = crate::KeySeat {
+                seat: slot,
+                left_out: Some(left_out),
+            };
+            key_of_others(doc, node, at, (&of, &over))
+        })?;
+        if let Some(held) = rewritten.left_out_mut(slot, left_out) {
+            *held = again;
         }
-    };
-    let rewritten = rewritten.try_map_slots(
-        |payload, _, _| Ok(payload.clone()),
-        &mut |&slot| Ok::<_, EditError>(slot),
-        &mut |_, &read| Ok(read),
-        &mut |at, _, key| {
-            if at.seat == slot && at.left_out.is_some() {
-                left_out_again(at, key)
-            } else {
-                Ok(key.iter().map(|at| at.of).collect())
-            }
-        },
-    )?;
+    }
     let record = write_reads(doc, new, reported, node, rewritten)?;
     Ok(EditRecord {
         fresh: lowering.finish(new)?,
@@ -12556,14 +12642,15 @@ fn count_by_place<P: Clone + crate::program::ProfilePayload>(
     if !matches!(slot, SlotId::Index { .. } | SlotId::LeftOut { .. }) {
         return;
     }
-    let read = (new.nodes_mut().get_mut(&id))
-        .and_then(|node| node.key_count_mut(slot))
-        .map(|(read, k, _)| (read, k));
-    let Some(index) = read.and_then(|(read, k)| new.family_indices(read)?.get(k).copied()) else {
+    let Some(mut node) = new.nodes.get(&id).cloned() else {
         return;
     };
-    if let Some((_, _, at)) = (new.nodes_mut().get_mut(&id)).and_then(|n| n.key_count_mut(slot)) {
+    let Some((read, k, at)) = node.key_count_mut(slot) else {
+        return;
+    };
+    if let Some(&index) = (new.family_indices(read).as_ref()).and_then(|over| over.get(k)) {
         at.of = index;
+        new.nodes_mut().insert(id, node);
     }
 }
 

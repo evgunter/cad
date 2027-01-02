@@ -597,7 +597,7 @@ impl<S: crate::expr::Slot + Eq> Eq for Bodies<S> where S::Read: Eq {}
 /// A person writes a key by position, `xs[2]`, and the door that writes
 /// the read fills each index in.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(bound(serialize = "", deserialize = ""))]
+#[serde(bound(serialize = "", deserialize = ""), deny_unknown_fields)]
 pub struct KeyCount<S: crate::expr::Slot> {
     /// The index: its id, or as authored `None` for the family's index at
     /// this count's place.

@@ -2065,11 +2065,25 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                     seat: editor_core::OperandSlot::Member(1),
                     left_out: Some(0),
                 },
+                held: None,
                 key: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
                 over: vec![
                     editor_core::VarId::new(0, tagged(4)),
                     editor_core::VarId::new(0, tagged(2)),
                 ],
+            },
+        ),
+        row(
+            "MemberKeyUnfit/Held",
+            NodeErrorKind::MemberKeyUnfit {
+                input: RecipeNodeId::new(0, tagged(3)),
+                at: editor_core::KeySeat {
+                    seat: editor_core::OperandSlot::Body,
+                    left_out: None,
+                },
+                held: Some(editor_core::VarId::new(0, tagged(5))),
+                key: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
+                over: vec![editor_core::VarId::new(0, tagged(4))],
             },
         ),
         row(
@@ -2080,6 +2094,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                     seat: editor_core::OperandSlot::Body,
                     left_out: None,
                 },
+                held: None,
                 key: vec![(editor_core::VarId::new(0, tagged(2)), 1)],
                 over: Vec::new(),
             },

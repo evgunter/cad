@@ -12,9 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::{
     Bodies, BodyRead, Coord, Dimension, DocEdit, EditError, EvalOptions, Evaluation, Formula,
-    InputFault, KeyCount, KeySeat, Node, NodeErrorKind, Operand, OperandSlot, PersistError,
-    ProfileDoc, RecipeNodeId, SeatRead, SlotId, SlotValue, SnapshotError, SourceFault, Spell,
-    SplitError, TargetAxis, VarDecl, VarDef, VarId, VarName,
+    KeyCount, KeySeat, Node, NodeErrorKind, Operand, OperandSlot, PersistError, ProfileDoc,
+    RecipeNodeId, SeatRead, SlotId, SlotValue, SnapshotError, SourceFault, Spell, SplitError,
+    TargetAxis, VarDecl, VarDef, VarId, VarName,
 };
 use geom_core::Tol;
 use test_utils::fuzz;
@@ -328,35 +328,23 @@ fn a_pose_read_outside_a_node_is_of_its_member_or_of_none() {
 /// **A seat pointed at another family, its keys not written**: a key that
 /// named a member names one there, at the same counts, and a row a row; where
 /// the two families do not allow it the edit is refused, and says which key.
-/// With the first family gone, nobody can say which it named: a key as long as
-/// the new family's is a member's, and any other is refused. Red if a member
-/// left out comes to leave out a row.
+/// With the first family gone and a key of none of the new one's indices,
+/// nobody can say which it named: a key as long as the new family's is a
+/// member's, and any other is refused. Red if a member left out comes to leave
+/// out a row.
 #[test]
 fn a_seat_pointed_at_another_family_keeps_a_member_a_member() {
     let (doc, block) = doc();
-    let (doc, _, row) = fixture::row(doc, block, ("m", 3), TargetAxis::X, 2.0);
+    let (doc, m, row) = fixture::row(doc, block, ("m", 3), TargetAxis::X, 2.0);
     let (doc, _, column) = fixture::row(doc, block, ("n", 3), TargetAxis::Y, 2.0);
-    let (doc, _, cells) = grid(doc, block, ["i", "j"]);
-    let (doc, _, others) = grid(doc, block, ["p", "q"]);
+    let (doc, [i, j], cells) = grid(doc, block, ["i", "j"]);
+    let (doc, over, others) = grid(doc, block, ["p", "q"]);
     let less = |family| listing(vec![Spell::less(family, vec![vec![count(1)]])]);
-    let refused = |doc: &ProfileDoc, list, read: RecipeNodeId| match doc
-        .apply(&repointed(list, read), Tol::witness())
-        .err()
-    {
-        Some(EditError::IndexedRead { fault, .. }) => fault,
-        other => panic!("{other:?}"),
-    };
-    let at = KeySeat {
-        seat: OperandSlot::Member(0),
-        left_out: Some(0),
-    };
-    let of_others = InputFault::KeyOfOthers { at };
-    assert!(of_others.to_string().contains("left-out member 1 at"));
 
     let (member, list) = insert(doc.clone(), less(row));
     let (row_gone, _) = step(member.clone(), DocEdit::DeleteNode { id: row });
     for doc in [member, row_gone] {
-        assert_eq!(refused(&doc, list, cells), of_others);
+        assert_of_others(&doc, list, cells, (&[m], &[i, j]));
         let (doc, _) = step(doc, repointed(list, column));
         let rest = BTreeSet::from([[0, 0], [0, 4]]);
         assert_eq!(corners(&run(&doc), list), rest, "all but member 1");
@@ -364,16 +352,148 @@ fn a_seat_pointed_at_another_family_keeps_a_member_a_member() {
     }
 
     let (rows, list) = insert(doc, less(cells));
-    assert_eq!(refused(&rows, list, row), of_others);
+    assert_of_others(&rows, list, row, (&[i], &[m]));
     let (moved, _) = step(rows.clone(), repointed(list, others));
     let rest = BTreeSet::from([[0, 0], [0, 2], [4, 0], [4, 2]]);
     assert_eq!(corners(&run(&moved), list), rest, "all but row 1");
     let (gone, _) = step(rows, DocEdit::DeleteNode { id: cells });
-    assert_eq!(
-        refused(&gone, list, others),
-        of_others,
-        "a row, or a member"
+    assert_of_others(&gone, list, others, (&[i], &over));
+}
+
+/// The edit that points `list`'s entry at `read` is refused for the key that
+/// it leaves out, as one of the indices `key` for a family over `over`, and
+/// the sentence names both.
+#[track_caller]
+fn assert_of_others(
+    doc: &ProfileDoc,
+    list: RecipeNodeId,
+    read: RecipeNodeId,
+    (key, over): (&[VarId], &[VarId]),
+) {
+    let refused = doc.apply(&repointed(list, read), Tol::witness()).err();
+    let Some(refused) = refused else {
+        panic!("the edit lands")
+    };
+    let EditError::KeyOfOthers {
+        at,
+        key: found,
+        over: keyed,
+        ..
+    } = &refused
+    else {
+        panic!("{refused:?}")
+    };
+    let left_out = Some(0);
+    let seat = OperandSlot::Member(0);
+    assert_eq!(*at, KeySeat { seat, left_out });
+    let ids = |vars: &[editor_core::SpokenVar]| vars.iter().map(|var| var.id()).collect::<Vec<_>>();
+    assert_eq!((&ids(found)[..], &ids(keyed)[..]), (key, over));
+    let said = editor_core::Said(&refused, editor_core::Speaker::of(doc));
+    let said = said.sentence().to_string();
+    let list = |vars: &[VarId]| {
+        let index = |&var| match doc.var_name(var) {
+            Some(name) => format!("index {name}"),
+            None => format!("index {var}"),
+        };
+        vars.iter().map(index).collect::<Vec<_>>().join(", then ")
+    };
+    for part in [
+        "left-out member 1 at its".to_owned(),
+        format!("by {}, and", list(key)),
+        format!("told apart by {}.", list(over)),
+    ] {
+        assert!(said.contains(&part), "{part}: {said}");
+    }
+}
+
+/// The keys that `list`'s first entry leaves out: each count's index and its
+/// number.
+fn left_out(doc: &ProfileDoc, list: RecipeNodeId) -> Vec<Vec<(VarId, i64)>> {
+    let read = held(doc, list, OperandSlot::Member(0));
+    let Some(Node::Assemble {
+        members: Bodies::Spelled(entries),
+    }) = doc.node(list)
+    else {
+        panic!("{read:?}")
+    };
+    let number = |at: &KeyCount<VarId>| {
+        let read = BodyRead::keyed(at.of, vec![at.clone()]);
+        let written = doc.written_body(&read, Operand::Var(at.of));
+        (at.of, written.at[0].count.as_integer().expect("a number"))
+    };
+    let key = |key: &Vec<KeyCount<VarId>>| key.iter().map(number).collect();
+    entries[0].left_out().iter().map(key).collect()
+}
+
+/// **A left-out key says what it is of by its own indices**, where it is no
+/// key of the family that its entry read, or that one is gone: pointed at
+/// another family over them, each count is of its own index, in the order
+/// that the family has them now, and a row that is one there is taken. With
+/// some of its indices there and some not, the edit is refused. Red if the
+/// counts are taken by place.
+#[test]
+fn a_left_out_key_is_read_by_its_own_indices() {
+    let (doc, block, at, xs) = nested();
+    let [k, j] = at;
+    let (doc, ys) = fixture::family_of(doc, block, vec![slide(TargetAxis::X, k, 2.0)]);
+    let less = |key: Vec<Formula>| listing(vec![Spell::less(xs, vec![key])]);
+    let gone = |doc: &ProfileDoc| step(doc.clone(), DocEdit::DeleteNode { id: xs }).0;
+
+    let (member, list) = insert(doc.clone(), less(vec![count(2), count(1)]));
+    let [_, stale] = turned(member.clone(), at);
+    let [_, after] = turned(gone(&member), at);
+    for doc in [&gone(&stale), &after, &stale] {
+        let (doc, _) = step(doc.clone(), repointed(list, ys));
+        assert_eq!(left_out(&doc, list), [[(j, 1), (k, 2)]]);
+        assert_kept(&doc);
+    }
+    let (apart, _) = step(gone(&member), seated(j, 3, None));
+    let (lost, _) = step(apart, DocEdit::DeleteVar { var: j.into() });
+    let (lost, other) = fixture::index_of(lost, "h", count(3), Some(k));
+    assert_of_others(&lost, list, ys, (&[k, j], &[k, other]));
+
+    let (row, list) = insert(doc, less(vec![count(1)]));
+    for doc in [row.clone(), gone(&row)] {
+        let (doc, _) = step(doc, repointed(list, ys));
+        assert_eq!(left_out(&doc, list), [[(k, 1)]]);
+        assert_eq!(corners(&run(&doc), list), BTreeSet::from([[0, 0], [4, 0]]));
+    }
+    // The inner index alone is no row's.
+    let [_, turned] = turned(gone(&row), at);
+    assert_of_others(&turned, list, ys, (&[k], &[j, k]));
+}
+
+/// **A stale key that a named source holds is said as the source's**, whose
+/// definition is where it is mended; the node that reads the source has no
+/// key. Red if the refusal points at the node's seat.
+#[test]
+fn the_refusal_of_a_sources_key_names_the_source() {
+    let (doc, block, at, xs) = nested();
+    let (doc, one) = declared(doc, "one", BodyRead::member(xs, &[2, 1]));
+    let face = editor_core::all_faces(&run(&doc), block)[0].clone();
+    let face = Operand::select(BodyRead::plain(block), vec![face]);
+    let mirror = Node::Mirror {
+        body: BodyRead::plain(one),
+        plane: editor_core::pose::RoleRead::plain(fixture::plane(face)),
+    };
+    let (doc, mirror) = insert(doc, mirror);
+    let [_, turned] = turned(doc, at);
+    let refused = refusal(&turned, mirror);
+    assert!(
+        matches!(refused, NodeErrorKind::MemberKeyUnfit { held: Some(held), .. } if held == one),
+        "{refused:?}"
     );
+    let said = editor_core::Said(&refused, editor_core::Speaker::of(&turned));
+    let said = said.sentence().to_string();
+    assert!(said.starts_with("one names a member of"), "{said}");
+    assert!(said.contains("Recourse: redefine one: write"), "{said}");
+    let mended = DocEdit::DefineVar {
+        var: one.into(),
+        def: VarDecl::source(BodyRead::member(xs, &[1, 2])),
+        fresh: Vec::new(),
+    };
+    let (mended, _) = step(turned, mended);
+    assert!(fixture::own_failure(&run(&mended), mirror).is_none());
 }
 
 /// **A left-out key that names nothing is taken only by the family that its
@@ -384,26 +504,11 @@ fn a_stale_left_out_key_is_pointed_only_at_its_own_family() {
     let (doc, block, over, xs) = nested();
     let (doc, u) = declared(doc, "u", BodyRead::plain(xs));
     let (doc, _, cells) = grid(doc, block, ["p", "q"]);
-    let (doc, _, others) = grid(doc, block, ["r", "s"]);
+    let (doc, onto, others) = grid(doc, block, ["r", "s"]);
     let (doc, list) = insert(doc, less_through(u, vec![count(2), count(1)]));
     let (doc, _) = step(doc, redefined(u, cells));
     assert_unfit(&doc, list, &over, &doc.family_indices(u).unwrap());
-    let refused = doc.apply(&repointed(list, others), Tol::witness()).err();
-    assert!(
-        matches!(
-            refused,
-            Some(EditError::IndexedRead {
-                fault: InputFault::KeyOfOthers {
-                    at: KeySeat {
-                        left_out: Some(0),
-                        ..
-                    }
-                },
-                ..
-            })
-        ),
-        "{refused:?}"
-    );
+    assert_of_others(&doc, list, others, (&over, &onto));
     let (doc, _) = step(doc, repointed(list, xs));
     let copies = BTreeSet::from([[0, 0], [2, 0], [4, 0]]);
     assert_eq!(corners(&run(&doc), list), copies);
@@ -626,10 +731,7 @@ fn a_split_and_an_inline_carry_a_key() {
     // member read's, and a left-out key's.
     let stays = |doc: &ProfileDoc, key: Option<usize>| match split(doc).err() {
         Some(SplitError::PartEdit { error }) => match *error {
-            EditError::IndexedRead {
-                fault: InputFault::KeyOfOthers { at },
-                ..
-            } => assert_eq!(at.left_out, key),
+            EditError::KeyOfOthers { at, .. } => assert_eq!(at.left_out, key),
             other => panic!("{other:?}"),
         },
         other => panic!("{other:?}"),

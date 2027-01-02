@@ -187,40 +187,54 @@ pub(crate) fn shown_by(
     var: VarId,
     at: &[KeyCount<VarId>],
 ) -> Option<ReadBody> {
+    found_by(doc, reader, var, at).map(|(shown, _)| shown)
+}
+
+/// [`shown_by`], and whether it is what the read names: `false` where an
+/// indexed read names no member, and what is shown is the family's whole.
+pub(crate) fn found_by(
+    doc: &Doc<ProfileProgram>,
+    reader: RecipeNodeId,
+    var: VarId,
+    at: &[KeyCount<VarId>],
+) -> Option<(ReadBody, bool)> {
     match doc.var(var)?.def() {
         VarDef::Output { node, port } => {
-            let members = || match at {
+            let members = match at {
                 [] => None,
                 at => members_read(doc, reader, *node, at),
             };
+            let found = at.is_empty() || members.is_some();
             let covers = if matches!(doc.node(*node)?, Node::Split { .. }) {
                 let half = |member| half_body(member, *port);
-                match members().or_else(|| every_member(doc, *node)) {
+                match members.or_else(|| every_member(doc, *node)) {
                     Some(members) => Covers::Only(members.into_iter().map(half).collect()),
                     None => Covers::all(),
                 }
             } else {
-                members().map_or_else(Covers::all, |members| {
+                members.map_or_else(Covers::all, |members| {
                     Covers::Only(members.into_iter().collect())
                 })
             };
-            Some(ReadBody {
+            let shown = ReadBody {
                 node: *node,
                 covers,
                 piece: None,
-            })
+            };
+            Some((shown, found))
         }
-        VarDef::Select(select) => shown_by(doc, reader, select.body.read, &select.body.at),
-        VarDef::Pick(pick) => Some(ReadBody {
-            piece: Some(pick.clone()),
-            ..shown_by(doc, reader, pick.placement, &[])?
-        }),
+        VarDef::Select(select) => found_by(doc, reader, select.body.read, &select.body.at),
+        VarDef::Pick(pick) => {
+            let (copy, found) = found_by(doc, reader, pick.placement, &[])?;
+            let piece = Some(pick.clone());
+            Some((ReadBody { piece, ..copy }, found))
+        }
         // A source is read as the body it reads, a member by the source's
         // own indices where the reader's are none; a chain that repeats
         // (which no door admits) reaches nothing, so the walk ends.
         VarDef::Source(body) if doc.source_root(var).is_some() => {
             let at = if at.is_empty() { &body.at[..] } else { at };
-            shown_by(doc, reader, body.read, at)
+            found_by(doc, reader, body.read, at)
         }
         _ => None,
     }

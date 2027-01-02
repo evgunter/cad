@@ -664,7 +664,6 @@ pub fn input_fault_tag(fault: &pncad::document::InputFault) -> &'static str {
         F::LeftOutTwice { .. } => "left_out_twice",
         F::SplicedMember { .. } => "spliced_member",
         F::LeftOutRow { .. } => "left_out_row",
-        F::KeyOfOthers { .. } => "key_of_others",
     }
 }
 
@@ -686,6 +685,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::PoseShape { .. } => "pose_shape",
         EditError::AxisLine { .. } => "axis_line",
         EditError::IndexedRead { .. } => "indexed_read",
+        EditError::KeyOfOthers { .. } => "key_of_others",
         EditError::SetMembersOnNonList { .. } => "set_members_on_non_list",
         EditError::SetLoftSectionsOnNonLoft { .. } => "set_loft_sections_on_non_loft",
         EditError::LoftShape { .. } => "loft_shape",
@@ -1370,7 +1370,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
         EditError::AxisLine { fault, .. } => Some(line_fault_tag(fault)),
         EditError::IndexedRead { fault, .. } => Some(input_fault_tag(fault)),
-        EditError::SetMembersOnNonList { .. } => None,
+        EditError::KeyOfOthers { .. } | EditError::SetMembersOnNonList { .. } => None,
         EditError::SetLoftSectionsOnNonLoft { .. } => None,
         // What is wrong with the loft is the arm.
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),

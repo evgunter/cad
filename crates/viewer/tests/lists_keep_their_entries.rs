@@ -1327,6 +1327,65 @@ fn a_re_pick_writes_a_stale_key_again() {
     assert_eq!(of, [j, k]);
 }
 
+/// **A re-pick opens empty on a key of a split's half**, which is one body
+/// and has no members: a mirror of `u[1]`, where `u` comes to read the half.
+/// Red if the tool holds the half, which is what the read shows while it
+/// names nothing.
+#[test]
+fn a_re_pick_opens_empty_on_a_key_of_a_half() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("halved", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let family = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    let plane = common::cut_across(&mut session, a, 0.01);
+    let target = a.into();
+    lands(
+        &mut session,
+        SessionOp::AddSplit { target, plane },
+        "the cut",
+    );
+    let doc = session.committed_doc();
+    let halves = |node: &RecipeNodeId| matches!(doc.node(*node), Some(Node::Split { .. }));
+    let split = doc.ids().into_iter().find(halves).expect("the split");
+    let face = pncad::select::all_faces(session.evaluation().expect("a run"), a);
+    let source = |read: Operand| pncad::document::VarDecl::source(BodyRead::plain(read));
+    let declare = DocEdit::DeclareVar {
+        name: pncad::document::VarName::new("u").expect("a name"),
+        def: source(family.into()),
+    };
+    let doc = pncad::document::apply(doc, &declare, tol).expect("declared");
+    let doc = doc.doc;
+    let u = doc.var_named("u").expect("declared");
+    let face = Operand::select(BodyRead::plain(a), vec![face[0].clone()]);
+    let plane = Operand::Pose(Box::new(pncad::document::pose::PoseDef::Plane { face }));
+    let mirror = Node::Mirror {
+        body: BodyRead::indexed(u, vec![Formula::count(1)]),
+        plane: pncad::document::pose::RoleRead::plain(plane),
+    };
+    let (doc, mirror) = common::inserted(&doc, mirror, tol);
+    let slot = pncad::document::OperandSlot::Body;
+    let opens = |doc: &Doc<ProfileProgram>| {
+        let mut session = common::inline_without_door(doc.clone(), tol);
+        session.pump();
+        let tool = viewer::combine::RepickTool::aimed(doc, mirror, slot, tol);
+        let tool = tool.expect("a re-pick writes the slot");
+        let tool = tool.reading(doc, session.evaluation());
+        tool.reads(doc, session.evaluation()).is_some()
+    };
+    assert!(opens(&doc), "the member it reads");
+    let half = Operand::Output {
+        node: split,
+        port: 0,
+    };
+    let redefine = DocEdit::DefineVar {
+        var: u.into(),
+        def: source(half),
+        fresh: Vec::new(),
+    };
+    let doc = pncad::document::apply(&doc, &redefine, tol).expect("redefined");
+    assert!(!opens(&doc.doc), "a key of one body");
+}
+
 /// A family of three and a box beside it, in a space of their own, that a
 /// `⊔` lists; `copies` world copies of that, the first the product's; and a
 /// box standing in each member. The document, the family, the `⊔`, the box

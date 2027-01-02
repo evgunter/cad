@@ -367,6 +367,7 @@ fn witness(class: C, tol: Tol) -> K {
                 seat: crate::OperandSlot::Member(1),
                 left_out: Some(0),
             },
+            held: None,
             key: vec![(crate::VarId::new(2, 0), 1)],
             over: vec![crate::VarId::new(3, 1), crate::VarId::new(2, 0)],
         },

@@ -472,6 +472,8 @@ fn a_seat_read_is_serialized_as_an_inserts_is() {
         r#"{"role": "Xy"}"#,
         r#"{"read": {"Node": "3:0000000000000007"}, "at": []}"#,
         r#"{"read": {"Node": "3:0000000000000007"}, "at": [], "role": "Xy"}"#,
+        // A count's index misspelt, which would leave the count by place.
+        r#"{"read": {"Node": "3:0000000000000007"}, "at": [{"index": "4:0000000000000007", "count": {"Integer": 1}}]}"#,
     ] {
         assert!(
             serde_json::from_str::<SeatRead>(broken).is_err(),

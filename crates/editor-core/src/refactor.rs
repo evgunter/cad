@@ -861,8 +861,7 @@ fn remap_with_selects(
         let less = node.family_read(seat).unwrap_or_default();
         let less = (less.iter().enumerate()).map(|(k, key)| (Some(k), key));
         for (left_out, key) in std::iter::once((None, &read.at)).chain(less) {
-            let at = crate::KeySeat { seat, left_out };
-            (key.iter()).try_for_each(|count| vars.index(at, count.of).map(drop))?;
+            vars.key_indices(crate::KeySeat { seat, left_out }, read.read, key)?;
         }
     }
     // A strut's end crosses at the piece the carried profile draws: the
@@ -934,12 +933,7 @@ fn remap_with_selects(
             unreachable!("asked of a selection")
         };
         let body = rd_output(slot, select.body.read)?;
-        let at = source
-            .written_body(&select.body, crate::Operand::Var(body))
-            .at
-            .into_iter()
-            .map(|at| vars.key_count(slot, at, |count| mapped(slot, var, count)))
-            .collect::<Result<Vec<_>, _>>()?;
+        let at = vars.key(slot, &select.body, |count| mapped(slot, var, count))?;
         let names = select
             .names
             .iter()
@@ -1074,12 +1068,7 @@ fn resourced(
         return rd_output(slot, var).map(crate::Operand::Var);
     };
     let read = resourced(source, vars, slot, body.read, rd_output, mapped, out_map)?;
-    let at = source
-        .written_body(body, read.clone())
-        .at
-        .into_iter()
-        .map(|at| vars.key_count(slot, at, |count| mapped(slot, var, count)))
-        .collect::<Result<Vec<_>, _>>()?;
+    let at = vars.key(slot, body, |count| mapped(slot, var, count))?;
     Ok(crate::Operand::source(crate::BodyRead::keyed(read, at)))
 }
 
@@ -2441,6 +2430,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::PoseShape { .. }
             | EditError::AxisLine { .. }
             | EditError::IndexedRead { .. }
+            | EditError::KeyOfOthers { .. }
             | EditError::SetMembersOnNonList { .. }
             | EditError::SetLoftSectionsOnNonLoft { .. }
             | EditError::LoftShape { .. }
@@ -2923,6 +2913,10 @@ enum RemapMiss {
     Key {
         /// Where the key stands.
         at: crate::KeySeat,
+        /// The index that each count of the key is of, in order.
+        key: Vec<VarId>,
+        /// The indices of what it reads, outermost first; none for one body.
+        over: Vec<VarId>,
     },
     /// An assertion's value reading an output no live operation
     /// defines: a stranded measured value, which the carry cannot
@@ -3285,26 +3279,44 @@ struct VarCarry<'s> {
 }
 
 impl VarCarry<'_> {
-    /// **The index that a count of the key at `at` is of, in the target**:
-    /// it crosses with its binder.
-    fn index(&self, at: crate::KeySeat, of: VarId) -> Result<VarId, RemapMiss> {
-        self.map.get(&of).copied().ok_or(RemapMiss::Key { at })
+    /// **The index that each count of `key` is of, in the target**: it
+    /// crosses with its binder. The key is of a read of `read`, and stands at
+    /// `at`.
+    fn key_indices(
+        &self,
+        at: crate::KeySeat,
+        read: VarId,
+        key: &[crate::KeyCount<VarId>],
+    ) -> Result<Vec<VarId>, RemapMiss> {
+        let of = key.iter().map(|count| self.map.get(&count.of).copied());
+        of.collect::<Option<_>>().ok_or_else(|| RemapMiss::Key {
+            at,
+            key: key.iter().map(|count| count.of).collect(),
+            over: self.source.family_indices(read).unwrap_or_default(),
+        })
     }
 
-    /// **One count of the key of a definition read at `seat`, as the target
-    /// writes it**: its index carried, its formula by `mapped`.
-    fn key_count(
+    /// **The key of a definition's read `body`, read at `seat`, as the target
+    /// writes it**: the index of each count carried, its formula by `mapped`.
+    fn key(
         &self,
         seat: crate::OperandSlot,
-        at: crate::KeyCount<Formula>,
+        body: &crate::BodyRead<VarId>,
         mapped: impl Fn(Formula) -> Result<Formula, RemapMiss>,
-    ) -> Result<crate::KeyCount<Formula>, RemapMiss> {
+    ) -> Result<Vec<crate::KeyCount<Formula>>, RemapMiss> {
         let left_out = None;
-        let of = (at.of)
-            .map(|of| self.index(crate::KeySeat { seat, left_out }, of))
-            .transpose()?;
-        let count = mapped(at.count)?;
-        Ok(crate::KeyCount { of, count })
+        let of = self.key_indices(crate::KeySeat { seat, left_out }, body.read, &body.at)?;
+        let written = self
+            .source
+            .written_body(body, crate::Operand::Var(body.read));
+        (of.into_iter().zip(written.at))
+            .map(|(of, at)| {
+                Ok(crate::KeyCount {
+                    of: Some(of),
+                    count: mapped(at.count)?,
+                })
+            })
+            .collect()
     }
 
     /// `reads` with the carried index variables beside them: a name's
@@ -4446,11 +4458,8 @@ pub fn split(
                     read: Box::new(crate::Operand::Var(var)),
                 }),
             },
-            RemapMiss::Key { at } => SplitError::PartEdit {
-                error: Box::new(EditError::IndexedRead {
-                    node: doc.spoken(old),
-                    fault: crate::node::InputFault::KeyOfOthers { at },
-                }),
+            RemapMiss::Key { at, key, over } => SplitError::PartEdit {
+                error: Box::new(crate::edit::key_of_others(doc, old, at, (&key, &over))),
             },
             RemapMiss::PayloadRead { var } => SplitError::PartEdit {
                 error: Box::new(EditError::PayloadUnresolvedVar {
@@ -5426,11 +5435,8 @@ pub fn inline(
                     read: Box::new(crate::Operand::Var(var)),
                 }),
             },
-            RemapMiss::Key { at } => InlineError::Edit {
-                error: Box::new(EditError::IndexedRead {
-                    node: part.spoken(old),
-                    fault: crate::node::InputFault::KeyOfOthers { at },
-                }),
+            RemapMiss::Key { at, key, over } => InlineError::Edit {
+                error: Box::new(crate::edit::key_of_others(&part, old, at, (&key, &over))),
             },
             RemapMiss::PayloadRead { var } => InlineError::Edit {
                 error: Box::new(EditError::PayloadUnresolvedVar {

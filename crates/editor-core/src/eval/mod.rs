@@ -3307,6 +3307,9 @@ pub enum NodeErrorKind {
         input: RecipeNodeId,
         /// Where the key stands, or the operand that it is read by way of.
         at: crate::KeySeat,
+        /// The named variable whose definition the key stands in, where that
+        /// is where it is mended; `None` for a key of the node's own.
+        held: Option<crate::VarId>,
         /// The key: each count's value, with the index that it is of.
         key: Vec<(crate::VarId, i64)>,
         /// The family's indices, outermost first; none for one body.
@@ -4308,6 +4311,7 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MemberKeyUnfit {
                 input,
                 at,
+                held,
                 key,
                 over,
             } => {
@@ -4319,34 +4323,26 @@ impl crate::spoken::Say for NodeErrorKind {
                     }
                     Ok(())
                 });
-                let named = format_args!("{at} names a member of ");
-                if over.is_empty() {
-                    say!(
-                        f,
-                        named,
-                        by.node(*input),
-                        " by ",
-                        key,
-                        format_args!(
-                            ", and that is one body. {}",
-                            crate::sentence::Recourse("read it whole")
-                        )
-                    )
-                } else {
-                    say!(
-                        f,
-                        named,
-                        by.node(*input),
-                        " by ",
-                        key,
-                        ", and its members are told apart by ",
-                        by.vars_as("index", over),
-                        format_args!(
-                            ". {}",
-                            crate::sentence::Recourse("write that key again, for the member meant")
-                        )
-                    )
+                match held {
+                    Some(held) => say!(f, by.said_var(*held))?,
+                    None => write!(f, "{at}")?,
                 }
+                say!(f, " names a member of ", by.node(*input), " by ", key)?;
+                if over.is_empty() {
+                    f.write_str(", and that is one body. ")?;
+                } else {
+                    let over = by.vars_as("index", over);
+                    say!(f, ", and its members are told apart by ", over, ". ")?;
+                }
+                let mend = match over[..] {
+                    [] => "read it whole",
+                    _ => "write that key again, for the member meant",
+                };
+                let mend = match held {
+                    Some(held) => sentence!("redefine ", by.said_var(*held), ": ", mend),
+                    None => crate::Sentence::from(mend),
+                };
+                say!(f, crate::sentence::Recourse(mend))
             }
             Self::MemberLeftOut { input, at, fault } => {
                 let at: Vec<String> = at.iter().map(i64::to_string).collect();
@@ -9199,6 +9195,7 @@ where
                 NodeErrorKind::MemberKeyUnfit {
                     input,
                     at: unfit.seat,
+                    held: unfit.held,
                     key,
                     over: unfit.over,
                 },

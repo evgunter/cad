@@ -21,3 +21,10 @@ The kernel writes such a read already (`Operand::Select`, by
 body, so it is a body and its names, or names read in the body that the slot
 reads now. Found by the review of PR 11540, at `selection` and `open`; `walls`
 is by reading.
+
+The gap also leaves a refusal without its mend. Where a fillet, a chamfer or a
+draft selects in a member `xs[2]` and that read names no member any more (a
+count came down, `member_out_of_range`; the family's indices changed,
+`member_key_unfit`), the recourse is to write the key again. No Python edit
+writes it: the key is in the selection, which `set_param` does not take. Found
+by the review of PR 11510, by reading.

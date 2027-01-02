@@ -1961,17 +1961,6 @@ pub enum InputFault {
         /// Which of its left-out keys covers the row, from 0.
         key: usize,
     },
-    /// **A key that nothing says a member or a row of the family read
-    /// for**: its counts are of other indices (DESIGN
-    /// `[repetition.keys]`), and what it named there is no guide. Refused
-    /// where an edit points a list's entry at another family and does not
-    /// write the key it leaves out, unless that named a member there and
-    /// names one here, or a row and a row; and where a split or an inline would carry a key whose
-    /// index stays behind.
-    KeyOfOthers {
-        /// Where the key stands.
-        at: crate::KeySeat,
-    },
 }
 
 impl InputFault {
@@ -1999,10 +1988,6 @@ impl InputFault {
             Self::LeftOutRow { .. } => (
                 "cannot leave that row out",
                 "take the entry out of the list, or leave out members of its row",
-            ),
-            Self::KeyOfOthers { .. } => (
-                "cannot say which member that is",
-                "write the list's entry again with its key, or make the operation again",
             ),
         }
     }
@@ -2049,10 +2034,6 @@ impl core::fmt::Display for InputFault {
                 "the entry at its {seat} reads one row and leaves all of it out, by left-out \
                  member {}",
                 crate::operand::ordinal(*key)
-            ),
-            Self::KeyOfOthers { at } => write!(
-                f,
-                "{at} is by a key of other indices than those of the family that it reads"
             ),
         }
     }
@@ -2103,11 +2084,6 @@ pub enum ListFault {
         /// Which of its left-out keys covers the row, from 0.
         key: usize,
     },
-    /// [`InputFault::KeyOfOthers`].
-    KeyOfOthers {
-        /// Where the key stands.
-        at: crate::KeySeat,
-    },
 }
 
 impl InputFault {
@@ -2131,7 +2107,6 @@ impl InputFault {
             Self::LeftOutTwice { seat, key } => ListFault::LeftOutTwice { seat, key },
             Self::SplicedMember { seat } => ListFault::SplicedMember { seat },
             Self::LeftOutRow { seat, key } => ListFault::LeftOutRow { seat, key },
-            Self::KeyOfOthers { at } => ListFault::KeyOfOthers { at },
         }
     }
 }
@@ -2155,7 +2130,6 @@ impl From<ListFault> for InputFault {
             ListFault::LeftOutTwice { seat, key } => Self::LeftOutTwice { seat, key },
             ListFault::SplicedMember { seat } => Self::SplicedMember { seat },
             ListFault::LeftOutRow { seat, key } => Self::LeftOutRow { seat, key },
-            ListFault::KeyOfOthers { at } => Self::KeyOfOthers { at },
         }
     }
 }
@@ -4302,6 +4276,33 @@ impl<P, S: Slot> Node<P, S> {
                 Some((family.read.clone(), k as usize, count))
             }
             _ => None,
+        }
+    }
+
+    /// **The key that the splice at list seat `seat` leaves out, `left_out`th
+    /// from 0** ([`Self::family_read`]), exclusive.
+    pub(crate) fn left_out_mut(
+        &mut self,
+        seat: crate::OperandSlot,
+        left_out: usize,
+    ) -> Option<&mut Vec<crate::KeyCount<S>>> {
+        use crate::OperandSlot as O;
+        let (
+            Node::Union { members }
+            | Node::Intersect { members }
+            | Node::Assemble { members }
+            | Node::Subtract { tool: members, .. },
+            O::Member(at) | O::Cut(at),
+        ) = (self, seat)
+        else {
+            return None;
+        };
+        let crate::Bodies::Spelled(entries) = members else {
+            return None;
+        };
+        match entries.get_mut(at)? {
+            crate::Spell::All { less, .. } => less.get_mut(left_out),
+            crate::Spell::One(_) => None,
         }
     }
 

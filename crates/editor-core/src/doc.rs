@@ -1107,6 +1107,8 @@ impl ReadIndex {
 pub(crate) struct UnfitKey {
     /// Where the key stands, or the operand that it is read by way of.
     pub seat: crate::KeySeat,
+    /// The named variable whose definition the key stands in, if any.
+    pub held: Option<VarId>,
     /// The family read.
     pub read: VarId,
     /// The key.
@@ -3404,6 +3406,7 @@ impl<P> Doc<P> {
         let unfit = |seat, left_out, read, key: &[crate::KeyCount<VarId>], row| {
             self.unfit_key(read, key, row).map(|over| UnfitKey {
                 seat: crate::KeySeat { seat, left_out },
+                held: None,
                 read,
                 key: key.to_vec(),
                 over,
@@ -3439,8 +3442,9 @@ impl<P> Doc<P> {
                     _ => continue,
                 };
                 let key = unfit(seat, None, body.read, &body.at, false);
-                if key.is_some() {
-                    return key;
+                if let Some(key) = key {
+                    let held = self.var_name(var).map(|_| var);
+                    return Some(UnfitKey { held, ..key });
                 }
                 front.push((seat, body.read));
             }
