@@ -2,8 +2,9 @@
 id: rational-wall-cell-grid-costs-more-than-the-whole-patch-schedule
 kind: issue
 title: on rational skinned walls the per-cell grid builds more cells than the whole-patch schedule (held < 1)
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -86,3 +87,22 @@ The direction it gave: `v_cuts` means both "where the bound is read" and "a mand
 ## The witness left the tour (DEMOS, 2026-12-26)
 
 `lily_leaf_b` and `lily_leaf_c` are swept along their arc by `path_sweep` now (PR 11511), so their walls are tori and no rational skin, and the table above is of the scene before that. **The three sepals are the witness that is left**: in the nightly's release-budget sweep (run 51902506956) `lily_sepal_a` reads `held` 0.5x and `split` 0.8x, 8,725 of its 8,774 triangles on its two rational walls. `lily_leaf_a` reads `held` 0.9x, on 24,718 triangles.
+
+## Closed (2026-12-26)
+
+A cut of the cell table is where the bound is read, and only a crease is a
+line of the lattice. The bands are the runs of cells that lay the fewest
+nodes (`nurbs_cert`, `Run::banded`). The boundary's chords were the other
+half: they were held to the face's one worst step, and are now held to the
+steps of the rows of cells that they run beside.
+
+Triangles at a delta of 1e-1, 1e-2 and 1e-3:
+
+| body | before | after |
+|---|---|---|
+| a lens-section leaf (nine stations) | 602, 2194, 7560 | 32, 406, 3734 |
+| a round lofted straight | 980, 3308, 10508 | 108, 316, 2604 |
+| a round lofted to half its radius | 5316, 21556, 72084 | 220, 3796, 33780 |
+
+No wall of these has more cells than the whole-patch schedule, so `held` is at
+least 1 (`mesh`'s `spline_wall_counts` pins that, not the counts).

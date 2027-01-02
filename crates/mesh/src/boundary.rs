@@ -64,6 +64,27 @@ pub(crate) fn loop_half_edges(
     Ok(out)
 }
 
+/// The points of the face's vertices, loop by loop, each at every
+/// traversal that starts at it.
+pub(crate) fn face_vertex_points(
+    body: &Body<f64>,
+    face: FaceKey,
+) -> Result<Vec<geom_core::Point3<f64>>, TessellateError> {
+    let f = body
+        .get_face(face)
+        .ok_or(TessellateError::MissingEntity { what: "face" })?;
+    let mut out = Vec::new();
+    for &lk in core::iter::once(&f.outer).chain(&f.rings) {
+        for (hek, ..) in loop_half_edges(body, lk, face)? {
+            let at = body
+                .get_half_edge(hek)
+                .and_then(|he| topo::readback::vertex_point(body, he.start).ok());
+            out.push(at.ok_or(TessellateError::MissingEntity { what: "vertex" })?);
+        }
+    }
+    Ok(out)
+}
+
 /// The undirected key of the edge `(a, b)`: endpoints ascending.
 ///
 /// One home for the spelling every edge census in this crate uses —

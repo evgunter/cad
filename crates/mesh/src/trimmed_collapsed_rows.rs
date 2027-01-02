@@ -584,32 +584,48 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // the bytes main pinned before it.
     let pinned: [u64; 13] = [
         // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
-        0xc976_8ddf_bbb2_055a,
+        // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen.
+        0xcfd8_f0a3_a3d4_1498,
         // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
-        0x60c1_86c7_1ed8_4884,
+        // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion), 8 positions moved by 2.2e-16 m, and
+        // PR 11713 (a stored direction is a unit vector), positions identical: triangles re-chosen.
+        0xb492_7dec_4c63_24b8,
         // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
-        0x3193_6cc1_ae44_d2bb,
+        // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion), 8 positions moved by 2.2e-16 m, and
+        // PR 11713 (a stored direction is a unit vector), positions identical: triangles re-chosen.
+        0x0c17_0dfb_04d6_188f,
         // Re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
-        0x83bd_f2fa_2ba6_b96a,
-        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
-        0x21ab_fe1c_2f56_3876,
-        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
-        0x6d11_feca_bac6_8c01,
-        // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
-        0x549f_68c8_643c_73e5,
+        // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion): 8 positions
+        // moved by 2.2e-16 m, triangles re-chosen.
+        0x32ce_512c_57b1_505e,
+        // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion), 763 positions moved by 4.4e-16 m at most, and
+        // PR 11713 (a stored direction is a unit vector), positions identical: triangles re-chosen.
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0xdb23_8b4d_ed72_2c99,
+        // Re-taken after PR 11642 (no door takes twelve numbers as a rigid motion), 1,028 positions moved by 4.4e-16 m at most, and
+        // PR 11713 (a stored direction is a unit vector), positions identical: triangles re-chosen.
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0x42e5_4854_873c_2b43,
+        // Re-taken after PR 11713 (a stored direction is a unit vector): positions identical, triangles re-chosen.
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0x2e85_993c_8113_3f2e,
         // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
         0x4e72_791f_c1bb_da04,
         // Re-taken after PR 10790 (every frame a rotation): positions identical, triangles re-chosen.
         0x4db3_44ad_494b_6452,
         // Re-taken after PR 10790: 254 positions moved by 4.4e-16 m at most, of 3,947,
         // and 201 triangles re-chosen.
-        0x5438_4b68_8a26_4cce,
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0xa991_3bc3_5fdf_3a9f,
         // Pinned unjudged at main's reading: it moved before 2026-12-21 for a reason
         // not found (`work/green/main-red-the-last-lunes-mesh-digest-moved-before-206ab86912.md`),
         // and again at PR 10790, as the lune above.
-        0x3143_2e8a_5817_395f,
-        0x549d_4a30_3cc8_ade3,
-        0x1dc9_1d50_2da7_ed68,
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0x79aa_c5ce_5566_8462,
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0xf8b2_94ba_c3e8_33c8,
+        // Re-taken after PR 11638 (rows and chords sized from what each row of cells is charged): fewer triangles.
+        0xd48e_261e_7532_c04d,
     ];
     let got: Vec<u64> = the_class()
         .iter()

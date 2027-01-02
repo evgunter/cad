@@ -2,8 +2,9 @@
 id: a-long-helical-wall-meshes-far-under-its-delta
 kind: issue
 title: a six-turn helical sweep's walls mesh 26x under their delta, one cell row per 1.7 mm along a 5.3 m wall
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -111,3 +112,39 @@ be the same mechanism.
 - 2026-12-26 — **Re-banded P1** (TESSLANE orchestrator; Ev, in chat: whatever would be likely to cause a perceptible lag in a very common situation is P1 at least). The spring in `projectbox` takes 158 ms at a δ of its diagonal over 1000 and 419 ms at 1/3000 (109k and 303k triangles, release, 4 vCPU), nearly all of it triangles that the surface does not need. Springs and threads are everyday parts, and a longer one costs in proportion.
 
 - 2026-12-29 — the tour's spring moved out of `projectbox` into a cell of its own, `springs` (`demos/tour/src/springs.rs`; LOFTMATCH). It is four turns there, on a 0.05 m radius, with a 0.02 m wire, and beside it stands one swept along a screw, whose walls are screw fits. The rows quoted above are the old spring's.
+
+## Closed (2026-12-26): what it was
+
+Neither reading above was the cause. Measured on the six-turn spring:
+
+- **The per-cell bounds are tight.** The wall has a cell a span, 190 of them,
+  and the worst one's `muv` is 2.11 against 1.92 sampled, its `mvv` 255
+  against 240.
+- **The rows were sized for a lattice wider than the wall.** `muu` is zero, so
+  the split chose a `u` step of 1.4 to 5 times the wall's own width, and the
+  `v` step was solved against that step: the twist was charged for a column
+  that does not exist.
+- **The rails were chorded at the whole wall's worst step.** They carried
+  most of the triangles.
+- The narrow-column raise and the one face-wide `lattice_metric` were not it.
+
+A step is now solved against the column that is there
+(`NurbsFaceBound::steps_within`), and a wall that is one column all along has
+no node, so it spends delta whole (`NurbsCellGrid::shape`).
+
+| body | delta | before | after | worst certificate | worst deviation |
+|---|---|---|---|---|---|
+| the spring | 1e-1 | 3420 | 516 | 0.33 delta | 0.10 delta |
+| | 1e-2 | 10788 | 2414 | 0.43 delta | 0.16 delta |
+| | 1e-3 | 69052 | 53172 | 0.20 delta | 0.06 delta |
+| a leaf from a tight sheath to a long blade | 1e-1 | 5824 | 400 | 0.93 delta | 0.42 delta |
+| | 1e-2 | 25930 | 4504 | 0.24 delta | 0.10 delta |
+| | 1e-3 | 94150 | 40168 | 0.26 delta | 0.10 delta |
+
+**What is left at 1e-3 is the certificate's.** The wall no longer fits one
+column there, so it is a lattice again: sized at `LATTICE_SHARE` of delta, a
+cell's half certifies at an eighth of it, and the certificate reads 2.2 times
+the sampled deviation. The twist is what asks for it: with `muv` scaled to a
+half and to a tenth in the sizing, a version of this change laid 29652 and 9892
+triangles in place of 53172. The share is
+`work/tesslane/the-nurbs-lattice-share-is-not-chosen-by-measurement.md`'s.

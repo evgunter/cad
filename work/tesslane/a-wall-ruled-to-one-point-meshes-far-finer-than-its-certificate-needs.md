@@ -2,8 +2,9 @@
 id: a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs
 kind: issue
 title: a spline wall ruled to one point is sampled at the general net's bound, so a flat triangle meshes to thousands
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -82,3 +83,26 @@ wall that fans to those takes about 24.
 Read from the code and the committed rows. Nothing was run with the term off, so
 that the walls would still certify on the coarser lattice is **unconfirmed**, and
 so is why the rims have 24 chords.
+
+## Closed (2026-12-26)
+
+Such a wall is triangulated along its rulings, each an edge from the point to
+a point of the rim, with no node inside. The rim's chords are what
+`cert_about` grants. The duct above, all ten faces:
+
+| delta | before | after | a flat wall | a quarter cone |
+|---|---|---|---|---|
+| 1e-1 | 16444 | 44 | 1 | 5 |
+| 1e-2 | 96784 | 124 | 1 | 15 |
+| 1e-3 | 831260 | 356 | 1 | 44 |
+
+A quarter cone's certificate is 0.57, 0.64 and 0.74 of delta, and its sampled
+deviation 0.52, 0.59 and 0.69.
+
+What still takes the general lattice is
+`work/tesslane/a-spline-cone-with-a-hole-or-a-cut-apex-takes-the-general-lattice.md`.
+
+A ruling is laid to no point past another on the same side of the wall. Where a
+neighbour chords the ruling between them, the points are one line in space, and
+laid past one of them it made a triangle with no winding: 4 of 81 cut ducts
+refused `UnresolvedWinding` before that.

@@ -24,8 +24,9 @@
 //! each chart axis, certified per piece of the edge from the image's speed
 //! bound over that piece: a piece of span `Δt` chorded uniformly at `k`
 //! chords has `k ≥ ⌈s_u·Δt/h_u⌉` and `⌈s_v·Δt/h_v⌉`, with `(h_u, h_v)` the
-//! face's lattice steps (its chart row's at its target, the spline arm's
-//! at its lattice share of it) and `(s_u, s_v)` the per-axis speed over
+//! face's lattice steps (its chart row's at its target; the spline arm's at
+//! its lattice share of it, the least over the rows of cells that the
+//! piece's image runs beside, [`Steps`]) and `(s_u, s_v)` the per-axis speed over
 //! the piece of the face's stored row ([`FaceLattice::speeds`],
 //! [`Pcurve::speed_bound`]). The pieces are
 //! `crate::schedule`'s dyadic partition of the span ([`Schedule`]), so an
@@ -84,7 +85,7 @@ use geom_core::Bounds;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
-use crate::nurbs_cert::{FaceBounds, Lean, face_bound};
+use crate::nurbs_cert::{FaceBounds, Lean, RowSteps, face_bound, lattice_budget};
 use crate::sizing::{
     ceil_count, curvature_step, ellipse_step, sagitta_step, spiric_step, turn_count,
 };
@@ -563,7 +564,10 @@ fn rule_sides<'a>(
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::hash_map::Entry::Vacant(e) => {
                 let surface = bounds.surface(body, s.face)?.clone();
-                e.insert(FaceLattice::of(body, s.face, &surface, delta, bounds)?)
+                let band = routes.band();
+                e.insert(FaceLattice::of(
+                    body, s.face, &surface, delta, bounds, band,
+                )?)
             }
         };
         let Some(lattice) = lattice.as_ref() else {
@@ -573,11 +577,11 @@ fn rule_sides<'a>(
         cuts.extend(crease_crossings(body, bounds, s, (t0, t1))?);
         joints = lcm(joints, ask.joints);
         sides.push(Side {
-            steps: lattice.widths,
+            steps: lattice.steps(body, s.half_edge, ek, bounds)?,
             span: (t0, t1),
             speeds: ask.speeds,
             image: ask.image,
-            lean: lattice.lean,
+            lean: lattice.lean(),
         });
     }
     Ok((sides, joints, cuts))
@@ -593,13 +597,70 @@ type SideAsk = Result<(f64, f64), TessellateError>;
 /// ([`reads_the_span`]; `None` for an image whose bound is the same over
 /// every piece).
 struct Side<'a> {
-    steps: (f64, f64),
+    steps: Steps,
     span: (f64, f64),
     speeds: (f64, f64),
     image: Option<&'a Pcurve<f64>>,
     /// The chart that the face is laid on, which the steps are along and
     /// `speeds` are read on; `image` is on the surface's own.
     lean: Lean,
+}
+
+/// The lattice steps `(h_u, h_v)` that a chord's image on a side is held
+/// to.
+#[derive(Clone)]
+enum Steps {
+    /// One pair over the face: an analytic chart's.
+    Uniform((f64, f64)),
+    /// Each row of a spline chart's cells its own
+    /// ([`crate::nurbs_cert::NurbsCellGrid::row_steps`]), and the image
+    /// that says which rows a piece runs beside. It is on the surface's own
+    /// chart. A leaning one is a single row, which every piece runs beside.
+    Rows {
+        rows: std::rc::Rc<[RowSteps]>,
+        image: Box<geom_brep::LiftedImage<f64>>,
+    },
+}
+
+impl Steps {
+    /// The steps over a piece `[a, b]`: on a spline chart the least on each
+    /// axis of the rows its image's box meets, so a part of a piece is
+    /// held to no less.
+    fn over(&self, a: f64, b: f64) -> (f64, f64) {
+        match self {
+            Self::Uniform(steps) => *steps,
+            Self::Rows { rows, image } => {
+                let window = image.chart_box(a, b);
+                RowSteps::least(rows, (window.v_min, window.v_max))
+            }
+        }
+    }
+
+    /// The chords that the displacement from `p` to `q` takes at the
+    /// steps of the chart it crosses, whatever its path: over a spline
+    /// chart's rows, the sum of its share of each. No partition of a piece
+    /// from `p` to `q` asks fewer.
+    fn displacement(&self, p: (f64, f64), q: (f64, f64)) -> f64 {
+        let (du, dv) = ((q.0 - p.0).abs(), (q.1 - p.1).abs());
+        match self {
+            Self::Uniform((hu, hv)) => share(du, *hu).max(share(dv, *hv)),
+            Self::Rows { rows, .. } => {
+                let (lo, hi) = (p.1.min(q.1), p.1.max(q.1));
+                let along = rows
+                    .iter()
+                    .map(|r| share((hi.min(r.v.1) - lo.max(r.v.0)).max(0.0), r.steps.1))
+                    .sum::<f64>();
+                let widest = rows.iter().map(|r| r.steps.0).fold(0.0, f64::max);
+                share(du, widest).max(along)
+            }
+        }
+    }
+}
+
+/// The share of a step that an extent is, zero for none at any step.
+#[allow(clippy::float_cmp)]
+fn share(extent: f64, h: f64) -> f64 {
+    if extent == 0.0 { 0.0 } else { extent / h }
 }
 
 impl Side<'_> {
@@ -628,7 +689,7 @@ impl Side<'_> {
     /// side's steps, and a floor no partition of the piece asks below
     /// ([`crate::schedule::PieceAsk::floor`]).
     fn asked(&self, (su, sv): (f64, f64), a: f64, b: f64) -> SideAsk {
-        let (hu, hv) = self.steps;
+        let (hu, hv) = self.steps.over(a, b);
         // An axis the image does not move along asks nothing of it, at
         // any step (a rim's `v` beside a lattice whose `h_v` underflows).
         #[allow(clippy::float_cmp)]
@@ -640,22 +701,19 @@ impl Side<'_> {
             }
         };
         let ask = along(su * (b - a), hu)?.max(along(sv * (b - a), hv)?);
-        #[allow(clippy::float_cmp)]
-        let share = |extent: f64, h: f64| if extent == 0.0 { 0.0 } else { extent / h };
-        // An image whose bound is the same over every piece asks at least
-        // its own `s·Δ/h` of any partition; one whose bound reads the
-        // piece is floored by its chart displacement across it, which no
-        // chord sequence covers in fewer steps.
-        let floor = match self.image {
-            None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
-            Some(image) => {
-                let at = |t: f64| {
-                    let p = image.eval(t);
-                    self.lean.laid((p.x, p.y))
-                };
-                let (p, q) = (at(a), at(b));
-                share((q.0 - p.0).abs(), hu).max(share((q.1 - p.1).abs(), hv))
-            }
+        // An image whose bound is the same over every piece, at steps that
+        // are too, asks at least its own `s·Δ/h` of any partition; any
+        // other is floored by its displacement across the piece on the chart
+        // that the face is laid on, which no chord sequence covers in fewer
+        // steps.
+        let across = |p: geom_core::Point2<f64>, q: geom_core::Point2<f64>| {
+            let laid = |p: geom_core::Point2<f64>| self.lean.laid((p.x, p.y));
+            self.steps.displacement(laid(p), laid(q))
+        };
+        let floor = match (&self.steps, self.image) {
+            (Steps::Uniform(_), None) => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
+            (Steps::Uniform(_), Some(image)) => across(image.eval(a), image.eval(b)),
+            (Steps::Rows { image, .. }, _) => across(image.eval(a), image.eval(b)),
         };
         Ok((ask, floor))
     }
@@ -833,59 +891,54 @@ struct Ask<'a> {
     image: Option<&'a Pcurve<f64>>,
 }
 
-/// A face's lattice as the chord rule reads it: the widths its steps
-/// allow per chart axis at the face's target, and which image of a
-/// boundary half-edge its lane reads.
+/// A face's lattice as the chord rule reads it: the widest a chord's image
+/// may step on each chart axis at the face's target, and which image of a
+/// boundary half-edge its lane reads, which is the stored row on either arm.
 ///
 /// A step is the one the lane's cell bound needs on that axis: `+∞` along
 /// a ruling (a cylinder's or a cone's `v`), where no cell bound reads the
-/// extent, whatever rows the lane lays there for its triangles' shape.
-struct FaceLattice {
-    /// The widest a chord's image may step on each chart axis: on an
-    /// analytic chart the row's width at its step ([`crate::chart_table::AnalyticRow::width`],
-    /// no wider than the angular cap on an angle's axis), on a spline
-    /// chart the step. A step that is not a length passes as it is, and
-    /// [`axis_count`] refuses it on the piece it was asked of.
-    widths: (f64, f64),
-    reads: Reads,
-    /// The chart that those steps are along ([`ChartRow::lean`]).
-    lean: Lean,
-}
-
-/// Which image of a half-edge a face's lane reads.
-enum Reads {
-    /// The chart lane's analytic arms read the stored row: a rim's, a
-    /// meridian's or a ruling's harmonic image, a tilted circle's or a
-    /// spline section's projected one, a section conic's focal-section one,
-    /// a spiric's. On a chart
-    /// with singular rows an image through one has no speed bound
-    /// (`SphereTrimShape { ThroughPole }`).
-    ChartRows { singular: bool },
-    /// The chart lane's spline arm reads the stored row.
-    SplineRows,
+/// extent, whatever rows the lane lays there for its triangles' shape. One
+/// that is not a length passes as it is, and [`axis_count`] refuses it on
+/// the piece it was asked of.
+enum FaceLattice {
+    /// The analytic arms': one pair of widths over the face, the row's at
+    /// its steps ([`crate::chart_table::AnalyticRow::width`], no wider than
+    /// the angular cap on an angle's axis). The image is a rim's, a
+    /// meridian's or a ruling's harmonic one, a tilted circle's or a spline
+    /// section's projected one, a section conic's focal-section one, or a
+    /// spiric's; on a chart with `singular` rows one through such a row has
+    /// no speed bound (`SphereTrimShape { ThroughPole }`).
+    Uniform { widths: (f64, f64), singular: bool },
+    /// The spline arm's: each row of its cells its own steps
+    /// ([`crate::nurbs_cert::NurbsCellGrid::row_steps`]), on the chart that
+    /// the face is laid on ([`ChartRow::lean`]).
+    Rows {
+        rows: std::rc::Rc<[RowSteps]>,
+        lean: Lean,
+    },
 }
 
 impl FaceLattice {
     /// The lattice of chart-lane face `fk` beside `curve`, or `None` where
     /// the arm lays none the rule sizes against: the cylinder arm (its boundary is chorded at its target alone,
     /// `work/tesslane/the-trimmed-cylinder-arm-chords-its-boundary-to-no-lattice.md`).
-    /// Its steps are the face's chart row's ([`ChartRow::steps`]):
-    ///
-    /// Every lattice is sized at δ.
+    /// Every lattice is sized at δ:
     ///
     /// - **Chart lane's cone, sphere, spheroid, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
-    ///   surface's fit): the face's whole-patch certificate steps at the
-    ///   lane's lattice share of the target, from the shared [`FaceBounds`]
-    ///   memo, so the Hessian hull is assembled once per face for the whole
-    ///   run.
+    ///   surface's fit): the steps that each row of the face's cells grants
+    ///   at the lane's lattice share of the target, from the shared
+    ///   [`FaceBounds`] memo, so the Hessian hull is assembled once per face
+    ///   for the whole run. A chord beside a mild part of a wall is not held
+    ///   to what the wall's worst part asks.
     fn of(
         body: &Body<f64>,
         fk: topo::FaceKey,
         surface: &geom::Surface<f64>,
         delta: f64,
         bounds: &mut FaceBounds,
+        band: geom_core::Band,
     ) -> Result<Option<Self>, TessellateError> {
         // The spline row borrows the face's cell table, which this pass is
         // the one to assemble (`face_bound`).
@@ -893,10 +946,10 @@ impl FaceLattice {
             face_bound(bounds, (surface, payload), fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
-            row @ ChartRow::Spline { .. } => {
+            ChartRow::Spline { grid, .. } => {
                 // What a triangle too small to sag is charged: a δ no greater
                 // is met by no lattice, however fine.
-                let least = row.lean().charged(0.0);
+                let least = grid.lean().charged(0.0);
                 if delta <= least {
                     return Err(TessellateError::CertificateExceeded {
                         face: fk,
@@ -904,24 +957,50 @@ impl FaceLattice {
                         requested: delta,
                     });
                 }
-                let steps = row.steps(delta);
-                Some(Self {
-                    widths: steps,
-                    reads: Reads::SplineRows,
-                    lean: row.lean(),
+                let apex = crate::trimmed::spline_apex(body, fk, surface, bounds, band)?;
+                Some(Self::Rows {
+                    rows: grid.row_steps(lattice_budget(delta), apex).into(),
+                    lean: grid.lean(),
                 })
             }
             ChartRow::Analytic(row) if row.chorded_to_lattice() => {
                 let (hu, hv) = crate::trimmed::arm_steps(&row, delta);
-                Some(Self {
+                Some(Self::Uniform {
                     widths: (row.width(ChartAxis::U, hu), row.width(ChartAxis::V, hv)),
-                    reads: Reads::ChartRows {
-                        singular: !row.singular_points().is_empty(),
-                    },
-                    lean: Lean::default(),
+                    singular: !row.singular_points().is_empty(),
                 })
             }
             ChartRow::Analytic(_) => None,
+        })
+    }
+
+    /// The chart that the steps are along.
+    fn lean(&self) -> Lean {
+        match self {
+            Self::Uniform { .. } => Lean::default(),
+            Self::Rows { lean, .. } => *lean,
+        }
+    }
+
+    /// The steps a chord of half-edge `hek` is held to on this face. The
+    /// image that says which rows it runs beside is the lift the face's
+    /// bounds hold, or the stored row's own lift where they hold none.
+    fn steps(
+        &self,
+        body: &Body<f64>,
+        hek: topo::HalfEdgeKey,
+        ek: EdgeKey,
+        bounds: &FaceBounds,
+    ) -> Result<Steps, TessellateError> {
+        Ok(match self {
+            Self::Uniform { widths, .. } => Steps::Uniform(*widths),
+            Self::Rows { rows, .. } => Steps::Rows {
+                rows: rows.clone(),
+                image: Box::new(match bounds.lifted(hek) {
+                    Some(image) => image.clone(),
+                    None => spline_row(body, hek, ek)?.pcurve().clone().into(),
+                }),
+            },
         })
     }
 
@@ -938,8 +1017,8 @@ impl FaceLattice {
     ) -> Result<Ask<'a>, TessellateError> {
         let (t0, t1) = curve.params();
         let refuse = |note| TessellateError::UnsupportedCurve { edge: ek, note };
-        let (cache, joints) = match self.reads {
-            Reads::ChartRows { .. } => {
+        let (cache, joints) = match self {
+            Self::Uniform { .. } => {
                 let cache = body.pcurve(hek).ok_or_else(|| {
                     refuse(
                         "trimmed analytic face half-edge carries no stored pcurve cache — \
@@ -949,20 +1028,14 @@ impl FaceLattice {
                 chart_image(cache.pcurve(), ek)?;
                 (cache, 1)
             }
-            Reads::SplineRows => {
-                let cache = body.pcurve(hek).ok_or_else(|| {
-                    refuse(
-                        "NURBS-face half-edge carries no stored pcurve cache — caches mint at \
-                         loft/sweep assembly and STEP adoption; without one the chord \
-                         schedule has no certified UV step bound",
-                    )
-                })?;
+            Self::Rows { .. } => {
+                let cache = spline_row(body, hek, ek)?;
                 let joints = spline_image(cache.pcurve(), (t0, t1), ek)?;
                 (cache, joints)
             }
         };
-        let unbounded = |e| match (e, &self.reads) {
-            (NoSpeedBound::ThroughSingularSet, Reads::ChartRows { singular: true, .. }) => {
+        let unbounded = |e| match (e, self) {
+            (NoSpeedBound::ThroughSingularSet, Self::Uniform { singular: true, .. }) => {
                 TessellateError::SphereTrimShape {
                     face: fk,
                     edge: ek,
@@ -973,7 +1046,7 @@ impl FaceLattice {
         };
         let image = cache.pcurve();
         let speeds = self
-            .lean
+            .lean()
             .speeds(image.speed_bound(t0, t1).map_err(unbounded)?);
         let image = reads_the_span(image).then_some(image);
         Ok(Ask {
@@ -982,6 +1055,20 @@ impl FaceLattice {
             image,
         })
     }
+}
+
+/// The stored row of a spline face's half-edge.
+fn spline_row(
+    body: &Body<f64>,
+    hek: topo::HalfEdgeKey,
+    ek: EdgeKey,
+) -> Result<&geom_brep::PcurveCache<f64>, TessellateError> {
+    body.pcurve(hek).ok_or(TessellateError::UnsupportedCurve {
+        edge: ek,
+        note: "NURBS-face half-edge carries no stored pcurve cache — caches mint at \
+               loft/sweep assembly and STEP adoption; without one the chord \
+               schedule has no certified UV step bound",
+    })
 }
 
 /// What an analytic arm's row must be beyond a bounded speed: a closed
@@ -1311,7 +1398,7 @@ pub(crate) mod tests {
     /// every piece, on a unit lattice.
     fn flat(speeds: (f64, f64)) -> Side<'static> {
         Side {
-            steps: (1.0, 1.0),
+            steps: Steps::Uniform((1.0, 1.0)),
             span: (0.0, 1.0),
             speeds,
             image: None,
@@ -1371,7 +1458,7 @@ pub(crate) mod tests {
     #[test]
     fn a_side_whose_step_is_not_a_length_refuses() {
         let stepped = |steps: (f64, f64), speeds: (f64, f64)| Side {
-            steps,
+            steps: Steps::Uniform(steps),
             span: (0.0, 1.0),
             speeds,
             image: None,
@@ -1527,10 +1614,10 @@ pub(crate) mod tests {
     }
 
     /// For every side of every edge of `body` whose lattice the rule reads:
-    /// the steps against the lane's own step function at the face's
-    /// target, computed here from the surface rather than read off the
-    /// lattice; every chord's image, sampled densely ([`dense_extent`]),
-    /// within one step on each axis; and on a line or a circle, whose own
+    /// an analytic arm's steps against the lane's own step function at the
+    /// face's target, computed here from the surface rather than read off the
+    /// lattice; every chord's image within one step on each axis
+    /// ([`keeps_the_rule`]); and on a line or a circle, whose own
     /// count is the sagitta's, the count at most its sub-arcs' uncut, each
     /// at its own count.
     /// Answers how many sides each arm answered (the analytic arms', the
@@ -1560,7 +1647,8 @@ pub(crate) mod tests {
                     continue;
                 }
                 let Some(lattice) =
-                    FaceLattice::of(body, s.face, surface, delta, &mut bounds).unwrap()
+                    FaceLattice::of(body, s.face, surface, delta, &mut bounds, routes.band())
+                        .unwrap()
                 else {
                     continue;
                 };
@@ -1568,24 +1656,24 @@ pub(crate) mod tests {
                 // angle's axis (both of a sphere's, a torus's and a
                 // spindle's; a cone's `u`).
                 let capped = |(a, b): (f64, f64)| (turn_step(a), turn_step(b));
-                let want = match (&lattice.reads, surface) {
-                    (Reads::ChartRows { .. }, geom::Surface::Sphere { radius, .. }) => {
+                let want = match (&lattice, surface) {
+                    (FaceLattice::Uniform { .. }, geom::Surface::Sphere { radius, .. }) => {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         capped(sphere_grid_steps(delta, radius.get(), widest))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Spheroid { frame, radii }) => {
+                    (FaceLattice::Uniform { .. }, geom::Surface::Spheroid { frame, radii }) => {
                         let latitudes =
                             spheroid_face_latitudes(body, s.face, *frame, *radii).unwrap();
                         capped(spheroid_grid_steps(delta, *radii, latitudes))
                     }
                     (
-                        Reads::ChartRows { .. },
+                        FaceLattice::Uniform { .. },
                         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
                     ) => {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone(cone)) => {
+                    (FaceLattice::Uniform { .. }, geom::Surface::Cone(cone)) => {
                         let slope = cone.slope();
                         (
                             turn_step(cone_grid_step(
@@ -1596,41 +1684,24 @@ pub(crate) mod tests {
                             f64::INFINITY,
                         )
                     }
-                    (Reads::ChartRows { .. }, _) => {
+                    (FaceLattice::Uniform { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }
-                    (Reads::SplineRows, _) => {
-                        let payload = surface.spline_chart().unwrap();
-                        face_bound(&mut bounds, (surface, payload), s.face)
-                            .unwrap()
-                            .grid_steps(crate::nurbs_cert::lattice_budget(delta))
-                    }
+                    (FaceLattice::Rows { .. }, _) => (f64::NAN, f64::NAN),
                 };
-                seen[match lattice.reads {
-                    Reads::ChartRows { .. } => 0,
-                    Reads::SplineRows => 1,
-                }] += 1;
-                assert!(
-                    lattice.widths == want,
-                    "{ek:?}: widths {:?}",
-                    lattice.widths
-                );
+                match lattice {
+                    FaceLattice::Uniform { widths, .. } => {
+                        seen[0] += 1;
+                        assert!(widths == want, "{ek:?}: widths {widths:?}");
+                    }
+                    FaceLattice::Rows { .. } => seen[1] += 1,
+                }
                 let ask = lattice
                     .speeds(body, s.half_edge, s.face, curve, ek)
                     .unwrap();
                 joints = lcm(joints, ask.joints);
-                // Every chord keeps the rule: its image's chart extent on
-                // each axis, sampled densely, is within one lattice step.
-                for w in pass.params[&ek].windows(2) {
-                    let (du, dv) =
-                        dense_extent(body.pcurve(s.half_edge).unwrap().pcurve(), w[0], w[1]);
-                    assert!(
-                        du <= want.0 * (1.0 + 1e-9) && dv <= want.1 * (1.0 + 1e-9),
-                        "{ek:?}: a chord over [{}, {}] steps ({du}, {dv}) against {want:?}",
-                        w[0],
-                        w[1]
-                    );
-                }
+                let image = body.pcurve(s.half_edge).unwrap().pcurve();
+                keeps_the_rule(&lattice, image, &pass.params[&ek]);
             }
             let own = matches!(*curve.carrier(), Curve3::Line(_) | Curve3::Circle(_)).then(|| {
                 carrier_count(crate::boundary::edge_curve(body, ek).unwrap(), delta, ek).unwrap()
@@ -1661,9 +1732,36 @@ pub(crate) mod tests {
         seen
     }
 
-    /// The chart extent on each axis of `image` over `[a, b]`: the span of
-    /// its endpoints and 23 points between, evenly in the parameter.
-    fn dense_extent(image: &Pcurve<f64>, a: f64, b: f64) -> (f64, f64) {
+    /// **Every chord keeps the rule**: the chart extent on each axis of its
+    /// image between two of `params`, sampled densely ([`dense_box`]), is
+    /// within one step of `lattice` there. On a spline arm the step there is
+    /// the least of the rows that the samples are in.
+    fn keeps_the_rule(lattice: &FaceLattice, image: &Pcurve<f64>, params: &[f64]) {
+        for w in params.windows(2) {
+            let ((u0, u1), (v0, v1)) = dense_box(image, w[0], w[1]);
+            let (du, dv) = (u1 - u0, v1 - v0);
+            let (hu, hv) = match lattice {
+                FaceLattice::Uniform { widths, .. } => *widths,
+                FaceLattice::Rows { rows, .. } => rows
+                    .iter()
+                    .filter(|r| r.v.0 <= v1 && r.v.1 >= v0)
+                    .map(|r| r.steps)
+                    .fold((f64::INFINITY, f64::INFINITY), |a, b| {
+                        (a.0.min(b.0), a.1.min(b.1))
+                    }),
+            };
+            assert!(
+                du <= hu * (1.0 + 1e-9) && dv <= hv * (1.0 + 1e-9),
+                "a chord over [{}, {}] spans ({du}, {dv}) against ({hu}, {hv})",
+                w[0],
+                w[1]
+            );
+        }
+    }
+
+    /// The chart box of `image` over `[a, b]`: of its endpoints and 23
+    /// points between, evenly in the parameter.
+    fn dense_box(image: &Pcurve<f64>, a: f64, b: f64) -> ((f64, f64), (f64, f64)) {
         let points: Vec<_> = (0..=24)
             .map(|i| image.eval(a + (b - a) * f64::from(i) / 24.0))
             .collect();
@@ -1674,14 +1772,14 @@ pub(crate) mod tests {
                 .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
                     (lo.min(x), hi.max(x))
                 });
-            hi - lo
+            (lo, hi)
         };
         (extent(|p| p.x), extent(|p| p.y))
     }
 
     /// **The rule's premise, on every chord of `body` at `delta`**: each
     /// chord's image on each side that reads its stored row spans, sampled
-    /// densely ([`dense_extent`]), at most one lattice step on each axis.
+    /// densely ([`keeps_the_rule`]), at most one lattice step on each axis.
     /// Answers the chords it read.
     fn premise_holds(body: &Body<f64>, delta: f64) -> usize {
         let pass = chords_of(body, delta);
@@ -1696,22 +1794,14 @@ pub(crate) mod tests {
                     continue;
                 }
                 let Some(lattice) =
-                    FaceLattice::of(body, s.face, surface, delta, &mut bounds).unwrap()
+                    FaceLattice::of(body, s.face, surface, delta, &mut bounds, routes.band())
+                        .unwrap()
                 else {
                     continue;
                 };
                 let image = body.pcurve(s.half_edge).unwrap().pcurve();
-                let (hu, hv) = lattice.widths;
-                for w in pass.params[&ek].windows(2) {
-                    let (du, dv) = dense_extent(image, w[0], w[1]);
-                    assert!(
-                        du <= hu * (1.0 + 1e-9) && dv <= hv * (1.0 + 1e-9),
-                        "{ek:?}: a chord over [{}, {}] spans ({du}, {dv}) against ({hu}, {hv})",
-                        w[0],
-                        w[1]
-                    );
-                    read += 1;
-                }
+                keeps_the_rule(&lattice, image, &pass.params[&ek]);
+                read += pass.params[&ek].len() - 1;
             }
         }
         read
@@ -1913,13 +2003,16 @@ pub(crate) mod tests {
             let (ek, schedule, _) = busiest(&body, 1e-2);
             let face = sides_of(&body, ek).unwrap().plus.face;
             let surface = crate::tessellate::face_surface(&body, face).unwrap();
-            let lattice = FaceLattice::of(&body, face, surface, 1e-2, &mut FaceBounds::new())
-                .unwrap()
-                .unwrap();
+            let band = crate::tessellate::Routes::witness(&body).band();
+            let mut bounds = FaceBounds::new();
+            let Some(FaceLattice::Uniform { widths, .. }) =
+                FaceLattice::of(&body, face, surface, 1e-2, &mut bounds, band).unwrap()
+            else {
+                panic!("a sphere's lattice is one pair of widths")
+            };
             #[allow(clippy::cast_precision_loss)]
             let per_level = 4.0
-                * crate::sizing::ceil_count(core::f64::consts::FRAC_PI_2, lattice.widths.0).unwrap()
-                    as f64;
+                * crate::sizing::ceil_count(core::f64::consts::FRAC_PI_2, widths.0).unwrap() as f64;
             assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
             counts.push((d, schedule.count(), per_level));
         }
@@ -2210,7 +2303,7 @@ pub(crate) mod tests {
                 .expect("a spline arc of the equator has a projected image");
         let speeds = image.speed_bound(0.0, 1.0).expect("its own span reads");
         let side = Side {
-            steps: (0.05, 0.05),
+            steps: Steps::Uniform((0.05, 0.05)),
             span: (0.0, 1.0),
             speeds,
             image: Some(&image),
@@ -2248,7 +2341,7 @@ pub(crate) mod tests {
         let image = Pcurve::General(std::sync::Arc::new(line));
         let lean = Lean::fixture(slope);
         let side = Side {
-            steps: (0.1, 1e-3),
+            steps: Steps::Uniform((0.1, 1e-3)),
             span: (0.0, 1.0),
             speeds: lean.speeds(image.speed_bound(0.0, 1.0).unwrap()),
             image: Some(&image),

@@ -1872,25 +1872,25 @@ fn blade_walls(body: &topo::AtRestBody<f64>, delta: f64) -> Vec<(f64, usize, usi
 
 /// **A wall narrower than one column of its own lattice meshes on its
 /// boundary chords alone.** A blade `2 × 0.01` lofted at degree 3
-/// through four sections turned 0.4 rad a metre. Each narrow wall's
-/// band schedule is one band of ONE column (`nuc == 1`) and 165, 520 and
-/// 1642 rows at these δ, so `per_cell_candidates` emits no point for
-/// it: the face's triangles are two per boundary chord of its long
-/// sides, and none of its corners is a lattice point. The wide walls
-/// carry lattice points. Measured worst certificates of the narrow
-/// walls: `7.0e−5`, `1.8e−5`, `5.2e−6`.
+/// through four sections turned 0.4 rad a metre. Each narrow wall is one
+/// column all along, so no triangle corner of it is a lattice point, and its
+/// triangles are the chords of its long sides, which a tenth of δ asks
+/// `√10` times as many of. The wide walls carry lattice points.
 #[test]
 fn a_one_column_wall_meshes_on_its_boundary_chords_alone() {
     let body = lofted_blade(&[0.0, 1.0, 2.0, 3.0], 0.4, 3);
-    for (delta, narrow_triangles) in [(1e-2, 330), (1e-3, 1040), (1e-4, 3284)] {
+    let mut coarser = [usize::MAX / 4; 2];
+    for delta in [1e-2, 1e-3, 1e-4] {
         let walls = blade_walls(&body, delta);
         assert_eq!(walls.len(), 4, "δ = {delta:e}: four walls");
-        for (width, triangles, interior) in &walls[..2] {
+        for ((width, triangles, interior), before) in walls[..2].iter().zip(&mut coarser) {
             assert!(
-                (width - 0.01).abs() < 1e-9 && *triangles == narrow_triangles && *interior == 0,
-                "δ = {delta:e}: a narrow wall is {narrow_triangles} triangles on no lattice \
-                 point: width {width}, {triangles} triangles, {interior} lattice points"
+                (width - 0.01).abs() < 1e-9 && *interior == 0 && *triangles <= 4 * *before,
+                "δ = {delta:e}: a narrow wall has no lattice point and up to four times the \
+                 {before} triangles of ten times δ: width {width}, {triangles} triangles, \
+                 {interior} lattice points"
             );
+            *before = *triangles;
         }
         for (width, _, interior) in &walls[2..] {
             assert!(
@@ -1901,23 +1901,16 @@ fn a_one_column_wall_meshes_on_its_boundary_chords_alone() {
     }
 }
 
-/// **A one-column band whose rows are raised adds no point.** The blade
+/// **A one-column wall adds no point whatever its stations.** The blade
 /// lofted at degree 2 through stations `0, 0.01, 0.02, 0.5, 1`
-/// (`lofted_circle`'s uneven stations), so each wall has three bands of
-/// unlike aspect and `band_schedule` raises the rows of the tall ones.
+/// (`lofted_circle`'s uneven stations), so each wall's rows of cells are of
+/// unlike height.
 ///
-/// Straight, every wall's bands are `nuc == 1` with rows `1, 1, 1 → 3`,
-/// and the mesh is the box's eight corners and twelve triangles at
-/// every δ. Turned 0.01 rad a metre, the walls curve: at δ `1e−1` all
-/// four walls are one-column bands with rows `1, 1 → 2, 2 → 5` and
-/// carry six triangles each; at `5e−2`, rows `1, 1 → 2, 3 → 5` and
-/// eight; at `1e−2` the narrow walls have rows `1, 2 → 3, 6 → 9` and
-/// eighteen. None of those walls has a lattice point, and each meshes:
-/// measured worst certificates `3.3e−3` (wide) and `1.9e−5` (narrow) at
-/// δ `1e−1`, `2.5e−3` and `1.4e−5` at `5e−2`, `5.9e−6` (narrow) at
-/// `1e−2`.
+/// Straight, the mesh is the box's eight corners and twelve triangles at
+/// every δ. Turned 0.01 rad a metre, the walls curve, and all four are one
+/// column at δ `1e−1` and `5e−2`, the narrow two at `1e−2`.
 #[test]
-fn a_one_column_band_with_raised_rows_adds_no_lattice_point() {
+fn a_one_column_wall_through_uneven_stations_adds_no_lattice_point() {
     let zs = [0.0, 0.01, 0.02, 0.5, 1.0];
     let straight = lofted_blade(&zs, 0.0, 2);
     for delta in [1e-2, 1e-3, 1e-4] {
@@ -1933,22 +1926,15 @@ fn a_one_column_band_with_raised_rows_adds_no_lattice_point() {
         );
     }
     let turned = lofted_blade(&zs, 0.01, 2);
-    for (delta, narrow, wide) in [(1e-1, 6, Some(6)), (5e-2, 8, Some(8)), (1e-2, 18, None)] {
+    for (delta, one_column) in [(1e-1, 4), (5e-2, 4), (1e-2, 2)] {
         let walls = blade_walls(&turned, delta);
         assert_eq!(walls.len(), 4, "δ = {delta:e}: four walls");
-        for (width, triangles, interior) in &walls[..2] {
+        for (i, (width, triangles, interior)) in walls.iter().enumerate() {
+            let wide = if i < 2 { 0.01 } else { 2.0 };
             assert!(
-                (width - 0.01).abs() < 1e-9 && *triangles == narrow && *interior == 0,
-                "δ = {delta:e}: a narrow wall is {narrow} triangles on no lattice point: \
-                 width {width}, {triangles} triangles, {interior} lattice points"
-            );
-        }
-        for (width, triangles, interior) in &walls[2..] {
-            assert!(
-                (width - 2.0).abs() < 1e-9
-                    && wide.is_none_or(|n| *triangles == n && *interior == 0),
-                "δ = {delta:e}: a wide wall of one column is {wide:?} triangles on no lattice \
-                 point: width {width}, {triangles} triangles, {interior} lattice points"
+                (width - wide).abs() < 1e-9 && (i >= one_column || *interior == 0),
+                "δ = {delta:e}: wall {i} is one column on no lattice point: width {width}, \
+                 {triangles} triangles, {interior} lattice points"
             );
         }
     }

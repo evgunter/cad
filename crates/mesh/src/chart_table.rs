@@ -68,7 +68,7 @@ use topo::{Body, FaceKey};
 
 use crate::cert;
 use crate::nurbs_cert::{
-    FaceBounds, Lean, NurbsCellGrid, face_cells, lattice_budget, lattice_metric,
+    FaceBounds, Lean, NurbsCellGrid, RowSteps, face_cells, lattice_budget, lattice_metric,
 };
 use crate::sizing::{
     ceil_count, cone_grid_step, sagitta_step, sphere_grid_steps, spheroid_grid_steps,
@@ -236,13 +236,16 @@ impl<'a> ChartRow<'a> {
     /// The steps `(h_u, h_v)` the chart's cell bound needs at deviation
     /// `target` (module docs): `+∞` along a ruling; uncapped, so a reader
     /// stepping a periodic coordinate caps them itself (why the chord pass
-    /// does not is at [`torus_grid_steps`]). A spline face's are its
-    /// whole-patch certificate's at the lane's lattice budget
-    /// ([`lattice_budget`]); its lattice is laid per cell.
+    /// does not is at [`torus_grid_steps`]). A spline face's are the least
+    /// over its rows of cells ([`NurbsCellGrid::row_steps`]) at the lane's
+    /// lattice budget ([`lattice_budget`]); its lattice is laid band by band.
     pub(crate) fn steps(&self, target: f64) -> (f64, f64) {
         match self {
             Self::Analytic(row) => row.steps(target),
-            Self::Spline { grid, .. } => grid.steps(lattice_budget(target)),
+            Self::Spline { grid, apex } => RowSteps::least(
+                &grid.row_steps(lattice_budget(target), *apex),
+                (f64::NEG_INFINITY, f64::INFINITY),
+            ),
         }
     }
 
@@ -257,10 +260,9 @@ impl<'a> ChartRow<'a> {
     ) -> f64 {
         match self {
             Self::Analytic(row) => row.cert(tri, uv, singular),
-            // The cell(s) covering the triangle's chart box: one band's
-            // cells in `v`, since rows land on the `v` cuts, but possibly
-            // several in `u`, whose columns do not (`NurbsCellGrid::cert`
-            // argues the straddling and half-open boundary cases).
+            // The cell(s) covering the triangle's chart box, possibly
+            // several on either axis (`NurbsCellGrid::cert` argues the
+            // straddling and half-open boundary cases).
             Self::Spline { grid, apex: None } => grid.cert(uv),
             // In the development a triangle is no chart box's.
             Self::Spline {
