@@ -7060,6 +7060,7 @@ not (
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_post_between_a_wall_and_an_edge_parts_the_top_under_it)) |
   (binary_id(sweep::all) & test(=a_face_is_one_region::a_bridged_rod_parts_the_bridges_underside)) |
   (binary_id(topo) & test(=census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided)) |
+  (binary_id(topo) & (test(=census::edge_records::a_pair_resting_at_its_recorded_edges_clears) | test(=census::edge_records::a_pair_sunk_at_its_recorded_edges_refuses) | test(=census::edge_records::a_stale_edge_record_is_one_finding))) |
   (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order)) |
   (binary_id(topo) & test(=boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first)) |
   (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::a_plate_cut_at_two_corners_on_its_side_is_one_body_in_every_order)) |
