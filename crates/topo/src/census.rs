@@ -13931,6 +13931,7 @@ pub use finding_solids::census_finding_solids;
 pub(crate) use made_touches::less_what_the_gate_reads_otherwise;
 pub(crate) mod depth_gap;
 mod face_pair;
+pub(crate) mod sheet_pairs;
 pub(crate) use face_pair::{
     face_own_error, faces_apart, faces_parted, faces_stand_apart, pair_own_error,
 };

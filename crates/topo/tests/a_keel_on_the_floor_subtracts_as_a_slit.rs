@@ -1212,53 +1212,118 @@ fn a_flush_partner_crossing_the_slit_intersects_it_in_either_order() {
     }
 }
 
-/// **A face closed across part of the slit refuses typed.** The slab
-/// less the trench closed at both ends, from either origin, carries the
-/// keel as a ring of its floor. A box under and around the floor less a
-/// wide vee along the middle of the keel, `(1.7, 2.3)` of its
-/// `(1.5, 2.5)`, less the slab keeps the floor on both sides of that
-/// stretch of the keel and the walls beyond it: the zip glues the floor
-/// to itself there, a strut whose ends both run on into the ring's
-/// edges, and the closing deletes it, parting the ring in two
-/// (`slit::part_mid_slit`). Beyond the stretch the floor continues
-/// across the line, a half-turn, and the trench's walls crease the
-/// narrow vee above it, one edge, but the ring's two edges stay there,
-/// floor | wall each, their wedges overlapping: `x − y` refuses
-/// `CoincidentWedges` `Overlap` at the result gate, a construction gap
-/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
+/// **The slit's sheets are paired by the material where a partner's edge
+/// ends inside it.** The slab less the trench, from either origin, carries
+/// the keel as a slit of its floor. A box less a wide vee along part of the
+/// keel, less the slab, keeps the sheets of both solids along the line: the
+/// walls of the trench and the floor beside them, and the vee's. Each stretch
+/// of the line between two ends holds the edges that its material makes
+/// there, so the slit's edges part where the vee ends. In the boxes that
+/// reach under the floor the floor goes on across the line beyond the vee,
+/// and the trench's walls crease the blade above it, one edge.
+///
+/// The difference builds at its closed form, tier 3 and 3′, with as many
+/// edges on each stretch as the material has creases.
 #[test]
-fn a_face_closed_across_part_of_the_slit_refuses_typed() {
+fn the_slits_sheets_are_paired_where_a_partners_edge_ends_inside_it() {
+    use common::meeting::posed_box;
     let tol = t();
-    let pose = &poses()[0];
-    let vee = prism(
-        pose,
-        "the wide vee",
-        &[(2.0, 0.0), (2.9, 2.0), (1.1, 2.0)],
-        (1.7, 2.3),
-        &|y, z, x| [x, y, z],
-    );
-    let around = prism(
-        pose,
-        "the box",
-        &[(-1.0, -1.0), (5.0, -1.0), (5.0, 5.0), (-1.0, 5.0)],
-        (-1.0, 0.5),
-        &|x, y, z| [x, y, z],
-    );
-    let Ok(BooleanResult::Body(x)) = subtract(&around, &vee, tol) else {
-        panic!("the box less the wide vee");
-    };
-    for (origin, y) in slit_operands(&ROWS[0], pose) {
-        let what = format!("{origin}, {}", pose.label);
-        match subtract(&x.body, &y, tol) {
-            Err(e) => assert_eq!(
-                e.kind(),
-                topo::BooleanErrorKind::CoincidentWedges,
-                "{what}: x − y: {e:?}"
-            ),
-            Ok(_) => panic!("{what}: x − y builds, where it refuses typed"),
+    let poses = poses();
+    for pose in [&poses[0], &poses[2], &poses[4]] {
+        for (row, vee) in [
+            (&ROWS[0], (1.7, 2.3)),
+            (&ROWS[0], (2.2, 3.4)),
+            (&ROWS[1], (1.7, 2.3)),
+            (&ROWS[1], (2.2, 3.4)),
+            (&ROWS[2], (1.7, 2.3)),
+            (&ROWS[2], (2.2, 3.4)),
+        ] {
+            let wide = prism(
+                pose,
+                "the wide vee",
+                &[(2.0, 0.0), (2.9, 2.0), (1.1, 2.0)],
+                vee,
+                &|y, z, x| [x, y, z],
+            );
+            let b = [(-1.0, 5.0), (-1.0, 5.0), (-1.0, 0.5)];
+            let around = posed_box("the box", b, pose, tol);
+            let x = match subtract(&around, &wide, tol) {
+                Ok(BooleanResult::Body(x)) => x.body,
+                other => panic!("the box less the wide vee: {other:?}"),
+            };
+            // Areas across the line, up to z = 0.5: the trench 2·0.15·0.5/2,
+            // the vee 2·0.225·0.5/2.
+            let [trench, wedge] = [0.3, 0.45].map(|w| w * 0.5 / 2.0);
+            let span = (row.span.0.max(0.0), row.span.1.min(4.0));
+            let over = span.1.min(vee.1) - span.0.max(vee.0);
+            let want = 36.0 * 1.5 - wedge * (vee.1 - vee.0) - 16.0 * 0.5
+                + trench * (span.1 - span.0)
+                + (wedge - trench) * over
+                + wedge * (vee.1.min(4.0) - vee.0 - over);
+            for (origin, y) in slit_operands(row, pose) {
+                let what = format!(
+                    "{origin}, {}, the vee over {vee:?}, {}",
+                    row.what, pose.label
+                );
+                let r = match subtract(&x, &y, tol) {
+                    Ok(BooleanResult::Body(r)) => r,
+                    other => panic!("{what}: x − y builds, got {other:?}"),
+                };
+                assert_eq!(validate_geometric(&r.body, tol), Ok(()), "{what}: tier 3");
+                assert_eq!(
+                    validate_pseudomanifold(&r.body, r.contacts(), tol),
+                    Ok(()),
+                    "{what}: tier 3′"
+                );
+                let v = topo::test_support::pinned_volume(&what, &r.body, tol).volume;
+                assert!(
+                    (v - want).abs() < 1e-9,
+                    "{what}: volume {v}, closed form {want}"
+                );
+            }
         }
     }
 }
+
+/// **Four pieces of material about one line are paired into edges.** The
+/// cube, the S beside and above it and the box behind them meet at
+/// `(1, 1, 1)`; a partner over `z ∈ [0.5, 1]` less them holds four sheets
+/// along `x = y = 1`. Every op builds at the closed form in both orders.
+#[test]
+fn four_lumps_about_a_line_leave_the_material_s_edges() {
+    let poses = poses();
+    for pose in [&poses[0], &poses[2], &poses[4]] {
+        for lumps in [FOUR_ABOUT, [FOUR_ABOUT[0], FOUR_ABOUT[2], FOUR_ABOUT[1]]] {
+            let x = lumps_united(&lumps, pose);
+            let partner = [(-0.5, 2.5), (-0.5, 1.5), (0.5, 1.0)];
+            for (op, first) in [
+                (topo::BooleanOp::Subtract, true),
+                (topo::BooleanOp::Subtract, false),
+                (topo::BooleanOp::Intersect, true),
+                (topo::BooleanOp::Intersect, false),
+                (topo::BooleanOp::Union, true),
+                (topo::BooleanOp::Union, false),
+            ] {
+                let what = format!("{op:?}, the partner first: {first}, {}", pose.label);
+                builds_against(&what, pose, (&lumps, &x), (partner, &[]), (op, first));
+            }
+        }
+    }
+}
+
+/// The cube, the S `[1, 2] × [0, 1] × [1, 2]` and the box
+/// `[1, 2] × [1, 2] × [0, 1]`, about the point `(1, 1, 1)`.
+const FOUR_ABOUT: [Lump; 3] = [
+    CUBE,
+    (
+        &[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)],
+        (1.0, 2.0),
+    ),
+    (
+        &[(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)],
+        (0.0, 1.0),
+    ),
+];
 
 /// **A flush partner over two lumps touching along an edge builds in
 /// every op, either order.** The box `[0, 1]³` ∪ a second lump touching
@@ -2035,5 +2100,49 @@ fn a_partner_along_part_of_the_keel_unites_with_the_slit_in_either_order() {
                 }
             }
         }
+    }
+}
+
+/// Two wedges about `x = y = 2` that touch along `z ∈ [0, 1]`, the second's
+/// edge running on to `z = 2`.
+const ONE_RUNS_ON: [Lump; 2] = [
+    (&[(2.0, 2.0), (3.0, 2.0), (3.0, 3.0)], (0.0, 1.0)),
+    (&[(2.0, 1.0), (3.0, 1.0), (2.0, 2.0)], (0.0, 2.0)),
+];
+
+/// **An edge that runs past another's end keeps its sheets there, and the
+/// result refuses typed.** A box less the two wedges holds four sheets along
+/// the line up to the end of the shorter wedge and two beyond it. The
+/// material asks the two edges to change halves, and the halves do not end
+/// together. The meet and the union build
+/// (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`).
+#[test]
+fn a_wedge_that_runs_past_its_neighbours_end_refuses_typed() {
+    let poses = poses();
+    for pose in [&poses[0], &poses[2], &poses[4]] {
+        let x = lumps_united(&ONE_RUNS_ON, pose);
+        let partner = [(1.0, 3.0), (1.0, 3.0), (0.0, 2.0)];
+        for (op, first) in [
+            (topo::BooleanOp::Intersect, true),
+            (topo::BooleanOp::Intersect, false),
+            (topo::BooleanOp::Union, true),
+            (topo::BooleanOp::Union, false),
+        ] {
+            let what = format!("{op:?}, the partner first: {first}, {}", pose.label);
+            builds_against(&what, pose, (&ONE_RUNS_ON, &x), (partner, &[]), (op, first));
+        }
+        let y = common::meeting::posed_box("the partner", partner, pose, t());
+        let out = subtract(&y, &x, t());
+        assert!(
+            matches!(
+                out,
+                Err(topo::BooleanError::CoincidentWedges {
+                    fault: topo::WedgeFault::Overlap { .. },
+                    ..
+                })
+            ),
+            "{}: {out:?}, not the overlap's refusal",
+            pose.label
+        );
     }
 }

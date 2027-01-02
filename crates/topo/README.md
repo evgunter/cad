@@ -927,10 +927,13 @@ promises. Here is how each is checked.
   of exactly half a turn is a face going on, and the sectors are
   disjoint. So a doubled cusp is two edges at one place. A face that
   touches an edge from outside its wedge leaves one edge, and a contact.
-  No face passes through an edge's material. *Not yet*: a Boolean whose
-  join would pair the sheets otherwise, on a line or on a curve, refuses
+  No face passes through an edge's material. A Boolean pairs the sheets so on
+  the body its zip leaves, by one rule on a line and on a curve: each sheet
+  where material begins with the next one round, where it ends
+  (`crates/topo/src/boolean/sheets.rs`). *Not yet*: where an edge runs past
+  the end of another that it would change sheets with, it refuses
   (`BooleanError::CoincidentWedges`,
-  `work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`);
+  `work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`);
   and two curved edges pass whose meeting is not read, or whose sheets are
   not proved apart between the points read
   (`work/sectarms/the-result-gate-passes-two-curved-edges-whose-meeting-is-not-read.md`).

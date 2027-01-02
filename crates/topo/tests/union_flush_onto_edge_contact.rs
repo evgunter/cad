@@ -460,16 +460,13 @@ fn keys_at(body: &Body<f64>, p: (f64, f64, f64)) -> Vec<topo::VertexKey> {
 /// Each op of `pinch` and `cutter`, in both operand orders and with
 /// the pinch's records carried, builds at its volume and
 /// passes 3′: `pinch ∪ cutter`, `pinch ∖ cutter`, `pinch ∩ cutter` and
-/// `cutter ∖ pinch`. An op given no volume refuses
-/// `BooleanError::CoincidentWedges` instead: its result carries coincident
-/// edges on the pinch line whose wedges overlap, where the material
-/// pairs the faces meeting there across the operands (`cutter ∖ pinch`
-/// reverting the pinch, or a union pairing each operand's own faces).
+/// `cutter ∖ pinch`, whose edges on the pinch line each lie between two
+/// pieces' faces, where the material left begins and ends.
 fn every_op_builds(
     pinch: &AtRestBody<f64>,
     cutter: &AtRestBody<f64>,
-    [union, pinch_less, common]: [Option<f64>; 3],
-    cutter_less: Option<f64>,
+    [union, pinch_less, common]: [f64; 3],
+    cutter_less: f64,
     tol: Tol,
 ) {
     for (op, got, want) in topo::test_support::ops_under_test(|| {
@@ -490,19 +487,6 @@ fn every_op_builds(
             ("cutter ∩ pinch", intersect_in(cutter, pinch, tol), common),
         ]
     }) {
-        let Some(want) = want else {
-            assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::CoincidentWedges {
-                        fault: topo::WedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
-                "{op}: {got:?}, not the overlap's refusal"
-            );
-            continue;
-        };
         let BooleanResult::Body(out) = got.unwrap_or_else(|e| panic!("{op} refused: {e:?}")) else {
             panic!("{op} came back empty");
         };
@@ -561,8 +545,8 @@ fn a_vertex_crossing_both_sides_of_a_pinch_builds_in_every_op() {
     every_op_builds(
         &pinch.body,
         &wedge(80.0, 190.0, (0.5, 1.0), tol),
-        [Some(2.0 + outside), Some(2.0 - inside), Some(inside)],
-        Some(outside),
+        [2.0 + outside, 2.0 - inside, inside],
+        outside,
         tol,
     );
 }
@@ -613,9 +597,7 @@ fn clip(subject: &[(f64, f64)], window: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// axis, a pinch with a vertex per wedge at each end. Cut by the wedge
 /// over `cutter` at z ∈ (0.5, 1), which crosses into the outer two and
 /// holds the ones between, every op builds at the volume the wedges'
-/// triangles clipped to the cutter's give, but `cutter ∖ pinch`, and
-/// the unions where `union_overlaps`, which refuse their overlapping
-/// wedges ([`every_op_builds`]). A nonzero `shear` leans the cutter by
+/// triangles clipped to the cutter's give ([`every_op_builds`]). A nonzero `shear` leans the cutter by
 /// that much per unit of height ([`sheared`]).
 fn crossings_at_one_corner(spans: &[(f64, f64)], cutter: (f64, f64), shear: (f64, f64), tol: Tol) {
     let fold = |acc: &BooleanBody<f64>, next: &AtRestBody<f64>| match union_in(&acc.body, next, tol)
@@ -661,11 +643,11 @@ fn crossings_at_one_corner(spans: &[(f64, f64)], cutter: (f64, f64), shear: (f64
         &pinch.body,
         &cutter_body,
         [
-            Some(pinch_volume + cutter_volume - common),
-            Some(pinch_volume - common),
-            Some(common),
+            pinch_volume + cutter_volume - common,
+            pinch_volume - common,
+            common,
         ],
-        None,
+        cutter_volume - common,
         tol,
     );
 }
@@ -918,12 +900,8 @@ fn a_pinch_line_flat_in_the_shared_corners_face_builds_in_every_op() {
     every_op_builds(
         &pinch.body,
         &sheared_wedge(shear, tol),
-        [
-            Some(2.0 + cutter - common),
-            Some(2.0 - common),
-            Some(common),
-        ],
-        Some(cutter - common),
+        [2.0 + cutter - common, 2.0 - common, common],
+        cutter - common,
         tol,
     );
 }
@@ -965,12 +943,8 @@ fn a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op() {
         every_op_builds(
             &pinch.body,
             &sheared(tri, shear, tol),
-            [
-                Some(2.0 + cutter - common),
-                Some(2.0 - common),
-                Some(common),
-            ],
-            Some(cutter - common),
+            [2.0 + cutter - common, 2.0 - common, common],
+            cutter - common,
             tol,
         );
     }
@@ -986,22 +960,17 @@ fn a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op() {
 /// wedge's gives, and passes 3′ with the pinch's records carried. Red
 /// as the two-piece tie, and in both unions if the output stage does not
 /// merge the sliver of no area the join leaves on the pinch line.
-/// `cutter ∖ pinch` refuses `CoincidentWedges` instead: edges of 170°, 100°
-/// and 330°, overlapping, which every tier passed.
 #[test]
 fn three_pieces_two_of_whose_cuts_tie_build_in_every_op() {
     // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
-    // line are weighed over how far they run): the operation that the row asks to
-    // refuse as an overlap refuses its wedges as undecided in band
+    // line are weighed over how far they run): an operation that the row asks to
+    // build reads its wedges as undecided in band
     // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),
         "three pieces two of whose cuts tie build in every op",
-        &[
-            "CoincidentWedgesOverlapUndecided",
-            "not the overlap's refusal",
-        ],
+        &["CoincidentWedgesOverlapUndecided", "refused"],
         three_pieces_two_of_whose_cuts_tie_build_in_every_op_row,
     );
 }
@@ -1021,7 +990,7 @@ fn three_pieces_two_of_whose_cuts_tie_build_in_every_op_row() {
 /// at the new pinch end.** The 80°–190° wedge sheared off the axis, so
 /// the pinch line runs inside its corner and leaves through its top
 /// face, and a brick holding the axis, which its top face crosses. Each
-/// op but `cutter ∖ pinch` builds, the sheared one's volumes agreeing
+/// op builds, the sheared one's volumes agreeing
 /// with each other, and passes 3′: where a result keeps the pinch's two
 /// pieces at the top face's crossing, the carried edge-edge row's split
 /// lineage records the two split vertices there. Red if the pinch
@@ -1030,10 +999,8 @@ fn three_pieces_two_of_whose_cuts_tie_build_in_every_op_row() {
 /// `block ∩ pinch`.
 ///
 /// `cutter ∖ pinch` keeps the pinch line inside the cutter, where the
-/// complement of the pinch's two quadrants is the other two: the
-/// pinch's two edges re-pair across the bricks, which ∖ does not build:
-/// the result's two edges there bound 270° each, overlapping, and it
-/// refuses `BooleanError::CoincidentWedges`.
+/// complement of the pinch's two quadrants is the other two: each of the
+/// result's edges there lies between one brick's face and the other's.
 #[test]
 fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     let tol = Tol::witness();
@@ -1073,17 +1040,7 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     let pinch_less = volume_of("pinch ∖ cutter", subtract_in(&pinch.body, &cutter, tol));
     let common = volume_of("pinch ∩ cutter", intersect_in(&pinch.body, &cutter, tol));
     let swapped = volume_of("cutter ∪ pinch", union_in(&cutter, &pinch.body, tol));
-    let refusal = subtract_in(&cutter, &pinch.body, tol);
-    assert!(
-        matches!(
-            refusal,
-            Err(BooleanError::CoincidentWedges {
-                fault: topo::WedgeFault::Overlap { .. },
-                ..
-            })
-        ),
-        "cutter ∖ pinch: {refusal:?}, not the overlap's refusal"
-    );
+    let cutter_less = volume_of("cutter ∖ pinch", subtract_in(&cutter, &pinch.body, tol));
     let common_swapped = volume_of("cutter ∩ pinch", intersect_in(&cutter, &pinch.body, tol));
     // Shearing keeps the cutter's volume: its triangle × the height.
     let cutter_volume = area(&triangle(80.0, 190.0)) * 0.5;
@@ -1091,6 +1048,7 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
         ("pinch ∖ cutter + ∩", pinch_less + common, 2.0),
         ("∪", union, 2.0 + cutter_volume - common),
         ("∪ swapped", swapped, union),
+        ("cutter ∖ pinch", cutter_less, cutter_volume - common),
         ("∩ swapped", common_swapped, common),
     ] {
         assert!((got - want).abs() < 1e-9, "{what}: {got}, want {want}");
@@ -1301,15 +1259,15 @@ fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
 /// the face's orbit orders them by the side of the line each edge's
 /// flush face lies on wherever it reads a position: the struts' ends,
 /// the cuts each holds and whether one holds the other whole
-/// (`insert::cut_order`). Every op but `prism ∖ pinch`, in both
+/// (`insert::cut_order`). Every op, in both
 /// operand orders and at four notches, builds at the volume a polygon
 /// clip of the prism's rectangle against each brick's square gives, and
-/// passes 3′ with the pinch's records carried. `prism ∖ pinch` refuses
-/// `CoincidentWedges` on the bottom edge `y = 0, z = 0.5` of the brick the
-/// prism holds, which runs along the notch's reflex edge: four sheets
-/// meet there, and the prism's 240° less the brick's 90° is two wedges
-/// of 40° and 110°, which the result's edges do not pair as
-/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
+/// passes 3′ with the pinch's records carried. In `prism ∖ pinch` the
+/// bottom edge `y = 0, z = 0.5` of the brick the prism holds runs along the
+/// notch's reflex edge: four sheets meet there, and the prism's 240° less
+/// the brick's 90° is two wedges, of 40° and 110° at the first notch.
+/// Red there, `CoincidentWedges`, if the sheets stay as the operands pair
+/// them.
 /// What it pins is the direction of the tie's reading: red if
 /// `insert::beside_order` reads the two sides the other way round where
 /// a run's held cuts and a held strut are read (`pinch ∪ prism`
@@ -1317,7 +1275,7 @@ fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
 /// (`insert::tied_held`) read the same tie alike, so it builds without
 /// the reading too.
 #[test]
-fn two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op() {
+fn two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_every_op() {
     for footing in [Footing::Flush, Footing::FlushBack] {
         for notch in [
             (-40.0, 200.0),
@@ -1358,9 +1316,7 @@ impl Footing {
 }
 
 /// The pinch against the prism stood at `footing` whose face's notch
-/// runs from `notch.0` to `notch.1` degrees (docs above). Only the
-/// prism in x = 0 holds a brick's bottom edge along its notch's reflex
-/// edge, and its `prism ∖ pinch` refuses as its test says.
+/// runs from `notch.0` to `notch.1` degrees (docs above).
 fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Footing, tol: Tol) {
     let pinch = pinch(tol);
     let at = |deg: f64| {
@@ -1407,50 +1363,36 @@ fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Foo
             (
                 "pinch ∪ prism",
                 union_in(&pinch.body, &prism, tol),
-                Some(2.0 + prism_volume - common),
+                2.0 + prism_volume - common,
             ),
             (
                 "pinch ∖ prism",
                 subtract_in(&pinch.body, &prism, tol),
-                Some(2.0 - common),
+                2.0 - common,
             ),
             (
                 "pinch ∩ prism",
                 intersect_in(&pinch.body, &prism, tol),
-                Some(common),
+                common,
             ),
             (
                 "prism ∪ pinch",
                 union_in(&prism, &pinch.body, tol),
-                Some(2.0 + prism_volume - common),
+                2.0 + prism_volume - common,
             ),
             (
                 "prism ∖ pinch",
                 subtract_in(&prism, &pinch.body, tol),
-                (footing == Footing::Diagonal).then_some(prism_volume - common),
+                prism_volume - common,
             ),
             (
                 "prism ∩ pinch",
                 intersect_in(&prism, &pinch.body, tol),
-                Some(common),
+                common,
             ),
         ]
     }) {
         let op = format!("{op} (notch {notch:?}, {footing:?})");
-        let Some(want) = want else {
-            assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::CoincidentWedges {
-                        fault: topo::WedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
-                "{op}: {:?}, not the overlap's refusal",
-                got.map(|_| ())
-            );
-            continue;
-        };
         let BooleanResult::Body(out) = got.unwrap_or_else(|e| panic!("{op} refused: {e:?}")) else {
             panic!("{op} came back empty");
         };
@@ -1755,14 +1697,8 @@ fn lens_prisms(
 /// run inside it that hangs at its tip. `y` is built in both orders of
 /// its union, and every op, in both operand orders, builds at the
 /// volume clipping each prism to each box gives, and passes 3′ with
-/// `y`'s records carried, but, where `overlapping`, those that refuse
-/// ([`lens_against_the_cube`]).
-fn lens_in_a_lens(
-    outer: [[[f64; 3]; 3]; 2],
-    inner: ([[[f64; 3]; 3]; 2], f64),
-    overlapping: bool,
-    tol: Tol,
-) {
+/// `y`'s records carried ([`lens_against_the_cube`]).
+fn lens_in_a_lens(outer: [[[f64; 3]; 3]; 2], inner: ([[[f64; 3]; 3]; 2], f64), tol: Tol) {
     let volumes = lens_volumes(outer, inner, None, None);
     for (order, y) in lens_ys(outer, inner, tol) {
         assert_eq!(
@@ -1770,7 +1706,7 @@ fn lens_in_a_lens(
             2,
             "y = {order}: each piece's corner at the origin"
         );
-        lens_against_the_cube(&y, volumes, overlapping, order, tol);
+        lens_against_the_cube(&y, volumes, order, tol);
     }
 }
 
@@ -1899,15 +1835,10 @@ fn lens_volumes(
 
 /// A lens `y`, built in the `order` named, against the cube's corner:
 /// each op builds at its share of `[common, y]` ([`lens_volumes`]) and
-/// passes 3′ with `y`'s records carried, but, where `overlapping`,
-/// `cube ∖ y` and both unions: `y`'s coincident struts lie inside the
-/// cube, and those results carry them as edges whose wedges overlap,
-/// which every tier passed, so the result gate refuses
-/// `BooleanError::CoincidentWedges`.
+/// passes 3′ with `y`'s records carried.
 fn lens_against_the_cube(
     y: &BooleanBody<f64>,
     [common, y_volume]: [f64; 2],
-    overlapping: bool,
     order: &str,
     tol: Tol,
 ) {
@@ -1921,19 +1852,6 @@ fn lens_against_the_cube(
         "y = {order}: volume {got}, want {y_volume}"
     );
     for (op, got) in against_the_cube(&y.body, tol) {
-        if overlapping && matches!(op, "cube ∖ y" | "y ∪ cube" | "cube ∪ y") {
-            assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::CoincidentWedges {
-                        fault: topo::WedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
-                "{op} (y = {order}): {got:?}, not the overlap's refusal"
-            );
-            continue;
-        }
         let volume = match op {
             "y ∪ cube" | "cube ∪ y" => y_volume + 1.0 - common,
             "y ∖ cube" => y_volume - common,
@@ -2004,12 +1922,7 @@ fn one_arc_inner() -> [[[f64; 3]; 3]; 2] {
 /// overlapping, and `CoincidentWedges`.
 #[test]
 fn two_dangling_null_edges_with_one_segment_build_in_every_op() {
-    lens_in_a_lens(
-        one_arc_outer(),
-        (one_arc_inner(), 2.0),
-        false,
-        Tol::witness(),
-    );
+    lens_in_a_lens(one_arc_outer(), (one_arc_inner(), 2.0), Tol::witness());
 }
 
 /// **The one arc with the pinch lines ending inside the cube's face**:
@@ -2021,27 +1934,21 @@ fn two_dangling_null_edges_with_one_segment_build_in_every_op() {
 /// Out, nested in the lens's), with and without a lens in that notch.
 /// The struts at the origin nest in every one, the Out run holding.
 /// Every op of every one builds at its volume, `y` built both ways, and
-/// passes 3′ with `y`'s records carried, but `cube ∖ y` and both unions,
-/// which carry the struts as edges of 330.8° and 195.6° (164.4° and
-/// 29.2° in the difference), overlapping, which every tier passed, and
-/// refuse `CoincidentWedges`. Red in `y ∖ cube` when a
+/// passes 3′ with `y`'s records carried. Red in `y ∖ cube` when a
 /// carried row's ends do not reach their null-edge copies: the pinch
 /// lines' far ends lie inside the cube's face, and the copies the
 /// result keeps there are unrecorded.
 #[test]
 fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op() {
     // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
-    // line are weighed over how far they run): the operation that the row asks to
-    // refuse as an overlap refuses its wedges as undecided in band
+    // line are weighed over how far they run): an operation that the row asks to
+    // build reads its wedges as undecided in band
     // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),
         "two dangling null edges with one segment ending in the cubes face build in every op",
-        &[
-            "CoincidentWedgesOverlapUndecided",
-            "not the overlap's refusal",
-        ],
+        &["CoincidentWedgesOverlapUndecided", "refused"],
         two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_every_op_row,
     );
 }
@@ -2067,20 +1974,18 @@ fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_ev
     let [(_, cut_first), (_, lens_first)] = lens_ys(one_arc_outer(), inner, tol);
     let plain = lens_volumes(one_arc_outer(), inner, None, None);
     for (order, y) in [("cut ∪ lens", &cut_first), ("lens ∪ cut", &lens_first)] {
-        lens_against_the_cube(y, plain, true, order, tol);
+        lens_against_the_cube(y, plain, order, tol);
     }
     let notched_y = notched(&cut_first, notch, None, tol);
     lens_against_the_cube(
         &notched_y,
         lens_volumes(one_arc_outer(), inner, Some(notch), None),
-        true,
         "cut ∪ notched lens",
         tol,
     );
     lens_against_the_cube(
         &notched(&cut_first, notch, Some(fill), tol),
         lens_volumes(one_arc_outer(), inner, Some(notch), Some(fill)),
-        true,
         "cut ∪ notched lens ∪ lens in the notch",
         tol,
     );
@@ -2119,23 +2024,17 @@ fn notched(y: &BooleanBody<f64>, notch: Lens, fill: Option<Lens>, tol: Tol) -> B
 /// when the join's chord along `y`'s pinch-line edge writes no
 /// substitution row: the op drops the edge and keeps the chord, and a
 /// carried row on the edge has nowhere to land.
-/// Both unions and `cube ∖ y` refuse `CoincidentWedges` instead: two edges of
-/// 330.8° and 195.6° (29.2° and 164.4° in the difference),
-/// overlapping, which every tier passed.
 #[test]
 fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op() {
     // Pinned red at every row since HONEONE PR 12311 (two faces that meet along a
-    // line are weighed over how far they run): the operation that the row asks to
-    // refuse as an overlap refuses its wedges as undecided in band
+    // line are weighed over how far they run): an operation that the row asks to
+    // build reads its wedges as undecided in band
     // (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
         &test_utils::pinned_red::every_row(),
         "a dangling null edge inside another along one end builds in every op",
-        &[
-            "CoincidentWedgesOverlapUndecided",
-            "not the overlap's refusal",
-        ],
+        &["CoincidentWedgesOverlapUndecided", "refused"],
         a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row,
     );
 }
@@ -2148,7 +2047,6 @@ fn a_dangling_null_edge_inside_another_along_one_end_builds_in_every_op_row() {
             lens_prisms((D1, [0.6, 1.0, 0.0]), ([0.8, 0.8, 0.15], [0.8, 0.8, -0.15])),
             0.5,
         ),
-        true,
         Tol::witness(),
     );
 }
@@ -2180,7 +2078,7 @@ fn every_tied_strut_witness_holds_with_its_vertex_pairs_reversed() {
         ),
         (
             "two dangling null edges meeting beside the pinch line",
-            two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op,
+            two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_every_op,
         ),
         (
             "three pieces, two of whose cuts tie",

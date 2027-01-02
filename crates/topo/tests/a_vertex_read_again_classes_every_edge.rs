@@ -206,16 +206,6 @@ fn local(pose: &Pose, w: Vec3<f64>) -> [f64; 3] {
     cols.map(|cv| cv.x * w.x + cv.y * w.y + cv.z * w.z)
 }
 
-/// The scenes some of whose cells the result gate refuses
-/// (`BooleanError::CoincidentWedges`), with how many over every pose and op:
-/// each such result carries coincident edges whose wedges overlap,
-/// which every tier passed. They return with the re-pairing
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
-const OVERLAPPING: &[(&str, usize)] = &[
-    ("around the lying pyramid", 5),
-    ("inside the lying pyramid", 5),
-];
-
 /// A refusal's kind as a tally keys it: the error's arm, and for the
 /// result gate's refusal of coincident edges, [`OVERLAP`] where it is an
 /// overlap.
@@ -617,29 +607,26 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
             .into_iter()
             .map(|(label, base)| (label, pyr(base)))
             .collect();
-        // A void in the lying pyramid with an edge on its ray refuses:
-        // the difference carries the ray as two edges of 30.6° and
-        // 356.1°, overlapping, which every tier passed. Its three scenes
-        // (over it, in its void, hanging below it) return with the
-        // re-pairing
-        // (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+        // A void in the lying pyramid with an edge on its ray: two
+        // partners along the top, one inside the other.
         let lvoid = mix(
             lying(0.0),
             [[0.0, 0.0, 1.0], [0.2, 0.2, 0.6], [0.25, 0.15, 0.6]],
             0.7,
         );
-        let got = subtract(&p(lying(0.0)), &p(lvoid), t());
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::CoincidentWedges {
-                    fault: topo::WedgeFault::Overlap { .. },
-                    ..
-                })
+        let hollow_lying_b = built(
+            "a lying pyramid, a void on its ray",
+            union(
+                &plate_b,
+                &built(
+                    "a void on its ray",
+                    subtract(&p(lying(0.0)), &p(lvoid), t()),
+                ),
+                t(),
             ),
-            "{}: a void on the lying pyramid's ray: {got:?}, not the overlap's refusal",
-            pose.label
         );
+        let hollow_lying = u(plate.clone(), dd(c(lying(0.0)), c(lvoid)));
+        let in_lvoid = pyr(nest(lvoid, 0.7));
         let mut scenes = vec![
             ("the arches", pick(&cone), (&arches_b, &arches)),
             ("one standing pyramid", pick(&cone), (&one_b, &one)),
@@ -838,6 +825,21 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
                 pick(&hang),
                 (&lying_b, &lying_g),
             ),
+            (
+                "over a lying pyramid, a void on its ray",
+                pick(&over),
+                (&hollow_lying_b, &hollow_lying),
+            ),
+            (
+                "in a void on a lying pyramid's ray",
+                pick(&in_lvoid),
+                (&hollow_lying_b, &hollow_lying),
+            ),
+            (
+                "hanging below a lying pyramid, a void on its ray",
+                pick(&hang),
+                (&hollow_lying_b, &hollow_lying),
+            ),
         ];
         scenes.extend(
             along
@@ -1002,23 +1004,7 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
             tally.doubled,
             tally.refused_cells
         );
-        // The result gate's overlap refusals are pinned, by count
-        // ([`OVERLAPPING`]); nothing else refuses.
-        let (overlaps, others): (Vec<&String>, Vec<&String>) = tally
-            .refused_cells
-            .iter()
-            .partition(|cell| cell.ends_with(&format!(": {OVERLAP}")));
-        let pinned_in = |table: &[(&str, usize)]| {
-            table
-                .iter()
-                .find(|(scene, _)| scene == label)
-                .map_or(0, |&(_, n)| n)
-        };
-        let pinned = pinned_in(OVERLAPPING);
-        if !others.is_empty()
-            || overlaps.len() != pinned
-            || tally.wrong + tally.missing + tally.doubled > 0
-        {
+        if !tally.refused_cells.is_empty() || tally.wrong + tally.missing + tally.doubled > 0 {
             failures.push(format!("{label}: {tally:?}"));
         }
     }

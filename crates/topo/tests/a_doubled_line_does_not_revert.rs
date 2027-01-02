@@ -1,5 +1,5 @@
-//! **A body with two distinct edges on one line does not revert, and no
-//! door that reverts hands one back.**
+//! **A body with two distinct edges on one line does not revert, and a
+//! door that pairs its sheets by the complement's material builds.**
 //!
 //! The split's one-end slit (a box less a trench whose keel lies in the
 //! plane, the piece above the plane) carries the keel on its section
@@ -9,7 +9,9 @@
 //! flat across the line and the two walls meet in one crease. Reversing
 //! each face's side alone leaves each edge bounding `2π` less its own
 //! wedge, the two overlapping, and a ∖ result built that way passed
-//! tiers 1, 2, 3 and 3′.
+//! tiers 1, 2, 3 and 3′. ∖ pairs the sheets by the material where its
+//! finish joins them (`boolean/sheets.rs`); `revert` and the void door do
+//! not, and refuse.
 //!
 //! Every row runs at every pose; the slit runs from `MEET` to [`OPEN`].
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -22,7 +24,7 @@ use geom_core::{Point3, Tol, Vec3};
 use topo::{
     AtRestBody, Backing, Body, BooleanError, BooleanResult, Cell, CensusContact, Cited, Cites,
     Contact, ContactRecords, EdgeKey, Operand, RevertError, SplitPart, ValidationError,
-    VoidContainment, VoidEvidence, VoidInsertError, WedgeFault, insert_void, split, subtract,
+    VoidContainment, VoidEvidence, VoidInsertError, insert_void, split, subtract,
     validate_geometric, validate_pseudomanifold,
 };
 
@@ -173,76 +175,76 @@ fn the_split_slit_body_is_legal_and_refuses_to_revert() {
     }
 }
 
-/// **∖ refuses a tool whose kept part holds the slit, at every door that
-/// reverts it, and answers where the slit is discarded.**
+/// **∖ of a tool whose kept part holds the slit builds where the finish
+/// joins sheets on the line, and refuses where nothing does.**
+///
+/// The tool's part below a height `z` over `[1, 1.5]` and `x < X` is its
+/// box's less the trench's there: a triangle of base `0.3` and height ½
+/// over `X − 1.5`.
 ///
 /// - A slab `z ∈ [0, 1.5]` round the slit body keeps its floor whole:
-///   the seamed finish reverts it.
+///   54 less the part's `8 − 2.5 · 0.075`.
 /// - The same slab ending at `x = 3` cuts the slit across, keeping its
-///   first 1.5 units.
+///   first 1.5 units: 36 less `6 − 1.5 · 0.075`.
 /// - A box round the whole slit body keeps it as a cavity: the void door
-///   reverts it.
+///   reverts it, and refuses.
 /// - A slab `z ∈ [1.5, 3]` keeps only the slit body's top, whose revert
 ///   is sound: the slab's 54 less the top's `8 − 2.5 · ½ · 0.6 · (1 − ¼)`.
 #[test]
-fn subtracting_a_slit_tool_refuses_where_it_keeps_the_slit() {
+fn subtracting_a_slit_tool_builds_where_its_sheets_are_joined() {
     for pose in poses() {
         let tool = slit_body(&pose);
-        // The result gate reads the seamed result's wedges on the line;
-        // the containment fallback reads the cavity's line, which nothing
-        // joins.
-        for (what, slab, seamed) in [
+        for (what, slab, closed) in [
             (
                 "the slab under the top",
                 [(-1.0, 5.0), (-2.0, 4.0), (0.0, 1.5)],
-                true,
+                54.0 - (8.0 - 2.5 * 0.075),
             ),
             (
                 "the slab across the slit",
                 [(-1.0, 3.0), (-2.0, 4.0), (0.0, 1.5)],
-                true,
+                36.0 - (6.0 - 1.5 * 0.075),
             ),
             (
-                "the box round it",
-                [(-1.0, 5.0), (-2.0, 4.0), (0.0, 3.0)],
-                false,
+                "the slab over the slit",
+                [(-1.0, 5.0), (-2.0, 4.0), (1.5, 3.0)],
+                54.0 - (8.0 - 2.5 * 0.5 * 0.6 * 0.75),
             ),
         ] {
             let what = format!("{}, {what}", pose.label);
             let a = posed_box(&what, slab, &pose, t());
-            match (subtract(&a, &tool, t()), seamed) {
-                (
-                    Err(BooleanError::CoincidentWedges {
-                        fault: WedgeFault::Overlap { .. },
-                        ..
-                    }),
-                    true,
-                )
-                | (
-                    Err(BooleanError::Revert {
-                        operand: Operand::B,
-                        source: RevertError::CoincidentEdges { .. },
-                    }),
-                    false,
-                ) => {}
-                (other, _) => panic!("{what}: {other:?}, not the revert's refusal"),
-            }
+            builds_at(&what, subtract(&a, &tool, t()), closed);
         }
-        let what = format!("{}, the slab over the slit", pose.label);
-        let a = posed_box(&what, [(-1.0, 5.0), (-2.0, 4.0), (1.5, 3.0)], &pose, t());
-        let BooleanResult::Body(r) =
-            subtract(&a, &tool, t()).unwrap_or_else(|e| panic!("{what}: {e:?}"))
-        else {
-            panic!("{what}: empty");
-        };
-        let v = topo::test_support::pinned_volume("the measured body", &r.body, t()).volume;
-        let closed = 54.0 - (8.0 - 2.5 * 0.5 * 0.6 * 0.75);
-        assert!(
-            (v - closed).abs() < 1e-9,
-            "{what}: volume {v}, closed form {closed}"
-        );
-        assert_eq!(validate_geometric(&r.body, t()), Ok(()), "{what}: tier 3");
+        let what = format!("{}, the box round it", pose.label);
+        let a = posed_box(&what, [(-1.0, 5.0), (-2.0, 4.0), (0.0, 3.0)], &pose, t());
+        match subtract(&a, &tool, t()) {
+            Err(BooleanError::Revert {
+                operand: Operand::B,
+                source: RevertError::CoincidentEdges { .. },
+            }) => {}
+            other => panic!("{what}: {other:?}, not the revert's refusal"),
+        }
     }
+}
+
+/// `got` is a body of volume `closed` that passes tier 3, and tier 3′
+/// over its own records.
+fn builds_at(what: &str, got: Result<BooleanResult<f64>, BooleanError>, closed: f64) {
+    let r = match got {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("{what}: {other:?}, not a body"),
+    };
+    let v = topo::test_support::pinned_volume("the measured body", &r.body, t()).volume;
+    assert!(
+        (v - closed).abs() < 1e-9,
+        "{what}: volume {v}, closed form {closed}"
+    );
+    assert_eq!(validate_geometric(&r.body, t()), Ok(()), "{what}: tier 3");
+    assert_eq!(
+        validate_pseudomanifold(&r.body, r.contacts(), t()),
+        Ok(()),
+        "{what}: tier 3′"
+    );
 }
 
 /// **The void door refuses a slit cavity before writing.** The
@@ -271,16 +273,16 @@ fn a_slit_cavity_refuses_before_the_destination_is_written() {
     }
 }
 
-/// **A pinch of two bricks of unequal heights does not revert through
-/// ∖ either.** Bricks over quadrants 1 and 3 touch along the z-axis,
-/// the first to `z = 1.5`, the second to `z = 1.25`: the touch is a
-/// partial collinear overlap whose upper bound is the second brick's
-/// vertex on the first's edge, not one point key. `B − pinch`, with `B`
-/// the box `[−0.5, 0.5]² × [0, 1]`, keeps the touch inside `B`, where
-/// the complement pairs the two bricks' faces across them; the reversed
-/// pair would bound 270° each, and ∖ refuses.
+/// **A box less a pinch of two bricks of unequal heights is two pieces
+/// touching along their line.** Bricks over quadrants 1 and 3 touch along
+/// the z-axis, the first to `z = 1.5`, the second to `z = 1.25`: a partial
+/// collinear overlap, which `revert` refuses. `B − pinch`, with `B` the
+/// box `[−0.5, 0.5]² × [0, 1]`, keeps the touch inside `B` from `z = 0.5`
+/// to its top, where the material is the other two quadrants: each edge
+/// there lies between one brick's face and the other's. Its volume is
+/// `1 − 2 · ¼ · ½`.
 #[test]
-fn a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract() {
+fn a_box_less_a_pinch_of_unequal_bricks_builds() {
     for pose in poses() {
         let what = pose.label;
         let q1 = posed_box(what, [(0.0, 1.0), (0.0, 1.0), (0.5, 1.5)], &pose, t());
@@ -289,13 +291,7 @@ fn a_pinch_of_unequal_bricks_refuses_its_revert_through_subtract() {
             panic!("{what}: the pinch is empty");
         };
         let b = posed_box(what, [(-0.5, 0.5), (-0.5, 0.5), (0.0, 1.0)], &pose, t());
-        match subtract(&b, &pinch.body, t()) {
-            Err(BooleanError::CoincidentWedges {
-                fault: WedgeFault::Overlap { .. },
-                ..
-            }) => {}
-            other => panic!("{what}: B − pinch: {other:?}, not the overlap's refusal"),
-        }
+        builds_at(what, subtract(&b, &pinch.body, t()), 0.75);
     }
 }
 

@@ -2,10 +2,11 @@
 id: a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges
 kind: issue
 title: "Where four sheets meet on a line or a curve, the join does not re-pair them as the material decides, and the result refuses CoincidentWedges Overlap"
-status: dispatched
+status: closed
 opened: 2026-10-25
 priority: P1
 cost: H
+closed: 2027-01-02
 branch: cleavetail/four-sheets-pair-by-material
 refs: [revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet]
 ---
@@ -160,3 +161,24 @@ The second is two such balls about `y` = 0.6 and 0.8 united, less the tube of ra
 Both are pinned as the refusal by `crates/sweep/tests/the_result_gate_reads_a_curves_wedges.rs`. Of the 20,015
 results of SECTARMS's probe set at ε 1e-9, 113 are of this kind, all of them differences; 45 of those were built
 wrong until the result gate read curves.
+
+## Built (2027-01-02, `cleavetail/four-sheets-pair-by-material`)
+
+`boolean::sheets::pair_by_material` pairs the sheets on the body the zip leaves,
+on the path with a seam and on the one without, by one rule on a line and on a
+curve (`census::sheet_pairs`): each sheet where material begins with the next
+one round, where it ends. Every witness above builds at its closed form, tier 3:
+
+- the slit whose partner ends inside it: `a_keel_on_the_floor_subtracts_as_a_slit::the_slits_sheets_are_paired_where_a_partners_edge_ends_inside_it`;
+- the box over the ringed top, the two boxes at the ring's tip and the short
+  groove: `a_ring_crossed_along_its_line_places_its_germs_apart::four_sheets_on_the_rings_line_are_paired_by_the_material`;
+- the lumps: `a_keel_on_the_floor_subtracts_as_a_slit::four_lumps_about_a_line_leave_the_material_s_edges`;
+- the brick along the prism's reflex edge: `union_flush_onto_edge_contact::two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_every_op`;
+- the lens less the cone, and the two balls less the tube poled off `z`:
+  `the_result_gate_reads_a_curves_wedges`.
+
+Those on a line pass tier 3′. Those on a circle are two solids that touch along
+it with no edge–edge record, and fail 3′ as every such pair does
+(`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`).
+
+Left: `an-edge-that-runs-past-anothers-end-keeps-its-sheets-there`.

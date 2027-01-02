@@ -13,7 +13,8 @@
 //! [`BooleanResultKind`]:
 //!
 //! - [`Seamed`](BooleanResultKind::Seamed): boundaries intersected;
-//!   the seam was zipped.
+//!   the seam was zipped. Or they meet along coincident edges alone, whose
+//!   sheets the material pairs across the operands ([`super::sheets`]).
 //! - [`OperandA`](BooleanResultKind::OperandA) /
 //!   [`OperandB`](BooleanResultKind::OperandB): one operand's material
 //!   is the whole answer (disjoint ∖, nested ∩, …).
@@ -218,7 +219,9 @@ impl super::refusal_routes::OneQuestion for BooleanOpsRead {
 /// How a boolean result body came to be (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BooleanResultKind {
-    /// Boundaries intersected; the seam was joined and zipped.
+    /// The result holds an edge between a face of each operand: a seam that
+    /// was joined and zipped, or coincident edges whose sheets the material
+    /// pairs across the operands.
     Seamed,
     /// The result is operand A's material.
     OperandA,
@@ -384,7 +387,8 @@ pub struct BooleanNaming {
     /// B-side face graft lineage (see `graft_vertices`).
     pub graft_faces: Vec<(FaceKey, FaceKey)>,
     /// Seam edges surviving the zips, each once, in the zip/cycle order
-    /// that first reports it, result keys. One that a join ended may be
+    /// that first reports it, then the edges that changed sheets where the
+    /// material pairs them otherwise ([`super::sheets`]), result keys. One that a join ended may be
     /// listed still: `edge_joins` says which edge holds it now.
     pub seam_edges: Vec<EdgeKey>,
     /// Vertex fusions `(dead, kept)` in mint order, result keys: the
@@ -1726,8 +1730,8 @@ pub(super) fn collinear_escalated(
 ///
 /// # Errors
 ///
-/// [`BooleanError::CoincidentWedges`]: an overlap, whose re-pairing is not
-/// built; or a wedge the reading cannot take, a face with no sheet on
+/// [`BooleanError::CoincidentWedges`]: an overlap, which the pairing by the
+/// material left ([`super::sheets`]); or a wedge the reading cannot take, a face with no sheet on
 /// the line, a cusp or slit edge (D1: a consumer with no wedge-end
 /// answer refuses typed), or an edge too long or short to measure.
 /// [`BooleanError::Escalated`]: a reading in band, of whether two of the
@@ -2034,8 +2038,11 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     for shell in shells {
         body.movefac(shell)?;
     }
-    let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
+    let paired = super::sheets::pair_by_material(&mut body, band, tol)?;
+    desc.absorb_pairing(&paired, &mut cone_splits)?;
+    seam_edges.extend(paired.edges);
+    let mut vertex_merges = desc.vertex_merges();
     let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
@@ -5383,6 +5390,13 @@ pub(super) struct Descendants {
     /// edge → the joined edge. Checked where each row is added, so it
     /// cannot cycle.
     cells: crate::lineage::Substitutions,
+    /// The vertices that the pairing of the sheets on one run parted per cone
+    /// ([`super::sheets::pair_by_material`]), `(copy, vertex)`, result keys,
+    /// on one point key each ([`parted_ends`]).
+    parted: Vec<(VertexKey, VertexKey)>,
+    /// The edges of each run that it paired again, result keys
+    /// ([`along_runs`]).
+    runs: Vec<Vec<EdgeKey>>,
 }
 
 impl Default for Descendants {
@@ -5401,6 +5415,8 @@ impl Default for Descendants {
                 crate::lineage::Substitutions::new(crate::lineage::LineageRows::Substitutions)
             }),
             cells: crate::lineage::Substitutions::new(crate::lineage::LineageRows::Substitutions),
+            parted: Vec::new(),
+            runs: Vec::new(),
         }
     }
 }
@@ -5524,6 +5540,26 @@ impl Descendants {
             }
         }
         Ok(())
+    }
+
+    /// What the pairing of the sheets on one run made of the vertices
+    /// ([`super::sheets::pair_by_material`]), its copies into `copies`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::absorb_fusions`].
+    fn absorb_pairing(
+        &mut self,
+        paired: &super::sheets::Paired,
+        copies: &mut crate::lineage::ConeCopies,
+    ) -> Result<(), BooleanError> {
+        let before = self.vertices.rows().len();
+        for &(row, after) in &paired.copies {
+            copies.push(row, before + after)?;
+            self.parted.push(row);
+        }
+        self.runs.extend_from_slice(&paired.runs);
+        self.absorb_fusions(&paired.fused)
     }
 
     /// Vertex fusions `(dead, kept)`, result keys: a zip's.
@@ -6291,9 +6327,127 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
     for row in owned {
         records.push(row, CrossingOf::Edges);
     }
+    along_runs(body, desc, &mut records);
+    parted_ends(body, desc, &mut records);
     let (cited, coincidences) = cite_rows(records.records, ledger, &pending)?;
     records.records = cited;
     Ok((records, coincidences))
+}
+
+/// **The touches along each run whose sheets were paired again**
+/// ([`super::sheets`]), added to `records`. Every edge of a run passes one
+/// point of it, so every two of the cells that hold them now touch there. A
+/// pairing leaves two edges on a run where the reduction read one of them
+/// against a third, so a touch can be implied by others and be no record of
+/// its own. It cites what the records on every shortest chain between the two
+/// cite, as a pair that a vertex group implies does ([`carry`]). Where no chain
+/// joins them nothing is said, and tier 3′ finds the touch.
+fn along_runs<T: Real>(body: &Body<T>, desc: &Descendants, records: &mut OpContacts) {
+    for run in &desc.runs {
+        let cells: BTreeSet<Cell> = (run.iter())
+            .filter_map(|&e| {
+                desc.cells
+                    .chase(Cell::Edge(e), |c| c.held_by(body))
+                    .ok()
+                    .filter(|c| !matches!(c, Cell::Vertex(_)))
+            })
+            .collect();
+        let links: Vec<([Cell; 2], Cites)> = (records.records().rows().iter())
+            .map(|r| (r.record.cells(), r.cites.clone()))
+            .filter(|(pair, _)| pair.iter().all(|c| cells.contains(c)))
+            .collect();
+        let steps = |from: Cell| {
+            let mut steps = BTreeMap::from([(from, 0_usize)]);
+            let mut reached = vec![from];
+            let mut next = 0;
+            while let Some(&at) = reached.get(next) {
+                next += 1;
+                for ([x, y], _) in &links {
+                    let to = match (*x == at, *y == at) {
+                        (true, false) => *y,
+                        (false, true) => *x,
+                        _ => continue,
+                    };
+                    if !steps.contains_key(&to) {
+                        steps.insert(to, steps[&at] + 1);
+                        reached.push(to);
+                    }
+                }
+            }
+            steps
+        };
+        let steps: BTreeMap<Cell, _> = cells.iter().map(|&c| (c, steps(c))).collect();
+        for (&x, from_x) in &steps {
+            for (&y, from_y) in steps.range(x..).skip(1) {
+                let Some(&length) = from_x.get(&y).filter(|&&n| n > 1) else {
+                    continue;
+                };
+                let between = |p: &Cell, q: &Cell| {
+                    (from_x.get(p).zip(from_y.get(q))).is_some_and(|(a, b)| a + 1 + b == length)
+                };
+                let cites = (links.iter())
+                    .filter(|([p, q], _)| between(p, q) || between(q, p))
+                    .map(|(_, cites)| cites.clone())
+                    .reduce(|a, b| a.union(&b));
+                if let Some(cites) = cites {
+                    // Either operand names the pair: both cells are the result's.
+                    records.record(body, (Operand::A, x), (Operand::A, y), cites);
+                }
+            }
+        }
+    }
+}
+
+/// **The touches of the vertices that a pairing of sheets parted**
+/// ([`super::sheets`]), added to `records`: of two copies of one vertex, one
+/// whose cell the output stage took into a face or an edge leaves the other
+/// touching that cell. Two that are both vertices are one point by their key,
+/// which is structure.
+///
+/// The vertex ends an edge that lies along the run, and the record of that
+/// edge in the cell says that the vertex is on it: a record of the vertex
+/// cites what that one cites. Where no record names such an edge nothing is
+/// said of the vertex, and tier 3′ finds the touch.
+fn parted_ends<T: Real>(body: &Body<T>, desc: &Descendants, records: &mut OpContacts) {
+    let now = |v: VertexKey| {
+        let at = Cell::Vertex(desc.vertices.survivor(v));
+        desc.cells.chase(at, |c| c.held_by(body)).ok()
+    };
+    // Every two copies of one vertex, by the vertex each row leads back to.
+    let root = |v: VertexKey| {
+        let mut v = v;
+        while let Some(&(_, of)) = desc.parted.iter().find(|&&(copy, _)| copy == v) {
+            v = of;
+        }
+        v
+    };
+    let mut classes: BTreeMap<VertexKey, BTreeSet<Cell>> = BTreeMap::new();
+    for &(copy, of) in &desc.parted {
+        let class = classes.entry(root(of)).or_default();
+        class.extend([copy, of].into_iter().filter_map(now));
+    }
+    for class in classes.values() {
+        for &vertex in class {
+            let Cell::Vertex(v) = vertex else { continue };
+            for &cell in class.iter().filter(|c| !matches!(c, Cell::Vertex(_))) {
+                let ends = |c: Cell| match c {
+                    Cell::Edge(e) => (body.edge_vertices(e)).is_some_and(|(x, y)| x == v || y == v),
+                    Cell::Vertex(_) | Cell::Face(_) => false,
+                };
+                let backing = (records.records().rows().iter())
+                    .filter(|r| {
+                        let [x, y] = r.record.cells();
+                        (x == cell && ends(y)) || (y == cell && ends(x))
+                    })
+                    .map(|r| r.cites.clone())
+                    .reduce(|a, b| a.union(&b));
+                if let Some(cites) = backing {
+                    // Either operand names the pair: both cells are the result's.
+                    records.record(body, (Operand::A, vertex), (Operand::A, cell), cites);
+                }
+            }
+        }
+    }
 }
 
 /// **The one carry, for the boolean** (D1): each operand's carried
@@ -9092,7 +9246,8 @@ impl<'a, T: geom_brep::ScalarLanes> Held<'a, T> {
 /// The edges on every line where two or more lie are then read for disjoint
 /// material
 /// ([`coincident_wedges_disjoint`]), at every scalar. Two that overlap
-/// are a re-pairing the door does not build, and refuse as that limit
+/// are sheets that the pairing by the material does not exchange
+/// ([`super::sheets`]), and refuse as that limit
 /// at once, whether or not a record backs them. A reading that did not
 /// decide waits for the finish: a body tier 3 refuses (a lamina's
 /// degenerate wedge) answers with tier 3's finding. The body is then
@@ -9160,7 +9315,9 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // (`CoincidentWedges`) ahead of the finish, which would read the same pair
     // where it is recorded and report only a body it refuses.
     let line = match coincident_wedges_disjoint(&body, band) {
-        Err(overlap) if overlap.is_wedge_overlap() => return Err(overlap),
+        Err(overlap) if overlap.is_wedge_overlap() => {
+            return Err(overlap);
+        }
         line => line,
     };
     if let Some(unread) = unread {
@@ -11263,6 +11420,19 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 _ => BooleanResultKind::Assembly,
             };
             let mut desc = Descendants::default();
+            let mut cone_splits =
+                crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
+            let paired = super::sheets::pair_by_material(&mut body, band, tol)?;
+            desc.absorb_pairing(&paired, &mut cone_splits)?;
+            // An edge that joins a face of each operand is a seam.
+            let kind = if paired.edges.is_empty() {
+                kind
+            } else {
+                BooleanResultKind::Seamed
+            };
+            let mut seam_edges = SeamEdges::default();
+            seam_edges.extend(paired.edges);
+            let mut vertex_merges = desc.vertex_merges();
             let glued_pairs = GluedClasses::of_result(
                 op,
                 &body,
@@ -11302,11 +11472,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut body,
                 &mut desc,
                 &glued_pairs,
-                (
-                    &mut SeamEdges::default(),
-                    &[],
-                    &super::slit::CutRoots::default(),
-                ),
+                (&mut seam_edges, &[], &super::slit::CutRoots::default()),
                 &recorded,
                 band,
                 tol,
@@ -11335,7 +11501,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 tol,
             )?;
             let lines = parted_body(&parted, &body);
-            let mut seam_edges = SeamEdges::default();
             seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
             let (mut contacts, remerge) = merge_after_parting(
                 &mut body,
@@ -11390,9 +11555,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 graft_rows(&graft);
             let mut face_fragments_a =
                 crate::lineage::FaceDivisions::new(crate::lineage::LineageRows::FaceDivisions);
-            let mut cone_splits =
-                crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
-            let mut vertex_merges = Fusions::new(crate::lineage::LineageRows::Fusions);
             name_parted(
                 &parted,
                 &mut graft_faces,

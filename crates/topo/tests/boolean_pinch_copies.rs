@@ -1,9 +1,9 @@
-//! Boolean results whose pieces pinch at one operand vertex: on these
-//! poses the op's copies of that vertex do not reach rest as two
-//! touching vertices, and the result passes the pseudomanifold door with
-//! its own records (f64 and Interval). The pinches along one operand
-//! edge refuse at the result gate: the result's two edges on the line
-//! bound overlapping wedges.
+//! Boolean results whose pieces pinch along one operand edge or at one
+//! operand vertex: two vertices reach rest on one point key only where a
+//! record ties them, or the edges that end there, and the result passes
+//! the pseudomanifold door with its own records (f64 and Interval). Along
+//! an edge, each piece keeps its own wedge: an edge lies between the two
+//! sheets its piece's material begins and ends at.
 //!
 //! That is not universal: a pinch is one vertex per cone, so a two-run
 //! pierce whose copies lie in two cones keeps them apart on their one
@@ -17,7 +17,7 @@ use common::{brick, finished, prism_z};
 use geom_core::{Decide, Tol};
 use topo::{
     Body, BooleanBody, BooleanError, BooleanResult, subtract, union, validate_closed,
-    validate_pseudomanifold,
+    validate_geometric, validate_pseudomanifold,
 };
 
 type BoolOp<T> =
@@ -80,7 +80,36 @@ fn pinches<
     )
     .body;
     let ell = finished("ell", ell, t);
+    let notched = run(
+        subtract,
+        &block::<T>("slab", (0.0, 2.0), (0.0, 2.0), (0.0, 1.0)),
+        &block("first notch", (1.0, 3.0), (-1.0, 1.0), (-1.0, 2.0)),
+    )
+    .body;
+    let cube = block::<T>("cube", (0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
     vec![
+        // The notch's reflex edge (1, 1, z) is cut by a second notch:
+        // two quarters pinched along it.
+        (
+            "reflex_edge_split",
+            run(
+                subtract,
+                &notched,
+                &block("second notch", (-1.0, 1.0), (1.0, 3.0), (-1.0, 2.0)),
+            ),
+        ),
+        // The same over z in [0.5, 1] only.
+        (
+            "reflex_edge_split_upper",
+            run(
+                subtract,
+                &notched,
+                &block("upper notch", (-1.0, 1.0), (1.0, 3.0), (0.5, 2.0)),
+            ),
+        ),
+        // A wedge whose edge runs along the cube's convex edge (1, 1, z).
+        ("wedge_on_edge", run(subtract, &cube, &wedge(-1.0))),
+        ("wedge_on_edge_upper", run(subtract, &cube, &wedge(0.5))),
         // A cube kissing the L's reflex edge at its top vertex.
         (
             "reflex_vertex_kiss",
@@ -93,72 +122,39 @@ fn pinches<
     ]
 }
 
-/// **The pinches along one operand edge refuse at the result gate.**
-/// Cutting the notch's reflex edge `(1, 1, z)` by a second notch leaves
-/// two quarters pinched along it, each a 90° wedge there; a wedge whose
-/// edge runs along the cube's convex edge leaves two 21.8° wedges. The
-/// results carry the line as two edges of 270° each (overlapping by
-/// 180°) and of 90° and 313.6° (overlapping by 43.6°), every tier
-/// passing them, so the gate refuses each, over the whole edge and over
-/// `z ∈ [0.5, 1]` only. They return with the re-pairing
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
-fn assert_edge_pinches_refuse<
-    T: Decide + geom_core::CertifiedBounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
->() {
-    let t = Tol::witness();
-    let notched = run(
-        subtract,
-        &block::<T>("slab", (0.0, 2.0), (0.0, 2.0), (0.0, 1.0)),
-        &block("first notch", (1.0, 3.0), (-1.0, 1.0), (-1.0, 2.0)),
-    )
-    .body;
-    let cube = block::<T>("cube", (0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
-    for (name, got) in [
-        (
-            "reflex_edge_split",
-            subtract(
-                &notched,
-                &block("second notch", (-1.0, 1.0), (1.0, 3.0), (-1.0, 2.0)),
-                t,
-            ),
-        ),
-        (
-            "reflex_edge_split_upper",
-            subtract(
-                &notched,
-                &block("upper notch", (-1.0, 1.0), (1.0, 3.0), (0.5, 2.0)),
-                t,
-            ),
-        ),
-        ("wedge_on_edge", subtract(&cube, &wedge(-1.0), t)),
-        ("wedge_on_edge_upper", subtract(&cube, &wedge(0.5), t)),
-    ] {
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::CoincidentWedges {
-                    fault: topo::WedgeFault::Overlap { .. },
-                    ..
-                })
-            ),
-            "{name}: {got:?}, not the overlap's refusal"
-        );
+/// Each pinch's volume, by name. The notched slab is 3 and a second notch
+/// takes 1, or ½ over the upper half; the wedge keeps the cube's square
+/// but two triangles of legs 1 and 0.4.
+fn closed_form(name: &str) -> f64 {
+    match name {
+        "reflex_edge_split" => 2.0,
+        "reflex_edge_split_upper" => 2.5,
+        "wedge_on_edge" => 0.4,
+        "wedge_on_edge_upper" => 0.7,
+        "reflex_vertex_kiss" => 4.0,
+        other => panic!("{other}: no closed form"),
     }
 }
 
+/// **The pinches hold their closed-form volumes at tier 3**: cutting the
+/// notch's reflex edge leaves two quarters of 90° each on it, and the
+/// wedge on the cube's edge leaves two of 21.8°. Red where an edge on the
+/// line lies between the two pieces' sheets instead of one piece's own.
 #[test]
-fn pinches_along_an_operand_edge_refuse_their_overlapping_wedges() {
-    assert_edge_pinches_refuse::<f64>();
-}
-
-#[test]
-fn pinches_along_an_operand_edge_refuse_their_overlapping_wedges_interval() {
-    assert_edge_pinches_refuse::<geom_core::Interval>();
+fn pinches_along_an_operand_edge_build_their_volumes() {
+    let t = Tol::witness();
+    for (name, r) in pinches::<f64>() {
+        assert_eq!(validate_geometric(&r.body, t), Ok(()), "{name}: tier 3");
+        let v = topo::test_support::pinned_volume("the pinch", &r.body, t).volume;
+        let want = closed_form(name);
+        assert!((v - want).abs() < 1e-9, "{name}: volume {v}, not {want}");
+    }
 }
 
 /// Each pinch passes tiers 2 and 3′ with its own records, and records
-/// each touch along a line: the kissing cube's two bottom edges lie
-/// along the L's notch rim. Red if the reduction writes the edge-edge
+/// each touch along a line: a subtraction's pinch keeps two edges on the
+/// line, one a piece, and the kissing cube's two bottom edges lie along
+/// the L's notch rim. Red if the reduction writes the edge-edge
 /// row only where both wedges read Out.
 fn assert_pinches_pass<
     T: topo::CertifiedPolicy
@@ -166,7 +162,7 @@ fn assert_pinches_pass<
         + topo::AtRestPolicy<Finished = topo::AtRestBody<T>>,
 >() {
     for (name, r) in pinches::<T>() {
-        let lines = 2;
+        let lines = if name == "reflex_vertex_kiss" { 2 } else { 1 };
         assert_eq!(
             r.contacts().edge_edge().count(),
             lines,
@@ -182,9 +178,11 @@ fn assert_pinches_pass<
     }
 }
 
-/// At each pinch, one vertex per point: the copies were fused or
-/// killed, or (where two operands meet there) recorded, and then on one
-/// point key with the vertex their record ties them to.
+/// At each pinch, one vertex per cone of the material: the copies were
+/// fused or killed, or are the ends of two recorded edges, or (where two
+/// operands meet there) recorded, on one point key with the vertex their
+/// record ties them to. A pinch over the upper half closes at its foot,
+/// so its line's lower end is one vertex.
 #[test]
 fn pinch_copies_do_not_reach_rest() {
     assert_pinches_pass::<f64>();
@@ -200,7 +198,14 @@ fn pinch_copies_do_not_reach_rest() {
         let recorded: slotmap::SecondaryMap<topo::VertexKey, ()> = r
             .contacts()
             .vertex_vertex()
-            .flat_map(|(a, b)| [(a, ()), (b, ())])
+            .flat_map(|(a, b)| [a, b])
+            .chain(r.contacts().edge_edge().flat_map(|(a, b)| {
+                [a, b].into_iter().flat_map(|e| {
+                    let (from, to) = r.body.edge_vertices(e).unwrap();
+                    [from, to]
+                })
+            }))
+            .map(|v| (v, ()))
             .collect();
         let mut on_key: slotmap::SecondaryMap<topo::PointKey, Vec<_>> =
             slotmap::SecondaryMap::new();
@@ -222,14 +227,15 @@ fn pinch_copies_do_not_reach_rest() {
             Vec::<&topo::VertexKey>::new(),
             "{name}: no two vertices on one point key but those a record ties"
         );
-        // Cross-operand: the L's vertex and the cube's, declared.
-        let expected = 2;
-        assert_eq!(
-            at(&r.body, (1.0, 1.0, 1.0)),
-            expected,
-            "{name}: at (1, 1, 1)"
-        );
-        assert_eq!(at(&r.body, (1.0, 1.0, 0.0)), 1, "{name}: at (1, 1, 0)");
+        for (z, expected) in match name {
+            "reflex_edge_split" | "wedge_on_edge" => [(1.0, 2), (0.0, 2)],
+            "reflex_edge_split_upper" | "wedge_on_edge_upper" => [(1.0, 2), (0.5, 1)],
+            // The L's vertex and the cube's.
+            "reflex_vertex_kiss" => [(1.0, 2), (0.0, 1)],
+            other => panic!("{other}: no counts"),
+        } {
+            assert_eq!(at(&r.body, (1.0, 1.0, z)), expected, "{name}: at z = {z}");
+        }
     }
 }
 

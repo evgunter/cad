@@ -1,7 +1,8 @@
 //! **The material decides the edges where coincident sheets meet on a
 //! line** (`crates/topo/README.md`, tier 3: where more than two sheets
 //! meet on a line, the material decides the edges, and no face passes
-//! through an edge's material wedge). Three operations on the result
+//! through an edge's material wedge). Once the sheets of coincident edges are
+//! paired ([`super::sheets`]), three operations on the result
 //! build what it decides, and the closing also deletes the chart cuts
 //! the kernel made for its own reasons (*Closing a cut*, below):
 //!
@@ -4149,7 +4150,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// The Euler operators'.
-fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
+pub(super) fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     h: HalfEdgeKey,
     curve: NewCurve<T>,

@@ -42,3 +42,10 @@ GREEN (lane C, round 17) pinned the other three at every row on that refusal.
 
 Each of the three refuses as the overlap again, or the rows ask the refusal that the new
 measure gives with its geometry, and the pins come off.
+
+**2027-01-02, note from CLEAVETAIL.** The three pinned rows ask every operation to
+build now: where the wedges on a line are decided to overlap, the Boolean pairs
+their sheets by the material (`boolean::sheets::pair_by_material`), so the overlap
+is no answer for them any more. It leaves a turn that is undecided as it is, and
+they stay red on the same `CoincidentWedgesOverlapUndecided`. The pins come off
+when those wedges are decided.

@@ -278,6 +278,7 @@ pub use refusal_routes::{
     LeverArm, SectorRung, SelfCheck, Settling, SphereQuestion, WallRung,
 };
 pub(in crate::boolean) mod sectors;
+mod sheets;
 mod shell_witness;
 mod site;
 mod slit;
@@ -6786,9 +6787,11 @@ pub enum BooleanError {
     /// ([`crate::census::line_wedges`], [`crate::census::curved_wedges`]):
     /// each such edge classifies its own wedge (D1's
     /// coincident-distinct-edges class), so their wedges are disjoint.
-    /// Where four or more sheets meet on a line the material decides
-    /// which pair into edges, and the op's pairing is not that one; the
-    /// re-pairing is not built.
+    /// Where four or more sheets meet on a line or a curve the material
+    /// decides which pair into edges, and the op pairs them so
+    /// (`boolean::sheets`), except where it cannot read them or an edge runs
+    /// past the end of the one it would change sheets with; the re-pairing
+    /// there is not built.
     ///
     /// A definite finding at the finished-body gate is otherwise a kernel
     /// defect (`ResultInvalid`, DESIGN.md `[coincidence.booleans]`). This

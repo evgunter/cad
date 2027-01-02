@@ -16,10 +16,9 @@
 //!   where the two lines meet, so a near-parallel pair is decided at the
 //!   band, never divided at a point off either line.
 //! - **A collinear boundary edge**: the profile an L whose inner corner's
-//!   edge lies on the diamond's edge over `z ∈ [0.6, 0.75]`, its bottom on
-//!   the wall's bottom edge or through the plate's bottom. The two edges
-//!   run along each other, and `A ∖ B` refuses `EdgeInFace`
-//!   ([`EdgeInFaceGap::Overlap`]) at every ε.
+//!   edge lies on the diamond's edge over `z ∈ [0.6, 0.75]`, its bottom
+//!   inside the plate or through the plate's bottom. Four sheets meet
+//!   there, and `A ∖ B` builds with an edge a wedge, at every ε.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol};
@@ -202,17 +201,15 @@ fn a_crossing_at_a_shallow_angle_builds_or_refuses_typed() {
     assert!(moved.is_empty(), "{moved:#?}");
 }
 
-/// **A boundary edge on the edge's own line refuses as an overlap** at
-/// every ε (module docs): the L standing on the wall's bottom edge, and
-/// through the plate's bottom, where the collinear edge is the only one
-/// the edge meets.
+/// **A boundary edge on the edge's own line builds** at every ε (module
+/// docs): the L standing inside the plate, and through the plate's bottom,
+/// where the collinear edge is the only one the edge meets. The plate is
+/// `4 − ⅛`, and the L takes its part of `y ∈ [−½, ½]`, `z ∈ [0, 1]` over the
+/// two units of `x` past the wall.
 #[test]
-fn a_boundary_edge_on_the_edges_line_refuses_as_an_overlap() {
+fn a_boundary_edge_on_the_edges_line_builds() {
     let a = plate();
-    for (what, bottom) in [
-        ("on the wall's bottom", 0.25),
-        ("through the plate's bottom", -0.2),
-    ] {
+    for (what, bottom) in [("inside the plate", 0.25), ("through its bottom", -0.2)] {
         let b = cutter(&[
             (-0.6, bottom),
             (0.6, bottom),
@@ -221,15 +218,20 @@ fn a_boundary_edge_on_the_edges_line_refuses_as_an_overlap() {
             (0.0, 0.6),
             (-0.6, 0.6),
         ]);
+        let foot = bottom.max(0.0);
+        let taken = 2.0 * 0.5 * ((0.6 - foot) + (0.75 - foot));
+        let in_b = |q: Point3<f64>| {
+            let whole = (1.0 - q.x)
+                .max(q.y.abs() - 0.6)
+                .max(bottom - q.z)
+                .max(q.z - 0.75);
+            whole.max((-q.y).min(q.z - 0.6))
+        };
         match topo::subtract(&a, &b, tol()) {
-            Err(BooleanError::EdgeInFace {
-                gap: EdgeInFaceGap::Overlap,
-                ..
-            }) => {}
-            other => panic!(
-                "the L {what}: {:?}, where it refuses Overlap",
-                other.map(|_| ())
-            ),
+            Ok(BooleanResult::Body(r)) => {
+                sound(&format!("the L {what}"), &r, 3.875 - taken, &in_b);
+            }
+            other => panic!("the L {what}: {:?}", other.map(|_| ())),
         }
     }
 }

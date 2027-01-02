@@ -363,31 +363,18 @@ fn turned(at: (f64, f64), (w, h): (f64, f64), deg: f64, k: i32) -> Vec<(f64, f64
 }
 
 /// Every operation on the prisms of `a` over `[0, 1]` and of the convex `b`
-/// over `z`, in both orders, builds its volume. `refused` is the one that
-/// does not, if any.
+/// over `z`, in both orders, builds its volume.
 ///
 /// At the least ε a turned wall's own points are rounded by a share of the
 /// band, and a pierce of one may refuse as a curved face's
 /// (`work/green/a-vertex-read-again-row-refuses-curved-pierce-unsupported-at-1e-12.md`).
-fn assert_all_build(
-    what: &str,
-    a: &[(f64, f64)],
-    (b, z): (&[(f64, f64)], (f64, f64)),
-    refused: Option<&str>,
-) {
+fn assert_all_build(what: &str, a: &[(f64, f64)], (b, z): (&[(f64, f64)], (f64, f64))) {
     let common = area(&clip_convex(a, b)) * (z.1.min(1.0) - z.0.max(0.0));
     let volumes = (area(a), area(b) * (z.1 - z.0), common);
     let mut built = 0;
     for (op, got, want) in every_op_both_orders(&prism(a, (0.0, 1.0)), &prism(b, z), volumes, tol())
     {
         let what = format!("{what}, {op}");
-        if refused == Some(op) {
-            assert!(
-                matches!(got, Err(topo::BooleanError::CoincidentWedges { .. })),
-                "{what}: {got:?}"
-            );
-            continue;
-        }
         let got = match got {
             Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if at_the_least_eps() => {
                 continue;
@@ -422,25 +409,24 @@ const ELL: [(f64, f64); 6] = [
 /// band of each other: an edge at a shared vertex ends within ten ε of the
 /// other's wall. The shortest there is 0.4 long, which clears it from 25 ε.
 ///
-/// `A ∖ B` refuses where the brick stands in the L but for a sliver, whose
-/// two walls meet the brick's along one line (`BooleanError::CoincidentWedges`).
+/// Where the brick stands in the L but for a sliver, `A ∖ B` leaves two
+/// pieces that meet along the brick's corner, each with its own edge there.
 #[test]
 fn an_l_and_a_brick_at_its_reflex_corner_build_a_few_eps_off_square() {
-    const NOT: Option<&str> = Some("A ∖ B");
-    for (deg, ks, refused) in [
-        (0.0, -80..=-22, None),
-        (0.0, 25..=80, None),
-        (90.0, -80..=-22, None),
-        (90.0, 18..=80, NOT),
-        (180.0, -80..=-18, NOT),
-        (180.0, 18..=80, NOT),
-        (270.0, -80..=-18, NOT),
-        (270.0, 25..=80, None),
+    for (deg, ks) in [
+        (0.0, -80..=-22),
+        (0.0, 25..=80),
+        (90.0, -80..=-22),
+        (90.0, 18..=80),
+        (180.0, -80..=-18),
+        (180.0, 18..=80),
+        (270.0, -80..=-18),
+        (270.0, 25..=80),
     ] {
         for k in ks {
             let brick = turned((1.0, 1.0), (0.7, 0.6), deg, k);
             let what = format!("turned {deg}° and {k} ε");
-            assert_all_build(&what, &ELL, (&brick, (0.0, 1.0)), refused);
+            assert_all_build(&what, &ELL, (&brick, (0.0, 1.0)));
         }
     }
 }
@@ -470,14 +456,8 @@ fn two_beams_a_few_eps_apart_in_turn_build() {
             &format!("{what} the middle"),
             &middle,
             (&turn(&middle), flush),
-            None,
         );
-        assert_all_build(
-            &format!("{what} an edge"),
-            &edge,
-            (&turn(&edge), tall),
-            None,
-        );
+        assert_all_build(&format!("{what} an edge"), &edge, (&turn(&edge), tall));
     }
 }
 
@@ -492,7 +472,7 @@ fn a_brick_flush_in_a_beam_builds_at_every_eps_off_square() {
     for k in (-80..=-21).chain(-19..=-14).chain(14..=19).chain(21..=80) {
         let brick = turned((0.1, 0.5), (1.5, 1.1), 270.0, k);
         let what = format!("turned 270° and {k} ε");
-        assert_all_build(&what, &beam, (&brick, (0.0, 1.0)), None);
+        assert_all_build(&what, &beam, (&brick, (0.0, 1.0)));
     }
 }
 

@@ -67,36 +67,25 @@ fn ee_rows(what: &str, r: &BooleanBody<f64>) -> (usize, usize) {
     (r.contacts().edge_edge().count(), errs.len())
 }
 
-/// Asserts `got` is the result gate's refusal of overlapping wedges on
-/// the z-axis over (0, 1).
-fn refuses_overlap_on_the_axis(what: &str, got: Result<BooleanResult<f64>, BooleanError>) {
-    match &got {
-        Err(BooleanError::CoincidentWedges {
-            fault: topo::WedgeFault::Overlap { .. },
-            run: topo::WedgeRun::Line { from, to },
-        }) => {
-            let mut ends = [from.as_str(), to.as_str()];
-            ends.sort_unstable();
-            assert_eq!(
-                ends,
-                ["(0.0, 0.0, 0.0)", "(0.0, 0.0, 1.0)"],
-                "{what}: the line"
-            );
-        }
-        other => panic!("{what}: {other:?}, not the overlap's refusal"),
-    }
+/// `r` holds `want` at tier 3, and its one edge-edge record is the pair
+/// on the z-axis ([`ee_rows`]).
+fn two_wedges_on_the_line(what: &str, r: &BooleanBody<f64>, want: f64) {
+    assert_eq!(
+        topo::validate_geometric(&r.body, tol()),
+        Ok(()),
+        "{what}: tier 3"
+    );
+    let v = topo::test_support::pinned_volume("the wedges", &r.body, tol()).volume;
+    assert!((v - want).abs() < 1e-9, "{what}: volume {v}, not {want}");
+    assert_eq!(ee_rows(what, r).0, 1, "{what}: one touch along the line");
 }
 
 /// A at the origin's reflex corner (the quadrant x>0, y>0 cut away),
 /// B a larger reflex block (the quadrant x<0, y<0 cut away): A ∩ B is
 /// two quarter blocks touching along the z-axis over (0, 1), each a 90°
-/// wedge there. The join pairs each operand's two faces into an edge, so
-/// the result carries the axis as two edges of 270° each, overlapping
-/// by 180° (every tier passed it); the result gate refuses, in both
-/// orders, until the re-pairing lands
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+/// wedge there, an edge a block and the touch recorded, in both orders.
 #[test]
-fn an_intersection_of_two_reflex_blocks_refuses_its_overlapping_wedges() {
+fn an_intersection_of_two_reflex_blocks_records_its_touch() {
     let a = prism(
         &[
             (-1.0, -1.0),
@@ -120,15 +109,15 @@ fn an_intersection_of_two_reflex_blocks_refuses_its_overlapping_wedges() {
         (-1.0, 2.0),
     );
     for (what, x, y) in [("a ∩ b", &a, &b), ("b ∩ a", &b, &a)] {
-        refuses_overlap_on_the_axis(what, intersect(x, y, tol()));
+        let r = run(intersect, x, y).expect("non-empty");
+        two_wedges_on_the_line(what, &r, 2.0);
     }
 }
 
 /// The same two quarter blocks as a subtraction of the cut-away
-/// quadrant from A: B's convex wedge inside A's reflex one, and the same
-/// two 270° edges, refused.
+/// quadrant from A: B's convex wedge inside A's reflex one.
 #[test]
-fn a_subtraction_leaving_two_quarters_refuses_its_overlapping_wedges() {
+fn a_subtraction_leaving_two_quarters_records_its_touch() {
     let a = prism(
         &[
             (-1.0, -1.0),
@@ -141,7 +130,8 @@ fn a_subtraction_leaving_two_quarters_refuses_its_overlapping_wedges() {
         (0.0, 1.0),
     );
     let q = block((-2.0, 0.0), (-2.0, 0.0), (-1.0, 2.0));
-    refuses_overlap_on_the_axis("a − q", subtract(&a, &q, tol()));
+    let r = run(subtract, &a, &q).expect("non-empty");
+    two_wedges_on_the_line("a − q", &r, 2.0);
 }
 
 /// Two bricks kissing along an edge over part of it only: B's edge
@@ -166,8 +156,7 @@ fn a_partial_edge_kiss_records_its_touch() {
 /// line and no other, so no edge-edge row: subtracting a kissing
 /// brick, a union with a wedge nested in the cube's corner, and an
 /// intersection with a brick kissing from outside. Subtracting the
-/// nested wedge leaves two wedges on the line, which the result gate
-/// refuses (the re-pairing is not built).
+/// nested wedge leaves two wedges on the line, and their touch is a row.
 #[test]
 fn a_kiss_the_op_drops_records_no_edge_edge_row() {
     let a = block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
@@ -189,13 +178,8 @@ fn a_kiss_the_op_drops_records_no_edge_edge_row() {
     assert_eq!(ee_rows("a ∪ nested", &r).0, 0);
     let r = run(intersect, &a, &nested).expect("non-empty");
     assert_eq!(ee_rows("a ∩ nested", &r).0, 0);
-    // `a − nested` leaves a pinch of two 20° wedges; the result carries
-    // them as edges of 90° and 310°, overlapping by 40°, and refuses.
-    match subtract(&a, &nested, tol()) {
-        Err(BooleanError::CoincidentWedges {
-            fault: topo::WedgeFault::Overlap { .. },
-            ..
-        }) => {}
-        other => panic!("a − nested: {other:?}, not the overlap's refusal"),
-    }
+    // `a − nested` leaves a pinch of two 20° wedges.
+    let r = run(subtract, &a, &nested).expect("non-empty");
+    let want = 1.0 - 0.125 * 50f64.to_radians().sin();
+    two_wedges_on_the_line("a − nested", &r, want);
 }

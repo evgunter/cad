@@ -1025,8 +1025,20 @@ fn one_solid(
     want: f64,
     records: usize,
 ) {
+    solids_of(what, r, (1, faces), want, records);
+}
+
+/// `solids` solids of `faces` faces in all and volume `want`, tier 3 and
+/// 3′, carrying `records` records.
+fn solids_of(
+    what: &str,
+    r: Result<BooleanResult<f64>, BooleanError>,
+    (solids, faces): (usize, usize),
+    want: f64,
+    records: usize,
+) {
     let r = built(what, r);
-    assert_eq!(r.body.solids().count(), 1, "{what}: one solid");
+    assert_eq!(r.body.solids().count(), solids, "{what}: its solids");
     assert_eq!(r.body.faces().count(), faces, "{what}: its faces");
     assert_eq!(
         topo::validate_geometric(&r.body, t()),
@@ -1062,8 +1074,8 @@ const PLATE: [(f64, f64); 3] = [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.2)];
 /// block round the corner keeps its vertex record. A pin through the seat
 /// and a block over half the stack build the cut by each piece in turn,
 /// where main refused `ToolSeatCrossed` or kept the seat's crack. A block
-/// over the edge the plate and the beside block share refuses
-/// `CoincidentWedges`, as on main. Red where a lower-cell record between solids
+/// over the edge the plate and the beside block share leaves two
+/// bars touching along it, recorded edge–edge. Red where a lower-cell record between solids
 /// the fuse keeps apart refuses or is dropped.
 #[test]
 fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
@@ -1106,16 +1118,12 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
                 );
             }
         }
+        // The block over the line keeps two bars of `0.2 × 0.4 × 0.1`,
+        // opposite each other about it.
         let what = format!("over − edge, {l}");
-        match cut_by_boxes(&seat, &edge, [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)], |_| {
-            ContactRecords::default()
-        }) {
-            Err(BooleanError::CoincidentWedges { .. }) => {}
-            other => panic!(
-                "{what}: refuses CoincidentWedges, got {:?}",
-                other.map(|_| ())
-            ),
-        }
+        let over = [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)];
+        let r = cut_by_boxes(&seat, &edge, over, |_| ContactRecords::default());
+        solids_of(&what, r, (2, 12), 0.016, 1);
     }
 }
 

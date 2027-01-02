@@ -389,19 +389,19 @@ fn an_elliptical_ring_beside_a_hole_rim_refuses_unmetered() {
     }
 }
 
-/// **A ring pinched to a hole's rim at a vertex refuses its overlapping
-/// wedges.** A diamond pocket whose vertex meets the rim's vertex runs
-/// one edge down the hole's seam ruling, a ruling lying on the wall. The
-/// material there is two 45° wedges, each between a pocket face and the
-/// wall; the subtract keeps the bore's seam edge (180°) and the pocket's
-/// vertical edge (270°) on the line from `(0.5, 0.5, 0.8)` to
-/// `(0.5, 0.5, 1)`, overlapping, which tiers 3 and 3′ passed at the
-/// closed form's volume. In either order the result gate refuses. The
-/// rim fillet's refusal on the pocket's ring, which this pinch drew,
-/// returns with the re-pairing
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+/// **A ring pinched to a hole's rim at a vertex builds, and filleting
+/// the rim refuses.** A diamond pocket whose vertex meets the rim's
+/// vertex runs one edge down the hole's seam ruling, a ruling lying on
+/// the wall, which the subtract places as an ON event: in either order
+/// it builds at its closed form (the cube less the bore and the pocket's
+/// `0.02 × 0.2`), valid at tiers 3 and 3′. The material along the ruling
+/// beside the pocket is two 45° wedges, each between a pocket face and the
+/// wall, with an edge each, recorded touching.
+/// The pocket's outline on the top face then meets the rim at that point,
+/// a vertex of each, and a fillet of the rim alone refuses for want of
+/// clearance there.
 #[test]
-fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
+fn a_ring_pinched_to_a_rim_vertex_builds_and_its_rim_fillet_refuses() {
     let hole = bore(0.3, 0.5, 0.2, -0.2, 1.4);
     let pocket = at(
         prism(
@@ -418,6 +418,7 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
         0.0,
         0.8,
     );
+    let want = 1.0 - PI * 0.04 - 0.02 * 0.2;
     let holed = sub(&cube(1.0, tol()), &hole);
     let pocketed = sub(&cube(1.0, tol()), &pocket);
     for (what, a, b) in [
@@ -425,6 +426,7 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
         ("pocket first", &pocketed, &hole),
     ] {
         use sweep::test_support::finished;
+        use topo::BooleanResult;
         use topo::boolean::{SweepStrategy, boolean_op_with};
         let r = boolean_op_with(
             BooleanOp::Subtract,
@@ -433,17 +435,48 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
             SweepStrategy::Realized,
             tol(),
         );
+        let Ok(BooleanResult::Body(bb)) = r else {
+            panic!("{what}: the pinch builds: {r:?}");
+        };
+        topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol())
+            .unwrap_or_else(|e| panic!("{what}: tier 3′: {e:?}"));
+        let body = &bb.body;
+        validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3: {e:?}"));
+        let got = topo::test_support::pinned_volume(what, body, tol()).volume;
         assert!(
-            matches!(
-                &r,
-                Err(topo::BooleanError::CoincidentWedges {
-                    fault: topo::WedgeFault::Overlap { .. },
-                    run: topo::WedgeRun::Line { from, to },
-                }) if [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 0.8)")
-                    && [from.as_str(), to.as_str()].contains(&"(0.5, 0.5, 1.0)")
-            ),
-            "{what}: {r:?}, not the overlap's refusal on the seam ruling"
+            (got - want).abs() <= 1e-12,
+            "{what}: the closed form: {got} vs {want}"
         );
+        assert_eq!(
+            (
+                body.faces().count(),
+                body.edges().count(),
+                body.vertices().count(),
+                body.shells().count(),
+            ),
+            (13, 31, 20, 1),
+            "{what}: F, E, V, shells"
+        );
+        assert_eq!(
+            (
+                bb.contacts().vertex_vertex().count(),
+                bb.contacts().vertex_face().count(),
+                bb.contacts().vertex_edge().count(),
+                bb.contacts().edge_edge().count(),
+            ),
+            (0, 0, 0, 1),
+            "{what}: [v-v, v-f, v-e, e-e] records"
+        );
+        let rim = rim_at(body, 1.0, 0.2);
+        for r in [0.02, 0.05] {
+            let err = fillet_edges(body, &rim, r, tol())
+                .expect_err("refuses")
+                .error;
+            assert!(
+                matches!(&err, BlendError::FaceClearanceUncertified { .. }),
+                "{what}, r = {r}: the pocket's edges meet the rim, got {err:?}"
+            );
+        }
     }
 }
 

@@ -143,9 +143,10 @@ fn check(what: &str, (a, b): (&AtRestBody<f64>, &AtRestBody<f64>), want: [Said; 
 
 /// **A box whose corner lies in the other's material, on a part of the plane
 /// that is no face.** Its wall at `x = 1` runs over directions that neither of
-/// the two faces there holds. Nothing crosses at the point. `a − b` meets four sheets on a line past it, which is refused
-/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
-/// Red where the pair search takes either corner to hold them.
+/// the two faces there holds. Nothing crosses at the point. On a line past it
+/// four sheets of `a − b` meet, and the material pairs them
+/// (`crates/topo/README.md`, tier 3). Red where the pair search takes either
+/// corner to hold them.
 #[test]
 fn a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides() {
     let a = touching(6.0, 3.0);
@@ -159,7 +160,7 @@ fn a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides() {
             Builds(union),
             Builds(both),
             Builds(both),
-            Refuses(BooleanErrorKind::CoincidentWedges),
+            Builds(union - 1.0 / 64.0),
             Builds(1.0 / 64.0 - both),
         ],
     );
@@ -288,7 +289,7 @@ fn an_opposed_faces_arc_runs_the_other_way_about_the_normal() {
             Builds(va + vb - both),
             Builds(both),
             Builds(both),
-            Refuses(BooleanErrorKind::CoincidentWedges),
+            Builds(va - both),
             Builds(vb - both),
         ],
     );
