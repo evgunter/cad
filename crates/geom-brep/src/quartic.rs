@@ -321,10 +321,12 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 ///    count.** It is taken whenever `q̂/lever²` is in band, i.e. for a
 ///    `q̂` that is small rather than zero, and it then solves the quartic
 ///    with `q̂` SET to zero: the nearby quartic, not the posed one. The
-///    root error that buys is first order in the dropped term,
-///    `≈ q̂/lever²`, so it is bounded by the band itself. The count is
-///    unaffected: it was certified from `Δ` before this branch was
-///    chosen.
+///    root error is first order in the dropped term, `≈ q̂` over the
+///    quartic's slope at the root, which on a thin ring is many times the
+///    band. So a root is where to look for a crossing and no place:
+///    [`crate::curve_face::line_quadric::line_torus_roots`] reads the places
+///    on the line's own distance. The count is unaffected: it was certified
+///    from `Δ` before this branch was chosen.
 /// 3. **`split_lead` non-Positive**: the resolvent's largest real root
 ///    is not positive, which contradicts its own constant term `−q̂² < 0`
 ///    on the branch that computed it. [`Unsettled::Resolvent`]. It is
