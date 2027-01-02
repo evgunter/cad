@@ -4582,7 +4582,7 @@ failure-output = "immediate-final"
 #    1.885 s geom-brep curve_pair::meet_rows::spans_near_a_turn_stand_apart_past_their_end (run 51484662472, alone, scaled)
 #    0.522 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_f64 (as above)
 #    0.949 s geom-brep edge_wedge::tests::a_wall_of_many_spans_that_turns_over_in_one_is_no_seam (local, geom-brep's tests at opt 0)
-#    TIMES topo turning_wall_rows::a_fold_is_refused_at_every_degree_its_chart_is_written_at (local, topo at opt 0)
+#    40 s    topo turning_wall_rows::a_fold_is_refused_at_every_degree_its_chart_is_written_at (local, topo at opt 0)
 #    17 / 31 s  topo turning_wall_rows::a_slab_reads_alike_whatever_its_rows_weigh (local, topo at opt 0, at 1e-9 / 1.37e-12)
 #    8.4 s   topo turning_wall_rows::a_face_that_comes_closer_to_its_edge_beside_a_corner_passes (as above)
 #    0.457 s topo loop_crossing_rows::a_spline_side_against_its_loop_at_interval (local, topo at opt 0, the fastest of three alone)
