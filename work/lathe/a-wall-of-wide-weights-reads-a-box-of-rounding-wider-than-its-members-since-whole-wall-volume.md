@@ -58,6 +58,6 @@ The strips are no reading for the box. Where `w` may move along `v`, `∫ N/w³ 
 is not `∫ N dv` over one `w³`, and what parts them is a charge of the weights'
 width that no row asks for.
 
-The bar is now twice the wider of the box's own member and the member at
-`(0.4, 0.3)`, whose weights do move and whose wall is read as the box's is
-(1.02e-8). The three rows hold it at the three ε, and their pins are off.
+The bar is now what the wide body itself is asked: its volume meets a resolution
+of 1024 ε over its own surface (`MassMeasurement::met`), and holds its members. The rows
+pass at the three ε, and their pins are off.

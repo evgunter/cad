@@ -79,11 +79,16 @@ fn block<T: Scalar>([(x0, x1), (y0, y1), z]: [(f64, f64); 3]) -> Made<T> {
     loft([section(&corners), section(&corners)], z).expect("a block lofts")
 }
 
+/// The volume's bracket, no wider than what is asked: `1024·ε` of mean
+/// displacement over the body's own surface. Panics where it stops short.
 fn volume<T: Scalar>(body: &AtRestBody<T>) -> Interval {
     let question = topo::test_support::pinned_resolution(tol());
     let measured = topo::mass_properties(body, tol(), question)
         .unwrap_or_else(|e| panic!("the body is measured: {e:?}"));
-    measured.enclosure.volume_bracket()
+    let met = measured
+        .met()
+        .unwrap_or_else(|unmet| panic!("the volume is a claim: {unmet:?}"));
+    met.volume_bracket()
 }
 
 /// The boxes asked: about `(0.4, 0.4)`, one weight column, and
@@ -96,25 +101,16 @@ fn boxes() -> Vec<[(f64, f64); 2]> {
         .collect()
 }
 
-fn width(x: Interval) -> f64 {
-    x.hi() - x.lo()
-}
-
 /// `wide` of the body over each box holds `member`'s answers at the box's ends
-/// and middle, and is no wider than they are, as the wall is read, and `ε`
-/// beside.
-///
-/// Weights that are brackets are not shown to stand still along `v`, equal as
-/// two of them may be, so the wall is read as one whose weights move. A member
-/// at `b = c` has weights that stand still, and is read once to its rounding,
-/// five orders narrower. So what a box is held beside is the wider of its own
-/// member and the one at `(0.4, 0.3)`, whose weights do move.
+/// and middle. How wide it may be is [`volume`]'s to ask, of the wide body's own
+/// surface: a member's width bounds nothing of it, since a member whose weights
+/// stand still along `v` is read once to its rounding, and weights that are
+/// brackets are not shown to.
 fn holds_its_members(
     what: &str,
     wide: impl Fn(&AtRestBody<Interval>) -> Interval,
     member: impl Fn(&AtRestBody<f64>) -> Interval,
 ) {
-    let moving = width(member(&arched([0.4, 0.3])));
     for over in boxes() {
         let got = wide(&arched(over.map(|(lo, hi)| Interval::from_bounds(lo, hi))));
         for t in [0.0, 0.5, 1.0] {
@@ -123,10 +119,6 @@ fn holds_its_members(
             assert!(
                 got.lo() <= want.hi() && want.lo() <= got.hi(),
                 "{what} over {over:?}: the member at {at:?} answers {want:?}, outside {got:?}"
-            );
-            assert!(
-                width(got) <= 2.0 * width(want).max(moving) + 1e3 * tol().eps(),
-                "{what} over {over:?}: {got:?} is a claim beside {want:?}, and {moving:e}"
             );
         }
     }
@@ -163,10 +155,6 @@ fn a_volume_at_a_symbol_holds_its_members() {
     assert!(
         got.lo() <= want.hi() && want.lo() <= got.hi(),
         "the member answers {want:?}, outside {got:?}"
-    );
-    assert!(
-        width(got) <= 2.0 * width(want) + 1e3 * tol().eps(),
-        "{got:?} is a claim beside {want:?}"
     );
 }
 
