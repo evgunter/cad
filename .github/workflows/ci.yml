@@ -854,8 +854,15 @@ jobs:
       # (work/green/viewer-app-feature-tests-are-timed-by-no-fast-set-check.md).
       # The scope names the feature by its package, since the re-runs alone
       # add the speed reference's package beside viewer.
+      # The test job's opt-level-0 wrapper too: it builds integration-test
+      # binaries at 0, the speed reference's among them, and the reference's
+      # nominal reading was taken on that build (at opt-level 1 it reads a
+      # runner at about 0.57 of the median, under FASTEST).
       - name: viewer app-feature rows (chrome + gpu pipeline smoke; a fast-set test costing 0.25 s alone if added or edited, 1 s otherwise, fails it)
         if: '!cancelled()'
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
+          RUST_MIN_STACK: "8388608"
         run: |
           rc=0
           cargo nextest run --tests --profile ci -p viewer --features viewer/app --no-fail-fast || rc=$?
@@ -870,6 +877,9 @@ jobs:
       # `selected`). nightly.yml's viewer job runs every one of them.
       - name: viewer app-feature slow-set tests (the ones this diff adds or edits)
         if: '!cancelled()'
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
+          RUST_MIN_STACK: "8388608"
         run: |
           slow="$(python3 scripts/slow_set.py --new-expr "$RUNNER_TEMP/new-tests.txt")"
           echo "slow set over viewer (app): $slow"
@@ -878,6 +888,8 @@ jobs:
       # The test job leaves viewer's entries to this listing (`--elsewhere`).
       - name: the slow set's viewer entries name only tests that exist (the app-feature listing)
         if: '!cancelled()'
+        env:
+          RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
         run: |
           set -o pipefail
           members="$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].name] | join(",")')"
