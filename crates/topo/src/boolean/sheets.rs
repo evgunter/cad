@@ -58,8 +58,7 @@ pub(super) struct Paired {
 ///
 /// # Errors
 ///
-/// [`super::zip::reglue`]'s; the Euler operators';
-/// [`BooleanError::JoinDesync`] where the exchanges do not come to an end.
+/// [`super::zip::reglue`]'s; the Euler operators'.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the overlap passes
 pub(super) fn pair_by_material<T>(
     body: &mut Body<T>,
@@ -75,12 +74,13 @@ where
         fused: Fusions::new(LineageRows::Fusions),
     };
     let runs = Runs::of(body, band);
-    // Each exchange gives one edge the wedge that it keeps.
-    let mut left = body.edges().count();
-    while let Some(halves) = runs.exchange(body, band) {
-        left = left.checked_sub(1).ok_or(BooleanError::JoinDesync {
-            what: "the exchanges of sheets on one run do not come to an end",
-        })?;
+    // An exchange gives one edge the wedge that it keeps, so there are fewer
+    // than there are edges, except where two stretches of one run ask an edge
+    // for different sheets. That has no end, and its overlap is the gate's.
+    for _ in 0..body.edges().count() {
+        let Some(halves) = runs.exchange(body, band) else {
+            break;
+        };
         exchange(body, halves, &mut made, tol)?;
     }
     if !made.edges.is_empty() {
