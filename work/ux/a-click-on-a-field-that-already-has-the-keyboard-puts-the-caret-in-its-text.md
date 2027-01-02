@@ -2,8 +2,11 @@
 id: a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text
 kind: issue
 title: a click on a value field the chrome has just given the keyboard (a new Extrude's distance, a new variable's value) puts the caret inside the text, so what is typed is inserted: 20 becomes 2030 mm, unsaid
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2027-01-02
+pr: 12520
+branch: ux/caret-select-on-click
 priority: P1
 cost: M
 ---
@@ -49,3 +52,11 @@ could select the text as a first click does (the `typed_in` test already
 tells the two apart).
 
 Filed by the daily UX drive.
+
+## Closed
+
+The first click in a value field's edit now selects all of its text,
+whoever opened the edit, until something is typed or the edit has had a
+click or a drag (`widgets::click_selects`, kept on `OpenEdit` in
+`value_field_ops`). The δ field follows the same rule. Driven again with
+the steps above: the distance reads `20 mm` and the variable `30`.

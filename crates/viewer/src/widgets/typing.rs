@@ -2,8 +2,9 @@
 //! the one answer to whether a person has typed in it. Every rule about a
 //! field between frames reads these: how far its own undo reaches and
 //! leaving it (`app::keys`), what Enter and Tab make of it
-//! ([`super::tabbing`]), whose an Escape is ([`super::escape`]), and
-//! whether an edit has begun ([`super::value_field_ops`]).
+//! ([`super::tabbing`]), whose an Escape is ([`super::escape`]),
+//! whether an edit has begun ([`super::value_field_ops`]), and whether a
+//! click selects the text ([`super::click_selects`]).
 //!
 //! The record is written between frames, in this order: what the last
 //! frame left ([`between_frames`]), then what the next is handed
