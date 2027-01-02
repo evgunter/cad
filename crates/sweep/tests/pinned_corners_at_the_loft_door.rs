@@ -116,6 +116,15 @@ fn a_full_turns_pinned_vertex_builds() {
         [sweep::Seam::Pinned],
         "no strut at the pinned vertex"
     );
+    assert_eq!(
+        crate::pinned_corners_build::tangents_held_as_one_point(
+            "the full turn",
+            &lofted.body,
+            lofted.body.faces().map(|(f, _)| f)
+        ),
+        2,
+        "the turn keeps the tangent at the vertex on both walls beside it"
+    );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_eq!(
         topo::validate_geometric(&lofted.body, tol),
@@ -222,6 +231,15 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
     assert!(
         lofted.joint_edges[0][1][0][1].own().is_some(),
         "and a strut in the moving one"
+    );
+    assert_eq!(
+        crate::pinned_corners_build::tangents_held_as_one_point(
+            "the pinning slab",
+            &lofted.body,
+            lofted.side_faces[0][1].iter().filter_map(|piece| piece[0])
+        ),
+        2,
+        "the turn keeps the tangent at the joint on both walls beside it"
     );
     assert_eq!(topo::validate_closed(&lofted.body), Ok(()), "tier 2");
     assert_eq!(
@@ -672,14 +690,25 @@ fn an_outer_loop_held_with_a_hole_moving_in_its_plane_has_no_step() {
 /// `one_door_for_coincident_sections`'s.)
 #[test]
 fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
+    wedge_at(&Affine3::identity());
+}
+
+/// **The same wedge in a pose square to no axis**, where each station's
+/// points round off the plane that the turn keeps, and no net holds it.
+#[test]
+fn a_sweep_turning_about_a_tilted_profile_edge_builds_its_wedge() {
+    wedge_at(&turn([0.3, 0.7, -0.2], [1.0, 2.0, 3.0], 0.7));
+}
+
+fn wedge_at(pose: &Affine3<f64>) {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
         vec![
-            Point3::new(1.0, 0.0, 0.0),
-            Point3::new(1.0, 1.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
+            pose.transform_point(Point3::new(1.0, 0.0, 0.0)),
+            pose.transform_point(Point3::new(1.0, 1.0, 0.0)),
+            pose.transform_point(Point3::new(0.0, 1.0, 0.0)),
         ],
         vec![1.0, h, 1.0],
     )
@@ -692,7 +721,7 @@ fn a_sweep_turning_about_a_profile_edge_builds_its_wedge() {
         let d = p - place.origin();
         Point2::new(d.dot(frame.linear.c0), d.dot(frame.linear.c1))
     };
-    let c = to_sketch(Point3::new(0.0, 0.0, 0.0));
+    let c = to_sketch(pose.transform_point(Point3::new(0.0, 0.0, 0.0)));
     let (u, w) = (Point2::new(0.0, 0.0) - c, Point2::new(c.y, -c.x));
     let at = |a: f64, b: f64| Point2::new(c.x + a * u.x + b * w.x, c.y + a * u.y + b * w.y);
     let profile = vec![ProfileLoop::polygon([

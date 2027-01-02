@@ -2,10 +2,12 @@
 id: a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner
 kind: issue
 title: A lofted wall whose ruling vanishes to second order, or whose net is flat, is built an ulp off it, so its curvature at the corner is unbounded
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2027-01-02
+pr: 11667
 ---
 
 **What happens.** A pinned corner's walls hold the corner itself exactly:
@@ -55,3 +57,20 @@ it is given says no more than that: its `pinned(l, j, s)` and `joint(l, j, i, s)
 point is held between two sections. Nothing tells it that the motion holds a tangent or keeps a plane. So
 the first way out needs a new verdict from the loft door beside those two (`body_walls` passes both in),
 and not only a wider write in `pin_strips`.
+
+## Closed
+
+The first way out, for the tangent. The stacking door decides whether each
+control point beside a pinned corner or joint is held too (`held_beside`,
+`crates/sweep/src/loft/stacking.rs`), and the skin writes a held one as one
+point (`pin_strips`). Three of the four rows build with an unread edge refused
+at rest, and each asserts that its net holds the points as one:
+`a_pinned_sub_arc_joint_builds_as_a_pinned_corner`,
+`a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` and
+`a_full_turns_pinned_vertex_builds`.
+
+The fourth, the flat fan, has another cause: its points turn with the motion
+and only their plane is kept, which no net of `f64` points holds in a pose
+square to no axis. It is
+`a-wall-a-motion-keeps-in-one-plane-is-built-off-it-by-rounding`, and the
+contact reader's arm at an apex cures it.

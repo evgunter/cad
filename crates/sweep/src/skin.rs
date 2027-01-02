@@ -2352,16 +2352,26 @@ fn skin_strips<T: SpanLocate>(
 /// C⁰ knot, at control column `columns[l][j][i]`, the stacking door's
 /// one reading of [`crease_columns`]) holds its section-`s` point the
 /// same way, so the two walls the loft cuts there each have a collapsed
-/// side.
+/// side. And each control column in `beside(l, j, s)`, beside one of those,
+/// holds its section-`s` point in section `s + 1` (the stacking door's
+/// `held_beside`), so where the sections keep an arc's tangent at a pinned
+/// corner the wall's ruling vanishes there to second order exactly. The
+/// door holds each such point to within ε of its section's own, so a
+/// section's curve still moves by at most ε, by the bound above. At a dual
+/// the point keeps its own section's rate, since a turn may keep the tangent
+/// at the parameter's value alone. **No weight
+/// moves**: a point's weight is its section's arc's and no pose's, and where
+/// two sections' weights differ the wall runs along the one tangent.
 ///
 /// # Errors
 ///
 /// [`SkinError::Structure`] where a curve rebuilt with the point is refused,
 /// which a curve of the counts it was read from cannot be.
-fn pin_strips<T: SpanLocate>(
+fn pin_strips<'b, T: SpanLocate>(
     strips: &mut [Vec<Vec<RimCurve<T>>>],
     pinned: &dyn Fn(usize, usize, usize) -> bool,
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
+    beside: &dyn Fn(usize, usize, usize) -> &'b [usize],
     columns: &[Vec<Vec<usize>>],
 ) -> Result<(), SkinError> {
     let with_point = |rim: &RimCurve<T>, at: usize, p: Point3<T>| {
@@ -2401,6 +2411,14 @@ fn pin_strips<T: SpanLocate>(
                     }
                     let point = lp[j][s].point(at);
                     lp[j][s + 1] = with_point(&lp[j][s + 1], at, point)?;
+                }
+            }
+            for s in 0..k.saturating_sub(1) {
+                for &at in beside(l, j, s) {
+                    let held = lp[j][s].point(at).to_array();
+                    let own = lp[j][s + 1].point(at).to_array();
+                    let [x, y, z] = T::read_exactly(held, || own);
+                    lp[j][s + 1] = with_point(&lp[j][s + 1], at, Point3::new(x, y, z))?;
                 }
             }
         }
@@ -2464,21 +2482,24 @@ fn stated_knots<T: SpanLocate>(
 /// ([`pin_strips`]), so each wall beside it has a collapsed side;
 /// `joint(l, j, i, s)` is the door's verdict on strip `j`'s sub-arc joint
 /// `i`, written the same way at control column `columns[l][j][i]`, the
-/// door's own reading of the joints (`loft::strip_joints`).
+/// door's own reading of the joints (`loft::strip_joints`);
+/// `beside(l, j, s)` is the control columns beside a pinned corner or joint
+/// that the door found held too.
 ///
 /// # Errors
 ///
 /// [`skin_on`]'s past its parameter check, and [`pin_strips`]';
 /// [`compatible_strips`]' answer is the caller's to have taken.
-pub(crate) fn body_walls<T: SpanLocate>(
+pub(crate) fn body_walls<'b, T: SpanLocate>(
     (mut strips, held): (RimGrid<T>, SectionWeights),
     v_degree: usize,
     shares: Option<StationShares>,
     pinned: &dyn Fn(usize, usize, usize) -> bool,
     joint: &dyn Fn(usize, usize, usize, usize) -> bool,
+    beside: &dyn Fn(usize, usize, usize) -> &'b [usize],
     columns: &[Vec<Vec<usize>>],
 ) -> Result<(WallGrid<T>, Vec<T>), SkinError> {
-    pin_strips(&mut strips, pinned, joint, columns)?;
+    pin_strips(&mut strips, pinned, joint, beside, columns)?;
     let params = section_parameters(&strips, shares)?;
     let stated = shares
         .filter(|_| !(v_degree == 1 && params.len() >= 3))
@@ -2581,8 +2602,9 @@ fn section_slab<T: SpanLocate>(
 /// refuses; two sections that coincide reach it as
 /// [`SkinError::NoParameterStep`]. Every control row is read as
 /// [`skin_parameters`] reads one, unbanded. The body's door writes a
-/// corner it decides pinned as one point before the skin, where its row
-/// abstains; this door reads no band, so a corner whose placements
+/// corner it decides pinned as one point before the skin, and a control
+/// point it finds held beside one, where their rows abstain; this door
+/// reads no band, so a corner whose placements
 /// differ by rounding counts here as moving, and on such a loft the two
 /// answers differ.
 ///

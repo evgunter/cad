@@ -10,7 +10,7 @@ use geom::Curve3;
 use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
 use geom_core::decision::Escalation;
 use geom_core::ladder::read_identity;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, SizedPass, Tol, Vec3};
 use profile::SketchPlane;
 
 use super::{LoftError, LoopSegment, PinnedSite};
@@ -41,10 +41,15 @@ pub(super) type Strips<T> = Vec<Vec<Vec<Vec<Point3<T>>>>>;
 /// its wall ([`Joints`]), each decided as a corner is, so a joint that is
 /// one world point in both sections is a corner of the two walls it
 /// parts.
+///
+/// And **which control points beside those each slab holds**,
+/// `[loop][segment][slab]`, as control columns of the segment's strip
+/// ([`held_beside`]).
 pub(super) struct Pinned {
     corners: Vec<Vec<Vec<bool>>>,
     flats: Vec<Vec<Vec<bool>>>,
     joints: Vec<Vec<Vec<Vec<bool>>>>,
+    beside: Vec<Vec<Vec<Vec<usize>>>>,
 }
 
 /// The control index of each sub-arc joint of each strip,
@@ -84,6 +89,12 @@ impl Pinned {
     /// `slab`.
     pub(super) fn joint_at(&self, l: usize, j: usize, i: usize, slab: usize) -> bool {
         self.joints[l][j][i][slab]
+    }
+
+    /// The control columns of loop `l`'s segment `j` that `slab` holds
+    /// beside a pinned corner or joint ([`held_beside`]).
+    pub(super) fn beside(&self, l: usize, j: usize, slab: usize) -> &[usize] {
+        &self.beside[l][j][slab]
     }
 
     /// Whether loop `l`'s segment `j` is held flat in every slab of
@@ -160,7 +171,8 @@ fn rim_pinned<T: Decide>(
 /// What passes is each corner's and joint's class per slab ([`Pinned`]): a corner
 /// pinned throughout the span its wall covers is one vertex there, and
 /// the skin writes it as one point ([`mod@crate::skin`]'s `pin_strips`), so
-/// each wall beside it has a collapsed side. A one-segment loop's vertex
+/// each wall beside it has a collapsed side. With them go the control
+/// points beside them that the slab holds ([`held_beside`]). A one-segment loop's vertex
 /// is pinned the same way: the loft cuts its full turn at its sub-arc
 /// joints, so the vertex is a corner between two quarter walls.
 ///
@@ -223,6 +235,10 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
                     .collect()
             })
             .collect(),
+        beside: strips
+            .iter()
+            .map(|lp| vec![vec![Vec::new(); slabs]; lp.len()])
+            .collect(),
     };
     for slab in 0..slabs {
         classify(strips, stretches, joints, &mut pinned, slab, band)?;
@@ -232,8 +248,91 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
         }
         clearance(strips, stretches, places, &pinned, slab, band, tol)?;
         step(strips, places, &pinned, slab, band)?;
+        held_beside(strips, stretches, joints, &mut pinned, slab, band);
     }
     Ok(pinned)
+}
+
+/// **Which control points beside a pinned corner or joint the slab holds
+/// too**. An arc's control point beside its end is where its end tangents
+/// meet, so with the corner it is the arc's tangent there: a section that
+/// turns about that tangent keeps both, and the wall's ruling vanishes to
+/// second order at the corner. The skin then writes the two sections' point
+/// as one (`crate::skin`'s `pin_strips`), since a ruling left at their
+/// rounding there turns within an ulp of the corner as the rounding does.
+///
+/// Each is decided as a corner is, on the distance between its placements,
+/// but on the one in the section that the run of slabs holding it starts
+/// from, whose point the skin writes throughout: so no section's point moves
+/// by more than ε, however many slabs hold it.
+///
+/// **What it proves is that distance, and not that the motion keeps the
+/// tangent.** At `f64` the two points are within ε, and a turn that lets go
+/// of the tangent by less is written as one that keeps it. At an enclosure
+/// every member's are, and a box that shows it for some members alone is on
+/// the record. A dual and a symbol answer by their value: the symbol's one
+/// point is then the first section's expression, and the dual's has the
+/// first section's value and its own section's rate.
+///
+/// **A lane choice** (DESIGN `[verdicts.consumers]`): the slab has the same
+/// cells either way, and a wall on the sections' own points is as well
+/// certified. So a point apart, or in band, is left where its section put
+/// it, and refuses nothing.
+fn held_beside<T: Decide>(
+    strips: &Strips<T>,
+    stretches: &[Vec<Vec<RimPiece<T>>>],
+    joints: &Joints,
+    pinned: &mut Pinned,
+    slab: usize,
+    band: Band,
+) {
+    for (l, lp) in strips.iter().enumerate() {
+        let n = lp.len();
+        for (j, strip) in lp.iter().enumerate() {
+            // A section that gives the wall a point has no tangent there,
+            // and a segment held flat has no wall.
+            let sides = [slab, slab + 1]
+                .iter()
+                .all(|&s| stretches[s][l][j].side().is_some());
+            if !sides || pinned.flat(l, j, slab) {
+                continue;
+            }
+            let last = strip[slab].len() - 1;
+            let cuts = &joints[l][j];
+            let held_on_the_curve = [
+                (0, pinned.at(l, j, slab)),
+                (last, pinned.at(l, (j + 1) % n, slab)),
+            ]
+            .into_iter()
+            .chain((cuts.iter().enumerate()).map(|(i, &c)| (c, pinned.joint_at(l, j, i, slab))))
+            .filter_map(|(c, held)| held.then_some(c));
+            let mut beside: Vec<usize> = held_on_the_curve
+                .flat_map(|c| [c.checked_sub(1), Some(c + 1)])
+                .flatten()
+                .filter(|&c| 0 < c && c < last && !cuts.contains(&c))
+                .collect();
+            beside.sort_unstable();
+            beside.dedup();
+            beside.retain(|&c| {
+                let from = (0..slab)
+                    .rev()
+                    .take_while(|&s| pinned.beside(l, j, s).contains(&c))
+                    .last()
+                    .unwrap_or(slab);
+                geom_core::k_stats::one_sided(
+                    LoftRead::TangentHeld,
+                    Margin::norm3(strip[slab + 1][c] - strip[from][c]),
+                    band,
+                    "the wall is on the sections' own points where the test shows nothing",
+                )
+                // A member that shows it holds another section's point, which
+                // a box that does not show it need not enclose.
+                .answers(SizedPass::Zero)
+                .is_some()
+            });
+            pinned.beside[l][j][slab] = beside;
+        }
+    }
 }
 
 /// Corner `j` of loop `l`, pinned in `slab`, as a refusal names it: the

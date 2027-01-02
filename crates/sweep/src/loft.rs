@@ -388,6 +388,9 @@ geom_core::decisions! {
         RimPinned,
         /// That, asked of every row together.
         RimHeld,
+        /// The control point beside a pinned corner is one world point in
+        /// both sections, and the segment's tangent there with it.
+        TangentHeld,
         /// The step from a section to the next runs forward along a
         /// section's normal.
         Stacking,
@@ -403,6 +406,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         LoftRead::CornerPinned => "whether a corner of a loft is one point in two of its sections",
         LoftRead::RimPinned | LoftRead::RimHeld => {
             "whether a segment of a loft is one curve in two of its sections"
+        }
+        LoftRead::TangentHeld => {
+            "whether a segment of a loft leaves a corner along one tangent in two of its sections"
         }
         LoftRead::Stacking => "whether a loft's sections run forward from one to the next",
     })
@@ -1162,7 +1168,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 /// their curves: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
-/// joints the door pinned.
+/// joints the door pinned, and the control points it held beside them.
 fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
@@ -1184,6 +1190,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
         shares,
         &|l, j, s| pinned.at(l, j, s),
         &|l, j, i, s| pinned.joint_at(l, j, i, s),
+        &|l, j, s| pinned.beside(l, j, s),
         &joints,
     )
     .map_err(LoftError::Skin)?;
@@ -2624,6 +2631,83 @@ mod undecided_tests {
                 .render(geom_brep::recourse::Reading::Build),
                 apart
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod held_tangent_tests {
+    use super::*;
+    use geom_core::{Affine3, Bounds, Dual64, Interval, Point2, Point3, Vec3};
+
+    /// A half disc on its diameter, lofted to itself turned 0.4 about the
+    /// line through its apex that leans `lean` off the tangent there: the
+    /// two sections' own points beside the apex, and the two that the wall
+    /// holds, for each side of it.
+    fn beside_the_apex<T: Decide + topo::AtRestPolicy>(lean: T) -> [[[Point3<T>; 2]; 2]; 2] {
+        let tol = Tol::witness();
+        let dee = vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(-1.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), 1.0),
+        ])];
+        let (zero, one) = (T::zero(), T::one());
+        let places = [Affine3::identity(), {
+            let axis = Vec3::new(lean.cos(), lean.sin(), zero);
+            Affine3::rotation_about_axis(Point3::new(zero, one, zero), axis, T::from_f64(-0.4))
+        }]
+        .map(|m| SketchPlane::from_frame(geom_core::test_support::rigid(&m, tol)));
+        let sections = crate::test_support::lift_sections::<T>(&vec![dee; 2]);
+        let canonical = validate_at_t(&sections, &places, tol).expect("a half disc");
+        let sides = section_sides(&canonical).expect("one region");
+        let struts = resolve(&sides, &places, &LoftMatch::InOrder, 1, tol).expect("like loops");
+        let stretches = cut_sections(&sides, &struts);
+        let curves = loft_curves(&stretches, &places).expect("arcs and lines");
+        let own = grid_rows(&compatible_strips(&curves).unwrap()).unwrap();
+        let (walls, _, pinned) =
+            loft_walls(&places, &stretches, &struts, &curves, 1, None, tol).expect("the walls");
+        assert_eq!(pinned.beside(0, 1, 0), [1, 3], "each side of the apex");
+        let net = &walls[0][1][0];
+        [1, 3].map(|c| {
+            let sections = [own[0][1][0].control()[c], own[0][1][1].control()[c]];
+            [sections, [net.control()[2 * c], net.control()[2 * c + 1]]]
+        })
+    }
+
+    /// **At an enclosure the held point is the first section's box**, which
+    /// the turn's own arithmetic widens in the second's.
+    #[test]
+    fn a_held_tangent_is_the_first_sections_box() {
+        let ends = |p: Point3<Interval>| p.to_array().map(|x| x.ends().map(|e| (e.lo(), e.hi())));
+        for [[first, second], held] in beside_the_apex(Interval::zero()) {
+            assert_eq!(held.map(ends), [ends(first); 2], "the wall's two rows");
+            assert_ne!(ends(first), ends(second), "nothing to hold");
+        }
+    }
+
+    /// **At a dual the held point moves as its own section's does.** The turn
+    /// keeps the tangent at the parameter's value alone, so the second
+    /// section's point has a rate that the first's lacks. Red where the
+    /// first's rate is written with its value.
+    #[test]
+    fn a_held_tangent_moves_with_its_own_section() {
+        let parts = |p: Point3<Dual64>| {
+            let p = p.to_array();
+            (p.map(|x| x.value.to_bits()), p.map(|x| x.deriv))
+        };
+        let lean = Dual64 {
+            value: 0.0,
+            deriv: 1.0,
+        };
+        for (side, [[first, second], held]) in [1.0, -1.0].into_iter().zip(beside_the_apex(lean)) {
+            let (held, rate) = parts(held[1]);
+            assert_eq!(held, parts(first).0, "the first section's value");
+            assert_eq!(rate, parts(second).1, "the second section's rate");
+            // A point one along the line, turned about it through 0.4.
+            let want = [0.0, side * (1.0 - 0.4_f64.cos()), side * 0.4_f64.sin()];
+            for (got, want) in rate.into_iter().zip(want) {
+                assert!((got - want).abs() < 1e-12, "{rate:?} against {want:?}");
+            }
         }
     }
 }

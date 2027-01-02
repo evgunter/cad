@@ -12,7 +12,7 @@
 //! (off its stored surfaces, by quadrature written here).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_brep::chart_singularity::{Singularity, singular_points};
+use geom_brep::chart_singularity::{Singularity, one_stored_row, singular_points};
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
@@ -233,6 +233,45 @@ fn collapsed_sides(l: &Lofted<f64>) -> usize {
                 .count()
         })
         .sum()
+}
+
+/// The control rows of `net` beside its `u` sides that are one point, each
+/// a row across the sections: beside a pinned corner, where each section
+/// puts the arc's control point next to it.
+fn rows_beside_corners<T: geom_core::Real>(net: &geom::NurbsSurface<T>) -> Vec<Vec<Point3<T>>> {
+    let (nu, nv) = net.control_counts();
+    let row = |iu: usize| net.control()[iu * nv..(iu + 1) * nv].to_vec();
+    [(0, 1), (nu - 1, nu - 2)]
+        .into_iter()
+        .filter(|&(side, _)| one_stored_row(&row(side)))
+        .map(|(_, beside)| row(beside))
+        .collect()
+}
+
+/// **The rows beside a corner or joint that a turn about the arc's tangent
+/// there pins, over every wall: how many, once each is read to be one
+/// point.** The turn keeps the tangent, so each section puts its control
+/// point there at one place, and the wall's ruling vanishes to second order
+/// at the corner only if the net holds them as one.
+pub(crate) fn tangents_held_as_one_point(
+    what: &str,
+    body: &topo::Body<f64>,
+    faces: impl IntoIterator<Item = topo::FaceKey>,
+) -> usize {
+    let mut held = 0;
+    for face in faces {
+        let geom::Surface::Nurbs(net) = body.face_surface(face).unwrap() else {
+            continue;
+        };
+        for row in rows_beside_corners(net) {
+            assert!(
+                one_stored_row(&row),
+                "{what}: the sections' control points beside a pinned corner part: {row:?}"
+            );
+            held += 1;
+        }
+    }
+    held
 }
 
 /// **The two-section wedge**: the square turned half a radian about its
@@ -722,6 +761,163 @@ fn a_pinned_sub_arc_joint_builds_as_a_pinned_corner() {
             "{what}: no strut at the pinned joint, one at every other: {joints:?}"
         );
         holds(what, measured(&l), want, 1e-9);
+        assert_eq!(
+            tangents_held_as_one_point(what, &l.body, l.body.faces().map(|(f, _)| f)),
+            2,
+            "{what}: the two quarter walls' control points beside the joint"
+        );
+    }
+}
+
+/// **The tangent a turn keeps stays one point through the skin's solve**:
+/// the half disc turned about the tangent at its apex through four sections
+/// at v-degree 3, set off so that no coordinate is a short binary fraction.
+#[test]
+fn a_tangent_held_through_a_cubic_solve_stays_one_point() {
+    let at = Affine3::translation(Vec3::new(0.1, 0.7, 1.0 / 3.0));
+    let ms: Vec<Affine3<f64>> = [0.0, 0.2, 0.45, 0.7]
+        .into_iter()
+        .map(|a| at * turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -a))
+        .collect();
+    let tol = Tol::witness();
+    let sections = vec![dee(); 4];
+    let l = sweep::test_support::loft_body_unparted::<f64>(&sections, &places(&ms, tol), 3, tol)
+        .unwrap_or_else(|e| panic!("the loft builds: {e}"));
+    assert_eq!(
+        tangents_held_as_one_point("cubic", &l.body, l.body.faces().map(|(f, _)| f)),
+        2,
+        "the two quarter walls' control points beside the joint"
+    );
+}
+
+/// **A control point beside a pinned corner is written as its neighbour's
+/// only where it is decided held, and then within ε of its own.** The half
+/// disc is turned about a line through its apex that leans off the tangent,
+/// so the apex stays and the points beside it move by `moved`·ε: within the
+/// zero band the wall holds one point, and past it each section's own. In
+/// each the far row stays within ε of its own section's arcs all along.
+/// Red where a point in band, or decided apart, is written over.
+#[test]
+fn a_tangent_is_held_only_where_the_band_shows_it() {
+    let tol = Tol::witness();
+    let angle = 0.4f64;
+    for (moved, held) in [(0.0, true), (0.8, true), (1.6, false), (200.0, false)] {
+        let lean = moved * tol.eps() / (2.0 * (0.5 * angle).sin());
+        let ms = [
+            Affine3::identity(),
+            turn([0.0, 1.0, 0.0], [lean.cos(), lean.sin(), 0.0], -angle),
+        ];
+        let l = sweep::test_support::loft_body_unparted::<f64>(
+            &vec![dee(); 2],
+            &places(&ms, tol),
+            1,
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("moved {moved}ε: the loft builds: {e}"));
+        for (piece, face) in l.side_faces[0][1].iter().enumerate() {
+            let geom::Surface::Nurbs(net) = l.body.face_surface(face[0].unwrap()).unwrap() else {
+                panic!("a lofted wall is a spline")
+            };
+            let what = format!("moved {moved}ε, piece {piece}");
+            let rows = rows_beside_corners(net);
+            let [row] = &rows[..] else {
+                panic!("{what}: one corner: {rows:?}")
+            };
+            assert_eq!(one_stored_row(row), held, "{what}: {row:?}");
+            let own = ms[1].transform_point(Point3::new([1.0, -1.0][piece], 1.0, 0.0));
+            let off = row[1].distance(own);
+            assert!(
+                off <= if held { 1.0 } else { 0.01 } * tol.eps(),
+                "{what}: {off:e}"
+            );
+            let (u, v) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+            let back = ms[1].inverse();
+            for i in 0..=32 {
+                let at = u.0 + (u.1 - u.0) * f64::from(i) / 32.0;
+                let p = back.transform_point(net.eval_at(at, v.1));
+                let off = (p.x.hypot(p.y) - 1.0).hypot(p.z);
+                assert!(off <= tol.eps(), "{what}: {off:e} off its arc at {at}");
+            }
+        }
+    }
+}
+
+/// **A held tangent is one expression at `Sym`**: the turn about the tangent
+/// at the apex writes the second section's control point beside it as another
+/// expression than the first's, and the wall holds the two as the one.
+#[test]
+fn a_held_tangent_is_one_expression_at_a_symbolic_scalar() {
+    type S = geom_core::Sym<f64>;
+    let tol = Tol::witness();
+    let ms = [0.0, 0.4].map(|a: f64| turn([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -a));
+    let budget = geom_core::SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let (held, _) = geom_core::sym::with_session(budget, || {
+        let l = sweep::test_support::loft_body_unparted::<S>(
+            &sweep::test_support::lift_sections::<S>(&vec![dee(); 2]),
+            &sweep::test_support::lift_places::<S>(&places(&ms, tol), tol),
+            1,
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("the loft builds: {e}"));
+        (l.side_faces[0][1].iter().flatten().flatten())
+            .map(|&f| match l.body.face_surface(f).unwrap() {
+                geom::Surface::Nurbs(net) => rows_beside_corners(net)
+                    .iter()
+                    .map(|row| one_stored_row(row))
+                    .collect(),
+                other => panic!("a lofted wall is a spline, got {other:?}"),
+            })
+            .collect::<Vec<Vec<bool>>>()
+    });
+    assert_eq!(held, [[true], [true]], "the control points beside the apex");
+}
+
+/// **A tangent that a run of slabs lets go of a little at a time is let go
+/// of**, and a control point that is not decided held is not moved. The half
+/// disc is turned about lines through its apex that lie a few ε off the
+/// tangent, so the apex stays and the control points beside it step on by
+/// 0.8ε a slab: the first slab holds them, on the first section's point, and
+/// the second reads them against that point, 1.6ε off and in band, so it
+/// leaves them where the third section puts them. Read against the section
+/// before, every slab would hold them, and the last section's would end past
+/// ε from its own.
+#[test]
+fn a_tangent_let_go_of_by_steps_within_the_band_is_not_carried_along() {
+    let tol = Tol::witness();
+    let (lean, step) = (4.0 * tol.eps(), 0.2f64);
+    let near = 0.1 * tol.eps();
+    let ms: Vec<Affine3<f64>> = [0.0, step, 2.0 * step]
+        .into_iter()
+        .map(|a| turn([0.0, 1.0, 0.0], [lean.cos(), lean.sin(), 0.0], -a))
+        .collect();
+    let l =
+        sweep::test_support::loft_body_unparted::<f64>(&vec![dee(); 3], &places(&ms, tol), 1, tol)
+            .unwrap_or_else(|e| panic!("the loft builds: {e}"));
+    let own = |section: usize| {
+        [1.0, -1.0].map(|x: f64| ms[section].transform_point(Point3::new(x, 1.0, 0.0)))
+    };
+    for (piece, slabs) in l.side_faces[0][1].iter().enumerate() {
+        for (slab, face) in slabs.iter().enumerate() {
+            let geom::Surface::Nurbs(net) = l.body.face_surface(face.unwrap()).unwrap() else {
+                panic!("a lofted wall is a spline")
+            };
+            let rows = rows_beside_corners(net);
+            let [row] = &rows[..] else {
+                panic!("one corner on piece {piece} of slab {slab}: {rows:?}")
+            };
+            // The first two sections hold the first one's point.
+            assert!(row[0].distance(own(0)[piece]) <= near, "{piece}, {slab}");
+            let far = if slab == 0 { own(0) } else { own(2) };
+            assert!(
+                row[1].distance(far[piece]) <= near,
+                "piece {piece} of slab {slab} ends on {:?}, against {:?}",
+                row[1],
+                far[piece]
+            );
+        }
     }
 }
 
