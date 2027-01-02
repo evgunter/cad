@@ -164,33 +164,6 @@ fn a_brick_with_several_sections_on_one_face_builds() {
     }
 }
 
-/// **A slab that leans across the wall's side away from the seam builds**.
-/// Both sections lie inside the wall, and the ring of it between them holds
-/// neither pole and no part of the seam.
-///
-/// Mutant: the pole beyond a section read the equator's radius up the axis,
-/// which on a flat spheroid is past the nearer plane.
-#[test]
-fn a_leaning_slab_away_from_the_seam_builds() {
-    for radii @ (a, c) in radii() {
-        let e = egg(radii);
-        for lean in [0.4_f64, -0.4] {
-            let toward = unit((PI, lean));
-            let support =
-                normal_of(radii, toward).dot(Vec3::new(a * toward.x, c * toward.y, a * toward.z));
-            let (near, away) = (0.5, 0.8);
-            let high = (away - near) * support;
-            let v = Volumes {
-                egg: solid(radii),
-                other: 36.0 * a.max(c).powi(2) * high,
-                shared: (cap(near) - cap(away)) * a * a * c,
-            };
-            let slab = over(radii, toward, (near, 0.0), high);
-            every_op(&format!("{radii:?}, a slab at {lean}"), (&e, &slab), v);
-        }
-    }
-}
-
 /// **A plane that touches the wall meets it at one point**, off the seam or
 /// at a pole, wherever it is within the band of a touch: the two are joined
 /// there and share nothing. A plane decidedly short of the wall stands

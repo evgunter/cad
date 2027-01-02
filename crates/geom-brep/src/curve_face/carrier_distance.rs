@@ -422,7 +422,7 @@ pub(super) enum Root {
 }
 
 /// Whether a point's distance from `surface` along `carrier` is read here
-/// ([`height`]): on every surface of one reach, on a cone, and along a line
+/// ([`side_at`]): on every surface of one reach, on a cone, and along a line
 /// on a spheroid, whose reach no run of another carrier has yet.
 fn reads<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
     use geom::SurfaceKind::{Cone, Spheroid};
@@ -1772,9 +1772,9 @@ pub(super) fn between<T: Decide>(
 }
 
 /// **How far a point stands off a surface, and to which side**: [`foot`]'s
-/// reading, and a spheroid's, whose distance is read from above by its distance to one of its points
-/// ([`geom::cover::beside_spheroid`]): a point read on is on, and one read
-/// off is, the two parting by a thirtieth beside the surface.
+/// reading, and off a spheroid the distance to one of its points, which is
+/// no less than the point's own ([`geom::cover::beside_spheroid`]). Beside
+/// the surface it is more by a thirtieth at most.
 pub fn side_at<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<Nearest<T>> {
     if let geom::Surface::Spheroid { frame, radii } = *surface {
         return Some(Nearest::at(geom::cover::beside_spheroid(frame, radii, q)));

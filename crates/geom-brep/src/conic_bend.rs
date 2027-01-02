@@ -265,8 +265,8 @@ impl<T: Decide> ConicBend<T> {
 /// where it is flattest.
 ///
 /// **Tangent.** Every point of the arc lies in its own plane, within
-/// `reach` of the vertex along the tangent and within `rise` of the tangent line there
-/// toward `N̂` ([`BendBounds::Planar`]), so its height is at most
+/// `reach` of the vertex along the tangent and within `rise` of the tangent
+/// line there toward `N̂` ([`BendBounds::Planar`]), so its height is at most
 /// `|t̂·n̂|·reach + |N̂·n̂|·rise`; where that reads `Zero` the whole edge
 /// lies in the plane to the band, and the verdict is
 /// [`EntersMaterial::Tangent`]. A spline or a spiric edge reads it by the three
