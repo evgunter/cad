@@ -8002,7 +8002,13 @@ fn path_refusal<T: Decide>(
                 Some(profile::ConstructedSegment::Arc { arc, .. }) => arc.radius,
                 _ => turned,
             };
-            let ratio = |of: T| Told::about(&of, Dimension::Dimensionless, 3);
+            // A ratio that spells as 1 at three figures is one radius: two
+            // spellings of the radii themselves can fall either side of a tie.
+            let ratio = |of: T| {
+                Told::about(&of, Dimension::Dimensionless, 3)
+                    .number_in(geom_core::Notation::CANONICAL)
+                    .to_string()
+            };
             let told = |radius: T| Told::about(&radius, Dimension::Length, 3);
             PathSweepRefusal::Bend {
                 leg,

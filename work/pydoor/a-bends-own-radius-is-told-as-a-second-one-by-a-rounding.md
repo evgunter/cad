@@ -2,10 +2,13 @@
 id: a-bends-own-radius-is-told-as-a-second-one-by-a-rounding
 kind: issue
 title: An arc's own radius is told as a second one when the two differ by a rounding, so a bend too tight reads as one that starts off the path
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: E
+closed: 2027-01-02
+pr: 12551
+branch: ux/tight-bend-refusal
 ---
 
 `path_refusal` (`crates/editor-core/src/eval/wire.rs`, the `PathPlace::Leg`
@@ -32,3 +35,18 @@ use of the viewer, with both radii told as 0.00625 m, and could not tell what
 was wrong (`work/ux/a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path.md`).
 The refusal still refuses, and only its words mislead; an author who follows its
 recourse is left where they started.
+
+## Closed (2027-01-02)
+
+Closed by UX with `ux/a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path`,
+whose sentence it chose. `path_refusal` compares the ratio's three-figure
+spelling with 1's, not two `Told`s, so a ratio a rounding off 1 carries no
+turned radius (comparing the radii's own spellings would split at a
+rounding tie, 1.235 mm against a hair above it). And
+`PathSweepRefusal::write_bend` (`crates/editor-core/src/eval/mod.rs`) tells
+a turned radius only where it spells apart from the drawn one in the
+reader's notation. The pin in
+`sweep_authoring::driven::a_bends_radius_is_typed_where_the_press_leaves_the_keyboard`
+came out, and the row asserts the bend-too-tight sentence.
+`a_document_sweeps_along_its_path::a_turned_radius_spelled_as_the_drawn_one_is_told_once`
+holds it in metres and inches.
