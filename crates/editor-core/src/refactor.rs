@@ -1022,8 +1022,8 @@ fn remap_with_selects(
         if let Some(held) = source.var(var).filter(|_| is_lettering(source, var)) {
             let operand = match (vars.map.get(&var), held.def()) {
                 (Some(&held), _) => crate::Operand::Var(held),
-                (None, VarDef::Text(text)) => crate::Operand::Text(text.as_str().into()),
-                (None, VarDef::Font(font)) => crate::Operand::Font(font.clone()),
+                (None, VarDef::Text(text)) => crate::TextDecl::from(text.as_str()).into(),
+                (None, VarDef::Font(font)) => crate::Operand::from(font.clone()),
                 (None, _) => unreachable!("lettering is a text or a font"),
             };
             selects.insert(var, operand);

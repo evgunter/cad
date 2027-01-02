@@ -82,10 +82,22 @@ pub enum Operand {
     /// **A string written at this seat** (DESIGN `[variables.text]`),
     /// minted there as an anonymous text variable
     /// ([`crate::VarDef::Text`]), as a selection is.
-    Text(crate::TextDecl),
+    Text(Box<crate::TextDecl>),
     /// **A font written at this seat**, minted there as an anonymous font
     /// variable ([`crate::VarDef::Font`]).
-    Font(crate::Font),
+    Font(Box<crate::Font>),
+}
+
+impl From<crate::TextDecl> for Operand {
+    fn from(text: crate::TextDecl) -> Self {
+        Self::Text(Box::new(text))
+    }
+}
+
+impl From<crate::Font> for Operand {
+    fn from(font: crate::Font) -> Self {
+        Self::Font(Box::new(font))
+    }
 }
 
 impl From<RecipeNodeId> for Operand {

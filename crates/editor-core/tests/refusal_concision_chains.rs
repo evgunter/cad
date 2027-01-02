@@ -6464,27 +6464,33 @@ fn text() -> Vec<(String, NodeErrorKind)> {
     use text_outlines::Refusal as R;
     let of = |at| Letters::of("PN 104", at);
     let read = |refusal: R| {
-        F::Letters(L::Reader {
+        F::Letters(Box::new(L::Reader {
             letters: Some(of(3..4)),
             refusal,
-        })
+        }))
     };
     let faults = vec![
-        ("Letters/Blank", F::Letters(L::Blank)),
-        ("Letters/NoCapitals", F::Letters(L::NoCapitals)),
-        ("Letters/Curved", F::Letters(L::Curved(of(0..1)))),
-        ("Letters/Meet", F::Letters(L::Meet([of(0..1), of(1..2)]))),
+        ("Letters/Blank", F::Letters(Box::new(L::Blank))),
+        ("Letters/NoCapitals", F::Letters(Box::new(L::NoCapitals))),
+        ("Letters/Curved", F::Letters(Box::new(L::Curved(of(0..1))))),
+        (
+            "Letters/Meet",
+            F::Letters(Box::new(L::Meet([of(0..1), of(1..2)]))),
+        ),
         (
             "Letters/Meet(one)",
-            F::Letters(L::Meet([of(1..2), of(1..2)])),
+            F::Letters(Box::new(L::Meet([of(1..2), of(1..2)]))),
         ),
-        ("Letters/MeetsItself", F::Letters(L::MeetsItself(of(5..6)))),
+        (
+            "Letters/MeetsItself",
+            F::Letters(Box::new(L::MeetsItself(of(5..6)))),
+        ),
         (
             "Letters/FilledTwice",
-            F::Letters(L::FilledTwice {
+            F::Letters(Box::new(L::FilledTwice {
                 inner: of(4..5),
                 outer: of(4..5),
-            }),
+            })),
         ),
         (
             "Letters/Reader/NoCharacter",
@@ -6518,10 +6524,10 @@ fn text() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "Letters/Reader/NotAFont",
-            F::Letters(L::Reader {
+            F::Letters(Box::new(L::Reader {
                 refusal: R::NotAFont,
                 letters: None,
-            }),
+            })),
         ),
         (
             "Gone",

@@ -2331,7 +2331,7 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 pub fn text_fault_tag(fault: &pncad::document::TextFault) -> &'static str {
     use pncad::document::{LetterFault as L, TextFault as F};
     match fault {
-        F::Letters(letters) => match letters {
+        F::Letters(letters) => match &**letters {
             L::Blank => "blank",
             L::NoCapitals => "no_capitals",
             L::Curved(_) => "curved",

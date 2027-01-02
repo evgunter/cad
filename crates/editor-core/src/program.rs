@@ -3174,7 +3174,7 @@ pub enum ProgramResolveFault {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TextFault {
     /// What the string draws in its font.
-    Letters(crate::LetterFault),
+    Letters(Box<crate::LetterFault>),
     /// It reads a variable that the document has no longer.
     Gone {
         /// The variable.
@@ -3689,7 +3689,7 @@ impl TextEntry {
         let (text, font) = (reads.letters(self.text, self.font))
             .map_err(|var| refused(TextFault::Gone { var }))?;
         let drawing = crate::letters::drawing(font, text.as_str())
-            .map_err(|fault| refused(TextFault::Letters(fault)))?;
+            .map_err(|fault| refused(TextFault::Letters(Box::new(fault))))?;
         let res = leaf(entry.rows(), env, loop_);
         let at = res_point(&self.at, &res)?;
         let along = geom_core::Vec2::new(res(&self.along[0])?, res(&self.along[1])?);
