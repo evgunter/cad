@@ -438,12 +438,14 @@ fn sides(at: &[[i128; 2]]) -> Sides {
 
 /// The smallest box around a polygon.
 fn bounds(polygon: &[[i128; 2]]) -> [[i128; 2]; 2] {
-    polygon.iter().fold([[i128::MAX; 2], [i128::MIN; 2]], |[low, high], p| {
-        [
-            [low[0].min(p[0]), low[1].min(p[1])],
-            [high[0].max(p[0]), high[1].max(p[1])],
-        ]
-    })
+    polygon
+        .iter()
+        .fold([[i128::MAX; 2], [i128::MIN; 2]], |[low, high], p| {
+            [
+                [low[0].min(p[0]), low[1].min(p[1])],
+                [high[0].max(p[0]), high[1].max(p[1])],
+            ]
+        })
 }
 
 fn apart([a_low, a_high]: [[i128; 2]; 2], [b_low, b_high]: [[i128; 2]; 2]) -> bool {
@@ -541,8 +543,12 @@ fn fits_a_profile(
         }
         // The nearest one around it is the one that stands inside all the
         // others.
-        let nearest = (around.iter().copied())
-            .max_by_key(|&j| around.iter().filter(|&&i| inside(&exact[i], exact[j][0])).count());
+        let nearest = (around.iter().copied()).max_by_key(|&j| {
+            around
+                .iter()
+                .filter(|&&i| inside(&exact[i], exact[j][0]))
+                .count()
+        });
         let outer = letters(nearest.unwrap_or(k));
         return Err(LetterFault::FilledTwice {
             inner: letters(k),

@@ -216,8 +216,7 @@ impl ProfilePieces {
             drawn_by.push(at.loop_() as usize);
             // The loop's first step opens it, whatever piece it draws.
             regions.push(at.region(steps));
-            let refs: Vec<ProfileEdgeRef> =
-                pieces.iter().map(|p| at.piece(steps, p)).collect();
+            let refs: Vec<ProfileEdgeRef> = pieces.iter().map(|p| at.piece(steps, p)).collect();
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
             let piece = |kernel_segment: u32| refs[kernel_segment as usize].clone();

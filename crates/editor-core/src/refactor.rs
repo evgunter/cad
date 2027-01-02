@@ -702,7 +702,7 @@ fn carry<E>(
                     steps: &step_map,
                     sections: &section_map,
                     struts: &strut_map,
-                chars: &char_map,
+                    chars: &char_map,
                     reads: &out_map,
                 },
                 new,

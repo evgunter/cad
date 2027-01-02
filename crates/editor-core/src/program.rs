@@ -979,24 +979,6 @@ impl WrittenAt {
         })
     }
 
-    /// The map of written loops each drawn once, every step in order:
-    /// written loop `i` has `written[i]` steps and is drawn as kernel
-    /// loop `i` of `drawn[i]` of them (fewer where its resolution
-    /// stopped short).
-    pub(crate) fn once(written: Vec<u32>, drawn: &[usize]) -> Self {
-        let loops = written
-            .iter()
-            .zip(drawn)
-            .enumerate()
-            .map(|(li, (&steps, &n))| LoopWrittenAt::once(program_index(li), n, steps))
-            .collect();
-        Self {
-            written,
-            loops,
-            blocks: Vec::new(),
-        }
-    }
-
     /// **The index written loop `written` repeats over**, where it is a
     /// block ([`LoopEntry::Each`]): its kernel loops are its members,
     /// however many its count gives.
@@ -3212,7 +3194,11 @@ pub(crate) struct TextRefused<'a>(pub u32, pub &'a TextFault);
 
 impl core::fmt::Display for TextRefused<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "loop {} is a text that draws nothing: {}", self.0, self.1)
+        write!(
+            f,
+            "loop {} is a text that draws nothing: {}",
+            self.0, self.1
+        )
     }
 }
 
@@ -3258,11 +3244,7 @@ pub trait DocumentReads<T> {
     /// # Errors
     ///
     /// That variable.
-    fn letters(
-        &self,
-        text: VarId,
-        font: VarId,
-    ) -> Result<(&crate::Text, &crate::Font), VarId>;
+    fn letters(&self, text: VarId, font: VarId) -> Result<(&crate::Text, &crate::Font), VarId>;
 }
 
 impl<P: ProfilePayload, T: Decide> DocumentReads<T> for crate::doc::Doc<P> {
@@ -3307,11 +3289,7 @@ impl<P: ProfilePayload, T: Decide> DocumentReads<T> for crate::doc::Doc<P> {
         .collect()
     }
 
-    fn letters(
-        &self,
-        text: VarId,
-        font: VarId,
-    ) -> Result<(&crate::Text, &crate::Font), VarId> {
+    fn letters(&self, text: VarId, font: VarId) -> Result<(&crate::Text, &crate::Font), VarId> {
         let held = |var: VarId| self.var(var).map(crate::Var::def).ok_or(var);
         let (Some(string), Some(file)) = (held(text)?.text(), held(font)?.font()) else {
             unreachable!("the edit and load doors admit a text and a font at their seats alone")
@@ -3705,8 +3683,8 @@ impl TextEntry {
         reads: &dyn DocumentReads<T>,
     ) -> Result<Vec<(Vec<Step<T>>, LoopWrittenAt)>, ProgramResolveFault> {
         let refused = |fault| ProgramResolveFault::Text { loop_, fault };
-        let (text, font) =
-            (reads.letters(self.text, self.font)).map_err(|var| refused(TextFault::Gone { var }))?;
+        let (text, font) = (reads.letters(self.text, self.font))
+            .map_err(|var| refused(TextFault::Gone { var }))?;
         let drawing = crate::letters::drawing(font, text.as_str())
             .map_err(|fault| refused(TextFault::Letters(fault)))?;
         let res = leaf(entry.rows(), env, loop_);

@@ -472,6 +472,9 @@ pub use editor_core::{
 // hold, and how an edit writes them (`VarDecl::Text`, `VarDecl::Font`).
 // `File` is a file that a document holds, named by its `FileHash`.
 pub use editor_core::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+pub use editor_core::{
+    LetterFault, LetterRef, Letters, TextAcross, TextAlong, TextAnchor, TextEntry, TextFault,
+};
 
 // The content-hashing trait a scalar must satisfy to be evaluated
 // through the document layer (the memo currency's substrate).

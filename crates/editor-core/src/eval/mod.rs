@@ -9249,26 +9249,25 @@ where
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
             let first_pass = T::is_first_pass(op_env.lane.params, op_env.lane.nominal);
-            let resolved =
-                match program.texts_stand(op_env.lane.nominal).and_then(|()| {
-                    program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc)
-                }) {
-                    Ok(r) => r,
-                    Err(fault) => {
-                        let kind = resolve_refusal(fault);
-                        // The loops that read no failing expression are
-                        // drawn in its place.
-                        let written = first_pass
-                            .then(|| {
-                                let on = drawn.as_ref().map(|d| d.on.clone());
-                                unresolved(program, nominal_traces.as_ref(), &kind)
-                                    .written(on, tol, T::motion_f64)
-                                    .1
-                            })
-                            .flatten();
-                        return failed(bracket, kind, written.map(Arc::new));
-                    }
-                };
+            let resolved = match program.texts_stand(op_env.lane.nominal).and_then(|()| {
+                program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc)
+            }) {
+                Ok(r) => r,
+                Err(fault) => {
+                    let kind = resolve_refusal(fault);
+                    // The loops that read no failing expression are
+                    // drawn in its place.
+                    let written = first_pass
+                        .then(|| {
+                            let on = drawn.as_ref().map(|d| d.on.clone());
+                            unresolved(program, nominal_traces.as_ref(), &kind)
+                                .written(on, tol, T::motion_f64)
+                                .1
+                        })
+                        .flatten();
+                    return failed(bracket, kind, written.map(Arc::new));
+                }
+            };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(refused) if first_pass => {
@@ -9327,17 +9326,16 @@ where
                 tol,
                 band,
             });
-            let resolved =
-                match program.texts_stand(op_env.lane.nominal).and_then(|()| {
-                    program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc)
-                }) {
-                    Ok(r) => r,
-                    Err(fault) => {
-                        let kind = resolve_refusal(fault);
-                        let refused = unresolved(program, nominal_traces.as_ref(), &kind);
-                        return failed(bracket, kind, path_written(refused));
-                    }
-                };
+            let resolved = match program.texts_stand(op_env.lane.nominal).and_then(|()| {
+                program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc)
+            }) {
+                Ok(r) => r,
+                Err(fault) => {
+                    let kind = resolve_refusal(fault);
+                    let refused = unresolved(program, nominal_traces.as_ref(), &kind);
+                    return failed(bracket, kind, path_written(refused));
+                }
+            };
             let pre = match wire::prepare_path(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(refused) => {

@@ -2693,7 +2693,13 @@ fn lower_loops<P: crate::program::ProfilePayload>(
         if let crate::LoopEntry::Text(text) = lp {
             for (seat, read) in text.reads(loop_) {
                 let slot = SlotId::Operand(seat);
-                reads.push(lower_operand(new, &|| node.clone(), slot, read, seat.kind())?);
+                reads.push(lower_operand(
+                    new,
+                    &|| node.clone(),
+                    slot,
+                    read,
+                    seat.kind(),
+                )?);
             }
         }
         let mut reads = reads.into_iter();

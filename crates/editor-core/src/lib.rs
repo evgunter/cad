@@ -95,10 +95,10 @@ pub mod take_over;
 // docs. The gate is this crate's `test-support` feature, on only
 // through dev-dependency edges. `doc(hidden)` because the rustdoc gate
 // runs `--all-features`.
+pub mod letters;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub mod test_support;
-pub mod letters;
 mod text;
 pub mod trace;
 mod tree;
@@ -248,12 +248,12 @@ pub use product::{
     product, product_named, product_recorded, product_underway,
 };
 pub use program::{
-    DocumentReads, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram,
-    TextAcross, TextAlong, TextAnchor, TextEntry, TextFault,
-    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal, ProgramResolveFault,
-    ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram,
-    StepIdFault, StepSegmentsError, StraySeat, TraceCrossing, TracePassage, TraceSense, WrittenAt,
-    WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
+    DocumentReads, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramRefusal,
+    ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation, RecordedProgramError,
+    ResolvedProgram, StepIdFault, StepSegmentsError, StraySeat, TextAcross, TextAlong, TextAnchor,
+    TextEntry, TextFault, TraceCrossing, TracePassage, TraceSense, WrittenAt, WrittenAtFault,
+    WrittenLoopFault, resolve_loops, resolve_written_loops,
 };
 pub use range::{
     Admission, CertifiedRange, DerivedRange, DifferenceKind, NotDecided, ProvenDifferent,
@@ -261,8 +261,8 @@ pub use range::{
     certified_range,
 };
 pub use refactor::{
-    FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap, SectionMap,
-    SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
+    CharMap, FlattenError, FlattenOutcome, InlineError, InlineOutcome, NamedUncarried, NodeMap,
+    SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried, flatten, inline, split,
 };
 pub use report::{
     HistogramRow, LeafHistogram, MassBasis, MassBudget, ReportCache, leaf_histogram, report_key,
@@ -273,13 +273,13 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use letters::{LetterFault, LetterRef, Letters};
 pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
-pub use letters::{LetterFault, LetterRef, Letters};
 pub use text::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
