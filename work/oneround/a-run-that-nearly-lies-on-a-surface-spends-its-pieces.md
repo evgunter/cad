@@ -43,20 +43,8 @@ Bound a piece by the distance's own second derivative along the carrier, in
 which the two bends cancel, or by the residual's harmonics, which a conic has
 in closed form on each quadric. More pieces only move the limit.
 
-## A cost over a box (from BOXFINISH, 2026-12-27)
+## Not this row's
 
-A ring and a cone side by side (`sweep`'s example `unread_time` at
-`bde15f94708`, `UT_ONLY="ring+cone beside" UT_RUNS=2`), united over a box of
-±1e-3, two runs each:
-
-| main at | time | refusal |
-|---|---|---|
-| `575b5b36599`, before PR 11711's merge | 0.19 s | `Escalated(Coincidence(Vertex…))` |
-| `bd5841b8f6a`, its merge | 15.6 and 19.2 s | `CurvedPierceEscalated` |
-
-At ±1e-6 the time is the same (0.5 s), and the refusal moves from the germ's
-join (`GermSectionUnbuilt`) back to the sweep of the edges
-(`CurvedPierceEscalated`). The union was refused at both widths before, so no
-certificate goes. That the time is spent on this row's pieces is a guess by
-reading, not shown: the first step is to look where it goes. A search over a
-box gains nothing from halving a piece where the box alone is what is wide.
+A ring and a cone united over a box of ±1e-3 went from 0.19 s to 16 s at PR
+11711's merge. These pieces are not the cause: it is
+[a window cut to the floor](a-window-over-a-wide-box-is-cut-to-the-floor.md).
