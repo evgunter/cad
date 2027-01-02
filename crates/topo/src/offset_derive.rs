@@ -3967,14 +3967,18 @@ mod rational_carriers {
                 .expect("the readings decide")
                 .expect("the wall is level")
         };
+        let middle = |held: &super::LevelRow| {
+            let (lo, hi) = held.row.domain();
+            held.row.eval(geom::mid_param(lo, hi))
+        };
         for side in [1.0, -1.0] {
             let held = held(side).expect("a row");
-            let on = held.row.mid_point();
+            let on = middle(&held);
             assert_eq!(held.fixed, geom_brep::ssi::ChartAxis::U);
             assert!(on.x * side > 0.5 && (on.y - 0.17).abs() < 1e-9, "{on:?}");
         }
         // Half way between the two.
-        let [a, b] = [1.0, -1.0].map(|side| held(side).expect("a row").row.mid_point().x);
+        let [a, b] = [1.0, -1.0].map(|side| middle(&held(side).expect("a row")).x);
         let tied = held(0.5 * (a + b));
         assert!(tied.is_err(), "{tied:?}");
     }
