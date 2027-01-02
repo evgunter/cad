@@ -658,7 +658,10 @@ mod rims_meet_rows {
             Vec3::unit_x(),
             Vec3::unit_y(),
         );
-        geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)))
+        geom::Curve3::Circle(geom::Circle::new(
+            frame,
+            geom_core::Size::fixture(T::from_f64(r)),
+        ))
     }
 
     /// Whether the circle of radius `a.2` that goes from `a.0` to `a.1` is not
