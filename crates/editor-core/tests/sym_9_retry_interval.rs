@@ -701,9 +701,10 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// `[2963, 4769, 0, 52]`, where without the finishes the default budget
 /// reads `[1481, 2044, 0, 4]`.
 ///
-/// At ε 1e-6, and not at 1e-9 or the least ε, a finish divides a chord's
-/// stretch beside a round face once more: 24 readings more, all numeric
-/// (12 of them `geom::CarrierRead::Clear`), and two more that freeze.
+/// At ε 1e-6, and not at 1e-9 or the least ε, one more edge is read against a
+/// face's disc (`geom_brep::EdgeFacePose::Disc`) and two more points against
+/// a face (`topo::SolidPointRead::RootOffFace`): with what those ask, 24
+/// numeric readings more, and two more that freeze.
 fn bracket_leaf(tol: Tol) -> [(usize, [u64; 4]); 2] {
     let (more, froze) = if tol.eps() < 1e-6 { (0, 0) } else { (24, 2) };
     [
