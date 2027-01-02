@@ -13,7 +13,8 @@
 //! [`BooleanResultKind`]:
 //!
 //! - [`Seamed`](BooleanResultKind::Seamed): boundaries intersected;
-//!   the seam was zipped.
+//!   the seam was zipped. Or they meet along coincident edges alone, whose
+//!   sheets the material pairs across the operands ([`super::sheets`]).
 //! - [`OperandA`](BooleanResultKind::OperandA) /
 //!   [`OperandB`](BooleanResultKind::OperandB): one operand's material
 //!   is the whole answer (disjoint ∖, nested ∩, …).
@@ -221,7 +222,9 @@ impl super::refusal_routes::OneQuestion for BooleanOpsRead {
 /// How a boolean result body came to be (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BooleanResultKind {
-    /// Boundaries intersected; the seam was joined and zipped.
+    /// The result holds an edge between a face of each operand: a seam that
+    /// was joined and zipped, or coincident edges whose sheets the material
+    /// pairs across the operands.
     Seamed,
     /// The result is operand A's material.
     OperandA,
@@ -2084,9 +2087,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
-    if std::env::var_os("RP_DUMP").is_some() {
-        eprintln!("RPC after riders {:?} parted {}", contacts, parted.len());
-    }
     let lines = parted_body(&parted, &body);
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
@@ -6285,35 +6285,6 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
         false,
         band,
     )?;
-    if std::env::var_os("RP_DUMP").is_some() {
-        for s in 0..2 {
-            eprintln!(
-                "RPC side {s} input {:?}",
-                ledger.carried[s].iter().map(|r| r.0).collect::<Vec<_>>()
-            );
-            eprintln!(
-                "RPC side {s} landed {:?}",
-                [&a, &b][s]
-                    .rows
-                    .iter()
-                    .map(|c| c.cells())
-                    .collect::<Vec<_>>()
-            );
-        }
-        eprintln!(
-            "RPC discovered {:?}",
-            tagged(&ledger.discovered)
-                .iter()
-                .map(|r| r.0)
-                .collect::<Vec<_>>()
-        );
-        eprintln!(
-            "RPC owned {:?}",
-            owned.iter().map(|r| r.cells()).collect::<Vec<_>>()
-        );
-        eprintln!("RPC out {:?}", records.records);
-        eprintln!("RPC desc {:?}", desc.cells.rows());
-    }
     for row in owned {
         records.push(row, CrossingOf::Edges);
     }
@@ -9240,9 +9211,6 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // where it is recorded and report only a body it refuses.
     let line = match coincident_wedges_disjoint(&body, band) {
         Err(overlap) if overlap.is_wedge_overlap() => {
-            if std::env::var_os("RP_DUMP").is_some() {
-                crate::census::rp_dump(&body, held.contacts, band);
-            }
             return Err(overlap);
         }
         line => line,
@@ -11267,6 +11235,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
             let paired = super::sheets::pair_by_material(&mut body, band, tol)?;
             desc.absorb_pairing(&paired, &mut cone_splits)?;
+            // An edge that joins a face of each operand is a seam.
+            let kind = if paired.edges.is_empty() {
+                kind
+            } else {
+                BooleanResultKind::Seamed
+            };
             let mut seam_edges = SeamEdges::default();
             seam_edges.extend(paired.edges);
             let mut vertex_merges = desc.vertex_merges();

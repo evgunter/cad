@@ -33,7 +33,7 @@ use geom_core::{Band, Bounds, Tol};
 
 use super::BooleanError;
 use crate::body::Body;
-use crate::census::sheet_pairs::{Exchange, Runs};
+use crate::census::sheet_pairs::Runs;
 use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::euler::NewCurve;
 use crate::lineage::{Fusions, LineageRows};
@@ -74,13 +74,10 @@ where
         copies: Vec::new(),
         fused: Fusions::new(LineageRows::Fusions),
     };
-    if std::env::var_os("RP_OFF").is_some() {
-        return Ok(made);
-    }
     let runs = Runs::of(body, band);
     // Each exchange gives one edge the wedge that it keeps.
     let mut left = body.edges().count();
-    while let Some(Exchange::Halves(halves)) = runs.exchange(body, band) {
+    while let Some(halves) = runs.exchange(body, band) {
         left = left.checked_sub(1).ok_or(BooleanError::JoinDesync {
             what: "the exchanges of sheets on one run do not come to an end",
         })?;

@@ -1301,15 +1301,15 @@ fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
 /// the face's orbit orders them by the side of the line each edge's
 /// flush face lies on wherever it reads a position: the struts' ends,
 /// the cuts each holds and whether one holds the other whole
-/// (`insert::cut_order`). Every op but `prism ∖ pinch`, in both
+/// (`insert::cut_order`). Every op, in both
 /// operand orders and at four notches, builds at the volume a polygon
 /// clip of the prism's rectangle against each brick's square gives, and
-/// passes 3′ with the pinch's records carried. `prism ∖ pinch` refuses
-/// `CoincidentWedges` on the bottom edge `y = 0, z = 0.5` of the brick the
-/// prism holds, which runs along the notch's reflex edge: four sheets
-/// meet there, and the prism's 240° less the brick's 90° is two wedges
-/// of 40° and 110°, which the result's edges do not pair as
-/// (`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
+/// passes 3′ with the pinch's records carried. In `prism ∖ pinch` the
+/// bottom edge `y = 0, z = 0.5` of the brick the prism holds runs along the
+/// notch's reflex edge: four sheets meet there, and the prism's 240° less
+/// the brick's 90° is two wedges, of 40° and 110° at the first notch.
+/// Red there, `CoincidentWedges`, if the sheets stay as the operands pair
+/// them.
 /// What it pins is the direction of the tie's reading: red if
 /// `insert::beside_order` reads the two sides the other way round where
 /// a run's held cuts and a held strut are read (`pinch ∪ prism`
@@ -1317,7 +1317,7 @@ fn two_dangling_null_edges_meeting_on_the_pinch_line_build_in_every_op() {
 /// (`insert::tied_held`) read the same tie alike, so it builds without
 /// the reading too.
 #[test]
-fn two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op() {
+fn two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_every_op() {
     for footing in [Footing::Flush, Footing::FlushBack] {
         for notch in [
             (-40.0, 200.0),
@@ -1358,9 +1358,7 @@ impl Footing {
 }
 
 /// The pinch against the prism stood at `footing` whose face's notch
-/// runs from `notch.0` to `notch.1` degrees (docs above). Only the
-/// prism in x = 0 holds a brick's bottom edge along its notch's reflex
-/// edge, and its `prism ∖ pinch` refuses as its test says.
+/// runs from `notch.0` to `notch.1` degrees (docs above).
 fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Footing, tol: Tol) {
     let pinch = pinch(tol);
     let at = |deg: f64| {
@@ -1407,50 +1405,36 @@ fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Foo
             (
                 "pinch ∪ prism",
                 union_in(&pinch.body, &prism, tol),
-                Some(2.0 + prism_volume - common),
+                2.0 + prism_volume - common,
             ),
             (
                 "pinch ∖ prism",
                 subtract_in(&pinch.body, &prism, tol),
-                Some(2.0 - common),
+                2.0 - common,
             ),
             (
                 "pinch ∩ prism",
                 intersect_in(&pinch.body, &prism, tol),
-                Some(common),
+                common,
             ),
             (
                 "prism ∪ pinch",
                 union_in(&prism, &pinch.body, tol),
-                Some(2.0 + prism_volume - common),
+                2.0 + prism_volume - common,
             ),
             (
                 "prism ∖ pinch",
                 subtract_in(&prism, &pinch.body, tol),
-                (footing == Footing::Diagonal).then_some(prism_volume - common),
+                prism_volume - common,
             ),
             (
                 "prism ∩ pinch",
                 intersect_in(&prism, &pinch.body, tol),
-                Some(common),
+                common,
             ),
         ]
     }) {
         let op = format!("{op} (notch {notch:?}, {footing:?})");
-        let Some(want) = want else {
-            assert!(
-                matches!(
-                    got,
-                    Err(BooleanError::CoincidentWedges {
-                        fault: topo::WedgeFault::Overlap { .. },
-                        ..
-                    })
-                ),
-                "{op}: {:?}, not the overlap's refusal",
-                got.map(|_| ())
-            );
-            continue;
-        };
         let BooleanResult::Body(out) = got.unwrap_or_else(|e| panic!("{op} refused: {e:?}")) else {
             panic!("{op} came back empty");
         };
@@ -2180,7 +2164,7 @@ fn every_tied_strut_witness_holds_with_its_vertex_pairs_reversed() {
         ),
         (
             "two dangling null edges meeting beside the pinch line",
-            two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_all_but_one_op,
+            two_dangling_null_edges_meeting_beside_the_pinch_line_build_in_every_op,
         ),
         (
             "three pieces, two of whose cuts tie",

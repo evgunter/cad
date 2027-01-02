@@ -16,10 +16,15 @@
 //! exchange of two half-edges that run one way along the run, one of each
 //! edge: each takes the other's place on the other's face.
 //!
-//! Where the sheets do not begin and end by turns, no exchange makes a
-//! boundary of them, and where a side is not read nothing is known of it.
-//! Neither is answered here, and the result gate refuses the overlap
-//! (`BooleanError::CoincidentWedges`).
+//! Three cases are not answered here, and the result gate refuses their
+//! overlap (`BooleanError::CoincidentWedges`):
+//!
+//! - the sheets do not begin and end by turns, so no exchange makes a
+//!   boundary of them;
+//! - a side is not read, so nothing is known of it;
+//! - the two half-edges do not end together, so neither fits where the other
+//!   is. *Not yet*: the longer edge would be divided at the other's end first
+//!   (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`).
 
 use geom_brep::curve_pair::{Hit, Span};
 use geom_brep::{EdgeReach, sector_shape};
@@ -29,26 +34,12 @@ use super::{
     EdgeAt, Wedge, curved_edge_at, edge_geo, edge_is_line, line_edge_at, strictly_inside, wedge,
 };
 use crate::body::Body;
-use crate::entity::{EdgeKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, HalfEdgeKey};
 
 /// Every two edges of a body that lie along one run of a line or a curve, each
 /// with a point inside the run.
 pub(crate) struct Runs<T: geom_core::Real> {
     pairs: Vec<([EdgeKey; 2], Point3<T>)>,
-}
-
-/// What brings the edges of one run nearer to what the material pairs.
-pub(crate) enum Exchange<T: geom_core::Real> {
-    /// The two half-edges, which run one way between the same two points,
-    /// change places.
-    Halves([HalfEdgeKey; 2]),
-    /// The edge runs on past the end `onto` of another on the run, at its
-    /// parameter `at`: the pairing can change there, so it is divided first.
-    Divide {
-        edge: EdgeKey,
-        at: T,
-        onto: VertexKey,
-    },
 }
 
 /// One edge at a point of the run, its material's turn read the way the first
@@ -87,9 +78,10 @@ impl<T: geom::StoresFoot + Bounds> Runs<T> {
         }
     }
 
-    /// **The next exchange that the material asks for** (module docs), `None`
-    /// where every run read holds the edges that its sheets make.
-    pub(crate) fn exchange(&self, body: &Body<T>, band: Band) -> Option<Exchange<T>> {
+    /// **The next exchange that the material asks for** (module docs): two
+    /// half-edges of two edges that run one way and end together. `None` where
+    /// every run that is answered holds the edges that its sheets make.
+    pub(crate) fn exchange(&self, body: &Body<T>, band: Band) -> Option<[HalfEdgeKey; 2]> {
         (self.pairs.iter()).find_map(|&(pair, at)| self.exchange_at(body, pair, at, band))
     }
 
@@ -99,7 +91,7 @@ impl<T: geom::StoresFoot + Bounds> Runs<T> {
         pair: [EdgeKey; 2],
         at: Point3<T>,
         band: Band,
-    ) -> Option<Exchange<T>> {
+    ) -> Option<[HalfEdgeKey; 2]> {
         let first = edge_at(body, pair[0], at, band)?;
         let way = first.dir;
         let mut edges = vec![pair[0]];
@@ -139,22 +131,24 @@ impl<T: geom::StoresFoot + Bounds> Runs<T> {
             sides.push(side(body, edge_at(body, e, at, band)?, way, at, band)?);
             edges.push(e);
         }
-        let paired = paired(&sides, way, at, band)?;
-        let (i, &j) = paired.iter().enumerate().find(|&(i, &j)| i != j)?;
-        // Between two ends the edges are what they are at the point.
-        for &edge in &edges {
-            for &other in &edges {
-                let (from, to) = body.edge_vertices(other)?;
-                for onto in [from, to] {
-                    let point = crate::readback::vertex_point(body, onto).ok()?;
-                    if let Some(Place::Inside(at)) = place(body, edge, point, band).ok()? {
-                        return Some(Exchange::Divide { edge, at, onto });
-                    }
-                }
-            }
-        }
-        Some(Exchange::Halves([sides[i].ends_on, sides[j].ends_on]))
+        (paired(&sides, way, at, band)?.into_iter().enumerate())
+            .find(|&(i, j)| i != j && end_together(body, [edges[i], edges[j]], band))
+            .map(|(i, j)| [sides[i].ends_on, sides[j].ends_on])
     }
+}
+
+/// Whether two edges on one run span one stretch of it: each ends where the
+/// other does. `false` too where that is not read.
+fn end_together<T: geom::StoresFoot>(body: &Body<T>, [a, b]: [EdgeKey; 2], band: Band) -> bool {
+    let ends_on = |edge, other| {
+        body.edge_vertices(other).is_some_and(|(from, to)| {
+            [from, to].into_iter().all(|end| {
+                crate::readback::vertex_point(body, end)
+                    .is_ok_and(|p| matches!(place(body, edge, p, band), Ok(Some(Place::AtAnEnd))))
+            })
+        })
+    };
+    ends_on(a, b) && ends_on(b, a)
 }
 
 /// **For each side, the one whose wedge ends where the material that begins
