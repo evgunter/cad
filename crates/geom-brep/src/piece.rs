@@ -42,8 +42,9 @@ pub(crate) enum Ends {
 const NEAR: f64 = 1.0 / 64.0;
 
 /// Why an end not shown near enough is brought nearer. The bracket holds the change either
-/// way. What is read from it at a place of its own is drawn for, a box against its
-/// members, in `profile`'s `boxed_joint_fuzz`.
+/// way, and what is read from it is sound wherever it stops: a margin within a 64th
+/// of a band's edge may be decided at one stop and not at another. Two curves in one plane
+/// are drawn against their members in `profile`'s `boxed_joint_fuzz`.
 const STOPPED: &str = "an end is a parameter proved on its own side wherever it stops, so the \
                        bracket holds every member's change; a member whose every sign is \
                        decided comes to no such stretch";
@@ -356,7 +357,8 @@ mod tests {
     /// **An end is brought near the stretch that proves no side, in a handful
     /// of readings.** `g = t − c` on `(0, 1)`, `c` known to `±h` about a place
     /// off every dyadic share: the two ends hold the stretch, each stands off it
-    /// by at most a sixty-third of its width, and the readings are counted at two
+    /// by at most a sixty-third of its part on that end's side of the middle that
+    /// was first read unproved, and the readings are counted at two
     /// widths a million apart, where closing each end on neighbouring scalars
     /// takes some fifty a side at either.
     #[test]
@@ -364,6 +366,7 @@ mod tests {
         for h in [1e-3, 1e-9] {
             let c = 0.317;
             let asked = core::cell::Cell::new(0);
+            let middle = core::cell::Cell::new(None);
             let side = |t: f64| {
                 asked.set(asked.get() + 1);
                 if t < c - h {
@@ -371,6 +374,7 @@ mod tests {
                 } else if t > c + h {
                     super::Side::End
                 } else {
+                    middle.set(middle.get().or(Some(t)));
                     super::Side::Unproved
                 }
             };
@@ -379,11 +383,15 @@ mod tests {
                 lo < c - h && c + h < hi,
                 "({lo:e}, {hi:e}) holds {c} ± {h:e}"
             );
-            let off = (c - h - lo).max(hi - c - h);
-            assert!(
-                off <= 2.0 * h / 63.0,
-                "off the stretch by {off:e} at ±{h:e}"
-            );
+            let middle = middle.get().unwrap();
+            for (off, part) in [
+                (c - h - lo, middle - (c - h)),
+                (hi - (c + h), c + h - middle),
+            ] {
+                // The places are of size one, and round at a unit in the last place.
+                let most = part / 63.0 + 4.0 * f64::EPSILON;
+                assert!(off <= most, "off the stretch by {off:e} of {part:e}");
+            }
             let to_the_stretch = (1.0 / h).log2().ceil();
             assert!(
                 f64::from(asked.get()) <= to_the_stretch + 20.0,

@@ -98,21 +98,41 @@ cured on both sides (PR 11952):
 | | all readings | the slowest | verdicts, places, records |
 |---|---|---|---|
 | neither | 420 s | 33.9 s | |
-| refused turn | 322 s | 32.2 s | identical, byte for byte |
+| refused turn | 322 s | 32.2 s | identical |
 | both | 251 s | 32.3 s | the numbers of 39 move, as below; no answer, refusal or reading changes its kind |
 
 **Neither cure helps the slowest**, which is refused once a walk's pieces are spent
 (`Unsettled::Exhausted`). The next goes from 16.5 s to 8.4 s.
 
 **What moves under the bisections.** Each new bracket holds the old one and is at most 1.4% wider (742
-brackets, each closed both ways and compared, before PR 11952). The root reported is the end of its
-bracket whose residual is nearer zero (`placed_between`), and a touch is its bracket's middle. Each is one
-place in the bracket, so another bracket gives another place, and what is measured from it moves.
+brackets, each closed both ways and compared, before PR 11952). A crossing's root is the whole
+bracket over a box, seldom either end being shown nearer zero (`placed_between`), and holds every
+member's. A touch is its bracket's middle, and a place on the second curve is a foot found from the
+first's: each is one place, which moves when a bracket does, and so does what is measured from it. Each
+says how far a member's own can lie, which two readers leave out
+(`a-found-meetings-ring-and-a-spans-ends-read-a-boxs-touch-as-one-place`).
 
 Every decision of these readings was logged with the refused turn alone and with both, but for a
 bisection's own: 706,155 of them, one for one. None changes its sign, and none goes from decided to undecided or back.
 The distance between two meetings (`MeetRead::Same`) moves in 61 of them, by 4.7e-11 m at most, where it is 0.25 m.
 The nearest that a moved one comes to an edge of the band is 6.5e-12 m, and there it moves by 1.4e-13 m.
+
+**A conic against a face is read by the same bisection** (`curve_face/cross.rs`), and there answers do
+change over a box. Its review drew 8,000 readings at each of three ε, conics against a sphere, a cylinder and a torus:
+
+| ε | decisions differ | record or kind differs | answer differs |
+|---|---|---|---|
+| 1e-9 | 386 | 25 | 2 |
+| 1e-6 | 191 | 44 | 5 |
+| 1.37e-12 | 532 | 9 | 1 |
+
+They go both ways, answered to refused and back, and none is wrong: every answer was asked at 12 of its
+members, 124,872 in all. Three of them lose a meeting to a second window, where a number that stood within
+1.2% of the band's edge is read from an end a little farther out: twice the residual at the root, once the
+run from the root to the span's end. It saves about 30% of the time there.
+
+**Where a walk would have run out past a refused piece**, it now gives that piece's reason and place
+instead of `Unsettled::Exhausted`: some 14 of 12,000 ellipse pairs drawn at each ε.
 
 Ten sketches with ellipse arcs, at `f64`, `Interval` and `Sym<Interval>`, stored and over a box, free
 and guided, leave 84 records and 282 readings that are identical under either and under both.

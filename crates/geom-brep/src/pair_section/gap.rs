@@ -689,19 +689,8 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
     /// opposite signs: a critical point lies in the bracket the sign change
     /// closes to, a kink's own among them, and the gap is decided on `D`'s
     /// bounds over it.
-    fn turn_in(&self, far: bool, (from, to): (T, T)) -> Option<Gap> {
-        let slope = |phi: T| {
-            prove(
-                GapSweepRead::TurnSlope,
-                Margin::sign_of(self.read(far, phi).g1),
-            )
-            .map_err(Escalation::erased)
-        };
-        let (start, end) = (slope(from).ok()?, slope(to).ok()?);
-        if start == end || start == Sign::Zero || end == Sign::Zero {
-            return None;
-        }
-        let (lo, hi) = sign_change(&|phi| Side::of(slope(phi), start), (from, to), Ends::Closed);
+    fn turn_in(&self, far: bool, within: (T, T)) -> Option<Gap> {
+        let (lo, hi) = self.turn_between(far, within)?;
         let half = (hi - lo) * T::from_f64(0.5);
         let r = self.read(far, geom_core::mid_param(lo, hi));
         let reach = self.reach(half);
@@ -713,6 +702,27 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
         self.levels
             .into_iter()
             .find_map(|level| self.within((lo - level).abs().max((hi - level).abs())))
+    }
+
+    /// The bracket of a turn between two angles, closed ([`Ends::Closed`]): the
+    /// gap's bounds are over all of it, so they are as tight as it is.
+    fn turn_between(&self, far: bool, (from, to): (T, T)) -> Option<(T, T)> {
+        let slope = |phi: T| {
+            prove(
+                GapSweepRead::TurnSlope,
+                Margin::sign_of(self.read(far, phi).g1),
+            )
+            .map_err(Escalation::erased)
+        };
+        let (start, end) = (slope(from).ok()?, slope(to).ok()?);
+        if start == end || start == Sign::Zero || end == Sign::Zero {
+            return None;
+        }
+        Some(sign_change(
+            &|phi| Side::of(slope(phi), start),
+            (from, to),
+            Ends::Closed,
+        ))
     }
 
     /// **The escalation of a cell no test settled**, on the bounds that did
@@ -971,6 +981,53 @@ mod tests {
             }
         }
         assert!(read_smooth > 500, "few cells read a lean: {read_smooth}");
+    }
+
+    /// **A turn's bracket is closed over a box too**: a core known to `1e-6`,
+    /// whose slope has no side over a stretch of angles about its turn. Each
+    /// end is proved on its side, and a place `1e-12` inward of it on none, where an
+    /// end a sixty-fourth short stands some `1e-8` off.
+    #[test]
+    fn a_turn_over_a_box_is_closed_on_the_stretch_that_has_no_side() {
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        let k = Interval::from_f64;
+        let centre = Point3::new(
+            Interval::from_bounds(0.7 - 1e-6, 0.7 + 1e-6),
+            k(-0.4),
+            k(0.3),
+        );
+        let frame = geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x());
+        let ring = geom::RingTorus::fixture(k(2.0), k(1.0), geom_core::Tol::witness());
+        let dir = Vec3::new(k(0.3), k(0.5), k(0.8));
+        let spine = geom::Frame::new(Point3::origin(), dir, dir.orthonormal_basis().0);
+        let sweep = Sweep::<crate::TorusPairRead, Interval> {
+            core: Core::of(&frame, ring.major()),
+            spine: Spine::Line(geom::Line {
+                origin: Point3::origin(),
+                dir: spine.axis_unit(),
+            }),
+            levels: [k(1.0); 2],
+            rows: &crate::rows::TT_GAP,
+            band: Band::new(1e-9, 1e-8).unwrap(),
+        };
+        let slope = |phi: f64| sweep.read(false, k(phi)).g1;
+        let mut turns = 0;
+        for i in 0..32 {
+            let [from, to] = [i, i + 1].map(|i| 0.1 + 0.2 * f64::from(i));
+            let Some((lo, hi)) = sweep.turn_between(false, (k(from), k(to))) else {
+                continue;
+            };
+            turns += 1;
+            let (lo, hi) = (lo.hi(), hi.lo());
+            assert!(hi - lo > 1e-9, "({lo}, {hi}) is a stretch");
+            for (end, inward) in [(lo, lo + 1e-12), (hi, hi - 1e-12)] {
+                let (at, past) = (slope(end), slope(inward));
+                assert!(at.lo() > 0.0 || at.hi() < 0.0, "{end}: {at:?}");
+                assert!(past.lo() <= 0.0 && past.hi() >= 0.0, "{inward}: {past:?}");
+            }
+        }
+        assert!(turns >= 2, "{turns} turns read");
     }
 
     /// **The move undoes the lean and brings the rest to a level**: an offset
