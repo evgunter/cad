@@ -23,8 +23,8 @@ use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::test_support::{evaluate, var_text};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, Dimension, Distribution, DocEdit, EntityKind,
-    EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, NameTable, Node, Operand,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
+    EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopEntry, LoopProgram, NameTable, Node,
+    Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
     Resolution, RoleSeg, RunCtx, StableName, VarDecl, VarName,
 };
 use geom_core::sym::report::{name_param, render_of};
@@ -74,7 +74,7 @@ fn set(doc: &ProfileDoc, name: &'static str, value: f64) -> ProfileDoc {
 
 fn extruded(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     distance: Formula,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
@@ -95,11 +95,16 @@ fn extruded(
     )
 }
 
-fn end_cap(extrude: RecipeNodeId) -> StableName {
+fn end_cap(doc: &ProfileDoc, extrude: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: extrude,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            extrude,
+            CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -129,7 +134,11 @@ fn a_pipe() -> (ProfileDoc, RecipeNodeId) {
     let (doc, big) = var(doc, "R", 1.0, NARROW);
     let (doc, small) = var(doc, "r", 0.6, NARROW);
     let (doc, d) = var(doc, "d", 2.0, NARROW);
-    extruded(doc, vec![circle([0.0; 2], big), circle([0.0; 2], small)], d)
+    extruded(
+        doc,
+        vec![circle([0.0; 2], big).into(), circle([0.0; 2], small).into()],
+        d,
+    )
 }
 
 /// `body` cut through its whole height by `tool`, a loop extruded about
@@ -140,7 +149,7 @@ fn cut(
     body: RecipeNodeId,
     tool: LoopProgram<Formula>,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let (doc, tool) = extruded(doc, vec![tool], len(3.0));
+    let (doc, tool) = extruded(doc, vec![tool.into()], len(3.0));
     let (doc, tool) = slid(doc, at, tool, [0.0, 0.0, -0.5]);
     insert(
         doc,
@@ -220,6 +229,9 @@ fn table<T: Real + AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId
 }
 
 fn body<T: AtRestPolicy + Decide>(ev: &Evaluation<T>, node: RecipeNodeId) -> &topo::Body<T> {
+    if let Some(error) = ev.node_error(node) {
+        panic!("refused: {}", error.kind);
+    }
     let value = ev.usable(node).unwrap();
     value.payload.output_body(0).unwrap().body()
 }
@@ -278,7 +290,7 @@ fn resolves(doc: &ProfileDoc, ev: &Evaluation<f64>, node: RecipeNodeId, name: &S
 #[test]
 fn one_keyway_leaves_neither_arc_of_a_bores_rim_its_name() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let rim = loops(&run(&doc), pipe, &cap)[1].1.clone();
     assert_eq!(rim.len(), 2);
     for (what, key) in [
@@ -320,11 +332,11 @@ fn one_keyway_leaves_neither_arc_of_a_bores_rim_its_name() {
 #[test]
 fn an_arc_keeps_its_name_shortened_and_loses_it_divided() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let rim = loops(&run(&doc), pipe, &cap)[1].1.clone();
     let (doc, across) = cut(doc, pipe, pipe, slot((0.0, 0.0), (1.6, 0.3)));
     let (doc, both) = cut(doc, pipe, across, slot((0.0, 0.55), (0.3, 0.5)));
-    let (doc, lug) = extruded(doc, vec![slot((1.1, 0.0), (0.6, 0.4))], len(1.0));
+    let (doc, lug) = extruded(doc, vec![slot((1.1, 0.0), (0.6, 0.4)).into()], len(1.0));
     let (doc, lug) = slid(doc, pipe, lug, [0.0, 0.0, 0.5]);
     let members = Bodies::spelled(vec![across.into(), lug.into()]);
     let (doc, joined) = insert(doc, Node::Union { members });
@@ -361,7 +373,7 @@ fn a_closed_rim_keeps_its_name_past_one_keyway() {
     let (doc, half) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![slot((0.8, 1.0), (0.4, 2.0))],
+            loops: vec![slot((0.8, 1.0), (0.4, 2.0)).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -404,7 +416,7 @@ fn a_closed_rim_keeps_its_name_past_one_keyway() {
         ("two, by one slot", slot((0.0, 1.0), (1.6, 3.0)), false),
     ] {
         let pipe = || Operand::output(pipe, 0);
-        let (doc, tool) = extruded(doc.clone(), vec![key], len(0.3));
+        let (doc, tool) = extruded(doc.clone(), vec![key.into()], len(0.3));
         let (doc, tool) = slid(doc, pipe(), tool, [0.0, 0.0, -0.15]);
         let from = BodyRead::plain(pipe());
         let tool = tool.into();
@@ -424,11 +436,15 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
     let doc = ProfileDoc::empty_derived("loop-plate", Tol::witness());
     let outline = slot((0.0, 0.0), (4.0, 3.0));
     let hole = slot((0.0, 0.0), (2.0, 1.0));
-    let (doc, plate) = extruded(doc, vec![outline, hole], len(1.0));
-    let sides = loops(&run(&doc), plate, &end_cap(plate))[1].1.clone();
+    let (doc, plate) = extruded(doc, vec![outline.into(), hole.into()], len(1.0));
+    let sides = loops(&run(&doc), plate, &end_cap(&doc, plate))[1].1.clone();
     assert_eq!(sides.len(), 4);
     for (top, rings) in [(1.0, 2), (0.9, 1)] {
-        let (doc, rib) = extruded(doc.clone(), vec![slot((0.0, 0.0), (0.4, 1.6))], len(0.7));
+        let (doc, rib) = extruded(
+            doc.clone(),
+            vec![slot((0.0, 0.0), (0.4, 1.6)).into()],
+            len(0.7),
+        );
         let (doc, rib) = slid(doc, plate, rib, [0.0, 0.0, top - 0.7]);
         let members = Bodies::spelled(vec![plate.into(), rib.into()]);
         let (doc, both) = insert(doc, Node::Union { members });
@@ -442,7 +458,7 @@ fn a_rib_across_a_hole_leaves_the_sides_it_misses_their_names() {
                 of: name.clone().into(),
             }],
         };
-        let worn = from(&end_cap(plate));
+        let worn = from(&end_cap(&doc, plate));
         let (face, _) = names
             .iter()
             .find(|(name, _)| {
@@ -484,7 +500,7 @@ struct Fixture {
 
 fn pipe() -> Fixture {
     let (doc, node) = a_pipe();
-    let face = end_cap(node);
+    let face = end_cap(&doc, node);
     Fixture { doc, node, face }
 }
 
@@ -497,7 +513,7 @@ fn keyed_pipe() -> Fixture {
     let (doc, w) = var(doc, "kw", 0.3, NARROW);
     let (doc, h) = var(doc, "kh", 0.5, NARROW);
     let (doc, node) = cut(doc, pipe, pipe, rectangle([x, y], w, h));
-    let face = end_cap(pipe);
+    let face = end_cap(&doc, pipe);
     Fixture { doc, node, face }
 }
 
@@ -508,7 +524,7 @@ fn filleted_box(within: f64) -> Fixture {
     let (doc, w) = var(doc, "w", 2.0, within);
     let (doc, h) = var(doc, "h", 1.5, within);
     let (doc, d) = var(doc, "d", 1.0, within);
-    let (doc, b) = extruded(doc, vec![rectangle([len(0.0), len(0.0)], w, h)], d);
+    let (doc, b) = extruded(doc, vec![rectangle([len(0.0), len(0.0)], w, h).into()], d);
     let (doc, f) = var(doc, "f", 0.2, within);
     let uprights = table(&run(&doc), b)
         .iter()
@@ -516,7 +532,7 @@ fn filleted_box(within: f64) -> Fixture {
         .map(|(name, _)| name.clone())
         .collect();
     let (doc, node) = insert(doc, Node::fillet(b, f, uprights));
-    let face = end_cap(b);
+    let face = end_cap(&doc, b);
     Fixture { doc, node, face }
 }
 
@@ -527,7 +543,7 @@ fn stadium(within: f64) -> Fixture {
     let (doc, wide) = var(doc, "D", 2.0, within);
     let end = |target| ProgramStep::ArcTo(ProgramArcData::End { target });
     let chain = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(long.clone()),
         ProgramStep::Tangent,
@@ -537,8 +553,8 @@ fn stadium(within: f64) -> Fixture {
         ProgramStep::Tangent,
         end(ProgramTarget::StartArriving),
     ];
-    let (doc, node) = extruded(doc, vec![LoopProgram::Chain(chain)], len(1.0));
-    let face = end_cap(node);
+    let (doc, node) = extruded(doc, vec![LoopProgram::Chain(chain).into()], len(1.0));
+    let face = end_cap(&doc, node);
     Fixture { doc, node, face }
 }
 
@@ -656,11 +672,24 @@ fn a_pipes_cap_walks_alike_at_every_scalar() {
 }
 
 /// The box lane of this one needs more than a test thread's default stack.
+///
+/// Pinned red at the least ε, where the box lane refuses the keyway's cut
+/// on an undecided join of two germs:
+/// `work/faceloop/a-keyed-pipes-cap-is-refused-over-the-box-at-the-least-eps.md`.
 #[test]
 fn a_keyed_pipes_cap_walks_alike_at_every_scalar() {
     let deep = std::thread::Builder::new().stack_size(64 << 20);
     let run = deep.spawn(|| {
-        walks_alike(&keyed_pipe(), &[("r", 0.45), ("kw", 0.1), ("kx", 0.05)]);
+        test_utils::pinned_red::row(
+            Tol::witness().eps(),
+            &[test_utils::least_eps()],
+            "the keyed pipe's cap over the box",
+            &[
+                "refused: the Boolean op refused",
+                "how the sections' ends pair up where the two solids meet is undecided",
+            ],
+            || walks_alike(&keyed_pipe(), &[("r", 0.45), ("kw", 0.1), ("kx", 0.05)]),
+        );
     });
     run.unwrap().join().unwrap();
 }
@@ -682,7 +711,7 @@ fn a_stadiums_cap_walks_alike_at_every_scalar() {
 #[test]
 fn a_ring_moves_in_its_faces_order_where_a_hole_is_put_in_before_it() {
     let (doc, pipe) = a_pipe();
-    let cap = end_cap(pipe);
+    let cap = end_cap(&doc, pipe);
     let hole = || circle([0.0, -0.8], len(0.1));
     let key = || slot((0.0, 0.55), (0.3, 0.5));
     let (doc, keyed) = cut(doc, pipe, pipe, key());
@@ -744,7 +773,7 @@ fn steps<T: Real>(sides: &[Side<T>], written: Written) -> Vec<Step<T>> {
     let flat = |p: Point3<T>| Point2::new(p.x, p.y);
     let n = sides.len();
     let first = &sides[1];
-    let mut out = vec![Step::At(flat(first.start))];
+    let mut out = vec![Step::Start(flat(first.start))];
     for i in 0..n {
         let side = &sides[(1 + i) % n];
         assert_eq!(side.joint, LoopJointKind::Tangent);

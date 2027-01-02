@@ -19,7 +19,7 @@ test_utils::gated_to![
 ];
 
 use geom_core::{Arc2, Interval, Point2, Real, Tol};
-use profile::{Bulge, Open, Profile, ProfileLoop, RawLoop, Segment, SketchPlane, Start};
+use profile::{Bulge, Profile, ProfileLoop, RawLoop, Segment, SketchPlane, Start, start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 
@@ -75,8 +75,7 @@ fn a_lattice_arc_lifted_to_interval_extrudes() {
     let tol = Tol::witness();
     let a = Point2::new(-79.674_068_761_865_71, -8.743_422_184_344_226);
     let e = Point2::new(-79.456_229_843_363_16, -7.494_651_585_468_935);
-    let closed = Open
-        .at(a)
+    let closed = start(a)
         .arc_to(
             Bulge {
                 p: e,

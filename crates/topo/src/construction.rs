@@ -14,7 +14,8 @@
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
 use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
-use crate::boolean::{BooleanError, EdgeJoin};
+use crate::BooleanError;
+use crate::EdgeJoin;
 use crate::{
     AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
     LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
@@ -113,11 +114,12 @@ pub trait Construct<T: geom_core::Real> {
     /// the curve it was certified with. So the gate asks whether that
     /// curve still describes the edge `w` gives it, against the
     /// endpoints of the re-based edge, and **refuses**
-    /// [`EulerOpError::RebasedCarrier`] naming the edge where THIS
-    /// MOVE is what makes the answer no — body untouched, like every
-    /// other precondition. A carrier that already missed its own
-    /// endpoint before the call is carried rather than refused: it
-    /// names a defect this operation did not create. Re-describing a
+    /// [`EulerOpError::RebasedCarrier`] naming the edge where `w` is not
+    /// shown to lie on it — body untouched, like every other
+    /// precondition. An edge that misses an endpoint by the same reading
+    /// it had before the call, or fails only a check that reads no
+    /// endpoint (two faces not shown to cross along it), is carried rather
+    /// than refused: it names nothing this operation made. Re-describing a
     /// run is [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s decision, with the caller's own
     /// spec; the gate's own docs carry the argument for why an
     /// operator re-certifies exactly rather than re-fitting. A **null
@@ -234,7 +236,7 @@ pub trait Construct<T: geom_core::Real> {
     /// [`Body::mev_null`](crate::construction::Construct::mev_null) made) move nothing and decide nothing. The
     /// joint has no carrier ([`crate::null`]), so nothing is certified
     /// for it, and its kill moves nothing. A joint across one loop
-    /// divides the face first (`mef`, [`crate::Fused::divided`]); across
+    /// divides the face first (`mef`, [`crate::Fused`]); across
     /// two it joins them (`mekr`).
     ///
     /// # Errors
@@ -1739,7 +1741,8 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// Every change that a reading shows is decided flat before anything is
     /// cut there: a piece beside a fold is by itself a crease that closes
-    /// toward its end, so no reading of the pieces tells one. The pieces
+    /// toward its end, so a cut would leave the fold to be found at the
+    /// vertex, by tier 3. The pieces
     /// are then read as the edge was, until none turns. An
     /// edge that no reader follows comes back whole, as does one whose
     /// crease touches flat and returns to its own side.

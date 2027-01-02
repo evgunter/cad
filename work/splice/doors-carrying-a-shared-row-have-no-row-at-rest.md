@@ -58,8 +58,8 @@ boolean that reverses an operand run through it.
 
 What has a row now, on the swept bodies:
 
-- the rigid map, a stretched line included:
-  `crates/sweep/tests/a_jogged_shared_row_line_is_restated.rs`;
+- the rigid map:
+  `crates/sweep/tests/a_motion_changes_no_parameter.rs`;
 - the reversal, the improper map, and the graft's re-keying under a
   subtraction and a union:
   `crates/sweep/tests/a_reversed_bodys_stated_images_are_its_own.rs`.
