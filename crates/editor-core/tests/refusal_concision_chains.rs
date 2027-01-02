@@ -8894,10 +8894,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             "UnprovenCoincidence(OneRow)",
             one_coincidence(
                 R::OneRow {
-                    sizes: [
-                        editor_core::VarId::new(0, 11),
-                        editor_core::VarId::new(0, 12),
-                    ],
+                    sizes: [read(2), read(3)],
                 },
                 7,
                 8,

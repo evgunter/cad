@@ -9945,18 +9945,6 @@ mod a_thread_is_cut_from_its_size {
             .unwrap_or_else(|_| panic!("nothing stops it"))
     }
 
-    /// Whether each assertion of the thread holds.
-    fn held(ev: &Evaluation<f64>, cut: &Threaded) -> Vec<bool> {
-        let read = |&check: &_| {
-            let value = ev.value(check).expect("a check is read");
-            matches!(
-                value.payload,
-                ValuePayload::Assertion(AssertionVerdict::Holds { .. })
-            )
-        };
-        cut.checks.iter().map(read).collect()
-    }
-
     /// The area of a thread cut square to its axis, `crest` its outer radius,
     /// together with a bar of radius `core` about the same axis: `core` stands
     /// in for whatever of the thread is nearer the axis.
@@ -10050,7 +10038,7 @@ mod a_thread_is_cut_from_its_size {
             let ev = built(&doc);
             let got = volume(&ev, &cut);
             assert!((got - want).abs() < 1.0e-4, "{got} mm3 for {want}");
-            assert!(held(&ev, &cut).into_iter().all(|held| held));
+            assert!(said(&ev, &cut).into_iter().all(|said| said == Said::Holds));
         }
     }
 
@@ -10092,7 +10080,7 @@ mod a_thread_is_cut_from_its_size {
         ] {
             let (doc, cut) = blank(Threading::Hole, across, CapEnd::Start);
             let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
-            let got = said(&built(&resized(&cut.recorded.doc, "M3")), &cut);
+            let got = said(&built(&resized(&cut.recorded.doc, "M1.6")), &cut);
             let right = if coarse() { NoBody } else { Holds };
             assert_eq!(got, [first, Holds, right, right], "{across}");
         }
@@ -10174,14 +10162,17 @@ mod a_thread_is_cut_from_its_size {
     }
 
     /// A bar that stays 6 mm wide is too slim once its thread is an M8, and
-    /// the assertion on the least diameter says so.
+    /// the assertion on the least diameter says so. The die passes outside it
+    /// and leaves nothing for the others to read.
     #[test]
     fn a_bar_too_slim_for_its_new_size_fails_the_least_diameter() {
         let (doc, cut) = blank(Threading::Shank, "6 mm", CapEnd::End);
         let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
-        assert_eq!(held(&built(&cut.recorded.doc), &cut), [true; 5]);
+        use Said::{Differs, Gone, Holds};
+        assert_eq!(said(&built(&cut.recorded.doc), &cut), [Holds; 5]);
         let doc = resized(&cut.recorded.doc, "M8");
-        assert_eq!(held(&built(&doc), &cut)[..2], [false, true]);
+        let want = [Differs, Holds, Gone, Gone, Gone];
+        assert_eq!(said(&built(&doc), &cut), want);
     }
 
     /// The length and the fit are each written once, under the size's name,

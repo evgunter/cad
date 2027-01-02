@@ -658,7 +658,19 @@ fn a_file_keeps_a_rows_unit_and_checks_a_sizes_table() {
         (declared, referenced),
         (VarKind::ThreadSize, VarKind::ThreadTable)
     );
-    // Neither loads without its name.
+}
+
+/// A file whose table or size has no name is refused as the door refuses it.
+/// Each has one reader, so that is the whole of what is wrong with it.
+#[test]
+fn a_file_names_its_tables_and_its_sizes() {
+    let doc = ProfileDoc::empty_derived("unnamed_threads", Tol::witness());
+    let coarse = VarDecl::Threads(ThreadTable::iso_metric_coarse());
+    let (doc, table) = declare(doc, "threads", coarse);
+    let (doc, screw) = declare(doc, "screw", VarDecl::size(table, row("M6")));
+    let pitch = VarDecl::Defined(length("screw", ThreadLength::Pitch));
+    let (doc, _) = declare(doc, "pitch", pitch);
+    let text = save(&doc, Tol::witness()).expect("saves");
     for var in [table, screw] {
         let unnamed = crate::wire::doctored(&text, |wire| {
             let names = wire["snapshot"]["var_names"].as_object_mut();
