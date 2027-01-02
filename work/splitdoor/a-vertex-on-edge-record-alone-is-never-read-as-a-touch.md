@@ -2,12 +2,14 @@
 id: a-vertex-on-edge-record-alone-is-never-read-as-a-touch
 kind: issue
 title: A cross-solid vertex-on-edge record is read only when another meeting at its point is, so a pair whose one meeting is such a record can clear at the gate unread
-status: dispatched
+status: closed
 opened: 2026-10-19
+closed: 2027-01-02
 priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread]
 branch: splitdoor/edge-records-are-read
+pr: 11593
 ---
 
 Filed by RESTREAD's link-reading lane (branch `restread/link-touch-reading`).
@@ -46,3 +48,17 @@ Moved from `work/atrest/`, id unchanged. The step that `main-red-near-tangent-pi
 **Bodies show the hole on main's reading.** A frustum sunk up to 0.7 m into a prism, its edges through the prism's corners or across its sides, and its three touches on record as vertex–edge or edge–edge: tier 3′ answers `Ok(())` where the corners stand exactly on the edges (846 of 969 drawn). The records are supplied by hand; no operation is known to build such a body. They are in `crates/topo/src/census/pierce_beside_touch.rs` on `splitdoor/pierce-beside-a-touch`.
 
 **The scope is every kind of record that names an edge**: vertex–edge, edge–edge and edge–face, by one rule. A record licenses a coincidence and never a side (C2; Ev, PR 3422, decision 1), so the sides at each are read. The rest of `declared-only-meetings-clear-at-the-census-gate-unread` stays with ATREST.
+
+## Closed (2027-01-02): PR 11081 reads these records
+
+CENSUSREAD's PR 11081 landed first and reads every kind named here. Arm 2 reads
+a vertex–edge record as a site, and each crossing of two edges and each edge in
+another solid's face that a record backs (`Declared::vouched`). Two edges that
+overlap have their wedges read by pass 5. A stale record ties no vertex
+(`Declared::forget_unmet`). It refuses more than was built on this branch: a
+touch of flat faces that does not decide refuses too, where this branch took it
+on its record's word. So the branch's reading was dropped for it.
+
+What the branch adds is rows, in `crates/topo/src/census/edge_records.rs`: four
+pairs of bars, one sunk through the other with no vertex of either inside, four
+resting with the same kinds of record, and stale records beside a rest.

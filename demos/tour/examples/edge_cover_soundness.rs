@@ -37,7 +37,7 @@ fn main() {
     demo_tour::walk_tour(
         &mut |stop| {
             for sb in &stop.bodies {
-                let body = &sb.body;
+                let body = sb.body();
                 let (mut covered, mut worst) = (0usize, 0.0f64);
                 for (ek, _) in body.edges() {
                     let Ok(curve) = body.stored_curve(ek) else {
