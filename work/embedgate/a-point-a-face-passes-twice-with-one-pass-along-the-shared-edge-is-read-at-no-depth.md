@@ -32,6 +32,29 @@ Measured on `embedgate/gate` at `fa3f767035`, `f64`, ε 1e-9. `sweep::all pinch_
 
 **Freeing them leaves the test red.** Past the gate the mesher refuses the same face: `tesslane/main-red-the-cylinder-face-with-two-vertices-on-one-point-fails-its-triangulation`.
 
+## A cone's wall split at its seam (2026-12-29)
+
+`mesh` `reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta`, on main at
+`8e8afd57a5` with PRs 12098 and 10686, at 1e-9 and 1.37e-12. A 30° cone and a box whose
+edge crosses its axis, both unions and the cone less the box. At `s` = 0.3 every body is
+embedded. **At 0.6 all three refuse** `Uncertified`, `Departure`, all 40 depths spent, at
+(0, 1.178, -0.520), where the box's edge plane leaves the cone's seam. There the box's
+one plane goes out through the cone's base, and the wall is two faces.
+
+The larger face passes that vertex twice, since the seam above it is an edge of the face
+on both sides:
+
+| pass | its walls | in the chart |
+|---|---|---|
+| at `u = -π` | the seam above, and the seam below, **shared** with the smaller face | one straight line |
+| at `u = π` | the seam above, and the ellipse | a corner |
+
+Three pairs meet there: the two faces of the wall along the seam below, the larger with
+the box's plane at the vertex alone, and the larger with the base.
+
+So this body adds a pass of **two straight lines on a chart**, which
+`visit_reads` takes on a plane alone. It is one side, and not a corner.
+
 ## Next
 
 Not before the reviews of PR 10411, whose counting argument this rests on. That PR reads one corner a visit at a vertex shared alone. Here the pass holding the shared edge is to be read by the reader of a corner on a shared edge, and the other by the vertex's quadrant, each at its own order. Not tried.

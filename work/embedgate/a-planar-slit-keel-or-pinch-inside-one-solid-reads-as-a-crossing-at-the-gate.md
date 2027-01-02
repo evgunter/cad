@@ -103,3 +103,13 @@ over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
 
 The 2026-12-07 table of `embedwalk/a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`
 lists it with a gap of a few bands.
+
+## The slit at a cone's apex, asked bare (2026-12-29)
+
+`a_slit_tip_at_a_cone_apex_reads_its_full_turn`, on main at `8e8afd57a5` with PRs 12098
+and 10686, by `clearance::embedded` with no contact record: refused, `Sliver`, a length
+from 0 to 1.1e-8. **Rightly, so nobody need ask again.** The cavity touches the wall along
+a whole ruling, as the test says, so the body meets itself there, and no reading of the
+apex or of the slit's tip should part it. It finishes only by a record of that contact.
+What it costs to say so is
+`a-body-that-touches-itself-along-a-ruling-spends-the-whole-pair-budget-to-say-so`.
