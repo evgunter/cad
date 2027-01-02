@@ -3,13 +3,15 @@
 //! read ([`Taylor`]), and of the bisection that closes on one sign change
 //! inside a piece ([`sign_change`]).
 
-use geom_core::{Decide, Indeterminate, Real, Rounded, Sign};
+use geom_core::{Decide, Indeterminate, Margin, Real, Rounded, Sign, SizedPass};
 
 geom_core::decisions! {
     /// What a bisection reads of its own bracket.
     pub enum PieceRead {
         /// The bracket's middle lies between its ends.
         SignChangeOrder,
+        /// An end stands close enough to the stretch that proves no side.
+        SignChangeNear,
     }
 }
 
@@ -19,6 +21,33 @@ geom_core::decisions! {
 /// longer strictly between its ends.
 // work-bound: unspendable — the ends are adjacent floats first
 pub(crate) const HALVINGS: u32 = 1100;
+
+/// **How near a bracket's ends are brought to a stretch where no side is
+/// proved** ([`sign_change`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ends {
+    /// As far as the scalar states a place: for a side that a band decides,
+    /// where the stretch is the band's and its edge is a place the reader wants.
+    Closed,
+    /// To [`NEAR`] of the way: for a side that is a proof's, where the stretch is
+    /// the enclosure's own width. No halving narrows that, so an end brought
+    /// nearer says next to nothing more, and each halving is a reading that
+    /// decides nothing. A scalar whose every sign is decided has no such stretch.
+    Near,
+}
+
+/// The share of an end's way to the undecided middle that [`Ends::Near`] leaves:
+/// the end then stands off the stretch by at most a sixty-third of the stretch's
+/// part on the end's side.
+const NEAR: f64 = 1.0 / 64.0;
+
+/// Why an end not shown near enough is brought nearer. The bracket holds the change either
+/// way, and what is read from it is sound wherever it stops: a margin within a 64th
+/// of a band's edge may be decided at one stop and not at another. Two curves in one plane
+/// are drawn against their members in `profile`'s `boxed_joint_fuzz`.
+const STOPPED: &str = "an end is a parameter proved on its own side wherever it stops, so the \
+                       bracket holds every member's change; a member whose every sign is \
+                       decided comes to no such stretch";
 
 /// **What a bisection reads at a parameter** ([`sign_change`]): the side
 /// of the change it is proved on, a proved zero, or no side proved.
@@ -53,10 +82,14 @@ impl Side {
 /// part that holds the change kept; a middle proved zero is read as the
 /// far side, so the bracket's second end may be the zero itself.
 /// Where a middle's side is not proved (an enclosure scalar's straddle),
-/// each end is then moved towards it alone, as far as a parameter proved
-/// on its own side: the two ends are each a parameter read on one side,
-/// never a hull, and every member's change lies between them.
-pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) -> (T, T) {
+/// each end is then moved towards it alone, to a parameter proved
+/// on its own side, as near as `ends` says: the two ends are each a parameter
+/// read on one side, never a hull, and every member's change lies between them.
+pub(crate) fn sign_change<T: Decide>(
+    side: &impl Fn(T) -> Side,
+    (l, r): (T, T),
+    ends: Ends,
+) -> (T, T) {
     let between = |a: T, b: T| {
         let c = geom_core::mid_param(a, b);
         let ahead = |x: T, y: T| {
@@ -85,13 +118,30 @@ pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) 
     let Some(gap) = gap else {
         return (lo, hi);
     };
+    // `end` proved on its side and `open` not, on the way from `end` to `gap`.
+    let near = |end: T, open: T| {
+        ends == Ends::Near
+            && geom_core::k_stats::prove_one_sided(
+                PieceRead::SignChangeNear,
+                Margin::of((gap - end).abs() * T::from_f64(NEAR) - (open - end).abs()),
+                STOPPED,
+            )
+            .prunes(SizedPass::NonNegative)
+            .is_some()
+    };
     let (mut a, mut b) = (lo, gap);
     for _ in 0..HALVINGS {
+        if near(a, b) {
+            break;
+        }
         let Some(c) = between(a, b) else { break };
         if side(c) == Side::Start { a = c } else { b = c }
     }
     let (mut c, mut d) = (gap, hi);
     for _ in 0..HALVINGS {
+        if near(d, c) {
+            break;
+        }
         let Some(m) = between(c, d) else { break };
         if matches!(side(m), Side::End | Side::Zero) {
             d = m
@@ -298,9 +348,56 @@ mod tests {
                 };
                 super::Side::of(Ok(sign), Sign::Negative)
             };
-            let (lo, hi) = sign_change(&side, (0.0, 1.0));
+            let (lo, hi) = sign_change(&side, (0.0, 1.0), Ends::Closed);
             assert!(lo <= c && c <= hi, "({lo:e}, {hi:e}) holds {c:e}");
             assert!(hi == lo.next_up(), "({lo:e}, {hi:e}) is closed");
+        }
+    }
+
+    /// **An end is brought near the stretch that proves no side, in a handful
+    /// of readings.** `g = t − c` on `(0, 1)`, `c` known to `±h` about a place
+    /// off every dyadic share: the two ends hold the stretch, each stands off it
+    /// by at most a sixty-third of its part on that end's side of the middle that
+    /// was first read unproved, and the readings are counted at two
+    /// widths a million apart, where closing each end on neighbouring scalars
+    /// takes some fifty a side at either.
+    #[test]
+    fn an_end_is_brought_near_an_undecided_stretch_and_no_nearer() {
+        for h in [1e-3, 1e-9] {
+            let c = 0.317;
+            let asked = core::cell::Cell::new(0);
+            let middle = core::cell::Cell::new(None);
+            let side = |t: f64| {
+                asked.set(asked.get() + 1);
+                if t < c - h {
+                    super::Side::Start
+                } else if t > c + h {
+                    super::Side::End
+                } else {
+                    middle.set(middle.get().or(Some(t)));
+                    super::Side::Unproved
+                }
+            };
+            let (lo, hi) = sign_change(&side, (0.0, 1.0), Ends::Near);
+            assert!(
+                lo < c - h && c + h < hi,
+                "({lo:e}, {hi:e}) holds {c} ± {h:e}"
+            );
+            let middle = middle.get().unwrap();
+            for (off, part) in [
+                (c - h - lo, middle - (c - h)),
+                (hi - (c + h), c + h - middle),
+            ] {
+                // The places are of size one, and round at a unit in the last place.
+                let most = part / 63.0 + 4.0 * f64::EPSILON;
+                assert!(off <= most, "off the stretch by {off:e} of {part:e}");
+            }
+            let to_the_stretch = (1.0 / h).log2().ceil();
+            assert!(
+                f64::from(asked.get()) <= to_the_stretch + 20.0,
+                "{} readings at ±{h:e}",
+                asked.get()
+            );
         }
     }
 }

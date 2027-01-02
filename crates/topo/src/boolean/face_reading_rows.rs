@@ -1329,7 +1329,7 @@ fn an_interval_crossing_is_read_against_the_trim_or_refused_as_unread() {
 /// reads the edge.** The circle leans out of every plane the wall's axis
 /// names, so its crossing of the wall is bisected, and it passes through
 /// the wall at a point of the face's bottom rim. The crossing is stored
-/// inside the bracket the bisection closed on, two adjacent scalars, and
+/// inside the bracket the bisection closed on, at `f64` two adjacent scalars, and
 /// its own point reads the rim: `OnEdge`, as a closed form's would read.
 #[test]
 fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {

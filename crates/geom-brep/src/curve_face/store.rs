@@ -29,13 +29,14 @@
 //!     bracket and has no sign change to read. The reach is the carrier's
 //!     length over the bracket;
 //!   - **a conic's bisected root**: a parameter inside the bracket the
-//!     bisection closed on ([`crate::half_angle::Bisected`]), whose point
+//!     bisection stopped at ([`crate::half_angle::Bisected`]), whose point
 //!     reads ON. The door reads the residual's sign at the bracket's two
 //!     ends again at its own scalar and refuses a bracket that does not
 //!     show the change ([`StoreRefusal::Unbracketed`]): at `f64` two
 //!     adjacent scalars of the copy of the turn the root is reported
-//!     on, which the bisection closed on there, at an enclosure scalar the
-//!     least and greatest parameter the members' roots lie between. That
+//!     on, which the bisection closed on there, at an enclosure scalar two
+//!     parameters that the members' roots lie between, each proved on its own
+//!     side and up to a sixty-third farther out than where no side is. That
 //!     the bracket holds one root is the walk's proof (the piece is
 //!     monotone), which the bracket's type carries and the door does
 //!     not read again. The reach is the carrier's length over the
