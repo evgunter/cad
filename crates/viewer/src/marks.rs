@@ -97,7 +97,7 @@ use pncad::document::{
     Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
 use pncad::geom_core::{Point3, Real, Tol, Vec3};
-use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
+use pncad::prelude::{RoleSeg, StableName, attribute};
 
 use crate::display::DisplayView;
 use crate::narrowing::Narrow;
@@ -2669,9 +2669,7 @@ fn swept_by(name: &StableName, step: StepId) -> Option<Swept> {
             Some(if any { Swept::Merged } else { Swept::No })
         }
         own => {
-            let wall = own.pieces().iter().any(
-                |piece| matches!(piece, ProfileEdgeRef::Piece { step: of, .. } if *of == step),
-            );
+            let wall = (own.pieces().iter()).any(|piece| piece.step() == Some(step));
             Some(if wall { Swept::Wall } else { Swept::No })
         }
     }

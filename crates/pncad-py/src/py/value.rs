@@ -25,6 +25,7 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use pyo3::types::PyString;
 
+use super::run_tol;
 use crate::errors::{ErrorClass, EvalReason, ValidationRefusal, measurement_dimension_tag};
 use crate::py::quantity::Length;
 use crate::py::{
@@ -39,7 +40,6 @@ use crate::tags::{
 use crate::validation;
 use pncad::analysis as a;
 use pncad::document as d;
-use pncad::tolerance::Tol;
 use pncad::topo;
 
 /// The refusing ARM's word, as the exception carries it: the kernel
@@ -980,7 +980,7 @@ impl Body {
     /// [`Self::validate_geometric_measured`], which is this gate with
     /// the measurement it already computed carried out of it.
     fn validate_geometric(&self, py: Python<'_>) -> PyResult<()> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.run_validator(
             py,
             ValidationRefusal::Geometric,
@@ -1016,7 +1016,7 @@ impl Body {
         py: Python<'_>,
         question: Question,
     ) -> PyResult<MassMeasurement> {
-        match crate::gated::gated_measurement(&self.inner, question.asked(), Tol::witness()) {
+        match crate::gated::gated_measurement(&self.inner, question.asked(), run_tol()?) {
             Ok(measured) => Ok(MassMeasurement::from(measured)),
             // The gate that spoke is `validate_geometric`, and that is
             // the tag its refusal carries: a caller reading `door`
@@ -1051,7 +1051,7 @@ impl Body {
     /// with `door`, `failure_count` and `findings` as on the other
     /// three rungs.
     fn validate_pseudomanifold(&self, py: Python<'_>) -> PyResult<()> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         self.run_validator(
             py,
             ValidationRefusal::Pseudomanifold,
@@ -1751,7 +1751,7 @@ impl Value {
     /// finished body, holding the contact records its door finished it
     /// with, the rigid map keeping every key.
     fn recorded_body(&self, py: Python<'_>, body: &d::Framed<f64>) -> PyResult<Body> {
-        pncad::export::body_in_space(body, Tol::witness())
+        pncad::export::body_in_space(body, run_tol()?)
             .map(|body| Body::plain(Body::host(body)))
             .map_err(|err| compose_err(py, self.node, &err))
     }
@@ -1827,7 +1827,7 @@ impl Value {
     /// A split's two sides, `(above, below)`; `None` where empty.
     fn split(&self, py: Python<'_>) -> PyResult<(Option<Body>, Option<Body>)> {
         let side = |s: &d::SplitSide<f64>| match s {
-            d::SplitSide::Body(body) => pncad::export::body_in_space(body, Tol::witness())
+            d::SplitSide::Body(body) => pncad::export::body_in_space(body, run_tol()?)
                 .map(|body| Some(Body::plain(Body::host(body))))
                 .map_err(|err| compose_err(py, self.node, &err)),
             d::SplitSide::Empty => Ok(None),
@@ -2352,7 +2352,7 @@ impl Evaluation {
             &self.doc,
             &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
-            Tol::witness(),
+            run_tol()?,
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
@@ -2493,8 +2493,9 @@ impl Evaluation {
     /// exact atoms are total and cannot refuse, but a DECIDED atom's
     /// in-band margin (`reason="in_band"`), a tied name whose
     /// candidates disagree (`"tied_disagrees"`), an unreadable
-    /// candidate (`"unreadable"`), a face whose lean nothing bounds
-    /// (`"lean_unread"`), a distance or a pull read off a face that is
+    /// candidate (`"unreadable"`), an entity whose offsets nothing bounds
+    /// (`"offset_unread"`), a face whose lean nothing bounds
+    /// (`"lean_unread"`), an offset or a pull read off a face that is
     /// not planar (`"not_a_plane"`) or that the body does not hold
     /// (`"face_unresolved"`) all refuse rather than silently including or
     /// dropping a candidate. The band this query classifies against is
@@ -2508,7 +2509,7 @@ impl Evaluation {
         selector: &super::select::Selector,
         geom: Vec<super::select::GeomPred>,
     ) -> PyResult<Vec<String>> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let atoms: Vec<pncad::select::GeomPred> = geom.into_iter().map(|g| g.0).collect();
         let run = self.selected_from(py, &node)?;
         let run = &*run;
@@ -2619,7 +2620,7 @@ impl Evaluation {
     /// has no canonical frame and the frame door refuses it
     /// (`no_canonical_frame`), while its kind is still readable here.
     /// It is also how a caller checks a face BEFORE reading a plane off
-    /// it (`PoseDef.plane`, `GeomPred.plane_distance`), which refuses a
+    /// it (`PoseDef.plane`, `GeomPred.offset`), which refuses a
     /// non-planar carrier.
     ///
     /// Raises `ReadbackError` as [`Self::face_frame`] does, with
@@ -2897,7 +2898,7 @@ impl Evaluation {
         originating_system: Option<String>,
         uncertainty: Option<Length>,
     ) -> PyResult<String> {
-        let tol = Tol::witness();
+        let tol = run_tol()?;
         let defaults = pncad::step_export::StepOptions::default();
         let options = pncad::step_export::StepOptions {
             product_name: product_name.unwrap_or(defaults.product_name),
@@ -3639,7 +3640,7 @@ pub(crate) fn import_step(
     file: StepFileArg,
     eps_in: Option<Length>,
 ) -> PyResult<ImportReport> {
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let defaults = pncad::step_import::ImportOptions::default();
     let options = pncad::step_import::ImportOptions {
         eps_in: eps_in.map(|e| e.0.meters()).or(defaults.eps_in),
@@ -3921,7 +3922,7 @@ pub(crate) fn evaluate(
     work_factor: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Evaluation> {
     let work_factor = work_factor.map(read_work_factor).transpose()?;
-    let tol = Tol::witness();
+    let tol = run_tol()?;
     let defaults = d::EvalOptions::default();
     let opts = d::EvalOptions {
         epoch: defaults.epoch,

@@ -54,8 +54,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
+    DimensionError, Doc, Evaluation, FaceLoop, Formula, LoopEntry, LoopProgram, Node,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
     RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
     TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
     WrittenPlace, resolve_written_loops,
@@ -68,9 +68,9 @@ use pncad::profile::path::program::{
 use pncad::profile::path::words::Order;
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedProfile, CoordinateAxis, DirectedTarget,
-    Direction, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind,
-    ReplayStructure, SketchPlane, SpecForms, Step, Target, TargetKind, TipState, Verb,
-    arc_specs_at, replay, replay_open, replay_recording,
+    Direction, LineArrival, PathErrorKind, PathNoCornerReason, ProfileError, ReplayError,
+    ReplayErrorKind, ReplayStructure, Rounding, SketchPlane, SpecForms, Step, Target, TargetKind,
+    TipState, Verb, arc_specs_at, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -103,11 +103,16 @@ pub fn written_steps_of(
     steps_of(doc, node).map(|(_, program)| written_program(doc, program))
 }
 
+/// **The verbs the editor offers** ([`Verb::is_offered`]).
+pub fn offered_verbs() -> impl Iterator<Item = &'static Verb> {
+    Verb::ALL.iter().filter(|verb| verb.is_offered())
+}
+
 /// **A step of `verb` with the editor's starting numbers** — what
 /// a row becomes when its verb is picked.
 ///
-/// The form offers [`Verb::ALL`], so a verb the transition table gains
-/// reaches the menu by itself; this match is where it is given its
+/// The form offers [`offered_verbs`], so a verb the transition table
+/// gains reaches the menu by itself; this match is where it is given its
 /// starting step.
 ///
 /// **Millimetre-scale, never zero.** A leg of length zero and a
@@ -155,6 +160,13 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             radius: 0.001,
             spec2: arc,
         },
+        Verb::FilletOne => Step::FilletOne(Rounding::Lines {
+            r: 0.001,
+            to: LineArrival::Along {
+                p: Point2::new(0.01, 0.0),
+                dir: Direction::Toward { dx: 0.0, dy: 1.0 },
+            },
+        }),
         Verb::FarEndTo => Step::FarEndTo(Point2::new(0.01, 0.0)),
         Verb::CloseTo => Step::CloseTo,
         Verb::Circle => Step::Circle {
@@ -428,19 +440,21 @@ impl HeldStep {
                 .map(|step| Self(LoopProgram::Chain(vec![step.clone()]).into()))
                 .collect(),
             // A block is held whole until the editor writes one
-            // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
+            // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`),
+            // and a loop of the face the profile is drawn on is one step.
             whole @ (LoopEntry::Drawn(
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. }) => vec![Self(whole.clone())],
+            | LoopEntry::Each { .. }
+            | LoopEntry::OfFace(_)) => vec![Self(whole.clone())],
         }
     }
 
-    /// **The loop `rows` write**: a complete-loop row alone is
-    /// its own form, and every other list is the chain of its steps.
+    /// **The loop `rows` write**: a complete-loop row, a block's or a
+    /// face's loop's alone is its own form, and every other list is the chain of its steps.
     ///
     /// # Errors
     ///
@@ -455,7 +469,8 @@ impl HeldStep {
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
                 )
-                | LoopEntry::Each { .. }),
+                | LoopEntry::Each { .. }
+                | LoopEntry::OfFace(_)),
             ),
         ] = rows
         {
@@ -473,7 +488,8 @@ impl HeldStep {
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
                 )
-                | LoopEntry::Each { .. } => {
+                | LoopEntry::Each { .. }
+                | LoopEntry::OfFace(_) => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }
@@ -541,17 +557,20 @@ impl HeldStep {
         Some(Self::of_node(node))
     }
 
-    /// The step's verb and structural tags, values erased.
-    fn shape(&self) -> StepShape {
-        let [shape] = self.0.shape()[..] else {
-            unreachable!("a held step is a one-step program")
-        };
-        shape
+    /// The step's verb and structural tags, values erased; `None` for
+    /// what no one verb writes: a loop of the face the profile is drawn
+    /// on, and a block of several steps.
+    fn shape(&self) -> Option<StepShape> {
+        match self.0.shape()[..] {
+            [shape] => Some(shape),
+            _ => None,
+        }
     }
 
     /// **The path verb this step is written with** — `None` for the
     /// heading along a trace, which the editor says in words of its own
-    /// ([`Self::words`]) though it lowers to `toward`.
+    /// ([`Self::words`]) though it lowers to `toward`, and for a loop of a
+    /// face, which is read and not drawn.
     #[must_use]
     pub fn verb(&self) -> Option<Verb> {
         match &self.0 {
@@ -567,16 +586,20 @@ impl HeldStep {
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. } => Some(self.shape().verb()),
+            | LoopEntry::Each { .. } => self.shape().map(|shape| shape.verb()),
+            LoopEntry::OfFace(_) => None,
         }
     }
 
     /// **Whether `now` draws the pieces `self` drew**: the same verb,
-    /// whose role list it draws from, and the same piece count.
+    /// whose role list it draws from, and the same piece count; for a row
+    /// of no one verb, the same row.
     #[must_use]
     pub fn draws_as(&self, now: &Self) -> bool {
-        let (was, now) = (self.shape(), now.shape());
-        was.verb() == now.verb() && was.pieces() == now.pieces()
+        match (self.shape(), now.shape()) {
+            (Some(was), Some(now)) => was.verb() == now.verb() && was.pieces() == now.pieces(),
+            _ => self == now,
+        }
     }
 
     /// **Whether the step lowers against the pen its prefix leaves** —
@@ -585,7 +608,7 @@ impl HeldStep {
     /// evaluation replays the prefix such a step reads.
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
-        pncad::document::pen_run(self.shape()).is_some()
+        self.shape().and_then(pncad::document::pen_run).is_some()
     }
 
     /// **This step over a document that re-wrote `was` as `now`** —
@@ -692,7 +715,7 @@ impl HeldStep {
             was.expr(SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: shared_role(self.shape().verb(), step.verb(), arg)?,
+                arg: shared_role(self.shape()?.verb(), step.verb(), arg)?,
             })
         };
         let shown = |arg| {
@@ -726,7 +749,10 @@ impl HeldStep {
     /// ([`shared_role`]).
     fn shared_with(&self, now: &Self, keeps: impl Fn(StepArg) -> bool) -> Self {
         let (was, mut now) = (self.node(), now.clone());
-        let verbs = (self.shape().verb(), now.shape().verb());
+        let (Some(of), Some(to)) = (self.shape(), now.shape()) else {
+            return now;
+        };
+        let verbs = (of.verb(), to.verb());
         for (arg, _) in now.args() {
             if !keeps(arg) {
                 continue;
@@ -794,6 +820,8 @@ impl HeldStep {
                 }
                 _ => unreachable!("a held step is a one-step program"),
             },
+            LoopEntry::OfFace(FaceLoop::Outline) => "the outline of the face".to_owned(),
+            LoopEntry::OfFace(FaceLoop::Hole { .. }) => "a hole of the face".to_owned(),
             LoopEntry::Drawn(
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
@@ -2309,6 +2337,9 @@ fn written_steps(
         WrittenLoopFault::Trace(refusal) => {
             unreachable!("steps at plain numbers read no trace, yet {refusal}")
         }
+        WrittenLoopFault::FaceLoop(refusal) => {
+            unreachable!("steps at plain numbers are read off no face, yet {refusal}")
+        }
         WrittenLoopFault::Block { loop_, .. } => {
             unreachable!("steps lowered one loop each hold no block, yet loop {loop_} is one")
         }
@@ -3814,6 +3845,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::EllipseTo { .. }
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
+        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -3852,6 +3884,7 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
         | Verb::Turn
         | Verb::Line
         | Verb::Fillet
+        | Verb::FilletOne
         | Verb::FarEndTo
         | Verb::CloseTo
         | Verb::Circle
@@ -4025,6 +4058,7 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::Line(_)
         | Step::FarEndTo(_)
         | Step::Fillet { .. }
+        | Step::FilletOne(_)
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
@@ -4321,6 +4355,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::Line(_)
         | Step::LineToCoordinate { .. }
         | Step::Fillet { .. }
+        | Step::FilletOne(_)
         | Step::FarEndTo(_)
         | Step::CloseTo
         | Step::Circle { .. }
@@ -5174,6 +5209,7 @@ impl Site {
                 }
             }
             Step::Fillet { radius } => *radius = corner,
+            Step::FilletOne(fillet) => *fillet.radius_mut() = corner,
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
                 *radius = corner;
                 spec(0, arc);
@@ -5670,6 +5706,51 @@ mod tests {
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
+
+    /// **A loop of the face is one row, of no verb and no field**, said in
+    /// words, written back as it was held, and refused, not drawn, at plain
+    /// numbers: only an evaluation has the face.
+    #[test]
+    fn a_faces_loop_is_held_as_one_row_that_has_words_and_no_verb() {
+        use super::{FaceLoop, HeldStep, HeldStepFault, LoopEntry};
+        let doc = pncad::document::ProfileDoc::empty_derived("held-face-loop", Tol::witness());
+        let outline = LoopEntry::OfFace(FaceLoop::Outline);
+        let rows = HeldStep::rows(&outline);
+        let [row] = rows.as_slice() else {
+            panic!("one row: {rows:?}")
+        };
+        assert_eq!(row.verb(), None);
+        assert!(row.args().is_empty());
+        assert_eq!(
+            row.words(&doc, &[], Notation::CANONICAL),
+            "the outline of the face"
+        );
+        assert_eq!(HeldStep::program(&rows), Ok(outline));
+        assert!(matches!(
+            row.step(&|_| None, Tol::witness()),
+            Err(HeldStepFault::Resolve(_))
+        ));
+        let drawn = HeldStep::fresh(Step::CloseTo, Notation::CANONICAL, &|_| None).expect("a step");
+        assert!(row.draws_as(row) && !row.draws_as(&drawn));
+    }
+
+    /// **A block of a loop of several steps is held whole**, as a row of no
+    /// one verb: reading the row's shape answers, and does not panic.
+    #[test]
+    fn a_block_of_a_loop_of_several_steps_is_a_row_of_no_verb() {
+        use super::{Formula, HeldStep, LoopEntry, LoopProgram};
+        let body = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).expect("finite");
+        let block = LoopEntry::Each {
+            index: Formula::count(2),
+            body,
+        };
+        let rows = HeldStep::rows(&block);
+        let [row] = rows.as_slice() else {
+            panic!("one row: {rows:?}")
+        };
+        assert_eq!(row.verb(), None);
+        assert!(!row.runs_from_the_pen() && row.draws_as(row));
+    }
 
     /// **Every leg the preview draws is mapped to a step**
     /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
@@ -6186,7 +6267,7 @@ mod tests {
     }
 
     /// **Every verb has its own phrase, and it is neither the method
-    /// name nor the variant identifier** — over `Verb::ALL`, so a verb
+    /// name nor the variant identifier** — over every verb it offers, so a verb
     /// the table gains arrives checked (the match itself makes it
     /// compile only with a phrase). Two verbs sharing a phrase would
     /// make the menu and a refusal ambiguous about which step they
@@ -6197,7 +6278,7 @@ mod tests {
     #[test]
     fn every_verb_has_its_own_phrase_and_none_is_code() {
         let mut said: Vec<(&str, Verb)> = Vec::new();
-        for &verb in Verb::ALL {
+        for &verb in super::offered_verbs() {
             let phrase = verb.phrase();
             assert_ne!(phrase, format!("{verb:?}"), "{verb:?} says its identifier");
             let method = verb.to_string();
@@ -6679,7 +6760,7 @@ mod tests {
             let state = super::tip_state_at(before, before.len(), tol);
             let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
             let without = Standing::of(&whole, tol, 1.0e-4);
-            for &verb in Verb::ALL {
+            for &verb in super::offered_verbs() {
                 if super::admits_at(state, verb).is_err() || known(name, verb) {
                     continue;
                 }
@@ -7355,11 +7436,11 @@ mod tests {
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table
     /// gives the verb a row at, in [`super::tip_state_words`]'s
-    /// words. Walked over [`Verb::ALL`], so a verb the table gains is
+    /// words. Walked over every verb offered, so a verb the table gains is
     /// held to both lines the day it arrives.
     #[test]
     fn every_verb_hovers_as_its_meaning_then_the_states_it_follows() {
-        for &verb in Verb::ALL {
+        for &verb in super::offered_verbs() {
             let hover = super::verb_hover(verb, super::ReadAs::Loops);
             let lines: Vec<&str> = hover.lines().collect();
             assert_eq!(
@@ -8244,7 +8325,7 @@ mod tests {
             let said = said.to_string();
             assert!(said.starts_with("loop 0 is not closed yet: "), "{said}");
             assert!(said.ends_with(&format!("Recourse: {says}")), "{said}");
-            for &verb in Verb::ALL {
+            for &verb in super::offered_verbs() {
                 if super::admits_at(Some(state), verb).is_err() || verb.is_loop_form() {
                     continue;
                 }

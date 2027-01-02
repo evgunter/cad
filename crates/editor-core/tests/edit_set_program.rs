@@ -2343,7 +2343,7 @@ fn a_reshapings_values_strand_nothing_and_its_count_strands_its_pieces() {
 /// The roles each authored step of `entry` can draw (`profile::RoleList`),
 /// a split's pieces up to its count: the only roles a name on that
 /// step can denote, so the only ones the sweep below hangs.
-fn drawable_roles<S: std::fmt::Debug>(entry: &LoopEntry<S>) -> Vec<Vec<PieceRole>> {
+fn drawable_roles<S: editor_core::Slot>(entry: &LoopEntry<S>) -> Vec<Vec<PieceRole>> {
     let LoopEntry::Drawn(lp) = entry else {
         panic!("the sweep authors no block")
     };
@@ -2403,7 +2403,9 @@ impl Through {
 
     /// The wall over `piece` alone, and the edge at its start.
     fn wall_and_strut(self, node: RecipeNodeId, piece: ProfileEdgeRef) -> [StableName; 2] {
-        let vertex = piece.start();
+        let vertex = piece
+            .start()
+            .expect("a drawn piece starts at its own vertex");
         match self {
             Self::Extrude => [
                 fname(node, RoleSeg::Lateral(piece.into())),
@@ -3454,7 +3456,7 @@ fn a_later_sections_reshaping_moves_a_loft_name_only_where_it_drops_a_step() {
 
     // The step drawing the upper section's segment 1 dropped.
     let dropped = match fixture::piece(&doc, sec1, 0, 1) {
-        ProfileEdgeRef::Piece { step, .. } => step,
+        ProfileEdgeRef::Piece { step, .. } | ProfileEdgeRef::Edge { step, .. } => step,
         other => panic!("a polygon's segment is a step's piece: {other:?}"),
     };
     let mut ids = keep_all(&doc, sec1);

@@ -2,7 +2,7 @@
 id: partorder
 kind: program
 title: PARTORDER — a body of several parts is named alike whatever the order of its parts, and where two parts meet
-status: ready
+status: active
 opened: 2026-12-29
 group: api/names
 prefix: partorder/

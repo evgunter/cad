@@ -6231,7 +6231,7 @@ impl ValidationError {
                     crate::JOIN_SUBJECT,
                     diag.payload(),
                     ended(at.map(|at| diag.ending_noted(
-                        crate::JOIN_LEVER,
+                        undecided.lever(),
                         geom_brep::recourse::unreadable_margin_note(at)
                     )))
                 ),
@@ -8915,7 +8915,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
     let mut unmeasured = Vec::new();
     let mut parts = Vec::new();
     for (_, faces) in &subjects {
-        match crate::props::SignCertificate::at_round_zero_over(
+        match crate::props::SignCertificate::first_read_over(
             entered,
             faces,
             band,
