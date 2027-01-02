@@ -27,7 +27,7 @@
 //! from below, because the cross product's sign structure is exactly
 //! the information a magnitude throws away — and a sup-side consumer
 //! reads a vector magnitude off them with
-//! [`norm_sq`](geom_core::interval::norm_sq), whose
+//! [`norm_sq`], whose
 //! `√hi` is a sup bound on the norm.
 //!
 //! **The signed reading is the only one**: a consumer wanting a
