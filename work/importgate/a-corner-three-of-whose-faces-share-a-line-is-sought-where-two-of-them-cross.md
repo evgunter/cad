@@ -2,12 +2,10 @@
 id: a-corner-three-of-whose-faces-share-a-line-is-sought-where-two-of-them-cross
 kind: issue
 title: step-import places a corner of four faces, three of which share a line, where two of those three happen to cross, metres away
-status: closed
+status: open
 opened: 2027-01-02
 priority: P1
 cost: E
-closed: 2027-01-02
-pr: 12431
 ---
 
 
@@ -25,14 +23,22 @@ by 1.5 m", and up to 27 m.
 
 No wrong body came of it: a crossing beyond the file's band always refuses.
 
-## Closed
+## PR 11743 cures it
 
-A crossing that the file's printed point disagrees with is passed over while
-another may answer, and a plane that grazes the edge as read at the corner does
-not place it. Held by
-`a_corner_on_a_line_three_faces_share_reads_back` and
-`build::tests::a_far_crossing_places_no_vertex_while_another_may`.
+PR 11743 (`importgate/holes-in-spline-walls`) has `rooted` read every crossing
+and take one that the file agrees with. Ten such bodies, each printed to 8 and
+to 7 digits, and the review's own file were read with its head
+(bbffe29c6215) at 1.37e-12, 1e-9, 1e-8 and 1e-6: none is refused as missing by
+metres, and at 1e-6 all 21 read.
 
-The files that refused for this still refuse, for what
+Those that still refuse at a finer ε do so for what
 [`a-corner-of-four-faces-printed-coarser-than-eps-has-no-point`](a-corner-of-four-faces-printed-coarser-than-eps-has-no-point.md)
 says.
+
+## Done when
+
+PR 11743 is on main, and with it the test that holds this:
+`crates/step-import/tests/a_corner_on_a_line_three_faces_share_reads_back.rs` as
+commit 0c3747c4471 has it, which also moves the helper `rounded` to
+`tests/common/step_text.rs`. It passes on PR 11743's head at the four ε, and
+fails on main at 1e-9 and 1.37e-12.

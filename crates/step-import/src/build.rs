@@ -3863,14 +3863,7 @@ fn build_vertices(
                 progress = true;
                 continue;
             }
-            let fixed = match rooted(
-                solid,
-                sides,
-                chosen,
-                (edges, faces),
-                printed,
-                (eps_band, file),
-            ) {
+            let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
                 // What the reading contradicts is built from the file, so
@@ -4133,15 +4126,9 @@ enum Rooted {
     Fault(&'static str),
 }
 
-/// The first root, in edge then face order, that the file's printed point
-/// agrees with, of a face's surface along a built intrinsic carrier ending at
-/// the vertex that the surface does not hold. A surface that crosses the
-/// carrier at almost no angle can cross it anywhere along it, so a root that
-/// the file disagrees with is passed over while another may answer, and is the
-/// vertex only where none does. Where the two read as grazing at the vertex
-/// itself ([`grazes_at`]), the surface does not fix it.
-///
-/// The vertex's tangent edges first: any other carrier through a
+/// The first root, in edge then face order, of a face's surface along a
+/// built intrinsic carrier ending at the vertex that the surface does not
+/// hold, the vertex's tangent edges first: any other carrier through a
 /// vertex on a tangency grazes one of its two surfaces there, where a root
 /// is square-root-conditioned on the tangency's gap. A reading the run's band does not decide is kept and the search
 /// goes on, as a climb keeps what it passes over: the first definite root
@@ -4169,9 +4156,8 @@ fn rooted(
     chosen: &BTreeMap<u64, Chosen>,
     (edges, faces): (&[u64], &[usize]),
     printed: Point3<f64>,
-    (band, file): (geom_core::Band, FileBand),
+    band: geom_core::Band,
 ) -> Result<Rooted, geom_core::Indeterminate> {
-    let mut disagreed = None;
     let mut unsettled = None;
     let mut unsupported = None;
     let mut decided = false;
@@ -4214,17 +4200,7 @@ fn rooted(
             let at = || format!("face #{}'s surface along edge #{e}", solid.faces[f].id);
             let read = root_read(root_on(surface, carrier, printed, edge, band), at);
             match levered(read, out, at) {
-                RootRead::At(point) => {
-                    let moved = point.distance(printed);
-                    if file.agree(Reading::VertexBuilt, moved).is_ok() {
-                        return Ok(Rooted::At(point));
-                    }
-                    if grazes_at(printed, surface, carrier, edge, band) {
-                        decided = true;
-                    } else {
-                        disagreed.get_or_insert(point);
-                    }
-                }
+                RootRead::At(point) => return Ok(Rooted::At(point)),
                 RootRead::Fault(what) => return Ok(Rooted::Fault(what)),
                 RootRead::Unsupported(what, out) => {
                     unsupported.get_or_insert((what, out));
@@ -4236,9 +4212,6 @@ fn rooted(
             }
         }
     }
-    if let Some(point) = disagreed {
-        return Ok(Rooted::At(point));
-    }
     if let Some(source) = unsettled {
         return Err(source);
     }
@@ -4246,33 +4219,6 @@ fn rooted(
         Some((what, out)) if !decided => Rooted::Unsupported(what, out),
         _ => Rooted::Unfixed,
     })
-}
-
-/// Whether the plane `surface` grazes the straight `carrier` as read at
-/// `printed`'s foot on it: their sine levered by the reach of `edge` from
-/// there, and not from where the two cross, which may be far off. It is
-/// [`topo::root_along`]'s own reading, of the plane parallel to `surface`
-/// through the foot. Any other pair is not said to.
-fn grazes_at(
-    printed: Point3<f64>,
-    surface: &Surface<f64>,
-    carrier: &Curve3<f64>,
-    edge: (&Curve3<f64>, (f64, f64)),
-    band: geom_core::Band,
-) -> bool {
-    let (Surface::Plane { frame }, Curve3::Line(_)) = (surface, carrier) else {
-        return false;
-    };
-    let Ok(Some(foot)) = param_at(carrier, printed, band) else {
-        return false;
-    };
-    let through = Surface::Plane {
-        frame: frame.with_origin(carrier.eval(foot)),
-    };
-    matches!(
-        topo::root_along(&through, carrier, foot, edge, band),
-        Ok(Err(topo::CornerVerdict::Graze { .. }))
-    )
 }
 
 /// What one construction's root read says of the vertex ([`root_read`]).
@@ -7035,88 +6981,12 @@ mod tests {
             &chosen,
             (&[1], &[0, 1, 2]),
             Point3::origin(),
-            (band, FileBand::new(1e-9, Tol::witness()).unwrap()),
+            band,
         );
         assert!(
             matches!(got, Ok(Rooted::Unfixed)),
             "levered on the line over [0, 1], the floor grazes and does not fix the vertex"
         );
-    }
-
-    /// **A plane that crosses a vertex's edge far from the vertex does not
-    /// place it.** The edge runs along `x`, half a metre from the vertex at
-    /// the origin, and a third plane crosses its line 15.3 m off. At a sine
-    /// that grazes as read at the vertex it leaves the vertex free, and at
-    /// one that does not its crossing is answered, for the caller to refuse.
-    /// Either way a fourth plane that crosses at the vertex places it,
-    /// whichever is asked first.
-    #[test]
-    fn a_far_crossing_places_no_vertex_while_another_may() {
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-        let file = FileBand::new(1e-6, Tol::witness()).unwrap();
-        let line = Curve3::Line(geom::Line {
-            origin: Point3::origin(),
-            dir: geom_core::UnitVec3::along(Vec3::unit_x()),
-        });
-        let far = Point3::new(-15.3, 0.0, 0.0);
-        let plane = |at: Point3<f64>, axis: Vec3<f64>, along: Vec3<f64>| Surface::Plane {
-            frame: geom::Frame::new(at, axis, along),
-        };
-        for (sine, grazes) in [(1.9e-9, true), (1e-7, false)] {
-            let leaning = Vec3::new(sine, 0.6, (0.64 - sine * sine).sqrt());
-            let across = Vec3::new(0.8, 0.6, 0.0);
-            let stated = [
-                (10, plane(Point3::origin(), Vec3::unit_y(), Vec3::unit_x())),
-                (11, plane(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())),
-                (12, plane(far, leaning, Vec3::unit_x())),
-                (13, plane(Point3::origin(), across, Vec3::unit_z())),
-            ];
-            let face = |id: u64| FaceSpec {
-                id,
-                record: id + 100,
-                sense: true,
-                loops: Vec::new(),
-            };
-            let solid = SolidSpec {
-                id: 1,
-                faces: stated.iter().map(|&(id, _)| face(id)).collect(),
-                edges: BTreeMap::from([(
-                    1,
-                    EdgeSpec {
-                        start: 1,
-                        end: 2,
-                        carrier: line.clone(),
-                        t0: 0.0,
-                        t1: 0.5,
-                        reversed: false,
-                        curve: None,
-                    },
-                )]),
-                vertices: BTreeMap::from([(1, Point3::origin()), (2, line.eval(0.5))]),
-                surfaces: crate::entities::records_of(
-                    stated.into_iter().map(|(id, s)| (id + 100, s)),
-                ),
-                made: crate::origin::Made::default(),
-            };
-            let sides = BTreeMap::from([(1, (0, 1))]);
-            let line = line.clone();
-            let chosen = BTreeMap::from([(1, Chosen::built(Description::Intersection, line))]);
-            let read = |faces: &[usize]| {
-                let around = (&[1][..], faces);
-                let at = Point3::origin();
-                rooted(&solid, &sides, &chosen, around, at, (band, file)).unwrap()
-            };
-            let crosses = |answer: Rooted, at: Point3<f64>| matches!(answer, Rooted::At(p) if p.distance(at) < 1e-6);
-            if grazes {
-                assert!(matches!(read(&[0, 1, 2]), Rooted::Unfixed), "{sine}: free");
-            } else {
-                assert!(crosses(read(&[0, 1, 2]), far), "{sine}: the far crossing");
-            }
-            for faces in [[0, 1, 2, 3], [0, 1, 3, 2]] {
-                let placed = crosses(read(&faces), Point3::origin());
-                assert!(placed, "{sine}: placed, asked as {faces:?}");
-            }
-        }
     }
 
     /// **A vertex's root is levered at the reach of the carrier its sine
