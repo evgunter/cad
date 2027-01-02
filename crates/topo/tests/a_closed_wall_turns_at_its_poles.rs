@@ -65,6 +65,40 @@ fn a_wall_of_two_faces_has_its_volume() {
     }
 }
 
+/// **A face from pole to pole encodes no side, and one past a single pole
+/// does**: the whole of an egg along its seam, and each part of it between two
+/// meridians, bound a region under either bit; a cup's wall, whole or in two,
+/// says its own.
+///
+/// *Breaks if* the corners of a net's face at its poles are not told as a
+/// sphere's are: its side is then the bit it was lifted by.
+#[test]
+fn a_face_from_pole_to_pole_encodes_no_side() {
+    for cup in [false, true] {
+        for wall in PoledWall::every_chart(cup) {
+            let own = if wall.sense().same_sense() {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            };
+            let want = if cup {
+                Ok(own)
+            } else {
+                Err("Unencoded".to_owned())
+            };
+            let cut = wall.halved((0.125, 0.8125), tol());
+            for (mut body, walls) in [(wall.whole(0.0, tol()), 1), (cut, 2)] {
+                topo::mint_pcurves(&mut body, tol()).unwrap();
+                let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+                let says = |&face| topo::test_support::spline_chart_side(&body, face, tol());
+                let flat = Err("NoChart".to_owned());
+                let says: Vec<_> = faces.iter().map(says).filter(|s| *s != flat).collect();
+                assert_eq!(says, vec![want.clone(); walls], "{wall:?}");
+            }
+        }
+    }
+}
+
 /// **A window in a face from pole to pole is a hole of it**, and not under the
 /// other bit: there the outline turns at the poles the other way, and closes on
 /// the wall beside the face, with the window a second outline apart from it.
