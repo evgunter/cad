@@ -1955,6 +1955,37 @@ fn a_cut_is_placed_outside_the_band_it_decides() {
     ]);
 }
 
+/// **An apex on its partner is divided out of every ruling, however far the
+/// region is from it**: a slender cone whose apex is on the unit cone, 4 m and
+/// 14 m from a region about the unit cone's own apex. A circle beside the region
+/// is the better start there, and the apex's root is divided out from the apex
+/// alone: from a circle the divided sheet reads no section at all.
+///
+/// Mutant, red: `Carrier::against`'s apex arm not taken.
+#[test]
+fn an_apex_on_its_partner_far_from_the_region_is_divided_out() {
+    for (far, half_angle, toward, pieces) in [
+        (3.0, 0.02, p(0.0, 1.0, 0.5), 1),
+        (3.0, 0.1, p(0.3, 0.2, 0.5), 2),
+        (10.0, 0.02, p(0.3, 0.2, 0.5), 2),
+    ] {
+        let apex = p(far, 0.0, far);
+        let slender = cone_about(apex, (toward - apex).normalize(), half_angle);
+        let region = ExtentBall::fixture(Point3::origin(), 1.5);
+        let lane = None::<geom_core::NoLane>;
+        let read = geom_brep::pair_section(&slender, &unit_cone(), Some(region), lane, band());
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("{far} m, {half_angle} rad: {read:?}");
+        };
+        let listed = section.counted().expect("a cone pair's section is counted");
+        assert_eq!(
+            listed.len(),
+            pieces,
+            "{far} m, {half_angle} rad: {listed:?}"
+        );
+    }
+}
+
 /// **A tilted cone sharing asymptotic directions cuts unbounded branches
 /// open at the region**: apex `(3, 0, 0)`, axis `z` turned `1` rad about
 /// `y`, `α = π/4`. Where a ruling runs along the partner's asymptotic
