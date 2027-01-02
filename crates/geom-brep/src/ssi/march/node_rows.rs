@@ -224,6 +224,7 @@ fn a_step_onto_a_node_ends_there_in_space() {
         point: ORIGIN + middle,
         half: 1e-3,
         guard: 1e-3,
+        listed: true,
     }];
     let exit = NodeExit {
         inner: &within(middle),
@@ -305,6 +306,7 @@ fn a_branch_beside_a_nodes_box_passes_it_in_space() {
             point: ORIGIN,
             half,
             guard: half,
+            listed: true,
         }];
         let exit = NodeExit {
             inner: &within(sys.middle),

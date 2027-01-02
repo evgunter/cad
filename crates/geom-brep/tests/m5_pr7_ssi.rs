@@ -3052,9 +3052,9 @@ fn a_far_quadric_pair_certifies_where_its_coordinates_resolve_the_march() {
 
 /// **The same pair at `1e8` m, far outside the session box, refuses**,
 /// and never by a reach of its coordinates: its states are rounded past
-/// the tolerance, so its steps are held short until the step budget is
-/// spent, or fall in the band. At `1e8` m the accounting floor is stated as `1e-7` m so the floor door passes and the
-/// march's own door is what refuses.
+/// the tolerance, so its steps are held short until one falls in the band.
+/// At `1e8` m the accounting floor is stated as `1e-7` m so the floor door
+/// passes and the march's own door is what refuses.
 #[test]
 fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
     let b = band_at(1.0e-9);
@@ -3064,13 +3064,10 @@ fn a_far_quadric_pair_outside_the_box_refuses_by_its_steps() {
         ..scale()
     };
     match ssi::cylinder_sphere_ssi(&c, &s, d, b) {
-        Err(
-            SsiError::StepBudget { .. }
-            | SsiError::Escalated {
-                decision: ssi::TraceDecision::StepProgress,
-                ..
-            },
-        ) => {}
+        Err(SsiError::Escalated {
+            decision: ssi::TraceDecision::StepProgress,
+            ..
+        }) => {}
         other => panic!("expected its steps' refusal, got {other:?}"),
     }
 }

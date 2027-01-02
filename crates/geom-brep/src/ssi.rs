@@ -4097,12 +4097,15 @@ pub(crate) fn march_cone_ruled(
     let listed = !nodes.is_empty();
     let nodes: Vec<march::NodeCube> = match (pose.stance(), tangency.is_some(), listed) {
         (crate::pair_section::ConeStance::Touch { .. }, ..) => return Err(wrong),
+        // An apex that the region is decided clear of is no node of the
+        // section, and the arcs that run toward it end at the sphere.
         // The apex's seeds are guarded at the march's own cube only: at
         // the certificate's widest, two apex rows at ε 1e-6 refuse their
         // seeds (work/sectcone/an-apex-nodes-seeds-are-guarded-at-the-marchs-cube-only.md).
         (crate::pair_section::ConeStance::Node { .. }, false, _) => vec![march::NodeCube::bare(
             enclose::cone_apex(ruled.0).ok_or(wrong)?,
             half,
+            listed,
         )],
         (crate::pair_section::ConeStance::Sheets, false, false) => Vec::new(),
         (crate::pair_section::ConeStance::Sheets, true, true) => nodes

@@ -3687,7 +3687,14 @@ fn graze_outcome(
 ) -> String {
     let section = match read(a, b, region) {
         Ok(SectionRead::Built(section)) => section,
-        Err(SectionError::Escalated(_)) => return "read in band".into(),
+        Err(SectionError::Escalated(source)) => {
+            let reading = format!("{:?}", source.reading());
+            return if reading.contains("RulingRead::Cut") {
+                "the sweep's cut in band".into()
+            } else {
+                format!("{what}: {reading}")
+            };
+        }
         other => return format!("{what}: {other:?}"),
     };
     let listed = section.counted().unwrap();
@@ -3699,11 +3706,22 @@ fn graze_outcome(
                     cut_ends_meet_their_branchs_ends(what, (a, b), region, c, l);
                 }
             }
+            for limbs in carried
+                .components()
+                .iter()
+                .filter_map(|c| c.certificate().and_then(|held| held.limbs()))
+            {
+                assert!(
+                    limbs.hull_sup <= band().zero(),
+                    "{what}: certified within ε of both surfaces, {limbs:?}"
+                );
+            }
+            let n = carried.components().len();
             match graze_ties(&carried, listed) {
-                (0, _) => "carried".into(),
-                (ends, 0) => format!("carried, {ends} cut ends by another arc"),
+                (0, _) => format!("{n} carried"),
+                (ends, 0) => format!("{n} carried, {ends} cut ends by another arc"),
                 (ends, both) => {
-                    format!("carried, {ends} cut ends by another arc, {both} arcs at both")
+                    format!("{n} carried, {ends} cut ends by another arc, {both} arcs at both")
                 }
             }
         }
@@ -3750,9 +3768,7 @@ fn graze_ties(
 /// (the rod's bite over balls about `(0, 1.3, 1)` of radius `0.86` to
 /// `0.88288`, `0.8829` holding the loop whole), where both cut ends of
 /// each arc lie on the other arc and the witness decides; the same bite
-/// moved rigidly twice, and over a ball about `(0, 1.1, 1)`; at ε `1e-6`
-/// only radius `0.8822` and the ball about `(0, 1.1, 1)` carry such a tie
-/// (`BOTH`), so they alone pin there which arc the witness reads; the
+/// moved rigidly twice, and over a ball about `(0, 1.1, 1)`; the
 /// bite about `(0.15, 1.2, 1.1)`, an
 /// oblique rod and two cones (the narrow cone about each of its loops,
 /// and a tilted cone), where one cut end of an arc is tied and the other
@@ -3770,10 +3786,21 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     // The outcomes pinned at ε `1e-6`, `1e-9` and the least, the same in
     // both orders (local, this box, every pose both ways round). `ONE` and
     // `BOTH` count the ties the carry met ([`graze_ties`]).
-    const CARRIED: &str = "carried";
-    const ONE: &str = "carried, 2 cut ends by another arc";
-    const BOTH: &str = "carried, 4 cut ends by another arc, 2 arcs at both";
-    const READ: &str = "read in band";
+    //
+    // A pose carries the same arcs at every ε that the sweep reads it at: a
+    // march ends where it crosses the sphere, which decides nothing in the
+    // band. `CUT` is the sweep's own, before any march: at ε `1e-6` it cuts
+    // the ruling's angle where the loop runs along the sphere, and no angle
+    // that it may cut at stands the band's `1e-5` m off it, so what it reports
+    // is that width. Over radius `0.8829` the loop lies whole inside, by less
+    // than that.
+    const CARRIED: &str = "2 carried";
+    const WHOLE: &str = "1 carried";
+    const ONE: &str = "2 carried, 2 cut ends by another arc";
+    const BOTH: &str = "2 carried, 4 cut ends by another arc, 2 arcs at both";
+    // The first loop whole, and the second's two arcs.
+    const WHOLE_AND_ONE: &str = "3 carried, 2 cut ends by another arc";
+    const CUT: &str = "the sweep's cut in band";
     /// What, the cone and its partner, the region, and the outcomes
     /// pinned.
     type Pose = (
@@ -3784,13 +3811,17 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     );
     let mut poses: Vec<Pose> = Vec::new();
     for (r, pinned) in [
-        (0.86, [READ, CARRIED, CARRIED]),
+        // At ε `1e-6` the radius-`0.86` bite is carried on the two arcs it
+        // carries at `1e-9` and the least: their ends agree to 1.3e-10 m and
+        // their lengths to 5e-9 m, and they stand at most 1.3e-8 m off either
+        // surface.
+        (0.86, [CARRIED, CARRIED, CARRIED]),
         (0.88, [CARRIED, CARRIED, CARRIED]),
         (0.8822, [BOTH, BOTH, BOTH]),
         (0.8825, [BOTH, BOTH, BOTH]),
-        (0.88279, [READ, BOTH, BOTH]),
-        (0.88288, [READ, BOTH, BOTH]),
-        (0.8829, [READ, CARRIED, CARRIED]),
+        (0.88279, [BOTH, BOTH, BOTH]),
+        (0.88288, [CUT, BOTH, BOTH]),
+        (0.8829, [CUT, WHOLE, WHOLE]),
     ] {
         poses.push((
             format!("the bite over the ball of radius {r} about (0, 1.3, 1)"),
@@ -3810,7 +3841,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
             format!("the bite over the ball of radius 0.88279 under motion {i}"),
             m.pose(rod),
             ExtentBall::fixture(m.point(rod.0), 0.88279),
-            [READ, BOTH, BOTH],
+            [BOTH, BOTH, BOTH],
         ));
     }
     for (what, partner, centre, r, pinned) in [
@@ -3833,42 +3864,42 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
             cylinder(p(0.1, 1.25, 1.05), Vec3::new(1.0, 0.25, -0.15), 0.42),
             p(0.05, 1.2, 1.0),
             0.69579,
-            [READ, ONE, ONE],
+            [ONE, ONE, ONE],
         ),
         (
             "the narrow cone about its first loop",
             narrow.clone(),
             p(-1.80, 0.02, 1.88),
             0.85525,
-            [READ, ONE, ONE],
+            [CUT, ONE, ONE],
         ),
         (
             "the narrow cone over the ball reaching its second loop",
             narrow.clone(),
             p(-1.80, 0.02, 1.88),
             2.82647,
-            [READ, ONE, ONE],
+            [CUT, WHOLE_AND_ONE, WHOLE_AND_ONE],
         ),
         (
             "the narrow cone about its second loop",
             narrow,
             p(2.10, 0.03, 2.37),
             2.01345,
-            [READ, ONE, ONE],
+            [CUT, ONE, ONE],
         ),
         (
             "a tilted cone",
             cone_about(p(0.4, 1.6, 3.0), Vec3::new(0.2, -0.3, -1.0), 0.35),
             p(0.58, 0.72, 1.07),
             1.22082,
-            [READ, ONE, ONE],
+            [CUT, ONE, ONE],
         ),
         (
             "a ball's bite",
             sphere(p(1.0, 0.0, 1.5), 0.5),
             p(0.9, 0.1, 1.4),
             0.63753,
-            [CARRIED, CARRIED, CARRIED],
+            [WHOLE, WHOLE, WHOLE],
         ),
     ] {
         poses.push((
@@ -3895,6 +3926,87 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     }
     let pinned: Vec<&str> = pinned.iter().map(String::as_str).collect();
     pin_moved("the grazing poses", got, &pinned);
+}
+
+/// A rod of radius 0.5 and a cone whose apex stands on its wall, the region a
+/// ball about one of three centres that reaches `past` beyond the apex (short
+/// of it where negative): still, and moved rigidly twice.
+fn apex_by_the_sphere(past: f64) -> Vec<(String, [Surface<f64>; 2], ExtentBall<f64>)> {
+    let apex = p(0.5, 0.0, 0.0);
+    let mut poses = Vec::new();
+    for (i, m) in [
+        Motion::new([1.0, 1.0, 1.0], 0.0, [0.0; 3]),
+        Motion::new([1.0, 1.0, 1.0], 1.3, [0.2, 0.1, -0.3]),
+        Motion::new([0.2, -1.0, 0.4], 2.4, [-0.3, 0.5, 0.1]),
+    ]
+    .iter()
+    .enumerate()
+    {
+        for centre in [p(0.2, 0.3, 0.3), p(0.4, -0.3, 0.1), p(0.5, 0.05, -0.4)] {
+            poses.push((
+                format!("motion {i}, the ball about {centre:?} to {past:e} past the apex"),
+                [
+                    cone_about(m.point(apex), m.turn(Vec3::new(0.2, 1.0, 0.4)), 0.5),
+                    cylinder(m.point(Point3::origin()), m.turn(Vec3::unit_z()), 0.5),
+                ],
+                ExtentBall::fixture(m.point(centre), (apex - centre).norm() + past),
+            ));
+        }
+    }
+    poses
+}
+
+/// **An apex that the region does not hold ends no branch**: a cone with its
+/// apex on a rod, a little outside the region's ball. The arcs toward the apex
+/// leave the ball before they reach it, and each ends at the sphere, also
+/// where the cube that a march ends in about a node reaches into the ball.
+///
+/// Red where a step's chord is held against the cube before the sphere, and
+/// where a march ends at an apex that the section does not list: a branch then
+/// ends at a node that the section does not name.
+#[test]
+fn an_apex_past_the_regions_sphere_ends_no_branch() {
+    // At ε 1e-6 the certificate reads the cone's and the rod's tangency near
+    // an end that stands nearer the apex than these, and does not decide it.
+    let near = (band().zero() < 1e-7).then_some(1e-4);
+    for short in [3e-3, 1e-3].into_iter().chain(near) {
+        for (what, [cone, rod], region) in apex_by_the_sphere(-short) {
+            for (order, a, b) in [("", &cone, &rod), (", the rod first", &rod, &cone)] {
+                let what = format!("{what}{order}");
+                let Ok(SectionRead::Built(section)) = read(a, b, region) else {
+                    panic!("{what}: it is read")
+                };
+                assert!(section.nodes().is_empty(), "{what}: no node is listed");
+                let listed = section.counted().unwrap();
+                let carried = carried_on_both(&what, &section);
+                for (c, l) in carried.components().iter().zip(listed) {
+                    assert!(l.cut_ends.is_some(), "{what}: each arc is cut");
+                    cut_ends_meet_their_branchs_ends(&what, (a, b), region, c, l);
+                }
+            }
+        }
+    }
+}
+
+/// **An apex within the band of the region's sphere is a node or a refusal
+/// that names its reading**, and the march and the section never disagree on
+/// which.
+#[test]
+fn an_apex_in_the_band_of_the_regions_sphere_desyncs_nowhere() {
+    for widths in [-30.0, -3.0, 0.0, 3.0, 30.0] {
+        for (what, [cone, rod], region) in apex_by_the_sphere(widths * band().zero()) {
+            for (order, a, b) in [("", &cone, &rod), (", the rod first", &rod, &cone)] {
+                let Ok(SectionRead::Built(section)) = read(a, b, region) else {
+                    continue;
+                };
+                if let Err(CarryError::Desync(why)) =
+                    section.carry(Some(SsiLane::marched()), band())
+                {
+                    panic!("{what}{order}: {why}");
+                }
+            }
+        }
+    }
 }
 
 /// **The value decides at `Interval` as it does at `f64`**, on certified

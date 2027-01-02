@@ -64,8 +64,10 @@ A march ends at the crossing of the ball, wherever its steps land, and
 decides no margin there, so "whether the march ... has gone past the
 edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
 gone). What is left of this row is the sweep cell (`ruling_cut`).
-Which of the files named above still refuse, and by what, has not been
-measured again.
+At the three ε that `tier_gate.rs` runs, the gripper now gets past these edges
+and stops at a later one, a line shorter than its band
+(`an-edge-shorter-than-the-files-band-is-built-at-one-point-and-refuses-as-running-backward`),
+and the shaft refuses as before. The other ε have not been measured again.
 
 `shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
 default band: a run of radius 10 mm less a through hole of radius 1.5 mm
