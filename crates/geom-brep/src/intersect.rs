@@ -162,8 +162,6 @@ geom_core::decisions! {
         PlaneSpheroidGap,
         /// A plane is square to the spheroid's axis.
         PlaneSpheroidRim,
-        /// An aslant plane's section has one semi-axis longer.
-        PlaneSpheroidShape,
         /// Two spheres are concentric.
         SpheresOne,
         /// Two spheres stand apart.
@@ -2037,8 +2035,8 @@ pub enum PlaneSpheroidSection<T: Real> {
     /// spheroid many bands from the parallel.
     Parallel(Curve3<T>),
     /// Any other cut: an `Ellipse` about the plane's normal, one semi-axis
-    /// square to the spheroid's axis, or a `Circle` where the two are one
-    /// length.
+    /// square to the spheroid's axis. Where the two are nearly one length it
+    /// is still the ellipse: a circle in its place stands off the wall.
     Aslant(Curve3<T>),
     /// The plane touches the spheroid: the tangency **point**,
     /// classification data and no edge, as
@@ -2060,7 +2058,7 @@ pub enum PlaneSpheroidSection<T: Real> {
 /// `o + S²·n·(d/h²)` and semi-axes `a·k`, square to the axis, and
 /// `a·c·k/h`.
 ///
-/// Three trileans, each a length on the body:
+/// Two trileans, each a length on the body:
 ///
 /// 1. `SectionPoseRead::PlaneSpheroidGap` — margin `h − |d|`, the plane's
 ///    distance from the tangent plane beside it, exactly. Zero ⇒
@@ -2075,9 +2073,6 @@ pub enum PlaneSpheroidSection<T: Real> {
 ///    is the wall's radius of curvature about the axis there,
 ///    `√(ρ² + (z·a²/c²)²)` at the height `z`, which is `d` where the plane
 ///    is square; it is read with `d` at any lean, and is never under `ρ`.
-/// 3. `SectionPoseRead::PlaneSpheroidShape` — margin the difference of the
-///    two semi-axes: a lane choice, Zero ⇒ a `Circle`, so that no ellipse
-///    is minted with equal semi-axes.
 ///
 /// # Errors
 ///
@@ -2154,26 +2149,15 @@ pub fn plane_spheroid_section_read<T: Decide>(
                 let u_ref = (across - n * across.dot(n)).normalize();
                 let semi = section_size(level, "aslant section's semi-axis")?;
                 let steep = section_size(level * c / h, "aslant section's semi-axis")?;
-                // `a·k·(1 − c/h)`, with no difference taken of near lengths.
-                let longer = level * (a - c) * (a + c) * across.norm_squared() / (h * (h + c));
-                let round = closed_form_shown(
-                    SectionPoseRead::PlaneSpheroidShape,
-                    Margin::of(longer),
-                    band,
-                )
-                .map_err(SectionError::undecided)?;
-                PlaneSpheroidSection::Aslant(match round {
-                    Some(equal) => resting_on(&section_circle(centre(), (n, u_ref), semi), equal),
-                    None => Curve3::Ellipse(geom::Ellipse::new(
-                        Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                            centre(),
-                            UnitVec3::along(n),
-                            u_ref,
-                        )),
-                        semi,
-                        steep,
+                PlaneSpheroidSection::Aslant(Curve3::Ellipse(geom::Ellipse::new(
+                    Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                        centre(),
+                        UnitVec3::along(n),
+                        u_ref,
                     )),
-                })
+                    semi,
+                    steep,
+                )))
             }
         }
         Sign::Zero => PlaneSpheroidSection::TangentPoint(centre()),
