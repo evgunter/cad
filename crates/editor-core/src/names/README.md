@@ -396,7 +396,11 @@ author wrote one thing, the loop, and the body says what is in it.
   or root is in pieces, each half a turn long but for the first and the
   last: `SubArc(q)` is piece `q` from the near end, `SubArcJoint(q)` the
   vertex that it starts at, and an edit of the turns adds or takes away the
-  last ones.
+  last ones. The edge's whole, `LateralEdge` alone, is then no row, and
+  refuses with its pieces offered. An edit that makes a crest's side lean, or
+  puts more rounding in it than a turn of the sketch does, makes its wall a fit
+  (`crates/sweep/README.md` `[sweep.screw]`), and the edge beside it is whole
+  again.
   The end cap is the one that the axis leaves through, whichever the
   hand. A loop of one segment is built as two walls, which add
   `SubArc(q)` and `SubArcJoint(1)` to the whole's name whatever the

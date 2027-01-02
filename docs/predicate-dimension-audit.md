@@ -2551,7 +2551,9 @@ Flagged, NOT fixed here (dispositions):
     edge is also read whole by the within-band reader as the edge
     certificate reads one operand (`geom_brep::edge_operand`, logged as
     its own `within_band` verdict); where that reader reaches no verdict
-    the edge is not decided (`ClassUnread::EdgeUnread`). The gate's
+    the edge is not decided (`ClassUnread::EdgeUnread`). An edge that the
+    act would state on a spline and another curved record, where nothing
+    certifies it, is not read at all (`ClassUnread::EdgeUnstated`). The gate's
     readings the class does not take are listed at `Body::one_record`.
   - `class_description_on_record`: two planes, the moved face's own
     plane's offset less the kept plane's (the own chart turned where the

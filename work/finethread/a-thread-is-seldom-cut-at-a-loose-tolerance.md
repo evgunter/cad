@@ -54,15 +54,15 @@ end of the thread:
 | 0.25 | 0 % | 0 % | 17 % |
 | 0.35 | 14 % | 14 % | 14 % |
 | 0.45 | 11 % | 11 % | 12 % |
-| 0.5 | 0 % | 0 % | 10 % |
-| 0.7 | 0 % | 0 % | 7 % |
+| 0.5 | 0 % | 0 % | 11 % |
+| 0.7 | 0 % | 0 % | 8 % |
 | 0.8 | 0 % | 0 % | 7 % |
 | 1.0 | 0 % | 10 % | 7 % |
-| 1.25 | 0 % | 0 % | 5 % |
-| 1.5 | 0 % | 0 % | 4 % |
+| 1.25 | 0 % | 0 % | 6 % |
+| 1.5 | 0 % | 0 % | 5 % |
 | 1.75 | 3 % | 3 % | 4 % |
 | 2.0 | 10 % | 5 % | 3 % |
-| 3.0 | 0 % | 3 % | 2 % |
+| 3.0 | 0 % | 3 % | 3 % |
 
 Of heights with no pattern to them, about 21 microns in each half pitch are
 refused, 4 % at 1 mm. What gives them back is an edge with no vertices to cut
