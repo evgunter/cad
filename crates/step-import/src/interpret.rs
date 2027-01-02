@@ -346,6 +346,19 @@ impl FileBand {
         self.run_eps
     }
 
+    /// **The band what the kernel built is read at**: the run's own. A
+    /// built carrier is true to the run's ε however coarse the file, so
+    /// a simpler form of it stands in for it only where the two are one
+    /// there. (A band read with no run, a unit test's, is as it is.)
+    pub(crate) fn of_the_build(self) -> Self {
+        let run = band_at(self.run_eps, self.run_eps, self.band.k());
+        Self {
+            eps_in: self.run_eps,
+            run_eps: self.run_eps,
+            band: run.unwrap_or(self.band),
+        }
+    }
+
     /// Whether healing that moved a surface by at most `by` metres may have
     /// moved it past the run's ε, so that the surface no longer reads at the
     /// run's band as the file's own numbers do.

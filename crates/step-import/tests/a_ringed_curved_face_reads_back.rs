@@ -634,28 +634,33 @@ fn a_ringed_wall_misstated_refuses_typed() {
         f.rewrite(*bounds.last().unwrap(), "FACE_BOUND", "FACE_OUTER_BOUND");
         f.text()
     };
-    let mut spline = File::of(&text).unstated();
-    let (_, _, surface) = spline.ringed();
-    let net: Vec<String> = (0..3)
-        .map(|i| {
-            let row: Vec<String> = (0..3)
-                .map(|j| {
-                    let z = [[0.0, 0.3, -0.2], [0.5, -0.4, 0.1], [0.0, 0.6, 0.2]][i][j];
-                    let p = spline.add(format!("CARTESIAN_POINT('',({i}.,{j}.,{z:?}))"));
-                    format!("#{p}")
-                })
-                .collect();
-            format!("({})", row.join(","))
-        })
-        .collect();
-    spline.data.insert(
+    // On a spline wall it does not lie on, of degree 2 by `n - 1`.
+    let on_spline = |n: usize| {
+        let mut spline = File::of(&text).unstated();
+        let (_, _, surface) = spline.ringed();
+        let net: Vec<String> = (0..3)
+            .map(|i| {
+                let row: Vec<String> = (0..n)
+                    .map(|j| {
+                        let z = [[0.0, 0.3, -0.2], [0.5, -0.4, 0.1], [0.0, 0.6, 0.2]][i][j % 3];
+                        let p = spline.add(format!("CARTESIAN_POINT('',({i}.,{j}.,{z:?}))"));
+                        format!("#{p}")
+                    })
+                    .collect();
+                format!("({})", row.join(","))
+            })
+            .collect();
+        spline.data.insert(
         surface,
         format!(
-            "B_SPLINE_SURFACE_WITH_KNOTS('',2,2,({}),.UNSPECIFIED.,.F.,.F.,.F.,(3,3),(3,3),\
+            "B_SPLINE_SURFACE_WITH_KNOTS('',2,{},({}),.UNSPECIFIED.,.F.,.F.,.F.,(3,3),({n},{n}),\
              (0.,1.),(0.,1.),.UNSPECIFIED.)",
+            n - 1,
             net.join(",")
         ),
     );
+        spline.text()
+    };
     // The ring turned to run as the outer bound does, which is still stated.
     let mut same_way = File::of(&text);
     let (_, bounds, _) = same_way.ringed();
@@ -701,7 +706,15 @@ fn a_ringed_wall_misstated_refuses_typed() {
             ring_outer(File::of(&text).seamless()),
             "whose stated FACE_OUTER_BOUND is an interior ring and neither of its rims",
         ),
-        ("bounds off their spline wall", spline.text(), "BoundOnWall"),
+        ("bounds off their spline wall", on_spline(3), "BoundOnWall"),
+        ("bounds off a wall of degree 4", on_spline(5), "BoundOnWall"),
+        // No rule measures such a wall once it has a second bound, which is
+        // said before the bounds are read.
+        (
+            "a wall of degree 5",
+            on_spline(6),
+            "surface of degree 5 in its second parameter",
+        ),
     ] {
         let said = read(&text).expect_err(what);
         assert!(said.contains(says), "{what}: {said}");
@@ -791,10 +804,8 @@ fn rod_about_y(r: f64, h: f64) -> AtRestBody<f64> {
 /// parameter of the spline it stores where the loop runs that spline back:
 /// the cut then lands inside the edge.
 ///
-/// At a coarse ε the bodies refuse at a section read in the band
-/// (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands`),
-/// and the refusal is what is held there. At a finer one the marches of the
-/// kernel's own booleans take many minutes, and nothing is read.
+/// At an ε below 1e-9 the marches of the kernel's own booleans take many
+/// minutes, and nothing is read.
 #[test]
 fn a_split_marched_loop_reads_back_in_either_sense() {
     if tol().get().eps < 1e-9 {
@@ -816,15 +827,6 @@ fn a_split_marched_loop_reads_back_in_either_sense() {
         ("a slotted rod bored", cut(&thick, &slotted)),
     ] {
         let text = exported(&native);
-        if tol().get().eps > 1e-9 {
-            let said = read(&text).expect_err(what);
-            assert!(
-                said.contains("(step_import::Reading::EdgeSection) lies in the band")
-                    && said.contains("much smaller"),
-                "{what}: {said}"
-            );
-            continue;
-        }
         let read = reads_back_counted(what, &native, &text);
         holds_the_volume(what, &read, &native);
     }

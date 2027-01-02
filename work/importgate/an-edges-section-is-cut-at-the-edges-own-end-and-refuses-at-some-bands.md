@@ -2,8 +2,11 @@
 id: an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands
 kind: issue
 title: "import: an edge between two ruled surfaces refuses at some bands, coarse and fine, where its section is marched to the ball that ends at the edge itself"
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
+pr: 11562
+branch: importgate/marched-results
 priority: P0
 cost: H
 ---
@@ -82,7 +85,14 @@ seven with a cone are this row's too is inferred from their readings and was
 not traced. At ε 1e-9 the rods of the first row and the chamfered shafts come
 back. At 1.37e-12 only the first row's union was run, and it comes back.
 
-## A drilled rod at the default band
+## 2026-12-26: the march's exit is answered (`ssi/region-bounds-the-search`)
+
+A march ends at the crossing of the ball, wherever its steps land, and
+decides no margin there, so "whether the march ... has gone past the
+edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
+gone). What is left of this row is the sweep cell (`ruling_cut`).
+
+## An ordinary part at the default band
 
 `shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
 default band: a run of radius 10 mm less a through hole of radius 1.5 mm
@@ -90,22 +100,18 @@ crossing it at 25 degrees, both seams at 0, written to STEP and read back,
 refuses on one edge with a margin of -9.5e-9 inside (1e-9, 1e-8). The same
 part at 28 and at 30 degrees, and with a hole of 3 mm at 25, reads back.
 
-## An edge that ends beside a crease of its spline (2026-12-26, found by the review of PR 11562)
+## Closed: an edge's section is listed past the edge (2026-12-26)
 
-An edge may run along a part of its spline, and the split at a crease knot
-(`crates/step-import/src/knot_split.rs`, `split_edges`) cuts it wherever the
-knot stands strictly inside the edge. A crease just inside an end leaves a
-sliver, which refuses. The review slid a crease beside the vertex of a wedge's
-arc whose spline runs on past it, 720 files at each ε:
+Import lists an edge's section over a ball wider than the edge's own
+(`geom_brep::section_domain`), and the pose's levers stay the edge's region. A
+cell in the band along the ball's sphere is asked of the next wider ball, and
+so is a marched branch whose cut falls within a span of its fit of the edge.
 
-| ε | newly refused by PR 11562 | the crease stands inside the end by |
-|---|---|---|
-| 1e-9 | 46 | 10 to 100 ε_in (0.1 to 1 µm) |
-| 1e-6 | 0 | |
-| 1.37e-12 | 115 | 0.01 to 30 ε_in; 16 at 5,000 ε_in (0.05 mm) |
-
-Most say that a length of ten bands lies in the band (`Reading::EdgeSection`),
-or that the march past the edge's end is undecided: this row's readings. That
-the cause is one was inferred and not traced. A cure of this row tries these
-files (`r1562_slide` in `review/PR-11562/probes.patch`, on
-`importgate/review-pipe-bends`), and what still refuses gets a row of its own.
+- Both files get past these edges at all 18 ε. The gripper refuses at a later
+  edge (`#422`) at each; the shaft imports at 1e-6 and refuses for its printed
+  misses at the finer ones.
+- All 17 results above come back with their counts from 3e-6 to 1e-9. The cones
+  had this row's cause.
+- An edge that ends beside a crease of its printed spline is not cut there unless
+  a wall beside it has a crease of its own; that case is
+  `a-crease-beside-an-edges-end-splits-off-a-sliver-which-refuses`.

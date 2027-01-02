@@ -2,8 +2,9 @@
 id: ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end
 kind: issue
 title: ssi/march: on the ℝ³ lane a step whose settled end lands in the band outside the slab escalates the open end, where a step shortened to the face would decide it
-status: dispatched
+status: closed
 opened: 2026-10-05
+closed: 2026-12-26
 priority: P2
 cost: M
 branch: ssi/region-bounds-the-search
@@ -72,3 +73,19 @@ deciding at the face crossing, as "Done when" says) is this row's.
   wider ball where the cut lands in the band (`crates/topo/src/replace_face.rs`,
   `region_width`), and none does. When this is built, that ladder has only the sweep's
   own cuts left to serve.
+
+## Closed, 2026-12-26
+
+`BallExit` asks only which side of the sphere a state or a settled seed
+is on, exactly, and ends the branch at the crossing its bisection finds.
+It decides no margin, so it has nothing to escalate, and
+`ssi_branch_open_end` is gone. A state landing just *short* of the sphere is
+the same class one step later: the residual test asked that a leaving
+step have its midpoint inside, so the step halved into the band and
+refused as `StepProgress`. In space the surfaces run on past the sphere,
+so a step is now judged by its residual alone (`Exit::reads_at`).
+The clipped north loop named above can no
+longer be asked for, since no door takes a box. The pair a region does
+cut stands in for it: two drums over a ball whose radius is swept in 601
+positions at ε 1e-6 (`cylinder_pair_section::a_region_carries_wherever_a_step_lands_beside_its_sphere`
+keeps eight of them).
