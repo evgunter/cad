@@ -26,9 +26,10 @@ merge.**
    - **The pierce** (a corner against a face). `build_sectors` takes the
      undivided star, and the sides come from `corner_pass::sides_passed`. At
      an apex the split's extremal rulings, lifted to the root, take
-     `refine`'s place. It deletes `Around::plane`, `section_span` with
-     `DividerSection`, `bisector_zero_refusal`, the entries with
-     `is_edge: false`, and `clear_dividers`. Before the first line of code,
+     `refine`'s place. It deletes `Around::plane` and the pierce's entries
+     that hold a drawn direction. `section_span` with `DividerSection`,
+     `bisector_zero_refusal` and `clear_dividers` have readers in vertex
+     against vertex too, and go with it. Before the first line of code,
      get the readings of its rows by run: a row that shows no reading stops
      that part.
    - **Vertex against vertex** (`pair_search` corner against corner): one

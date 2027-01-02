@@ -45,3 +45,16 @@ It runs on this session's machine, since the account's limit of sessions was rea
 The rule decided above, which leaves a one-ended touch out, had a condition: it must not hide a real touch silently. By run it can. The finish raises an unrecorded meeting inside one solid only, so between two solids of the result a touch left out builds without a word (`the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`, HELDRECORDS). No such body is known in a family of 7,200 operations, and no argument covers the rest.
 
 Decided: the row is written where either end reads the touch. The two edges lie on one line between the same two points whichever end read the material rightly, so a false row is a matter of its sides alone. The family is run again under it. It stops if anything that main builds is lost, or if a false touch whose two edges both survive is accepted silently.
+
+## 2027-01-02 — the pierce's readings are in, and it is built
+
+By run on c5f59104765 (`probe/pierce/readings.md` at 2b2bee3f7f6): over 57,928 pierces and 100,907 divided corners, a whole corner read by its two edges gives the sides that the build has, but in three named groups. In each of those today's answer is right, and the cure has to keep it. All 74 listed rows have a reading, so the plan's condition is met and the lane builds.
+
+Decided:
+
+- A plane that grazes a cone along a ruling inside an apex corner refuses `CurvedBooleanUnsupported`, on the ruling's own zero.
+- A corner that the glue has answered is not asked how it stands to the plane.
+- Three deletions move to vertex against vertex, which still reads them.
+- A cusp is answered by one function, which the divided-face lane writes with its horn PR and the pierce calls.
+
+Not established yet, and run first once it compiles: whole records compared over a box, and each operation's outcome old against new. The readings compared sides and not germs.
