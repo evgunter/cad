@@ -177,8 +177,8 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
 /// line, from what its pose computed. A wall's or a sphere's two roots
 /// are the pose's own; a cone's are its quadratic's, each metered, a root
 /// whose slack the meter refuses a window over the root ± its slack
-/// widened by `Kε` ([`cone_roots_read`]); a torus's are its quartic
-/// ladder's ([`line_torus_roots`]), whose refusals are the whole span's.
+/// widened by `Kε` ([`cone_roots_read`]); a torus's are
+/// [`line_torus_roots`]', whose refusals are the whole span's.
 ///
 /// # Errors
 ///

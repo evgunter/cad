@@ -198,6 +198,9 @@ pub enum Unsettled {
     /// few for a steep crossing, and for a ring composite's shallow one
     /// about twice the band over the sine, which can reach an end or a
     /// boundary; at an enclosure scalar it spans the members' crossings.
+    /// A line's crossing of a torus is refused so where no stretch of the line
+    /// is shown to hold it at every member of the inputs' box
+    /// ([`crate::curve_face::line_quadric::line_torus_roots`]).
     Reach,
 }
 

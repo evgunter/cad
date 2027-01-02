@@ -3544,7 +3544,7 @@ pub(crate) struct RayHit<T> {
     /// The rounding a crossing read off its carrier is charged: `pair`
     /// orders two crossings only past both. A cone's root carries its
     /// quadratic's charge (`line_quadric::ConeCharge`, read at that root);
-    /// a torus's the moving back of the depressed quartic's root. Zero for
+    /// a torus's the rounding of its advance. Zero for
     /// a plane's, a wall's and a sphere's, each read on its pose's definite
     /// arm, for an edge's passage, which its span holds, and for a mark.
     pub(crate) slack: T,
