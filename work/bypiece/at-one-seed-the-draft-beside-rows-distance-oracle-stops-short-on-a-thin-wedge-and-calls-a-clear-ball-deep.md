@@ -30,6 +30,8 @@ So the ball is 0.200 clear, the draft's Clear is the closed form, and no wrong b
 
 It is a fuzz seed, held here and not pinned.
 
+**A second seed, at 1e-9**: `CAD_FUZZ_SEED=0xdd89cbe5d1bfe3c5 CAD_FUZZ_EFFORT=1`, draw 48, four walls turned by 0.0046 beside a ball of radius 0.041 (run 53272904813, on `oneround/line-against-a-cone`, which changes nothing that it reads). The oracle stops at 0.0131 deep, its point past a half-space by 1.2e-3. Solved exactly from the same half-spaces the ball is 0.233 clear, nearest at z = 1.
+
 ## Done when
 
 The row's distance is exact, or checks that its point lies in every half-space to within a bar and draws again where it does not, so a thin wedge is not read as deep; and this seed is kept as a case the row replays, passing.
