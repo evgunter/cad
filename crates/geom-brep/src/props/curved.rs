@@ -8174,7 +8174,7 @@ fn torus_loop<T: Decide>(
     let foot = T::axis_foot(pt(first.p), [zero; 3], pt(center), k, first.radius);
     let [rx, ry, rz] = foot.radial;
     let from = Vec3::new(rx, ry, rz);
-    let e = from / from.norm();
+    let e = from.normalize();
     let out = -foot.offset - stand * cos_q;
     let up = T::difference_dot(pt(first.height), pt(first.p), k) - stand * sin_q;
 

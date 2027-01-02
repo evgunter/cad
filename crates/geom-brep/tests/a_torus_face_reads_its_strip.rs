@@ -521,7 +521,7 @@ fn a_box_of_torus_loops_holds_each_members_reading() {
         ring.rim(v, (u, -u), raised),
         ring.meridian(-u, (v, -v), on),
     ];
-    let loops = vec![closed(edges, &SQUARE, 0.0)];
+    let loops = [closed(edges, &SQUARE, 0.0)];
     let surface = ring.surface();
     let about = p3(4.0, -0.7, 0.4);
     let stored: Vec<Point3<f64>> = loops[0]
