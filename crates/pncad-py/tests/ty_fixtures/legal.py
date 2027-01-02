@@ -9,6 +9,8 @@ the guide's own executed blocks.
 from typing import Literal
 
 from pncad import (
+    Opening,
+    OpeningMode,
     Each,
     Var,
     IndexedRead,
@@ -81,6 +83,7 @@ from pncad import (
     HeldBy,
     ImportReport,
     MassProperties,
+    PassedOver,
     PlacedInstance,
     StructureNormalization,
     Mesh,
@@ -364,8 +367,9 @@ blended: NodeId = doc.insert(Node.fillet(upright, Formula.length_in(0.05, m), bl
 # Chamfer by NAME: the fillet's twin, and the SETBACK is a Length too.
 chamfered: NodeId = doc.insert(Node.chamfer(upright, Formula.length_in(0.05, m), blend_edges))
 open_faces: list[str] = evaluate(doc).all_faces(upright)[:1]
-hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), open_faces))
-sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), []))
+hollowed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), Opening(open_faces, OpeningMode.Flat)))
+sealed: NodeId = doc.insert(Node.shell(upright, Formula.length_in(0.01, m), None))
+doc.apply(DocEdit.set_shell_open(sealed, upright, Opening(open_faces, OpeningMode.Square)))
 
 # A draft's walls are names, its plane and its pull are poses (read whole
 # or through a role), and its angle is an Angle or a formula.
@@ -1017,12 +1021,14 @@ reach: MeasurePrimitive = MeasurePrimitive.distance((upright, cap_name), (uprigh
 which_verb: str = reach.verb
 which_refs: (
     tuple[
-        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
-        tuple[NodeId | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | Var | IndexedRead, str] | PoseDef | Var,
+        tuple[NodeId | Var | IndexedRead, str] | PoseDef | Var,
     ]
     | tuple[NodeId | Var | IndexedRead]
+    | tuple[tuple[NodeId | Var | IndexedRead, str] | Var]
 ) = reach.refs
 exists: MeasurePrimitive = MeasurePrimitive.solids(upright)
+wide: MeasurePrimitive = MeasurePrimitive.diameter((upright, cap_name))
 measured_kind: str = reach.dimension
 recorded: Measured = doc.measure([reach])
 spans: list[NodeId] = recorded.measures
@@ -1210,6 +1216,13 @@ for _instance in _report.instances:
     if placement is not None:
         placed_at: tuple[Length, Length, Length] = placement.origin
 
+for _passed in _report.passed_over:
+    _o: PassedOver = _passed
+    passed_id: int = _o.id
+    passed_type: str = _o.keyword
+    passed_in: int | None = _o.representation
+    passed_why: str = _o.why
+
 
 # The five role-name doors: a name MINTED from a role, answering the
 # same `str` a materializer answers, and handed to the two doors that
@@ -1252,7 +1265,7 @@ _blended: NodeId = _names_doc.insert(
     Node.fillet(_revolved, Formula.length_in(0.1, m), [minted_rim])
 )
 _hollowed: NodeId = _names_doc.insert(
-    Node.shell(_revolved, Formula.length_in(0.1, m), [minted_band])
+    Node.shell(_revolved, Formula.length_in(0.1, m), Opening([minted_band], OpeningMode.Flat))
 )
 
 # INTENT-LITERALS Q9: a slot takes a variable, a formula, or a value of
@@ -1261,6 +1274,7 @@ q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.beside(Pose2Def.moved("y")), 1 * mm, 5))
+Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), 1 * mm, length=5 * mm))
 Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.around(Pose2Def.moved("y")), -1 * mm, 2.5))
 Node.sweep(q9_solid, SweepMotion.screw(ScrewStance.across((0 * m, 0 * m)), Formula.length_in(1, mm), 0.5))
 Node.fillet(q9_solid, 1 * mm, [])

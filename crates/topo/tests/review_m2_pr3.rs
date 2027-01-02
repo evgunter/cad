@@ -580,9 +580,10 @@ fn describe_every_edge_in(body: &mut Body<f64>, chart: topo::SurfaceKey) {
     }
 }
 
-/// SURVIVES: an isolated in-band (3·eps) dihedral at rest is reported
-/// as SliverDihedral and nothing else; the coplanar-shared-key variant
-/// is definitely Smooth and tier-3 clean (the legal π wedge).
+/// SURVIVES: an isolated in-band (3·eps) dihedral between two faces that
+/// stand over each other is reported as SliverDihedral; the
+/// coplanar-shared-key variant is definitely Smooth and tier-3 clean (the
+/// legal π wedge).
 #[test]
 fn survives_sliver_dihedral_isolated_at_rest() {
     let theta = 3.0 * eps();
@@ -593,7 +594,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
     let tilted = Surface::Plane {
         frame: geom::Frame::new(
             Point3::origin(),
-            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::new(0.0, -theta.sin(), -theta.cos()),
             Vec3::unit_x(),
         ),
     };
@@ -978,7 +979,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
                 edge,
                 check: topo::WedgeCheck::Sign,
                 cause: geom_core::Indeterminate {
-                    predicate: Some(read),
+                    predicate: read,
                     ..
                 },
             } if read == geom_brep::WedgeRead::Sign.erased() && edge == circ.edge

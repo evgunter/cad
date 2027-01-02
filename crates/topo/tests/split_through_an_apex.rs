@@ -584,8 +584,8 @@ fn a_split_merges_a_section_flush_with_a_base_face() {
         for up in [true, false] {
             let r = split(&u, &plane_at(&pose, up), t()).expect("random base 2 splits");
             for (side, part) in [
-                (topo::splitting::PlaneSide::Above, &r.above),
-                (topo::splitting::PlaneSide::Below, &r.below),
+                (topo::PlaneSide::Above, &r.above),
+                (topo::PlaneSide::Below, &r.below),
             ] {
                 let SplitPart::Body(b) = part else { continue };
                 assert!(

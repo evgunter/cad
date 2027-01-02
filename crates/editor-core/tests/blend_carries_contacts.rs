@@ -188,8 +188,8 @@ fn a_recorded_edge_the_blend_ends_on_keeps_its_record() {
 /// refused before any carry**: the second block's top edges end at its
 /// corner on the first block's edge, so the first block's face lies in
 /// the strip the blend would carve, and the blend refuses that touch
-/// itself (`FaceClearance`), never as a carry
-/// (`work/band/a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption.md`).
+/// itself (`FaceClearance`), never as a carry. The two blocks are one solid
+/// here, so the blend's clearance of its own solid reads the touch.
 /// Red where such a blend builds and drops the record, or refuses it as
 /// a `ContactCarry`.
 #[test]
@@ -269,10 +269,8 @@ fn a_blend_clear_of_a_census_face_record_carries_it() {
 /// **A fillet that trims a census face record's face with an arc carries
 /// the record**: the fillet of A's vertical edge at the origin leaves a
 /// quarter-circle arc in A's top face's trim. The carry confirms A's top
-/// against B's bottom again, and though the region walk reads no planar
-/// face with a conic trim
-/// (`work/charttail/a-planar-face-with-a-conic-trim-has-no-region-door.md`),
-/// a point certified inside both faces proves the area they share. Red where
+/// against B's bottom again, and the region door reads the area they share,
+/// the arc in A's outline included. Red where
 /// the fillet refuses, or builds recordless, or where the body and its record
 /// fail tier 3′.
 #[test]

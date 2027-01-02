@@ -364,10 +364,11 @@ fn a_ball_at_a_cones_apex_builds_over_it_and_refuses_beside_it() {
         let ball = turned(&[(0.0, -0.2, 1.0), (0.0, 0.2, 0.0)]);
         moved(&ball, (Vec3::unit_y(), 0.0), at)
     };
+    // Each at the width the closest claim below asks.
     let volume = |what: &str, r: Built| {
         let r = r.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let b = r.body().unwrap_or_else(|| panic!("{what}: empty"));
-        topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol()))
+        crate::common::differential::measured_within(&b.body, tol(), 1e-8)
             .expect("the volume integrates")
             .enclosure
             .volume

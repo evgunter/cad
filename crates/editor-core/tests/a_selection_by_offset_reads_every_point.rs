@@ -9,9 +9,9 @@ use crate::fixture::{self, ang, insert, len};
 use editor_core::{
     BooleanValue, CancelToken, CapEnd, Cmp, EntityKind, EvalOptions, Evaluation, Formula, GeomPred,
     LoopProgram, NamePat, Node, OffsetIs, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, RoleSeg, SegPat, SegTag, SelectRefusal, SelectionRead, Selector,
-    StableName, StationMove, ValuePayload, evaluate, face_carrier_kind, face_frame, select,
-    select_where,
+    ProgramTarget, RecipeNodeId, SegPat, SegTag, SelectRefusal, SelectionRead, Selector,
+    StableName, StationMove, ValuePayload, evaluate, face_carrier_kind, face_frame, select_where,
+    test_support::{cap_role, in_world, selected, shift},
 };
 use geom::SurfaceKind;
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3, test_support::StandIn};
@@ -78,7 +78,8 @@ fn extruded(loop_: LoopProgram<Formula>, by: f64) -> (ProfileDoc, RecipeNodeId, 
             slide: editor_core::straight(),
         },
     );
-    (doc, at, fixture::fname(at, RoleSeg::Cap(CapEnd::Start)))
+    let start = cap_role(&doc, at, CapEnd::Start, Tol::witness());
+    (doc, at, fixture::fname(at, start))
 }
 
 fn profile(loop_: LoopProgram<Formula>) -> editor_core::AuthoredNode {
@@ -148,7 +149,7 @@ fn keyhole() -> LoopProgram<Formula> {
 
 /// The planar face whose outward normal is `dir`, the first of them.
 fn facing(ev: &Evaluation<f64>, at: RecipeNodeId, dir: [f64; 3]) -> StableName {
-    select(ev, at, &every(EntityKind::Face))
+    selected(ev, at, &every(EntityKind::Face))
         .into_iter()
         .filter(|f| face_carrier_kind(ev, at, f) == Ok(SurfaceKind::Plane))
         .find(|f| {
@@ -376,7 +377,7 @@ fn a_step_is_found_by_its_offset_from_the_outer_wall() {
     let ev = eval(&doc);
     let outer = facing(&ev, at, [1.0, 0.0, 0.0]);
     let faces = every(EntityKind::Face);
-    let out = select(&ev, at, &faces)
+    let out = selected(&ev, at, &faces)
         .into_iter()
         .filter(|f| {
             let pose = face_frame(&ev, at, f).unwrap();
@@ -387,4 +388,143 @@ fn a_step_is_found_by_its_offset_from_the_outer_wall() {
     let found = ask(&ev, at, &outer, &faces, At(-1.0)).unwrap();
     assert_eq!(found.len(), 1);
     assert!(out.contains(&found[0]) && found[0] != outer);
+}
+
+/// `loops`, each extruded `by` and set at its place, and their union.
+fn union(parts: [(LoopProgram<Formula>, f64, [f64; 3]); 2]) -> (ProfileDoc, RecipeNodeId) {
+    let mut doc = doc();
+    let members = parts.map(|(loop_, by, at)| {
+        let (next, drawn) = insert(doc.clone(), profile(loop_));
+        let (next, made) = insert(
+            next,
+            Node::Extrude {
+                profile: drawn.into(),
+                distance: len(by),
+                slide: editor_core::straight(),
+            },
+        );
+        let made = editor_core::Operand::output(made, 0);
+        let (next, put) = in_world(next, made, &shift(at), Tol::witness());
+        doc = next;
+        put.into()
+    });
+    insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(members.to_vec()),
+        },
+    )
+}
+
+/// **The order in which a union was written is not where its faces are.** A
+/// 2 m box answers as one block and as its two halves, whichever is listed
+/// first, and so do two rods stacked either way.
+#[test]
+fn a_unions_order_moves_no_answer() {
+    let count = |ev: &Evaluation<f64>, at, from: &StableName, kind, is| {
+        ask(ev, at, from, &every(kind), is).unwrap().len()
+    };
+    let half = |x| {
+        let square = LoopProgram::rectangle(0.0, 0.0, 1.0, 1.0).unwrap();
+        (square, 1.0, [x, 0.0, 0.0])
+    };
+    let whole = extruded(LoopProgram::rectangle(0.0, 0.0, 2.0, 1.0).unwrap(), 1.0);
+    for (doc, at) in [
+        (whole.0, whole.1),
+        union([half(0.5), half(1.5)]),
+        union([half(1.5), half(0.5)]),
+    ] {
+        let ev = eval(&doc);
+        let end = facing(&ev, at, [-1.0, 0.0, 0.0]);
+        for (kind, is, many) in [
+            (EntityKind::Face, Max(Less, -0.5), 1),
+            (EntityKind::Face, Min(Less, -0.5), 5),
+            (EntityKind::Edge, Max(Less, -0.5), 4),
+            (EntityKind::Edge, Min(Less, -0.5), 8),
+        ] {
+            assert_eq!(count(&ev, at, &end, kind, is), many, "{kind:?} {is:?}");
+        }
+    }
+
+    let rod = |z| {
+        let circle = LoopProgram::circle(0.0, 0.0, 0.5).unwrap();
+        (circle, 1.0, [0.0, 0.0, z])
+    };
+    let [up, down] = [[rod(0.0), rod(1.0)], [rod(1.0), rod(0.0)]].map(|parts| {
+        let (doc, at) = union(parts);
+        let ev = eval(&doc);
+        let floor = facing(&ev, at, [0.0, 0.0, -1.0]);
+        [
+            (Max(Approx, 0.0), 2),
+            (Min(Approx, -2.0), 2),
+            (Min(Greater, -0.5), 1),
+            (Max(Less, -0.5), 1),
+        ]
+        .map(|(is, least)| {
+            let found = count(&ev, at, &floor, EntityKind::Face, is);
+            assert!(found >= least, "{is:?}: {found}");
+            found
+        })
+    });
+    assert_eq!(up, down);
+}
+
+/// **A cut's face is where its edges end it**, and not where the cut's plane
+/// was stored: a 10 m block cut in half answers alike wherever it stands.
+#[test]
+fn a_splits_cut_face_answers_alike_wherever_the_part_stands() {
+    for x in [-40.0, 0.0, 10.0] {
+        let square = LoopProgram::rectangle(x, 10.0, 10.0, 10.0).unwrap();
+        let (doc, block, _) = extruded(square, 10.0);
+        let tool = fixture::plane_on_frame(&doc, block, [x, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let (doc, split) = insert(
+            doc,
+            Node::Split {
+                target: block.into(),
+                tool,
+            },
+        );
+        let ev = eval(&doc);
+        let halves = [0, 1].map(|half| {
+            let out = doc.output(split, half).unwrap();
+            let faces = selected(&ev, out, &every(EntityKind::Face));
+            let facing = |dir: [f64; 3]| {
+                let is = |f: &&StableName| {
+                    let pose = face_frame(&ev, out, f).unwrap();
+                    let n = pose.axis * pose.sense.signed(1.0);
+                    (n - Vec3::new(dir[0], dir[1], dir[2])).norm_squared() < 1e-12
+                };
+                faces.iter().find(is).unwrap().clone()
+            };
+            let side = facing([0.0, -1.0, 0.0]);
+            let ends = [facing([1.0, 0.0, 0.0]), facing([-1.0, 0.0, 0.0])];
+            let among = every(EntityKind::Face);
+            let ask = |is: OffsetIs<f64>| {
+                let value = match is {
+                    At(v) => At(len(v)),
+                    Min(cmp, v) => Min(cmp, len(v)),
+                    Max(cmp, v) => Max(cmp, len(v)),
+                };
+                let atom = GeomPred::Offset {
+                    from: side.clone(),
+                    is: value,
+                };
+                let params = self::doc().var_env::<f64>();
+                select_where(&ev, out, &among, &[atom], &params, Tol::witness()).unwrap()
+            };
+            for (is, holds) in [
+                (Max(Approx, 0.0), true),
+                (Min(Approx, -10.0), true),
+                (At(0.0), false),
+                (At(-5.0), false),
+            ] {
+                let found = ask(is);
+                for end in &ends {
+                    assert_eq!(found.contains(end), holds, "{x} {is:?}");
+                }
+            }
+            faces.len()
+        });
+        assert_eq!(halves, [6, 6]);
+    }
 }

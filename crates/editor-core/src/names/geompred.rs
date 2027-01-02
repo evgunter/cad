@@ -127,6 +127,17 @@ impl Cmp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OffsetIs<V = crate::Formula> {
     /// `offset = v`: every point is offset by the value.
+    ///
+    /// Both ends are decided against `v`. A measure's bare `offset`
+    /// (ERROR-DESIGN E3) first decides the spread of the points zero, and
+    /// then compares their mean, since it answers a number. The two never
+    /// say yes and no of one entity:
+    ///
+    /// - Where the spread is not decided zero, a measure refuses. This says
+    ///   no where an end is decidedly off `v`, and yes where both are within
+    ///   ε of it.
+    /// - Where it is zero the two agree, unless an end is in the band of `v`:
+    ///   this refuses there, and the mean may not.
     At(V),
     /// `min offset`: the least compares so against the value.
     Min(Cmp, V),
@@ -463,6 +474,16 @@ pub enum SelectRefusal {
         /// The family's operation.
         node: crate::RecipeNodeId,
     },
+    /// The pattern matches no name here for want of an instance's mark:
+    /// every name of the read is that instance's copy's, and the pattern
+    /// matches `name` once the marks are off it. An empty answer would say
+    /// that the copy has no such entity.
+    Unmarked {
+        /// The instance whose mark every name here has.
+        instance: crate::RecipeNodeId,
+        /// A name that the pattern means.
+        name: Box<StableName>,
+    },
     /// The read holds no member at the index values asked: no family,
     /// or values past its members.
     NoMember {
@@ -498,7 +519,7 @@ impl crate::spoken::Say for SelectRefusal {
                 ") is in or out of the selection",
                 format_args!(
                     "{}",
-                    source.undecided("", crate::decision::ending(Some(read.erased()), source))
+                    source.undecided("", crate::decision::ending(read.erased(), source))
                 )
             ),
             Self::TiedDisagrees {
@@ -564,7 +585,7 @@ impl crate::spoken::Say for SelectRefusal {
                     n => write!(f, "{n} others of the edges asked about are the same.")?,
                 }
                 match error {
-                    TurnUnread::Unclassed => write!(
+                    TurnUnread::Unclassed | TurnUnread::Undecided => write!(
                         f,
                         " {}",
                         crate::sentence::Recourse(
@@ -627,6 +648,21 @@ impl crate::spoken::Say for SelectRefusal {
                     " holds no member at {member}. {}",
                     crate::sentence::Recourse("read a member the family has, one value per index"),
                     member = geom_core::prose::List(member)
+                )
+            ),
+            Self::Unmarked { instance, name } => say!(
+                f,
+                "select: every name here is under the mark of ",
+                by.node(*instance),
+                crate::sentence!(
+                    "'s copy, and the pattern has none, though without it it matches ",
+                    by.here().name(name)
+                ),
+                format_args!(
+                    ". {}",
+                    crate::sentence::Recourse(
+                        "put the pattern under the copy's mark, an `OfPart` segment of it"
+                    )
                 )
             ),
             Self::Family { node } => say!(
@@ -1127,6 +1163,7 @@ mod census {
             BadValue,
             Band,
             Family,
+            Unmarked,
             NoMember,
         ];
     }
@@ -1135,7 +1172,7 @@ mod census {
         Box::new(StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, 7),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         })
     }
 
@@ -1143,7 +1180,7 @@ mod census {
         geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(3e-11),
             band: Band::new(1e-12, 1e-9).expect("zero < escalate"),
-            predicate: Some(SelectionRead::Offset.erased()),
+            predicate: SelectionRead::Offset.erased(),
             terminal_sliver: false,
         }
     }
@@ -1234,6 +1271,10 @@ mod census {
             }),
             SelectRefusal::Family {
                 node: RecipeNodeId::new(0, 7),
+            },
+            SelectRefusal::Unmarked {
+                instance: RecipeNodeId::new(0, 7),
+                name: name(),
             },
             SelectRefusal::NoMember {
                 node: RecipeNodeId::new(0, 7),

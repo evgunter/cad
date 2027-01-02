@@ -2,9 +2,10 @@
 id: main-red-a-bar-over-its-support-refuses-its-names-where-the-block-holds-its-end
 kind: issue
 title: Main red (slow set): a bar over its support, cut by a block that holds its end, refuses its names where the tool's parts meet
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
+branch: borders/a-fused-tools-steps-are-named
 ---
 
 `a_bar_over_its_supports_edges_is_a_piece_of_a_piece`

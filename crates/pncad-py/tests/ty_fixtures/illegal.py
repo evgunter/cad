@@ -6,6 +6,8 @@ declares unrepresentable, plus the typed-quantity boundary.
 """
 
 from pncad import (
+    Opening,
+    OpeningMode,
     Settle,
     MeasurePrimitive,
     AssertionRelation,
@@ -176,8 +178,12 @@ Node.chamfer(solid, 1.0, [])  # ty: error
 Node.chamfer(solid, Formula.length_in(1, m), [solid])  # ty: error
 
 # The shell's wall is a `Formula` too, and its open list is names as text.
-Node.shell(solid, 1.0, [])  # ty: error
-Node.shell(solid, Formula.length_in(0.01, m), [solid])  # ty: error
+Node.shell(solid, 1.0, None)  # ty: error
+Node.shell(solid, Formula.length_in(0.01, m))  # ty: error
+Node.shell(solid, Formula.length_in(0.01, m), [])  # ty: error
+Opening(["a face"])  # ty: error
+Opening(["a face"], "flat")  # ty: error
+Node.shell(solid, Formula.length_in(0.01, m), Opening([solid], OpeningMode.Flat))  # ty: error
 
 # A draft's angle is an angle, its walls are names, and its pull is a
 # pose, not a triple.

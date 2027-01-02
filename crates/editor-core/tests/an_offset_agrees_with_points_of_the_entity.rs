@@ -8,7 +8,7 @@
 use crate::fixture::{self, ang, insert, len, len2, scl};
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use editor_core::{
-    BooleanValue, CancelToken, Cmp, EntityKind, EvalOptions, Evaluation, Formula, Frame, GeomPred,
+    BooleanValue, CancelToken, Cmp, EntityKind, EvalOptions, Evaluation, Formula, GeomPred,
     LoopProgram, NamePat, Node, OffsetIs, Operand, ProfileDoc, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, SelectRefusal, SelectionRead, Selector, StableName,
     ValuePayload, evaluate, names::EntityKey, names::Entry, select_where,
@@ -151,11 +151,9 @@ impl Map {
     fn after(&self, first: &Self) -> Self {
         Self(first.0.map(|v| self.dir(v)), self.on(first.1))
     }
-    fn frame(&self) -> Frame {
-        Frame {
-            columns: self.0.map(|v| [v.x, v.y, v.z]),
-            translation: [self.1.x, self.1.y, self.1.z],
-        }
+    fn motion(&self) -> geom_core::RigidMotion<f64> {
+        let at = [self.1.x, self.1.y, self.1.z];
+        editor_core::test_support::pose(self.0.map(|v| [v.x, v.y, v.z]), at)
     }
 }
 
@@ -319,7 +317,7 @@ fn prim(doc: ProfileDoc, p: Prim) -> (ProfileDoc, RecipeNodeId) {
 }
 
 fn world(doc: ProfileDoc, of: RecipeNodeId, at: &Map) -> (ProfileDoc, RecipeNodeId) {
-    editor_core::test_support::in_world(doc, Operand::output(of, 0), &at.frame(), Tol::witness())
+    editor_core::test_support::in_world(doc, Operand::output(of, 0), &at.motion(), Tol::witness())
 }
 
 /// The scene's body, mirrored and placed, and the map that moved it.
@@ -768,7 +766,9 @@ fn the_atom_answers_as_the_points_do() {
 fn each_side_of_the_band_is_read_as_it_is() {
     let doc = ProfileDoc::empty_derived("an-offset-at-the-band", Tol::witness());
     let (doc, cube) = prim(doc, Block(1.0, 1.0, 1.0));
-    let floor = fixture::fname(cube, editor_core::RoleSeg::Cap(editor_core::CapEnd::Start));
+    let start =
+        editor_core::test_support::cap_role(&doc, cube, editor_core::CapEnd::Start, Tol::witness());
+    let floor = fixture::fname(cube, start);
     let tol = Tol::witness().get();
     let (plain, wide) = (fixture::run(&doc, &EvalOptions::default()), boxed(&doc));
     use Cmp::{Approx, Greater, Less};

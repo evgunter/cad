@@ -5,7 +5,7 @@ title: The PlaneDistance selector reads a face at its carrier origin, a point th
 status: closed
 closed: 2026-12-26
 opened: 2026-11-15
-priority: P1
+priority: P0
 cost: M
 refs: [6972]
 pr: 11359
@@ -55,6 +55,28 @@ does not match a bare `offset`. `docs/SELECT-DESIGN.md` has the rule.
 **Review tier: single, full**, since a selection that matches wrongly
 says nothing.
 
+## Run on an everyday part, and it is wider than faces (TOPO, 2026-12-26)
+
+At `122462aba6b`, eps 1e-9, through `pncad-py`:
+
+- **Faces.** A 2 x 1 x 1 box, and "faces more than 0.5 m from the end wall x = 0". One box answers 3 faces. The union of its left and right halves answers 1, and with the halves listed the other way round, 3.
+- **Straight edges**, read at one end of their line. In the plain box, 2 of its 4 identical long edges are "more than 0.5 m from the end wall" and 2 are not.
+- **Round walls.** Two stacked rods, and "walls within 0.5 m of the bottom": 4 or 0, by member order.
+
+Raised to P0: a selection on an everyday part silently holds other faces by the order in which a union was written, and whatever is built on it follows. It answers "which other selectors read `entity_point`": edges and round walls do.
+
+## A split's cut face answers from the world's origin (ONEROUND, 2026-12-26)
+
+From the review of PR 11736, at ε 1e-9. A 10 m block, (5..15, 5..15, 0..10), is cut by the plane `x = 10`, and the cut face is asked where it stands against the block's `y = 5` wall:
+
+| Where the split stores the plane | The cut face's origin | Its answer |
+|---|---|---|
+| main: the plane's point nearest the origin | (10, 0, 0) | outside |
+| the first vertex's foot, the square drawn from its first corner | (10, 5, 0) | on |
+| the same, the square drawn from its third corner | (10, 15, 0) | inside |
+
+The face runs from `y = 5` to `y = 15`, so no row is right, and main's is of a point that is not on the face. The last two were a version of PR 11736 that did not land. Main's answer hangs on where the part stands from the world's origin: the same part, moved, answers otherwise.
+
 ## Closed
 
 **The atom.** `GeomPred::Offset { from, is }` replaces
@@ -71,6 +93,15 @@ from both sides. It decides nothing, so a measure can take it as it stands.
 for its normal and its offset, which any of the plane's points gives alike.
 `entity_point` had no reader but this atom, and is gone, as is
 `pose_distance_sign`.
+
+**The two runs above** are tests
+(`crates/editor-core/tests/a_selection_by_offset_reads_every_point.rs`): the
+2 m box as one block and as its halves in either order, its faces and its
+edges; two rods stacked either way; and a 10 m block cut in half at three
+places in the world, both halves' cut faces against the wall beside them.
+Each answers alike. "More than 0.5 m from the end wall" has to say which end
+it means: all of it is the far wall alone, and some of it is every face but
+the end wall.
 
 **Left**: two bounds that part on a spline and on a torus's plane section
 (`an-offset-of-a-spline-or-a-torus-section-is-bounded-loosely.md`), and a

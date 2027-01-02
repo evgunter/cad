@@ -41,7 +41,9 @@ here, with the touch kind:
    (M), **`a-spheroid-face-measures-its-closed-form-volume-and-area`**
    (M), **`a-spheroid-writes-exact-step-as-a-surface-of-revolution`**
    (E), **`a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch`**
-   (H).
+   (H), and after it, one on the other,
+   **`a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`** (H)
+   and **`a-spheroid-meets-a-plane-wherever-a-sphere-does`** (H).
 7. **`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`** (M, on 3, 6 and
    8).
 

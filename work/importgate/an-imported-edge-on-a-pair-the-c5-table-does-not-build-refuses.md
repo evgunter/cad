@@ -42,3 +42,20 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 
 - `20sffactory/community_robot_arm` @ `6c2f57390f01`, `CAD Files/toolheads_stl/28byj_cover_by_woutervanschaik/Cap.stp` (Autodesk Inventor 2019; CC-BY-4.0; sha256 `2e391e6e7740`)
 - `svalinn/parastell` @ `de7d2978ff31`, `tests/files_for_tests/magnet_geom.step` (; MIT; sha256 `71c68f8f9f00`)
+
+## A hole in a lofted or swept wall is read (2026-12-26)
+
+An edge between a spline wall and a cylinder, a cone, a sphere or a torus is
+the one branch of their section through the printed middle
+(`round_against_wall`, `crates/step-import/src/build.rs`), or the wall's own
+side where it runs along one. Held by
+`crates/step-import/tests/a_drilled_spline_wall_reads_back.rs`.
+
+Such an edge and its built one cover each other, as every edge does
+(`cover_each_other`). Of a loop split into a long and a short arc, a print that
+steps back at the long one's middle refuses, and is not built as the short one
+(`build::tests::a_split_hole_in_a_spline_wall_is_its_two_arcs_and_neither_the_other`).
+
+The circle between two bands of one cylinder, which names this row too, asks
+for no section and has a row of its own:
+`two-bands-of-one-round-wall-refuse-at-the-circle-between-them`.
