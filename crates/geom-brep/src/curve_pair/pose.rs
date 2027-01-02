@@ -4181,6 +4181,17 @@ pub(super) fn shown_two_curves<T: Decide>(
     }
 }
 
+/// H8 PROBE: whether the two are shown to be one (or a reading that did not run).
+pub(super) fn h8_shown_one<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    band: Band,
+) -> bool {
+    let (Ok(ka), Ok(kb)) = (conic_of(a.carrier()), conic_of(b.carrier())) else {
+        return false;
+    };
+    matches!(one_curve(&ka, &kb, band), Ok(true))
+}
+
 /// The one-curve reading ([`one_curve`]), sealed with its record.
 type OneLook = geom_core::k_stats::Sealed<Result<bool, MeetFault>>;
 

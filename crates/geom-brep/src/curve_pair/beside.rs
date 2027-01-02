@@ -268,14 +268,17 @@ fn parted_by_lines<T: geom::StoresFoot>(
             let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
                 return false;
             };
-            far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| apart(&far, &near_a))
+            // H8 PROBE: 14, the rest of a leg is not read.
+            super::plane::h8::mode() == 14
+                || far_a.is_none_or(|far| apart(&far, b))
+                    && far_b.is_none_or(|far| apart(&far, &near_a))
         }
         [(x, y), (z, w)] if x != z && y != w => {
             let ([at_x, at_z], [at_y, at_w]) = (parts_at(a, x, half), parts_at(b, y, half));
             parted_by_lines((&at_x, &at_y), &[(x, y)], plane, visits, band)
                 && parted_by_lines((&at_z, &at_w), &[(z, w)], plane, visits, band)
-                && apart(&at_x, &at_w)
-                && apart(&at_z, &at_y)
+                // H8 PROBE: 13, the halves are not read across.
+                && (super::plane::h8::mode() == 13 || apart(&at_x, &at_w) && apart(&at_z, &at_y))
         }
         // One span is closed at the end they share: a half of it has one.
         [(x, y), (z, w)] if x == z && y != w => {
@@ -412,7 +415,7 @@ fn runs_on<T: geom::StoresFoot>(
         let (carrier, run) = (span.carrier(), span.params());
         let slope = carrier.deriv(geom::mid_param(run.0, run.1)).dot(along);
         let rate = least_rate(carrier, run, slope) / greatest_speed(span, run).get();
-        shown(
+        super::plane::h8::mode() == 15 || shown(
             BesideRead::Joined,
             rate * band.escalate_width().at::<T>() + over,
         )

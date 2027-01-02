@@ -192,3 +192,8 @@ geom-core = { path = "../geom-core", features = [
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# H8 review probe: a small target of its own, not for main.
+[[test]]
+name = "h8_drive"
+path = "tests/h8_drive.rs"

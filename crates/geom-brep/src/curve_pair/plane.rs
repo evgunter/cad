@@ -408,12 +408,12 @@ impl<T: Decide> SketchSpan<T> {
     }
 
     /// Its carrier, in `(x, y, 0)`.
-    pub(crate) fn carrier(&self) -> &Curve3<T> {
+    pub fn carrier(&self) -> &Curve3<T> {
         &self.0.carrier
     }
 
     /// The parameters it runs between.
-    pub(crate) fn params(&self) -> (T, T) {
+    pub fn params(&self) -> (T, T) {
         self.0.params
     }
 }
@@ -653,17 +653,56 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             parted((a, b), &self.vertices) || parted((b, a), &vertices)
         };
         let why = "a member shown apart has no meeting, and its box is asked of the carriers";
-        let spans_first = !self.vertices.is_empty()
-            && spans_are_cheaper::<T>(a.carrier().kind(), b.carrier().kind())
-            && shown_two_curves((a, b), band);
-        if spans_first && read_first(why, true, parted) {
+        // H8 PROBE: the order as built at mode 0, and mutants of it.
+        let mode = h8::mode();
+        let cheaper = match mode {
+            1 => false,
+            2 => [a.carrier().kind(), b.carrier().kind()].contains(&CurveKind::Ellipse),
+            3 => matches!(T::WITNESS, geom_core::Witness::Exact),
+            _ => spans_are_cheaper::<T>(a.carrier().kind(), b.carrier().kind()),
+        };
+        let spans_first = (mode == 4 || !self.vertices.is_empty())
+            && cheaper
+            && (mode == 5
+                || if mode == 6 {
+                    !super::pose::h8_shown_one((a, b), band)
+                } else if mode == 16 {
+                    // As 6, and what it left open is dropped.
+                    !geom_core::k_stats::sealed(|| super::pose::h8_shown_one((a, b), band)).dropped_under("F84")
+                } else {
+                    shown_two_curves((a, b), band)
+                });
+        if spans_first {
+            h8::ASKED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        let asked = || {
+            if mode == 7 {
+                let up = Some(Vec3::unit_z());
+                parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
+            } else if mode == 11 {
+                true
+            } else {
+                parted()
+            }
+        };
+        let first = spans_first && if mode == 8 { asked() } else { read_first(why, true, asked) };
+        if first {
+            h8::ANSWERED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             return Ok(Meetings {
                 shared: None,
-                points: super::at_vertices((a, b), &self.vertices, band),
+                points: if mode == 9 {
+                    Vec::new()
+                } else {
+                    super::at_vertices((a, b), &self.vertices, band)
+                },
                 beside: Box::default(),
                 undecided: None,
                 took_in: Box::default(),
             });
+        }
+        if mode == 12 && cheaper {
+            // The spans alone: what they do not clear is left open.
+            return Err(MeetFault::Desync.into());
         }
         let read = geom_core::k_stats::sealed(|| {
             super::closed(arm, (a, b), Coplanarity::Given, &self.vertices, band)
@@ -694,7 +733,7 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
                 })
         };
         let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve is asked by itself";
-        if spans_first || !(open && read_first(why, true, || other_way() || parted())) {
+        if (spans_first && mode != 10) || !(open && read_first(why, true, || other_way() || parted())) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
@@ -734,6 +773,28 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             kind => kind,
         };
         Meeting { point, kind, ..m }
+    }
+}
+
+/// **H8 PROBE**: which order is read, by `H8_ORDER` or [`set`](h8::set).
+pub mod h8 {
+    #![allow(missing_docs, clippy::all)]
+    use core::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    static MODE: AtomicUsize = AtomicUsize::new(usize::MAX);
+    pub static ASKED: AtomicUsize = AtomicUsize::new(0);
+    pub static ANSWERED: AtomicUsize = AtomicUsize::new(0);
+    pub fn mode() -> usize {
+        match MODE.load(Relaxed) {
+            usize::MAX => {
+                let m = std::env::var("H8_ORDER").ok().and_then(|m| m.parse().ok()).unwrap_or(0);
+                MODE.store(m, Relaxed);
+                m
+            }
+            m => m,
+        }
+    }
+    pub fn set(m: usize) {
+        MODE.store(m, Relaxed);
     }
 }
 
