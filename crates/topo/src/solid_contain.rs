@@ -3000,18 +3000,25 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
             ref region,
             ..
         } => {
-            if decide(
+            match decide(
                 SolidPointRead::OnPlane,
                 Margin::of(wall_elevation(wall, radius, q)),
                 band,
-            )
-            .map_err(|e| escalate(e.erased()))?
-                == Sign::Zero
-            {
-                match region.contains(q, band).map_err(|e| e.of_face(face))? {
+            ) {
+                Ok(Sign::Zero) => match region.contains(q, band).map_err(|e| e.of_face(face))? {
                     Some(true) | None => return Ok(true),
                     Some(false) => {}
-                }
+                },
+                Ok(_) => {}
+                // As on a plane: the elevation in band is a question about
+                // this face only where q's foot, which the region reads, is
+                // in it. Between two turns of a thread's crest it is not.
+                Err(diag) => match region.contains(q, band).map_err(|e| e.of_face(face)) {
+                    Ok(Some(false)) => {}
+                    Ok(Some(true) | None) => return Err(escalate(diag.erased())),
+                    Err(e) if e.in_band() => return Err(escalate(diag.erased())),
+                    Err(e) => return Err(e),
+                },
             }
         }
         FaceGeo::EllipticCylinder {

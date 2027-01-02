@@ -363,7 +363,7 @@ pub(crate) struct RadialReach<T> {
 impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
     pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
-        let segments = profile.loops().iter().flat_map(|lp| {
+        let segments = profile.loops().flat_map(|lp| {
             lp.segments().iter().enumerate().map(|(j, s)| {
                 let Ok(kind) = SweptKind::<T, SweptEllipse<T>>::of(s.kind, j);
                 (s.start, kind)

@@ -528,7 +528,8 @@ fn the_lilys_meridians_validate_with_an_ellipse_belly() {
         let vp = Profile::new(SketchPlane::<f64>::xy(), vec![lp])
             .validate(Tol::witness())
             .unwrap();
-        let ellipses = vp.loops()[0]
+        let ellipses = vp.regions()[0]
+            .outer()
             .segments()
             .iter()
             .filter(|s| matches!(s.kind, SegmentKind::Ellipse { .. }))
@@ -673,7 +674,7 @@ fn two_arcs_of_one_ellipse_are_recorded_on_one_carrier() {
         let vp = Profile::new(SketchPlane::<f64>::xy(), vec![lp])
             .validate(Tol::witness())
             .unwrap();
-        let read = vp.loops()[0].decided_joints();
+        let read = vp.regions()[0].outer().decided_joints();
         read.iter().map(|j| j.carriers).collect::<Vec<_>>()
     };
     let part = |n: usize| ellipse((0.3, -0.2), (2.0, 1.0), TAU / n as f64);

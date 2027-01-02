@@ -176,9 +176,15 @@ fn measures(what: &str, swept: &ScrewSwept<f64>, want: f64) {
         lo - by <= want && want <= hi + by,
         "{what}: {measured:?} for {want:e}"
     );
-    // An edge beside a cylinder is read as the helix that it is within its
-    // wall's certificate of, which the bracket holds.
-    assert!(hi - lo <= 1e-6 * want + by, "{what}: {measured:?}");
+    // An edge beside a cylinder is read as the helix that it is near, and the
+    // bracket holds how near it was certified to be: that is within the
+    // tolerance, all along the edge. It comes to 0.27 of a tolerance over the
+    // body's area at the most of these, and 0.02 of one at 1e-6.
+    let edges = match fitted(swept).count() == swept.walls.iter().flatten().flatten().count() {
+        true => 0.0,
+        false => 0.3 * tol().eps() * measured.surface_area,
+    };
+    assert!(hi - lo <= 1e-6 * want + by + edges, "{what}: {measured:?}");
 }
 
 /// The walls that are fits, with their faces: all of them but the cylinders
@@ -372,6 +378,39 @@ fn a_long_spring_says_what_it_holds() {
         (5.2e-3, 0.5 * P),
         SPRING_TURN,
     );
+}
+
+/// A point between two turns that lies within the band of the cylinder that
+/// every turn's crest is on, and of no crest, is outside: the crest's cylinder
+/// goes on between the turns, and its face does not. On a crest itself the
+/// same distance is not decided, and at a turn's middle on it the point is on
+/// the boundary.
+#[test]
+fn a_point_between_two_turns_is_beside_their_crests_cylinder() {
+    let swept = spring::<f64>(4.0).unwrap();
+    let faces = topo::SolidFaces::of(&swept.body, swept.body.solids().next().unwrap().0).unwrap();
+    let band = Band::linear(tol()).unwrap();
+    let says = |turn: f64, over: f64, off: f64| {
+        let r = 5.5e-3 + off * tol().eps();
+        let h = 2.0 * P * (turn / TAU + over);
+        let q = Point3::new(h, -r * turn.sin(), r * turn.cos());
+        topo::point_in_solid_faces(&faces, q, band, tol())
+    };
+    for turn in [5.0, 7.1, 11.3] {
+        for off in [-5.0, -2.0, 0.0, 2.0, 5.0] {
+            let between = says(turn, 0.5, off);
+            assert!(
+                matches!(between, Ok(topo::SolidContainment::Out)),
+                "{turn}, {off}: {between:?}"
+            );
+            let crest = says(turn, 0.0, off);
+            assert_eq!(
+                crest.is_err(),
+                off != 0.0,
+                "{turn}, {off} on the crest: {crest:?}"
+            );
+        }
+    }
 }
 
 /// The start angle is where the section stands along the axis: at each of

@@ -130,3 +130,22 @@ Rule 10's lines for single-reviewed units.
   IMPORTGATE's survey). The review did not raise it: of the families that the
   body lists for its draws (over 100,000 operations) none has a spline wall, and
   the body said that no row pins an aim that such a wall offers no path to.
+- **2027-01-02, PR 11605** (ONEROUND, M). It moved what eleven slow rows read,
+  from its merge on: nine of `geom-brep`'s, two of which refuse on another limb
+  and seven of which leave a node off its ray or refuse there, a lobe row at the
+  least ε, and a turned node pair (mended by SECTARMS). GREEN bisected them. The
+  review did not raise them: it listed `geom-brep`'s slow set as not run, and so
+  did the PR.
+- **2027-01-02, PRs 11815, 11713 and 11642** (ONEROUND, single, full). Each left
+  one or two slow rows red, found by GREEN's bisections. 11815: a union's two
+  orders 1.9e-12 apart in volume at 1e-6, and a turned node pair at the default
+  ε. 11713: a torus lens refused at every ε until PR 12387, and a plate certified
+  in four leaves for one at 1e-6. 11642: eight poses of a split census that stop
+  elsewhere at 1e-9. No review raised them, and each had listed the slow rows of
+  that crate as not run.
+- **2027-01-02, PR 11711** (ONEROUND, single, full). One probe row refuses at the
+  least ε since its merge. Also, a fuzz row that the PR added is red at a seed
+  where the kernel is right: its judge counts one root for a touch that has two
+  within ε
+  (`work/oneround/main-red-a-circles-crossing-of-a-cone-is-missed-at-a-seed.md`).
+  The review raised neither.

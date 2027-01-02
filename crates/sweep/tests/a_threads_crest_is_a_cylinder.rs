@@ -71,7 +71,7 @@ fn cylinders(swept: &ScrewSwept<f64>) -> Vec<Option<(f64, bool)>> {
 /// fits, and each is off its screw by more than such a tolerance beside the
 /// crest, so whether the bar meets it is undecided, or by which side an edge
 /// of it leaves the bar
-/// (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`).
+/// (`work/finethread/a-thread-is-seldom-cut-at-a-loose-tolerance.md`).
 fn shanked(
     what: &str,
     thread: &AtRestBody<f64>,

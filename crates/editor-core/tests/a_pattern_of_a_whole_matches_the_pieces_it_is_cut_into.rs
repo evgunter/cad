@@ -429,7 +429,7 @@ fn a_pattern_of_a_seam_finds_each_stretch_of_it() {
         }
         name(EntityKind::Edge, path)
     };
-    let top = face(vec![RoleSeg::Cap(CapEnd::End)]);
+    let top = face(vec![editor_core::test_support::synthetic_cap(CapEnd::End)]);
     let wall = face(vec![RoleSeg::LoftWall(Vec::new())]);
     let seam = RoleSeg::Seam {
         a: top.clone().into(),
