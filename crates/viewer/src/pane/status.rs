@@ -1528,6 +1528,26 @@ mod tests {
         );
     }
 
+    /// **Two axes that pass beside neither part say how far off both it
+    /// is**, after how near they pass.
+    ///
+    /// Red if `readout_said` drops either number.
+    #[test]
+    fn axes_that_pass_off_both_parts_say_how_far_off() {
+        let fixture = measure_fixture();
+        let mut row = fixture.row(fixture.distance);
+        let Some(Readout::Value(value)) = row.readout else {
+            panic!("the premise: a measure with a value");
+        };
+        let off = nodes::Computed {
+            canonical: 4.0,
+            ..value
+        };
+        row.readout = Some(Readout::Passes { value, off });
+        let painted = landed(|ui| status_shown(ui, &row, &Theme::DEFAULT));
+        beside_the_lead(&painted, find(&painted, "0.0125 m, 4 m off the parts"));
+    }
+
     /// **The value is written in the kind its dimension is**: an
     /// angle in the notation's angle unit, not a length.
     ///

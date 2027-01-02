@@ -1,7 +1,7 @@
 # Axes: what the second PR builds
 
 The rule is ERROR-DESIGN E3. This says the words, the two readings and what
-moves, before any of it is built. `plan.md` has the order of the PRs.
+moves. `plan.md` has the order of the PRs.
 
 ## 1. The words
 
@@ -9,7 +9,7 @@ moves, before any of it is built. `plan.md` has the order of the PRs.
 |---|---|---|
 | `offset(p, from axis of a)`, `p` a vertex or a point pose | `Offset { of: Cell(p), from: a }` | how far `p` stands from the line |
 | `offset(project(x, onto axis of b), from axis of a)` | `Offset { of: Project { of: [x, …], onto: b }, from: a }` | how far the stretch of `b` beside `x` stands from `a`'s line |
-| `min distance(axis of a, axis of b)` | `MinDistance { a, b }` | how near the two endless lines pass |
+| `min distance(axis of a, axis of b)`, or a point and an axis | `MinDistance { a, b }` | how near the two endless lines pass |
 
 - **`from` is an axis in this PR.** A plane, a face and the rest come with PR 2,
   in the same variant. `gap` keeps them until then.
@@ -49,16 +49,28 @@ common perpendicular.
   So just past the limit the number is wrong by up to 50,000ε, with nothing to
   say so. The error is about `x·u/sin`, `u` the unit roundoff: the direction of
   the common perpendicular is known only to `u/sin`.
-- *So a second verdict*: `x·u/sin`, with its constant, is decided zero, else the
-  measure refuses as "too nearly parallel to say how near they pass" and offers
-  the offset of a projection. `x` is the stored separation across the lean,
-  taken at each face's own middle and not where its carrier is stored.
+- *So a second verdict*, and it is a length: how far the place where the lines
+  pass closest stands from the middle of each part's stretch, `x/sin`, is decided
+  less than the run's rounding reach (`tolerance::rounding_reach`, `R`), past
+  which a position is known to no better than ε. Past it the measure refuses,
+  says how far off the place is, and offers the offset of a projection.
 - **Against the kernel's `AxesMeet`.** It is decided on the same gap, so it has
-  the same error. It needs the lines not parallel over the operation's region
-  `R`, so its sine is past `ε/R`, and the error is under ε while `x·R < ε²/u`:
-  0.01 m² at ε 1e-9, which is two struts 100 mm long and 100 mm apart. Past that
-  the kernel's own row may rest on rounding, and the measure refuses to say it.
-  *The bound is arithmetic; a row at the edge has to show it.*
+  the same error. A crossing of two rods of radius `r` needs their surfaces to
+  meet, so the axes stand up to `2r` apart and the place up to `2r/sin` off. The
+  measure refuses past `R`, 2,500 km at ε 1e-9. So at 2,500 km a strut's lean is
+  4e-8 for `r` 50 mm and 8e-5 for `r` 100 m.
+- *The union refuses long before that.* Two rods that lean and cross, joined:
+
+  | radius, length | keeps its `AxesMeet` rows at | refuses at |
+  |---|---|---|
+  | 0.05 m, 1 m and 0.1 m | 1e-2 | 1e-4 and every lean tried below it |
+  | 0.5 m, 1 m | 1e-2 | 1e-3 and below |
+  | 10 m, 20 m; 100 m, 200 m | not tried above 1e-3 | 1e-3 and below |
+
+  Nearly all of them say "where the surfaces of a face of each solid meet is
+  undecided". So no row that the kernel keeps today is one that the measure
+  refuses. When the union reads leaner crossings, `AxesMeet` has to ask the same
+  question of the place where it decides, or it will rest on rounding.
 
 **The leaning pins** (10 mm apart, lean 1e-6): `min distance` still reads 0, since
 the lines do meet 10 km off, and the report says how far off both parts that is.
@@ -81,16 +93,15 @@ then the longer face's order refuses, and the other one says the row.
 - Document and evaluation (TALLY), at-rest rows and quieting (ATREST), Python and
   its stub (BIND, PYDOOR), the viewer's measure tool.
 - A file that holds a `Distance` over an axis refuses at load by name, as
-  `min_clearance` does. No converter: none of the committed `.cad` files has been
-  found to hold one, and the PR checks that.
+  `min_clearance` does. No converter: none of the 418 committed `.cad` and
+  `.json` files holds a `Distance` at all.
 - Not in it: stretches as `min` or `max` (their ends need bounds from both sides,
   REFS' PR 11359), a round face from an axis, and parts as operands of
   `min distance` (PR 4).
 
-## 5. Questions
+## 5. Rulings
 
-1. **The second verdict**: the item asks for the session box as the lever. I add
-   the refusal above, since the lever alone gives wrong numbers. Is that within
-   the item, or does it want a designer?
-2. **`offset(vertex, from axis)`** replaces `distance(vertex, axis)`. E3 names
-   both as values. I take `offset`, so that one length has one word.
+1. The second verdict is within the item, as a length and not as a bound on the
+   error.
+2. Both `min distance(p, axis)` and `offset(p, from axis)` exist. They read one
+   number, since a point is its own extreme.

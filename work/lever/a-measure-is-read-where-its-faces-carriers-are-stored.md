@@ -17,15 +17,12 @@ the code does instead.
 **What happens today** (`crates/editor-core/src/eval/measure.rs`), at ε 1e-9:
 
 - **Two flat faces are done**: `gap` and `distance` read the second over
-  itself, by its spread and its mean. Two axes, and a round face over a flat
-  one, still lever the tilt at the sum of both faces' reach from where their
-  carriers are stored (`arm`), and read the number there.
-- `pose_distance` answers two axes that are not parallel with the length
-  of their common perpendicular. Two pins of radius 2 mm and 1 cm long
-  that stand 10 mm apart, one leaning toward the other by 1e-6 rad, read
-  0, since the lines meet 10 km off. An assertion of at most 1 mm holds,
-  and one of at least 9 mm is violated.
-
+  itself, by its spread and its mean. A round face, over a flat one or
+  another round one, still levers the tilt at the sum of both faces' reach from
+  where their carriers are stored (`arm`), and reads the number there.
+- **Axes are done**: `offset` of a point or of a projection from an axis, and
+  `min distance` of two axes or of a point and an axis, which says how far off
+  the parts it is reached. `distance` reads no axis.
 - `gap` answers for every point between two flat faces, and for the lowest
   end of an edge over a face (`face_reads_edge`), while the same edge over a
   plane pose has to be parallel to it (`line_off_plane`).
@@ -45,10 +42,10 @@ the code does instead.
   and circular edges, and bounds on splines, which serve a bare `offset` and
   not a `min` that is reached at an end. It reads built geometry, so only a
   measure takes it. The viewer writes it from two picks.
-- A finding that says two axes are one mints the projected form, and accepts
+- *(Built.)* A finding that says two axes are one mints the projected form, and accepts
   it in either order. The kernel decides such a row over the parts, and a lean
   that is within ε there can be past it further out.
-- Where `min distance` of two axes is reached off both parts, the report says
+- *(Built.)* Where `min distance` of two axes is reached off both parts, the report says
   how far off.
 - `b` as several faces, with a pick that takes a round wall whole: a circle's
   wall is built as two halves, and a pin 1 mm off centre in its bore reads
@@ -66,14 +63,10 @@ the code does instead.
 - *(Built for a flat `b`.)* The mean, at `b`'s area centroid. An error in the centroid moves the number
   by at most the tilt times that error, so where there is no closed form a
   sum serves. At a dual scalar the rate is the mean's.
-- `min distance` of two axes, with its place. Its lever is the session box,
-  and nearly parallel axes are badly conditioned: measure how far rounding
-  moves the number just past the limit. It has to read wherever
-  the kernel records `AxesMeet`, which decides "not parallel" over the
-  operation's region, and may ask nothing about where the lines pass closest.
-  The two have to share that reading, or this one be no stricter.
-  `axes_parallel` and the `coaxial` flag in `checks/at_rest.rs` go, since they
-  tell apart the two things that one `distance` means today.
+- *(Built.)* `min distance` of two axes, with its place. It refuses where that
+  place is past the run's rounding reach. The kernel's `AxesMeet` does not ask
+  that, and every union tried refuses at leans far from that limit
+  (`analysis/lengths/axes.md`).
 - Both rates of a `min` or a `max` where several points are the extreme
   (`work/atrest/an-f64-dual-tangent-carries-left-and-right-slopes.md`), and no
   `rss` over a parameter whose two rates differ.

@@ -305,10 +305,29 @@ class TestTheClosedForms(unittest.TestCase):
         self.assertEqual(repr(primitive), "MeasurePrimitive.min_distance(…)")
         node = doc.insert(Node.measure(primitive))
         self.assertAlmostEqual(measured(doc, node).value, 2 * offset, places=12)
+        self.assertIsNone(measured(doc, node).off_parts)
         with self.assertRaises(EditError) as refused:
             doc.insert(Node.measure(MeasurePrimitive.distance(a, b)))
         self.assertEqual(refused.exception.variant, "slot_var_kind")
         self.assertIn("offset(project(", str(refused.exception))
+
+    def test_axes_that_cross_say_how_far_off_both_parts_they_pass(self):
+        """One axis runs along z and one along y, 0.6 m
+        away across both. They pass closest 1.5 m over the one cylinder
+        and 0.5 m past the end of the other."""
+        doc = Doc()
+        up = cylinder(doc, -0.30, 0.1)
+        along = placed(
+            doc,
+            cylinder_body(doc, 0.30, 0.1),
+            Frame.rotate_then_translate((1.0, 0.0, 0.0), 90 * deg, (0 * m, 1 * m, 2 * m)),
+        )
+        ev = evaluate(doc)
+        axes = [PoseDef.axis(node, wall(ev, node)) for node in (up, along)]
+        for pair in (axes, axes[::-1]):
+            read = measured(doc, doc.insert(Node.measure(MeasurePrimitive.min_distance(*pair))))
+            self.assertAlmostEqual(read.value, 0.6, places=12)
+            self.assertAlmostEqual(read.off_parts.meters, 0.5, places=12)
 
     def test_a_part_is_projected_onto_its_axis_as_a_face_as_faces_or_whole(self):
         """One number however the part is named, and a point's offset is

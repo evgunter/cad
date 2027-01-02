@@ -57,10 +57,19 @@ fn read(
     primitive: MeasurePrimitive<u32>,
     refs: Vec<Operand>,
 ) -> Result<f64, String> {
+    passes(doc, primitive, refs).map(|(value, _)| value)
+}
+
+/// [`read`], with how far off both parts two axes pass.
+fn passes(
+    doc: &ProfileDoc,
+    primitive: MeasurePrimitive<u32>,
+    refs: Vec<Operand>,
+) -> Result<(f64, Option<f64>), String> {
     let (doc, measure) = fixture::measure_node(doc, primitive, refs);
     let ev = run(&doc);
     match ev.value(measure).map(|v| &v.payload) {
-        Some(ValuePayload::Measure { value, .. }) => Ok(*value),
+        Some(ValuePayload::Measure { value, off, .. }) => Ok((*value, *off)),
         Some(other) => panic!("a measure: {}", other.kind_name()),
         None => Err(refusal(&ev, measure).to_string()),
     }
@@ -84,9 +93,10 @@ fn close(got: f64, want: f64, what: &str) {
 /// are 2 mm long and stand 10 mm apart, and one leans toward the other so
 /// that its stretch moves by a tenth of ε: each one's offset from the
 /// other's axis is 10 mm, and the `min distance` of the two lines is 0
-/// where they meet, hundreds of metres off or more. At an ε so small that
-/// the place is past the run's rounding reach, the `min distance` refuses,
-/// says how far off it is, and offers the offset.
+/// where they meet, hundreds of kilometres off at ε 1e-9, and says how far
+/// that is off both pins. At an ε so small that the place is past the run's
+/// rounding reach, the `min distance` refuses, says how far off it is, and
+/// offers the offset.
 ///
 /// *Breaks if* an offset is read where the lines are stored or pass
 /// closest, or the `min distance` reads a number past the reach.
@@ -99,10 +109,13 @@ fn two_pins_that_lean_a_little_stand_apart_and_their_lines_meet() {
         let got = read(&doc, AXES_APART, axes_apart(of, from)).expect("a stretch along the axis");
         close(got, apart, "the pins' offset");
     }
-    let least = read(&doc, LEAST, vec![axis(a), axis(b)]);
+    let least = passes(&doc, LEAST, vec![axis(a), axis(b)]);
     let away = apart / lean;
     if away < 0.9 * Tol::witness().rounding_reach().get() {
-        close(least.expect("within the reach"), 0.0, "the lines meet");
+        let (least, off) = least.expect("within the reach");
+        close(least, 0.0, "the lines meet");
+        let (off, want) = (off.expect("two axes that lean"), away - 0.5 * long);
+        assert!((off - want).abs() < 1e-6 * want, "{off}, for {want}");
     } else {
         let why = least.expect_err("past the reach");
         assert!(
@@ -115,7 +128,7 @@ fn two_pins_that_lean_a_little_stand_apart_and_their_lines_meet() {
 /// **Two struts at 20° pass at a length and have no offset.** Each is cut
 /// back four radii from where their axes pass closest, so that place is
 /// beside neither: struts whose axes meet read 0, and ones held 1 mm past
-/// each other read 1 mm. Neither strut's stretch of its axis stands at one
+/// each other read 1 mm, and each says that it is four radii off both. Neither strut's stretch of its axis stands at one
 /// distance from the other's axis, so the offset refuses either way.
 ///
 /// *Breaks if* a `min distance` is taken between the stretches, or the
@@ -131,11 +144,9 @@ fn two_struts_that_cross_off_their_ends_pass_at_a_length_and_have_no_offset() {
         let (doc, [a, b]) = pair(r, h, &leant(turn, to));
         for (x, y) in [(&a, &b), (&b, &a)] {
             let axes = vec![axis(x.clone()), axis(y.clone())];
-            close(
-                read(&doc, LEAST, axes).expect("the lines pass near the parts"),
-                past,
-                "the struts' axes",
-            );
+            let (least, off) = passes(&doc, LEAST, axes).expect("the lines pass near the parts");
+            close(least, past, "the struts' axes");
+            close(off.expect("two axes that lean"), back, "off both struts");
             let why = read(&doc, AXES_APART, axes_apart(x, y)).expect_err("a stretch that leans");
             assert!(why.contains("offset"), "{why}");
         }
@@ -149,11 +160,9 @@ fn two_struts_that_cross_off_their_ends_pass_at_a_length_and_have_no_offset() {
 fn parallel_axes_pass_at_their_separation_and_a_point_has_one_distance_from_a_line() {
     let (doc, [a, b]) = pair(0.001, 0.02, &leant(0.0, [0.006, 0.008, 0.5]));
     let (from, line) = (axis(a), axis(b.clone()));
-    close(
-        read(&doc, LEAST, vec![from.clone(), line]).expect("parallel"),
-        0.01,
-        "two parallel axes",
-    );
+    let (least, off) = passes(&doc, LEAST, vec![from.clone(), line]).expect("parallel");
+    close(least, 0.01, "two parallel axes");
+    assert_eq!(off, None, "parallel lines pass closest everywhere");
     let corner = SitedRef::new(
         b.at,
         editor_core::test_support::selected(
