@@ -1403,10 +1403,10 @@ rather than guessing.
 **A file states its topology exactly and its numbers to ε_in.** Which
 faces meet at an edge or a vertex is not rounded; where each face lies
 is. So the body built has the file's topology, each of its faces lies on
-the surface printed for it to O(ε_in), and its edges and vertices are
-where those surfaces meet. A printed curve or point between surfaces
-says which piece of their intersection is meant, and not where the
-intersection lies.
+the surface printed for it to O(ε_in), each of its vertices lies within
+ε_in of its print, and its edges are where those surfaces meet. A
+printed curve says which piece of their intersection is meant, and not
+where the intersection lies.
 
 1. **Surface recognition**: an imported NURBS within ε_in of an analytic
    surface is promoted to it. Every placement is built by ISO 10303-42's
@@ -1420,11 +1420,16 @@ intersection lies.
    parameter) is then built from the description by the kernel's own
    constructions and certified at ε; no value the file printed becomes a
    cache.
-   - How far the built edge or vertex stands from its print is reported
-     and decides nothing, since it grows without limit as the surfaces
-     near tangency. *Not yet:* a vertex is held to ε_in of the corner
-     built, and some edges to ten times that
+   - **A vertex is built within ε_in of its print.** Where its surfaces
+     as printed meet farther off, which they do at small angles, healing
+     moves them. *Not yet:* such a vertex refuses
      (`work/importgate/a-vertex-near-every-surface-refuses-past-the-files-band-from-their-corner.md`).
+   - **An edge runs where its surfaces meet between its vertices.** A
+     straight edge is then within ε_in of its print too. A curved one may
+     stand farther off where its surfaces meet at a small angle, since no
+     movement of two surfaces follows a fitted curve. That distance is
+     reported. *Today's means:* a limit of ten times ε_in on it, for an
+     edge built in closed form.
    - Surfaces that the file's band does not tell apart over the faces
      that meet there do not say where they meet, and a print may answer
      to two pieces or two corners. Both are the file's ambiguity, and
@@ -1432,13 +1437,17 @@ intersection lies.
    - Where the surfaces leave a vertex free along a curve, its print is
      all that places it.
 3. **Healing**: a relation between surfaces that the topology states
-   (those around a vertex share its point), or that reads Zero at the
-   file's band (tangent, coaxial, axis-normal, two records of one
-   locus), is made exact. The surfaces of each connected class of such
-   relations move together and least: by the smallest movement of their
+   (those around a vertex share one point, within ε_in of its print), or
+   that reads Zero at the file's band (tangent, coaxial, axis-normal,
+   two records of one locus), is made exact. The surfaces of each
+   connected class of such relations move together and least: by the smallest movement of their
    faces that makes every relation of the class true and keeps each that
    already held at ε. So the file's order decides neither whether a
    class heals nor where it goes. Each move is reported.
+   - A class that no such movement within ε_in satisfies refuses. That
+     need not be the file's fault: a writer whose vertices stand off its
+     own surfaces can state one. So the refusal blames no one, and names
+     the ε_in at which the file would read.
    - *Today's means:* one construction for each relation, from a closed
      catalogue, which moves the later record. *Not yet:* the joint
      solve, for the planes around a vertex first
