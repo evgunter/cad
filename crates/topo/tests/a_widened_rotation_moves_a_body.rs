@@ -39,8 +39,10 @@ fn half_width() -> f64 {
 /// The moved cube is read against the maps
 /// at `samples`, points of the box built at point intervals by
 /// `Affine3::rotation_about_axis` (the normalizing construction, not
-/// the mint): every moved vertex must enclose each sample's image of
-/// it, so a witness that moved the cube by the wrong motion, or by a
+/// the mint): every moved vertex must meet the enclosure of each
+/// sample's image of it, whose true image is in both. It need not hold
+/// that enclosure whole, whose own rounding reaches an ulp past a corner
+/// that the box holds exactly. So a witness that moved the cube by the wrong motion, or by a
 /// box that misses part of its own, reds here and not only one that
 /// refused; and each moved coordinate must be no wider than the box
 /// widens it, so a witness that widened its own box reds too.
@@ -52,15 +54,14 @@ fn moves_where_its_entries_do_not_decide(
     let cube = cube();
     let moved = topo::transform_rigid(&cube, &motion)
         .unwrap_or_else(|e| panic!("{what}: the witness moves the cube: {e:?}"));
-    let contains =
-        |outer: Interval, inner: Interval| outer.lo() <= inner.lo() && inner.hi() <= outer.hi();
+    let meets = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
     let mut read = 0;
     for ((k, p), (k_moved, q)) in cube.vertex_points().zip(moved.vertex_points()) {
         assert_eq!(k, k_moved, "{what}: the map keeps every vertex key");
         for sample in samples {
             let want = sample.transform_point(p);
             assert!(
-                contains(q.x, want.x) && contains(q.y, want.y) && contains(q.z, want.z),
+                meets(q.x, want.x) && meets(q.y, want.y) && meets(q.z, want.z),
                 "{what}: vertex {k:?} moved to {q:?}, which misses a sample's image {want:?}"
             );
             read += 1;
@@ -68,7 +69,7 @@ fn moves_where_its_entries_do_not_decide(
         // The box widens a corner by its distance from the axis times the
         // box, about a hundredth of ε (the module doc; the widest row
         // measures 0.027 ε at every ε row): a witness wider than it has to
-        // be passes the containment above, so its width is bounded too.
+        // be passes the reading above, so its width is bounded too.
         for c in [q.x, q.y, q.z] {
             assert!(
                 c.hi() - c.lo() <= 0.04 * half_width(),

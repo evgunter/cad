@@ -1252,11 +1252,16 @@ fn mirror_the_lower_half_across(
         .map(|[x, y, z]| [x, y, z.min(MID_Z)])
         .collect();
     let want = reflected_in_z(&lower, MID_Z);
+    // Each wanted corner has one built corner of its own within `within`:
+    // two sorted lists would pair by a coordinate's last place.
+    let mut left = built.clone();
     let close = built.len() == want.len()
-        && built
-            .iter()
-            .zip(&want)
-            .all(|(g, w)| g.iter().zip(w).all(|(a, b)| (a - b).abs() <= within));
+        && want.iter().all(|w| {
+            left.iter()
+                .position(|g| g.iter().zip(w).all(|(a, b)| (a - b).abs() <= within))
+                .map(|at| left.swap_remove(at))
+                .is_some()
+        });
     assert!(
         close,
         "the image is the lower half reflected across z = {MID_Z}: {built:?} vs {want:?}"

@@ -18,3 +18,18 @@ Three editor-core slow rows moved on main for a cause other than `path_sweeps`. 
 PR 8879 pins all three at main's values, unjudged, and each re-pinned table cites this row. Bisect the first-parent range from `8b164f8e9c` (the merge carrying `76ae662983`, the last commit that touches the perf2 and edit_placement pins) to `059359cd12`, then name the merge and its owner. That one merge moved all three rows is assumed, not shown: bisect each row on its own, and expect more than one cause. That owner judges whether the new text, names and placements are right, and moves this row onto its own slate. Reproduce with `cargo nextest run -p editor-core --ignore-default-filter -E 'test(/^(perf2_name_keying_differential|edit_placement_corpus_bits|name_words_corpus)::/)'`, and remove `path_sweeps::document()` from `corpus::documents` to compare.
 
 Filed by the GREEN path-sweeps lane.
+
+## 2027-01-02 (BOXFINISH): four placements are off their pins again
+
+`every_corpus_placement_places_its_body_by_the_pinned_bits` is red on main at the default ε (nightly 53253741203,
+main bc01f4d6e92), on four of its 132 placements. Read on 2026-12-28 with main 68e3d227de6 and on 2027-01-02 with
+main f563aab9b16, at ε 1e-9:
+
+| document | node | computed | pinned |
+|---|---|---|---|
+| `heat_sink` | 6 | `0x0552548b444cc58d` | `0xc7e5be17b0d619ed` |
+| `crossing_slots` | 10 | `0x030f039495bdc1e8` | `0x534acbe4fa022e68` |
+| `nested_islands_105` | 14 | `0x60a3d20457d4b763` | `0xa40a239781375713` |
+| `nested_islands_106_depth1` | 14 | `0x475486c469ede348` | `0xd500772a9211c128` |
+
+Which merge moved them is not looked for.

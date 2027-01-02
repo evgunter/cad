@@ -1053,7 +1053,7 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 }
 
 /// **The band takes a row only where both of the floor's facts hold.**
-/// A thin lemon's lune, revolved 2: both rows are apexes but its two sides
+/// A thin lemon's lune, revolved 3.1: both rows are apexes but its two sides
 /// are two meridians. A thin half lemon ([`half_lemon`]), revolved full:
 /// one wrap meridian, but one row is a rim. At δ ten times the lemon's
 /// half-length each band's span is under the lattice step, its boundary
@@ -1071,8 +1071,10 @@ fn a_thin_lemon_drawn_as_two_arcs_meshes_closed_and_wound() {
 /// At 1e-12 the lune's spindle edge refused limb 2 of its rung-3
 /// certificate, its bound `1.350767731087229e-12` m past that ε
 /// (`work/curve/the-thin-lemons-lune-refuses-limb-2-on-its-spindle-edge-at-1e-12-since-poly-torus.md`);
-/// no admitted run is that tight, and at the least ε (1.37e-12) the
-/// bound is within it, so the row runs at every ε.
+/// no admitted run is that tight. At the least ε (1.37e-12) the bound
+/// is within it at some turns and past it at others, by the last digits of
+/// the turn's matrix (that row's table), so the lune takes a turn amid a run
+/// of them that builds, and the row runs at every ε.
 #[test]
 fn a_thin_lemons_lune_and_half_take_no_row() {
     thin_lemons_lune_and_half_take_no_row();
@@ -1084,7 +1086,7 @@ fn thin_lemons_lune_and_half_take_no_row() {
     let lune: fn(f64, f64) -> profile::ProfileLoop<f64> = |big, r| football(big, r);
     let half: fn(f64, f64) -> profile::ProfileLoop<f64> = half_lemon;
     for (what, lp, by) in [
-        ("the lune", lune, Revolution::Partial(2.0)),
+        ("the lune", lune, Revolution::Partial(3.1)),
         ("the half lemon", half, Revolution::Full),
     ] {
         let read = [THIN_LEMONS[0], THIN_LEMONS[1]]

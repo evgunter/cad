@@ -25,6 +25,11 @@ use editor_core::Node;
 /// row is added with every placement the registry gains.
 /// The PR that moves a row says which copies moved, by how many points
 /// and why.
+///
+/// A turn's diagonal that names its cosine once (`Mat3::rodrigues`) moved
+/// eight: five of `die_composed_tour`'s, `hollow_tube_elbow`'s and both of
+/// `path_sweeps`', whose documents' vertices moved by at most 1.2e-16,
+/// 5.6e-17 and 8.9e-16 m.
 // Main's for the eighteen documents that moved apart from `path_sweeps`,
 // unjudged: `work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`.
 const PINNED: &[(&str, usize, u64)] = &[
@@ -121,10 +126,10 @@ const PINNED: &[(&str, usize, u64)] = &[
     ("die_composed_tour", 9, 0x18ede71c119a2fae),
     ("die_composed_tour", 10, 0xa84f84c7c1b15222),
     ("die_composed_tour", 11, 0x9e195781db5b3c66),
-    ("die_composed_tour", 12, 0x6717805376bf7420),
-    ("die_composed_tour", 13, 0xb498d8652fdc2f88),
-    ("die_composed_tour", 14, 0xdad7dc3b47eaf4fe),
-    ("die_composed_tour", 15, 0x69a1bb6bba2164a6),
+    ("die_composed_tour", 12, 0x49e082a08761dfcc),
+    ("die_composed_tour", 13, 0x6d5f9461a9f2f54c),
+    ("die_composed_tour", 14, 0x3574ebed41062796),
+    ("die_composed_tour", 15, 0xa7aa062396092e8e),
     ("die_composed_tour", 16, 0xffbcb7436449c2ee),
     ("die_composed_tour", 17, 0xd2f3cc87bb009f52),
     ("die_composed_tour", 18, 0x6436dbbe736c4a8e),
@@ -135,7 +140,7 @@ const PINNED: &[(&str, usize, u64)] = &[
     ("die_composed_tour", 23, 0xba5af48182f1936a),
     ("die_composed_tour", 24, 0xd5e5838a3551a062),
     ("die_composed_tour", 25, 0x193bd5ddead38536),
-    ("die_composed_tour", 30, 0xfc5461a9c886f1d9),
+    ("die_composed_tour", 30, 0x7d38146180146f51),
     ("plate_param", 4, 0xa6ba759a38735748),
     ("plate_param", 6, 0xfbf94d36374f5fe4),
     ("kiss_carry", 4, 0x1dad861844ef5088),
@@ -143,7 +148,7 @@ const PINNED: &[(&str, usize, u64)] = &[
     ("kiss_carry", 10, 0x37c6606d212920f0),
     ("tube_ring", 1, 0x0b801139be9bea1b),
     ("tube_arc", 1, 0xd4a5c8b2689d2b0d),
-    ("hollow_tube_elbow", 1, 0xea6e8d074f9d264b),
+    ("hollow_tube_elbow", 1, 0xec62c8bade563a3a),
     // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points, so the same points, bit for bit, land in another arena order.
     ("hollow_tube_ring", 1, 0xcbd018234b7928af),
     ("reshaped_rod", 3, 0xd58e32936d31f898),
@@ -161,8 +166,8 @@ const PINNED: &[(&str, usize, u64)] = &[
     ("revolves_on_one_axis", 4, 0x2c9fcfd1cd532f4c),
     // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points, so the same points, bit for bit, land in another arena order.
     ("revolves_on_one_axis", 6, 0x13d127cbcd3fb748),
-    ("path_sweeps", 6, 0xd6a027b25e5acc48),
-    ("path_sweeps", 7, 0xf1477117b9d4ecfc),
+    ("path_sweeps", 6, 0xb67e9bea077987b4),
+    ("path_sweeps", 7, 0x136bd4a89c6fe5ec),
 ];
 
 #[test]

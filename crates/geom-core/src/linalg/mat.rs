@@ -140,51 +140,29 @@ impl<T: Real> Mat3<T> {
     ///
     /// Evaluation order (fixed, D9), with `(s, c) = angle.sin_cos()` and
     /// `t = 1 − c`: each off-diagonal entry is `((t·nᵢ)·nⱼ) ± (s·nₖ)` and
-    /// each diagonal entry is `(t·(nᵢ²)) + c`, exactly as parenthesized.
-    /// The diagonal's square is the tight square (`powi(2)`), taken
-    /// before the `t` scale: at `Interval` the plain `(t·nᵢ)·nᵢ` treats
-    /// the two `nᵢ` factors as independent, so an axis component whose
-    /// enclosure straddles zero gives the diagonal a spurious sign
-    /// excursion. Unlike the off-diagonals — genuine mixed products,
-    /// which stay as written — the diagonal is a scaled square, and `t`
-    /// is arbitrary, so this association is not the `f64` product's:
-    /// the two differ by a rounding and that difference is visible in
-    /// `f64` output.
+    /// each diagonal entry is `1 − (t·((nⱼ²) + (nₖ²)))`, `j` and `k` the
+    /// other two in cyclic order, exactly as parenthesized. Over a unit axis
+    /// that is the `t·nᵢ² + c` of the Rodrigues form (`nᵢ² + nⱼ² + nₖ² = 1`,
+    /// which the normalization makes an identity of the components as
+    /// expressions too), and it names the cosine and each component once. So a
+    /// coordinate along the axis is kept whole at every angle, where
+    /// `(1 − c) + c` encloses it as wide as twice the cosine over a box of
+    /// angles. The off-diagonals name `c` and `s` once each already.
+    /// The squares are the tight square (`powi(2)`): at `Interval` a plain
+    /// product treats its two factors as independent, so an axis component whose
+    /// enclosure straddles zero gives the diagonal a spurious sign excursion.
     /// Orthogonality and unit determinant hold to rounding, not exactly.
     ///
-    /// **The diagonal's width floor at exact angles is the backend's,
-    /// not this spelling's.** At `Interval` the entry `t·nᵢ² + c` is
-    /// wide even at an exact angle, and the width is the SUM of two
-    /// enclosures: `t = 1 − cos θ`'s — at `θ = 0` the backend's `cos`
-    /// encloses `[0.9999999999999996, 1]`, so `t` encloses
-    /// `[0, 4.44e-16]` where its true value is exactly zero — and
-    /// `cos`'s own, the same `4.44e-16`, which `+ c` adds back whatever
-    /// `t` did. So the entry is `8.88e-16` wide on the axis and the
-    /// respell that removes the first term does not remove the sum:
-    /// building `t = 2·sin²(θ/2)` alone recovers **0 %** of the width
-    /// of `R·p` at a `RevolvedPoint` start sample (`θ = 0`) — the
-    /// near-unit sum still rounds outward by an ulp — and is **WORSE
-    /// at its full-period sample** (`θ = 2π`: 133 % of the shipped
-    /// width — the diagonal narrows there too, to `7.77e-16`, so the
-    /// growth is the off-diagonals', where the half-angle
-    /// `s = 2·sin(θ/2)·cos(θ/2)` is wider than `sin θ` at that point);
-    /// building both `t` and `c = 1 − t` from the
-    /// half angle recovers **~17 %** at the start sample and **0 %** at
-    /// full period, where the diagonal narrows (`8.88e-16` to
-    /// `6.66e-16`) and `R·p` does not move at all. The irreducible part
-    /// is the backend's `cos` enclosure at exact angles, which no
-    /// arrangement of these operations reaches. Nothing computes with
-    /// these numbers; their register is
-    /// `crates/geom-core/tests/cert3_evidence.rs`'s `#[ignore]`d rows
-    /// (`start_sample_residue_decomposition`), which print the three
-    /// spellings side by side, and this paragraph is the one home of
-    /// the decomposition. The same floor is why
-    /// [`Self::identity_minus_rotation_about`] DOES take the half-angle
-    /// forms: there the entry's true value vanishes with the angle, so
-    /// the `4.44e-16` floor would be the entry's whole value and the
-    /// half angle is load-bearing; here the entry's value is near one,
-    /// `+ c` swamps the same floor, and the half angle buys a sixth at
-    /// best.
+    /// **At an exact angle an entry across the axis is as wide as the backend's
+    /// cosine**, `4.44e-16` at `θ = 0` and at a full period. The half angle,
+    /// `t = 2·sin²(θ/2)`, narrows that entry and widens the sine's, and in the
+    /// Rodrigues form it encloses `R·p` wider than this at a `RevolvedPoint`'s
+    /// first and last sample (`2.22e-15` at best against `1.55e-15`).
+    /// [`Self::identity_minus_rotation_about`] does take it: its entries
+    /// vanish with the angle, so the floor would be the entry's whole value,
+    /// where here the entry's value is near one. The instrument is
+    /// `crates/geom-core/tests/cert3_evidence.rs`'s `#[ignore]`d
+    /// `start_sample_residue_decomposition`.
     pub fn rotation_about(axis: Vec3<T>, angle: T) -> Self {
         Self::rodrigues(axis.normalize(), angle)
     }
@@ -216,10 +194,23 @@ impl<T: Real> Mat3<T> {
         let (s, c) = angle.sin_cos();
         let t = T::one() - c;
         let (x, y, z) = (n.x, n.y, n.z);
+        let [xx, yy, zz] = [x, y, z].map(|component| component.powi(2));
         Self::from_cols(
-            Vec3::new(t * x.powi(2) + c, t * x * y + s * z, t * x * z - s * y),
-            Vec3::new(t * x * y - s * z, t * y.powi(2) + c, t * y * z + s * x),
-            Vec3::new(t * x * z + s * y, t * y * z - s * x, t * z.powi(2) + c),
+            Vec3::new(
+                T::one() - t * (yy + zz),
+                t * x * y + s * z,
+                t * x * z - s * y,
+            ),
+            Vec3::new(
+                t * x * y - s * z,
+                T::one() - t * (zz + xx),
+                t * y * z + s * x,
+            ),
+            Vec3::new(
+                t * x * z + s * y,
+                t * y * z - s * x,
+                T::one() - t * (xx + yy),
+            ),
         )
     }
 
@@ -520,31 +511,19 @@ mod tests {
         }
     }
 
-    /// The diagonal is `(t·nᵢ²) + c`, **bit-exactly and not
-    /// `((t·nᵢ)·nᵢ) + c`** — the association the doc comment states, at
-    /// an input that can tell the two apart.
+    /// The diagonal is `1 − t·(nⱼ² + nₖ²)`, **bit-exactly and not
+    /// `(t·nᵢ²) + c`** — the form that the doc comment states, at an input that
+    /// can tell the two apart.
     ///
-    /// `t = 1 − cos θ` is arbitrary, so the two spellings differ by a
-    /// rounding on most oblique axes — unlike `vec.rs`'s `±1`-scaled
-    /// twin, which is exact either way.
-    ///
-    /// **DO NOT DELETE THIS AS REDUNDANT. It is the only thing in the
-    /// tree that objects.** Every committed artifact — every golden,
-    /// render, STEP export and k-lint row — rotates about an axis whose
-    /// components are `0` or `±1`, and there
-    /// `(t·0)·0 = t·(0²) = 0` and `(t·1)·1 = t·(1²) = t` make the two
-    /// associations identical. So re-associating this diagonal back
-    /// would move `f64` output for real callers with an **oblique**
-    /// axis while the entire committed corpus stayed byte-identical and
-    /// green. That was measured, not assumed: the conversion that
-    /// introduced this test changed 34.6% of random (θ, axis) diagonals
-    /// and re-cut no golden anywhere.
-    ///
+    /// **DO NOT DELETE THIS AS REDUNDANT.** Every committed artifact — every
+    /// golden, render, STEP export and k-lint row — rotates about an axis whose
+    /// components are `0` or `±1`, where the two agree wherever `1 − c` is
+    /// exact (any turn of up to 60°, a half turn). So a change of the form can
+    /// move `f64` output for real callers with an **oblique** axis while the
+    /// committed corpus stays green.
     /// The tree's one other oblique-axis bit-exact rotation row
-    /// (`editor-core/tests/asm2a_instantiate.rs`) cannot help: its
-    /// oracle re-spells the caller's own expression and so moves with
-    /// the code. **That is a known gap, and this row is what keeps it
-    /// from being a hole**: the discrimination is pinned here instead.
+    /// (`editor-core/tests/asm2a_instantiate.rs`) cannot help: its oracle
+    /// re-spells the caller's own expression and so moves with the code.
     ///
     /// **The angles are swept, not hand-picked.** Whether a given θ
     /// separates the two spellings depends on libm's `sin_cos` to the
@@ -553,7 +532,7 @@ mod tests {
     /// instead that *some* angle in it discriminates each of the three
     /// diagonals, which fails loudly if that ever stops being true.
     #[test]
-    fn rotation_diagonal_takes_the_square_before_the_scale() {
+    fn rotation_diagonal_names_the_cosine_once() {
         // The RAW axis goes in: `rotation_about` normalizes internally,
         // so handing it a pre-normalized vector normalizes twice and the
         // expectation below would be modelling a different axis. (This
@@ -574,25 +553,105 @@ mod tests {
             let (_, c) = <f64 as Real>::sin_cos(theta);
             let t = 1.0 - c;
             let got = [r.c0.x, r.c1.y, r.c2.z];
-            for (i, ni) in [n.x, n.y, n.z].into_iter().enumerate() {
-                let want = t * <f64 as Real>::powi(ni, 2) + c;
+            let squares = [n.x, n.y, n.z].map(|ni| <f64 as Real>::powi(ni, 2));
+            for i in 0..3 {
+                let want = 1.0 - t * (squares[(i + 1) % 3] + squares[(i + 2) % 3]);
                 assert_eq!(
                     got[i].to_bits(),
                     want.to_bits(),
-                    "diagonal {i} at theta={theta}: {} vs documented t*n^2+c {}",
+                    "diagonal {i} at theta={theta}: {} vs documented 1-t*(rest) {}",
                     got[i],
                     want
                 );
-                if want.to_bits() != ((t * ni) * ni + c).to_bits() {
+                if want.to_bits() != (t * squares[i] + c).to_bits() {
                     discriminating[i] = true;
                 }
             }
         }
         assert_eq!(
             discriminating, [true; 3],
-            "no angle in the sweep separates ((t*n)*n)+c from (t*n^2)+c for \
-             every diagonal — this test no longer guards the association"
+            "no angle in the sweep separates (t*n^2)+c from 1-t*(rest) for \
+             every diagonal — this test no longer guards the form"
         );
+    }
+
+    /// **A turn is orthogonal and fixes its axis as an expression**, over a box
+    /// of angles and an axis that is numbers or has a boxed component: each entry
+    /// of `R·Rᵀ − I` and of `R·n − n` is proved zero. The diagonal states the
+    /// axis's own square by the other two, so it rests on their sum being 1 as an
+    /// expression. Red where the axis is not normalized.
+    #[test]
+    fn a_turn_is_orthogonal_and_fixes_its_axis_as_an_expression() {
+        use crate::sym::{ParamSymbol, SymBudget, with_session};
+        use crate::{Expression as _, Interval, Sym, UnitVec3};
+        type S = Sym<Interval>;
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let over = |id, lo: f64, hi: f64| {
+            S::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+        };
+        for axis in [
+            [0.3, -0.7, 0.2],
+            [1.0, 2.0, -3.0],
+            [0.6, 0.0, 0.8],
+            [0.0, 0.0, 1.0],
+        ] {
+            for boxed in [false, true] {
+                let ((), _) = with_session(budget, || {
+                    let mut v = Vec3::from_array(axis.map(S::from_f64));
+                    if boxed {
+                        v.x = over(2, axis[0], axis[0] + 0.01);
+                    }
+                    let n = UnitVec3::along(v).get();
+                    let turn = Mat3::rodrigues(n, over(1, 0.4, 0.7));
+                    let (square, one) = (turn * turn.transpose(), Mat3::<S>::identity());
+                    let left = [
+                        square.c0 - one.c0,
+                        square.c1 - one.c1,
+                        square.c2 - one.c2,
+                        turn * n - n,
+                    ];
+                    for x in left.iter().flat_map(|d| [d.x, d.y, d.z]) {
+                        let zero = x.expression().and_then(|x| x.proves_zero());
+                        assert!(zero.is_some(), "{axis:?}, boxed {boxed}: {x:?}");
+                    }
+                });
+            }
+        }
+    }
+
+    /// **A turn keeps what stands on its axis, whole, over a box of angles**,
+    /// and encloses no entry wider than the cosine: the diagonal names the
+    /// cosine once. Red where it is `(1 − c)·nᵢ² + c`: over a third of a radian
+    /// the axis's own entry is a tenth wide.
+    #[test]
+    fn a_turn_over_a_box_keeps_its_axis_whole() {
+        use crate::Interval;
+        use crate::test_support::RawEnds as _;
+        let k = Interval::from_f64;
+        let angle = Interval::from_bounds(0.1, 0.4);
+        let width = |x: Interval| x.hi() - x.lo();
+        let cosine = width(angle.sin_cos().1);
+        for at in 0..3 {
+            let axis = [0, 1, 2].map(|i| k(if i == at { 1.0 } else { 0.0 }));
+            let turn = Mat3::rotation_about(Vec3::from_array(axis), angle);
+            let diagonal = [turn.c0.x, turn.c1.y, turn.c2.z].map(width);
+            assert!(diagonal[at] < 1e-15, "its own entry: {diagonal:?}");
+            assert!(
+                diagonal.iter().all(|w| *w <= cosine * (1.0 + 1e-12)),
+                "{diagonal:?}"
+            );
+        }
+        let oblique = Vec3::new(k(1.0), k(2.0), k(3.0));
+        let turn = Mat3::rotation_about(oblique, angle);
+        for (entry, share) in [(turn.c0.x, 13.0), (turn.c1.y, 10.0), (turn.c2.z, 5.0)] {
+            assert!(
+                width(entry) <= cosine * share / 14.0 * (1.0 + 1e-12),
+                "{entry:?}"
+            );
+        }
     }
 
     /// The **off-diagonals** of [`Mat3::rotation_about`] are

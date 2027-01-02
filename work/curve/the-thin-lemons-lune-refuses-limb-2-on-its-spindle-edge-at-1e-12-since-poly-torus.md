@@ -51,3 +51,13 @@ or `gh workflow run probe.yml --ref <branch> -f package=sweep -f eps=1e-12 -f fi
 The row is pinned red at 1e-12 (`test_utils::pinned_red::row`) on that
 bound, so it goes red the day the edge certifies or refuses otherwise;
 take the pin out in the PR that settles this.
+
+## 2026-12-28: at the least ε the turn's last digits decide
+
+`(−0.99999, 1)` revolved by `0.05·i` for `i` from 1 to 125, at ε 1.37e-12: the lune refuses at 70 turns with the turn's
+diagonal spelt `t·nᵢ² + c`, and at 72 with it spelt `1 − t·(nⱼ² + nₖ²)` (`Mat3::rodrigues`,
+`boxfinish/a-turn-keeps-what-its-axis-holds`). The two differ at ten turns, six one way and four the other, and each such refusal
+has a bound of 1.38e-12 to 1.50e-12. So the limit is this bound's, about ε there, and not the turn's.
+`a_thin_lemons_lune_and_half_take_no_row` turned by 2, where the second spelling refuses at 1.432e-12, and turns by 3.1 now, amid
+seven turns in a row (3.0 to 3.3) that build under both. (Every turn of `(−9.9999, 10)` and `(−4.9999, 5)` refuses there, at
+8.5e-12 and 2.9e-12 at the first.)

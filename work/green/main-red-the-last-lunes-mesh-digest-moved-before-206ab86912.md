@@ -56,3 +56,22 @@ at most and 201 triangles re-chosen, dumped on both sides of the merge. The row'
 main's value, unjudged for the earlier move, citing this row, so the test is green and the next
 move reds it. What this row owes (which merge moved it first, and whether the positions moved) is
 unchanged.
+
+## 2027-01-02 (BOXFINISH): nine of the 13 are off their pins
+
+The row has 13 digests now, and nine are off: all but the eighth to the eleventh (so the last lune
+holds its pin of 12-25). Main reads, in the order of the class, at ε 1e-9, 1e-6 and 1.37e-12 alike:
+
+```
+0xcfd8f0a3a3d41498 0xb4927dec4c6324b8 0x0c170dfb04d6188f 0x32ce512c57b1505e
+0x284942e72d1e364f 0xb7339c2394d3d91f 0x2c6f7c0d2fd566bf 0x4e72791fc1bbda04
+0x4db344ad494b6452 0x54384b688a264cce 0x31432e8a5817395f 0x1f1da89e532a6219
+0x5b8cda68fb3218cc
+```
+
+Read on 2026-12-28 with main 68e3d227de6; the nightly of 2027-01-02 (53253741203, main bc01f4d6e92) is red on
+the row at the default ε. The change that makes a turn's diagonal
+name its cosine once (branch `boxfinish/a-turn-keeps-what-its-axis-holds`) moves two of the nine again, by
+rounding: the fifth to `0x08a8e34a9589e9e2` and the sixth to `0xd02e3bb327e94a1a` (`corner through three`, at
+both degrees). With it, on main f563aab9b16 (2027-01-02), the other eleven read as above. Which merge moved
+the nine is not looked for, nor whether their positions moved.
