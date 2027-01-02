@@ -1,0 +1,24 @@
+diff --git a/crates/step-import/src/build.rs b/crates/step-import/src/build.rs
+index 8f40c0f7f..693810e00 100644
+--- a/crates/step-import/src/build.rs
++++ b/crates/step-import/src/build.rs
+@@ -1381,7 +1381,10 @@ fn round_against_wall(
+             // The feet read here only place the printed curve on the branch:
+             // how far it may stand from it is `on_wall_section`'s to say.
+             let placing = widely(file.band());
++            let placed = placing;
++            let placing = if (std::env::var("RVM").as_deref() == Ok("31")) { file.band() } else { placed };
+             let built = running_placed(id, branch.carrier().clone(), spec, (file, placing))?;
++            let placing = if (std::env::var("RVM").as_deref() == Ok("32")) { file.band() } else { placed };
+             let carrier = of_one_turn(id, built, spec, (file, placing))?;
+             let stands = on_wall_section(spec, (sa, sb), &carrier, extent.below(), unread)?;
+             Ok(Chosen {
+@@ -4804,7 +4807,7 @@ fn root_or_crossing(
+         return Ok(root);
+     }
+     match crossed(corner) {
+-        Err(refused) if !agreed => Err(refused),
++        Err(refused) if (!agreed && !(std::env::var("RVM").as_deref() == Ok("30"))) || (agreed && (std::env::var("RVM").as_deref() == Ok("33"))) => Err(refused),
+         crossing => {
+             let better = crossing.ok().flatten();
+             Ok(better.filter(|&p| corner.agrees(p)).unwrap_or(root))

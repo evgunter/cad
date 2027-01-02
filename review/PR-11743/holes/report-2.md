@@ -8,6 +8,10 @@ otherwise. **u** is the file's stated uncertainty, ε the run's.
 **Verdict: APPROVE-WITH-FIXES.** One finding holds the merge back, M2. It is what
 is left of round 1's M1, and the fix looks small. The rest of round 1 is mended.
 
+> **Corrected in `report-3.md`:** seed 39 cut to 7 digits is no honest miss (11, not
+> 12), since import moves its cone. And M2 is not all that refuses the two cut files of
+> seed 18: past it, they refuse as n7.
+
 ## A correction to my first report
 
 It says that the bumped mouths of seeds 1 and 3 refuse because each is a whole
