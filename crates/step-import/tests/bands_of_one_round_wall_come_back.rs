@@ -12,7 +12,7 @@ use step_import::{ImportOptions, StepImport, import_step};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::{AtRestBody, BooleanResult};
 
-use crate::common::step_text::Text;
+use crate::common::step_text::{Text, rounded};
 
 fn volume(body: &AtRestBody<f64>) -> (f64, f64) {
     let tol = Tol::witness();
@@ -206,39 +206,6 @@ fn a_wall_of_ours_cut_on_a_slant_round_trips_row() {
         let cut = body(kind, topo::subtract(&whole, &window, tol));
         there_and_back(&format!("{kind}, windowed"), &cut, None, strays);
     }
-}
-
-/// `text` with each real number printed to `digits` significant digits, as a
-/// tool that rounds prints it.
-fn rounded(text: &str, digits: usize) -> String {
-    let mut out = String::new();
-    let mut number = String::new();
-    let flush = |number: &mut String, out: &mut String| {
-        match number.parse::<f64>() {
-            Ok(v) if number.contains('.') => {
-                let v: f64 = format!("{v:.*e}", digits - 1).parse().unwrap();
-                *out += &format!("{v:?}").replace('e', "E");
-            }
-            _ => *out += number,
-        }
-        number.clear();
-    };
-    for c in text.chars() {
-        let goes_on = c.is_ascii_digit()
-            || c == '.'
-            || (matches!(c, '-' | '+') && (number.is_empty() || number.ends_with('E')))
-            || (c == 'E' && number.contains('.'));
-        if !goes_on || (c == '-' && !number.is_empty() && !number.ends_with('E')) {
-            flush(&mut number, &mut out);
-        }
-        if goes_on {
-            number.push(c);
-        } else {
-            out.push(c);
-        }
-    }
-    flush(&mut number, &mut out);
-    out
 }
 
 /// The list of what stands between `open` and the next `)` in `line`.
