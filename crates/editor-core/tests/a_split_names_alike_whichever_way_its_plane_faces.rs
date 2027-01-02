@@ -8,7 +8,7 @@
 //! and the two readings of each half are compared whole: every face, edge
 //! and vertex, by its name and where it is.
 //!
-//! The last two tests ask which name a face takes: its own where the split
+//! The last four tests ask which name a face takes: its own where the split
 //! left it whole, and a piece's in each half where the split divided it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -21,7 +21,7 @@ use editor_core::{
     names::{EntityKey, EntityKind, Entry},
 };
 use geom_core::Tol;
-use topo::{Body, EdgeKey};
+use topo::{AtRestBody, Body, EdgeKey};
 
 /// A place, in millionths.
 type Place = [i64; 3];
@@ -106,10 +106,14 @@ fn places(body: &Body<f64>, key: EntityKey) -> Vec<Place> {
     at
 }
 
-fn body_of(ev: &Evaluation<f64>, node: RecipeNodeId, port: u8) -> &Body<f64> {
+fn at_rest(ev: &Evaluation<f64>, node: RecipeNodeId, port: u8) -> &AtRestBody<f64> {
     let value = ev.value(node).expect("the node builds");
     let framed = value.payload.output_body(port.into());
-    framed.expect("the output is a body").body()
+    framed.expect("the output is a body").holding().at_f64()
+}
+
+fn body_of(ev: &Evaluation<f64>, node: RecipeNodeId, port: u8) -> &Body<f64> {
+    at_rest(ev, node, port)
 }
 
 /// The places of what a name denotes, one list for each candidate.
@@ -368,10 +372,11 @@ struct Faces {
 }
 
 /// Reads each face of the operand `of` in both halves of `cut`, whose plane is
-/// `plane`. The plane divides a face that has a corner on each side of it, and
-/// leaves any other whole. A whole one goes by its own name, in one half, and
-/// by no other. A divided one goes by its own name in neither, and has a piece
-/// in each.
+/// `plane`. The plane divides a face that has a point of its mesh on each side
+/// of it, and leaves any other whole: a curved face can pass through the plane
+/// between corners that are all on one side. A whole one goes by its own name,
+/// in one half, and by no other. A divided one goes by its own name in
+/// neither, and has a piece in each, which may be merged with another face's.
 ///
 /// # Panics
 ///
@@ -386,17 +391,25 @@ fn faces(ev: &Evaluation<f64>, of: RecipeNodeId, cut: RecipeNodeId, (o, n): Plan
         whole: Vec::new(),
         divided: Vec::new(),
     };
+    let mesh = mesh::tessellate(at_rest(ev, of, 0), 1e-4, Tol::witness()).expect("it meshes");
+    let off = |i: u32| {
+        let p = mesh.positions[i as usize];
+        n[0] * (p.x - o[0]) + n[1] * (p.y - o[1]) + n[2] * (p.z - o[2])
+    };
     let on_faces = |(name, _): &(&StableName, &Entry)| name.kind == EntityKind::Face;
     for (face, entry) in operand.iter().filter(on_faces) {
-        let corners = stands(body, entry);
-        let was = extent(&corners);
-        #[allow(clippy::cast_precision_loss)]
-        let off = |p: &Place| {
-            (0..3)
-                .map(|i| n[i] * (p[i] as f64 / 1e6 - o[i]))
-                .sum::<f64>()
+        let Entry::Unique(key) = entry else {
+            panic!("the scenes have no tied face: {face:?}")
         };
-        let on = |side: f64| corners.iter().flatten().any(|p| off(p) * side > 1e-5);
+        let was = extent(&stands(body, entry));
+        let patches = mesh.patches.iter();
+        let points: Vec<_> = patches
+            .filter(|patch| EntityKey::Face(patch.face) == key.key)
+            .flat_map(|patch| patch.triangles.iter().flatten())
+            .map(|&i| off(i))
+            .collect();
+        assert!(!points.is_empty(), "{face:?} has a mesh");
+        let on = |side: f64| points.iter().any(|off| off * side > 1e-5);
         let is_whole = !(on(1.0) && on(-1.0));
         let named = |is: &dyn Fn(&StableName) -> bool| -> Vec<Vec<_>> {
             let of = |(table, body): &(&NameTable, &Body<f64>)| {
@@ -407,9 +420,11 @@ fn faces(ev: &Evaluation<f64>, of: RecipeNodeId, cut: RecipeNodeId, (o, n): Plan
             halves.iter().map(of).collect()
         };
         let own = named(&|name| name == face);
-        let pieces = named(
-            &|name| matches!(name.path.first(), Some(RoleSeg::SplitFragment { parent }) if **parent == *face),
-        );
+        let pieces = named(&|name| match name.path.first() {
+            Some(RoleSeg::SplitFragment { parent }) => **parent == *face,
+            Some(RoleSeg::Merged(of)) => of.contains(face),
+            _ => false,
+        });
         let own: Vec<_> = own.into_iter().flatten().collect();
         if is_whole && own == [was] && pieces.iter().all(Vec::is_empty) {
             out.whole.push((face.clone(), was));
@@ -438,6 +453,64 @@ fn a_face_is_whole_in_one_half_or_a_piece_in_each() {
     assert!(!up.whole.is_empty() && !up.divided.is_empty());
     assert_eq!(up.whole, down.whole);
     assert_eq!(up.divided, down.divided);
+}
+
+/// **A piece that is alone in its half says that it is a piece, where the rest
+/// of its face is merged.** A shaft's wall is two faces, and a slot takes away
+/// one of the two seams between them above a collar. Above the plane what is
+/// left of the two merges. Below it each has one piece, which is not the whole
+/// wall. Red where a merged face does not count as holding the faces it is
+/// merged from: each wall's own name then reads as a shorter piece of it.
+#[test]
+fn a_piece_is_a_piece_where_the_rest_of_its_face_is_merged() {
+    for normal in [[0.0, 0.0, 1.0], [0.2, 0.1, 1.0]] {
+        let (doc, shaft) = rod(doc(), 1.0, 3.0);
+        let (doc, waste) = block_on(doc, shaft, (-2.0, -0.8), (-0.3, 0.3), 1.0, 3.0);
+        let (doc, slotted) = minus(doc, shaft, waste);
+        let at = [0.0, 0.0, 2.0];
+        let scene = (doc.clone(), shaft, (slotted, 0));
+        alike("a slotted shaft", scene, (at, normal));
+
+        let (doc, cut) = cut(doc, shaft, (slotted, 0), (at, normal));
+        let ev = run(&doc);
+        let faces = faces(&ev, slotted, cut, (at, normal));
+        let is_merged = |(face, _): &&(StableName, Extent)| {
+            let of_face = |name: &StableName| matches!(name.path.first(), Some(RoleSeg::Merged(of)) if of.contains(face));
+            let above = fixture::half(&ev, cut, SplitHalf::Above);
+            above.iter().any(|(name, _)| of_face(name))
+        };
+        assert_eq!(faces.divided.iter().filter(is_merged).count(), 2);
+    }
+}
+
+/// **A curved face that the plane touches is whole.** A shaft's wall, along a
+/// line in the middle of it, and along the rim under a narrower shaft. The
+/// plane divides a tower beside the shaft, in both.
+#[test]
+fn a_curved_face_that_the_plane_touches_is_whole() {
+    let (beside, shaft) = rod(doc(), 1.0, 3.0);
+    let (beside, arm) = block_on(beside, shaft, (-2.0, 0.0), (-0.5, 0.5), 0.0, 1.0);
+    let (beside, tower) = block_on(beside, shaft, (-2.5, -1.5), (-0.5, 3.0), 0.0, 1.0);
+    let (beside, whole) = union(beside, &[shaft, arm, tower]);
+    let along = ([0.0, 1.0, 0.0], [0.0, 1.0, 0.0]);
+
+    let (under, low) = rod(doc(), 1.0, 1.0);
+    let (under, high) = rod(under, 0.5, 2.0);
+    let (under, high) = slid(under, low, high, [0.0; 3]);
+    let (under, foot) = block_on(under, low, (0.0, 2.0), (-0.3, 0.3), 0.0, 0.5);
+    let (under, tower) = block_on(under, low, (1.5, 2.0), (-0.3, 0.3), 0.0, 1.5);
+    let (under, stepped) = union(under, &[low, high, foot, tower]);
+    let across = ([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+
+    for (what, (doc, frame, whole), plane) in [
+        ("a tangent plane", (beside, shaft, whole), along),
+        ("a step", (under, low, stepped), across),
+    ] {
+        alike(what, (doc.clone(), frame, (whole, 0)), plane);
+        let (doc, cut) = cut(doc, frame, (whole, 0), plane);
+        let faces = faces(&run(&doc), whole, cut, plane);
+        assert!(!faces.whole.is_empty() && !faces.divided.is_empty());
+    }
 }
 
 /// **A divided face that a boolean joins again is not the face it was.** The

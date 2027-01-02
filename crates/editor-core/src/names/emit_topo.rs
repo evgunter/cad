@@ -167,8 +167,6 @@ pub(crate) fn name_split<T: Decide>(
     target_body: &Body<T>,
 ) -> Result<[Emitted; 2], NamingError> {
     let mut halves: [HalfNames; 2] = Default::default();
-    let frag_rows = &naming.face_fragments;
-    let section_keys: BTreeSet<FaceKey> = naming.sections.iter().map(|&(f, _)| f).collect();
     let mut sides: Vec<Side<'_, T>> = Vec::new();
     for (half, body) in [(SplitHalf::Above, above), (SplitHalf::Below, below)] {
         if let Some(body) = body {
@@ -218,16 +216,7 @@ pub(crate) fn name_split<T: Decide>(
     };
     let mut merged = name_split_merges(node, &mut halves, &sides, naming, &keeps, target_body)?;
     name_split_planes(&mut halves, &sides, naming, &mut merged, &keeps)?;
-    name_split_faces(
-        node,
-        &mut halves,
-        &sides,
-        frag_rows,
-        &section_keys,
-        &merged,
-        &keeps,
-        target_body,
-    )?;
+    name_split_faces(node, &mut halves, &sides, &merged, &keeps, target_body)?;
     for h in &mut halves {
         h.tie.flush(&mut h.t)?;
     }
@@ -323,17 +312,21 @@ impl SplitMerges {
         Ok((up.name, up.tied))
     }
 
-    /// The operand faces the parent [`Self::parent_of`] names is: the
-    /// one `face` descends from, or a merged parent's set.
+    /// The operand faces that `face`, of a half, holds some of: a merged
+    /// parent's set, or the one it descends from. A piece of the tool plane
+    /// alone holds none, although the cut minted it off one.
+    fn operand_faces(&self, face: FaceKey, naming: &SplitNaming) -> impl Iterator<Item = FaceKey> {
+        let held = self.held.get(&face).map(|held| &held.operand_faces);
+        let alone = (held.is_none() && !naming.holds_section(face))
+            .then(|| naming.face_fragments.root(face));
+        held.into_iter().flatten().copied().chain(alone)
+    }
+
+    /// [`Self::operand_faces`], as the parent [`Self::parent_of`] names.
     fn parent_faces(&self, face: FaceKey, naming: &SplitNaming) -> BTreeSet<EntityKey> {
-        match self.held.get(&face) {
-            Some(held) => held
-                .operand_faces
-                .iter()
-                .map(|&f| EntityKey::Face(f))
-                .collect(),
-            None => BTreeSet::from([EntityKey::Face(naming.face_fragments.root(face))]),
-        }
+        self.operand_faces(face, naming)
+            .map(EntityKey::Face)
+            .collect()
     }
 }
 
@@ -6130,31 +6123,25 @@ impl<T: Decide> KeepsReading<'_, '_, T> {
     }
 }
 
-/// Split faces: pass-through for operand faces left whole; `SplitFragment`
-/// (side-discriminated, same-side multiplicity by `Keeps`) for cut
-/// ones.
-#[allow(clippy::too_many_arguments)]
+/// Split faces: pass-through for an operand face that the split left whole;
+/// `SplitFragment` (side-discriminated, same-side multiplicity by `Keeps`)
+/// for a piece of one that it cut. A face is whole where one face alone, over
+/// both halves, holds any of it, and cut where several do.
 fn name_split_faces<T: Decide>(
     node: RecipeNodeId,
     halves: &mut [HalfNames; 2],
     sides: &[Side<'_, T>],
-    frag_rows: &topo::FaceDivisions,
-    section_keys: &BTreeSet<FaceKey>,
     merged: &SplitMerges,
     keeps: &KeepsReading<'_, '_, T>,
     target_body: &Body<T>,
 ) -> Result<(), NamingError> {
     let (target_node, target_table) = (keeps.target_node, keeps.target_table);
+    let naming = keeps.naming;
     // How many faces of the two halves hold some of each operand face.
     let mut holdings: BTreeMap<FaceKey, usize> = BTreeMap::new();
     for s in sides {
         for (f, _) in s.body.faces() {
-            let of = match merged.held.get(&f) {
-                Some(held) => held.operand_faces.clone(),
-                None if section_keys.contains(&f) => BTreeSet::new(),
-                None => BTreeSet::from([frag_rows.root(f)]),
-            };
-            for root in of {
+            for root in merged.operand_faces(f, naming) {
                 *holdings.entry(root).or_default() += 1;
             }
         }
@@ -6164,17 +6151,17 @@ fn name_split_faces<T: Decide>(
     let mut groups: BTreeMap<(FaceKey, usize), Group<'_, T>> = BTreeMap::new();
     for s in sides {
         for (f, _) in s.body.faces() {
-            if section_keys.contains(&f) || merged.held.contains_key(&f) {
+            if naming.holds_section(f) || merged.held.contains_key(&f) {
                 continue;
             }
-            let root = frag_rows.root(f);
+            let root = naming.face_fragments.root(f);
             if holdings[&root] == 1 {
                 // A face that the split left whole: pass-through (N1: the
-                // split contributes no segment to survivors). The join may
-                // have divided it and joined it again, so its division rows
-                // do not say. It is still its (face, side) group's one
-                // member, spelled by its upstream name rather than the
-                // group's base.
+                // split contributes no segment to survivors). A section
+                // face, or a sliver that went into one, can have been minted
+                // off it, so a division row does not say that it was divided.
+                // It is still its (face, side) group's one member, spelled
+                // by its upstream name rather than the group's base.
                 let up = upstream_name(target_table, target_node, ent(0, EntityKey::Face(root)))?;
                 let h = &mut halves[s.slot()];
                 h.rec.record(

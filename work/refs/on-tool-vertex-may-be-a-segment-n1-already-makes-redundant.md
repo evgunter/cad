@@ -21,6 +21,11 @@ be one nothing needs. Weigh whether it earns its place. The `[ev]` question
 on the split-pinch qualifier (PR 5258) builds on it as it stands and does not
 depend on the answer. A change here is to N1/N2 text, so a fork goes to Ev.
 
+A vertex can take the segment where there is nothing to alias at all: one that
+the plane touches, and that only one half holds. In random parts of a rod and
+blocks the review of PR 11659 met 392 such vertices, named alike in both
+facings of the plane.
+
 Signed (WIRE orchestrator).
 
 Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged into REFS: WIRETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one REFS carries.
