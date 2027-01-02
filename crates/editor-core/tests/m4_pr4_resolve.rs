@@ -17,30 +17,14 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::NodeStanding;
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
-    RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId,
-    StableName, names::Entry, names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef,
-    resolve::apply_with_names, resolve::rebind_suggestions,
+    CapEnd, DocEdit, EntityKind, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId, Resolution,
+    ResolveError, ResolveIndeterminate, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef, resolve::apply_with_names,
+    resolve::rebind_suggestions,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
-
-/// Idealized (brute-force) boolean sweep since M5 PR 8: this file
-/// pins the DIFF/RESOLVE engine's semantics, whose evidence substrate
-/// is the verdict log — the idealized sweep keeps interaction-boundary
-/// scenarios (overlapping ↔ disjoint) verdict-rich on both sides.
-/// The realized sweep prunes the disjoint side's pair space empty
-/// (its job); that production-path degradation is pinned in
-/// `m4_pr4_banked` (both strategies) — see `fixture/pr4.rs`'s note.
-fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    let opts = EvalOptions {
-        boolean_sweep: topo::SweepStrategy::Idealized,
-        ..EvalOptions::default()
-    };
-    evaluate::<f64>(doc, prior, &CancelToken::new(), &opts, Tol::witness())
-}
 
 pub(crate) fn block(
     doc: ProfileDoc,
@@ -210,7 +194,7 @@ fn joined_rim_name(ev: &Evaluation<f64>, union: RecipeNodeId) -> StableName {
 #[test]
 fn union_names_resolve_uniquely_and_pass_through_transforms() {
     let s = slide_union(0.5);
-    let ev = run(&s.doc, None);
+    let ev = fixture::run_after(&s.doc, None, &fixture::idealized());
     let ctx = RunCtx {
         doc: &s.doc,
         eval: &ev,
@@ -220,7 +204,11 @@ fn union_names_resolve_uniquely_and_pass_through_transforms() {
     // the retired constituent name itself now fails typed with the
     // merged row among the OFFERS (N3's loud retirement, pinned in
     // the vanishing tests below).
-    let cap = minted(EntityKind::Face, s.a, RoleSeg::Cap(CapEnd::End));
+    let cap = minted(
+        EntityKind::Face,
+        s.a,
+        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let wrapped = minted(
         EntityKind::Face,
         s.union,
@@ -229,7 +217,11 @@ fn union_names_resolve_uniquely_and_pass_through_transforms() {
             of: cap.clone().into(),
         },
     );
-    let cap_b = minted(EntityKind::Face, s.b0, RoleSeg::Cap(CapEnd::End));
+    let cap_b = minted(
+        EntityKind::Face,
+        s.b0,
+        editor_core::test_support::cap_role(&s.doc, s.b0, CapEnd::End, geom_core::Tol::witness()),
+    );
     let wrapped_b = minted(
         EntityKind::Face,
         s.union,
@@ -300,7 +292,7 @@ fn tied_name_resolves_ambiguous_with_the_tie_witness() {
             tool: b.into(),
         },
     );
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &fixture::idealized());
     let tied: StableName = ev
         .table_at(sub)
         .unwrap()
@@ -341,11 +333,15 @@ fn deleting_a_named_node_strands_names_as_node_gone() {
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, _) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = block(doc, (2.0, 3.0), (0.0, 1.0), 1.0);
-    let cap_b = minted(EntityKind::Face, b, RoleSeg::Cap(CapEnd::End));
+    let cap_b = minted(
+        EntityKind::Face,
+        b,
+        editor_core::test_support::cap_role(&doc, b, CapEnd::End, geom_core::Tol::witness()),
+    );
     // b has no DAG dependents: deletion is allowed and strands cap_b —
     // N5's ratified dangling semantics.
     let (doc2, _) = step(doc, DocEdit::DeleteNode { id: b });
-    let ev = run(&doc2, None);
+    let ev = fixture::run_after(&doc2, None, &fixture::idealized());
     match crate::fixture::resolve_at_mint(
         RunCtx {
             doc: &doc2,
@@ -368,11 +364,11 @@ fn deleting_a_named_node_strands_names_as_node_gone() {
 fn never_minted_node_reports_foreign_not_deleted() {
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, _a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &fixture::idealized());
     let foreign = minted(
         EntityKind::Face,
         RecipeNodeId::new(0, 9999),
-        RoleSeg::Cap(CapEnd::End),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
     );
     match crate::fixture::resolve_at_mint(
         RunCtx {
@@ -402,10 +398,10 @@ fn never_minted_node_reports_foreign_not_deleted() {
 #[test]
 fn a_vanished_join_diagnoses_honestly_with_tombstone() {
     let s = slide_union(0.5);
-    let ev1 = run(&s.doc, None);
+    let ev1 = fixture::run_after(&s.doc, None, &fixture::idealized());
     let probe = joined_rim_name(&ev1, s.union);
     let doc2 = slide_to(&s, 2.5); // disjoint: the joined rims vanish
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
@@ -476,7 +472,7 @@ fn a_vanished_join_diagnoses_honestly_with_tombstone() {
 #[test]
 fn a_vanished_merged_name_is_diagnosed_at_the_edit_not_through_a_retired_constituent() {
     let s = slide_union(0.5);
-    let ev1 = run(&s.doc, None);
+    let ev1 = fixture::run_after(&s.doc, None, &fixture::idealized());
     let merged = crate::fixture::table(&ev1, s.union)
         .iter()
         .find_map(|(n, _)| {
@@ -491,7 +487,7 @@ fn a_vanished_merged_name_is_diagnosed_at_the_edit_not_through_a_retired_constit
             members: editor_core::Bodies::spelled(vec![s.a.into()]),
         },
     );
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
@@ -535,7 +531,7 @@ fn a_vanished_merged_name_over_a_merged_operand_is_diagnosed_at_the_edit() {
             members: editor_core::Bodies::spelled(vec![s.union.into(), c.into()]),
         },
     );
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &fixture::idealized());
     let merged: Vec<StableName> = crate::fixture::table(&ev1, u2)
         .iter()
         .filter(|(n, _)| {
@@ -562,7 +558,7 @@ fn a_vanished_merged_name_over_a_merged_operand_is_diagnosed_at_the_edit() {
             members: editor_core::Bodies::spelled(vec![s.union.into()]),
         },
     );
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     for m in &merged {
         let res = crate::fixture::resolve_with_prior_at_mint(
             RunCtx {
@@ -598,11 +594,16 @@ fn family_count_shrink_vanishes_the_member_it_drops_without_a_flip() {
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, k, pattern) = crate::fixture::linear(doc, body, [1.0, 0.0, 0.0], 2.0, 3);
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &fixture::idealized());
     let master_cap = minted(
         EntityKind::Face,
         body,
-        RoleSeg::Cap(editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            body,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let inst2 = fixture::in_copy(pattern, k, 2, master_cap);
     assert!(matches!(
@@ -619,7 +620,7 @@ fn family_count_shrink_vanishes_the_member_it_drops_without_a_flip() {
         doc.clone(),
         fixture::recount_edit(&doc, k, editor_core::Formula::count(2)),
     );
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
@@ -650,7 +651,7 @@ fn member_of_vanished_master_name_diagnoses_cascade() {
     let s = slide_union(0.5);
     // A row of the union, so its names wrap the union's.
     let (doc, k, pattern) = fixture::linear(s.doc.clone(), s.union, [0.0, 1.0, 0.0], 5.0, 2);
-    let ev1 = run(&doc, None);
+    let ev1 = fixture::run_after(&doc, None, &fixture::idealized());
     let master = joined_rim_name(&ev1, s.union);
     let inst = fixture::in_copy(pattern, k, 1, master.clone());
     assert!(matches!(
@@ -666,7 +667,7 @@ fn member_of_vanished_master_name_diagnoses_cascade() {
     // Slide B disjoint: the master's joined rim vanishes, so the
     // instance name vanishes THROUGH it.
     let doc2 = slide_placement(doc.clone(), s.placement, 2.5);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
@@ -736,7 +737,7 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
     );
     // Zero the A extrude's distance: A fails, the union poisons.
     let (doc2, _) = step(
-        doc,
+        doc.clone(),
         DocEdit::SetParam {
             node: a,
             slot: SlotId::Distance,
@@ -744,12 +745,16 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
             fresh: Vec::new(),
         },
     );
-    let ev = run(&doc2, None);
+    let ev = fixture::run_after(&doc2, None, &fixture::idealized());
     let ctx = RunCtx {
         doc: &doc2,
         eval: &ev,
     };
-    let cap_a = minted(EntityKind::Face, a, RoleSeg::Cap(CapEnd::End));
+    let cap_a = minted(
+        EntityKind::Face,
+        a,
+        editor_core::test_support::cap_role(&doc, a, CapEnd::End, geom_core::Tol::witness()),
+    );
     assert_eq!(
         crate::fixture::resolve_at_mint(ctx, &cap_a),
         Resolution::Indeterminate(ResolveIndeterminate {
@@ -773,8 +778,12 @@ fn failed_and_poisoned_targets_resolve_indeterminate_not_vanished() {
 #[test]
 fn rebind_suggestions_offer_wrapping_derivations() {
     let s = slide_union(0.5);
-    let ev = run(&s.doc, None);
-    let cap = minted(EntityKind::Face, s.a, RoleSeg::Cap(CapEnd::End));
+    let ev = fixture::run_after(&s.doc, None, &fixture::idealized());
+    let cap = minted(
+        EntityKind::Face,
+        s.a,
+        editor_core::test_support::cap_role(&s.doc, s.a, CapEnd::End, geom_core::Tol::witness()),
+    );
     let suggestions = rebind_suggestions(&ev, &cap);
     // M4 PR 5 (N3 live): the FromA(cap) wrap retired into the Merged
     // row — the suggestion ladder offers the MERGED name (whose
@@ -807,7 +816,7 @@ fn rebind_suggestions_offer_wrapping_derivations() {
 fn apply_with_names_checks_a_fillet_selection_under_the_same_rule() {
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve_fillet_door", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &fixture::idealized());
     let rim = minted(
         EntityKind::Edge,
         a,
@@ -911,7 +920,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::Rim(x)
         | RoleSeg::HoleRim { of: x, .. }
         | RoleSeg::ConventionalVertex(x)
-        | RoleSeg::Copy(x) => under(x),
+        | RoleSeg::OfPart(x) => under(x),
         // A crossing: its line, its face, and the things its sense
         // names on the line.
         RoleSeg::CrossingVertex { edge, sense } => under(edge) || sensed(sense, &under),
@@ -929,15 +938,20 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
             support: y,
         }
         | RoleSeg::EndArc { vertex: x, edge: y }
-        | RoleSeg::HostFoot { vertex: x, edge: y } => under(x) || under(y),
+        | RoleSeg::HostFoot { vertex: x, edge: y }
+        | RoleSeg::RimCrossing {
+            edge: x, hollow: y, ..
+        } => under(x) || under(y),
         // A set.
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .any(|l| under(&l.line) || sensed(&l.sense, &under)),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().any(under),
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimStrip(v) | RoleSeg::WallEnd(v) => {
+            v.iter().any(under)
+        }
         // A source edge (derivation) and the band that crossed or slit
         // it (a discriminator, like a piece's wall).
-        RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+        RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
             under(edge) || (partners == Partners::Include && band.iter().any(under))
         }
         // Discrimination, not derivation: the fragment is classified
@@ -947,7 +961,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         }
         // Segments that embed no name.
         RoleSeg::OutputBody
-        | RoleSeg::Cap(_)
+        | RoleSeg::Cap(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
         | RoleSeg::Turn(_)
@@ -961,7 +975,7 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
         | RoleSeg::BandRim(_)
         | RoleSeg::Meridian(..)
         | RoleSeg::MeridianVertex(..)
-        | RoleSeg::RevolveCap(_)
+        | RoleSeg::RevolveCap(..)
         | RoleSeg::Pole(_)
         | RoleSeg::AxisEdge(_)
         | RoleSeg::SplitBody
@@ -999,7 +1013,10 @@ fn only_wall_mention(hay: &StableName, needle: &StableName) -> bool {
 /// segment reports the opposite.
 #[test]
 fn the_phantom_detector_sees_through_the_whole_vocabulary() {
-    let needle = fixture::fname(RecipeNodeId::new(0, 1), RoleSeg::Cap(CapEnd::End));
+    let needle = fixture::fname(
+        RecipeNodeId::new(0, 1),
+        editor_core::test_support::synthetic_cap(CapEnd::End),
+    );
     let partner_only = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 2),
@@ -1073,7 +1090,7 @@ fn suggestions_never_offer_wall_phantoms_and_are_kind_filtered() {
             tool: tr.into(),
         },
     );
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &fixture::idealized());
     // A wall recorded in some piece's `Borders` set.
     let partner: StableName = ev
         .table_at(sub)
@@ -1143,12 +1160,12 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
         (doc, c) = twin_on(doc);
     }
     let (doc1, bl) = insert(
-        doc,
+        doc.clone(),
         Node::Union {
             members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
         },
     );
-    let ev1 = run(&doc1, None);
+    let ev1 = fixture::run_after(&doc1, None, &fixture::idealized());
     // The union carries B's end cap as its member's.
     let member_cap = |m: RecipeNodeId| StableName {
         kind: EntityKind::Face,
@@ -1158,7 +1175,12 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
             of: minted(
                 EntityKind::Face,
                 placed_body(&doc1, m),
-                RoleSeg::Cap(CapEnd::End),
+                editor_core::test_support::cap_role(
+                    &doc,
+                    placed_body(&doc1, m),
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
             )
             .into(),
         }],
@@ -1189,7 +1211,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
     // naming key includes input node ids, so the b→c re-point misses
     // the memo even though the twins are bit-identical. Pinned WITH
     // memo transfer.
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
@@ -1264,7 +1286,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
         },
     );
     let (doc1, _, n) = fixture::linear(doc, x, [0.0, 1.0, 0.0], 2.0, 2);
-    let ev1 = run(&doc1, None);
+    let ev1 = fixture::run_after(&doc1, None, &fixture::idealized());
     let (doc2, _) = step(
         doc1,
         DocEdit::SetMembers {
@@ -1272,7 +1294,7 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
             members: editor_core::Bodies::spelled(vec![c.into(), d.into()]),
         },
     );
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev2 = fixture::run_after(&doc2, Some(&ev1), &fixture::idealized());
     // The grandchild's table must speak C's names now (the family
     // wraps the union's rows, whose member edge is the twin).
     let table = match ev2.stand(n) {
@@ -1305,12 +1327,17 @@ fn single_run_vanished_falls_back_to_cause_not_in_evidence() {
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, body) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, k, pattern) = crate::fixture::linear(doc, body, [1.0, 0.0, 0.0], 2.0, 2);
-    let ev = run(&doc, None);
+    let ev = fixture::run_after(&doc, None, &fixture::idealized());
     // Member 5 was never minted by this 2-member family.
     let master_cap = minted(
         EntityKind::Face,
         body,
-        RoleSeg::Cap(editor_core::CapEnd::End),
+        editor_core::test_support::cap_role(
+            &doc,
+            body,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        ),
     );
     let inst5 = fixture::in_copy(pattern, k, 5, master_cap);
     let res = crate::fixture::resolve_at_mint(

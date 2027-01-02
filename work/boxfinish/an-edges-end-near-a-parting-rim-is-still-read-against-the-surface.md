@@ -2,10 +2,11 @@
 id: an-edges-end-near-a-parting-rim-is-still-read-against-the-surface
 kind: issue
 title: At a junction whose two surfaces meet at its rim alone, an edge's end near the rim is still read against the other surface
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 **Found by the review of PR 10971**, which reads a curved edge against the rim where the
@@ -35,3 +36,33 @@ on `review/half-ball` (f32cb91c781).
 
 **Closes when** those poses build at `f64` with their closed form's volume, or refuse for
 a reason that is not this one.
+
+## Read 2026-12-26 (nothing run)
+
+Is "which ends are on the rim" already at hand where the ends are read? Yes, and it is thrown away.
+`span_on_locus` answers `LocusMeetings::Points { inside, ends }`
+(`crates/topo/src/tangent_line.rs`), where `ends` are the ends of the edge that a meeting is at.
+`off_the_rim` (`crates/topo/src/boolean/reduce.rs`) matches `Points { inside, .. }`, keeps the side
+alone, and calls `covered_ends`, which reads both ends again by `implicit_residual` against the
+surface (`VertexFaceRead::Covered`).
+Next step: carry `ends` out of the climb and give it to `covered_ends`. Two things to settle there:
+`vertex_on_curved_face` takes the margin of the reading it replaces, and two parents may answer
+with different `ends`, while the climb compares sides only. `covered_ends` has another caller, with
+no rim, which keeps the reading it has.
+
+## Done (2026-12-25)
+
+**Part 1.** `off_the_rim` asks of an end whether it is on the rim, which its reading
+against the rim's circle already said. An end off it is off the other carrier, however
+near. A face is asked also where no side of the other carrier is read of it, since no
+end is placed by that side any more. Both of an edge's faces are asked, and an end on
+either's rim is on the rim.
+
+**Part 3** had the same cause. The dimple's edge had its ends read in band, was left to
+its crossing reading, and that refused `CurvedPierceUnsupported`.
+
+Every `win`, `drill` and `dimple` pose that can be set up builds in all six operations
+with its closed form's volume.
+
+What a cut this near still leaves open is another reader's
+(`work/pointlink/a-short-edge-off-a-rim-has-its-side-read-at-its-far-vertex.md`).

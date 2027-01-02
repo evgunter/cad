@@ -21,6 +21,7 @@ mod resolve;
 mod select;
 mod step;
 mod store;
+mod thread;
 mod trace;
 mod value;
 
@@ -244,7 +245,7 @@ pyo3::create_exception!(
      CALL: the writers' door, which reads whether each solid's mesh \
      bounds a region (`unbalanced_edge`, `winding`, `triangle_side`, \
      `index_out_of_range`, `not_finite`); the writers' own `StlError` \
-     (`degenerate_triangle`, `too_many_triangles`, `io`); and the two \
+     (`no_triangles`, `degenerate_triangle`, `too_many_triangles`, `io`); and the two \
      validated option newtypes, which are keyword arguments here — \
      `solid_name_unrepresentable`, `binary_header_too_long`, \
      `binary_header_sniffs_ascii`. The tags share one namespace, so \
@@ -612,9 +613,10 @@ pyo3::create_exception!(
      interval of its own (`slot_is_defined`). A `built` evaluation of \
      another document is `evaluation_of_another_document` at the \
      kernel's door; this door raises ValueError for it first.\n\n\
-     From the nominal build: a node does not build, so there is no \
-     build to prove an interval the same as (`witness_does_not_build`, \
-     `node` and `cause`), or the build was stopped (`stopped`).\n\n\
+     From the nominal build: a node does not build, or builds past a \
+     question that no reading answers, so there is no build to prove an \
+     interval the same as (`witness_does_not_build`, `node` and \
+     `cause`), or the build was stopped (`stopped`).\n\n\
      `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`, \
      `hi` and `analyzed`) and `more_than_one_axis_varies` (`varying`) \
      are the kernel's guards on its own derived document, and \
@@ -973,6 +975,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     place::register(m)?;
     pose::register(m)?;
     doc::register(m)?;
+    thread::register(m)?;
     expr::register(m)?;
     select::register(m)?;
     readback::register(m)?;

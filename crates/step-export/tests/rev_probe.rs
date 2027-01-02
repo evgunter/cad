@@ -119,8 +119,8 @@ fn nappe_adversaries() {
         let cones: Vec<(FaceKey, bool, Point3<f64>, Vec3<f64>)> = body
             .faces()
             .filter_map(|(k, f)| match body.face_surface(k) {
-                Ok(&Surface::Cone { frame, .. }) => {
-                    let (apex, axis) = (frame.origin(), frame.axis());
+                Ok(&Surface::Cone(cone)) => {
+                    let (apex, axis) = (cone.apex(), cone.axis());
                     Some((k, f.sense.same_sense(), apex, axis))
                 }
                 _ => None,

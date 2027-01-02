@@ -63,7 +63,8 @@ impl TraceTarget {
         Ok(Self(d::ProgramTarget::OnTrace { face, crossing }))
     }
 
-    /// The point along the heading whose sketch `x` is `x`.
+    /// The point along the heading whose sketch `x` is `x`, for a
+    /// `line_to` alone.
     #[staticmethod]
     fn at_x(py: Python<'_>, x: SlotArg) -> PyResult<Self> {
         Ok(Self(d::ProgramTarget::AtX(
@@ -71,7 +72,7 @@ impl TraceTarget {
         )))
     }
 
-    /// The point along the heading whose sketch `y` is `y`.
+    /// The same for the sketch's `y`.
     #[staticmethod]
     fn at_y(py: Python<'_>, y: SlotArg) -> PyResult<Self> {
         Ok(Self(d::ProgramTarget::AtY(
@@ -85,7 +86,7 @@ impl TraceTarget {
 }
 
 /// **A chain written step by step** (`pncad::trace::Chain`): start it
-/// with `Chain.at`; each method answers the chain with one more step.
+/// with `Chain.start`; each method answers the chain with one more step.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Chain(pub(crate) t::Chain);
@@ -111,8 +112,8 @@ impl Chain {
 impl Chain {
     /// A chain starting at `(x, y)`.
     #[staticmethod]
-    fn at(py: Python<'_>, x: SlotArg, y: SlotArg) -> PyResult<Self> {
-        Ok(Self(t::Chain::at(
+    fn start(py: Python<'_>, x: SlotArg, y: SlotArg) -> PyResult<Self> {
+        Ok(Self(t::Chain::start(
             at(py, d::StepArg::PointX, &x)?,
             at(py, d::StepArg::PointY, &y)?,
         )))
@@ -187,12 +188,12 @@ impl Chain {
     }
 }
 
-/// A traced chain, or a list of them, outer first.
+/// A traced chain, or a list of them, in any order.
 #[derive(FromPyObject)]
 pub(crate) enum Outline {
     /// One loop.
     One(Chain),
-    /// Several, outer first.
+    /// Several, in any order.
     Many(Vec<Chain>),
 }
 
