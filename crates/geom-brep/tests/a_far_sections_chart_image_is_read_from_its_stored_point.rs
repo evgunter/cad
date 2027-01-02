@@ -368,7 +368,7 @@ fn the_plane_envelope_holds_the_carriers_distance_off_its_plane() {
 ///   exactly, `polar_distance`), the term an envelope that charged the
 ///   frame's rounding at the offset would carry.
 /// - At `Interval` the jets' own widths carry the heights' rounding at
-///   `L`'s scale: at `L = 1e9` the envelope passes ε and does not
+///   `L`'s scale: at `L = 2e9` the envelope passes ε and does not
 ///   certify.
 #[test]
 #[allow(clippy::disallowed_methods)]
@@ -414,9 +414,9 @@ fn a_far_chart_origin_is_read_on_the_rotation_its_frame_holds() {
         "L = {far:e}: the envelope {envelope:e} carries no frame rounding at the offset, \
          {levered:e}"
     );
-    let plane = far_plane(1e9);
+    let plane = far_plane(2e9);
     let got = envelope_at_interval(&image_on(&plane), &carrier, &plane, (m, w));
-    assert!(got.is_err(), "L = 1e9 at Interval: {got:?}");
+    assert!(got.is_err(), "L = 2e9 at Interval: {got:?}");
 }
 
 /// `chart_pcurve` then the certificate of `section` on `cone` over

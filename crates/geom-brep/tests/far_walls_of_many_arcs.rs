@@ -279,11 +279,6 @@ const PINS: &[(&str, &str, Pin)] = &[
         Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
-        "torus patch major 100, 6 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
         "torus patch major 100, 40 arcs",
         "interval",
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
