@@ -265,3 +265,5 @@ PR 11952: R2 (q3) delivered 2027-01-02T02:47Z, NOT-MERGEABLE-AS-IS 1/3/6, b2787d
 PR 12425 (a spheroid face's area and volume carry their rates at a dual; P0): letter H, tier **dual**, as the dispatch said; logged 2027-01-02T03:09:50Z, before any draw. Frozen head 1364ca2c73, base main at 7be8f2974d.
 
 PR 12425: byte 152, 2027-01-02T03:10:01Z, arm OO. Protocol 1a8bbd3642. R1 lane t6, R2 lane m2, local agents.
+
+PR 11952: R1 (p7) delivered 2027-01-02T03:27Z, NOT-MERGEABLE-AS-IS 2/3/5, 79a02f121a. Coding byte 69: A = q3, B = p7.
