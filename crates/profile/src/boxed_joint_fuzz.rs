@@ -33,7 +33,7 @@ use crate::Segment;
 use crate::meeting::read;
 use crate::plane_differential::stored_apart;
 use crate::seg::{Consistency, PairRefusal, Seg, SharedEnds, build_seg};
-use crate::validate::Meeting;
+use crate::validate::{Meeting, meeting};
 
 type Lane = Sym<Interval>;
 type V2 = (f64, f64);
@@ -464,10 +464,9 @@ fn a_joint_at_the_start_of_an_arc_off_its_circle_is_not_cleared() {
             [0.7171673556130668, 2.484613901279176],
         ),
     ] {
-        for swapped in [false, true] {
-            let read = held((legs, sizes, 1e-3, (false, swapped)), &[], band());
-            assert!(read.is_some(), "premise: two segments");
-        }
+        // Read in both orders by `held`.
+        let read = held((legs, sizes, 1e-3, (false, false)), &[], band());
+        assert!(read.is_some(), "premise: two segments");
     }
 }
 
@@ -601,6 +600,21 @@ fn outline(name: &str, p: &[Lane]) -> Outline {
     };
     let (l, r) = (p[0], p[1]);
     match name {
+        "rectangle" => vec![
+            (at(z, z), Segment::Line),
+            (at(l, z), Segment::Line),
+            (at(l, r), Segment::Line),
+            (at(z, r), Segment::Line),
+        ],
+        // Two strips as wide as `r`, the long one of `2l`.
+        "L" => vec![
+            (at(z, z), Segment::Line),
+            (at(l + l, z), Segment::Line),
+            (at(l + l, r), Segment::Line),
+            (at(r, r), Segment::Line),
+            (at(r, l), Segment::Line),
+            (at(z, l), Segment::Line),
+        ],
         "slot" => vec![
             (at(z, -r), Segment::Line),
             (at(l, -r), arc(at(l, z), r, PI)),
@@ -673,11 +687,10 @@ fn turned(path: Outline, turn: f64) -> Outline {
         .collect()
 }
 
-/// How the pairs of `path` that are not cleared are, by their numbers, and those that are
-/// cleared with a reading left undecided on the record. One that is refused has one.
-fn uncleared(path: &Outline, band: Band) -> Vec<String> {
+/// The segments of `path`, a loop.
+fn segments(path: &Outline, band: Band) -> Vec<Seg<Lane>> {
     let n = path.len();
-    let segs: Vec<Seg<Lane>> = (0..n)
+    (0..n)
         .map(|i| {
             let ((a, segment), (b, _)) = (path[i], path[(i + 1) % n]);
             // An ellipse arc's landing is left open over a box of its chord: one comes to
@@ -689,17 +702,30 @@ fn uncleared(path: &Outline, band: Band) -> Vec<String> {
             build_seg(a, b, segment, by, band)
                 .unwrap_or_else(|why| panic!("segment {i} is none: {}", why.decision()))
         })
-        .collect();
+        .collect()
+}
+
+/// The ends that segments `i` and `j` of a loop of `n` share, `i` the first.
+fn shared(i: usize, j: usize, n: usize) -> Vec<SharedEnds> {
+    let mut ends = Vec::new();
+    if j == i + 1 {
+        ends.push(SharedEnds::EndToStart);
+    }
+    if (j + 1) % n == i {
+        ends.push(SharedEnds::StartToEnd);
+    }
+    ends
+}
+
+/// How the pairs of `path` that are not cleared are, by their numbers, and those that are
+/// cleared with a reading left undecided on the record. One that is refused has one.
+fn uncleared(path: &Outline, band: Band) -> Vec<String> {
+    let n = path.len();
+    let segs = segments(path, band);
     let mut left = Vec::new();
     for i in 0..n {
         for j in i + 1..n {
-            let mut ends = Vec::new();
-            if j == i + 1 {
-                ends.push(SharedEnds::EndToStart);
-            }
-            if (j + 1) % n == i {
-                ends.push(SharedEnds::StartToEnd);
-            }
+            let ends = shared(i, j, n);
             let bracket = Bracket::open();
             let met = read(&segs[i], &segs[j], &ends, band);
             let open: Vec<_> = (bracket.finish().escalations.iter())
@@ -767,6 +793,74 @@ fn an_outline_known_to_a_box_is_its_joints_alone() {
             }
         }
     }
+}
+
+/// **No outline that `seg` clears over a box is left open by the reader**, turned or along
+/// the axes, its place known as its sizes are. What the draws come to is printed by the
+/// outline and the width: how many were drawn, and how many each cleared, which
+/// `CAD_FUZZ_EFFORT` makes a table of.
+///
+/// An L known to a tenth of a metre is not held to it: of those turned, some have two
+/// parallel sides or a corner of two lines that the reader leaves open
+/// (`work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`). Nor is
+/// any that is turned and known so at a zero finer than 1e-9, where a rounding of the
+/// turn's cosine over that box is past the escalation.
+#[test]
+fn an_outline_that_seg_clears_over_a_box_is_cleared() {
+    let band = band();
+    let mut rng = fuzz::start("boxed-outline");
+    let names = [
+        "rectangle",
+        "L",
+        "slot",
+        "D",
+        "plate with a round bump",
+        "oval",
+    ];
+    let mut drawn = std::collections::BTreeMap::new();
+    for _ in 0..fuzz::scaled(10) {
+        for name in names {
+            for wide in [1e-3, 0.01, 0.1] {
+                let (l, r) = (rng.range(1.0, 2.0), rng.range(0.25, 0.8));
+                let turn = [0.0, rng.range(0.0, PI)][rng.below(2)];
+                let (by_seg, by_reader) = in_session(|| {
+                    let p = [param("l", l, wide), param("r", r, wide)];
+                    let (x, y) = (param("x", 0.2, wide), param("y", -0.3, wide));
+                    let moved = |q: Point2<Lane>| Point2::new(q.x + x, q.y + y);
+                    let path = turned(outline(name, &p), turn);
+                    let path = (path.into_iter())
+                        .map(|(q, segment)| match segment {
+                            Segment::Arc(a) => {
+                                let centre = moved(a.centre);
+                                (moved(q), Segment::Arc(Arc2 { centre, ..a }))
+                            }
+                            other => (moved(q), other),
+                        })
+                        .collect();
+                    let (segs, n) = (segments(&path, band), path.len());
+                    let pairs = (0..n).flat_map(|i| (i + 1..n).map(move |j| (i, j)));
+                    let by_seg = pairs.clone().all(|(i, j)| {
+                        let met = meeting((&segs[i], &segs[j]), &shared(i, j, n), band);
+                        matches!(met, Ok(Meeting::Clear))
+                    });
+                    (by_seg, uncleared(&path, band).is_empty())
+                });
+                let [all, seg, reader] = drawn
+                    .entry((name, format!("±{wide}")))
+                    .or_insert([0usize; 3]);
+                *all += 1;
+                *seg += usize::from(by_seg);
+                *reader += usize::from(by_reader);
+                let past_it = wide == 0.1 && (name == "L" || turn != 0.0 && band.zero() < 1e-9);
+                assert!(
+                    by_reader || !by_seg || past_it,
+                    "{name} of {l} and {r} to ±{wide}, turned {turn}: {}",
+                    fuzz::replay()
+                );
+            }
+        }
+    }
+    eprintln!("boxed-outline: drawn, cleared by seg, by the reader: {drawn:#?}");
 }
 
 /// **Only a pair found clear drops what it left open** (`crate::meeting::read`). A leg

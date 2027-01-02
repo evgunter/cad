@@ -1274,3 +1274,75 @@ mod squeezed_rows {
         assert_eq!(void.and(Squeezed::EITHER).and(face).stands(), Some(false));
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod cut_rows {
+    use super::*;
+    use geom_core::{Interval, Real};
+
+    /// **The parts of one spline edge are read apart at the cuts between them, over a box of
+    /// its place a millimetre wide**: a cut is one point of the edge. Each part against the
+    /// next, as the arm reads an edge against itself.
+    ///
+    /// Red where nothing is said of the cut: the two are then read there as far past each
+    /// other as the box is wide, and the pair is left open.
+    #[test]
+    fn the_parts_of_a_boxed_spline_edge_part_at_their_cuts() {
+        // Any edge, for its key.
+        let square = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+        let (body, _, e) = crate::loop_crossing_rows::sheet(&square, &[]);
+        let he = body.get_edge(e[0]).unwrap().he_plus;
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let k = Interval::from_f64;
+        for wide in [0.0, 1e-7, 1e-5, 1e-3] {
+            let by = Interval::from_bounds(-wide, wide);
+            let poles = [
+                (0.0, 0.0),
+                (1.5, 0.0),
+                (1.5, 1.0),
+                (0.5, 1.0),
+                (-0.5, 1.4),
+                (-0.2, 2.2),
+            ];
+            let knots = geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0, 3.0],
+                3,
+            )
+            .unwrap();
+            let net: Vec<_> = (poles.iter())
+                .map(|&(x, y)| Point3::new(k(x) + by, k(y) + by, k(0.0)))
+                .collect();
+            let knots = geom_core::spline::Knots::from(knots).fixture_at(k);
+            let weights = vec![k(1.0); net.len()];
+            let curve = geom::NurbsCurve3::new(knots, net, weights).unwrap();
+            let curve = geom::Curve3::Nurbs(std::sync::Arc::new(curve));
+            let params = (k(0.0), k(3.0));
+            let at = [params.0, params.1].map(|t| curve.eval(t));
+            let span = Span::new(&curve, params)
+                .joined(SpanEnd::Start, at[0], band)
+                .joined(SpanEnd::Stop, at[1], band);
+            let whole = Read {
+                he,
+                edge: e[0],
+                span,
+                straight: false,
+                forward: true,
+                ends: [0, 9].map(|cut| ReadEnd::Cut(e[0], cut)),
+                ranges: None,
+            };
+            let runs = geom_brep::curve_pair::parts_that_run_on(&span, band).unwrap();
+            assert!(runs.len() > 2, "premise: cut more than once, ±{wide:e}");
+            let parts = whole.parts(&runs, at, band);
+            for pair in parts.windows(2) {
+                let (met, fault) = pair[0].meeting(&pair[1], Vec3::unit_z(), band);
+                assert!(fault.is_none(), "±{wide:e}: {fault:?}, {met:?}");
+                let met = met.unwrap_or_else(|refusal| refusal.so_far());
+                assert!(
+                    met.points.iter().all(|m| pair[0].joined_at(&pair[1], m)),
+                    "±{wide:e}: {met:?}"
+                );
+            }
+        }
+    }
+}

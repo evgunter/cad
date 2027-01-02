@@ -10,7 +10,9 @@ cost: M
 
 One read of a pair (`crates/profile/src/meeting.rs`, `read`) at `Sym<Interval>`, of an
 ellipse arc and another arc that share a vertex, takes up to two minutes in a test build. A line
-beside either takes a tenth of a second on average.
+beside either takes a tenth of a second on average, and some take as long: a line of some
+tens of ε beside an ellipse arc of half a metre, a semi-axis known to a millimetre or a
+tenth, took 25 to 196 s in six of a review's first 76 draws, before this reader and after.
 
 - **Where**: boxes of a few ε, and arcs whose size is some tens to thousands of ε with a
   box a quarter as wide. Of 356 such joints drawn, seven took more than 10 s. At boxes of

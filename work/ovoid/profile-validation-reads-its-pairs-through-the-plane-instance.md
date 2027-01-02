@@ -121,18 +121,34 @@ took an arc's ends from the numbers, and over a box those say as much as the box
 It is now told what the segment's own checks showed (`seg::Landed`), and a line's two
 roots at a smooth joint are one place.
 
-Outlines of four to eight segments, 60 of each, two or three sizes known to the box, at
-`Sym<Interval>` and guided by the nominal's record. How many validate:
+Outlines of four to six segments, 60 of each, half of them turned, the place and both sizes
+known to the box, each pair read by both at 1e-9. How many have every pair clear
+(`an_outline_that_seg_clears_over_a_box_is_cleared` in `crates/profile/src/boxed_joint_fuzz.rs`
+makes the table again at `CAD_FUZZ_EFFORT=6`):
 
-| | ± 0.01: `seg` | the reader, before | now | ± 0.1: `seg` | the reader, before | now |
+| | ± 0.001: `seg` | the reader | ± 0.01: `seg` | the reader | ± 0.1: `seg` | the reader |
 |---|---|---|---|---|---|---|
-| rounded rectangle | 60 | 0 | 60 | 34 | 0 | 60 |
-| slot | 60 | 0 | 60 | 48 | 0 | 60 |
-| chord and half circle | 60 | 0 | 60 | 60 | 0 | 60 |
-| plate with a round bump | 60 | 0 | 60 | 0 | 0 | 60 |
-| oval of four smooth arcs | 0 | 0 | 60 | 0 | 0 | 30 |
+| rectangle | 60 | 60 | 60 | 60 | 60 | 60 |
+| L | 60 | 60 | 60 | 60 | 59 | 58 |
+| slot | 60 | 60 | 60 | 60 | 59 | 60 |
+| chord and half circle (D) | 34 | 60 | 33 | 60 | 0 | 37 |
+| plate with a round bump | 30 | 60 | 30 | 60 | 0 | 37 |
+| oval of four smooth arcs | 0 | 60 | 0 | 60 | 0 | 3 |
 
-No outline that `seg` validates was lost, along the axes or turned by 0.4 rad (24 of each).
+**An L turned and known to ± 0.1 is lost where `seg` clears it**, one in some sixty, and so is
+a turned rectangle that is narrow for its box: 0.23 by 0.059, known to ± 0.024, which a review
+drew. **The plane's reader is the one that loses them, so the switch does not mend it: it
+brings it.** Of 220 such L's, 21 are lost at ± 0.1, and 44 of 213 a fifth the size at ± 0.025; of
+3,000 drawn at ± 0.03 and less none is, and no rectangle of ordinary shape. What is left open is:
+
+- **two parallel sides**, whose distance reads from nought (`EdgePairPose::Offset`, and
+  `Overlap` past it). The distance is the length of a turned vector, each coordinate of which
+  holds the place and both sizes, and `seg` reads the same gap across one side's own
+  direction, where the rest cancels;
+- **a corner of two lines** (`geom::CarrierRead::Gap`), where a leg is short for the box.
+
+A turned rectangle is an everyday sketch, so the switch waits for this: `line_line` reads two
+lines' distance across the one, signed, as `seg` does.
 
 *Not yet*: a lens of two arcs, and two segments that cross away from their corner, were
 not drawn over a box.
