@@ -4493,7 +4493,7 @@ mod tests {
             matches!(
                 err.escalated(),
                 Some((BooleanDecision::Coincidence(Coincide::Sectors, _), diag))
-                    if diag.predicate == Some(crate::star::GermOrderRead::Order.erased())
+                    if diag.predicate == crate::star::GermOrderRead::Order.erased()
             ),
             "{err:?}"
         );
