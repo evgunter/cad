@@ -439,7 +439,7 @@ fn a_surface_beside_faces_that_only_touch_it_lies_on_its_twin() {
 /// **A solid that leaves the other's surface by a spline wall refuses**: X and
 /// X with a pocket whose walls are splines. The refusal names no face pair, and
 /// the kernel's refusal crosses as it is
-/// (`work/boxfinish/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
+/// (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 #[test]
 fn a_surface_left_by_a_spline_wall_refuses_coincident_shell() {
     let mut r = Recorder::new();

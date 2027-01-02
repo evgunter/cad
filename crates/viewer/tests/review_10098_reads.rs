@@ -89,7 +89,7 @@ fn a_members_shell() {
         SessionOp::AddShell {
             target: family,
             thickness: len(0.001),
-            open: vec![face.name.clone()],
+            open: crate::common::flat(vec![face.name.clone()]),
         },
     );
     s.pump();

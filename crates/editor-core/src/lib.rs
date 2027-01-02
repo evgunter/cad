@@ -51,6 +51,7 @@ pub mod meta;
 pub mod mint;
 pub mod names;
 pub mod node;
+mod opening;
 pub mod operand;
 pub mod param_source;
 pub mod parse;
@@ -130,7 +131,7 @@ pub use copies::{Copied, CopyIndex, CopyOf};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, DocParamField, FreeValue, FreeVar, NameCarrier,
-    OperandRead, PassedOn, ReadIn, ReadIndex, Unused, VarName,
+    OperandRead, ReadIndex, Unused, VarName,
 };
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, Deciding, DriveConfig,
@@ -207,18 +208,17 @@ pub use names::{
     BoundaryEdge, CONTACT_RECOURSE, CapEnd, Cmp, ContactPair, ContactReach, ContactRefusal,
     CrossingSensesShape, CurveKind, CurveKindSet, Denotation, DisagreeShape, DuplicateName,
     EdgeTurn, EdgeTurnSet, EdgeTurnTo, EntityKind, EntityNamed, FaceName, GeomPred,
-    InterrogateError, JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, Level,
-    LoftFacing, LoftRim, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable,
-    NameTextError, NamingError, NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine,
-    SeamSidesShape, SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal,
-    SelectionRead, Selector, Sense, ShortTie, Side, Spelled, SplitHalf, StableName, SurfaceKindSet,
-    TagPat, TurnUnread, UnionNameShape, WayShape, Whose, all_bodies, all_edges, all_faces,
-    all_vertices, attribute, band, band_rim, boundary_corners, carried, denotation,
-    edge_carrier_kind, edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside,
-    face_carrier_kind, face_frame, family_entity, leaf_role, member_entity, member_table,
-    meridian_vertex, one_body, role_leaf, select, select_member, select_where, select_where_member,
-    vertex_position,
+    InterrogateError, JoinShape, KindMismatch, LeafRole, Lean, LeanSet, LeanUnread, LoftFacing,
+    LoftRim, MemberAt, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, NameTextError,
+    NamingError, NotAFaceName, OpGroup, PartEnd, PieceRole, PieceRun, PlacedPart, ProfileEdgeRef,
+    ProfileVertexRef, RimShare, RimSupport, RolePath, RoleSeg, RunLine, SeamSidesShape,
+    SeamVertexShape, SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead,
+    Selector, Sense, ShortTie, Side, SplitHalf, StableName, SurfaceKindSet, TagPat, TurnUnread,
+    UnionNameShape, WayShape, all_bodies, all_edges, all_faces, all_vertices, attribute, band,
+    band_rim, boundary_corners, carried, denotation, edge_carrier_kind, edge_facing, edge_frame,
+    entity_measure, entity_pose, entity_pose_beside, face_carrier_kind, face_frame,
+    faces_share_area, family_entity, leaf_role, member_entity, member_table, meridian_vertex,
+    one_body, role_leaf, select, select_member, select_where, select_where_member, vertex_position,
 };
 pub use node::{
     AuthoredNode, Axis3, ConstraintId, InputFault, InterfaceCrossing, InterfaceRecord, ListFault,
@@ -271,6 +271,7 @@ pub use resolve::{
     resolve_underway, stranded_at,
 };
 
+pub use opening::ShellOpen;
 pub use step_handle::{
     ArcShape, AuthoredStep, PenRun, PenStep, StepHandleRefusal, StepShape, TargetShape, keep_grid,
     pen_run, shape_of_recorded, step_kernel,

@@ -160,18 +160,19 @@
 //! growth.
 //!
 //! The SHAPE of the hole: each pair is two walls of one body, and
-//! among the sized rows the identity list is mostly constant — `chart`
-//! is `nurbs` on every one of them and the trim box is the whole unit
-//! square on every one a boolean did not cut. A re-cut moves which
-//! entries discriminate: a wall a union trimmed reads its own `v`
-//! interval, so `v0`/`v1` separate the rows a cut reaches and `nu`/`nv`
-//! are the live pair everywhere else. Corpus-wide every entry separates
-//! a sized row from an unsized one — `identity` reads the six numeric
-//! columns as `Reading::Absent` off the sized lane — and `chart` is
-//! where that separation is ANNOUNCED, being entry zero, which is the
-//! argument [`IDENTITY_COLUMNS`]' own doc makes. A reader sizing up the
-//! hole should size up the discriminating entries the census names, not
-//! a list written here. The census test
+//! among the sized rows of one scene the identity list is mostly
+//! constant — `chart` is one tag and the trim box is the whole unit
+//! square on every one that no boolean and no screw's end cut. A
+//! re-cut moves which entries discriminate: a wall a union trimmed
+//! reads its own `v` interval, so `v0`/`v1` separate the rows a cut
+//! reaches and `nu`/`nv` are the live pair everywhere else.
+//! Corpus-wide every entry separates a sized row from an unsized one
+//! — `identity` reads the six numeric columns as `Reading::Absent`
+//! off the sized lane — and `chart` is where that separation is
+//! ANNOUNCED, being entry zero, which is the argument
+//! [`IDENTITY_COLUMNS`]' own doc makes. A reader sizing up the hole
+//! should size up the discriminating entries the census names, not a
+//! list written here. The census test
 //! `these_identity_entries_discriminate_nothing_among_the_sized_rows`
 //! names both lists in full, deriving the split column by column from
 //! [`identity_readings`] rather than spot-checking members of it.
@@ -900,10 +901,8 @@ pub const CHART_TAGS: [&str; 10] = [
 /// the only guard on the split that reads the enum; this crate's own
 /// tests can only check that the literal is what its rows expect.
 ///
-/// **`approx` has no corpus witness.** No row of any committed blob of
-/// `docs/tess-budget-data/tess-budget-baseline.csv` carries that tag,
-/// so the member is exercised by this crate's fixtures and by the
-/// meter-side pin, and by nothing the gate actually parses.
+/// `approx`'s corpus witness is one scene, `springs/spring_on_a_screw`:
+/// a screw's walls are fitted.
 pub const SIZED_CHART_TAGS: [&str; 2] = ["nurbs", "approx"];
 
 /// The provenance line `scripts/tess_budget_cut.sh` writes above

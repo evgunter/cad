@@ -458,6 +458,28 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
 }
 
+/// **A place to read on from says how far another candidate for it could lie**
+/// ([`super::Foot::sought`]): nothing of a foot in closed form, a bounded reach of
+/// one that a search admitted, and one that bounds nothing of the seed above,
+/// which none did. Red where that seed says that it has no other.
+#[test]
+fn a_seed_no_search_admitted_is_sought_with_no_bound() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real as _};
+    let reach = |foot: super::Foot<'_, f64>| foot.sought().read_by(|_, along| along);
+    let k = Interval::from_f64;
+    let bounded = |reach: Reach| reach.along(k(0.0), |_| k(1.0)).hi().is_finite();
+    let round = circle();
+    let at = round.foot(round.eval(0.7), 0.6, band());
+    assert_eq!(reach(at), None, "a closed form");
+    let c = ellipse(2.0, 1.0);
+    let found = reach(c.foot(c.eval(0.7), 0.6, band()));
+    assert!(found.is_some_and(bounded), "a search's: {found:?}");
+    let c = ellipse(1e3, 1.0);
+    let seed = reach(c.foot_within(c.eval(0.9), (0.9, 1.4), 0.9, band()));
+    assert!(seed.is_some_and(|r| !bounded(r)), "a seed: {seed:?}");
+}
+
 /// **A box that ties two branches is on at neither alone**. A hairpin's
 /// branches lie 4e-10 apart, inside the zero, and the foot is held to
 /// `(0.01, 0.92)` from the near one. A member under the middle is on at the
@@ -1101,7 +1123,7 @@ fn a_closed_splines_join_is_on_over_a_wide_box() {
 
 /// **A search left open costs a loop's join its own foot**, today's answer and
 /// not the wanted one
-/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
+/// (`work/leafrecord/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
 /// The loop is mirrored about its join, and stands still, with the point there
 /// at no width: a member is on at its own foot whatever the seed. The box is
 /// on by the walk where the seed is the farthest point, whose search does not
@@ -1748,7 +1770,7 @@ fn periodic_loop() -> (Curve3<f64>, (f64, f64)) {
     (Curve3::Periodic(std::sync::Arc::new(net)), turn)
 }
 
-/// **A periodic cubic's whole-carrier foot is free** (module docs, "The
+/// **A periodic spline's whole-carrier foot is free** (module docs, "The
 /// foot"; [`Curve3::foot_within`]): the loop runs on past its base turn,
 /// so the foot of its point a tenth of a turn past the turn's end, seeded
 /// there, is found there, on the carrier. Red where the whole carrier's
@@ -1771,11 +1793,11 @@ fn a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn() {
     );
 }
 
-/// **A periodic cubic's foot over a span is held to it** ([`Curve3::foot_within`]):
-/// over the span a tenth to three tenths into the base turn, the foot of
-/// the carrier's point six tenths in stays in the span, as a clamped
-/// spline's does. Red where a periodic cubic's foot is free over a span
-/// too: it polishes to the point's own parameter.
+/// **A periodic spline's foot over a span is held to it**
+/// ([`Curve3::foot_within`]): over the span a tenth to three tenths into the
+/// base turn, the foot of the carrier's point six tenths in stays in the span,
+/// as a clamped spline's does. Red where a periodic spline's foot is free over
+/// a span too: it polishes to the point's own parameter.
 #[test]
 fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
     let (c, (u0, u1)) = periodic_loop();
@@ -2832,7 +2854,7 @@ fn a_restart_by_its_piece_is_taken_where_the_speed_changes_fast() {
 }
 
 /// **A restart that leaves its piece is no answer on a loop run back, nor
-/// past a loop's seam** ([`Curve3::restart`]): on a periodic cubic, on the
+/// past a loop's seam** ([`Curve3::restart`]): on a periodic spline, on the
 /// same loop reversed, and from the end of a turn to a point past the
 /// seam. Red where the stretch is read in the base opening's stored
 /// parameter, which a reversed loop's is not.

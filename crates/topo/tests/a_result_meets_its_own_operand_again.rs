@@ -264,7 +264,7 @@ fn a_square_beside_a_moving_one_is_read_over_a_box_as_at_its_members() {
 /// its record and how many readings it left open. An intersection or a
 /// difference of a body that touches itself records otherwise over a box,
 /// whatever it is cut by
-/// (`work/boxfinish/a-body-that-touches-itself-records-otherwise-over-a-box-when-it-is-cut.md`).
+/// (`work/selftouch/a-body-that-touches-itself-records-otherwise-over-a-box-when-it-is-cut.md`).
 fn clasped<T>(t: T) -> [(&'static str, Record, usize); 3]
 where
     T: Decide + geom_core::Bounds + topo::AtRestPolicy,

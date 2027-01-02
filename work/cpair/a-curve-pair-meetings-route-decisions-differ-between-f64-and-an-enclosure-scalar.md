@@ -2,8 +2,9 @@
 id: a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar
 kind: issue
 title: "A curve-pair meeting's route decisions differ between f64 and an enclosure scalar, so a logged caller of meet can part the two lanes' vectors"
-status: open
+status: closed
 opened: 2026-12-08
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -89,3 +90,16 @@ member answers as the box does there, and some members leave other verdicts:
 The review of that PR counted 20 to 34 of about 220 in its own runs. On main 35 of the 1,255 also hold a member
 that refuses, which that PR cures. So its row claims the answers alone (`Tally::answers_alike`), and can claim the
 record once this is settled. Which readings differ was not traced.
+
+## Closed (2026-12-29)
+
+- **The route is off the log for every caller**: `meet` records its answer and
+  none of its readings (`curve_pair::said`), so no caller's vector holds a
+  decision of the route.
+- **"An `Ok` rests on no escalation it raised" is not so, and is not the
+  contract**: some answers rest on one, and `meet` leaves every one of them on
+  the log beside the answer. topo's door, which drops them, is
+  `work/attempts/topos-door-to-a-meeting-drops-an-escalation-that-the-answer-rests-on.md`.
+- **An escalation left beside a clear** (`Span::clear_by`) stands still. It
+  costs a split and no answer, and is held by
+  `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
