@@ -5242,6 +5242,16 @@ impl EditError {
                     by.mention(id),
                     format_args!(" has no slot {}", by.slot(id.id(), *slot))
                 )?;
+                // The one slot that an edit gives and takes away.
+                if *slot == SlotId::ImportUncertainty && id.kind() == Some("Import") {
+                    return tail.recourse(
+                        f,
+                        format_args!(
+                            "set how the import reads its file, which now is at the uncertainty \
+                             the file declares"
+                        ),
+                    );
+                }
                 tail.recourse(f, format_args!("edit a slot this node has"))
             }
             // The rule's own clause, forwarded rather than restated:
@@ -6622,20 +6632,23 @@ pub enum Maintenance {
     /// that minted it ([`DocEdit::DeleteNode`]), or the profile step
     /// it named a piece of ([`DocEdit::SetProgram`], for a name on a
     /// step the reshaping did not keep, or on a kept step's piece it
-    /// stopped drawing).
+    /// stopped drawing), or the file whose cell it names
+    /// ([`DocEdit::ReplaceImportFile`]).
     ///
-    /// Either way the name still says exactly what it always said.
+    /// Each way the name still says exactly what it always said.
     /// After a delete what is gone is the node that minted it, so
     /// evaluation answers [`crate::resolve::ResolveError::NodeGone`] —
     /// rung 1 of the N5 ladder. After a reshaping what is gone is the
     /// piece: a dropped step's id is never minted again, and a kept
     /// step's piece reported here is one the new program does not
     /// draw, so evaluation answers
-    /// [`crate::resolve::ResolveError::Vanished`], rung 3. Either way
-    /// the name resolves to nothing and [`DocEdit::Rebind`] is the
-    /// repair, from the spelling this row carries. A name is not a
-    /// DAG edge (the D3 carve-out), so both edits are legal: this row
-    /// is what the door owes instead of a refusal.
+    /// [`crate::resolve::ResolveError::Vanished`], rung 3; and so it does
+    /// after a replacement, since a replaced file's id is never minted
+    /// again. Each way the name resolves to nothing and
+    /// [`DocEdit::Rebind`] is the repair, from the spelling this row
+    /// carries. A name is not a DAG edge (the D3 carve-out), so each of
+    /// these edits is legal: this row is what the door owes instead of a
+    /// refusal.
     ///
     /// The deleted minting node is `name.node` and is not repeated as
     /// a field of its own: a second copy is a disagreement waiting to
@@ -6644,8 +6657,9 @@ pub enum Maintenance {
         /// The surviving node whose payload carries the name.
         node: SpokenNode,
         /// The name it carries: its minting node is the one a delete
-        /// removed, or its locator names a step a reshaping dropped or
-        /// a kept step's piece it stopped drawing.
+        /// removed, its locator names a step a reshaping dropped or
+        /// a kept step's piece it stopped drawing, or its cell is of a
+        /// replaced file.
         name: SpokenName,
         /// Which of those the edit took.
         took: Took,
@@ -6668,8 +6682,8 @@ pub enum Maintenance {
     },
     /// **An appearance attachment this edit stranded** (DM7): the
     /// document's appearance store holds an attribute under `name`,
-    /// whose referent the edit removed — the minting node, or the
-    /// profile segment.
+    /// whose referent the edit removed — the minting node, the profile
+    /// segment, or the imported file.
     ///
     /// The second carrier, and it carries no node: an attachment is
     /// keyed by a [`StableName`] in the store rather than held in a
@@ -6689,8 +6703,9 @@ pub enum Maintenance {
         /// of the operation defining it strands the key too.
         body: SpokenVar,
         /// The key the store holds the attachment under: its `node` is
-        /// the id a delete removed, or its locator names a step a
-        /// reshaping dropped or a kept step's piece it stopped drawing.
+        /// the id a delete removed, its locator names a step a
+        /// reshaping dropped or a kept step's piece it stopped drawing, or
+        /// its cell is of a replaced file.
         name: SpokenName,
         /// Which of those the edit took.
         took: Took,
@@ -6994,8 +7009,8 @@ impl crate::Say for ValuesDropped<'_> {
 /// **What an edit took from a name it stranded** ([`Maintenance::Strand`],
 /// [`Maintenance::StrandedAppearance`]), said in the row: the node that
 /// minted it (a delete), a profile step it names (a reshaping that
-/// dropped the step), or a piece, a run or a corner of kept steps a
-/// reshaping stopped drawing. Ordered as a reshaping ranks what it
+/// dropped the step), a piece, a run or a corner of kept steps a
+/// reshaping stopped drawing, or the file of an import. Ordered as a reshaping ranks what it
 /// took from one name: a piece over its run, a run over its corner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Took {
@@ -7428,8 +7443,8 @@ fn check_section_ids(
     })
 }
 
-/// **How the import `node` reads its file, and the file's id**: what an
-/// edit of an import asks first.
+/// **The import `node`'s file, how it reads it, and the file's id**: what
+/// an edit of an import asks first.
 ///
 /// # Errors
 ///
@@ -7437,14 +7452,23 @@ fn check_section_ids(
 fn held_import<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     node: RecipeNodeId,
-) -> Result<(crate::ImportUncertainty, Option<crate::FileId>), EditError> {
+) -> Result<
+    (
+        &crate::ImportFile,
+        &crate::ImportUncertainty,
+        Option<crate::FileId>,
+    ),
+    EditError,
+> {
     match doc.nodes.get(&node) {
         None => Err(EditError::UnknownNode {
             id: SpokenNode::absent(node),
         }),
         Some(Node::Import {
-            uncertainty, id, ..
-        }) => Ok((uncertainty.clone(), *id)),
+            file,
+            uncertainty,
+            id,
+        }) => Ok((file, uncertainty, *id)),
         Some(_) => Err(EditError::ImportEditOnNonImport {
             node: doc.spoken(node),
         }),
@@ -7742,8 +7766,8 @@ pub struct Applied<P> {
     /// and within one node in the payload's own order; then every
     /// [`Maintenance::StrandedAppearance`], in the appearance store's
     /// key order. The strands are read at the door, out of the
-    /// document the edit had just produced. A delete and a
-    /// `SetProgram` report strands; a bundle written whole
+    /// document the edit had just produced. A delete, a `SetProgram`
+    /// and a `ReplaceImportFile` report strands; a bundle written whole
     /// (`AddConstraint`, `RemoveConstraint(s)`) reports each value it
     /// dropped ([`Maintenance::ValueDropped`]); a `SetBoundShape`
     /// reports each end it dropped that read a named variable
@@ -7756,7 +7780,8 @@ pub struct Applied<P> {
     /// one home all the same: one roster, `Carrier::ALL`, drives the
     /// walk both doors read (`Doc::name_carriers`) — filtered on the
     /// deleted node for a delete, on the dropped steps and the
-    /// undrawn kept pieces for a program edit — so the strands' order
+    /// undrawn kept pieces for a program edit, on the old file for a
+    /// replaced one — so the strands' order
     /// is that roster's, and a reader who wants to see why reads it
     /// there.
     ///
@@ -8241,7 +8266,7 @@ pub struct Recorded<P: crate::program::ProfilePayload> {
 /// What stands under an instance's mark is its part's, whose steps are the
 /// part's to answer for ([`Doc::spells`]). Every level around it is this
 /// document's, and is held to its log.
-fn check_name_steps<P: crate::program::ProfilePayload>(
+fn check_name_mints<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     doc: &Doc<P>,
     name: &StableName,
@@ -8816,7 +8841,7 @@ fn check_appearance_name<P: crate::program::ProfilePayload>(
 
 /// **A name an edit writes into `new`**: it is headed at a live node
 /// (`missing`) and spells only steps this document minted
-/// ([`check_name_steps`]). Spoken from `doc`, the document the door was
+/// ([`check_name_mints`]). Spoken from `doc`, the document the door was
 /// handed.
 fn check_written_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -8827,7 +8852,7 @@ fn check_written_name<P: crate::program::ProfilePayload>(
     if !new.nodes.contains_key(&name.node) {
         return Err(missing(doc.spoken_name(name)));
     }
-    check_name_steps(doc, new, name)
+    check_name_mints(doc, new, name)
 }
 
 /// Spec D3 carve-out (ruled): a payload's name refs must point at LIVE
@@ -11338,13 +11363,13 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             }
         }
         DocEdit::ReplaceImportFile { node, file } => {
-            let (uncertainty, old) = held_import(doc, *node)?;
+            let (_, uncertainty, old) = held_import(doc, *node)?;
             let id = new.mint.replace_import_file(*node, file);
             new.nodes_mut().insert(
                 *node,
                 Node::Import {
                     file: file.clone(),
-                    uncertainty,
+                    uncertainty: uncertainty.clone(),
                     id: Some(id),
                 },
             );
@@ -11366,14 +11391,11 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             uncertainty,
             fresh,
         } => {
-            held_import(doc, *node)?;
-            let Some(Node::Import { file, id, .. }) = doc.nodes.get(node) else {
-                unreachable!("`held_import` answers for an import alone")
-            };
+            let (file, _, id) = held_import(doc, *node)?;
             let authored: Node<P::Authored, Formula> = Node::Import {
                 file: file.clone(),
                 uncertainty: uncertainty.clone(),
-                id: *id,
+                id,
             };
             let (rewritten, lowering) =
                 lower_authored(new, &authored, fresh, || doc.spoken(*node))?;
@@ -11933,7 +11955,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     name: doc.spoken_name(to),
                 });
             }
-            check_name_steps(doc, new, to)?;
+            check_name_mints(doc, new, to)?;
             // The source must have ONCE existed (ids are monotone and
             // never reused): dead-but-once-lived is exactly the
             // NodeGone repair. One never minted is of a document saved

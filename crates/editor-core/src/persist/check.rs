@@ -2758,7 +2758,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
         // too ([`crate::Doc::spells`]): what reads the name says so. Every
         // level around them is this document's and is held to every rule
         // below, level by level as the edit doors hold it
-        // (`edit::check_name_steps`).
+        // (`edit::check_name_mints`).
         let spelled = doc.spells(carrier.name());
         let steps = spelled.steps();
         let (reads, files) = (spelled.reads, spelled.files);

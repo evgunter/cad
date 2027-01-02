@@ -721,8 +721,8 @@ fn finer(below: f64, eps_in: f64, run_eps: f64) -> String {
     let mut levers = Vec::new();
     if lever_decides(eps_in, below) {
         levers.push(format!(
-            "import with ε_in below {} m (re-export with a smaller declared uncertainty, or pass \
-             the override)",
+            "import with ε_in below {} m (re-export with a smaller declared uncertainty, or state \
+             one to read it at)",
             Readable(below)
         ));
     }
@@ -1066,7 +1066,7 @@ impl Refusal {
                 agrees_at,
             } => format!(
                 "the file's statements miss each other by {}{} m ({reading}), past the band it is \
-                 read at (its declared coincidence distance ε_in = {} m)",
+                 read at (its coincidence distance ε_in = {} m)",
                 at_least(agrees_at),
                 Readable(miss),
                 Readable(eps_in)
@@ -1077,7 +1077,7 @@ impl Refusal {
                 agrees_at,
             } => format!(
                 "the file's statements miss each other by {}{} m ({reading}), in the band it is \
-                 read at (its declared coincidence distance ε_in = {} m), where whether they \
+                 read at (its coincidence distance ε_in = {} m), where whether they \
                  agree is undecided",
                 at_least(agrees_at),
                 Readable(miss),
@@ -1090,7 +1090,7 @@ impl Refusal {
                 ..
             } => format!(
                 "the distance {} m ({reading}) lies in the band the file is read at (from the \
-                 larger of its declared ε_in = {} m and this run's tolerance {} m), where it is \
+                 larger of its ε_in = {} m and this run's tolerance {} m), where it is \
                  undecided whether the two are one",
                 Readable(gap),
                 Readable(eps_in),
@@ -1102,7 +1102,7 @@ impl Refusal {
                 run_eps,
             } => format!(
                 "the length {} m ({reading}) lies in the band the file is read at (from the \
-                 larger of its declared ε_in = {} m and this run's tolerance {} m), where how \
+                 larger of its ε_in = {} m and this run's tolerance {} m), where how \
                  the edge's two surfaces meet is undecided",
                 Readable(length),
                 Readable(eps_in),
@@ -1115,7 +1115,7 @@ impl Refusal {
                 ..
             } => format!(
                 "the distance {} m ({reading}) reads as none at the band the file is read at (from \
-                 the larger of its declared ε_in = {} m and this run's tolerance {} m), where the \
+                 the larger of its ε_in = {} m and this run's tolerance {} m), where the \
                  two must stand apart",
                 Readable(gap),
                 Readable(eps_in),
@@ -1128,7 +1128,7 @@ impl Refusal {
                 ..
             } => format!(
                 "the distance {} m ({reading}) lies in the band the file is read at (from the \
-                 larger of its declared ε_in = {} m and this run's tolerance {} m), where the \
+                 larger of its ε_in = {} m and this run's tolerance {} m), where the \
                  two must stand apart and do not read so",
                 Readable(gap),
                 Readable(eps_in),
@@ -1141,7 +1141,7 @@ impl Refusal {
                 ..
             } => format!(
                 "a set of surface records reads each as one with the next at the band the file is \
-                 read at (from the larger of its declared ε_in = {} m and this run's tolerance \
+                 read at (from the larger of its ε_in = {} m and this run's tolerance \
                  {} m), and no record of it holds every face: a face on this one stands {} m \
                  ({reading}) off the first stated",
                 Readable(eps_in),
@@ -1162,7 +1162,7 @@ impl Refusal {
                 ..
             } => format!(
                 "{what}: it reads {} m, which the band it is read at (from the larger of \
-                 its declared ε_in = {} m and this run's tolerance {} m) does not tell from zero",
+                 its ε_in = {} m and this run's tolerance {} m) does not tell from zero",
                 Readable(length),
                 Readable(eps_in),
                 Readable(run_eps)

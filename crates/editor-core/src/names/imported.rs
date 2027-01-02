@@ -14,7 +14,19 @@
 //! keeps with the blend surgery.
 //!
 //! Every set in an answer is a [`BTreeSet`], so a cell has one spelling
-//! whatever order the import found its parts in.
+//! whatever order the import found its parts in. **The order of the variants
+//! and of the fields here is file data too**: it is the order of each set in
+//! a document's canonical bytes, and so part of its pin.
+//!
+//! # What a name depends on that it does not say
+//!
+//! Which cells a file has is the import's reading of it: which faces it
+//! merges, where it divides one, which face a shared seam is said of. A
+//! reader that normalizes otherwise gives some cells another answer. An
+//! answer that no cell has any more is refused where it is read, but
+//! [`Division::KnotLine`]'s `crossing` counts the crossings found, so a
+//! reader that finds one more would give the later ones each other's names,
+//! and say nothing. No document says which reader named its cells.
 
 use core::fmt;
 use std::collections::BTreeSet;
@@ -47,14 +59,11 @@ name_part! {
         pub file: FileId,
         /// The solid's record.
         pub solid: u64,
-        /// The relationship that places the solid's component; `None` for a
-        /// solid under no assembly.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub relationship: Option<u64>,
-        /// The relationships that place each assembly the component stands
-        /// in, the nearest first.
+        /// The relationships that place it, the nearest first: its
+        /// component's, then each assembly's that the component stands in.
+        /// Empty for a solid under no assembly.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        pub within: Vec<u64>,
+        pub placed_by: Vec<u64>,
         /// What the cell is of that solid's record.
         pub of: ImportedOrigin,
     }
@@ -62,13 +71,9 @@ name_part! {
     /// A cell by its kind.
     ///
     /// **Not carried to the façade's curated list, by decision**
-    /// (`scripts/payload-rung-sweep.py` names this rung, and its
-    /// disposition table cites this paragraph). A Rust caller matches it
-    /// through `editor_core::names::imported`; a Python caller holds a name
-    /// as opaque text, and reads what a face is by `Evaluation`'s doors. The
+    /// (`scripts/payload-rung-sweep.py`'s disposition table cites this). The
     /// falsifier is a façade caller that must branch on which entity states
-    /// a cell; when the façade carries it, delete this paragraph and the
-    /// disposition row.
+    /// a cell.
     pub enum ImportedOrigin {
         /// A face.
         Face(FaceOrigin),
@@ -267,16 +272,11 @@ impl ImportedCell {
     }
 
     fn of(file: FileId, under: &step::PlacedInstance, of: ImportedOrigin) -> Self {
-        let step::SolidCopy {
-            solid,
-            relationship,
-            within,
-        } = under.copy();
+        let step::SolidCopy { solid, placed_by } = under.copy();
         Self {
             file,
             solid,
-            relationship,
-            within,
+            placed_by,
             of,
         }
     }

@@ -2930,11 +2930,12 @@ impl SegRewrite for Landing<'_> {
         Ok(s)
     }
 
+    /// And so do its files' ids.
     fn file(&mut self, file: FileId) -> Result<FileId, Self::Error> {
         Ok(file)
     }
 
-    /// And so do its files' ids, and its indices.
+    /// And so do its indices.
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(index)
     }

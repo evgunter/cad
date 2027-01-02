@@ -25,6 +25,10 @@ lists the difference, on its document `imported_cube`: the `f64` lane
 decides `step_import::Frame::LineDirectionUnit` first, and the box lane
 records nothing and fails.
 
+**A refusal elsewhere sends a person there.** A clearance that the `f64` lane
+cannot certify ends in the recourse "certify it at Sym<Interval>". Over an
+import that lane refuses, so the recourse cannot be followed.
+
 ## What closing it takes
 
 The importer's decisions at the scalar of the run. Either `import_step` reads

@@ -16,6 +16,12 @@ forwarded refusals (`crates/editor-core/tests/refusal_concision_chains.rs`)
 lists it `Unwelded`: no roster of the importer's variants is rendered and
 held to the sentence budget, as the kernel's other refusals are.
 
+**The kernel's sentences say whose distance it is, and may be wrong.** A
+coincidence read at a file's band is "the file's declared coincidence distance
+ε_in" (`geom_core::FileCoincidence`, `crates/geom-core/src/predicate.rs`, and
+`geom-brep`'s `certify.rs`), also where the person wrote the distance and the
+file declares another. `step-import`'s own sentences say "its".
+
 ## What closing it takes
 
 A roster of `StepImportError`'s variants, exhaustive by a `match`, in

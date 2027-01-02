@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-26
 priority: P1
 cost: M
+design: true
 ---
 
 Filed by the import node (`work/export/a-document-cannot-hold-an-imported-body.md`).
@@ -30,39 +31,34 @@ on that document write 17 MB, and on one with the 553 026 bytes of
 covers the bytes by their own hash. That is *Not yet* so, and it comes
 before the viewer's part (`work/export/the-viewer-cannot-place-a-step-file.md`).
 
-## Two ways, and what each does to what is saved already
+## The question: where the file is spelled by its hash
 
-- **Beneath the canonical bytes (recommended).** The store keeps each
-  imported file once, in a file named by its hash, writes a version with
-  the file's place marked by that hash, and puts the text back when it
-  reads the version. The bytes that are hashed, and so every pin, stay as
-  they are. Nothing in a saved document changes, and a version already
-  written whole is still read, since its bytes hash to its name. What
-  changes is the store's layout: `STORE_FORMAT` is
-  `pncad-store 1 sha256`, and a build refuses a store of any other, so a
-  new build has to read a store of format 1 and an old one refuses the new.
-  A file that only `ImportFile` knows how to spell back exactly (text, or
-  hex where it is no UTF-8) needs its door in `editor_core::persist`.
-- **In the canonical bytes**, which would spell the file by its hash. Then
-  each version is self-contained no longer, and the pin of every version
-  that holds an import changes. A document that pins such a version would
-  name one that no store holds under that name, so documents saved before
-  the change would have to be migrated. It buys one thing that the first way
-  does not, that taking a pin does not hash the file again.
+No saved document is owed a migration either way (`persist/mod.rs`, module
+docs: a format change needs none).
 
-What reads a version's bytes as the whole document, and so has to be served
-the text put back: `Workspace::resolve` and `pinned` through
-`load_canonical`, the history's states, the check that a version hashes to
-its name, `Evaluation::held_version`, and Python's `canonical_bytes`. Nothing
-takes a saved head's bytes to be its canonical bytes: a head is loaded, and
-its pin is derived again.
+- **In the canonical bytes**, as a font's file is
+  (`[variables.text]`): the document and its canonical bytes spell the file
+  by its SHA-256 (`editor_core::File`, `FileHash`), a save writes the bytes
+  once in base64 under `"files"`, and the store keeps them beside the
+  versions (`editor_core::persist::Version`, `files_named`). This is what
+  DESIGN says. One type and one path then hold every file of a document,
+  and taking a pin does not hash the file again. It costs an edit that
+  spells a file whole, as the font's has (`text::whole`), walks of a
+  document's files that read nodes as well as variables (`Doc::files`), and
+  a saved STEP file that is no longer text in the saved document.
+- **Beneath the canonical bytes**: the store alone keeps each file once and
+  puts it back when it reads a version. The canonical bytes, and so the
+  pins, stay as they are, and the document's own format does not change. But
+  the hash goes on covering the bytes themselves, so **DESIGN's "by their own
+  hash" would have to change**; the store gets a second way to keep a file
+  beside the font's; and every reader of a version's bytes
+  (`Workspace::resolve` and `pinned` through `load_canonical`, the history's
+  states, the check that a version hashes to its name,
+  `Evaluation::held_version`, Python's `canonical_bytes`) has to be served
+  the text put back.
 
-**A font's file is kept the second way** (`[variables.text]`): the document
-and its canonical bytes spell it by its SHA-256 (`editor_core::File`,
-`FileHash`), a save writes its bytes once in base64 under `"files"`, and the
-store keeps it beside the versions (`editor_core::persist::Version`,
-`files_named`). So that store is there to use. Spelling an import's file so changes the
-pin of every document that holds one, and costs least before any is kept.
+The first is the recommendation. It is cheapest before documents with an
+import are kept, since it changes their pins.
 
 ## Done when
 

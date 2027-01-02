@@ -1431,7 +1431,7 @@ bytes themselves, and the store writes them whole in every version
 the body is built at `f64` alone
 (`work/export/an-import-is-built-at-f64-alone.md`); and a file of several
 solids is refused
-(`work/importgate/an-import-does-not-arrive-as-an-assembly-document.md`).
+(`work/export/an-import-refuses-a-file-of-several-solids.md`).
 
 **Replacing an import's file says that the same part has been revised.**
 `[import.revision]` The edit states which cells of the new file are which
@@ -1446,7 +1446,8 @@ new import, with its readers re-pointed. *Today's means* of finding what
 to propose: a new face is offered as an old one where the two lie on one
 surface at the file's band, overlap, and are each other's only match.
 *Not yet* (`work/export/what-a-replaced-file-kept-is-not-proposed.md`): the
-edit states nothing kept, so every old name stops.
+edit states nothing kept, so the name of every cell of the old file stops,
+and the body's own goes on.
 
 **Non-goal: feature recognition.** Adoption recovers *what each locus
 is*, not *how the body was modeled*. An imported body carries no

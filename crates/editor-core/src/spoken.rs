@@ -127,6 +127,7 @@ impl fmt::Display for FileId {
     }
 }
 
+/// The bare tag, spelled as a node's is.
 impl fmt::Display for StrutId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_tag(f, self.0)

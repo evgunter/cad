@@ -1,7 +1,7 @@
-//! **Where a node's id, a profile step's id and a variable's id come
-//! from** (`names/README.md`, N1 and "N1, the profile pieces", "The
-//! id."; VARIABLES-DESIGN VR1): the document's mint, one chain and one
-//! log for all three.
+//! **Where the ids of a document come from** (`names/README.md`, N1 and
+//! "N1, the profile pieces", "The id."; VARIABLES-DESIGN VR1): the
+//! document's mint, one chain and one log for every kind of id
+//! ([`Minted`]).
 //!
 //! The chain is a SHA-256 digest the document carries. A minting edit
 //! extends it by that edit's canonical bytes ([`MintingEdit`]); an
@@ -39,7 +39,8 @@
 //! node" or "which step". An insert's statement is its node as the door
 //! stores it, which holds its inputs', its names' and its slot
 //! variables' ids but never its own, and so no float and no display
-//! unit (D6).
+//! unit (D6); an import's states its file by the file's hash
+//! ([`MintingEdit`]).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};

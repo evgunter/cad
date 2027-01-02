@@ -3266,25 +3266,33 @@ fn wire_import<T: Decide + topo::AtRestPolicy + super::ProfileLane>(
     };
     let read = step_import::import_step(file.bytes(), &options, tol)
         .map_err(|e| NodeErrorKind::Import(Arc::new(e)))?;
-    let step_import::StepImport::Solid {
-        body,
-        eps_in,
-        normalizations,
-        instances,
-        origins,
-        passed_over,
-        // A coincidence and a finding are each between two solids of the
-        // file, and this op takes a file of one.
-        coincidences: _,
-        findings: _,
-    } = read
-    else {
-        return Err(NodeErrorKind::ImportNotOneSolid { solids: 0 });
+    let holds = |holds| NodeErrorKind::ImportNotOneSolid { holds };
+    let (body, eps_in, normalizations, instances, origins, passed_over) = match read {
+        step_import::StepImport::Solid {
+            body,
+            eps_in,
+            normalizations,
+            instances,
+            origins,
+            passed_over,
+            // A coincidence and a finding are each between two solids of the
+            // file, and this op takes a file of one.
+            coincidences: _,
+            findings: _,
+        } => (
+            body,
+            eps_in,
+            normalizations,
+            instances,
+            origins,
+            passed_over,
+        ),
+        step_import::StepImport::Wireframe { .. } => {
+            return Err(holds(super::ImportHolds::Curves));
+        }
     };
-    let instance =
-        <[_; 1]>::try_from(instances).map_err(|instances| NodeErrorKind::ImportNotOneSolid {
-            solids: instances.len(),
-        })?;
+    let instance = <[_; 1]>::try_from(instances)
+        .map_err(|instances| holds(super::ImportHolds::Solids(instances.len())))?;
     let table = names::name_import(id, file_id, &instance[0], &origins, &body)
         .map_err(NodeErrorKind::Naming)?;
     let [instance] = instance;

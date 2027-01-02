@@ -1918,8 +1918,7 @@ pub(super) mod tests {
                 R::Imported(Box::new(crate::names::imported::ImportedCell {
                     file: crate::FileId::new(7, 7),
                     solid: 12,
-                    relationship: Some(3),
-                    within: vec![4],
+                    placed_by: vec![3, 4],
                     of: crate::names::imported::ImportedOrigin::Edge(
                         crate::names::imported::EdgeOrigin::Of(
                             crate::names::imported::EdgeSource::Whole(

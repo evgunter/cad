@@ -396,7 +396,9 @@ fn an_eps_in_that_makes_no_band_refuses_naming_whose_it_is() {
             assert!(overridden, "the override, not the declaration");
             let text = e.render();
             assert!(
-                text.contains("the ε_in override (the coincidence distance ε_in = 1e308 m)"),
+                text.contains(
+                    "the uncertainty stated to read it at (the coincidence distance ε_in = 1e308 m)"
+                ),
                 "{text}"
             );
             assert!(

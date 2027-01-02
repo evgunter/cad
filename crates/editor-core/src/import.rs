@@ -118,7 +118,6 @@ impl<'de> Deserialize<'de> for ImportFile {
 /// **The coincidence distance an import reads its file at** (DESIGN
 /// `[import]`, ε_in): which of the file's points are one point.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub enum ImportUncertainty<S = crate::VarId> {
     /// Each part at the uncertainty the file declares for it. A file that
     /// declares none refuses.

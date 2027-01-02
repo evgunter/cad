@@ -1186,7 +1186,7 @@ impl Doc {
     }
 
     /// The maintenance the LAST accepted edit performed, in the order
-    /// it was performed: the payload names a delete or a reshaping
+    /// it was performed: the payload names a delete, a reshaping or a replaced file
     /// stranded — so a caller reads an entry's `variant`, never its
     /// position.
     ///

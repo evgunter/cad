@@ -43,8 +43,7 @@ pub fn document() -> CorpusDoc {
         path: vec![RoleSeg::Imported(Box::new(ImportedCell {
             file,
             solid: SOLID,
-            relationship: None,
-            within: Vec::new(),
+            placed_by: Vec::new(),
             of: ImportedOrigin::Edge(EdgeOrigin::Of(EdgeSource::Whole(WholeEdge::Stated(EDGE)))),
         }))],
     };

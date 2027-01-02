@@ -3374,12 +3374,8 @@ impl PlacedInstance {
     fn __repr__(&self) -> String {
         let copy = self.0.copy();
         format!(
-            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={:?})",
-            self.0.index,
-            copy.solid,
-            self.0.component,
-            or_none(copy.relationship),
-            copy.within,
+            "PlacedInstance(index={}, solid={}, component={}, placed_by={:?})",
+            self.0.index, copy.solid, self.0.component, copy.placed_by,
         )
     }
 }

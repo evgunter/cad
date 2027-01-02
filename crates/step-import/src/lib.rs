@@ -394,8 +394,9 @@ impl PlacedInstance {
     pub fn copy(&self) -> SolidCopy {
         SolidCopy {
             solid: self.solid,
-            relationship: self.relationship,
-            within: self.within.iter().map(|held| held.relationship).collect(),
+            placed_by: (self.relationship.into_iter())
+                .chain(self.within.iter().map(|held| held.relationship))
+                .collect(),
         }
     }
 }
@@ -407,11 +408,11 @@ impl PlacedInstance {
 pub struct SolidCopy {
     /// The `MANIFOLD_SOLID_BREP` ([`PlacedInstance::solid`]).
     pub solid: u64,
-    /// The placement of the part itself ([`PlacedInstance::relationship`]).
-    pub relationship: Option<u64>,
-    /// The placements of the assemblies that hold it, the nearest first
-    /// ([`PlacedInstance::within`]).
-    pub within: Vec<u64>,
+    /// The placements that take it to where it stands, the nearest first:
+    /// the part's own ([`PlacedInstance::relationship`]), then each of the
+    /// assemblies that hold it ([`PlacedInstance::within`]). Empty where the
+    /// file places nothing, and only there.
+    pub placed_by: Vec<u64>,
 }
 
 /// One placement of an assembly that holds an instance

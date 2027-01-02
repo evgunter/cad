@@ -2976,6 +2976,16 @@ pub enum LeftOutFault {
     Twice,
 }
 
+/// **What a file holds in place of the one solid an import builds**
+/// ([`NodeErrorKind::ImportNotOneSolid`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportHolds {
+    /// Curves, and no solid.
+    Curves,
+    /// This many solids.
+    Solids(usize),
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -3070,11 +3080,11 @@ pub enum NodeErrorKind {
     /// refusal unaltered. Shared, since the refusal holds what it refused
     /// and is no `Clone`.
     Import(Arc<step_import::StepImportError>),
-    /// The file holds another number of solids than the one an import node
-    /// builds: several, or none where it states curves alone.
+    /// The file holds something else than the one solid an import node
+    /// builds.
     ImportNotOneSolid {
-        /// How many it holds.
-        solids: usize,
+        /// What it holds.
+        holds: ImportHolds,
     },
     /// **This evaluation scalar has no import**: a file is decimal text,
     /// read at `f64`, and nothing reads one at another scalar yet
@@ -3996,11 +4006,15 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Import(e) => write!(f, "the file does not import: {}", e.reason()),
-            Self::ImportNotOneSolid { solids: 0 } => f.write_str(
+            Self::ImportNotOneSolid {
+                holds: ImportHolds::Curves,
+            } => f.write_str(
                 "the file holds curves and no solid, and an import builds a solid. Recourse: \
                  export the part as a solid, and import that file",
             ),
-            Self::ImportNotOneSolid { solids } => write!(
+            Self::ImportNotOneSolid {
+                holds: ImportHolds::Solids(solids),
+            } => write!(
                 f,
                 "the file holds {solids} solids, and an import builds a file of one. Recourse: \
                  export each solid to a file of its own, and import each"

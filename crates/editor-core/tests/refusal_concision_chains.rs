@@ -2265,11 +2265,15 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         ),
         row(
             "ImportNotOneSolid(none)",
-            NodeErrorKind::ImportNotOneSolid { solids: 0 },
+            NodeErrorKind::ImportNotOneSolid {
+                holds: editor_core::ImportHolds::Curves,
+            },
         ),
         row(
             "ImportNotOneSolid(several)",
-            NodeErrorKind::ImportNotOneSolid { solids: 14 },
+            NodeErrorKind::ImportNotOneSolid {
+                holds: editor_core::ImportHolds::Solids(14),
+            },
         ),
         row(
             "ImportLaneUnsupported",

@@ -179,7 +179,7 @@ pub(crate) const SINGULARITY_ON_BOUNDARY: SizedDecision = geom_brep::chart_singu
 pub(crate) const SINGULARITY_IN_FILE_BAND: LeverOnly = LeverOnly {
     lever: "move the face's boundary, or its vertex, onto that point or clear of it, or, if \
             this distance is intended, re-export the file with a smaller declared \
-            uncertainty (or pass a smaller ε_in override): the distance lies in the band past \
+            uncertainty (or state a smaller one to read it at): the distance lies in the band past \
             the file's coincidence distance, which no tolerance of this run decides",
 };
 
@@ -741,7 +741,11 @@ impl StepImportError {
         let door = |file: &geom_core::FileCoincidence| ended.then_some(ReadAt::File(*file));
         match self {
             Self::Syntax { line, expected } => {
-                write!(f, "line {line}: expected {expected}")
+                write!(f, "line {line}: expected {expected}")?;
+                if ended {
+                    f.write_str(". Recourse: give it a whole STEP file (ISO 10303-21)")?;
+                }
+                Ok(())
             }
             Self::DanglingReference { from, to } => write!(
                 f,
@@ -785,18 +789,30 @@ impl StepImportError {
                 }
                 Ok(())
             }
-            Self::InvalidEpsOverride { value } => write!(
-                f,
-                "ε_in override {value} is not finite and strictly positive"
-            ),
+            Self::InvalidEpsOverride { value } => {
+                write!(
+                    f,
+                    "the uncertainty stated to read it at, {value} m, is not a positive length"
+                )?;
+                if ended {
+                    f.write_str(
+                        ". Recourse: state a positive one, or none to read the file at the one \
+                         it declares",
+                    )?;
+                }
+                Ok(())
+            }
             Self::UnbandedUncertainty { eps_in, overridden } => {
                 let (whose, recourse) = if *overridden {
-                    ("the ε_in override", "pass a smaller ε_in override")
+                    (
+                        "the uncertainty stated to read it at",
+                        "state a smaller uncertainty",
+                    )
                 } else {
                     (
                         "the file's declared uncertainty",
-                        "re-export the file with a smaller declared uncertainty, or pass a \
-                         smaller ε_in override",
+                        "re-export the file with a smaller declared uncertainty, or state a \
+                         smaller one to read it at",
                     )
                 };
                 write!(

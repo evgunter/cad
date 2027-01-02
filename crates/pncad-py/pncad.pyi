@@ -4706,7 +4706,10 @@ class DocEdit:
     ) -> DocEdit:
         """Change the coincidence distance a `Node.import_step` reads its
         file at, `None` for the one the file declares. The file is the
-        same, so its names are too. A distance already written is the
+        same, so a name resolves wherever the new reading still makes its
+        cell: a coarser one may merge two, and a finer one part one, and
+        such a name is refused at evaluation and not reported here. A
+        distance already written is the
         node's `uncertainty` slot, which `DocEdit.set_param` writes too.
         Refuses `import_edit_on_non_import`."""
 
@@ -5155,7 +5158,7 @@ class Doc:
     @property
     def last_maintenance(self) -> list[Maintenance]:
         """The maintenance the LAST accepted edit performed: the names
-        its delete or reshaping stranded — read `variant`, never a
+        its delete, its reshaping or its replaced file stranded — read `variant`, never a
         position. Empty after an edit that stranded no name, and on a
         document that has
         applied none; a REFUSED edit leaves it untouched, as it
@@ -8551,23 +8554,24 @@ def relative_freedom_components(doc: Doc) -> list[list[NodeId]]:
 
 class Maintenance:
     """One act of automatic maintenance an accepted edit performed:
-    a reference a delete stranded, or an anonymous variable it removed.
+    a reference it stranded, or an anonymous variable it removed.
 
     It rides the accepted edit rather than being an edit of its own —
     deterministic from the edit, so a replay reproduces it and undo
     restores it exactly. What the record adds is VISIBILITY: a stranded
-    name is said at the delete rather than at the next evaluation.
+    name is said at the edit rather than at the next evaluation.
 
     A `strand` names a node that survived the edit carrying a name
     whose referent the edit removed — its minting node, under a
-    delete, or the profile step it named a piece of, under
-    `DocEdit.set_program`. The name is not a DAG edge, so the edit is
+    delete, the profile step it named a piece of, under
+    `DocEdit.set_program`, or the file whose cell it names, under
+    `DocEdit.replace_import_file`. The name is not a DAG edge, so the edit is
     legal; the name now resolves to nothing, and `DocEdit.rebind` from
     the spelling `name` carries is the repair.
 
     A `stranded_appearance` is the same loss one carrier over: the
     document's appearance store still holds an attachment under a name
-    whose minting node the delete removed. It carries no `node`,
+    whose referent the edit removed. It carries no `node`,
     because the store carries it and no node does; the attachment is
     left exactly where it was, since the report never repairs.
 
