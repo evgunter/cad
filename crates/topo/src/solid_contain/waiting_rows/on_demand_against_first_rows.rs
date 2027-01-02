@@ -644,16 +644,15 @@ fn past_a_corner(rng: &mut Rng, [w, v, e, d, h]: Stations<f64>, eps: f64) -> [[f
     [[at[0], at[1], at[2] + z], [ray.x, ray.y, ray.z]]
 }
 
-/// What `ray`, an aimed one, comes to over the L whose station `moves` lies
-/// within `half` of its place in `at`, with whether it leaves something open.
+/// What `ray`, an aimed one, comes to over the L whose stations lie within
+/// `half` of their places in `at`, with whether it leaves something open.
 fn over_one(
     at: Stations<f64>,
-    (moves, half): (usize, f64),
+    half: Stations<f64>,
     ray: ([f64; 3], [f64; 3], f64),
 ) -> (Came, bool) {
     let tol = Tol::witness();
-    let halves = core::array::from_fn(|k| if k == moves { half } else { 0.0 });
-    boxes(at, halves, |stations| {
+    boxes(at, half, |stations| {
         let over = ell(stations, LEVEL, tol);
         let frame = Bracket::open();
         let read = one_way(&over, ray, false, false, Band::linear(tol).unwrap());
@@ -668,43 +667,9 @@ fn at_one(at: Stations<f64>, ray: ([f64; 3], [f64; 3], f64)) -> Came {
     one_way(&ell(at, LEVEL, tol), ray, false, false, band)
 }
 
-/// **A box is not read past a corner that stops the ray at a member**: a ray
-/// that leaves a plate beside its inner corner, over a plate 24 to 26 ε thick.
-/// At the thinnest, the corner is in band of the ray before the count turns,
-/// so the box must not answer with nothing left open. Red where the waiting
-/// end leaves out the crossing of the second of its faces.
-#[test]
-fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
-    let eps = Tol::witness().eps();
-    let thick = |by: f64| {
-        [
-            1.0 + 8.0 * eps,
-            0.4 + 4.0 * eps,
-            0.5 + 4.0 * eps,
-            1.2 - eps,
-            by * eps,
-        ]
-    };
-    let at = [
-        0.4 - 1.466_537_7 * eps,
-        1.2 - 8.409_618 * eps,
-        18.410_829_3 * eps,
-    ];
-    let d = [
-        0.999_999_709_503_419_1,
-        -0.000_528_415_011_234_688_4,
-        0.000_549_336_557_329_950_4,
-    ];
-    let ray = (at, d, -8.0);
-    let thinnest = at_one(thick(24.0), ray);
-    assert!(thinnest.is_err(), "{thinnest:?}");
-    let (read, open) = over_one(thick(25.0), (4, eps), ray);
-    assert!(read.is_err() || open, "{read:?}");
-}
-
 /// A ray by the outer corner of a plate 25 ε thick, on whose place in `x` it
-/// turns whether the corner stops it: at `0` it does, and at `2 ε` not.
-fn by_the_outer_corner(eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3], f64)) {
+/// turns whether the corner stops it: at `2 ε` it does, and at `8 ε` not.
+fn by_the_outer_corner(x: f64, eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3], f64)) {
     let at = [
         1.0 - 4.451_138_1 * eps,
         0.5 + 0.408_892_1 * eps,
@@ -715,32 +680,70 @@ fn by_the_outer_corner(eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3], f64)) {
         0.999_999_617_635_485_2,
         -0.000_833_609_428_090_835_6,
     ];
-    ([1.0 + 2.0 * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
+    ([1.0 + x * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
 }
 
-/// **The same at a corner whose other face the ray crosses first**: red where
-/// the waiting end leaves out the crossing of the first of its faces.
+/// A ray by the inner corner of a plate 14 ε thick: its place off the corner
+/// and its direction, the plate's stations' half widths, and a member's place
+/// in them, all but the direction in ε.
+type ByTheInnerCorner = ([f64; 3], [f64; 3], Stations<f64>, Stations<f64>);
+
+/// **A box is not read past a corner that stops the ray at a member**: the
+/// corner is in band of the ray there before the count turns, so the box must
+/// not answer with nothing left open. Red where the waiting end leaves out
+/// the crossings of its faces; at the second pose, of the second alone.
 #[test]
-fn a_box_is_not_read_past_a_corner_by_its_edges_other_face() {
+fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
     let eps = Tol::witness().eps();
-    let (middle, ray) = by_the_outer_corner(eps);
-    let mut stops = middle;
-    stops[0] = 1.0;
-    let member = at_one(stops, ray);
-    assert!(member.is_err(), "{member:?}");
-    let (read, open) = over_one(middle, (0, 2.0 * eps), ray);
-    assert!(read.is_err() || open, "{read:?}");
+    let mut poses = Vec::new();
+    let inner: [ByTheInnerCorner; 2] = [
+        (
+            [1.196_832_5, -6.693_567_9, 15.130_964_2],
+            [
+                0.995_563_136_423_730_8,
+                0.024_438_321_567_827_784,
+                0.090_866_989_787_773_84,
+            ],
+            [8.0, 0.0, 1.0, 0.0, 3.0],
+            [-3.933_723_6, 0.0, -1.0, 0.0, 3.0],
+        ),
+        (
+            [8.354_954_9, -5.576_819_4, 14.969_328_7],
+            [
+                0.999_999_938_924_487_4,
+                0.000_104_184_992_882_040_9,
+                0.000_333_611_313_973_741_04,
+            ],
+            [4.0, 1.0, 4.0, 8.0, 0.0],
+            [4.0, -0.400_731_8, -2.106_323_6, 8.0, 0.0],
+        ),
+    ];
+    for ([x, y, z], d, half, off) in inner {
+        let mut middle = MIDDLE;
+        middle[4] = 14.0 * eps;
+        let ray = ([0.4 + x * eps, 0.5 + y * eps, z * eps], d, -8.0);
+        let member = core::array::from_fn(|k| middle[k] + off[k] * eps);
+        poses.push((middle, half.map(|h| h * eps), member, ray));
+    }
+    let (middle, ray) = by_the_outer_corner(2.0, eps);
+    let (stops, _) = by_the_outer_corner(0.0, eps);
+    poses.push((middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], stops, ray));
+    for (middle, half, member, ray) in poses {
+        let member = at_one(member, ray);
+        assert!(member.is_err(), "{member:?} by {ray:?}");
+        let (read, open) = over_one(middle, half, ray);
+        assert!(read.is_err() || open, "{read:?} by {ray:?}");
+    }
 }
 
 /// **A box as wide, clear of the same corner, reads as its member does**, with
-/// nothing open: it is the member that the box above holds, and no caution of
-/// the walk's own, that keeps that box from answering.
+/// nothing open: it is the member that the last box above holds, and no
+/// caution of the walk's own, that keeps that box from answering.
 #[test]
 fn a_box_clear_of_the_same_corner_leaves_nothing_open() {
     let eps = Tol::witness().eps();
-    let (mut middle, ray) = by_the_outer_corner(eps);
-    middle[0] = 1.0 + 8.0 * eps;
-    let read = over_one(middle, (0, 2.0 * eps), ray);
+    let (middle, ray) = by_the_outer_corner(8.0, eps);
+    let read = over_one(middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], ray);
     assert_eq!(read, (at_one(middle, ray), false));
 }
 
