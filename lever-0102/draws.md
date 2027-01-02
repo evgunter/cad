@@ -13,3 +13,5 @@ C's first report: 269 s and 241,558 tokens as the harness reports.
 
 A, first report: served by ['claude-opus-5-6']; 2027-01-02T14:38:51.192Z to 2027-01-02T14:43:58.336Z; context at the end 238846; by message, cumulative: {'input_tokens': 26, 'output_tokens': 27021, 'cache_creation_input_tokens': 186464, 'cache_read_input_tokens': 1831414}
 A's first report: 309 s and 238,846 tokens as the harness reports.
+
+B, first report: served by ['claude-fable-5-2']; 2027-01-02T14:38:58.562Z to 2027-01-02T14:49:34.584Z; context at the end 162235; by message, cumulative: {'input_tokens': 32, 'output_tokens': 47627, 'cache_creation_input_tokens': 230084, 'cache_read_input_tokens': 1529374}
