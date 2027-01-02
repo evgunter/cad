@@ -2,10 +2,11 @@
 id: main-red-a-circles-crossing-of-a-cone-is-missed-at-a-seed
 kind: issue
 title: main red (fuzz): a circle nearly along a cone's parallel crosses it and the crossing is not met, seed 0x60f75ce347ed6018
-status: open
+status: dispatched
 opened: 2026-12-27
-priority: P1
+priority: P0
 cost: M
+branch: oneround/circle-cone-missed-crossing
 ---
 
 
@@ -44,3 +45,5 @@ be pinned in place. The fix and the seed's own row are the cone reader's, so
 the row moves to ONEROUND, whose PR 11711 owns both, at the band its filer
 gave it. Not from nearpoint: no nearpoint PR touches `cone_end_rows` or the
 conic roots it reads.
+
+**Band (ONEROUND, 2027-01-02).** P0: a live wrong answer.
