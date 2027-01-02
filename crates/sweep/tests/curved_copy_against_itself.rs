@@ -386,6 +386,29 @@ fn a_ball_and_a_rod_moved_by_half_the_band_are_one_with_their_copies() {
     }
 }
 
+/// **A rod turned by a third of `ε` about a line across its middle is one with its
+/// copy**: no point of it moves by more than half an `ε`. Its caps are flat and
+/// their rims are not, and a cap leans by the turn from the copy's, which over the
+/// rim's whole extent reads in band. Red where a side is read within the faces'
+/// bends alone, past the line's.
+#[test]
+fn a_rod_turned_by_part_of_the_band_is_one_with_its_copy() {
+    let corners = corners(&[(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)]);
+    let rod = revolved_about_y(corners, sweep::Revolution::Full, tol());
+    let middle = geom_core::Point3::new(0.0, 1.0, 0.0);
+    for about in [Vec3::unit_x(), Vec3::unit_z()] {
+        let turn = Affine3::rotation_about_axis(middle, about, tol().eps() / 3.0);
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let copy = topo::transform_rigid(&rod, &turn).unwrap();
+        let union = topo::union(
+            &finished("a rod", rod.clone(), tol()),
+            &finished("its copy", copy, tol()),
+            tol(),
+        );
+        one_body(&format!("about {about:?}"), union, 2.0 * PI);
+    }
+}
+
 type Record = Vec<(
     geom_core::decision::Predicate,
     geom_core::Sign,

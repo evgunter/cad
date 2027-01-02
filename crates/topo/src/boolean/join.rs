@@ -5923,9 +5923,9 @@ pub(super) enum Line<'a, T: Real> {
 
 /// **The side of `other` that `face` leaves a line on its boundary to**, as a
 /// rung: `way` across `line`, in the face, from `line`'s midpoint, levered by
-/// its extent along its carrier. A riding edge is read only where the face
-/// holds it. A side is read against each sheet no farther out than `face` bends
-/// there, nor than the sheet's own face does ([`within_its_bend`]).
+/// its extent, and no farther out than the line bends. A riding edge is read only
+/// where the face holds it. Against each sheet a side is read no farther out than
+/// `face` bends there, nor than the sheet's own face does ([`within_its_bend`]).
 ///
 /// It is read against each sheet of `other` that holds the point
 /// ([`sheets_at`]): a solid that touches itself along the line holds it by two
@@ -5981,8 +5981,13 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
     };
     let (t0, t1) = curve.params();
     let tm = geom::mid_param(t0, t1);
-    let (mid, d) = (curve.carrier().eval(tm), curve.carrier().deriv(tm));
-    let len = (d.norm() * (t1 - t0).abs()).without_tangent();
+    let carrier = curve.carrier();
+    let (mid, d) = (carrier.eval(tm), carrier.deriv(tm));
+    // No point of the line is farther from another than its extent, and what is
+    // square to it turns as it bends.
+    let extent = geom_brep::edge_extent_inf(carrier, t0, t1);
+    let len = geom_brep::within_carrier_bend(extent, carrier, tm);
+    let len = len.length().without_tangent();
     if matches!(line, Line::Riding(..)) {
         match placed_in((body, other_is.other()), face, mid, band) {
             Ok(true) => {}
