@@ -5873,6 +5873,73 @@ mod tests {
         }
     }
 
+    /// **An arc is cut at the knot beside either of its ends**, past the knot or
+    /// short of it, and keeps no span shorter than the curve's own; an end past
+    /// the share of ε is cut at its vertex. So is one whose knot is past ε from a
+    /// vertex that the end is within ε of.
+    ///
+    /// Mutants: either end cut where it is; the vertex not asked.
+    #[test]
+    fn an_arc_is_cut_at_the_knot_beside_either_end() {
+        let tol = Tol::witness();
+        // The unit circle's own parameter is its length.
+        let on = |t: f64| {
+            let (y, x) = t.sin_cos();
+            Point3::new(x, y, 0.0)
+        };
+        let step = core::f64::consts::TAU / 64.0;
+        let points: Vec<_> = (0..64).map(|k| on(step * f64::from(k))).collect();
+        let round = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let round = round.base_opening();
+        let file = FileBand::with_run(1e-9, 1e-9, tol.k()).unwrap();
+        let eps = file.run_eps();
+        let shortest = |n: &geom::NurbsCurve3<f64>| {
+            let at: Vec<_> = n.knot_values().breakpoints().collect();
+            at.windows(2).map(|w| w[1] - w[0]).fold(1.0, f64::min)
+        };
+        let own = shortest(&round);
+        // How far past its knot each end is, how far the vertices stand off the
+        // curve, and whether the cut is at the knots.
+        for (from, to, off, at_knots) in [
+            (0.0, 0.0, 0.0, true),
+            (-eps / 50.0, 0.0, 0.0, true),
+            (0.0, eps / 50.0, 0.0, true),
+            (-eps / 50.0, eps / 50.0, 0.9 * eps, true),
+            (-eps / 4.0, 0.0, 0.0, false),
+            (0.0, eps / 4.0, 0.0, false),
+        ] {
+            let ends = (on(5.0 * step + from), on(20.0 * step + to));
+            let up = Vec3::new(0.0, 0.0, off);
+            let ends = (ends.0 + up, ends.1 + up);
+            let carrier = Curve3::Nurbs(std::sync::Arc::new(round.clone()));
+            let (built, t0, t1) = params(7, carrier, ends, false, false, (tol, file))
+                .unwrap_or_else(|e| panic!("{from:e} {to:e}: {}", e.render()));
+            let Curve3::Nurbs(piece) = &built else {
+                panic!("a spline stays one: {built:?}")
+            };
+            assert_eq!(shortest(piece) > 0.9 * own, at_knots, "{from:e} {to:e}");
+            for (t, end) in [(t0, ends.0), (t1, ends.1)] {
+                assert!(built.eval(t).distance(end) <= eps, "{from:e} {to:e}");
+            }
+        }
+        // An end a twentieth of ε past a knot, and a vertex further along the curve.
+        let knot = round
+            .knot_values()
+            .breakpoints()
+            .nth(5)
+            .expect("a knot inside");
+        let beside = knot + (eps / 20.0) / round.deriv(knot).norm();
+        let along = round.deriv(knot) / round.deriv(knot).norm();
+        for (past, cut) in [(0.9, Some(knot)), (0.99, None), (1.2, Some(knot))] {
+            let vertex = round.eval(beside) + along * (past * eps);
+            assert_eq!(
+                knot_beside(&round, beside, Some(vertex), file),
+                cut,
+                "{past}"
+            );
+        }
+    }
+
     /// **A reading that its cap stopped is told as that, and as no lane not
     /// written**: a distance that neither bound settles, and a vertex whose
     /// foot was not found. With work to spare each is a limit of what the
