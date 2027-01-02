@@ -1,0 +1,379 @@
+[bar 6, right] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 308.9313 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar from Start end] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 308.9313 bbox [-3. -3. -0.] [ 3.  3. 12.]
+[bar thin 5] body=built 
+    checks:
+      FAIL(5.0 vs 5.95)
+      OK(5.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 233.3006 bbox [-2.5 -2.5  0. ] [ 2.5  2.5 12. ]
+[bar thin 5.9] body=built 
+    checks:
+      FAIL(5.9 vs 5.95)
+      OK(5.9 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 302.2499 bbox [-2.95 -2.95  0.  ] [ 2.95  2.95 12.  ]
+[bar 5.96 (ok, slimmer than D)] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.96 vs 5.95)
+      OK(5.96 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 306.3815 bbox [-2.98 -2.98  0.  ] [ 2.98  2.98 12.  ]
+[bar thick 6.5] body=built 
+    checks:
+      OK(6.5 vs 5.95)
+      FAIL(6.5 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 343.2549 bbox [-3.25   -3.2322  0.    ] [ 3.25    3.2322 12.    ]
+[bar thick 8] body=built 
+    checks:
+      OK(8.0 vs 5.95)
+      FAIL(8.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 509.8951 bbox [-4. -4.  0.] [ 4.  4. 12.]
+[bar 5.95 exactly crest] body=NO 
+    checks:
+      OK(5.95 vs 5.95)
+      OK(5.95 vs 6.0)
+      ERR:boolean:asses clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+      ERR:boolean:asses clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+      ERR:boolean:asses clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+    err: EvaluationError: Subtract c5c6dadfbc86 failed: the Boolean op refused: a screw's wall of the second operand runs along, or touches, the first operand's cylinder face, and the Boolean can only cut such a wall where it passes clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+[whole shank, length 13 > 12 (as documented)] body=built 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+    vol 270.4037 bbox [-2.975 -2.975 -0.   ] [ 2.975  2.975 12.   ]
+[whole shank, length = 12] body=built 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+    vol 270.4037 bbox [-2.975 -2.975 -0.   ] [ 2.975  2.975 12.   ]
+[whole shank, length=12.3] body=built 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+    vol 270.4037 bbox [-2.975 -2.975 -0.   ] [ 2.975  2.975 12.   ]
+[bar length 0] body=built 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+    vol 336.4517 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar length -1] body=built 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract b085621c08e9's definition differs). Recourse: rebind it
+    vol 336.4517 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar length -3] body=NO 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      ERR:screw_sweep:weep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+      ERR:screw_sweep:weep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+      ERR:screw_sweep:weep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+    err: EvaluationError: Subtract b085621c08e9 is poisoned by the failure at Sweep 6756df7de530, so it has no value — the repair is upstream, at Sweep 6756df7de530; the failure there: Sweep 6756df7de530 failed: the screw sweep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+[bar length 0.05] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(0.05 vs 0.05)
+    vol 336.1763 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar length 0.3] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(0.3 vs 0.3)
+    vol 334.8002 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar length 0.99] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(0.99 vs 0.99)
+    vol 331.0023 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar length 1] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(1.0 vs 1.0)
+    vol 330.9473 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar length 11.9] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(11.9 vs 11.9)
+    vol 270.9541 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar fit 0] body=NO 
+    checks:
+      OK(6.0 vs 6.0)
+      OK(6.0 vs 6.0)
+      ERR:boolean:asses clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+      ERR:boolean:asses clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+      ERR:boolean:asses clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+    err: EvaluationError: Subtract b085621c08e9 failed: the Boolean op refused: a screw's wall of the second operand runs along, or touches, the first operand's cylinder face, and the Boolean can only cut such a wall where it passes clean through the face. Recourse: make the shank, the bar or the hole wider or thinner than it is by a hundredth of its radius or more
+[bar fit -0.05] body=built 
+    checks:
+      FAIL(6.0 vs 6.05)
+      OK(6.0 vs 6.0)
+      OK(2.483734 vs 2.483734)
+      OK(2.483734 vs 2.483734)
+      OK(5.0 vs 5.0)
+    vol 313.0275 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar fit -0.5] body=built 
+    checks:
+      FAIL(6.0 vs 6.5)
+      OK(6.0 vs 6.0)
+      OK(2.708734 vs 2.708734)
+      OK(2.708734 vs 2.708734)
+      OK(5.0 vs 5.0)
+    vol 327.0831 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar fit 0.5] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.5)
+      OK(6.0 vs 6.0)
+      OK(2.208734 vs 2.208734)
+      OK(2.208734 vs 2.208734)
+      OK(5.0 vs 5.0)
+    vol 290.8508 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar fit 2] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 4.0)
+      OK(6.0 vs 6.0)
+      OK(1.458734 vs 1.458734)
+      OK(1.458734 vs 1.458734)
+      OK(5.0 vs 5.0)
+    vol 242.0668 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar fit 5] body=NO 
+    checks:
+      OK(6.0 vs 1.0)
+      OK(6.0 vs 6.0)
+      ERR:screw_sweep:re: Sweep 6756df7de530 failed: the screw sweep refused: the section touches or crosses the screw's axis. Recourse: move it clear of the axis
+      ERR:screw_sweep:re: Sweep 6756df7de530 failed: the screw sweep refused: the section touches or crosses the screw's axis. Recourse: move it clear of the axis
+      ERR:screw_sweep:re: Sweep 6756df7de530 failed: the screw sweep refused: the section touches or crosses the screw's axis. Recourse: move it clear of the axis
+    err: EvaluationError: Subtract b085621c08e9 is poisoned by the failure at Sweep 6756df7de530, so it has no value — the repair is upstream, at Sweep 6756df7de530; the failure there: Sweep 6756df7de530 failed: the screw sweep refused: the section touches or crosses the screw's axis. Recourse: move it clear of the axis
+[bar called as a hole] body=built 
+    checks:
+      OK(6.0 vs 4.967468)
+      OK(6.0 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract f0f60586343e's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract f0f60586343e's definition differs). Recourse: rebind it
+    vol 221.8591 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar called as a hole, fit -.05] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 4.867468)
+      OK(6.0 vs 6.0)
+      OK(2.975 vs 2.975)
+      OK(2.975 vs 2.975)
+    vol 223.7838 bbox [-3. -3.  0.] [ 3.  3. 12.]
+[bar 5.05 called as a hole] body=built 
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract d7a32358261e's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract d7a32358261e's definition differs). Recourse: rebind it
+    vol 139.9952 bbox [-2.525 -2.525  0.   ] [ 2.525  2.525 12.   ]
+[hole right] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 727.2159 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole D-P, M6] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.0 vs 4.967468)
+      OK(5.0 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 727.7733 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole narrow 4] body=built 
+    checks:
+      FAIL(4.0 vs 4.967468)
+      OK(4.0 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 728.099 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole 5.9] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.9 vs 4.967468)
+      OK(5.9 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 707.191 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole 6.0] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 4.967468)
+      OK(6.0 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 703.3794 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole 6.5] body=built 
+    checks:
+      OK(6.5 vs 4.967468)
+      FAIL(6.5 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract f68cef7ed73b's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract f68cef7ed73b's definition differs). Recourse: rebind it
+    vol 680.295 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole called as a shank] body=built 
+    checks:
+      FAIL(5.05 vs 5.95)
+      OK(5.05 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 72982a43ec6e's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 72982a43ec6e's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 72982a43ec6e's definition differs). Recourse: rebind it
+    vol 657.6287 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole 5.97 called as shank] body=built 
+    checks:
+      OK(5.97 vs 5.95)
+      OK(5.97 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 4d35b04bf8c3's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 4d35b04bf8c3's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 4d35b04bf8c3's definition differs). Recourse: rebind it
+    vol 642.9098 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole 6 called as shank] body=built 
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract df15f5ccb1b3's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract df15f5ccb1b3's definition differs). Recourse: rebind it
+      OK(3.0 vs 3.0)
+    vol 667.6706 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole length 0] body=built 
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 94248c160819's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 94248c160819's definition differs). Recourse: rebind it
+    vol 745.8238 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole length -0.3] body=built 
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 94248c160819's definition differs). Recourse: rebind it
+      ERR:select_resolve:ed reference disagrees with the recipe as it stands on the derivation path (Subtract 94248c160819's definition differs). Recourse: rebind it
+    vol 745.8238 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole length -1] body=NO 
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      ERR:screw_sweep:weep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+      ERR:screw_sweep:weep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+    err: EvaluationError: Subtract 94248c160819 is poisoned by the failure at Sweep ff6eec5808f2, so it has no value — the repair is upstream, at Sweep ff6eec5808f2; the failure there: Sweep ff6eec5808f2 failed: the screw sweep refused: the screw's length along its axis is not positive at tolerance. Recourse: give a positive length; the climb's sign is the hand
+[hole length 0.3] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 744.5398 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole length 2] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 738.2705 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole length 5] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.967468)
+      OK(5.05 vs 6.0)
+      OK(3.025 vs 3.025)
+      OK(3.025 vs 3.025)
+    vol 727.2159 bbox [-6.5 -6.5  0. ] [6.5 6.5 5. ]
+[hole fit 0] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.917468)
+      OK(5.05 vs 6.0)
+      OK(3.0 vs 3.0)
+      OK(3.0 vs 3.0)
+    vol 728.7375 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole fit -0.05] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.867468)
+      OK(5.05 vs 6.0)
+      OK(2.975 vs 2.975)
+      OK(2.975 vs 2.975)
+    vol 730.188 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole fit -0.3] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.617468)
+      OK(5.05 vs 6.0)
+      OK(2.85 vs 2.85)
+      OK(2.85 vs 2.85)
+    vol 736.4077 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole fit -0.9] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(5.05 vs 4.017468)
+      OK(5.05 vs 6.0)
+      OK(2.55 vs 2.55)
+      OK(2.55 vs 2.55)
+    vol 744.6443 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole fit 0.3] body=built 
+    checks:
+      FAIL(5.05 vs 5.217468)
+      OK(5.05 vs 6.0)
+      OK(3.15 vs 3.15)
+      OK(3.15 vs 3.15)
+    vol 717.1701 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[hole fit 0.9] body=built 
+    checks:
+      FAIL(5.05 vs 5.817468)
+      OK(5.05 vs 6.0)
+      OK(3.45 vs 3.45)
+      OK(3.45 vs 3.45)
+    vol 688.9389 bbox [-6.5 -6.5 -0. ] [6.5 6.5 5. ]
+[rim of the other end] body=built *** ALL ASSERTIONS HOLD
+    checks:
+      OK(6.0 vs 5.95)
+      OK(6.0 vs 6.0)
+      OK(2.433734 vs 2.433734)
+      OK(2.433734 vs 2.433734)
+      OK(5.0 vs 5.0)
+    vol 308.9313 bbox [-3. -3. -0.] [ 3.  3. 12.]

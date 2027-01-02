@@ -1,0 +1,2 @@
+1e-06 shank {'hold': 23} []
+1e-06 hole {'REFUSED': 23} [('EvaluationError: Subtract 979df204154a failed: the Boolean op refused: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1', 1), ('EvaluationError: Subtract 725543175b16 failed: the Boolean op refused: whether a point lies inside a face, on its boundary, or outside it is undecided: margin 1', 1)]

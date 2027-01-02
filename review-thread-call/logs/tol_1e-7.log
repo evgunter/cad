@@ -1,0 +1,2 @@
+1e-07 shank {'hold': 23} []
+1e-07 hole {'REFUSED': 23} [('EvaluationError: Subtract 979df204154a failed: the Boolean op refused: whether an edge leaves a curved face steeply enough against its bend to read which side i', 1), ('EvaluationError: Subtract 725543175b16 failed: the Boolean op refused: whether an edge leaves a curved face steeply enough against its bend to read which side i', 1)]
