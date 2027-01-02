@@ -17,7 +17,7 @@
 //! The poses: circles within the gap of square to a wall, coaxial ones
 //! included; near-circular ellipses on a sphere; a circle exactly square
 //! to a wall, coaxial, at depths across the band; and circles nearly
-//! square to a cone's axis, whose `F = Q/R` is the cone's, its
+//! square to a cone's axis, whose `F = Q/L` is the cone's, its
 //! half-angle wide, narrow down to `1e-3` or near `π/2`, where the floor
 //! on `|res|/|F|` falls toward zero.
 //!
