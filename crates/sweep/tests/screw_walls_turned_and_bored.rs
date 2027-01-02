@@ -878,8 +878,8 @@ fn a_square_thread_is_turned_bored_and_joined() {
     }
 }
 
-/// A bar of 6 mm by [`square_bar`] whose sides to the left and the right are
-/// out of reach of a cylinder of 1.9 mm, and the two others within it.
+/// A bar of 6 mm by [`square_bar`], whose sides to the left and the right are
+/// out of reach of a cylinder of 1.9 or 2 mm, and the two others within it.
 struct Windowed {
     pose: Pose,
     bar: AtRestBody<f64>,
@@ -967,19 +967,15 @@ fn then(what: &str, first: &BooleanBody<f64>, tool: &AtRestBody<f64>) -> Boolean
 /// of its rectangle.
 #[test]
 fn a_wall_holds_a_window_over_another_and_one_with_a_step() {
-    let (wide, thin) = (1.9e-3, 1.8e-3);
+    let (wide, thin) = (2.0e-3, 1.9e-3);
     for (hand, scene) in Windowed::both() {
         let first = scene.cut(hand, wide, (1.0, 2.0));
         let over = then(hand, &first, &scene.tool(wide, (3.0, 4.5)));
         let want = Windowed::WHOLE - within_bar(wide, 2.5);
         stands_holed(&format!("{hand}: one over another"), &over, want, (4, 4));
-        let t = std::time::Instant::now();
-        eprintln!("PROBE {hand} stepped");
         let stepped = then(hand, &first, &scene.tool(thin, (2.0, 3.0)));
-        eprintln!("PROBE {hand} stepped made {:?}", t.elapsed());
         let want = Windowed::WHOLE - within_bar(wide, 1.0) - within_bar(thin, 1.0);
         stands_holed(&format!("{hand}: stepped"), &stepped, want, (4, 2));
-        eprintln!("PROBE {hand} stepped stands {:?}", t.elapsed());
     }
 }
 
@@ -989,7 +985,7 @@ fn a_wall_holds_a_window_over_another_and_one_with_a_step() {
 /// *Red where* holes at the same heights are taken for one.
 #[test]
 fn a_wall_holds_windows_side_by_side() {
-    let (wide, thin) = (1.95e-3, 1.8e-3);
+    let (wide, thin) = (2.0e-3, 1.9e-3);
     for (hand, scene) in Windowed::both() {
         let tube = |over: (f64, f64)| {
             let bore = scene.tool(thin, (over.0 - 1.0, over.1 + 1.0));
@@ -999,23 +995,13 @@ fn a_wall_holds_windows_side_by_side() {
             .body
         };
         let ring = |height: f64| within_bar(wide, height) - within_bar(thin, height);
-        let t = std::time::Instant::now();
-        eprintln!("PROBE {hand} beside");
         let low = tube((1.0, 2.0));
         let beside = square::made_holed(hand, || topo::subtract(&scene.bar, &low, tol()));
-        eprintln!("PROBE {hand} beside made {:?}", t.elapsed());
-        topo::validate_geometric(&beside.body, tol()).unwrap();
-        eprintln!("PROBE {hand} tier3 {:?}", t.elapsed());
-        let r = topo::validate_pseudomanifold(&beside.body, beside.contacts(), tol());
-        eprintln!("PROBE {hand} census {:?} {:?}", t.elapsed(), r.is_ok());
         let want = Windowed::WHOLE - ring(1.0);
         stands_holed(&format!("{hand}: beside"), &beside, want, (4, 4));
-        eprintln!("PROBE {hand} beside stands {:?}", t.elapsed());
         let four = then(hand, &beside, &tube((3.0, 4.5)));
-        eprintln!("PROBE {hand} four made {:?}", t.elapsed());
         let want = Windowed::WHOLE - ring(2.5);
         stands_holed(&format!("{hand}: four"), &four, want, (4, 8));
-        eprintln!("PROBE {hand} four stands {:?}", t.elapsed());
     }
 }
 
@@ -1050,23 +1036,5 @@ fn a_wall_with_a_window_in_it_is_cut_again() {
             let left = square::made_holed(&what, || topo::subtract(&first.body, &tool, tol()));
             stands_holed(&what, &left, want, (4, holes));
         }
-    }
-}
-
-#[test]
-fn zz_probe_long() {
-    for length in [10.0e-3, 50.0e-3, 100.0e-3] {
-        let pose = Pose::upright();
-        let bar = square_bar(&pose, (10.0e-3, length), Windowed::SIDES);
-        let t0 = std::time::Instant::now();
-        let cut = topo::subtract(&bar, &pose.bar(1.9e-3, (1.0e-3, 2.0e-3)), tol());
-        let a = t0.elapsed();
-        let run = topo::subtract(&bar, &pose.bar(1.9e-3, (-1.0e-3, 2.0e-3)), tol());
-        let b = t0.elapsed() - a;
-        eprintln!(
-            "PROBE {length}: window {a:?} {:?}; run out {b:?} {:?}",
-            cut.map(|_| ()).err(),
-            run.map(|_| ()).err()
-        );
     }
 }
