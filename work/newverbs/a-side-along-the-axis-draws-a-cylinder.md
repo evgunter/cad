@@ -7,6 +7,7 @@ opened: 2026-12-27
 priority: P1
 cost: H
 branch: newverbs/screw-crest
+pr: 12428
 ---
 
 A side of a screw's section that runs along the axis keeps one distance from
