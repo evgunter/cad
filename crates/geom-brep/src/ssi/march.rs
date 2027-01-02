@@ -213,7 +213,7 @@ pub const MUTANT_SITES: [&str; 10] = [
     // The settle spends 64 corrections and no more.
     "settle-spends-64",
     // A failed settle inside the domain reads its point as outside it.
-    "slab-miss-is-outside",
+    "ball-miss-is-outside",
     // A state is kept on a residual within K·ε, not ε.
     "settle-keeps-in-band",
     // A state not kept is read sign-certain below K·ε.
@@ -2763,7 +2763,7 @@ where
             }
             Ok(_) => hi = m,
             Err(unsettled)
-                if unsettled.certain() && (!holds(&t) || mutant("slab-miss-is-outside")) =>
+                if unsettled.certain() && (!holds(&t) || mutant("ball-miss-is-outside")) =>
             {
                 hi = m;
             }
@@ -3892,9 +3892,9 @@ pub(crate) mod tests {
     /// settle that stops halfway from ε to K·ε is no fact either way, and the
     /// bisection refuses on it, pushing nothing. In a region that goes on past
     /// the cliff the 2K·ε is no fact about where the region ends, and refuses
-    /// too. At the run's band. Red under the reviews' `slab-any-outside`,
-    /// `r-slab-undecided-outside`, `r-slab-certain-refuses` and
-    /// `r-slab-certain-inside`, and under `slab-miss-is-outside`.
+    /// too. At the run's band. Red where any failed settle is read as
+    /// outside, where an undecided one is, where a certain one past the region
+    /// refuses or is read as inside, and under `ball-miss-is-outside`.
     #[test]
     fn the_crossings_bisection_reads_a_failed_settle_as_outside_only_past_the_region() {
         const CLIFF: f64 = 0.3;

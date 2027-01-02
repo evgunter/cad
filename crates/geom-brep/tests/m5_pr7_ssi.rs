@@ -177,7 +177,7 @@ fn sphere() -> Surface<f64> {
 /// Because `radius + offset = 0.11 < 1`, the cylinder wall never reaches
 /// the sphere's equator: the intersection is **two disjoint small loops**
 /// near the poles (`z ≈ ±0.996`, each about 0.5 m long), and *nothing*
-/// else. Neither touches the session slab's boundary, so
+/// else. Neither touches the boundary of what is searched, so
 /// boundary-curve×surface seeding — the only seeding a marcher gets for
 /// free — finds nothing at all. This is the classic silent disaster the
 /// banked principle names, planted deliberately.
@@ -1809,7 +1809,7 @@ fn the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set() {
 /// The two lanes reach `SSI_MAX_CELLS` through different exclusion
 /// rules over differently shaped cells, but the shape of the row is
 /// identical — a mode pin at a feature extent proportionate to the
-/// slab, then the claim at an extent orders finer — so it is written
+/// region, then the claim at an extent orders finer — so it is written
 /// here rather than twice. `run` is the lane's whole operation as a
 /// function of the caller's named feature extent; everything else the
 /// two rows differ in is in `run`'s closure.
@@ -2760,7 +2760,7 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
 
 /// **An unusable domain refuses at the door, by its knob**, at every
 /// SSI door's rule (`SsiDomain::check`, `SsiScale::check`): never routed into the floor
-/// door, where an unreadable slab used to read as a scale and end
+/// door, where an unreadable box would read as a scale and end
 /// "move the geometry nearer the origin". A zero half-extent is an
 /// empty domain, and refuses too: an `Ok` with no branch over it would
 /// be evidence of nothing.

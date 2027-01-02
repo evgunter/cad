@@ -763,8 +763,8 @@ pub enum SsiError {
     /// none of whose gaps halves, and not every one because half of it
     /// falls in the band: some gap's midpoint did not settle onto the
     /// locus where the surfaces cross clear of the band, or settled
-    /// outside the domain (a wall's rectangle, a region's ball). The
-    /// march's limit.
+    /// outside the box it is searched in (a wall's rectangle, the cube about a
+    /// region's ball). The march's limit.
     MarchShortOfFit {
         /// The samples the march gave.
         samples: usize,
@@ -772,7 +772,7 @@ pub enum SsiError {
         in_band: usize,
         /// Gaps whose midpoint did not settle onto the locus.
         unsettled: usize,
-        /// Gaps whose midpoint settled outside the domain, or onto an end.
+        /// Gaps whose midpoint settled outside that box, or onto an end.
         off_domain: usize,
         /// The reading the march stopped at: the first gap read
         /// undecided (half its chord in the band, or a midpoint whose
@@ -4585,7 +4585,7 @@ fn finished_r3(
             let carrier = fitted.graded((end, level), points)?;
             let lane = certify::Lane::Spatial {
                 pair: (a, b),
-                slab: search.cube(),
+                searched: search.cube(),
             };
             match branch_limbs(carrier.carrier(), lane, search.scale.extent, band, limbs) {
                 Ok(locus) => return Ok(locus),
@@ -7056,7 +7056,7 @@ mod finer_tests {
             );
             let lane = certify::Lane::Spatial {
                 pair: (&ball, &rod),
-                slab: search.cube(),
+                searched: search.cube(),
             };
             let own =
                 LocusCertificate::searched(new.carrier().clone(), lane, search.scale.extent, band)
