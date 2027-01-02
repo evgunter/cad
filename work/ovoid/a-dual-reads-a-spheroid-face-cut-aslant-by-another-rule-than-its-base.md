@@ -17,7 +17,8 @@ dual has no quadrature lane. The two agree to 1e-13 and are two numbers.
 A sensitivity refuses as `MeasuredValueDrift` where its pass's value differs
 from the base's in a bit (`crates/editor-core/src/stackup.rs`). No document
 measures a volume or an area today, so nothing meets it. One that did would
-refuse such a body.
+refuse such a body. That is why this is P3 though a design page discloses it:
+nobody is known to need it yet.
 
 **Why not the quadrature's value at the dual.** The certified quadrature costs
 140 to 330 µs a panel, for each round of its refinement. And its value turns

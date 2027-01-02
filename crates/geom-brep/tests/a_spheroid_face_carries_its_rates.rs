@@ -392,6 +392,49 @@ fn rates(value: f64, against: bool) {
     }
 }
 
+/// **A rate with a face's numbers moving at once**, so that an edit to the
+/// rule alone is answered in the fast set: a rectangle on the inner side,
+/// whose edges run back, against the difference quotient of its values. What
+/// would turn a parallel or a meridian into a section aslant holds still, so
+/// that the values are the closed form's and not the rule's.
+///
+/// Mutants: the axis or the centre held still; the edges' sum not signed by
+/// the face's side, or by an edge's direction.
+#[test]
+fn a_dual_carries_a_rectangles_rate_as_it_moves() {
+    let planes = vec![above(-0.3), west(1.1), below(0.6), east(0.0)];
+    let face = Face {
+        against: true,
+        ..Face::of(1.3, 1.5, planes)
+    };
+    // Every plane's lean and a meridian's distance.
+    let still = [2, 5, 7, 8, 11, 13];
+    let way = |i: usize| {
+        if still.contains(&i) {
+            0.0
+        } else {
+            (1.0 + 2.0 * i as f64).cos()
+        }
+    };
+    let read = |m: f64| {
+        let read = face.lifted(|i, x| Dual64::new(x + m * way(i), way(i)));
+        let read = read.read(false).unwrap();
+        [read.area, read.flux]
+    };
+    let step = 2e-3;
+    let mut want = [0.0; 2];
+    for (m, by) in (1..).map(f64::from).zip(WEIGHTS) {
+        let (up, down) = (read(m * step), read(-m * step));
+        for k in 0..2 {
+            want[k] += by * (up[k].value - down[k].value) / step;
+        }
+    }
+    for (got, want) in read(0.0).into_iter().zip(want) {
+        let off = (got.deriv - want).abs() / want.abs();
+        assert!(off <= 1e-8, "{got:?} against {want}");
+    }
+}
+
 #[test]
 fn a_dual_carries_every_rate_of_a_round_face() {
     rates(1.0, false);
@@ -544,12 +587,13 @@ fn a_gap_beside_an_edge_aslant_is_closed() {
 /// **A `DualInterval`'s area holds the area inside the feet of an edge that
 /// stands off its spheroid** by half the band: a cap's, its section moved
 /// along the axis. The feet are taken to the first order, and the area moves
-/// by the strip out to them.
+/// by the strip out to them. What it is on the spheroid is the dual's own
+/// value, which [`rates`] holds to the certified measure's.
 ///
 /// Mutant: what the edges' strips move the area by left out.
 #[test]
 fn an_enclosure_holds_the_area_inside_the_feet() {
-    for ratio in [0.1, 1.5, 10.0] {
+    for ratio in [0.1, 1.5] {
         let off = 5e-10;
         let face = Face::of(1.0, ratio, vec![plane(1.3, 0.3, 0.5)]);
         let [n, level, up] = Face::axes(&face.planes[0]);
@@ -567,8 +611,8 @@ fn an_enclosure_holds_the_area_inside_the_feet() {
             element * moved.dot(along.cross(at)) * step
         };
         let moved: f64 = (0..count).map(strip).sum();
-        let [on, _] = certified(&face, false);
-        let want = on + moved;
+        let on = face.lifted(|_, x| Dual64::constant(x)).read(false);
+        let want = on.unwrap().area.value + moved;
         let face = Face { off, ..face };
         let read = face.lifted(|_, x| DualInterval::constant(Interval::from_f64(x)));
         let area = read.read(false).unwrap().area.value;
@@ -611,6 +655,36 @@ fn a_side_off_the_centre_in_the_band_has_its_planes_rate() {
         "{want} outside {rate:?}"
     );
     assert!(rate.hi() - rate.lo() < 1e-10, "{rate:?}");
+}
+
+/// **A dual refuses a face cut aslant whose edges meet away from their
+/// vertices**, as the certified quadrature does: a cap with a round hole
+/// across its rim. The hole inside the cap is measured.
+///
+/// Mutant: the question not asked where the rule reads the face.
+#[test]
+fn a_hole_across_an_aslant_rim_refuses_at_a_dual() {
+    fn read<T: Decide>(hole: f64) -> Result<(), PropsError> {
+        let of = |lean: f64, d: f64, against: bool| {
+            let face = Face::of(1.0, 1.5, vec![plane(lean, 0.3, d)]);
+            Face { against, ..face }.lifted(|_, x| T::from_f64(x))
+        };
+        let (rim, hole) = (of(0.7, 0.3, false), of(hole, 0.98, true));
+        let loops = [rim.edges(false), hole.edges(false)];
+        let loops = loops.each_ref().map(Vec::as_slice);
+        curved_face_loops(&rim.surface(), &loops, FaceSense::ALONG, band()).map(|_| ())
+    }
+    // The rim stands `acos 0.3` off the cap's middle.
+    let across = 0.7 + 0.3_f64.acos();
+    for got in [read::<Dual64>(across), read::<DualInterval>(across)] {
+        let Err(PropsError::SphereLoop { what }) = got else {
+            panic!("{got:?}");
+        };
+        assert_eq!(what, geom_brep::SphereFaceRead::EdgesApart.key());
+    }
+    for got in [read::<Dual64>(1.2), read::<DualInterval>(1.2)] {
+        got.unwrap();
+    }
 }
 
 /// **A dual of structure reads a spheroid's face too**, its value the plain

@@ -186,8 +186,9 @@ impl<T: Decide> Stretch<T> {
     ) -> Result<Vec<Vec<Carried<T>>>, PropsError> {
         let section = |e: &LoopEdge<T>| {
             let image = self.image(e.carrier.conic().ok_or_else(unbuilt)?);
-            // A circle that leans is no section, and its image's radius
-            // falls by the ratio's square times what its plane leans.
+            // A parallel's own radius rounds once. Its image's is read off
+            // semi-diameters that hold the lean its plane rounds to, whose
+            // rate the ratio's square multiplies.
             let radius = match &e.carrier {
                 Curve3::Circle(circle) => circle.radius() / self.radius.get(),
                 _ => image.radius(),

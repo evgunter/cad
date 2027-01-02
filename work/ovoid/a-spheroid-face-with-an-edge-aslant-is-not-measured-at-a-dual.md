@@ -37,3 +37,12 @@ difference quotients held to the certified measure: parallels, meridians and
 sections aslant, each turned and moved, and the spheroid's radii, centre and
 axis, to 100:1 both ways. On a cut body it
 is `a_dual_measures_a_spheroid_cut_aslant` (`crates/sweep/tests/a_cut_spheroids_body_is_measured.rs`).
+
+**What is left.** The rule's panels are charged to no budget, and what it
+misses is in no enclosure:
+`a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses`. The rows
+over every number of every face are in the slow set, which a change to
+`rule.rs` alone does not run until the night. In the fast set one rectangle's
+rate, with its numbers moving at once, answers for the axis, the centre, the
+side and an edge's direction. Rows of their own answer for the slack, a
+meridian's tilt, a side in the band and edges that meet.
