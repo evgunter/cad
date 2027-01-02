@@ -109,7 +109,7 @@ impl MouldSeats {
     /// **A picked face on the body the claim is of**: the first held, and
     /// the pull's own until one is.
     fn on_face(&self) -> Option<&FaceSelection> {
-        self.faces.picks().first().or(self.pull_face())
+        if crate::mutant("v_on_pull") { self.pull_face() } else { self.faces.picks().first().or(self.pull_face()) }
     }
 
     /// The body the claim is of.
@@ -188,7 +188,7 @@ impl MouldSeats {
         let held = !self.faces.picks().is_empty();
         pull.map(|event| {
             if held {
-                MouldEvent::PullLost(event)
+                if crate::mutant("v_pull_lost") { MouldEvent::Pull(event) } else { MouldEvent::PullLost(event) }
             } else {
                 MouldEvent::Pull(event)
             }
@@ -239,7 +239,9 @@ impl MouldSeats {
                 angle,
             },
         };
-        self.pull.require_flat(eval)?;
+        if !crate::mutant("v_no_flat") {
+            self.pull.require_flat(eval)?;
+        }
         Ok(SessionOp::AssertMould {
             of: on.node,
             pull,

@@ -125,6 +125,11 @@ pub(crate) struct Posed<T: Decide> {
 }
 
 impl<T: Decide> Posed<T> {
+    /// Review only: the value as it was read, in no frame asked for.
+    pub(crate) fn unread(self) -> PoseValue<T> {
+        self.value
+    }
+
     /// **The pose in `into`'s coordinates**: itself where the two are one
     /// frame, else moved once by the relative map.
     ///

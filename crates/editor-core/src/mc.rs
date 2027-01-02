@@ -568,6 +568,7 @@ pub fn monte_carlo(
                         Some(ValuePayload::Assertion(verdict)) => match verdict.holds() {
                             Some(true) => Reading::Holds,
                             Some(false) => Reading::Violated,
+                            None if crate::mutant("mc_undecided_holds") => Reading::Holds,
                             None => Reading::NoValue,
                         },
                         _ => Reading::NoValue,

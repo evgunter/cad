@@ -233,3 +233,9 @@ pub use session::{
 };
 pub use theme::{Mark, MixFraction, Polarity, Safety, Theme};
 pub use tools::{ToolKind, ToolNotice, Tools};
+
+/// Review only: whether the mutant `name` is switched on by `MUT`.
+#[doc(hidden)]
+pub fn mutant(name: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|on| on == name)
+}

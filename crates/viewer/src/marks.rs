@@ -1676,19 +1676,19 @@ pub fn undercut(
         drawings(index, display, landed, failure.space, of)
     };
     let mut on = shown(&|node, body| output_of(eval, node, body) == output);
-    if on.is_empty() {
+    if on.is_empty() && !crate::mutant("v_no_fallback") {
         on = shown(&|node, _| doc.node_space(node) == failure.space);
     }
     let mut lane = LegLane::default();
     for Drawing { map, points } in on {
         let ends: Vec<Point3<f64>> = (failure.points.iter())
-            .map(|&at| map.map_or(at, |map| map.transform_point(at)))
+            .map(|&at| map.filter(|_| !crate::mutant("v_no_map")).map_or(at, |map| map.transform_point(at)))
             .collect();
         match ends[..] {
             [from, to] => lane.leg(from, to),
             [at] => {
                 let far = (points.iter()).fold(0.0_f64, |far, &p| far.max((p - at).norm()));
-                let arm = far * SHORT_ARM;
+                let arm = if crate::mutant("v_arm_zero") { 0.0 } else { far * SHORT_ARM };
                 lane.leg(at, at);
                 for leg in [
                     Vec3::new(arm, 0.0, 0.0),
@@ -1702,7 +1702,9 @@ pub fn undercut(
         }
     }
     let mut parts = carrying(index, eval, output);
-    parts.extend(copying(index, doc, output));
+    if !crate::mutant("v_no_copying") {
+        parts.extend(copying(index, doc, output));
+    }
     let patch = |name: &StableName| {
         parts.iter().find_map(|&(node, body)| {
             let face = FaceSelection {
@@ -1720,9 +1722,9 @@ pub fn undercut(
     };
     let (first, second, drawn, probed) = lit.lanes(highlight, edges);
     *first = face(0);
-    *second = face(1);
+    *second = if crate::mutant("v_one_face") { IdMap::NOTHING } else { face(1) };
     drawn.extend(lane.into_segments());
-    *probed |= parts.iter().any(|&(node, _)| moved(display, node));
+    *probed |= !crate::mutant("v_no_probed") && parts.iter().any(|&(node, _)| moved(display, node));
 }
 
 impl WitnessLit {

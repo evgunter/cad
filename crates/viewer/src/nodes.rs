@@ -990,6 +990,7 @@ impl MouldVerdict {
         match holds {
             Some(false) => Judged::Broken,
             Some(true) => Judged::Holds,
+            None if crate::mutant("v_undecided_holds") => Judged::Holds,
             None => Judged::Undecided,
         }
     }
@@ -1095,7 +1096,7 @@ impl Moulded {
 
     /// **Why it was not decided**, in the kernel's reasons.
     pub fn why(&self) -> Option<Sentence> {
-        if self.owed { None } else { self.why.clone() }
+        if self.owed || crate::mutant("v_no_why") { None } else { self.why.clone() }
     }
 
     /// The names of the faces that break it.
@@ -1153,8 +1154,8 @@ pub(crate) fn mould_failure(
     let body = doc.selection(of).map_or(of, |select| select.body.read);
     Some(MouldFailure {
         output: evaluation.read_port(body)?,
-        space: doc.operand_space(&pncad::document::Operand::Var(body)),
-        faces: moulded.faces().into_iter().cloned().collect(),
+        space: if crate::mutant("v_no_space") { None } else { doc.operand_space(&pncad::document::Operand::Var(body)) },
+        faces: moulded.faces().into_iter().filter(|_| !crate::mutant("v_no_faces")).cloned().collect(),
         points: (points.into_iter())
             .map(|[x, y, z]| pncad::geom_core::Point3::new(x, y, z))
             .collect(),
@@ -1174,6 +1175,9 @@ fn moulded(
     let worst = (verdicts.iter())
         .min_by(|a, b| {
             let off = |v: &MouldVerdict| v.number().unwrap_or(0.0);
+            if crate::mutant("v_best_member") {
+                return b.judged().cmp(&a.judged());
+            }
             a.judged().cmp(&b.judged()).then(off(b).total_cmp(&off(a)))
         })?
         .clone();

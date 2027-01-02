@@ -3622,7 +3622,9 @@ fn claimed_pull<T: Decide + topo::AtRestPolicy + crate::mate::SolveScalar>(
     let view = reads.view(slot);
     let along = pose::eval_posed(doc, &view, slot, pull, params, tol)?;
     let body_reach = |about| copy_reach(stand, of, about, b);
-    carries_datums(doc, &view, pull, body_reach, false, tol)?;
+    if !crate::mutant("no_carries") {
+        carries_datums(doc, &view, pull, body_reach, crate::mutant("twice"), tol)?;
+    }
     Ok(along)
 }
 
@@ -3632,7 +3634,11 @@ fn heading_into<T: Decide + topo::AtRestPolicy>(
     operand: &super::Framed<T>,
     b: Band,
 ) -> Result<geom_core::UnitVec3<T>, NodeErrorKind> {
-    let pull = pull.read_into(operand.frame(), b)?;
+    let pull = if crate::mutant("no_read_into") {
+        pull.unread()
+    } else {
+        pull.read_into(operand.frame(), b)?
+    };
     Ok(pull.heading().unwrap_or_else(|| {
         unreachable!(
             "the door admits a direction or an axis at a claim's pull, not {}",
@@ -3650,7 +3656,9 @@ fn heading_into<T: Decide + topo::AtRestPolicy>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: one claim answered by the kernel: superseded where it is decided, spliced where it is not"
 )]
 fn claimed<R>(ask: impl FnOnce() -> R, decided: impl FnOnce(&R) -> bool) -> R {
-    geom_core::k_stats::sealed(ask).splice_where(|answer| !decided(answer))
+    geom_core::k_stats::sealed(ask).splice_where(|answer| {
+        !crate::mutant("always_supersede") && (crate::mutant("never_supersede") || !decided(answer))
+    })
 }
 
 /// **A release's lowering** ([`topo::releases_along`]), asked in the frame
@@ -3728,8 +3736,10 @@ fn wire_least_draft<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let pull = heading_into(pull, &operand, b)?;
     // The order the faces were picked in means nothing, so the kernel reads
     // them in key order, and the one it tells does not turn on it.
-    let mut faces = chosen.unwrap_or_else(|| body.face_views().map(|view| view.key()).collect());
-    faces.sort_unstable();
+    let mut faces = chosen.filter(|_| !crate::mutant("whole_body")).unwrap_or_else(|| body.face_views().map(|view| view.key()).collect());
+    if !crate::mutant("no_sort") {
+        faces.sort_unstable();
+    }
     faces.dedup();
     let refused = |error| NodeErrorKind::LeastDraft {
         error: Box::new(error),

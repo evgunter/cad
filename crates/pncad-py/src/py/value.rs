@@ -1495,10 +1495,10 @@ impl Undercut {
     fn of(py: Python<'_>, line: &d::ReleaseUndercut) -> PyResult<Self> {
         let point = |p: [f64; 3]| (metres(p[0]), metres(p[1]), metres(p[2]));
         Ok(Self {
-            leaves: claimed_face(py, &line.leaves)?,
+            leaves: claimed_face(py, if mutant("py_faces") { &line.enters } else { &line.leaves })?,
             enters: claimed_face(py, &line.enters)?,
-            start: point(line.from),
-            end: point(line.to),
+            start: point(if mutant("py_points") { line.to } else { line.from }),
+            end: point(if mutant("py_points") { line.from } else { line.to }),
             gap: metres(line.gap),
             reach: metres(line.reach),
         })
@@ -1511,13 +1511,13 @@ impl ShortFace {
         Ok(Self {
             face: claimed_face(py, &short.face)?,
             at: (
-                metres(short.at[0]),
+                metres(short.at[if mutant("py_at") { 1 } else { 0 }]),
                 metres(short.at[1]),
                 metres(short.at[2]),
             ),
             lean: super::quantity::Angle(pncad::quantity::Angle::from_radians(short.lean)),
-            behind: between(&short.behind),
-            tall: between(&short.tall),
+            behind: between(if mutant("py_behind") { &short.tall } else { &short.behind }),
+            tall: between(if mutant("py_behind") { &short.behind } else { &short.tall }),
         })
     }
 }
@@ -1888,6 +1888,7 @@ impl Value {
             d::AssertionVerdict::Releases(_) | d::AssertionVerdict::LeastDraft(_) => {
                 let reason = match verdict.holds() {
                     Some(_) => None,
+                    None if mutant("py_no_reason") => None,
                     None => self.undecided.clone(),
                 };
                 (None, None, reason, None, None)
@@ -1928,7 +1929,7 @@ impl Value {
         };
         Ok(Verdict {
             status: verdict.label(),
-            holds: verdict.holds(),
+            holds: if mutant("py_holds") { verdict.holds().or(Some(true)) } else { verdict.holds() },
             measured,
             bound,
             reason,
@@ -4164,4 +4165,9 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(evaluate, m)?)?;
     m.add_function(wrap_pyfunction!(import_step, m)?)?;
     Ok(())
+}
+
+/// Review only: whether the mutant `name` is switched on by `MUT`.
+fn mutant(name: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|on| on == name)
 }

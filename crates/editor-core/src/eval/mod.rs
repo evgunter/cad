@@ -10747,7 +10747,7 @@ where
         // angle's value is fed below, and its body is a read. A least
         // draft of a whole body and one of a selection are told apart
         // here, so that a selection of nothing is not every face.
-        Node::Assertion(crate::measure::Claim::Releases { body: _, pull: _ }) => h.write_tag(8),
+        Node::Assertion(crate::measure::Claim::Releases { body: _, pull: _ }) => h.write_tag(if crate::mutant("key_same_kind") { 9 } else { 8 }),
         Node::Assertion(crate::measure::Claim::LeastDraft {
             faces,
             pull: _,
@@ -10755,9 +10755,11 @@ where
         }) => match selections(*faces) {
             None => h.write_tag(9),
             Some(select) => {
-                h.write_tag(10);
-                h.write_u64(select.names.len() as u64);
-                for name in &select.names {
+                h.write_tag(if crate::mutant("key_sel_tag") { 9 } else { 10 });
+                if !crate::mutant("key_no_names") {
+                    h.write_u64(select.names.len() as u64);
+                }
+                for name in select.names.iter().filter(|_| !crate::mutant("key_no_names")) {
                     feed_stable_name(&mut h, name);
                 }
             }

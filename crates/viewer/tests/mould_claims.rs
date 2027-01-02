@@ -492,3 +492,206 @@ fn an_undercut_is_drawn_on_the_body_and_on_its_placed_copy() {
 fn a_short_face_is_marked_on_the_body_and_on_its_placed_copy() {
     is_drawn_where_the_body_is(AssertionMeasure::LeastDraft, 1, 8);
 }
+
+// ---- Review probes (throwaway). ----
+
+/// A claim's pull re-picked: what the tool opens on, what it says, and what
+/// a commit leaves.
+#[test]
+fn p_a_claims_pull_re_picks() {
+    use pncad::document::OperandSlot;
+    let tol = Tol::witness();
+    for measure in [AssertionMeasure::Releases, AssertionMeasure::LeastDraft] {
+        let mut asking = Asking::new(measure, tol);
+        let (top, side) = (asking.facing(2), asking.facing(1));
+        assert!(asking.pick(&side).is_empty());
+        if measure == AssertionMeasure::LeastDraft {
+            let other = asking.facing(0);
+            assert!(asking.pick(&other).is_empty());
+        }
+        let claim = asking.commit(measure, 0.02);
+        println!("{measure:?} across: {:?}", asking.judged(claim));
+        for slot in [OperandSlot::Released, OperandSlot::Leaning, OperandSlot::Pull] {
+            let doc = asking.session.committed_doc();
+            let tool = viewer::combine::RepickTool::aimed(doc, claim, slot, tol);
+            println!("  {slot:?} re-picks: {}", tool.is_some());
+        }
+        let doc = asking.session.committed_doc().clone();
+        let tool = viewer::combine::RepickTool::aimed(&doc, claim, OperandSlot::Pull, tol)
+            .expect("a pull re-picks")
+            .reading(&doc, asking.session.evaluation());
+        println!("  opens on {tool:?}");
+        let mut tools = Tools::new();
+        tools.open_repick(tool);
+        let said = tools.feed_drawn(
+            &doc,
+            Err(viewer::pickcache::NotIndexed::Absent),
+            asking.session.landed_pair(),
+            &[SessionOp::Select(Selection::Face(top))],
+        );
+        println!("  picking the top says {said:?}");
+        let op = tools.repick().expect("open").op(&doc, asking.session.evaluation());
+        let out = asking.session.perform(op.expect("held"));
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        asking.session.pump();
+        println!("  after: {:?}", asking.judged(claim));
+    }
+}
+
+/// Two releases of one part along two pulls: what each row says.
+#[test]
+fn p_two_releases_of_one_part_are_told_apart() {
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let mut asking = Asking::new(measure, tol);
+    for axis in [2, 1, 0] {
+        asking.tools.clear_picks();
+        let face = asking.facing(axis);
+        asking.pick(&face);
+        asking.commit(measure, 0.0);
+    }
+    for (_, row) in asking.session.requirement_rows() {
+        if let Some(asked) = row.requirement() {
+            println!("{:?}: {}", asked.judged(), asked.said(Notation::CANONICAL));
+        }
+    }
+}
+
+/// A curved face held by the clearance's first seat, and then the measure
+/// turned to one of a mould.
+#[test]
+fn p_a_curved_first_seat_becomes_the_pull() {
+    let tol = Tol::witness();
+    let doc = Doc::<ProfileProgram>::empty_derived("a-rod", tol);
+    let round = Node::Profile(ProfileProgram {
+        loops: vec![crate::common::circle_at([0.0, 0.0], 0.01).into()],
+        ids: Vec::new(),
+        on: None,
+    });
+    let (doc, profile) = inserted(&doc, round, tol);
+    let (doc, rod) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(0.02),
+            slide: pncad::document::straight(),
+        },
+        tol,
+    );
+    let mut asking = Asking::new(AssertionMeasure::Clearance, tol);
+    asking.session = DocSession::inline(doc, tol);
+    asking.session.pump();
+    let run = asking.session.evaluation().expect("landed");
+    let curved = pncad::select::all_faces(run, rod)
+        .into_iter()
+        .find(|name| !matches!(name.path[..], [pncad::select::RoleSeg::Cap(_)]))
+        .map(|name| FaceSelection { name, node: rod, body: 0 })
+        .expect("a round wall");
+    println!("clearance pick: {:?}", asking.pick(&curved));
+    let doc = asking.session.committed_doc().clone();
+    asking.tools.asks(&doc, AssertionMeasure::Releases);
+    let held = asking.tools.mould().and_then(|m| m.pull_face()).cloned();
+    println!("the pull is the curved face: {}", held == Some(curved.clone()));
+    println!("the commit: {:?}", asking.op(AssertionMeasure::Releases, 0.0));
+    println!("the same pick, fresh: {:?}", {
+        let mut fresh = Tools::new();
+        fresh.open(ToolKind::Assertion);
+        fresh.asks(&doc, AssertionMeasure::Releases);
+        fresh.feed_drawn(
+            &doc,
+            Err(viewer::pickcache::NotIndexed::Absent),
+            asking.session.landed_pair(),
+            &[SessionOp::Select(Selection::Face(curved))],
+        )
+    });
+}
+
+/// The line of a failed release on a body the world shows twice: how many
+/// segments and how many faces are lit.
+#[test]
+fn p_two_copies_light_two_faces() {
+    let tol = Tol::witness();
+    let measure = AssertionMeasure::Releases;
+    let mut asking = Asking::new(measure, tol);
+    let wall = asking.facing(1);
+    asking.pick(&wall);
+    let claim = asking.commit(measure, 0.0);
+    let (one, _) = crate::common::drawn::moved_copy(
+        &asking.session,
+        wall.node,
+        &crate::common::drawn::translated([0.2, 0.0, 0.0]),
+        tol,
+    );
+    println!("one copy: {:?}", drawn(&one, claim, tol));
+    let (doc, second) = inserted(
+        one.committed_doc(),
+        crate::common::world_place(Operand::Node(wall.node)),
+        tol,
+    );
+    let doc = crate::common::drawn::pinned(
+        doc,
+        second,
+        &crate::common::drawn::translated([0.4, 0.0, 0.0]),
+    );
+    let mut two = crate::common::inline_without_door(doc, tol);
+    two.pump();
+    println!("two copies: {:?}", drawn(&two, claim, tol));
+}
+
+/// A pattern of three notched blocks side by side, each notch deeper than
+/// the one before, all held fast: whose faces are lit, and where the line is.
+#[test]
+fn p_the_worst_member_is_the_one_marked() {
+    use pncad::document::{Dimension, DocEdit, VarName};
+    let tol = Tol::witness();
+    let doc = Doc::<ProfileProgram>::empty_derived("notched-members", tol);
+    let (doc, _) = crate::common::edited(
+        &doc,
+        pncad::pattern::index_decl(VarName::new("k").expect("a name"), Formula::count(3), None),
+        tol,
+    );
+    let k = doc.var_named("k").expect("the index");
+    let times = |by: f64| {
+        let k = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).expect("a count");
+        Formula::mul(k, len(by)).expect("a length")
+    };
+    let corners = OUTLINE.iter().enumerate().map(|(i, &(x, y))| {
+        let off = if i == 5 { 0.066 } else { 0.06 };
+        [Formula::add(len(x * 0.01), times(off)).expect("a length"), len(y * 0.01)]
+    });
+    let corners: Vec<_> = corners.collect();
+    let outline = LoopProgram::polygon_expr(corners);
+    let (doc, profile) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram { loops: vec![outline.into()], ids: Vec::new(), on: None }),
+        tol,
+    );
+    let (doc, block) = inserted(
+        &doc,
+        Node::Extrude { profile: profile.into(), distance: len(0.02), slide: pncad::document::straight() },
+        tol,
+    );
+    let doc = {
+        let copies = doc.outputs(block);
+        crate::common::edited(&doc, DocEdit::yielding_more(&doc, k, &copies), tol).0
+    };
+    let mut session = DocSession::inline(doc.clone(), tol);
+    session.pump();
+    let run = session.evaluation().expect("landed");
+    println!("block: {:?} {:?}", run.stand(block).is_ok(), run.node_error(block));
+    let all = pncad::select::all_faces(run, block);
+    println!("faces named: {}", all.len());
+    for name in &all {
+        let member = || pncad::document::BodyRead::indexed(Operand::output(block, 0), vec![Formula::var(k, Dimension::Count)]);
+        let face = Operand::select(member(), vec![name.clone()]);
+        let pull = RoleRead::through(Operand::Pose(Box::new(PoseDef::Plane { face })), PoseRole::Normal);
+        let (with, claim) = inserted(&doc, Node::releases(member(), pull), tol);
+        let doc_claims = with.outputs(claim);
+        let _ = doc_claims;
+        let claimed = Claimed::new(with, tol);
+        println!("  {:?}", claimed.rows.iter().find(|(id, _)| *id == claim).and_then(|(_, r)| r.requirement().map(|r| r.said(Notation::CANONICAL))));
+        if let Some(failure) = claimed.session.mould_failure(claim) {
+            println!("    line {:?}; drawn {:?}", failure.points, drawn(&claimed.session, claim, tol));
+        }
+    }
+}

@@ -194,6 +194,9 @@ impl<T: topo::AtRestPolicy + Bounds> ClaimedBody<'_, T> {
     }
 
     fn point(&self, p: Point3<T>) -> [f64; 3] {
+        if crate::mutant("no_space") {
+            return at(p);
+        }
         at(self.operand.point_in_space(p))
     }
 
@@ -203,6 +206,7 @@ impl<T: topo::AtRestPolicy + Bounds> ClaimedBody<'_, T> {
             | Unproven::Unsettled { face }
             | Unproven::NotConvex { face }
             | Unproven::Uncounted { face } => vec![self.face(*face)],
+            _ if crate::mutant("unproven_no_faces") => Vec::new(),
             Unproven::Several { faces } => faces.iter().map(|&f| self.face(f)).collect(),
             Unproven::Together => Vec::new(),
         };
@@ -214,12 +218,12 @@ impl<T: topo::AtRestPolicy + Bounds> ClaimedBody<'_, T> {
         match answer {
             Release::Proven => ReleaseVerdict::Releases,
             Release::Refuted(found) => ReleaseVerdict::Undercut(ReleaseUndercut {
-                leaves: self.face(found.leaves),
+                leaves: self.face(if crate::mutant("swap_faces") { found.enters } else { found.leaves }),
                 from: self.point(found.from),
-                enters: self.face(found.enters),
+                enters: self.face(if crate::mutant("swap_faces") { found.leaves } else { found.enters }),
                 to: self.point(found.to),
-                gap: least(found.gap),
-                reach: least(found.reach),
+                gap: if crate::mutant("gap_reach") { least(found.reach) } else { least(found.gap) },
+                reach: if crate::mutant("reach_zero") { 0.0 } else { least(found.reach) },
             }),
             Release::NotDecided { against, with } => ReleaseVerdict::NotDecided {
                 against: self.unproven(against),
@@ -235,9 +239,9 @@ impl<T: topo::AtRestPolicy + Bounds> ClaimedBody<'_, T> {
             LeastDraft::Short(short) => DraftVerdict::Short(DraftShort {
                 face: self.face(short.face),
                 at: self.point(short.at),
-                lean: geom_core::Real::asin(most(short.sine).clamp(0.0, 1.0)),
+                lean: geom_core::Real::asin((if crate::mutant("lean_least") { least(short.sine) } else { most(short.sine) }).clamp(0.0, 1.0)),
                 behind: bracket(&short.short),
-                tall: bracket(&short.tall),
+                tall: bracket(if crate::mutant("tall_is_short") { &short.short } else { &short.tall }),
             }),
             LeastDraft::NotDecided { face, why } => DraftVerdict::NotDecided {
                 face: self.face(face),
@@ -257,7 +261,7 @@ impl LeastDraftRefusal {
     pub(crate) fn angle<T: Bounds>(refused: topo::AskedDraft<T>) -> Self {
         let (lo, hi) = (least(refused.angle), most(refused.angle));
         Self::Angle(topo::AskedDraft {
-            angle: if lo < 0.0 { lo } else { hi },
+            angle: if lo < 0.0 && !crate::mutant("angle_hi") { lo } else { hi },
         })
     }
 }
@@ -269,6 +273,8 @@ impl ReleaseVerdict {
         match self {
             Self::Releases => Some(true),
             Self::Undercut(_) => Some(false),
+            Self::NotDecided { .. } if crate::mutant("release_undecided_holds") => Some(true),
+            Self::NeedsCertifyingLane { .. } if crate::mutant("dual_holds") => Some(true),
             Self::NotDecided { .. } | Self::NeedsCertifyingLane { .. } => None,
         }
     }
@@ -287,7 +293,7 @@ impl DraftVerdict {
         match self {
             Self::Drafted => Some(true),
             Self::Short(_) => Some(false),
-            Self::NotDecided { .. } => None,
+            Self::NotDecided { .. } => crate::mutant("draft_undecided_holds").then_some(true),
         }
     }
 

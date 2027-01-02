@@ -450,7 +450,7 @@ fn p_a_box_that_holds_both_answers_is_not_decided() {
         ask(&doc, format!("draft {mid}"), c, want);
     }
     // A side's corner runs in and out: a notch where it is in past zero.
-    for (mid, want) in [(-0.5, Some(true)), (0.0, None), (0.5, Some(false))] {
+    for (mid, want) in [(-0.5, Some(true)), (0.05, None), (0.5, Some(false))] {
         let doc = ProfileDoc::empty_derived("boxed2", Tol::witness());
         let doc = var(&doc, "tip", Dimension::Length, mid, 0.2);
         let corner = |x: f64, y: f64| [len(x), len(y)];
@@ -463,4 +463,86 @@ fn p_a_box_that_holds_both_answers_is_not_decided() {
         ask(&doc, format!("notch {mid}"), c, want);
     }
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+fn notched_part(name: &str) -> (ProfileDoc, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
+    prism(doc, vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0), (0.0, 2.0), (1.0, 1.5), (0.0, 1.0)], 2.0)
+}
+
+/// Deleting the draft that both claims read hands them the block.
+#[test]
+fn p_a_deleted_draft_hands_its_claims_the_block() {
+    let (doc, block) = notched_part("spliced");
+    let walls: Vec<_> = [1, 3].map(|i| fname(block, fixture::wall(&doc, block, i))).to_vec();
+    let up = pull(&doc, block, [0.0, 0.0, 1.0]);
+    let base = Operand::select(Operand::output(block, 0), vec![fname(block, RoleSeg::Cap(CapEnd::Start))]);
+    let node = Node::draft(Operand::output(block, 0), walls.clone(), fixture::plane(base), up.clone(), ang(0.05));
+    let (doc, draft) = fixture::insert(doc, node);
+    let (doc, a) = fixture::insert(doc, Node::releases(Operand::output(draft, 0), up.clone()));
+    let (doc, b) = fixture::insert(doc, Node::least_draft(Operand::output(draft, 0), Some(walls), up, ang(0.04)));
+    let show = |doc: &ProfileDoc, what: &str| {
+        let ev = eval::<f64>(doc);
+        for c in [a, b] {
+            println!("{what}: {:?} {:?}", ev.value(c).map(|_| said(&ev, c).holds()), ev.node_error(c).map(ToString::to_string));
+        }
+    };
+    show(&doc, "before");
+    let splice = editor_core::continuation::splice(&doc, draft).expect("splices").expect("live");
+    let mut run = editor_core::Recording::start(&doc, Tol::witness());
+    splice.apply(&mut run).expect("applies");
+    let after = run.finish().expect("finishes").doc;
+    show(&after, "after");
+}
+
+/// A part split out of a document, its claims with it and left behind.
+#[test]
+fn p_a_split_carries_or_keeps_a_claim() {
+    let (doc, part) = notched_part("whole");
+    let walls: Vec<_> = [1, 3].map(|i| fname(part, fixture::wall(&doc, part, i))).to_vec();
+    let along = pull(&doc, part, [0.0, 1.0, 0.0]);
+    let up = pull(&doc, part, [0.0, 0.0, 1.0]);
+    let (doc, a) = fixture::insert(doc, Node::releases(Operand::output(part, 0), along));
+    let (doc, b) = fixture::insert(doc, Node::least_draft(Operand::output(part, 0), Some(walls), up, ang(0.04)));
+    let all: std::collections::BTreeSet<_> = doc.ids().into_iter().filter(|id| *id != RecipeNodeId::WORLD).collect();
+    let without: std::collections::BTreeSet<_> = all.iter().copied().filter(|id| ![a, b].contains(id)).collect();
+    for (what, cut) in [("claims go", all), ("claims stay", without)] {
+        let out = editor_core::split(
+            &doc, &cut, editor_core::DocumentId::derive(what), Tol::witness(), None, &editor_core::Stop::default(),
+        );
+        match out {
+            Err(e) => println!("{what}: refused: {e}"),
+            Ok(out) => {
+                let count = |d: &ProfileDoc| d.ids().into_iter().filter(|id| matches!(d.node(*id), Some(Node::Assertion(_)))).count();
+                println!("{what}: remainder {} part {}", count(&out.remainder), count(&out.part));
+                let ev = eval::<f64>(&out.part);
+                for id in out.part.ids() {
+                    if matches!(out.part.node(id), Some(Node::Assertion(_))) {
+                        println!("  part's {:?} {:?}", ev.value(id).map(|_| said(&ev, id)), ev.node_error(id).map(ToString::to_string));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A turned copy, pulled along a face of another body that is not turned:
+/// the pull is the space's, and not the copy's own.
+#[test]
+fn p_a_turned_copy_is_pulled_in_its_space() {
+    let (doc, part) = notched_part("turned");
+    let (doc, block) = prism(doc, vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)], 2.0);
+    let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(part, 0)));
+    let (doc, other) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
+    // The part's y along z, its z along -y; the block stands as built.
+    let turn = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]];
+    let doc = fixture::pin(doc, copy, &editor_core::test_support::pose(turn, [70.0, -20.0, 50.0]), &EvalOptions::default());
+    let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let doc = fixture::pin(doc, other, &editor_core::test_support::pose(id, [90.0, 0.0, 0.0]), &EvalOptions::default());
+    for (along, want) in [([0.0, 0.0, 1.0], false), ([0.0, 1.0, 0.0], true), ([1.0, 0.0, 0.0], true)] {
+        let p = pull(&doc, other, along);
+        let (doc, c) = fixture::insert(doc.clone(), Node::releases(Operand::output(copy, 0), p));
+        let ev = eval::<f64>(&doc);
+        assert_eq!(said(&ev, c).holds(), Some(want), "{along:?}: {:?}", ev.node_error(c).map(ToString::to_string));
+    }
 }

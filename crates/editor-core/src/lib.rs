@@ -296,3 +296,9 @@ pub use stackup::{
     render_sensitivity, stackup,
 };
 pub use update::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update_references};
+
+/// Review only: whether the mutant `name` is switched on by `MUT`.
+#[doc(hidden)]
+pub fn mutant(name: &str) -> bool {
+    std::env::var("MUT").is_ok_and(|on| on == name)
+}
