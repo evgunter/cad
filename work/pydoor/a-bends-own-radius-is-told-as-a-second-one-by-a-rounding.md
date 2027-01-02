@@ -2,10 +2,12 @@
 id: a-bends-own-radius-is-told-as-a-second-one-by-a-rounding
 kind: issue
 title: An arc's own radius is told as a second one when the two differ by a rounding, so a bend too tight reads as one that starts off the path
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: E
+closed: 2027-01-02
+pr: 12518
 ---
 
 `path_refusal` (`crates/editor-core/src/eval/wire.rs`, the `PathPlace::Leg`
@@ -32,3 +34,10 @@ use of the viewer, with both radii told as 0.00625 m, and could not tell what
 was wrong (`work/ux/a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path.md`).
 The refusal still refuses, and only its words mislead; an author who follows its
 recourse is left where they started.
+
+## Closed
+
+2027-01-02, PR 12518. A bend too tight for its section is refused as that,
+by its radius and how far the section extends. Whether the sweep turns at a
+second radius is read off `profile::Course::Turn`, where it is decided, and
+the second radius is told only where the drawn one would have done.

@@ -2,10 +2,12 @@
 id: a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path
 kind: issue
 title: A path sweep's refusal does not make clear what is wrong: a bend too tight for its section is told as an arc that starts off the path
-status: open
+status: closed
 opened: 2026-12-29
 priority: P1
 cost: E
+closed: 2027-01-02
+pr: 12518
 ---
 
 ## What Ev met
@@ -54,3 +56,10 @@ raised it has not been replayed.
   22.5 mm.
 
 **Band.** P1: a GUI defect that Ev reported.
+
+## Closed
+
+2027-01-02, PR 12518. A bend too tight for its section is refused as that,
+by its radius and how far the section extends. Whether the sweep turns at a
+second radius is read off `profile::Course::Turn`, where it is decided, and
+the second radius is told only where the drawn one would have done.
