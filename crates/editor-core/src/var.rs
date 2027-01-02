@@ -108,6 +108,13 @@ pub enum VarKind {
     /// ([`crate::Node::Space`]) or a construction's own. A placement's
     /// target is the one slot that reads one.
     Space,
+    /// **A table of threads** (DESIGN `[variables.threads]`): free
+    /// ([`VarDef::Threads`]).
+    ThreadTable,
+    /// **A thread's size**: a row of a table, or a diameter and a pitch
+    /// ([`VarDef::Size`]). An expression reads its lengths
+    /// ([`crate::ThreadLength`]) and never the size whole.
+    ThreadSize,
     /// **A string**, and an identity for each of its characters
     /// ([`crate::Text`]).
     Text,
@@ -144,6 +151,8 @@ impl VarKind {
             | Self::Faces
             | Self::Edges
             | Self::Space
+            | Self::ThreadTable
+            | Self::ThreadSize
             | Self::Text
             | Self::Font => return None,
         })
@@ -179,6 +188,8 @@ impl VarKind {
             | Self::Profile
             | Self::Path
             | Self::Space
+            | Self::ThreadTable
+            | Self::ThreadSize
             | Self::Text
             | Self::Font => None,
         }
@@ -216,8 +227,22 @@ impl VarKind {
             | Self::Faces
             | Self::Edges
             | Self::Space
+            | Self::ThreadTable
+            | Self::ThreadSize
             | Self::Text
             | Self::Font => None,
+        }
+    }
+}
+
+impl VarKind {
+    /// The kind as a sentence says what a variable is: a number's by its
+    /// dimension's word, and any other's with its article.
+    pub(crate) fn described(self) -> String {
+        let word = self.to_string();
+        match self.dimension() {
+            Some(_) => word,
+            None => format!("{} {word}", crate::sentence::article(&word)),
         }
     }
 }
@@ -258,6 +283,8 @@ impl core::fmt::Display for VarKind {
                 Self::Faces => "set of faces",
                 Self::Edges => "set of edges",
                 Self::Space => "space",
+                Self::ThreadTable => "table of threads",
+                Self::ThreadSize => "thread's size",
                 Self::Text => "text",
                 Self::Font => "font",
                 Self::Length | Self::Angle | Self::Scalar | Self::Count => {
@@ -328,11 +355,33 @@ pub enum VarDef {
     /// operation whose reads reach it is evaluated once per value, and
     /// the binder's yields are families.
     Index(Index),
+    /// **A table of threads** (DESIGN `[variables.threads]`), a
+    /// `ThreadTable`: its rows, held by the document as they were
+    /// written. A definition that reads nothing.
+    Threads(crate::threads::ThreadTable),
+    /// **A thread's size**, a `ThreadSize`: a row of a table by its name,
+    /// or a diameter and a pitch as expressions. It holds none of a
+    /// row's lengths: a reader takes them from the table in the run, and
+    /// a name that the table does not have refuses there
+    /// ([`crate::EvalError::NoThread`]).
+    Size(crate::threads::SizeDef),
     /// **A text**, free.
     Text(crate::Text),
     /// **A font**, free. Spelled by its hashes alone, so a document spelled
     /// is its canonical bytes.
     Font(crate::Font),
+}
+
+/// **How a variable is computed from others** ([`VarDef::computed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Computed {
+    /// By formulas, in the environment of a run, and again for each member
+    /// of a family: a defined variable, and a thread's size.
+    ByFormula,
+    /// An index, whose count is a formula and whose value is a member's.
+    ByCount,
+    /// A pose or a line, from the poses and the numbers that it reads.
+    AsPose,
 }
 
 /// **What an index ranges over** ([`VarDef::Index`]): `0..count`, the
@@ -717,6 +766,8 @@ impl VarDef {
             Self::Output { .. } | Self::Select(_) => None,
             Self::Pick(_) | Self::Source(_) => Some(VarKind::Body),
             Self::Index(_) => Some(VarKind::Count),
+            Self::Threads(_) => Some(VarKind::ThreadTable),
+            Self::Size(_) => Some(VarKind::ThreadSize),
             Self::Text(_) => Some(VarKind::Text),
             Self::Font(_) => Some(VarKind::Font),
         }
@@ -753,7 +804,73 @@ impl VarDef {
             | Self::Pick(_)
             | Self::Source(_)
             | Self::Index(_)
+            | Self::Threads(_)
+            | Self::Size(_)
             | Self::Text(_) => None,
+        }
+    }
+
+    /// **The expressions that define the variable**: a defined one's, an
+    /// index's count, or the lengths of a written size.
+    #[must_use]
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            Self::Defined(expr) => vec![expr],
+            Self::Index(index) => vec![&index.count],
+            Self::Size(def) => crate::ThreadLength::ALL
+                .into_iter()
+                .filter_map(|which| def.size().written(which))
+                .collect(),
+            Self::Free(_)
+            | Self::Output { .. }
+            | Self::Select(_)
+            | Self::Pose(_)
+            | Self::Pose2(_)
+            | Self::Pick(_)
+            | Self::Source(_)
+            | Self::Threads(_)
+            | Self::Text(_)
+            | Self::Font(_) => Vec::new(),
+        }
+    }
+
+    /// **How the variable is computed from others**; `None` where it is
+    /// not: a free one, an operation's output, a table, a text or
+    /// a font, which read nothing, and a read of a body, which is that body.
+    ///
+    /// Every walk that follows a value through definitions asks here, so a
+    /// new kind of definition is followed by all of them.
+    pub(crate) fn computed(&self) -> Option<Computed> {
+        match self {
+            Self::Defined(_) | Self::Size(_) => Some(Computed::ByFormula),
+            Self::Index(_) => Some(Computed::ByCount),
+            Self::Pose(_) | Self::Pose2(_) => Some(Computed::AsPose),
+            Self::Free(_)
+            | Self::Output { .. }
+            | Self::Threads(_)
+            | Self::Text(_)
+            | Self::Font(_)
+            | Self::Select(_)
+            | Self::Pick(_)
+            | Self::Source(_) => None,
+        }
+    }
+
+    /// The table of threads, when the definition is one.
+    #[must_use]
+    pub fn threads(&self) -> Option<&crate::threads::ThreadTable> {
+        match self {
+            Self::Threads(table) => Some(table),
+            _ => None,
+        }
+    }
+
+    /// The thread's size, when the definition is one.
+    #[must_use]
+    pub fn size(&self) -> Option<&crate::threads::SizeDef> {
+        match self {
+            Self::Size(size) => Some(size),
+            _ => None,
         }
     }
 
@@ -842,6 +959,8 @@ impl VarDef {
             | Self::Pick(_)
             | Self::Source(_)
             | Self::Index(_)
+            | Self::Threads(_)
+            | Self::Size(_)
             | Self::Text(_)
             | Self::Font(_) => None,
         }
@@ -854,6 +973,7 @@ impl VarDef {
             (Self::Free(a), Self::Free(b)) => a.bit_eq(b),
             (Self::Defined(a), Self::Defined(b)) => a.bit_eq(b),
             (Self::Index(a), Self::Index(b)) => a.bit_eq(b),
+            (Self::Size(a), Self::Size(b)) => a.bit_eq(b),
             (Self::Output { .. }, Self::Output { .. })
             | (Self::Select(_), Self::Select(_))
             | (Self::Pose(_), Self::Pose(_))
@@ -861,7 +981,10 @@ impl VarDef {
             | (Self::Pick(_), Self::Pick(_))
             | (Self::Source(_), Self::Source(_))
             | (Self::Text(_), Self::Text(_))
-            | (Self::Font(_), Self::Font(_)) => self == other,
+            | (Self::Font(_), Self::Font(_))
+            // A table's lengths are positive numbers, so equal ones have
+            // equal bits.
+            | (Self::Threads(_), Self::Threads(_)) => self == other,
             (
                 Self::Free(_)
                 | Self::Defined(_)
@@ -872,6 +995,8 @@ impl VarDef {
                 | Self::Pick(_)
                 | Self::Source(_)
                 | Self::Index(_)
+                | Self::Threads(_)
+                | Self::Size(_)
                 | Self::Text(_)
                 | Self::Font(_),
                 _,
@@ -902,6 +1027,10 @@ pub enum WrittenDef {
     Source(crate::BodyRead<VarId>),
     /// An index, a `Count`.
     Index(Index),
+    /// A table of threads.
+    Threads(crate::threads::ThreadTable),
+    /// A thread's size.
+    Size(crate::threads::SizeDef),
     /// A text.
     Text(crate::Text),
     /// A font.
@@ -919,6 +1048,8 @@ impl WrittenDef {
             Self::Pose2(def) => def.kind(),
             Self::Pick(_) | Self::Source(_) => VarKind::Body,
             Self::Index(_) => VarKind::Count,
+            Self::Threads(_) => VarKind::ThreadTable,
+            Self::Size(_) => VarKind::ThreadSize,
             Self::Text(_) => VarKind::Text,
             Self::Font(_) => VarKind::Font,
         }
@@ -936,6 +1067,8 @@ impl From<WrittenDef> for VarDef {
             WrittenDef::Pick(pick) => Self::Pick(pick),
             WrittenDef::Source(read) => Self::Source(read),
             WrittenDef::Index(index) => Self::Index(index),
+            WrittenDef::Threads(table) => Self::Threads(table),
+            WrittenDef::Size(size) => Self::Size(size),
             WrittenDef::Text(text) => Self::Text(text),
             WrittenDef::Font(font) => Self::Font(font),
         }
@@ -966,6 +1099,15 @@ pub enum VarDecl {
     },
     /// **A source** ([`VarDef::Source`]): a read of one body.
     Source(crate::BodyRead<crate::Formula>),
+    /// **A table of threads** ([`VarDef::Threads`]).
+    Threads(crate::threads::ThreadTable),
+    /// **A thread's size** ([`VarDef::Size`]).
+    Size {
+        /// The table that it is a size of.
+        table: VarRef,
+        /// The size.
+        size: Box<crate::threads::ThreadSize<crate::Formula>>,
+    },
     /// **A text** ([`VarDef::Text`]).
     Text(crate::TextDecl),
     /// **A font** ([`VarDef::Font`]), its file's bytes included.
@@ -991,21 +1133,35 @@ impl VarDecl {
         Self::Text(text.into())
     }
 
+    /// The size `size` in the table `table`.
+    #[must_use]
+    pub fn size(
+        table: impl Into<VarRef>,
+        size: crate::threads::ThreadSize<crate::Formula>,
+    ) -> Self {
+        Self::Size {
+            table: table.into(),
+            size: Box::new(size),
+        }
+    }
+
     /// The kind this definition holds.
     #[must_use]
     pub fn kind(&self) -> VarKind {
         match self {
-            Self::Free(free) => free.dim().into(),
-            Self::Defined(expr) => expr.dim().into(),
+            Self::Free(free) => VarKind::from(free.dim()),
+            Self::Defined(expr) => VarKind::from(expr.dim()),
             Self::Index { .. } => VarKind::Count,
             Self::Source(_) => VarKind::Body,
+            Self::Threads(_) => VarKind::ThreadTable,
+            Self::Size { .. } => VarKind::ThreadSize,
             Self::Text(_) => VarKind::Text,
             Self::Font(_) => VarKind::Font,
         }
     }
 
-    /// The dimension this definition holds; `None` for a kind that no
-    /// formula reads.
+    /// The dimension this definition holds; `None` for one that is no
+    /// scalar.
     #[must_use]
     pub fn dim(&self) -> Option<Dimension> {
         self.kind().dimension()
@@ -1079,6 +1235,13 @@ impl VarDecl {
                     .map(|at| crate::Formula::var(at, Dimension::Count))
                     .collect(),
             })),
+            VarDef::Threads(table) => Some(Self::Threads(table)),
+            VarDef::Size(def) => {
+                let authored =
+                    |expr: &Expr| Ok::<_, core::convert::Infallible>(crate::Formula::from(expr));
+                let Ok(size) = def.size().try_map(authored);
+                Some(Self::size(def.table(), size))
+            }
             // Written over the text it was, it keeps every identity.
             VarDef::Text(text) => Some(Self::text(text.as_str())),
             VarDef::Font(font) => Some(Self::Font(font)),
@@ -1159,6 +1322,8 @@ impl Var {
             | VarDef::Pick(_)
             | VarDef::Source(_)
             | VarDef::Index(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_)
             | VarDef::Text(_)
             | VarDef::Font(_) => None,
         }

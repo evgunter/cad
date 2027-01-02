@@ -183,6 +183,8 @@ fn var_kind_tags_are_stable() {
             VarKind::Vertex,
             VarKind::Faces,
             VarKind::Edges,
+            VarKind::ThreadTable,
+            VarKind::ThreadSize,
             VarKind::Space,
             VarKind::Text,
             VarKind::Font,
@@ -206,6 +208,8 @@ fn var_kind_tags_are_stable() {
             "vertex",
             "faces",
             "edges",
+            "thread_table",
+            "thread_size",
             "space",
             "text",
             "font"
@@ -2894,7 +2898,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             var: spv(),
             node: sp(1),
             declared: pncad::document::VarKind::Length,
-            referenced: Dimension::Angle,
+            referenced: Dimension::Angle.into(),
         },
         &["node", "param", "expected", "found"],
     );
@@ -2916,6 +2920,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     carries(&E::VarNameUnchanged { var: spv() }, &["param"]);
     carries(&E::AnonymousVarUnread { var: spv() }, &["param"]);
     carries(&E::SharedVarNeedsName { var: spv() }, &["param"]);
+    carries(&E::ThreadsUnnamed { var: spv() }, &["param"]);
     carries(&E::DeleteAnonymousVar { var: spv() }, &["param"]);
     carries(
         &E::SlotUnknownVarName {
@@ -4696,13 +4701,13 @@ fn the_edit_and_snapshot_maps_agree_on_the_var_read_words() {
                 var: var(),
                 node: spoken.clone(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
             SnapshotError::PayloadVarKind {
                 node: spoken.clone(),
                 var: var(),
                 declared: pncad::document::VarKind::Length,
-                referenced: Dimension::Angle,
+                referenced: Dimension::Angle.into(),
             },
         ),
     ];
@@ -6105,10 +6110,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 20,
+        literals: 22,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the twenty words, and the scalar kinds against `dimension_tag`",
+            holds: "the twenty-two words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];

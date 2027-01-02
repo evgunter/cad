@@ -131,6 +131,8 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
         VarKind::Vertex => "vertex",
         VarKind::Faces => "faces",
         VarKind::Edges => "edges",
+        VarKind::ThreadTable => "thread_table",
+        VarKind::ThreadSize => "thread_size",
     }
 }
 
@@ -847,6 +849,9 @@ pub enum BoundaryEdit<'a> {
     /// `Label::new`, so the binding answers with
     /// that constructor's refusal at the call that offered the text.
     Label(&'a pncad::document::LabelFault),
+    /// Rows that are no table of threads, or a text that is no thread's
+    /// name, refused by the constructor at the call that offered them.
+    Threads(&'a pncad::document::ThreadTableFault),
 }
 
 /// Which `#[non_exhaustive]` kernel enum at the SELECTION boundary has

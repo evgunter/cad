@@ -687,6 +687,8 @@ test_utils::f6_variants! {
     const EVAL_ERROR: EvalError = [
         UnresolvedVar,
         OutputRead,
+        NoThread,
+        ThreadLengthNotPositive,
         DefinitionRefused,
         IndexOutsideMember,
         ModByNonPositive,
@@ -6582,6 +6584,24 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 "OutputRead",
                 EvalError::OutputRead {
                     var: editor_core::VarId::new(0, tagged(7)),
+                },
+            ),
+            (
+                "NoThread",
+                EvalError::NoThread(Box::new(editor_core::NoThread {
+                    table: editor_core::VarId::new(0, tagged(7)),
+                    name: editor_core::ThreadName::new("M7.5").expect("a name"),
+                    near: ["M6", "M7", "M8"]
+                        .map(|name| editor_core::ThreadName::new(name).expect("a name"))
+                        .to_vec(),
+                    of_another_pitch: None,
+                })),
+            ),
+            (
+                "ThreadLengthNotPositive",
+                EvalError::ThreadLengthNotPositive {
+                    size: editor_core::VarId::new(0, tagged(7)),
+                    which: editor_core::ThreadLength::Pitch,
                 },
             ),
             (

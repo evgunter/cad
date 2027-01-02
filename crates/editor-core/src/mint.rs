@@ -335,6 +335,10 @@ pub(crate) enum Held {
     Source(crate::BodyRead<crate::var::VarId>),
     /// An index: its count and what it is within.
     Index(crate::var::Index),
+    /// A table of threads: its source and its rows.
+    Threads(crate::threads::ThreadTable),
+    /// A thread's size: its table and what it names or writes.
+    Size(crate::threads::SizeDef),
     /// A string.
     Text(String),
     /// A font, by its hashes.
@@ -360,6 +364,8 @@ impl Held {
             WrittenDef::Pick(pick) => Self::Pick(pick.clone()),
             WrittenDef::Source(read) => Self::Source(read.clone()),
             WrittenDef::Index(index) => Self::Index(index.clone()),
+            WrittenDef::Threads(table) => Self::Threads(table.clone()),
+            WrittenDef::Size(size) => Self::Size(size.clone()),
             WrittenDef::Text(text) => Self::Text(text.as_str().to_owned()),
             WrittenDef::Font(font) => Self::Font(font.clone()),
         }

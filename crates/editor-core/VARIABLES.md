@@ -26,6 +26,10 @@ resolved.
   diagnostics, as a node does. A placement's own mate sides are part of
   its reading of its source, so they are no second reader.
 - An output reads as its operation and port, with a name optional.
+- A table of threads and a thread's size each keep a name while they stand,
+  since a formula reads a size by it (`screw.pitch`) and neither is a value
+  that a slot could show. A declaration without one, and an edit that clears
+  one, refuse.
 
 **VR3 — A variable is a kind and a definition**, `Var { kind, def }`.
 
@@ -43,6 +47,11 @@ resolved.
     once beside it, and a store has it once for every version that names
     it. Neither the edit door nor a load asks whether a font reads: that
     is found when something is drawn with it (DESIGN `[recipe.doors]`).
+  exact integer, and may be a binder's index.
+- Two kinds hold threads (DESIGN `[variables.threads]`). `Threads` is a
+  table: its rows as they were written, and what they were taken from.
+  `Size` is a row of a table by its name, or a diameter and a pitch as two
+  `Expr`s; it holds none of a row's lengths.
 - A definition may not reach its own variable, refused at the edit door
   and at load, down any chain of sources.
 - Only a free variable has a distribution. A defined one's uncertainty
@@ -74,10 +83,11 @@ the rules above decide everything about it:
 (Ev chose this on PR 6672 knowing that not all its downsides were
 foreseen, and asked that a later reader who finds one push back.)
 
-**VR5 — `Expr` holds no float.** Its leaves are a `VarId`, an exact
-rational, `turn` (one full rotation, so a right angle is `turn/4`), and
-`0`, the one constant that takes any dimension, since it is the same in
-every unit.
+**VR5 — `Expr` holds no float.** Its leaves are a `VarId`, a length of a
+thread's size (`screw.diameter`, `screw.pitch`: the size's `VarId` and which
+length), an exact rational, `turn` (one full rotation, so a right angle is
+`turn/4`), and `0`, the one constant that takes any dimension, since it is
+the same in every unit.
 
 **VR6 — A person writes a `Formula`; the document stores an `Expr`.** A
 formula may hold names and written quantities. The edit door resolves
@@ -106,7 +116,11 @@ operator tree is a constant, and so is a lone `0`.
 **VR8 — Coincidence and analysis read ids.** The coincidence door
 expands a slot through its definitions to free ids and exact constants:
 two slots reading one variable are equal, two typed `5 mm` are distinct,
-and a rename moves nothing.
+and a rename moves nothing. A size is a definition like any other: a
+written length expands to what it reads, and a row's to that length of that
+row, known by the table's id, the row's name and which length. So two sizes
+that name M6 of one table are equal, and M6 and M7, whose pitches are one
+number, are distinct.
 
 **A variable is an axis of an analysis only if it carries a tolerance**,
 a band or a distribution, named or not. Without one it is a constant in

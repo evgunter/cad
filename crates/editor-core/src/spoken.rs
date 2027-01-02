@@ -2172,7 +2172,7 @@ impl<'a> Speaker<'a> {
             None => Vec::new(),
             Some(doc) => reads
                 .into_iter()
-                .filter_map(|(id, _)| doc.speak_var(id).map(|name| (id, name)))
+                .filter_map(|read| doc.speak_var(read.var).map(|name| (read.var, name)))
                 .collect(),
         };
         Sentence::written(|out| {
