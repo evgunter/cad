@@ -509,7 +509,7 @@ fn push_heading_mark(
     // Across the heading, never along it: a tick along the chain would
     // lie on the leg already drawn there.
     push_segment(lane, plane, at_offset(0.0, -0.5), at_offset(0.0, 0.5));
-    let [u, v] = [plane.u().get(), plane.v().get()];
+    let [u, v] = [plane.frame().linear().c0, plane.frame().linear().c1];
     let [tip_x, tip_y] = at_offset(1.0, 0.0);
     let tip = plane.to_world(pncad::geom_core::Point2::new(tip_x, tip_y));
     for [from, to] in sketch::arrowhead(tip, u * dx + v * dy, u * -dy + v * dx, tick) {
@@ -1919,12 +1919,12 @@ mod composed {
             .or_else(|| tools.repick().and_then(crate::combine::RepickTool::face));
         let [a, b] = match (plane, tools.assertion()) {
             (Some(plane), _) => [Some(plane), None],
-            (None, Some(tool)) => [tool.face(0), tool.face(1)],
-            (None, None) => [None, None],
+            (None, Some(tool)) if tool.mould().is_none() => [tool.face(0), tool.face(1)],
+            (None, _) => [None, None],
         };
         let editor = tools.placement();
         let pairs = editor
-            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
+            .map(crate::placement::PlacementEditor::lit_pairs)
             .unwrap_or_default();
         let mut faces = [
             tools
@@ -1936,12 +1936,14 @@ mod composed {
             b,
         ];
         // A tool that holds a list of faces holds nothing else but a
-        // draft's neutral plane, which goes first: the list's take the slots
-        // left, and the scene's focus lights the whole of it.
+        // draft's neutral plane or a mould's pull, which goes first: the
+        // list's take the slots left, and the scene's focus lights the
+        // whole of it.
         if let Some(list) = tools.faces() {
             let neutral = tools
                 .draft()
-                .and_then(crate::drafttool::DraftTool::neutral_face);
+                .and_then(crate::drafttool::DraftTool::neutral_face)
+                .or_else(|| tools.mould()?.pull_face());
             for (slot, face) in faces
                 .iter_mut()
                 .zip(neutral.into_iter().chain(list.picks()))
@@ -1990,6 +1992,19 @@ mod composed {
                     (&mut highlight, &mut edges),
                 );
             }
+            if let (Some(failure), Some(landed)) = (
+                row.and_then(|row| session.mould_failure(row)),
+                session.landed_pair(),
+            ) {
+                marks::undercut(
+                    index,
+                    display,
+                    landed,
+                    &failure,
+                    lit,
+                    (&mut highlight, &mut edges),
+                );
+            }
         }
         if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
             let legs = |pair: &marks::Paired, gives: &marks::Gives| {
@@ -2031,12 +2046,21 @@ mod composed {
                         Across::drafting(landed.0, &clicked)
                     }),
                 ),
-                (None, None) => (
-                    tools
-                        .repick()
-                        .and_then(|tool| Across::pulling(landed, tool)),
-                    None,
-                ),
+                (None, None) => match tools.mould() {
+                    Some(mould) => (
+                        Across::releasing(landed.0, mould),
+                        hovered.and_then(|over| {
+                            let clicked = mould.clicked(landed.0, &over, Some(landed.1));
+                            Across::releasing(landed.0, &clicked)
+                        }),
+                    ),
+                    None => (
+                        tools
+                            .repick()
+                            .and_then(|tool| Across::pulling(landed, tool)),
+                        None,
+                    ),
+                },
             };
             // The plane held already is drawn as held, unless the click would
             // turn its arrow round: then it is drawn as the click leaves it.
@@ -2149,6 +2173,16 @@ impl Across {
             plane: tool.neutral()?,
             arrow: tool.sense(),
             body: tool.on().map(|on| Self::whole(doc, on)),
+        })
+    }
+
+    /// The plane that the pull of a claim about a mould is square to,
+    /// across the body it is of; `None` while it holds none.
+    fn releasing(doc: &Doc<ProfileProgram>, mould: &crate::mouldtool::MouldSeats) -> Option<Self> {
+        Some(Self {
+            plane: mould.pull()?,
+            arrow: crate::session::PullSense::AlongTheNormal,
+            body: mould.on().map(|on| Self::whole(doc, on)),
         })
     }
 
@@ -2567,8 +2601,8 @@ pub(crate) fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
 /// `factor` is `InputState::zoom_delta()`. Under [`configure_input`] it
 /// carries only real magnifications and no wheel: `Event::Zoom`, which
 /// egui-winit emits for winit's `PinchGesture` (macOS and iOS only) and
-/// the web backend emits for a browser pinch, and egui's own
-/// touchscreen `multi_touch` pinch. A platform that synthesises a pinch
+/// the web backend emits for a trackpad's pinch. In a page it
+/// is not asked while a finger is down, whose pinch is [`finger_events`]'. A platform that synthesises a pinch
 /// as a ctrl+wheel instead — which, by this mechanism, is what a
 /// Windows precision touchpad's pinch would reach egui as — arrives as
 /// a wheel and so as a [`ViewportEvent::Scroll`]. The factor is passed
@@ -2577,6 +2611,77 @@ pub(crate) fn scroll_event(delta: egui::Vec2) -> Option<ViewportEvent> {
 fn pinch_event(factor: f32) -> Option<ViewportEvent> {
     (factor != 1.0).then(|| ViewportEvent::Pinch {
         factor: f64::from(factor),
+    })
+}
+
+/// Read this frame's touches, and keep where the fingers are for the
+/// next frame: the events that their motion denotes, and whether their
+/// lift can be a tap. `None` where no finger was down in this frame.
+///
+/// **From the touches themselves**, and not from the toolkit's
+/// `multi_touch`, which gives each frame's change and not what it adds
+/// up to, nor from the pointer: the web backend makes the first finger a
+/// primary button, presses it again at the second finger, and lets it go
+/// when either lifts.
+fn finger_events(
+    response: &egui::Response,
+    pixels_per_point: f64,
+) -> Option<(Vec<ViewportEvent>, bool)> {
+    let kept = response.id.with("fingers");
+    let (touches, still_down) = response.ctx.input(|i| {
+        let touches: Vec<input::Touch> = i.events.iter().filter_map(touch).collect();
+        (touches, i.any_touches())
+    });
+    let before: input::Touches = response
+        .ctx
+        .data(|data| data.get_temp(kept))
+        .unwrap_or_default();
+    if !before.any() && touches.is_empty() {
+        return None;
+    }
+    // The pointer alone does not say where a finger came down: a touch
+    // that the browser cancels leaves its button held, and the next
+    // press, wherever it is, still counts as the picture's.
+    let pressed = response.is_pointer_button_down_on() || response.clicked();
+    let on_viewport = |[x, y]: [f64; 2]| {
+        #[allow(clippy::cast_possible_truncation)]
+        let at = egui::pos2(x as f32, y as f32);
+        let layer = response.ctx.layer_id_at(at);
+        pressed
+            && response.rect.contains(at)
+            && layer.is_none_or(|layer| layer == response.layer_id)
+    };
+    let middle = response.rect.center();
+    let view = input::TouchView {
+        middle: [f64::from(middle.x), f64::from(middle.y)],
+        pixels_per_point,
+    };
+    let least = input::TouchThresholds::DEFAULT;
+    let (after, events) = before.step(touches, on_viewport, view, &least);
+    let may_tap = after.may_tap();
+    // A lift that came while the pane was not drawn was not read.
+    let after = if still_down {
+        after
+    } else {
+        input::Touches::default()
+    };
+    response.ctx.data_mut(|data| data.insert_temp(kept, after));
+    Some((events, may_tap))
+}
+
+/// What a toolkit event says that a finger did, if it is a touch.
+fn touch(event: &egui::Event) -> Option<input::Touch> {
+    let egui::Event::Touch { id, phase, pos, .. } = event else {
+        return None;
+    };
+    Some(input::Touch {
+        finger: id.0,
+        phase: match phase {
+            egui::TouchPhase::Start => input::TouchPhase::Down,
+            egui::TouchPhase::Move => input::TouchPhase::Moved,
+            egui::TouchPhase::End | egui::TouchPhase::Cancel => input::TouchPhase::Up,
+        },
+        at: [f64::from(pos.x), f64::from(pos.y)],
     })
 }
 
@@ -2591,23 +2696,55 @@ fn pinch_event(factor: f32) -> Option<ViewportEvent> {
 /// [`viewer_modifiers`]' modifiers, then — only while the pointer is
 /// over the pane — the wheel's [`scroll_event`] and the
 /// magnification's [`pinch_event`].
+///
+/// **In a browser's page** (`in_page`), while a finger is down the drags
+/// and the pinch are the fingers' ([`finger_events`]) and not the
+/// pointer's, and a click is a tap only if one finger made it on the
+/// pane. Elsewhere a touch, a finger's or a pen's, is only the pointer that
+/// the toolkit makes of it.
 fn pointer_events(
     response: &egui::Response,
+    in_page: bool,
     pixels_per_point: f64,
 ) -> (Option<[f64; 2]>, Vec<ViewportEvent>) {
     let rect = response.rect;
-    let cursor_px = response.hover_pos().map(|pos| {
+    let in_px = |pos: egui::Pos2| {
         [
             f64::from(pos.x - rect.min.x) * pixels_per_point,
             f64::from(pos.y - rect.min.y) * pixels_per_point,
         ]
-    });
+    };
+    let cursor_px = response.hover_pos().map(in_px);
+    let fingers = in_page
+        .then(|| finger_events(response, pixels_per_point))
+        .flatten();
+    let touched = fingers.is_some();
+    // A lifted finger takes the pointer with it in the frame of the
+    // tap, which is still somewhere.
+    let click_px = if touched {
+        response.interact_pointer_pos().map(in_px)
+    } else {
+        cursor_px
+    };
     let (shift, alt) = response.ctx.input(|i| viewer_modifiers(i.modifiers));
-    let mut events = button_events(response, shift, alt, pixels_per_point, cursor_px);
+    let mut events = button_events(response, shift, alt, pixels_per_point, click_px);
+    if let Some((moved, may_tap)) = fingers {
+        events.retain(|event| match event {
+            ViewportEvent::Drag {
+                button: PointerButton::Primary,
+                ..
+            } => false,
+            ViewportEvent::Click { .. } => may_tap,
+            _ => true,
+        });
+        events.extend(moved);
+    }
     if response.hovered() {
         response.ctx.input(|i| {
             events.extend(scroll_event(i.smooth_scroll_delta));
-            events.extend(pinch_event(i.zoom_delta()));
+            if !touched {
+                events.extend(pinch_event(i.zoom_delta()));
+            }
         });
     }
     (cursor_px, events)
@@ -2640,7 +2777,7 @@ pub(crate) fn configure_input(ctx: &egui::Context) {
 ///
 /// **Which click selects is [`input::InputMap::bindings`]' to
 /// decide**, so a click of any button of the vocabulary is produced
-/// and `pick` reads the table. A click carries the cursor position, so one
+/// and `pick` reads the table. A click carries where it was, so one
 /// with no position is not an event.
 ///
 /// Drags come before clicks: [`input::fold_events`] applies the camera
@@ -2651,7 +2788,7 @@ fn button_events(
     shift: bool,
     alt: bool,
     pixels_per_point: f64,
-    cursor_px: Option<[f64; 2]>,
+    click_px: Option<[f64; 2]>,
 ) -> Vec<ViewportEvent> {
     let mut drags = Vec::new();
     let mut clicks = Vec::new();
@@ -2671,7 +2808,7 @@ fn button_events(
                 ],
             });
         }
-        if let Some(pos_px) = cursor_px
+        if let Some(pos_px) = click_px
             && response.clicked_by(egui_button)
         {
             clicks.push(ViewportEvent::Click { button, pos_px });
@@ -2710,7 +2847,7 @@ impl ViewerBehavior<'_> {
             return;
         };
 
-        let (cursor_px, mut events) = pointer_events(&response, pixels_per_point);
+        let (cursor_px, mut events) = pointer_events(&response, self.in_page, pixels_per_point);
         match cursor_px {
             Some(pos_px) => {
                 events.push(ViewportEvent::Hover { pos_px });
@@ -4080,6 +4217,10 @@ mod tests {
     /// [`ViewerBehavior::viewport_ui`] does.
     struct Pane {
         ctx: egui::Context,
+        /// Whether the pane is a browser's page's.
+        in_page: bool,
+        /// How much of the screen's left the pane fills, in points.
+        width: f32,
     }
 
     /// Where the probe's pointer aims: the middle of its 800x600
@@ -4095,7 +4236,18 @@ mod tests {
         fn new() -> Self {
             let ctx = egui::Context::default();
             configure_input(&ctx);
-            Self { ctx }
+            Self {
+                ctx,
+                in_page: false,
+                width: 800.0,
+            }
+        }
+
+        fn in_page() -> Self {
+            Self {
+                in_page: true,
+                ..Self::new()
+            }
         }
 
         /// Run one frame and hand back the pointer events the viewport
@@ -4112,9 +4264,11 @@ mod tests {
             let mut read = Vec::new();
             let out = &mut read;
             let mut output = self.ctx.clone().run_ui(input, |ui| {
-                let (_, response) =
-                    ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-                let (_, events) = pointer_events(&response, 1.0);
+                let (_, response) = ui.allocate_exact_size(
+                    egui::vec2(self.width, 600.0),
+                    egui::Sense::click_and_drag(),
+                );
+                let (_, events) = pointer_events(&response, self.in_page, 1.0);
                 *out = events;
             });
             // A frame's texture upload is the caller's to apply; this
@@ -5279,6 +5433,167 @@ mod tests {
                 factor: f64::from(1.1_f32)
             }]
         );
+    }
+
+    /// The events that `eframe`'s web backend makes of `finger` doing
+    /// `phase` at `at`, where the first finger is at `first`: it presses
+    /// the button again at the second finger, releases it when either
+    /// lifts, and says nothing to the pointer of a cancelled touch.
+    fn finger(
+        phase: egui::TouchPhase,
+        finger: u64,
+        at: egui::Pos2,
+        first: egui::Pos2,
+    ) -> Vec<egui::Event> {
+        let mut events = match phase {
+            egui::TouchPhase::Start => vec![button(egui::PointerButton::Primary, true, first)],
+            egui::TouchPhase::Move => vec![egui::Event::PointerMoved(first)],
+            egui::TouchPhase::End => vec![
+                button(egui::PointerButton::Primary, false, first),
+                egui::Event::PointerGone,
+            ],
+            egui::TouchPhase::Cancel => vec![],
+        };
+        events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(finger),
+            phase,
+            pos: at,
+            force: None,
+        });
+        events
+    }
+
+    /// **In a page a tap selects, and one finger dragged pans by its
+    /// whole travel** and selects nothing.
+    #[test]
+    fn one_finger_taps_and_pans() {
+        use egui::TouchPhase::{End, Move, Start};
+        let pane = Pane::in_page();
+        pane.reach();
+        let there = AIM + egui::vec2(40.0, -20.0);
+        assert_eq!(pane.frame(finger(Start, 0, AIM, AIM)), vec![]);
+        assert_eq!(
+            input::pick_stream(&InputMap::DEFAULT, &pane.frame(finger(End, 0, AIM, AIM))),
+            vec![input::PickAction::Select(AIM_PX)],
+            "a tap"
+        );
+        pane.frame(finger(Start, 0, AIM, AIM));
+        assert_eq!(
+            pane.frame(finger(Move, 0, there, there)),
+            vec![ViewportEvent::TouchDrag {
+                delta_px: [40.0, -20.0]
+            }],
+            "a drag"
+        );
+        let lifted = pane.frame(finger(End, 0, there, there));
+        assert_eq!(lifted, vec![], "the lift after a drag");
+    }
+
+    /// **Elsewhere a touch is the pointer that the toolkit makes of it**:
+    /// one finger, or a pen, drags the primary button.
+    #[test]
+    fn outside_a_page_a_touch_drags_the_primary_button() {
+        let pane = Pane::new();
+        pane.reach();
+        pane.frame(finger(egui::TouchPhase::Start, 0, AIM, AIM));
+        let there = AIM + egui::vec2(40.0, 0.0);
+        assert_eq!(
+            pane.frame(finger(egui::TouchPhase::Move, 0, there, there)),
+            vec![ViewportEvent::Drag {
+                button: PointerButton::Primary,
+                shift: false,
+                alt: false,
+                delta_px: [40.0, 0.0],
+            }]
+        );
+    }
+
+    /// **A click whose release comes with the pointer's leaving is none
+    /// for a mouse**, in a page or out of it: the cure is a finger's.
+    #[test]
+    fn a_mouse_that_leaves_as_it_lets_go_clicks_nothing() {
+        for pane in [Pane::new(), Pane::in_page()] {
+            pane.reach();
+            pane.frame(vec![button(egui::PointerButton::Primary, true, AIM)]);
+            let left = vec![
+                button(egui::PointerButton::Primary, false, AIM),
+                egui::Event::PointerGone,
+            ];
+            assert_eq!(pane.frame(left), vec![], "in a page: {}", pane.in_page);
+        }
+    }
+
+    /// **After a touch that the browser cancels, a tap or a drag beside
+    /// the pane is not the pane's**, and one on it is.
+    #[test]
+    fn a_touch_beside_the_pane_after_a_cancelled_one_is_not_its_own() {
+        use egui::TouchPhase::{Cancel, End, Move, Start};
+        let pane = Pane {
+            width: 500.0,
+            ..Pane::in_page()
+        };
+        pane.reach();
+        let beside = egui::pos2(700.0, 300.0);
+        let dragged = beside + egui::vec2(0.0, 40.0);
+        for then in [(End, beside), (Move, dragged)] {
+            pane.frame(finger(Start, 0, AIM, AIM));
+            pane.frame(finger(Cancel, 0, AIM, AIM));
+            pane.frame(Vec::new());
+            pane.frame(finger(Start, 1, beside, beside));
+            let (phase, at) = then;
+            assert_eq!(pane.frame(finger(phase, 1, at, at)), vec![], "{phase:?}");
+            pane.frame(finger(End, 1, at, at));
+            pane.frame(finger(Start, 2, AIM, AIM));
+            assert_eq!(
+                input::pick_stream(&InputMap::DEFAULT, &pane.frame(finger(End, 2, AIM, AIM))),
+                vec![input::PickAction::Select(AIM_PX)],
+                "a tap on the pane, after {phase:?}"
+            );
+        }
+    }
+
+    /// **Two fingers never drag by the first alone, and the lift of
+    /// either neither moves nor selects.**
+    #[test]
+    fn two_fingers_tilt_and_pinch_and_lift_without_a_click() {
+        use egui::TouchPhase::{End, Move, Start};
+        let (a, b) = (AIM - egui::vec2(100.0, 0.0), AIM + egui::vec2(100.0, 0.0));
+        let (down, out) = (egui::vec2(0.0, 40.0), egui::vec2(50.0, 0.0));
+        for (to, expected) in [
+            (
+                [a + down, b + down],
+                vec![ViewportEvent::TouchTilt { down: 40.0 }],
+            ),
+            // About the pane's middle, which a pinch need not move to.
+            (
+                [a - out, b + out],
+                vec![
+                    ViewportEvent::TouchDrag { delta_px: [0.0; 2] },
+                    ViewportEvent::Pinch { factor: 1.5 },
+                    ViewportEvent::TouchDrag { delta_px: [0.0; 2] },
+                ],
+            ),
+            // Two fingers that only touch.
+            ([a, b], vec![]),
+        ] {
+            for order in [[0, 1], [1, 0]] {
+                let pane = Pane::in_page();
+                pane.reach();
+                pane.frame(finger(Start, 0, a, a));
+                assert_eq!(pane.frame(finger(Start, 1, b, a)), vec![]);
+                let mut moves = finger(Move, 0, to[0], to[0]);
+                moves.extend(finger(Move, 1, to[1], to[0]));
+                assert_eq!(pane.frame(moves), expected, "{to:?}");
+                for (id, at) in order.map(|i| (i, to[usize::from(i == 1)])) {
+                    assert_eq!(
+                        pane.frame(finger(End, id, at, to[0])),
+                        vec![],
+                        "finger {id} lifts after {expected:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// **A shift+wheel is folded onto the axis this viewport drops.**
@@ -6634,9 +6949,9 @@ mod tests {
         use crate::input::ViewportSize;
         use crate::pickindex::PickKinds;
         use crate::session::{Hovered, Refusal};
-        use pncad::document::{Doc, Frame, RecipeNodeId, VarId};
+        use pncad::document::{Doc, RecipeNodeId, VarId};
         use pncad::geom_core::{Point3, Tol};
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
 
         /// How far the free-move carries the drawn-on space, along `+x`:
         /// clear of every other drawing.
@@ -6685,7 +7000,12 @@ mod tests {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: cube,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        cube,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    )],
                 },
                 node: cube,
                 body: 0,
@@ -6944,12 +7264,12 @@ mod tests {
                 "the premise: nothing is picked where the move will put it"
             );
 
-            let frame = Frame::translation([SHIFT, 0.0, 0.0]);
+            let frame = editor_core::test_support::shift([SHIFT, 0.0, 0.0]);
             for op in [
                 SessionOp::BeginFreeMove { node: bench.drawn },
                 SessionOp::PreviewFreeMove {
                     node: bench.drawn,
-                    frame,
+                    frame: frame.into(),
                 },
                 SessionOp::CommitFreeMove { node: bench.drawn },
             ] {
@@ -6974,10 +7294,17 @@ mod tests {
 
         /// Every op of a free-move of the picture `node` is drawn in to
         /// `frame`, each accepted.
-        fn free_move(session: &mut DocSession, node: RecipeNodeId, frame: Frame) {
+        fn free_move(
+            session: &mut DocSession,
+            node: RecipeNodeId,
+            frame: pncad::geom_core::RigidMotion<f64>,
+        ) {
             for op in [
                 SessionOp::BeginFreeMove { node },
-                SessionOp::PreviewFreeMove { node, frame },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: frame.into(),
+                },
                 SessionOp::CommitFreeMove { node },
             ] {
                 let outcome = session.perform(op.clone());
@@ -7007,7 +7334,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.base,
-                Frame::translation([SHIFT, 0.0, 0.0]),
+                editor_core::test_support::shift([SHIFT, 0.0, 0.0]),
             );
             let display = bench.session.display();
             assert!(
@@ -7061,7 +7388,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.cube,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let both = bench.session.display_view();
             assert!(
@@ -7085,7 +7412,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.lone,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let deleted = bench
                 .session
@@ -7112,7 +7439,7 @@ mod tests {
             free_move(
                 &mut bench.session,
                 bench.lone,
-                Frame::translation([0.0, SHIFT, 0.0]),
+                editor_core::test_support::shift([0.0, SHIFT, 0.0]),
             );
             let undone = bench.session.perform(SessionOp::Undo);
             assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
@@ -7170,7 +7497,7 @@ mod tests {
             // A saved layout is asked the same rule at an open.
             let saved = |node: RecipeNodeId| crate::layout::SavedFrame {
                 key: crate::layout::SavedKey::Outline(node),
-                frame: Frame::translation([0.0, SHIFT, 0.0]),
+                frame: editor_core::test_support::shift([0.0, SHIFT, 0.0]),
                 said: format!("{node:?}"),
                 by: crate::display::MovedBy::Person,
             };
@@ -7206,13 +7533,15 @@ mod tests {
         #[test]
         fn a_free_move_past_the_session_box_is_refused() {
             let mut bench = bench();
-            let past = Frame::translation([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
+            let past =
+                editor_core::test_support::shift([pncad::tolerance::SESSION_BOX_EXTENT, 0.0, 0.0]);
             for node in [bench.base, bench.cube] {
                 let begun = bench.session.perform(SessionOp::BeginFreeMove { node });
                 assert!(begun.refusal.is_none(), "{:?}", begun.refusal);
-                let refused = bench
-                    .session
-                    .perform(SessionOp::PreviewFreeMove { node, frame: past });
+                let refused = bench.session.perform(SessionOp::PreviewFreeMove {
+                    node,
+                    frame: past.into(),
+                });
                 assert!(
                     matches!(
                         &refused.refusal,
@@ -7227,7 +7556,7 @@ mod tests {
                 );
                 let within = bench.session.perform(SessionOp::PreviewFreeMove {
                     node,
-                    frame: Frame::translation([SHIFT, 0.0, 0.0]),
+                    frame: editor_core::test_support::shift([SHIFT, 0.0, 0.0]).into(),
                 });
                 assert!(within.refusal.is_none(), "{:?}", within.refusal);
                 let cancelled = bench.session.perform(SessionOp::CancelFreeMove);
@@ -7248,10 +7577,17 @@ mod tests {
                 .committed_doc()
                 .node_space(node)
                 .expect("a space");
-            let near = Frame::translation([0.0, 0.0, pncad::tolerance::SESSION_BOX_EXTENT - 0.015]);
+            let near = editor_core::test_support::shift([
+                0.0,
+                0.0,
+                pncad::tolerance::SESSION_BOX_EXTENT - 0.015,
+            ]);
             for op in [
                 SessionOp::BeginFreeMove { node },
-                SessionOp::PreviewFreeMove { node, frame: near },
+                SessionOp::PreviewFreeMove {
+                    node,
+                    frame: near.into(),
+                },
             ] {
                 let outcome = bench.session.perform(op);
                 assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -7343,11 +7679,12 @@ mod tests {
                     .placing(Some(crate::display::PreviewedPlacement {
                         copies: std::collections::BTreeMap::from([(
                             copy,
-                            crate::display::PreviewedCopy {
-                                space: there_space,
-                                drawn: Frame::IDENTITY,
-                                stands: Frame::translation([SHIFT, 0.0, 0.0]),
-                            },
+                            crate::display::PreviewedCopy::of(
+                                there_space,
+                                pncad::geom_core::RigidMotion::identity(),
+                                editor_core::test_support::shift([SHIFT, 0.0, 0.0]),
+                            )
+                            .expect("the identity inverts"),
                         )]),
                     }));
             assert!(

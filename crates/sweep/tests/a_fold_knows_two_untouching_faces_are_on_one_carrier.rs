@@ -17,7 +17,6 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{extruded, finished, sketch_at};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::test_support::one_carrier_untouched;
 use topo::{AtRestBody, Body, NaryMember, NaryOp, NaryRun, SweepStrategy};
 
 use crate::mate2_common::{boolean_body, collar_of, peg_of, volume, walls_at};
@@ -148,7 +147,7 @@ fn a_peg_in_its_bore_unites_beside_a_third_body() {
         let members = [collar(0.5), peg(0.5, deg, 0.5, 2.0), cube()];
         let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
         assert!(
-            !one_carrier_untouched(&pair).is_empty(),
+            !pair.parted.is_empty(),
             "{deg}: two walls never meet"
         );
         let want = volume(&pair.body) + 1.0;
@@ -179,7 +178,7 @@ fn a_cone_plug_in_its_seat_unites_beside_a_third_body() {
     let members = [seat, plug, cube()];
     let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
     assert!(
-        !one_carrier_untouched(&pair).is_empty(),
+        !pair.parted.is_empty(),
         "two walls never meet"
     );
     unites_in_every_order("a cone plug", &members, (want, 1e-12 * want), 2);
@@ -224,9 +223,7 @@ fn a_peg_just_past_the_band_is_not_read_on_the_bores_carrier() {
                 let walls = [judged.a, judged.b].map(|m| walls_at(&members[order[m]], 0.5));
                 let on_walls = |a, b| walls[0].contains(&a) && walls[1].contains(&b);
                 assert!(
-                    !one_carrier_untouched(&judged.body)
-                        .iter()
-                        .any(|&(a, b)| on_walls(a, b))
+                    !judged.body.parted.iter().any(|p| on_walls(p.a(), p.b()))
                         && !judged.body.verdicts.iter().any(|v| on_walls(v.a(), v.b())),
                     "off by {off}, {order:?}: a wall of each on one carrier"
                 );

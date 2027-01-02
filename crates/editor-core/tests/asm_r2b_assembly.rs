@@ -233,7 +233,7 @@ fn pinned_with(
 /// value names its mate — and replaced by one pin at the solved pose.
 fn pinned_where_solved(doc: ProfileDoc, o: &EvalOptions) -> ProfileDoc {
     let poses = solve(&doc, o, Tol::witness());
-    let placed: Vec<(RecipeNodeId, editor_core::Frame)> = doc
+    let placed: Vec<(RecipeNodeId, geom_core::RigidMotion<f64>)> = doc
         .placements()
         .into_iter()
         .filter(|&p| !fixture::bundle(&doc, p).is_empty() && !fixture::on_world(&doc, p))
@@ -318,9 +318,10 @@ fn names_of(table: &editor_core::NameTable, key: EntityKey) -> Option<StableName
 }
 
 /// One seam: the assembly's product name for a part entity is the
-/// part's own product name, which the instance's copy carries verbatim.
+/// part's own product name under the instance's mark.
 fn unwrap_in_part(name: &StableName) -> StableName {
-    name.clone()
+    let (_, of) = name.copied().expect("the instance marks its copy's names");
+    of.name().clone()
 }
 
 // ---- Row 1: the contacts channel (D-1) ----
@@ -632,10 +633,13 @@ fn remainder_with_a_neighbour(
     let (doc, ids) = seated_pair(label, doc_ref, store);
     let neighbour = ids[0];
     let (doc, _) = seat(doc, ids[1], rest_mate(body, neighbour, ids[1], 1.0));
-    // A remainder name, spelled on the live neighbour: an instance's
-    // copy carries its part's names, in the part's id space.
-    let outer = FaceName::new(fixture::resolver::in_world(neighbour, CapEnd::End))
-        .expect("a crossing's references are face names");
+    // A remainder name, spelled on the live neighbour.
+    let outer = FaceName::new(StableName {
+        kind: EntityKind::Face,
+        node: neighbour,
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
+    })
+    .expect("a crossing's references are face names");
     (doc, outer)
 }
 
@@ -862,12 +866,13 @@ fn row5_e_a_pin_move_that_moves_the_contact_face_carries_the_seat_with_it() {
         .expect("the seated cube places");
     assert!(
         seated
-            .translation
+            .origin()
+            .to_array()
             .iter()
             .zip([0.0, 0.0, 0.5])
             .all(|(got, want)| (got - want).abs() <= 1e-12),
         "the seated cube's bottom follows the base's top down to z = 0.5: {:?}",
-        seated.translation
+        seated.origin().to_array()
     );
     let ev2 = run(&moved, &o);
     let after = findings(&at_rest(&moved, &ev2));
@@ -1026,7 +1031,7 @@ fn a_mate_reference_that_names_nothing_refuses_typed() {
             name: StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(99)),
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
             },
         };
         let mut seating = rest_mate(body, ids[0], ids[1], 1.0);
@@ -1080,14 +1085,14 @@ fn the_crossing_refusal_is_a_named_node_error() {
             FaceName::new(StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(2)),
-                path: vec![RoleSeg::Cap(CapEnd::Start)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
             })
             .expect("a crossing's references are face names"),
         ),
         name: Box::new(StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, tagged(3)),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         }),
     };
     let msg = e.to_string();
@@ -1692,7 +1697,7 @@ fn cylinder_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
 /// or if the undecidable pairs stop riding the decided pair.
 #[test]
 fn copies_of_one_cylinder_filling_one_volume_are_one_interference() {
-    let tilted = editor_core::Frame::rotate_then_translate(
+    let tilted = editor_core::rotate_then_translate(
         [0.3, 0.2, 1.0],
         0.7,
         [0.31, -0.17, 0.42],
@@ -1700,7 +1705,7 @@ fn copies_of_one_cylinder_filling_one_volume_are_one_interference() {
     )
     .unwrap();
     for (label, pose) in [
-        ("identity", editor_core::Frame::IDENTITY),
+        ("identity", geom_core::RigidMotion::identity()),
         ("tilted", tilted),
     ] {
         let mut store = PartStore::default();

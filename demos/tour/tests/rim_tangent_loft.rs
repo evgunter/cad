@@ -3,7 +3,7 @@
 //! and what its spline walls ask of the kernel.
 
 use crate::common::rim_tangent_loft::rim_tangent_loft;
-use demo_tour::klein::{ZTOP, meridian};
+use demo_tour::klein::{FLARE, RO, RRIM, ZTOP, bulb};
 use pncad::geom_core::Tol;
 use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
 
@@ -12,7 +12,6 @@ use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
 /// neck's cylinder past the neck's end.
 #[test]
 fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past_it() {
-    let m = meridian();
     let loft = rim_tangent_loft::<f64>(Tol::witness());
     // A point of a wall's low-`u` side, at the fraction `f` of the way up.
     let at = |s: &Surface<f64>, f: f64| {
@@ -31,7 +30,7 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
         .filter(|s| matches!(s, Surface::Nurbs(_)))
         .find(|s| {
             let p = at(s, 0.0);
-            p.x.abs() < 1e-12 && (p.y.abs() - m.ro).abs() < 1e-12
+            p.x.abs() < 1e-12 && (p.y.abs() - RO).abs() < 1e-12
         })
         .expect("a wall's side starts at the rim's crown");
     let (x, z): (Vec<f64>, Vec<f64>) = (0..=4000)
@@ -127,7 +126,7 @@ fn joined_measures(
 #[test]
 fn the_bulb_and_the_loft_join_at_the_tangent_rim() {
     let tol = Tol::witness();
-    let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
+    let bulb = bulb(FLARE, RRIM, tol);
     let loft = rim_tangent_loft::<f64>(tol);
     let joined = pncad::topo::union(&bulb, &loft, tol);
     joined_measures("the bulb and the loft", joined, 1, &[&bulb, &loft], tol);
@@ -139,7 +138,7 @@ fn the_bulb_and_the_loft_join_at_the_tangent_rim() {
 #[test]
 fn the_bulb_less_the_loft_is_cut_where_the_loft_passes_through_it() {
     let tol = Tol::witness();
-    let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
+    let bulb = bulb(FLARE, RRIM, tol);
     let loft = rim_tangent_loft::<f64>(tol);
     let cut = pncad::topo::subtract(&bulb, &loft, tol);
     joined_measures("the bulb less the loft", cut, 2, &[&bulb], tol);
@@ -194,9 +193,8 @@ mod volume_grid {
     #[test]
     fn the_lofts_volume_holds_its_own_quadrature_whatever_its_knots_degree_or_place() {
         let tol = Tol::witness();
-        let m = meridian();
         let spine = exact_spine();
-        let ring = PI * (m.ro.powi(2) - m.ri.powi(2));
+        let ring = PI * (RO.powi(2) - RI.powi(2));
         // Across the origin: the loft's arcs straddle it.
         let across = Vec3::new(-1.2, 0.0, -1.8);
         for (arcs, stations, v_degree, moved) in [
@@ -214,7 +212,7 @@ mod volume_grid {
                     ""
                 }
             );
-            let section: Vec<ConstructedLoop<f64>> = [m.ro, m.ri]
+            let section: Vec<ConstructedLoop<f64>> = [RO, RI]
                 .into_iter()
                 .map(|r| {
                     if arcs == 2 {
