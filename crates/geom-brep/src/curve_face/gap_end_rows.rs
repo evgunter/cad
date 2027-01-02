@@ -23,7 +23,7 @@ use super::carrier_distance::{Run, RunReading, run_reading};
 use super::conic_oracle::exact::truth;
 use super::cross::{CrossRefusal, CrossWhy, ends_agree};
 use super::{OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span, SpanEnd};
+use crate::curve_pair::{Span, SpanEnd};
 
 /// The band's zero.
 const E: f64 = 1e-12;
@@ -124,7 +124,7 @@ fn cylinder(slope: f64) -> Pose {
 fn line_on_the_plane(slope: f64) -> Pose {
     let carrier = Curve3::line(
         Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope)),
+        geom_core::UnitVec3::along(Vec3::new((1.0 - slope * slope).sqrt(), 0.0, slope)),
     );
     let at = carrier.clone();
     Pose {
@@ -143,7 +143,7 @@ fn line_on_the_plane(slope: f64) -> Pose {
 fn line_into_the_sphere(slope: f64) -> Pose {
     let carrier = Curve3::line(
         Point3::new(2.0, 0.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(-slope, (1.0 - slope * slope).sqrt(), 0.0)),
+        geom_core::UnitVec3::along(Vec3::new(-slope, (1.0 - slope * slope).sqrt(), 0.0)),
     );
     let at = carrier.clone();
     Pose {
@@ -301,7 +301,7 @@ fn a_met_end_in_the_gap_is_named_by_the_agreement() {
         );
         assert!(
             matches!(agree, Err(CrossWhy::End { end, diag, .. })
-                if end == want && diag.predicate == Some(END_AT)),
+                if end == want && diag.predicate == END_AT),
             "{want:?}: {agree:?}"
         );
     }
@@ -481,14 +481,15 @@ fn a_run_open_away_from_its_end_is_not_the_ends() {
     }
 }
 
-/// **An end decided on the surface that no meeting holds refuses**
-/// (`CrossRead::EndOwed`). On the sphere at slope 1.414e-4, the arc past
-/// the stop: the first-harmonic arm's slack window about the root lies
-/// past the stop and is dropped, so the door places no meeting at all
-/// (`work/splice/a-closed-form-roots-slack-past-a-span-end-is-dropped-unread.md`);
-/// the stop, 0.5ε off, is owed one, and the start, 3ε off, is in the gap.
+/// **An end on the surface beside a shallow root past it holds that root,
+/// and refuses nothing.** On the sphere at slope 1.414e-4, the arc whose
+/// stop stands 0.5ε off with the root just past it: the root is placed,
+/// however shallow, and its run joins it to the stop, whose meeting it is.
+/// The start, 3ε off, is in the gap and refuses alone. Red where the
+/// root's place is metered and its window past the stop dropped, the stop
+/// then owed a meeting (`CrossRead::EndOwed`).
 #[test]
-fn an_end_on_the_surface_no_meeting_holds_refuses() {
+fn an_end_beside_a_shallow_root_past_it_holds_the_root() {
     let s = 1.414e-4;
     let pose = sphere(s);
     let params = (pose.root - 3.0 * E / s, pose.root - 0.5 * E / s);
@@ -499,19 +500,17 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
         refusal.windows
     );
     assert!(
-        refusal.windows.iter().any(|w| {
-            w.window.0 <= params.1
-                && params.1 <= w.window.1
-                && matches!(
-                    w.why,
-                    CrossWhy::Method {
-                        fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
-                        ..
-                    } if row == super::cross::CrossRead::EndOwed.erased()
-                )
-        }),
-        "the stop refused as owed a meeting, got {:?}",
+        refusal.windows.iter().all(|w| w.window.1 < params.1),
+        "no window reaches the stop, got {:?}",
         refusal.windows
+    );
+    assert!(
+        refusal
+            .found
+            .iter()
+            .any(|m| m.on_span.end() == Some(SpanEnd::Stop)),
+        "the stop holds the root, got {:?}",
+        refusal.found
     );
 }
 

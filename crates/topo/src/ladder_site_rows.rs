@@ -104,7 +104,7 @@ fn a_walls_edges_record_what_every_member_records() {
     ) -> Option<bool> {
         let u = off(p, u);
         let at = Point3::new(u.cos(), u.sin(), off(p, z));
-        crate::ruled_region::ruled_face_region(body, *face)
+        crate::ruled_region::ruled_face_region(body, *face, band())
             .unwrap()
             .unwrap()
             .on_boundary(crate::ruled_region::RuledRegionRead::OnBoundary, at, band())
@@ -355,7 +355,7 @@ fn circle<T: Decide>(radius: T, [x, y, z]: [T; 3], tilt: T) -> geom::Circle<T> {
     geom::Circle::new(
         geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             Point3::new(x, y, z),
-            geom_core::UnitVec3::squared(Vec3::new(T::zero(), tilt, T::one())),
+            geom_core::UnitVec3::along(Vec3::new(T::zero(), tilt, T::one())),
             Vec3::unit_x(),
         )),
         geom_core::Size::fixture(radius),

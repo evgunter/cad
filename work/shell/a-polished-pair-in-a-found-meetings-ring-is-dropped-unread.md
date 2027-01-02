@@ -2,8 +2,9 @@
 id: a-polished-pair-in-a-found-meetings-ring-is-dropped-unread
 kind: issue
 title: A polished pair whose point lies in a found meeting's ring is taken for that meeting with no gap or window read, so a polish that strays there loses a crossing
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: H
 ---
@@ -43,6 +44,14 @@ its run, for the seeds `(1..=400) × 0x9e3779b97f4a7c15` (wrapping):
 | `(a, b)` | 0 | 5 | 395 |
 | `(b, a)` | 0 | 6 | 394 |
 
+## A pose with the walk's own steps
+
+Found by the second review of PR 11002 (`analysis/opus-first/boxfinish-walk-answers`), on main too. A polyline leaves
+the line, turns back across it on a leg too short to hold a stop's middle, and goes on, the whole fold a few tens of
+the band's escalation wide. Every stop beside that crossing polishes over the fold, into the ring of the meeting that
+the polyline left. At ε 1e-9, 138 of 16,000 readings of drawn folds answered without the crossing. Rounded to `C¹`
+the fold loses it as well. The rows are `geom-brep`'s `curve_pair/fold_rows.rs`.
+
 ## What holds it today
 
 The bound on a polish step alone (`walk::step_taken`, ledger row F35): a kept
@@ -55,7 +64,7 @@ proved past the band (`walk::stops`), which can be longer than the old
 floor, and the bound on a step goes by the pieces' slack. That PR's lane
 ran 32,500 random pairs on the merged walk (near-tangent, uneven tangent,
 crossing and mixed) against a dense search: no meeting lost and none
-invented. So no pose shows it yet. The last sentence of `stops`' doc, that a
+invented. The fold above shows it, on main as well. The last sentence of `stops`' doc, that a
 piece stopped too early "cannot make a wrong one", is false here; PR 10418
 corrects it.
 
@@ -69,3 +78,14 @@ left to its window where nothing says so.
 meetings or refuses at every seed, as a row beside
 `joint_rows::a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings`,
 and that row's claim no longer stops at one meeting.
+
+**A pose is known since 2026-12-25, with the walk's own steps, on main** (found by
+a review of PR 11002): a polyline that starts on the other edge, folds back within
+a tenth of a micron and crosses it there. Main answers with the start's meeting
+alone. PR 11050 is the cure, and
+`joint_rows::a_fold_beside_a_shared_start_loses_no_crossing` holds the pose.
+
+**Closed by PR 11050.** The pose is
+`joint_rows::a_wild_polished_place_loses_no_second_meeting`: it reads both meetings or
+refuses at every seed. What is left is no lost meeting but an undecided place that
+is not said: `work/attempts/a-piece-that-passes-in-the-bands-gap-is-settled-unread.md`.
