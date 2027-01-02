@@ -146,6 +146,4 @@ file holds it, as `min_clearance` is.
 
 1. **The edge and the vertex as `a`**: the wedge and the cone, or the line and the
    point? Before PR 2.
-2. **PR 11359 on main**, or leave to copy its read. Before PR 2.
-
-PR 1 needs neither.
+2. **PR 11359 on main**, or leave to copy its read. Before PR 2. PR 1 needs neither.
