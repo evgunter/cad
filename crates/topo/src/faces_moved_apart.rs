@@ -67,6 +67,8 @@ geom_core::decisions! {
         /// Two rims stand apart on the way from where they were to where they
         /// are.
         OnTheWay,
+        /// Two rims change more over a cell's time than they are long in it.
+        HalvesTheTime,
     }
 }
 
@@ -468,6 +470,8 @@ impl<T: Decide> RimEnd<'_, T> {
 struct Stretch<T: Real> {
     corners: [[Point3<T>; 2]; 2],
     off: T,
+    /// The time's share of `off`.
+    bent_on_the_way: T,
 }
 
 impl<T: Decide> Rim<'_, T> {
@@ -563,6 +567,7 @@ impl<T: Decide> Rim<'_, T> {
         Stretch {
             corners: [0, 2].map(|t| [points[t][0].0, points[t][2].0]),
             off: (most(along) + most(on)) * T::from_f64(2.0) + left,
+            bent_on_the_way: most(on) * T::from_f64(2.0),
         }
     }
 }
@@ -595,11 +600,11 @@ impl<'a, T: Decide> Followed<'a, T> {
         Self { rim, first, up }
     }
 
-    fn stretch(&self, s: u32, t: u32, depth: u32) -> Stretch<T> {
-        if depth == RIM_FIRST_DEPTH {
+    fn stretch(&self, s: u32, t: u32, depth: [u32; 2]) -> Stretch<T> {
+        if depth == [RIM_FIRST_DEPTH; 2] {
             self.first[((s << RIM_FIRST_DEPTH) + t) as usize]
         } else {
-            self.rim.stretch(part(s, depth), part(t, depth))
+            self.rim.stretch(part(s, depth[0]), part(t, depth[1]))
         }
     }
 }
@@ -615,6 +620,23 @@ fn holds_apart<T: Decide>(by: T, band: Band) -> bool {
     )
     .prunes(geom_core::SizedPass::Positive)
     .is_some()
+}
+
+/// Whether the two change more over the time of their cell than they are long,
+/// so that it is the time that is halved. Either way the cell's halves are read
+/// again, and a tie halves the rims.
+fn halves_the_time<T: Decide>(p: &Stretch<T>, q: &Stretch<T>) -> bool {
+    let change = |i: usize, j: usize| {
+        let at = |t: usize| p.corners[t][i] - q.corners[t][j];
+        (at(1) - at(0)).norm()
+    };
+    let most = (change(0, 0).max(change(0, 1))).max(change(1, 0).max(change(1, 1)));
+    let long = |p: &Stretch<T>| (p.corners[0][1] - p.corners[0][0]).norm();
+    let by = most + p.bent_on_the_way + q.bent_on_the_way - long(p) - long(q);
+    match geom_core::k_stats::steer(MovedRead::HalvesTheTime, Margin::of(by), "F109") {
+        geom_core::k_stats::Pick::Positive => true,
+        geom_core::k_stats::Pick::Negative | geom_core::k_stats::Pick::Tie => false,
+    }
 }
 
 /// Whether some direction holds all of `p` on one side of all of `q`.
@@ -652,7 +674,7 @@ fn part_ways<T: Decide>(
 ///
 /// Two faces that stand on a wall meet in what it moved over where their two
 /// rims, each as the wall cuts it on the way, meet at one time. Read by halving
-/// both rims and the time together, until each cell is clear
+/// the two rims, or the time ([`halves_the_time`]), until each cell is clear
 /// ([`apart`]).
 ///
 /// `shared` says which ends of the two are one corner: start with start, start
@@ -665,10 +687,14 @@ fn rims_meet<T: Decide>(
     band: Band,
 ) -> bool {
     let first = 0..1_u32 << RIM_FIRST_DEPTH;
-    let mut cells: Vec<([u32; 3], u32)> = first
+    let mut cells: Vec<([u32; 3], [u32; 2])> = first
         .clone()
         .flat_map(|s| first.clone().map(move |r| (s, r)))
-        .flat_map(|(s, r)| first.clone().map(move |t| ([s, r, t], RIM_FIRST_DEPTH)))
+        .flat_map(|(s, r)| {
+            first
+                .clone()
+                .map(move |t| ([s, r, t], [RIM_FIRST_DEPTH; 2]))
+        })
         .collect();
     let mut read = 0;
     while let Some(([s, r, t], depth)) = cells.pop() {
@@ -677,7 +703,7 @@ fn rims_meet<T: Decide>(
             return true;
         }
         let (p, q) = (a.stretch(s, t, depth), b.stretch(r, t, depth));
-        let at_end = |k: u32| [k == 0, k + 1 == 1 << depth];
+        let at_end = |k: u32| [k == 0, k + 1 == 1 << depth[0]];
         let corner = [(0, 0), (0, 1), (1, 0), (1, 1)]
             .into_iter()
             .find(|&(i, j)| shared[i][j] && at_end(s)[i] && at_end(r)[j]);
@@ -688,13 +714,19 @@ fn rims_meet<T: Decide>(
         if clear {
             continue;
         }
-        if depth >= RIM_MAX_DEPTH {
+        let on_the_way = usize::from(halves_the_time(&p, &q));
+        if depth[on_the_way] >= RIM_MAX_DEPTH {
             return true;
         }
-        for k in 0..8 {
-            let of = [2 * s + (k & 1), 2 * r + ((k >> 1) & 1), 2 * t + (k >> 2)];
-            cells.push((of, depth + 1));
-        }
+        let mut finer = depth;
+        finer[on_the_way] += 1;
+        cells.extend((0..2).flat_map(|k| {
+            let halved = match on_the_way {
+                1 => vec![[s, r, 2 * t + k]],
+                _ => vec![[2 * s + k, 2 * r, t], [2 * s + k, 2 * r + 1, t]],
+            };
+            halved.into_iter().map(move |of| (of, finer))
+        }));
     }
     false
 }

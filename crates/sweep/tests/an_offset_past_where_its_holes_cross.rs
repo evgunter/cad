@@ -37,6 +37,25 @@ fn moved_by_charts<T: Lane>(
     Ok(out)
 }
 
+/// [`moved`], where the door is given every chart of the solid, and the others
+/// hold. It moves all the faces of `wall`'s chart.
+fn moved_with_every_wall<T: Lane>(
+    part: &Body<T>,
+    wall: FaceKey,
+    d: f64,
+) -> Result<Body<T>, ReplaceFaceError<T>> {
+    let solid = part.solid_of_face(wall).unwrap();
+    let moves: Vec<_> = (charts_of(part, solid).into_iter())
+        .map(|faces| ChartMove {
+            distance: T::from_f64(if faces.contains(&wall) { d } else { 0.0 }),
+            faces,
+        })
+        .collect();
+    moved_by_charts(part, &moves, |body, moves| {
+        topo::offset_surfaces_together(body, moves, band(), tol(), WorkAllowance::ONE)
+    })
+}
+
 fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
@@ -280,17 +299,7 @@ fn a_hole_past_a_wide_one<T: Lane>() {
             bar(at, past, r),
         );
         assert_eq!(crossing(&part, d), ROUND, "by one wall: lean {lean}");
-        let [wall, _] = ends(&part);
-        let solid = part.solid_of_face(wall).unwrap();
-        let moves: Vec<_> = (charts_of(&part, solid).into_iter())
-            .map(|faces| ChartMove {
-                distance: T::from_f64(if faces.contains(&wall) { d } else { 0.0 }),
-                faces,
-            })
-            .collect();
-        let by_every_wall = moved_by_charts(&part, &moves, |body, moves| {
-            topo::offset_surfaces_together(body, moves, band(), tol(), WorkAllowance::ONE)
-        });
+        let by_every_wall = moved_with_every_wall(&part, ends(&part)[0], d);
         assert!(
             matches!(
                 by_every_wall,
@@ -579,14 +588,9 @@ fn a_notch_that_slides_far_leaves_splines_beside_a_groove_served() {
         less(wall, bar([2.0, -9.0, 8.0], [7.0, 6.0, 8.0], 0.3))
     };
     let wide = part(4.0);
-    let wall = ChartMove {
-        faces: all_facing(&wide, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]),
-        distance: 0.5,
-    };
-    assert_eq!(wall.faces.len(), 2);
-    let out = moved_by_charts(&wide, &[wall], |body, moves| {
-        topo::offset_planes_together(body, moves, band(), tol())
-    });
+    let wall = all_facing(&wide, [1.0, 0.0, 0.0], [4.0, 0.1, 0.1]);
+    assert_eq!(wall.len(), 2);
+    let out = moved_with_every_wall(&wide, wall[0], 0.5);
     is_as_cut(out.unwrap(), part(4.5));
 }
 

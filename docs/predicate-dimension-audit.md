@@ -3834,6 +3834,22 @@ Notes (verified honest, kept for the design conversation):
   stored point reaches. The model-scale twin suites
   (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.
+
+- **F109** (added by NEWVERBS's reading of two rims on the way) what a cell
+  of the two is halved in — `topo/src/faces_moved_apart.rs`
+  `halves_the_time`, under `MovedRead::HalvesTheTime`: whether the two rims
+  change more, against each other, over the time of the cell than they are
+  long in it, a difference of two lengths in metres. Each half is read
+  again and is cleared only on its own proof (`MovedRead::OnTheWay`,
+  logged), so the choice costs cells and never an answer but at the cap,
+  where the pair refuses.
+
+  **Kind: search.** Every cell is cleared on its own, or the two are not
+  shown apart.
+
+  **Carried as `k_stats::steer(.., "F109")`**, its tie halving the rims.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
 - **F75** (added by BOXFINISH's picks off the record, for a draft's wall)
   `topo/src/draft.rs` `Wall::turned_over`, under
   `DraftRead::FeatureSide`: which drafted wall turned over a point that did
