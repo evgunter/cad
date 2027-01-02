@@ -213,7 +213,7 @@
 //! on a tangent breaks the claim for the build, and one site reads the
 //! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
 //! here, whose readers pick a basis or a branch (`Weights::constant`,
-//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
+//! `topo`'s `link` and `region`,
 //! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
 //! The sweep for a second read every production read of a dual's tangent
@@ -1208,6 +1208,13 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    fn between(lo: Self, hi: Self) -> Self {
+        Self {
+            value: T::between(lo.value, hi.value),
+            deriv: lo.deriv.zip(hi.deriv, T::between),
+        }
+    }
+
     /// `(meet_readings(a, b), a')`: the value channel is `T`'s meet, bit for
     /// bit the plain-`T` run's (DUAL-DESIGN's opening), and the tangent is
     /// `first`'s, poisoned where the met value is.
@@ -1416,6 +1423,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s, the derivative `atan2`'s.
+    fn direction_angle(self, x: Self) -> Self {
+        Self {
+            value: self.value.direction_angle(x.value),
+            ..self.atan2(x)
+        }
+    }
+
     /// Value channel: `T::min` verbatim (f64 ties keep `self` and NaN
     /// propagates; intervals take the envelope). Derivative channel:
     /// [`KinkJacobian::min_kink`] — follows the chosen argument at `f64`,
@@ -1489,6 +1504,16 @@ where
 
     fn point_value(self) -> Option<f64> {
         self.value.point_value()
+    }
+
+    /// The value and the derivative in every slot.
+    fn same_in_every_channel(self, other: Self) -> bool {
+        let mut same = self.value.same_in_every_channel(other.value);
+        self.deriv.zip(other.deriv, |a, b| {
+            same &= a.same_in_every_channel(b);
+            a
+        });
+        same
     }
 
     fn structure_positive(self) -> bool {

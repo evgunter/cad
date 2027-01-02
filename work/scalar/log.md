@@ -4542,3 +4542,114 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   `the-kernel-question-constant-is-uncalibrated-over-the-slow-set-and-the-tour`.
 - **The fin crown's row passes** on PR 11369's merged code, in 3 h 23 min beside another
   long run. Whether PR 11369 slowed it is for the nightly's times to say.
+
+### 2026-12-27 07:35Z: the P0 is in, and what a limit counts goes to designers (SCALAR orchestrator)
+
+- **PR 11362 is merged** (`0baf723a35c`), so SCALAR has no P0 open. Its last red was an
+  order: a face's loops are read before a pole leaves its side unread, as on main.
+- **PR 11813 is merged** (`73d9257c580`): topo's own code reads a face's surface through
+  its view, and the scan that holds it is in the fast set. Its two slow reds were main's
+  (`main-red-a-shared-runs-members-disagree-with-the-box`, ONEROUND, and
+  `main-red-two-topo-source-scans-name-read-loop-and-a-test-in-validate`).
+- **PR 11763 is reviewed: approve with fixes** (`briefs/reports/review-pr-11763.md` on
+  `scalar/briefs`). A slot across a seam, 11 to 20 ε wide, is refused where main builds
+  it. **Accepted**: main passes the turned body too, so its yes was no knowledge. A local
+  lane merges main, with PR 11325's rule, and fixes the rest
+  (`briefs/fix-1-a-sphere-region-is-counted-whatever-its-edges-are.md`). Its cloud session
+  would not start, and is archived.
+- **PR 11000.** The new count holds on the demo tour. It depends on results kept from
+  before, which today's counts do not, unless a kept result is charged. So what a cap
+  counts is a design fork, with three designers: the statement and the reports are in
+  `briefs/fork-cap-unit/` on `scalar/briefs`. After two rounds they agree on the unit, on
+  charging a kept result once, and that no layer absorbs a spent limit. They split on
+  whether the limit is a question's or the operation's. Round 3 waits for the
+  measurements of `scalar/what-a-step-costs`.
+- **What was posted on 2026-12-27 as "each cap set to about the same time" is wrong**:
+  many caps only say when to try another way, and keep their own steps.
+
+## 2026-12-27 09:30Z: a sphere's faces are counted whatever their edges are
+
+- **PR 11763 merged** (row `a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted`
+  closed). A sphere's region that its circles do not read is counted by its faces'
+  areas, by the torus's count, and 11325's rule for a rim that closes holds for both.
+  Tier: single, full. The reviewer found a sound body newly refused, a ball with a
+  slot in the band across its seam. I took that: main passes the same ball turned
+  too. It is pinned, in the README's rule, and filed P2
+  (`a-slot-in-the-band-across-a-seam-is-refused-since-the-count-cannot-tell-its-bits`).
+- **A P0 is dispatched**: `a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12`,
+  filed by NEWVERBS. It is banded P0 since it answers and does not refuse
+  (branch `scalar/a-thin-face-reads-its-right-side`).
+- **`cut_cylinder` of PR 11369's owed run gets no verdict from a nightly**: its two rows
+  have been stopped at the nightly's 1800 s at every ε since before that PR
+  (`work/green/main-red-cut-cylinders-two-zero-width-rows-run-past-half-an-hour.md`).
+  It is owed one run here with no limit, once no lane needs the machine.
+- **Nightly 52062352842**, six of ten slow shards read: no red traced to SCALAR.
+- **What a limit counts** (PR 11000): a kept result charged once for its own work and
+  for each result it read, by list, gives the same count warm and cold, over all
+  245,361 and 202,647 questions and 73,650 operations measured. The first reading's
+  cost goes with the number of faces and refining's does not. Work per operation is
+  still being measured, and then the designers' round 3.
+
+## 2026-12-27 12:20Z: the thin face was the test's, and PR 11000 is asked again
+
+- **PR 11873 is merged** (`8b34fdcbccd`; row `a-thin-face-on-a-spline-sheet-reads-the-wrong-side-at-1e-12`): the
+  reader was right. The row's hand-stated images stood up to 13.6 ε off their edges, since
+  the test's builder stopped at 512 pieces in silence. Test code and docs alone. Tier:
+  single, full; the reviewer built the case again from the old builder. Beside it a gap
+  is filed, P3: nobody has proved that the way from an iso image's end to its meet, ε at
+  most, leaves a thin face's side as read
+  (`an-iso-images-meets-are-not-held-clear-of-the-point`). The lane's first claim of wrong
+  answers there was of loops that no body can have.
+- **PR 11000 is rewritten as `[ev]`**, with one question. The three designers agree after
+  round 3: each question that the kernel asks itself has one cap, the same for all, about
+  100 s, counted in one unit; no total refuses; a measurement's caller states its own.
+  This session gets no events of that PR, so its comments are read at check-ins.
+- **The measuring session is done and archived** (`stepcost/REPORT-2.md` at `6731d1f9997`
+  on `scalar/what-a-step-costs`). It found on plain main that a plate of 600 round holes
+  cut as one operation peaks at 12.8 GB, all but 0.2 of it the bodies of the fold's
+  earlier steps: filed, P2
+  (`an-n-ary-operation-holds-every-fold-steps-whole-body-until-it-ends`).
+- **`cut_cylinder`'s two rows** were each run here with no limit, beside other builds, and
+  neither ended. I stopped one at 48 minutes to free memory, and the machine killed the
+  other at 55 for want of it. No verdict. They run again one at a time.
+- **On a yes to PR 11000**: `a-reached-cap-has-no-typed-refusal-of-its-own` is dispatched
+  with that text, and the row of the stop inside an operation goes up from P2 (DOCTAIL's).
+
+## 2026-12-28 03:45Z: `cut_cylinder` passes, given two and three hours
+
+- **Both rows pass** on hosted probes, each alone (7,341 s and 11,214 s, about 28 GiB
+  each): the lanes record alike on this body, and main's red is its cost. The figures are
+  on GREEN's row (`main-red-cut-cylinders-two-zero-width-rows-run-past-half-an-hour`),
+  whose the cost is. The runs in this session's container gave no verdict.
+- **PR 11000 has no answer yet**, and every other open P1 here still waits on
+  `the-at-rest-gate-certifies-embedding` or
+  `a-sensitivity-request-is-one-gated-build-and-the-record-goes`. Nothing P0 or P1 is
+  left to dispatch until one of the three moves.
+
+## 2026-12-28 06:45Z: Ev says yes to PR 11000
+
+- **One cap for each question, in one unit, about 100 s, and no total** (Ev, PR 11000). Ev
+  expects that the size may have to be raised. Both fork rows are filled in.
+- **`a-reached-cap-has-no-typed-refusal-of-its-own` is parked on two units cut from it**, both
+  dispatched now, side by side: `work-is-counted-in-one-unit-where-it-is-done` and
+  `which-searches-does-no-question-hold`. The first only reports: two equal surfaces are two
+  entries today, so a count may not yet decide a refusal.
+- **Tiers.** The count: dual, since every crate will read it and it is hard to change later. The
+  trace: my own read, since it lands text alone.
+- **The stop inside an operation is P1 now**, with a note on DOCTAIL's log.
+- **The cap's row is `dispatched`, not parked**: `work-bound-says-what-it-is` holds two constants of the
+  symbolic tier to an item that is open or in flight, and its first units are in flight.
+
+## 2026-12-28 07:50Z: the trace is in, and one question on the rule's words goes to Ev
+
+- **PR 11996, my own read**: text alone. I checked in the code that `closed_loops` keeps no count, that
+  `wall_touch`'s second loop has none, and that `walk_set` walks every solid at once. Three quarters of
+  the shelled loft's work under no question is fixed by the input. The rest is one search, and each
+  search that nothing holds is placed.
+- **The size stays at 4 billion**, though two questions that answer pass it at the least ε. The reason is on
+  the cap's row, and Ev was told in chat.
+- **To the letter, `[failure]` makes a whole drive over a box one question.** That is against what the rule
+  is for. The clause gets a sentence on an `[ev]` PR, with no designers: I know of one answer that
+  keeps the rule's purpose.
+
+- 2026-12-28 — **From EMBEDGATE, on a torus face with its bit turned:** on part of a turn, the gate refuses the fillet, the crowned rim and the round on a post, at the gate's tip of today, `83a80833290`, at ε 1e-9, 1e-6 and 1e-12. The round groove finishes, which agrees with your reading that it is a sound body. The whole-turn bands from STEP were not asked. (EMBEDGATE)

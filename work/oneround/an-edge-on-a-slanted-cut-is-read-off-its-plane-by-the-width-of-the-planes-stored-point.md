@@ -23,7 +23,7 @@ A 10 m block with one corner's x toleranced, cut by a plane of normal (0.48, 0.6
 | standing 1 m out alone | ±1e-3 | ±8.8e-8 |
 
 - **The tied corner** falls only as fast as the range, so splitting helps only once the range is near ε. The extent is `max(10, w)`, which nothing decides over the range.
-- **The lone corner** should clear on smaller leaves by its size, if it falls with the square of the range; that was not run. `work/boxfinish/a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-square-of-the-box.md` has a reading at the same check that falls so.
+- **The lone corner** should clear on smaller leaves by its size, if it falls with the square of the range; that was not run. `work/boxwidth/a-corner-typed-in-rounded-coordinates-reads-off-its-line-by-the-square-of-the-box.md` has a reading at the same check that falls so.
 - The mean of the vertices, which has no `max` in it, reads ±5.1e-8 and ±8.8e-8 on the two at ±1e-3.
 - With the whole side or the height toleranced, or with the plane upright at 30° or square, the same construction certifies in one leaf.
 
@@ -31,7 +31,7 @@ Not traced: which limit stops the symbolic form.
 
 **The rows** are `probe_oblique` in `crates/editor-core/tests/a_body_cut_twice_certifies_over_its_box.rs` on `oneround/a-splits-plane-in-the-box-wip`, a scratch branch.
 
-**Not this**: the same block on main with the tied corner, cut by a plane of normal (0.6, 0, 0.8), certifies on no leaf either. That is `EntersRead::Enters`, which reads zero at the nominal and takes a side beside it. Which directions it reads there was not traced.
+**Not this**: the same block on main cut by a plane tilted against two axes is refused at another reading (`a-tilted-cut-of-a-square-block-with-a-toleranced-corner-certifies-over-no-range`).
 
 ## Done when
 

@@ -23,11 +23,9 @@
 //! the null key, which names nothing in any body: the site says it
 //! cannot name it rather than naming one of the cells it holds.
 
-use super::{
-    AskedReading, BooleanError, CarryRefusal, EndAtFace, NaryRefusal, Operand, RefusedRow,
-    SectorRead,
-};
+use super::{AskedReading, BooleanError, EndAtFace, NaryRefusal, Operand, RefusedRow, SectorRead};
 use super::{CarveStep, EdgeInBand, SharedStarts};
+use crate::CarryRefusal;
 use crate::carve::CarveError;
 use crate::entity::EntityId;
 use crate::keys_back::KeysBack;
@@ -254,6 +252,10 @@ macro_rules! each_cited {
                 $c!(Operand::A, Face, pair.a);
                 $c!(Operand::B, Face, pair.b);
             }
+            BooleanError::TouchEndsBesideEdge { faces: [a, b] } => {
+                $c!(Operand::A, Face, *a);
+                $c!(Operand::B, Face, *b);
+            }
             BooleanError::RimOverlapArmUnbuilt {
                 faces: [(a, _), (b, _)],
             } => {
@@ -292,6 +294,21 @@ macro_rules! each_cited {
             } => {
                 $c!(Operand::A, Vertex, *a_vertex);
                 $c!(Operand::B, Vertex, *b_vertex);
+            }
+            BooleanError::RunBetweenVertices {
+                operand,
+                face,
+                vertices: [v, w],
+            }
+            | BooleanError::SelfTouchUnread {
+                operand,
+                face,
+                vertices: [v, w],
+                ..
+            } => {
+                $c!(*operand, Face, *face);
+                $c!(*operand, Vertex, *v);
+                $c!(*operand, Vertex, *w);
             }
             BooleanError::NonManifoldResult {
                 a_vertex,
@@ -387,6 +404,7 @@ macro_rules! each_cited {
                     | RefusedRow::RingTie(_)
                     | RefusedRow::Found
                     | RefusedRow::PartingReread
+                    | RefusedRow::CycleReread
                     | RefusedRow::PartingMerge,
                     _,
                 ) => {}
@@ -400,9 +418,24 @@ macro_rules! each_cited {
                 $c!(Operand::A, HalfEdge, *half_edge);
             }
             BooleanError::TornComponent { operand, shell }
-            | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {
                 $c!(*operand, Shell, *shell)
+            }
+            BooleanError::ShellWitnessExhausted {
+                operand,
+                shell,
+                open,
+                ..
+            } => {
+                $c!(*operand, Shell, *shell);
+                if let crate::boolean::ShellOpen::Parted([(x, e), (y, f)]) = open {
+                    $c!(*x, Edge, *e);
+                    $c!(*y, Edge, *f);
+                }
+                if let crate::boolean::ShellOpen::Pair { face, other, .. } = open {
+                    $c!(*operand, Face, *face);
+                    $c!(operand.other(), Face, *other);
+                }
             }
             BooleanError::Revert { operand, source } => match source {
                 crate::revert::RevertError::CoincidentEdges { edges: [e, f], .. }
@@ -466,7 +499,6 @@ macro_rules! each_cited {
             BooleanError::Band(_)
             | BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::SeamUnspanned { .. }
-            | BooleanError::SeamKindUnbuilt { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied
@@ -502,7 +534,8 @@ macro_rules! each_cited {
             | BooleanError::CurvedFaceClosesAcrossSlit { .. }
             | BooleanError::CutOutlineUndecided { .. }
             | BooleanError::SlitFaceClosesMidSlit { .. }
-            | BooleanError::LineWedges { .. } => {}
+            | BooleanError::FaceCutApart { .. }
+            | BooleanError::CoincidentWedges { .. } => {}
         }
     };
 }

@@ -10,7 +10,7 @@ use geom::Surface;
 use test_utils::fuzz::Rng;
 use topo::{Body, FaceKey, SolidContainment, draft_faces};
 
-use super::draft_plane_walls::{DEG, Lane, mid, rect, slab, tol};
+use crate::common::draft_scene::{DEG, Done, Lane, mid, rect, slab, tol};
 use super::review_draft_curved_probes::*;
 
 type Flat = (V, f64);
@@ -45,7 +45,7 @@ impl Sh {
                 let r = rect((-h[0], h[0]), (-h[1], h[1]));
                 sweep::test_support::extruded(
                     sweep::test_support::sketch_from_axes(Point3::new(o[0], o[1], o[2]).map(T::from_f64), v(w[0]), v(w[1]), tol()),
-                    vec![super::draft_plane_walls::ring(&r)],
+                    vec![crate::common::draft_scene::ring(&r)],
                     T::from_f64(2.0 * h[2]),
                     tol(),
                 )
@@ -61,7 +61,7 @@ impl Sh {
         match self {
             Sh::Half(n, d) => Sh::Half(*n, d + t),
             // A slot's: its round ends stand on its first way.
-            Sh::Box(c, w, h) => Sh::Box(*c, *w, [h[0], h[1] + t, h[2] + t]),
+            Sh::Box(c, w, h) => Sh::Box(*c, *w, [if w[0][0].abs() > 0.999 { h[0] + t } else { h[0] }, h[1] + t, h[2] + t]),
             Sh::P(Prim::Cyl { from, to, r }) => {
                 let w = unit(sub(*to, *from));
                 Sh::P(Prim::Cyl { from: sub(*from, mul(w, t)), to: add(*to, mul(w, t)), r: r + t })
@@ -185,7 +185,7 @@ fn near_point(of: &[Solid], (lo, hi): (V, V), rng: &mut Rng) -> V {
     p
 }
 
-fn check<T: Lane>(done: &super::draft_plane_walls::Done<T>, f: &dyn Fn(V) -> (f64, f64), of: &[Solid], span: (V, V), rng: &mut Rng, n: usize) -> Option<String> {
+fn check<T: Lane>(done: &Done<T>, f: &dyn Fn(V) -> (f64, f64), of: &[Solid], span: (V, V), rng: &mut Rng, n: usize) -> Option<String> {
     let band = Band::linear(tol()).unwrap();
     let body: &Body<T> = done;
     let (mut asked, mut unread) = (0, 0);
@@ -222,13 +222,15 @@ enum Do {
     /// A member's round side.
     Side(usize, f64),
     Shell(f64),
+    /// A pocket's floor, moved so that the tool grows by it.
+    Floor(usize, f64),
     Draft(Vec<usize>, f64, f64),
 }
 
 fn word(s: String) -> String { s.chars().take_while(|c| c.is_alphanumeric()).collect() }
 
 /// How `what` answers, and what is wrong with it.
-fn act<T: Lane>(solid: &Solid, operand: &Body<T>, done: &super::draft_plane_walls::Done<T>, what: &Do, span: (V, V), rng: &mut Rng) -> (String, Option<String>) {
+fn act<T: Lane>(solid: &Solid, operand: &Body<T>, done: &Done<T>, what: &Do, span: (V, V), rng: &mut Rng) -> (String, Option<String>) {
     let open = solid.opened();
     let flat = |i: usize| match &open.0[i].1 { Sh::Half(n, d) => (*n, *d), _ => panic!("a flat") };
     let one = WorkAllowance::ONE;
@@ -265,6 +267,28 @@ fn act<T: Lane>(solid: &Solid, operand: &Body<T>, done: &super::draft_plane_wall
                     let mut new = open.clone();
                     new.0[*i].1 = fat;
                     judge(moved, new, rng)
+                }
+            }
+        }
+        Do::Floor(i, d) => {
+            let (n, at, new) = match &open.0[*i].1 {
+                Sh::Box(c, w, h) => (w[0], dot(w[0], *c) - h[0], Sh::Box(sub(*c, mul(w[0], d / 2.0)), *w, [h[0] + d / 2.0, h[1], h[2]])),
+                Sh::P(Prim::Cyl { from, to, r }) => {
+                    let w = unit(sub(*to, *from));
+                    (w, dot(w, *from), Sh::P(Prim::Cyl { from: sub(*from, mul(w, *d)), to: *to, r: *r }))
+                }
+                _ => return ("no floor".into(), None),
+            };
+            let faces = on_plane(operand, (n, at), &Pose::HOME);
+            if faces.is_empty() { return ("no face".into(), None); }
+            // The chart's way is the wall's, out of the material.
+            let mut moved: Body<T> = operand.clone();
+            match topo::replace_faces_offset(&mut moved, &faces, T::from_f64(-*d), tol(), one) {
+                Err(e) => (word(format!("{e:?}")), None),
+                Ok(_) => {
+                    let mut newer = open.clone();
+                    newer.0[*i].1 = new;
+                    judge(moved, newer, rng)
                 }
             }
         }
@@ -688,16 +712,30 @@ fn sweep3<T: Lane>(label: &str, makes: usize, count: u64, span: (V, V), make: fn
             let mut one = Rng::from_seed(case);
             let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, what, span, &mut one)));
             let now = hits();
-            let (back, second, own) = (now[0] - was[0], now[1] - was[1], now[2] - was[2]);
+            let d: Vec<usize> = (0..9).map(|i| now[i] - was[i]).collect();
             let (says, wrong) = got.unwrap_or_else(|_| ("PANIC".into(), Some("panic".into())));
             let mut by = String::new();
-            if back > 0 {
-                topo::review_hooks::AS_MAIN.store(true, Relaxed);
+            for (i, n) in [(3, "spline"), (4, "no facts"), (5, "engine"), (7, "unfed")] {
+                if d[i] > 0 { by += &format!(" [passed: {n}]"); }
+            }
+            let second = 0;
+            if says.starts_with("MovedFacesMeet") || says.starts_with("Interf") {
+                topo::review_hooks::NOCHECK.store(true, Relaxed);
                 let mut one = Rng::from_seed(case);
-                let main = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, what, span, &mut one)));
-                topo::review_hooks::AS_MAIN.store(false, Relaxed);
-                by = format!(" [turned back {}; as main: {}]", if second > 0 { "and placed" } else { "none" }, main.map_or("PANIC".into(), |m| m.0));
-            } else if own > 0 { by = " [own]".into(); }
+                let without = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, what, span, &mut one)));
+                topo::review_hooks::NOCHECK.store(false, Relaxed);
+                by = match without {
+                    Ok((s, None)) if s == "served" => {
+                        println!("?? REFUSED THOUGH RIGHT {label} seed {seed} case {case} {kind} {what:?} {says}\n   {solid:?}");
+                        " [RIGHT without the check]".into()
+                    }
+                    Ok((s, Some(_))) if s == "served" => " [wrong without]".into(),
+                    Ok((s, _)) => format!(" [without: {s}]"),
+                    Err(_) => " [without: panic]".into(),
+                };
+            }
+            if std::env::var("REVIEW_SAY").is_ok() { println!("case {case} {what:?}: {says}{by}"); }
+            let says: String = says.chars().take(60).collect();
             *tally.entry(format!("{kind} {verb}: {says}{by}")).or_default() += 1;
             if let Some(w) = wrong {
                 bad += 1;
@@ -712,6 +750,375 @@ fn sweep3<T: Lane>(label: &str, makes: usize, count: u64, span: (V, V), make: fn
     println!("BAD {bad}");
 }
 
+const X: V = [1.0, 0.0, 0.0];
+const Y: V = [0.0, 1.0, 0.0];
+const Z: V = [0.0, 0.0, 1.0];
+fn neg(a: V) -> V { mul(a, -1.0) }
+
+/// Pockets that face or cross each other, voids, and a part on the top.
+fn facing_pockets(rng: &mut Rng, make: usize) -> (Solid, Vec<Do>, &'static str) {
+    let s = rng.range(0.2, 0.5);
+    let (y, z) = (rng.range(0.9, 2.1), rng.range(0.7, 1.3));
+    let (a, b) = (rng.range(2.3, 3.0), rng.range(1.0, 1.9));
+    // Open at x = 4 with its floor at `a`, and at x = 0 with its floor at `b`.
+    let right = |a: f64, y: f64, z: f64, s: f64| Sh::Box([(a + 6.0) / 2.0, y, z], [X, Y, Z], [(6.0 - a) / 2.0, s, s]);
+    let left = |b: f64, y: f64, z: f64, s: f64| Sh::Box([(b - 2.0) / 2.0, y, z], [neg(X), Y, neg(Z)], [(b + 2.0) / 2.0, s, s]);
+    let cyl = |from: V, to: V, r: f64| Sh::P(Prim::Cyl { from, to, r });
+    let gap = a - b;
+    let past = |rng: &mut Rng| gap * [0.5, 1.2, 1.6, 2.0][rng.below(4)] * rng.range(0.9, 1.1);
+    let mut does = vec![];
+    let (more, name): (Vec<(Op, Sh)>, _) = match make {
+        0 => (vec![(Op::Sub, right(a, y, z, s)), (Op::Sub, left(b, y, z, s))], "one section"),
+        1 => {
+            let t = s * rng.range(0.4, 0.95);
+            (vec![(Op::Sub, right(a, y, z, s)), (Op::Sub, left(b, y + rng.range(-0.3, 0.3), z, t))], "two sections")
+        }
+        2 => (vec![(Op::Sub, cyl([a, y, z], [6.0, y, z], s)), (Op::Sub, cyl([b, y, z], [-2.0, y, z], s))], "one bore"),
+        3 => {
+            let t = s * rng.range(0.4, 0.95);
+            (vec![(Op::Sub, cyl([a, y, z], [6.0, y, z], s)), (Op::Sub, cyl([b, y + rng.range(-0.3, 0.3), z], [-2.0, y, z], t))], "two bores")
+        }
+        4 => (vec![(Op::Sub, right(a, y, z, s)), (Op::Sub, cyl([b, y, z], [-2.0, y, z], s * rng.range(0.5, 1.4)))], "a box and a bore"),
+        5 => {
+            // A void, a box, and the wall through it and past it.
+            let c = [rng.range(1.5, 3.0), y, z];
+            (vec![(Op::Sub, Sh::Box(c, [X, Y, Z], [s, s, s * 0.9]))], "a void box")
+        }
+        6 => (vec![(Op::Sub, Sh::P(Prim::Ball { c: [rng.range(1.5, 3.2), y, z], r: s }))], "a void ball"),
+        7 => {
+            let w = rand_dir(rng, Y, 0.6);
+            let c = [rng.range(1.5, 3.2), 1.5, z];
+            (vec![(Op::Sub, cyl(sub(c, mul(w, 0.5)), add(c, mul(w, 0.5)), s * 0.8))], "a void rod")
+        }
+        8 => {
+            // Two voids in a row.
+            let (c, e) = ([2.9, y, z], [1.4, y, z]);
+            (vec![(Op::Sub, Sh::Box(c, [X, Y, Z], [0.3, s, s])), (Op::Sub, Sh::Box(e, [X, Y, Z], [0.2, s * 0.6, s * 0.6]))], "two voids")
+        }
+        9 => {
+            // A boss on the top, beside the wall, and its like at a slant.
+            let w = unit([rng.range(-0.5, 0.5), rng.range(-0.3, 0.3), 1.0]);
+            let c = [4.0 - s * rng.range(1.3, 2.5), 1.5, 2.0];
+            (vec![(Op::Add, cyl(sub(c, mul(w, 1.0)), add(c, mul(w, 0.8)), s * 0.9))], "a boss on the top")
+        }
+        _ => {
+            // A hole down beside the wall, or near it at a slant.
+            let w = unit([rng.range(-0.3, 0.3), rng.range(-0.3, 0.3), 1.0]);
+            let c = [4.0 - s * rng.range(1.4, 2.5), 1.5, 1.0];
+            (vec![(Op::Sub, cyl(sub(c, mul(w, [3.0, 0.5][rng.below(2)])), add(c, mul(w, 3.0)), s * 0.9))], "a hole beside the wall")
+        }
+    };
+    for _ in 0..3 {
+        let d = past(rng);
+        does.push(Do::Floor(6, d));
+    }
+    if more.len() > 1 { does.push(Do::Floor(7, past(rng))); }
+    for k in [0.4, 1.0, 1.8, 2.6, 3.5] { does.push(Do::Flat(0, -k * rng.range(0.7, 1.1))); }
+    for d in [5.0, 15.0, 30.0, 45.0, 60.0] {
+        let sign = [1.0, -1.0][rng.below(2)];
+        does.push(Do::Draft([vec![0], vec![0, 1], vec![0, 2]][rng.below(3)].clone(), [0.0, 1.0, 2.0][rng.below(3)], (sign * d * rng.range(0.6, 1.1)).clamp(-58.0, 58.0)));
+    }
+    does.push(Do::Side(6, s * rng.range(0.2, 1.5)));
+    does.push(Do::Shell(rng.range(0.03, 0.3)));
+    (Solid::slab([4.0, 3.0, 2.0], more), does, name)
+}
+#[test]
+#[ignore = "a review probe"]
+fn review4_facing_f64() { sweep3::<f64>("facing", 11, 220, WIDE, facing_pockets); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_facing_interval() { sweep3::<Interval>("facing I", 11, 44, WIDE, facing_pockets); }
+
+/// Bores that only just cross behind a moved wall: a little of one in the
+/// other, or one much thinner.
+fn grazing(rng: &mut Rng, _: usize) -> (Solid, Vec<Do>, &'static str) {
+    let r = rng.range(0.1, 0.3);
+    let small = r * [1.0, 0.3, 0.1, 0.03][rng.below(4)];
+    let lean = rng.range(0.6, 2.0);
+    let apart = (r + small) * 1.2 * (1.0 + lean * lean).sqrt();
+    let w = unit([1.0, lean, 0.0]);
+    let deep = [0.5, 0.1, 0.03, 0.01, 0.003, 1e-3, 1e-4][rng.below(7)] * small;
+    let z = 1.0 + r + small - deep;
+    let bar = |c: V, w: V, r: f64| Sh::P(Prim::Cyl { from: sub(c, mul(w, 0.3)), to: add(c, mul(w, 5.0)), r });
+    let more = vec![(Op::Sub, bar([4.0, 1.0, 1.0], w, r)), (Op::Sub, bar([4.0, 1.0 + apart, z], X, small))];
+    let does = vec![Do::Flat(0, apart * 1.7 / lean), Do::Flat(0, apart * 2.3 / lean), Do::Flat(0, apart * 0.1 / lean), Do::Draft(vec![0], 0.0, -(apart * 2.3 / lean).atan() / DEG)];
+    (Solid::slab([4.0, 3.0, 2.0], more), does, "grazing")
+}
+#[test]
+#[ignore = "a review probe"]
+fn review4_grazing_f64() { sweep3::<f64>("grazing", 1, 120, ROOM, grazing); }
+
+/// A drafted part beside other solids: what the draft says of the material
+/// it adds, against points in both.
+fn beside_solids<T: Lane>(count: u64) {
+    use crate::common::beside::{Said, said};
+    let seed = env("REVIEW_SEED", 1);
+    let count = env("REVIEW_CASES", count);
+    let started = std::time::Instant::now();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for case in 0..count {
+        if started.elapsed().as_secs() > env("REVIEW_SECS", 600) { println!("stopped at {case}"); break; }
+        if std::env::var("REVIEW_ONLY").is_ok_and(|o| o.parse::<u64>().ok() != Some(case)) { continue; }
+        let mut rng = Rng::from_seed(seed * 1_000_003 + case);
+        let rng = &mut rng;
+        let r = rng.range(0.15, 0.5);
+        let c = [4.0, 1.5, 1.0];
+        let cyl = |from: V, to: V, r: f64| Sh::P(Prim::Cyl { from, to, r });
+        let w = rand_dir(rng, X, 0.3);
+        let (own, kind): (Vec<(Op, Sh)>, _) = match case % 6 {
+            0 => (vec![], "plain"),
+            1 => (vec![(Op::Sub, cyl(sub(c, mul(w, 9.0)), add(c, mul(w, 5.0)), r))], "bored"),
+            2 => (vec![(Op::Sub, cyl(sub(c, mul(w, 0.7)), add(c, mul(w, 5.0)), r))], "pocketed"),
+            3 => (vec![(Op::Add, cyl(sub(c, mul(w, 1.5)), add(c, mul(w, 1.2)), r))], "bossed"),
+            4 => (vec![(Op::Sub, Sh::P(Prim::Ball { c: [4.0 + 0.4 * r, 1.5, 1.0], r }))], "dimpled"),
+            _ => (vec![(Op::Sub, Sh::Box([2.0, 1.5, 1.0], [X, Y, Z], [1.4, 1.1, 0.7]))], "hollow"),
+        };
+        let at = |rng: &mut Rng| [rng.range(4.05, 5.2), rng.range(0.3, 2.7), rng.range(0.2, 2.2)];
+        let (other, by) = match (case % 6, rng.below(5)) {
+            (1 | 2, 0 | 1) => (cyl(sub(c, mul(w, 0.5)), add(c, mul(w, 1.5)), r * rng.range(0.5, 0.95)), "a rod in the bore"),
+            (5, _) => (Sh::Box([rng.range(1.5, 2.5), 1.5, 1.0], [X, Y, Z], [rng.range(0.1, 0.85), 0.3, 0.3]), "a block in the hollow"),
+            (_, 2) => (Sh::P(Prim::Ball { c: at(rng), r: rng.range(0.03, 0.4) }), "a ball"),
+            (_, 3) => { let p = at(rng); let v = rand_dir(rng, Z, 1.0); (cyl(sub(p, mul(v, 0.5)), add(p, mul(v, 0.5)), rng.range(0.03, 0.3)), "a rod") }
+            _ => (Sh::Box(at(rng), [X, Y, Z], [rng.range(0.03, 0.4), rng.range(0.03, 0.4), rng.range(0.03, 0.4)]), "a block"),
+        };
+        let solid = Solid::slab([4.0, 3.0, 2.0], own);
+        // Apart before, by points.
+        let apart = |s: &Solid, rng: &mut Rng, old: Option<&Solid>| -> usize {
+            (0..40_000).filter(|i| {
+                let p = match &other {
+                    Sh::Box(c, _, h) => [0, 1, 2].map(|k| rng.range(c[k] - h[k], c[k] + h[k])),
+                    _ => { let mut p = [0, 1, 2].map(|k| rng.range(-0.5, 6.5)); if i % 2 == 0 { let o = other.off(p); let e = 1e-6; let g = [0, 1, 2].map(|i| { let mut q = p; q[i] += e; (other.off(q) - o) / e }); p = sub(p, mul(g, (o + 0.01) / dot(g, g).max(0.1))); } p }
+                };
+                other.off(p) < -1e-3 && s.off(p).0 < -1e-3 && old.is_none_or(|o| o.off(p).0 > 1e-3)
+            }).count()
+        };
+        if apart(&solid, rng, None) > 0 { *tally.entry(format!("{kind} {by}: meets before")).or_default() += 1; continue; }
+        let Some(x) = solid.body::<T>().and_then(T::finish_raw) else { *tally.entry(format!("{kind}: unbuilt")).or_default() += 1; continue };
+        let Some(y) = T::finish_raw(other.body::<T>()) else { continue };
+        let Ok(both) = topo::union(&x, &y, tol()) else { *tally.entry(format!("{kind} {by}: no union")).or_default() += 1; continue };
+        let Some(both) = both.body().map(|b| b.body.clone()) else { continue };
+        let body: &Body<T> = &both;
+        if body.solids().count() != 2 { *tally.entry(format!("{kind} {by}: one solid")).or_default() += 1; continue; }
+        let walls: Vec<V> = if case % 6 == 5 { vec![neg(X)] } else { vec![X] };
+        for deg in [-5.0, -20.0, -40.0, 15.0] {
+            let deg = deg * rng.range(0.7, 1.2);
+            let z0 = if case % 6 == 5 { [0.35, 1.0, 1.65][rng.below(3)] } else { [0.0, 1.0, 2.0][rng.below(3)] };
+            let ask = Ask { pull: Z, at: [0.0, 0.0, z0], normal: Z, angle: deg * DEG };
+            let flat = if case % 6 == 5 { (walls[0], -3.4) } else { (X, 4.0) };
+            let faces = on_plane(body, flat, &Pose::HOME);
+            if faces.is_empty() { continue; }
+            let got = match draft_faces(&both, &faces, draft_of(&ask, &Pose::HOME), tol()) {
+                Ok(got) => got,
+                Err(e) => { *tally.entry(format!("{kind} {by}: {}", arm(&e).chars().take(50).collect::<String>())).or_default() += 1; continue }
+            };
+            let Some((n, d)) = turned_plane(flat, &ask) else { continue };
+            let mut new = solid.opened();
+            if case % 6 == 5 {
+                // The hollow's wall: its box opened into halves, which are taken off together.
+                let (c, h) = ([2.0, 1.5, 1.0], [1.4, 1.1, 0.7]);
+                let now = |p: V| {
+                    let mut o = dot(neg(n), p) + d;
+                    for (k, s) in [(0, -1.0), (1, 1.0), (1, -1.0), (2, 1.0), (2, -1.0)] { o = f64::max(o, s * (p[k] - c[k]) - h[k]); }
+                    o
+                };
+                let hit = (0..40_000).filter(|_| { let Sh::Box(c, _, h) = &other else { return false }; let p = [0, 1, 2].map(|k| rng.range(c[k] - h[k], c[k] + h[k])); now(p) > 1e-3 }).count();
+                let verdict = said(&got.made);
+                let tag = match (hit, verdict) { (0, Said::Overlap) => "!! FALSE OVERLAP", (h, Said::Clear) if h > 0 => "!! MISSED", (0, Said::Undecided) => "undecided, clear", (_, Said::Undecided) => "undecided, overlaps", (0, _) => "clear", _ => "overlap" };
+                if tag.starts_with("!!") { println!("{tag} seed {seed} case {case} {kind} {by} {deg} at {z0}, {hit}: {other:?}"); }
+                *tally.entry(format!("{kind} {by}: {tag}")).or_default() += 1;
+                continue;
+            }
+            new.0[0].1 = Sh::Half(n, d);
+            let hit = apart(&new, rng, Some(&solid));
+            let tag = match (hit, said(&got.made)) { (0, Said::Overlap) => "!! FALSE OVERLAP", (h, Said::Clear) if h > 0 => "!! MISSED", (0, Said::Undecided) => "undecided, clear", (_, Said::Undecided) => "undecided, overlaps", (0, _) => "clear", _ => "overlap" };
+            if tag.starts_with("!!") { println!("{tag} seed {seed} case {case} {kind} {by} {deg} at {z0}, {hit}: {other:?}\n   {solid:?}"); }
+            *tally.entry(format!("{kind} {by}: {tag}")).or_default() += 1;
+        }
+    }
+    println!("---- beside, eps {:e}, seed {seed}, {:.0}s", tol().eps(), started.elapsed().as_secs_f64());
+    for (k, v) in &tally { println!("{v:6} {k}"); }
+}
+#[test]
+#[ignore = "a review probe"]
+fn review4_beside_f64() { beside_solids::<f64>(240); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_beside_interval() { beside_solids::<Interval>(60); }
+
+fn named4<T: Lane>() {
+    let right = |a: f64, s: f64| Sh::Box([(a + 6.0) / 2.0, 1.5, 1.0], [X, Y, Z], [(6.0 - a) / 2.0, s, s]);
+    let left = |b: f64, s: f64| Sh::Box([(b - 2.0) / 2.0, 1.5, 1.0], [neg(X), Y, neg(Z)], [(b + 2.0) / 2.0, s, s]);
+    let void = |a: f64, b: f64, s: f64| Sh::Box([(a + b) / 2.0, 1.5, 1.0], [X, Y, Z], [(b - a) / 2.0, s, s]);
+    let rod = |a: f64, b: f64, r: f64| Sh::P(Prim::Cyl { from: [a, 1.5, 1.0], to: [b, 1.5, 1.0], r });
+    let cases: Vec<(&str, Vec<(Op, Sh)>, Vec<Do>)> = vec![
+        ("pockets of one section", vec![(Op::Sub, right(2.5, 0.4)), (Op::Sub, left(1.5, 0.4))], vec![Do::Floor(6, 0.5), Do::Floor(6, 1.0), Do::Floor(6, 1.5), Do::Floor(6, 2.0)]),
+        ("a narrow pocket before a wide one", vec![(Op::Sub, right(2.5, 0.2)), (Op::Sub, left(1.5, 0.4))], vec![Do::Floor(6, 1.0), Do::Floor(6, 1.5), Do::Floor(7, 1.5)]),
+        ("bores of one radius", vec![(Op::Sub, rod(2.5, 6.0, 0.4)), (Op::Sub, Sh::P(Prim::Cyl { from: [1.5, 1.5, 1.0], to: [-2.0, 1.5, 1.0], r: 0.4 }))], vec![Do::Floor(6, 0.5), Do::Floor(6, 1.0), Do::Floor(6, 1.5)]),
+        ("a wide and a narrow bore", vec![(Op::Sub, rod(2.5, 6.0, 0.4)), (Op::Sub, Sh::P(Prim::Cyl { from: [1.5, 1.5, 1.0], to: [-2.0, 1.5, 1.0], r: 0.2 }))], vec![Do::Floor(6, 1.0), Do::Floor(6, 1.5), Do::Side(7, 0.2), Do::Floor(7, 1.5)]),
+        ("a void box", vec![(Op::Sub, void(2.0, 3.0, 0.4))], vec![Do::Flat(0, -0.5), Do::Flat(0, -1.0), Do::Flat(0, -1.5), Do::Flat(0, -2.0), Do::Flat(0, -2.5), Do::Draft(vec![0], 2.0, -30.0), Do::Draft(vec![0], 0.0, 50.0), Do::Draft(vec![0], -2.0, 50.0), Do::Floor(6, 1.9), Do::Floor(6, 2.0), Do::Floor(6, 2.5)]),
+        ("a void rod", vec![(Op::Sub, rod(2.0, 3.0, 0.4))], vec![Do::Flat(0, -0.5), Do::Flat(0, -1.0), Do::Flat(0, -1.5), Do::Flat(0, -2.0), Do::Flat(0, -2.5), Do::Draft(vec![0], 0.0, 50.0), Do::Side(6, 0.55), Do::Side(6, 0.6), Do::Side(6, 0.7), Do::Side(6, 2.0)]),
+        ("two voids", vec![(Op::Sub, void(2.5, 3.0, 0.4)), (Op::Sub, void(1.0, 1.5, 0.2))], vec![Do::Floor(6, 0.5), Do::Floor(6, 1.0), Do::Floor(6, 1.3), Do::Floor(6, 1.5), Do::Floor(6, 2.0)]),
+        ("a void ball", vec![(Op::Sub, Sh::P(Prim::Ball { c: [2.5, 1.5, 1.0], r: 0.4 }))], vec![Do::Flat(0, -1.0), Do::Flat(0, -1.5), Do::Flat(0, -2.0), Do::Side(6, 0.55), Do::Side(6, 0.7), Do::Side(6, 3.0)]),
+        ("a boss on the top", vec![(Op::Add, Sh::P(Prim::Cyl { from: [3.5, 1.5, 1.0], to: [3.5, 1.5, 3.0], r: 0.3 }))], vec![Do::Flat(0, -0.1), Do::Flat(0, -0.5), Do::Flat(0, -1.5), Do::Draft(vec![0], 0.0, 14.0), Do::Draft(vec![0], 0.0, 40.0)]),
+    ];
+    for (name, more, does) in cases {
+        let solid = Solid::slab([4.0, 3.0, 2.0], more);
+        let Some(done) = solid.body::<T>().and_then(T::finish_raw) else { println!("{name}: unbuilt"); continue };
+        let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
+        for what in does {
+            let mut say = |tag: &str| {
+                let mut rng = Rng::from_seed(3);
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, &what, ROOM, &mut rng)));
+                println!("{name}, {what:?}{tag}: {}", match got { Ok((s, w)) => format!("{} {}", s.chars().take(70).collect::<String>(), w.map_or(String::new(), |w| format!("WRONG {w}"))), Err(_) => "PANIC".into() });
+            };
+            say("");
+            topo::review_hooks::NOCHECK.store(true, Relaxed);
+            say(" [no check]");
+            topo::review_hooks::NOCHECK.store(false, Relaxed);
+        }
+    }
+}
+/// A wall drafted flush onto, short of and past the flat end of a void rod that leans as the
+/// wall comes to lean.
+fn flush4<T: Lane>() {
+    for deg in [10.0_f64, 30.0] {
+        let (s, c) = (deg * DEG).sin_cos();
+        // The wall pivots on z = 0 and leans in by `deg`.
+        let n = [c, 0.0, s];
+        let on = |t: f64| { let p = [4.0 * c * c, 1.5, 4.0 * s * c]; let z = 1.0_f64; let x = 4.0 - z * s / c; add([x, 1.5, z], mul(n, t)) };
+        for past in [0.3, 1e-3, 1e-6, 1e-8, 0.0, -1e-8, -1e-6, -1e-3, -0.3] {
+            let end = on(-past);
+            for round in [true, false] {
+                let w = if round { Sh::P(Prim::Cyl { from: sub(end, mul(n, 0.8)), to: end, r: 0.3 }) } else { Sh::Box(sub(end, mul(n, 0.4)), [n, Y, cross(n, Y)], [0.4, 0.3, 0.3]) };
+                let solid = Solid::slab([4.0, 3.0, 2.0], vec![(Op::Sub, w)]);
+                let Some(done) = solid.body::<T>().and_then(T::finish_raw) else { println!("unbuilt"); continue };
+                let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
+                let what = Do::Draft(vec![0], 0.0, deg);
+                let mut rng = Rng::from_seed(3);
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| act::<T>(&solid, &operand, &done, &what, ROOM, &mut rng)));
+                println!("lean {deg}, {past:e} short, {}: {}", if round { "a rod" } else { "a box" }, match got { Ok((s, w)) => format!("{} {}", s.chars().take(90).collect::<String>(), w.map_or(String::new(), |w| format!("WRONG {w}"))), Err(_) => "PANIC".into() });
+            }
+        }
+    }
+}
+/// Crossings far smaller than the faces that cross, where the offset's budget may end first.
+fn fine4<T: Lane>() {
+    let mut served = vec![];
+    for r in [0.3, 0.1, 0.03, 0.01, 0.003, 1e-3, 1e-4] {
+        for deep in [1.0, 0.3, 0.1, 0.03, 0.01, 1e-3, 1e-4, 1e-5] {
+            // A hole down through the slab, and a pocket whose floor comes onto its side.
+            let hole = Sh::P(Prim::Cyl { from: [1.5, 1.5, -1.0], to: [1.5, 1.5, 3.0], r: 0.4 });
+            let pin = Sh::P(Prim::Cyl { from: [2.5, 1.5, 1.0], to: [6.0, 1.5, 1.0], r });
+            let ball = Sh::P(Prim::Ball { c: [1.5, 1.5, 1.0], r: 0.4 });
+            let rod = Sh::P(Prim::Cyl { from: [1.2, 1.2, 0.4], to: [1.8, 1.8, 1.6], r: 0.2 });
+            for (name, other, reach) in [("a hole", hole, 1.9), ("a void ball", ball, 1.9)] {
+                let solid = Solid::slab([4.0, 3.0, 2.0], vec![(Op::Sub, pin.clone()), (Op::Sub, other)]);
+                let Some(done) = solid.body::<T>().and_then(T::finish_raw) else { println!("unbuilt"); continue };
+                let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
+                let what = Do::Floor(6, 2.5 - reach + deep * 0.3);
+                let mut rng = Rng::from_seed(3);
+                let was: Vec<usize> = topo::review_hooks::HITS.iter().map(|h| h.load(Relaxed)).collect();
+                let (said, wrong) = act::<T>(&solid, &operand, &done, &what, ROOM, &mut rng);
+                let now: Vec<usize> = topo::review_hooks::HITS.iter().map(|h| h.load(Relaxed)).collect();
+                if !said.starts_with("MovedFacesMeet") { served.push(format!("a pin of {r:e} {:e} into {name}: {} {:?}, engine refused {}", deep * 0.3, said.chars().take(40).collect::<String>(), wrong, now[5] - was[5])); }
+            }
+            let _ = rod;
+        }
+        // A wall of a void ball grown through the wall by `deep`.
+        for deep in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+            let c = [4.0 - 2.0 * r - 1e-3, 1.5, 1.0];
+            for (name, tool) in [("a void ball", Sh::P(Prim::Ball { c, r })), ("a void rod", Sh::P(Prim::Cyl { from: sub(c, [0.0, 0.5, 0.0]), to: add(c, [0.0, 0.5, 0.0]), r }))] {
+                let solid = Solid::slab([4.0, 3.0, 2.0], vec![(Op::Sub, tool)]);
+                let Some(done) = solid.body::<T>().and_then(T::finish_raw) else { println!("unbuilt"); continue };
+                let operand: Body<T> = { let b: &Body<T> = &done; b.clone() };
+                let was: Vec<usize> = topo::review_hooks::HITS.iter().map(|h| h.load(Relaxed)).collect();
+                for what in [Do::Flat(0, -(r + 1e-3 + deep)), Do::Side(6, r + 1e-3 + deep)] {
+                    let mut rng = Rng::from_seed(3);
+                    let (said, wrong) = act::<T>(&solid, &operand, &done, &what, ROOM, &mut rng);
+                    if !said.starts_with("MovedFacesMeet") { served.push(format!("{name} of {r:e}, {what:?} {deep:e} through the wall: {} {wrong:?}", said.chars().take(40).collect::<String>())); }
+                }
+            }
+        }
+    }
+    println!("eps {:e}: {} passed by", tol().eps(), served.len());
+    for s in served { println!("{s}"); }
+}
+#[test]
+#[ignore = "a review probe"]
+fn review4_fine_f64() { fine4::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_fine_interval() { fine4::<Interval>(); }
+/// A pocket's floor sunk onto, into and past a hole whose wall is splines, and its like of a round
+/// wall.
+fn splined4() {
+    use crate::common::draft_scene::{at_rest, boxed, cut, less};
+    let raw = sweep::test_support::lofted_cylinder(6.0, tol());
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let turn = geom_core::Affine3::rotation_about_axis(origin, Vec3::unit_y(), core::f64::consts::FRAC_PI_2);
+    let raw = topo::transform_rigid(&raw, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    let to = geom_core::RigidMotion::translation(Vec3::new(-1.0, 2.0, 2.0)).unwrap();
+    let splined = topo::transform_rigid(&raw, &to).unwrap();
+    let round: Body<f64> = Sh::P(Prim::Cyl { from: [-1.0, 2.0, 2.0], to: [5.0, 2.0, 2.0], r: 1.0 }).body::<f64>();
+    for (name, hole) in [("splines", splined), ("a cylinder", round)] {
+        for (pocket, tool) in [
+            ("a box", boxed::<f64>((1.5, 2.5), (1.5, 2.5), (3.5, 6.0))),
+            ("a bore", Sh::P(Prim::Cyl { from: [2.0, 2.0, 3.5], to: [2.0, 2.0, 6.0], r: 0.5 }).body::<f64>()),
+        ] {
+            let body = less(less(boxed::<f64>((0.0, 4.0), (0.0, 4.0), (0.0, 4.0)), hole.clone()), tool);
+            let operand = at_rest(body);
+            let faces = on_plane(&operand, ([0.0, 0.0, 1.0], 3.5), &Pose::HOME);
+            for down in [0.3, 0.45, 0.7, 1.0, 1.5, 2.5, 3.2] {
+                let t0 = std::time::Instant::now();
+                let mut moved: Body<f64> = { let b: &Body<f64> = &operand; b.clone() };
+                
+                let said = match topo::replace_faces_offset(&mut moved, &faces, -down, tol(), WorkAllowance::ONE) {
+                    Err(e) => word(format!("{e:?}")),
+                    Ok(_) => match f64::finish_raw(moved) {
+                        None => "served raw, unfinished".into(),
+                        Some(done) => {
+                            let b: &Body<f64> = &done;
+                            let band = Band::linear(tol()).unwrap();
+                            let mut rng = Rng::from_seed(7);
+                            let mut wrong = 0;
+                            let mut asked = 0;
+                            for _ in 0..400 {
+                                let q = [rng.range(1.0, 3.0), rng.range(1.0, 3.0), rng.range(0.1, 3.9)];
+                                let hole = (q[1] - 2.0).hypot(q[2] - 2.0) - 1.0;
+                                let side = if pocket == "a box" { (q[0] - 2.0).abs().max((q[1] - 2.0).abs()) - 0.5 } else { (q[0] - 2.0).hypot(q[1] - 2.0) - 0.5 };
+                                let out = hole.min(side.max(3.5 - down - q[2]));
+                                if out.abs() < 1e-3 { continue; }
+                                                                if let Ok(c) = topo::point_in_solid(b, Point3::new(q[0], q[1], q[2]), band, tol()) {
+                                    asked += 1;
+                                    if (c == SolidContainment::In) != (out > 0.0) { wrong += 1; }
+                                }
+                            }
+                            format!("SERVED AND FINISHED, {wrong} of {asked} points wrong")
+                        }
+                    },
+                };
+                println!("{pocket} sunk {down} over {name}: {said} ({:.1}s)", t0.elapsed().as_secs_f64());
+            }
+        }
+    }
+}
+#[test]
+#[ignore = "a review probe"]
+fn review4_splined_f64() { splined4(); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_flush_f64() { flush4::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_flush_interval() { flush4::<Interval>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_named_f64() { named4::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review4_named_interval() { named4::<Interval>(); }
+
+const WIDE: (V, V) = ([-5.0, -0.8, -0.8], [9.0, 7.0, 2.8]);
 const ROOM: (V, V) = ([-0.8, -0.8, -0.8], [6.2, 5.2, 3.6]);
 const POST: (V, V) = ([-3.2, -3.2, -2.6], [3.2, 3.2, 2.6]);
 const TALL: (V, V) = ([-1.7, -1.7, -5.4], [1.7, 1.7, 7.8]);
@@ -735,124 +1142,3 @@ fn review3_conic_f64() { sweep3::<f64>("conic", 1, 90, TALL, conic); }
 #[ignore = "a review probe"]
 fn review3_conic_interval() { sweep3::<Interval>("conic I", 1, 30, TALL, conic); }
 
-/// `kept_root` alone on a conic: a chord followed step by step from the old
-/// plane to the new, against the turn and the place that it names.
-fn chords<T: Lane + geom_brep::ScalarLanes>() {
-    let band = Band::linear(tol()).unwrap();
-    let mut rng = Rng::from_seed(env("REVIEW_SEED", 1));
-    let (mut n, mut refused, mut bad, mut worst) = (0, BTreeMap::<String, usize>::new(), 0, 0.0_f64);
-    let v = |a: V| Vec3::new(a[0], a[1], a[2]).map(T::from_f64);
-    for _ in 0..env("REVIEW_CASES", 200_000) {
-        let (a, b) = (1.0, [1.0, 0.7, 0.2, 0.05, 1.5, 12.0][rng.below(6)]);
-        let half = |rng: &mut Rng| match rng.below(4) {
-            0 => rng.range(0.002, 0.05),
-            1 => core::f64::consts::PI - rng.range(0.002, 0.05),
-            _ => rng.range(0.05, 3.09),
-        };
-        let (h0, h1) = (half(&mut rng), half(&mut rng));
-        let phi = [0.0, core::f64::consts::PI, 1e-7, rng.range(-3.2, 3.2), rng.range(-3.2, 3.2)][rng.below(5)];
-        let turn = [1.0, -1.0][rng.below(2)] * match rng.below(4) {
-            0 => rng.range(0.0, 0.01),
-            1 => core::f64::consts::PI - rng.range(0.001, 0.05),
-            _ => rng.range(0.0, 3.13),
-        };
-        // The plane with middle `m` and half arc `h` in the conic's own angle.
-        let lean = [0.0, 0.3, -2.0][rng.below(3)];
-        let plane = |m: f64, h: f64| {
-            let n = [m.cos() / a, m.sin() / b, 0.0];
-            let l = len(n);
-            let nn = unit(add(mul(n, 1.0 / l), [0.0, 0.0, lean]));
-            let o = mul(n, h.cos() / (l * l));
-            let u = unit([-n[1], n[0], 0.0]);
-            Surface::Plane { frame: geom::Frame::new(Point3::new(o[0], o[1], o[2]).map(T::from_f64), v(nn), v(u)) }
-        };
-        let s = [1.0, -1.0][rng.below(2)];
-        let copy = [0.0, 1.0, -1.0][rng.below(3)] * core::f64::consts::TAU;
-        let seed = phi + s * h0 + copy;
-        let want = phi + turn + s * h1 + copy;
-        let carrier = geom::Curve3::Ellipse(geom::Ellipse::new(
-            geom::Frame::new(Point3::origin(), v([0.0, 0.0, 1.0]), v([1.0, 0.0, 0.0])),
-            geom_core::Size::fixture(T::from_f64(a)),
-            geom_core::Size::fixture(T::from_f64(b)),
-        ));
-        let (old, new) = (plane(phi, h0), plane(phi + turn, h1));
-        let (p, d) = carrier.ders1(T::from_f64(seed));
-        let g = geom_brep::implicit_gradient(&old, p);
-        let was = g.dot(d) / (g.norm() * d.norm());
-        // The edge that ends here: either arc, or a piece of one.
-        let run = [1.0, -1.0][rng.below(2)] * rng.range(0.01, 6.2);
-        let span = if run > 0.0 { (seed, seed + run) } else { (seed + run, seed) };
-        n += 1;
-        match topo::review_hooks::kept_root([&old, &new], &carrier, (T::from_f64(seed), was), (T::from_f64(span.0), T::from_f64(span.1)), band) {
-            Err(e) => *refused.entry(word(e)).or_default() += 1,
-            Ok(t) => {
-                let e = (mid(t) - want).abs();
-                worst = worst.max(e);
-                if e > 1e-5 {
-                    bad += 1;
-                    if bad < 12 { println!("!! semi {a} {b} phi {phi} h {h0}->{h1} turn {turn} side {s} lean {lean} span {span:?}: {} for {want}", mid(t)); }
-                }
-            }
-        }
-    }
-    println!("chords: {n} asked, {bad} wrong, worst {worst:e}, refused {refused:?}");
-}
-#[test]
-#[ignore = "a review probe"]
-fn review3_chords_f64() { chords::<f64>(); }
-#[test]
-#[ignore = "a review probe"]
-fn review3_chords_interval() { chords::<Interval>(); }
-
-/// `centre_moved` alone: an open spline arc of a bent closed loop onto the
-/// loop grown and slid, by how near its carried middle's foot comes to its
-/// own middle there, in shares of the turn.
-#[test]
-#[ignore = "a review probe"]
-fn review3_carried() {
-    let tau = core::f64::consts::TAU;
-    let shapes: [(&str, fn(f64) -> [f64; 2]); 4] = [
-        ("oval 20:1", |t| [t.cos(), 0.05 * t.sin()]),
-        ("kidney", |t| { let r = 1.0 + 0.6 * t.cos(); [r * t.cos() - 0.3, 0.5 * r * t.sin() + 0.7 * (r * t.cos()).powi(2)] }),
-        ("bean", |t| [t.cos(), 0.25 * t.sin() + 0.8 * t.cos().powi(2)]),
-        ("near a node", |t| [t.sin(), 0.6 * (2.0 * t).sin() + 0.02 * t.cos()]),
-    ];
-    let fit = |f: &dyn Fn(f64) -> [f64; 2], lo: f64, hi: f64| {
-        let n = 200;
-        let mut knots = vec![0.0, 0.0];
-        knots.extend((1..n).map(|i| f64::from(i) / f64::from(n)));
-        knots.extend([1.0, 1.0]);
-        let pts = (0..=n).map(|i| { let p = f(lo + (hi - lo) * f64::from(i) / f64::from(n)); Point3::new(p[0], p[1], 0.0) }).collect::<Vec<_>>();
-        geom::NurbsCurve3::new(geom_core::KnotVector::clamped(knots, 1).unwrap(), pts, vec![1.0; n as usize + 1]).unwrap()
-    };
-    for (name, f) in shapes {
-        let (mut far, mut n, mut worst) = (0, 0, String::new());
-        for grow in [0.9, 1.0, 1.1, 1.3] {
-            for slide in [[0.0, 0.0], [0.1, 0.0], [0.0, 0.1], [0.5, 0.2], [0.0, 1.0]] {
-                let g = |t: f64| { let p = f(t); [grow * p[0] + slide[0], grow * p[1] + slide[1]] };
-                let whole = fit(&g, 0.0, tau);
-                let ring = geom::Curve3::Nurbs(std::sync::Arc::new(whole));
-                for at in 0..16 {
-                    for share in [0.1, 0.4, 0.7, 0.95] {
-                        let m = tau * f64::from(at) / 16.0;
-                        let arc = geom::Curve3::Nurbs(std::sync::Arc::new(fit(&|t| f(t), m - tau * share / 2.0, m + tau * share / 2.0)));
-                        let by = topo::review_hooks::carried((&arc, (0.0, 1.0)), (&ring, (0.0, 1.0)));
-                        let p = f(m);
-                        let c = [p[0] + by.x, p[1] + by.y];
-                        let (mut best, mut foot) = (f64::INFINITY, 0.0);
-                        for k in 0..2000 {
-                            let t = tau * f64::from(k) / 2000.0;
-                            let q = g(t);
-                            let e = (q[0] - c[0]).hypot(q[1] - c[1]);
-                            if e < best { best = e; foot = t; }
-                        }
-                        let off = ((foot - m + tau / 2.0).rem_euclid(tau) - tau / 2.0).abs() / tau;
-                        n += 1;
-                        if off > 0.25 { far += 1; if worst.is_empty() { worst = format!("grow {grow} slide {slide:?} mid {at}/16 share {share}: off by {off:.2} of the turn"); } }
-                    }
-                }
-            }
-        }
-        println!("{name}: {far} of {n} on another side; {worst}");
-    }
-}

@@ -156,6 +156,8 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                        "declaration in crates/topo/src/validate.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "WedgeRun": ("argued", "beside the declaration in "
+                 "crates/topo/src/boolean/mod.rs"),
     "BuildQuestion": ("argued", "non-carriage with its falsifier, beside the "
                       "declaration in crates/step-import/src/error.rs; the carry "
                       "is the facade crate's row and owes the CUR3 property "
@@ -172,6 +174,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                  "declaration in crates/editor-core/src/names/emit.rs; the carry "
                  "is the facade crate's row and owes the CUR3 property "
                  "row plus a Python word"),
+    "MeasureUnsupported": ("argued", "non-carriage with its falsifier, beside the "
+                           "declaration in crates/editor-core/src/eval/measure.rs; the "
+                           "carry is the facade crate's row and owes the CUR3 property "
+                           "row plus a Python word"),
     "ArmSize": ("argued", "non-carriage with its falsifier, beside the "
                 "declaration in crates/sweep/src/blend/arms.rs; the carry "
                 "is the facade crate's row and owes the CUR3 property "
@@ -180,6 +186,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
                    "row plus a Python word"),
+    "Leaning": ("argued", "non-carriage with its falsifier, beside the "
+                "declaration in crates/sweep/src/extrude.rs; the carry "
+                "is the facade crate's row and owes the CUR3 property "
+                "row plus a Python word"),
     "WallsMeet": ("argued", "non-carriage with its falsifier, beside the "
                   "declaration in crates/sweep/src/strut.rs; the carry "
                   "is the facade crate's row and owes the CUR3 property "
@@ -247,6 +257,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # with the walk at a cone's apex.
     "ApexSectionReading": ("argued", "non-carriage with its falsifier, beside the declaration "
                            "in crates/topo/src/chord_join.rs"),
+    # `BooleanError::FaceCutApart`'s gap: why a face that its boundary cuts
+    # apart is not divided.
+    "CutApartGap": ("argued", "non-carriage with its falsifier, beside the declaration "
+                    "in crates/topo/src/boolean/cut_apart.rs"),
     # `BooleanError::EdgeInFace`'s gap: why an edge lying in a face is not
     # parted.
     "EdgeInFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
@@ -263,6 +277,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     # whether two joined pieces rest on each other over an area.
     "RestUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/boolean/mod.rs"),
+    # `BooleanError::ShellWitnessExhausted`'s `open`: what left a shell's
+    # side unread.
+    "ShellOpen": ("argued", "non-carriage with its falsifier, beside the declaration "
+                  "in crates/topo/src/boolean/shell_witness.rs"),
     # `BooleanError::SlitFaceGlued`'s gap: which construction along a
     # glued slit is not built.
     "SlitFaceGap": ("argued", "non-carriage with its falsifier, beside the declaration "
@@ -321,6 +339,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                       "work/bind/payload-rungs-behind-struct-payloads.md"),
     "SelfMeetingUnread": ("argued", "non-carriage with its falsifier, beside the declaration "
                           "in crates/topo/src/loop_crossing.rs; the carry is "
+                          "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "IntoCornerRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
+                          "in crates/topo/src/tied_vertex.rs; the carry is "
                           "work/bind/payload-rungs-behind-struct-payloads.md"),
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "

@@ -34,7 +34,7 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Affine3, Vec2, Vec3};
+use geom_core::{Affine3, Vec3};
 use sweep::Revolution;
 use sweep::blend::naming::BlendNaming;
 use topo::{Body, BooleanOp, SweepStrategy};
@@ -315,7 +315,7 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
     let cube = sweep::test_support::cube::<f64>(1.0, tol());
     let out = Shell {
         thickness: 0.1,
-        open: Vec::new(),
+        open: None,
     }
     .run_shell(
         &finished("the cube", cube, tol()),
@@ -423,7 +423,7 @@ fn only_profile_operand_verbs_declare_a_profile_edge_source() {
 fn the_sweeps_flow_names_the_wall_family_their_records_mint() {
     let built = Extrude {
         distance: 1.0,
-        slide: Vec2::new(0.0, 0.0),
+        slide: None,
     }
     .run_profile(&disc(0.5), tol())
     .expect("the disc extrudes");

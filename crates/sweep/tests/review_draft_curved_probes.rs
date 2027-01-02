@@ -10,7 +10,8 @@ use sweep::test_support::{ball_poled_y, extruded, revolved_about_y_at, sketch_fr
 use test_utils::fuzz::Rng;
 use topo::{Body, Draft, DraftError, FaceKey, NeutralPlane, SolidContainment, draft_faces};
 
-use super::draft_plane_walls::{DEG, Done, Lane, keys, mid, rect, slab, tol};
+use crate::common::draft_scene::{DEG, Done, Lane, mid, rect, slab, tol};
+use super::draft_plane_walls::keys;
 
 pub(super) type V = [f64; 3];
 pub(super) fn add(a: V, b: V) -> V {

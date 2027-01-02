@@ -1,7 +1,7 @@
 ---
 id: a-torus-or-cone-corner-at-a-vertex-alone-reads-no-quadrant
 kind: issue
-title: At a vertex the pair shares alone, a torus's corner of a parallel and a wall image, a sphere's corner, and any corner of two curves off a plane or a cylinder (a spline wall's of two rows among them) still read Structural
+title: At a vertex the pair shares alone, a sphere's corner, and any corner of two curves off a plane or a cylinder (a spline wall's of two rows among them) still read Structural
 status: open
 opened: 2026-11-17
 priority: P2
@@ -118,6 +118,20 @@ landing gate was the cone's corner, and `two_cones_through_one_apex_…` and
 - a reflex corner on a cone, a torus or a spline, and one straight to the
   band, neither of which a quadrant holds.
 
+## 2026-12-24 — a torus's parallel or meridian beside a wall image is read
+
+`beside_a_line` admits a wall's image on a torus, so that corner is the
+quadrant a section row's is. The quadrant asks no mapped curve: it asks the
+curve's chart point and its rate on each axis, enclosed over a part of its
+span, and combines the two rates in the leaned frame. The equator donut joined
+with its box, and less it (`germ_coplanar_conic`), stopped there: every torus and
+plane pair of theirs that shares a vertex alone is `Embedded`. Neither body is
+whole yet. Each has another pair, across a section's edge, that waits for
+PR 10438.
+
+Left of the finding: a sphere's corner, and any corner of two curves off a
+plane or a cylinder.
+
 ## 2026-12-25: a spline wall's line corner is read, and its corner of two curves is not (`embedsmooth/loft-vertex`, PR 11171)
 
 `line_quadrant_chart` admits a spline chart, so a coordinate line against a row
@@ -138,3 +152,6 @@ still unread here even with a line. `curves_corner` still asks `quadrant_chart`,
 a plane or a cylinder, and filters both legs to harmonic chart curves.
 `beside_a_line` does not take a spiric's wall image, so a parallel against one
 is still unread. So the list stands, item for item, for those three.
+
+Of those, the parallel against a wall image is since read (2026-12-24 above, whose
+PR landed after this reading).

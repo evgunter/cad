@@ -150,8 +150,8 @@ use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
+use crate::BooleanError;
 use crate::body::Body;
-use crate::boolean::BooleanError;
 use crate::boxes::{cover_box, sweep_pad};
 use crate::census::{face_own_error, faces_stand_apart};
 use crate::cover::face_cover;
@@ -289,7 +289,7 @@ pub struct Separation<'b, T: geom_core::Real> {
 impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
     /// Builds the prototype's boxes and tree.
     ///
-    /// **PRECONDITION: `proto` passes tier 3**, on the run's ε, as
+    /// **PRECONDITION: `proto` passes tier 3's local checks**, on the run's ε, as
     /// [`SolidSeparation::of`] says of its body, with what holds where it does
     /// not.
     ///
@@ -427,7 +427,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
                         moved.get(|| crate::transform::transform_rigid(self.proto, rel).ok());
                     let apart = moved.as_ref().and_then(|moved| {
                         let (x, y) = ((self.proto, self.faces[k]), (moved, *fj));
-                        faces_stand_apart(x, y, self.band)
+                        faces_stand_apart(x, y, &[], self.band)
                     });
                     (apart, apart)
                 })
@@ -670,8 +670,9 @@ pub struct SolidSeparation<'b, T: geom_core::Real> {
 impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     /// Builds every solid's boxes and tree, once.
     ///
-    /// **PRECONDITION: `body` passes tier 3**, on the run's ε that `tol`
-    /// names. The certificate takes off each face the error that such a body's
+    /// **PRECONDITION: `body` passes tier 3's local checks**
+    /// ([`crate::validate_geometric`]; the census is no part of it), on the
+    /// run's ε that `tol` names. The certificate takes off each face the error that such a body's
     /// certificates admit (`census/face_pair.rs`, `face_own_error`). This door
     /// takes a bare [`Body`] and does not check it. An edge's own certificate
     /// alone reads a circle or an ellipse that is described only as lying on two
@@ -870,7 +871,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
             hits.map(move |k| {
                 screen_candidate(SOLID_FACES, [i, k], || {
                     let (x, y) = ((body, *fx), (body, y.faces[k]));
-                    let apart = faces_stand_apart(x, y, self.band);
+                    let apart = faces_stand_apart(x, y, &[], self.band);
                     (apart, apart)
                 })
             })

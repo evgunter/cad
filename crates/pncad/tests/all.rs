@@ -94,6 +94,7 @@ fn boolean_refusal_surface_kind(e: &BooleanError) -> Option<&'static str> {
                 SurfaceKind::Plane => "plane",
                 SurfaceKind::Cylinder => "cylinder",
                 SurfaceKind::Sphere => "sphere",
+                SurfaceKind::EllipticCylinder => "elliptic cylinder",
                 SurfaceKind::Spheroid => "spheroid",
                 SurfaceKind::Cone => "cone",
                 SurfaceKind::Torus => "torus",
@@ -387,6 +388,15 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<ClassifiedMargin>(margin);
             "face_closes"
         }
+        UnbuiltEnd::RoundMixedCorner {
+            vertex,
+            odd: OddEdge { edge, convexity },
+        } => {
+            named::<VertexKey>(vertex);
+            named::<EdgeKey>(edge);
+            named::<Convexity>(convexity);
+            "round_mixed_corner"
+        }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
             named::<ClassifiedMargin>(margin);
@@ -476,6 +486,22 @@ fn pair_miss_and_knife_refusal_are_matchable(
     (why, radius)
 }
 
+/// `Ungrown`'s reason: a blend that does not exist, or one the kernel's
+/// reading did not settle.
+fn ungrown_why_is_matchable(why: &UngrownWhy) -> &'static str {
+    match why {
+        UngrownWhy::Stops { stop, .. } => match stop {
+            GrowthEnd::BallDoesNotFit => "ball_does_not_fit",
+            GrowthEnd::ContactsMeet => "contacts_meet",
+            GrowthEnd::Headroom { .. } => "headroom",
+            GrowthEnd::FootRunsOut { .. } => "foot_runs_out",
+        },
+        UngrownWhy::ContactsMeet { .. } => "contacts_meet",
+        UngrownWhy::Folds { .. } => "folds",
+        UngrownWhy::Undecided { .. } => "undecided",
+    }
+}
+
 /// `BlendError::Escalated`'s decision: which question could not be
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
@@ -492,6 +518,11 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeEnd => "knife_end",
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
+        BlendDecision::ChamferRoom => "chamfer_room",
+        BlendDecision::ChamferForm => "chamfer_form",
+        BlendDecision::ContactsApart => "contacts_apart",
+        BlendDecision::SetbackRoom => "setback_room",
+        BlendDecision::SetbackFold => "setback_fold",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
@@ -814,6 +845,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         )
         .0,
         "kinds"
+    );
+
+    assert_eq!(
+        ungrown_why_is_matchable(&UngrownWhy::Folds {
+            margin: ClassifiedMargin {
+                predicate: BlendDecision::SpineRegularity.erased(),
+                reading: MarginDiag::value(-1e-3),
+                band,
+                sign: Sign::Negative,
+            },
+        }),
+        "folds"
     );
 
     // Declarable vs categorically undeclarable, off the same refusal.
@@ -1493,20 +1536,21 @@ fn a_revolve_result_is_matchable_through_the_prelude() {
 fn revolved_kind_is_matchable(kind: &RevolvedKind<f64>) -> &'static str {
     match kind {
         RevolvedKind::Partial {
-            start_cap,
-            end_cap,
+            caps,
             start_meridians,
             end_meridians,
             ..
         } => {
-            named::<FaceKey>(*start_cap);
-            named::<FaceKey>(*end_cap);
+            for cap in caps {
+                named::<FaceKey>(cap.start);
+                named::<FaceKey>(cap.end);
+            }
             named::<&Vec<Vec<Option<EdgeKey>>>>(start_meridians);
             named::<&Vec<Vec<Option<EdgeKey>>>>(end_meridians);
             "partial"
         }
         RevolvedKind::Full { wire, meridians } => {
-            named::<bool>(*wire);
+            named::<&Vec<bool>>(wire);
             named::<&Vec<Vec<Option<EdgeKey>>>>(meridians);
             "full"
         }
@@ -1610,6 +1654,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         origins,
         coincidences,
         passed_over,
+        findings,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1641,6 +1686,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
     );
+    assert!(findings.is_empty(), "one box has no two solids");
 
     // "Not a second computation", as an equality rather than a claim.
     let again = mass_properties(&body, Tol::witness(), pinned_resolution(Tol::witness()))
@@ -3342,25 +3388,41 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     let (doc, copy) = place(doc, body);
     let doc = product_is(doc, &[copy]);
     let text = pncad::document::save(&doc, Tol::witness()).expect("the document saves");
-    (doc, text, PartBody { body })
+    let region = pncad::select::swept_region(
+        &doc,
+        body,
+        pncad::select::CapEnd::End,
+        pncad::tolerance::witness(),
+    );
+    (doc, text, PartBody { body, region })
+}
+
+/// `name`, a part's, as `instance`'s copy names it: under its mark.
+fn marked(
+    instance: pncad::document::RecipeNodeId,
+    name: pncad::prelude::StableName,
+) -> pncad::prelude::StableName {
+    pncad::select::PlacedPart { instance }.marked(name)
 }
 
 /// A part's one body, whose one world copy is its product.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct PartBody {
     /// The extrude that is the body — the node a part-local name of
     /// its faces is minted by.
     body: pncad::document::RecipeNodeId,
+    /// The one region it extrudes, which its caps are named over.
+    region: pncad::select::RegionRef,
 }
 
 impl PartBody {
     /// The body's `cap` face, part-local — and the part's product's
     /// too: a copy carries its source's names as they are.
-    fn cap(self, cap: pncad::select::CapEnd) -> pncad::prelude::StableName {
+    fn cap(&self, cap: pncad::select::CapEnd) -> pncad::prelude::StableName {
         pncad::prelude::StableName {
             kind: pncad::select::EntityKind::Face,
             node: self.body,
-            path: vec![pncad::select::RoleSeg::Cap(cap)],
+            path: vec![pncad::select::RoleSeg::Cap(cap, self.region.clone())],
         }
     }
 }
@@ -6322,9 +6384,8 @@ fn asm2a_spawn_probe(tag: &str) -> String {
 /// along the chart's x (the part spans 2, so the pair stays disjoint
 /// and the product is a clean two-solid gather).
 ///
-/// An instance's copy carries its part's product's names as they are,
-/// so the instance names the face by the part's own name; `body` is the
-/// part's body. The second's bundle is the mate and its
+/// An instance names the face by the part's own name under its mark;
+/// `body` is the part's body. The second's bundle is the mate and its
 /// values: its pose is solved from the first's, not stored.
 fn asm_r2a_mated_assembly(
     label: &str,
@@ -6350,13 +6411,13 @@ fn asm_r2a_mated_assembly(
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ids = vec![first, second];
-    // The part's face, read at the instance whose copy carries it. The
+    // The part's face, read at the instance that marks it. The
     // fixture's claim that the name it just built is a face is made
     // where the name is built.
     let plane = |at: pncad::document::RecipeNodeId| {
         let face = pncad::document::SitedFace::new(
             at,
-            pncad::document::FaceName::new(body.cap(CapEnd::Start))
+            pncad::document::FaceName::new(marked(at, body.cap(CapEnd::Start)))
                 .expect("the fixture names a face"),
         );
         Operand::Pose(Box::new(PoseDef::Plane { face: face.into() }))
@@ -6511,10 +6572,10 @@ fn asm_r2b_child_crossing_probe() {
 
     // A mated pair (the minting subject), then a THIRD instance
     // carrying an authored crossing record (the wire subject).
-    let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body);
+    let (doc, ids) = asm_r2a_mated_assembly("asm-r2b-probe-asm", doc_ref, body.clone());
     // The `outer` is this document's name for a face: the first
-    // instance's end cap, the part's own name, carried by that instance's copy.
-    let outer = FaceName::new((*face(CapEnd::End)).clone())
+    // instance's end cap, the part's own name under that instance's mark.
+    let outer = FaceName::new(marked(ids[0], body.cap(CapEnd::End)))
         .expect("a crossing's references are face names");
     let record = pncad::document::InterfaceRecord {
         crossings: vec![pncad::document::InterfaceCrossing::Mate {
@@ -8581,7 +8642,7 @@ mod the_hollowed_box_through_the_facade {
     };
     use pncad::geom_core::Tol;
     use pncad::prelude::StableName;
-    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use pncad::select::{CapEnd, EntityKind};
 
     /// The unit box with its top cap designated: the blank and the
     /// hollowed node, in one document.
@@ -8608,9 +8669,24 @@ mod the_hollowed_box_through_the_facade {
         let top = StableName {
             kind: EntityKind::Face,
             node: blank,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![pncad::select::cap_role(
+                &doc,
+                blank,
+                CapEnd::End,
+                pncad::tolerance::witness(),
+            )],
         };
-        let (doc, cup) = super::insert(doc, Node::shell(blank, super::len(0.125), vec![top]));
+        let (doc, cup) = super::insert(
+            doc,
+            Node::shell(
+                blank,
+                super::len(0.125),
+                Some(pncad::topo::Opening::of(
+                    [top],
+                    pncad::topo::OpeningMode::Flat,
+                )),
+            ),
+        );
         (doc, cup)
     }
 
@@ -8776,16 +8852,13 @@ fn d_shape(s: f64, tol: Tol) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .and_then(|c| c.line_to(Start, tol))
 }
 
-/// How far out the path door's arc read-back can tell a landing miss
-/// from its own rounding at the run's ε: `K·ε/(16·2⁻⁵²)` m, the scale at
-/// which the read-back's headroom (`profile::seg::resolution_headroom`,
-/// `LANDING_ULPS = 16`) reaches zero. Past it, an f64 landing cannot be
-/// read within the band's zero except by landing bit for bit (at 40 km
-/// one coordinate ulp is already `7.3·10⁻¹²`), and a definite miss is
-/// refused `ArcMissBelowSceneResolution`, the tripwire's honest verdict:
-/// about 2.8 km at ε 1e-12, 2.8·10⁶ m at the default 1e-9.
+/// How far out the path door's arc read-back calls a landing miss its own
+/// defect: the run's rounding reach. Past it, an f64 landing need not be
+/// read within the band's zero (at 40 km one coordinate ulp is already
+/// `7.3·10⁻¹²`), and a definite miss is refused
+/// `ArcMissBelowSceneResolution`.
 fn landing_reach(tol: Tol) -> f64 {
-    tol.k() * tol.eps() / (16.0 * f64::EPSILON)
+    tol.rounding_reach().get()
 }
 
 /// How far the unscaled [`d_shape`]'s start stands from the origin.
@@ -8973,10 +9046,16 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
         .product()
         .and_then(|var| doc.operation_of(var))
         .expect("the copy is the product");
+    let drawn = doc.clone();
     let cap = |end| pncad::prelude::StableName {
         kind: pncad::select::EntityKind::Face,
         node: body,
-        path: vec![pncad::select::RoleSeg::Cap(end)],
+        path: vec![pncad::select::cap_role(
+            &drawn,
+            body,
+            end,
+            pncad::tolerance::witness(),
+        )],
     };
     let (doc, measure) = insert(
         doc,
@@ -9163,14 +9242,19 @@ mod pattern_presets_are_recognised_as_themselves {
     }
 
     /// An axis read off the box's end cap.
-    fn cap_axis(body: RecipeNodeId) -> Operand {
+    fn cap_axis(doc: &pncad::document::ProfileDoc, body: RecipeNodeId) -> Operand {
         Operand::Pose(Box::new(pncad::document::pose::PoseDef::Axis {
             of: Operand::Select {
                 body: Box::new(Operand::Node(body).into()),
                 names: vec![pncad::prelude::StableName {
                     kind: pncad::select::EntityKind::Face,
                     node: body,
-                    path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                    path: vec![pncad::select::cap_role(
+                        doc,
+                        body,
+                        pncad::select::CapEnd::End,
+                        pncad::tolerance::witness(),
+                    )],
                 }],
             },
         }))
@@ -9225,7 +9309,7 @@ mod pattern_presets_are_recognised_as_themselves {
     fn a_row_along_a_read_direction_is_recognised_as_a_row() {
         let (doc, body, space) = with_index("k");
         let k = VarName::from_static("k");
-        let read = pncad::document::pose::RoleRead::plain(cap_axis(body));
+        let read = pncad::document::pose::RoleRead::plain(cap_axis(&doc, body));
         let row = pncad::pattern::linear_pattern(
             &k,
             BodyRead::plain(Operand::Node(body)),
@@ -9296,8 +9380,8 @@ mod pattern_presets_are_recognised_as_themselves {
         // Stood up the axis, as a raised ring is: the slide is a
         // constant, and the ring reads back as one.
         let axis = RingAxis::Mated {
-            on: cap_axis(body),
-            to: cap_axis(body),
+            on: cap_axis(&doc, body),
+            to: cap_axis(&doc, body),
             slide: super::len(0.5),
         };
         let ring = pncad::pattern::circular_pattern(
@@ -9346,7 +9430,7 @@ mod pattern_presets_are_recognised_as_themselves {
             Formula::count(4),
             BodyRead::plain(Operand::Node(body)),
             Operand::Var(doc.node_space(body).expect("the box stands in a space")),
-            RingAxis::About(pncad::document::pose::RoleRead::plain(cap_axis(body))),
+            RingAxis::About(pncad::document::pose::RoleRead::plain(cap_axis(&doc, body))),
         )
         .expect("a count");
         let (doc, about) = super::insert(doc, about);

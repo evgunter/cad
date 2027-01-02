@@ -21,9 +21,9 @@ use sweep::test_support::{
 };
 use topo::{Body, DraftError, DraftQuestion, FaceKey, NeighbourLimit, SectionVerdict, draft_faces};
 
-use super::draft_plane_walls::{
-    DEG, Done, Lane, TWO, at_rest, block, block_volume, facing, from_level, keys, less, normal_of,
-    rect, slab, tol, upright,
+use super::draft_plane_walls::{TWO, block_volume, keys, normal_of, upright};
+use crate::common::draft_scene::{
+    DEG, Done, Lane, at_rest, block, facing, from_level, less, rect, slab, tol,
 };
 
 /// The round bar of radius `r` whose axis runs from `from` to `to`.
@@ -261,13 +261,18 @@ pub(super) fn along_x<T: Lane>(body: &Body<T>, to: [f64; 3]) -> Body<T> {
 /// The cone with its apex 1 inside the `x = 4` wall at mid height, opening
 /// by `slope` to 1 outside it.
 fn cone<T: Lane>(slope: f64) -> Body<T> {
+    cone_at(slope, 1.0)
+}
+
+/// The same cone with its axis at the height `z`.
+fn cone_at<T: Lane>(slope: f64, z: f64) -> Body<T> {
     let at = |x: f64, y: f64| (Point2::new(T::from_f64(x), T::from_f64(y)), T::zero());
     let raw = revolved_about_y_at(
         vec![at(0.0, 0.0), at(2.0 * slope, 2.0), at(0.0, 2.0)],
         sweep::Revolution::Full,
         tol(),
     );
-    along_x(&raw, [3.0, 1.5, 1.0])
+    along_x(&raw, [3.0, 1.5, z])
 }
 
 /// A conical pocket, its axis square to the pull: the turned wall cuts it
@@ -298,16 +303,24 @@ fn a_conical_pocket_matches_its_closed_form_at_interval() {
     a_conical_pocket::<Interval>();
 }
 
-/// A ring let half into the wall, its axis square to the wall or along
-/// it: its centre is on the pivot line, so the turned wall halves it.
-fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
-    let (big, small) = (0.6, 0.15);
+/// The ring that the groove is cut with, and its two radii.
+const RING: (f64, f64) = (0.6, 0.15);
+
+fn ring_tool<T: Lane>() -> Body<T> {
+    let (big, small) = RING;
     let circle = vec![
         (Point2::new(T::from_f64(big - small), T::zero()), T::one()),
         (Point2::new(T::from_f64(big + small), T::zero()), T::one()),
     ];
     let ring = revolved_about_y_at(circle, sweep::Revolution::Full, tol());
-    let body = less(block::<T>(), along_x(&ring, [4.0, 1.5, 1.0]));
+    along_x(&ring, [4.0, 1.5, 1.0])
+}
+
+/// A ring let half into the wall, its axis square to the wall or along
+/// it: its centre is on the pivot line, so the turned wall halves it.
+fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
+    let (big, small) = RING;
+    let body = less(block::<T>(), ring_tool());
     // The groove leaves the wall in two faces, and they turn as one.
     let wall: Vec<FaceKey> = body
         .faces()
@@ -319,10 +332,22 @@ fn ring_grooved<T: Lane>() -> (Body<T>, Vec<FaceKey>, f64) {
     (body, wall, 24.0 - cut)
 }
 
+/// The bracket of a volume that a traced edge bounds widens with ε
+/// (`work/quad/the-volume-beside-a-traced-edge-widens-faster-than-eps.md`), so
+/// this one is held to the part that drafting first and cutting after makes.
 #[test]
 fn a_ring_shaped_groove_matches_its_closed_form() {
     let (body, wall, want) = ring_grooved::<f64>();
-    drafts_to(body, &wall, 1.0, 3.0 * DEG, want);
+    let operand = at_rest(body);
+    let pull = || from_level(1.0, 3.0 * DEG);
+    let out = draft_faces(&operand, &wall, pull(), tol()).unwrap();
+    assert_eq!(keys::<f64>(&operand), keys::<f64>(&out.body));
+    let plain = at_rest(block::<f64>());
+    let first = draft_faces(&plain, &ends(&plain)[..1], pull(), tol()).unwrap();
+    let first: &Body<f64> = &first.body;
+    let cut_after = at_rest(less(first.clone(), ring_tool()));
+    let width = volume_within::<f64>(&cut_after, want, 0.1);
+    volume_within::<f64>(&out.body, want, 4.0 * width);
 }
 
 /// A tilted plane's section of a torus is traced, which only `f64` does.
@@ -620,33 +645,10 @@ fn a_hole_into_an_upright_edge_matches_its_closed_form() {
     drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
 }
 
-/// At the least ε the drafted body is finished but for a rim's image in its
-/// chart, which reads a twentieth wider than the band: the draft says that
-/// it cannot decide.
 #[test]
 fn a_hole_into_an_upright_edge_matches_its_closed_form_at_interval() {
     let (body, walls, want) = bored_edge::<Interval>();
-    let band = geom_core::Band::linear(tol()).unwrap();
-    if band.zero() > test_utils::least_eps() {
-        drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
-        return;
-    }
-    let error = draft_faces(&at_rest(body), &walls, from_level(0.0, 5.0 * DEG), tol()).unwrap_err();
-    let DraftError::NotValid { findings } = &error else {
-        panic!("{error:?}");
-    };
-    assert!(
-        findings.as_slice().iter().all(|finding| matches!(
-            finding,
-            topo::ValidationError::Pcurve {
-                finding: topo::PcurveMintError::Certify {
-                    error: geom_brep::PcurveCertifyError::Escalated { .. },
-                    ..
-                },
-            }
-        )),
-        "{error:?}"
-    );
+    drafts_to(body, &walls, 0.0, 5.0 * DEG, want);
 }
 
 // ---- What the draft refuses, before it writes anything. ----
@@ -745,8 +747,9 @@ fn a_wall_that_leaves_a_dimple_behind_refuses() {
 }
 
 /// **A cone the turned wall would cut in an open curve**: past the angle
-/// of the cone's own side the section is a hyperbola, which the draft makes
-/// no edge of. A cut makes one, so drafting first is the way through.
+/// of the cone's own side the section is a hyperbola, which does not close
+/// round the pocket's mouth as the old edge does, so no key could carry over.
+/// A cut makes the edges anew, so drafting first is the way through.
 #[test]
 fn a_cone_cut_in_a_hyperbola_refuses() {
     let body = less(block::<f64>(), cone(0.9));
@@ -877,4 +880,43 @@ fn a_window_in_a_boss_is_kept_or_refused() {
     let window = 0.1 * 2.0 * across;
     let want = 24.0 - off_the_ends(1.0, 0.0, angle) + PI * r * r * (6.0 - wall_at) - window;
     drafts_to(body, &[wall], 0.0, angle, want);
+}
+
+/// **A conical groove that breaks out of the top**, whose edge on the top is
+/// an arc of a hyperbola that ends at the wall. A wall that moves in shortens
+/// the arc, and the part is the one that drafting first and cutting after
+/// gives. One that moves out past the arc's end refuses: nothing lengthens the
+/// arc, at any angle, so the refusal offers drafting first.
+#[test]
+fn a_conical_groove_drafts_where_its_arc_gets_shorter() {
+    for (slope, up) in [(0.5, 1.8), (0.7, 1.6), (0.5, 2.1)] {
+        let body = less(block::<f64>(), cone_at(slope, up));
+        let wall = ends(&body)[0];
+        let operand = at_rest(body);
+        let plain = at_rest(block::<f64>());
+        for (z0, degrees) in [(0.0, 0.01), (0.0, 5.0), (1.0, 1.0), (2.0, -5.0), (2.0, 5.0)] {
+            let pull = || from_level(z0, degrees * DEG);
+            let first = draft_faces(&plain, &ends(&plain)[..1], pull(), tol()).unwrap();
+            let first: &Body<f64> = &first.body;
+            let want = at_rest(less(first.clone(), cone_at(slope, up)));
+            let read = |body| {
+                topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+                    .expect("the part measures")
+                    .enclosure
+                    .volume_bracket()
+            };
+            let out = draft_faces(&operand, &[wall], pull(), tol())
+                .unwrap_or_else(|e| panic!("{slope} {up}, {z0}, {degrees}: {e}"));
+            let (got, want) = (read(&out.body), read(&want));
+            assert!(
+                got.lo() <= want.hi() && want.lo() <= got.hi() && got.hi() - got.lo() < 2e-5,
+                "{slope} {up}, {z0}, {degrees}: {got:?}, and cut after {want:?}"
+            );
+            assert_eq!(keys::<f64>(&operand), keys::<f64>(&out.body));
+        }
+        for (z0, degrees) in [(0.0, -0.01), (0.0, -5.0), (1.0, -1.0)] {
+            let error = draft(&operand, wall, z0, degrees).unwrap_err();
+            names(&error, wall, "draft the wall first");
+        }
+    }
 }

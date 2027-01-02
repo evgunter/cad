@@ -323,7 +323,7 @@ mod driven {
             let millimetre = SessionOp::AddShell {
                 target: body,
                 thickness: len(0.001),
-                open: Vec::new(),
+                open: None,
             };
             common::session_insert(&mut session, millimetre);
             session.pump();

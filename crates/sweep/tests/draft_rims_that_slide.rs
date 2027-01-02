@@ -17,8 +17,9 @@ use topo::{Body, DraftError, FaceKey, NeighbourLimit, draft_faces};
 use geom_core::{Point2, Vec3};
 
 use super::draft_curved_neighbours::{along_x, bar, ends, volume_is, with};
-use super::draft_plane_walls::{
-    DEG, Done, Lane, at_rest, block, facing, from_level, keys, less, rect, slab, tol,
+use super::draft_plane_walls::keys;
+use crate::common::draft_scene::{
+    DEG, Done, Lane, at_rest, block, facing, from_level, less, rect, slab, tol,
 };
 
 /// A round tool of radius `r` in the block's `x = 4` wall: its axis meets

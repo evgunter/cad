@@ -372,14 +372,17 @@ fn a_coaxial_press_fit_is_quietable() {
     assert_eq!(holds_the_rule("press fit", &doc), vec![true]);
 }
 
-/// **A headed press fit is not quietable, and refuses at no severity.**
-/// The head's underside rests on the plate's top. Both faces are bounded by
-/// curved edges, which the census does not read there, so the pair is left
-/// undecided and the touches at the rims' vertices are not recorded: they
-/// ride the pair's evidence, no assertion over the overlap speaks for them
-/// (`localize`'s `covered`), and no holding `Gap` quiets it.
+/// **A headed press fit is quietable** (a curved pair): the head's
+/// underside rests on the plate's top, and the census records that round
+/// seat by its pair of faces alone, its corners not asked for (SCALAR PR
+/// 11219, "A corner on record clears its touch, and not the wall that leaves
+/// it"). The rest is a contact of its own, so it no longer rides the
+/// overlap's evidence, and a holding `Gap` between the bore and the shank
+/// quiets the overlap as it does [`a_coaxial_press_fit_is_quietable`]'s.
+/// Before that PR both faces' curved rims left the pair undecided, and no
+/// assertion quieted it.
 #[test]
-fn a_headed_press_fit_is_not_quietable() {
+fn a_headed_press_fit_is_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-headed", Tol::witness());
     let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5).into()], 1.0);
     let (doc, shank) = prism(doc, vec![circle(0.0, 0.0, 0.505).into()], 1.5);
@@ -397,7 +400,7 @@ fn a_headed_press_fit_is_not_quietable() {
         pin,
         &editor_core::test_support::shift([0.0, 0.0, -0.5]),
     );
-    assert_eq!(holds_the_rule("headed press", &doc), vec![false]);
+    assert_eq!(holds_the_rule("headed press", &doc), vec![true]);
 }
 
 /// A closed meridian through `points`, straight between them, revolved a

@@ -3,7 +3,7 @@
 //! VALUES, never kernel entities or recipe references.
 //!
 //! Every pose a reader reads reaches it here: an operation's pose
-//! output ([`crate::VarDef::Output`]: a datum's, a revolve's axis) or a
+//! output ([`crate::VarDef::Output`]: a datum's, a revolve's or a screw's axis) or a
 //! pose definition ([`crate::VarDef::Pose`]) bound at its reader by
 //! `eval_pose` (`eval/wire/pose.rs`). Its normals and axis directions are
 //! [`UnitVec3`], unit by construction, so an unnormalized pose has no
@@ -1679,8 +1679,14 @@ impl Carrier {
             K::Plane => matches!(self, Self::Surface(S::Plane)),
             K::Axis => matches!(
                 self,
-                Self::Surface(S::Cylinder | S::Cone | S::Spheroid | S::Torus | S::Spindle)
-                    | Self::Curve(C::Line | C::Circle | C::Ellipse)
+                Self::Surface(
+                    S::Cylinder
+                        | S::EllipticCylinder
+                        | S::Cone
+                        | S::Spheroid
+                        | S::Torus
+                        | S::Spindle
+                ) | Self::Curve(C::Line | C::Circle | C::Ellipse)
             ),
             K::Point => matches!(
                 self,

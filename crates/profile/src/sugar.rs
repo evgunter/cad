@@ -111,11 +111,9 @@ pub(crate) struct FilletLegAt<T: Real> {
 /// rejects. Total, never a panic; the sugar does not decide (no
 /// predicates in evaluation code).
 ///
-/// **Session-box gap (deferred D4 ¶4 item — see the crate docs):** a
-/// *near*-collinear-outside `via` produces a finite but astronomically
-/// large bulge — a carrier of ~1e15 m radius that today validates if
-/// the loop is simple. Until kernel-wide session-box enforcement
-/// lands, callers own the sanity of through-points.
+/// A *near*-collinear-outside `via` gives a finite but very large bulge, an
+/// arc whose radius may be ~1e15 m. Validation refuses it for that radius
+/// ([`crate::ProfileError::ArcPastRoundingReach`]).
 pub fn bulge_from_via<T: Real>(a: Point2<T>, via: Point2<T>, b: Point2<T>) -> T {
     let d1 = via - a;
     let d2 = b - via;

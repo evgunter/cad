@@ -9,7 +9,8 @@
 //! ring door ([`crate::Body::face_lift`]), which reads a spline face's
 //! ring decks through [`ring_decks`]; and check 6 ([`chart_side`]), which
 //! reads the side the loops' chains encode at a point that they wind round
-//! and that stands clear of the edges in space ([`side`]). It alone reads a
+//! and that stands clear of the edges in space ([`side`]), and whether the point
+//! a collapsed side is lies in the face ([`holds_collapsed_side`]). It alone reads a
 //! cylinder's, a cone's, a sphere's and a spindle sheet's loops too, as
 //! their images are stored ([`side::revolved`]).
 //!
@@ -80,6 +81,7 @@
 use geom::surfaces::screw::screw_took_general_route;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
+use geom_core::spline::pieces::blossom;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
@@ -102,7 +104,9 @@ use crate::joint::Winding;
 use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::surface_boundary::SurfaceWalk;
 use crate::validate::decide;
+use geom_brep::chart_singularity::SplineSideUnread;
 use geom_brep::recourse::{End, ReadAt, RefusedArm, undecided_at};
+use geom_brep::{ChartAxis, ChartEnd, ChartSide};
 
 pub(crate) mod loops;
 pub(crate) mod side;
@@ -289,23 +293,31 @@ impl<T: Decide<Value = T>> Patch<T> {
         Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
     }
 
-    /// The diagonal of the control net's box, read on its value channel:
-    /// a cell narrower than half the band's zero is not quartered again,
-    /// since its centre already stands for every point of it. NaN where a
-    /// point has no value, which leaves the cell a leaf.
+    /// **How small the cell is at any member of a box**: the diagonal of its
+    /// control net's box, no greater than any member's own. Along each axis a
+    /// member's coordinates reach at least from the least far end of their
+    /// enclosures to the greatest near one, and rounding keeps the steps of the
+    /// diagonal in order. At a point scalar it is the cell's own, to the bit.
+    ///
+    /// A cell narrower than half the band's zero is not quartered again, since
+    /// its centre already stands for every point of it. Over a box a walk stops
+    /// where some member's may: gone on, it would answer off cells that this
+    /// member never reads. NaN where a coordinate has no value or no bound,
+    /// which leaves the cell a leaf.
     pub(crate) fn extent(&self) -> f64 {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for p in self.points() {
             for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
-                let x = x.value_channel();
-                if x.is_nan() {
+                let bounded = |e: &geom_core::Ends| e.lo().is_finite() && e.hi().is_finite();
+                let Some(x) = x.structure_ends().filter(bounded) else {
                     return f64::NAN;
-                }
-                lo[k] = lo[k].min(x);
-                hi[k] = hi[k].max(x);
+                };
+                lo[k] = lo[k].min(x.hi());
+                hi[k] = hi[k].max(x.lo());
             }
         }
-        (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
+        let side = |k: usize| (hi[k] - lo[k]).max(0.0).powi(2);
+        (0..3).map(side).sum::<f64>().sqrt()
     }
 
     /// The cell split at `cut` of its `u` range (`along_u`) or its `v`
@@ -543,6 +555,45 @@ fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
 /// generic over [`Decide`]. `geom_brep`'s spline incidence test cuts the
 /// same way (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`).
 pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Option<Vec<Patch<T>>> {
+    cells_over(chart, None)
+}
+
+/// **The cells of [`bezier_cells`] whose `v` spans meet `near`**, each cut
+/// out of its own span's control points ([`span_points`]) and no other
+/// cell cut; empty where none does.
+pub(crate) fn bezier_cells_near<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    near: (f64, f64),
+) -> Option<Vec<Patch<T>>> {
+    cells_over(chart, Some(near))
+}
+
+/// The control points of the Bézier piece of `row` over the knot span
+/// `span`, both ends of it among them: point `k` is the row's blossom with
+/// `k` of its arguments the span's end and the rest its start.
+fn span_points<T: Decide, const N: usize>(
+    knots: &Knots<T>,
+    row: &[Control<T, N>],
+    span: usize,
+) -> Option<Vec<Control<T, N>>> {
+    let (p, t) = (knots.degree(), knots.values());
+    let first = span - p;
+    let channel = |c: usize| {
+        let active: Vec<T> = row[first..=span].iter().map(|q| q[c]).collect();
+        (0..=p)
+            .map(|k| blossom(&active, t, first, |r| t[span + usize::from(r > p - k)]))
+            .collect::<Option<Vec<T>>>()
+    };
+    let channels: Vec<Vec<T>> = (0..N).map(channel).collect::<Option<_>>()?;
+    let point = |k: usize| core::array::from_fn(|c| channels[c][k]);
+    Some((0..=p).map(point).collect())
+}
+
+/// [`bezier_cells`] over every `v` span, or those that meet `near`.
+fn cells_over<T: Decide<Value = T>>(
+    chart: &NurbsSurface<T>,
+    near: Option<(f64, f64)>,
+) -> Option<Vec<Patch<T>>> {
     let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
     let (pu, pv) = (ku.degree(), kv.degree());
     let (nu, nv) = chart.control_counts();
@@ -573,15 +624,36 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
         let at = |x: T, c: T| (x - c) * w;
         [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
     };
-    let rows: Vec<Vec<Control<T, 4>>> = (0..nu)
-        .map(|i| {
-            refined(
-                kv,
-                (0..nv).map(|j| homogeneous(i * nv + j)).collect(),
-                &bezier_insertions(kv)?,
-            )
-        })
-        .collect::<Option<_>>()?;
+    let (bu, mut bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
+    let row =
+        |i: usize| -> Vec<Control<T, 4>> { (0..nv).map(|j| homogeneous(i * nv + j)).collect() };
+    let rows: Vec<Vec<Control<T, 4>>> = match near {
+        None => (0..nu)
+            .map(|i| refined(kv, row(i), &bezier_insertions(kv)?))
+            .collect::<Option<_>>()?,
+        Some((lo, hi)) => {
+            let t: Vec<f64> = kv.values().iter().map(|x| x.value_channel()).collect();
+            let spans: Vec<usize> = (pv..nv)
+                .filter(|&k| t[k] < t[k + 1] && t[k] <= hi && lo <= t[k + 1])
+                .collect();
+            let (Some(&first), Some(&last)) = (spans.first(), spans.last()) else {
+                return Some(Vec::new());
+            };
+            bv.retain(|&b| t[first] <= b && b <= t[last + 1]);
+            (0..nu)
+                .map(|i| {
+                    let row = row(i);
+                    let mut points: Vec<Control<T, 4>> = Vec::new();
+                    for &span in &spans {
+                        // A span starts where the one before it ends.
+                        points.truncate(points.len().saturating_sub(1));
+                        points.extend(span_points(kv, &row, span)?);
+                    }
+                    Some(points)
+                })
+                .collect::<Option<_>>()?
+        }
+    };
     let nv = rows.first()?.len();
     let add_u = bezier_insertions(ku)?;
     let columns: Vec<Vec<Control<T, 4>>> = (0..nv)
@@ -593,7 +665,6 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
     if !columns.iter().flatten().all(|h| h[3].structure_positive()) {
         return None;
     }
-    let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
     let (cu, cv) = (bu.len() - 1, bv.len() - 1);
     if nu != cu * pu + 1 || nv != cv * pv + 1 {
         return None;
@@ -816,6 +887,9 @@ pub(crate) struct Trim<S> {
     /// against the fit itself is not ([`ChartBands::clear`]). Set from the
     /// chains alone ([`Chain`]).
     allowance: Option<geom_brep::FitAllowance>,
+    /// The stretch that bounds every window of the chart, where one does
+    /// ([`screw_stretch`]).
+    stretch: Option<geom_brep::ChartStretchInf<S>>,
 }
 
 /// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
@@ -913,26 +987,26 @@ impl<T: Decide> TrimChart<T> {
         })
     }
 
-    /// The chart of a cylinder, a cone, a sphere or a spindle sheet
-    /// (`side::revolved`): closed round the axis and open along it, a
-    /// sphere's between its poles and a sheet's between its apexes. `None`
+    /// The chart of a cylinder, a cone, a sphere, a spheroid or a
+    /// spindle sheet (`side::revolved`): closed round the axis and open along
+    /// it, a sphere's and a spheroid's between its poles and a sheet's between its apexes. `None`
     /// for any other surface. Its ends are a rounding off the angles' own;
     /// where a sheet's apex has no bracket its latitude is under a half turn.
     fn revolved(surface: &Surface<T>, band: Band) -> Option<Self> {
         let round = surface.angle_periods()?.0?.length();
         let turn: f64 = geom_core::period::Period::angle().length();
         let along = match surface {
-            Surface::Cylinder { .. } | Surface::Cone { .. } => f64::INFINITY,
-            Surface::Sphere { .. } => core::f64::consts::FRAC_PI_2,
+            Surface::Cylinder { .. } | Surface::Cone(_) => f64::INFINITY,
+            Surface::Sphere { .. } | Surface::Spheroid { .. } => core::f64::consts::FRAC_PI_2,
             Surface::Spindle { sheet, .. } => {
                 let (major, minor) = sheet.radii();
                 let apex = geom::sheet_apex(major, minor).v.structure_ends();
                 apex.map_or(core::f64::consts::PI, |ends| ends.pair().1)
             }
-            // How far a point of a spheroid stands from an edge on it is not
-            // read yet, which its side rests on.
+            // How far a point of an elliptic cylinder stands from an edge on it
+            // is not read yet, which its side rests on.
             Surface::Plane { .. }
-            | Surface::Spheroid { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Torus { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -1452,6 +1526,111 @@ pub(crate) fn chart_side<T: Decide>(
     face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
 }
 
+/// Where along a collapsed side the loops' winding is read, in shares of it:
+/// any place that no loop's start lies over will do
+/// ([`side::Sheet::holds_a_point`]), and where one lies over every place here
+/// the point is not placed.
+const ALONG_A_SIDE: [f64; 3] = [0.382, 0.618, 0.146];
+
+/// **Whether the loops of `face` hold the point `point` that the side `side`
+/// of its spline chart collapses to**, on their left about its outward normal.
+///
+/// Off the face's boundary the loops wind one number of times round the whole
+/// side ([`side::Sheet::holds_a_point`]), and that count is the answer. It can
+/// only come to none, since the side is an end of the chart, past which no
+/// loop runs. It is counted all the same, so that a chain read wrong refuses.
+///
+/// Loops that wind the channel along the side, and not back, part the chart
+/// into its two ends, and the face is the part on their left
+/// ([`end_on_the_left`]): a rim round an egg's pole with nothing at the pole.
+///
+/// Whether the loops bound a region of the chart at all, and one that the
+/// face's normal agrees with, is [`chart_side`]'s to say.
+///
+/// # Errors
+///
+/// [`SplineSideUnread`]. The end that winding loops leave on their right is
+/// [`SplineSideUnread::NoCount`], since they bound no region to be outside of.
+pub(crate) fn holds_collapsed_side<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (side, point): (ChartSide, Point3<T>),
+    band: Band,
+) -> Result<bool, SplineSideUnread> {
+    let unread = SplineSideUnread::NoImage;
+    let view = body.proven_face(face);
+    let surface = view.surface().map_err(|_| unread)?;
+    let chart = surface.spline_chart().ok_or(unread)?;
+    let sheet = TrimChart::of(surface, chart, band).map_err(|_| unread)?;
+    let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
+    let chains = (view.area_loops().map_err(|_| unread)?.cycles())
+        .map(|(lp, _)| read_chain(body, Lift::read(body, lp.key()), chain).map_err(|_| unread))
+        .collect::<Result<Vec<_>, _>>()?;
+    let decks: Vec<_> = chains.iter().map(|(wound, _)| wound.deck).collect();
+    let closed = sheet.periods.map(|p| p.is_some());
+    let strip = strip_channel(&decks, closed);
+    let on = chart.value_view();
+    let loops: Vec<_> = chains.iter().map(as_loop).collect();
+    let wound = strip.ok().flatten();
+    let laid = laid_on(&sheet, side::Net::of(&on), &loops, wound, band).map_err(|_| unread)?;
+    let point = point.map(T::without_tangent);
+    if !matches!(laid.stands_off(point, band), Ok(true)) {
+        return Err(SplineSideUnread::EdgeNear);
+    }
+    let held = if strip.is_ok() {
+        let end = |(lo, hi): (f64, f64)| match side.end {
+            ChartEnd::Low => lo,
+            ChartEnd::High => hi,
+        };
+        let share = |(lo, hi): (f64, f64), s: f64| lo + (hi - lo) * s;
+        let Rect { u, v } = sheet.domain;
+        laid.holds_a_point(ALONG_A_SIDE.map(|s| match side.fixed {
+            ChartAxis::U => [end(u), share(v, s)],
+            ChartAxis::V => [share(u, s), end(v)],
+        }))
+    } else {
+        (end_on_the_left(&decks, side.fixed, closed, view.sense()) == Some(side.end))
+            .then_some(true)
+    };
+    held.ok_or(SplineSideUnread::NoCount)
+}
+
+/// **Which end of the channel `across` a face holds whose loops wind the other
+/// channel once in all**, each loop's winding one of `decks`: the end on the
+/// left of that turn about the face's outward normal. `None` unless the chart
+/// is closed along the turn and open across it.
+fn end_on_the_left(
+    decks: &[Deck],
+    across: ChartAxis,
+    closed: [bool; 2],
+    sense: geom_brep::FaceSense,
+) -> Option<ChartEnd> {
+    let [closed_along, closed_across] = match across {
+        ChartAxis::U => [closed[1], closed[0]],
+        ChartAxis::V => closed,
+    };
+    if !closed_along || closed_across || decks.iter().any(|d| d.twin) {
+        return None;
+    }
+    let turns = decks.iter().try_fold(0_i64, |sum, d| {
+        let (along, past) = match across {
+            ChartAxis::U => (d.v, d.u),
+            ChartAxis::V => (d.u, d.v),
+        };
+        (past == 0).then_some(sum + i64::from(along))
+    })?;
+    // Left of `+u` is `+v`, and left of `+v` is `-u`, about the chart normal.
+    let up = match across {
+        ChartAxis::U => -turns,
+        ChartAxis::V => turns,
+    } * if sense.same_sense() { 1 } else { -1 };
+    match up {
+        1 => Some(ChartEnd::High),
+        -1 => Some(ChartEnd::Low),
+        _ => None,
+    }
+}
+
 /// **The corners that a face has at the two singular points of its
 /// surface**, cycle by cycle: a sphere's or a spheroid's poles, or a spindle
 /// sheet's apexes ([`at_poles`]).
@@ -1612,12 +1791,7 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
 ) -> Result<Sign, ChartSideUnread> {
     let body = view.body();
     let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
-    let read = |lift: Result<Lift<T>, crate::pcurves::LiftGap>| {
-        let lift = lift.map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
-        let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
-        let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
-        Ok((wound, rows))
-    };
+    let read = |lift| read_chain(body, lift, &chain);
     let whole = || {
         let lifts = area.cycles().map(|(lp, _)| Lift::read(body, lp.key()));
         lifts.map(read).collect::<Result<Vec<_>, _>>()
@@ -1659,6 +1833,19 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
 
 /// A loop's chain, and the edges that its rows are.
 type Chained<P, S> = (WoundChain<P>, Vec<side::Row<S>>);
+
+/// The chain that `chain` reads of a loop's `lift`, and the edges that its
+/// rows are.
+fn read_chain<T: Decide, P>(
+    body: &Body<T>,
+    lift: Result<Lift<T>, crate::pcurves::LiftGap>,
+    chain: impl Fn(&Lift<T>) -> Result<WoundChain<P>, SplineTrimGap>,
+) -> Result<Chained<P, T::Value>, ChartSideUnread> {
+    let lift = lift.map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
+    let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
+    let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
+    Ok((wound, rows))
+}
 
 fn as_loop<P, S: Real>((wound, rows): &Chained<P, S>) -> side::Loop<'_, S, P> {
     side::Loop {
@@ -1723,6 +1910,29 @@ fn one_outline(
     }
 }
 
+/// The reader of `loops` on `sheet`, whose chart is `on`, that wind the
+/// channel `wound` where they do not close.
+///
+/// # Errors
+///
+/// [`side::Sheet::of`]'s.
+fn laid_on<'a, T: Decide, C: side::Chart<T::Value>>(
+    sheet: &TrimChart<T>,
+    on: C,
+    loops: &[side::Loop<'a, T::Value, C::Stretch>],
+    wound: Option<Channel>,
+    band: Band,
+) -> Result<side::Sheet<'a, T::Value, C>, side::SideUnread> {
+    side::Sheet::of(
+        on,
+        (sheet.domain, sheet.start.map(T::without_tangent)),
+        sheet.periods.map(|p| p.map(T::without_tangent)),
+        loops,
+        wound,
+        band,
+    )
+}
+
 /// The side that `loops` on `sheet`, whose chart is `on`, bound, winding the
 /// channel `strip` where they do not close.
 ///
@@ -1736,14 +1946,7 @@ fn loops_side<T: Decide, C: side::Chart<T::Value>>(
     strip: Option<Channel>,
     band: Band,
 ) -> Result<Sign, CurvedSideWhy> {
-    let sheet = side::Sheet::of(
-        on,
-        (sheet.domain, sheet.start.map(T::without_tangent)),
-        sheet.periods.map(|p| p.map(T::without_tangent)),
-        loops,
-        strip,
-        band,
-    )?;
+    let sheet = laid_on(sheet, on, loops, strip, band)?;
     Ok(sheet.side(band)?)
 }
 
@@ -1827,7 +2030,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             chains.push(sheet.chain(&lift).ok()?);
         }
         let mut chains = chains.into_iter();
-        let outer = sheet.trim(chains.next()?, piece_visits)?;
+        let mut outer = sheet.trim(chains.next()?, piece_visits)?;
+        outer.stretch = view.surface().ok().and_then(screw_stretch);
         outer.with_rings(cells, chains.collect(), band)
     }
 
@@ -1852,6 +2056,7 @@ impl<S: Decide<Value = S>> Trim<S> {
             periods,
             piece_visits,
             allowance: None,
+            stretch: None,
         })
     }
 
@@ -2171,13 +2376,18 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// was read as closed, and a way across the seam is not charged for it
     /// again: it is measured along the chart, and may be up to a zero
     /// shorter in space for each crossing, which leaves a way past the band
-    /// past the zero.
-    fn arms_over(
-        &self,
-        cells: &[Patch<S>],
-        window: Rect,
-        band: Band,
-    ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
+    /// past the zero. Where one reading bounds the whole chart
+    /// ([`Trim::stretch`]) it is the answer over any window.
+    fn arms_over(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Arms<S> {
+        if let Some(stretch) = &self.stretch {
+            return crate::chart_region::stretch_arms(
+                stretch,
+                SplineTrimRead::Arm,
+                arm_floor,
+                band,
+            )
+            .map_err(arms_refused);
+        }
         let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
         for moved in self.laps_of(window) {
             let (u, v) = window_arms(cells, moved, band)?;
@@ -2532,6 +2742,92 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
     (!out.is_empty()).then_some(out)
 }
 
+/// A screw's wall's stretch, which bounds every window of its chart
+/// ([`geom_brep::chart_stretch_inf`]); `None` on every other surface.
+fn screw_stretch<T: Decide>(surface: &Surface<T>) -> Option<geom_brep::ChartStretchInf<T::Value>> {
+    surface.screw()?;
+    let read = geom_brep::chart_stretch_inf(surface);
+    Some(geom_brep::ChartStretchInf {
+        inf_u: read.inf_u.without_tangent(),
+        inf_v: read.inf_v.without_tangent(),
+        sup_u: read.sup_u.without_tangent(),
+        sup_v: read.sup_v.without_tangent(),
+        area_inf: read.area_inf.without_tangent(),
+    })
+}
+
+/// **The cells of a spline face's chart**, as its readers are handed them:
+/// cut, or not cut where the trim asks for none. That none were cut says
+/// nothing of the chart, so it is no empty list.
+pub(crate) enum ChartCells<S: Real> {
+    /// Every cell of the chart.
+    Every(Vec<Patch<S>>),
+    /// A screw's wall's, one stretch of which bounds every window
+    /// ([`screw_stretch`]).
+    Uncut,
+}
+
+impl<S: Decide<Value = S>> ChartCells<S> {
+    /// The cells of `surface`'s `chart`; `None` where they do not cut.
+    pub(crate) fn of<T: Decide<Value = S>>(
+        surface: &Surface<T>,
+        chart: &NurbsSurface<T>,
+    ) -> Option<Self> {
+        match screw_stretch(surface) {
+            Some(_) => Some(Self::Uncut),
+            None => bezier_cells(&chart.value_view()).map(Self::Every),
+        }
+    }
+
+    /// What the trim's readings are handed ([`Trim::of`], [`Trim::place`]).
+    pub(crate) fn for_trim(&self) -> &[Patch<S>] {
+        match self {
+            Self::Every(cells) => cells,
+            Self::Uncut => &[],
+        }
+    }
+
+    /// Cells of `surface`'s chart that hold every point of it within `r` of
+    /// `c`, or within the band past that; `None` where they do not cut.
+    pub(crate) fn about<T: Decide<Value = S>>(
+        &self,
+        surface: &Surface<T>,
+        (c, r): (geom_core::Point3<S>, S),
+        band: Band,
+    ) -> Option<std::borrow::Cow<'_, [Patch<S>]>> {
+        match self {
+            Self::Every(cells) => Some(cells.into()),
+            Self::Uncut => {
+                let chart = surface.spline_chart()?.value_view();
+                match geom_brep::screw_stand::screw_rows_near(surface, (c, r), band) {
+                    Some(rows) => bezier_cells_near(&chart, rows),
+                    None => bezier_cells(&chart),
+                }
+                .map(Into::into)
+            }
+        }
+    }
+}
+
+/// What a window's arms are ([`window_arms`]), the in-band one where one
+/// is.
+type Arms<T> = Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>>;
+
+/// An arm's floor, not a number where it has none.
+fn arm_floor<T: Decide>(x: T) -> f64 {
+    x.structure_ends()
+        .map(geom_core::Ends::pair)
+        .map_or(f64::NAN, |(lo, _)| lo)
+}
+
+/// A gate's refusal as the window's reading keeps it.
+fn arms_refused(gate: crate::chart_region::ArmGate) -> Option<Indeterminate> {
+    match gate {
+        crate::chart_region::ArmGate::Unbounded => None,
+        crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
+    }
+}
+
 /// **What a side of a cell is to the inside of the curve or the face.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CellSide {
@@ -2643,21 +2939,13 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     cells: &[Patch<T>],
     window: Rect,
     band: Band,
-) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
+) -> Arms<T> {
     let mut least: Option<(T, T)> = None;
     for surface in window_surfaces(cells, window) {
         let surface = surface.ok_or(None)?;
-        let floor = |x: T| {
-            x.structure_ends()
-                .map(geom_core::Ends::pair)
-                .map_or(f64::NAN, |(lo, _)| lo)
-        };
         let (au, av) =
-            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, floor, band)
-                .map_err(|gate| match gate {
-                    crate::chart_region::ArmGate::Unbounded => None,
-                    crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
-                })?;
+            crate::chart_region::spline_chart_arms(&surface, SplineTrimRead::Arm, arm_floor, band)
+                .map_err(arms_refused)?;
         let (au, av) = (au.get(), av.get());
         least = Some(least.map_or((au, av), |(lu, lv)| (lu.min(au), lv.min(av))));
     }
@@ -2788,6 +3076,62 @@ mod refine_rows {
             }
         }
         assert!(answered > 0, "the search refined no row");
+    }
+
+    /// **The cells near a run of `v` are the whole cut's own there**, and
+    /// no other: in seeded rational nets, whose inner knots repeat up to
+    /// the degree, over runs inside the domain, across an end and past it.
+    #[test]
+    fn the_cells_near_a_run_are_the_whole_cuts_own() {
+        let mut rng = test_utils::fuzz::start("spline-trim-cells-near");
+        let replay = test_utils::fuzz::replay();
+        let (mut some, mut none) = (0, 0);
+        for case in 0..test_utils::fuzz::scaled(40) {
+            let mut knots = || {
+                let p = 1 + rng.below(5);
+                let mut breaks: Vec<f64> =
+                    (0..rng.below(9)).map(|_| rng.range(0.01, 0.99)).collect();
+                breaks.sort_by(f64::total_cmp);
+                breaks.dedup();
+                let mut held = vec![0.0; p + 1];
+                for b in breaks {
+                    held.extend(core::iter::repeat_n(b, 1 + rng.below(p)));
+                }
+                held.extend(core::iter::repeat_n(1.0, p + 1));
+                geom_core::spline::KnotVector::clamped(held, p).unwrap()
+            };
+            let (ku, kv) = (knots(), knots());
+            let count = |k: &geom_core::spline::KnotVector| k.knots().len() - k.degree() - 1;
+            let n = count(&ku) * count(&kv);
+            let mut at = || rng.range(-2.0, 2.0);
+            let net = (0..n)
+                .map(|_| geom_core::Point3::new(at(), at(), at()))
+                .collect();
+            let weights = (0..n).map(|_| rng.range(0.3, 3.0)).collect();
+            let chart = geom::NurbsSurface::new(ku, kv, net, weights).unwrap();
+            let whole = super::bezier_cells(&chart).unwrap();
+            let lo = rng.range(-0.3, 1.2);
+            let near = (lo, lo + rng.range(0.0, 0.3));
+            let cut = super::bezier_cells_near(&chart, near).unwrap();
+            let want: Vec<_> = (whole.iter())
+                .filter(|c| c.rect.v.0 <= near.1 && near.0 <= c.rect.v.1)
+                .collect();
+            let label = format!("case {case}, {near:?}, {replay}");
+            assert_eq!(cut.len(), want.len(), "{label}");
+            for (c, w) in cut.iter().zip(want) {
+                assert_eq!((c.rect.u, c.rect.v), (w.rect.u, w.rect.v), "{label}");
+                for (a, b) in c.net.iter().zip(&w.net) {
+                    let off = a.iter().zip(b).map(|(x, y)| (x - y).abs());
+                    assert!(off.fold(0.0, f64::max) <= 1e-12, "{label}: {a:?}, {b:?}");
+                }
+            }
+            if cut.is_empty() {
+                none += 1;
+            } else {
+                some += 1;
+            }
+        }
+        assert!(some > 0 && none > 0, "{some} near, {none} past");
     }
 }
 

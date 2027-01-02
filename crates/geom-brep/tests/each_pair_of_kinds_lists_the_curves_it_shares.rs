@@ -7,7 +7,7 @@
 
 use crate::shared::tol::band;
 use core::f64::consts::{FRAC_PI_2, PI};
-use geom::{ConeSlope, Curve3, Frame, Line, Radius, RingTorus, Surface, SurfaceKind};
+use geom::{ConeSlope, Curve3, Frame, Line, Radius, RingTorus, SectionAxes, Surface, SurfaceKind};
 use geom_brep::{Beside, CurveKind, ExtentBall, SharedCurveTag, curve_kinds, shared_curves};
 use geom_core::test_support::fixture_lever;
 use geom_core::{Point3, RigidMotion, Size, Tol, UnitVec3, Vec3};
@@ -39,6 +39,19 @@ fn rod(at: Vec3<f64>, axis: Vec3<f64>, radius: f64) -> Surface<f64> {
     }
 }
 
+/// A rod along `z` whose section runs `a` along `x` and `b` along `y`.
+fn oval(at: Vec3<f64>, a: f64, b: f64) -> Surface<f64> {
+    let z = UnitVec3::along(Z);
+    Surface::EllipticCylinder {
+        frame: Frame::of_motion(&RigidMotion::squared_about_stated(
+            Point3::origin() + at,
+            z,
+            X,
+        )),
+        section: SectionAxes::fixture(a, b, Tol::witness()),
+    }
+}
+
 fn ball(at: Vec3<f64>, radius: f64) -> Surface<f64> {
     Surface::Sphere {
         frame: frame(at, Z),
@@ -47,10 +60,10 @@ fn ball(at: Vec3<f64>, radius: f64) -> Surface<f64> {
 }
 
 fn cone(apex: Vec3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: frame(apex, axis),
-        slope: ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        frame(apex, axis),
+        ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(at: Vec3<f64>, axis: Vec3<f64>, ring: f64, tube: f64) -> Surface<f64> {
@@ -121,6 +134,41 @@ fn rows() -> Vec<Row> {
             "a rod in a bore",
             rod(O, Z, 0.25),
             rod(X * -0.75, Z, 1.0),
+            straight(X * 0.25, Z),
+            Sided,
+        ),
+        row(
+            "an oval rod on a plane",
+            plane(X * 0.5, X),
+            oval(O, 0.5, 0.25),
+            straight(X * 0.5, Z),
+            Sided,
+        ),
+        row(
+            "a rod beside an oval one",
+            rod(O, Z, 0.25),
+            oval(X * 0.75, 0.5, 0.25),
+            straight(X * 0.25, Z),
+            Sided,
+        ),
+        row(
+            "a rod in an oval bore",
+            rod(O, Z, 0.25),
+            oval(X * -0.75, 1.0, 0.8),
+            straight(X * 0.25, Z),
+            Sided,
+        ),
+        row(
+            "a rod that an oval one touches and runs out through",
+            rod(O, Z, 1.0),
+            oval(X * -1.0, 2.0, 1.0),
+            straight(X, Z),
+            SidedBeside,
+        ),
+        row(
+            "two oval rods side by side",
+            oval(O, 0.25, 0.5),
+            oval(X * 0.75, 0.5, 0.25),
             straight(X * 0.25, Z),
             Sided,
         ),
@@ -323,13 +371,72 @@ fn a_pair_on_a_curve_lists_it_and_reads_it_with_its_tag_in_either_order() {
     }
 }
 
+/// **The touch placed for two walls is the one beside the print, and is no
+/// answer for an edge that runs elsewhere.** An edge that the two cross along
+/// has no curve placed on it. Where they touch along two, each print has its
+/// own placed, printed on it or 1e-6 off, and neither is read as shared: the
+/// pair's reading states one line.
+#[test]
+fn a_touch_of_two_walls_is_placed_beside_the_print() {
+    let listed = |walls: &[Surface<f64>; 2], at: Vec3<f64>| {
+        let middle = Point3::origin() + at + Z * 0.1;
+        let beside = Beside {
+            center: middle,
+            line: straight(at, Z).as_line(),
+            middle,
+        };
+        let half = Vec3::new(3.0, 3.0, 3.0);
+        let reach = ExtentBall::of_box(middle - half, middle + half);
+        let [a, b] = walls;
+        [(a, b), (b, a)].map(|(a, b)| {
+            shared_curves(a, b, &beside, reach, fixture_lever(3.0))
+                .into_iter()
+                .filter(|c| apart(c.curve(), &straight(at, Z)) < 2e-6)
+                .map(|c| (c.curve().clone(), c.read(band()).expect("it reads")))
+                .collect::<Vec<_>>()
+        })
+    };
+    // They touch at `x = 1`, and cross where `3x² − 2x − 1 = 0` again.
+    let crossing = [rod(O, Z, 1.0), oval(X * -1.0, 2.0, 1.0)];
+    let x = -1.0_f64 / 3.0;
+    let y = (1.0 - x * x).sqrt();
+    for side in [y, -y] {
+        let found = listed(&crossing, Vec3::new(x, side, 0.0));
+        assert!(found.iter().all(Vec::is_empty), "{found:?}");
+    }
+    let twice = [rod(O, Z, 1.0), oval(O, 2.0, 1.0)];
+    for side in [1.0, -1.0] {
+        let own = Vec3::new(0.0, side, 0.0);
+        for off in [O, Vec3::new(1e-6, 1e-6, 0.0)] {
+            for found in listed(&twice, own + off) {
+                let [(curve, read)] = &found[..] else {
+                    panic!("one line is placed: {found:?}")
+                };
+                assert!(apart(curve, &straight(own, Z)) < 1e-12, "{curve:?}");
+                assert!(read.is_none(), "{read:?}");
+            }
+        }
+    }
+}
+
 /// **The table is the pair's and not its order's**, and says none for a kind
 /// that no closed form is read of.
 #[test]
 fn the_kinds_a_pair_shares_do_not_turn_on_its_order() {
-    use SurfaceKind::{Approx, Cone, Cylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Nurbs, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     let all = [
-        Plane, Cylinder, Cone, Sphere, Spheroid, Torus, Spindle, Nurbs, Approx,
+        Plane,
+        Cylinder,
+        EllipticCylinder,
+        Cone,
+        Sphere,
+        Spheroid,
+        Torus,
+        Spindle,
+        Nurbs,
+        Approx,
     ];
     for a in all {
         for b in all {

@@ -646,7 +646,9 @@ else:
 **A section carried along a screw is a spring or a threaded rod.**
 `SweepMotion.screw(stance, climb, turns)` turns the section about an axis
 as it rises along it, `climb` for each turn. A positive climb is a
-right-handed screw, and a negative one is left-handed. The stance is the
+right-handed screw, and a negative one is left-handed. In place of `turns`,
+`length=` says how long the body is along the axis, and stays so when the
+climb changes. The stance is the
 axis and how the section stands to it:
 
 - `ScrewStance.beside(axis)` is a closed profile beside the axis, a
@@ -657,13 +659,18 @@ axis and how the section stands to it:
   twisted bar.
 
 The axis is a line in the section's own coordinates, written as a
-revolve's is.
+revolve's is. It is also the sweep's second output, `doc.output(rod, 1)`,
+which a mate reads to set a nut on a rod, so a read of the body names it:
+`doc.output(rod, 0)`. A face, an edge or a vertex of the body is named the
+same way: a revolve or a screw takes `(doc.output(rod, 0), name)` wherever
+a node with one output takes `(node, name)`.
 
 ```python
 import math
 
-from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
-from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+from pncad import Doc, DocEdit, EntityKind, EvaluationError, GeomPred, MeasurePrimitive
+from pncad import NamePat, Node, Pose2Def, ScrewStance, Selector, Settle, SurfaceKind
+from pncad import SweepMotion, evaluate, mm, start
 
 doc = Doc()
 axis = Pose2Def.moved("y")
@@ -693,8 +700,15 @@ climb = (
     .end()
 )
 thread = doc.insert(Node.path(climb))
-rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, 5)))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Its two ends, named in its body, are as far apart as it is long.
+body = doc.output(rod, 0)
+faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+ends = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Plane)])
+long = doc.insert(Node.measure(MeasurePrimitive.distance(*((body, end) for end in ends))))
+assert abs(evaluate(doc).value(long).measure().value - 5e-3) < 1e-9
 
 # Climbing no more than the wire is tall, one turn runs into the next.
 doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
@@ -917,6 +931,11 @@ integrates the volume, to check orientation.
 charged again, so even `k = 1` buys refinement there. Python's
 `body.mass_properties(…)` always does this, and raises the gate's
 `ValidationError` for a body that fails it.
+
+**A document measures its own faces and edges.** `Node.measure` takes a
+`MeasurePrimitive`: the `distance`, `angle` or `gap` between two of them,
+the `diameter` of a round face or a circular edge, or the `solids` in a
+body. `Node.assertion` holds the number to a bound.
 
 ### 2.5 Tessellate
 
@@ -1255,11 +1274,11 @@ assert doc.bit_eq(loaded), "the load is bit-identical, not merely close"
 The same document always evaluates to the same bits (DESIGN
 `[determinism]`).
 
-### A profile with holes
+### A profile with holes, or in several parts
 
-A profile is a list of loops, the outer boundary first and then the
-holes. Whether the holes lie inside and no two loops cross is checked
-when the profile is evaluated.
+A profile is a list of loops, in any order. A loop inside another is a
+hole in it, and a loop inside a hole is an island of its own. Whether
+any two loops cross or touch is checked when the profile is evaluated.
 
 ```python
 import math
@@ -1285,17 +1304,31 @@ body.validate()
 area = 6.0 * 3.0 - 2.0 * math.pi * 0.7 * 0.7
 assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 0.6 * area) < 1e-12
 
-# Two disjoint circles are not an outline and its hole. The kernel
-# says so when the profile evaluates; neither the binding nor the edit
-# door, which reads no value, pre-empts it.
+# Loops that stand apart are regions of one profile, so a word is
+# sketched once and extruded once. The body holds a solid per region.
 other = Doc()
 pair = other.insert(
     Node.profile(
         [circle((0 * m, 0 * m), 1 * m), circle((5 * m, 0 * m), 1 * m)],
     )
 )
+pegs = other.insert(Node.extrude(pair, Formula.length_in(0.5, m)))
+body = evaluate(other).value(pegs).body()
+body.validate()
+volume = body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+assert abs(volume - 2.0 * math.pi * 0.5) < 1e-12
+
+# Circles that cross bound no regions. The kernel says so when the
+# profile evaluates; neither the binding nor the edit door, which reads
+# no value, pre-empts it.
+crossed = Doc()
+pair = crossed.insert(
+    Node.profile(
+        [circle((0 * m, 0 * m), 1 * m), circle((1 * m, 0 * m), 1 * m)],
+    )
+)
 try:
-    evaluate(other).value(pair)
+    evaluate(crossed).value(pair)
     raise AssertionError("that profile should not have validated")
 except EvaluationError as refusal:
     assert refusal.kind == "profile"
@@ -1478,13 +1511,15 @@ body.validate()
 ### Chamfering
 
 `Node.chamfer(target, distance, selection)` takes a selection as a
-fillet does. **`distance` is a setback**, measured along each face from
-the edge. So at the same number a chamfer removes more than a fillet.
+fillet does. **`distance` is a setback**: on each face the bevel starts
+that far from the edge, in a straight line square to the edge, on a round
+face too. So at the same number a chamfer removes more than a fillet.
 
-It takes an edge between two planes, a full circle where a cylinder
-meets a plane square to its axis, part of such a circle between flat
-faces through its axis, or a rounded outline of lines and arcs
-chamfered together. Any other edge of a curved face refuses at
+It takes an edge between two planes, a full circle where two surfaces
+about one axis meet (planes square to it, cylinders, cones, spheres and
+tori), part of such a circle between flat faces through its axis, or a
+rounded outline of lines and arcs chamfered together. Any other edge of
+a curved face refuses at
 `evaluate`.
 
 ```python
@@ -1608,13 +1643,30 @@ assert (
 ### Hollowing a body: shell
 
 `Node.shell(target, thickness, open)` moves every face inward by the
-wall thickness and makes the space inside a cavity. Each face named in
-`open` becomes a rim instead, so a box opened at its top is a cup. With
-none named, the hollow is sealed.
+wall thickness and makes the space inside a cavity. `open` is an
+`Opening`: the faces to open, and how the walls end beside them. Each of
+those faces becomes a rim, so a box opened at its top is a cup. `None`
+opens nothing, and the hollow is sealed.
 
-- **`open` is in order.** Where several named faces lie on one plane,
+- **You say how the walls end.** With `OpeningMode.Flat` every rim lies in
+  the opened face, and it is the one that is built today. `Square` will end
+  each wall straight in from its edge, and `Mitred` on a slope, as the
+  corner of a picture frame is cut; both refuse for now. No mode is
+  assumed for you. `DocEdit.set_shell_open` changes it later.
+- **The faces are in order.** Where several named faces lie on one plane,
   they become one rim, named for the first. On a curved surface that
   wraps round its axis, each keeps a rim of its own name.
+- **A wall that stands up beside the opening keeps its thickness.** Open an
+  L at an inner side, and the space inside goes on under the other leg's
+  wall, whose end faces down into it. The rim is then more than one face.
+- **A rim's name says where it stands.** `Rim` is the face at the opened
+  side's outer boundary, and `HoleRim` the one round its hole. Where a
+  boundary has several faces, or the side several holes, each is a
+  `RimStrip`. The end of a wall that stands up is a `WallEnd`, and so is the
+  end of a pocket's walls. Both are named for the edges round them.
+- **The wall must leave some of the opening.** A side narrower than the wall
+  behind it is filled, and one that the wall just reaches the edge of is
+  touched. Both refuse, and a thinner wall opens them.
 - **Name every face of a surface or none.** Naming one of two faces that
   share a surface refuses, rather than opening both.
 
@@ -1627,6 +1679,8 @@ from pncad import (
     Formula,
     NamePat,
     Node,
+    Opening,
+    OpeningMode,
     OpGroup,
     SegPat,
     SegTag,
@@ -1654,7 +1708,7 @@ box = doc.insert(Node.extrude(square, Formula.length_in(L, m)))
 faces = NamePat.of_kind(EntityKind.Face)
 top = evaluate(doc).select(box, Selector.of(faces.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End))))
 assert len(top) == 1
-cup = doc.insert(Node.shell(box, Formula.length_in(T, m), top))
+cup = doc.insert(Node.shell(box, Formula.length_in(T, m), Opening(top, OpeningMode.Flat)))
 
 # The cavity is (L-2T) x (L-2T) x (L-T): the opened top loses no wall.
 body = evaluate(doc).value(cup).body()
@@ -1672,7 +1726,7 @@ assert len(ev.select(cup, Selector.of(faces.seg(SegPat.group(OpGroup.Shell))))) 
 assert set(ev.all_faces(box)) - set(ev.all_faces(cup)) == set(top)
 
 # A wall that is not a wall is the kernel's refusal, not the binding's.
-flat = doc.insert(Node.shell(box, Formula.length_in(0, m), top))
+flat = doc.insert(Node.shell(box, Formula.length_in(0, m), Opening(top, OpeningMode.Flat)))
 try:
     evaluate(doc).value(flat)
     raise AssertionError("a zero wall should not hollow")
@@ -1800,8 +1854,8 @@ body that it changes has the name that it had before.
 
 A *piece* is what one step of the profile drew. Every authoring call
 hands back its step as `.step`. With `h = call.step`,
-`doc.piece(profile, loop, h.leg)` names the piece. Loop 0 is the outer
-one, and the holes follow in order. A leg has `.leg`. A fillet has
+`doc.piece(profile, loop, h.leg)` names the piece. Loops count from 0,
+in the order the profile was given them. A leg has `.leg`. A fillet has
 `.run_in` and `.arc`, and `.run_out` where its arrival is an arc. A
 `circle`, `circle_split`, `ellipse` or `rectangle` has `.piece(k)`. The straight
 run after a fillet is the `.leg` of the step that draws it.
@@ -1813,6 +1867,8 @@ from pncad import (
     Doc,
     Formula,
     Node,
+    Opening,
+    OpeningMode,
     start,
     Pose2Def,
     Start,
@@ -1846,7 +1902,7 @@ ring = doc.insert(
 def piece(leg):
     return doc.piece(profile, 0, leg.step.leg)
 
-cup = doc.insert(Node.shell(doc.output(ring, 0), Formula.length_in(T, m), [band(ring, piece(top))]))
+cup = doc.insert(Node.shell(doc.output(ring, 0), Formula.length_in(T, m), Opening([band(ring, piece(top))], OpeningMode.Flat)))
 rolled = doc.insert(
     Node.fillet(doc.output(ring, 0), Formula.length_in(T, m), [band_rim(ring, piece(top)), band_rim(ring, piece(section))])
 )
