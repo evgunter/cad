@@ -269,7 +269,7 @@ impl ScrewNet {
         // `s·l − k·l²` is what it keeps off by within a bend of `k`, and most at
         // `s/2k`, where the charge of a bend reads it too.
         let steep = point(certified_lo(slope.abs()));
-        let peak = if bend.lo() > 0.0 {
+        let peak = if certified_lo(bend) > 0.0 {
             certified_lo(steep / (bend * Interval::integer(2)))
         } else {
             reach

@@ -4219,8 +4219,9 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// An edge with no such record that its departure reads on the face is on
 /// it as well, where its direction ties: its stretch from the vertex to
 /// its next meeting with the face lies there, and a descent would ask its
-/// bend, which a spline has no bound for. No departure reads against a
-/// spline, cone or spindle face, and that each of the edge's own faces is
+/// bend, which a spline has no bound for. No departure reads an edge on a
+/// spline, cone or spindle face, and of a spline's only a screw's wall has one
+/// that reads a side; that each of the edge's own faces is
 /// on another surface is not checked here (the crate README's *Not yet*
 /// beside the rule).
 pub(super) fn side_read<T: geom_brep::ScalarLanes>(
@@ -4689,7 +4690,7 @@ pub(super) fn flat_divider_departure<T: geom_brep::ScalarLanes>(
         Which::Start => (&carried.start, s.start, s.start_reach),
         Which::End => (&carried.end, s.end, s.end_reach),
     };
-    let flat = matches!(carried.face, Some(geom::Surface::Plane(_)));
+    let flat = matches!(carried.face, Some(geom::Surface::Plane { .. }));
     if curve.is_some() || !flat || !matches!(reach, BoundSupport::Bisector { .. }) {
         return None;
     }

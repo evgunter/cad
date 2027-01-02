@@ -286,12 +286,11 @@ impl<T: Decide> Sector<T> {
                 StarFace::Apex(apex) => apex.ruling_from(start, angle),
             }
         };
-        Some(
-            dividers(around, ray, end, (reach, band))?
-                .into_iter()
-                .map(ray)
-                .collect(),
-        )
+        let placed = |around: Around| dividers(&around, ray, end, (reach, band));
+        // Where no cut clears another face's charged bend, one that clears its
+        // tangent plane is still the better.
+        let placed = placed(around.read_by(&self.bend)).or_else(|| placed(around.uncharged()));
+        Some(placed?.into_iter().map(ray).collect())
     }
 }
 
@@ -517,8 +516,9 @@ impl<T: Decide> Star<T> {
     /// The corners with a divider in doubt ([`Around::doubts`]), as
     /// [`Self::dividers`] names them.
     pub(super) fn doubted(&self, around: &Around, band: Band) -> Vec<usize> {
+        let read = |corner: usize| around.read_by(&self.sectors[corner].bend);
         let doubts = |(corner, bound): (usize, &Bound<T>)| match bound.leaves {
-            Leaves::Divider(d) => around
+            Leaves::Divider(d) => read(corner)
                 .doubts(bound.dir.get(), d.section, d.seam, band)
                 .then_some(corner),
             Leaves::Edge(_) => None,

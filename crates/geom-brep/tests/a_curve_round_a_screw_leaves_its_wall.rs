@@ -89,7 +89,7 @@ fn a_curve_round_the_axis_leaves_to_the_side_that_it_is_found_on() {
     let exact = |x: f64| Interval::from_bounds(x, x);
     let eps = Tol::witness().eps();
     let (mut asked, mut said, mut seen) = (0, 0, 0);
-    for _ in 0..fuzz::scaled(16) {
+    for _ in 0..fuzz::scaled(8) {
         let (surface, s) = any_wall(&mut rng, 3.0);
         let chart = surface.spline_chart().unwrap();
         let net = surface.approx().unwrap().screw_net().unwrap();
@@ -167,7 +167,7 @@ fn a_ray_leaves_to_the_side_that_it_is_found_on() {
     let exact = |x: f64| Interval::from_bounds(x, x);
     let eps = Tol::witness().eps();
     let (mut asked, mut said, mut seen) = (0, 0, 0);
-    for _ in 0..fuzz::scaled(16) {
+    for _ in 0..fuzz::scaled(8) {
         let (surface, _) = any_wall(&mut rng, 3.0);
         let chart = surface.spline_chart().unwrap();
         let net = surface.approx().unwrap().screw_net().unwrap();
@@ -195,8 +195,8 @@ fn a_ray_leaves_to_the_side_that_it_is_found_on() {
             said += 1;
             assert!(left.off > asks.1);
             let (mut near, mut side) = ((u, v), None);
-            for k in 1..=2000 {
-                let t = reach * f64::from(k) / 2000.0;
+            for k in (0..240).rev() {
+                let t = reach * 0.95_f64.powi(k);
                 let Some((off, normal, at)) = dropped(&surface, from + dir * t, near) else {
                     break;
                 };

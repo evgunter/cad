@@ -1024,7 +1024,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         let face = glued(own).then_some(contact.face);
         super::sectors::PartnerGlue::of_one_carrier(face.into_iter().collect())
     };
-    let around = crate::star::Around::face(n_pierced.vec(), crate::star::curves(pierced_surface));
+    let around =
+        crate::star::Around::face(n_pierced.vec(), crate::star::curves(pierced_surface, p));
     let sectors = build_sectors(
         orbit_body,
         piercing,

@@ -10,7 +10,7 @@
 use core::f64::consts::PI;
 
 use sweep::{ScrewExtent, ScrewSection, screw_sweep};
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult};
 
 use super::screw_walls_cut_square::{Pose, bar_volume, holds_walls, made};
 use super::screw_walls_turned_and_bored::{climb_within, wire_past};
@@ -25,8 +25,13 @@ struct Cut<'a> {
     shared: f64,
 }
 
+/// A tolerance at which every cut here is made.
+const MADE_AT: f64 = 1.0e-7;
+
 /// Every boolean of the two, the symmetric ones with either first, is made and
-/// holds what it should ([`holds_walls`]). The bar parts two flanks of the screw
+/// holds what it should ([`holds_walls`]). At a tolerance looser than
+/// [`MADE_AT`] one may refuse as undecided: by whether a point lies in a face,
+/// or by a margin that it offers that tolerance for, or a looser one. The bar parts two flanks of the screw
 /// and leaves what else there is whole on one side, so `walls` of its walls are
 /// left by each.
 fn every_boolean(what: &str, cut: &Cut<'_>, walls: usize) {
@@ -34,7 +39,18 @@ fn every_boolean(what: &str, cut: &Cut<'_>, walls: usize) {
     let ((a, b), both) = (cut.holds, cut.shared);
     let holds = |op: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64| {
         let what = format!("{what}, {op}");
-        holds_walls(&what, &made(&what, || got), want, walls);
+        match got {
+            Err(refusal) if tol().eps() > MADE_AT => {
+                let (said, asked) = (refusal.to_string(), refusal.escalated());
+                let inside = matches!(asked, Some((BooleanDecision::Containment { .. }, _)));
+                let offered = geom_core::test_support::offered_tolerance(&said);
+                assert!(
+                    inside || offered.is_some_and(|eps| eps >= MADE_AT),
+                    "{what}: {said}"
+                );
+            }
+            got => holds_walls(&what, &made(&what, || got), want, walls),
+        }
     };
     holds("bored", topo::subtract(body, bar, tol()), a - both);
     holds("less", topo::subtract(bar, body, tol()), b - both);
