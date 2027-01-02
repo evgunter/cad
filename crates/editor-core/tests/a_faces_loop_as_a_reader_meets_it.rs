@@ -567,7 +567,7 @@ pub(crate) fn filleted_box(within: f64) -> Fixture {
 }
 
 /// Two straights `L` = 2 long, `D` = 2 apart, joined by half circles.
-fn stadium(within: f64) -> Fixture {
+pub(crate) fn stadium(within: f64) -> Fixture {
     let doc = ProfileDoc::empty_derived("loop-stadium", Tol::witness());
     let (doc, long) = var(doc, "L", 2.0, within);
     let (doc, wide) = var(doc, "D", 2.0, within);

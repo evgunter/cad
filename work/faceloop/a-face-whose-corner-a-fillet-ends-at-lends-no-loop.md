@@ -2,8 +2,9 @@
 id: a-face-whose-corner-a-fillet-ends-at-lends-no-loop
 kind: issue
 title: A face at whose corner another edge ends lends no loop, and a filleted box's side walls are such faces
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 branch: faceloop/blended-corners
@@ -43,3 +44,17 @@ The first is the smaller, and is what this row's cost is for.
 Done when each side wall of that box lends its outline, at every scalar, and a
 smooth joint at such a vertex still refuses or is read as smooth, and never as
 a corner.
+
+## Built (2027-01-02)
+
+The first reading. Where no one edge lies between the two walls,
+`topo::face_loop_joints` reads the sine between the loop's two sides at the
+vertex, about the face's normal, at the lesser of their reaches
+(`JointTurnRead::Turn`). Decided past the band either way it is a corner, and
+the joint says so by `JointRead::Turn` with no edge between. A turn of zero, a
+turn in the band, and a side whose direction nothing bounds (a spline's)
+refuse as before, and `LoopJointRefusal::Valence` says which (`NoTurn`). So a
+smooth joint or a cusp there is refused, and never read as a corner.
+
+The second reading, what the operation states, is not built: a smooth joint
+at such a vertex still refuses.

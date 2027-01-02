@@ -166,8 +166,8 @@ fn say_joint(
         J::Valence { valence, .. } if valence > 3 => {
             corner(f, a, b);
             let _ = f.write_str(
-                "another edge, often a fillet's, ends at that corner, so how the loop turns does \
-                 not read",
+                "another edge, often a fillet's, ends, and the two sides do not clearly turn \
+                 there, so the loop may run on smoothly or not",
             );
             "draw this loop's sides, or draw on the body before that edge was made"
         }
@@ -175,8 +175,8 @@ fn say_joint(
             corner(f, a, b);
             let _ = write!(
                 f,
-                "the body has {valence} edges and not 3, so no edge between the two walls says \
-                 whether the loop turns"
+                "the body has {valence} edges and not 3, and the two sides do not clearly turn \
+                 there, so the loop may run on smoothly or not"
             );
             "draw this loop's sides"
         }

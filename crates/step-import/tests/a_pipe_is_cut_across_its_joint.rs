@@ -515,7 +515,7 @@ fn a_square_bar_cut_and_united_is_the_bar_again() {
                 topo::face_loop_joints(&whole, f, Band::linear(tol()).unwrap()).unwrap()
             })
             .flat_map(|of_loop| of_loop.joints)
-            .filter(|joint| rows.contains(&joint.between))
+            .filter(|joint| joint.between.is_some_and(|edge| rows.contains(&edge)))
             .map(|joint| joint.kind)
             .collect();
         let of = |kind| joints.iter().filter(|&&k| k == kind).count();

@@ -29,7 +29,7 @@ use topo::AtRestPolicy;
 
 use crate::a_faces_loop_as_a_reader_meets_it::{
     NARROW, a_pipe, at_interval, body, cap, circle, cut, end_cap, extruded, in_the_replay, loops,
-    run, set, slot, table, var,
+    over_the_box, run, set, slot, stadium, table, var,
 };
 use crate::a_profile_holds_its_faces_own_loop::{
     Held, OUTLINE, draw, hole, hole_of, names, near, raised, refused, step_of, volume,
@@ -627,23 +627,153 @@ fn a_rounded_tops_outline_reads_alike_off_its_points() {
     assert_eq!(in_the_replay(&doc, |ev| names(ev, solid)), read);
 }
 
-/// **A corner that another edge ends at says so, by its sides' names**: a
-/// side wall of a box whose uprights and top rim are filleted, where the two
-/// fillets meet beside it.
-#[test]
-fn a_corner_that_a_fillet_ends_at_is_said_by_its_sides() {
+// ---- A corner where another edge ends.
+
+/// A box, 4 by 3 by 1, its uprights filleted at 0.3 and its top's rim then
+/// blended by `round` at 0.1: the document, the box and the blended body. A
+/// section edge of two bands ends at each top corner of each side wall.
+fn a_box_rounded_twice(
+    round: fn(RecipeNodeId, Formula, Vec<StableName>) -> Node<ProfileProgram>,
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("own-loop-fourth", Tol::witness());
     let (doc, plate) = extruded(doc, vec![slot((0.0, 0.0), (4.0, 3.0)).into()], len(1.0));
     let edges = uprights(&doc, plate);
     let (doc, sides) = insert(doc, Node::fillet(plate, len(0.3), edges));
     let ring = loops(&run(&doc), sides, &end_cap(&doc, plate))[0].1.clone();
-    let (doc, rounded) = insert(doc, Node::fillet(sides, len(0.1), ring));
+    let (doc, rounded) = insert(doc, round(sides, len(0.1), ring));
+    (doc, plate, rounded)
+}
+
+/// The four flat side walls of `node` in `doc`.
+fn side_walls(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<StableName> {
+    let walls: Vec<StableName> = (planar(&run(doc), node).into_iter())
+        .filter(|f| matches!(f.path.as_slice(), [RoleSeg::Lateral(_)]))
+        .collect();
+    assert_eq!(walls.len(), 4);
+    walls
+}
+
+/// **A corner is a corner whatever else ends there**: each side wall of a
+/// box whose uprights and then top rim are blended lends its outline, on the
+/// body as built, on its mirror image and on a turned copy.
+#[test]
+fn a_wall_lends_its_outline_where_two_blends_meet_at_its_corner() {
+    for round in [Node::fillet, Node::chamfer] {
+        let (doc, plate, rounded) = a_box_rounded_twice(round);
+        let plane = crate::fixture::plane_on(&doc, plate, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let body = Operand::output(rounded, 0).into();
+        let (doc, image) = insert(doc, Node::Mirror { body, plane });
+        let (doc, turned) =
+            crate::fixture::xform(doc, rounded, [1.0, 2.0, 3.0], [1.0, 1.0, 0.5], 1.1);
+        for (what, node) in [("built", rounded), ("mirrored", image), ("turned", turned)] {
+            let ev = run(&doc);
+            let mut volumes: Vec<f64> = (side_walls(&doc, node).iter())
+                .map(|wall| {
+                    let (doc, _, solid) = whole_raised(&doc, &ev, node, wall, 0);
+                    volume(&run(&doc), solid)
+                })
+                .collect();
+            volumes.sort_by(f64::total_cmp);
+            // What the uprights' blends leave of a wall, by what the rim's does.
+            let (short, long) = (2.4 * 0.9 * 0.25, 3.4 * 0.9 * 0.25);
+            for (read, want) in volumes.into_iter().zip([short, short, long, long]) {
+                near(read, want, what);
+            }
+        }
+    }
+}
+
+/// The same wall at a point, at `Interval` and in the replay. Over a box its
+/// two blends alone take minutes, and a smaller body is read there
+/// ([`a_corner_beside_a_notch_sweeps_alike_at_every_scalar`]).
+#[test]
+fn a_wall_beside_two_blends_reads_alike_off_its_points() {
+    let (doc, _, rounded) = a_box_rounded_twice(Node::fillet);
+    let wall = side_walls(&doc, rounded).remove(0);
+    let (doc, _, solid) = whole_raised(&doc, &run(&doc), rounded, &wall, 0);
+    let read = names(&run(&doc), solid);
+    assert_eq!(names(&at_interval(&doc), solid), read);
+    assert_eq!(in_the_replay(&doc, |ev| names(ev, solid)), read);
+}
+
+/// `prism` with a wedge cut out of its front wall `y = 0`, its point at the
+/// wall's top edge at `(x, 0, 1)`: three more edges end there, and the top
+/// keeps its outline.
+fn notched(doc: ProfileDoc, prism: RecipeNodeId, x: f64) -> (ProfileDoc, RecipeNodeId) {
+    let wedge = LoopProgram::polygon([(0.0, 0.0), (-0.3, 0.4), (-0.1, 0.4)]).unwrap();
+    let (doc, tool) = extruded(doc, vec![wedge.into()], len(0.6));
+    let down = editor_core::rotate_then_translate(
+        [1.0, 0.0, 0.0],
+        -0.75 * PI,
+        [x, 0.0, 1.0],
+        crate::fixture::band(),
+    )
+    .unwrap();
+    let (doc, tool) = against(doc, prism, tool, &down);
+    insert(
+        doc,
+        Node::Subtract {
+            from: prism.into(),
+            tool: tool.into(),
+        },
+    )
+}
+
+/// How many edges of `node` end at the notch's point at `x` ([`notched`]).
+fn edges_at_the_notch(ev: &Evaluation<f64>, node: RecipeNodeId, x: f64) -> usize {
+    let b = body(ev, node);
+    let there = |v| {
+        let p = topo::readback::vertex_point(b, v).unwrap();
+        (p.x - x).abs() + p.y.abs() + (p.z - 1.0).abs() < 1e-6
+    };
+    (b.edges())
+        .filter(|&(e, _)| {
+            let (p, q) = b.edge_vertices(e).unwrap();
+            there(p) || there(q)
+        })
+        .count()
+}
+
+/// **One corner at every scalar**: a prism's top, at whose corner three
+/// edges of a notch end beside the prism's own three.
+#[test]
+fn a_corner_beside_a_notch_sweeps_alike_at_every_scalar() {
+    let doc = ProfileDoc::empty_derived("own-loop-notched", Tol::witness());
+    let (doc, h) = var(doc, "h", 2.0, NARROW);
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
+    let chain = vec![
+        ProgramStep::Start(len2([0.0, 0.0])),
+        to(len(0.0), h.clone()),
+        to(len(-2.0), h),
+        to(len(-2.0), len(0.0)),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let (doc, prism) = extruded(doc, vec![LoopProgram::Chain(chain).into()], len(1.0));
+    let (doc, body) = notched(doc, prism, 0.0);
     let ev = run(&doc);
-    let side = (planar(&ev, rounded).into_iter())
-        .find(|f| matches!(f.path.as_slice(), [RoleSeg::Lateral(_)]))
-        .unwrap();
-    let edges = loops(&ev, rounded, &side)[0].1.clone();
-    let (doc, profile) = draw(&doc, rounded, &side, vec![OUTLINE]).unwrap();
+    assert_eq!(edges_at_the_notch(&ev, body, 0.0), 6);
+    let top = end_cap(&doc, prism);
+    let (doc, _, solid) = whole_raised(&doc, &ev, body, &top, 0);
+    let ev = run(&doc);
+    near(volume(&ev, solid), 4.0 * 0.25, "the top's prism");
+    let read = names(&ev, solid);
+    assert_eq!(names(&at_interval(&doc), solid), read);
+    assert_eq!(over_the_box(&doc, |ev| names(ev, solid)), read);
+    assert_eq!(in_the_replay(&doc, |ev| names(ev, solid)), read);
+}
+
+/// **A smooth joint where other edges end is no corner**: the same notch in
+/// a stadium, where its straight runs on into its half circle. The refusal
+/// names the joint by its two sides and says what to do.
+#[test]
+fn a_smooth_joint_beside_a_notch_is_refused_by_its_sides() {
+    let stadium = stadium(NARROW);
+    let (doc, body) = notched(stadium.doc, stadium.node, 2.0);
+    let ev = run(&doc);
+    assert_eq!(edges_at_the_notch(&ev, body, 2.0), 6);
+    let edges = loops(&ev, body, &stadium.face)[0].1.clone();
+    assert_eq!(edges.len(), 4, "the top keeps its outline");
+    let (doc, profile) = draw(&doc, body, &stadium.face, vec![OUTLINE]).unwrap();
     let (loop_, of, fault) = refused(&doc, profile);
     assert_eq!((loop_, of), (0, FaceLoopKind::Outline));
     let FaceLoopFault::Joint {
@@ -656,15 +786,18 @@ fn a_corner_that_a_fillet_ends_at_is_said_by_its_sides() {
     };
     assert!(matches!(
         *unread,
-        topo::LoopJointRefusal::Valence { valence: 4, .. }
+        topo::LoopJointRefusal::Valence {
+            valence: 6,
+            turn: topo::NoTurn::Straight(_),
+            ..
+        }
     ));
     let at = edges.iter().position(|e| *e == *between[0]).unwrap();
     assert_eq!(*between[1], edges[(at + 1) % edges.len()]);
     let said = why(&run(&doc), profile);
     for words in [
-        "where the surviving part of the trim edge on the side wall",
-        "meets the mate-side trim edge of the blend band",
-        "another edge, often a fillet's, ends at that corner",
+        "the two sides do not clearly turn there",
+        "draw this loop's sides, or draw on the body before that edge was made",
     ] {
         assert!(said.contains(words), "{said}");
     }

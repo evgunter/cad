@@ -6522,6 +6522,7 @@ fn face_loop() -> Vec<(String, NodeErrorKind)> {
                 arriving: edge,
                 leaving: edge,
                 valence: 4,
+                turn: topo::NoTurn::Unread,
             }),
         ),
         (

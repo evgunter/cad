@@ -404,7 +404,7 @@ fn a_caps_joints_and_the_demanded_description_are_the_bands() {
             let joint = loops
                 .iter()
                 .flat_map(|l| &l.joints)
-                .find(|j| j.between == edge)
+                .find(|j| j.between == Some(edge))
                 .expect("a joint at the foot");
             assert_eq!(joint.kind, kind, "{form:?}: {joint:?}");
             let demanded = topo::edge_wedge_description(&of.body, edge, band());

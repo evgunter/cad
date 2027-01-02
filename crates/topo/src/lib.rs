@@ -2123,8 +2123,8 @@ pub mod validate;
 pub use edge_wedge::{edge_faces_run_on, edge_wedge, edge_wedge_description, edge_wedge_walk};
 mod loop_joints;
 pub use loop_joints::{
-    JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
-    one_loop_joints,
+    JointRead, JointTurnRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, NoTurn,
+    face_loop_joints, one_loop_joints,
 };
 mod rest_facts;
 pub use rest_facts::{

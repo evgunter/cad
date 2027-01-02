@@ -18,10 +18,31 @@
 //! read over ([`LoopJointRefusal::Unread`]). A stored `Intersection`
 //! states where the edge lies and not how the walls meet along it, so it
 //! answers nothing here.
+//!
+//! **Where no one edge lies between the two walls** (another edge ends at
+//! the vertex too, as the one between two blends does), nothing there
+//! states the joint, and the loop's own turn is read: the sine between the
+//! two sides where they leave the vertex, about the face's normal, over the
+//! part where both run. Decided past the band, it is a corner
+//! ([`JointRead::Turn`]), whatever else ends there. It decides nothing else:
+//! a turn of zero is a smooth joint or a cusp, and one in the band may be
+//! either or a slight corner, so both refuse ([`LoopJointRefusal::Valence`]).
 
-use geom_core::Band;
+use geom_core::{Band, Indeterminate, MarginDiag, Sign};
 
 use crate::{Body, EdgeKey, FaceKey, LoopKey, LoopRole, VertexKey};
+
+geom_core::decisions! {
+    /// Whether a loop turns at a vertex where no one edge lies between its
+    /// two walls.
+    pub enum JointTurnRead {
+        /// The sine between the two sides, about the face's normal, levered
+        /// at the lesser of their reaches from the vertex, metres.
+        Turn,
+        /// That turn's two readings disagree.
+        TurnStraddle,
+    }
+}
 
 /// **What a loop's joint is**: the two loop edges meet at a corner, run
 /// on through it tangentially, or turn back on each other there.
@@ -49,6 +70,9 @@ pub enum JointRead {
     /// The whole-edge fold decided it ([`crate::edge_wedge()`]), on a
     /// margin.
     Fold(geom_brep::WedgeClass),
+    /// No one edge lies between the walls, and the turn between the loop's
+    /// own two sides decided it, on a margin: a corner, always.
+    Turn,
 }
 
 /// **One joint of a face's loop** ([`face_loop_joints`]).
@@ -61,8 +85,9 @@ pub struct LoopJoint {
     /// The loop edge that leaves it.
     pub leaving: EdgeKey,
     /// The edge between the two loop edges' walls: the faces across
-    /// `arriving` and across `leaving`.
-    pub between: EdgeKey,
+    /// `arriving` and across `leaving`. `None` where no one edge does, and
+    /// the joint was read off the loop's own turn ([`JointRead::Turn`]).
+    pub between: Option<EdgeKey>,
     /// What the joint is.
     pub kind: LoopJointKind,
     /// Where `kind` was read.
@@ -102,8 +127,9 @@ pub enum LoopJointRefusal {
         edge: EdgeKey,
     },
     /// The vertex meets other than three edges, so no one edge lies
-    /// between the two loop edges' walls (a slot ending on the face's
-    /// rim, a cone's apex).
+    /// between the two loop edges' walls (a fillet's edge ending at the
+    /// corner, a cone's apex), and the turn between the two does not read
+    /// as a corner.
     Valence {
         /// The vertex.
         vertex: VertexKey,
@@ -114,6 +140,8 @@ pub enum LoopJointRefusal {
         /// How many half-edges leave the vertex (its orbit's length): an
         /// edge meeting it counts once per end there.
         valence: usize,
+        /// What the turn between the two loop edges read.
+        turn: NoTurn,
     },
     /// The fold's class of the edge between the walls is neither a
     /// decided crease nor a seam, where that edge states no tangency; or
@@ -144,6 +172,22 @@ pub enum LoopJointRefusal {
         /// The edge between their walls.
         between: EdgeKey,
     },
+}
+
+/// **Why the turn between a loop's two sides is no decided corner**
+/// ([`LoopJointRefusal::Valence`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NoTurn {
+    /// The sides leave the vertex along one line: they run on smoothly, or
+    /// turn straight back on each other.
+    Straight(MarginDiag),
+    /// The turn is in the band: a slight corner and a smooth joint look
+    /// alike there.
+    InBand(Indeterminate),
+    /// There is no turn to read: a side has no certified curve, or lies on a
+    /// spline, whose certificate bounds where it lies and not which way it
+    /// heads; or the face has no one normal at the vertex.
+    Unread,
 }
 
 impl LoopJointRefusal {
@@ -187,11 +231,20 @@ impl core::fmt::Display for LoopJointRefusal {
                 arriving,
                 leaving,
                 valence,
-            } => write!(
-                f,
-                "{vertex}, where {arriving} meets {leaving}, meets {valence} edges, not 3: no \
-                 one edge lies between their walls"
-            ),
+                turn,
+            } => {
+                write!(
+                    f,
+                    "{vertex}, where {arriving} meets {leaving}, meets {valence} edges, not 3: \
+                     no one edge lies between their walls, and "
+                )?;
+                match turn {
+                    NoTurn::Straight(_) | NoTurn::InBand(_) => {
+                        write!(f, "the two do not clearly turn there")
+                    }
+                    NoTurn::Unread => write!(f, "how the two turn there has no reading"),
+                }
+            }
             Self::Undecided {
                 vertex,
                 arriving,
@@ -257,7 +310,7 @@ pub fn face_loop_joints<T: crate::props::AtRestPolicy>(
 ) -> Result<Vec<LoopJoints>, LoopJointRefusal> {
     let view = body.face(face).ok_or(LoopJointRefusal::NoFace { face })?;
     view.cycle_loops()
-        .map(|(cycle, role)| joints_of(body, cycle, role, band))
+        .map(|(cycle, role)| joints_of(body, (face, cycle, role), band))
         .collect()
 }
 
@@ -281,15 +334,14 @@ pub fn one_loop_joints<T: crate::props::AtRestPolicy>(
     let view = body.face(face).ok_or(LoopJointRefusal::NoFace { face })?;
     view.cycle_loops()
         .find(|(cycle, _)| cycle.key() == of)
-        .map(|(cycle, role)| joints_of(body, cycle, role, band))
+        .map(|(cycle, role)| joints_of(body, (face, cycle, role), band))
         .transpose()
 }
 
-/// The joints of one loop, at the start of each of its half-edges.
+/// The joints of one loop of `face`, at the start of each of its half-edges.
 fn joints_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    cycle: crate::live::CycleLoop<'_, T>,
-    role: LoopRole,
+    (face, cycle, role): (FaceKey, crate::live::CycleLoop<'_, T>, LoopRole),
     band: Band,
 ) -> Result<LoopJoints, LoopJointRefusal> {
     let walk = cycle.edges();
@@ -310,7 +362,7 @@ fn joints_of<T: crate::props::AtRestPolicy>(
         .enumerate()
         .map(|(i, leaving)| {
             let arriving = &walk[(i + walk.len() - 1) % walk.len()];
-            joint(body, arriving, leaving, band)
+            joint(body, face, (arriving, leaving), band)
         })
         .collect::<Result<_, _>>()?;
     Ok(LoopJoints {
@@ -320,11 +372,14 @@ fn joints_of<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// The joint where loop member `arriving` hands on to `leaving`.
+/// The joint where `face`'s loop member `arriving` hands on to `leaving`.
 fn joint<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
-    arriving: &crate::live::EdgeMember<'_, T>,
-    leaving: &crate::live::EdgeMember<'_, T>,
+    face: FaceKey,
+    (arriving, leaving): (
+        &crate::live::EdgeMember<'_, T>,
+        &crate::live::EdgeMember<'_, T>,
+    ),
     band: Band,
 ) -> Result<LoopJoint, LoopJointRefusal> {
     let vertex = leaving.half.start;
@@ -337,12 +392,23 @@ fn joint<T: crate::props::AtRestPolicy>(
         .filter(|&he| he != leaving.he && he != back)
         .collect();
     let (&[third], 3) = (others.as_slice(), orbit.len()) else {
-        return Err(LoopJointRefusal::Valence {
-            vertex,
-            arriving: arriving_edge,
-            leaving: leaving_edge,
-            valence: orbit.len(),
-        });
+        return match turns(body, (face, vertex), (leaving.he, back), band) {
+            Ok(()) => Ok(LoopJoint {
+                vertex,
+                arriving: arriving_edge,
+                leaving: leaving_edge,
+                between: None,
+                kind: LoopJointKind::Corner,
+                read: JointRead::Turn,
+            }),
+            Err(turn) => Err(LoopJointRefusal::Valence {
+                vertex,
+                arriving: arriving_edge,
+                leaving: leaving_edge,
+                valence: orbit.len(),
+                turn,
+            }),
+        };
     };
     let between = crate::live::proven(&body.half_edges, third, crate::EntityId::HalfEdge).edge;
     let (kind, read) = wedge_of(body, between, band).map_err(|no| match no {
@@ -364,10 +430,57 @@ fn joint<T: crate::props::AtRestPolicy>(
         vertex,
         arriving: arriving_edge,
         leaving: leaving_edge,
-        between,
+        between: Some(between),
         kind,
         read,
     })
+}
+
+/// **Whether `face`'s two sides out of `vertex` cross there**, `out` the one
+/// that leaves it and `back` the one that arrives, walked backwards: `Ok`
+/// where their turn about the face's normal is decided, whichever way.
+///
+/// The arm is the lesser of the two sides' reaches, and a sign is definite
+/// only where it is at both of the arm's bounds
+/// ([`geom_brep::sector_shape::CornerArm`]).
+fn turns<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (face, vertex): (FaceKey, VertexKey),
+    (out, back): (crate::HalfEdgeKey, crate::HalfEdgeKey),
+    band: Band,
+) -> Result<(), NoTurn> {
+    use crate::face_normal::{NormalAtError, face_outward_normal_at};
+    let leaves = |he| {
+        let edge = crate::live::proven(&body.half_edges, he, crate::EntityId::HalfEdge).edge;
+        let curve = body.edge(edge).and_then(|e| e.certified());
+        match curve.ok_or(NoTurn::Unread)?.carrier() {
+            geom::Curve3::Line(_)
+            | geom::Curve3::Circle(_)
+            | geom::Curve3::Ellipse(_)
+            | geom::Curve3::Spiric { .. } => {}
+            geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => return Err(NoTurn::Unread),
+        }
+        crate::star::Departure::of(body, vertex, he).map_err(|_| NoTurn::Unread)
+    };
+    let (out, back) = (leaves(out)?, leaves(back)?);
+    let at = body.resolve_vertex_point(vertex, crate::live::Proven);
+    let normal = match face_outward_normal_at(body, face, at, band) {
+        Ok(Some(normal)) => normal.vec(),
+        Err(NormalAtError::Escalated { diag, .. }) => return Err(NoTurn::InBand(diag)),
+        Ok(None) | Err(_) => return Err(NoTurn::Unread),
+    };
+    let sine = normal.dot(out.dir().get().cross(back.dir().get()));
+    let read = geom_brep::sector_shape::CornerArm::of(out.reach(), back.reach())
+        .decide_levered_reading(
+            (JointTurnRead::Turn, JointTurnRead::TurnStraddle),
+            sine,
+            band,
+        )
+        .map_err(|e| NoTurn::InBand(e.erased()))?;
+    match read.sign {
+        Sign::Positive | Sign::Negative => Ok(()),
+        Sign::Zero => Err(NoTurn::Straight(read.margin)),
+    }
 }
 
 /// Why an edge between two walls makes no joint ([`wedge_of`]).
@@ -417,7 +530,7 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
 mod tests {
     use geom_core::{Band, Interval, Point3, Tol};
 
-    use super::{JointRead, LoopJointKind, LoopJointRefusal, face_loop_joints};
+    use super::{JointRead, LoopJointKind, LoopJointRefusal, NoTurn, face_loop_joints};
     use crate::euler::MevSite;
     use crate::test_support_fixtures::{FaceGeometry, geometric_cube, identity_map, prism_ops};
 
@@ -446,13 +559,14 @@ mod tests {
                     JointRead::Fold(geom_brep::WedgeClass::Crease),
                     "{face}: {joint:?}"
                 );
-                let (a, b) = body.edge_vertices(joint.between).unwrap();
+                let between = joint.between.expect("three edges meet at a corner");
+                let (a, b) = body.edge_vertices(between).unwrap();
                 assert!(
                     joint.vertex == a || joint.vertex == b,
                     "{face}: the edge between the walls meets the joint's vertex: {joint:?}"
                 );
                 assert!(
-                    joint.between != joint.arriving && joint.between != joint.leaving,
+                    between != joint.arriving && between != joint.leaving,
                     "{face}: the edge between the walls is no loop edge: {joint:?}"
                 );
             }
@@ -469,11 +583,11 @@ mod tests {
         a_scaffolded_cube_reads_its_corners_off_the_fold::<Interval>();
     }
 
-    /// **A strut planted at a cube's corner** makes two refusals: the
-    /// face whose loop it lies in passes it twice, a slit; each other
-    /// face at the corner meets four edges there.
+    /// **A strut planted at a cube's corner** is a slit on the face whose
+    /// loop it lies in, which passes it twice. Each other face at the corner
+    /// meets four edges there, and turns as it did.
     #[test]
-    fn a_strut_at_a_corner_is_a_slit_on_its_face_and_a_fourth_edge_on_the_others() {
+    fn a_strut_at_a_corner_is_a_slit_on_its_face_and_leaves_the_others_their_corner() {
         let tol = Tol::witness();
         let mut cube = geometric_cube::<f64>(tol);
         let he = cube.mefs[1].he_plus;
@@ -510,25 +624,124 @@ mod tests {
                 continue;
             }
             others += 1;
-            match face_loop_joints(body, face, band()) {
-                Err(LoopJointRefusal::Valence {
-                    vertex, valence, ..
-                }) => {
-                    assert_eq!((vertex, valence), (base, 4), "{face}");
-                }
-                other => panic!("{face} refuses the strut's corner: {other:?}"),
+            let loops = face_loop_joints(body, face, band()).expect("every joint reads");
+            for joint in &loops[0].joints {
+                let by_turn = joint.vertex == base;
+                assert_eq!(joint.kind, LoopJointKind::Corner, "{face}: {joint:?}");
+                assert_eq!(joint.read == JointRead::Turn, by_turn, "{face}: {joint:?}");
+                assert_eq!(joint.between.is_none(), by_turn, "{face}: {joint:?}");
             }
         }
         assert_eq!(others, 2, "two other faces meet the strut's corner");
     }
 
+    /// How the cap of a prism on `profile` reads at the profile's second
+    /// corner, where a strut hanging in the wall beside it is a fourth edge:
+    /// the joint's kind and read, or why its turn is none.
+    fn beside_a_strut<T: geom_core::Decide + crate::props::AtRestPolicy>(
+        profile: &[(f64, f64)],
+    ) -> Result<(LoopJointKind, JointRead), NoTurn> {
+        let tol = Tol::witness();
+        let mut body = crate::Body::<T>::new();
+        let ops = prism_ops(
+            &mut body,
+            profile,
+            (0.0, 1.0),
+            identity_map,
+            FaceGeometry::Certified,
+            tol,
+        );
+        let (x, y) = profile[1];
+        let at = ops.struts[1].vertex;
+        let wall = (body
+            .face(ops.sides[0].face)
+            .unwrap()
+            .half_edges()
+            .into_iter())
+        .find(|&he| body.get_half_edge(he).unwrap().start == at)
+        .expect("the wall before the corner ends at it");
+        let end = Point3::new(
+            T::from_f64(0.5 * (profile[0].0 + x)),
+            T::from_f64(0.5 * (profile[0].1 + y)),
+            T::from_f64(0.5),
+        );
+        body.mev_line(
+            MevSite::Fan {
+                he1: wall,
+                he2: wall,
+            },
+            end,
+            tol,
+        )
+        .unwrap();
+        match face_loop_joints(&body, ops.seed.face, band()) {
+            Ok(loops) => {
+                let joint = (loops[0].joints.iter())
+                    .find(|j| j.vertex == at)
+                    .expect("a joint at the strut");
+                assert_eq!(joint.between, None, "{joint:?}");
+                Ok((joint.kind, joint.read))
+            }
+            Err(LoopJointRefusal::Valence {
+                vertex,
+                valence,
+                turn,
+                ..
+            }) => {
+                assert_eq!((vertex, valence), (at, 4));
+                Err(turn)
+            }
+            Err(other) => panic!("the strut's vertex meets four edges: {other}"),
+        }
+    }
+
+    /// **Where another edge ends at the joint, only a decided turn is a
+    /// corner**, convex or reflex. Two sides that run on along one line, or
+    /// turn straight back along it, have no turn, and one a few ε off
+    /// straight is in band: none of them is read as a corner.
+    fn a_turn_beside_a_fourth_edge_is_a_corner_only_where_decided<
+        T: geom_core::Decide + crate::props::AtRestPolicy,
+    >() {
+        let corner = Ok((LoopJointKind::Corner, JointRead::Turn));
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        assert_eq!(beside_a_strut::<T>(&square), corner, "square");
+        let reflex = [(0.0, 0.0), (1.0, 0.0), (2.0, -1.0), (2.0, 1.0), (0.0, 1.0)];
+        assert_eq!(beside_a_strut::<T>(&reflex), corner, "reflex");
+        let eps = Tol::witness().eps();
+        let bent = |off: f64| [(0.0, 0.0), (1.0, 0.0), (2.0, off), (2.0, 1.0), (0.0, 1.0)];
+        for side in [1.0, -1.0] {
+            let slight = beside_a_strut::<T>(&bent(100.0 * side * eps));
+            assert_eq!(slight, corner, "past the band");
+            let within = beside_a_strut::<T>(&bent(4.0 * side * eps));
+            assert!(matches!(within, Err(NoTurn::InBand(_))), "{within:?}");
+        }
+        let on = beside_a_strut::<T>(&bent(0.0));
+        assert!(matches!(on, Err(NoTurn::Straight(_))), "on: {on:?}");
+        let back = [(0.0, 0.0), (2.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let back = beside_a_strut::<T>(&back);
+        assert!(matches!(back, Err(NoTurn::Straight(_))), "back: {back:?}");
+    }
+
+    #[test]
+    fn a_turn_beside_a_fourth_edge_is_a_corner_only_where_decided_at_f64() {
+        a_turn_beside_a_fourth_edge_is_a_corner_only_where_decided::<f64>();
+    }
+
+    #[test]
+    fn a_turn_beside_a_fourth_edge_is_a_corner_only_where_decided_at_interval() {
+        a_turn_beside_a_fourth_edge_is_a_corner_only_where_decided::<Interval>();
+    }
+
     /// **A pillow's vertex meets two edges**: no edge lies between the
-    /// two walls, so the read refuses at the first joint.
+    /// two walls, and a face with no surface has no turn, so the read
+    /// refuses at the first joint.
     #[test]
     fn a_pillows_vertex_of_two_edges_is_refused() {
         let pillow = crate::fixtures::ngon_pillow(3, Tol::witness());
         match face_loop_joints(&pillow.body, pillow.face_a, band()) {
-            Err(LoopJointRefusal::Valence { valence, .. }) => assert_eq!(valence, 2),
+            Err(LoopJointRefusal::Valence { valence, turn, .. }) => {
+                assert_eq!((valence, turn), (2, NoTurn::Unread));
+            }
             other => panic!("the pillow's face refuses: {other:?}"),
         }
     }
@@ -589,7 +802,7 @@ mod tests {
         let straight = loops[0]
             .joints
             .iter()
-            .find(|j| j.between == ops.struts[1].edge)
+            .find(|j| j.between == Some(ops.struts[1].edge))
             .expect("a joint at the straight run's strut");
         assert_eq!(straight.kind, LoopJointKind::Tangent, "{straight:?}");
         assert!(

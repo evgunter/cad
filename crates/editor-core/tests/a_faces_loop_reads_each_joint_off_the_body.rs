@@ -244,6 +244,7 @@ enum Read {
     OneSurface,
     Stored,
     Fold,
+    Turn,
 }
 
 /// A loop's role and each of its joints' kind and read.
@@ -291,6 +292,7 @@ fn joints<T: geom_core::Decide + topo::AtRestPolicy>(
                         JointRead::OneSurface => Read::OneSurface,
                         JointRead::Stored => Read::Stored,
                         JointRead::Fold(_) => Read::Fold,
+                        JointRead::Turn => Read::Turn,
                     };
                     (j.kind, read)
                 })

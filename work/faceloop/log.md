@@ -102,3 +102,10 @@ row's first reading: the turn of the two sides at the corner, where it is
 decided. Difficulty M, a single full review, since a wrong reading would call
 a smooth joint a corner.
 (FACELOOP orchestrator)
+
+## 2027-01-02 — a corner where another edge ends is read off its turn
+
+`a-face-whose-corner-a-fillet-ends-at-lends-no-loop` is built by its first
+reading and closed. The side walls of a box whose uprights and top rim are
+blended lend their outlines. A smooth joint at such a vertex still refuses,
+and wants a statement kept on the body. (the corners' lane)
