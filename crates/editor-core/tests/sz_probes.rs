@@ -154,7 +154,7 @@ fn p4_deletes() {
     why(&step(doc.clone(), DocEdit::DeleteVar { var: s.into() }).0, "size deleted");
     // other doors
     for (w, e) in [
-        ("set value of size", DocEdit::SetVarValue { var: s.into(), value: 1.0 }),
+        ("set value of size", DocEdit::SetVarValue { var: s.into(), value: FreeValue::Continuous(1.0) }),
     ] { println!("{w}: {:?}", doc.apply(&e, Tol::witness()).map(|_| ()).map_err(|e| say(&doc, &e))); }
     println!("size to a length: {:?}", define(&doc, s, VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0))).map(|_| ()).map_err(|e| say(&doc, &e)));
     println!("whole size in a slot: {:?}", doc.apply(&DocEdit::SetParam { node: p, slot: SlotId::Distance, value: Operand::from(s).into(), fresh: vec![] }, Tol::witness()).map(|_| ()).map_err(|e| say(&doc, &e)));
