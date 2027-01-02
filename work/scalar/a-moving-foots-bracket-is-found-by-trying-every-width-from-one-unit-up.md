@@ -42,8 +42,8 @@ and then refuse a foot, or close on another.
 
 **As built.** The search rests on the guess only where bounds on the carrier's derivatives prove the
 residual's slope one sign across the bracket, so that it holds one root at most (`one_root`). Else
-it tries every width in turn. `geom`, `geom-brep` and `profile` ask for 7,430 brackets in their `ci`
-suites, and the two searches agree on each, in 25,995 tries for 80,663. The drives keep the time that the
+it tries every width in turn. `geom`, `geom-brep` and `profile` ask for 7,388 brackets in their `ci`
+suites, and the two searches agree on each, in 25,732 tries for 79,130. The drives keep the time that the
 guess gave them.
 
 **Left**, at `a-foots-search-tries-every-width-where-no-bound-holds-its-slopes-sign`: the places where
