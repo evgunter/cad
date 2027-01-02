@@ -1925,24 +1925,6 @@ impl Within<'_, '_> {
                     what: goes_round_again(kind),
                 });
             }
-            // A body is measured before it is given back, so a wall that no
-            // rule measures once a second bound trims it is refused here, and
-            // not when the whole body has been built.
-            if let Surface::Nurbs(wall) = &surface
-                && !geom_brep::props::quad::trimmed_lane_reads(wall)
-            {
-                return Err(StepImportError::NotYetSupported {
-                    entity: crate::BuiltEntity::Face,
-                    id,
-                    what: format!(
-                        "the area and the volume of a face with more than one bound on a spline \
-                         surface of degree {} in its second parameter",
-                        wall.knot_values_v().degree()
-                    ),
-                    lane: UNMEASURED_LANE,
-                    file: geom_core::FileCoincidence::new(self.budget().band().zero()),
-                });
-            }
             curved_bounds(&surface, &bound_specs, edges, self.budget().band())
                 .map_err(|what| StepImportError::Topology { id, what })?
         } else {
@@ -2004,6 +1986,27 @@ impl Within<'_, '_> {
                 };
                 return Err(StepImportError::Topology { id, what });
             }
+        }
+        // A body is measured before it is given back, so a wall that no rule
+        // measures once a second bound trims it is refused here, and not when
+        // the whole body has been built. It is asked after the bounds are
+        // read: a file that contradicts itself is told so first, and a wall
+        // gone round is told to be stated in parts, which a rule may measure.
+        if let Surface::Nurbs(wall) = &surface
+            && bound_specs.len() > 1
+            && !geom_brep::props::quad::trimmed_lane_reads(wall)
+        {
+            return Err(StepImportError::NotYetSupported {
+                entity: crate::BuiltEntity::Face,
+                id,
+                what: format!(
+                    "the area and the volume of a face with more than one bound on a spline \
+                     surface of degree {} in its second parameter",
+                    wall.knot_values_v().degree()
+                ),
+                lane: UNMEASURED_LANE,
+                file: geom_core::FileCoincidence::new(self.budget().band().zero()),
+            });
         }
         // The outer bound, or a band's rims, lead.
         let mut loops: Vec<LoopSpec> = bound_specs

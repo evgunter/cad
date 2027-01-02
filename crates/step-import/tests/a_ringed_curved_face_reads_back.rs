@@ -230,6 +230,52 @@ impl File {
         self
     }
 
+    /// The ringed wall, one polynomial piece of degree 2 in its second
+    /// parameter, stated at degree 5 there: the same surface.
+    fn wall_raised(mut self) -> Self {
+        let (_, _, surface) = self.ringed();
+        let old = self.data[&surface].clone();
+        assert!(old.contains(", 2, ((") && old.contains("(3, 3)"), "{old}");
+        let at = |f: &Self, id: u64| -> Vec<f64> {
+            let e = &f.data[&id];
+            let (from, to) = (e.rfind('(').unwrap() + 1, e.find(')').unwrap());
+            e[from..to]
+                .split(',')
+                .map(|c| c.trim().parse().unwrap())
+                .collect()
+        };
+        let rows: Vec<String> = self
+            .refs(surface)
+            .chunks(3)
+            .map(|row| {
+                let mut row: Vec<Vec<f64>> = row.iter().map(|&p| at(&self, p)).collect();
+                while row.len() < 6 {
+                    let n = row.len();
+                    let mixed = (0..=n).map(|i| {
+                        let t = i as f64 / n as f64;
+                        let (before, here) = (&row[i.saturating_sub(1)], &row[i.min(n - 1)]);
+                        (0..3)
+                            .map(|k| t * before[k] + (1.0 - t) * here[k])
+                            .collect()
+                    });
+                    row = mixed.collect();
+                }
+                let points = row.iter().map(|p| {
+                    let p = self.add(format!(
+                        "CARTESIAN_POINT('', ({:?}, {:?}, {:?}))",
+                        p[0], p[1], p[2]
+                    ));
+                    format!("#{p}")
+                });
+                format!("({})", points.collect::<Vec<_>>().join(", "))
+            })
+            .collect();
+        let (from, to) = (old.find(", 2, ((").unwrap(), old.find("))").unwrap() + 2);
+        let new = format!("{}, 5, ({}){}", &old[..from], rows.join(", "), &old[to..]);
+        self.data.insert(surface, new.replace("(3, 3)", "(6, 6)"));
+        self
+    }
+
     fn shell(&self) -> u64 {
         let shell = |&&id: &&u64| self.is(id, "CLOSED_SHELL");
         *self.data.keys().find(shell).expect("a shell")
@@ -555,6 +601,119 @@ fn a_ringed_spline_wall_reads_back() {
     );
 }
 
+/// **A wall that no rule measures once it has a second bound refuses at its
+/// face, and after what its bounds say of the file**: a pocketed wall stated
+/// at degree 5 in its second parameter. With its ring turned, or stated
+/// outer, the file contradicts itself, and that is the refusal. Red if the
+/// degree is asked before the bounds are read.
+#[test]
+fn a_wall_that_no_rule_measures_refuses_after_its_bounds_are_read() {
+    let post = at_rest(&ts::brick((0.1, 0.5), (-0.3, 0.2), (0.0, 3.0), tol()));
+    let post = rotated(&post, Vec3::new(0.0, 1.0, 0.0), 1.4);
+    let wall = lofted([(1.0, 0.8, -1.0), (1.4, 1.12, 0.0), (1.0, 0.8, 1.2)]);
+    let text = exported(&cut(&wall, &post));
+    let raised = || File::of(&text).unstated().wall_raised();
+    let ring = |mut f: File, from: &str, to: &str| {
+        let (_, bounds, _) = f.ringed();
+        f.rewrite(*bounds.last().unwrap(), from, to);
+        f.text()
+    };
+    for (what, text, says) in [
+        (
+            "sound",
+            raised().text(),
+            "surface of degree 5 in its second parameter",
+        ),
+        (
+            "the ring turned",
+            ring(raised(), ".T.", ".F."),
+            "a ring that turns the same way as the bound that would hold it",
+        ),
+        (
+            "the ring stated outer",
+            ring(raised(), "FACE_BOUND", "FACE_OUTER_BOUND"),
+            "is not the bound its own geometry makes outer",
+        ),
+    ] {
+        let said = read(&text).expect_err(what);
+        assert!(said.contains(says), "{what}: {said}");
+    }
+}
+
+/// **A closed spline wall between two rims is told to be stated in parts**,
+/// of whatever degree: a part with one bound is measured at any. Red at
+/// degree 5 if the degree is asked before the bounds are read.
+#[test]
+fn a_closed_spline_wall_between_two_rims_is_told_to_be_stated_in_parts() {
+    let rod = turned_about_y(
+        &[(0.0, -1.0), (1.0, -1.0), (1.0, 1.0), (0.0, 1.0)],
+        Revolution::Full,
+    );
+    let text = exported(&at_rest(&rod));
+    // A closed cubic in `(x, z)` from the rims' own vertex, turning as the
+    // rod's circles do and far from round.
+    let around = [
+        (1.0, 0.0),
+        (1.0, -0.7),
+        (-0.3, -1.3),
+        (-1.4, 0.0),
+        (-0.3, 1.3),
+        (1.0, 0.7),
+        (1.0, 0.0),
+    ];
+    for degree in [1, 5] {
+        let mut f = File::of(&text);
+        let only = |f: &File, keyword: &str| -> Vec<u64> {
+            f.data
+                .keys()
+                .copied()
+                .filter(|&id| f.is(id, keyword))
+                .collect()
+        };
+        let wall = only(&f, "CYLINDRICAL_SURFACE")[0];
+        let faces = only(&f, "ADVANCED_FACE");
+        let face = faces.into_iter().find(|&id| f.refs(id).contains(&wall));
+        let face = face.expect("the rod's wall");
+        let bounds = f.refs(face);
+        f = f.without_the_seam(face, &bounds[..bounds.len() - 1]);
+        let point = |f: &mut File, (x, z): (f64, f64), y: f64| {
+            format!(
+                "#{}",
+                f.add(format!("CARTESIAN_POINT('', ({x:?}, {y:?}, {z:?}))"))
+            )
+        };
+        let knots = "(4, 1, 1, 1, 4)";
+        let at = "(0.0, 0.25, 0.5, 0.75, 1.0)";
+        for circle in only(&f, "CIRCLE") {
+            let placed = f.data[&f.refs(f.refs(circle)[0])[0]].clone();
+            let y = if placed.contains("-1.0") { -1.0 } else { 1.0 };
+            let net = around.map(|p| point(&mut f, p, y)).join(", ");
+            let rim = format!(
+                "B_SPLINE_CURVE_WITH_KNOTS('', 3, ({net}), .UNSPECIFIED., .T., .F., {knots}, \
+                 {at}, .UNSPECIFIED.)"
+            );
+            f.data.insert(circle, rim);
+        }
+        let rows = around.map(|p| {
+            let row: Vec<String> = (0..=degree)
+                .map(|j| point(&mut f, p, 2.0 * f64::from(j) / f64::from(degree) - 1.0))
+                .collect();
+            format!("({})", row.join(", "))
+        });
+        let (rows, ends) = (rows.join(", "), degree + 1);
+        let spline = format!(
+            "B_SPLINE_SURFACE_WITH_KNOTS('', 3, {degree}, ({rows}), .UNSPECIFIED., .T., .F., \
+             .F., {knots}, ({ends}, {ends}), {at}, (0.0, 1.0), .UNSPECIFIED.)"
+        );
+        f.data.insert(wall, spline);
+        let said = read(&f.text()).expect_err("a wall between two rims");
+        assert!(
+            said.contains("Recourse: state the wall in parts"),
+            "degree {degree}: {said}"
+        );
+    }
+}
+
 /// **A pocket in a spline wall that ends in a point reads back**, its outer
 /// bound stated, and unsaid and last: the pole is a whole side of the wall's chart,
 /// which the outer bound runs up to and down from.
@@ -707,14 +866,7 @@ fn a_ringed_wall_misstated_refuses_typed() {
             "whose stated FACE_OUTER_BOUND is an interior ring and neither of its rims",
         ),
         ("bounds off their spline wall", on_spline(3), "BoundOnWall"),
-        ("bounds off a wall of degree 4", on_spline(5), "BoundOnWall"),
-        // No rule measures such a wall once it has a second bound, which is
-        // said before the bounds are read.
-        (
-            "a wall of degree 5",
-            on_spline(6),
-            "surface of degree 5 in its second parameter",
-        ),
+        ("bounds off a wall of degree 5", on_spline(6), "BoundOnWall"),
     ] {
         let said = read(&text).expect_err(what);
         assert!(said.contains(says), "{what}: {said}");
