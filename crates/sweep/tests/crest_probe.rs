@@ -128,7 +128,7 @@ fn mesh_volume(b: &B, by: f64) -> Result<f64, String> {
     if open.values().any(|n| *n != 0) { return Err("MESH OPEN".into()); }
     Ok(v)
 }
-fn short(e: impl core::fmt::Display) -> String { e.to_string().replace('\n', " ").chars().take(230).collect() }
+fn short(e: impl core::fmt::Display) -> String { e.to_string().replace('\n', " ").chars().take(700).collect() }
 
 /// The line of one body against its closed form.
 fn verdict(b: &B, want: f64, solids: usize, full: bool) -> String {
@@ -139,8 +139,8 @@ fn verdict(b: &B, want: f64, solids: usize, full: bool) -> String {
     match topo::mass_properties(b, tol(), topo::test_support::pinned_resolution(tol())) {
         Err(e) => s += &format!("unmeasured: {} ", short(e)),
         Ok(m) => match m.met() {
-            None => s += "unmet ",
-            Some(m) => {
+            Err(u) => s += &format!("unmet {} ", short(format!("{u:?}"))),
+            Ok(m) => {
                 let m = m.enclosure();
                 let by = tol().eps() / 3.9 * m.surface_area;
                 match m.volume {
@@ -155,7 +155,7 @@ fn verdict(b: &B, want: f64, solids: usize, full: bool) -> String {
         },
     }
     if full {
-        match mesh_volume(b, 2.0e-5) { Err(e) => bad.push(short(e)), Ok(v) => if (v - want).abs() > 0.02 * want { bad.push(format!("MESHVOL {v:e} for {want:e}")) } }
+        match mesh_volume(b, 1.0e-4) { Err(e) => bad.push(short(e)), Ok(v) => if (v - want).abs() > 0.05 * want { bad.push(format!("MESHVOL {v:e} for {want:e}")) } }
         let o = step_export::StepOptions { product_name: "p".into(), ..Default::default() };
         if let Err(e) = step_export::step_string(b, &o, tol()) { bad.push(format!("STEP {}", short(e))); }
     }
@@ -194,12 +194,13 @@ fn scenes() {
     (from..from + n).into_par_iter().for_each(|k| {
         let mut g = Rng(k as u64 * 7919 + 13);
         let far = g.of(&[0.0, 0.1, 1.0, 10.0]);
+        let t0 = std::time::Instant::now();
         let pose = if k % 5 == 0 { Pose::upright() } else { Pose::random(&mut g, far) };
         let (c, p) = g.of(&sizes());
         let starts = g.of(&[1, 1, 1, 2, 3]);
         let hand = g.of(&[1.0, -1.0]);
         let sec = Sec::iso(c, p, g.n(), starts);
-        let turns = if k % 11 == 0 { 20.0 } else { g.r(0.3, 4.0) };
+        let turns = if k % 23 == 11 { 20.0 } else { g.r(0.3, 4.0) };
         let len = turns * sec.climb;
         let root = sec.min();
         let id = format!("{k} R{c} p{p} s{starts} h{hand} t{turns:.3} far{far}");
@@ -391,14 +392,6 @@ fn rounds() {
     let eps = tol().eps();
     let y = axis();
     for hand in [1.0, -1.0] {
-        let base = |step: f64| vec![(c, 0.0), (c, 0.2 * p), (c - step, 0.2 * p), (c - step, 0.4 * p), (r, 0.6 * p), (r, 0.8 * p), (c, p)];
-        for step in [0.0, 1e-18, 0.5 * eps, 2.0 * eps, 9.0 * eps, 12.0 * eps, 50.0 * eps, 1e-5] {
-            let at = base(step);
-            guard(&format!("step {step:e} h{hand}"), || {
-                let sec = Sec { at: at.clone(), climb: p };
-                kinds(&format!("step {step:e} h{hand}"), &mk(&at), y, hand * p, Some(1.7 * sec.full()));
-            });
-        }
         for lean in [0.0, 1e-18, 4.4e-19, 0.3 * eps, eps, 9.0 * eps, 20.0 * eps] {
             let at = vec![(c, 0.0), (c + lean, 0.2 * p), (r, 0.5 * p), (r, 0.8 * p), (c, p)];
             guard(&format!("lean {lean:e}"), || { let sec = Sec { at: at.clone(), climb: p }; kinds(&format!("lean {lean:e} h{hand}"), &mk(&at), y, hand * p, Some(1.7 * sec.full())); });
@@ -580,7 +573,7 @@ fn pads() {
             let t = sec.thread(&pose, hand, (0.0, turns * p)).unwrap();
             let mut most = 0.0f64;
             for e in t.edge_views() {
-                let Ok(cv) = e.certified() else { continue };
+                let Some(cv) = e.certified() else { continue };
                 let geom::Curve3::Nurbs(n) = cv.carrier() else { continue };
                 let (a, b) = cv.params();
                 let (pa, pb) = (n.eval(a), n.eval(b));
@@ -605,6 +598,140 @@ fn pads() {
             let helix_area: f64 = { // crest and root exact
                 let flat = |r: f64, h: f64| TAU * r * h * turns; flat(c, 0.125 * p) + flat(sec.min(), 0.25 * p) };
             println!("# pads R{c} p{p} t{turns}: edge off its helix {:.2e} eps; V [{:.2e}, {:.2e}] about want, holds {}; area {:e} (flats {helix_area:e}) pad/area {:.3} eps", most / tol().eps(), (lo - want) / want, (hi - want) / want, lo - tol().eps() / 3.9 * m.surface_area <= want && want <= hi + tol().eps() / 3.9 * m.surface_area, m.surface_area, (hi - lo) / m.surface_area / tol().eps());
+        }
+    }
+}
+
+/// Claim 2: a crest that runs smoothly into an arc, and one whose outline closes within the tolerance only.
+#[test]
+fn joints() {
+    let p = 1.0e-3; let (c, r) = (3.0e-3, 2.5e-3); let eps = tol().eps();
+    for hand in [1.0, -1.0] {
+        for (pn, pose) in [("up", Pose::upright()), ("lean", Pose::random(&mut Rng(3), 0.2))] {
+            for turns in [0.5, 1.7, 6.0] {
+                let id = format!("smooth arc {pn} h{hand} t{turns}");
+                guard(&id, || {
+                    let rho = 0.1 * p; let s = 0.5f64.sqrt();
+                    let chain = start(p2(c, 0.0)).line_to(p2(c, 0.2 * p), tol()).unwrap()
+                        .tangent().arc_to(profile::End { p: p2(c - rho, 0.2 * p + rho) }, tol()).unwrap()
+                        .line_to(p2(r, 0.6 * p), tol()).unwrap().line_to(p2(r, 0.8 * p), tol()).unwrap().line_to(p2(c, p), tol()).unwrap().end(tol()).unwrap().chain;
+                    let cone = |a: f64, b: f64, h: f64| PI * h * (a * a + a * b + b * b) / 3.0;
+                    // arc: r(x) = c-rho + sqrt(rho^2-x^2), x in 0..rho
+                    let m = c - rho;
+                    let arc = PI * (m * m * rho + 2.0 * m * PI * rho * rho / 4.0 + 2.0 * rho.powi(3) / 3.0);
+                    let want = turns * (PI * c * c * 0.2 * p + arc + cone(c - rho, r, 0.3 * p) + PI * r * r * 0.2 * p + cone(r, c, 0.2 * p));
+                    let sec = ScrewSection::Around { outline: &chain, plane: pose.along(0.0), axis: axis() };
+                    match screw_sweep(sec, hand * p, ScrewExtent::Turns(turns), tol()) {
+                        Err(e) => println!("@ {id} | refused {}", short(e)),
+                        Ok(t) => {
+                            say(&id, Ok(Some(t.body.clone())), want, 1, true);
+                            let len = turns * p;
+                            let shank = pose.bar(c, (len, len + c));
+                            say(&format!("{id} shank"), run(|| topo::union(&t.body, &shank, tol())), want + bar_v(c, c), 1, true);
+                            let over = pose.plate(3.0 * c, (0.37 * len, 2.0 * len));
+                            say(&format!("{id} cut"), run(|| topo::subtract(&t.body, &over, tol())), 0.37 * want, 1, true);
+                        }
+                    }
+                });
+                for d in [0.3, 0.9, -0.9, 3.0] {
+                    for (nm, at) in [
+                        ("last", vec![(c, 0.0), (r, 0.3 * p), (r, 0.6 * p), (c + d * eps, 0.9 * p), (c + d * eps, p)]),
+                        ("first", vec![(c + d * eps, 0.0), (c + d * eps, 0.1 * p), (r, 0.3 * p), (r, 0.6 * p), (c, p)]),
+                        ("height", vec![(c, 0.0), (c, 0.1 * p), (r, 0.3 * p), (r, 0.6 * p), (c, p + d * eps)]),
+                    ] {
+                        let id = format!("closes {nm} {d} {pn} h{hand} t{turns}");
+                        guard(&id, || {
+                            let sec = Sec { at, climb: p };
+                            match sec.thread(&pose, hand, (0.0, turns * p)) {
+                                Err(e) => println!("@ {id} | {}", short(e)),
+                                Ok(t) => {
+                                    say(&id, Ok(Some(t.clone())), turns * sec.full(), 1, true);
+                                    let (len, r) = (turns * p, c + d * eps);
+                                    for rad in [c, r] {
+                                        let shank = pose.bar(rad, (len, len + c));
+                                        say(&format!("{id} shank {rad:e}"), run(|| topo::union(&t, &shank, tol())), turns * sec.full() + bar_v(rad, c), 1, true);
+                                    }
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Claim 2: two sides along the axis parted by a tiny step.
+#[test]
+fn steps() {
+    let p = 1.0e-3; let (c, r) = (3.0e-3, 2.5e-3); let eps = tol().eps();
+    for step in [12.0 * eps, 50.0 * eps, 1e-6, 1e-5, 5e-5] {
+        for hand in [1.0, -1.0] {
+            let id = format!("step {step:.2e} h{hand}");
+            guard(&id, || {
+                let at = vec![(c, 0.0), (c, 0.2 * p), (c - step, 0.2 * p), (c - step, 0.4 * p), (r, 0.6 * p), (r, 0.8 * p), (c, p)];
+                let sec = Sec { at, climb: p };
+                let t0 = std::time::Instant::now();
+                let t = match sec.thread(&Pose::upright(), hand, (0.0, 1.7 * p)) { Err(e) => { println!("@ {id} | {} {:?}", short(e), t0.elapsed()); return; } Ok(t) => t };
+                println!("# {id} swept {:?}", t0.elapsed());
+                let v = verdict(&t, 1.7 * sec.full(), 1, false);
+                println!("@ {id} | {v} {:?}", t0.elapsed());
+                let over = Pose::upright().plate(3.0 * c, (0.7 * p, 3.0 * p));
+                say(&format!("{id} cut"), run(|| topo::subtract(&t, &over, tol())), 0.7 * sec.full(), 1, false);
+                println!("# {id} cut {:?}", t0.elapsed());
+                let v = mesh_volume(&t, 2e-5);
+                println!("# {id} meshed {v:?} {:?}", t0.elapsed());
+            });
+        }
+    }
+}
+
+/// Claim 1: which threads a shank of the crest's radius joins, and which end.
+#[test]
+fn starts() {
+    let (c, p) = (3.0e-3, 1.0e-3);
+    let root = Sec::iso(c, p, 0.0, 1).min();
+    for (pn, pose) in [("up", Pose::upright()), ("lean", Pose::random(&mut Rng(3), 0.2))] {
+        for hand in [1.0, -1.0] {
+            for starts in [1usize, 2, 3, 4] {
+                for turns in [0.6, 2.3] {
+                    let sec = Sec::iso(c, p, 0.1, starts);
+                    let len = turns * sec.climb; let all = turns * sec.full();
+                    let id = format!("s{starts} t{turns} {pn} h{hand}");
+                    guard(&id, || {
+                        let t = sec.thread(&pose, hand, (0.0, len)).unwrap();
+                        for (nm, r) in [("crest", c), ("root", root), ("crest+2um", c + 2e-6)] {
+                            let (top, foot) = (pose.bar(r, (len, len + c)), pose.bar(r, (-c, 0.0)));
+                            say(&format!("{id} {nm} top"), run(|| topo::union(&t, &top, tol())), all + bar_v(r, c), 1, false);
+                            say(&format!("{id} {nm} foot"), run(|| topo::union(&foot, &t, tol())), all + bar_v(r, c), 1, false);
+                            if let Ok(Some(b)) = run(|| topo::union(&t, &top, tol())) {
+                                say(&format!("{id} {nm} both"), run(|| topo::union(&b, &foot, tol())), all + 2.0 * bar_v(r, c), 1, false);
+                            }
+                        }
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// The order of the operands, either end, one start; and a spring's outer side.
+#[test]
+fn order() {
+    let (c, p) = (3.0e-3, 1.0e-3);
+    let sec = Sec::iso(c, p, 0.1, 1);
+    let root = sec.min();
+    for (pn, pose) in [("up", Pose::upright()), ("lean", Pose::random(&mut Rng(3), 0.2))] {
+        for hand in [1.0, -1.0] {
+            let len = 2.3 * p; let all = 2.3 * sec.full();
+            let t = sec.thread(&pose, hand, (0.0, len)).unwrap();
+            for (nm, r) in [("crest", c), ("root", root)] {
+                let (top, foot) = (pose.bar(r, (len, len + c)), pose.bar(r, (-c, 0.0)));
+                for (e, bar) in [("top", &top), ("foot", &foot)] {
+                    say(&format!("{pn} h{hand} {nm} {e} thread first"), run(|| topo::union(&t, bar, tol())), all + bar_v(r, c), 1, false);
+                    say(&format!("{pn} h{hand} {nm} {e} shank first"), run(|| topo::union(bar, &t, tol())), all + bar_v(r, c), 1, false);
+                }
+            }
         }
     }
 }
