@@ -68,9 +68,9 @@ use pncad::prelude::{SurfaceKindSet, query};
 use pncad::profile::{ConstructedLoop, SketchPlane, Start, ValidatedProfile, circle_split, start};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::{Extrusion, extrude};
-use pncad::topo::{AtRestBody, Body, BooleanBody};
+use pncad::topo::{AtRestBody, Body, BooleanBody, Isometry};
 
-use crate::booleans::{check, expect_seamed, finished, try_union};
+use crate::booleans::{check, expect_seamed, finished, try_union, volume};
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 
@@ -236,7 +236,7 @@ fn plate_with_pegs<S: Scalar>(tol: Tol) -> AtRestBody<S> {
         let want = plain + (i as f64 + 1.0) * stub;
         body = expect_seamed(
             "peg boss union (transverse curved)",
-            check(try_union(&body, &boss, tol), want, tol),
+            check(try_union(&body, &boss, tol), want),
             want,
         )
         .body;
@@ -311,7 +311,7 @@ pub fn peg_walls<S: Scalar>(body: &Body<S>) -> Vec<pncad::topo::FaceKey> {
 /// The cell's boolean work, generic (the K-probe sweep runs the same
 /// ops): both parts, the mate, and the lifted copy for the apart
 /// framing.
-pub fn build<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>, BooleanBody<S>, Body<S>) {
+pub fn build<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>, BooleanBody<S>, AtRestBody<S>) {
     let p = plate_with_pegs::<S>(tol);
     let q = plate_with_holes::<S>(tol);
 
@@ -319,7 +319,7 @@ pub fn build<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>, BooleanBody<
     // each sit on one carrier by margin, so the union glues them.
     let mated = expect_seamed(
         "two-peg mate (M9-3: the mating plane, each peg fit, and the continuations)",
-        check(try_union(&p, &q, tol), V_MATED, tol),
+        check(try_union(&p, &q, tol), V_MATED),
         V_MATED,
     );
     // THE ADDITIVITY CLAIM, ASKED OF THREE KERNEL ANSWERS rather than of
@@ -330,14 +330,7 @@ pub fn build<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>, BooleanBody<
     // footprint's arithmetic. It is asserted to 4 ULP of the sum: the
     // fillets' π-terms make no part's volume dyadic, so the sum and the
     // union's own flux total associate the same terms differently.
-    let vol = |b: &Body<S>| {
-        pncad::topo::mass_properties(&crate::booleans::at_rest(b, tol), tol, crate::printed())
-            .expect("mass properties")
-            .enclosure
-            .volume
-            .f()
-    };
-    let (vp, vq, v) = (vol(&p), vol(&q), vol(&mated.body));
+    let (vp, vq, v) = (volume(&p), volume(&q), volume(&mated.body));
     let additive = vp + vq;
     let ulps = (v - additive).abs() / (f64::EPSILON * additive.abs());
     assert!(
@@ -385,10 +378,12 @@ pub fn build<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>, BooleanBody<
          the walls and the four corner fillets each merged across the seam"
     );
 
-    // The apart framing: Q lifted by a rigid transform (#84 — every
-    // moved edge witness is re-minted, and the moved body revalidates).
+    // The apart framing: Q lifted by a rigid motion, which re-mints
+    // every moved edge witness and carries the plate's finish.
     let lift = RigidMotion::translation(v3(0.0, 0.0, 1.6)).expect("a finite lift");
-    let q_lifted = pncad::topo::transform_rigid(&q, &lift).expect("lift plate Q");
+    let q_lifted = q
+        .moved_by(&Isometry::Proper(lift), tol)
+        .expect("lift plate Q");
     (p, q, mated, q_lifted)
 }
 
@@ -419,12 +414,14 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // FRAMING rather than a part — Q is there by a rigid lift — so
     // moving it again is the same kind of act, not a new claim.
     //
-    // (`transform_rigid` would carry either: it leaves the topology
-    // "and every arena key untouched", so a contact-carrying body
-    // survives it. What it re-mints is each moved edge's WITNESS, #84.)
+    // (`AtRestBody::moved_by` would carry either: it leaves the
+    // topology and every arena key untouched and carries the contact
+    // records and the finish. What it re-mints is each moved edge's
+    // witness.)
     let aside = RigidMotion::translation(Vec3::new(APART_GAP, 0.0, 0.0)).expect("a finite offset");
-    let p_aside = pncad::topo::transform_rigid(&p, &aside).expect("place P aside");
-    let q_aside = pncad::topo::transform_rigid(&q_lifted, &aside).expect("place Q aside");
+    let aside = Isometry::Proper(aside);
+    let p_aside = p.moved_by(&aside, tol).expect("place P aside");
+    let q_aside = q_lifted.moved_by(&aside, tol).expect("place Q aside");
     vec![TourStop {
         name: "twopeg",
         caption: "two-peg plate — mated, and apart".to_string(),
@@ -438,7 +435,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 them interior",
         ops: "PATHS fillet outline; extrude plate + 2 x extrude three-arc peg -> 2 \
               transverse unions (P); extrude one profile whose two inner loops are the \
-              bores (Q); union (Rest contacts and continuations glued); transform_rigid \
+              bores (Q); union (Rest contacts and continuations glued); AtRestBody::moved_by \
               for the apart framing",
         delta: 1e-2,
         note: Some(note),
@@ -449,8 +446,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         },
         bodies: vec![
             SceneBody::finished("twopeg_mated", [0.62, 0.66, 0.72], mated.body),
-            SceneBody::plain("twopeg_apart_p", [0.62, 0.66, 0.72], p_aside),
-            SceneBody::plain("twopeg_apart_q", [0.78, 0.60, 0.42], q_aside),
+            SceneBody::finished("twopeg_apart_p", [0.62, 0.66, 0.72], p_aside),
+            SceneBody::finished("twopeg_apart_q", [0.78, 0.60, 0.42], q_aside),
         ],
     }]
 }

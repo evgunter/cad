@@ -164,10 +164,10 @@ fn a1_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
         .insert_knot_u(0.5, 2)
         .expect("knot insertion to multiplicity p");
     let (_, nv) = refined.control_counts();
-    let kn = refined.knots_u_f64_interim().knots();
-    let p = refined.knots_u_f64_interim().degree();
-    let index = (0..refined.control_counts().0)
-        .find(|i| kn[i + 1..=i + p].iter().sum::<f64>() / p as f64 == 0.5)
+    let index = refined
+        .knots_u_f64_interim()
+        .greville_abscissae()
+        .position(|u| u == 0.5)
         .expect("a control row sits at Greville abscissa 0.5");
     let carrier = NurbsCurve3::new(
         refined.knots_v_f64_interim().clone(),
