@@ -18,7 +18,7 @@ use editor_core::{
     EntityKind, Formula, FreeVar, LoopProgram, Mate, MateSense, MeasurePrimitive, Node, Operand,
     Placed, Pose2Def, ProfileDoc, ProfileProgram, ProfileVertexRef, ProgramStep, ProgramTarget,
     RecipeNodeId, Recorded, Recording, RoleSeg, ScrewExtent, ScrewStance, Sensed, SketchAxis,
-    StableName, SweepMotion, ThreadLength, UnitSym, VarDecl, VarId, VarName, band_rim,
+    StableName, SweepMotion, ThreadLength, UnitSym, VarDecl, VarName, VarRef, band_rim,
 };
 use geom_core::Tol;
 
@@ -55,7 +55,7 @@ pub struct Thread {
     /// shank's, or the hole's mouth.
     pub rim: StableName,
     /// The size, a variable ([`editor_core::VarKind::ThreadSize`]).
-    pub size: VarId,
+    pub size: VarRef,
     /// How long the thread is from `end`, a `Length`. One through a hole
     /// or along a whole shank is written longer than it, so that no end of
     /// the thread lies in a face of the body.
@@ -394,13 +394,17 @@ fn centre(face: Operand, axis: Operand) -> Operand {
 /// size or a face that is no face of the body. Nothing is written then.
 pub fn thread(doc: &ProfileDoc, cut: &Thread, tol: Tol) -> Result<Threaded, EditError> {
     let mut action = Recording::start(doc, tol);
-    let length = held(&mut action, cut.size, "length", &cut.length)?;
-    let fit = held(&mut action, cut.size, "fit", &cut.fit)?;
+    let length = held(&mut action, &cut.size, "length", &cut.length)?;
+    let fit = held(&mut action, &cut.size, "fit", &cut.fit)?;
+    let of_size = |which| match &cut.size {
+        VarRef::Id(size) => Formula::size_length(*size, which),
+        VarRef::Name(size) => Formula::named_size_length(size.clone(), which),
+    };
     let mut cutting = Cutting {
         action,
         lengths: Lengths {
-            diameter: Formula::size_length(cut.size, ThreadLength::Diameter),
-            pitch: Formula::size_length(cut.size, ThreadLength::Pitch),
+            diameter: of_size(ThreadLength::Diameter),
+            pitch: of_size(ThreadLength::Pitch),
             length,
             fit,
         },
@@ -463,7 +467,7 @@ pub fn thread(doc: &ProfileDoc, cut: &Thread, tol: Tol) -> Result<Threaded, Edit
 /// `size` and `what`.
 fn held(
     action: &mut Recording<'_, ProfileProgram>,
-    size: VarId,
+    size: &VarRef,
     what: &str,
     formula: &Formula,
 ) -> Result<Formula, EditError> {
@@ -479,7 +483,11 @@ fn held(
     if by_id || by_name {
         return Ok(formula.clone());
     }
-    let stem = doc.var_name(size).map_or("thread", VarName::as_str);
+    let stem = match size {
+        VarRef::Id(size) => doc.var_name(*size),
+        VarRef::Name(size) => Some(size),
+    };
+    let stem = stem.map_or("thread", VarName::as_str);
     let taken = |name: &str| doc.var_named(name).is_some();
     let first = format!("{stem}_{what}");
     let name = core::iter::once(first.clone())

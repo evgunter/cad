@@ -120,7 +120,7 @@ fn threaded(of: Threading, cap: CapEnd, length: f64) -> Threaded {
         of,
         end: name(EntityKind::Face, RoleSeg::Cap(cap)),
         rim: name(EntityKind::Edge, RoleSeg::RimEdge(cap, piece.into())),
-        size: doc.var_named("screw").expect("the size"),
+        size: VarName::from_static("screw").into(),
         length: f(&format!("{long} mm")),
         fit: f(&format!("{FIT} mm")),
     };

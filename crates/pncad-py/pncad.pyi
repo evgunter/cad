@@ -4335,6 +4335,22 @@ class ThreadSize:
         """The written pitch, or None for a row."""
     def __repr__(self) -> str: ...
 
+class Threaded:
+    """What `Doc.thread` wrote."""
+
+    @property
+    def body(self) -> NodeId:
+        """The body with the thread cut in it."""
+    @property
+    def placed(self) -> NodeId:
+        """The placement of the tap or the die. Its spin says where the
+        thread starts about its axis."""
+    @property
+    def checks(self) -> tuple[NodeId, NodeId]:
+        """The assertions on the diameter that the thread was cut in: the
+        least it may be, and the most."""
+    def __repr__(self) -> str: ...
+
 class VarDecl:
     """A variable's definition as an edit carries it: a free value, a
     `Formula` over other variables, which the edit door lowers (its
@@ -5340,6 +5356,36 @@ class Doc:
 
         Exactly `insert(Node.measure(p))` per primitive, recorded as one
         action and answered with the outputs."""
+    def thread(
+        self,
+        body: NodeId | Var,
+        end: str,
+        rim: str,
+        size: Var | VarName,
+        *,
+        length: _LengthArg,
+        fit: _LengthArg | str,
+        hole: bool = False,
+    ) -> Threaded:
+        """Cut a thread in `body`, as one action: all of it lands or none
+        does. It writes the die for a shank, or with `hole=True` the tap
+        for a hole, its placement, the subtraction, and two assertions that
+        the diameter suits the size. The thread is right-handed.
+
+        The thread starts at the flat face `end`, about the round edge
+        `rim` of it (the shank's, or the hole's mouth), and runs `length`
+        into the body. One right through a hole, or along a whole shank, is
+        written longer than it.
+
+        `fit` is the clearance on the diameter: a shank's thread is cut
+        that much slimmer than the size, and a hole's that much wider. A
+        letter of a standard raises `ValueError`, since no table lists
+        clearances.
+
+        Every length is a formula over the size, `length` and `fit`, so M6
+        becomes M8 by one `define_var` of the size. A `length` or a `fit`
+        that is no variable already is declared as one, named after the
+        size (`screw_length`, `screw_fit`)."""
     def assert_quieting(self, quieting: Quieting) -> NodeId:
         """Author the assertion a check carries (`CheckEvidence.quieting`)
         as one action: a split's unnamed tool named first, the measure,

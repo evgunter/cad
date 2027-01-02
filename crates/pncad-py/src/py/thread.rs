@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 
 use pncad::document as d;
 
-use super::doc::{Var, table_err};
+use super::doc::{NodeId, Var, table_err};
 use super::expr::Expr;
 use super::quantity::WrittenLength;
 
@@ -148,9 +148,57 @@ impl ThreadSize {
     }
 }
 
+/// **What `Doc.thread` wrote**: the body with the thread in it, the
+/// placement of the tap or the die, and the two assertions on the
+/// diameter that it was cut in.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct Threaded {
+    /// The threaded body.
+    #[pyo3(get)]
+    pub(crate) body: NodeId,
+    /// The placement, whose spin says where the thread starts.
+    #[pyo3(get)]
+    pub(crate) placed: NodeId,
+    /// The least that the diameter may be, and the most.
+    #[pyo3(get)]
+    pub(crate) checks: (NodeId, NodeId),
+}
+
+#[pymethods]
+impl Threaded {
+    fn __repr__(&self) -> String {
+        format!("Threaded(body={})", self.body.__repr__())
+    }
+}
+
+/// **How loose a thread is**: a length on the diameter, or the letter of a
+/// standard, which refuses while no table lists clearances.
+#[derive(FromPyObject)]
+pub(crate) enum FitArg {
+    /// A letter.
+    Letter(String),
+    /// A length.
+    Length(super::expr::SlotArg),
+}
+
+impl FitArg {
+    /// The clearance as a formula.
+    pub(crate) fn formula(&self, py: Python<'_>) -> PyResult<d::Formula> {
+        match self {
+            Self::Letter(letter) => Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "no table of threads lists the clearance of the fit {letter:?}. Recourse: write \
+                 the clearance on the diameter as a length, fit=0.05 * mm"
+            ))),
+            Self::Length(length) => length.formula(py, d::Dimension::Length),
+        }
+    }
+}
+
 /// Registers the module's classes.
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ThreadTable>()?;
     m.add_class::<ThreadSize>()?;
+    m.add_class::<Threaded>()?;
     Ok(())
 }
