@@ -289,3 +289,5 @@ PR 12425: fix pass at dae3c90219; one reviewer (b5, opus) reads the fixes alone,
 PR 11952: rework at 00513850f9; one reviewer (d8, opus) reads it alone, from 2027-01-02T07:08Z.
 
 PR 11910: the fixes read (n9) 2027-01-02T07:10Z: APPROVE-WITH-FIXES 1/4/6, 70a6a20022.
+
+PR 12425: the fixes read (b5) 2027-01-02T07:48Z: APPROVE-WITH-FIXES 0/4/10, 1fd64e80f8.
