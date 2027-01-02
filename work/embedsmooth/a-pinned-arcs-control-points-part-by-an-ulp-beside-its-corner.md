@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
-closed: 2026-12-26
+closed: 2027-01-02
 pr: 11667
 ---
 
@@ -69,6 +69,8 @@ at rest, and each asserts that its net holds the points as one:
 `a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one` and
 `a_full_turns_pinned_vertex_builds`.
 
-The fourth, the flat fan, has another cause: its sections agree, and the
-solve between them rounds off the plane. It is
-`a-wall-a-motion-keeps-in-one-plane-is-built-off-it-by-rounding`.
+The fourth, the flat fan, has another cause: its points turn with the motion
+and only their plane is kept, which no net of `f64` points holds in a pose
+square to no axis. It is
+`a-wall-a-motion-keeps-in-one-plane-is-built-off-it-by-rounding`, and the
+contact reader's arm at an apex cures it.
