@@ -6107,12 +6107,11 @@ fn probe_env<'e, T: EvalScalar>(
         .var_ids()
         .into_iter()
         .filter(|var| !ev.env.bindings.contains_key(var) && !ev.env.refused.contains_key(var))
+        .filter(|&var| ev.env.size(var).is_err())
         .collect();
     let defined = unbound.iter().any(|&var| {
-        matches!(
-            doc.var(var).map(crate::Var::def),
-            Some(crate::var::VarDef::Defined(_))
-        )
+        let computed = doc.var(var).and_then(|held| held.def().computed());
+        computed == Some(crate::var::Computed::ByFormula)
     });
     let counts: Vec<(crate::VarId, crate::expr::ParamValue<T>)> = unbound
         .into_iter()

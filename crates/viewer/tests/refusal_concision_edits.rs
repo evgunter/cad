@@ -413,6 +413,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             "NotAFreeVar",
             EditError::NotAFreeVar {
                 var: spoken_var(),
+                kind: pncad::document::VarKind::Length,
                 door: editor_core::CarryForwardDoor::Value,
             },
         ),

@@ -2963,6 +2963,7 @@ pub fn parse_error_tag(err: &ParseError) -> &'static str {
         ParseError::WrongArity { .. } => "wrong_arity",
         ParseError::UnknownSizeLength { .. } => "unknown_size_length",
         ParseError::UnknownParam { .. } => "unknown_param",
+        ParseError::NoNumber { .. } => "no_number",
         ParseError::Dimension { .. } => "dimension",
     }
 }
@@ -3013,6 +3014,7 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
         EvalError::UnresolvedVar { .. } => "unresolved_var",
         EvalError::OutputRead { .. } => "output_read",
         EvalError::NoThread { .. } => "no_thread",
+        EvalError::ThreadLengthNotPositive { .. } => "thread_length_not_positive",
         EvalError::VarKindMismatch { .. } => "var_kind_mismatch",
         EvalError::DefinitionRefused { .. } => "definition_refused",
         EvalError::IndexOutsideMember { .. } => "index_outside_member",

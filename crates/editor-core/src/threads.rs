@@ -16,8 +16,8 @@ use quantity::WrittenLength;
 use crate::expr::{Dimension, DimensionError, Expr, UnitSym};
 
 /// **A thread's name in its table**, `M6`: the designation that its
-/// standard gives it. Any text with no space around it; a table compares
-/// it letter for letter.
+/// standard gives it. Any text of one line with no space around it; a
+/// table compares it letter for letter.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct ThreadName(String);
@@ -27,11 +27,11 @@ impl ThreadName {
     ///
     /// # Errors
     ///
-    /// [`ThreadTableFault::Name`] for a text that is empty, or that opens
-    /// or ends with a space.
+    /// [`ThreadTableFault::Name`] for a text that is empty, that opens or
+    /// ends with a space, or that holds a control character.
     pub fn new(text: impl Into<String>) -> Result<Self, ThreadTableFault> {
         let text = text.into();
-        if text.is_empty() || text.trim() != text {
+        if text.is_empty() || text.trim() != text || text.contains(char::is_control) {
             return Err(ThreadTableFault::Name { offered: text });
         }
         Ok(Self(text))
@@ -43,15 +43,22 @@ impl ThreadName {
         &self.0
     }
 
-    /// The first number that the name holds, as `M6` holds 6: the
-    /// diameter that a designation opens with.
-    fn number(&self) -> Option<f64> {
-        let digits = |c: char| c.is_ascii_digit();
-        let from = &self.0[self.0.find(digits)?..];
-        let end = from
+    /// **The letters that the name opens with and the number after them**,
+    /// as `M6` is M and 6, and what follows the number. `None` for a name
+    /// of another pattern, such as an inch thread's: one with no letters,
+    /// or whose number is half of a fraction (`G1/4`) or none that can be
+    /// held.
+    fn pattern(&self) -> Option<(&str, f64, &str)> {
+        let letters = self.0.find(|c: char| !c.is_ascii_alphabetic())?;
+        let (letters, after) = self.0.split_at(letters);
+        let after = after.trim_start();
+        let end = after
             .find(|c: char| !c.is_ascii_digit() && c != '.')
-            .unwrap_or(from.len());
-        from[..end].trim_end_matches('.').parse().ok()
+            .unwrap_or(after.len());
+        let (number, after) = after.split_at(end);
+        let number: f64 = number.parse().ok()?;
+        let whole = !letters.is_empty() && number.is_finite() && !after.starts_with('/');
+        whole.then_some((letters, number, after))
     }
 }
 
@@ -311,19 +318,21 @@ impl ThreadTable {
     }
 
     /// **The threads nearest to `name`**, at most three, nearest first:
-    /// those whose diameter, in the unit it is written in, is nearest to
-    /// the number that `name` holds. None for a name that holds none.
+    /// of those that open with the same letters as `name`, in either case,
+    /// the ones whose number is nearest to its own. None for a name that is
+    /// not letters and then a number.
     #[must_use]
     pub fn near(&self, name: &ThreadName) -> Vec<ThreadName> {
-        let Some(sought) = name.number() else {
+        let Some((letters, sought, _)) = name.pattern() else {
             return Vec::new();
         };
         let mut far: Vec<(f64, &ThreadRow)> = self
             .rows
             .iter()
-            .map(|row| {
-                let written = row.diameter.meters() / row.diameter.unit().factor();
-                ((written - sought).abs(), row)
+            .filter_map(|row| {
+                let (own, number, _) = row.name.pattern()?;
+                let alike = own.eq_ignore_ascii_case(letters);
+                alike.then(|| ((number - sought).abs(), row))
             })
             .collect();
         far.sort_by(|(a, _), (b, _)| a.total_cmp(b));
@@ -332,13 +341,77 @@ impl ThreadTable {
             .map(|(_, row)| row.name.clone())
             .collect()
     }
+
+    /// **The thread that `name` asks for at a pitch of its own**, as `M6x0.75`
+    /// asks for the M6: the row of its letters and its number, where `name`
+    /// goes on with an `x` and a pitch that is not the row's.
+    #[must_use]
+    pub fn of_another_pitch(&self, name: &ThreadName) -> Option<&ThreadName> {
+        let (letters, sought, after) = name.pattern()?;
+        let pitch = after.trim_start().strip_prefix(['x', 'X', '×'])?;
+        let pitch: f64 = pitch.trim_start().parse().ok()?;
+        let row = self.rows.iter().find(|row| {
+            row.name.pattern().is_some_and(|(own, number, after)| {
+                own.eq_ignore_ascii_case(letters) && number == sought && after.is_empty()
+            })
+        })?;
+        let held = row.pitch.unit().def().quotient(row.pitch.meters());
+        (held != pitch).then_some(&row.name)
+    }
+}
+
+/// **A length that a table holds, by its identity**: the table, the name
+/// of the row and which length. Every size that names the row reads this
+/// one length, and two rows that list one number hold two.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RowLength<'e> {
+    /// The table.
+    pub(crate) table: crate::VarId,
+    /// The name of the row.
+    pub(crate) row: &'e ThreadName,
+    /// Which length of it.
+    pub(crate) which: ThreadLength,
+}
+
+impl RowLength<'_> {
+    /// Its identity as bytes, which a content key and a symbol both read:
+    /// of one length after the table and the word, and so read back in one
+    /// way.
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&self.table.0.ordinal().to_be_bytes());
+        out.extend_from_slice(&self.table.0.digest().to_be_bytes());
+        out.push(match self.which {
+            ThreadLength::Diameter => 0,
+            ThreadLength::Pitch => 1,
+        });
+        let name = self.row.as_str().as_bytes();
+        out.extend_from_slice(&(name.len() as u64).to_be_bytes());
+        out.extend_from_slice(name);
+        out
+    }
+
+    /// The symbol it enters a run as, in the document version that `scope`
+    /// names ([`crate::analysis::symbol_scope`]).
+    pub(crate) fn symbol_in(&self, scope: u64) -> geom_core::ParamSymbol {
+        use sha2::{Digest, Sha256};
+        let digest = Sha256::new()
+            .chain_update(b"a thread's length")
+            .chain_update(scope.to_be_bytes())
+            .chain_update(self.bytes())
+            .finalize();
+        let mut head = [0u8; 8];
+        head.copy_from_slice(&digest[..8]);
+        geom_core::ParamSymbol::new(u64::from_be_bytes(head))
+    }
 }
 
 /// **Why a table of threads is refused** ([`ThreadTable::new`],
 /// [`ThreadName::new`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThreadTableFault {
-    /// A thread's name is empty, or has a space around it.
+    /// A thread's name is empty, has a space around it, or holds a control
+    /// character.
     Name {
         /// The text offered.
         offered: String,
@@ -364,7 +437,7 @@ impl core::fmt::Display for ThreadTableFault {
         match self {
             Self::Name { offered } => write!(
                 f,
-                "a thread's name is a text with no space around it, and {} is not one",
+                "a thread's name is one line of text with no space around it, and {} is not one",
                 geom_core::prose::Quoted(offered)
             ),
             Self::NoSource => {
@@ -479,6 +552,19 @@ impl SizeDef {
     #[must_use]
     pub fn table(&self) -> crate::VarId {
         self.table
+    }
+
+    /// The length `which` as a length of the table: `None` for a written
+    /// size's, which its own expression is.
+    pub(crate) fn row_length(&self, which: ThreadLength) -> Option<RowLength<'_>> {
+        match &self.size {
+            ThreadSize::Row(row) => Some(RowLength {
+                table: self.table,
+                row,
+                which,
+            }),
+            ThreadSize::Written { .. } => None,
+        }
     }
 
     /// The size in it.

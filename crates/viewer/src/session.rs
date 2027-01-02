@@ -315,7 +315,8 @@ pub(crate) fn driven_refusal(
 ///
 /// [`ParseRefusal`], carrying `parse_formula`'s own refusal.
 pub(crate) fn parse_text(doc: &Doc<ProfileProgram>, text: &str) -> Result<Formula, ParseRefusal> {
-    parse_in(&doc.var_scope(), text)
+    doc.parse_formula(text)
+        .map_err(|error| ParseRefusal(Box::new(error)))
 }
 
 /// [`parse_text`] over the names `scope` holds.

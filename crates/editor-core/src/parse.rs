@@ -191,6 +191,16 @@ pub enum ParseError {
         /// The identifier.
         name: String,
     },
+    /// An identifier that names a variable which is no number, such as a
+    /// thread's size ([`crate::Doc::parse_formula`]).
+    NoNumber {
+        /// Byte offset of the identifier.
+        pos: usize,
+        /// The identifier.
+        name: VarName,
+        /// What the variable is.
+        kind: crate::VarKind,
+    },
     /// A reduction the dimension checker refused — the smart
     /// constructors are the only door, so the text door surfaces
     /// their refusal verbatim, [`DimensionError::NestedTooDeep`]
@@ -294,6 +304,17 @@ impl core::fmt::Display for ParseError {
                  diameter and a pitch",
                 word = geom_core::prose::Quoted(word)
             ),
+            Self::NoNumber { pos, name, kind } => {
+                write!(
+                    f,
+                    "parse: byte {pos}: {name} is {}, and a formula reads numbers",
+                    kind.described()
+                )?;
+                if *kind == crate::VarKind::ThreadSize {
+                    write!(f, ": read {name}.diameter or {name}.pitch")?;
+                }
+                Ok(())
+            }
             Self::UnknownParam { pos, name } => write!(
                 f,
                 "parse: byte {pos}: {name} is not a parameter this document declares",

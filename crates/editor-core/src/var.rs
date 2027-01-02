@@ -222,6 +222,18 @@ impl VarKind {
     }
 }
 
+impl VarKind {
+    /// The kind as a sentence says what a variable is: a number's by its
+    /// dimension's word, and any other's with its article.
+    pub(crate) fn described(self) -> String {
+        let word = self.to_string();
+        match self.dimension() {
+            Some(_) => word,
+            None => format!("{} {word}", crate::sentence::article(&word)),
+        }
+    }
+}
+
 impl From<Dimension> for VarKind {
     fn from(dim: Dimension) -> Self {
         match dim {
@@ -330,6 +342,18 @@ pub enum VarDef {
     /// a name that the table does not have refuses there
     /// ([`crate::EvalError::NoThread`]).
     Size(crate::threads::SizeDef),
+}
+
+/// **How a variable is computed from others** ([`VarDef::computed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Computed {
+    /// By formulas, in the environment of a run, and again for each member
+    /// of a family: a defined variable, and a thread's size.
+    ByFormula,
+    /// An index, whose count is a formula and whose value is a member's.
+    ByCount,
+    /// A pose or a line, from the poses and the numbers that it reads.
+    AsPose,
 }
 
 /// **What an index ranges over** ([`VarDef::Index`]): `0..count`, the
@@ -738,6 +762,26 @@ impl VarDef {
             | Self::Pick(_)
             | Self::Source(_)
             | Self::Threads(_) => Vec::new(),
+        }
+    }
+
+    /// **How the variable is computed from others**; `None` where it is
+    /// not: a free one, an operation's output, a table, which reads
+    /// nothing, and a read of a body, which is that body.
+    ///
+    /// Every walk that follows a value through definitions asks here, so a
+    /// new kind of definition is followed by all of them.
+    pub(crate) fn computed(&self) -> Option<Computed> {
+        match self {
+            Self::Defined(_) | Self::Size(_) => Some(Computed::ByFormula),
+            Self::Index(_) => Some(Computed::ByCount),
+            Self::Pose(_) | Self::Pose2(_) => Some(Computed::AsPose),
+            Self::Free(_)
+            | Self::Output { .. }
+            | Self::Threads(_)
+            | Self::Select(_)
+            | Self::Pick(_)
+            | Self::Source(_) => None,
         }
     }
 

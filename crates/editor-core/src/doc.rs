@@ -8,7 +8,7 @@
 use crate::sentence;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::predicate::Decide;
+use geom_core::predicate::{Decide, Sign};
 
 use crate::appearance::{AppearanceMap, AppearanceRecord};
 use crate::distribution::{Distribution, DistributionFault, DistributionField};
@@ -2080,18 +2080,14 @@ impl<P> Doc<P> {
             return observed;
         }
         for id in self.definition_order() {
-            // A pose definition is a definition too: a standoff by a
-            // measured length is as observed as the length.
-            if !matches!(
-                self.vars.get(&id).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Pose2(_))
-            ) {
-                continue;
-            }
-            if self
-                .definition_reads(id)
-                .iter()
-                .any(|read| observed.contains(read))
+            // A standoff by a measured length is as observed as the
+            // length, and so is a thread's size by a measured diameter.
+            let computed = self.vars.get(&id).and_then(|v| v.def().computed());
+            if computed.is_some()
+                && self
+                    .definition_reads(id)
+                    .iter()
+                    .any(|read| observed.contains(read))
             {
                 observed.insert(id);
             }
@@ -2167,10 +2163,8 @@ impl<P> Doc<P> {
                 }
                 continue;
             }
-            if let Some(expr) = held.def().defined() {
-                let mut reads = Vec::new();
-                expr.var_reads(&mut reads);
-                stack.extend(reads.into_iter().rev().map(|read| read.var));
+            if held.def().computed().is_some() {
+                stack.extend(self.definition_reads(at).into_iter().rev());
             }
         }
         out
@@ -3613,6 +3607,33 @@ impl<P> Doc<P> {
             .collect()
     }
 
+    /// **The formula that `text` writes over the document's variables**
+    /// ([`crate::parse_formula`]).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ParseError`]; a name of a variable that is no number is
+    /// [`crate::ParseError::NoNumber`], where the parser, which holds the
+    /// numbers alone, knows it for no name.
+    pub fn parse_formula(&self, text: &str) -> Result<crate::Formula, crate::ParseError> {
+        crate::parse_formula(text, &self.var_scope()).map_err(|fault| match fault {
+            crate::ParseError::UnknownParam { pos, name } => {
+                let held = self.var_named(&name);
+                let held =
+                    held.and_then(|id| Some((self.var_names.get(&id)?, self.vars.get(&id)?)));
+                match held {
+                    Some((name, held)) => crate::ParseError::NoNumber {
+                        pos,
+                        name: name.clone(),
+                        kind: held.kind(),
+                    },
+                    None => crate::ParseError::UnknownParam { pos, name },
+                }
+            }
+            fault => fault,
+        })
+    }
+
     /// `id` as a sentence names it: its name, or `variable <tag>`.
     pub fn spoken_var(&self, id: VarId) -> crate::spoken::SpokenVar {
         crate::spoken::SpokenVar::new(id, self.var_names.get(&id).cloned())
@@ -4161,20 +4182,54 @@ impl<P> Doc<P> {
         }
     }
 
-    /// **The lengths of the size `def`** over `env`: a row's as its table
-    /// writes them, or the written ones evaluated.
+    /// The document's sizes of threads, by variable.
+    pub(crate) fn sizes(&self) -> impl Iterator<Item = (VarId, &crate::SizeDef)> {
+        let size = |(&id, held): (&VarId, &'_ Var)| Some((id, held.def().size()?));
+        self.vars.iter().filter_map(size)
+    }
+
+    /// The lengths of tables that the document's sizes name, each once for
+    /// each size that names it.
+    pub(crate) fn row_lengths(&self) -> impl Iterator<Item = crate::threads::RowLength<'_>> {
+        self.sizes().flat_map(|(_, def)| {
+            crate::ThreadLength::ALL
+                .into_iter()
+                .filter_map(|which| def.row_length(which))
+        })
+    }
+
+    /// The row that the size `def` names, where its table has it.
+    pub(crate) fn row_of<'a>(
+        &'a self,
+        def: &'a crate::SizeDef,
+    ) -> Option<(&'a crate::ThreadName, &'a crate::ThreadRow)> {
+        let crate::ThreadSize::Row(name) = def.size() else {
+            return None;
+        };
+        let table = self.vars.get(&def.table())?.def().threads()?;
+        Some((name, table.row(name)?))
+    }
+
+    /// **The lengths of the size `def`** over `env`: a row's as `env` holds
+    /// them, and else as its table writes them, or the written ones
+    /// evaluated.
     fn size_in<T: Decide>(
         &self,
+        id: VarId,
         def: &crate::SizeDef,
         env: &VarEnv<T>,
     ) -> Result<crate::ThreadLengths<T>, crate::EvalError> {
         match def.size() {
             crate::ThreadSize::Row(name) => {
+                if let Some(lengths) = env.rows.get(&(def.table(), name.clone())) {
+                    return Ok(*lengths);
+                }
                 let table = self.vars.get(&def.table()).and_then(|v| v.def().threads());
                 let table = table.ok_or(crate::EvalError::UnresolvedVar { var: def.table() })?;
                 let row = table.row(name).ok_or_else(|| crate::EvalError::NoThread {
                     table: def.table(),
                     name: name.clone(),
+                    of_another_pitch: table.of_another_pitch(name).cloned(),
                     near: table.near(name),
                 })?;
                 Ok(crate::ThreadLengths {
@@ -4182,10 +4237,28 @@ impl<P> Doc<P> {
                     pitch: crate::expr::authored(row.pitch.meters()),
                 })
             }
-            crate::ThreadSize::Written { diameter, pitch } => Ok(crate::ThreadLengths {
-                diameter: crate::expr::eval(diameter, env)?,
-                pitch: crate::expr::eval(pitch, env)?,
-            }),
+            crate::ThreadSize::Written { diameter, pitch } => {
+                // A length whose sign the run does not settle is its
+                // reader's to refuse, by what it is there.
+                let positive = |which, expr| {
+                    let length: T = crate::expr::eval(expr, env)?;
+                    let sign = geom_core::k_stats::decide(
+                        crate::eval::EvalRead::ThreadLength,
+                        geom_core::predicate::Margin::sign_of(length),
+                        geom_core::predicate::Band::enclosure_sign(),
+                    );
+                    match sign {
+                        Ok(Sign::Zero | Sign::Negative) => {
+                            Err(crate::EvalError::ThreadLengthNotPositive { size: id, which })
+                        }
+                        Ok(Sign::Positive) | Err(_) => Ok(length),
+                    }
+                };
+                Ok(crate::ThreadLengths {
+                    diameter: positive(crate::ThreadLength::Diameter, diameter)?,
+                    pitch: positive(crate::ThreadLength::Pitch, pitch)?,
+                })
+            }
         }
     }
 
@@ -4199,7 +4272,7 @@ impl<P> Doc<P> {
             Some(VarDef::Size(def)) => {
                 env.sizes.remove(&id);
                 env.refused.remove(&id);
-                match self.size_in(def, env) {
+                match self.size_in(id, def, env) {
                     Ok(lengths) => env.sizes.insert(id, lengths),
                     Err(refusal) => env.refused.insert(id, refusal),
                 };

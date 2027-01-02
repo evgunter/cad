@@ -2028,6 +2028,10 @@ pub struct VarEnv<T> {
     /// The lengths of each thread's size, by variable. A size is no
     /// scalar, so it is bound here and not in [`Self::bindings`].
     pub(crate) sizes: SharedMap<VarId, ThreadLengths<T>>,
+    /// The lengths of the rows that a run binds itself, by table and name:
+    /// the symbolic run's, whose symbol is the row's whichever size names
+    /// it. A size that names any other row reads its table.
+    pub(crate) rows: SharedMap<(VarId, crate::ThreadName), ThreadLengths<T>>,
 }
 
 impl<T> VarEnv<T> {
@@ -2092,6 +2096,7 @@ impl<T> Default for VarEnv<T> {
             written: SharedMap::default(),
             turns: SharedMap::default(),
             sizes: SharedMap::default(),
+            rows: SharedMap::default(),
         }
     }
 }
@@ -2197,6 +2202,18 @@ pub enum EvalError {
         /// The threads nearest to it that the table has
         /// ([`crate::ThreadTable::near`]).
         near: Vec<crate::ThreadName>,
+        /// The thread that the name asks for at a pitch of its own, as
+        /// `M6x0.75` asks for the M6
+        /// ([`crate::ThreadTable::of_another_pitch`]).
+        of_another_pitch: Option<crate::ThreadName>,
+    },
+    /// A thread's size is written out with a length that came to zero or
+    /// less.
+    ThreadLengthNotPositive {
+        /// The size.
+        size: VarId,
+        /// The length.
+        which: ThreadLength,
     },
 }
 
@@ -2306,10 +2323,28 @@ impl crate::spoken::Say for EvalError {
                 "{fault}, and only a document's edit door resolves it. {}",
                 Recourse("evaluate the formula as the document lowers it")
             ),
-            Self::NoThread { table, name, near } => {
+            Self::ThreadLengthNotPositive { size, which } => {
+                write!(f, "the {which} of ")?;
+                named(f, "the thread's size", *size)?;
+                write!(
+                    f,
+                    " comes to zero or less. {}",
+                    Recourse(format_args!(
+                        "write a {which} that is a positive length, or name a thread of the table"
+                    ))
+                )
+            }
+            Self::NoThread {
+                table,
+                name,
+                near,
+                of_another_pitch,
+            } => {
                 named(f, "the table", *table)?;
                 write!(f, " has no thread {name}")?;
-                if let Some((last, first)) = near.split_last() {
+                if let Some(row) = of_another_pitch {
+                    write!(f, ", and its {row} has another pitch")?;
+                } else if let Some((last, first)) = near.split_last() {
                     f.write_str("; the nearest that it has ")?;
                     f.write_str(if first.is_empty() { "is " } else { "are " })?;
                     for (at, near) in first.iter().enumerate() {
@@ -2320,7 +2355,10 @@ impl crate::spoken::Say for EvalError {
                 write!(
                     f,
                     ". {}",
-                    Recourse("name a thread that the table has, or add this one to it")
+                    Recourse(
+                        "name a thread that the table has, add this one to it, or write out a \
+                         diameter and a pitch"
+                    )
                 )
             }
         }

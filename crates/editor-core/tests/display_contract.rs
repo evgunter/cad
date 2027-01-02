@@ -766,6 +766,14 @@ fn parse_error_display_names_its_content_not_its_struct() {
             vec!["byte 5", "lead", "a diameter and a pitch"],
         ),
         (
+            ParseError::NoNumber {
+                pos: 4,
+                name: VarName::new("screw").expect("a name"),
+                kind: editor_core::VarKind::ThreadSize,
+            },
+            vec!["byte 4", "a thread's size", "screw.diameter or screw.pitch"],
+        ),
+        (
             ParseError::UnknownParam {
                 pos: 0,
                 name: "width".to_string(),

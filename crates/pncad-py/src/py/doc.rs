@@ -2626,8 +2626,8 @@ impl Doc {
     /// arrives as `variant == "dimension"` with the constructor's own
     /// tag as `kind`.
     fn parse_formula(&self, py: Python<'_>, source: &str) -> PyResult<super::expr::Formula> {
-        let declared = self.inner.var_scope();
-        d::parse_formula(source, &declared)
+        self.inner
+            .parse_formula(source)
             .map(super::expr::Formula)
             .map_err(|err| super::expr::parse_err(py, &err))
     }
