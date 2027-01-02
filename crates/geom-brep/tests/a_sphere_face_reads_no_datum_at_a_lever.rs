@@ -548,7 +548,7 @@ fn backwards(loops: &[Vec<LoopEdge<f64>>]) -> Vec<Vec<LoopEdge<f64>>> {
 /// shape term are the negatives and the area is the same. Its premises
 /// decide each of them, down to a chip a micron wide and a millimetre hole
 /// on a sphere of 200 km, at both scalars.
-fn faces_read_their_records(turned: bool) {
+fn faces_read_their_records(turned: bool, sense: FaceSense) {
     let faces = faces();
     assert_eq!(faces.len(), REFERENCES.len());
     for (face, ([flux, area, shape], miss, width)) in faces.into_iter().zip(REFERENCES) {
@@ -557,54 +557,64 @@ fn faces_read_their_records(turned: bool) {
             continue;
         }
         let along = Ball::new(r, placed).record(outline);
-        let against = (along.0.clone(), backwards(&along.1));
-        for (record, sense, sign) in [
-            (along, FaceSense::ALONG, 1.0),
-            (against, FaceSense::AGAINST, -1.0),
+        let (record, sign) = if sense == FaceSense::ALONG {
+            (along, 1.0)
+        } else {
+            let run_back = backwards(&along.1);
+            ((along.0, run_back), -1.0)
+        };
+        let what = format!("{}, sign {sign}", what(face));
+        let (flux, shape) = (sign * flux, sign * shape);
+        let (got_shape, _, got_area) = read_as(&record, sense);
+        let i = interval_read(&record, sense);
+        for (name, got, want, miss) in [
+            ("shape term", got_shape, shape, miss[0]),
+            ("area", got_area, area, miss[1]),
         ] {
-            let what = format!("{}, sign {sign}", what(face));
-            let (flux, shape) = (sign * flux, sign * shape);
-            let (got_shape, _, got_area) = read_as(&record, sense);
-            let i = interval_read(&record, sense);
-            for (name, got, want, miss) in [
-                ("shape term", got_shape, shape, miss[0]),
-                ("area", got_area, area, miss[1]),
-            ] {
-                assert!(
-                    (got - want).abs() <= miss * area,
-                    "{what}: the {name} {got:e} misses {want:e} by {:e} of the area",
-                    (got - want).abs() / area
-                );
-            }
-            for (name, got, want, width) in [
-                ("flux", i.flux, flux, width[0]),
-                ("area", i.area, area, width[1]),
-            ] {
-                let (lo, hi) = (got.lo(), got.hi());
-                // The reference is its real value rounded once.
-                let slack = f64::EPSILON * want.abs();
-                assert!(
-                    lo.is_finite() && hi.is_finite() && lo - slack <= want && want <= hi + slack,
-                    "{what}: the interval {name} [{lo:e}, {hi:e}] must contain {want:e}"
-                );
-                assert!(
-                    hi - lo <= width * area,
-                    "{what}: the interval {name} reads {:e} of the area wide",
-                    (hi - lo) / area
-                );
-            }
+            assert!(
+                (got - want).abs() <= miss * area,
+                "{what}: the {name} {got:e} misses {want:e} by {:e} of the area",
+                (got - want).abs() / area
+            );
+        }
+        for (name, got, want, width) in [
+            ("flux", i.flux, flux, width[0]),
+            ("area", i.area, area, width[1]),
+        ] {
+            let (lo, hi) = (got.lo(), got.hi());
+            // The reference is its real value rounded once.
+            let slack = f64::EPSILON * want.abs();
+            assert!(
+                lo.is_finite() && hi.is_finite() && lo - slack <= want && want <= hi + slack,
+                "{what}: the interval {name} [{lo:e}, {hi:e}] must contain {want:e}"
+            );
+            assert!(
+                hi - lo <= width * area,
+                "{what}: the interval {name} reads {:e} of the area wide",
+                (hi - lo) / area
+            );
         }
     }
 }
 
 #[test]
 fn a_sphere_face_at_home_reads_its_record_to_its_own_digits() {
-    faces_read_their_records(false);
+    faces_read_their_records(false, FaceSense::ALONG);
+}
+
+#[test]
+fn a_sphere_face_at_home_inside_out_reads_its_record_to_its_own_digits() {
+    faces_read_their_records(false, FaceSense::AGAINST);
 }
 
 #[test]
 fn a_sphere_face_turned_and_moved_reads_its_record_to_its_own_digits() {
-    faces_read_their_records(true);
+    faces_read_their_records(true, FaceSense::ALONG);
+}
+
+#[test]
+fn a_sphere_face_turned_moved_and_inside_out_reads_its_record_to_its_own_digits() {
+    faces_read_their_records(true, FaceSense::AGAINST);
 }
 
 /// **A face whose boundary stands off its sphere reads its strip, whichever
