@@ -71,8 +71,11 @@ farther one here. The sum was spurious before PR 11180 too, and the cut's torus
 walls carried the same one in their chart term (`rotational::chart_term_at`).
 
 **The cure:** `spiric::SpiricArea` keeps the scalar apart and dots the lever
-with `n` first, at the cap and at the chart term. Interval products are
-subdistributive, so at one round no pad widens by it but by rounding.
+with `n` first, at the cap and at the chart term. It is the same real number
+by another grouping, so the enclosure is another one: the flux's midpoint and
+the volume reported move within the pad (the turned cut at the least ε reads
+1733.4079170097766 where main read 1733.4079170114655), and a wide lever can
+read up to 1.28 times main's width at one round (the review of PR 12482).
 
 Measured at ε 1e-9, main at `dead732a88` and with the cure:
 
@@ -90,10 +93,27 @@ cut reads 1.19e-7 in every order, from 7.9e-8 and 2.39e-7.
 prism's thirteen rotations now meets its resolution at 2.59e-6, where main read
 it at 1.64e-6 a round later (its area's pad is 1.2e-6 against 3.8e-8). The other
 twelve are narrower, 4.0e-7 to 4.3e-7 against 6.7e-7 to 1.67e-6. What was asked
-is met in all.
+is met in all. The twelve are pinned at their own bound and the one apart.
+
+**The area's pad is wider at the least ε**: 6.46e-6 against 4.86e-8 on
+`T ∪ P`, and 1.196e-6 against 3.76e-8 on the long prism. Main refined those
+caps for the spurious width in their flux, and narrowed their area by the way.
+Now the volume is met without them. A question names one quantity
+(`[tolerance.measure]`), so the area was never promised; what asks for it is
+`a-measured-area-has-no-width-asked-of-it`, which has the numbers.
+
+**The cap's floor reads its area as well as its flux** (`AreaRounds::NarrowsBy`).
+With its lever in its plane a cap's flux is at its floor at once, and a lane at
+its floor runs no later round. So a cap whose first area still reached zero
+escalated its extent gate where a later round decides it. The row is
+`a_cap_whose_first_area_reaches_zero_refines_to_its_extent`, a near-tangent
+oval, which escalates with the area left out of the stop. Main had this already
+on a cap square to the axes, where its component sum was zero too. This moves
+neither area pad above, since the walk is met before it reaches those caps.
 
 **Left as it was:** a rational rim states no plane, so its area still meets the
-lever component by component, at the cap and at the chart term.
+lever component by component, at the cap and at the chart term
+(`a-rational-rims-vector-area-meets-its-lever-component-by-component`).
 
 ## The fourth and fifth rows are not PR 11180's
 

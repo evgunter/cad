@@ -784,9 +784,10 @@ fn a_region_whose_tori_stand_together_is_read_as_one_from_every_point() {
 /// (`[geom-brep.face-anchored.strip]`) every rotation reads 4.0e-7. At the
 /// least ε the way back to the shell's point is wider than ε times the area
 /// where that point is the prism's far end, so the region is read whole
-/// there, and one rotation then meets the resolution at 2.59e-6; the others
-/// read 4.4e-7 or less. Pinned within 1.1×. *Breaks if* a piece of planes is
-/// read about another point.
+/// there, and that one rotation of the thirteen (the eleventh) meets the
+/// resolution at 2.59e-6; the other twelve read 4.34e-7 or less. The twelve
+/// and the one are pinned apart, each within 1.1×. *Breaks if* a piece of
+/// planes is read about another point.
 #[test]
 fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
     let body = tori_on_a_prism(
@@ -808,9 +809,9 @@ fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
             Vec3::new(-60.0, 45.0, 80.0),
         ),
     );
-    let widest = match test_utils::eps_row(Tol::witness().eps()).as_str() {
-        "1e-6" | "1e-9" => 4.0e-7,
-        "least" => 2.59e-6,
+    let (shared, far_end) = match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" | "1e-9" => (4.0e-7, 4.0e-7),
+        "least" => (4.34e-7, 2.59e-6),
         _ => {
             test_utils::vacuity::stood_down(
                 "non-matrix eps",
@@ -820,9 +821,14 @@ fn a_long_plane_turned_off_the_axes_is_read_about_its_own_corner() {
         }
     };
     let pads = pads_over_rotations(&body);
+    let past: Vec<f64> = pads
+        .iter()
+        .copied()
+        .filter(|&pad| pad > 1.1 * shared)
+        .collect();
     assert!(
-        pads.iter().all(|&pad| pad <= 1.1 * widest),
-        "{pads:?}, measured {widest:e}"
+        past.len() <= 1 && past.iter().all(|&pad| pad <= 1.1 * far_end),
+        "{pads:?}, measured {shared:e}, and {far_end:e} in the one read about the far end"
     );
 }
 

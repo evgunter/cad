@@ -568,18 +568,27 @@ enum CapArea {
 /// The cap's enclosures at `pieces` resolution, and the part of the
 /// flux's width a later round removes: each spiric's, which meets the
 /// lever along its normal alone ([`SpiricArea::levered`]), and each
-/// rational rim's, which meets it component by component.
+/// rational rim's, which meets it component by component. Beside it, the
+/// part of the area's width a later round removes, which a flux whose lever
+/// lies in the cap's plane has nothing of.
 fn face_bounds(
     face: &RimFaceQ,
     cap: CapArea,
     pieces: usize,
-) -> Result<(FaceCutBounds, f64), PropsError> {
+) -> Result<(FaceCutBounds, f64, f64), PropsError> {
+    // The area is `|along·A⃗|/scale`.
+    let (along, scale) = match cap {
+        CapArea::Plane(plane) => (plane.normal, dot(&plane.normal, &plane.normal).sqrt()),
+        CapArea::Cone { axis, sin_a } => (axis, sin_a),
+    };
+    let mut area_removable = 0.0_f64;
     let mut va = face.closed_va;
     let mut removable = 0.0_f64;
     for e in &face.rationals {
         let (t, rem) = super::rational_rim::rational_vector_area_split(e, pieces);
         // The flux reads each component through the lever.
         removable += (0..3).map(|k| face.lever[k].mag() * rem[k]).sum::<f64>();
+        area_removable += (0..3).map(|k| along[k].mag() * rem[k]).sum::<f64>();
         va = [0, 1, 2].map(|k| va[k] + t[k]);
     }
     let mut flux = dot(&face.lever, &va);
@@ -588,10 +597,11 @@ fn face_bounds(
         let (levered, rem) = term.levered(&face.lever);
         flux = flux + levered;
         removable += rem;
+        area_removable += term.levered(&along).1;
         let t = term.whole();
         va = [0, 1, 2].map(|k| va[k] + t[k]);
     }
-    let area = match cap {
+    match cap {
         CapArea::Plane(plane) => {
             let nn = dot(&plane.normal, &plane.normal);
             let mut strip = plane.strip;
@@ -607,11 +617,15 @@ fn face_bounds(
                 removable += rem / certified_lo(nn);
             }
             flux = flux - strip / nn;
-            dot(&plane.normal, &va).abs_enclosure() / nn.sqrt()
         }
-        CapArea::Cone { axis, sin_a } => dot(&axis, &va).abs_enclosure() / sin_a,
-    };
-    Ok((FaceCutBounds { flux, area }, removable))
+        CapArea::Cone { .. } => {}
+    }
+    let area = dot(&along, &va).abs_enclosure() / scale;
+    Ok((
+        FaceCutBounds { flux, area },
+        removable,
+        area_removable / certified_lo(scale),
+    ))
 }
 
 /// The work of round `round` on a face of `spirics` spiric edges and
@@ -677,12 +691,12 @@ fn rounds<T: Decide>(
     let mut round = run.first();
     let mut pieces = EDGE_INIT_PIECES << round;
     loop {
-        let (bounds, removable) = face_bounds(face, cap, pieces)?;
+        let (bounds, removable, area_removable) = face_bounds(face, cap, pieces)?;
         let (stop, accepted) = run.ask(
             round,
             bounds,
             removable,
-            AreaRounds::Narrows,
+            AreaRounds::NarrowsBy(area_removable),
             accept,
             || face_extent::<T>(bounds.area, face.perimeter, band),
         )?;
@@ -965,6 +979,62 @@ mod tests {
         }
     }
 
+    /// Case `i`'s oval as a cap whose normal is along `(1, −1, 0)`, the
+    /// plane's record the oval's own, so that the strip is rounding.
+    fn turned_cap(i: usize) -> (SpiricEdgeQ, PlaneCapQ) {
+        let (_, (c, _)) = cases().swap_remove(i);
+        let (mut e, ..) = edge(c);
+        let h = pt(core::f64::consts::FRAC_1_SQRT_2);
+        e.normal = [h, -h, Interval::zero()];
+        own_plane(e)
+    }
+
+    /// `e`, and a cap's record on `e`'s own plane.
+    fn own_plane(e: SpiricEdgeQ) -> (SpiricEdgeQ, PlaneCapQ) {
+        let on = [0, 1, 2].map(|k| e.centre[k] + e.normal[k] * e.offset);
+        let plane = PlaneCapQ {
+            normal: e.normal,
+            offset: -dot(&e.normal, &on),
+            strip: Interval::zero(),
+        };
+        (e, plane)
+    }
+
+    /// The cap read about `lever` until `accept` takes a round, and each
+    /// round's flux width, area width and stop.
+    #[allow(clippy::type_complexity)]
+    fn cap_rounds(
+        (e, plane): (SpiricEdgeQ, PlaneCapQ),
+        lever: RVec3,
+        perimeter: f64,
+        mut accept: impl FnMut(LaneStop) -> bool,
+    ) -> (Result<LaneRun, PropsError>, Vec<(f64, f64, LaneStop)>) {
+        let face = RimFaceQ {
+            rationals: Vec::new(),
+            closed_va: [Interval::zero(); 3],
+            spirics: vec![e],
+            lever,
+            perimeter,
+        };
+        let mut rounds = Vec::new();
+        let run = rim_face_rounds::<f64>(
+            &face,
+            plane,
+            Band::linear(geom_core::Tol::witness()).unwrap(),
+            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            &mut |bounds, stop| {
+                rounds.push((bounds.flux.width(), bounds.area.width(), stop));
+                Ok(accept(stop))
+            },
+        );
+        (run, rounds)
+    }
+
+    /// A lever in [`turned_cap`]'s plane.
+    fn in_plane() -> RVec3 {
+        [pt(3.0), pt(3.0), Interval::zero()]
+    }
+
     /// **A lever in the cap's own plane meets none of the moment's
     /// width, and a lever along its normal meets it once.** With the
     /// oval's normal along `(1, −1, 0)` and a lever along `(1, 1, 0)`,
@@ -973,50 +1043,100 @@ mod tests {
     /// of the two components would carry that width.
     #[test]
     fn a_lever_in_the_caps_plane_meets_none_of_the_moments_width() {
-        let (_, (c, _)) = cases().swap_remove(3);
-        let (mut e, ..) = edge(c);
-        let h = pt(core::f64::consts::FRAC_1_SQRT_2);
-        e.normal = [h, -h, Interval::zero()];
-        // The record is the oval's own plane, so the strip is rounding.
-        let on = [0, 1, 2].map(|k| e.centre[k] + e.normal[k] * e.offset);
-        let plane = PlaneCapQ {
-            normal: e.normal,
-            offset: -dot(&e.normal, &on),
-            strip: Interval::zero(),
-        };
-        let first = |lever: RVec3| {
-            let face = RimFaceQ {
-                rationals: Vec::new(),
-                closed_va: [Interval::zero(); 3],
-                spirics: vec![e],
-                lever,
-                perimeter: 1.0,
-            };
-            let mut first = None;
-            let _ = rim_face_rounds::<f64>(
-                &face,
-                plane,
-                Band::linear(geom_core::Tol::witness()).unwrap(),
-                RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
-                &mut |bounds, stop| {
-                    first.get_or_insert((bounds.flux.width(), bounds.area.width(), stop));
-                    Ok(true)
-                },
-            );
-            first.unwrap()
-        };
-        let (flux, area, _) = first([pt(3.0), pt(3.0), Interval::zero()]);
+        let (_, rounds) = cap_rounds(turned_cap(3), in_plane(), 1.0, |_| true);
+        let (flux, area, _) = rounds[0];
         assert!(
             flux <= 1e-9 * area,
             "in the plane: the flux is {flux:e} wide, the area {area:e}"
         );
-        let (flux, area, stop) = first([pt(3.0), pt(-3.0), Interval::zero()]);
+        let (_, rounds) = cap_rounds(
+            turned_cap(3),
+            [pt(3.0), pt(-3.0), Interval::zero()],
+            1.0,
+            |_| true,
+        );
+        let (flux, area, stop) = rounds[0];
         let lever = 3.0 * core::f64::consts::SQRT_2;
         assert!(
             flux <= 1.01 * lever * area,
             "along the normal: the flux is {flux:e} wide, the area {area:e}"
         );
         assert_eq!(stop, LaneStop::Refinable, "a later round narrows the flux");
+    }
+
+    /// **What a later round removes of a levered term is part of its
+    /// width, and is what the later rounds then remove**, whatever the
+    /// lever: a lever in the plane has nothing of `J`'s width to remove,
+    /// one along the normal has nearly all of its own. *Breaks if* the
+    /// removable meets the lever component by component, or meets `J` at a
+    /// scale other than the term's.
+    #[test]
+    fn what_a_later_round_removes_of_a_levered_term_is_part_of_its_width() {
+        let (e, _) = turned_cap(3);
+        let (now, settled) = (
+            SpiricArea::of(&e, EDGE_INIT_PIECES),
+            SpiricArea::of(&e, EDGE_INIT_PIECES << 6),
+        );
+        for lever in [
+            in_plane(),
+            [pt(3.0), pt(-3.0), Interval::zero()],
+            [pt(3.0), pt(2.0), pt(1.0)],
+            [pt(0.0), pt(0.0), pt(3.0)],
+            e.normal,
+        ] {
+            let (term, removable) = now.levered(&lever);
+            let removed = term.width() - settled.levered(&lever).0.width();
+            assert!(
+                removable <= 1.01 * term.width(),
+                "{lever:?}: {removable:e} of {:e}",
+                term.width()
+            );
+            assert!(
+                removed <= 1.01 * removable + 1e-12,
+                "{lever:?}: {removed:e} went, {removable:e} was to"
+            );
+        }
+    }
+
+    /// **A cap refines while its area can narrow, and stops once neither
+    /// its flux nor its area can**: with the lever in its plane the flux is
+    /// at its floor at once, and the area's width falls round by round. A
+    /// round before the last still has more than the floor's share to
+    /// remove. *Breaks if* the stop reads the flux alone.
+    #[test]
+    fn a_cap_with_its_lever_in_its_plane_refines_until_its_area_is_at_its_floor() {
+        let (run, rounds) = cap_rounds(turned_cap(3), in_plane(), 1.0, |_| false);
+        let run = run.unwrap();
+        assert_eq!(run.end, crate::props::quad::LaneEnd::Floor);
+        let (last, before) = rounds.split_last().unwrap();
+        assert_eq!(last.2, LaneStop::Floor);
+        assert!(!before.is_empty(), "the area has rounds to run");
+        for (round, (.., stop)) in before.iter().enumerate() {
+            assert_eq!(*stop, LaneStop::Refinable, "round {round}");
+        }
+        assert!(
+            run.bounds.area.width() <= 1e-6 * rounds[0].1,
+            "{rounds:?}, the area at its rounding"
+        );
+    }
+
+    /// **An extent that a round leaves open on a wide area is refined,
+    /// where the flux has nothing left to remove.** The near-tangent oval,
+    /// square to the axes, its offset and its centre exact: the lever in its
+    /// plane meets `n` at exactly zero, so no later round narrows the flux,
+    /// while the area reaches zero at the first round and its mean width
+    /// straddles the band. *Breaks if* the stop reads the flux alone: the
+    /// gate's escalation then stands.
+    #[test]
+    fn a_cap_whose_first_area_reaches_zero_refines_to_its_extent() {
+        let (e, ..) = edge((1.0, 0.5, 0.5 - 1.0 / 16384.0, -PI, PI, 1.0, 0.0));
+        let lever = [Interval::zero(), pt(3.0), Interval::zero()];
+        let (run, rounds) = cap_rounds(own_plane(e), lever, 6.0, |_| true);
+        let (flux, area, _) = rounds[0];
+        assert!(flux <= 1e-9 && area > 6.0, "{rounds:?}");
+        let run = run.unwrap();
+        assert!(run.round > 0, "{run:?}");
+        assert!(run.bounds.area.lo() > 0.0, "{run:?}");
     }
 
     /// Over a whole period the chord and endpoint terms vanish and the
