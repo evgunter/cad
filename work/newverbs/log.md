@@ -967,3 +967,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: **PR 12418 merged** (a document claims that a body releases, and that faces have a least draft), with the tour's spring. Its whole gate had ended; lint, `test (sweep)` and `demos (tour + wild)` were red by main's three known rows alone.
 
 - 2027-01-02: **PR 12432 (a thread's size from a table)**: its fix round read, nothing to change; the reviewer rereads how a row's length is known. It merges on that and its gate. **PR 12447** mends main's lint and the sweep row over the bar. **PR 12428 (crest)**: its mends are at f207d9305fb and R1 rereads four. **PR 11527**: its reviewer rereads the mend at 5f91998e9c3.
+
+- 2027-01-02: **PR 11527 (moved faces) reread at 5f91998e9c3**: the MAJOR of the round before is mended; one is left. A spline hole's rim is open arcs, whose slide nobody reads, and "not read" came back as "did not move", so a crossed body that main refuses is served where a third hole's cut is laid again. Decided: "not read" is a type of its own, and a cut is laid again only in a wall where every changed rim's slide is read; else the move goes main's way.
