@@ -8,6 +8,7 @@ priority: P1
 cost: E
 refs: [9887]
 closed: 2027-01-02
+pr: 12553
 branch: ux/quit-asks-on-mac
 ---
 
