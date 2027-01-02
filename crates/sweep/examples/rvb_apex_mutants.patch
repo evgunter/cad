@@ -1,0 +1,116 @@
+diff --git a/crates/topo/src/boolean/join.rs b/crates/topo/src/boolean/join.rs
+index 115c7c03189..84d0df405cd 100644
+--- a/crates/topo/src/boolean/join.rs
++++ b/crates/topo/src/boolean/join.rs
+@@ -2973,7 +2973,7 @@ pub(super) fn plane_apex_rulings<T: crate::props::AtRestPolicy>(
+     band: Band,
+ ) -> Result<Vec<Vec3<T>>, BooleanError> {
+     use geom_brep::PlaneConeSection as Section;
+-    let off = held_off_the_value(sections, a, b, band);
++    let off = held_off_the_value(sections, a, b, band) && !crate::mutant("M9");
+     let at_the_face;
+     let section = match sections.held(a, b) {
+         Some(Ok(held)) if !off => match held.pose() {
+diff --git a/crates/topo/src/boolean/reduce.rs b/crates/topo/src/boolean/reduce.rs
+index 76386c7df6f..2f219c59482 100644
+--- a/crates/topo/src/boolean/reduce.rs
++++ b/crates/topo/src/boolean/reduce.rs
+@@ -8273,6 +8273,7 @@ fn apex_on_partner<T: Decide + crate::props::AtRestPolicy>(
+ ) -> Option<(Sign, OnFace)> {
+     use geom_brep::PairPose;
+     use geom_brep::pair_section::PairSide;
++    if crate::mutant("M2") { return None; }
+     // Every cone at one apex stands as far from the face, so any one of
+     // the vertex's cones answers for it.
+     x.vertex_orbit_linked(w).into_iter().find_map(|he| {
+diff --git a/crates/topo/src/boolean/section_cert.rs b/crates/topo/src/boolean/section_cert.rs
+index f6bdd2fef63..1ad28805ed9 100644
+--- a/crates/topo/src/boolean/section_cert.rs
++++ b/crates/topo/src/boolean/section_cert.rs
+@@ -2076,8 +2076,10 @@ pub(crate) fn certify_section_pair<T: Decide>(
+                 [_, Some(FaceContainment::Out)] => Cleared::Out(Side::G),
+                 [Some(FaceContainment::OnVertex(_)), Some(_)]
+                 | [Some(_), Some(FaceContainment::OnVertex(_))] => Cleared::TouchAtVertex,
++                _ if crate::mutant("M1b") => Cleared::TouchAtVertex,
+                 _ => return Err(Refusal::Tangent(name)),
+             });
++            if crate::mutant("M1") { return Ok(out); }
+             continue;
+         }
+         if c.unbounded {
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 2f511beb797..1acdc195ae4 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -3144,6 +3144,7 @@ pub(crate) fn apex_stand<T: geom_brep::ScalarLanes>(
+     (face, at): (FaceKey, VertexKey),
+ ) -> Result<crate::vertex_section::ApexStand, Indeterminate> {
+     use crate::vertex_section::ApexStand;
++    if crate::mutant("M4") { return Ok(ApexStand::Through); }
+     match wall_section(body, band, origin, normal, face, at) {
+         Ok(Some(WallSection {
+             case: SectionCase::Conic(_),
+@@ -3237,6 +3238,8 @@ pub(crate) fn apex_section_ruling<T: Decide>(
+     band: Band,
+ ) -> Result<Vec3<T>, ApexRulingFault> {
+     let mut inside = None;
++    if crate::mutant("M3") && let Some(&r) = rulings.first() { return Ok(apex.onto_nappe_of(r, to)); }
++    if crate::mutant("M3b") && let Some(&r) = rulings.last() { return Ok(apex.onto_nappe_of(r, to)); }
+     for &ruling in rulings {
+         let z = apex.onto_nappe_of(ruling, to);
+         let into = apex.turn(from, z).min(apex.turn(z, to));
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 1bc74d83a04..4342d9d547f 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1958,6 +1958,11 @@ pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+ pub(crate) mod vertex_section;
+ 
+ pub use body::Body;
++#[allow(missing_docs, clippy::all, clippy::disallowed_methods)]
++pub fn mutant(n: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == n
++}
+ pub use boolean::{
+     AimedPair, AlongFace, Apart, AskedReading, BoolNullEdgeRecord, BooleanBody, BooleanDecision,
+     BooleanError, BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp,
+diff --git a/crates/topo/src/vertex_section.rs b/crates/topo/src/vertex_section.rs
+index 6b640f05a47..e085a098771 100644
+--- a/crates/topo/src/vertex_section.rs
++++ b/crates/topo/src/vertex_section.rs
+@@ -500,6 +500,8 @@ fn apex_dip<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> T {
+         unreachable!("{face:?} was read as a cone at its apex")
+     };
+     let (sin, cos) = slope.sin_cos();
++    if crate::mutant("M5") { return T::one(); }
++    if crate::mutant("M5b") { return T::zero() - (sin * frame.axis().cross(n).norm() - cos * frame.axis().dot(n).abs()); }
+     sin * frame.axis().cross(n).norm() - cos * frame.axis().dot(n).abs()
+ }
+ 
+@@ -548,7 +550,7 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
+         let cut = |x: PlaneSide, y: PlaneSide| crate::star::apart(x.strict(), y.strict());
+         let holds = match (a, b) {
+             _ if cut(a, b) => true,
+-            (PlaneSide::On, _) | (_, PlaneSide::On) if read_as == ReadAs::Sine => false,
++            (PlaneSide::On, _) | (_, PlaneSide::On) if read_as == ReadAs::Sine || crate::mutant("M8") => false,
+             _ => {
+                 // The corner and the edge after it, refined in the corner
+                 // alone.
+@@ -578,14 +580,14 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
+                 let mut last = a;
+                 for divider in &corner.bounds[1..corner.bounds.len() - 1] {
+                     let here = side(divider, face)?;
+-                    let from = if read_as == ReadAs::Apex { last } else { a };
++                    let from = if read_as == ReadAs::Apex && !crate::mutant("M6") { last } else { a };
+                     if cut(here, from) {
+                         cut_inside = true;
+                         break;
+                     }
+                     last = here;
+                 }
+-                cut_inside || cut(last, b)
++                cut_inside || (cut(last, b) && !crate::mutant("M7"))
+             }
+         };
+         if holds {
