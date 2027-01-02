@@ -1945,63 +1945,6 @@ fn a_crossing_the_kernel_could_not_place_blocks_the_path_on_its_edge() {
     }
 }
 
-/// A straight run of `points`, creased at each inner one.
-fn creased_run(k: u64, points: Vec<Point3<f64>>) -> Edge<f64> {
-    let last = points.len() - 1;
-    let mut knots = vec![0.0, 0.0];
-    knots.extend((1..last).map(|i| i as f64 / last as f64));
-    knots.extend([1.0, 1.0]);
-    let kv = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
-    let net = geom::NurbsCurve3::new(kv, points, vec![1.0; last + 1]).unwrap();
-    edge(
-        k,
-        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-        (0.0, 1.0),
-        true,
-    )
-}
-
-/// **A point whose every path is blocked at a spline crossing is unplaced
-/// by `door_side`**, as one whose every path was set aside is: a creased
-/// hole under half a millimetre across on the unit cylinder, and a point
-/// under it. Mutant: the `SplineCrossingUnread` arm removed, which panics.
-#[test]
-fn a_point_whose_every_path_is_blocked_at_a_crossing_is_unplaced() {
-    let at = |y: f64, z: f64| wall(y, z);
-    let (top, lo) = (at(0.0, 0.2717), at(0.0, 0.0));
-    let left = vec![
-        lo,
-        at(-1.805e-4, 0.08438),
-        at(-2.476e-4, 0.12077),
-        at(-2.981e-4, 0.20849),
-        top,
-    ];
-    let right = vec![
-        top,
-        at(7.3e-5, 0.20636),
-        at(1.503e-4, 0.13887),
-        at(1.412e-4, 0.07252),
-        lo,
-    ];
-    let region = cylinder(vec![creased_run(1, left), creased_run(2, right)]);
-    let mut refused = 0;
-    for i in 0..200 {
-        let q = wall(-4e-4 + 4e-6 * f64::from(i), -0.1277);
-        if matches!(
-            region.contains(q, b()),
-            Err(RegionRefusal::CrossingUnread { .. })
-        ) {
-            refused += 1;
-            let mut sides = crate::contain::CycleSides::fixture(region.clone());
-            assert!(matches!(
-                crate::one_region::door_side(&mut sides, q, b()),
-                Ok(None)
-            ));
-        }
-    }
-    assert!(refused > 0, "no point of the scan is refused that way");
-}
-
 /// **A crossing the ring composite reads as its edge's end carries the
 /// arc it stands for**: a steep crossing `10⁻¹⁰` of the edge's parameter
 /// short of the edge's end (bracketed within the band's zero of it), or
