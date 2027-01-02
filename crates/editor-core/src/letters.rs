@@ -426,10 +426,10 @@ fn sides(at: &[[i128; 2]]) -> Sides {
         return Sides::Nothing;
     }
     let mut sides = Vec::new();
-    for k in 0..m {
+    for (k, &start) in moves.iter().enumerate() {
         let (before, here, after) = (point(k + m - 1), point(k), point(k + 1));
         if turn(before, here, after) != 0 {
-            sides.push(u32::try_from(moves[k]).unwrap_or(u32::MAX));
+            sides.push(u32::try_from(start).unwrap_or(u32::MAX));
         } else if !onward(before, here, after) {
             return Sides::TurnsBack;
         }
@@ -539,7 +539,7 @@ fn fits_a_profile(
             .filter(|&j| j != k && !apart(boxes[j], boxes[k]) && inside(&exact[j], polygon[0]))
             .collect();
         let filled = turns[k] + around.iter().map(|&j| turns[j]).sum::<i128>() != 0;
-        if filled == (around.len() % 2 == 0) {
+        if filled == around.len().is_multiple_of(2) {
             continue;
         }
         // The nearest one around it is the one that stands inside all the
