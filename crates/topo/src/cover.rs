@@ -451,7 +451,10 @@ pub(crate) fn hull_extent<T: Real>(extents: &[Option<Extent<T>>]) -> Option<Exte
 ///   boundary's certified pcurves span, each end moved out by the angle
 ///   `band`'s zero width subtends on that channel's circle
 ///   ([`chord_slack`]).
-/// - **Spline**: its control net (the fit's, for an approximation).
+/// - **Spline**: its control net (the fit's, for an approximation). A
+///   screw's wall's is met with what lies between the two cylinders about the
+///   screw's axis that hold the wall, over the heights its boundary spans
+///   ([`geom_brep::screw_stand::screw_cover`]).
 ///
 /// **A constraint the reading does not prove adds nothing**: a window
 /// the walk gives up on. No arm then tries a second construction. A face
@@ -706,8 +709,13 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
         }
         // An elliptic cylinder's cover is its boundary's hull: no window
         // narrows it yet.
-        Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            (base(Apex::MayHold), None)
+        Surface::EllipticCylinder { .. } | Surface::Nurbs(_) => (base(Apex::MayHold), None),
+        Surface::Approx(_) => {
+            let turned = (bounded && surface.screw().is_some())
+                .then(|| boundary_cover(body, f).ok())
+                .flatten()
+                .and_then(|b| geom_brep::screw_stand::screw_cover(surface, &b));
+            (and_proven(base(Apex::MayHold), turned), None)
         }
     };
     Ok(Built { cover: cover?, on })

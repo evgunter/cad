@@ -1633,6 +1633,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 || [edge.he_plus, edge.he_minus]
                     .into_iter()
                     .any(|he| apart_from_face(axes, Item::Face(x.face_of_linked(he))))
+                || faces_part_at_a_screw((x, edge_key), (y, face), axes, pad, band)
         });
         let Some(pair) = pair else {
             return Ok(Examined::Clear);
@@ -5591,6 +5592,29 @@ fn column_of<T: Decide>(of: (&Body<T>, FaceKey), edge: EdgeKey) -> Option<T> {
     chart_line_of(of, edge)
         .filter(|line| line.axis == geom_brep::ssi::ChartAxis::U)
         .map(|line| line.value)
+}
+
+/// **Whether the operand gate's whole reading of a face pair
+/// ([`crate::census::faces_apart`]) parts `face` from a face that `edge` lies
+/// on, one of the two a screw's wall.** The gate lets such a pair in on that
+/// reading, and no arm past it reads a wall that the surfaces' stand does not
+/// answer for, so the edge is dismissed on it too.
+fn faces_part_at_a_screw<T: geom_brep::ScalarLanes>(
+    (x, edge): (&Body<T>, EdgeKey),
+    (y, face): (&Body<T>, FaceKey),
+    axes: &[geom_core::UnitVec3<T>],
+    pad: f64,
+    band: Band,
+) -> bool {
+    let screw = |body: &Body<T>, f| body.proven_face(f).expect_described().screw().is_some();
+    let of = x.proven_edge(edge);
+    [of.record().he_plus, of.record().he_minus]
+        .into_iter()
+        .filter_map(|h| x.face_of_half_edge(h))
+        .any(|f| {
+            (screw(x, f) || screw(y, face))
+                && crate::census::faces_apart((x, f), (y, face), axes, pad, band)
+        })
 }
 
 /// **Where `edge` of `x`, a row of a screw's wall, meets `cylinder`, one about

@@ -575,19 +575,19 @@ fn off_all<T: Decide>(distances: impl Iterator<Item = T> + Clone, band: Band) ->
 /// - every pair of sites the two covers are measured about
 ///   ([`Cover::about`]), one from each face, proposes the line between
 ///   them: the offset of each axis's origin off the other's (for
-///   parallel axes, the line of centres); the offset of a centre off an
-///   axis; the offset between two centres. A torus's core proposes
-///   nothing.
+///   parallel axes, the line of centres) and the two axes' common normal;
+///   the offset of a centre off an axis; the offset between two centres. A
+///   torus's core proposes nothing. A face with no site and no straight edge, which
+///   nothing else aims at (the flat end of a thread, a flat with a spline
+///   outline), is aimed at by the centre of its cover's ball.
 ///
-/// Two skew axes are not given their common normal here: a cylinder
-/// wall's seam rulings run along its axis, so [`toward`]'s offset from
-/// the other axis to the wall's nearest ruling point is that normal
-/// wherever the nearest point lies inside the ruling, and where it lies
-/// at a ruling's end the walls' nearest points are near that end, which
-/// the clamped offset aims at.
+/// Two skew axes propose their common normal as well. A cylinder wall's
+/// seam rulings run along its axis, so [`toward`]'s offset from the other axis
+/// to the wall's nearest ruling point is that normal wherever the nearest point
+/// lies inside the ruling; a screw's wall has an axis and no ruling.
 ///
 /// That is at most one direction per arc of the two boundaries, and
-/// two per pair of cover sites. As [`toward`]'s, they only propose, and
+/// three per pair of cover sites. As [`toward`]'s, they only propose, and
 /// an offset the band cannot read as a unit proposes nothing.
 pub(super) fn across<T: Decide>(
     ra: &Read<T>,
@@ -611,7 +611,10 @@ pub(super) fn across<T: Decide>(
             Around::Line(geom::Line { origin: o, dir: a }),
             Around::Line(geom::Line { origin: p, dir: b }),
         ) => {
-            vec![off(p, o, a.get()), off(o, p, b.get())]
+            // The sine between the two, as a length over the distance of
+            // their origins.
+            let square = a.get().cross(b.get()) * (p - o).norm();
+            vec![off(p, o, a.get()), off(o, p, b.get()), unit(square)]
         }
         (Around::Line(geom::Line { origin, dir: axis }), Around::Point(center))
         | (Around::Point(center), Around::Line(geom::Line { origin, dir: axis })) => {
@@ -620,9 +623,15 @@ pub(super) fn across<T: Decide>(
         (Around::Point(c), Around::Point(d)) => vec![unit(d - c)],
         _ => Vec::new(),
     };
-    let theirs = rb.cover_sites();
-    let pairs = ra
-        .cover_sites()
+    let sites = |read: &Read<T>| {
+        let own = read.cover_sites();
+        if own.is_empty() && read.segments.is_empty() {
+            return vec![Around::Point(read.cover.ball().0)];
+        }
+        own
+    };
+    let theirs = sites(rb);
+    let pairs = sites(ra)
         .into_iter()
         .flat_map(|x| theirs.iter().flat_map(move |&y| line_of(x, y)));
     chords.chain(pairs.flatten()).collect()
