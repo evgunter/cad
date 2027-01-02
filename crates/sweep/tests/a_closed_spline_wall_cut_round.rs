@@ -299,3 +299,22 @@ fn a_ring_across_the_seam_that_meets_no_edge_refuses() {
     let less = topo::subtract(&wall, &block, tol());
     assert!(less.is_err(), "the Boolean: {less:?}");
 }
+
+/// Probe only.
+#[test]
+fn zz_probe_parted_at_half_a_turn() {
+    for straight in [true, false] {
+        for cuts in [(0.0, 0.5), (0.0, 0.25), (0.0, 0.625)] {
+            let body = barrel_solid(&round_barrel(straight), cuts, tol());
+            let wall = finished("w", body, tol());
+            for h in [0.5, 0.3, 0.41] {
+                let partner = finished("h", half_space(h, 0.0), tol());
+                match topo::subtract(&wall, &partner, tol()) {
+                    Ok(BooleanResult::Body(b)) => println!("PROBE straight {straight} {cuts:?} z {h}: mesh {:?}", mesh::tessellate(&b.body, 2e-2, tol()).map(|_| ()).err()),
+                    other => println!("PROBE straight {straight} {cuts:?} z {h}: {}", format!("{other:?}").chars().take(400).collect::<String>()),
+                }
+            }
+        }
+    }
+    panic!("probe");
+}
