@@ -8,14 +8,22 @@ priority: P2
 cost: M
 ---
 
-`pncad::thread` taps a hole of the size's diameter less its pitch, which is
-the drill a shop takes. At a tolerance of 1e-6 the cut is refused, on an M6
-and on an M8, and at 1e-9 and 1.37e-12 it is built.
+`pncad::thread` taps a hole of the size's diameter less its pitch. At a
+tolerance of 1e-9 or 1.37e-12 the cut is built, and at 1e-6 it is refused.
+On an M6 and an M8 at 1e-6, by the clearance on the diameter:
 
-With 0.05 mm of clearance the M6 thread's root stands 2.4837 mm from the
-axis and the drilled wall 2.5 mm, so the two are 16 micrometres apart. The
-band at 1e-6 reaches to 10 micrometres, and a decision between them lands in
-it: `SplineTrimRead::Side` at 8.5 micrometres on the M6.
+| clearance, mm | what refuses |
+|---|---|
+| 0 | `PierceCurvature` on the M6, `BoundaryMeeting` on the M8 |
+| 0.01, 0.02, 0.03, 0.04 | `PierceCurvature` |
+| 0.05 | `Containment` on the M6, `PierceCurvature` on the M8 |
+| 0.1 | `ScrewStand` |
+| 0.15 | nothing, but the hole is then narrower than the thread leaves it |
+
+The distance from the tap's deepest flat to the drilled wall is not the whole
+of it. `PierceCurvature` reads a lower margin of 2.94 to 2.97 micrometres on
+the M6 however large the clearance is from 0 to 0.04 mm, inside a band that
+reaches to 10 micrometres.
 
 The first thing to try is this cut after PR 12428, which makes a thread's
 crest and root true cylinders, with the tap's crest or root flush with the

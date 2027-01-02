@@ -2512,14 +2512,21 @@ stud = doc.thread(bar, end, rim, screw, length=5 * mm, fit=0.05 * mm)
 ```
 
 Make `screw` an M8 and the bar, the thread and its clearance all follow.
-A threaded hole is the same call with `hole=True`, in a hole drilled
-between the thread's two diameters. A thread through a part is written
-longer than the part, so that no end of it lies in a face.
+A threaded hole is the same call with `hole=True`. Drill it
+`screw.diameter - screw.pitch` wide and the clearance on top: without the
+clearance, a hole for a small thread is narrower than the thread leaves it,
+and the first assertion says so. A thread through a part is written longer
+than the part, so that no end of it lies in a face.
+
+A shank's thread needs a clearance above zero, and at a tolerance of 1e-6 m
+one of 0.03 mm or more (*Not yet*:
+`work/newverbs/a-thread-with-no-clearance-is-refused-in-a-bar-of-its-diameter.md`).
 
 **The depth of a tapped hole is not caught.** If the tap is moved and still
 crosses the face that the hole opens in, every assertion holds, whether it
 went too shallow or too deep. A shank's length is checked. A tapped hole
-also needs a tolerance finer than 1e-6 m: at 1e-6 its cut is refused.
+also needs a tolerance finer than 1e-6 m, since at 1e-6 its cut is refused
+(`work/newverbs/a-tapped-hole-refuses-at-a-tolerance-of-a-micrometre.md`).
 
 ## 4. The rest of the documentation
 

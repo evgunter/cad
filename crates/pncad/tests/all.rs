@@ -10081,6 +10081,24 @@ mod a_thread_is_cut_from_its_size {
         cut_at_two_sizes(Threading::Hole, drilled, CapEnd::Start, want);
     }
 
+    /// **A hole drilled a diameter less a pitch wide is too narrow for the
+    /// clearance of a small thread**, and is told so. One drilled wider by
+    /// the clearance suits every size of the table.
+    #[test]
+    fn a_small_threads_hole_is_drilled_wider_by_the_clearance() {
+        use Said::{Differs, Holds, NoBody};
+        for (across, first) in [
+            ("screw.diameter - screw.pitch", Differs),
+            ("screw.diameter - screw.pitch + 0.05 mm", Holds),
+        ] {
+            let (doc, cut) = blank(Threading::Hole, across, CapEnd::Start);
+            let cut = thread(&doc, &cut, Tol::witness()).expect("a thread");
+            let got = said(&built(&resized(&cut.recorded.doc, "M3")), &cut);
+            let right = if coarse() { NoBody } else { Holds };
+            assert_eq!(got, [first, Holds, right, right], "{across}");
+        }
+    }
+
     /// **A die that does not cut the thread asked for is told.** What it
     /// leaves is read off the cut body: the two corners of the thread's root
     /// in the bar's end, each as far from the bar's axis as the root is, and
