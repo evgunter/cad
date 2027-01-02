@@ -41,7 +41,9 @@ known to go wrong today.
 ## 2026-12-27: one foot for each germ (BOXFINISH)
 
 `germ_branch` hands the foot it reads on with the germ (`join::Ridden`,
-`HalfGerm::foot`), and `carried_seats`, `along_facing`'s `carried_foot` and
-both solids' chord ends (`chord_join::carried_chord_spec`) take it. So a site
-is footed once, at its mint. What is left of this row is that one reading:
+`HalfGerm::place`), and `carried_seats`, `along_facing`'s `carried_foot` and
+both solids' chord ends (`chord_join::carried_chord_spec`) take it. So each
+germ is footed once, at its mint, and two germs of one site each read it:
+where the section has a joint or a pole there, the place depends on the
+way the germ leaves. What is left of this row is that one reading:
 whether the crossing that placed the site already holds the parameter.
