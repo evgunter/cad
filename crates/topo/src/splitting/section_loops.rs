@@ -46,7 +46,7 @@ pub(super) fn section_normal<T: Real>(n: Vec3<T>, side: PlaneSide) -> Vec3<T> {
 /// `side`'s section faces' plane, its axis their outward normal
 /// ([`faces_against_normal`]).
 ///
-/// [`point_in_loop`] is blind to which of a plane's two frames it is
+/// [`crate::point_in_loop`] is blind to which of a plane's two frames it is
 /// handed, so a containment read alone takes the split plane's frame as
 /// it is. [`nest`] takes this one: it also runs the contact arms
 /// ([`outlines_disjoint`]), whose `lines_meet` margin is signed along
