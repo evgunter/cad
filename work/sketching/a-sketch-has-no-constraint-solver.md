@@ -6,13 +6,13 @@ status: parked
 opened: 2026-12-23
 priority: P1
 cost: H
-blocked_on: [a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant, a-profile-states-relations-between-its-own-pieces, a-rough-profile-gives-its-pieces-without-judging-its-joints, equations-are-solved-along-a-path-from-a-witness-with-a-proof]
+blocked_on: [a-number-drawn-in-a-profile-is-kept-apart-from-one-that-was-meant, a-profile-states-relations-between-its-own-pieces, a-rough-profile-gives-its-pieces-without-judging-its-joints]
 ---
 
 Moved from DOCTAIL on 2026-12-26 with its id, re-cut to Ev's answer on
 PR 11481, and re-banded: Ev asked for sketching, so it is needed.
 
-DESIGN `[sketches]`; W1 to W9. This joins the four rows it waits on.
+DESIGN `[sketches]`; W1 to W9. This joins the rows it waits on and the solver, `geom_core::homotopy`.
 
 ## What
 
