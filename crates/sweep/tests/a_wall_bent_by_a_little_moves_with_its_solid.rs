@@ -167,11 +167,9 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
 /// concur"), or where its two corners are asked to keep the edge's stored
 /// direction (`TogetherEdgeDisagreement`). The bored ones go through the door
 /// that moves curved walls.
-#[test]
-fn a_bent_prism_shells_square_or_turned() {
+fn shells_square_or_turned(prisms: impl Iterator<Item = Bent>) {
     let tol = Tol::witness();
-    let bored = every(0.0).map(|bent| Bent { bore: 0.1, ..bent });
-    for bent in every(0.0).chain(every(0.45)).chain(bored) {
+    for bent in prisms {
         let l = bent.long;
         let t = if bent.bore == 0.0 { 0.1 } else { 0.05 } * l;
         let body = bent.body();
@@ -192,6 +190,66 @@ fn a_bent_prism_shells_square_or_turned() {
         let allowed = 4.0 * l * l * tol.eps() + 1e-13 * l.powi(3);
         assert!((got - want).abs() < allowed, "{bent:?}: {got} for {want}");
     }
+}
+
+/// The prisms of [`every`] whose bend is `bands` over its length. They and
+/// their sizes are shared out among the rows, each a fraction of a second.
+fn bent_by(bands: f64, off: f64) -> impl Iterator<Item = Bent> {
+    every(off).filter(move |bent| bent.bands == bands)
+}
+
+/// Those of [`bent_by`] that are `long`, each with a hole through it.
+fn bored(bands: f64, long: f64) -> impl Iterator<Item = Bent> {
+    (bent_by(bands, 0.0).filter(move |bent| bent.long == long))
+        .map(|bent| Bent { bore: 0.1, ..bent })
+}
+
+/// [`shells_square_or_turned`], bent by 40 bands.
+#[test]
+fn a_slightly_bent_prism_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(40.0, 0.0));
+}
+
+/// [`shells_square_or_turned`], bent by 1e4 bands.
+#[test]
+fn a_bent_prism_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(1e4, 0.0));
+}
+
+/// [`shells_square_or_turned`], bent by 40 bands, a wall stored off its corners.
+#[test]
+fn a_slightly_bent_prism_off_its_corners_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(40.0, 0.45));
+}
+
+/// [`shells_square_or_turned`], bent by 1e4 bands, a wall stored off its corners.
+#[test]
+fn a_bent_prism_off_its_corners_shells_square_or_turned() {
+    shells_square_or_turned(bent_by(1e4, 0.45));
+}
+
+/// [`shells_square_or_turned`], bored, 1 m long and bent by 40 bands.
+#[test]
+fn a_bored_slightly_bent_prism_a_metre_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(40.0, 1.0));
+}
+
+/// [`shells_square_or_turned`], bored, 100 m long and bent by 40 bands.
+#[test]
+fn a_bored_slightly_bent_prism_a_hundred_metres_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(40.0, 100.0));
+}
+
+/// [`shells_square_or_turned`], bored, 1 m long and bent by 1e4 bands.
+#[test]
+fn a_bored_bent_prism_a_metre_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(1e4, 1.0));
+}
+
+/// [`shells_square_or_turned`], bored, 100 m long and bent by 1e4 bands.
+#[test]
+fn a_bored_bent_prism_a_hundred_metres_long_shells_square_or_turned() {
+    shells_square_or_turned(bored(1e4, 100.0));
 }
 
 /// **A thin shell of a wall stored half an ε off its corners moves them by
@@ -224,10 +282,9 @@ fn a_thin_shell_does_not_slide_a_corner_by_its_stand_off() {
 /// slides it along the wall by the stand-off over the bend's sine, or is asked
 /// to stand off the turned wall as it stood off it before, which slides it by a
 /// part of that that grows with the angle.
-#[test]
-fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
+fn a_draft_holds_its_pivot(prisms: impl Iterator<Item = Bent>) {
     let tol = Tol::witness();
-    for bent in every(0.45) {
+    for bent in prisms {
         let operand = bent.body();
         let floor = bent.floor();
         let up = floor.transform_vec(Vec3::unit_z());
@@ -265,6 +322,18 @@ fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
             );
         }
     }
+}
+
+/// [`a_draft_holds_its_pivot`], bent by 40 bands.
+#[test]
+fn a_draft_does_not_slide_a_slight_bends_corner_on_its_pivot_by_its_stand_off() {
+    a_draft_holds_its_pivot(bent_by(40.0, 0.45));
+}
+
+/// [`a_draft_holds_its_pivot`], bent by 1e4 bands.
+#[test]
+fn a_draft_does_not_slide_a_corner_on_its_pivot_by_its_stand_off() {
+    a_draft_holds_its_pivot(bent_by(1e4, 0.45));
 }
 
 /// **One wall of the bend moves alone**, and the ridge slides along the other
@@ -826,48 +895,68 @@ impl Scoop {
 /// two planes' line by that over their sine. A shell that builds is at rest and
 /// of the volume that the walls moved leave. The square prisms on their corners
 /// build, but at the least ε.
+fn shells_right_or_refuses(off: f64, aside: f64) {
+    let tol = Tol::witness();
+    // The walls of a wider bend meet the bar at a corner that the cut refuses.
+    for bent in bent_by(40.0, off).filter(|bent| bent.long == 1.0) {
+        let scoop = Scoop { bent, aside };
+        let (l, slope, body) = (bent.long, bent.slope(), scoop.body());
+        let right = |got: &topo::AtRestBody<f64>, want: f64, what: &str| {
+            topo::validate_geometric(got, tol)
+                .unwrap_or_else(|e| panic!("{scoop:?}, {what}: {e:?}"));
+            let got = volume(got);
+            let allowed = 4.0 * l * l * tol.eps() + 1e-12 * l.powi(3);
+            assert!(
+                (got - want).abs() < allowed,
+                "{scoop:?}, {what}: {got} for {want}"
+            );
+        };
+        let near = |x: f64| x.min(l - x);
+        let whole = scoop.volume((0.0, l), (0.0, 0.5 * l), Scoop::ROUND * l, |x, _| {
+            0.5 * l + slope * near(x)
+        });
+        right(&body, whole, "as cut");
+
+        let t = 0.02 * l;
+        let shelled = match topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE) {
+            Ok(shelled) => shelled,
+            Err(refused @ topo::ShellError::Face { .. }) => {
+                let builds = off == 0.0 && !bent.turned && tol.eps() >= 1e-9;
+                assert!(!builds, "{scoop:?}: {refused:?}");
+                continue;
+            }
+            Err(other) => panic!("{scoop:?}: {other:?}"),
+        };
+        let cavity = scoop.volume(
+            (t, l - t),
+            (t, 0.5 * l - t),
+            Scoop::ROUND * l + t,
+            |x, _| 0.5 * l - t + slope * near(x) - t * slope.hypot(1.0),
+        );
+        right(&shelled.body, whole - cavity, "shelled");
+    }
+}
+
+/// [`shells_right_or_refuses`], on its corners, the arcs at 90 degrees to the ridge.
+#[test]
+fn a_bent_prism_with_arcs_square_to_its_ridge_shells_right_or_refuses() {
+    shells_right_or_refuses(0.0, 0.0);
+}
+
+/// [`shells_right_or_refuses`], on its corners, the arcs at 21 degrees to the ridge.
 #[test]
 fn a_bent_prism_with_arcs_at_its_ridge_shells_right_or_refuses() {
-    let tol = Tol::witness();
-    let mut built = 0;
-    for off in [0.0, 0.45] {
-        // The walls of a wider bend meet the bar at a corner that the cut refuses.
-        for bent in every(off).filter(|bent| bent.long == 1.0 && bent.bands == 40.0) {
-            for aside in [0.0, 0.14] {
-                let scoop = Scoop { bent, aside };
-                let (l, slope, body) = (bent.long, bent.slope(), scoop.body());
-                let right = |got: &topo::AtRestBody<f64>, want: f64, what: &str| {
-                    topo::validate_geometric(got, tol)
-                        .unwrap_or_else(|e| panic!("{scoop:?}, {what}: {e:?}"));
-                    let got = volume(got);
-                    let allowed = 4.0 * l * l * tol.eps() + 1e-12 * l.powi(3);
-                    assert!(
-                        (got - want).abs() < allowed,
-                        "{scoop:?}, {what}: {got} for {want}"
-                    );
-                };
-                let near = |x: f64| x.min(l - x);
-                let whole = scoop.volume((0.0, l), (0.0, 0.5 * l), Scoop::ROUND * l, |x, _| {
-                    0.5 * l + slope * near(x)
-                });
-                right(&body, whole, "as cut");
+    shells_right_or_refuses(0.0, 0.14);
+}
 
-                let t = 0.02 * l;
-                let shelled = match topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE) {
-                    Ok(shelled) => shelled,
-                    Err(topo::ShellError::Face { .. }) => continue,
-                    Err(other) => panic!("{scoop:?}: {other:?}"),
-                };
-                let cavity = scoop.volume(
-                    (t, l - t),
-                    (t, 0.5 * l - t),
-                    Scoop::ROUND * l + t,
-                    |x, _| 0.5 * l - t + slope * near(x) - t * slope.hypot(1.0),
-                );
-                right(&shelled.body, whole - cavity, "shelled");
-                built += 1;
-            }
-        }
-    }
-    assert!(built >= 4 || tol.eps() < 1e-9, "{built} built");
+/// [`shells_right_or_refuses`], off its corners, the arcs at 90 degrees to the ridge.
+#[test]
+fn a_bent_prism_off_its_corners_with_arcs_square_to_its_ridge_shells_right_or_refuses() {
+    shells_right_or_refuses(0.45, 0.0);
+}
+
+/// [`shells_right_or_refuses`], off its corners, the arcs at 21 degrees to the ridge.
+#[test]
+fn a_bent_prism_off_its_corners_with_arcs_at_its_ridge_shells_right_or_refuses() {
+    shells_right_or_refuses(0.45, 0.14);
 }

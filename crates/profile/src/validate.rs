@@ -86,9 +86,11 @@
 //!    of arcs on one circle, the point's side of that circle; otherwise
 //!    by ray parity (rays through arc segments included); a grazing ray is refused and
 //!    the next candidate ray tried deterministically (Mäntylä ch. 13's
-//!    retry made principled); exhaustion is a typed escalation. Depth 0
-//!    = the outer boundary, depth 1 = holes; deeper nesting or multiple
-//!    outers are typed errors at M2 (one face region per profile).
+//!    retry made principled); exhaustion is a typed escalation. A loop
+//!    inside an even number of others bounds a region from outside; one
+//!    inside an odd number bounds a hole in the region of the loop just
+//!    outside it ([`crate::CanonicalStructure::regions`]). So a profile
+//!    may hold several regions, and an island may stand in a hole.
 //! 6. **Canonicalization** — see [`ValidatedProfile`] for the rules.
 //!
 //! # What this gate is asking, and what it is not
@@ -271,12 +273,14 @@ use geom::StoresFoot;
 use geom_brep::session_box::PastReach;
 
 use crate::meeting::{MEET_ENDING, PairUnread};
+use crate::round_leg::Round;
 use crate::seg::{
     self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
     build_loop_seg,
 };
 use crate::structure::{
-    CanonicalStructure, Decision, DecisionValue, LoopCanonical, SegmentShape, StructureRefusal,
+    CanonicalStructure, Decision, DecisionValue, LoopCanonical, RegionLoops, SegmentShape,
+    StructureRefusal, nest, role_at,
 };
 use crate::{
     ConstructedLoop, ConstructedSegment, Profile, ProfileLoop, Segment, SketchPlane, StoredSegment,
@@ -804,19 +808,13 @@ pub enum ProfileError {
         /// Index of the offending loop.
         loop_index: usize,
     },
-    /// More than one loop at containment depth 0: multiple outer
-    /// boundaries (multi-region profiles are deferred past M2).
-    MultipleOuterLoops {
-        /// The depth-0 loop indices.
-        outer_loops: Vec<usize>,
-    },
-    /// A loop nests deeper than outer + hole (depth ≥ 2).
-    NestingTooDeep {
+    /// The containment verdicts put a loop inside loops that do not nest
+    /// one in another, two that are apart from each other for one. Loops
+    /// that neither meet nor touch nest, so verdicts that say this
+    /// contradict each other, and no region is made from them.
+    NestingContradicted {
         /// Index of the offending loop.
         loop_index: usize,
-        /// Its containment depth (number of loops strictly containing
-        /// it).
-        depth: usize,
     },
     /// Every candidate ray grazed while testing loop containment — a
     /// typed escalation (the deterministic retry list is exhausted;
@@ -914,7 +912,7 @@ impl ProfileError {
             | Self::TangentJointOutOfRange { loop_index, .. }
             | Self::TangentJointOnFullTurn { loop_index }
             | Self::SliverLoop { loop_index }
-            | Self::NestingTooDeep { loop_index, .. }
+            | Self::NestingContradicted { loop_index }
             | Self::Escalated {
                 site: EscalationSite::Loop { loop_index },
                 ..
@@ -927,42 +925,7 @@ impl ProfileError {
                 loop_index,
                 against_loop,
             } => loops(&[*loop_index, *against_loop]),
-            Self::MultipleOuterLoops { outer_loops } => loops(outer_loops),
             Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
-        }
-    }
-
-    /// **Whether this refusal of some of a profile's loops stands
-    /// whatever the profile's other loops are.** Every check but one
-    /// reads a loop alone, or two against each other, and a loop only
-    /// gets deeper as loops are added. Several outer loops do not stand:
-    /// a loop around them all makes them its holes.
-    fn stands_with_more_loops(&self) -> bool {
-        match self {
-            Self::MultipleOuterLoops { .. } => false,
-            Self::Band(_)
-            | Self::PlaneNotFinite
-            | Self::EmptyLoop { .. }
-            | Self::DegenerateSegment(_)
-            | Self::NearFullArc(_)
-            | Self::ArcPastRoundingReach { .. }
-            | Self::InconsistentArc { .. }
-            | Self::ArcBelowSceneResolution { .. }
-            | Self::InconsistentEllipse { .. }
-            | Self::EllipseBelowSceneResolution { .. }
-            | Self::MeetingUndecided { .. }
-            | Self::MeetingUnread { .. }
-            | Self::EllipseContainmentUnbuilt { .. }
-            | Self::NonSimple { .. }
-            | Self::TangentialContact { .. }
-            | Self::TangentJointOutOfRange { .. }
-            | Self::TangentJointOnFullTurn { .. }
-            | Self::TangencyContradicted { .. }
-            | Self::SliverLoop { .. }
-            | Self::NestingTooDeep { .. }
-            | Self::RayCastingExhausted { .. }
-            | Self::Escalated { .. }
-            | Self::Structure(_) => true,
         }
     }
 
@@ -999,7 +962,7 @@ impl ProfileError {
             | Self::TangentJointOutOfRange { loop_index, .. }
             | Self::TangentJointOnFullTurn { loop_index }
             | Self::SliverLoop { loop_index }
-            | Self::NestingTooDeep { loop_index, .. }
+            | Self::NestingContradicted { loop_index }
             | Self::Escalated {
                 site: EscalationSite::Loop { loop_index },
                 ..
@@ -1014,9 +977,6 @@ impl ProfileError {
             } => {
                 *loop_index = at(*loop_index);
                 *against_loop = at(*against_loop);
-            }
-            Self::MultipleOuterLoops { outer_loops } => {
-                outer_loops.iter_mut().for_each(|i| *i = at(*i));
             }
             // A guided validation's, which names loops of its record: a
             // profile with a loop missing is guided by none.
@@ -1171,16 +1131,11 @@ impl fmt::Display for ProfileError {
                 "loop {loop_index} encloses no area that its coordinates can state. \
                  Recourse: draw it nearer the origin or smaller"
             ),
-            Self::MultipleOuterLoops { outer_loops } => write!(
+            Self::NestingContradicted { loop_index } => write!(
                 f,
-                "profile has {} outer boundaries {}; one face region per profile",
-                outer_loops.len(),
-                crate::structure::index_list(outer_loops)
-            ),
-            Self::NestingTooDeep { loop_index, depth } => write!(
-                f,
-                "loop {loop_index} nests at depth {depth}; only outer boundaries \
-                 (depth 0) and holes (depth 1) are supported"
+                "loop {loop_index} reads as inside loops that do not nest one in another, \
+                 so it bounds no one region. \
+                 Recourse: draw it nearer the origin or larger"
             ),
             Self::RayCastingExhausted {
                 loop_index,
@@ -1233,14 +1188,14 @@ impl ProfileError {
 
 impl std::error::Error for ProfileError {}
 
-/// A validated loop's traversal role, assigned by the containment
-/// forest.
+/// What a loop bounds, assigned by the containment forest
+/// ([`crate::LoopCanonical::role`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopRole {
-    /// The outer boundary (canonicalized counterclockwise in sketch
-    /// coordinates).
+    /// A region's outer boundary (canonicalized counterclockwise in
+    /// sketch coordinates).
     Outer,
-    /// A hole (canonicalized clockwise).
+    /// A hole in a region (canonicalized clockwise).
     Hole,
 }
 
@@ -1406,8 +1361,8 @@ pub fn is_full_turn<S>(segments: &[S]) -> bool {
     segments.len() == 1
 }
 
-/// A canonicalized loop: role, chain, and classified segments —
-/// read-only.
+/// A canonicalized loop: chain and classified segments — read-only.
+/// What it bounds is where it stands in its [`ValidatedRegion`].
 #[derive(Debug, Clone)]
 pub struct ValidatedLoop<T: Real> {
     vertices: Vec<Point2<T>>,
@@ -1415,7 +1370,6 @@ pub struct ValidatedLoop<T: Real> {
     tangent_joints: Vec<usize>,
     cusp_joints: Vec<usize>,
     decided_joints: Vec<DecidedJoint>,
-    role: LoopRole,
 }
 
 /// **A tangent joint no constructor made**: validation decided it from
@@ -1447,11 +1401,6 @@ pub enum JointCarriers {
 }
 
 impl<T: Real> ValidatedLoop<T> {
-    /// The loop's role in the face region.
-    pub fn role(&self) -> LoopRole {
-        self.role
-    }
-
     /// The canonical vertices, verbatim (see [`ValidatedProfile`] for
     /// the canonical-form rules).
     pub fn vertices(&self) -> &[Point2<T>] {
@@ -1568,7 +1517,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///     .expect("the eye slot validates");
     ///
     /// // One filleted corner, found by structure — no radius scan.
-    /// let blends = slot.loops()[0].blend_arcs();
+    /// let blends = slot.regions()[0].outer().blend_arcs();
     /// assert_eq!(blends.len(), 1);
     /// let arc = blends[0].arc;
     /// assert!((arc.radius - 0.25).abs() < 1e-12);
@@ -1599,8 +1548,8 @@ impl<T: Real> ValidatedLoop<T> {
 #[cfg(any(test, feature = "test-support"))]
 impl ValidatedLoop<f64> {
     /// The `f64` loop embedded at `U`: each vertex through
-    /// [`Point2::map`], the segments in place, the role and the joint
-    /// set carried. See [`ValidatedProfile::lift_onto`].
+    /// [`Point2::map`], the segments in place, the joint sets carried. See
+    /// [`ValidatedProfile::lift_onto`].
     fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedLoop<U> {
         ValidatedLoop {
             vertices: self
@@ -1612,7 +1561,6 @@ impl ValidatedLoop<f64> {
             tangent_joints: self.tangent_joints,
             cusp_joints: self.cusp_joints,
             decided_joints: self.decided_joints,
-            role: self.role,
         }
     }
 }
@@ -1641,9 +1589,12 @@ pub struct BlendArc<T: Real> {
 ///
 /// # Canonical form (deterministic, D9-load-bearing)
 ///
-/// - **Loop order**: the outer boundary first, then holes in input
-///   (discovery) order.
-/// - **Traversal**: the outer loop runs counterclockwise, holes run
+/// - **Regions**: one [`ValidatedRegion`] per loop that an even number
+///   of the others contain, in the input order of those loops. Each
+///   holds that loop as its outer boundary, and as its holes the loops
+///   directly inside it, in input order. A loop directly inside a hole
+///   is an island: the outer boundary of a region of its own.
+/// - **Traversal**: outer loops run counterclockwise, holes run
 ///   clockwise, *in sketch coordinates* (reversal negates sweeps — the
 ///   involution of the crate docs).
 /// - **Starting vertex**: each loop starts at its AUTHORED vertex 0.
@@ -1667,8 +1618,10 @@ pub struct BlendArc<T: Real> {
 /// within an ulp of a band edge could in principle classify
 /// differently across directions — a measure-zero configuration,
 /// stated rather than hidden. It is **not** invariant under reordering
-/// the input's loop *list*: holes keep discovery (input) order, and D9
-/// recipes replay that order — see the crate docs.
+/// the input's loop *list*: regions and holes keep input order, and D9
+/// recipes replay that order — see the crate docs. The order lists
+/// them and decides nothing: which loops make a region is the
+/// containment forest's answer, the same in any order.
 ///
 /// **Its mints**, the one list of them: [`Profile::validate`],
 /// [`Profile::validate_recording`] and [`Profile::validate_guided`] from
@@ -1680,7 +1633,33 @@ pub struct BlendArc<T: Real> {
 #[derive(Debug, Clone)]
 pub struct ValidatedProfile<T: Real> {
     plane: crate::SketchPlane<T>,
-    loops: Vec<ValidatedLoop<T>>,
+    regions: Vec<ValidatedRegion<T>>,
+}
+
+/// **One region of material** in a [`ValidatedProfile`]: the area
+/// inside one outer boundary and outside each of its holes. The type
+/// says which loop is the outer one.
+#[derive(Debug, Clone)]
+pub struct ValidatedRegion<T: Real> {
+    outer: ValidatedLoop<T>,
+    holes: Vec<ValidatedLoop<T>>,
+}
+
+impl<T: Real> ValidatedRegion<T> {
+    /// The outer boundary, counterclockwise in sketch coordinates.
+    pub fn outer(&self) -> &ValidatedLoop<T> {
+        &self.outer
+    }
+
+    /// The holes, each clockwise in sketch coordinates, in input order.
+    pub fn holes(&self) -> &[ValidatedLoop<T>] {
+        &self.holes
+    }
+
+    /// The region's whole boundary: the outer loop, then its holes.
+    pub fn loops(&self) -> impl Iterator<Item = &ValidatedLoop<T>> {
+        core::iter::once(&self.outer).chain(&self.holes)
+    }
 }
 
 impl<T: Real> ValidatedProfile<T> {
@@ -1699,10 +1678,35 @@ impl<T: Real> ValidatedProfile<T> {
         Self { plane, ..self }
     }
 
-    /// The canonicalized loops (outer first, then holes in input
-    /// order).
-    pub fn loops(&self) -> &[ValidatedLoop<T>] {
-        &self.loops
+    /// The regions of material, in the input order of their outer
+    /// loops.
+    pub fn regions(&self) -> &[ValidatedRegion<T>] {
+        &self.regions
+    }
+
+    /// Every canonicalized loop, region by region and each region's
+    /// outer loop first. **Canonical loop `k`** is the `k`-th of these:
+    /// the number a sweep's per-loop records and refusals count by.
+    pub fn loops(&self) -> impl Iterator<Item = &ValidatedLoop<T>> {
+        self.regions.iter().flat_map(ValidatedRegion::loops)
+    }
+
+    /// **Which canonical loops bound each region**, in
+    /// [`Self::regions`]' order, by the numbers [`Self::loops`] counts.
+    #[must_use]
+    pub fn region_loops(&self) -> Vec<RegionLoops> {
+        let mut next = 0;
+        self.regions
+            .iter()
+            .map(|r| {
+                let outer = next;
+                next += 1 + r.holes.len();
+                RegionLoops {
+                    outer,
+                    holes: (outer + 1..next).collect(),
+                }
+            })
+            .collect()
     }
 }
 
@@ -1757,8 +1761,8 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     /// the plane, each vertex, each segment's endpoints, each arc's
     /// carrier and sweep — read as its one `f64`
     /// ([`SpanLocate::point_value`](geom_core::spline::SpanLocate::point_value)),
-    /// and everything else — roles, the segment classifications and
-    /// turns, the joint sets — carried. The decisions were made along
+    /// and everything else — the regions, the segment classifications
+    /// and turns, the joint sets — carried. The decisions were made along
     /// this channel (C6), so they hold of it as they hold of the form.
     ///
     /// **A recorded direction is the one exception to "no single point
@@ -1785,8 +1789,7 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                 _ => Err(site),
             };
         let plane = self.plane.point_value().ok_or(ValueNotAPoint::Plane)?;
-        let mut loops = Vec::with_capacity(self.loops.len());
-        for (loop_index, lp) in self.loops.iter().enumerate() {
+        let channel = |loop_index: usize, lp: &ValidatedLoop<T>| {
             let vertices = lp
                 .vertices
                 .iter()
@@ -1873,16 +1876,31 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                     Ok(ValidatedSegment { start, end, kind })
                 })
                 .collect::<Result<Vec<_>, ValueNotAPoint>>()?;
-            loops.push(ValidatedLoop {
+            Ok(ValidatedLoop {
                 vertices,
                 segments,
                 tangent_joints: lp.tangent_joints.clone(),
                 cusp_joints: lp.cusp_joints.clone(),
                 decided_joints: lp.decided_joints.clone(),
-                role: lp.role,
-            });
-        }
-        Ok(ValidatedProfile { plane, loops })
+            })
+        };
+        let regions = self
+            .regions
+            .iter()
+            .zip(self.region_loops())
+            .map(|(r, at)| {
+                Ok(ValidatedRegion {
+                    outer: channel(at.outer, &r.outer)?,
+                    holes: r
+                        .holes
+                        .iter()
+                        .zip(at.holes)
+                        .map(|(h, k)| channel(k, h))
+                        .collect::<Result<_, _>>()?,
+                })
+            })
+            .collect::<Result<_, ValueNotAPoint>>()?;
+        Ok(ValidatedProfile { plane, regions })
     }
 }
 
@@ -1909,7 +1927,7 @@ impl ValidatedProfile<f64> {
     /// # What is carried, and on whose authority
     ///
     /// The canonical form is two kinds of fact. The COMBINATORIAL ones
-    /// — loop order (outer first, holes in input order), the loop
+    /// — loop order (region by region), the loop
     /// count, each loop's vertex count, segment `k` running from vertex
     /// `k` to `k + 1 mod n`, the tangent-joint set as sorted canonical
     /// vertex indices — are index structure; the lift maps no index,
@@ -1947,7 +1965,14 @@ impl ValidatedProfile<f64> {
         }
         Ok(ValidatedProfile {
             plane,
-            loops: self.loops.into_iter().map(|lp| lp.lift()).collect(),
+            regions: self
+                .regions
+                .into_iter()
+                .map(|r| ValidatedRegion {
+                    outer: r.outer.lift(),
+                    holes: r.holes.into_iter().map(ValidatedLoop::lift).collect(),
+                })
+                .collect(),
         })
     }
 }
@@ -2159,7 +2184,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         if loops_in.is_empty() {
             return Ok(ValidatedProfile {
                 plane,
-                loops: Vec::new(),
+                regions: Vec::new(),
             });
         }
 
@@ -2196,7 +2221,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         // the joint pass refuses is held for step 3b.
         let mut input_joints: Vec<Result<JointVerdicts, ProfileError>> =
             Vec::with_capacity(loops_in.len());
-        let mut rounded: Vec<Vec<Option<Arc2<T>>>> = Vec::with_capacity(loops_in.len());
+        let mut rounded: Vec<Vec<Option<Round<T>>>> = Vec::with_capacity(loops_in.len());
         for (li, input) in loops_in.iter().enumerate() {
             let mut joints = judge_joints(input.constructed_joints(), &loop_segs[li], li, band);
             rounded.push(match &mut joints {
@@ -2279,7 +2304,6 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         // 4: containment forest — RE-RUN under guidance, containment
         // being an ordinary decided predicate, and compared.
         let n = loops_in.len();
-        let mut depth = vec![0usize; n];
         let mut within: Vec<Vec<usize>> = vec![Vec::new(); n];
         for i in 0..n {
             for (j, other) in loop_segs.iter().enumerate() {
@@ -2331,49 +2355,19 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                     )));
                 }
                 if inside {
-                    depth[i] += 1;
                     within[i].push(j);
                 }
             }
         }
-        let outer_loops: Vec<usize> = (0..n).filter(|&i| depth[i] == 0).collect();
-        // Depth first: no loop added makes one less deep, and one added
-        // around them all makes several outer loops one
-        // ([`ProfileError::stands_with_more_loops`]).
-        if let Some(i) = (0..n).find(|&i| depth[i] >= 2) {
-            return Err(ProfileError::NestingTooDeep {
-                loop_index: i,
-                depth: depth[i],
-            });
-        }
-        if outer_loops.len() > 1 {
-            return Err(ProfileError::MultipleOuterLoops { outer_loops });
-        }
-        // With ≥ 1 loop, simplicity makes containment a strict partial
-        // order, so a depth-0 loop exists; defensively treat absence as
-        // the multi-outer error shape (empty list = inconsistent
-        // forest).
-        let Some(&outer_index) = outer_loops.first() else {
-            return Err(ProfileError::MultipleOuterLoops { outer_loops });
-        };
+        let nest =
+            nest(&within).map_err(|loop_index| ProfileError::NestingContradicted { loop_index })?;
 
-        // 5: canonicalize each loop; assemble outer-first.
-        let mut canonical: Vec<Option<ValidatedLoop<T>>> = (0..n).map(|_| None).collect();
+        // 5: canonicalize each loop, in input order, so what a loop
+        // refuses is named before what a later one does; then assemble
+        // the regions.
+        let mut canonical: Vec<Option<ValidatedLoop<T>>> = Vec::with_capacity(n);
         for (li, input) in loops_in.iter().enumerate() {
-            let role = if li == outer_index {
-                LoopRole::Outer
-            } else {
-                LoopRole::Hole
-            };
-            if let Some(rec) = guide.loop_at(li)
-                && rec.role != role
-            {
-                return Err(ProfileError::Structure(StructureRefusal::flipped(
-                    Decision::Role { loop_: li },
-                    DecisionValue::Role(rec.role),
-                    DecisionValue::Role(role),
-                )));
-            }
+            let role = role_at(within[li].len());
             let (validated, shapes) = canonicalize_loop(
                 input.vertices(),
                 input.stored(),
@@ -2387,7 +2381,6 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 guide.loop_at(li),
             )?;
             guide.record(LoopCanonical {
-                role,
                 inside: core::mem::take(&mut within[li]),
                 representative: rep_index[li],
                 reversed: shapes.reversed,
@@ -2395,16 +2388,21 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 tangent_joints: validated.tangent_joints.clone(),
                 cusp_joints: validated.cusp_joints.clone(),
             });
-            canonical[li] = Some(validated);
+            canonical.push(Some(validated));
         }
-        let mut loops = Vec::with_capacity(n);
-        if let Some(outer) = canonical[outer_index].take() {
-            loops.push(outer);
-        }
-        for c in canonical.into_iter().flatten() {
-            loops.push(c);
-        }
-        Ok(ValidatedProfile { plane, loops })
+        let mut take = |li: usize| {
+            canonical[li]
+                .take()
+                .unwrap_or_else(|| unreachable!("`nest` puts loop {li} in one region, once"))
+        };
+        let regions = nest
+            .into_iter()
+            .map(|r| ValidatedRegion {
+                outer: take(r.outer),
+                holes: r.holes.into_iter().map(&mut take).collect(),
+            })
+            .collect();
+        Ok(ValidatedProfile { plane, regions })
     }
 }
 
@@ -2480,13 +2478,13 @@ impl<T: StoresFoot> ConstructedProfile<T> {
     /// become**, of a profile whose others are not finished:
     /// [`validate`](Self::validate)'s refusal, its loops numbered as the
     /// profile's (`at` the place there of each of these, in order), or
-    /// `None` where they pass or a loop still to come can settle it
-    /// (several outer loops, which a loop around them all makes holes).
+    /// `None` where they pass. A refusal is of a loop alone, of two
+    /// against each other, or of a loop and those around it whose
+    /// verdicts contradict. Loops still to come change none of those, so
+    /// none of them settles a refusal.
     #[must_use]
     pub fn wrong_among(&self, at: &[usize], tol: Tol) -> Option<ProfileError> {
-        (self.validate(tol).err())
-            .filter(ProfileError::stands_with_more_loops)
-            .map(|refused| refused.renumbered(|i| at[i]))
+        (self.validate(tol).err()).map(|refused| refused.renumbered(|i| at[i]))
     }
 
     /// [`Profile::validate_recording`] of loops the lattice constructed,
@@ -3115,15 +3113,15 @@ fn round_legs<T: Decide>(
     recorded: Option<&LoopCanonical>,
     loop_index: usize,
     band: Band,
-) -> Result<Vec<Option<Arc2<T>>>, ProfileError> {
-    use crate::round_leg::{Meets, as_circle, circle_for, joints_of};
+) -> Result<Vec<Option<Round<T>>>, ProfileError> {
+    use crate::round_leg::{Meets, circle_for, joints_of};
     let n = segs.len();
     let meets = |j: usize| match (joints.tangent.contains(&j), joints.cusps.contains(&j)) {
         (false, _) => Meets::Corner,
         (true, false) => Meets::Smooth,
         (true, true) => Meets::Cusp,
     };
-    let mut round: Vec<Option<Arc2<T>>> = Vec::with_capacity(n);
+    let mut round: Vec<Option<Round<T>>> = Vec::with_capacity(n);
     for (k, leg) in segs.iter().enumerate() {
         let SegKind::Ellipse(ellipse) = &leg.kind else {
             round.push(None);
@@ -3182,7 +3180,7 @@ fn round_legs<T: Decide>(
     }
     for (k, (leg, arc)) in segs.iter_mut().zip(&round).enumerate() {
         if let Some(arc) = arc {
-            *leg = as_circle(leg, *arc, band).map_err(|issue| {
+            *leg = arc.stand_in(leg, band).map_err(|issue| {
                 let at = SegmentRef {
                     loop_index,
                     segment_index: k,
@@ -3376,7 +3374,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     stored: &[S],
     segs: &[Seg<T>],
     joints: &JointVerdicts,
-    rounded: &[Option<Arc2<T>>],
+    rounded: &[Option<Round<T>>],
     role: LoopRole,
     loop_index: usize,
     consistency: Consistency,
@@ -3450,17 +3448,14 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         let c = build_loop_seg(&vertices, &chain, k, consistency, band);
         // The arc the input's leg took, turned round with the chain.
         let took = if reversed {
-            rounded[n - 1 - k].map(|arc| Arc2 {
-                sweep: -arc.sweep,
-                ..arc
-            })
+            rounded[n - 1 - k].map(Round::reversed)
         } else {
             rounded[k]
         };
         let c = match took {
             Some(arc) => c.and_then(|c| {
                 Ok(seg::Classified {
-                    seg: crate::round_leg::as_circle(&c.seg, arc, band)?,
+                    seg: arc.stand_in(&c.seg, band)?,
                     stored: c.stored,
                 })
             }),
@@ -3558,7 +3553,6 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
             tangent_joints,
             cusp_joints,
             decided_joints,
-            role,
         },
         LoopPermutation {
             reversed,

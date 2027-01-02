@@ -88,7 +88,7 @@ edit by edit.
 """
 
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Generic, Literal, Optional, TypeAlias, TypeVar, Union, overload
+from typing import Any, Final, Generic, Literal, NoReturn, Optional, TypeAlias, TypeVar, Union, overload
 
 # --- errors -----------------------------------------------------------
 # Every subclass carries its refusal as ATTRIBUTES, never as parsed
@@ -2518,7 +2518,12 @@ class Frame:
     # identity rather than being folded into `0.0`. No `__hash__`: the
     # kernel's `RigidMotion` has no `Hash`.
 
-_MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
+_CellRef: TypeAlias = tuple[NodeId | Var | IndexedRead, str]
+"""A cell, by where it is read and its name there: a node, read at its
+one output, one of several outputs (`Doc.output(node, port)`), or one
+member of a family (`xs[i]`)."""
+
+_MeasureRef: TypeAlias = _CellRef | PoseDef | Var
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
@@ -2531,9 +2536,11 @@ class MeasurePrimitive:
     `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
-    and the node its carrier is READ AT; or `(xs[i], name)`, one member
-    of a family by the member's own name. A text that is not a name
-    raises ValueError here.
+    and the node its carrier is READ AT; or `(doc.output(node, port),
+    name)` for a node with several outputs, such as a revolve or a screw
+    (the node alone refuses `ambiguous_output` at insert); or
+    `(xs[i], name)`, one member of a family by the member's own name. A
+    text that is not a name raises ValueError here.
     """
 
     @staticmethod
@@ -2549,7 +2556,7 @@ class MeasurePrimitive:
 
     @staticmethod
     def angle(
-        a: tuple[NodeId | IndexedRead, str], b: tuple[NodeId | IndexedRead, str]
+        a: _CellRef, b: _CellRef
     ) -> MeasurePrimitive:
         """The angle between two referenced entities — an angle. Each
         reference names a face or an edge (another kind refuses
@@ -2584,7 +2591,7 @@ class MeasurePrimitive:
         reference that is no body refuses `slot_var_kind` at insert."""
 
     @staticmethod
-    def diameter(of: tuple[NodeId | IndexedRead, str] | Var) -> MeasurePrimitive:
+    def diameter(of: _CellRef | Var) -> MeasurePrimitive:
         """The diameter of what is round — a `Length`: twice the radius
         of a cylinder's or a sphere's face, or of a circular edge, whole
         or a part of its turn. A face or an edge that is not round
@@ -2607,7 +2614,7 @@ class MeasurePrimitive:
     ) -> (
         tuple[_MeasureRef, _MeasureRef]
         | tuple[NodeId | Var | IndexedRead]
-        | tuple[tuple[NodeId | IndexedRead, str] | Var]
+        | tuple[_CellRef | Var]
     ):
         """The references, in ARGUMENT order and as they were passed
         — a gap's pair reads `(outer, inner)` and is not re-sorted, a
@@ -2679,7 +2686,9 @@ class Node:
         (`SweepMotion.path`), or along a screw (`SweepMotion.screw`),
         which makes a spring, a threaded rod or a twisted bar. The
         section is a profile, or, for a screw it stands around, a path.
-        The body lies in the section's coordinates.
+        The body lies in the section's coordinates. A sweep along a screw
+        has a second output, `Doc.output(sweep, 1)`: the axis it turns
+        about, which other nodes read. One along a path has none.
 
         The motion's refusals arrive at `evaluate` as `EvaluationError`
         `kind` `path_sweep` or `screw_sweep`."""
@@ -2892,7 +2901,7 @@ class Node:
         frame: _Operand, faces: list[tuple[_BodyArg, str]], outline: Chain | list[Chain]
     ) -> Node:
         """A profile drawn on `frame`, tracing `faces`: its chain (a
-        `Chain`, or a list of them, outer first) reads the trace of each
+        `Chain`, or a list of them, in any order) reads the trace of each
         face, by its place in `faces`, in the frame's xy plane — a run
         onto a crossing (`TraceTarget.on_trace`), a heading along the
         trace (`Chain.along_trace`). `frame` is a frame pose of a body's
@@ -3198,8 +3207,8 @@ class Node:
 
     @staticmethod
     def clearance(
-        a: tuple[NodeId | IndexedRead, str],
-        b: tuple[NodeId | IndexedRead, str],
+        a: _CellRef,
+        b: _CellRef,
         *,
         at_least: Optional[Formula] = None,
         at_most: Optional[Formula] = None,
@@ -3210,7 +3219,8 @@ class Node:
         and never a value — the minimum distance is not computed, and no
         formula reads it.
 
-        Each seat is a `(node, name)` pair: a BODY name selects every
+        Each seat is a `(node, name)` pair, or `(doc.output(node, port),
+        name)` for a node with several outputs: a BODY name selects every
         face of that body, a FACE name the one. An edge or a vertex
         refuses when the node is inserted (`slot_var_kind`).
 
@@ -3226,6 +3236,50 @@ class Node:
         state: `Value.assertion` answers status `"Refused"`, `holds`
         None, `refusal` `"needs_certifying_lane"`, and a `reason` naming
         the lane that answers. The node evaluates; it is not failed."""
+
+    @staticmethod
+    def releases(body: _BodyArg, pull: _PoseRead) -> Node:
+        """A recorded requirement that `body` releases along `pull`: some
+        mould in two parts, opening along the pull, lets it go.
+
+        `body` and `pull` are read as `draft` reads its target and its
+        pull. The claim has no bound. Whether the body releases does not
+        turn on which way the pull runs, but whether it is decided can: a
+        claim left `"NotDecided"` along a pull may be `"Violated"` along
+        its flip.
+
+        `Value.assertion` answers it: status `"Holds"`; `"Violated"`,
+        with the line that shows it on `undercut`; or `"NotDecided"`,
+        with `holds` None and why on `reason`."""
+
+    @staticmethod
+    def least_draft(
+        body: _BodyArg,
+        faces: Optional[list[str]],
+        pull: _PoseRead,
+        angle: _AngleArg,
+    ) -> Node:
+        """A recorded requirement that faces of `body` lean from `pull` by
+        at least `angle` at every point.
+
+        `faces` is face names as TEXT, or None for every face the body
+        has. `angle` is the angle `draft` leaves a wall at, so one
+        variable can serve both. A face square to the pull leans by 90
+        degrees, and a wall parallel to it by none.
+
+        `Value.assertion` answers it: status `"Holds"`; `"Violated"`,
+        with a face that falls behind on `short`; or `"NotDecided"`, with
+        `holds` None and why on `reason`. Another face may fall behind by
+        more than the one told, by up to about a quarter.
+
+        A claim that asks nothing has no verdict. One of no faces is
+        refused when the node is inserted (`selection_shape`). One at an
+        angle that is not from 0 to below 90 degrees fails its node
+        (`least_draft`).
+
+        `angle` is the node's `least_draft` slot, `faces` its `leaning`
+        slot and `pull` its `pull` slot, all moved by
+        `DocEdit.set_param`."""
 
 _SlotArg: TypeAlias = Var | Formula | WrittenLength | WrittenAngle | Length | Angle | float | int
 """What a slot takes: a variable the document holds (every slot handed
@@ -4960,8 +5014,9 @@ class Doc:
 
     def pieces(self, profile: NodeId) -> list[list[Piece]]:
         """The piece every canonical segment of the profile at
-        `profile` is, one list per canonical loop (0 the outer loop,
-        then the holes in description order), one piece per canonical
+        `profile` is, one list per canonical loop (each region's
+        outer loop, then its holes, the regions in the order their
+        outer loops are written in), one piece per canonical
         segment in the loop's canonical traversal from its authored
         start — under the document's current parameter values.
 
@@ -5419,7 +5474,7 @@ class Doc:
         gives, as one profile node in `body`'s space; nothing is
         placed. `outline` is a `ClosedLoop` (as `Node.profile` takes
         one) or a traced `Chain` (as `Node.drawn_profile` takes one),
-        or a list of them, outer first; `traced` is the faces of that
+        or a list of them, in any order; `traced` is the faces of that
         space a chain reads the trace of, each `(body, name)`, by its
         place in the list. `face` is opaque name text from
         `Evaluation.all_faces` / `select`; on one member of a family,
@@ -6948,23 +7003,80 @@ class ClearancePair:
     @property
     def distance(self) -> Length: ...
 
+class Undercut:
+    """A line along a claim's pull that leaves the body and enters it
+    again, in the pull's direction, in the body's space."""
+
+    @property
+    def leaves(self) -> Optional[str]:
+        """The name of the face it leaves by. None for a face with no
+        name."""
+    @property
+    def enters(self) -> Optional[str]:
+        """The name of the face it enters again by. None for a face with
+        no name."""
+    @property
+    def start(self) -> tuple[Length, Length, Length]:
+        """Where it leaves."""
+    @property
+    def end(self) -> tuple[Length, Length, Length]:
+        """Where it enters again."""
+    @property
+    def gap(self) -> Length:
+        """At least how far apart the two are. It is the overhang on this
+        one line: the part may overhang by much more elsewhere."""
+    @property
+    def reach(self) -> Length:
+        """A distance within which every other line along the pull leaves
+        and enters again too."""
+
+class ShortFace:
+    """A face that leans by less than a claim asks, in the body's
+    space."""
+
+    @property
+    def face(self) -> Optional[str]:
+        """The face's name. None for a face with no name."""
+    @property
+    def at(self) -> tuple[Length, Length, Length]:
+        """The point of it that leans the least, of those read."""
+    @property
+    def lean(self) -> Angle:
+        """The angle it leans by there."""
+    @property
+    def behind(self) -> tuple[Length, Length]:
+        """How far sideways it falls behind the asked angle: at least the
+        first and at most the second."""
+    @property
+    def tall(self) -> tuple[Length, Length]:
+        """How tall the part of it that falls behind is, along the pull:
+        at least the first and at most the second."""
+
 class Verdict:
     """An `Assertion` node's verdict — REPORT ONLY: reading it changes
     nothing about the document, and a violated assertion gates no
     build. Three states, kept three: `holds` is None where there is no
     verdict — a value claim the run's tolerance could not separate from
-    its bound (`"Unevaluated"`), or a clearance the engine refused
-    (`"Refused"`).
+    its bound (`"Unevaluated"`), a clearance the engine refused
+    (`"Refused"`), or a release or a least draft that was not decided
+    (`"NotDecided"`). None of the three is a pass.
+
+    A verdict has no truth value: `bool(verdict)`, and so `if verdict:`
+    and `assert verdict`, raises TypeError. Read `holds`.
 
     A value claim carries `measured` and `bound`. A clearance claim
     carries neither, since no clearance value exists: it carries the
     `pair` that decided it when one did, and a refusal's class as
-    `refusal`. `reason` says why there is no verdict, with its
-    recourse."""
+    `refusal`. A release that does not hold carries its `undercut`, and a
+    least draft its `short` face. `reason` says why there is no verdict,
+    with its recourse."""
+
+    def __bool__(self) -> NoReturn: ...
 
     @property
     def status(self) -> str:
-        """`"Holds"`, `"Violated"`, `"Unevaluated"` or `"Refused"`."""
+        """`"Holds"`, `"Violated"`, `"Unevaluated"`, `"Refused"` or
+        `"NotDecided"`."""
     @property
     def holds(self) -> Optional[bool]: ...
     @property
@@ -6994,6 +7106,14 @@ class Verdict:
         """Where the body crosses itself, a face passing through
         another from one side of it to the other (`"Violated"`). None
         otherwise."""
+    @property
+    def undercut(self) -> Optional[Undercut]:
+        """The line that shows a body does not release (`"Violated"`).
+        None otherwise."""
+    @property
+    def short(self) -> Optional[ShortFace]:
+        """The face that shows a least draft does not hold
+        (`"Violated"`). None otherwise."""
 
 class Value:
     """A node's successful value."""

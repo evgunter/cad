@@ -163,6 +163,8 @@ mod a_plug_flush_with_a_plate_is_named_for_both;
 mod a_post_across_a_balls_rims_names_in_every_order;
 #[path = "a_post_as_wide_as_the_bore_it_crosses.rs"]
 mod a_post_as_wide_as_the_bore_it_crosses;
+#[path = "a_profile_of_several_regions.rs"]
+mod a_profile_of_several_regions;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
 mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_reference_lost_by_a_boxs_width_splits_the_leaf_interval.rs"]
@@ -996,6 +998,8 @@ mod kstats_bracket_rows;
 #[path = "m10_9_r1_probes_interval.rs"]
 mod m10_9_r1_probes_interval;
 
+#[path = "a_document_claims_release_and_least_draft.rs"]
+mod a_document_claims_release_and_least_draft;
 #[path = "a_draft_is_a_document_node.rs"]
 mod a_draft_is_a_document_node;
 #[path = "a_drive_serves_a_node_result_once.rs"]

@@ -65,7 +65,7 @@ fn a_reversed_constructed_loop_keeps_its_joints_at_the_same_junctions() {
     };
     let (forward, back) = (validate(c), validate(r));
     let tangent = |p: &profile::ValidatedProfile<f64>| {
-        let lp = &p.loops()[0];
+        let lp = p.regions()[0].outer();
         junctions(lp.vertices(), lp.tangent_joints())
     };
     assert_eq!(
