@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-26
 priority: P2
 cost: M
-closed: 2026-12-26
+closed: 2027-01-02
 pr: 11536
 ---
 
@@ -35,12 +35,16 @@ piece is open.
 **Done** when either a pose reaches it and the verdicts are respelled where the
 rows are, or an argument beside `reenter_cut_in` says why none does.
 
-## Closed (2026-12-26, PR 11536)
+## Closed (2027-01-02, PR 11536)
 
-The verdicts are read back where the rows are. One function,
-`BooleanBody::respell_face_pairs`, reads every face pair of a result back to
-other operands, and both doors that do so call it: `reenter_cut_in` and the
-cut by a tool of several solids (`material::Through::restate`). No pose was
-found that puts a verdict on a cut's piece, so no row holds that reading of
-the verdicts; the pairs beside them are held by
-`boolean::glued_pair_rows::two_pieces_of_a_tools_face_read_back_to_one_pair_and_its_row`.
+The verdicts are read back where the rows are, and so are the pairs shown
+apart (`BooleanBody::parted`), which had the same gap. One function,
+`BooleanBody::respell_face_pairs`, does it, and both doors that state a result
+over other operands call it: `reenter_cut_in` and the cut by a tool of several
+solids (`material`'s `restate`).
+
+At the second door the gap was real: a cut named its pairs shown apart by the
+fused tool's faces, beside a row that said the same two faces meet
+(`boolean::glued_pair_rows::two_pieces_of_a_tools_face_read_back_to_one_pair_and_its_row`).
+At the first, no pose is known that puts a verdict or such a pair on a cut's
+piece, so no row holds that call.

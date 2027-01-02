@@ -146,10 +146,7 @@ fn a_peg_in_its_bore_unites_beside_a_third_body() {
     for deg in [20.0, 60.0] {
         let members = [collar(0.5), peg(0.5, deg, 0.5, 2.0), cube()];
         let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
-        assert!(
-            !pair.parted.is_empty(),
-            "{deg}: two walls never meet"
-        );
+        assert!(!pair.parted.is_empty(), "{deg}: two walls never meet");
         let want = volume(&pair.body) + 1.0;
         assert!(
             (want - (2.5 * PI + 1.0)).abs() < 1e-9 * want,
@@ -177,10 +174,7 @@ fn a_cone_plug_in_its_seat_unites_beside_a_third_body() {
     let want = volume(&seat) + volume(&plug) + 1.0;
     let members = [seat, plug, cube()];
     let pair = boolean_body(topo::union(&members[0], &members[1], tol()).expect("the pair"));
-    assert!(
-        !pair.parted.is_empty(),
-        "two walls never meet"
-    );
+    assert!(!pair.parted.is_empty(), "two walls never meet");
     unites_in_every_order("a cone plug", &members, (want, 1e-12 * want), 2);
 }
 

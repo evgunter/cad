@@ -8,7 +8,7 @@ priority: P1
 refs: [10725]
 cost: M
 branch: splitdoor/fold-one-carrier
-closed: 2026-12-26
+closed: 2026-12-30
 ---
 
 Found by the review of PR 10725, and run again by that PR's lane on its head.
@@ -44,18 +44,16 @@ the step reads and does not act on.
 **Done** when the three bodies unite in every order at 20° and 60°, to the
 volume of the pair's union and the cube.
 
-## Closed (2026-12-26)
+## Closed (2026-12-30)
 
-The cause is as read above, and it was shown by a run. It is wider than the
-parted pairs: a pair that the glue door does glue, and whose faces never meet,
-loses its row to `glue::touched` and its verdict with it.
+PR 12103 fixed it, for a loft cut twice. A judgement now hands on each pair of
+faces that it showed apart on one carrier (`BooleanBody::parted`), and the
+fold's steps are given the fact (`nary::given_pairs`). The cause is the one
+read above.
 
-The judgement now hands on each pair that it decided on one carrier and that
-never touches (`BooleanBody::one_carrier_untouched`). A step is told of those
-pairs, and it **confirms each over its own two faces** before it holds the
-pair as on one carrier (`glue::confirmed`). It adds none. So nothing that a
-judgement read is acted on over a face that it did not read. The fold of a
-cut's tool does the same.
+A merged face is told that it stands apart from a face only where every member
+face in it does, so nothing read is acted on over a face that it does not
+cover.
 
-Pinned by `crates/sweep/tests/a_fold_knows_two_untouching_faces_are_on_one_carrier.rs`
-and by `boolean::glued_pair_rows::a_step_holds_a_told_pair_only_over_its_own_two_faces`.
+PR 11536 pins this row's own poses, and four more, in
+`crates/sweep/tests/a_fold_knows_two_untouching_faces_are_on_one_carrier.rs`.
