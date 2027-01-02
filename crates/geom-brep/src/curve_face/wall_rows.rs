@@ -642,6 +642,105 @@ fn a_dip_past_a_tangent_end_is_its_harmonics() {
     assert!(read * 4 >= cases, "{read} of {cases} near a tie");
 }
 
+/// **A circle that bends out of a cylinder dips inside it by no more than
+/// is read off its end**: out of a point of the cylinder along its ruling
+/// but for a slight slide round it, bent off the normal by any angle, near
+/// a right one too, where the circle's own bend has almost no part along
+/// the normal. Without a slide the bound is within twice the deepest point.
+#[test]
+fn a_dip_past_a_cylinders_end_is_bounded_off_the_end() {
+    use super::carrier_distance::{dips, height};
+    use geom_core::NonzeroSign;
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("a_dip_past_a_cylinders_end_is_bounded_off_the_end");
+    let cases = fuzz::scaled(80);
+    for case in 0..cases {
+        let radius = rng.log_uniform(0.1, 10.0);
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let slide = [0.0, rng.log_uniform(1e-6, 1e-1)][rng.below(2)];
+        let sign = |up: bool| if up { 1.0 } else { -1.0 };
+        let lean = rng.log_uniform(1e-4, 1.5) * sign(rng.below(2) == 0);
+        let round = sign(rng.below(2) == 0);
+        let a = rng.log_uniform(0.1, 10.0);
+        let ahead = Vec3::new(0.0, slide.sin(), slide.cos());
+        let across = Vec3::new(0.0, slide.cos(), -slide.sin());
+        // `lean` inward of the tangent plane, where positive.
+        let out = Vec3::unit_x() * -lean.sin() + across * (round * lean.cos());
+        let end = Point3::new(radius, 0.0, 0.0);
+        let carrier = Curve3::circle(end + out * a, (-out).cross(ahead), Size::fixture(a), -out);
+        let over = |t: f64| height(&cylinder, carrier.eval(t)).unwrap().0;
+        let most = dips(
+            &cylinder,
+            &carrier,
+            0.0,
+            NonzeroSign::Positive,
+            f64::INFINITY,
+        )
+        .unwrap();
+        let deepest = (0..=2_000)
+            .map(|k| PI * 10_f64.powf(-f64::from(k) / 250.0))
+            .flat_map(|t| [t, -t])
+            .map(|t| -over(t))
+            .fold(0.0, f64::max);
+        let step = 1e-12 * (a + radius);
+        assert!(
+            deepest <= most + step,
+            "case {case}: {deepest:e} past {most:e}"
+        );
+        // The parabola's own floor, where the circle comes round to it.
+        if slide == 0.0 && lean > 0.0 && lean < 0.1 && a > radius * lean {
+            assert!(
+                most <= 2.0 * deepest * 1.05 + step,
+                "case {case}: {most:e} for {deepest:e}"
+            );
+        }
+        assert_eq!(
+            dips(
+                &cylinder,
+                &carrier,
+                0.0,
+                NonzeroSign::Negative,
+                f64::INFINITY
+            ),
+            None,
+            "case {case}: nothing is read of its inside"
+        );
+    }
+}
+
+/// **An elbow's seam that all but rides a pipe's wall leaves it at the
+/// least band too**: the arc turns in a plane `δ` off the wall's tangent
+/// plane, so it runs on the wall to fourth order, dips inside by `δ²/2` and
+/// stands clear only thousands of the walk's pieces on.
+#[test]
+fn an_arc_near_its_neutral_point_leaves_a_wall_at_the_least_band() {
+    for eps in [1e-6, 1e-9, 1.37e-12_f64] {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        for radius in [1.0, 0.6] {
+            let cylinder = geom::Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            };
+            for delta in [30.0 * eps, 0.1 * eps.sqrt(), 0.3 * eps.sqrt()] {
+                let out = Vec3::new(-delta.sin(), delta.cos(), 0.0);
+                let a = 3.0 + radius * delta.sin();
+                let end = Point3::new(radius, 0.0, 0.0);
+                let axis = (-out).cross(Vec3::unit_z());
+                let arc = Curve3::circle(end + out * a, axis, Size::fixture(a), -out);
+                let span = Span::new(&arc, (0.0, PI / 2.0));
+                let left = departure(ANY_READING, &span, SpanEnd::Start, &cylinder, band);
+                assert!(
+                    matches!(left, Ok(Leaves::Above)),
+                    "ε {eps:e}, radius {radius}, δ {delta:e}: {left:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A length read as a cone's reach over a run is no more than any point
 /// of the run has**: off either nappe, a run long or short beside its
 /// distance from the apex.

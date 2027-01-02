@@ -1197,18 +1197,21 @@ pub(crate) fn off_the_other_way<T: Real>(side: NonzeroSign, (lo, hi): (T, T)) ->
     .min(T::zero())
 }
 
-/// **Whether every point of `carrier` over the parameters `run`, in
-/// either order, is on `side` of `surface` or Zero**: none stands off it
-/// the other way by more than the band's zero. The run is bisected, a
-/// piece settling where it is proved to; what decides is one reading, of
+/// **Whether every point of `carrier` over the parameters `run`, from an
+/// end of it on `surface`, is on `side` of `surface` or Zero**: none stands
+/// off it the other way by more than the band's zero. The run is bisected,
+/// a piece settling where it is proved to; what decides is one reading, of
 /// the most the settled pieces reach the other way or of a point that
-/// stands past the zero there (`name`, the caller's reading).
+/// stands past the zero there (`name`, the caller's reading). Where the
+/// pieces run out, what is read is the most the whole curve dips past its
+/// end ([`dips`]): a curve that all but rides the surface keeps within the
+/// zero for longer than any budget of pieces as short as the zero asks.
 ///
 /// # Errors
 ///
 /// [`DepartureRefusal::InBand`] where that reading is in the band.
 /// [`DepartureRefusal::Unproved`] where a point stands clear the other
-/// way, or the walk's budget proved nothing. [`DepartureRefusal::Unread`]
+/// way, or neither the walk nor the end proved it. [`DepartureRefusal::Unread`]
 /// where a point has no distance.
 pub(crate) fn one_sided_run<N: geom_core::Names, T: Decide<Value = T>>(
     name: N,
@@ -1218,7 +1221,13 @@ pub(crate) fn one_sided_run<N: geom_core::Names, T: Decide<Value = T>>(
     side: NonzeroSign,
     band: Band,
 ) -> Result<(), DepartureRefusal<N::Escalation>> {
-    let most = most_the_other_way(surface, carrier, run, side, band)?;
+    let most = match most_the_other_way(surface, carrier, run, side, band) {
+        Err(DepartureRefusal::Unproved) => {
+            let zero = band.zero_width().at::<T>();
+            dips(surface, carrier, run.0, side, zero).ok_or(DepartureRefusal::Unproved)?
+        }
+        read => read?,
+    };
     one_sided(name, most, band)
 }
 
@@ -1529,9 +1538,10 @@ fn walked_off<N: geom_core::Names, T: Decide<Value = T>>(
 }
 
 /// **The most a conic that ends on a plane, or a circle that ends on a
-/// sphere, stands off it the other way of `side`**, anywhere on it: its
-/// end's own height that way, and how far it dips past that. `None` where
-/// that is not shown to be within `zero`.
+/// sphere or a cylinder, stands off it the other way of `side`**, anywhere
+/// on it: its end's own height that way, and how far it dips past that.
+/// `None` where that is not shown to be within `zero`, and for a cylinder's
+/// inside.
 ///
 /// `s` radians on, either is `P₀ + sin s·P₀′ + (1 − cos s)·P₀″`. So is its
 /// height over a plane, and on a circle about `C` so is the square of its
@@ -1539,7 +1549,7 @@ fn walked_off<N: geom_core::Names, T: Decide<Value = T>>(
 /// `(C − c)·P₀′` and `(C − c)·P₀″`: a harmonic `a·sin s + b·(1 − cos s)`,
 /// which with `b` on `side` goes the other way by at most
 /// `√(a² + b²) − b ≤ a²/2b`. The sphere's is over the sum of two distances
-/// from `c`, one of them the end's.
+/// from `c`, one of them the end's. A cylinder's is [`dips_in`].
 pub(super) fn dips<T: Decide<Value = T>>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -1549,21 +1559,8 @@ pub(super) fn dips<T: Decide<Value = T>>(
 ) -> Option<T> {
     carrier.conic()?;
     let (point, rate, bend) = (carrier.eval(end), carrier.deriv(end), carrier.deriv2(end));
-    let (along, over) = match surface {
-        geom::Surface::Plane { frame } => (frame.axis_unit().get(), T::one()),
-        geom::Surface::Sphere { frame, .. } => {
-            carrier.as_circle()?;
-            let out = point - frame.origin();
-            ((out + bend) * T::integer(2), out.norm())
-        }
-        _ => return None,
-    };
     let unit = side.unit::<T>();
-    let bend = bend.dot(along) * unit;
     let (own, _) = height(surface, point)?;
-    if !at_least(bend, T::zero()) {
-        return None;
-    }
     // An enclosure from off the surface on `side` to past the zero shows
     // nothing of the end but that it was decided on the surface.
     let down = -own * unit;
@@ -1572,9 +1569,54 @@ pub(super) fn dips<T: Decide<Value = T>>(
     } else {
         T::zero()
     };
-    let dip = rate.dot(along).powi(2) / (T::integer(2) * bend * over);
-    let most = down + dip;
-    at_least(zero, most).then_some(most)
+    let shown = |dip: T| Some(down + dip).filter(|&most| at_least(zero, most));
+    let (along, over) = match surface {
+        geom::Surface::Plane { frame } => (frame.axis_unit().get(), T::one()),
+        geom::Surface::Sphere { frame, .. } => {
+            carrier.as_circle()?;
+            let out = point - frame.origin();
+            ((out + bend) * T::integer(2), out.norm())
+        }
+        geom::Surface::Cylinder { frame, .. } if side == NonzeroSign::Positive => {
+            carrier.as_circle()?;
+            let axis = frame.axis_unit().get();
+            return dips_in(
+                (point - frame.origin()).cross(axis),
+                rate.cross(axis),
+                bend.cross(axis),
+            )
+            .and_then(shown);
+        }
+        _ => return None,
+    };
+    let bend = bend.dot(along) * unit;
+    if !at_least(bend, T::zero()) {
+        return None;
+    }
+    shown(rate.dot(along).powi(2) / (T::integer(2) * bend * over))
+}
+
+/// **How far inside its end's own distance from an axis a circle comes**,
+/// anywhere on it, from the parts square to the axis of its end off the
+/// axis `out`, its rate there `rate` and its bend `bend`. `None` where the
+/// circle does not bend square to the axis.
+///
+/// With `S = sin s` and `U = 1 − cos s` the square of the distance grows by
+/// `2S·out·rate + 2U·out·bend + |S·rate + U·bend|²`. The last is no less
+/// than `V²`, `V` its part along the bend's direction `b̂`, which is
+/// `U·|bend| + S·(rate·b̂)`. With `β = out·b̂` the whole is then no less than
+/// `V² + 2βV + 2S·(out·rate − β·rate·b̂)`, and that no less than
+/// `−β² − 2·|out·rate − β·rate·b̂|`. The distance falls by no more than that
+/// over the end's own.
+fn dips_in<T: Decide<Value = T>>(out: Vec3<T>, rate: Vec3<T>, bend: Vec3<T>) -> Option<T> {
+    let size = bend.norm();
+    if !at_least(size, T::zero()) || at_least(T::zero(), size) {
+        return None;
+    }
+    let toward = bend / size;
+    let beta = out.dot(toward);
+    let slid = out.dot(rate) - beta * rate.dot(toward);
+    Some((beta.powi(2) + T::integer(2) * slid.abs()) / out.norm())
 }
 
 /// The points [`walked_off`] tries: the last is a millionth of the span
