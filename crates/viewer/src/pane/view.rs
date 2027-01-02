@@ -608,6 +608,62 @@ mod tests {
         );
     }
 
+    /// **A click on the δ field selects its text, as a click on any value
+    /// field does**: the press that opens it, and the first press after a
+    /// Tab opened it, each leave all of `0.05` selected, so what is typed
+    /// replaces it.
+    ///
+    /// Red if a press puts the caret where it lands, so that `0.02` typed
+    /// into `0.05` makes a number nobody wrote.
+    #[test]
+    fn a_click_on_the_field_selects_its_text() {
+        let click = |field: &mut Field, at: egui::Pos2| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            field.frame(vec![egui::Event::PointerMoved(at)]);
+            field.frame(vec![button(true), button(false)]);
+        };
+        let enter = egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut tabbed = Field::at(0.05);
+        tabbed.frame(Vec::new());
+        tabbed.tab();
+        let on = tabbed
+            .ctx
+            .memory(egui::Memory::focused)
+            .expect("the premise: Tab gave the field the keyboard");
+        let at = tabbed
+            .ctx
+            .read_response(on)
+            .expect("the field is drawn")
+            .rect
+            .center();
+        let mut closed = Field::at(0.05);
+        closed.frame(Vec::new());
+        for (field, how) in [
+            (&mut closed, "the press that opened it"),
+            (&mut tabbed, "a press after Tab"),
+        ] {
+            click(field, at);
+            field.type_text("0.02");
+            field.frame(vec![enter.clone()]);
+            assert_eq!(
+                field.request,
+                Some(DisplayTolerance::new(0.02 * 1.0e-3).expect("a positive δ")),
+                "{how} selected 0.05, so 0.02 replaced it"
+            );
+        }
+    }
+
     /// A δ below half a micrometre — `0.0004` mm, which the render
     /// carries as a decimal and `{:.3}` carried as `0.000`. Visiting the
     /// field must not commit anything at all, whatever it reads as.

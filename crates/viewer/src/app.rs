@@ -12017,6 +12017,77 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A click on a field the chrome gave the keyboard selects its text
+    /// as a click on a closed field does**, until the edit's first press
+    /// or first key: `t`'s value opened by the chrome (the `edit` door's
+    /// focus), clicked and typed over, reads what was typed. A second
+    /// click in one edit, or a click after a key, puts the caret in the
+    /// text instead, and what is typed joins it.
+    ///
+    /// Red if the first click puts the caret where it lands (20 and a
+    /// typed 35 make 2035 or 3520), or a later click selects what was
+    /// typed or clicked into.
+    #[test]
+    fn a_click_on_a_field_the_chrome_opened_selects_its_text() {
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::default(),
+        };
+        let mut driven = Driven::with(vec![declare_t(0.02)]);
+        driven.select(Selection::None);
+        let painted = driven.quiet();
+        let at = row_runs(&painted, |run| run.trim_end() == "t =")[1]
+            .1
+            .center();
+        let (t, _) = t_held(&driven);
+        // The chrome opens t's edit, then `before` is done in it, then `typed`
+        // is typed and Enter lands it: answers t's value after.
+        let mut edit = |before: &dyn Fn(&mut Driven), typed: &str| {
+            driven.app.drafts.variable_focus = Some(crate::drafts::VariableFocus::Var(t));
+            driven.frame(Vec::new());
+            driven.frame(Vec::new());
+            assert!(
+                driven.ctx.text_edit_focused(),
+                "the premise: the chrome gave t's field the keyboard"
+            );
+            before(&mut driven);
+            driven.frame(vec![egui::Event::Text(typed.to_owned())]);
+            driven.frame(vec![key(egui::Key::Enter)]);
+            driven.settle();
+            value_of(&t_held(&driven).1)
+        };
+        let once = edit(&|driven| driven.click_at(at), "35");
+        assert!(
+            near(once, 0.035),
+            "the click selected 20, so 35 replaced it: {once}"
+        );
+        let twice = edit(
+            &|driven| {
+                driven.click_at(at);
+                driven.click_at(at);
+            },
+            "7",
+        );
+        assert!(
+            twice > 0.1,
+            "the second click put the caret in 35, so 7 joined it: {twice}"
+        );
+        let after_a_key = edit(
+            &|driven| {
+                driven.frame(vec![egui::Event::Text("4".to_owned())]);
+                driven.click_at(at);
+            },
+            "6",
+        );
+        assert!(
+            after_a_key > 0.01,
+            "the click after a key put the caret by the typed 4, so 6 joined it: {after_a_key}"
+        );
+    }
+
     /// **A click into a variable's row selects it, and the scene lights
     /// what it moves**: with the extrude's depth driven by `t * 2`, a
     /// click into `t`'s field selects `t`, the scene lights the

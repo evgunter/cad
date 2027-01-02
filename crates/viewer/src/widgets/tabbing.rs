@@ -27,11 +27,27 @@ use eframe::egui;
 #[derive(Clone, Copy, Debug)]
 struct Value;
 
+/// Where a press has landed in the edit of a field [`holds_a_value`]
+/// marks, kept under its id while it has the keyboard.
+#[derive(Clone, Copy, Debug)]
+struct Pointed;
+
 /// **`field` is a text field that holds a value** and that no
 /// `egui::DragValue` draws. Its keyboard then does what a value field's
-/// does: its text is selected as a key reaches it, and an Enter opens it.
+/// does: its text is selected as a key reaches it and at the first click
+/// of an edit ([`super::press_selects`]), and an Enter opens it. Called
+/// once `field` is drawn.
 pub(crate) fn holds_a_value(field: &egui::Response) {
-    (field.ctx).data_mut(|data| data.insert_temp(field.id, Value));
+    let had = (field.ctx).data(|data| data.get_temp::<Pointed>(field.id).is_some());
+    let pointed = field.has_focus() && super::press_selects(field, had);
+    (field.ctx).data_mut(|data| {
+        data.insert_temp(field.id, Value);
+        if pointed {
+            data.insert_temp(field.id, Pointed);
+        } else {
+            data.remove::<Pointed>(field.id);
+        }
+    });
 }
 
 fn marked(ctx: &egui::Context, field: egui::Id) -> bool {
