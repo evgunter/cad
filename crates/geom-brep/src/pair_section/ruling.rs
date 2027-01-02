@@ -82,7 +82,8 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3, rounding_charge,
+    Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, SizedPass, Vec3,
+    rounding_charge,
 };
 
 use geom_core::scalar_map::MapScalar as _;
@@ -664,12 +665,22 @@ pub(crate) trait Ruled<T: Real> {
 /// `t = (ρ sin φ cos ± √(r² − x²))/β`. Its extremes over the turn are the
 /// pose's margins: `r + ρ − e` (the gap level, where `e ≥ ρ`) and
 /// `r − ρ − e` (the nest level).
+///
+/// **An elliptic wall** is read by the same two margins, `ρ` and `r` the
+/// walls' half-widths along `n`. A cylinder of any section is
+/// `foot + ρ cos φ·n + (p cos φ + q sin φ)·v + t·axis` in conjugate
+/// diameters of its section ([`Silhouette`](super::cylinders::Silhouette)),
+/// `p = 0` and `q = ρ` where it is round, and a point of the partner at the
+/// offset `x` stands `(p′/r)·x ± (q′/r)·√(r² − x²)` along `v′ = axis′ × n`.
+/// So the discriminant is the round pair's own, and the roots are
+/// `t = ((p cos φ + q sin φ)·cos − (p′/r)·x ± (q′/r)·√(r² − x²))/β`
+/// ([`Lean`]).
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct RuledCylinders<T: Real> {
     /// The ruled wall's axis through the common perpendicular's foot on
     /// it, `u_ref` that perpendicular's unit direction.
     pub(crate) frame: geom::Frame<T>,
-    /// The ruled wall's radius.
+    /// The ruled wall's radius, or its half-width along `n`.
     pub(crate) rho: T,
     /// The partner's.
     pub(crate) r: T,
@@ -679,6 +690,21 @@ pub(crate) struct RuledCylinders<T: Real> {
     /// The ruled wall's curvature arm: the thinner wall's, the lesser
     /// of the two.
     pub(crate) lever: geom_core::Lever<T>,
+    /// What an elliptic wall adds; `None` for two round ones.
+    pub(crate) lean: Option<Lean<T>>,
+}
+
+/// **What an elliptic wall adds to a crossing pair's rulings**
+/// ([`RuledCylinders`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct Lean<T: Real> {
+    /// The ruled wall's `(p, q)`.
+    pub(crate) ruled: (T, T),
+    /// The partner's `(p′/r, q′/r)`.
+    pub(crate) partner: (T, T),
+    /// A bound on the size of either wall's section about its axis, the sum
+    /// of their greater semi-axes.
+    pub(crate) size: T,
 }
 
 impl<T: Real> RuledCylinders<T> {
@@ -699,6 +725,43 @@ impl<T: Real> RuledCylinders<T> {
             .sqrt()
     }
 
+    /// The ruled wall's offset along `v` over the cell.
+    fn across(&self, cell: &Cell<T>) -> Iv<T> {
+        match self.lean {
+            None => cell.sin.scale(self.rho),
+            Some(Lean { ruled: (p, q), .. }) => cell.cos.scale(p).plus(cell.sin.scale(q)),
+        }
+    }
+
+    /// The slope of [`Self::across`] along the angle.
+    fn across_slope(&self, cell: &Cell<T>) -> Iv<T> {
+        match self.lean {
+            None => cell.cos.scale(self.rho),
+            Some(Lean { ruled: (p, q), .. }) => {
+                cell.sin.scale(T::zero() - p).plus(cell.cos.scale(q))
+            }
+        }
+    }
+
+    /// The numerator of the root on `sheet`, `s` the square root there; and
+    /// its slope, `s` the root's own slope and the offsets their slopes.
+    fn numerator(&self, along: Iv<T>, offset: Iv<T>, s: Iv<T>, sheet: Sheet) -> Iv<T> {
+        match self.lean {
+            None => along.plus(s.scale(sheet.sign())),
+            Some(Lean {
+                partner: (p, q), ..
+            }) => along
+                .plus(offset.scale(T::zero() - p))
+                .plus(s.scale(sheet.sign::<T>() * q)),
+        }
+    }
+
+    /// The size of the two sections about their axes: `ρ + r`, or an
+    /// elliptic pair's own bound.
+    fn sections(&self) -> T {
+        self.lean.map_or(self.rho + self.r, |lean| lean.size)
+    }
+
     /// The `1/β` the roots are divided by.
     fn tilt(&self) -> T {
         T::one() / self.beta
@@ -709,10 +772,20 @@ impl<T: Real> RuledCylinders<T> {
     /// a root's numerator of `ρ + r`, divided by `β`; a ruling nearly
     /// parallel to the partner's axis levers both by `1/|β|`.
     fn charge(&self) -> (T, T) {
-        let size =
-            (self.frame.origin() - Point3::origin()).norm() + self.rho + self.r + self.gap.abs();
+        let sections = self.sections();
+        let size = match self.lean {
+            None => {
+                (self.frame.origin() - Point3::origin()).norm() + self.rho + self.r + self.gap.abs()
+            }
+            Some(_) => (self.frame.origin() - Point3::origin()).norm() + sections + self.gap.abs(),
+        };
+        // An elliptic partner's `p′` and `q′` stand over its half-width, so
+        // the numerator's terms are larger than the sections by that much.
+        let numerator = self.lean.map_or(self.rho + self.r, |lean| {
+            sections + (sections + self.gap.abs()) * (lean.partner.0.abs() + lean.partner.1.abs())
+        });
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let t = rounding_charge(size + self.rho + self.r) * self.tilt().abs();
+        let t = rounding_charge(size + numerator) * self.tilt().abs();
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (rounding_charge(size), t)
     }
@@ -733,16 +806,18 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
 
     fn meeting(&self, cell: &Cell<T>, sheet: Sheet) -> V3<T> {
         let (point, along) = self.charge();
-        let t = cell
-            .sin
-            .scale(self.rho * self.cos)
-            .plus(self.root(cell).scale(sheet.sign()))
+        let turned = match self.lean {
+            None => cell.sin.scale(self.rho * self.cos),
+            Some(_) => self.across(cell).scale(self.cos),
+        };
+        let t = self
+            .numerator(turned, self.x(cell), self.root(cell), sheet)
             .scale(self.tilt())
             .widen(along);
         let f = &self.frame;
         V3::at(f.origin())
             .plus(V3::along(f.u_ref(), cell.cos.scale(self.rho)))
-            .plus(V3::along(f.v_ref(), cell.sin.scale(self.rho)))
+            .plus(V3::along(f.v_ref(), self.across(cell)))
             .plus(V3::along(f.axis(), t))
             .widen(point)
     }
@@ -755,15 +830,18 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
         // the root, which levers the numerator's rounding by `ρ/√(r² − x²)`
         // (`|x·sin φ| ≤ ρ + |gap|`, already in `along`'s size).
         let (_, along) = self.charge();
-        let dt = cell
-            .cos
-            .scale(self.rho * self.cos)
-            .plus(ds.scale(sheet.sign()))
+        let turned = match self.lean {
+            None => cell.cos.scale(self.rho * self.cos),
+            Some(_) => self.across_slope(cell).scale(self.cos),
+        };
+        let slid = cell.sin.scale(T::zero() - self.rho);
+        let dt = self
+            .numerator(turned, slid, ds, sheet)
             .scale(self.tilt())
             .widen(along * (T::one() + self.rho / root.lo));
         let f = &self.frame;
-        V3::along(f.u_ref(), cell.sin.scale(T::zero() - self.rho))
-            .plus(V3::along(f.v_ref(), cell.cos.scale(self.rho)))
+        V3::along(f.u_ref(), slid)
+            .plus(V3::along(f.v_ref(), self.across_slope(cell)))
             .plus(V3::along(f.axis(), dt))
     }
 }
@@ -867,8 +945,13 @@ impl<T: Real> Ruled<T> for RuledCylinderSphere<T> {
 /// the axis (`κ = 1`, `β = −1`, `λ = 0`, `γ = −r²`), the double cone of
 /// half-angle `α` whose radius at `P` is `ρ` (`κ = −cos²α`, `β = 1`,
 /// `λ = 2ρ sin α cos α`, `γ = ρ²cos²α`), or the sphere of radius `R` about
-/// `P` (`κ = 1`, `β = λ = 0`, `γ = −R²`). The form's matrix `κI + βddᵀ` has
-/// norm at most one in all three, which the clearance ceiling reads. Its
+/// `P` (`κ = 1`, `β = λ = 0`, `γ = −R²`). An elliptic cylinder of semi-axes
+/// `a` along `û` and `b` along `v̂`, the lesser `m`, about the axis through `P`
+/// is `q(X) = (m/a)²(û·w)² + (m/b)²(v̂·w)² − m²` (`κ = β = λ = 0`, `γ = −m²`,
+/// the two squares the [`OvalForm`]'s): the round cylinder of radius `m` about
+/// that axis, of `X` carried by the shrink `S = (m/a)ûûᵀ + (m/b)v̂v̂ᵀ + ddᵀ`,
+/// which lengthens nothing. The form's matrix has
+/// norm at most one in all four, which the clearance ceiling reads. Its
 /// value at a point is read factored, as a distance ([`Self::value`]), so
 /// `γ` is never summed.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
@@ -896,6 +979,62 @@ pub(crate) enum FormKind<T: Real> {
     },
     /// A sphere, its radius: a ruling's clearance is read exactly.
     Sphere(T),
+    /// An elliptic cylinder, its section.
+    Elliptic(OvalForm<T>),
+}
+
+/// **An elliptic cylinder's section, as a [`Form`] reads it**: the shares that
+/// shrink it to a round one.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct OvalForm<T: Real> {
+    /// `û` and `v̂`.
+    dirs: (Vec3<T>, Vec3<T>),
+    /// `a` and `b`.
+    semi: (T, T),
+    /// `m/a` and `m/b`, each at most one.
+    share: (T, T),
+    /// `m`.
+    least: T,
+}
+
+impl<T: Real> OvalForm<T> {
+    /// The section's two directions, each with its share.
+    fn axes(&self) -> [(Vec3<T>, T); 2] {
+        [(self.dirs.0, self.share.0), (self.dirs.1, self.share.1)]
+    }
+
+    /// `S·w` square to the axis.
+    fn shrunk(&self, w: V3<T>) -> V3<T> {
+        let [x, y] = self
+            .axes()
+            .map(|(e, share)| V3::along(e, w.toward(e).scale(share)));
+        x.plus(y)
+    }
+
+    /// [`Self::shrunk`] of a vector.
+    fn shrunk_vec(&self, w: Vec3<T>) -> Vec3<T> {
+        let [x, y] = self.axes().map(|(e, share)| e * (e.dot(w) * share));
+        x + y
+    }
+
+    /// The signed distance from the wall of a point `w` off its axis, positive
+    /// outside, as [`crate::implicit::elliptic_reach`] bounds it from below in
+    /// size.
+    pub(crate) fn residual(&self, w: Vec3<T>) -> T {
+        let (x, y) = (
+            self.dirs.0.dot(w) / self.semi.0,
+            self.dirs.1.dot(w) / self.semi.1,
+        );
+        let twice = x.powi(2) + y.powi(2) - T::one();
+        let slope2 = (x / self.semi.0).powi(2) + (y / self.semi.1).powi(2);
+        let reach = crate::implicit::elliptic_reach(twice.abs(), slope2, self.least);
+        twice.select_le_zero(T::zero() - reach, reach)
+    }
+
+    /// Half the gradient of the form at `w` off its axis.
+    pub(crate) fn half_gradient(&self, w: Vec3<T>) -> Vec3<T> {
+        self.shrunk_vec(self.shrunk_vec(w))
+    }
 }
 
 impl<T: Real> Form<T> {
@@ -943,17 +1082,59 @@ impl<T: Real> Form<T> {
         }
     }
 
+    /// The elliptic wall of `section` about the axis through `at` along
+    /// `frame`'s.
+    pub(crate) fn elliptic(
+        at: Point3<T>,
+        frame: &geom::Frame<T>,
+        section: geom::SectionAxes<T>,
+    ) -> Self {
+        let (least, a, b) = (section.least(), section.semi_u(), section.semi_v());
+        Self {
+            at,
+            d: frame.axis(),
+            kappa: T::zero(),
+            beta: T::zero(),
+            lambda: T::zero(),
+            kind: FormKind::Elliptic(OvalForm {
+                dirs: (frame.u_ref(), frame.v_ref()),
+                semi: (a, b),
+                share: (least / a, least / b),
+                least,
+            }),
+        }
+    }
+
+    /// The section of an elliptic wall.
+    fn oval(&self) -> Option<OvalForm<T>> {
+        match self.kind {
+            FormKind::Elliptic(oval) => Some(oval),
+            FormKind::Cylinder(_) | FormKind::Cone { .. } | FormKind::Sphere(_) => None,
+        }
+    }
+
     /// The point the partner is about: a cone's apex, and else `P`.
     pub(crate) fn centre(&self) -> Point3<T> {
         match self.kind {
             FormKind::Cone { apex, .. } => apex,
-            FormKind::Cylinder(_) | FormKind::Sphere(_) => self.at,
+            FormKind::Cylinder(_) | FormKind::Sphere(_) | FormKind::Elliptic(_) => self.at,
         }
     }
 
     /// `∇q/2` at `P + w`.
     pub(crate) fn half_gradient(&self, w: Vec3<T>) -> Vec3<T> {
+        if let Some(oval) = self.oval() {
+            return oval.half_gradient(w);
+        }
         w * self.kappa + self.d * (self.beta * self.d.dot(w) + self.lambda * T::from_f64(0.5))
+    }
+
+    /// Half the form's second derivative along `x` and `y`.
+    fn half_second(&self, x: Vec3<T>, y: Vec3<T>) -> T {
+        match self.oval() {
+            Some(oval) => oval.shrunk_vec(x).dot(oval.shrunk_vec(y)),
+            None => self.kappa * x.dot(y) + self.beta * self.d.dot(x) * self.d.dot(y),
+        }
     }
 
     /// **`q` over the points `P + w`**, as the product of a distance off the
@@ -965,6 +1146,11 @@ impl<T: Real> Form<T> {
             FormKind::Cylinder(r) => {
                 let off = from_axis();
                 off.shift(T::zero() - r).times(off.shift(r))
+            }
+            FormKind::Elliptic(oval) => {
+                let off = oval.shrunk(w).norm();
+                off.shift(T::zero() - oval.least)
+                    .times(off.shift(oval.least))
             }
             FormKind::Sphere(r) => {
                 let off = w.norm();
@@ -984,7 +1170,8 @@ impl<T: Real> Form<T> {
 
 /// **A partner's residual at `p`, in metres**: its distance from the
 /// cylinder's axis or the sphere's centre less the radius, or its signed
-/// distance from the double cone ([`crate::cone_elevation`]).
+/// distance from the double cone ([`crate::cone_elevation`]), or an elliptic
+/// wall's floor on it.
 pub(crate) fn residual<T: Real>(form: &Form<T>, p: Point3<T>) -> T {
     // `d` is the partner line's own unit direction, as the form took it.
     let axis = geom::Line {
@@ -997,10 +1184,12 @@ pub(crate) fn residual<T: Real>(form: &Form<T>, p: Point3<T>) -> T {
         FormKind::Cone { slope, rho, .. } => {
             crate::implicit::elevation_from_circle(axis, rho, slope, p)
         }
+        FormKind::Elliptic(oval) => oval.residual(p - form.at),
     }
 }
 
-/// **A cone's rulings against a cylinder, another cone or a sphere.** A ruling is
+/// **A cone's rulings against a cylinder of either kind, another cone or a
+/// sphere.** A ruling is
 /// the whole line `B(φ) + t·v(φ)`, `v = cos α·â + sin α·e(φ)` along the unit
 /// radial `e = cos φ·n + sin φ·m` (`n`, `m` unit, square to the axis and each
 /// other), from its point `B = C + ρe` on a **circle of the cone beside the
@@ -1021,7 +1210,10 @@ pub(crate) fn residual<T: Real>(form: &Form<T>, p: Point3<T>) -> T {
 /// the axis; against a sphere likewise `R − δ`, `δ` its distance from
 /// the centre; against a cone the floor `E/16|u|` on it, `|u|` the distance
 /// between the two apexes, at least the ruling's distance from the partner's
-/// (`topo`'s `section_cert::ruling` docs derive `E/16d`).
+/// (`topo`'s `section_cert::ruling` docs derive `E/16d`); against an elliptic
+/// wall the floor `m − δ` on it, `δ` the distance from the axis of the ruling
+/// carried by the form's shrink ([`Form`]), which brings no two points farther
+/// apart.
 ///
 /// Each sheet is a projective root of the quadratic,
 /// `t_σ = (−p₁ + σ√E)/2p₂ = 2p₀/(−p₁ − σ√E)`, both forms read and met, so
@@ -1125,6 +1317,19 @@ impl<T: Real> RuledCone<T> {
         } = self.partner;
         let ((s, c), g, rho) = (self.sc, self.g(), self.circle.1);
         let two = T::from_f64(2.0);
+        if let Some(oval) = self.partner.oval() {
+            let [e, turn] = [e, turn].map(|x| oval.shrunk(x));
+            let v = V3::of(oval.shrunk_vec(self.axis) * c).plus(e.times(Iv::point(s)));
+            let w = V3::of(oval.shrunk_vec(g)).plus(e.times(Iv::point(rho)));
+            let (dv, dw) = (turn.times(Iv::point(s)), turn.times(Iv::point(rho)));
+            return Coefficients {
+                p2: v.dot(v),
+                p1: w.dot(v).scale(two),
+                dp2: v.dot(dv).scale(two),
+                dp1: dw.dot(v).plus(w.dot(dv)).scale(two),
+                dp0: w.dot(dw).scale(two),
+            };
+        }
         let (de, dde) = (e.toward(d), turn.toward(d));
         let (ge, dge) = (e.toward(g), turn.toward(g));
         // `d·v`, `d·w` and `w·v` for `w = B − P = g + ρe`, and their slopes.
@@ -1162,20 +1367,12 @@ impl<T: Real> RuledCone<T> {
         // Against an axis or a centre `E` is `4((r|v×d|)² − N²)`, `N` the
         // ruling's moment about it: a clearance times a sum, exact where the
         // two parts of `p₁² − 4p₂p₀` cancel.
-        let clear = |reach: Iv<T>, n: Iv<T>| {
-            reach
-                .plus(n.neg())
-                .times(reach.plus(n))
-                .scale(four)
-        };
+        let clear = |reach: Iv<T>, n: Iv<T>| reach.plus(n.neg()).times(reach.plus(n)).scale(four);
         let (e, de) = match self.partner.kind {
-            FormKind::Cylinder(r) => {
+            FormKind::Cylinder(r) | FormKind::Elliptic(OvalForm { least: r, .. }) => {
                 let Across { n, dn, w, dw } = self.across(cell);
                 let turning = w.dot(dw).scale(r.powi(2)).plus(n.times(dn).neg());
-                (
-                    clear(w.norm().scale(r), n.abs()),
-                    turning.scale(two * four),
-                )
+                (clear(w.norm().scale(r), n.abs()), turning.scale(two * four))
             }
             FormKind::Sphere(r) => {
                 let (w, dw) = self.about(cell);
@@ -1186,11 +1383,9 @@ impl<T: Real> RuledCone<T> {
             }
             FormKind::Cone { .. } => (
                 p1.square().plus(p2.times(p0).scale(T::zero() - four)),
-                p1.times(dp1).scale(two).plus(
-                    dp2.times(p0)
-                        .plus(p2.times(dp0))
-                        .scale(T::zero() - four),
-                ),
+                p1.times(dp1)
+                    .scale(two)
+                    .plus(dp2.times(p0).plus(p2.times(dp0)).scale(T::zero() - four)),
             ),
         };
         Quadratic {
@@ -1206,15 +1401,24 @@ impl<T: Real> RuledCone<T> {
     }
 
     /// **The rulings' moment about a cylinder's axis** and what it is over:
-    /// `N = (B − P)·(v × d)` and `v × d`, with their slopes.
+    /// `N = (B − P)·(v × d)` and `v × d`, with their slopes, each vector
+    /// carried by an elliptic one's shrink.
     fn across(&self, cell: &Cell<T>) -> Across<T> {
-        let (d, g) = (self.partner.d, self.g());
-        let (w, dw) = (self.dir(cell).cross(d), self.turn(cell).cross(d));
+        let d = self.partner.d;
+        let (g, axis) = match self.partner.oval() {
+            Some(oval) => (oval.shrunk_vec(self.g()), oval.shrunk_vec(self.axis)),
+            None => (self.g(), self.axis),
+        };
+        let seen = |x: V3<T>| self.partner.oval().map_or(x, |oval| oval.shrunk(x));
+        let (w, dw) = (
+            seen(self.dir(cell)).cross(d),
+            seen(self.turn(cell)).cross(d),
+        );
         // `e·(v × d) = cos α e·(a × d)`, `e` square to its own `e × d`.
-        let arm = self.axis.cross(d) * (self.circle.1 * self.sc.1);
+        let arm = axis.cross(d) * (self.circle.1 * self.sc.1);
         Across {
-            n: w.toward(g).plus(self.radial(cell).toward(arm)),
-            dn: dw.toward(g).plus(self.radial_turn(cell).toward(arm)),
+            n: w.toward(g).plus(seen(self.radial(cell)).toward(arm)),
+            dn: dw.toward(g).plus(seen(self.radial_turn(cell)).toward(arm)),
             w,
             dw,
         }
@@ -1320,7 +1524,11 @@ impl<T: Real> RuledCone<T> {
     /// A floor on how far from `center` the cell's points at `|t| ≥ far`
     /// stand.
     fn beyond(&self, cell: &Cell<T>, far: T, center: Point3<T>) -> T {
-        far - self.point(cell, Iv::point(T::zero())).less(center).norm().hi
+        far - self
+            .point(cell, Iv::point(T::zero()))
+            .less(center)
+            .norm()
+            .hi
     }
 }
 
@@ -1343,7 +1551,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (delta, _) = self.centre_distance(cell);
                 delta.from(r)
             }
-            FormKind::Cylinder(r) => {
+            FormKind::Cylinder(r) | FormKind::Elliptic(OvalForm { least: r, .. }) => {
                 let (delta, _) = self.axis_distance(cell);
                 delta.from(r)
             }
@@ -1360,7 +1568,7 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
                 let (_, slope) = self.centre_distance(cell);
                 slope.neg()
             }
-            FormKind::Cylinder(_) => {
+            FormKind::Cylinder(_) | FormKind::Elliptic(_) => {
                 let (_, slope) = self.axis_distance(cell);
                 slope.neg()
             }
@@ -1413,7 +1621,9 @@ impl<T: Real> Ruled<T> for RuledCone<T> {
         T: Real<Value = T>,
     {
         match self.partner.kind {
-            FormKind::Cylinder(_) | FormKind::Cone { .. } => Some(self.form_ceiling(cell)),
+            FormKind::Cylinder(_) | FormKind::Cone { .. } | FormKind::Elliptic(_) => {
+                Some(self.form_ceiling(cell))
+            }
             FormKind::Sphere(_) => None,
         }
     }
@@ -1425,7 +1635,7 @@ impl<T: Real<Value = T>> RuledCone<T> {
     /// `g` there square to the ruling), translating the ruling by `s`
     /// along `ĝ` moves the extreme to `q* + s|g| + s²k′`,
     /// `|k′| ≤ 1 + 1/|p₂|` (the form's matrix has norm at most one, for
-    /// a cylinder and for a cone). Where `|g|² ≥ 4(1 + 1/|p₂|)|q*|` that
+    /// a cylinder of either kind and for a cone). Where `|g|² ≥ 4(1 + 1/|p₂|)|q*|` that
     /// has a root within `2|q*|/|g|`, where the ruling turns tangent, so
     /// its clearance is at most that; elsewhere it is no ceiling, and
     /// reads as every value ([`WIDE`]). `q* = −E/4p₂` is read from `E`
@@ -1450,9 +1660,12 @@ impl<T: Real<Value = T>> RuledCone<T> {
         let t = q.p1.quotient(q.p2.scale(two)).neg();
         let w = self.point(cell, t).less(at);
         let dw = w.toward(d);
-        let gv = w
-            .times(Iv::point(two * kappa))
-            .plus(V3::along(d, dw.scale(two * beta).shift(lambda)));
+        let gv = match self.partner.oval() {
+            Some(oval) => oval.shrunk(oval.shrunk(w)).times(Iv::point(two)),
+            None => w
+                .times(Iv::point(two * kappa))
+                .plus(V3::along(d, dw.scale(two * beta).shift(lambda))),
+        };
         let g = gv.norm().lo;
         let k = T::one() + T::one() / q.p2.abs().lo;
         let room = T::from_f64(4.0) * k * value - g.powi(2);
@@ -1508,7 +1721,7 @@ impl<T: Decide> RuledCone<T> {
     fn tangency_azimuth(&self, phi: f64, band: Band) -> Result<Vec3<T>, SectionError> {
         let ((sin, cos), a) = (self.sc, self.axis);
         let w = match self.partner.kind {
-            FormKind::Cylinder(_) => self.partner.d,
+            FormKind::Cylinder(_) | FormKind::Elliptic(_) => self.partner.d,
             FormKind::Cone { apex, .. } => self.apex - apex,
             FormKind::Sphere(_) => unreachable!(
                 "a sphere's tangencies are decided at its pose: its ceiling is none, so no \
@@ -1560,9 +1773,7 @@ impl<T: Decide> RuledCone<T> {
         let [p2, p1] = [along.p2, along.p1].map(Iv::mid);
         let t = T::zero() - p1 / (T::from_f64(2.0) * p2);
         Ok(DoubleRoot {
-            point: self.circle.0
-                + axis * (t * cos)
-                + e * (self.circle.1 + t * sin),
+            point: self.circle.0 + axis * (t * cos) + e * (self.circle.1 + t * sin),
             v,
             turn: axis.cross(e) * (self.circle.1 + t * sin),
             dv,
@@ -1579,8 +1790,6 @@ impl<T: Decide> RuledCone<T> {
     ///
     /// [`Self::double_root`]'s.
     pub(crate) fn crossing(&self, phi: f64, band: Band) -> Result<Crossing<T>, SectionError> {
-        let Form { at, d, .. } = self.partner;
-        let (kappa, beta) = (self.partner.kappa, self.partner.beta);
         let DoubleRoot {
             point,
             v,
@@ -1590,8 +1799,8 @@ impl<T: Decide> RuledCone<T> {
             p2,
         } = self.double_root(phi, band)?;
         let two = T::from_f64(2.0);
-        let half = self.partner.half_gradient(point - at);
-        let form = |x: Vec3<T>, y: Vec3<T>| kappa * x.dot(y) + beta * d.dot(x) * d.dot(y);
+        let half = self.partner.half_gradient(point - self.partner.at);
+        let form = |x, y| self.partner.half_second(x, y);
         // The point's radius off the axis, signed as the ruling's.
         let radius = turn.dot(self.axis.cross(e));
         // The form's second derivatives along the angle and the ruling: the
@@ -1604,21 +1813,24 @@ impl<T: Decide> RuledCone<T> {
         let root = (b.powi(2) - a * c).max(T::zero()).sqrt();
         let slopes = [(root - b) / c, (T::zero() - root - b) / c];
         let gradient = half * two;
+        let outward = match self.partner.kind {
+            FormKind::Elliptic(_) => T::one(),
+            FormKind::Cylinder(_) | FormKind::Cone { .. } | FormKind::Sphere(_) => {
+                // copysign-mint: owed — the crossing's outward side, the sign of κ, which turns its
+                // normal too; the nominal census not re-asked since it arrived;
+                // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
+                self.partner.kappa.unit_sign()
+            }
+        };
         Ok(Crossing {
             point,
-            // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
-            // census not re-asked since it arrived;
-            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-            normal: (gradient * kappa.unit_sign()).normalize(),
+            normal: (gradient * outward).normalize(),
             lines: slopes.map(|m| (v * m + turn).normalize()),
             slopes,
             form: [a, b, c],
             steps: [turn, v],
             gradient: gradient.norm(),
-            // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
-            // not re-asked since it arrived;
-            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
-            outward: kappa.unit_sign(),
+            outward,
         })
     }
 }
@@ -3382,15 +3594,36 @@ pub(crate) struct Coverage {
     pub(crate) depth: u32,
 }
 
+/// **Why a coverage did not close**, with the cell it stopped in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Uncovered {
+    /// **A meeting in no tube, proved**: the ruling at the cell's middle meets
+    /// the partner inside the ball, and that meeting's box touches no tube's.
+    Missed([f64; 2]),
+    /// The walk stopped short, its cells or its halvings spent, and found no
+    /// such meeting: it says nothing of the count.
+    Short([f64; 2]),
+}
+
+/// Where a cell's rulings meet the partner on one of the two roots.
+enum Met {
+    /// Nowhere, or past the ball.
+    Nowhere,
+    /// In this box, where they do.
+    In(crate::ssi::enclose::Box3),
+    /// Neither form of the root encloses it.
+    Unplaced,
+}
+
 /// The first cut's cells of the turn, for [`coverage`].
 // work-bound: unspendable — every cell is read, and where the halving starts from turns on how many
 const COVERAGE_START: i32 = 64;
 /// The halvings of the first cut's cells [`coverage`] takes before it
 /// gives up on a cell.
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
+// work-bound: cap — the coverage is told as stopped short, to a debug assertion that asserts nothing then
 pub(crate) const COVERAGE_DEPTH: u32 = 30;
 /// The cells [`coverage`] reads before it gives up, at the least.
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
+// work-bound: cap — the coverage is told as stopped short, to a debug assertion that asserts nothing then
 pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// The cells [`coverage`] reads per tube box before it gives up, where
 /// that is more than [`COVERAGE_CELLS`]: a cell is covered where its
@@ -3404,8 +3637,236 @@ pub(crate) const COVERAGE_CELLS: usize = 1 << 18;
 /// past 128 a box beside the crossing and close within 1 024 (hosted
 /// probe, run 50225216657: the first row `728` s in debug, a row that
 /// never ran past 128 no slower than at 128).
-// work-bound: cap — the cell is told as uncovered, to a debug assertion alone, which panics
+// work-bound: cap — the coverage is told as stopped short, to a debug assertion that asserts nothing then
 pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
+
+/// **[`coverage`] over whichever of two walls closes it**: the narrower
+/// cylinder's rulings first, a cone's last, and the other wall's where those
+/// stop short. The section of a thin wall and a wide one goes round the thin
+/// one, and folds beside its own two edges alone; on the wide one it lies
+/// along a few rulings, near a flat of an elliptic one along almost one, whose
+/// cells have to be cut to its breadth over the wall's.
+pub(crate) fn coverage_of_either(
+    (a, b): (&geom::Surface<f64>, &geom::Surface<f64>),
+    ball: ExtentBall<f64>,
+    tubes: &[crate::ssi::enclose::Box3],
+) -> Result<Coverage, Uncovered> {
+    let breadth = |s: &geom::Surface<f64>| match s {
+        geom::Surface::Cylinder { radius, .. } => radius.get(),
+        geom::Surface::EllipticCylinder { section, .. } => section.semi_u().max(section.semi_v()),
+        _ => f64::INFINITY,
+    };
+    let (first, other) = if breadth(b) < breadth(a) {
+        (b, a)
+    } else {
+        (a, b)
+    };
+    match coverage(first, other, ball, tubes) {
+        Err(Uncovered::Short(at)) => match coverage(other, first, ball, tubes) {
+            Err(Uncovered::Short(_)) => Err(Uncovered::Short(at)),
+            read => read,
+        },
+        read => read,
+    }
+}
+
+/// **A cell's rulings**, `p + t·a`, on enclosures: a cylinder's round its wall
+/// along its axis, from its own frame; a cone's from its apex along its
+/// generators, which turn.
+struct Rulings {
+    /// The base `p` and the direction `a`.
+    at: [V3<Interval>; 2],
+    /// Their slopes along the angle.
+    slope: [V3<Interval>; 2],
+}
+
+type RulingsOver = Box<dyn Fn(&Cell<Interval>) -> Rulings>;
+type BilinearForm = Box<dyn Fn(V3<Interval>, V3<Interval>) -> Iv<Interval>>;
+
+/// The hull of an enclosure's two ends.
+fn hull(i: Iv<Interval>) -> Interval {
+    use geom_core::SpanLocate as _;
+    i.lo.enclosure_hull(i.hi)
+}
+
+/// **A partner's form along a ruled wall's rulings** ([`coverage`]).
+struct OnRulings {
+    rulings: RulingsOver,
+    /// The partner as `q(w, w) = k`, `w` a point's offset from its centre: the
+    /// centre, `q` as the symmetric form it is of two vectors, and `k`.
+    centre: Point3<Interval>,
+    form: BilinearForm,
+    level: Interval,
+}
+
+/// `(A, B, C)` of a cell's rulings, `A·t² + 2B·t + C` the partner's form on
+/// them, and their discriminant `B² − AC`.
+type Along = ([Iv<Interval>; 3], Iv<Interval>);
+
+impl OnRulings {
+    /// The rulings of `ruled` against `partner`, `None` for a pair that the
+    /// coverage does not read.
+    fn of(ruled: &geom::Surface<f64>, partner: &geom::Surface<f64>) -> Option<Self> {
+        // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
+        let lift = Interval::from_f64;
+        // A frame at `Interval` is the enclosure of the rotation it holds
+        // (its inclusion, `geom_core::scalar_map::Included`), the one lift;
+        // its axes are read off that.
+        let frame_at = |frame: geom::Frame<f64>| {
+            use geom_core::scalar_map::Included as _;
+            frame.included::<Interval>()
+        };
+        let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
+        // A point on the section of semi-axes `m` and `n` along `u` and `v`,
+        // off its centre, and its slope.
+        type Turn = (Vec3<Interval>, Vec3<Interval>, Interval, Interval);
+        let turn = |(u, v, m, n): Turn, cell: &Cell<Interval>| {
+            let of = |x, y| V3::along(u, x).plus(V3::along(v, y));
+            [
+                of(cell.cos.scale(m), cell.sin.scale(n)),
+                of(cell.sin.neg().scale(m), cell.cos.scale(n)),
+            ]
+        };
+        let still = || V3::along(Vec3::zero(), Iv::point(Interval::zero()));
+        let wall = |frame: geom::Frame<f64>, m: Interval, n: Interval| {
+            let frame = frame_at(frame);
+            let (o, a) = (frame.origin(), along(frame.axis()));
+            let section = (frame.u_ref(), frame.v_ref(), m, n);
+            Box::new(move |cell: &Cell<Interval>| {
+                let [off, slope] = turn(section, cell);
+                Rulings {
+                    at: [V3::at(o).plus(off), a],
+                    slope: [slope, still()],
+                }
+            })
+        };
+        let rulings: RulingsOver = match *ruled {
+            geom::Surface::Cylinder { frame, radius } => {
+                let rho = lift(radius.get());
+                wall(frame, rho, rho)
+            }
+            geom::Surface::EllipticCylinder { frame, section } => {
+                wall(frame, lift(section.semi_u()), lift(section.semi_v()))
+            }
+            geom::Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let frame = frame_at(cone.apex_frame());
+                let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
+                let (apex, up) = (frame.origin(), along(frame.axis() * c));
+                let section = (frame.u_ref(), frame.v_ref(), s, s);
+                Box::new(move |cell| {
+                    let [off, slope] = turn(section, cell);
+                    Rulings {
+                        at: [V3::at(apex), up.plus(off)],
+                        slope: [still(), slope],
+                    }
+                })
+            }
+            _ => return None,
+        };
+        let (centre_of, form, level): (Point3<Interval>, BilinearForm, Interval) = match *partner {
+            geom::Surface::Cylinder { frame, radius } => {
+                let frame = frame_at(frame);
+                let b = frame.axis();
+                (
+                    frame.origin(),
+                    Box::new(move |x, y| x.cross(b).dot(y.cross(b))),
+                    lift(radius.get()).powi(2),
+                )
+            }
+            geom::Surface::EllipticCylinder { frame, section } => {
+                let frame = frame_at(frame);
+                let (u, v) = (frame.u_ref(), frame.v_ref());
+                let [ku, kv] =
+                    [section.semi_u(), section.semi_v()].map(|s| Interval::one() / lift(s).powi(2));
+                (
+                    frame.origin(),
+                    Box::new(move |x, y| {
+                        let part = |d, k| x.toward(d).times(y.toward(d)).scale(k);
+                        part(u, ku).plus(part(v, kv))
+                    }),
+                    Interval::one(),
+                )
+            }
+            geom::Surface::Sphere { frame, radius } => (
+                frame_at(frame).origin(),
+                Box::new(|x, y| x.dot(y)),
+                lift(radius.get()).powi(2),
+            ),
+            // `(d·w)² − cos²α|w|²`.
+            geom::Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let frame = frame_at(cone.apex_frame());
+                let d = frame.axis();
+                let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
+                (
+                    frame.origin(),
+                    Box::new(move |x, y| {
+                        let along = x.toward(d).times(y.toward(d));
+                        along.plus(x.dot(y).scale(Interval::zero() - c2))
+                    }),
+                    Interval::zero(),
+                )
+            }
+            _ => return None,
+        };
+        Some(Self {
+            rulings,
+            centre: centre_of,
+            form,
+            level,
+        })
+    }
+
+    /// The form along `r`, read off its two ends alone.
+    fn plain(&self, r: &Rulings) -> Along {
+        let [p, a] = r.at;
+        let w = p.less(self.centre);
+        let (qa, qb) = ((self.form)(a, a), (self.form)(w, a));
+        let qc = (self.form)(w, w).shift(Interval::zero() - self.level);
+        ([qa, qb, qc], qb.square().plus(qc.times(qa).neg()))
+    }
+
+    /// [`Self::plain`] over a cell, its discriminant met with its mean-value form,
+    /// `D(m) + D′·(φ − m)` about the cell's middle `m`. That form encloses `D`
+    /// at every angle of the cell, since `D′` is enclosed over the whole cell
+    /// and so at the angle between `φ` and `m` that the mean value theorem
+    /// takes. Each of the two encloses the one function, so their meet does,
+    /// and is no wider than either: it covers a cell sooner, and never one that
+    /// is not covered. Beside a tangency `B²` and `AC` are all but equal all
+    /// along the cell, and their own hulls part by the cell's width, where the
+    /// mean-value form's error is of the width's square.
+    fn over(&self, cell: &Cell<Interval>, r: &Rulings) -> Along {
+        use geom_core::Bounds as _;
+        let ([qa, qb, qc], plain) = self.plain(r);
+        let ([p, a], [dp, da]) = (r.at, r.slope);
+        let w = p.less(self.centre);
+        let twice = |i: Iv<Interval>| i.plus(i);
+        let slope = twice(
+            qb.times((self.form)(dp, a).plus((self.form)(w, da)))
+                .plus(qc.times((self.form)(a, da)).neg())
+                .plus(qa.times((self.form)(w, dp)).neg()),
+        );
+        let mid = geom::mid_param(cell.lo, cell.hi);
+        let (_, at) = self.plain(&(self.rulings)(&Cell::new(mid, mid)));
+        // from_f64: concrete — an angle of the walk's own cut, exact as it is stored
+        let lift = Interval::from_f64;
+        let step = Iv {
+            lo: lift(cell.lo) - lift(mid),
+            hi: lift(cell.hi) - lift(mid),
+        };
+        let sloped = at.plus(slope.times(step));
+        debug_assert!(
+            hull(plain)
+                .ends()
+                .zip(hull(sloped).ends())
+                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
+            "the two readings of one discriminant enclose no common value: {plain:?} and \
+             {sloped:?}"
+        );
+        ([qa, qb, qc], plain.meet(sloped))
+    }
+}
 
 /// **The ruling angle's coverage of a pair with a ruled cylinder or cone**, a
 /// second reading of the count the sweep closed exhaustiveness on (C3):
@@ -3417,6 +3878,8 @@ pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 /// `At² + 2Bt + C` of a ruling `p + t·a`, roots `(−B ± √(B² − AC))/A`:
 /// against a cylinder's axis `(o′, a′)` of radius `r`, with `w = p − o′`,
 /// `A = |a × a′|²`, `B = (w × a′)·(a × a′)`, `C = |w × a′|² − r²`; against
+/// an elliptic one, with `D = diag(1/a, 1/b)` in its section's axes,
+/// `A = |Da|²`, `B = Da·Dw`, `C = |Dw|² − 1`; against
 /// a sphere about `c` of radius `R`, with `w = p − c`, `A = a·a`,
 /// `B = w·a`, `C = w·w − R²`; against a cone from `k` about `d` of
 /// half-angle `α`, with `w = p − k`, `A = (d·a)² − cos²α|a|²`,
@@ -3435,110 +3898,25 @@ pub(crate) const COVERAGE_CELLS_PER_BOX: usize = 1024;
 ///
 /// The first cell it could not cover within [`COVERAGE_DEPTH`] halvings
 /// and [`COVERAGE_CELLS`] cells, or [`COVERAGE_CELLS_PER_BOX`] a tube box
-/// where that is more, `[lo, hi]`; the whole turn for a pair it does not
-/// read.
+/// where that is more ([`Uncovered`]): [`Uncovered::Missed`] only where a
+/// meeting in no tube is proved, on the middle ruling of a cell the walk
+/// halves. The whole turn, short, for a pair it does not read.
 pub(crate) fn coverage(
     ruled: &geom::Surface<f64>,
     partner: &geom::Surface<f64>,
     ball: ExtentBall<f64>,
     tubes: &[crate::ssi::enclose::Box3],
-) -> Result<Coverage, [f64; 2]> {
+) -> Result<Coverage, Uncovered> {
     use crate::ssi::enclose::Box3;
-    use geom_core::{Bounds as _, Interval, SpanLocate as _};
+    use geom_core::Bounds as _;
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
-    let unread = [0.0, core::f64::consts::TAU];
+    let unread = Uncovered::Short([0.0, core::f64::consts::TAU]);
     // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
     let lift = Interval::from_f64;
-    // A frame at `Interval` is the enclosure of the rotation it holds
-    // (its inclusion, `geom_core::scalar_map::Included`), the one lift;
-    // its axes are read off that.
-    let frame_at = |frame: geom::Frame<f64>| {
-        use geom_core::scalar_map::Included as _;
-        frame.included::<Interval>()
+    let Some(on) = OnRulings::of(ruled, partner) else {
+        return Err(unread);
     };
-    let along = |k: Vec3<Interval>| V3::along(k, Iv::point(Interval::one()));
-    // The rulings over a cell, `p + t·a`: a cylinder's round its wall
-    // along its axis, from its own frame; a cone's from its apex along its
-    // generators, which turn.
-    type Rulings = Box<dyn Fn(&Cell<Interval>) -> (V3<Interval>, V3<Interval>)>;
-    let rulings: Rulings = match *ruled {
-        geom::Surface::Cylinder {
-            frame: carrier_frame,
-            radius: rho,
-        } => {
-            let frame = frame_at(carrier_frame);
-            let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
-            let rho = lift(rho.get());
-            Box::new(move |cell| {
-                let p = V3::at(o)
-                    .plus(V3::along(u, cell.cos.scale(rho)))
-                    .plus(V3::along(v, cell.sin.scale(rho)));
-                (p, along(a))
-            })
-        }
-        geom::Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let frame = frame_at(cone.apex_frame());
-            let (apex, axis, n, m) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
-            let (s, c) = crate::implicit::cone_sin_cos(slope, lift);
-            Box::new(move |cell| {
-                let a = along(axis * c)
-                    .plus(V3::along(n, cell.cos.scale(s)))
-                    .plus(V3::along(m, cell.sin.scale(s)));
-                (V3::at(apex), a)
-            })
-        }
-        _ => return Err(unread),
-    };
-    // `(A, B, C)` of the rulings through the enclosure `p` along `a`.
-    type Quadratic = Box<dyn Fn(V3<Interval>, V3<Interval>) -> [Iv<Interval>; 3]>;
-    let quadratic: Quadratic = match *partner {
-        geom::Surface::Cylinder {
-            frame, radius: r, ..
-        } => {
-            let frame = frame_at(frame);
-            let (q, b, r) = (frame.origin(), frame.axis(), lift(r.get()));
-            Box::new(move |p, a| {
-                let (wb, ab) = (p.less(q).cross(b), a.cross(b));
-                let qc = wb.dot(wb).shift(Interval::zero() - r.powi(2));
-                [ab.dot(ab), wb.dot(ab), qc]
-            })
-        }
-        geom::Surface::Sphere {
-            frame,
-            radius: big_r,
-            ..
-        } => {
-            let (c, big_r) = (frame_at(frame).origin(), lift(big_r.get()));
-            Box::new(move |p, a| {
-                let w = p.less(c);
-                let qc = w.dot(w).shift(Interval::zero() - big_r.powi(2));
-                [a.dot(a), w.dot(a), qc]
-            })
-        }
-        // `q = (d·w)² − cos²α|w|²`.
-        geom::Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let frame = frame_at(cone.apex_frame());
-            let (k, d) = (frame.origin(), frame.axis());
-            let c2 = crate::implicit::cone_sin_cos(slope, lift).1.powi(2);
-            Box::new(move |p, a| {
-                let w = p.less(k);
-                let (dw, da) = (w.toward(d), a.toward(d));
-                let form = |x: Iv<Interval>, y: Iv<Interval>, xy: Iv<Interval>| {
-                    x.times(y).plus(xy.scale(Interval::zero() - c2))
-                };
-                [
-                    form(da, da, a.dot(a)),
-                    form(dw, da, w.dot(a)),
-                    form(dw, dw, w.dot(w)),
-                ]
-            })
-        }
-        _ => return Err(unread),
-    };
-    let hull = |i: Iv<Interval>| i.lo.enclosure_hull(i.hi);
     let (centre, radius) = (ball.center(), ball.radius());
     // `distance > reach` on `f64` readings each held a relative 1e-12 to
     // the safe side, far past the few roundings between them.
@@ -3555,16 +3933,18 @@ pub(crate) fn coverage(
         );
         past((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt(), radius)
     };
-    let mut hint = 0usize;
     let mut read = Coverage { cells: 0, depth: 0 };
     #[allow(clippy::cast_precision_loss)]
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let cut = |k: i32| core::f64::consts::TAU * f64::from(k) / f64::from(COVERAGE_START);
-    // The last cut first, as the walk has always read them.
+    // A cell carries the tubes its meetings may lie in, the ones its parent's
+    // meetings touch: a half's meetings are among its parent's, so no other
+    // holds one. The last cut first, as the walk has always read them.
+    let every: std::rc::Rc<[Box3]> = tubes.into();
     let roots = (0..COVERAGE_START)
         .rev()
-        .map(|k| (cut(k), cut(k + 1), 0u32));
+        .map(|k| (cut(k), cut(k + 1), 0u32, every.clone()));
     // The cell wall is a wall in cells read, but it stays in the visit
     // (`read.cells`) rather than being the walk's `Budget`: its refusal
     // names the cell it stopped in (`[lo, hi]`), which an `Exhausted`
@@ -3572,94 +3952,148 @@ pub(crate) fn coverage(
     // that implies never bind first.
     let most = COVERAGE_CELLS.max(COVERAGE_CELLS_PER_BOX.saturating_mul(tubes.len()));
     let mut reads = Budget::implied_by_halvings(COVERAGE_START as usize, most);
-    let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
-        read.cells += 1;
-        read.depth = read.depth.max(depth);
-        let cell = Cell::<Interval>::new(lo, hi);
-        let (p, a) = rulings(&cell);
-        let [big_a, qb, qc] = quadratic(p, a);
-        let disc = qb.square().plus(qc.times(big_a).neg());
+    // Where a cell's rulings meet the partner, on each root.
+    let met = |cell: &Cell<Interval>| -> [Met; 2] {
+        let ruling = (on.rulings)(cell);
+        let [p, a] = ruling.at;
+        let ([big_a, qb, qc], disc) = on.over(cell, &ruling);
         // Off zero: the enclosure is certified and excludes it.
         let apart = |i: Iv<Interval>| hull(i).ends().is_some_and(|h| h.mig() > 0.0);
-        let covered = certified_hi(hull(disc)) < 0.0
-            || [Interval::one(), Interval::zero() - Interval::one()]
-                .into_iter()
-                .all(|sign| {
-                    // Each root by the form whose divisor stands off zero:
-                    // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
-                    // zero (a ruling along an asymptotic direction), and
-                    // by both where both do, the root in each, so in
-                    // their meet: the first form cancels where the root
-                    // nears the ruling's base, a cone's apex on its
-                    // partner, which the second reads without. Where
-                    // neither does, the root stands at least
-                    // `|−B + σ√D|/|A|` along the ruling, and is clear where
-                    // that puts it past the ball.
-                    let root = disc.sqrt().scale(sign);
-                    let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
-                    let t = if apart(big_a) && apart(narrow) {
-                        // Each form's hull, its ends as points: the
-                        // meet of two enclosures of one root, which
-                        // `Iv::meet` reads exactly where its ends are.
-                        let flat = |i: Iv<Interval>| {
-                            let h = hull(i);
-                            let (lo, hi) = (certified_lo(h), certified_hi(h));
-                            Iv {
-                                lo: Interval::from_bounds(lo, lo),
-                                hi: Interval::from_bounds(hi, hi),
-                            }
-                        };
-                        let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
-                        // Both enclose the same root, so they share a
-                        // value: an empty meet is a wrong enclosure, not
-                        // a cell to read (`Iv::meet` would read their
-                        // hull).
-                        debug_assert!(
-                            hull(one)
-                                .ends()
-                                .zip(hull(other).ends())
-                                .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
-                            "the ruling's two forms of one root enclose no common value \
-                             over the cell [{lo}, {hi}]: {one:?} and {other:?}"
-                        );
-                        one.meet(other)
-                    } else if apart(big_a) {
-                        wide.quotient(big_a)
-                    } else if apart(narrow) {
-                        qc.quotient(narrow)
-                    } else {
-                        let (n, d) = (
-                            certified_lo(hull(wide.abs())),
-                            certified_hi(hull(big_a.abs())),
-                        );
-                        let reach = certified_hi(hull(p.less(ball.center().map(lift)).norm()));
-                        let speed = certified_lo(hull(a.norm()));
-                        return past(n / d * speed, reach + radius);
-                    };
-                    let x = p.plus(a.times(t));
-                    let bx = Box3 {
-                        x: hull(x.x),
-                        y: hull(x.y),
-                        z: hull(x.z),
-                    };
-                    clear(bx)
-                        || tubes.get(hint).is_some_and(|t| bx.contained_in(*t))
-                        || tubes
-                            .iter()
-                            .position(|t| bx.contained_in(*t))
-                            .is_some_and(|k| {
-                                hint = k;
-                                true
-                            })
-                });
+        if certified_hi(hull(disc)) < 0.0 {
+            return [Met::Nowhere, Met::Nowhere];
+        }
+        [Interval::one(), Interval::zero() - Interval::one()].map(|sign| {
+            // Each root by the form whose divisor stands off zero:
+            // `(−B + σ√D)/A`, or `C/(−B − σ√D)` where `A` reaches
+            // zero (a ruling along an asymptotic direction), and
+            // by both where both do, the root in each, so in
+            // their meet: the first form cancels where the root
+            // nears the ruling's base, a cone's apex on its
+            // partner, which the second reads without. Where
+            // neither does, the root stands at least
+            // `|−B + σ√D|/|A|` along the ruling, and is clear where
+            // that puts it past the ball.
+            let root = disc.sqrt().scale(sign);
+            let (wide, narrow) = (qb.neg().plus(root), qb.neg().plus(root.neg()));
+            let t = if apart(big_a) && apart(narrow) {
+                // Each form's hull, its ends as points: the
+                // meet of two enclosures of one root, which
+                // `Iv::meet` reads exactly where its ends are.
+                let flat = |i: Iv<Interval>| {
+                    let h = hull(i);
+                    let (lo, hi) = (certified_lo(h), certified_hi(h));
+                    Iv {
+                        lo: Interval::from_bounds(lo, lo),
+                        hi: Interval::from_bounds(hi, hi),
+                    }
+                };
+                let (one, other) = (flat(wide.quotient(big_a)), flat(qc.quotient(narrow)));
+                // Both enclose the same root, so they share a
+                // value: an empty meet is a wrong enclosure, not
+                // a cell to read (`Iv::meet` would read their
+                // hull).
+                debug_assert!(
+                    hull(one)
+                        .ends()
+                        .zip(hull(other).ends())
+                        .is_none_or(|(a, b)| a.lo() <= b.hi() && b.lo() <= a.hi()),
+                    "the ruling's two forms of one root enclose no common value \
+                             over one cell: {one:?} and {other:?}"
+                );
+                one.meet(other)
+            } else if apart(big_a) {
+                wide.quotient(big_a)
+            } else if apart(narrow) {
+                qc.quotient(narrow)
+            } else {
+                let (n, d) = (
+                    certified_lo(hull(wide.abs())),
+                    certified_hi(hull(big_a.abs())),
+                );
+                let reach = certified_hi(hull(p.less(ball.center().map(lift)).norm()));
+                let speed = certified_lo(hull(a.norm()));
+                return if past(n / d * speed, reach + radius) {
+                    Met::Nowhere
+                } else {
+                    Met::Unplaced
+                };
+            };
+            let x = p.plus(a.times(t));
+            let bx = Box3 {
+                x: hull(x.x),
+                y: hull(x.y),
+                z: hull(x.z),
+            };
+            if clear(bx) { Met::Nowhere } else { Met::In(bx) }
+        })
+    };
+    // A sphere that is the ball's own holds every meeting on the ball, which
+    // no enclosure of one shows.
+    let on_the_ball = matches!(
+        partner,
+        geom::Surface::Sphere { frame, radius: r }
+            if frame.origin().equals_exactly(centre) && r.get() <= radius
+    );
+    // A meeting that is there, inside the ball and in no tube, on the one
+    // ruling at `phi`: every tube is asked, those of the cell first.
+    let missed = |phi: f64, near: &[Box3]| {
+        let cell = Cell::<Interval>::new(phi, phi);
+        let (_, disc) = on.plain(&(on.rulings)(&cell));
+        let inside = |bx: Box3| {
+            let far = |i: Interval, c: f64| {
+                i.ends()
+                    .map_or(f64::NAN, |i| (i.hi() - c).max(c - i.lo()))
+                    .powi(2)
+            };
+            let off = far(bx.x, centre.x) + far(bx.y, centre.y) + far(bx.z, centre.z);
+            past(radius, off.sqrt())
+        };
+        certified_lo(hull(disc)) > 0.0
+            && met(&cell).iter().any(|m| match m {
+                Met::In(bx) => {
+                    (on_the_ball || inside(*bx))
+                        && !near.iter().chain(tubes).any(|t| bx.touches(*t))
+                }
+                Met::Nowhere | Met::Unplaced => false,
+            })
+    };
+    let walked = bisect_within(roots, &mut reads, |(lo, hi, depth, near)| {
+        read.cells += 1;
+        read.depth = read.depth.max(depth);
+        let here = met(&Cell::<Interval>::new(lo, hi));
+        let covered = here.iter().all(|m| match m {
+            Met::Nowhere => true,
+            Met::Unplaced => false,
+            Met::In(bx) => near.iter().any(|t| bx.contained_in(*t)),
+        });
         if covered {
             return Step::Settled;
         }
-        if depth >= COVERAGE_DEPTH || read.cells >= most {
-            return Step::Stop([lo, hi]);
-        }
         let mid = geom::mid_param(lo, hi);
-        Step::Halve([(lo, mid, depth + 1), (mid, hi, depth + 1)])
+        // Read at every halving and not where the walk stops alone: the
+        // halvings of a missed loop's first cell close on the loop's fold,
+        // where a ruling's own two meetings are not told apart.
+        if missed(mid, &near) {
+            return Step::Stop(Uncovered::Missed([lo, hi]));
+        }
+        if depth >= COVERAGE_DEPTH || read.cells >= most {
+            return Step::Stop(Uncovered::Short([lo, hi]));
+        }
+        let near: std::rc::Rc<[Box3]> = near
+            .iter()
+            .filter(|t| {
+                here.iter().any(|m| match m {
+                    Met::Nowhere => false,
+                    Met::Unplaced => true,
+                    Met::In(bx) => bx.touches(**t),
+                })
+            })
+            .copied()
+            .collect();
+        Step::Halve([
+            (lo, mid, depth + 1, near.clone()),
+            (mid, hi, depth + 1, near),
+        ])
     });
     match walked {
         Ok(None) => Ok(read),
@@ -3679,7 +4113,7 @@ mod tests {
     use crate::{ExtentBall, Reach};
     use geom::Surface;
     use geom_core::work::{Allowed, Cap, Counted, Counter};
-    use geom_core::{Band, Point3, Tol, Vec3};
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -3820,6 +4254,45 @@ mod tests {
         (refused, sweeper.work.spent())
     }
 
+    /// **A slender cone's far apex costs the sweep no cells**, however thin the
+    /// wall: a cone of 0.02 rad from an apex 40 off, across walls 1 to 40 times
+    /// as wide as thick, takes about what it takes across the round one,
+    /// the loops' winding about the wall read with it.
+    ///
+    /// Mutant, red: the discriminant read as `p₁² − 4p₂p₀` alone, whose two terms
+    /// are then all but one number.
+    #[test]
+    fn a_far_apex_costs_a_thin_wall_no_cells() {
+        let axis = Vec3::new(0.2, 1.0, 0.1).normalize();
+        let n = axis.cross(Vec3::unit_x()).normalize();
+        let slope = geom::ConeSlope::fixture_half_angle(0.02);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let ball = ExtentBall::fixture(Point3::origin(), 4.0);
+        let cells = |ratio: f64| {
+            let section = geom::SectionAxes::fixture(1.0, 1.0 / ratio, Tol::witness());
+            let apex = Point3::new(0.05, 0.0, 0.0) - axis * 40.0;
+            let cone = super::RuledCone {
+                apex,
+                axis,
+                n,
+                m: axis.cross(n),
+                sc: slope.sin_cos(),
+                circle: (apex + axis * 40.0, 40.0 * slope.get()),
+                partner: super::Form::elliptic(Point3::origin(), &frame, section),
+                lever: ball.lever_from(apex),
+            };
+            let mut sweeper = super::Sweeper::new(&cone, ball, band(), Some(frame));
+            let swept = sweeper.run().expect("the cone crosses the wall twice");
+            assert_eq!(swept.components.len(), 2, "{ratio}");
+            sweeper.work.spent()
+        };
+        let round = cells(1.0);
+        for ratio in [2.0, 8.0, 40.0] {
+            let thin = cells(ratio);
+            assert!(thin <= 4 * round, "{ratio}: {thin} cells for {round}");
+        }
+    }
+
     /// **A ball whose boundary passes through a meeting at a first cut is
     /// swept**: a rod of radius 0.1 across a pipe of radius 2, the ball
     /// about a point of their loop with its boundary through the loop's
@@ -3913,7 +4386,7 @@ mod tests {
     /// `r = 1/2` about `z` against a sphere at `(0.1, 0, 0.2)` of radius
     /// `0.7`, each enclosed by boxes about points of its closed form
     /// (`h² = R² − r² − d² + 2rd·cos θ` over the centre's height), are
-    /// covered, and with either ring's boxes dropped a cell is not. The
+    /// covered, and with either ring's boxes dropped its meetings are missed. The
     /// sweep's march is not read, so the default set holds the coverage's
     /// sphere arm to its quadratic without the slow set's carries.
     #[test]
@@ -3944,9 +4417,240 @@ mod tests {
         );
         for (which, kept) in [("upper", &lower), ("lower", &upper)] {
             assert!(
-                super::coverage(&c, &s, ball, kept).is_err(),
-                "the {which} ring's boxes dropped: a cell uncovered"
+                matches!(
+                    super::coverage(&c, &s, ball, kept),
+                    Err(super::Uncovered::Missed(_))
+                ),
+                "the {which} ring's boxes dropped: its meetings missed"
             );
+        }
+    }
+
+    /// **A cell's reading of the discriminant holds it at every angle of the
+    /// cell**, on the rulings of either cylinder and of a cone, against each kind
+    /// of partner. A cone's rulings turn their direction and a cylinder's their
+    /// base, so each term of the slope is some pair's.
+    ///
+    /// Mutants, each red: any one of the slope's three terms dropped, and either
+    /// half of the first.
+    #[test]
+    fn a_cells_discriminant_is_held_at_every_angle_of_it() {
+        use geom_core::Bounds as _;
+        let tol = Tol::witness();
+        let frame = |at: (f64, f64, f64), axis: Vec3<f64>| {
+            let axis = axis.normalize();
+            let u = axis.orthonormal_basis().0;
+            geom::Frame::new(Point3::new(at.0, at.1, at.2), axis, u)
+        };
+        let oval = |at, axis, semi: [f64; 2]| Surface::EllipticCylinder {
+            frame: frame(at, axis),
+            section: geom::SectionAxes::fixture(semi[0], semi[1], tol),
+        };
+        let cone = |at, axis, half| {
+            let slope = geom::ConeSlope::fixture_half_angle(half);
+            Surface::Cone(geom::Cone::at_apex(frame(at, axis), slope))
+        };
+        let (up, across) = (Vec3::new(0.1, 0.2, 1.0), Vec3::new(1.0, 0.3, 0.2));
+        let ruled = [
+            wall((0.1, 0.0, 0.0), across, 0.3),
+            oval((0.1, 0.0, 0.0), across, [0.4, 0.1]),
+            cone((-1.5, -0.4, -0.2), across, 0.3),
+        ];
+        let partners = [
+            wall((0.0, 0.1, 0.0), up, 0.5),
+            oval((0.0, 0.1, 0.0), up, [0.2, 0.7]),
+            cone((0.0, 0.1, -2.0), up, 0.4),
+            Surface::Sphere {
+                frame: frame((0.1, 0.1, 0.2), up),
+                radius: geom::Radius::fixture(0.6, tol),
+            },
+        ];
+        for (i, ruled) in ruled.iter().enumerate() {
+            for (j, partner) in partners.iter().enumerate() {
+                let on = super::OnRulings::of(ruled, partner).expect("a pair it reads");
+                for k in 0..6_u8 {
+                    let lo = 1.1 * f64::from(k);
+                    for width in [1e-4, 1e-2, 0.1] {
+                        let cell = Cell::<Interval>::new(lo, lo + width);
+                        let (_, held) = on.over(&cell, &(on.rulings)(&cell));
+                        let held = super::hull(held).ends().expect("bounded");
+                        for step in 0..=8_u8 {
+                            let at = lo + width * f64::from(step) / 8.0;
+                            let point = Cell::<Interval>::new(at, at);
+                            let (_, d) = on.plain(&(on.rulings)(&point));
+                            let d = super::hull(d).ends().expect("bounded");
+                            assert!(
+                                held.lo() <= d.hi() && d.lo() <= held.hi(),
+                                "{i} ruled against {j}, {width} from {lo}: {d:?} at {at} out of \
+                                 {held:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A coverage that stops short does not say that a meeting was
+    /// missed**: a ring round a coaxial wall whose boxes only just hold it, so
+    /// that no cell's meetings fit in one at any halving, and every meeting is
+    /// in one.
+    ///
+    /// Mutant, red: the cell the walk stops short in told as a missed meeting.
+    #[test]
+    fn a_coverage_that_stops_short_is_no_missed_meeting() {
+        use crate::ssi::enclose::Box3;
+        let ruled = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let partner = wall((0.0, 0.0, 0.0), Vec3::unit_z(), 0.5);
+        let ring: Vec<Box3> = (0..2048)
+            .flat_map(|k| {
+                let theta = core::f64::consts::TAU * f64::from(k) / 2048.0;
+                let (sn, cs) = theta.sin_cos();
+                [1.0, -1.0]
+                    .map(|side| Box3::around(Point3::new(0.5 * cs, 0.5 * sn, side * 0.51), 0.01))
+            })
+            .collect();
+        let ball = ExtentBall::fixture(Point3::origin(), 2.0);
+        let got = super::coverage(&ruled, &partner, ball, &ring);
+        assert!(matches!(got, Err(super::Uncovered::Short(_))), "{got:?}");
+    }
+
+    /// **A meeting that one wall's walk stops short of is told missed by the
+    /// other's** ([`super::coverage_of_either`]): the ring of
+    /// `a_coverage_that_stops_short_is_no_missed_meeting`, its boxes on the half
+    /// that the wall's walk comes to first and none on the half that the cone's
+    /// does.
+    ///
+    /// Mutant, red: the pair told short where the first wall's walk is, whatever
+    /// the second says.
+    #[test]
+    fn a_loss_that_one_wall_stops_short_of_is_proved_on_the_other() {
+        use crate::ssi::enclose::Box3;
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), -Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        let wall = wall((0.0, 0.0, 0.0), Vec3::unit_z(), 0.5);
+        let half: Vec<Box3> = (0..2048)
+            .map(|k| core::f64::consts::TAU * f64::from(k) / 2048.0)
+            .filter(|theta| theta.cos() > 0.0)
+            .flat_map(|theta| {
+                let (sn, cs) = theta.sin_cos();
+                [1.0, -1.0]
+                    .map(|side| Box3::around(Point3::new(0.5 * cs, 0.5 * sn, side * 0.51), 0.01))
+            })
+            .collect();
+        let ball = ExtentBall::fixture(Point3::origin(), 2.0);
+        let [on_wall, on_cone] = [(&wall, &cone), (&cone, &wall)]
+            .map(|(ruled, partner)| super::coverage(ruled, partner, ball, &half));
+        assert!(
+            matches!(on_wall, Err(super::Uncovered::Short(_))),
+            "{on_wall:?}"
+        );
+        assert!(
+            matches!(on_cone, Err(super::Uncovered::Missed(_))),
+            "{on_cone:?}"
+        );
+        for pair in [(&wall, &cone), (&cone, &wall)] {
+            let got = super::coverage_of_either(pair, ball, &half);
+            assert!(matches!(got, Err(super::Uncovered::Missed(_))), "{got:?}");
+        }
+    }
+
+    /// **An elliptic wall's residual is signed, and a floor on the distance that
+    /// is all but the distance near the wall**: on each semi-axis of a wall ten
+    /// times as wide as thick, in and out, and never more than the distance to
+    /// the nearest of its points.
+    ///
+    /// Mutants, each red: the sign lost inside, and twice the form read four
+    /// times too long.
+    #[test]
+    fn an_elliptic_walls_residual_is_its_signed_distance_floor() {
+        let (a, b) = (1.0, 0.1);
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let section = geom::SectionAxes::fixture(a, b, Tol::witness());
+        let form = super::Form::elliptic(Point3::origin(), &frame, section);
+        let super::FormKind::Elliptic(oval) = form.kind else {
+            panic!("elliptic")
+        };
+        let distance = |x: f64, y: f64| {
+            (0..100_000)
+                .map(|k| (core::f64::consts::TAU * f64::from(k) / 1e5).sin_cos())
+                .map(|(s, c)| (x - a * c).hypot(y - b * s))
+                .fold(f64::INFINITY, f64::min)
+        };
+        for (x, y) in [(1.0, 0.0), (0.0, 0.1), (0.8, 0.06), (-0.6, 0.08)] {
+            for share in [0.5, 0.9, 0.99, 1.01, 1.1, 2.0] {
+                let (x, y) = (x * share, y * share);
+                let got = oval.residual(Vec3::new(x, y, 0.3));
+                let away = distance(x, y);
+                assert_eq!(got > 0.0, share > 1.0, "({x}, {y}): {got}");
+                assert!(
+                    got.abs() <= away * (1.0 + 1e-3),
+                    "({x}, {y}): {got} of {away}"
+                );
+                if (0.9..1.1).contains(&share) {
+                    assert!(got.abs() > 0.5 * away, "({x}, {y}): {got} of {away}");
+                }
+            }
+        }
+    }
+
+    /// **A meeting's velocity is its slope along the angle** on a pair with an
+    /// elliptic wall, ruled or not, on both sheets: against the central
+    /// difference of the meetings, all round.
+    ///
+    /// Mutants, each red: the slope of the ruled wall's offset turned over, or
+    /// without its lean; the partner's lean left out of the root's slope.
+    #[test]
+    fn a_leaned_pairs_velocity_is_its_meetings_slope() {
+        let oval = |origin: Point3<f64>, axis: Vec3<f64>, long: Vec3<f64>, [a, b]: [f64; 2]| {
+            Surface::EllipticCylinder {
+                frame: geom::Frame::new(origin, axis, long),
+                section: geom::SectionAxes::fixture(a, b, Tol::witness()),
+            }
+        };
+        let post = oval(
+            Point3::new(0.05, -0.02, 0.1),
+            Vec3::new(0.3, 0.1, 1.0),
+            Vec3::new(1.0, 0.4, 0.0),
+            [0.5, 0.3],
+        );
+        let across = Vec3::new(0.2, 1.0, 0.1);
+        for (what, partner) in [
+            ("a round drill", wall((0.0, 0.0, 0.1), across, 0.1)),
+            ("a round pipe", wall((0.0, 0.1, 0.0), across, 0.9)),
+            (
+                "an elliptic drill",
+                oval(
+                    Point3::new(0.0, 0.0, 0.1),
+                    across,
+                    Vec3::new(0.3, 0.0, 1.0),
+                    [0.2, 0.08],
+                ),
+            ),
+        ] {
+            let (pair, _) = ruled(&post, &partner);
+            for sheet in [super::Sheet::Plus, super::Sheet::Minus] {
+                for k in 0..48 {
+                    let phi = core::f64::consts::TAU * (f64::from(k) + 0.3) / 48.0;
+                    let h = 1e-5;
+                    let mid = |v: V3<f64>| {
+                        let at = |i: Iv<f64>| 0.5 * (i.lo + i.hi);
+                        Vec3::new(at(v.x), at(v.y), at(v.z))
+                    };
+                    let at = |phi: f64| mid(pair.meeting(&Cell::at(phi), sheet));
+                    let want = (at(phi + h) - at(phi - h)) * (0.5 / h);
+                    let got = mid(pair.velocity(&Cell::at(phi), sheet));
+                    assert!(
+                        (got - want).norm() <= 1e-6 * (1.0 + want.norm()),
+                        "{what} at {phi}: {got:?} against {want:?}"
+                    );
+                }
+            }
         }
     }
 
@@ -4004,8 +4708,11 @@ mod tests {
             );
             for (which, kept) in [("first", &two), ("second", &one)] {
                 assert!(
-                    super::coverage(&ruled, &partner, ball, kept).is_err(),
-                    "{what}: the {which} ring's boxes dropped, a cell uncovered"
+                    matches!(
+                        super::coverage(&ruled, &partner, ball, kept),
+                        Err(super::Uncovered::Missed(_))
+                    ),
+                    "{what}: the {which} ring's boxes dropped, its meetings missed"
                 );
             }
         }
@@ -4240,6 +4947,59 @@ mod tests {
             far > 0.0 && far <= reach && reach < 1.1 * far,
             "the cell's reach {reach:e}, its far edge's {far:e}"
         );
+    }
+
+    /// **An elliptic wall's ceiling is over the ruling's clearance too**: a wall
+    /// of 4 to 1 about the line `y = 0, z = 1` along `x`, a hair clear of the
+    /// ruling `y = z` near the sharp end of its section, against the distance
+    /// between the two off the section's own points; and a wall that the ruling
+    /// grazes has its rounding for one.
+    ///
+    /// Mutant: the gradient there read as a round wall's, eleven times as long,
+    /// which brings the ceiling under the clearance.
+    #[test]
+    fn an_elliptic_walls_ceiling_is_over_its_clearance() {
+        use super::{Form, RuledCone};
+        use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, TAU};
+        let semi = |least: f64| (4.0 * least, least);
+        let ceiling = |least: f64| {
+            let (a, b) = semi(least);
+            let at = Point3::new(0.0, 0.0, 1.0);
+            let frame = geom::Frame::new(at, Vec3::unit_x(), Vec3::unit_y());
+            let section = geom::SectionAxes::fixture(a, b, geom_core::Tol::witness());
+            RuledCone {
+                apex: Point3::origin(),
+                axis: Vec3::unit_z(),
+                n: Vec3::unit_x(),
+                m: Vec3::unit_y(),
+                sc: FRAC_PI_4.sin_cos(),
+                circle: (Point3::new(0.0, 0.0, 0.75), 0.75),
+                partner: Form::elliptic(at, &frame, section),
+                lever: ExtentBall::fixture(Point3::origin(), 10.0).lever(),
+            }
+            .form_ceiling(&Cell::at(FRAC_PI_2))
+        };
+        let graze = 1.0 / 17.0_f64.sqrt();
+        let read = ceiling(graze);
+        assert!(
+            read < 1e-12,
+            "the graze's ceiling is its rounding: {read:e}"
+        );
+        for hair in [1e-4, 1e-3] {
+            let least = graze * (1.0 - hair);
+            let (a, b) = semi(least);
+            let clearance = (0..100_000)
+                .map(|k| {
+                    let (s, c) = (TAU * f64::from(k) / 1e5).sin_cos();
+                    (a * c - 1.0 - b * s).abs() * FRAC_1_SQRT_2
+                })
+                .fold(f64::INFINITY, f64::min);
+            let read = ceiling(least);
+            assert!(
+                read >= clearance && read < 3.0 * clearance,
+                "{hair}: a ceiling at or above the clearance {clearance:e}: {read:e}"
+            );
+        }
     }
 
     /// **A branch cell split in the walk keeps the loop's order**: the rod

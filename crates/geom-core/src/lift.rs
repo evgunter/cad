@@ -237,6 +237,12 @@ impl<X> HeldBrackets<X> {
     pub fn read(&self) -> &Arc<X> {
         &self.read
     }
+
+    /// The record at `Interval` where every bracket certifies.
+    #[must_use]
+    pub fn whole(&self) -> Option<&Arc<X>> {
+        self.certified.then_some(&self.read)
+    }
 }
 
 impl<T: Real> Walk<T> for ValueChannel {

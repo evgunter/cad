@@ -32,3 +32,9 @@ and the open designation's chart-completeness gate
 (`OpenFaceChartPartial`).
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+- 2026-12-26: a shell's own result can wear a chart both ways too. The rim of an
+  opening that a wall rises beside has parts of the opened face and the ends of
+  such walls on one surface, facing opposite ways, so an L opened at an inner
+  side, a channel and a T refuse a second shell with this error, closed or
+  open. A pocket opened at its floor has a wall's end alone, and shells again.

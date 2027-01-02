@@ -2,8 +2,10 @@
 id: a-block-with-two-grooves-trimmed-to-their-apexes-refuses-shared
 kind: issue
 title: A block with two grooves from below, trimmed to the height of their apexes, refuses EdgeInFace Shared
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-27
+pr: 11874
 priority: P1
 cost: M
 ---
@@ -19,3 +21,18 @@ The least document: the profile, in `(y, z)`, `(0,0) (0.8,0) (1,1) (1.2,0) (2.8,
 **Not traced.** `slit::part_riders` reads every edge again after each division, and `Shared` is also what it says of an edge that lies in several faces.
 
 **Done when** the two-groove block builds with three pieces of top, from every first corner of its profile, and the family's `Shared` refusals are gone or each has a reason.
+
+## Closed (2026-12-27)
+
+The cause is that of
+`an-edge-in-a-face-is-parted-or-refused-by-the-order-of-the-joins-segments` (boxfinish):
+the first apex divides the top, and the second one's record still named the half
+that kept the top's key. The two-groove block builds with three pieces of top from each
+of its ten first corners (`crates/sweep/tests/an_edges_record_follows_a_parted_face.rs`).
+
+The family again, 1,473 operations: 661 refuse on main at fda858234c and 60 with the
+cure, and none that built refuses. Of main's 607 `Shared`, 601 build, and each
+face of them holds what it is named for. The other six say `LineWedges { Overlap }` as
+eight did before: four sheets on one line,
+`a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges`. The 46 `Unplaced`
+are unchanged: `a-grooved-bar-trimmed-to-its-grooves-apexes-refuses-unplaced`.

@@ -266,6 +266,7 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
         cos: T::zero(),
         beta: T::one(),
         lever: geom_core::Lever::<T>::session_box(),
+        lean: None,
     };
     let cell = Cell {
         lo: 0.0,
@@ -501,6 +502,7 @@ fn each_site_reads_its_exact_pose() {
             cos: at(0.0),
             beta: at(1.0),
             lever: geom_core::Lever::<T>::session_box(),
+            lean: None,
         };
         let cell = Cell {
             lo: 0.0,

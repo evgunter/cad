@@ -214,7 +214,7 @@ fn leaning() -> Tilted {
     Tilted::new(Point3::new(0.2, -0.1, 0.0), Vec3::new(0.1, -0.2, 1.0))
 }
 
-/// A crossing on one knot span and a pass a tenth of the zero band above
+/// A crossing on one knot span and a pass three of the zero band above
 /// the plane on another: the crossing is found, and the pass is one
 /// window over a hundredth of a knot span that holds every sample within
 /// the band's escalation of the plane.
@@ -223,7 +223,7 @@ fn an_in_band_pass_is_a_local_window_and_the_crossing_beside_it_is_found() {
     let net = rise_then_dip();
     let span = (0.0, 3.0);
     let (at, low) = least(leaning(), &net, ((2.0, 3.0), SAMPLES));
-    let plane = leaning().raised(low - 0.1 * ZERO);
+    let plane = leaning().raised(low - 3.0 * ZERO);
     let roots = sign_changes(plane, &net, (span, SAMPLES), 100.0 * ZERO);
     assert_eq!(roots.len(), 1, "the oracle's crossings: {roots:?}");
     let refusal = answer(&net, span, plane, band()).expect_err("an in-band pass refuses");
@@ -266,7 +266,7 @@ fn an_in_band_pass_is_a_local_window_and_the_crossing_beside_it_is_found() {
     }
 }
 
-/// A carrier whose least height, a tenth of the zero band above the
+/// A carrier whose least height, three of the zero band above the
 /// plane, falls a millionth of a knot span past a knot: the piece before
 /// the knot ends within the band and nothing after it reads it. Its run
 /// at the knot is in the window: every sample within the band's
@@ -292,7 +292,7 @@ fn a_pass_beside_a_knot_holds_the_run_before_the_knot() {
         2.0 < at && at < 2.0 + 1e-5,
         "the least height just past the knot: {at}"
     );
-    let plane = flat.raised(low - 0.1 * ZERO);
+    let plane = flat.raised(low - 3.0 * ZERO);
     let refusal = answer(&net, span, plane, band()).expect_err("an in-band pass refuses");
     assert!(
         refusal.found.is_empty() && refusal.windows.iter().all(|w| w.why.fault().is_none()),
@@ -620,8 +620,8 @@ fn random_carrier(rng: &mut fuzz::Rng, n: usize, scale: f64) -> NurbsCurve3<f64>
 /// - every oracle sign change outside every window is a found meeting,
 ///   and no found meeting lies in a window (W1);
 /// - every sample within the zero band of the plane lies in a window, or
-///   by a found crossing, or on the run, within the zero band throughout,
-///   from an end that is found as a meeting (W2);
+///   by a found crossing, or in a found touch's arc, or on the run, within
+///   the zero band throughout, from an end that is found as a meeting (W2);
 /// - each window lies on the span, and they ascend apart (W3, W4);
 /// - no window is a fault.
 #[test]
@@ -669,6 +669,20 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             ts.iter()
                 .any(|&f| (net.eval(t) - net.eval(f)).norm() <= within)
         };
+        // A touch states the arc it stands for, and no point past it.
+        let touched = |t: f64| {
+            (found.iter()).any(|m| {
+                matches!(m.kind, crate::curve_face::MeetingKind::Touch { arc } if arc.0 <= t && t <= arc.1)
+            })
+        };
+        let crossed = |t: f64| {
+            (found.iter()).any(|m| {
+                matches!(
+                    (m.on_span, m.kind),
+                    (OnSpan::Inside, crate::curve_face::MeetingKind::Cross)
+                ) && (net.eval(t) - net.eval(m.place.value())).norm() <= 1e3 * band.escalate()
+            })
+        };
         for root in sign_changes(plane, &net, (span, FUZZ_SAMPLES), 100.0 * band.escalate()) {
             if !in_window(root) && !by_found(root, 10.0 * band.escalate()) {
                 bad.push(format!(
@@ -692,7 +706,7 @@ fn random_near_passes_answer_windows_that_hold_what_the_walk_did_not_read() {
             FUZZ_SAMPLES,
         );
         for t in near(plane, &net, about, band.zero()) {
-            if !in_window(t) && !by_found(t, 1e3 * band.escalate()) && !by_end(t) {
+            if !in_window(t) && !crossed(t) && !touched(t) && !by_end(t) {
                 bad.push(format!(
                     "{label}: t {t} within the zero band is in no window ({ts:?}, {windows:?})"
                 ));

@@ -47,7 +47,7 @@ fn within_reports_the_further_end() {
     let eps = band().zero();
     for (start, rise) in [(0.1, 0.6), (0.7, -0.6)] {
         let (read, _) = over_the_floor((start * eps, rise * eps, 0.0), (0.0, 1.0));
-        let Ok(BandReading::Within { margin }) = read else {
+        let Ok(BandReading::Within { margin, .. }) = read else {
             panic!("the premise, read within: {read:?}");
         };
         assert!(
