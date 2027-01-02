@@ -984,6 +984,7 @@ fn each_wall_of_the_wedge_flipped_alone_is_refused_at_the_sense_gate() {
 fn pinnb_tmp_tilted_wedges() {
     let pose = turn([0.3, 0.7, -0.2], [1.0, 2.0, 3.0], 0.7);
     let tol = Tol::witness();
+    let mut out = String::new();
     for (angles, deg) in [
         (vec![0.0, 0.5], 1),
         (vec![0.0, 0.25, 0.5], 1),
@@ -1005,13 +1006,14 @@ fn pinnb_tmp_tilted_wedges() {
             1,
             tol,
         );
-        println!(
-            "TILTED ARC: {:?}",
+        out += &format!(
+            "\nTILTED ARC: {:?}",
             r2.map(|_| ()).map_err(|e| e.to_string())
         );
-        println!(
-            "TILTED {deg} {angles:?}: {:?}",
+        out += &format!(
+            "\nTILTED {deg} {angles:?}: {:?}",
             r.map(|_| ()).map_err(|e| e.to_string())
         );
     }
+    panic!("{out}");
 }
