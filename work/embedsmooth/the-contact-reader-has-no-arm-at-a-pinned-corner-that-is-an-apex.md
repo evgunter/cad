@@ -46,7 +46,7 @@ failing rims print `arm=None` with pieces reading
 
 **The partial revolve's hinge is no apex in what it means to build.** Its
 unread wall is a flat fan, built an ulp off its plane:
-`a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`. The rows
+`a-wall-a-motion-keeps-in-one-plane-is-built-off-it-by-rounding`. The rows
 pinned through three sections and through a cubic solve are apexes.
 
 ## Read 2026-12-26 (nothing run)

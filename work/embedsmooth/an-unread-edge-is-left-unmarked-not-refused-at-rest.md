@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-20
 priority: P1
 cost: H
-blocked_on: [the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side, a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner, 10036]
+blocked_on: [the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side, a-wall-a-motion-keeps-in-one-plane-is-built-off-it-by-rounding, 10036]
 ---
 
 Ev's answer to PR 9374's question 2: an edge the whole-edge contact
@@ -45,7 +45,7 @@ The refusal itself is kept as a patch,
 **Blocked on** these rows, each red under the refusal:
 - `an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side`
   (the ruled collapsed corner's end, at `f64` and at `Interval`)
-- `a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`
+- `a-wall-a-motion-keeps-in-one-plane-is-built-off-it-by-rounding`
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `rational-lens-walls-crossings-are-unread-at-interval`
 - `the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`
