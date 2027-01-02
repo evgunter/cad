@@ -37,6 +37,21 @@ fn radius(r: f64) -> geom::Radius<f64> {
     geom::Radius::fixture(r, geom_core::Tol::witness())
 }
 
+/// How far past `eps` an answer's distance may stand: the oracle's own rounding,
+/// the coordinates', and what the residual `δ·(1 + δ/2r)` that a point is held
+/// by has over the distance `δ` on a small surface.
+fn slack(carrier: &Curve3<f64>, surface: &Surface<f64>, eps: f64) -> f64 {
+    let (frame, r) = match surface {
+        Surface::Cylinder { frame, radius } | Surface::Sphere { frame, radius } => {
+            (frame, radius.get())
+        }
+        other => panic!("{other:?}"),
+    };
+    let far = |p: Point3<f64>| (p - Point3::origin()).norm();
+    let size = far(frame.origin()) + far(carrier.eval(0.0)) + far(carrier.eval(2.0)) + r;
+    0.002 * eps + eps.powi(2) / r + 8.0 * f64::EPSILON * size
+}
+
 /// What `cross` answers, `"2t 1x"` for two touches and a crossing, or what the
 /// oracle holds against it.
 fn judged(
@@ -49,8 +64,7 @@ fn judged(
     let Ok(got) = cross(&Span::new(carrier, arc), surface, band(eps)) else {
         return Ok("refused".into());
     };
-    // The oracle's own rounding beside the band's edge.
-    let edge = 1.002 * eps;
+    let edge = eps + slack(carrier, surface, eps);
     if matches!(got.pose, Pose::Lies(_)) {
         let (lo, hi) = extremes(|t| truth.distance_at(t), arc.0, arc.1);
         return if lo.abs().max(hi.abs()) <= edge {
@@ -224,7 +238,10 @@ fn a_conic_beside_a_surface_of_any_size_is_answered_truly() {
                 (vertex - 1.0, vertex - 1.0 + TAU),
             ];
             let label = format!("depth {:.2} ε, inside {inside}", depth / eps);
-            tally.read(&label, (&carrier, &surface), &arcs, eps);
+            // Coordinates that round by more than the band hold no such pose.
+            if slack(&carrier, &surface, eps) < eps {
+                tally.read(&label, (&carrier, &surface), &arcs, eps);
+            }
         }
     }
     let n = fuzz::scaled(1);

@@ -3243,7 +3243,7 @@ fn every_end<T: Decide>(
         return None;
     };
     geom_core::k_stats::step(
-        "the root is placed by its reach where its two ends are not both at one end",
+        "the root is at the end by its chord or its run, whichever places each end of its reach",
         || {
             let (lo, hi) = along.over();
             let both = [read(lo).ok()?, read(hi).ok()?];
@@ -3255,7 +3255,7 @@ fn every_end<T: Decide>(
             let by_run = |at: &RootPlace<T>| matches!(at, RootPlace::Joined(_));
             (both.iter().all(at_end)).then(|| both.into_iter().find(by_run).unwrap_or(at))
         },
-        Option::is_none,
+        |_| true,
     )
 }
 
