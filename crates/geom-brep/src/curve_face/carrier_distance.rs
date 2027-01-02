@@ -27,10 +27,10 @@
 use geom::cover::Meridian;
 use geom_core::bisect::{Budget, Step, bisect, bisect_within};
 use geom_core::k_stats::{
-    self, AttemptEnd, Ended, Unanswered, Wanting, decide, rests_on_the_last, search_step,
+    self, AttemptEnd, Ended, Unanswered, Wanting, decide, one_sided, rests_on_the_last, search_step,
 };
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Real, Sign, SizedPass, UnitVec3, Vec3};
 
 use crate::claim::at_least;
 use crate::curve_pair::MeetFault;
@@ -2389,14 +2389,17 @@ where
             let (lo, hi) = w.window().window;
             let near = if forward { lo } else { hi }.without_tangent();
             let along = if forward { near - end } else { end - near };
-            matches!(
-                decide(
-                    WallRead::WindowAtEnd,
-                    Margin::metered_sup(along, fastest),
-                    band
-                ),
-                Ok(Sign::Zero | Sign::Negative)
-            )
+            let test = one_sided(
+                WallRead::WindowAtEnd,
+                Margin::metered_sup(along, fastest),
+                band,
+                "a proof: a window not shown at the end holds no start, and where none is the departure refuses",
+            );
+            let shown = test.prunes(SizedPass::NonPositive).is_some();
+            // The refusal rests on a window not shown, and the start on the
+            // one that is.
+            let _on_record = test.rests();
+            shown
         });
         let Some(k) = at_end else {
             return Err(DepartureRefusal::Cross(first.window().why));
