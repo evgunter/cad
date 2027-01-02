@@ -124,7 +124,7 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::{Pick, decide_across_reported};
+use geom_core::k_stats::decide_across_reported;
 use geom_core::scalar_map::resting_on;
 
 use crate::ExtentBall;
@@ -361,7 +361,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "every pose on the section value (pair_section), read over the \
-                   operation's region: parallel axes cut in closed-form rulings, equal \
+                   region the pair's own faces can share: parallel axes cut in \
+                   closed-form rulings, equal \
                    radii (decided Zero by their margin) with meeting axes in the two \
                    bisector Ellipses (cylinder_cylinder_section), and every other \
                    crossing pose is marched as the IMPLICIT pair in ℝ³ over the pair's \
@@ -438,9 +439,11 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
                    their elevations; an arc that ends at a node (one apex on the other \
                    cone, or a crossing tangency) is classified and not marched; two \
-                   cones through one apex are not classified here, and two of one \
-                   aperture on parallel axes are read elsewhere, their plane's conic \
-                   listed through their door for the Boolean (ClosedDoor::on_the_value)",
+                   of two apertures on one axis meet in two circles, listed in closed \
+                   form; two cones through one apex are not classified here, and two \
+                   of one aperture on parallel axes are read elsewhere, their plane's \
+                   conic listed through their door for the Boolean \
+                   (ClosedDoor::on_the_value)",
         },
         (Cone, Sphere) | (Sphere, Cone) => PairRoute {
             rung: Rung::General,
@@ -579,25 +582,43 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             implemented: false,
             note: "a spindle sheet operand has no section lane yet",
         },
-        // ---- An elliptic cylinder: its plane section is closed-form; no
-        // other section lane yet. ----
+        // ---- An elliptic cylinder: its plane section is closed-form, and
+        // one crossing another cylinder is marched; no other section lane
+        // yet. ----
         (Plane, EllipticCylinder) | (EllipticCylinder, Plane) => PairRoute {
             rung: Rung::Conic,
             implemented: true,
             note: "an ellipse, a circle or rulings (plane_elliptic_section)",
         },
-        (
-            EllipticCylinder,
-            Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs
-            | Approx,
-        )
-        | (
-            Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-            EllipticCylinder,
-        ) => PairRoute {
+        (EllipticCylinder, Cylinder | EllipticCylinder) | (Cylinder, EllipticCylinder) => {
+            PairRoute {
+                rung: Rung::General,
+                implemented: true,
+                note: "crossing axes on the section value (pair_section), marched as the \
+                       implicit pair in ℝ³ over the pair's ball cut by the region; parallel \
+                       axes in rulings, counted by the certified walk of one section on the \
+                       other wall; equal half-widths on meeting axes have no section yet",
+            }
+        }
+        (EllipticCylinder, Sphere | Torus) | (Sphere | Torus, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: true,
+            note: "marched on the section value (pair_section) as the implicit pair in ℝ³, \
+                   seeded and accounted over the bounded side's ball",
+        },
+        (EllipticCylinder, Cone) | (Cone, EllipticCylinder) => PairRoute {
+            rung: Rung::General,
+            implemented: true,
+            note: "classified on the section value (pair_section) by the ruling sweep over the \
+                   operation's region, the cone's rulings read on the round image of the wall, \
+                   each component marched from its witness",
+        },
+        (EllipticCylinder, Spheroid | Spindle | Nurbs | Approx)
+        | (Spheroid | Spindle | Nurbs | Approx, EllipticCylinder) => PairRoute {
             rung: Rung::General,
             implemented: false,
-            note: "an elliptic cylinder has a section lane against a plane alone",
+            note: "an elliptic cylinder has no section lane against a spheroid, a spindle sheet \
+                   or a spline yet",
         },
         (Plane, Spheroid) | (Spheroid, Plane) => PairRoute {
             rung: Rung::Closed,
@@ -654,8 +675,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// their closed forms, which classify every pose they do not escalate:
 /// plane×cone at `reach` levered from the apex, not over the section
 /// value's ball, which overstates an edge's reach (the value serves the
-/// Boolean, which reads over its operation's region); cylinder×sphere
-/// and sphere×torus read their decided poses. Plane×NURBS with
+/// Boolean, which reads it over the region the pair's faces can share);
+/// cylinder×sphere and sphere×torus read their decided poses. Plane×NURBS with
 /// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
 /// over its fits, serve every pose: their section is read whole through
 /// the march door, which no pose decides ahead of. Every other pair with
@@ -749,17 +770,10 @@ pub fn route_pose<T: Decide>(
         | (Torus, Cylinder | Torus)
         | (Spindle, Plane | Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx)
         | (Plane | Cylinder | Sphere | Torus | Nurbs | Approx, Spindle)
+        | (EllipticCylinder, Plane | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
+        | (Plane | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx, EllipticCylinder)
         | (Spheroid, Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx)
-        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid)
-        | (
-            EllipticCylinder,
-            Plane | Cylinder | EllipticCylinder | Cone | Sphere | Spheroid | Torus | Spindle
-            | Nurbs | Approx,
-        )
-        | (
-            Plane | Cylinder | Cone | Sphere | Spheroid | Torus | Spindle | Nurbs | Approx,
-            EllipticCylinder,
-        ) => on_the_value(),
+        | (Cylinder | Cone | Sphere | Torus | Spindle | Nurbs | Approx, Spheroid) => on_the_value(),
         (Sphere, Torus) | (Torus, Sphere) => torus_pose(crate::SphereTorusPose::decide(a, b, band)),
         (Cylinder, Sphere) | (Sphere, Cylinder) => {
             match crate::CylinderSpherePose::decide(a, b, band) {
@@ -769,12 +783,16 @@ pub fn route_pose<T: Decide>(
                 }),
             }
         }
-        (Cylinder, Cylinder) => match crate::CylinderCylinderPose::decide(a, b, reach, band) {
-            Some(pose) => pose.map(drop),
-            None => Err(SectionError::WrongLane {
-                expected: "two cylinders",
-            }),
-        },
+        (Cylinder | EllipticCylinder, Cylinder)
+        | (Cylinder, EllipticCylinder)
+        | (EllipticCylinder, EllipticCylinder) => {
+            match crate::CylinderCylinderPose::decide(a, b, reach, band) {
+                Some(pose) => pose.map(drop),
+                None => Err(SectionError::WrongLane {
+                    expected: "two cylinders",
+                }),
+            }
+        }
         // Every pose served: the spline arms read their section whole
         // through the march door, which no pose decides ahead of.
         (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane) | (Nurbs | Approx, Nurbs | Approx) => {
@@ -929,7 +947,8 @@ pub enum SectionError {
     },
     /// A pair with no bounded side was asked with no region to read it
     /// over ([`crate::pair_section()`]): a defect at the caller, which
-    /// holds the operation's region as it holds its band.
+    /// holds the pair's region, its own or the operation's, as it holds its
+    /// band.
     NoRegion {
         /// The pair, for the message.
         pair: &'static str,
@@ -1519,8 +1538,22 @@ fn tilted_section_anchor<T: Decide>(
     // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let w = v.cross(a) * c.unit_sign();
     let wn = w.dot(n);
+    let ((c0, s0), s) = held_level(geom::plane_offset(q, n, f), r * wn, c);
+    let rho = w * c0 + v * s0;
+    (f + rho * r + a * s, (c0, s0))
+}
+
+/// **The hold of a cylinder's section on its arc** ([`tilted_section_anchor`],
+/// and an elliptic wall's, [`crate::elliptic_wall`]): `gap` the plane's
+/// signed offset at the pivot, `support` how far the wall reaches off its
+/// axis along the plane's normal, and `c` the axis's component along that
+/// normal. `(cos, sin)` of the held point's angle from the wall's farthest
+/// ruling along the normal, `cos = −gap/support` level with the pivot and
+/// held to `±(1 − |c|/2)`, `sin ≥ 0`; and the step along the axis from the
+/// pivot's level to the plane, zero unheld.
+pub(crate) fn held_level<T: Decide>(gap: T, support: T, c: T) -> ((T, T), T) {
     let one = T::one();
-    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
+    let xi = T::zero() - gap / support;
     let held = one - c.abs() * T::from_f64(0.5);
     // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
     // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
@@ -1531,9 +1564,7 @@ fn tilted_section_anchor<T: Decide>(
     let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
     let excess = xi - c0;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
-    let rho = w * c0 + v * s0;
-    let s = r * wn * excess / c;
-    (f + rho * r + a * s, (c0, s0))
+    ((c0, s0), support * excess / c)
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts
@@ -1844,7 +1875,9 @@ pub enum PlanePlaneSection<T: Real> {
 /// so a caller that acts on the line reads it from below. The line is
 /// placed at its point nearest `at`, solved from the three planes (the
 /// two given and the one across the line through `at`), so a point read
-/// near `at` carries no lever from a far origin.
+/// near `at` carries no lever from a far origin. The line is on both
+/// planes to a few roundoffs however near parallel they are
+/// ([`UnitVec3::cross`], [`UnitVec3::meet`]).
 ///
 /// # Errors
 ///
@@ -1861,11 +1894,11 @@ pub fn plane_plane_section<T: Decide>(
             expected: "plane×plane",
         });
     };
-    let (n1, n2) = (fa.axis(), fb.axis());
+    let (n1, n2) = (fa.axis_unit(), fb.axis_unit());
     if crate::carrier_pose::directions_parallel(
         crate::carrier_pose::Directions::PlaneNormals.name(),
-        n1,
-        n2,
+        n1.get(),
+        n2.get(),
         arm,
         band,
     )
@@ -1874,13 +1907,9 @@ pub fn plane_plane_section<T: Decide>(
         return Ok(PlanePlaneSection::Parallel);
     }
     let dir = UnitVec3::along(n1.cross(n2));
-    // Solved for the offset `x` from `at`: the third plane, across the
-    // line through `at`, has a zero right-hand side.
-    let d = dir.get();
-    let (d1, d2) = (T::zero() - fa.height(at), T::zero() - fb.height(at));
-    let det = n1.dot(n2.cross(d));
-    let x = (n2.cross(d) * d1 + d.cross(n1) * d2) / det;
-    Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
+    let [to_a, to_b] = [fa, fb].map(|plane| T::zero() - plane.height(at));
+    let foot = at + UnitVec3::meet([n1, n2, dir], [to_a, to_b, T::zero()]);
+    Ok(PlanePlaneSection::Line(Curve3::line(foot, dir)))
 }
 
 /// The classified plane×sphere section — every configuration's closed
@@ -2527,7 +2556,10 @@ pub fn cylinder_cylinder_section<T: Decide>(
             node: Some(CcNode::Bisector { radii, meet }),
             ..
         } => {
-            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), pose.sizes()[0])?;
+            let [size, _] = pose
+                .sizes()
+                .unwrap_or_else(|| unreachable!("the bisector pose is two round walls'"));
+            let [e1, e2] = bisector_ellipses(foot, (a1.get(), a2.get()), size)?;
             let nodes = pose.nodes();
             Ok(EqualCylinderSection::TwoEllipses {
                 e1,
@@ -2539,6 +2571,11 @@ pub fn cylinder_cylinder_section<T: Decide>(
         CcStance::Parallel { .. } => {
             unreachable!("a parallel pose's section is its closed form, answered above")
         }
+        CcStance::Abreast { .. } => Err(SectionError::RoutesToGeneralRung {
+            pair: "elliptic cylinder×cylinder",
+            why: "the section value lists the rulings of an elliptic cylinder and a cylinder on \
+                  parallel axes",
+        }),
         CcStance::Crossing { .. } => Err(SectionError::RoutesToGeneralRung {
             pair: "cylinder×cylinder",
             why: "crossing axes outside the bisector pose have no conic section; the \
@@ -4675,13 +4712,9 @@ pub fn cone_cylinder_section<T: Decide>(
     let station = big_r.get() * cot;
     let (lo, hi) = region.range_along(apex, a);
     let spans = cot * band.zero_width().at::<T>();
-    let clear = |s: T| {
-        let reached = (hi - s).min(s - lo) + spans;
-        SectionChoice::CircleReach.by_length(reached, band) == Pick::Negative
-    };
     let listed: Vec<T> = [station, T::zero() - station]
         .into_iter()
-        .filter(|&s| !clear(s))
+        .filter(|&s| !SectionChoice::station_clear((lo, hi), s, spans, band))
         .collect();
     // Out to each listed station, so that no circle stands off the wall by
     // more than the sum decided; a poisoned one poisons it.
@@ -5273,6 +5306,44 @@ mod plane_pair_rows {
                 == crate::carrier_pose::PoseRead::PlanesParallel.erased()),
             "a tilt in band escalates on the pose's parallelism, got {got:?}"
         );
+    }
+
+    /// **Two planes' line stays on both, however near parallel they are**: past
+    /// the parallel band by a little and by a lot, in turned poses, 2 m either
+    /// way along it. Red where its direction, or its point, is a quotient by the
+    /// planes' sine of what cancels there: off a plane by 1e-10 or more at the
+    /// default ε.
+    #[test]
+    fn two_planes_line_stays_on_both_however_near_parallel() {
+        let arm = crate::edge_extent_inf(&segment(), 0.0, 1.0);
+        for (aim, about) in [
+            (Vec3::new(0.3, -0.5, 0.7), Vec3::new(0.8, 0.31, 0.1)),
+            (Vec3::new(-0.6, 0.2, 0.9), Vec3::new(0.1, 0.7, -0.4)),
+            (Vec3::new(0.9, 0.8, -0.1), Vec3::new(-0.2, 0.5, 0.6)),
+        ] {
+            let normal = UnitVec3::along(aim).get();
+            let toward = UnitVec3::along(normal.cross(about)).get();
+            for tilt in [40.0 * band().zero(), 1e4 * band().zero(), 0.1] {
+                let a = plane(Point3::new(0.1, 0.2, -0.3), normal);
+                let b = plane(
+                    Point3::new(0.1, 0.2, -0.3) + toward * 0.4,
+                    UnitVec3::along(normal + toward * tilt).get(),
+                );
+                let at = Point3::new(0.4, -0.1, 0.2);
+                let Ok(PlanePlaneSection::Line(Curve3::Line(line))) =
+                    plane_plane_section(&a, &b, arm, at, band())
+                else {
+                    panic!("{tilt:e}: planes apart past the band hold a line")
+                };
+                for along in [-2.0, 0.0, 2.0] {
+                    let p = line.origin + line.dir.get() * along;
+                    for surface in [&a, &b] {
+                        let off = surface.frame().unwrap().height(p);
+                        assert!(off.abs() < 1e-14, "{tilt:e}, {along}: {off:e} off a plane");
+                    }
+                }
+            }
+        }
     }
 
     /// **The gate reads the sphere pair's and the plane pair's poses**: a

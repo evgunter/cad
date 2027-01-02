@@ -2,8 +2,9 @@
 id: a-seam-decided-pi-refuses-where-only-its-bend-is-undecided
 kind: issue
 title: The wedge fold refuses a seam whose wedge is decided π because one station's second-order sagitta lands in band: the bend's undecidedness is the description question's, not the seam's
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -87,3 +88,13 @@ the elbow turned 10ε to 100ε about the cap's normal refuses typed
 `an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction`.
 What is still owed: those poses build end to end, the seam described
 where it rests, or a ruling that the description refusal is the answer.
+
+## Closed
+
+DESIGN `[edges]` asks nothing of an edge whose faces run on, its bend
+included. The union states the circle that the two walls share where the
+seam's class or bend is undecided (`topo::boolean::ops::describe_edges`), and
+check 4 passes the edge with its turn not told
+(`topo::edge_wedge::edge_at_rest`). The elbow turned 10ε, 20ε and 100ε unites
+with the pipe at the closed form
+(`a_pipe_unions_with_its_elbow::an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction`).

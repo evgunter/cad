@@ -66,3 +66,5 @@ that an aslant rim bounds is measured by
 before they rest.
 
 Review: **dual**. Difficulty **H**.
+
+- 2026-12-27 — The fixtures `stretched_along` (`crates/topo/src/test_support_fixtures.rs`) and `restate_on` (`crates/geom-brep/src/certify.rs`) stand in for this cut in the rows of `crates/sweep/tests/a_cut_spheroids_body_is_measured.rs` (PR 11774). They go when it lands, and those rows cut a spheroid itself.

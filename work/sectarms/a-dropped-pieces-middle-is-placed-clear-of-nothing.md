@@ -4,7 +4,7 @@ kind: issue
 title: A dropped piece's middle is placed clear of nothing, so a brick a few ε off a reflex corner's bisector refuses in one operand order
 status: open
 opened: 2026-12-26
-priority: P2
+priority: P1
 refs: [10478]
 ---
 
@@ -53,3 +53,9 @@ all the review's own families (the reflex corners make up the difference):
 What would close it: a direction inside the dropped sector chosen clear of the
 edges and planes at the point, as a cut is, with these turns in both orders as
 its row.
+
+**P1 since 2026-12-30: an ordinary body lost to it.** A flared round loft
+(radius 1 to 11) cut by a leaning plane, met loft first with a box flush on
+the cut, refuses three operations at `FateRead::WedgeAfterLeaving` by 2.01 ε
+on main 7dd9b81e64e: seven over the offsets 0 and ±0.99 ε. They built on an
+older main. With the box first they build.

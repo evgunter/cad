@@ -288,7 +288,7 @@ fn placed<T: Decide<Value = T>>(
 /// past one period (its far edge moves with the parameter), and one within
 /// a period.
 #[test]
-#[ignore = "red: a box asks more shifts than its members (work/boxfinish/a-box-asks-more-shifts-of-a-ring-than-its-members-where-an-outline-spans-past-a-period.md)"]
+#[ignore = "red: a box asks more shifts than its members (work/pointlink/a-box-asks-more-shifts-of-a-ring-than-its-members-where-an-outline-spans-past-a-period.md)"]
 fn a_box_asks_the_shifts_its_members_ask() {
     use core::f64::consts::TAU;
     let read = |len: f64, x0: f64, w: f64| {

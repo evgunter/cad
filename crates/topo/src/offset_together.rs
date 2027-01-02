@@ -209,7 +209,10 @@ pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     let joins = offset_planes_together_staged(body, moves, band, tol, true)?;
     Ok(crate::replace_face::OffsetOutcome::of(
         source,
-        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+            joins,
+            crate::MovedCells::default(),
+        ),
     ))
 }
 
@@ -392,7 +395,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier().clone();
+        let old_carrier = curve.stored_carrier();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -404,7 +407,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         // line the two moved planes meet in.
         let (carrier, t0, t1) = if pa.old_key == pb.old_key {
             (
-                crate::replace_face::translate_curve(&old_carrier, pa.delta),
+                crate::replace_face::translate_curve(old_carrier, pa.delta),
                 t0_old,
                 t1_old,
             )
@@ -545,7 +548,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
     // carry the account of what stays linear in the body).
     work.close_gated("offset_planes_together")
         .map_err(|errors| ReplaceFaceError::ResultNotClosed { errors })?;
-    crate::replace_face::moved_edges_apart(&staged, specs.iter().map(|&(e, _)| e), band)?;
+    crate::replace_face::moved_boundary_holds(&staged, specs.iter().map(|&(e, _)| e), band)?;
     let joins =
         crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
     body.adopt(staged);
@@ -1095,7 +1098,7 @@ impl Scope {
 /// simultaneous door checks this first, so a caller's mistake is named
 /// rather than surfacing downstream as a refusal about something else.
 /// The faces named, in the order named.
-pub(crate) fn well_formed<T: Real>(
+pub(crate) fn well_formed<T: Decide>(
     body: &Body<T>,
     moves: &[ChartMove<T>],
 ) -> Result<Vec<FaceKey>, ReplaceFaceError<T>> {
@@ -1121,6 +1124,7 @@ pub(crate) fn well_formed<T: Real>(
             seen.push(face);
         }
     }
+    crate::replace_face::supports_no_blend(body, &seen)?;
     Ok(seen)
 }
 

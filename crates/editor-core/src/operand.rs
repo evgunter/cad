@@ -252,7 +252,7 @@ pub enum OperandSlot {
     /// The frame a tube is built in or a profile is drawn on: the one
     /// operand kind a field of each reads, so one slot.
     Frame,
-    /// The body a split cuts.
+    /// The body a split cuts, or a closed shell hollows.
     Target,
     /// The edges a fillet or a chamfer blends.
     Selection,

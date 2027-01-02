@@ -163,11 +163,10 @@ fn a_point_built_on_a_sphere_is_on_it_over_a_box_on_the_radius() {
 /// **A ruling built on a cylinder is placed at the angle it was built
 /// along, over a box on the radius.** The line through `c + r·x` along
 /// the axis, on the cylinder of radius `r`: its image is derived, its
-/// azimuth less `x`'s angle is the zero form where the tier folds that
-/// angle (`x = ±u_ref`: `0` and `π`), and there the image maps back
-/// onto the line as a theorem at every parameter read. Along `±cv` the
-/// angle is `atan2(±1, 0)`, no form the tier folds, and reads as narrow
-/// as its literal.
+/// azimuth less `x`'s angle is the zero form, and the image maps back
+/// onto the line as a theorem at every parameter read. The angle is an
+/// `atan2` along an axis, which rule D folds: along `±u_ref` to `0` and
+/// `π`, along `±cv` to a quarter turn and three.
 ///
 /// Red under `PCERT_RADIAL_PAIR_MUTANT=ruling-azimuth-unscaled` along
 /// `±u_ref`: the azimuth is `atan2(0, ±r)`, an atom, and the image
@@ -176,16 +175,15 @@ fn a_point_built_on_a_sphere_is_on_it_over_a_box_on_the_radius() {
 #[test]
 fn a_ruling_built_on_a_cylinder_is_placed_at_its_own_angle_over_a_box() {
     let (axis, u_ref, cv, c) = frame();
-    let quarter = core::f64::consts::FRAC_PI_2;
     let directions = [
-        ("u_ref", u_ref, 0.0, true),
-        ("cv", cv, quarter, false),
-        ("-u_ref", -u_ref, 2.0 * quarter, true),
-        ("-cv", -cv, 3.0 * quarter, false),
+        ("u_ref", u_ref, 0.0),
+        ("cv", cv, 1.0),
+        ("-u_ref", -u_ref, 2.0),
+        ("-cv", -cv, 3.0),
     ];
     with_session(budget(), || {
         let r = boxed("radial_reader_radius", RADIUS);
-        for (name, x, angle, folds) in directions {
+        for (name, x, quarters) in directions {
             let cylinder = Surface::Cylinder {
                 frame: geom::Frame::new(point(c), lit3(axis), lit3(u_ref)),
                 radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
@@ -198,28 +196,19 @@ fn a_ruling_built_on_a_cylinder_is_placed_at_its_own_angle_over_a_box() {
                 .unwrap_or_else(|e| panic!("along {name}: no image: {e:?}"));
             for t in [0.0, 0.5, 1.0] {
                 let q = image.eval(lit(t));
-                if folds {
-                    let turns = if angle == 0.0 { S::zero() } else { S::pi() };
-                    assert_eq!(
-                        reading(q.x - turns),
-                        PROVEN_ZERO,
-                        "along {name} at {t}: the azimuth is the angle built along"
-                    );
-                    assert_eq!(
-                        reading(
-                            (cylinder.eval(q.x, q.y) - (line.origin + line.dir.get() * lit(t)))
-                                .norm()
-                        ),
-                        PROVEN_ZERO,
-                        "along {name} at {t}: the image maps onto the line"
-                    );
-                } else {
-                    let (lo, hi) = (q.x.value().lo(), q.x.value().hi());
-                    assert!(
-                        lo <= angle && angle <= hi && hi - lo < 1e-14,
-                        "along {name} at {t}: [{lo}, {hi}] is the literal {angle}"
-                    );
-                }
+                let angle = S::pi() * lit(0.5 * quarters);
+                assert_eq!(
+                    reading(q.x - angle),
+                    PROVEN_ZERO,
+                    "along {name} at {t}: the azimuth is the angle built along"
+                );
+                assert_eq!(
+                    reading(
+                        (cylinder.eval(q.x, q.y) - (line.origin + line.dir.get() * lit(t))).norm()
+                    ),
+                    PROVEN_ZERO,
+                    "along {name} at {t}: the image maps onto the line"
+                );
             }
         }
     });
@@ -501,7 +490,7 @@ fn a_point_built_on_an_exactly_orthonormal_tilt_is_on_it_over_a_box() {
 
 /// **On a frame made of normalized `f64` directions the point is NOT
 /// proven on the wall: today's truth, pinned**
-/// (`work/boxfinish/a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall`).
+/// (`work/boxwidth/a-point-built-on-a-frame-of-normalized-directions-does-not-fold-onto-its-wall`).
 /// Such axes are unit only to rounding, so the gap's numerator keeps a
 /// residue of the radius's box and the reading is its enclosure. Over a
 /// box of half-width `0.1` it is undecided, `[0, 0.42]` where the direct
