@@ -1894,7 +1894,7 @@ fn closed<T: Decide>(
         Ok(Some(s)) => Side::of(Ok(s), start),
         Err(diag) => Side::of(Err(diag.erased()), start),
     };
-    let bisected = Bisected::closed(&read, (lo, hi), Ends::Closed, speed);
+    let bisected = Bisected::closed(&read, (lo, hi), crate::half_angle::x3::ends(4, Ends::Closed, Ends::Near), speed);
     let (a, b) = bisected.ends();
     let closing = match kept {
         // The bracket kept the span end where no point beside it read

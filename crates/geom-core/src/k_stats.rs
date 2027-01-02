@@ -743,6 +743,7 @@ fn classify_saying(
             Err(source) => source.margin,
         },
     );
+    x3::note(name, &outcome);
     // Both channels of the innermost open bracket: a definite sign as
     // a verdict, an indeterminate outcome as an escalation.
     match outcome {
@@ -7991,5 +7992,38 @@ mod ending_rows {
         assert_eq!(last(None, false, sliver), [true]);
         assert_eq!(last(Some(1.0), true, sliver), [false]);
         assert_eq!(last(Some(1.0), false, sliver), [false]);
+    }
+}
+
+/// Review probe (not for merge): every decision taken, in order.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod x3 {
+    use super::{Decided, Indeterminate, Predicate, Sign};
+    use core::cell::RefCell;
+    #[derive(Clone, Copy, Debug)]
+    pub struct Read {
+        pub name: Predicate,
+        pub ends: (f64, f64),
+        pub band: Option<(f64, f64)>,
+        pub sign: Option<Sign>,
+    }
+    thread_local!(static LOG: RefCell<Option<Vec<Read>>> = const { RefCell::new(None) });
+    pub fn start() {
+        LOG.with(|l| *l.borrow_mut() = Some(Vec::new()));
+    }
+    pub fn take() -> Vec<Read> {
+        LOG.with(|l| l.borrow_mut().take()).unwrap_or_default()
+    }
+    pub(super) fn note(name: Predicate, outcome: &Result<Decided, Indeterminate>) {
+        LOG.with(|l| {
+            if let Some(log) = l.borrow_mut().as_mut() {
+                let (margin, sign, band) = match outcome {
+                    Ok(d) => (d.margin, Some(d.sign), None),
+                    Err(e) => (e.margin, None, Some((e.band.zero(), e.band.escalate()))),
+                };
+                log.push(Read { name, ends: margin.x3_ends(), band, sign });
+            }
+        });
     }
 }

@@ -362,12 +362,17 @@ fn held(
         SharedEnds::EndToStart
     };
     let over_the_box = |swapped, ends, by| {
-        in_session(|| {
-            let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
-            let sizes = [param("size", size, wide), param("long", long, wide)];
-            let met = joined((arc, other), v, sizes, (stops, swapped), ends, by, band)?;
-            Some(met)
-        })
+        x3_both(
+            &format!("{arc:?} {other:?} {size:e} {long:e} {wide:e} {stops} {swapped}"),
+            || {
+                in_session(|| {
+                    let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
+                    let sizes = [param("size", size, wide), param("long", long, wide)];
+                    let met = joined((arc, other), v, sizes, (stops, swapped), ends, by, band)?;
+                    Some(met)
+                })
+            },
+        )
     };
     // A member is read as a table's: its segments' own checks are asked.
     let mut read = Vec::new();
@@ -952,4 +957,82 @@ fn a_pair_that_is_not_clear_keeps_what_it_left_open() {
             "{met:?}, {open} open"
         );
     });
+}
+
+/// Review probe (not for merge): a reading as the base takes it and as the head does, decision
+/// by decision, where `X3_BOTH` asks.
+fn x3_both<R: core::fmt::Debug>(what: &str, read: impl Fn() -> R) -> R {
+    use core::sync::atomic::Ordering::Relaxed;
+    use geom_brep::half_angle::x3;
+    use geom_core::k_stats::x3 as log;
+    if std::env::var("X3_BOTH").is_err() {
+        return read();
+    }
+    let own = |r: &log::Read| {
+        let n = format!("{:?}", r.name);
+        [
+            "BisectedSide",
+            "TurnSlope",
+            "SignChangeOrder",
+            "SignChangeNear",
+        ]
+        .iter()
+        .any(|k| n.contains(k))
+    };
+    let mut runs = Vec::new();
+    for (closed, twice) in [(true, true), (true, false), (false, false)] {
+        x3::CLOSED.store(closed, Relaxed);
+        x3::TWICE.store(twice, Relaxed);
+        log::start();
+        let bracket = Bracket::open();
+        let at = std::time::Instant::now();
+        let got = read();
+        let secs = at.elapsed().as_secs_f64();
+        let record = bracket.finish();
+        let reads: Vec<_> = log::take().into_iter().filter(|r| !own(r)).collect();
+        runs.push((got, record, reads, secs));
+    }
+    let said = |r: &R| {
+        let s = format!("{r:?}");
+        s.split(['{', '(']).take(3).collect::<String>()
+    };
+    let [a, b, c] = &runs[..] else { unreachable!() };
+    println!(
+        "X3 secs {:.2} {:.2} {:.2} decisions {} {} {}",
+        a.3,
+        b.3,
+        c.3,
+        a.2.len(),
+        b.2.len(),
+        c.2.len()
+    );
+    if said(&a.0) != said(&b.0) || a.1 != b.1 {
+        println!("X3 WALK {what}: {:?} against {:?}", a.0, b.0);
+    }
+    if said(&b.0) != said(&c.0)
+        || b.1.verdicts != c.1.verdicts
+        || b.1.escalations.len() != c.1.escalations.len()
+    {
+        println!("X3 KIND {what}: {:?} against {:?}", b.0, c.0);
+    }
+    if b.2.len() != c.2.len() {
+        println!("X3 SEQ {what}: {} against {}", b.2.len(), c.2.len());
+    }
+    for (b, c) in b.2.iter().zip(&c.2) {
+        if b.name != c.name {
+            println!("X3 PART {what}: {b:?} against {c:?}");
+            break;
+        }
+        if b.sign != c.sign {
+            println!("X3 SIGN {what}: {b:?} against {c:?}");
+        }
+        let by = (b.ends.0 - c.ends.0).abs().max((b.ends.1 - c.ends.1).abs());
+        if by > 0.0 {
+            println!(
+                "X3 MOVED {:?} {by:e} {:?} {:?} band {:?}",
+                b.name, b.ends, c.ends, c.band
+            );
+        }
+    }
+    runs.pop().unwrap().0
 }

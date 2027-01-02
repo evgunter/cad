@@ -95,6 +95,76 @@ use crate::piece::{Ends, Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
+/// Review probe (not for merge): switches back to the base's two ways.
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod x3 {
+    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    /// The bisections close each end, as the base's.
+    pub static CLOSED: AtomicBool = AtomicBool::new(false);
+    /// A refused turn is walked twice, as the base's.
+    pub static TWICE: AtomicBool = AtomicBool::new(false);
+    /// The mutant to run as, by `X3_MUT`.
+    pub fn mutant(n: u32) -> bool {
+        static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        *M.get_or_init(|| {
+            std::env::var("X3_MUT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        }) == n
+    }
+    pub(crate) fn ends(
+        n: u32,
+        ends: crate::piece::Ends,
+        other: crate::piece::Ends,
+    ) -> crate::piece::Ends {
+        if mutant(n) { other } else { ends }
+    }
+    /// The share in place of `NEAR`, as bits; zero leaves it.
+    pub static SHARE: AtomicU64 = AtomicU64::new(0);
+    /// The bracket of `f`'s one sign change on `(l, r)`, as `placed_between` closes it.
+    pub fn bracket<T: super::Decide>(f: &dyn Fn(T) -> T, (l, r): (T, T)) -> (T, T) {
+        let side = |t: T| {
+            geom_core::k_stats::prove(
+                super::HalfAngleRead::BisectedSide,
+                super::Margin::sign_of(f(t)),
+            )
+        };
+        let Ok(start) = side(l) else {
+            panic!("the start has a side")
+        };
+        super::sign_change(
+            &|t| super::Side::of(side(t).map_err(super::Escalation::erased), start),
+            (l, r),
+            super::Ends::Near,
+        )
+    }
+    /// `placed_between`: the root and its bracket, or its refusal.
+    pub fn placed<T: super::Decide>(
+        f: &impl Fn(T) -> T,
+        (l, start, r): (T, super::Sign, T),
+        mid: T,
+        band: super::Band,
+    ) -> Result<(T, (T, T)), String> {
+        super::placed_between(
+            f,
+            ((l, start), r),
+            (mid, T::one()),
+            crate::EdgePairPose::CoplanarSubSide,
+            band,
+        )
+        .map(|p| (p.root, p.bracket.ends()))
+        .map_err(|e| format!("{:?}", e.why))
+    }
+    pub fn share(near: f64) -> f64 {
+        match SHARE.load(Ordering::Relaxed) {
+            0 => near,
+            bits => f64::from_bits(bits),
+        }
+    }
+}
+
 geom_core::decisions! {
     /// What the half-angle ladder reads of its own bisections and roots.
     pub enum HalfAngleRead {
@@ -805,7 +875,7 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
         Bisected::closed(
             &|t| Side::of(side(t).map_err(Escalation::erased), start),
             (l, r),
-            Ends::Near,
+            x3::ends(1, Ends::Near, Ends::Closed),
             speed_hi,
         )
     };
@@ -1191,15 +1261,44 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     // past an end there and on the arc a turn round would have its middle past
     // that half turn, so the one place is asked.
     let off_arc = |(lo, hi): (T, T)| past(lo - t1) || past(t0 - hi);
+    if x3::TWICE.load(core::sync::atomic::Ordering::Relaxed) {
+        // The base's body (1f0510fcfa26).
+        let walk = |past| subdivision(terms, residual, frame, rows, None, Some(touch), past, band);
+        let (first, open) = Wanting::reading(
+            "a refusal that the walk is read past is no part of the answer",
+            || walk(Past::None),
+        );
+        let why = match first {
+            Ok(walk) => return Ok(walk.held()),
+            Err(why) => why,
+        };
+        let read = walk(Past::All)?;
+        if !read.refused.iter().all(|piece| off_arc(piece.window)) {
+            let _ = open.rests();
+            return Err(why);
+        }
+        return Ok(Touching {
+            roots: Roots::of(&read.roots).ok_or(RootFault::ImpossibleCount)?,
+            touches: read.touches,
+            whole: false,
+        });
+    }
     let past = Past::Where(&off_arc);
     let read = subdivision(terms, residual, frame, rows, None, Some(touch), past, band)?;
     let Some(first) = read.refused.first().cloned() else {
         return Ok(read.held());
     };
     // Asked again, in the walk's order, since an answer rests on it.
-    if !read.refused.iter().all(|piece| off_arc(piece.window)) {
+    if !x3::mutant(12) && !read.refused.iter().all(|piece| off_arc(piece.window)) {
+        let first = if x3::mutant(8) {
+            read.refused.last().cloned().unwrap_or(first)
+        } else {
+            first
+        };
         let why = first.why;
-        first.left.rests();
+        if !x3::mutant(7) {
+            first.left.rests();
+        }
         return Err(why);
     }
     Ok(Touching {
@@ -1630,7 +1729,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                         )
                     },
                     (l, r),
-                    Ends::Near,
+                    x3::ends(2, Ends::Near, Ends::Closed),
                 );
                 let at = (lo + hi) / two;
                 if matches!(
@@ -1662,10 +1761,16 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                             };
                             // The outer end of each bracket, where the
                             // residual is still past the level.
-                            let (from, _) =
-                                sign_change(&|t| past(t, Sign::Positive), (l, at), Ends::Near);
-                            let (_, to) =
-                                sign_change(&|t| past(t, Sign::Negative), (at, r), Ends::Near);
+                            let (from, _) = sign_change(
+                                &|t| past(t, Sign::Positive),
+                                (l, at),
+                                x3::ends(3, Ends::Near, Ends::Closed),
+                            );
+                            let (_, to) = sign_change(
+                                &|t| past(t, Sign::Negative),
+                                (at, r),
+                                x3::ends(3, Ends::Near, Ends::Closed),
+                            );
                             // All three by the touch's one count of turns.
                             let turns = turn.near_turns(at, mid);
                             let on_its_turn = |t: T| {
@@ -1736,7 +1841,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     },
                 });
                 match past {
-                    Past::Where(passed) if !passed(window) => Step::Stop(None),
+                    Past::Where(passed) if !passed(window) && !x3::mutant(6) => Step::Stop(None),
                     _ => Step::Settled,
                 }
             }

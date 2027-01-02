@@ -3252,6 +3252,15 @@ pub enum MissSource {
 }
 
 impl MarginDiag {
+    /// Review probe (not for merge).
+    pub(crate) fn x3_ends(&self) -> (f64, f64) {
+        match self.0 {
+            Reading::Value(v, ..) => (v, v),
+            Reading::Enclosure { lo, hi, .. } => (lo, hi),
+            Reading::Invalid => (f64::NAN, f64::NAN),
+        }
+    }
+
     /// A poisoned margin.
     pub const INVALID: Self = Self(Reading::Invalid);
 

@@ -701,7 +701,7 @@ impl<N: Names, T: Decide> Sweep<'_, N, T> {
         if start == end || start == Sign::Zero || end == Sign::Zero {
             return None;
         }
-        let (lo, hi) = sign_change(&|phi| Side::of(slope(phi), start), (from, to), Ends::Closed);
+        let (lo, hi) = sign_change(&|phi| Side::of(slope(phi), start), (from, to), crate::half_angle::x3::ends(5, Ends::Closed, Ends::Near));
         let half = (hi - lo) * T::from_f64(0.5);
         let r = self.read(far, geom_core::mid_param(lo, hi));
         let reach = self.reach(half);

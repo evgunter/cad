@@ -120,9 +120,20 @@ pub(crate) fn sign_change<T: Decide>(
     // `end` proved on its side and `open` not, on the way from `end` to `gap`.
     let near = |end: T, open: T| {
         ends == Ends::Near
+            && !crate::half_angle::x3::CLOSED.load(core::sync::atomic::Ordering::Relaxed)
             && geom_core::k_stats::prove_one_sided(
                 PieceRead::SignChangeNear,
-                Margin::of((gap - end).abs() * T::from_f64(NEAR) - (open - end).abs()),
+                Margin::of(
+                    (gap - end).abs()
+                        * T::from_f64(crate::half_angle::x3::share(
+                            if crate::half_angle::x3::mutant(11) {
+                                0.5
+                            } else {
+                                NEAR
+                            },
+                        ))
+                        - (open - end).abs(),
+                ),
                 STOPPED,
             )
             .prunes(SizedPass::NonNegative)
@@ -131,6 +142,9 @@ pub(crate) fn sign_change<T: Decide>(
     let (mut a, mut b) = (lo, gap);
     for _ in 0..HALVINGS {
         if near(a, b) {
+            if crate::half_angle::x3::mutant(9) {
+                a = b;
+            }
             break;
         }
         let Some(c) = between(a, b) else { break };
@@ -138,7 +152,7 @@ pub(crate) fn sign_change<T: Decide>(
     }
     let (mut c, mut d) = (gap, hi);
     for _ in 0..HALVINGS {
-        if near(d, c) {
+        if !crate::half_angle::x3::mutant(10) && near(d, c) {
             break;
         }
         let Some(m) = between(c, d) else { break };
