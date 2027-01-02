@@ -47,7 +47,7 @@ The rectangle is as the row says: 0 of 220 of ordinary shape lost at ±0.1; at a
 **1. A clear pair supersedes what it left open: held.**
 - `splice_where` drops escalations; verdicts and marks stay, so a guided replay still meets every decision that was made.
 - Each joint cleared over a box was read again at `f64` at its members: none was anything but clear.
-- From the other side, I took `f64` joints that are *not* clear (348 members, at 1e-9 and 1e-6) and read boxes about them: none was cleared.
+- From the other side, I took `f64` joints that are *not* clear (about 350 members, at 1e-9 and 1e-6) and read boxes about them: none was cleared.
 - No clear pair left the record open.
 - A refusal or a meeting keeps its readings: dropping either kind turns `a_pair_that_is_not_clear_keeps_what_it_left_open` red. Keeping them for a clear pair turns the outline row red.
 - I did not drive a guided replay of another size end to end. That it cannot be led to a clear rests on the above.
@@ -68,7 +68,7 @@ No false clear in any. *The oracle can see one*: with `roots_at` always true it 
 
 *The pair asked the other way round*: no clear came of it where either order has a crossing. Without it, the fuzz goes red for answering by order. The one order difference left between clear and undecided was 1 in 2,000 joints at 1e-6 and 1 in 3,000 ellipse pairs at `Interval`.
 
-*One thing to know*: six smooth joints of two arcs are clear, and cross only if the arc is moved to start exactly at its vertex, by up to 1.84 zeros. The stored curve does not cross. I do not count it.
+*One thing to know*: four smooth joints of two arcs are clear, and cross only if the arc is moved to start exactly at its vertex; the lobe is then up to 1.84 zeros deep in the three I measured. The stored curve does not cross. I do not count it.
 
 *Thin*: ellipse arcs at `Sym`, some 290 pairs in all, as each can take a minute.
 
