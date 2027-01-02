@@ -2840,9 +2840,12 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
             .ok()
             .flatten();
         let cut_ins = match cut_ins {
-            Some(cut_ins) => {
-                interior_cuts::closing_meridians((a, b), cut_ins, &event_pairs(&red), band)?
-            }
+            Some(cut_ins) => interior_cuts::closing_meridians(
+                (a, b),
+                cut_ins,
+                (&event_pairs(&red), &red.coincident),
+                band,
+            )?,
             None => None,
         };
         if let Some(cut_ins) = cut_ins {
@@ -2957,6 +2960,7 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The cut operands are other bodies than the caller's, with boxes of
     // their own.
     let (a2, b2) = (Indexed::fresh(a2, band), Indexed::fresh(b2, band));
+    let decls = &over_the_pieces(decls, cuts);
     let mut result = boolean_pipeline(op, &a2, &b2, decls, strategy, Pass::CutIn(cuts), tol)?;
     if let BooleanResult::Body(out) = &mut result {
         // A row names the cells of the op's inputs, not of the
@@ -2974,6 +2978,40 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         name_the_inputs_edges(&mut out.naming, cuts);
     }
     Ok(result)
+}
+
+/// **What an op was given of its operands' faces, over the pieces that a
+/// cut-in divided them into** ([`ChartCuts::divisions`]): each given pair is
+/// one of every piece of its faces. [`Glue::solids`] stays over the input's
+/// faces, whose pieces its reader follows ([`CameFrom`]).
+/// What a verdict says of a face's carrier holds of any part of the face.
+/// Whether a piece meets the other face is read where the faces meet, as it is
+/// of a piece that an earlier step of a fold left ([`super::nary`]).
+///
+/// A step of a fold decides no pair itself, so without this the piece that a
+/// cut made would be on nobody's carrier.
+fn over_the_pieces<T: geom_brep::ScalarLanes>(decls: &Glue<T>, [a, b]: &CutsPerOperand) -> Glue<T> {
+    let mut over = decls.clone();
+    // In the order made, so a piece of a piece is reached.
+    for &(piece, of) in &a.divisions {
+        let more: Vec<_> = (over.pairs.iter().filter(|p| p.a == of))
+            .map(|p| super::GluedPair {
+                a: piece,
+                ..p.clone()
+            })
+            .collect();
+        over.pairs.extend(more);
+    }
+    for &(piece, of) in &b.divisions {
+        let more: Vec<_> = (over.pairs.iter().filter(|p| p.b == of))
+            .map(|p| super::GluedPair {
+                b: piece,
+                ..p.clone()
+            })
+            .collect();
+        over.pairs.extend(more);
+    }
+    over
 }
 
 /// **The operand edges that `naming`'s rows name, read back from the cut
