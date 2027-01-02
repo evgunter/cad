@@ -534,11 +534,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let pip_vol = measured(&pipped).volume;
     let composed = body_of(&ev, die.composed, tol);
     let comp = measured(&composed);
-    assert_eq!(
-        pncad::topo::validate_geometric(&composed, tol),
-        Ok(()),
-        "the composed die is tier-3 valid"
-    );
     let (cf, ce, cv) = (
         composed.faces().count(),
         composed.edges().count(),

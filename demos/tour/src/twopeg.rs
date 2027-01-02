@@ -236,7 +236,7 @@ fn plate_with_pegs<S: Scalar>(tol: Tol) -> AtRestBody<S> {
         let want = plain + (i as f64 + 1.0) * stub;
         body = expect_seamed(
             "peg boss union (transverse curved)",
-            check(try_union(&body, &boss, tol), want, tol),
+            check(try_union(&body, &boss, tol), want),
             want,
         )
         .body;
@@ -319,7 +319,7 @@ pub fn build<S: Scalar>(tol: Tol) -> (AtRestBody<S>, AtRestBody<S>, BooleanBody<
     // each sit on one carrier by margin, so the union glues them.
     let mated = expect_seamed(
         "two-peg mate (M9-3: the mating plane, each peg fit, and the continuations)",
-        check(try_union(&p, &q, tol), V_MATED, tol),
+        check(try_union(&p, &q, tol), V_MATED),
         V_MATED,
     );
     // THE ADDITIVITY CLAIM, ASKED OF THREE KERNEL ANSWERS rather than of
@@ -445,7 +445,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::boolean("twopeg_mated", [0.62, 0.66, 0.72], mated.body),
+            SceneBody::finished("twopeg_mated", [0.62, 0.66, 0.72], mated.body),
             SceneBody::finished("twopeg_apart_p", [0.62, 0.66, 0.72], p_aside),
             SceneBody::finished("twopeg_apart_q", [0.78, 0.60, 0.42], q_aside),
         ],

@@ -136,12 +136,12 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, BooleanBody<S>, AtR
     let (h, t, c) = (h_prism::<S>(tol), t_prism::<S>(tol), c_prism::<S>(tol));
     let two = expect_seamed(
         "H x T intersect",
-        check(try_intersect(&h, &t, tol), V_2WAY, tol),
+        check(try_intersect(&h, &t, tol), V_2WAY),
         V_2WAY,
     );
     let three = expect_seamed(
         "C x (H x T) intersect",
-        check(try_intersect(&c, &two.body, tol), V_3WAY, tol),
+        check(try_intersect(&c, &two.body, tol), V_3WAY),
         V_3WAY,
     );
     (two, three, c)
@@ -197,7 +197,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // is commutative.
     expect_seamed(
         "(H x T) x C intersect",
-        check(try_intersect(&two.body, &c, tol), V_3WAY, tol),
+        check(try_intersect(&two.body, &c, tol), V_3WAY),
         V_3WAY,
     );
     // The shadow PROOF renders (standalone, not montage panels): the
@@ -216,7 +216,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim,
             up: 'z',
         },
-        bodies: vec![SceneBody::boolean(
+        bodies: vec![SceneBody::finished(
             name,
             [0.80, 0.44, 0.30],
             three.body.clone(),
@@ -248,7 +248,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 azim: -50.0,
                 up: 'z',
             },
-            bodies: vec![SceneBody::boolean(
+            bodies: vec![SceneBody::finished(
                 "silhouette",
                 [0.85, 0.62, 0.28],
                 two.body,
@@ -271,7 +271,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 azim: -50.0,
                 up: 'z',
             },
-            bodies: vec![SceneBody::boolean(
+            bodies: vec![SceneBody::finished(
                 "silhouette3",
                 [0.80, 0.44, 0.30],
                 three.body,

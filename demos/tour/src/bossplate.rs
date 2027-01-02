@@ -164,8 +164,6 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             azim: -55.0,
             up: 'z',
         },
-        // A transverse curved union that declares no contacts, which plain
-        // tier 3 holds ([`crate::declares_no_contacts`]).
         bodies: vec![SceneBody::finished(
             "bossplate",
             [0.85, 0.55, 0.25],

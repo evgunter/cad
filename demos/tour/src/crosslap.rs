@@ -36,7 +36,7 @@ fn beam_a<S: Scalar>(tol: Tol) -> BooleanBody<S> {
     let cutter = slab((1.75, 2.25), (1.5, 2.5), (0.25, 0.75), tol);
     expect_seamed(
         "beam A notch subtract",
-        check(try_subtract(&beam, &cutter, tol), BEAM_VOL - NOTCH_VOL, tol),
+        check(try_subtract(&beam, &cutter, tol), BEAM_VOL - NOTCH_VOL),
         BEAM_VOL - NOTCH_VOL,
     )
 }
@@ -48,7 +48,7 @@ fn beam_b<S: Scalar>(tol: Tol) -> BooleanBody<S> {
     let cutter = slab((1.5, 2.5), (1.75, 2.25), (-0.25, 0.25), tol);
     expect_seamed(
         "beam B notch subtract",
-        check(try_subtract(&beam, &cutter, tol), BEAM_VOL - NOTCH_VOL, tol),
+        check(try_subtract(&beam, &cutter, tol), BEAM_VOL - NOTCH_VOL),
         BEAM_VOL - NOTCH_VOL,
     )
 }
@@ -73,7 +73,7 @@ pub(crate) fn build<S: Scalar>(
     // additivity (interiors disjoint).
     let glued = expect_seamed(
         "mated union (the join)",
-        check(try_union(&a.body, &b.body, tol), expected, tol),
+        check(try_union(&a.body, &b.body, tol), expected),
         expected,
     );
     println!(
@@ -123,7 +123,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 azim: -60.0,
                 up: 'z',
             },
-            bodies: vec![SceneBody::boolean(
+            bodies: vec![SceneBody::finished(
                 "crosslap_glued",
                 [0.72, 0.53, 0.30],
                 glued.body,
@@ -147,7 +147,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::boolean("crosslap_exp_a", [0.72, 0.53, 0.30], a.body),
+                SceneBody::finished("crosslap_exp_a", [0.72, 0.53, 0.30], a.body),
                 SceneBody::finished("crosslap_exp_b", [0.55, 0.42, 0.65], b_lifted),
             ],
         },

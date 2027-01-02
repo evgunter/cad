@@ -129,18 +129,10 @@ pub enum Verdict<S: Scalar> {
     Empty,
 }
 
-pub fn check<S: Scalar>(
-    r: Result<BooleanResult<S>, BooleanError>,
-    expected: f64,
-    tol: Tol,
-) -> Verdict<S> {
+pub fn check<S: Scalar>(r: Result<BooleanResult<S>, BooleanError>, expected: f64) -> Verdict<S> {
     match r {
         Ok(BooleanResult::Body(b)) => {
-            let v = pncad::topo::mass_properties(&b.body, tol, crate::printed())
-                .expect("mass properties")
-                .enclosure
-                .volume
-                .f();
+            let v = volume(&b.body);
             if (v - expected).abs() <= 1e-9 {
                 Verdict::Good(b, v == expected)
             } else {

@@ -135,14 +135,9 @@ pub struct SceneBody {
 /// has to ask of it.
 enum Shape {
     /// The body as the verb or the evaluation that made it finished it.
-    /// It has passed tier 3, or 3′ with the contact records it holds,
-    /// and it is measured and exported on that finish.
-    Finished {
-        body: AtRestBody<f64>,
-        /// Whether it is a boolean's result, held to 3′ whether or not
-        /// its records declare a contact ([`SceneBody::boolean`]).
-        boolean: bool,
-    },
+    /// It is measured and exported on that finish, and held to tier 3′
+    /// against the contact records it holds.
+    Finished(AtRestBody<f64>),
     /// A body with no finish of its own, which the tour finishes.
     /// `contacts` are the records of the boolean that made it, for tier
     /// 3′.
@@ -172,20 +167,27 @@ impl SceneBody {
     /// The body itself.
     pub fn body(&self) -> &Body<f64> {
         match &self.shape {
-            Shape::Finished { body, .. } => body,
+            Shape::Finished(body) => body,
             Shape::Bare { body, .. } => body,
         }
     }
 
-    /// The contact records the body is held to tier 3′ against. `None`
-    /// is plain tier 3: a finished body that is no
-    /// [`SceneBody::boolean`] and whose records declare no contact
-    /// ([`declares_no_contacts`]), or a bare one handed over with none.
+    /// The body as the door that made it finished it, where the scene
+    /// handed it over so ([`SceneBody::finished`]).
+    pub fn finish(&self) -> Option<&AtRestBody<f64>> {
+        match &self.shape {
+            Shape::Finished(body) => Some(body),
+            Shape::Bare { .. } => None,
+        }
+    }
+
+    /// The contact records the body is held to tier 3′ against: a
+    /// finished body's own, or those a bare one was handed over with.
+    /// `None` is a bare body handed over with none, which takes plain
+    /// tier 3.
     pub fn contacts(&self) -> Option<&ContactRecords> {
         match &self.shape {
-            Shape::Finished { body, boolean } => {
-                Some(body.records()).filter(|contacts| *boolean || !declares_no_contacts(contacts))
-            }
+            Shape::Finished(body) => Some(body.records()),
             Shape::Bare { contacts, .. } => contacts.as_ref(),
         }
     }
@@ -249,29 +251,13 @@ impl SceneBody {
         }
     }
 
-    /// **A body as the door that made it finished it**: a verb's or an
-    /// evaluation's. The tour takes its finish as it is and does not run
-    /// the gate again. Where its records declare contacts, it is held to
-    /// tier 3′ against them.
+    /// **A body as the door that made it finished it**: a verb's, a
+    /// boolean's or an evaluation's. The tour takes its finish as it is,
+    /// does not run the gate again, and holds the body to tier 3′ against
+    /// the records it holds. Records that declare no contact are a claim
+    /// too: the census then holds the body to touching itself nowhere.
     fn finished(name: impl Into<String>, color: [f64; 3], body: AtRestBody<f64>) -> Self {
-        let shape = Shape::Finished {
-            body,
-            boolean: false,
-        };
-        Self::new(name, color, shape)
-    }
-
-    /// **A boolean's result as the boolean finished it**, held to tier 3′
-    /// against the records it holds. Records that declare no contact are
-    /// a claim too: the census then holds the body to touching itself
-    /// nowhere. A curved result that declares none is a
-    /// [`Self::finished`] one ([`declares_no_contacts`]).
-    fn boolean(name: impl Into<String>, color: [f64; 3], body: AtRestBody<f64>) -> Self {
-        let shape = Shape::Finished {
-            body,
-            boolean: true,
-        };
-        Self::new(name, color, shape)
+        Self::new(name, color, Shape::Finished(body))
     }
 
     /// A boolean RESULT that no longer has its finish: validated at tier
@@ -475,16 +461,6 @@ struct ManifestBody {
     transparency: u8,
 }
 
-/// Whether a boolean result declares no contacts, which is how its
-/// body is routed: a TRANSVERSE curved boolean declares none and takes
-/// plain tier 3, because the 3′ census is exact-on-planar by ruling
-/// (C12.4/OQ5: a TOUCHING curved result refuses there — pinned in
-/// `sweep/tests/m5_pr9_boss_union.rs`); a result that declares some
-/// takes 3′ with them.
-fn declares_no_contacts(contacts: &ContactRecords) -> bool {
-    contacts.cell_pairs().next().is_none()
-}
-
 /// What a user sees taking a hollow body through STEP: the export, and
 /// the re-import, which ships one solid with the same shell roles.
 pub struct StepRoundTrip {
@@ -608,7 +584,7 @@ pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
 pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (Cow<'_, AtRestBody<f64>>, bool) {
     let label = &sb.name;
     let (body, contacts, at_rest) = match &sb.shape {
-        Shape::Finished { body, .. } => return (Cow::Borrowed(body), false),
+        Shape::Finished(body) => return (Cow::Borrowed(body), false),
         Shape::Bare {
             body,
             contacts,
@@ -651,9 +627,10 @@ fn run_body(
 
     // Tier 3 / 3′, once: the finished body ([`finished`], the scene's own
     // where it handed one over) is what the tour measures, meshes and
-    // exports. A boolean result's records are then held to 3′
+    // exports. Its contact records are then held to 3′
     // (`validate_pseudomanifold`, the census from the finish's kept
-    // verdict); everything else stands on the plain geometric gate.
+    // verdict); a bare body handed over with none stands on the plain
+    // geometric gate.
     // The measurement continues the finish's own certificate
     // (`AtRestBody::measure`), so a body is measured by the gate it
     // passed and not a second time after it.
@@ -696,7 +673,7 @@ fn run_body(
          {s} shell(s) -> genus {genus}; validation: {}",
         match (sb.contacts().is_some(), sb.is_at_rest()) {
             (true, true) => "tiers 1-2 + 3' AT REST, against the census's at-rest records",
-            (true, false) => "tiers 1-2 + 3' on the RESULT body with its declared contacts",
+            (true, false) => "tiers 1-2 + 3' with the contacts its records declare",
             (false, _) => "tiers 1-3 (structural, closed-solid census, geometric/+V)",
         }
     );
