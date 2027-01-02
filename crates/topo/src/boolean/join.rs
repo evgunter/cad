@@ -5995,7 +5995,7 @@ pub(super) fn beside_line<T: crate::props::AtRestPolicy>(
         Ok(Err(why)) => return refused(why),
         Err(e) => return Rung::Aborts(Err(e)),
     };
-    let len = within_its_bend(body, face, mid, len);
+    let _ = within_its_bend(body, face, mid, len);
     let left = crate::stands::inward(normal, d.normalize());
     let into = match way {
         Across::Left => left,
