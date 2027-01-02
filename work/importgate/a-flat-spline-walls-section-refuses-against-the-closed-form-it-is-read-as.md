@@ -6,7 +6,7 @@ status: closed
 opened: 2026-12-27
 priority: P1
 cost: M
-closed: 2026-12-27
+closed: 2027-01-02
 ---
 
 Found by the draw of PR 11743 (2026-12-27): one body of 18 at ε 1e-6, of 51 at

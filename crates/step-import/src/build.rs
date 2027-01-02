@@ -5536,7 +5536,6 @@ mod tests {
         ];
         for (what, lean, at, by) in false_prints {
             let refused = read(lean, &at, by).map_err(|e| e.render());
-            println!("{what}: {refused:?}");
             assert!(refused.is_err(), "{what}: {refused:?}");
         }
     }
@@ -5545,7 +5544,8 @@ mod tests {
     /// rod cut beside its side, in two lines, and a cone cut beside its apex, in
     /// the two branches of a hyperbola. Where the two are 8 ε apart, inside the
     /// band's escalation, the curve is taken for neither, and beside the lines
-    /// it says that no tube holds one of them alone; where they are 200 ε apart it is its own.
+    /// it says that no tube holds one of them alone; where they are 200 ε apart
+    /// it is its own.
     ///
     /// The lines are the section itself, and a hyperbola is built as a fit.
     ///
