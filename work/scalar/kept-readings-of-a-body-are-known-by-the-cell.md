@@ -10,14 +10,16 @@ refs: [11000]
 ---
 
 `docs/DESIGN.md` `[failure]` has a kept result charged once in a question, known by its content.
-The count (`geom_core::work`) does that for the memos and for what curves and surfaces keep. Four
+The count (`geom_core::work`) does that for the memos and for what curves and surfaces keep. Five
 readings that can outlive an operation are known by the cell or the derivation that made them:
 
 - a finished body's face boxes, `HeldBoxes` in `crates/topo/src/face_boxes.rs`, and the ring
   boxes in them, `FaceBoxes::ringed`;
 - an edge's certificate, `Proof::recorded` in `crates/geom-brep/src/locus_certificate.rs`, and a
   pcurve row's (`run_replayable` in `crates/geom-brep/src/pcurve_cache.rs`);
-- a `⊔`'s gate, `Gated::run` in `crates/topo/src/finish.rs`.
+- a `⊔`'s gate, `Gated::run` in `crates/topo/src/finish.rs`;
+- the extent of a cover's meet or hull, `Operands::extent` in `crates/geom/src/cover.rs`, whose
+  covers a finished body's boxes hold.
 
 Each is charged, once in a question, at what it costs from nothing. What is wrong is only which
 two are one: a question that reads two equal bodies pays twice where they were built apart, and
