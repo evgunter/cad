@@ -7782,7 +7782,7 @@ mod tests {
         }
         // Agreed with, and off the third surface by 3 ε.
         assert!(!corner.proves(at));
-        assert!(root_or_crossing(&corner, at).unwrap().distance(at) <= 0.0);
+        assert!(root_or_crossing(&corner, at).unwrap().equals_exactly(at));
     }
 
     /// **A section is read at the file's band before the run's**: a drill's
