@@ -8520,6 +8520,141 @@ fn sketch_number<P>(
     Ok((id, drawn, tolerance))
 }
 
+/// [`DocEdit::DefineVar`] on `new`, a copy of `doc`.
+fn define_var<P: Clone + crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    var: &VarRef,
+    def: &VarDecl,
+    fresh: &[FreshEntry],
+    tol: Tol,
+) -> Result<EditRecord, EditError> {
+    let Some(id) = doc.resolve_var(var) else {
+        return Err(EditError::UnknownVar {
+            var: var.clone(),
+            door: CarryForwardDoor::Definition,
+        });
+    };
+    let spoken = doc.spoken_var(id);
+    refuse_output(doc, id, CarryForwardDoor::Definition)?;
+    // The kind first: a definition of another kind is refused
+    // whatever it reads, and what it reads is asked after.
+    let kind = doc.var(id).map_or(def.kind(), Var::kind);
+    if def.kind() != kind {
+        return Err(EditError::VarKindFixed {
+            var: spoken,
+            kind,
+            offered: def.kind(),
+        });
+    }
+    let lowering = Lowering::start(new, fresh)?;
+    let def = lower_decl(new, &lowering, &spoken, def)?;
+    let record = match def {
+        WrittenDef::Free(value) => write_free(new, id, &spoken, value)?,
+        WrittenDef::Defined(_)
+        | WrittenDef::Index(_)
+        | WrittenDef::Source(_)
+        | WrittenDef::Threads(_)
+        | WrittenDef::Size(_)
+        | WrittenDef::Text(_)
+        | WrittenDef::Font(_) => {
+            check_var_def(&spoken, &def)?;
+            // A binder's first index declared after another index
+            // joins that index's binder, which yields what it
+            // yielded (D10 `[repetition]`).
+            let carried: Vec<VarId> = match (doc.var(id).map(Var::def), &def) {
+                (Some(VarDef::Index(held)), WrittenDef::Index(written))
+                    if written.after().is_some() =>
+                {
+                    match &held.seat {
+                        crate::IndexSeat::Binder { yields } => yields.clone(),
+                        crate::IndexSeat::After(_) => Vec::new(),
+                    }
+                }
+                _ => Vec::new(),
+            };
+            new.vars_mut().insert(id, Var::written(def));
+            if !carried.is_empty()
+                && let Some(binder) = new.binder_of(id)
+                && let Some(VarDef::Index(index)) = new.var(binder).map(Var::def)
+            {
+                let mut index = index.clone();
+                if let crate::IndexSeat::Binder { yields } = &mut index.seat {
+                    for y in carried {
+                        if !yields.contains(&y) {
+                            yields.push(y);
+                        }
+                    }
+                }
+                new.vars_mut()
+                    .insert(binder, Var::written(WrittenDef::Index(index)));
+            }
+            check_definition(new, id, tol)?;
+            EditRecord {
+                minted: None,
+                minted_constraints: Vec::new(),
+                minted_var: None,
+                structural: is_structural(kind),
+                fresh: Vec::new(),
+                outputs: Vec::new(),
+            }
+        }
+        WrittenDef::Select(..)
+        | WrittenDef::Pose(..)
+        | WrittenDef::Pose2(..)
+        | WrittenDef::Pick(..)
+        | WrittenDef::Sketched(..) => {
+            unreachable!("a declaration lowers to no selection, pose, line, pick or sketch")
+        }
+    };
+    if let Some(number) = doc.sketched(id) {
+        made_ordinary(doc, new, id, number.profile);
+    }
+    Ok(EditRecord {
+        fresh: lowering.finish(new)?,
+        ..record
+    })
+}
+
+/// [`DocEdit::SetVarUnit`] on `new`, a copy of `doc`.
+fn set_var_unit<P: Clone + crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &mut Doc<P>,
+    var: &VarRef,
+    unit: crate::expr::UnitSym,
+) -> Result<EditRecord, EditError> {
+    if let Some((id, held)) = doc
+        .resolve_var(var)
+        .and_then(|id| Some((id, *doc.sketched(id)?)))
+    {
+        if unit.measures() != held.dim() {
+            return Err(EditError::VarUnitMismatch {
+                var: doc.spoken_var(id),
+                unit: unit.measures(),
+                declared: held.dim(),
+            });
+        }
+        let written = WrittenDef::Sketched(crate::Sketched { unit: unit, ..held });
+        new.vars_mut().insert(id, Var::written(written));
+        return Ok(unminted(false));
+    }
+    let (id, spoken, declared) = standing_var(doc, var, CarryForwardDoor::Notation)?;
+    // THE carry-forward, over the notation. Both reasons it
+    // can refuse are the DOOR's — this routes them, and decides
+    // neither.
+    let written = declared.with_display_unit(unit).map_err(|why| match why {
+        DisplayUnitRefusal::CountHasNoNotation => EditError::VarCountHasNoUnit {
+            var: spoken.clone(),
+        },
+        DisplayUnitRefusal::Mismatch { unit, declared } => EditError::VarUnitMismatch {
+            var: spoken.clone(),
+            unit,
+            declared,
+        },
+    })?;
+    write_free(new, id, &spoken, written)
+}
+
 /// Writes `values` as those that `profile` read when it was drawn.
 fn write_values<P>(
     new: &mut Doc<P>,
@@ -11849,93 +11984,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 outputs: Vec::new(),
             }
         }
-        DocEdit::DefineVar { var, def, fresh } => {
-            let Some(id) = doc.resolve_var(var) else {
-                return Err(EditError::UnknownVar {
-                    var: var.clone(),
-                    door: CarryForwardDoor::Definition,
-                });
-            };
-            let spoken = doc.spoken_var(id);
-            refuse_output(doc, id, CarryForwardDoor::Definition)?;
-            // The kind first: a definition of another kind is refused
-            // whatever it reads, and what it reads is asked after.
-            let kind = doc.var(id).map_or(def.kind(), Var::kind);
-            if def.kind() != kind {
-                return Err(EditError::VarKindFixed {
-                    var: spoken,
-                    kind,
-                    offered: def.kind(),
-                });
-            }
-            let lowering = Lowering::start(new, fresh)?;
-            let def = lower_decl(new, &lowering, &spoken, def)?;
-            let record = match def {
-                WrittenDef::Free(value) => write_free(new, id, &spoken, value)?,
-                WrittenDef::Defined(_)
-                | WrittenDef::Index(_)
-                | WrittenDef::Source(_)
-                | WrittenDef::Threads(_)
-                | WrittenDef::Size(_)
-                | WrittenDef::Text(_)
-                | WrittenDef::Font(_) => {
-                    check_var_def(&spoken, &def)?;
-                    // A binder's first index declared after another index
-                    // joins that index's binder, which yields what it
-                    // yielded (D10 `[repetition]`).
-                    let carried: Vec<VarId> = match (doc.var(id).map(Var::def), &def) {
-                        (Some(VarDef::Index(held)), WrittenDef::Index(written))
-                            if written.after().is_some() =>
-                        {
-                            match &held.seat {
-                                crate::IndexSeat::Binder { yields } => yields.clone(),
-                                crate::IndexSeat::After(_) => Vec::new(),
-                            }
-                        }
-                        _ => Vec::new(),
-                    };
-                    new.vars_mut().insert(id, Var::written(def));
-                    if !carried.is_empty()
-                        && let Some(binder) = new.binder_of(id)
-                        && let Some(VarDef::Index(index)) = new.var(binder).map(Var::def)
-                    {
-                        let mut index = index.clone();
-                        if let crate::IndexSeat::Binder { yields } = &mut index.seat {
-                            for y in carried {
-                                if !yields.contains(&y) {
-                                    yields.push(y);
-                                }
-                            }
-                        }
-                        new.vars_mut()
-                            .insert(binder, Var::written(WrittenDef::Index(index)));
-                    }
-                    check_definition(new, id, tol)?;
-                    EditRecord {
-                        minted: None,
-                        minted_constraints: Vec::new(),
-                        minted_var: None,
-                        structural: is_structural(kind),
-                        fresh: Vec::new(),
-                        outputs: Vec::new(),
-                    }
-                }
-                WrittenDef::Select(..)
-                | WrittenDef::Pose(..)
-                | WrittenDef::Pose2(..)
-                | WrittenDef::Pick(..)
-                | WrittenDef::Sketched(..) => {
-                    unreachable!("a declaration lowers to no selection, pose, line, pick or sketch")
-                }
-            };
-            if let Some(number) = doc.sketched(id) {
-                made_ordinary(doc, new, id, number.profile);
-            }
-            EditRecord {
-                fresh: lowering.finish(new)?,
-                ..record
-            }
-        }
+        DocEdit::DefineVar { var, def, fresh } => define_var(doc, new, var, def, fresh, tol)?,
         DocEdit::SetVarValue { var, value } => {
             let (id, spoken, declared) = standing_var(doc, var, CarryForwardDoor::Value)?;
             // THE carry-forward: the definition is read off the
@@ -11950,41 +11999,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             };
             write_free(new, id, &spoken, written)?
         }
-        DocEdit::SetVarUnit { var, unit } => {
-            if let Some((id, held)) = doc
-                .resolve_var(var)
-                .and_then(|id| Some((id, *doc.sketched(id)?)))
-            {
-                if unit.measures() != held.dim() {
-                    return Err(EditError::VarUnitMismatch {
-                        var: doc.spoken_var(id),
-                        unit: unit.measures(),
-                        declared: held.dim(),
-                    });
-                }
-                let written = WrittenDef::Sketched(crate::Sketched {
-                    unit: *unit,
-                    ..held
-                });
-                new.vars_mut().insert(id, Var::written(written));
-                return Ok(unminted(false));
-            }
-            let (id, spoken, declared) = standing_var(doc, var, CarryForwardDoor::Notation)?;
-            // THE carry-forward, over the notation. Both reasons it
-            // can refuse are the DOOR's — this routes them, and decides
-            // neither.
-            let written = declared.with_display_unit(*unit).map_err(|why| match why {
-                DisplayUnitRefusal::CountHasNoNotation => EditError::VarCountHasNoUnit {
-                    var: spoken.clone(),
-                },
-                DisplayUnitRefusal::Mismatch { unit, declared } => EditError::VarUnitMismatch {
-                    var: spoken.clone(),
-                    unit,
-                    declared,
-                },
-            })?;
-            write_free(new, id, &spoken, written)?
-        }
+        DocEdit::SetVarUnit { var, unit } => set_var_unit(doc, new, var, *unit)?,
         DocEdit::SetVarDistribution { var, distribution } => {
             let (id, spoken, declared) = standing_var(doc, var, CarryForwardDoor::Annotation)?;
             // THE carry-forward, over the annotation.
