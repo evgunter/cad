@@ -22,9 +22,12 @@
 //!
 //! The walk reads **regions**: a rectangle of the chart and the cut's
 //! cells over it, each restricted to its part. A region the walk halves
-//! is one cell, halved across its longer way; a region grown about a
-//! crossing (below) may hold parts of up to four cells, across the cut's
-//! knot lines. Each is decided:
+//! is one cell, halved across its longer way, or across the other where it
+//! hardly moves across the line along that
+//! ([`geom_core::bisect::halve_along_u`]): a cell on a row that the line runs
+//! along stays as long as the row. A region grown about a crossing (below)
+//! may hold parts of up to four cells, across the cut's knot lines. Each is
+//! decided:
 //!
 //! - **No crossing** where every coefficient of one residual, over every
 //!   part, is decided past the band on one side
@@ -150,8 +153,11 @@
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::SizedPass;
+use geom_core::bisect::halve_along_u;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
+use geom_core::k_stats::{
+    OneSided, Wanting, decide, one_sided, prove_one_sided, rests_on_the_last, search_step,
+};
 use geom_core::spline::pieces::{binomial_pairs, binomials};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
@@ -215,7 +221,8 @@ const NARROW_DEPTH: usize = 64;
 const CLOSE_DEPTH: usize = 2 * 64;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
-/// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
+/// at tilts of 1e-3 rad with every cell halved across its longer side
+/// (2026-12-21), a reading that answers visits up to ~12 000.
 // work-bound: cap — the reading stops as `Unsettled::Spent`, and a boolean refuses on the stretch
 pub const CELL_VISITS: usize = 1 << 14;
 /// [`CELL_DEPTH`], as the refusal that spends it holds it.
@@ -436,7 +443,8 @@ impl Pending {
 
 /// Every value read on one side ([`Read::side_as`], under `name` past
 /// the band or under `proved` on the sign): that side, or `None`, with
-/// the first decision in the gap.
+/// the first decision in the gap. `None` is a step of the walk
+/// ([`search_step`]): the region is read another way, cut or refused.
 fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
     name: N,
     proved: P,
@@ -444,22 +452,24 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
     read: Read,
     wanting: &mut Wanting,
 ) -> Option<Sign> {
-    let mut side = None;
-    for x in values {
-        let at = read.side_as(name, proved, x);
-        let shown = at.prunes(SizedPass::NonZero);
-        match shown {
-            Some(s) if side.is_none_or(|k| k == s) => {
-                side = Some(s);
-            }
-            Some(_) => return None,
-            None => {
-                wanting.note(&at);
-                return None;
+    search_step(name, || {
+        let mut side = None;
+        for x in values {
+            let at = read.side_as(name, proved, x);
+            let shown = at.prunes(SizedPass::NonZero);
+            match shown {
+                Some(s) if side.is_none_or(|k| k == s) => {
+                    side = Some(s);
+                }
+                Some(_) => return None,
+                None => {
+                    wanting.note(&at);
+                    return None;
+                }
             }
         }
-    }
-    side
+        side
+    })
 }
 
 /// The least and greatest of `values`.
@@ -787,18 +797,23 @@ impl<T: Decide> Walk<T> {
     fn within(&self, region: &Region<T>, pending: &mut Pending) -> bool {
         let Frame { n1, n2, .. } = self.frame;
         for n in [n1, n2] {
-            let mut wanting = Wanting::default();
-            let past = self.points(region).any(|x| {
-                let at = one_sided(
-                    SplineFaceRead::PastTheBand,
-                    Margin::of(x.dot(n)),
-                    self.band,
-                    "a proof: a region with no coefficient shown past the band is refused on it",
-                );
-                wanting.note(&at);
-                at.prunes(SizedPass::NonZero).is_some()
+            // A coefficient past the band says only that this residual does
+            // not hold the region: the next is read, or the region is cut.
+            let held = search_step(SplineFaceRead::PastTheBand, || {
+                let mut wanting = Wanting::default();
+                let past = self.points(region).any(|x| {
+                    let at = one_sided(
+                        SplineFaceRead::PastTheBand,
+                        Margin::of(x.dot(n)),
+                        self.band,
+                        "a proof: a region with no coefficient shown past the band is refused on it",
+                    );
+                    wanting.note(&at);
+                    at.prunes(SizedPass::NonZero).is_some()
+                });
+                (!past).then_some(wanting)
             });
-            if !past {
+            if let Some(wanting) = held {
                 pending.sides = pending.sides.then(wanting);
                 return true;
             }
@@ -989,6 +1004,19 @@ impl<T: Decide> Walk<T> {
             }
         }
         (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
+    }
+
+    /// Whether an undecided cell is halved along `u`: across its longer way,
+    /// unless it hardly moves across the line along that ([`halve_along_u`]).
+    /// How far it moves across the line is how far the two residuals vary
+    /// together: both are metres, along unit normals square to the line and to
+    /// each other, and against one band. So where one varies along `u` and the
+    /// other along `v`, the cell is halved each way in turn.
+    fn halved_along_u(&self, cell: &Cell<T>) -> bool {
+        let d = self.frame.d;
+        let d = [d.x, d.y, d.z].map(|c| c.middle().unwrap_or(0.0));
+        let across = cell.ways(self.pu, self.pv, d);
+        halve_along_u(across, cell.longer_along_u(self.pu, self.pv))
     }
 
     /// The cell cut at `fraction` across its longer way, or its shorter
@@ -1245,18 +1273,18 @@ fn boundary_parity<T: Decide>(
         |[a, b, w]| [T::zero() - a, T::zero() - b, w],
         |[a, b, w]| [T::zero() - b, a, w],
     ];
-    'frame: for turn in frames {
-        let mut parity = false;
-        for row in &rows {
-            let row: Vec<[T; 3]> = row.iter().map(|&h| turn(h)).collect();
-            match row_parity(&row, read, 0, wanting) {
-                Some(odd) => parity ^= odd,
-                None => continue 'frame,
+    // A ray with a row it does not read is given up whole, the rows that it
+    // did read with it, for the next.
+    frames.into_iter().find_map(|turn| {
+        search_step(LinePatchRead::Winding, || {
+            let mut parity = false;
+            for row in &rows {
+                let row: Vec<[T; 3]> = row.iter().map(|&h| turn(h)).collect();
+                parity ^= row_parity(&row, read, 0, wanting)?;
             }
-        }
-        return Some(parity);
-    }
-    None
+            Some(parity)
+        })
+    })
 }
 
 /// How often a rational row `(x, y, w)` crosses the ray `y = 0, x > 0`,
@@ -1590,7 +1618,9 @@ fn walk<T: Decide>(
         measure.visits += 1;
         measure.depth = measure.depth.max(cell.depth);
         if visits > CELL_VISITS {
-            let _ = cut_for.rests();
+            if cut_for.rests().is_none() {
+                rests_on_the_last(LinePatchRead::Winding);
+            }
             return Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(
                 Allowed::fixed(VISITS_CAP).ran_out(CELL_VISITS),
             ))));
@@ -1756,10 +1786,15 @@ fn undecided<T: Decide>(
     }
     let wide = floor >= 0.5 * walk.band.zero();
     if let Some(why) = stopped(wide, cell.depth) {
+        if pending.all().undecided().is_none() {
+            // Its boundary has decided sides on both hands.
+            rests_on_the_last(LinePatchRead::Winding);
+        }
         unread.push(stretch(walk, &Region::of(cell), pending, why));
         return Ok(());
     }
-    let (a, b) = walk.halves(&cell, Fraction::Half, false);
+    let along_u = walk.halved_along_u(&cell);
+    let (a, b) = cell.split_at(walk.pu, walk.pv, along_u, Fraction::Half);
     let before = pending.all();
     stack.push((b, before));
     stack.push((a, before));
@@ -1836,6 +1871,7 @@ fn stretch<T: Decide>(
     let sent = if sent.may_settle() {
         sent
     } else {
+        sent.rests_in_samples();
         Wanting::default()
     };
     let sided = sides.undecided().is_some();
@@ -2178,6 +2214,48 @@ mod rows {
         );
     }
 
+    /// **A line along a wall's straight row is a graze**, read in few cells: a
+    /// stretch with no crossing where it is within the band of the row, and
+    /// nothing where it is 30 ε off, on whichever side, on a wall of 1 mm, 1 m
+    /// or 100 m. The row's ends are exact or an ulp off, so the line runs along
+    /// it or crosses it at a rounding's slope, and it starts on the wall or
+    /// before it. Mutant: cells halved across their longer way (all but the
+    /// exact ends run out of cells).
+    #[test]
+    fn a_line_along_a_straight_row_is_a_graze() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let poses = [1e-3, 1.0, 100.0].into_iter().flat_map(|size| {
+            let ulps = [0.0, f64::EPSILON, -f64::EPSILON];
+            ulps.into_iter().map(move |ulp| (size, size * (1.0 + ulp)))
+        });
+        for (size, end) in poses {
+            let mut control = Vec::new();
+            for (y, x) in [(-size, end), (size, size)] {
+                for (dx, z) in [(0.0, 0.0), (0.75, 1.0), (0.0, 2.0)] {
+                    control.push(Point3::new(x + dx * size, y, z * size));
+                }
+            }
+            let wall = NurbsSurface::new(knots(1), knots(2), control, vec![1.0; 6]).unwrap();
+            for off in [0.0, 0.5, -0.5, 3.0, -3.0, 30.0, -30.0] {
+                for (dx, dz) in [(1.0, 0.0), (0.0, 1.0), (0.8, -0.6)] {
+                    for start in [-1.0, -1.5] {
+                        let o = [end + off * eps * dx, start * size, off * eps * dz];
+                        let l = line(o, [0.0, 1.0, 0.0]);
+                        let mut m = Measure::default();
+                        let got = read_measured(&l, (0.0, 3.5 * size), &wall, band, &mut m);
+                        let what =
+                            format!("{size}, {end:?}, {off} eps by {dx}, {dz}: {got:?}, {m:?}");
+                        let graze = matches!(&got, Err(PatchRefusal::Stretches { found, .. }) if found.is_empty());
+                        let clear = matches!(&got, Ok(found) if found.is_empty());
+                        assert!(if off.abs() < 30.0 { graze } else { clear }, "{what}");
+                        assert!(m.visits < 400, "{what}");
+                    }
+                }
+            }
+        }
+    }
+
     /// **A reading's record holds the crossings it found and none of its
     /// regions**: the two verdicts that place each crossing inside the span,
     /// at a point and over a box whose regions are its own; and a reading
@@ -2391,7 +2469,9 @@ mod rows {
             .collect();
         let bowl = NurbsSurface::new(knots(2), knots(2), control, vec![1.0; 9]).unwrap();
         let tight = Band::new(1e-9, 1.0001e-9).unwrap();
-        let touch = line([-1.0, 0.1, 0.01], [1.0, 0.0, 0.0]);
+        // Across both of the chart's directions alike: along the touch no way of
+        // halving leaves the cells long.
+        let touch = line([-0.6, -0.8, 0.02], [1.0, 1.0, 0.0]);
         let got = read_measured(&touch, (0.0, 2.0), &bowl, tight, &mut Measure::default());
         let Err(PatchRefusal::Whole(MeetFault::Unsettled(Unsettled::Spent(cap)))) = got else {
             panic!("a touch is walked past its cells: {got:?}")
@@ -2663,5 +2743,120 @@ mod rows {
         }
         assert!(read_whole > 10 && refused > 5);
         assert_eq!((wrong, stopped), (0, 0), "members read otherwise, refused");
+    }
+}
+
+/// **A step that settles nothing is no judged sample, a side that a region
+/// stands on is, and so is the reading that a refusal rests on**
+/// ([`search_step`]).
+#[cfg(all(test, feature = "probe"))]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod step_rows {
+    use super::*;
+    use geom_core::decision::Decision as _;
+    use geom_core::k_stats::{MarginSample, Probe, SampleOutcome, start_recording, take_samples};
+
+    fn band(zero: f64) -> Band {
+        Band::new(zero, 10.0 * zero).unwrap()
+    }
+
+    /// `z = x² + y²` over a unit square about the origin.
+    fn bowl() -> NurbsSurface<Probe> {
+        let knots = || {
+            let ends = core::num::NonZeroUsize::new(3).unwrap();
+            geom_core::spline::Knots::new(vec![(0.0, ends), (1.0, ends)], 2).unwrap()
+        };
+        let row = [(-0.5, 0.25), (0.0, -0.25), (0.5, 0.25)];
+        let control: Vec<Point3<f64>> = (row.iter())
+            .flat_map(|x| row.map(|y| Point3::new(x.0, y.0, x.1 + y.1)))
+            .collect();
+        NurbsSurface::new(knots(), knots(), control, vec![1.0; 9])
+            .unwrap()
+            .fixture_at(Probe)
+    }
+
+    /// The bowl read along `x` at `y = 0.1` and height `z`, at the band of
+    /// `zero`: what it answers, and its samples.
+    fn along(z: f64, zero: f64) -> (Result<usize, PatchRefusal<Probe>>, Vec<MarginSample>) {
+        let line = geom::Line {
+            origin: Point3::new(-1.0, 0.1, z).map(Probe),
+            dir: geom_core::UnitVec3::along(Vec3::new(Probe(1.0), Probe(0.0), Probe(0.0))),
+        };
+        let span = (Probe(0.0), Probe(2.0));
+        start_recording();
+        let got = read_measured(&line, span, &bowl(), band(zero), &mut Measure::default());
+        (got.map(|found| found.len()), take_samples())
+    }
+
+    fn winding(s: &MarginSample) -> bool {
+        LinePatchRead::of(s.predicate) == Some(LinePatchRead::Winding)
+    }
+
+    fn past_the_band(s: &MarginSample) -> bool {
+        SplineFaceRead::of(s.predicate) == Some(SplineFaceRead::PastTheBand)
+    }
+
+    /// The least margin of a judged side among `samples`, and how many were
+    /// set aside.
+    fn judged(samples: &[MarginSample], of: fn(&MarginSample) -> bool) -> (f64, usize) {
+        let mine = || samples.iter().filter(|s| of(s));
+        let least = mine()
+            .filter(|s| {
+                matches!(
+                    s.outcome,
+                    SampleOutcome::Definite(Sign::Positive | Sign::Negative)
+                )
+            })
+            .fold(f64::INFINITY, |least, s| least.min(s.margin.abs()));
+        let aside = mine().filter(|s| s.outcome == SampleOutcome::NotShown);
+        (least, aside.count())
+    }
+
+    /// Red where a side that a region is read by is set aside, which would
+    /// hide a wrong one: a hundred escalations is the window that
+    /// `tools/k-lint`'s rule 2 flags in.
+    #[test]
+    fn a_side_settled_near_the_band_stays_judged() {
+        // The line dips `4e-8` into the bowl, a chord `4e-4` long: its two
+        // crossings are read with sides decided near the band.
+        let (got, samples) = along(0.01 + 4e-8, 1e-9);
+        assert!(matches!(got, Ok(2)), "{got:?}");
+        let near = 100.0 * band(1e-9).escalate();
+        for (of, what) in [
+            (winding as fn(&MarginSample) -> bool, "winding"),
+            (past_the_band, "past the band"),
+        ] {
+            let (least, aside) = judged(&samples, of);
+            assert!(least < near, "{what}: least judged side {least:e}");
+            assert!(aside > 0, "{what}: no step set aside");
+        }
+        let open = (samples.iter()).filter(|s| s.outcome == SampleOutcome::Indeterminate);
+        assert_eq!(
+            open.count(),
+            0,
+            "an answer leaves no step in the gap judged"
+        );
+    }
+
+    /// Red where a refusal leaves the reading that it rests on set aside.
+    #[test]
+    fn a_refusal_in_the_gap_is_judged() {
+        // The line runs two zeros under the bowl, within the band's gap of it.
+        // The walk's length goes with the band's inverse root.
+        let zero = 1e-4;
+        let (got, samples) = along(0.01 - 2.0 * zero, zero);
+        assert!(got.is_err(), "{got:?}");
+        let open = |of: fn(&MarginSample) -> bool| {
+            (samples.iter())
+                .filter(|s| of(s) && s.outcome == SampleOutcome::Indeterminate)
+                .count()
+        };
+        // The region's own coefficients are judged as they were read. What
+        // sent the walk there is a boundary's side, which was set aside.
+        let (own, sent) = (open(past_the_band), open(winding));
+        assert!(
+            own > 0 && sent > 0,
+            "judged in the gap: {own} own, {sent} sent"
+        );
     }
 }

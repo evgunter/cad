@@ -305,6 +305,9 @@ pub enum TurnUnread {
     /// The body was finished with no class for the edge
     /// ([`crate::Tier3Facts::class`]).
     Unclassed,
+    /// The body was accepted with the edge's turn undecided
+    /// ([`crate::EdgeClass::Open`]).
+    Undecided,
     /// The body does not finish at the scalar asked, so it holds no
     /// class: a box scalar's leaf ([`crate::AtRestPolicy::Leaf`]) whose
     /// taker refused it.
@@ -319,6 +322,10 @@ impl core::fmt::Display for TurnUnread {
                 "the body was accepted without a reading of how the two faces meet along the \
                  whole edge",
             ),
+            Self::Undecided => f.write_str(
+                "the two faces run on past the edge so nearly flat that whether they turn there \
+                 is undecided at this tolerance",
+            ),
             Self::NotFinished(why) => write!(f, "{why}"),
         }
     }
@@ -331,14 +338,15 @@ impl std::error::Error for TurnUnread {}
 ///
 /// # Errors
 ///
-/// [`TurnUnread::Stale`] and [`TurnUnread::Unclassed`]. An edge with no
-/// class is never read as one that does not turn.
+/// [`TurnUnread::Stale`], [`TurnUnread::Unclassed`] and
+/// [`TurnUnread::Undecided`]. An edge with no class, or whose class does
+/// not tell, is never read as one that does not turn.
 pub fn edge_turn<F: crate::FinishedBody>(body: &F, e: EdgeKey) -> Result<EdgeTurn, TurnUnread> {
     if body.edge(e).is_none() {
         return Err(TurnUnread::Stale);
     }
     let class = body.edge_class(e).ok_or(TurnUnread::Unclassed)?;
-    Ok(class.turn())
+    class.turn().ok_or(TurnUnread::Undecided)
 }
 
 // ---------------------------------------------------------------

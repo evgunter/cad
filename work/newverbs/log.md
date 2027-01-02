@@ -914,3 +914,12 @@ The merge cancelled the gate of the merged head, so that head's tests run as two
 - 2026-12-27: text in a sketch, design accepted in a smaller first form: the kinds and the table of files, then the entry, then Python; a word is drawn in the shipped straight-stroke font alone. The union of overlapping letters and the door for a person's own font move behind the curves, since a real font has curves and one union should serve both. Letters are named by minted ids. PR 11890 mended at 9ba681c5b5b, a last narrow reread is out. PR 10225 merged with main at 00e36192313; three reds of its last gate have no row and are being run on main.
 
 - 2026-12-27: PR 11899 merged: a screw is written by its turns or by its length (`ScrewExtent`).
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **159 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)

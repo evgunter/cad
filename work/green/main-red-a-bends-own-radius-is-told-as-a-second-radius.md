@@ -2,10 +2,11 @@
 id: main-red-a-bends-own-radius-is-told-as-a-second-radius
 kind: issue
 title: Main red (viewer, slow set): an arc's own radius is told as a second one when the two differ by a rounding
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: E
+closed: 2026-12-27
 ---
 
 ## What
@@ -35,3 +36,19 @@ An arc whose two radii are spelled alike is told by its one radius, and the
 row passes.
 
 Found by NEWVERBS, PR 10708, whose merge of main has the same red.
+
+## Closed (2026-12-27): pinned red at every ε, its fix a P2 on PYDOOR
+
+Red on main `8d9204a1f14` at every ε with the refusal quoted above (GREEN,
+lane A, round 12, locally). **PYDOOR's PR 11479** (`91a96480d94`, "what a
+path sweep carries past a joint that was only checked smooth stays on the
+path") turned it red: the row passes on its first parent and fails on the
+merge, run alone on each. The cause is as read above: the comparison of two
+`Told`s compares numbers, not their three-figure spellings. That is not what
+the PR set out to do, so it is no move to re-bless.
+
+GREEN's round 12 PR pins the row at every ε to that stop
+(`test_utils::pinned_red::row`, the drawn radius and the turned radius both
+spelled 0.002 m) and files the fix on the owner,
+`pydoor/a-bends-own-radius-is-told-as-a-second-one-by-a-rounding` (P2: the
+op still refuses, and only its words mislead). Not from nearpoint.
