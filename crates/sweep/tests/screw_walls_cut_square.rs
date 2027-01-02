@@ -690,16 +690,17 @@ fn a_wall_stands_to_a_surface_as_its_section_says() {
     let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
     let pose = Pose::leaning();
     let high = 3.0 * P;
-    // Its crest and its root lean by more than a rounding, which keeps them
-    // fits.
+    // Its crest and its root lean by more than a hundredth of the tolerance,
+    // which keeps them fits.
+    let lean = 0.02 * eps;
     let fitted = |turns: f64| {
         let at = |r: f64, h: f64| (r, (0.1 + h) * P);
         let low = R - DEPTH;
         let across = outline(&[
             at(R, 0.0),
-            at(R - 1.0e-16, 0.125),
+            at(R - lean, 0.125),
             at(low, 0.4375),
-            at(low + 1.0e-16, 0.6875),
+            at(low + lean, 0.6875),
             at(R, 1.0),
         ]);
         let section = ScrewSection::Around {
