@@ -4133,7 +4133,7 @@ pub(crate) fn march_cone_ruled(
         .filter(|apex| {
             !nodes
                 .iter()
-                .any(|n| n.listed && n.point.to_array() == apex.to_array())
+                .any(|n| n.listed && n.point.equals_exactly(*apex))
         })
         .collect();
     let apexes = march::Apexes {
