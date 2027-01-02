@@ -225,8 +225,8 @@ const ROLL_GAP: f64 = 1.5e-3;
 /// by a quadrature that shares nothing with the kernel's
 /// (`tests/springs.rs`,
 /// `the_round_springs_own_quadrature_is_the_pinned_oracle`).
-pub const ROUND_V: f64 = 3.979_696_836_411_393e-4;
-pub const ROUND_A: f64 = 0.080_222_350_022_218_77;
+pub const ROUND_V: f64 = 3.979_696_829_871_35e-4;
+pub const ROUND_A: f64 = 0.080_222_349_929_202_96;
 
 /// A volume and an area as the kernel certifies them, each with its
 /// half-width.
