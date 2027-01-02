@@ -485,9 +485,7 @@ topology never branches on `T`.
   each lane and `max` the greater, `abs` is `max(x, −x)`, a jump is
   non-finite on the side it jumps, and a slope that rests on an unknown
   one is unknown. At an `Interval` the tangent encloses the
-  subdifferential. *Not yet* where a rule charges a bound that moves
-  (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`)
-  or reads a spheroid face's edges
+  subdifferential. *Not yet* where a rule reads a spheroid face's edges
   (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
 - **What a lane scalar takes from `f64` is a choice, never a claim, and
   the same across the box.** This holds of every scalar that is not
