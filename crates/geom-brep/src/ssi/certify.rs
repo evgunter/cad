@@ -133,6 +133,8 @@
 //! constructing op from the cache this schedule sees. S2 stays
 //! discharged; nothing about the witness contract moves at rung 3.
 
+use core::cell::OnceCell;
+
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::{Decision, Escalation};
@@ -3007,11 +3009,11 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
     nodes: NodeHalves,
     layout: ChartLayout,
 ) -> Option<Vec<ChartWindow>> {
-    chart_tube_over(pcurve, &chain_hulls(pcurve, nodes)?, pad, nodes, layout)
+    Some(Chain::of(pcurve, nodes).windows(pad, layout)?.1)
 }
 
-/// [`chart_tube`] over the pcurve's chain hulls `hulls`, read once by a
-/// caller that reads them again ([`probe_tube_chart`]).
+/// [`chart_tube`] over the pcurve's chain hulls `hulls`, which a ladder
+/// reads once for all its rungs ([`Chain`]).
 fn chart_tube_over<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
     hulls: &[SpanHull],
@@ -3352,6 +3354,44 @@ fn chain_hulls<T: geom_core::CertifiedBounds>(
     Some(hulls)
 }
 
+/// **What every rung of a chart ladder lays its windows on**: a pcurve's
+/// chain ([`chain_hulls`]), and whether the pcurve's tangent reads at each
+/// of its span midpoints ([`chart_tangent`]). Both are the pcurve's and its
+/// node ends' alone, whatever the rung's pad and layout, so a ladder reads
+/// them once.
+struct Chain<'a, T: geom_core::Real> {
+    pcurve: &'a NurbsCurve2<T>,
+    nodes: NodeHalves,
+    /// `None` where [`chain_hulls`] lays no chain.
+    spans: Option<Vec<SpanHull>>,
+    /// Whether every midpoint's tangent is usable, read at the first rung
+    /// that asks.
+    tangents: OnceCell<bool>,
+}
+
+impl<'a, T: geom_core::CertifiedBounds> Chain<'a, T> {
+    fn of(pcurve: &'a NurbsCurve2<T>, nodes: NodeHalves) -> Self {
+        Self {
+            pcurve,
+            nodes,
+            spans: chain_hulls(pcurve, nodes),
+            tangents: OnceCell::new(),
+        }
+    }
+
+    /// The windows of a rung at `pad` ([`chart_tube`]), beside the spans
+    /// they are laid on.
+    fn windows(
+        &self,
+        pad: (f64, f64),
+        layout: ChartLayout,
+    ) -> Option<(&[SpanHull], Vec<ChartWindow>)> {
+        let spans = self.spans.as_deref()?;
+        let windows = chart_tube_over(self.pcurve, spans, pad, self.nodes, layout)?;
+        Some((spans, windows))
+    }
+}
+
 /// The pcurve's chart point at its start (`end` 0) or its end (`end`
 /// 1), its enclosure's middle, its spans read once ([`span_hulls`]);
 /// `None` where it does not read.
@@ -3434,7 +3474,8 @@ enum ChainRead {
 ///   spanning the carrier between its `ends`, and nothing else.
 ///
 /// The region is [`chart_tube`] at `pad`, the ladder's `rung`
-/// over each axis's chart speed.
+/// over each axis's chart speed. A ladder, which probes one pcurve at many
+/// rungs, asks [`probe_chain`] over the chain it holds.
 ///
 /// The chain is read as far as `read` ([`ChainRead`]).
 ///
@@ -3451,29 +3492,42 @@ enum ChainRead {
 /// [`SsiError::TubeDegenerate`] when a window's transverse stretch is
 /// zero, or the pcurve's tangent at one of its span midpoints is zero
 /// or not finite. Neither depends on the pad, so no smaller rung cures
-/// it: every span's midpoint is read at every rung, before any window.
+/// it: every span's midpoint is read before any window.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     boxes: &NurbsBoxes<'_, T>,
     phi: impl Into<ChartPhi<'p>>,
     (rung, pad, nodes, layout): (f64, (f64, f64), NodeHalves, ChartLayout),
+    held: ([Box3; 2], Band),
+    read: ChainRead,
+) -> Result<Option<Rung>, SsiError> {
+    let chain = Chain::of(pcurve, nodes);
+    probe_chain(&chain, boxes, phi.into(), (rung, pad, layout), held, read)
+}
+
+/// [`probe_tube_chart`] over the pcurve's `chain`, read once for the rungs
+/// of a ladder.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
+fn probe_chain<T: Decide + Bounds + CertifiedEnclosure>(
+    chain: &Chain<'_, T>,
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    (rung, pad, layout): (f64, (f64, f64), ChartLayout),
     (ends, band): ([Box3; 2], Band),
     read: ChainRead,
 ) -> Result<Option<Rung>, SsiError> {
     #[cfg(test)]
     tests::CHART_PROBES.with(|n| n.set(n.get() + 1));
-    let phi = phi.into();
-    let Some(spans) = chain_hulls(pcurve, nodes) else {
-        return Ok(None);
-    };
-    let Some(windows) = chart_tube_over(pcurve, &spans, pad, nodes, layout) else {
+    let (pcurve, nodes) = (chain.pcurve, chain.nodes);
+    let Some((spans, windows)) = chain.windows(pad, layout) else {
         return Ok(None);
     };
     // The span midpoints are the pcurve's alone, whatever the pad, so an
     // unusable tangent at one refuses at this rung rather than sending
     // the ladder down rungs that read the same tangent.
-    if spans.iter().any(|s| chart_tangent(pcurve, s.mid).is_none()) {
+    let usable = || spans.iter().all(|s| chart_tangent(pcurve, s.mid).is_some());
+    if !chain.tangents.get_or_init(usable) {
         return Err(SsiError::TubeDegenerate(
             super::TubeDegeneracy::PcurveTangentUnusable,
         ));
@@ -3488,7 +3542,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     let domain = boxes.domain();
     let across = |(tx, ty, tn): (f64, f64, f64)| (-ty / tn, tx / tn);
     if let (ChainRead::ToRefusal, [first, ..], [.., last]) = (read, &windows[..], &windows[..]) {
-        let with = |w: &ChartWindow| Some((*w, across(window_tangent(pcurve, &spans, w)?)));
+        let with = |w: &ChartWindow| Some((*w, across(window_tangent(pcurve, spans, w)?)));
         // An unusable tangent is the walk's below to refuse by name.
         if let (Some(first), Some(last)) = (with(first), with(last))
             && refuses_an_end(boxes, phi, (domain, band), pcurve, [&first, &last], ends)
@@ -3504,7 +3558,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
         // usable above, so this reads; were it ever not to, the tangent
         // is the pcurve's whatever the pad, and the probe refuses by
         // name rather than skip the rung.
-        let Some((tx, ty, tn)) = window_tangent(pcurve, &spans, &w) else {
+        let Some((tx, ty, tn)) = window_tangent(pcurve, spans, &w) else {
             return Err(SsiError::TubeDegenerate(
                 super::TubeDegeneracy::PcurveTangentUnusable,
             ));
@@ -5316,19 +5370,21 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 let last = pieces.len() - 1;
                 // A piece's own nodes are the carrier's, at its ends.
                 let own = |k| [nodes[0].filter(|_| k == 0), nodes[1].filter(|_| k == last)];
-                // The chain a rung lays over a piece, which the ladder asks
-                // a window of and the probe reads. The pad per axis: the
+                // Each piece's chain, whose windows at a rung the ladder asks
+                // one of and the probe reads. The pad per axis: the
                 // rung ÷ the operand's minted chart speed along that axis.
                 // The padded windows are the proved region and the
                 // certificate records them; the rung is the ladder's label,
                 // not a metre bound on that region (a window's corner can
                 // sit farther than the rung from the carrier).
-                let chain = |radius, k, layout| (radius, n.speeds().pad(radius), own(k), layout);
+                let chains: Vec<_> = pieces
+                    .iter()
+                    .enumerate()
+                    .map(|(k, p)| Chain::of(p, own(k)))
+                    .collect();
                 let windows = |radius, layout| {
-                    let laid = pieces.iter().enumerate().map(|(k, p)| {
-                        let (_, pad, own, layout) = chain(radius, k, layout);
-                        chart_tube(p, pad, own, layout)
-                    });
+                    let pad = n.speeds().pad(radius);
+                    let laid = chains.iter().map(|c| Some(c.windows(pad, layout)?.1));
                     Some(laid.collect::<Option<Vec<_>>>()?.concat())
                 };
                 let refuses =
@@ -5339,12 +5395,13 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     windows,
                     refuses,
                     |radius, layout, read| {
-                        one_rung(pieces.iter().enumerate(), |(k, p)| {
-                            probe_tube_chart(
-                                p,
+                        let pad = n.speeds().pad(radius);
+                        one_rung(chains.iter().enumerate(), |(k, chain)| {
+                            probe_chain(
+                                chain,
                                 n.boxes(),
                                 phi,
-                                chain(radius, k, layout),
+                                (radius, pad, layout),
                                 (piece_ends(&pieces, k, ends, at_cut), band),
                                 read,
                             )
@@ -7446,14 +7503,14 @@ mod tests {
             .chain((0..=8).map(|i| f64::from(i) / 8.0))
             .chain(ends(1.0))
             .collect();
-        let sites = crate::carrier_image::greville(&knots, 5);
+        let kv = KnotVector::clamped(knots, 5).unwrap();
+        let sites: Vec<f64> = kv.greville_abscissae().collect();
         let points: Vec<_> = (sites.iter())
             .map(|t| {
                 let (s, c) = libm::sincos(t * core::f64::consts::FRAC_PI_2);
                 geom_core::Point3::new(c, s, 0.0)
             })
             .collect();
-        let kv = KnotVector::clamped(knots, 5).unwrap();
         let on = geom::Collocation::on(&sites, kv).unwrap();
         NurbsCurve3::<f64>::interpolate_on(&points, &on).unwrap()
     }

@@ -1277,12 +1277,52 @@ pub(crate) fn node_cube_half(scale: f64, extent: f64) -> f64 {
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
 pub(crate) const NODE_SETTLE_FLOOR_R3: f64 = 64.0;
 
-/// How many of its own lengths a step leaves to a node that the section does
-/// not list, at the least (D9), outside the node's cube and in it: what
-/// [`NodeCube::outruns`] says such a step is graded for. It is the current
-/// means, not a principle: at two, one pose refuses beside the apex or not as
-/// it is turned.
+/// How many of its own lengths a step leaves to a cone's apex that is no node
+/// of the section, at the least (D9): what [`Apexes`] says such a step is
+/// graded for. It is the current means, not a principle: at two, one pose
+/// refuses beside the apex or not as it is turned.
 const CUT_GRADE: f64 = 4.0;
+
+/// **The cones' apexes that a march grades its steps beside**: each that the
+/// section does not list as a node, on the partner or off it.
+///
+/// The certificate encloses a surface's normal over boxes as long as the spans
+/// fitted to the steps, and about an apex a cone's has no enclosure: a box that
+/// reaches the apex reads nothing. So a step leaves [`CUT_GRADE`] of its own
+/// lengths to the apex. Where the curvature sizes the steps they are as short
+/// without it, and a branch that the region's sphere cuts beside the apex ends
+/// in a step that the curvature did not size. A branch that ends at an apex has
+/// its spans graded toward it instead (`super::ends::node_grades`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Apexes<'a> {
+    /// The apexes.
+    pub(crate) at: &'a [Point3<f64>],
+    /// The length in metres that no step is held below: an apex clear of the
+    /// partner by little more than the band would else hold a step in it.
+    pub(crate) least: f64,
+}
+
+#[cfg(test)]
+impl Apexes<'static> {
+    /// No apex to grade a step beside.
+    pub(crate) const NONE: Self = Self {
+        at: &[],
+        least: 0.0,
+    };
+}
+
+impl Apexes<'_> {
+    /// Whether the step from `a` to `b` is to be shorter.
+    fn outrun(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
+        let b = Point3::from_array(*b);
+        let step = (b - Point3::from_array(*a)).norm();
+        step > self.least
+            && self
+                .at
+                .iter()
+                .any(|apex| CUT_GRADE * step > (b - *apex).norm())
+    }
+}
 
 /// The most samples settled in the cube of a node that the section does not
 /// list (D9): [`CUT_GRADE`]'s lie closer than the halvings that
@@ -1351,17 +1391,6 @@ impl NodeCube {
         (0..3).map(|i| (x[i] - p[i]).abs()).fold(0.0, f64::max)
     }
 
-    /// Whether the step from `a` to `b` leaves less than [`CUT_GRADE`] of its
-    /// lengths to the node. The certificate encloses a surface's normal over
-    /// boxes as long as the spans fitted to the steps, and about an apex it
-    /// encloses none over a box that reaches it. A branch that ends at a node has its spans
-    /// graded toward it (`super::ends::node_grades`); one cut beside a node
-    /// has only its steps to be graded by.
-    fn outruns(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
-        let b = Point3::from_array(*b);
-        CUT_GRADE * (b - Point3::from_array(*a)).norm() > (b - self.point).norm()
-    }
-
     /// How far inside the seed's guard `x` stands, along the axis that
     /// comes nearest a face, in metres: negative outside.
     fn depth(&self, x: &[f64; 3]) -> f64 {
@@ -1396,6 +1425,8 @@ pub(crate) struct NodeExit<'a, E> {
     pub(crate) inner: &'a E,
     /// The nodes, by the index their ends name.
     pub(crate) nodes: &'a [NodeCube],
+    /// The apexes that a step is graded beside.
+    pub(crate) apexes: Apexes<'a>,
 }
 
 impl<E> NodeExit<'_, E> {
@@ -1445,6 +1476,8 @@ impl<E> NodeExit<'_, E> {
                 unsettled,
             })?
             .state;
+        // The sphere is asked of the entry as it is settled, which is the state
+        // that the samples go on from.
         if let Some(cut) = self.inner.after_step(sys, states, inside, x, ctx, band)? {
             return Ok(cut);
         }
@@ -1495,10 +1528,10 @@ impl<E> NodeExit<'_, E> {
     }
 
     /// Where the step from `inside` to `to` ends the branch, if its chord
-    /// meets a cube: at the sphere of `inner`'s region where the chord crosses
-    /// that first, and else in the cube ([`Self::enter`]). The chord is cut at
-    /// the cube's face before it is read, so the part past the cube, which can
-    /// lie on another arc through the node, enters nothing.
+    /// meets a cube: at the sphere of `inner`'s region where the step crosses
+    /// that before the cube's face, and else in the cube ([`Self::enter`]).
+    /// The chord is cut at the face, so the part past the cube, which can lie
+    /// on another arc through the node, enters nothing.
     fn meets<S, C>(
         &self,
         sys: &S,
@@ -1515,9 +1548,6 @@ impl<E> NodeExit<'_, E> {
         let Some((k, at)) = self.entry(&inside, &to) else {
             return Ok(None);
         };
-        if let Some(cut) = self.inner.after_step(sys, states, inside, at, ctx, band)? {
-            return Ok(Some(cut));
-        }
         self.enter(sys, states, k, (inside, at), (ctx, band))
             .map(Some)
     }
@@ -1577,8 +1607,10 @@ where
         self.inner.holds(x, ctx) && !self.in_node(x)
     }
 
+    /// A cube is the march's end and not the locus's, so its states are read
+    /// as any other.
     fn reads_at(&self, x: &[f64; 3], ctx: &MarchContext<3>) -> bool {
-        self.inner.reads_at(x, ctx) && !self.in_node(x)
+        self.inner.reads_at(x, ctx)
     }
 
     /// An accuracy guard, as [`RectExit`]'s is, and nothing depends on
@@ -1587,12 +1619,12 @@ where
     /// ends there. With it the march halves to the cube, so the entry is
     /// read off a short chord rather than a long one.
     ///
-    /// A step by a node that the section does not list is held to a share of
-    /// what it leaves to the node ([`NodeCube::outruns`]).
+    /// A step beside an apex that is no node is held to a share of what it
+    /// leaves to it ([`Apexes`]).
     fn passes(&self, a: &[f64; 3], b: &[f64; 3]) -> bool {
         self.inner.passes(a, b)
             || (self.entry(a, b).is_some() && !self.in_node(b))
-            || self.nodes.iter().any(|n| !n.listed && n.outruns(a, b))
+            || self.apexes.outrun(a, b)
     }
 
     /// A predicted step whose chord meets a node's cube enters the cube as
@@ -4288,6 +4320,7 @@ pub(crate) mod tests {
         let exit = NodeExit {
             inner: &unit_ball(),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         let mode = StepperMode::Realized;
         match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
@@ -4310,6 +4343,7 @@ pub(crate) mod tests {
         let exit = NodeExit {
             inner: &unit_ball(),
             nodes: &narrow,
+            apexes: super::Apexes::NONE,
         };
         match exit.seed(&sys, &[0.52, 0.0, 0.0], &ctx, mode, band) {
             Err(SsiError::SeedInNode { node: 0, depth, .. }) => {
@@ -4342,6 +4376,7 @@ pub(crate) mod tests {
         let exit = NodeExit {
             inner: &unit_ball(),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         let trace = march(&sys, &exit, [0.0; 3], ctx, StepperMode::Realized, 1.0, band).unwrap();
         let SpaceEnd::Node(k) = trace.end else {
@@ -4392,6 +4427,7 @@ pub(crate) mod tests {
         let exit = NodeExit {
             inner: &unit_ball(),
             nodes: &nodes,
+            apexes: super::Apexes::NONE,
         };
         let inside = [0.4, 0.0, 0.0];
         let mut states = vec![inside];

@@ -90,6 +90,11 @@ pub use ::profile::path::{
     ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
     TangentIncoming, ViaArrival, ViaArrivalStart,
 };
+// The one fillet verb's two sides, typed and as a step stores them.
+pub use ::profile::{
+    Ahead, Along, Arc, ArcArrival, ArrivingRadius, ArrivingVia, EndsAt, FilletArrival, FilletFrom,
+    FilletIncoming, FilletTo, FromForm, Line, LineArrival, Rounding, Rounds, ToForm,
+};
 // A path: a chain that ends open at a leg end (`PartialPath::end`),
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.

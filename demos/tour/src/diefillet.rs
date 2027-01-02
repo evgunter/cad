@@ -51,14 +51,14 @@ use pncad::document::{
 };
 use pncad::prelude::{
     CancelToken, CurveKind, CurveKindSet, DEG, Dimension, Doc, DocEdit, EditError, EntityKind,
-    EvalOptions, Evaluation, Formula, GeomPred, LoopProgram, MM, NamePat, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind,
-    SurfaceKindSet, WrittenLength, all_edges, apply, evaluate, select_where,
+    EvalOptions, Formula, GeomPred, LoopProgram, MM, NamePat, Node, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, Selector, SurfaceKind, SurfaceKindSet, WrittenLength,
+    all_edges, apply, select_where,
 };
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
-use crate::scalar::Scalar;
-use crate::world::{on_axis, prism, with_product};
+use crate::booleans::measured;
+use crate::world::{body_of, evaluated, on_axis, prism, with_product};
 use crate::{SceneBody, TourStop, View};
 use pncad::document::Orientation;
 use pncad::geom_core::{Tol, Vec3};
@@ -231,11 +231,6 @@ struct Die {
     rims: usize,
 }
 
-fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
-        .expect("nothing stops the run")
-}
-
 /// **The die's SOURCE SOLID**, as recipe nodes: the sharp cube
 /// `[0, L]³`, and the cube with its 21 pips cut ([`pipped_node`]).
 /// Everything above the blends — which is the stage BOTH dice start
@@ -331,11 +326,11 @@ fn pipped_node(
 /// that scene's choice is about which seat it is evidence for, not
 /// about an absent node.) What it can share is the model above the
 /// blends, and this is that door.
-pub fn source_bodies(tol: Tol) -> (Body<f64>, Body<f64>) {
+pub fn source_bodies(tol: Tol) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let (doc, cube, pipped) =
         source_doc(tol).unwrap_or_else(|err| panic!("the die's source document is refused: {err}"));
-    let ev = eval(&doc, tol);
-    (body_at(&ev, cube, tol), body_at(&ev, pipped, tol))
+    let ev = evaluated(&doc, tol);
+    (body_of(&ev, cube, tol), body_of(&ev, pipped, tol))
 }
 
 /// The document of the source solid alone, and its two nodes: the sharp
@@ -368,7 +363,7 @@ fn build_doc(tol: Tol) -> Result<Die, Box<dyn Error>> {
 
     // ---- the blank: EVERY edge of the cube, at one radius ----
     // No predicate needed — "all of them" has its own door.
-    let all_twelve = all_edges(&eval(rec.doc(), tol), cube);
+    let all_twelve = all_edges(&evaluated(rec.doc(), tol), cube);
     let blank = rec.insert(Node::fillet(cube, len(R), all_twelve))?;
 
     let pipped = pipped_node(&mut rec, cube, tol)?;
@@ -385,7 +380,7 @@ fn build_doc(tol: Tol) -> Result<Die, Box<dyn Error>> {
     // pip cavity contributes circles (its rim and its meridian
     // seam), so the carrier tag alone separates them.
     let box_edges = select_where(
-        &eval(rec.doc(), tol),
+        &evaluated(rec.doc(), tol),
         pipped,
         &edges,
         &[GeomPred::CurveKind(CurveKindSet::just(CurveKind::Line))],
@@ -403,7 +398,7 @@ fn build_doc(tol: Tol) -> Result<Die, Box<dyn Error>> {
     // both sides and so no dihedral wedge to roll a ball into.
     // The exclusion is by DESCRIPTION, not by a hand-maintained omission.
     let rims = select_where(
-        &eval(rec.doc(), tol),
+        &evaluated(rec.doc(), tol),
         blanked,
         &edges,
         &[GeomPred::AdjacentKinds(
@@ -429,17 +424,6 @@ fn build_doc(tol: Tol) -> Result<Die, Box<dyn Error>> {
 /// The scene's own document.
 fn scene_doc(tol: Tol) -> Die {
     build_doc(tol).unwrap_or_else(|err| panic!("the die's document is refused: {err}"))
-}
-
-/// The recipe's bodies at any tour scalar — the scene's geometry is
-/// the EVALUATION now, so this is where the generic lives (the
-/// `heatsink` precedent).
-fn body_at<S: Scalar>(ev: &Evaluation<S>, id: RecipeNodeId, tol: Tol) -> Body<S> {
-    let payload = &ev.value(id).expect("the node evaluated").payload;
-    match payload.one_body() {
-        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
-        _ => panic!("expected a body, got {payload:?}"),
-    }
 }
 
 /// The document label [`build_doc`] authors under, and therefore the
@@ -518,14 +502,7 @@ fn in_world(die: &Die, tol: Tol) -> Doc<ProfileProgram> {
 
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let die = scene_doc(tol);
-    let ev = evaluate::<f64>(
-        &die.doc,
-        None,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        tol,
-    )
-    .expect("nothing stops the run");
+    let ev = evaluated(&die.doc, tol);
 
     // The two geometric selections ARE the composed stop's claim, so
     // they are pinned as counts: twelve lines, and 21 rims, each one
@@ -540,15 +517,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "AdjacentKinds(Plane, Sphere) is exactly the 21 pip rims, one edge each"
     );
 
-    let blank = body_at(&ev, die.blank, tol);
-    let vol = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&blank, tol),
-        tol,
-        crate::printed(),
-    )
-    .unwrap()
-    .enclosure
-    .volume;
+    let blank = body_of(&ev, die.blank, tol);
+    let vol = measured(&blank).volume;
     let want = crate::oracles::rounded_box_volume([L; 3], R);
     assert!(
         (vol - want).abs() < 1e-9 * want,
@@ -560,27 +530,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         blank.vertices().count(),
     );
     assert_eq!((f, e, v), (26, 48, 24));
-    let pipped = body_at(&ev, die.pipped, tol);
-    let pip_vol = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&pipped, tol),
-        tol,
-        crate::printed(),
-    )
-    .unwrap()
-    .enclosure
-    .volume;
-    let composed = body_at(&ev, die.composed, tol);
-    let comp = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&composed, tol),
-        tol,
-        crate::printed(),
-    )
-    .unwrap();
-    assert_eq!(
-        pncad::topo::validate_geometric(&composed, tol),
-        Ok(()),
-        "the composed die is tier-3 valid"
-    );
+    let pipped = body_of(&ev, die.pipped, tol);
+    let pip_vol = measured(&pipped).volume;
+    let composed = body_of(&ev, die.composed, tol);
+    let comp = measured(&composed);
     let (cf, ce, cv) = (
         composed.faces().count(),
         composed.edges().count(),
@@ -621,7 +574,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diefillet", [0.80, 0.72, 0.55], blank)
+                SceneBody::finished("diefillet", [0.80, 0.72, 0.55], blank)
                     .named(&ev, die.blank)
                     .of_node(&ev, die.blank, tol),
             ],
@@ -653,7 +606,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diepips", [0.62, 0.66, 0.78], pipped)
+                SceneBody::finished("diepips", [0.62, 0.66, 0.78], pipped)
                     .named(&ev, die.pipped)
                     .of_node(&ev, die.pipped, tol),
             ],
@@ -680,7 +633,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  Neither blend names an edge by hand: {} lines and {} plane–sphere rims \
                  come back from `select_where`, and the 21 seam meridians it does \
                  NOT return are smooth, so `fillet_edges` would leave them as they are",
-                comp.enclosure.volume, die.box_edges, die.rims
+                comp.volume, die.box_edges, die.rims
             )),
             view: View {
                 elev: 26.0,
@@ -688,7 +641,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                 up: 'z',
             },
             bodies: vec![
-                SceneBody::plain("diecomposed", [0.85, 0.63, 0.46], composed)
+                SceneBody::finished("diecomposed", [0.85, 0.63, 0.46], composed)
                     .named(&ev, die.composed)
                     .of_node(&ev, die.composed, tol),
             ],
