@@ -2155,6 +2155,14 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "MeasureEscalated",
             NodeErrorKind::MeasureEscalated {
                 source: named(geom_brep::PlaneEqRead::Parallel.erased()),
+                swapped: false,
+            },
+        ),
+        row(
+            "MeasureEscalated/swapped",
+            NodeErrorKind::MeasureEscalated {
+                source: named(geom_brep::PlaneEqRead::Parallel.erased()),
+                swapped: true,
             },
         ),
         row(
@@ -2272,6 +2280,17 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                 a: "plane",
                 b: "plane",
                 predicate: geom_core::test_support::StandIn::Reading.erased(),
+                swapped: false,
+            },
+        ),
+        row(
+            "MeasureNotParallel/swapped",
+            NodeErrorKind::MeasureNotParallel {
+                verb: "distance",
+                a: "plane",
+                b: "plane",
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                swapped: true,
             },
         ),
         row(

@@ -2083,6 +2083,10 @@ impl KinkJacobian for Interval {
         }
     }
 
+    fn known_or_still(self) -> Self {
+        self
+    }
+
     const ENCLOSES: bool = true;
 
     fn swing(slope: Option<Self>, moves: Self) -> Self {

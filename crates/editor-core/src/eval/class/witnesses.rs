@@ -586,6 +586,7 @@ fn witness(class: C, tol: Tol) -> K {
             a: "plane",
             b: "plane",
             predicate: geom_core::test_support::StandIn::Reading.erased(),
+            swapped: true,
         },
         C::MeasureUnsupported => {
             K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported::Pair {

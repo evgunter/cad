@@ -4477,8 +4477,15 @@ fn measured<T: geom_brep::ScalarLanes + crate::mate::SolveScalar>(
 fn unmeasured(refusal: super::measure::PrimitiveRefusal) -> NodeErrorKind {
     match refusal {
         super::measure::PrimitiveRefusal::Unsupported(u) => NodeErrorKind::MeasureUnsupported(u),
-        super::measure::PrimitiveRefusal::Escalated(source) => {
-            NodeErrorKind::MeasureEscalated { source }
+        super::measure::PrimitiveRefusal::Escalated(source) => NodeErrorKind::MeasureEscalated {
+            source,
+            swapped: false,
+        },
+        super::measure::PrimitiveRefusal::EscalatedOneWay(source) => {
+            NodeErrorKind::MeasureEscalated {
+                source,
+                swapped: true,
+            }
         }
         super::measure::PrimitiveRefusal::Motion(e) => NodeErrorKind::Motion(e),
         super::measure::PrimitiveRefusal::NonFinite(source) => {
@@ -4492,11 +4499,13 @@ fn unmeasured(refusal: super::measure::PrimitiveRefusal) -> NodeErrorKind {
             a,
             b,
             predicate,
+            swapped,
         } => NodeErrorKind::MeasureNotParallel {
             verb,
             a,
             b,
             predicate,
+            swapped,
         },
     }
 }

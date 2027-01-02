@@ -3428,6 +3428,8 @@ pub enum NodeErrorKind {
         /// The escalation, unaltered, naming its decision as
         /// [`Self::Escalated`]'s does.
         source: Indeterminate,
+        /// Whether the two measured read in the other order.
+        swapped: bool,
     },
     /// **A placement frame's rotation axis escalated** (D10's placement
     /// ground): the sentence `EditError::PlacementAxis` carries, which
@@ -3667,6 +3669,8 @@ pub enum NodeErrorKind {
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
         predicate: geom_core::Predicate,
+        /// Whether the two read in the other order.
+        swapped: bool,
     },
     /// Two axes whose `min distance` is asked pass closest farther from
     /// their parts than the run's rounding reach, so how near they pass is
@@ -4431,7 +4435,18 @@ impl crate::spoken::Say for NodeErrorKind {
                     )
                 )
             }
-            Self::MeasureEscalated { source }
+            Self::MeasureEscalated {
+                source,
+                swapped: true,
+            } => {
+                let what = crate::decision::subject(source);
+                let other = measure::OTHER_ORDER;
+                write!(f, "{what} is too close to call: {source}, or {other}")
+            }
+            Self::MeasureEscalated {
+                source,
+                swapped: false,
+            }
             | Self::PlacementAxisEscalated { source }
             | Self::PoseDirectionEscalated { source } => {
                 let what = crate::decision::subject(source);
@@ -4517,8 +4532,9 @@ impl crate::spoken::Say for NodeErrorKind {
                 a,
                 b,
                 predicate: _,
+                swapped,
             } => {
-                let [needs, these, pick] = measure::needs_parallel(a, b);
+                let [needs, these, pick] = measure::needs_parallel(a, b, *swapped);
                 write!(
                     f,
                     "{} {verb} needs {needs}, {these}. {}",

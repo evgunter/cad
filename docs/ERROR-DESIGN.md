@@ -165,9 +165,10 @@ centroid, and on an axis at the middle of the stretch, by length. A `min` or a
 
 *Not yet:* the code has `gap`, `distance` and `clearance`, and each of the
 first two answers now for every point and now for the closest. Two flat
-faces are read as a bare offset of the second from the first. Axes have the
-words of this page, and a round face is levered at both faces' reach from
-where their carriers are stored (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
+faces are read as a bare offset of the second from the first, whose refusal
+names the other order where that reads and gives no least or greatest. Axes
+have the words of this page, and a round face is levered at both faces' reach
+from where their carriers are stored (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 ## E4 — A sensitivity says where it holds
 

@@ -249,9 +249,16 @@ fn a_gap_reads(a: &str, b: &str) -> bool {
 /// **What a measure that reads parallel carriers needs of two of these
 /// classes, what these are instead, and what to pick**: a
 /// [`PrimitiveRefusal::NotParallel`]'s sentence, for a person who picked
-/// the two.
-pub(super) fn needs_parallel(a: &str, b: &str) -> [&'static str; 3] {
+/// the two. `swapped` where the other order reads them.
+pub(super) fn needs_parallel(a: &str, b: &str, swapped: bool) -> [&'static str; 3] {
     const AT_AN_ANGLE: &str = "and these are at an angle";
+    if swapped {
+        return [
+            "two faces that are parallel over the second one",
+            "and these are only over the first",
+            OTHER_ORDER,
+        ];
+    }
     match (a, b) {
         (CYLINDER_FACE, CYLINDER_FACE) => [
             "two round faces whose axes are parallel",
@@ -280,6 +287,10 @@ pub(super) fn needs_parallel(a: &str, b: &str) -> [&'static str; 3] {
         ],
     }
 }
+
+/// What to do where two flat faces read over the first one's points and not
+/// over the second's.
+pub(super) const OTHER_ORDER: &str = "name the two in the other order";
 
 impl core::error::Error for MeasureUnsupported {}
 
@@ -409,24 +420,27 @@ impl<T: Decide> FlatFace<'_, T> {
     }
 
     /// The mean of `(p − from)·dir` over the face's points, `from` and
-    /// `dir` of the reader's frame. Where the face's area does not read
-    /// apart from zero (an enclosure wider than the face, a sliver) it is a
-    /// number known only to lie in [`Self::range`].
+    /// `dir` of the reader's frame, `dir` a tilt that [`Self::range`] reads
+    /// zero over the face. Where the face's area does not read apart from
+    /// zero (an enclosure wider than the face, a sliver) it is a number
+    /// known only to lie in that range.
+    ///
+    /// The centroid's place in its body can have no slope: a circle that
+    /// stands in for an ellipse gives none for its points. There it is held
+    /// still ([`Decide::still_where_unknown`]), and the mean keeps the
+    /// tilt's slope and the body's motion. What that leaves out is at most
+    /// `|dir|` times the rate the centroid moves at in its body.
     fn mean(&self, from: Point3<T>, dir: geom_core::Vec3<T>) -> Result<T, PrimitiveRefusal> {
-        // Where the planes are parallel the heights' slope is the tilt's own
-        // over the centroid's place, whatever the slope of that place. It
-        // can be unknown: a circle that stands in for an ellipse gives none
-        // for its points.
-        let along =
-            |v: geom_core::Vec3<T>| dir.x.weighing(v.x) + dir.y.weighing(v.y) + dir.z.weighing(v.z);
-        let beyond = along(self.seat.vec(self.mean.offset));
+        let at = self.mean.at.map(Decide::still_where_unknown);
+        let offset = self.mean.offset.map(Decide::still_where_unknown);
+        let beyond = self.seat.vec(offset).dot(dir);
         let beyond = if beyond.is_bounded() {
             beyond
         } else {
             let (lo, hi) = self.range(dir)?;
             T::between(lo, hi)
         };
-        Ok(along(self.seat.point(self.mean.at) - from) + beyond)
+        Ok((self.seat.point(at) - from).dot(dir) + beyond)
     }
 }
 
@@ -725,12 +739,17 @@ pub(crate) enum PrimitiveRefusal {
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
         predicate: geom_core::Predicate,
+        /// Whether the two read in the other order ([`reads_swapped`]).
+        swapped: bool,
     },
     /// A parallelism or coaxiality trilean landed in the band: the
     /// measurement's MEANING depends on a fact the run cannot decide,
     /// so no number is reported. The escalation rides unaltered, and
     /// names the funnel predicate that escalated.
     Escalated(geom_core::Indeterminate),
+    /// [`Self::Escalated`], of two flat faces that read in the other order
+    /// ([`reads_swapped`]).
+    EscalatedOneWay(geom_core::Indeterminate),
     /// The measured value is not finite. The SAME ruled door
     /// [`crate::expr::eval`] applies to a document expression, applied
     /// here for the same reason and by the same function: a measure is
@@ -831,6 +850,7 @@ fn not_parallel<T: geom_core::Real, X>(
         a: a.class(),
         b: b.class(),
         predicate,
+        swapped: false,
     })
 }
 
@@ -1535,12 +1555,51 @@ fn face_pose<T: Decide>(
     if let Some(why) = unturned {
         return Some(Err(why));
     }
+    let swapped = || reads_swapped(outer, a, b, band);
     Some(pose.or_else(|refusal| match refusal {
         R::Unpaired => unsupported(verb, outer, inner),
-        R::NotParallel(predicate) => not_parallel(verb, predicate, first, second),
+        R::NotParallel(predicate) => Err(PrimitiveRefusal::NotParallel {
+            verb,
+            a: first.class(),
+            b: second.class(),
+            predicate,
+            swapped: swapped(),
+        }),
         R::OnTheCarrier => unsupported_as(verb, first.class(), ON_THE_CARRIER),
+        R::Escalated(source) if swapped() => Err(PrimitiveRefusal::EscalatedOneWay(source)),
         R::Escalated(source) => Err(PrimitiveRefusal::Escalated(source)),
     }))
+}
+
+/// **Whether two flat faces that do not read as parallel over the second
+/// one's points do over `outer`'s**, `a` and `b` the two as posed: the
+/// spread that the other order would be decided on. Asked for the words of a
+/// refusal alone, and `false` where it is undecided.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F109): the order asked for is refused, and this says whether the other one reads"
+)]
+fn reads_swapped<T: Decide>(
+    outer: &Carrier<'_, T>,
+    a: geom_brep::Posed<T>,
+    b: geom_brep::Posed<T>,
+    band: Band,
+) -> bool {
+    use geom_brep::Posed;
+    let (
+        Carrier::Plane { face, .. },
+        Posed::Plane { outward: a, .. },
+        Posed::Plane { outward: b, .. },
+    ) = (outer, a, b)
+    else {
+        return false;
+    };
+    face.range(geom_brep::plane_tilt(b, a))
+        .is_ok_and(|(lo, hi)| {
+            let read = geom_brep::PoseRead::PlanesParallel;
+            geom_core::k_stats::check_unlogged(read, hi - lo, band, "F109")
+                == Ok(geom_core::Sign::Zero)
+        })
 }
 
 /// **C5's gap of two faces, read in their pose**: the inner carrier's
@@ -2047,6 +2106,36 @@ mod tests {
     /// arms read no cell's link.
     fn nobody() -> &'static Body<f64> {
         Box::leak(Box::new(Body::new()))
+    }
+
+    /// **A face whose area does not read has a mean known only to lie among
+    /// its heights**: the whole of them at an enclosure, and one of them at a
+    /// point scalar.
+    #[test]
+    fn a_face_with_no_centroid_has_a_mean_among_its_heights() {
+        fn mean<T: Decide>(of: impl Fn(f64) -> T) -> T {
+            let at = |x: f64, y: f64| Point3::new(of(x), of(y), of(0.0));
+            let corners = vec![at(1.0, 0.0), at(3.0, 0.0), at(1.0, 2.0)];
+            let face = FlatFace {
+                seat: Seat::own(Box::leak(Box::new(Body::new()))),
+                cover: geom::cover::Cover::points(corners).expect("finite corners"),
+                mean: topo::FaceMean {
+                    at: at(1.0, 0.0),
+                    offset: Vec3::zero().map(|_: T| geom_core::poison()),
+                },
+            };
+            let tilt = Vec3::new(of(0.25), of(0.0), of(0.0));
+            let mean = face.mean(at(0.0, 0.0), tilt).expect("a face that reads");
+            assert!(mean.is_bounded());
+            mean
+        }
+        let boxed: geom_core::Interval = mean(geom_core::Real::from_f64);
+        let (lo, hi) = {
+            use geom_core::test_support::RawEnds as _;
+            (boxed.lo(), boxed.hi())
+        };
+        assert!(lo <= 0.25 && hi >= 0.75, "[{lo}, {hi}]");
+        assert!((0.25..=0.75).contains(&mean(f64::from)));
     }
 
     /// **A split's tool reads a line edge parallel to it by its signed

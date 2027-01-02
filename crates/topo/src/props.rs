@@ -981,12 +981,19 @@ fn round_hook<T: AtRestPolicy>(
         match read {
             FaceRead::Window(window) => whole(window, None),
             FaceRead::Resume(window, held) => whole(window, Some(held)),
-            FaceRead::Zero => match cells(CellRounds::Every(0))? {
+            FaceRead::First => match cells(CellRounds::Every(0))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
-                None => whole(RoundWindow::at(0), None),
+                None => whole(RoundWindow::first_enclosure(), None),
             },
             FaceRead::Entered(face) => lane
-                .entered_face_rounds(face, sense, band, RoundWindow::at(0), about, resolution)
+                .entered_face_rounds(
+                    face,
+                    sense,
+                    band,
+                    RoundWindow::first_enclosure(),
+                    about,
+                    resolution,
+                )
                 .map(|run| Some(LaneReading::Whole(run))),
             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
@@ -999,7 +1006,7 @@ fn round_hook<T: AtRestPolicy>(
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
 /// through the scalar's own lane until the question's predicate resolves over their
 /// enclosure, until refinement stops paying on every face it could
-/// refine, or until its budget runs out. It reads every face's round 0,
+/// refine, or until its budget runs out. It reads every face once,
 /// whatever that costs ([`Budget`]), then refines
 /// widest first across the faces ([`walk_set`]), and answers the
 /// narrowest enclosure each face reached, why the measurement stopped,
@@ -1034,7 +1041,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     if let Some(claim) = Claim::of(question.settle) {
         claim.checked()?;
     }
-    let mut certificate = SignCertificate::at_round_zero(
+    let mut certificate = SignCertificate::first_read(
         body,
         faces,
         band,
@@ -1425,7 +1432,7 @@ impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for ClaimAsked<'_, T> {
     where
         T::Value: AtRestPolicy,
     {
-        let mut certificate = SignCertificate::at_round_zero(
+        let mut certificate = SignCertificate::first_read(
             base,
             self.faces,
             self.band,
@@ -1515,7 +1522,7 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
-                // Each face about what round 0 read it about.
+                // Each face about what its first reading read it about.
                 face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
             });
         }
@@ -1617,11 +1624,9 @@ pub fn walk_cell_faces(
         .iter()
         .map(|face| face(CellRounds::Every(0)).map(run_of))
         .collect::<Result<_, _>>()?;
-    let mut spend = Spend::reading(
-        Budget::work(budget),
-        runs.iter().map(FaceRun::reading).sum(),
-    )
-    .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
+    let reading = runs.iter().map(FaceRun::reading).sum();
+    let mut spend = Spend::opened(Budget::work(budget), reading, reading)
+        .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
     let met = loop {
         if whole_width_len(&runs).is_ok_and(|width| width <= len) {
             break true;
@@ -1668,13 +1673,14 @@ pub(crate) struct Spend {
 }
 
 impl Spend {
-    /// **A question that has read the surface itself**, for `reading`,
-    /// under `budget` ([`Budget::with_reading`]), or the multiple the
+    /// **A question that has read the surface itself**, its unit `reading` and
+    /// the work that the reading took `spent` (the rounds of a ring are past the
+    /// unit), under `budget` ([`Budget::with_reading`]), or the multiple the
     /// door refuses.
-    fn reading(budget: Budget, reading: usize) -> Result<Self, f64> {
+    fn opened(budget: Budget, reading: usize, spent: usize) -> Result<Self, f64> {
         Ok(Self {
             budget: budget.with_reading(reading)?,
-            spent: reading,
+            spent,
         })
     }
 
@@ -1839,7 +1845,7 @@ pub(crate) enum FaceWalk {
 ///
 /// **A reading of this certificate refuses as the door does**, and the
 /// two must agree. A face refused outright (a degenerate lever, an
-/// unsupported chart, a poisoned bracket) at round 0 leaves no enclosure
+/// unsupported chart, a poisoned bracket) at its first reading leaves no enclosure
 /// and no certificate; one refused at a later round stands at the
 /// enclosure it held ([`FaceStop::Refused`]), and a reading that needs it
 /// refuses, the first such face in arena order. A face whose lane stopped
@@ -1870,7 +1876,7 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
 }
 
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
-    /// `faces` at round 0, in the caller's order: the reading of a
+    /// `faces` read first, in the caller's order: the reading of a
     /// question that may spend `budget`, its faces decided as `walk`
     /// says. The reading runs whatever it costs: the budget is a multiple
     /// of it, or the kernel's own constant past it ([`Budget`]). The
@@ -1882,7 +1888,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// [`MassPropsError`] where a face has no enclosure, or
     /// [`MassPropsError::Budget`] before anything is read, where the
     /// budget is under one reading.
-    pub(crate) fn at_round_zero(
+    pub(crate) fn first_read(
         body: &'b Body<T>,
         faces: &[FaceKey],
         band: Band,
@@ -1892,16 +1898,16 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
         budget: Budget,
     ) -> Result<Self, MassPropsError> {
         let entered = EnteredFaces::none(body);
-        Self::at_round_zero_over(&entered, faces, band, tol, quad, walk, budget)
+        Self::first_read_over(&entered, faces, band, tol, quad, walk, budget)
     }
 
-    /// [`Self::at_round_zero`] of the body whose faces `entered` holds,
+    /// [`Self::first_read`] of the body whose faces `entered` holds,
     /// each of those read over its entries.
     ///
     /// # Errors
     ///
-    /// As [`Self::at_round_zero`].
-    pub(crate) fn at_round_zero_over(
+    /// As [`Self::first_read`].
+    pub(crate) fn first_read_over(
         entered: &EnteredFaces<'b, T>,
         faces: &[FaceKey],
         band: Band,
@@ -1926,7 +1932,7 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
                 entered
                     .faces
                     .get(face_key)
-                    .map_or(FaceRead::Zero, FaceRead::Entered),
+                    .map_or(FaceRead::First, FaceRead::Entered),
                 &refs,
                 None,
             )
@@ -1936,7 +1942,10 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
         let mut certificate = Self::of_runs(body, band, tol, quad, runs);
-        certificate.spend = Spend::reading(budget, certificate.reading())
+        // The rounds that a ring took to be decided with it.
+        let spent =
+            (certificate.runs.iter()).fold(0usize, |sum, run| sum.saturating_add(run.spent()));
+        certificate.spend = Spend::opened(budget, certificate.reading(), spent)
             .map_err(|readings| MassPropsError::Budget { readings })?;
         Ok(certificate)
     }
@@ -3449,11 +3458,12 @@ enum FaceRead<'r, T: Real> {
     /// from an earlier read ([`HeldFace`]), the face read whole.
     Resume(RoundWindow, HeldFace),
     /// A walk's first reading: every knot-span cell at round 0 where the
-    /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
-    /// else round 0 whole.
-    Zero,
+    /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]), else
+    /// the face whole at the first round that encloses it
+    /// ([`RoundWindow::first_enclosure`]).
+    First,
     /// A walk's first reading of a face check 6 entered to read its side:
-    /// round 0 whole, over those entries.
+    /// the same, whole, over those entries.
     Entered(&'r EnteredFace<T>),
     /// The rectangle lane's cells at the rounds asked, one slot per cell.
     Cells(&'r [Option<usize>]),
@@ -3495,7 +3505,7 @@ type RegionCover<T> =
 
 /// **What check 6 read of `body` that check 7 takes up**: the faces it
 /// entered, whose first reading in check 7 is over those entries
-/// ([`SignCertificate::at_round_zero_over`]), and the seam regions that it
+/// ([`SignCertificate::first_read_over`]), and the seam regions that it
 /// counted by areas. It borrows the body, so no edit comes between the
 /// two checks.
 pub(crate) struct EnteredFaces<'b, T: Decide> {
@@ -5573,7 +5583,7 @@ pub fn every_door(
         Ok(DoorOutcome::Span(span(&walked.measure(settle)?.enclosure)))
     })?;
     door("a sign walk settled at round 0", &mut || {
-        let mut walked = SignCertificate::at_round_zero(
+        let mut walked = SignCertificate::first_read(
             body,
             &faces,
             band,
@@ -5594,7 +5604,7 @@ pub fn every_door(
     })?;
     let mut past = None;
     door("the sign walk refined past the target", &mut || {
-        let mut walked = SignCertificate::at_round_zero(
+        let mut walked = SignCertificate::first_read(
             body,
             &faces,
             band,
@@ -5668,7 +5678,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let lane = QuadLane::certified();
-    let walked = SignCertificate::at_round_zero(
+    let walked = SignCertificate::first_read(
         body,
         &faces,
         band,
@@ -5936,6 +5946,16 @@ pub fn face_reading_structural(
 // work-bound: unspendable — a lane's own schedule ends first, and the reading asserts that it did
 const ROUNDS_READ: usize = 64;
 
+/// Round `at` alone, or a face's first reading as a walk takes it.
+#[cfg(any(test, feature = "test-support"))]
+const fn round_or_first(at: usize) -> RoundWindow {
+    if at == 0 {
+        RoundWindow::first_enclosure()
+    } else {
+        RoundWindow::at(at)
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 fn face_reading_with(
     body: &Body<f64>,
@@ -5975,9 +5995,9 @@ fn face_reading_with(
                 ended = true;
                 break;
             };
-            let run = read(RoundWindow::at(at))?;
+            let run = read(round_or_first(at))?;
             if run.meets(len) {
-                met_at = Some(at);
+                met_at = run.ran();
                 ended = true;
                 break;
             }
@@ -6047,13 +6067,13 @@ pub fn quadrature_rounds(
                 band,
                 &hook,
                 tol,
-                FaceRead::Window(RoundWindow::at(at)),
+                FaceRead::Window(round_or_first(at)),
                 &refs,
                 Some(len),
             )?;
             quadrature = run.contribution.enclosure().is_some();
             if quadrature && run.meets(len) {
-                met = Some(at);
+                met = run.ran();
                 break;
             }
             round = run.next_round();
@@ -6353,7 +6373,8 @@ impl FaceCells {
 /// unit, `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FaceWork {
-    /// The work of its round 0: its share of reading the surface once.
+    /// The work of its round 0 and of entering it: its share of reading the
+    /// surface once.
     reading: usize,
     /// The work its lane's last call spent.
     spent: usize,
@@ -6487,8 +6508,8 @@ impl<T: Real> FaceRun<T> {
         }
     }
 
-    /// The work of the face's round 0: its share of reading the surface
-    /// once.
+    /// The work of the face's round 0, with what entering it costs: its share of
+    /// reading the surface once.
     fn reading(&self) -> usize {
         match &self.state {
             FaceState::Quad { work, .. } => work.reading,
@@ -6560,6 +6581,15 @@ impl<T: Real> FaceRun<T> {
                 ..
             } => Some(ran),
             _ => None,
+        }
+    }
+
+    /// The last round run; `None` for a closed form and a face read per cell.
+    #[cfg(any(test, feature = "test-support"))]
+    fn ran(&self) -> Option<usize> {
+        match self.state {
+            FaceState::Quad { ran, .. } => Some(ran),
+            FaceState::Closed | FaceState::Cells(_) => None,
         }
     }
 
@@ -8417,6 +8447,7 @@ fn face_flux_about<T: Decide>(
                     rounds,
                     end,
                     spent,
+                    first_cost,
                     next_cost,
                     removable,
                     held,
@@ -8431,7 +8462,7 @@ fn face_flux_about<T: Decide>(
                             }
                         }),
                         work: FaceWork {
-                            reading: spent,
+                            reading: first_cost,
                             spent,
                             next_cost,
                             removable,
@@ -9306,7 +9337,7 @@ pub(crate) fn classify_shells_through<T: AtRestPolicy>(
             source,
         };
         // Serial, for [`decide_faces_serially`]'s reason.
-        let mut certificate = SignCertificate::at_round_zero(
+        let mut certificate = SignCertificate::first_read(
             body,
             &shell.faces,
             band,
@@ -9428,7 +9459,7 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
     if let Some(role) = role_at_base(body, faces, band, tol, crate::validate::PLUS_V_SIGN) {
         return shell_role_of_walk(shell, role);
     }
-    let mut certificate = SignCertificate::at_round_zero(
+    let mut certificate = SignCertificate::first_read(
         body,
         faces,
         band,
@@ -9538,7 +9569,7 @@ pub(crate) enum RoleWalkRefusal {
 ///
 /// # Errors
 ///
-/// [`MassPropsError`] where a face has no enclosure at round 0. A face
+/// [`MassPropsError`] where a face's first reading has no enclosure. A face
 /// refused at a later round is the role's [`RoleWalkRefusal::Refused`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn role_walk<'b, T: AtRestPolicy>(
@@ -9549,7 +9580,7 @@ pub(crate) fn role_walk<'b, T: AtRestPolicy>(
     measure: Option<T::QuadLane>,
     name: geom_core::Predicate,
 ) -> Result<(Result<ShellRole, RoleWalkRefusal>, SignCertificate<'b, T>), MassPropsError> {
-    let mut certificate = SignCertificate::at_round_zero(
+    let mut certificate = SignCertificate::first_read(
         body,
         faces,
         band,
@@ -9721,7 +9752,7 @@ impl<T: AtRestPolicy> crate::lane_seal::AskedAtBase<T> for RolesAsked<'_> {
             .selections
             .iter()
             .map(|faces| {
-                SignCertificate::at_round_zero(
+                SignCertificate::first_read(
                     base,
                     faces,
                     self.band,
@@ -13604,7 +13635,7 @@ mod face_list_door_tests {
                     let faces = body
                         .faces_of_solid(solid)
                         .expect("a solid the body yielded");
-                    let mut part = SignCertificate::at_round_zero(
+                    let mut part = SignCertificate::first_read(
                         &body,
                         &faces,
                         band,
