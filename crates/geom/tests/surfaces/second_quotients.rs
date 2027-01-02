@@ -68,10 +68,12 @@ fn the_second_quotients_are_the_partials_pointwise() {
         CellAxis::Span(ku.span(ku.first_span()).unwrap(), &hu),
         CellAxis::Span(kv.span(kv.first_span()).unwrap(), &hv),
     );
+    let with_area = true;
     let ((cu, cv), pieces) = cell_second_quotients(
         (axis_u, axis_v),
         CellBlock::points(&points, &weights),
         (2, 2),
+        with_area,
     )
     .unwrap();
     assert_eq!((cu, cv), (2, 2), "the pieces per axis");

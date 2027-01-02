@@ -544,13 +544,20 @@ fn germs_within_the_band_or_on_one_line_refuse_typed() {
                 })) => {}
                 other => panic!("{what}, √10 ε: {:?}", other.map(|_| "a body")),
             }
-            match split(&on, &plane_at(&pose, up), t()) {
+            let cut = || split(&on, &plane_at(&pose, up), t());
+            let (got, run) = geom_core::k_stats::detached(cut);
+            match got {
                 Err(topo::SplitError::Reduce(SplitReduceError::SectionGermsUnordered {
                     fault: topo::SectionGermFault::Coincident,
                     ..
                 })) => {}
                 other => panic!("{what}, 0.3 ε: {:?}", other.map(|_| "a body")),
             }
+            let coincide = [topo::GermOrderRead::Side, topo::GermOrderRead::Order];
+            let coincide = coincide.map(|read| read.erased());
+            let open = run.recorded().escalations.iter();
+            let open = open.filter(|e| coincide.contains(&e.predicate())).count();
+            assert_eq!(open, 1, "{what}, 0.3 ε: the refusal is on the record");
         }
     }
 }

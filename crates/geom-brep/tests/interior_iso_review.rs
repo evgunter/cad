@@ -101,9 +101,10 @@ fn inserted_row(chart: &NurbsSurface<f64>, u_star: f64) -> NurbsCurve3<f64> {
         .map_or(0, |(s, _)| s);
     let refined = chart.insert_knot_u(u_star, p - have).unwrap();
     let (_, nv) = refined.control_counts();
-    let kn = refined.knots_u_f64_interim().knots();
-    let index = (0..refined.control_counts().0)
-        .find(|i| (kn[i + 1..=i + p].iter().sum::<f64>() / p as f64 - u_star).abs() < 1e-15)
+    let index = refined
+        .knots_u_f64_interim()
+        .greville_abscissae()
+        .position(|u| u == u_star)
         .expect("a control row at the Greville abscissa");
     NurbsCurve3::new(
         refined.knots_v_f64_interim().clone(),

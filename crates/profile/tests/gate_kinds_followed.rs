@@ -351,6 +351,28 @@ const DRIVEN: &[Driven] = &[
         run: |e| path(bend(0.0, e, 0.2)),
     },
     Driven {
+        id: "the turn of a straight pair whose arrival has no end",
+        gate: Gate::PathAlongTurn,
+        lever: profile::FILLET_ALONG_TURN_RECOURSE,
+        offers: true,
+        run: |e| {
+            path(
+                profile::start(Point2::new(0.0, 0.0))
+                    .toward(1.0, 0.0, tol())
+                    .unwrap()
+                    .fillet_one(
+                        profile::Ahead,
+                        1.0,
+                        profile::Line::along((
+                            Point2::new(1.0, 0.0),
+                            profile::path::program::angle(5.0 * e),
+                        )),
+                        tol(),
+                    ),
+            )
+        },
+    },
+    Driven {
         id: "a declared continuation's target",
         gate: Gate::PathContinuationTargetOffset,
         lever: "move the target onto the run's line",
@@ -893,5 +915,9 @@ const FILLET_LEVERS: &[(&str, &str)] = &[
     (
         "FILLET_ANCHOR_TURN_RECOURSE",
         profile::FILLET_ANCHOR_TURN_RECOURSE,
+    ),
+    (
+        "FILLET_ALONG_TURN_RECOURSE",
+        profile::FILLET_ALONG_TURN_RECOURSE,
     ),
 ];

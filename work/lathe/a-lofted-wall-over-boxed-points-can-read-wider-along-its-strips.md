@@ -20,9 +20,13 @@ Measured in the review of PR 11816, over 24 random nets with boxed points:
 6 read wider than in rounds, by 2.7 times at most (8.9e-5 against 3.3e-5).
 Both bracket the flux.
 
-No caller is known to reach it. A loft of arcs over a box or at a symbol
-refuses first (`CarrierWeightNotAPoint`). A spline wall that is lifted or
-boxed, with weights that are points, may.
+No caller is known to reach it. A loft of arcs builds over a box now, but its
+weights are brackets, which are not shown to stand still along `v`, so it takes
+the rounds: with the strips switched off six such lofts read the same to the
+digit. What makes those wide is
+`a-loft-whose-height-is-a-box-reads-a-volume-thirty-times-as-wide-as-the-boxs-own`.
+A spline wall that is lifted or boxed, with weights that are points, or one that
+states its weights to be one column, may reach it.
 
 What would close it: the rows' products taken about the span's middle, so
 that a box enters each once; or both readings, and the narrower, where a

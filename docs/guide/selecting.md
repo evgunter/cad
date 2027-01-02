@@ -22,8 +22,8 @@ list of `GeomPred`s that must all hold:
 
 - `CurveKind`, `SurfaceKind` and `AdjacentKinds` read what kind of curve
   or surface it is. They always have an answer.
-- `PlaneDistance` compares a length, so it can be too close to call, and
-  then it refuses.
+- `Offset` asks how far the entity's points are from a plane. It
+  compares a length, so it can be too close to call, and then it refuses.
 - `FaceLean` asks which way a face leans against a pull direction: with
   it, against it (an undercut wall, and the cap at the far end), parallel
   to it (a wall with no draft), or both ways in different parts. It takes
@@ -40,15 +40,33 @@ list of `GeomPred`s that must all hold:
   is one. The other seams of that loft have the same role and the same
   kinds of face, so there it takes leaving all of its seams out.
 
-The distance is measured from a planar face *of the body itself*, given
-by name, and a pull is the way such a face faces. So the rule still holds
-after the body moves.
+The offset is measured from the plane of a planar face *of the body
+itself*, given by name, and a pull is the way such a face faces. So the
+rule still holds after the body moves. It is positive on the side the face
+faces, so the material behind the face is at negative offsets.
+
+**All of an entity's points count**, so an offset asks one of three things:
+
+- `OffsetIs::At(v)`: every point is at `v`. This finds the face, edge or
+  corner that *lies there*. A wall that only passes through is left out.
+- `OffsetIs::Min(cmp, v)`: how the least offset compares with `v`. "All of
+  it is past `v`" is `Min(Cmp::Greater, v)`.
+- `OffsetIs::Max(cmp, v)`: how the greatest compares. "All of it is short
+  of `v`" is `Max(Cmp::Less, v)`, and "it reaches past `v`" is
+  `Max(Cmp::Greater, v)`.
+
+"Offset above `v`" cannot be written, since it does not say which of the
+last two is meant.
+
+To say where a face is, use an offset, and not the origin that
+`face_frame` and `edge_frame` answer: that is a point of the plane or the
+line that the construction chose, and it need not be on the face.
 
 ```
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // v4: the profile payload is its PROGRAM.
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
     .expect("finite corners");
@@ -103,18 +121,14 @@ assert!(select_where(
     tol,
 ).expect("total").is_empty());
 
-// DECIDED: the one face a metre inside the floor's plane (a signed
-// distance along its outward normal), found by POSITION — and it is
-// the same face the role path names.
+// DECIDED: the one face that lies a metre inside the floor's plane,
+// found by POSITION — and it is the same face the role path names. The
+// walls reach that far too, and do not lie there.
 let top = select_where(
     &ev, cube, &faces,
     // The comparand is a query's, not a slot's: a formula, evaluated
     // with no document in scope, so it reads no name.
-    &[GeomPred::PlaneDistance {
-        face: floor.clone(),
-        cmp: Cmp::Approx,
-        value: len(-1.0),
-    }],
+    &[GeomPred::Offset { from: floor.clone(), is: OffsetIs::At(len(-1.0)) }],
     &params,
     tol,
 ).expect("no candidate is in-band here");
@@ -122,6 +136,13 @@ assert_eq!(
     top,
     select(&ev, cube, &cap(CapEnd::End)).expect("a pattern that can match here"),
 );
+
+// Which faces stand on the floor? The floor, and the four walls.
+let standing = GeomPred::Offset {
+    from: floor.clone(),
+    is: OffsetIs::Max(Cmp::Approx, len(0.0)),
+};
+assert_eq!(select_where(&ev, cube, &faces, &[standing], &params, tol).expect("decided").len(), 5);
 
 // DECIDED: a mould's three questions, of the box pulled out the way its
 // top cap faces.
@@ -147,20 +168,20 @@ let turning = |turns: &[EdgeTurn]| {
 assert_eq!(turning(&[EdgeTurn::Convex]).len(), 12);
 assert!(turning(&[EdgeTurn::Smooth, EdgeTurn::Concave]).is_empty());
 
-// The comparand of a distance must BE a distance.
+// The comparand of an offset must BE a length.
 assert!(matches!(
     select_where(
         &ev, cube, &faces,
-        &[GeomPred::PlaneDistance {
-            face: floor,
-            cmp: Cmp::Approx,
-            value: Formula::literal(1.0, Dimension::Angle).expect("an angle"),
+        &[GeomPred::Offset {
+            from: floor,
+            is: OffsetIs::At(Formula::literal(1.0, Dimension::Angle).expect("an angle")),
         }],
         &params,
         tol,
     ),
     Err(SelectRefusal::NotALength { .. }),
 ));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## The whole of it: evaluate, select, store
@@ -171,7 +192,7 @@ The rim of an extruded square's top face, with no coordinate written:
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // A unit box, authored through the document layer (v4: the
 // profile payload is its PROGRAM — a chain of Formula-bearing steps).
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
@@ -215,6 +236,7 @@ assert_eq!(names.len(), 4);
 
 // What comes back is a frozen, canonical set — ready to STORE.
 assert!(names.windows(2).all(|w| w[0] < w[1]));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## The forms a pattern takes
@@ -357,7 +379,7 @@ count and not a list.
 use pncad::prelude::*;
 use pncad::document::straight;
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 // v4: the profile payload is its PROGRAM — a chain
 // of Formula-bearing steps.
 let square = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
@@ -421,6 +443,7 @@ assert!(matches!(
     face_frame(&ev, cube, edge),
     Err(InterrogateError::WrongKind { .. })
 ));
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ## Faces that touch are glued
@@ -434,7 +457,7 @@ A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 use pncad::prelude::*;
 use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis, straight};
 
-let tol = Tol::witness();
+let tol = Tol::try_witness()?;
 let mut insert = |doc: &Doc<ProfileProgram>, node| {
     let applied = apply(doc, &DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, tol).expect("the edit applies");
     (applied.doc, applied.record.minted.expect("a minted id"))
@@ -487,4 +510,5 @@ assert_eq!(
     5,
     "the one resting pair of faces, and the block's four corners on the cap"
 );
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
