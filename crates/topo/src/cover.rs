@@ -28,9 +28,6 @@ use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 use crate::body::Body;
 use crate::entity::{Edge, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 mod cut_net;
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
-mod held_point_rows;
 mod row_allowance;
 mod stretches;
 pub(crate) use row_allowance::RowAllowance;
@@ -3032,6 +3029,10 @@ impl<T: Real> HoldsBy<'_, T> {
 
 /// **What [`holds_points`] was asked on this thread**: a decided point is on
 /// no record, so a row counts here whether a cover was read.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod held_point_rows;
+
 #[cfg(test)]
 pub(crate) mod holds_asked {
     use std::cell::Cell;
