@@ -15,7 +15,7 @@ use crate::curve_face::cross::MeetingKind;
 use crate::curve_face::{Pose, cross};
 use crate::curve_pair::Span;
 use geom::{Curve3, Surface};
-use geom_core::{Band, Point3, Size, UnitVec3, Vec3};
+use geom_core::{Band, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 test_utils::gated_to![
@@ -437,7 +437,7 @@ fn an_arc_in_the_band_of_a_wall_lies_on_it_where_its_conic_does_not() {
 fn a_full_turn_seamed_inside_a_touch_is_read() {
     for eps in EPS {
         let frame = |x: f64| {
-            let (z, x_axis) = (UnitVec3::unit_z(), UnitVec3::unit_x());
+            let (z, x_axis) = (Vec3::unit_z(), Vec3::unit_x());
             geom::Frame::new(Point3::new(x, 0.0, 0.0), z, x_axis)
         };
         let wall = Surface::Cylinder {

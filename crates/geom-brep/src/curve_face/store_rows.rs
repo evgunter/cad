@@ -262,6 +262,36 @@ fn a_circles_bisected_crossing_of_a_cylinder_is_stored_with_its_own_tangent() {
     read.check("a circle across a cylinder", 1.0 / grad.dot(tangent));
 }
 
+/// **A conic's touch of a round wall is stored with the tangent of the point
+/// where its distance turns**, its centre the variable, moved across the wall's
+/// radius there: a circle and an ellipse with a vertex on the wall, from inside.
+/// With `θ` from that vertex and `p` from the axis the distance turns where
+/// `−aθ(c + a) + b·p + b²θ = 0`, so `dθ/dp = b/(a(c + a) − b²)`.
+#[test]
+fn a_conics_touch_of_a_wall_is_stored_with_its_own_tangent() {
+    let along = 0.25_f64;
+    for (a, b) in [(0.4, 0.4), (0.4, 0.3)] {
+        let read = lifted(along, |p| {
+            let centre = Point3::new(0.6, p, 0.0);
+            let frame = geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x());
+            let (long, short) = (geom_core::Size::fixture(a), geom_core::Size::fixture(b));
+            let conic = if a.to_bits() == b.to_bits() {
+                Curve3::Circle(geom::Circle::new(frame, long))
+            } else {
+                Curve3::Ellipse(geom::Ellipse::new(frame, long, short))
+            };
+            // The axis is level with the centre, by a number that is not the datum.
+            let axis = Point3::new(0.0, along.next_up(), 0.0);
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(axis, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            };
+            (conic, (-0.5, 0.7), wall)
+        });
+        read.check("a touch of a wall", b / (a - b * b));
+    }
+}
+
 /// **A circle across a torus, the tube's radius the variable.** The
 /// crossing solves `d(P(θ)) = r`, `d` the distance from the tube's centre
 /// circle (radius `R` about `z` through the origin):

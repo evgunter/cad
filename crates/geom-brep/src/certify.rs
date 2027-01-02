@@ -4170,6 +4170,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                     on_residual,
                 ))
             }
+            // A touch has no sign change to read: its point is ON.
+            (
+                Door::ConicQuadric,
+                Held::Composite(crate::curve_face::composite::Bracket::Touch { .. }),
+            ) => within(decide_admit(
+                StoredRootRead::ConicOn,
+                candidate,
+                held,
+                band,
+                on_residual,
+            )),
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 changes_sign(StoredRootRead::ConicBracket, Closing::Proved)?;
                 within(decide_admit(

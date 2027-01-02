@@ -40,6 +40,9 @@
 //!     monotone), which the bracket's type carries and the door does
 //!     not read again. The reach is the carrier's length over the
 //!     bracket;
+//!   - **a conic's touch** of a sphere or a round wall: a parameter inside the
+//!     bracket its turning point was closed on, whose point reads ON. It
+//!     crosses nothing, so there is no sign change to read;
 //!   - **a line's crossing of a spline chart**: a parameter inside the
 //!     line's parameters the crossing's region spans
 //!     ([`super::line_patch::Advance`]), whose point is within the
@@ -68,7 +71,10 @@
 //!   `dt/dp = −(∂F/∂p)/F′(t)`, read at the admitted value. `∂F/∂p` is
 //!   the tangent of `F` read at the dual carrier and surface with the
 //!   value held fixed; `F′` is the residual's gradient against the
-//!   carrier's derivative, on the value channel.
+//!   carrier's derivative, on the value channel. A conic's touch solves
+//!   another equation, that its distance turns: `F` is there the distance's
+//!   rate along the carrier, and `F′` its bend
+//!   ([`crate::conic_distance`]).
 //!
 //! The stored parameter leaves the door beside what bounds its other
 //! candidates ([`Stored`], [`Candidates`]), at every scalar: a reader that
@@ -563,6 +569,17 @@ where
             &on_surface,
             band,
         )?;
+        if let (
+            Door::ConicQuadric,
+            super::Held::Composite(super::composite::Bracket::Touch { .. }),
+        ) = (found.door(), found.held())
+        {
+            let conic = carrier.conic().ok_or(StoreRefusal::Desync)?;
+            let of = crate::conic_distance::Surface::of(surface).ok_or(StoreRefusal::Desync)?;
+            let distance = crate::conic_distance::ConicDistance::new(&conic, of);
+            let lifted = Self::lifted(value, |t| distance.jet(t)[1], |t| distance.jet(t)[2])?;
+            return Ok((lifted, candidates));
+        }
         match found.door() {
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
                 let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
