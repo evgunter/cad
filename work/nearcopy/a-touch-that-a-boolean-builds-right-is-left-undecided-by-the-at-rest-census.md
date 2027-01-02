@@ -8,11 +8,11 @@ priority: P1
 cost: M
 ---
 
-Drawn for the glue door's unread pair (`two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`):
+Drawn for the glue door's unread pair (`work/boxfinish/two-tangent-faces-that-no-direction-parts-are-glued-though-the-touch-lies-on-neither.md`):
 two bodies on tangent carriers, a plane and a rod or two rods, outside each other or nested, with an edge of one at a
 distance `s` from the tangent line, along it, tilted or curved. 972 scenes, four operations each, at `f64`, ε 1e-9.
 **86 of the 3,888 results have the right volume, and `topo::validate_pseudomanifold` over the body and its own records
-does not say `Ok`.** It is the same whether the glue door glues the pair or not.
+does not say `Ok`** (2026-12-28; 100 of them on main at f563aab9b16, not sorted again). It is the same whether the glue door glues the pair or not.
 
 | What it says | Results | The least scene |
 |---|---|---|
@@ -27,7 +27,7 @@ On 8 more results a second operation, a brick cut out across the line, builds at
 
 The first scene is an ordinary pose. The Boolean's own door gates at tier 3 alone
 (`work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md`), so the result is
-handed out. Near it: `the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`, which is the same words of a
+handed out. Near it: `work/boxfinish/the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`, which is the same words of a
 rod in a bore, and `work/onecopy/unions-of-two-near-flush-prisms-build-and-the-census-leaves-them-undecided.md`, of flat
 sides within the band.
 
