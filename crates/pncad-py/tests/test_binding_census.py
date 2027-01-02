@@ -4195,6 +4195,10 @@ NOT_BOUND = {
 #: reach what that member is about, at that spelling. Not the same shape, not
 #: the same receiver, and nothing about semantics.
 MEMBERS_BOUND_AS = {
+    # --- a thread's size, one class whose attributes say which arm ---
+    "ThreadSize::Row": "ThreadSize.name",
+    "ThreadSize::Written": ("ThreadSize.diameter", "ThreadSize.pitch"),
+    "VarDecl::Size": "VarDecl.thread_size",
     # --- an interference finding's overlap and quieting assertion ---
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",

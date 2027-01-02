@@ -4375,7 +4375,9 @@ class VarDecl:
         sizes that `thread_size` writes refer to."""
     @overload
     @staticmethod
-    def thread_size(table: Var | VarName, name: str) -> VarDecl:
+    def thread_size(
+        table: Var | VarName, name: str, *, diameter: None = None, pitch: None = None
+    ) -> VarDecl:
         """A THREAD'S SIZE: the row `name` of the table `table`, or a
         `diameter` and a `pitch` written out. A formula reads its lengths
         as `screw.diameter` and `screw.pitch`, so M6 becomes M8 by one
@@ -4385,7 +4387,11 @@ class VarDecl:
     @overload
     @staticmethod
     def thread_size(
-        table: Var | VarName, *, diameter: _LengthArg, pitch: _LengthArg
+        table: Var | VarName,
+        name: None = None,
+        *,
+        diameter: _LengthArg,
+        pitch: _LengthArg,
     ) -> VarDecl: ...
     @property
     def expr(self) -> Formula | None:
