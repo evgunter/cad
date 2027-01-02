@@ -468,12 +468,13 @@ pub fn swept_region(
     }
 }
 
-/// **The body a node defines, as a placement reads it**: a revolve's
-/// `body` port, any other node itself.
+/// **The body a node defines, as a placement reads it**: the `body` port
+/// of one that defines its axis beside it (a revolve, a screw), any other
+/// node itself.
 #[must_use]
 pub fn body_of(doc: &ProfileDoc, node: RecipeNodeId) -> crate::Operand {
     match doc.node(node) {
-        Some(Node::Revolve { .. }) => crate::Operand::output(node, 0),
+        Some(at) if at.axis_port().is_some() => crate::Operand::output(node, 0),
         _ => crate::Operand::Node(node),
     }
 }
