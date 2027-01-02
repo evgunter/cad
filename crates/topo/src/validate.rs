@@ -1867,6 +1867,13 @@ pub enum ValidationError {
     ///   instead, the cover census refuses it
     ///   ([`Self::SeamRegionOvercovered`]): it reads every seam region of
     ///   two faces or more, whatever its members' own boundaries encode;
+    /// * **a face of a spline net with both of its poles on one surface cycle,
+    ///   one corner at each** (a lune of an egg), **or with no surface cycle at
+    ///   all** (the whole of one along its seam): the net's two collapsed sides
+    ///   lie along a channel that it closes. No seam region is read for it: the
+    ///   rest of the wall is as good a face, and nothing counts how often the
+    ///   two cover it
+    ///   (`work/scalar/turned-lunes-of-one-spindle-sheet-are-not-counted-together.md`);
     /// * **a spline face whose loops wind one channel of a chart closed in
     ///   both**: they bound two bands of it, the one under either bit.
     ///
@@ -8990,7 +8997,9 @@ pub(crate) enum NoSide {
     /// at one cusp. A cycle with a second corner at one of them encodes a side, as
     /// does a face that holds one inside it
     /// ([`crate::spline_trim::PoleCorners`]). A sphere's seam region is asked
-    /// first, and the census reads the faces of it together.
+    /// first, and the census reads the faces of it together. A spline net's face
+    /// is told by the same corners, and [`crate::spline_trim::chart_side`], which
+    /// reads its side, answers it `Unencoded`.
     BothPoles,
 }
 
@@ -10655,7 +10664,7 @@ pub(crate) fn tier3_local_checks_marked<
     // Posture: a DEFINITE disagreement refuses as `CurvedSenseInverted`, a
     // side that is not read as `CurvedSideUnread`, and what passes unheld
     // is a face whose loops encode no side, for a cause that `NoSide`
-    // names. The readers of an analytic face, in order, the first that
+    // names, or on a spline chart `ChartSideUnread::Unencoded`. The readers of an analytic face, in order, the first that
     // decides answering for the face:
     // 1. the closed form above. Where it says that the loops alone encode
     //    no side, the face's SEAM REGION: the faces on its surface entity

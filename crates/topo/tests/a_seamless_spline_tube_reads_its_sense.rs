@@ -308,21 +308,19 @@ fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
 }
 
 /// **A cup whose one loop winds its wall is refused at check 6**: the tube
-/// with its roof drawn to a point. Its one loop bounds nothing on the chart
-/// until the side that is a point closes it, and that is not read, so no
-/// side is. No sound body is lost by it: the point is a chart singularity
-/// that the wall holds with no vertex there, and that is refused as well.
+/// with its roof drawn to a point. Its one loop bounds nothing on the chart:
+/// the point would close it, and no vertex stands there for the loop to turn
+/// at. No sound body is lost by it: the point is a chart singularity that the
+/// wall holds with no vertex there, and that is refused as well.
 /// Under the other bit the wall is what its one loop leaves off the point, so
 /// the point is not said to be in it, nor to be off it.
 ///
 /// *Breaks if* a face whose windings do not sum to zero passes check 6, or
-/// the cup's point stops refusing: then a sound cup may exist, and its side
-/// has to be read
-/// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
+/// the cup's point stops refusing.
 #[test]
 fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
     use geom_brep::chart_singularity::{Singularity, SplineSideUnread, Undecided};
-    let (body, wall) = cup(false);
+    let (body, wall) = cup(None);
     assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
     let point = Singularity::Side(geom_brep::ChartSide {
         fixed: geom_brep::ChartAxis::V,
@@ -349,9 +347,10 @@ fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
 }
 
 /// The tube with its roof drawn to a point, on a plane floor, and its wall:
-/// one loop, the rim, which winds the wall; with `wrapped`, a wrap edge runs
-/// from the rim up to the point, so that a vertex stands at it.
-fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
+/// one loop, the rim, which winds the wall; with `leg`, a wrap edge runs from the
+/// rim up that share of the way to the point, at `1` all of it, so that a vertex
+/// stands there.
+fn cup(leg: Option<f64>) -> (Body<f64>, FaceKey) {
     let h = 2.0;
     let net = pointed(h, Round::U);
     let mut body = Body::<f64>::new();
@@ -374,11 +373,12 @@ fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
             tol(),
         )
         .unwrap();
-    if wrapped {
-        let (foot, point) = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 0.0, h));
+    if let Some(share) = leg {
+        let foot = Point3::new(1.0, 0.0, 0.0);
+        let point = Point3::new(1.0 - share, 0.0, h * share);
         let mut leg = EdgeCurveSpec::line_between(foot, point);
         let (t0, t1) = (leg.param_start, leg.param_end);
-        leg.description = EdgeDescriptionSpec::wrap_iso(key, 0.0, 0.0, 1.0, t0, t1);
+        leg.description = EdgeDescriptionSpec::wrap_iso(key, 0.0, 0.0, share, t0, t1);
         let at = MevSite::Fan {
             he1: floor.he_plus,
             he2: floor.he_plus,
@@ -395,26 +395,73 @@ fn cup(wrapped: bool) -> (Body<f64>, FaceKey) {
     (body, seed.face)
 }
 
-/// **A cup whose point is a vertex passes tier 3 but for its side**: a wrap
-/// edge runs up its wall to the point, its tip on the chart's collapsed side,
-/// so no singularity stands off a vertex, and check 6 is alone in refusing it
-/// at the door that makes no check 7. Its joints' windings do not sum to
-/// zero, the collapsed side being no edge.
+/// **A cup whose point is a vertex rests, and its flip is refused for its
+/// side**: a wrap edge runs up its wall to the point, and there the loop turns
+/// once about it on the wall's side, which undoes the rim's lap. Under the
+/// other bit it turns the other way, and its laps add. The volume is a cone's
+/// on the section, a square of side 2 less a sixth of a square metre at each
+/// corner.
 ///
-/// *Breaks if* the wall's side is read: then the row holds the honest cup to
-/// `Ok` here, and its flip to `CurvedSenseInverted`.
+/// *Breaks if* the turn at the point is not read, or not on the face's side.
 #[test]
-fn a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone() {
-    let (body, wall) = cup(true);
-    assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
-    let found = topo::geometric(&body, tol()).map(|_| ()).err();
+fn a_cup_with_a_vertex_at_its_point_rests_and_its_flip_does_not() {
+    let (body, wall) = cup(Some(1.0));
+    let flipped = body.flipped_face_sense_for_tests(wall, tol()).unwrap();
+    let found = topo::geometric(&flipped, tol()).map(|_| ()).err();
     assert_eq!(
         found.unwrap_or_default(),
-        [ValidationError::CurvedSideUnread {
-            face: wall,
-            why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
-        }]
+        [
+            ValidationError::CurvedSideUnread {
+                face: wall,
+                why: topo::CurvedSideWhy::Unlifted,
+            },
+            ValidationError::Pcurve {
+                finding: topo::pcurves::PcurveMintError::LoopNotClosed { face: wall },
+            },
+        ]
     );
+    let done = topo::test_support::finished("the cup", body, tol());
+    let read = topo::test_support::pinned_volume("the cup", &done, tol());
+    let off = (read.volume - 20.0 / 9.0).abs();
+    assert!(
+        off <= read.volume_pad + 1e-12 && read.volume_pad < 1e-6,
+        "{off:e} off, half-width {:e}",
+        read.volume_pad
+    );
+}
+
+/// **A strut on a loop that winds is a spur wherever the loop is entered**:
+/// the cup with an edge half way up it. Entered between the strut's two halves,
+/// the pair closes across the start, one lap of the wall on.
+///
+/// *Breaks if* a pair that closes across the start is held to the decks of one
+/// lap: the strut is then kept as a seam.
+#[test]
+fn a_strut_on_a_loop_that_winds_is_a_spur_from_every_start() {
+    let (body, wall) = cup(Some(0.5));
+    let rim = body.get_loop(body.get_face(wall).unwrap().outer).unwrap();
+    let topo::LoopBoundary::Cycle { first } = rim.boundary else {
+        panic!("a cycle")
+    };
+    let mut cycle = vec![first];
+    loop {
+        let next = body.get_half_edge(cycle[cycle.len() - 1]).unwrap().next;
+        if next == first {
+            break;
+        }
+        cycle.push(next);
+    }
+    assert_eq!(cycle.len(), 3, "the rim and the strut");
+    let edge = |he: topo::HalfEdgeKey| body.get_half_edge(he).unwrap().edge;
+    for start in 0..3 {
+        cycle.rotate_left(1);
+        let image = topo::surface_boundary::chart_image(&body, &cycle).unwrap();
+        let [kept] = image.half_edges[..] else {
+            panic!("from {start}: {:?}", image.half_edges)
+        };
+        assert!(cycle.iter().filter(|&&he| edge(he) == edge(kept)).count() == 1);
+        assert_eq!(image.tips.len(), 1, "from {start}");
+    }
 }
 
 /// The rows' assertions of a body between two rims, and its wall.

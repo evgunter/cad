@@ -1310,7 +1310,9 @@ pub(crate) enum ChartSideUnread {
     /// well. They bound two bands of it, and the traversal describes the
     /// one under one sense and the other under the other, so it encodes no
     /// side, and holds nothing against the bit: its flip describes the other
-    /// band, another valid face.
+    /// band, another valid face. Or the face has both poles of its surface, and
+    /// they and its cycles encode none ([`PoleCorners::encodes_none`]): the other
+    /// bit's face is the rest of the surface, or the same one turned inside out.
     Unencoded,
     /// The side is not read, for a cause that no other check says.
     Refused(CurvedSideWhy),
@@ -1349,12 +1351,11 @@ pub enum CurvedSideWhy {
     /// A loop's stored rows do not lift ([`Lift::read`]): an edge has no
     /// image stored on the face, or a joint of a loop no element.
     Unlifted,
-    /// The face has both singular points of a sphere or of a spindle sheet, and
-    /// its boundary is one cycle with one corner at each, which either sense
-    /// bit bounds a region by.
+    /// The face has both singular points of its surface, its boundary is one
+    /// cycle with one corner at each, which either sense bit bounds a region by,
+    /// and a corner of it is not told from one of them.
     BothPoles,
-    /// The face has both singular points of a sphere or of a spindle sheet, and
-    /// one loop, a corner of which is not told from one of them.
+    /// The face has both singular points of its surface, and one loop, a corner of which is not told from one of them.
     PoleUntold,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
     /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
@@ -1523,7 +1524,38 @@ pub(crate) fn chart_side<T: Decide>(
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let on = chart.value_view();
     let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
-    face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
+    let poles = net_poles(chart, sheet.periods).and_then(|poles| {
+        let at = |corner, point| {
+            geom_brep::chart_singularity::vertex_at_singular_point(corner, point, band).ok()
+        };
+        PoleCorners::on(view, |corner, _| Some(poles.map(|point| at(corner, point))))
+    });
+    let poles = poles.filter(PoleCorners::both);
+    face_side(view, &sheet, || side::Net::of(&on), chain, poles, band)
+}
+
+/// The points of the net `chart`'s two collapsed sides that lie along one
+/// channel `periods` closes: its poles, that a loop turns about by the face's
+/// own bit. `None` where it has not two, and where the chart closes across
+/// that channel too: the two sides are then one line of a chart with no end
+/// there, and not its two ends, as a pole's is.
+///
+/// *Not yet*: a joint along such a side turns by the face's bit all the same
+/// (`crate::pcurves`), so a face that reaches it from both ways reads its own
+/// bit, and is not held to [`one_outline`]
+/// (`work/splinewall/a-face-past-both-ends-of-a-net-closed-both-ways-reads-its-own-bit.md`).
+fn net_poles<T: Decide>(
+    chart: &NurbsSurface<T>,
+    periods: [Option<T>; 2],
+) -> Option<[Point3<T>; 2]> {
+    let [(low, a), (high, b)] = geom_brep::chart_singularity::collapsed_sides(chart)[..] else {
+        return None;
+    };
+    let [along, across] = match low.fixed.other() {
+        geom_brep::ChartAxis::U => periods,
+        geom_brep::ChartAxis::V => [periods[1], periods[0]],
+    };
+    (low.fixed == high.fixed && along.is_some() && across.is_none()).then_some([a, b])
 }
 
 /// Where along a collapsed side the loops' winding is read, in shares of it:
@@ -1632,8 +1664,8 @@ fn end_on_the_left(
 }
 
 /// **The corners that a face has at the two singular points of its
-/// surface**, cycle by cycle: a sphere's or a spheroid's poles, or a spindle
-/// sheet's apexes ([`at_poles`]).
+/// surface**, cycle by cycle: a sphere's or a spheroid's poles, a spindle
+/// sheet's apexes ([`at_poles`]), or a spline net's poles ([`net_poles`]).
 ///
 /// An edge that the face lies on both sides of bounds nothing, so the cycles
 /// are read without it ([`crate::surface_boundary::surface_cycles`]): a seam
@@ -1653,9 +1685,8 @@ pub(crate) struct PoleCorners {
 }
 
 impl PoleCorners {
-    /// The corners of the face `view`; `None` on a surface that has not two
-    /// singular points, or where the face's boundary does not walk, which is
-    /// tier 1's.
+    /// The corners of the face `view` of an analytic surface; `None` on one that
+    /// has not two singular points, and as [`PoleCorners::on`].
     pub(crate) fn of<T: Decide>(
         view: crate::FaceView<'_, T>,
         surface: &Surface<T>,
@@ -1667,6 +1698,16 @@ impl PoleCorners {
         ) {
             return None;
         }
+        Self::on(view, |corner, v| at_poles(surface, corner, v, band))
+    }
+
+    /// The corners of the face `view` at the two points that `at_poles` tells
+    /// ([`at_poles`]) of a corner and the chart's `v` there; `None` where the
+    /// face's boundary does not walk, which is tier 1's.
+    fn on<T: Decide>(
+        view: crate::FaceView<'_, T>,
+        at_poles: impl Fn(Point3<T>, &dyn Fn() -> Option<T>) -> Option<[Option<bool>; 2]>,
+    ) -> Option<Self> {
         let body = view.body();
         let walks = crate::surface_boundary::surface_walks(body, view.key()).ok()?;
         let area = view.area_loops().ok()?;
@@ -1681,7 +1722,7 @@ impl PoleCorners {
                 let entry = if on.he_plus == half_edge { start } else { end };
                 Some(stored.pcurve().eval(entry).y)
             };
-            let at = at_poles(surface, corner, v, band)?;
+            let at = at_poles(corner, &v)?;
             told &= !at.contains(&None);
             let at = at.map(|at| at != Some(false));
             let cycle = walks.iter().position(|w| w.entered().contains(&half_edge));
@@ -1712,6 +1753,13 @@ impl PoleCorners {
     /// side.
     pub(crate) fn one_each(&self) -> bool {
         self.told && self.corners == [[1; 2]]
+    }
+
+    /// Whether the boundary of a face with [`both`](Self::both) points encodes
+    /// no side: [`one_each`](Self::one_each), or no cycle at all, the face being
+    /// the whole of its surface.
+    fn encodes_none(&self) -> bool {
+        self.one_each() || self.corners.is_empty()
     }
 }
 
@@ -1774,6 +1822,9 @@ pub(crate) fn at_poles<T: Decide>(
 ///   too thin to hold one.
 /// - `k > 2`: more than once round every point, and none is read.
 ///
+/// A face with no cycle at all is the whole surface, with no rest for a point to
+/// stand in, and encodes no side.
+///
 /// The outlines are counted whatever `k` is. A hole that is a loop of its own
 /// runs the same way under either bit, so it counts as an outline under the
 /// wrong one however thin it is, and that is no agreement among points.
@@ -1809,7 +1860,13 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
         Some(poles) if !poles.told && area.cycles().count() == 1 => {
             return refused(CurvedSideWhy::PoleUntold);
         }
-        // `k = 1`, one cycle.
+        // The loops are read all the same, so that ones that bound no region
+        // are refused.
+        Some(poles) if poles.encodes_none() => {
+            chains_side(sheet, on(), &whole()?, band)?;
+            return Err(ChartSideUnread::Unencoded);
+        }
+        // `k = 1`, one cycle, and a corner that is not told.
         Some(poles) if poles.corners == [[1; 2]] => return refused(CurvedSideWhy::BothPoles),
         // Any `k`, neither pole inside.
         Some(poles) if poles.inside == [false; 2] => {
