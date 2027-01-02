@@ -694,3 +694,39 @@ fn a_crossing_in_the_band_of_a_touch_is_the_touch() {
         }
     }
 }
+
+#[test]
+fn diag_every_finding() {
+    let tol = Tol::witness();
+    let prisms = nt_prisms();
+    for (name, edge, a, d) in POSES {
+        let pr = prisms.iter().find(|p| p.name == name).unwrap();
+        let body = pr.body(tol);
+        let cube = nt_cube(pr.v, pr.near_normal(edge, a, d), tol);
+        for (op, r) in [
+            ("p∪c", topo::union(&body, &cube, tol)),
+            ("c∪p", topo::union(&cube, &body, tol)),
+            ("p∩c", topo::intersect(&body, &cube, tol)),
+            ("c∩p", topo::intersect(&cube, &body, tol)),
+            ("p∖c", topo::subtract(&body, &cube, tol)),
+            ("c∖p", topo::subtract(&cube, &body, tol)),
+        ] {
+            let Ok(res) = r else { continue };
+            let Some(bb) = res.body() else { continue };
+            let Err(errors) = topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol) else {
+                continue;
+            };
+            eprintln!(
+                "DIAG {name} e{edge} a{a} d{d:e} {op} ({} records)",
+                bb.contacts().rows().len()
+            );
+            for e in errors {
+                eprintln!("DIAG    {e:?}");
+            }
+            for row in bb.contacts().rows() {
+                eprintln!("DIAG    record {:?}", row.kind());
+            }
+        }
+    }
+    panic!("shown");
+}
