@@ -2079,12 +2079,15 @@ class Text:
 
     `string` is the string, or a variable that holds one
     (`VarDecl.text`), so that one edit of the variable rewrites it.
-    `height` is the height of a capital. The line runs along `along`
+    `height` is the HEIGHT OF A CAPITAL, and not the size of the font,
+    which most programs state and which is larger. The line runs along `along`
     (any length but 0, x if left out), and the place of it that
     `anchor` names stands at `at` (the origin if left out): along the
     line `"start"`, `"middle"` or `"end"`, and across it `"baseline"`,
     `"middle"` or `"top"` of a capital. `font` is a `Font` or a variable
-    that holds one, `Font.straight()` if left out.
+    that holds one, `Font.straight()` if left out. Texts that should
+    change their font together read one variable (`VarDecl.font`): each
+    text that leaves it out holds a font of its own, of one shared file.
 
     The names of a letter's faces and edges hold while the letters around
     it are edited.

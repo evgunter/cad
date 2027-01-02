@@ -28,7 +28,7 @@ use editor_core::{
     Applied, CapEnd, CharId, DocEdit, EntityKind, EvalOptions, Font, Formula, LetterFault,
     LetterRef, LoopEntry, Maintenance, Node, NodeErrorKind, Operand, ProfileDoc, ProfileEdgeRef,
     ProfileProgram, RecipeNodeId, RegionRef, RoleSeg, StableName, TextAcross, TextAlong,
-    TextAnchor, TextEntry, TextFault, VarDecl, VarName, apply, load, save,
+    TextAnchor, TextEntry, TextFault, VarDecl, VarDef, VarName, apply, load, save,
 };
 use fixture::{insert, len, scl, table, tol};
 use text_outlines::Segment;
@@ -431,6 +431,29 @@ fn a_text_written_in_place_is_saved_and_loaded_with_its_names() {
     let loaded = load(&save(&doc, tol()).expect("saves"), tol()).expect("loads");
     assert_eq!(loaded, doc);
     assert_eq!(names(&loaded, extrude), names(&doc, extrude));
+}
+
+/// **What an author leaves out of a text** stands as if it were written:
+/// the font that ships, from the origin along x. Ten such texts hold ten
+/// font variables and one file.
+#[test]
+fn a_text_says_its_string_and_its_height_and_the_rest_has_a_default() {
+    let left_out = || TextEntry::new(Operand::Name(n("word")), len(HEIGHT));
+    let word = || worded("defaults", "R2");
+    let (short, _, a) = extruded(word(), vec![LoopEntry::Text(left_out())], 0.001);
+    let (whole, _, b) = extruded(word(), vec![LoopEntry::Text(entry())], 0.001);
+    assert_eq!(volume(&short, a), volume(&whole, b));
+
+    let fonts = |doc: &ProfileDoc| {
+        let vars = doc.vars().values();
+        vars.filter(|var| matches!(var.def(), VarDef::Font(_)))
+            .count()
+    };
+    let before = fonts(&word());
+    let ten = (0..10).fold(word(), |doc, _| {
+        extruded(doc, vec![LoopEntry::Text(left_out())], 0.001).0
+    });
+    assert_eq!((fonts(&ten) - before, ten.files().len()), (10, 1));
 }
 
 /// An edit that writes a font at a seat spells it with its file, since the

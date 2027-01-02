@@ -4,7 +4,7 @@
 
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -328,10 +328,12 @@ impl Font {
     }
 
     /// **The font of straight lines that ships with the program**: the
-    /// printable characters of ASCII, and `°`, `±`, `×`, `Ø` and `µ`.
+    /// printable characters of ASCII, and `°`, `±`, `×`, `Ø` and `µ`. Every
+    /// one that this gives shares its bytes.
     #[must_use]
     pub fn straight() -> Self {
-        Self::new(text_outlines::STRAIGHT)
+        static STRAIGHT: LazyLock<Font> = LazyLock::new(|| Font::new(text_outlines::STRAIGHT));
+        STRAIGHT.clone()
     }
 }
 

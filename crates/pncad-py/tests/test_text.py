@@ -6,6 +6,7 @@ The Python mirror of
 `crates/editor-core/tests/a_profile_draws_a_text.rs`.
 """
 
+import json
 import unittest
 
 from pncad import (
@@ -93,6 +94,27 @@ class TextTest(unittest.TestCase):
         self.assertIsNone(again.text(again.var(font)))
         self.assertIsNone(again.char_ids(again.var(font)))
         self.assertEqual(evaluate(again).all_faces(body), evaluate(doc).all_faces(body))
+
+    def test_texts_that_leave_their_font_out_hold_one_file(self):
+        doc = Doc()
+        for string in ("PN", "104", "REV C"):
+            doc.insert(Node.profile(Text(string, height=7 * mm)))
+        self.assertEqual(len(json.loads(doc.save())["files"]), 1)
+
+    def test_texts_share_a_font_that_is_a_variable(self):
+        doc = Doc()
+        font = VarName("lettering")
+        doc.apply(DocEdit.declare_var(font, VarDecl.font(Font.straight())))
+        for said in (font, doc.var(font)):
+            with self.subTest(font=said):
+                shared, alone = (
+                    doc.insert(Node.extrude(doc.insert(Node.profile(text)), 1 * mm))
+                    for text in (
+                        Text("R2", height=7 * mm, font=said),
+                        Text("R2", height=7 * mm),
+                    )
+                )
+                self.assertEqual(volume(doc, shared), volume(doc, alone))
 
     def test_a_text_stands_where_its_anchor_says(self):
         def box(**said):

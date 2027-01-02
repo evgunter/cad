@@ -4,8 +4,8 @@
 //! The word is a text in a profile, beside whatever else the profile
 //! draws (`LoopEntry::Text`): a string, a font and the height of a
 //! capital. The document holds the string as a variable and the font
-//! whole, so it draws the same letters on a machine that has no font at
-//! all. Both plates read the one variable, so one edit rewrites both, and
+//! as another, whole, so it draws the same letters on a machine that has no font at
+//! all. Both plates read the same two, so one edit rewrites both, and
 //! the edit here turns `PN 104-B` into `PN 117-C`.
 //!
 //! **Oracle**: what is cut out of the one plate is what stands on the
@@ -49,19 +49,21 @@ fn len(v: f64) -> Formula {
     Formula::literal(v, Dimension::Length).expect("a length")
 }
 
+/// The variable that holds the font.
+fn font() -> VarName {
+    VarName::from_static("font")
+}
+
 /// The word, its middle at the height `y`.
 fn text(y: f64) -> TextEntry<Formula> {
-    let number = |v| Formula::literal(v, Dimension::Scalar).expect("a number");
     TextEntry {
-        text: Operand::Name(word()),
-        font: Font::straight().into(),
-        height: len(HEIGHT),
+        font: Operand::Name(font()),
         at: [len(0.0), len(y)],
-        along: [number(1.0), number(0.0)],
         anchor: TextAnchor {
             along: TextAlong::Middle,
             across: TextAcross::Middle,
         },
+        ..TextEntry::new(Operand::Name(word()), len(HEIGHT))
     }
 }
 
@@ -112,6 +114,8 @@ fn document(tol: Tol) -> (ProfileDoc, [RecipeNodeId; 2]) {
     let mut doc = Recording::start(&blank, tol);
     doc.declare(word(), VarDecl::text("PN 104-B"))
         .expect("the word is declared");
+    doc.declare(font(), VarDecl::Font(Font::straight()))
+        .expect("the font is declared");
     let [plate, letters] = lettered(&mut doc, 0.0, -DEPTH, tol);
     let cut = doc
         .insert(Node::Subtract {
@@ -199,7 +203,7 @@ pub fn stop(tol: Tol) -> TourStop {
         story: "a part number, 7 mm high, cut 0.6 mm into one plate and raised as far on another. \
                 The word is one variable of the document, which also holds the font, and both \
                 plates read it, so the one edit made here rewrites both",
-        ops: "a document: word = \"PN 104-B\"; per plate Node::Profile(rectangle) -> \
+        ops: "a document: word = \"PN 104-B\", font = the one that ships; per plate Node::Profile(rectangle) -> \
               Node::Extrude, then Node::Profile(a text, drawn on its top) -> Node::Extrude, and \
               Node::Subtract or Node::Union; then word = \"PN 117-C\"",
         delta: 1e-4,

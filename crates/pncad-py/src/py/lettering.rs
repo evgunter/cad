@@ -104,54 +104,48 @@ impl Text {
         anchor: Option<(String, String)>,
         font: Option<FontArg>,
     ) -> PyResult<Self> {
-        let pair = |pair: Option<(SlotArg, SlotArg)>, dim, left_out: [f64; 2]| match pair {
-            Some((x, y)) => Ok([x.formula(py, dim)?, y.formula(py, dim)?]),
-            None => {
-                let [x, y] = left_out.map(|v| d::Formula::literal(v, dim));
-                let refused = |_| {
-                    pyo3::exceptions::PyValueError::new_err("a default of a text is no literal")
-                };
-                Ok::<_, PyErr>([x.map_err(refused)?, y.map_err(refused)?])
-            }
+        let text = match string {
+            StringArg::Var(var) => read(var),
+            StringArg::String(string) => d::TextDecl::from(string).into(),
         };
-        let unknown = |word: &str, known: &str| {
-            pyo3::exceptions::PyValueError::new_err(format!(
-                "a text's anchor has no place \"{word}\": it is one of {known}"
-            ))
-        };
-        let (on_line, across) = match &anchor {
-            Some((on_line, across)) => (on_line.as_str(), across.as_str()),
-            None => ("start", "baseline"),
-        };
-        let anchor = d::TextAnchor {
-            along: match on_line {
-                "start" => d::TextAlong::Start,
-                "middle" => d::TextAlong::Middle,
-                "end" => d::TextAlong::End,
-                word => return Err(unknown(word, "\"start\", \"middle\" and \"end\"")),
-            },
-            across: match across {
-                "baseline" => d::TextAcross::Baseline,
-                "middle" => d::TextAcross::Middle,
-                "top" => d::TextAcross::Top,
-                word => return Err(unknown(word, "\"baseline\", \"middle\" and \"top\"")),
-            },
-        };
-        Ok(Self(d::TextEntry {
-            text: match string {
-                StringArg::Var(var) => read(var),
-                StringArg::String(string) => d::TextDecl::from(string).into(),
-            },
-            font: match font {
-                Some(FontArg::Font(font)) => font.0.into(),
-                Some(FontArg::Var(var)) => read(var),
-                None => d::Font::straight().into(),
-            },
-            height: height.formula(py, d::Dimension::Length)?,
-            at: pair(at, d::Dimension::Length, [0.0, 0.0])?,
-            along: pair(along, d::Dimension::Scalar, [1.0, 0.0])?,
-            anchor,
-        }))
+        // What is left out is the kernel's to say.
+        let mut entry = d::TextEntry::new(text, height.formula(py, d::Dimension::Length)?);
+        let pair =
+            |[x, y]: [SlotArg; 2], dim| Ok::<_, PyErr>([x.formula(py, dim)?, y.formula(py, dim)?]);
+        if let Some((x, y)) = at {
+            entry.at = pair([x, y], d::Dimension::Length)?;
+        }
+        if let Some((x, y)) = along {
+            entry.along = pair([x, y], d::Dimension::Scalar)?;
+        }
+        if let Some(font) = font {
+            entry.font = match font {
+                FontArg::Font(font) => font.0.into(),
+                FontArg::Var(var) => read(var),
+            };
+        }
+        if let Some((along, across)) = anchor {
+            let unknown = |word: &str, known: &str| {
+                pyo3::exceptions::PyValueError::new_err(format!(
+                    "a text's anchor has no place \"{word}\": it is one of {known}"
+                ))
+            };
+            entry.anchor = d::TextAnchor {
+                along: match along.as_str() {
+                    "start" => d::TextAlong::Start,
+                    "middle" => d::TextAlong::Middle,
+                    "end" => d::TextAlong::End,
+                    word => return Err(unknown(word, "\"start\", \"middle\" and \"end\"")),
+                },
+                across: match across.as_str() {
+                    "baseline" => d::TextAcross::Baseline,
+                    "middle" => d::TextAcross::Middle,
+                    "top" => d::TextAcross::Top,
+                    word => return Err(unknown(word, "\"baseline\", \"middle\" and \"top\"")),
+                },
+            };
+        }
+        Ok(Self(entry))
     }
 
     fn __repr__(&self) -> String {

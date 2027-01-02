@@ -567,7 +567,8 @@ pub struct TextEntry<S: crate::expr::Slot = crate::VarId> {
     pub text: S::Read,
     /// The font that draws it: a `Font` read.
     pub font: S::Read,
-    /// How tall a capital is.
+    /// How tall a capital is. It is not the size of the font, which is the
+    /// taller, as most programs state it.
     pub height: S,
     /// Where the text's anchor stands.
     pub at: [S; 2],
@@ -618,6 +619,29 @@ pub enum TextAcross {
     Middle,
     /// The top of a capital.
     Top,
+}
+
+impl TextEntry<Formula> {
+    /// **`text`, its capitals `height` tall**, with what an author leaves
+    /// out: in the font that ships ([`crate::Font::straight`]), running
+    /// along x from the origin, where the baseline starts. Written over
+    /// field by field, it says the rest.
+    ///
+    /// The font is written at the entry's own seat, so each text that
+    /// leaves it out mints a font variable of its own. They share one file.
+    /// Texts whose font changes as one name one variable.
+    #[must_use]
+    pub fn new(text: impl Into<crate::Operand>, height: Formula) -> Self {
+        let zero = Formula::zero;
+        Self {
+            text: text.into(),
+            font: crate::Font::straight().into(),
+            height,
+            at: [zero(Dimension::Length), zero(Dimension::Length)],
+            along: [Formula::integer_ratio(1), zero(Dimension::Scalar)],
+            anchor: TextAnchor::default(),
+        }
+    }
 }
 
 impl<S: crate::expr::Slot> TextEntry<S> {

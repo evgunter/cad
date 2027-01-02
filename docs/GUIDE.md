@@ -1337,13 +1337,13 @@ except EvaluationError as refusal:
 ### A text in a profile
 
 A `Text` stands in a profile's list beside its other loops, or alone. It
-says a string, the height of a capital, and where its anchor stands. A
-letter is an outline like any other, so one extrude raises the whole
+says a string, a height, and where its anchor stands. **The height is a
+capital's**, and not the size of the font, which is larger. A letter is an outline like any other, so one extrude raises the whole
 text, and one subtract cuts it.
 
 ```python
 from pncad import (
-    Doc, DocEdit, EvaluationError, Node, Settle, Text, VarDecl, VarName, evaluate, load, mm, rectangle
+    Doc, DocEdit, EvaluationError, Font, Node, Settle, Text, VarDecl, VarName, evaluate, load, mm, rectangle
 )
 
 doc = Doc()
@@ -1353,10 +1353,13 @@ ev = evaluate(doc)
 top = max(ev.all_faces(plate), key=lambda f: ev.face_frame(plate, f).origin[2].meters)
 
 # The string is a variable of the document, so that one edit rewrites it.
-number = VarName("number")
+# Both texts read one font, so that one edit changes the font of both.
+number, lettering = VarName("number"), VarName("lettering")
 doc.apply(DocEdit.declare_var(number, VarDecl.text("PN 104-B")))
-word = Text(number, height=7 * mm, anchor=("middle", "middle"))
-drawn = doc.draw_on_face(plate, top, word)
+doc.apply(DocEdit.declare_var(lettering, VarDecl.font(Font.straight())))
+word = Text(number, height=6 * mm, at=(0 * mm, 2 * mm), anchor=("middle", "middle"), font=lettering)
+maker = Text("MADE HERE", height=2.5 * mm, at=(0 * mm, -5 * mm), anchor=("middle", "middle"), font=lettering)
+drawn = doc.draw_on_face(plate, top, [word, maker])
 letters = doc.insert(Node.extrude(drawn, -0.6 * mm))
 engraved = doc.insert(Node.subtract(plate, letters))
 
@@ -1386,10 +1389,22 @@ except EvaluationError as refusal:
 An edit of the string keeps the names of the letters that it leaves, so a
 chamfer on the `B` above is still on the `B` after the number changed.
 
-Not yet: a font of your own, and a font whose letters have curves. What
-ships is a font of straight lines, which has the printable characters of
-ASCII, and `°`, `±`, `×`, `Ø` and `µ`. Two letters whose outlines meet
-refuse too.
+`font` can be left out. The text then draws in the font that ships, and
+holds a font of its own, so that changing it changes that text alone. The
+document still holds one file, however many texts do so.
+
+Three things are not there yet:
+
+- **A font of your own.** Every text is in the font that ships
+  (`Font.straight()`), which has the printable characters of ASCII, and
+  `°`, `±`, `×`, `Ø` and `µ`. Draw a logo, or another sign, as loops in
+  the same list.
+- **A letter with curves** refuses. The font that ships has none: its `O`
+  has straight sides. Where one has to be round, draw it as a chain with
+  arcs.
+- **Outlines that meet**, of two letters or of a letter and another loop,
+  refuse. Put them in two profiles, extrude each, and join the bodies with
+  `Node.union`.
 
 ### Filleting edges you name
 

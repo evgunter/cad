@@ -1252,7 +1252,7 @@ impl<L: LeafSet> ExprTree<L> {
     }
 
     /// The rational constant `n`, a whole number in range.
-    fn integer_ratio(n: i64) -> Self {
+    pub(crate) fn integer_ratio(n: i64) -> Self {
         let Ok(ratio) = Ratio::new(n, 1) else {
             unreachable!("a small whole number is a rational in range")
         };
