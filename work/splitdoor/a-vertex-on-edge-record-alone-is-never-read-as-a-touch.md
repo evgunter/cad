@@ -4,7 +4,7 @@ kind: issue
 title: A cross-solid vertex-on-edge record is read only when another meeting at its point is, so a pair whose one meeting is such a record can clear at the gate unread
 status: closed
 opened: 2026-10-19
-closed: 2026-12-26
+closed: 2027-01-02
 priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread]
@@ -49,19 +49,16 @@ Moved from `work/atrest/`, id unchanged. The step that `main-red-near-tangent-pi
 
 **The scope is every kind of record that names an edge**: vertex–edge, edge–edge and edge–face, by one rule. A record licenses a coincidence and never a side (C2; Ev, PR 3422, decision 1), so the sides at each are read. The rest of `declared-only-meetings-clear-at-the-census-gate-unread` stays with ATREST.
 
-## Closed (2026-12-26): every confirmed record but a face pair's is read
+## Closed (2027-01-02): PR 11081 reads these records
 
-The confirm pass runs before any touch is read, and answers the touch of each
-record that it confirms (`Declared::touches`): a vertex on a vertex, an edge or
-a face, two edges that cross or that overlap along a run, an edge in a face.
-Those are what ties cells to a point (`Ties`) and what the gate reads for sides
-(`recorded`), by one rule. A stale or undecided record is its own finding, ties
-nothing and is read nowhere.
+CENSUSREAD's PR 11081 landed first and reads every kind named here. Arm 2 reads
+a vertex–edge record as a site, and each crossing of two edges and each edge in
+another solid's face that a record backs (`Declared::vouched`). Two edges that
+overlap have their wedges read by pass 5. A stale record ties no vertex
+(`Declared::forget_unmet`). It refuses more than was built on this branch: a
+touch of flat faces that does not decide refuses too, where this branch took it
+on its record's word. So the branch's reading was dropped for it.
 
-The rows are `crates/topo/src/census/edge_records.rs`: four pairs of bars, one
-sunk through the other with no vertex inside, and four resting with the same
-kinds of record.
-
-**What still passes** is a pair whose every recorded touch reads undecided: the
-bodies and figures are in
-`declared-only-meetings-clear-at-the-census-gate-unread`, which keeps that word.
+What the branch adds is rows, in `crates/topo/src/census/edge_records.rs`: four
+pairs of bars, one sunk through the other with no vertex of either inside, four
+resting with the same kinds of record, and stale records beside a rest.
