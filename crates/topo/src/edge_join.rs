@@ -4057,6 +4057,12 @@ mod class_zero_rows {
     /// one cross-section, which the chart reads on its `v` family by the
     /// axial gate's Zero.
     fn rim_split<T: Decide + crate::props::AtRestPolicy>(tol: Tol) -> Body<T> {
+        rim_split_run(false, tol)
+    }
+
+    /// [`rim_split`], or with `back` its second piece run the other way round its
+    /// circle: back over the first and on to its own far vertex.
+    fn rim_split_run<T: Decide + crate::props::AtRestPolicy>(back: bool, tol: Tol) -> Body<T> {
         let mut body = Body::<T>::new();
         let face = crate::test_support::cyl_wall_sheet(
             &mut body,
@@ -4101,10 +4107,18 @@ mod class_zero_rows {
                 .certified()
                 .unwrap()
                 .clone();
-            let (param_start, param_end) = certified.params();
+            let (mut carrier, (mut param_start, mut param_end)) =
+                (certified.carrier().clone(), certified.params());
+            if let geom::Curve3::Circle(circle) = &carrier
+                && back
+                && body.edge_vertices(edge).unwrap().0 == split.vertex
+            {
+                carrier = geom::Curve3::Circle(circle.placed(geom::Frame::reversed));
+                (param_start, param_end) = (-param_start, T::tau() - param_end);
+            }
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::chart(surface),
-                carrier: geom_brep::StatedCurve::new(certified.carrier().clone()),
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start,
                 param_end,
             };
@@ -4165,40 +4179,18 @@ mod class_zero_rows {
     }
 
     /// **Two arcs of one circle that leave their vertex the same way are two
-    /// edges**, and the vertex stays: the second piece of [`rim_split`]
-    /// restated the other way round, back over the first and on to its own far
-    /// vertex. Red where the chart's family alone joins them.
+    /// edges**, and the vertex stays. Red where the chart's family alone joins
+    /// them.
     fn an_arc_run_back_over_its_neighbour_joins_nothing<T: Decide + crate::props::AtRestPolicy>(
         scalar: &str,
     ) {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let mut body = rim_split::<T>(tol);
-        let [w] = crate::joinable_vertices(&body, band).unwrap()[..] else {
-            panic!("{scalar}: the split is the one joinable vertex");
-        };
-        let edge = body
-            .edges()
-            .map(|(e, _)| e)
-            .find(|&e| body.edge_vertices(e).unwrap().0 == w)
-            .expect("a piece starts at the split");
-        let whole = body.proven_edge(edge).certified().unwrap().clone();
-        let (start, end) = whole.params();
-        let geom::Curve3::Circle(circle) = whole.carrier() else {
-            panic!("{scalar}: a rim piece is a circle");
-        };
-        let back = circle.placed(geom::Frame::reversed);
-        let spec = geom_brep::EdgeCurveSpec {
-            description: whole.restated_description(),
-            carrier: geom_brep::StatedCurve::new(geom::Curve3::Circle(back)),
-            param_start: -start,
-            param_end: T::tau() - end,
-        };
-        body.set_edge_curve(edge, spec, tol).unwrap();
-        assert!(
-            crate::joinable_vertices(&body, band).unwrap().is_empty(),
-            "{scalar}"
-        );
+        for (back, joinable) in [(false, 1), (true, 0)] {
+            let body = rim_split_run::<T>(back, tol);
+            let read = crate::joinable_vertices(&body, band).unwrap();
+            assert_eq!(read.len(), joinable, "{scalar}, back: {back}");
+        }
     }
 
     #[test]
