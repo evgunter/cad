@@ -1171,7 +1171,13 @@ pub(crate) fn offset_of_projection<T: geom_brep::ScalarLanes>(
     let read = MeasureRead::StretchAlongAxis;
     match geom_core::k_stats::decide(
         read,
-        geom_core::Margin::of((end - start).cross(line.dir().get()).norm()),
+        geom_core::Margin::of(
+            geom::Line {
+                origin: start,
+                dir: line.dir(),
+            }
+            .distance(end),
+        ),
         band,
     ) {
         Ok(geom_core::Sign::Zero) => finite(line.line().distance(start.mid(end))),
@@ -1244,8 +1250,7 @@ fn lines_pass<T: crate::mate::SolveScalar>(
     }
     let across = da.get().cross(db.get());
     // Decided apart from zero just above.
-    let sin = across.norm();
-    let normal = across / sin;
+    let (normal, sin) = across.direction_and_length();
     let apart = at_b - at_a;
     let off = |along: UnitVec3<T>| magnitude(apart.cross(along.get()).dot(normal));
     // How far along its own line each part's middle stands from there, times

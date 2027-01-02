@@ -879,9 +879,8 @@ impl Saying {
             | crate::measure::MeasureReads::Diameter { .. } => None,
         };
         let zero = |form: &Form| {
-            value(form).and_then(|value| {
-                decide(AtRestRead::QuietContactBound, Margin::of(value), band).ok()
-            }) == Some(Sign::Zero)
+            value(form).and_then(|value| sign_as(value, AtRestRead::QuietContactBound, band))
+                == Some(Sign::Zero)
         };
         Some(forms.into_iter().filter(zero).collect())
     }
@@ -1049,7 +1048,16 @@ fn gap_sign_as<T: geom_brep::ScalarLanes>(
     read: AtRestRead,
     band: Band,
 ) -> Option<Sign> {
-    let value = crate::eval::measure::gap_value(outer, inner, band).ok()?;
+    sign_as(
+        crate::eval::measure::gap_value(outer, inner, band).ok()?,
+        read,
+        band,
+    )
+}
+
+/// The sign of a measure's `value`, decided as `read`; `None` where it is
+/// undecided, and then no assertion over it is known to hold.
+fn sign_as<T: Decide>(value: T, read: AtRestRead, band: Band) -> Option<Sign> {
     decide(read, Margin::of(value), band).ok()
 }
 

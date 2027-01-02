@@ -1345,6 +1345,7 @@ mod a_turned_lofts_sensitivity;
 mod a_webbed_bore_splits_on_a_slant;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
+#[path = "an_axis_is_read_beside_its_part.rs"]
 mod an_axis_is_read_beside_its_part;
 #[path = "an_edges_turn_is_its_angle_of_material.rs"]
 mod an_edges_turn_is_its_angle_of_material;
