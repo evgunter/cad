@@ -7,7 +7,8 @@
 test_utils::gated_to![
     "crates/editor-core/src/continuation.rs",
     "crates/editor-core/src/names/",
-    "crates/editor-core/tests/delete_hands_over.rs",
+    "crates/editor-core/tests/blocks/",
+    "crates/editor-core/tests/fixture/",
 ];
 
 use std::collections::{BTreeMap, BTreeSet};
