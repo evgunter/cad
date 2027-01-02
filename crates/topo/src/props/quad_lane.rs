@@ -4693,8 +4693,8 @@ mod mid_pad_rows {
     }
 }
 
-/// [`stepped_parts`] by the area of the region, against the walk's own
-/// shoelace sum.
+/// [`region_parts`] by the area of the region, against the loops' own
+/// shoelace sums.
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod region_parts_rows {
@@ -4855,13 +4855,13 @@ mod region_parts_rows {
             (8.0, 1.0),
             (8.0, 5.0),
             (7.0, 5.0),
-            (7.0, 3.0),
-            (6.0, 3.0),
+            (7.0, 4.0),
+            (6.0, 4.0),
         ];
         vec![
             stepped.to_vec(),
             reversed(block((1.0, 2.0), (1.0, 3.0))),
-            reversed(block((4.0, 5.0), (1.0, 4.0))),
+            reversed(block((4.0, 5.0), (1.0, 3.5))),
             reversed(window.to_vec()),
         ]
     }
