@@ -115,3 +115,30 @@ its tests at 1e-9 and 1e-6.
 The full suites of step-import, geom-brep, topo and sweep on this head. CI there ran
 4 of its 23 checks. Whether the finer march's mutant can matter: no case of mine
 reaches it.
+
+# The last commit: `f7a761b07e914536053d5349433b5aa563dad7e1`
+
+**Verdict: APPROVE.** Findings 1 and 3 are closed. Compared with `acc8d5747e1`; the
+head also has a merge of main in it (`52ae9792ade`).
+
+**Read.** The four arms removed each only chose between refusing and asking again, so
+taking them out can only refuse sooner. What is left passes over two things: a
+reading of the ball's own sphere, and a branch that does not certify. An end with no
+foot on the branch now answers, and the check of the printed edge refuses it.
+
+**Run.**
+
+| Files | ε | Result |
+|---|---|---|
+| the 150 that only the last head read, and 73 that main reads at `7c20fec5a28` and did not in my earlier runs | their own, 1e-9 or 1e-6 | all 223 read |
+| the same 223 | the other of the two | 198 read, the same as before |
+| all three sets of lofts, which the seeds' arm touches | as above | 523 of 1,447 read, the same files as before |
+
+No file is lost or gained, and every body has the same counts and face kinds and a
+volume within the bounds.
+
+**The two tests hold what they say.** With an uncertified branch taken as an answer,
+`a_small_side_bore_...` is red at 1e-6. With one pass named twice,
+`a_pass_between_two_stops_is_named_once` is red.
+
+Not run: the full suites, which are the gate's.
