@@ -1317,35 +1317,69 @@ impl<T: Decide> Pair<T> {
 }
 
 /// **One value of `x`'s box**, its middle, as a place
-/// ([`geom_core::Real::from_place`]): `x` itself at a point scalar, and where
-/// it has no middle.
+/// ([`geom_core::Real::from_place`]), where `x` is wider than a point. A point
+/// is itself, tangent and expression with it: what is read there is read at
+/// the root, and not at a number that stands still.
 pub(crate) fn place_of<T: Decide>(x: T) -> T {
-    x.middle().map_or(x, T::from_place)
+    match x.middle() {
+        Some(middle) if x.point_value().is_none() => T::from_place(middle),
+        _ => x,
+    }
 }
 
-/// **A root of two curves in one plane, `(ta, tb)`, in narrower boxes where
-/// it has them.** One step of Newton's from the boxes' middles, toward where
-/// the curves cross: at an enclosure it holds each member's own step, and is
-/// as wide as the curves are there over the sine that they cross at, whatever
-/// an arm's formula made of it. Each parameter's is taken where it lies in its
-/// box and is narrower, so a point is kept as it is, and so is a root at no
-/// angle, whose step has no bound.
+/// **A root of two curves in one plane near `(ta, tb)`, in boxes that are
+/// proved to hold it.** At a point scalar, and where no proof is found, the
+/// two as they are.
 ///
-/// It is a place to read, and proves nothing of the root: the reader decides
-/// the gap between the two points there ([`Found::read_placed`]).
-fn narrowed<T: Decide>((a, b): (&Span<'_, T>, &Span<'_, T>), (ta, tb): (T, T)) -> (T, T) {
+/// One step of the interval Newton method, for `f(s, t) = b(t) − a(s)`, whose
+/// two components are the plane's `x` and `y`: both carriers lie in `z = 0`.
+/// `X` is the two boxes, each widened by its own width and by the zero along
+/// its curve. With `m` a point of `X`, the mean value theorem along the way
+/// from `m` gives `f(x) = f(m) + J(x − m)` for every `x` in `X`, `J` a matrix
+/// of the two tangents' enclosures over all of `X`. So where `f(x) = 0`,
+/// Cramer's rule puts `x` in `N = m − J⁻¹·f(m)`, read over the same
+/// enclosures: **`N` holds every root in `X`, wherever in `X` the point `m`
+/// stands.** And where `N` lies in `X`, each member has a root in it, and one
+/// alone: `x ↦ m − J(x)⁻¹·f(m)` takes `X` into itself, and its fixed point is
+/// a root; two would be parted by a `J` that is singular.
+///
+/// So nothing is asked of `(ta, tb)` but to be near. An arm's closed forms are
+/// enclosures of a root, and its other parameters are not: an ellipse's foot
+/// is a seed (`pose::foot`), a root of the subdivision can be the one end of
+/// its bracket, and the other root than a found meeting's is that meeting's
+/// reflection. A widening by the zero takes those in.
+///
+/// `N` is as wide as the curves are there over the sine that they cross at,
+/// whatever an arm's formula made of the root.
+fn narrowed<T: Decide>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    (ta, tb): (T, T),
+    band: Band,
+) -> (T, T) {
+    if matches!(T::WITNESS, geom_core::Witness::Inexact) {
+        return (ta, tb);
+    }
+    let near = |span: &Span<'_, T>, t: T| {
+        let by = band.zero_width().at::<T>() / span.speed_sup().get();
+        let wide = t + geom_core::width(t);
+        (wide - by).enclosure_hull(wide + by)
+    };
+    let (sa, sb) = (near(a, ta), near(b, tb));
     let (s, t) = (place_of(ta), place_of(tb));
-    let ((p, dp), (q, dq)) = (a.carrier().ders1(s), b.carrier().ders1(t));
-    let w = q - p;
+    let w = b.carrier().eval(t) - a.carrier().eval(s);
+    let (da, db) = (a.carrier().deriv(sa), b.carrier().deriv(sb));
     let cross = |x: Vec3<T>, y: Vec3<T>| x.x * y.y - x.y * y.x;
-    let turn = cross(dp, dq);
-    let within = |narrow: T, wide: T| match (narrow.structure_ends(), wide.structure_ends()) {
-        (Some(x), Some(of)) => of.lo() <= x.lo() && x.hi() <= of.hi() && x.width() < of.width(),
+    let turn = cross(da, db);
+    let held = (s + cross(w, db) / turn, t + cross(w, da) / turn);
+    let within = |x: T, of: T| match (x.structure_ends(), of.structure_ends()) {
+        (Some(x), Some(of)) => of.lo() <= x.lo() && x.hi() <= of.hi(),
         _ => false,
     };
-    let taken = |step: T, held: T| if within(step, held) { step } else { held };
-    let (ds, dt) = (cross(w, dq) / turn, cross(w, dp) / turn);
-    (taken(s + ds, ta), taken(t + dt, tb))
+    if within(held.0, sa) && within(held.1, sb) {
+        held
+    } else {
+        (ta, tb)
+    }
 }
 
 /// A decided gap at a polished pair, handed from the pair read to the
@@ -1524,7 +1558,7 @@ impl<T: Decide> Found<T> {
         // own turn: moving a parameter by a turn rounds, at a carrier's size.
         // A place against the ends is the arm's own parameter's, whose turn
         // is read there ([`Span::turn_about_middle`]).
-        let (ta, tb) = narrowed((a, b), (c.ta, c.tb));
+        let (ta, tb) = narrowed((a, b), (c.ta, c.tb), band);
         let on_turn = (a.turn_about_middle(ta), b.turn_about_middle(tb));
         let pair = Pair::of(a, b, on_turn);
         let gap = || {
@@ -2337,6 +2371,8 @@ mod lines_beside_rows;
 mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
+#[cfg(test)]
+mod narrowed_rows;
 #[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]

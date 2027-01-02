@@ -609,3 +609,84 @@ fn a_shallow_crossing_is_placed_to_the_zero() {
         println!("{kinds:?}: {answered} answered of {read}");
     }
 }
+
+/// **A carrier boxed wider than its vertices is never said to miss what a
+/// member meets**: lines through (3/5, 4/5) of the unit circle that end a
+/// little past it, at most the square of their box's width, where the curves
+/// bend by about as much as that within the box. The box of a line's origin
+/// holds the one drawn, and its vertices are the drawn line's. Red where a
+/// place is read past the span's end on a box that leaves a member's root out.
+#[test]
+fn a_line_boxed_wider_than_its_vertices_is_not_said_to_miss() {
+    let i = <Interval as Real>::from_f64;
+    let flat = frame(false);
+    let key = SurfaceKey::default();
+    let record = Charted::record(
+        key,
+        &Surface::Plane {
+            frame: flat.fixture_at(i),
+        },
+    );
+    let box_of = |side: f64, wide: f64| {
+        let end = side * wide;
+        Interval::from_bounds(end.min(0.0), end.max(0.0))
+    };
+    let missed = |zero: f64, (lean, seam): (f64, f64), sides: [f64; 2], wide: f64, past: f64| {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let (sin, cos) = lean.sin_cos();
+        let at = |s: f64| Point3::new(0.6 + s * cos, 0.8 + s * sin, 0.0);
+        let drawn = [at(-0.3), at(past)];
+        let (line, length) = Line::chord(drawn[0], drawn[1]);
+        let Curve3::Line(mut line) = Curve3::Line(line).fixture_at(Stated(i)) else {
+            unreachable!("a line lifts to a line")
+        };
+        line.origin.x = line.origin.x + box_of(sides[0], wide);
+        line.origin.y = line.origin.y + box_of(sides[1], wide);
+        let line = Curve3::Line(line);
+        let toward = Vec3::new(seam.cos(), seam.sin(), 0.0);
+        let round = Circle::new(
+            Frame::new(flat.origin(), flat.axis(), toward),
+            Size::fixture(1.0),
+        );
+        let round = Curve3::Circle(round).fixture_at(Stated(i));
+        let middle = 0.8_f64.atan2(0.6) - seam;
+        let [from, to] = drawn.map(|q| Point3::new(i(q.x), i(q.y), i(q.z)));
+        let crossing = Span::new(&line, (i(0.0), i(length)))
+            .joined(SpanEnd::Start, from, band)
+            .joined(SpanEnd::Stop, to, band);
+        let arc = Span::new(&round, (i(middle - 0.5), i(middle + 0.5)));
+        [[crossing, arc], [arc, crossing]]
+            .into_iter()
+            .any(|[a, b]| {
+                let held = InOnePlane::on_record(&record, [(key, a), (key, b)]).unwrap();
+                matches!(held.meet(band), Ok(m) if m.points.is_empty())
+            })
+    };
+    let mut wrong = Vec::new();
+    for zero in [1e-12, 1e-9] {
+        if missed(zero, (-0.3, 0.0), [-1.0, -1.0], 1e-3, 1e-7) {
+            wrong.push(format!("the pinned line, at {zero:e}"));
+        }
+    }
+    for lean in [-1.0, -0.6, -0.3, 0.3, 0.6, 1.0, 1.3, 1.9, 2.3] {
+        for seam in [0.0, 0.4, 0.8, 1.2] {
+            for sides in [-1.0, 1.0]
+                .into_iter()
+                .flat_map(|x| [-1.0, 0.0, 1.0].map(|y| [x, y]))
+            {
+                for (wide, share) in [(1e-3, 0.1), (1e-3, 0.3), (1e-2, 0.1), (1e-2, 1.0)] {
+                    if missed(Z, (lean, seam), sides, wide, share * wide * wide) {
+                        wrong.push(format!(
+                            "lean {lean}, seam {seam}, {sides:?} by {wide:e}, past {share}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} said to miss a member's meeting: {wrong:#?}",
+        wrong.len()
+    );
+}
