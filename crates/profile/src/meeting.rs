@@ -160,7 +160,7 @@ struct Place<T: Real> {
 impl<T: Decide> Regions<T> {
     /// Of a profile's segments; of none where no pair comes to the planar reader.
     pub(crate) fn of(loops: &[Vec<Seg<T>>]) -> Self {
-        let ellipse = |s: &Seg<T>| Closed::of(s).is_none();
+        let ellipse = |s: &Seg<T>| c4_all() || Closed::of(s).is_none();
         if !loops.iter().flatten().any(ellipse) {
             return Self(Vec::new());
         }
@@ -168,6 +168,11 @@ impl<T: Decide> Regions<T> {
         let place = |s: &Seg<T>| Place {
             span: span(s).map(|span| {
                 let region = span.region();
+                let span = match c4_mutant() {
+                    4 => span.landing_within([9, 9]),
+                    5 => span.endless(),
+                    _ => span,
+                };
                 (span, region)
             }),
             ellipse: ellipse(s),
@@ -233,6 +238,14 @@ impl<T: Decide> Regions<T> {
         &self,
         [one, two]: [(usize, usize); 2],
     ) -> Result<[SketchSpan<T>; 2], PairRefusal> {
+        let (one, two) = match c4_mutant() {
+            1 => (two, one),
+            2 => (one, (two.0, (two.1 + 1) % self.0[two.0].len())),
+            3 => (one, (one.0, two.1 % self.0[one.0].len())),
+            6 => (one, (two.0, 0)),
+            8 => (one, one),
+            _ => (one, two),
+        };
         let held = |(l, s): (usize, usize)| match &self.0[l][s].span {
             Ok((span, _)) => Ok(span.clone()),
             Err(why) => Err(no_span(why.clone())),
@@ -375,3 +388,18 @@ fn refused(fault: MeetFault) -> PairRefusal {
 /// How the refusal of a pair whose reader escalated ends.
 pub(crate) const MEET_ENDING: geom_core::EndingKind =
     geom_core::EndingKind::Sized(geom_core::COINCIDENCE_RECOURSE);
+
+/// Review probe: every pair is a candidate, as the switch will have it.
+#[cfg(test)]
+pub(crate) static C4_ALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn c4_all() -> bool {
+    #[cfg(test)]
+    return C4_ALL.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(test))]
+    false
+}
+/// Review probe: which mutant runs, by `$C4_MUTANT`.
+pub(crate) fn c4_mutant() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("C4_MUTANT").ok().and_then(|m| m.parse().ok()).unwrap_or(0))
+}

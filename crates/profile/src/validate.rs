@@ -2183,6 +2183,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         let mut input_joints: Vec<Result<JointVerdicts, ProfileError>> =
             Vec::with_capacity(loops_in.len());
         let mut rounded: Vec<Vec<Option<Round<T>>>> = Vec::with_capacity(loops_in.len());
+        let early = (crate::meeting::c4_mutant() == 7).then(|| crate::meeting::Regions::of(&loop_segs));
         for (li, input) in loops_in.iter().enumerate() {
             let mut joints = judge_joints(input.constructed_joints(), &loop_segs[li], li, band);
             rounded.push(match &mut joints {
@@ -2195,7 +2196,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         // 3: simplicity — every unordered segment pair, adjacency
         // discounted only at the shared vertex. Two that stand apart, an
         // ellipse arc among them, are not read (`meeting::Regions`).
-        let regions = crate::meeting::Regions::of(&loop_segs);
+        let regions = early.unwrap_or_else(|| crate::meeting::Regions::of(&loop_segs));
         for li in 0..loops_in.len() {
             for si in 0..loop_segs[li].len() {
                 // Same-loop partners after si, then every segment of
@@ -4316,5 +4317,22 @@ mod point_in_loop_rows {
         );
         assert!(answered > 500, "{answered}");
         assert_eq!((wrong, parted, split), (0, 0, 0), "{shown:?}");
+    }
+}
+
+/// Review probe (rev-c4): the pass over raw loops, free or guided.
+#[cfg(test)]
+pub(crate) fn c4_validate<T: StoresFoot>(
+    loops: &[ProfileLoop<T>],
+    made: Consistency,
+    guide: Option<&CanonicalStructure>,
+) -> Result<CanonicalStructure, ProfileError> {
+    let (tol, plane) = (Tol::witness(), SketchPlane::xy());
+    match guide {
+        None => recording_loops(plane, loops, tol, made).map(|(_, s)| s),
+        Some(s) => {
+            let mut g = CanonGuide::Guided(s.clone());
+            validate_loops(plane, loops, tol, &mut g, made).map(|_| s.clone())
+        }
     }
 }

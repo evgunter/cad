@@ -180,6 +180,10 @@ mod pair_question_fuzz;
 // The pairs that the planar reader is spared, against what it would say.
 #[cfg(test)]
 mod passed_over_rows;
+#[cfg(test)]
+mod c4_dump;
+#[cfg(test)]
+mod c4_time;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]
