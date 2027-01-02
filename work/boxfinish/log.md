@@ -8819,5 +8819,5 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **BORDERS took both branches** into PRs 11316 and 11337. Our lane compares main with what it built and draws once more, near against far.
 - **PR 11982 goes to ONEROUND.** Their PR 12440 holds it whole and forms the line against a cone beside the piece, which is the better cure of our review's MAJOR (the clearance formed from the apex). Our own cure stops. They are asked to wait for one check: the reviewer's shafts of slight taper, on their head.
 - **The experiment on second reviewers is closed** (Ev, PR 12461). A dual unit gets two Opus reviewers, both at once where it is hard. PR 11970 drops its row, PR 11988 its two lines. The switch's deletion is dual at M: one first, a second if that raises a MAJOR.
-- **Ledger numbers**: main has F104, F105, F107 and F108 from others, so 11970 takes F109, 11971 F110, 11992 F111. SECTARMS' note of 12-30 about F105 is SHELL's row, and main cures it since.
+- **Ledger numbers**: main has F104, F105, F107 and F108 from others, so 11971 takes F109, 11970 F110, 11992 F111. SECTARMS' note of 12-30 about F105 is SHELL's row, and main cures it since.
 - HONEONE's question on `chart_island_region` is with 11972's lane.
