@@ -8,12 +8,12 @@
 # eps-dependence without carrying a value and without making a second
 # eps constructible. That buys the signature. What it does NOT buy on
 # its own is that the signature is the ONLY way in — a function can
-# take `tol: Tol`, ignore it, and call `Tol::witness()` in its body,
+# take `tol: Tol`, ignore it, and call `Tol::try_witness()` in its body,
 # which is the ambient read the parameter was supposed to replace,
 # now wearing the parameter as camouflage. This gate is the half the
 # type system cannot do.
 #
-# THE RULE. `Tol::witness()` is an ENTRY-POINT act. It belongs where
+# THE RULE. Minting the witness is an ENTRY-POINT act. It belongs where
 # a run begins — a test, the curated `pncad` door, and the one
 # allowlisted binary `main` — and nowhere else. Library code under
 # crates/*/src takes the witness as a parameter from its caller, up to
@@ -30,7 +30,13 @@
 #    a module lives is not decided here: `gate_test_only_mounts` places
 #    it and `gate_filter_test_only_paths` takes it out of the scan,
 #    under `lib.sh`'s §"WHERE A TEST-ONLY MODULE LIVES".
-#  - crates/geom-core/src/tolerance.rs — it DEFINES `witness`.
+#  - crates/geom-core/src/tolerance.rs and crates/pncad/src/tolerance.rs
+#    — they DEFINE both doors, in the kernel and in the façade. They are
+#    the only files where the panicking `witness` may stand. Each
+#    exemption below is for `try_witness` alone: where a program starts,
+#    a refused environment is an error to answer, and a panic there is
+#    what DESIGN [failure] forbids. rustc catches such a call only in a
+#    build with no `test-support`, which no lint or test build is.
 #  - crates/pncad/src — the curated document/authoring door, whose
 #    whole job is to be the place a program starts.
 #  - crates/pncad-py/src/py — the pyo3 FFI boundary, which is where a
@@ -58,18 +64,22 @@
 #    where the subject check that files this skip beside the other
 #    three lives.
 #
-# TWO SPELLINGS ARE MATCHED, and this is the whole of the gate's
-# completeness argument. `Tol::witness` is the kernel's; and since
-# GUI-0, `pncad::tolerance::witness` is the FAÇADE's — one thin
-# wrapper over the same call, public, in the crate every consumer
-# already depends on. Matching only the first left the second a
-# general bypass: identical semantics, opposite verdicts, which is
-# exactly what a GUI-0 reviewer's planted differential measured.
+# TWO DOORS, EACH IN TWO SPELLINGS, ARE MATCHED, and this is the whole
+# of the gate's completeness argument. `try_witness` is a program's
+# door, which answers a refused environment as an error; `witness` is a
+# test's, which panics on one and is compiled for tests alone. A build
+# with `test-support` on compiles both, so the gate holds both. Each is
+# spelled `Tol::…` in the kernel and `pncad::tolerance::…` in the
+# FAÇADE — one thin wrapper over the same call, public, in the crate
+# every consumer already depends on. Matching only the first spelling
+# left the second a general bypass: identical semantics, opposite
+# verdicts, which is exactly what a GUI-0 reviewer's planted
+# differential measured.
 #
 # WHAT THE PATTERN STILL CANNOT SEE, stated so a bypass hunt starts
-# here rather than from scratch: a `use pncad::tolerance::witness;`
-# followed by a bare `witness()` call. Both spellings matched are
-# QUALIFIED forms, and matching the bare name would fire on every
+# here rather than from scratch: a `use pncad::tolerance::try_witness;`
+# followed by a bare `try_witness()` call. Every spelling matched is
+# a QUALIFIED form, and matching the bare name would fire on every
 # function in the tree called `witness`. Widening this is a real
 # option (match the `use` line as well), deliberately not taken:
 # it trades a false-negative nobody has written for a false-positive
@@ -124,7 +134,9 @@ set -euo pipefail
 # `src/py`. This check says the place is still there; it does not say
 # the place is the right size.
 HOME_FILE=crates/geom-core/src/tolerance.rs
-HOME_SUBJECT='the file that DEFINES witness, where minting one is the definition and not an ambient read'
+HOME_SUBJECT='the file that DEFINES the witness doors, where minting one is the definition and not an ambient read'
+FACADE_FILE=crates/pncad/src/tolerance.rs
+FACADE_SUBJECT='the file that DEFINES the façade spelling of both witness doors'
 DOOR_DIR=crates/pncad/src
 DOOR_HOME=$DOOR_DIR/lib.rs
 DOOR_SUBJECT="everything under $DOOR_DIR, the curated document/authoring door whose whole job is to be the place a program starts"
@@ -173,6 +185,7 @@ gate() {
   # set the line above decided, and its header says why there.
   gate_require_homes "$HOME_SUBJECT" "$HOME_FILE"
   gate_require_homes "$DOOR_SUBJECT" "$DOOR_HOME"
+  gate_require_homes "$FACADE_SUBJECT" "$FACADE_FILE"
   gate_require_homes "$FFI_SUBJECT" "$FFI_HOME"
   gate_require_homes "$BIN_SUBJECT" "$BIN_HOME"
   # THE TWO LICENSED PREFIXES, captured in statements of their own so a
@@ -182,14 +195,23 @@ gate() {
   door_prefix=$(gate_licensed_prefix "$DOOR_DIR")
   ffi_prefix=$(gate_licensed_prefix "$FFI_DIR")
   hits=$(gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" \
-    | gate_grep -E 'Tol::witness|tolerance::witness' \
+    | gate_grep -E '(Tol|tolerance)::witness' \
+    | gate_grep -vE "$(gate_record_anchor "$HOME_FILE")" \
+    | gate_grep -vE "$(gate_record_anchor "$FACADE_FILE")")
+  if [ -n "$hits" ]; then
+    echo "$hits"
+    gate_error "shipped code took the run's tolerance by a test's door. Tol::witness() panics where the environment holds a tolerance the kernel refuses, and is compiled for tests alone. Where a program starts, call Tol::try_witness() and answer its error (pncad-py's run_tol() raises it); in library code, take \`tol: Tol\` as a parameter."
+    exit 1
+  fi
+  hits=$(gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" \
+    | gate_grep -E '(Tol|tolerance)::try_witness' \
     | gate_grep -vE "$(gate_record_anchor "$HOME_FILE")" \
     | gate_grep -vE "$door_prefix" \
     | gate_grep -vE "$ffi_prefix" \
     | gate_grep -vE "$(gate_record_anchor "$BIN_HOME")")
   if [ -n "$hits" ]; then
     echo "$hits"
-    gate_error "kernel library code minted a tolerance witness instead of receiving one. Tol::witness() — and its façade spelling pncad::tolerance::witness() — commits the run's eps: it is an entry-point act (a test, the pncad door, or the one binary main this gate allowlists, $BIN_HOME). Take \`tol: Tol\` as a parameter and pass it down — a witness minted mid-library is the ambient read the parameter exists to replace."
+    gate_error "kernel library code minted a tolerance witness instead of receiving one. Tol::try_witness() — and its façade spelling under pncad::tolerance — commits the run's eps, which is an entry-point act (a test, the pncad door, or the one binary main this gate allowlists, $BIN_HOME). Take \`tol: Tol\` as a parameter and pass it down — a witness minted mid-library is the ambient read the parameter exists to replace."
     exit 1
   fi
   gate_ok "no kernel library code mints a tolerance witness"
@@ -200,11 +222,12 @@ gate() {
 # dead in every case, and an anchor that over-narrows is then noticed by
 # nobody. Each plant MINTS the witness its exemption covers, so the
 # clean case reds the moment that exemption stops covering it — the
-# defining file for the anchored home skip, the crate root for the
+# defining files for the anchored home skips, the crate root for the
 # curated door's prefix, the module root for the pyo3 boundary's, and
 # the viewer's binary for the one this gate allowlists by name.
 #
-# ONE BODY FOR ALL FOUR, and that is not a shortcut: every skip here is
+# ONE BODY FOR EACH KIND, a door's place and a defining file, and that is
+# not a shortcut: every skip here is
 # anchored on a PATH, so the only thing the fixture needs from a plant
 # is that it mints the witness at that path. Nothing about the shape of
 # the file is read — the door plant is not a door and the bin plant is
@@ -213,9 +236,16 @@ gate() {
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
   local home
-  for home in "$HOME_FILE" "$DOOR_HOME" "$FFI_HOME" "$BIN_HOME"; do
+  for home in "$DOOR_HOME" "$FFI_HOME" "$BIN_HOME"; do
     mkdir -p "$1/${home%/*}"
-    printf 'pub fn witness() -> Tol { Tol::witness() }\n' > "$1/$home"
+    printf 'pub fn run() -> Result<Tol, E> { Tol::try_witness() }\n' > "$1/$home"
+  done
+  for home in "$HOME_FILE" "$FACADE_FILE"; do
+    mkdir -p "$1/${home%/*}"
+    {
+      printf 'pub fn try_witness() -> Result<Tol, E> { Tol::try_witness() }\n'
+      printf 'pub fn witness() -> Tol { Tol::witness() }\n'
+    } > "$1/$home"
   done
 }
 
@@ -225,8 +255,24 @@ gate_plant_clean() {
 # takes the home as its own argument (`lib.sh`'s planter convention: own
 # arguments first, the tree last).
 plant_colon_after_the_home_that_is_not_a_line_number() {
-  printf 'pub fn eps() -> f64 { geom_core::Tol::witness().eps() }\n' \
+  printf 'pub fn eps() -> Option<f64> { geom_core::Tol::try_witness().ok().map(|t| t.eps()) }\n' \
     > "$2/$1:x.rs"
+}
+
+# THE TEST'S DOOR WHERE THE PROGRAM'S IS ALLOWED: beside a legitimate
+# call, in a file a licensed prefix or the named binary covers, and
+# inside a macro, which is where one landed. The file is the case's own
+# argument.
+plant_panicking_door_at() {
+  mkdir -p "$2/$(dirname "$1")"
+  {
+    printf 'pub fn run() -> Result<Tol, E> { Tol::try_witness() }\n'
+    printf 'macro_rules! leg { ($p:expr) => { $p.go(Tol::witness()) }; }\n'
+  } > "$2/$1"
+}
+
+plant_panicking_facade_door_in_the_ffi() {
+  printf 'fn leg() { go(pncad::tolerance::witness()) }\n' > "$1/$FFI_DIR/path.rs"
 }
 
 plant() {
@@ -269,12 +315,26 @@ plant_facade_spelling() {
     > "$1/crates/planted/src/lib.rs"
 }
 
+# THE PROGRAM'S DOOR, at each spelling: it mints the same witness, so it
+# is held to the same places.
+plant_try_door() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn eps() -> Option<f64> { geom_core::Tol::try_witness().ok().map(|t| t.eps()) }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+plant_try_door_facade_spelling() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn eps() -> Option<f64> { pncad::tolerance::try_witness().ok().map(|t| t.eps()) }\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
 # A `main` under ANOTHER crate's `src/bin/`, which FIRES. This is the
 # fixture the ruling flipped, and it is what `BIN_HOME`'s trade costs
 # when it is paid: an unlisted bin target is an ordinary hit.
 plant_in_bin() {
   mkdir -p "$1/crates/planted/src/bin"
-  printf 'fn main() { let _ = pncad::tolerance::witness(); }\n' \
+  printf 'fn main() { let _ = pncad::tolerance::try_witness(); }\n' \
     > "$1/crates/planted/src/bin/prog.rs"
 }
 
@@ -284,7 +344,7 @@ plant_in_bin() {
 # reds have different causes — this one would fire under the glob too.
 plant_main_outside_bin() {
   mkdir -p "$1/crates/planted/src"
-  printf 'fn main() { let _ = pncad::tolerance::witness(); }\n' \
+  printf 'fn main() { let _ = pncad::tolerance::try_witness(); }\n' \
     > "$1/crates/planted/src/lib.rs"
 }
 
@@ -292,7 +352,7 @@ plant_main_outside_bin() {
 # gate supplies to them: a minted witness, appended to a file whose
 # directory they have already made.
 plant_witness_at() {
-  printf 'pub fn eps() -> f64 { geom_core::Tol::witness().eps() }\n' >> "$1"
+  printf 'pub fn eps() -> Option<f64> { geom_core::Tol::try_witness().ok().map(|t| t.eps()) }\n' >> "$1"
 }
 
 # THE VACATED-PATH ROUTE AS THE REVIEW WROTE IT, kept as a record: the
@@ -308,14 +368,22 @@ plant_door_renamed_away_then_rewritten() {
 
 gate_selftest() {
   local want="kernel library code minted a tolerance witness"
+  local panics="shipped code took the run's tolerance by a test's door"
   gate_selftest_clean
   # A `grep` that cannot run is the failure this gate cannot see for
   # itself: it produces no hits, and no hits is what a clean tree
   # produces. Proved here rather than asserted, because before
   # `gate_grep` this exact fixture printed OK and exited 0.
   gate_selftest_without_tool grep "it is grep saying it could not search"
-  gate_selftest_case "$want" plant
-  gate_selftest_case "$want" plant_facade_spelling
+  gate_selftest_case "$panics" plant
+  gate_selftest_case "$panics" plant_facade_spelling
+  gate_selftest_case "$panics" plant_panicking_door_at "$DOOR_DIR/authoring.rs"
+  gate_selftest_case "$panics" plant_panicking_door_at "$DOOR_HOME"
+  gate_selftest_case "$panics" plant_panicking_door_at "$FFI_DIR/path.rs"
+  gate_selftest_case "$panics" plant_panicking_door_at "$BIN_HOME"
+  gate_selftest_case "$panics" plant_panicking_facade_door_in_the_ffi
+  gate_selftest_case "$want" plant_try_door
+  gate_selftest_case "$want" plant_try_door_facade_spelling
   gate_selftest_case "$want" plant_main_outside_bin
   gate_selftest_case "$want" \
     plant_colon_after_the_home_that_is_not_a_line_number "$HOME_FILE"
@@ -340,10 +408,11 @@ gate_selftest() {
   # or a narrowing instead.
   gate_selftest_homes --narrowed \
     --subject "$HOME_SUBJECT" "$HOME_FILE" \
+    --subject "$FACADE_SUBJECT" "$FACADE_FILE" \
     --subject "$DOOR_SUBJECT" "$DOOR_HOME" \
     --subject "$FFI_SUBJECT" "$FFI_HOME" \
     --subject "$BIN_SUBJECT" "$BIN_HOME"
-  printf '%s selftest OK: passes a clean fixture carrying the file that DEFINES witness, the two roots its directory prefixes exempt and the one binary whose main it allows, plus prose/block-comment/string-literal mentions of the call and the same call inside a #[cfg(test)] module; fires on a witness minted in library code, on the pncad::tolerance::witness facade spelling, on a main written outside src/bin AND on one under another crate'"'"'s src/bin, at each colon-carrying path a home skip that ends at `:` exempts, and where a directory prefix outlives the crate root it exempts and a new file mints the witness at the old path; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture carrying the two files that DEFINE the witness doors, the two roots its directory prefixes exempt and the one binary whose main it allows, plus prose/block-comment/string-literal mentions of the call and the same call inside a #[cfg(test)] module; fires on a witness minted in library code, on the pncad::tolerance facade spelling, on the try_witness door at both spellings, on the panicking door inside the pncad door, the pyo3 boundary and the allowlisted binary, a macro body included, on a main written outside src/bin AND on one under another crate'"'"'s src/bin, at each colon-carrying path a home skip that ends at `:` exempts, and where a directory prefix outlives the crate root it exempts and a new file mints the witness at the old path; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

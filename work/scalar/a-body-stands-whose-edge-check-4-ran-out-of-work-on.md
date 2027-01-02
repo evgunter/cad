@@ -2,7 +2,7 @@
 id: a-body-stands-whose-edge-check-4-ran-out-of-work-on
 kind: issue
 title: A body stands whose edge check 4 ran out of work on, and the check says nothing
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
