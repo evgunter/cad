@@ -276,6 +276,15 @@ pub(super) fn exact_inner(p_v: usize) -> Option<Vec<Interval>> {
     (3 * p_v).checked_sub(1).and_then(newton_cotes_weights)
 }
 
+/// **Whether the trimmed lane has a rule for `wall` at all**, whatever trims
+/// it: a polynomial wall's inner rule is exact or none ([`TRIM_NC_WINDOW`]),
+/// and a rational one has the composite. Known of the wall alone, so a caller
+/// that will need the face measured can ask before it builds the face.
+#[must_use]
+pub fn trimmed_lane_reads(wall: &geom::NurbsSurface<f64>) -> bool {
+    wall.constant_weight().is_none() || exact_inner(wall.knot_values_v().degree()).is_some()
+}
+
 /// Pieces per `General` image at round 0, doubling per round — the
 /// lever of the lune pad, which is `O(h²)` in the piece length.
 // work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
@@ -5384,6 +5393,23 @@ mod tests {
             }
             other => panic!("Q6: degree (1, 5) is past the inner rule, got {other:?}"),
         }
+        // The wall says so without a trim, at the same degree, and a rational
+        // one has the composite rule.
+        let wall = |degree: usize, heavy: f64| {
+            let clamped =
+                |p: usize| KnotVector::clamped([vec![0.0; p + 1], vec![1.0; p + 1]].concat(), p);
+            let control = (0..2 * (degree + 1)).map(|i| {
+                let j = i % (degree + 1);
+                geom_core::Point3::new(f64::from(u8::from(i > degree)), j as f64, 0.0)
+            });
+            let mut weights = vec![1.0; 2 * (degree + 1)];
+            weights[0] = heavy;
+            let (ku, kv) = (clamped(1).unwrap(), clamped(degree).unwrap());
+            geom::NurbsSurface::new(ku, kv, control.collect(), weights).unwrap()
+        };
+        assert!(trimmed_lane_reads(&wall(4, 1.0)));
+        assert!(!trimmed_lane_reads(&wall(5, 1.0)));
+        assert!(trimmed_lane_reads(&wall(5, 2.0)));
     }
 
     /// **Q7 — interior knots the chord crosses.**
