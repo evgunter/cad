@@ -504,6 +504,9 @@ fn a_drum_whose_top_rim_is_stored_wide_reads_the_solid_its_surfaces_bound() {
     }
 }
 
+/// A face's anchor: its lever, and its offset from it.
+type Anchor = (Point3<f64>, Vec3<f64>);
+
 /// **One record's stored values, for
 /// `scripts/oracles/cylinder_strip_mpmath.py`**: a `CYLSTRIP` JSON line of its
 /// cylinder, its loops as traversed (an edge no vertex is stated for ends
@@ -515,7 +518,7 @@ fn a_drum_whose_top_rim_is_stored_wide_reads_the_solid_its_surfaces_bound() {
 pub(crate) fn oracle_line(
     what: &str,
     (surface, loops): (&Surface<f64>, &[Vec<LoopEdge<f64>>]),
-    (about, anchor): (Point3<f64>, Option<(Point3<f64>, Vec3<f64>)>),
+    (about, anchor): (Point3<f64>, Option<Anchor>),
     (f, i): (&FaceContribution<f64>, &FaceContribution<Interval>),
 ) -> String {
     let p = |p: Point3<f64>| format!("[{:?},{:?},{:?}]", p.x, p.y, p.z);

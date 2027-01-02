@@ -2118,6 +2118,7 @@ fn chart_term_at(term: &ChartTermQ, schedules: &[Schedule], round: usize) -> (In
 /// the carrier's own `v`, `ρ` and `u′`. A harmonic image names no carrier,
 /// and its edge is taken to lie on the wall.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 pub(super) fn with_its_strip(mut face: RotationalFaceQ) -> RotationalFaceQ {
     use geom_core::test_support::RawEnds as _;
     let RotationalChartQ::Cylinder { radius } = face.chart else {
