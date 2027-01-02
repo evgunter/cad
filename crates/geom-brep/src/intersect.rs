@@ -823,9 +823,9 @@ pub fn route_pose<T: Decide>(
         // Refused BEFORE the pose was classified: an operand guard the
         // arm runs ahead of its pose trileans. The pose is unknown, and
         // a gate must not admit what it cannot classify.
-        Err(SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what }) => {
-            refused(what)
-        }
+        Err(
+            SectionError::DegenerateOperand { what } | SectionError::ConeAtTheBand { what, .. },
+        ) => refused(what),
         // The section value's readings of the pose disagree: the pose is
         // not classified, and a gate must not admit what it cannot
         // classify.
@@ -962,12 +962,16 @@ pub enum SectionError {
     },
     /// A cone's aperture guard decided `Zero`: at this band the cone
     /// stands on its convention's edge (a half-angle at zero or a right
-    /// angle), where a tighter band may part it, so it stands in band.
-    /// It renders its in-band lever: a cone moved clearly inside its
-    /// convention, or a smaller tolerance.
+    /// angle), where a tighter band may part it, so it stands and ends as
+    /// the cone's aperture decided on that margin does
+    /// (`crate::ssi::CONE_APERTURE`): a cone moved clearly inside its
+    /// convention, or the tolerance the margin sizes.
     ConeAtTheBand {
         /// Which clause of the convention failed, and on what.
         what: &'static str,
+        /// The magnitude decided `Zero`, in metres over the extent the
+        /// section reads the cone on.
+        at: crate::recourse::Classified,
     },
     /// The two surfaces are coincident (coaxial equal-radius cylinders):
     /// a same-surface locus is a coincidence to declare/merge, never an
@@ -1058,7 +1062,7 @@ impl SectionError {
 impl<D: geom_core::decision::Decision> From<ApertureRefusal<D>> for SectionError {
     fn from(refusal: ApertureRefusal<D>) -> Self {
         match refusal {
-            ApertureRefusal::AtTheBand { what } => Self::ConeAtTheBand { what },
+            ApertureRefusal::AtTheBand { what, at } => Self::ConeAtTheBand { what, at },
             ApertureRefusal::Undecided(why) => Self::undecided(why),
         }
     }
@@ -1074,11 +1078,12 @@ impl SectionError {
     /// **The undecided margin this refusal carries**: the section's own
     /// escalation, a radius's, or a carrier constructor's
     /// ([`EllipseInvalid::escalation`], [`SpiricInvalid::escalation`], a
-    /// frame's undecided length among them); `None` for every other cause.
+    /// frame's undecided length among them), and a cone's aperture decided
+    /// `Zero` where a tolerance may part it; `None` for every other cause.
     /// The one read a caller routing a section refusal as an escalation
     /// takes.
     #[must_use]
-    pub const fn escalation(&self) -> Option<Indeterminate> {
+    pub fn escalation(&self) -> Option<Indeterminate> {
         // Read off the ladder's standing ([`Self::refusal`]), the one
         // place the escalation set is spelled: its margin.
         match self.refusal() {
@@ -1106,7 +1111,7 @@ impl SectionError {
     ///
     /// [`geom_core::ladder::Aborts`] for a caller's defect, an invalid
     /// operand, a constructor's disagreement or a mixed cause.
-    pub const fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(margin) => Ok(Refusal::Margin(margin.reading)),
@@ -1124,9 +1129,12 @@ impl SectionError {
                 ..
             })) => Ok(Refusal::Margin(*diag)),
             // A tighter band may part each.
-            Self::CoincidentSurfaces | Self::Unordered { .. } | Self::ConeAtTheBand { .. } => {
-                Ok(Refusal::InBand)
-            }
+            Self::CoincidentSurfaces | Self::Unordered { .. } => Ok(Refusal::InBand),
+            Self::ConeAtTheBand { at, .. } => crate::ssi::CONE_APERTURE.standing(
+                crate::recourse::RefusedArm::Zero(*at),
+                // reads-at: build — the operation that asked for the section reads its refusal
+                crate::recourse::Reading::Build,
+            ),
             // An arm not built, or not built that far (row 2). `Limit`
             // until row 2 is typed (`Refusal::Unbuilt`,
             // `work/standing/row-2-is-a-typed-standing-in-code.md`).
@@ -1196,12 +1204,15 @@ impl SectionError {
             Self::DegenerateOperand { what } => {
                 write!(f, "a section operand is degenerate: {what}")
             }
-            Self::ConeAtTheBand { what } => write!(
+            Self::ConeAtTheBand { what, at } => write!(
                 f,
                 "a section's cone stands on the edge of its convention at this \
-                 tolerance: {what}. Recourse: open the cone clearly off its axis and \
-                 clearly short of a right angle, or run the operation at a smaller \
-                 tolerance"
+                 tolerance: {what}. {}",
+                crate::ssi::CONE_APERTURE.recourse(
+                    crate::recourse::RefusedArm::Zero(*at),
+                    // reads-at: build — the operation that asked for the section reads its refusal
+                    crate::recourse::Reading::Build,
+                )
             ),
             // Raised by the cylinder×cylinder and sphere×sphere tables
             // only. The chord join reads plane-inclusive pairs and never
@@ -1908,6 +1919,43 @@ pub fn plane_plane_section<T: Decide>(
     let [to_a, to_b] = [fa, fb].map(|plane| T::zero() - plane.height(at));
     let foot = at + UnitVec3::meet([n1, n2, dir], [to_a, to_b, T::zero()]);
     Ok(PlanePlaneSection::Line(Curve3::line(foot, dir)))
+}
+
+/// **How far a stored vertex `p` stands from the line that two planes meet in**,
+/// unsigned, as far as the run's rounding `reach` can say
+/// ([`geom_core::Band::rounding_reach`]); `None` for a pair that is not
+/// two planes.
+///
+/// `p`'s feet on the two planes stand apart by its distance from their line
+/// times their sine, so the distance is the feet's over the sine. What rounds
+/// the feet's is where `p` was stored: a vertex cut out of an edge rounds at
+/// that edge's size, and neither `p` nor the planes say what it was. So the
+/// length is the longest that a run has, the session box's diagonal, as for any
+/// pose whose extent is not there to read (geom-core's README, "Float
+/// rounding"). Over the sine it is the quotient's lever, and past the reach the
+/// quotient is not determined at ε ("Re-posing, never charging"). So the sine is
+/// taken no smaller than puts that lever at the reach. By the reach's definition
+/// the rounding budget of a length in the box is then within `(K − 1)·ε` of what
+/// is returned, at any sine, and two planes that are parallel divide by nothing
+/// that vanishes.
+///
+/// So a reading decided past the band says that `p` is off the line, and one
+/// that is not says nothing: where the sine is cut, `p` may stand farther off
+/// than is returned.
+#[must_use]
+pub fn off_the_planes_line<T: Real>(
+    a: &Surface<T>,
+    b: &Surface<T>,
+    p: Point3<T>,
+    reach: T,
+) -> Option<T> {
+    let (&Surface::Plane { frame: fa, .. }, &Surface::Plane { frame: fb, .. }) = (a, b) else {
+        return None;
+    };
+    let (n1, n2) = (fa.axis(), fb.axis());
+    let feet_apart = (n1 * fa.height(p) - n2 * fb.height(p)).norm();
+    let least = T::from_f64(geom_core::tolerance::SESSION_BOX_DIAGONAL) / reach;
+    Some(feet_apart / n1.cross(n2).norm().max(least))
 }
 
 /// The classified plane×sphere section — every configuration's closed
@@ -4936,6 +4984,17 @@ mod section_error_standing_rows {
         )
         .map_err(geom_core::Escalation::erased)
         .expect_err("a margin between the band's edges is undecided");
+        let at = crate::recourse::Classified {
+            margin: geom_core::MarginDiag::value(5e-10),
+            band: Band::new(1e-9, 1e-8).expect("a band"),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+        };
+        let edge = geom_core::Indeterminate {
+            margin: at.margin,
+            band: at.band,
+            predicate: at.predicate,
+            terminal_sliver: false,
+        };
         let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
             (
                 "wrong lane",
@@ -4967,8 +5026,8 @@ mod section_error_standing_rows {
             ),
             (
                 "a cone at its convention's edge",
-                SectionError::ConeAtTheBand { what: "w" },
-                Ok(Refusal::InBand),
+                SectionError::ConeAtTheBand { what: "w", at },
+                Ok(Refusal::Margin(edge)),
             ),
             (
                 "coincident",

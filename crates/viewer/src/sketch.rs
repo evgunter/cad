@@ -54,8 +54,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
+    DimensionError, Doc, Evaluation, FaceLoop, Formula, LoopEntry, LoopProgram, Node,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
     RecordedProgramError, SlotId, StepArg, StepId, StepShape, SweepMotion, TraceCrossing,
     TracePassage, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops,
     WrittenPlace, resolve_written_loops,
@@ -440,19 +440,21 @@ impl HeldStep {
                 .map(|step| Self(LoopProgram::Chain(vec![step.clone()]).into()))
                 .collect(),
             // A block is held whole until the editor writes one
-            // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
+            // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`),
+            // and a loop of the face the profile is drawn on is one step.
             whole @ (LoopEntry::Drawn(
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. }) => vec![Self(whole.clone())],
+            | LoopEntry::Each { .. }
+            | LoopEntry::OfFace(_)) => vec![Self(whole.clone())],
         }
     }
 
-    /// **The loop `rows` write**: a complete-loop row alone is
-    /// its own form, and every other list is the chain of its steps.
+    /// **The loop `rows` write**: a complete-loop row, a block's or a
+    /// face's loop's alone is its own form, and every other list is the chain of its steps.
     ///
     /// # Errors
     ///
@@ -467,7 +469,8 @@ impl HeldStep {
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
                 )
-                | LoopEntry::Each { .. }),
+                | LoopEntry::Each { .. }
+                | LoopEntry::OfFace(_)),
             ),
         ] = rows
         {
@@ -485,7 +488,8 @@ impl HeldStep {
                     | LoopProgram::Ellipse { .. }
                     | LoopProgram::Rectangle { .. },
                 )
-                | LoopEntry::Each { .. } => {
+                | LoopEntry::Each { .. }
+                | LoopEntry::OfFace(_) => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }
@@ -553,17 +557,20 @@ impl HeldStep {
         Some(Self::of_node(node))
     }
 
-    /// The step's verb and structural tags, values erased.
-    fn shape(&self) -> StepShape {
-        let [shape] = self.0.shape()[..] else {
-            unreachable!("a held step is a one-step program")
-        };
-        shape
+    /// The step's verb and structural tags, values erased; `None` for
+    /// what no one verb writes: a loop of the face the profile is drawn
+    /// on, and a block of several steps.
+    fn shape(&self) -> Option<StepShape> {
+        match self.0.shape()[..] {
+            [shape] => Some(shape),
+            _ => None,
+        }
     }
 
     /// **The path verb this step is written with** — `None` for the
     /// heading along a trace, which the editor says in words of its own
-    /// ([`Self::words`]) though it lowers to `toward`.
+    /// ([`Self::words`]) though it lowers to `toward`, and for a loop of a
+    /// face, which is read and not drawn.
     #[must_use]
     pub fn verb(&self) -> Option<Verb> {
         match &self.0 {
@@ -579,16 +586,20 @@ impl HeldStep {
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. } => Some(self.shape().verb()),
+            | LoopEntry::Each { .. } => self.shape().map(|shape| shape.verb()),
+            LoopEntry::OfFace(_) => None,
         }
     }
 
     /// **Whether `now` draws the pieces `self` drew**: the same verb,
-    /// whose role list it draws from, and the same piece count.
+    /// whose role list it draws from, and the same piece count; for a row
+    /// of no one verb, the same row.
     #[must_use]
     pub fn draws_as(&self, now: &Self) -> bool {
-        let (was, now) = (self.shape(), now.shape());
-        was.verb() == now.verb() && was.pieces() == now.pieces()
+        match (self.shape(), now.shape()) {
+            (Some(was), Some(now)) => was.verb() == now.verb() && was.pieces() == now.pieces(),
+            _ => self == now,
+        }
     }
 
     /// **Whether the step lowers against the pen its prefix leaves** —
@@ -597,7 +608,7 @@ impl HeldStep {
     /// evaluation replays the prefix such a step reads.
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
-        pncad::document::pen_run(self.shape()).is_some()
+        self.shape().and_then(pncad::document::pen_run).is_some()
     }
 
     /// **This step over a document that re-wrote `was` as `now`** —
@@ -704,7 +715,7 @@ impl HeldStep {
             was.expr(SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg: shared_role(self.shape().verb(), step.verb(), arg)?,
+                arg: shared_role(self.shape()?.verb(), step.verb(), arg)?,
             })
         };
         let shown = |arg| {
@@ -738,7 +749,10 @@ impl HeldStep {
     /// ([`shared_role`]).
     fn shared_with(&self, now: &Self, keeps: impl Fn(StepArg) -> bool) -> Self {
         let (was, mut now) = (self.node(), now.clone());
-        let verbs = (self.shape().verb(), now.shape().verb());
+        let (Some(of), Some(to)) = (self.shape(), now.shape()) else {
+            return now;
+        };
+        let verbs = (of.verb(), to.verb());
         for (arg, _) in now.args() {
             if !keeps(arg) {
                 continue;
@@ -806,6 +820,8 @@ impl HeldStep {
                 }
                 _ => unreachable!("a held step is a one-step program"),
             },
+            LoopEntry::OfFace(FaceLoop::Outline) => "the outline of the face".to_owned(),
+            LoopEntry::OfFace(FaceLoop::Hole { .. }) => "a hole of the face".to_owned(),
             LoopEntry::Drawn(
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
@@ -2320,6 +2336,9 @@ fn written_steps(
         }
         WrittenLoopFault::Trace(refusal) => {
             unreachable!("steps at plain numbers read no trace, yet {refusal}")
+        }
+        WrittenLoopFault::FaceLoop(refusal) => {
+            unreachable!("steps at plain numbers are read off no face, yet {refusal}")
         }
         WrittenLoopFault::Block { loop_, .. } => {
             unreachable!("steps lowered one loop each hold no block, yet loop {loop_} is one")
@@ -5687,6 +5706,51 @@ mod tests {
     use super::{LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview, arc_points};
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
+
+    /// **A loop of the face is one row, of no verb and no field**, said in
+    /// words, written back as it was held, and refused, not drawn, at plain
+    /// numbers: only an evaluation has the face.
+    #[test]
+    fn a_faces_loop_is_held_as_one_row_that_has_words_and_no_verb() {
+        use super::{FaceLoop, HeldStep, HeldStepFault, LoopEntry};
+        let doc = pncad::document::ProfileDoc::empty_derived("held-face-loop", Tol::witness());
+        let outline = LoopEntry::OfFace(FaceLoop::Outline);
+        let rows = HeldStep::rows(&outline);
+        let [row] = rows.as_slice() else {
+            panic!("one row: {rows:?}")
+        };
+        assert_eq!(row.verb(), None);
+        assert!(row.args().is_empty());
+        assert_eq!(
+            row.words(&doc, &[], Notation::CANONICAL),
+            "the outline of the face"
+        );
+        assert_eq!(HeldStep::program(&rows), Ok(outline));
+        assert!(matches!(
+            row.step(&|_| None, Tol::witness()),
+            Err(HeldStepFault::Resolve(_))
+        ));
+        let drawn = HeldStep::fresh(Step::CloseTo, Notation::CANONICAL, &|_| None).expect("a step");
+        assert!(row.draws_as(row) && !row.draws_as(&drawn));
+    }
+
+    /// **A block of a loop of several steps is held whole**, as a row of no
+    /// one verb: reading the row's shape answers, and does not panic.
+    #[test]
+    fn a_block_of_a_loop_of_several_steps_is_a_row_of_no_verb() {
+        use super::{Formula, HeldStep, LoopEntry, LoopProgram};
+        let body = LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).expect("finite");
+        let block = LoopEntry::Each {
+            index: Formula::count(2),
+            body,
+        };
+        let rows = HeldStep::rows(&block);
+        let [row] = rows.as_slice() else {
+            panic!("one row: {rows:?}")
+        };
+        assert_eq!(row.verb(), None);
+        assert!(!row.runs_from_the_pen() && row.draws_as(row));
+    }
 
     /// **Every leg the preview draws is mapped to a step**
     /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
