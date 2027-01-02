@@ -339,17 +339,11 @@ fn the_minted_rim_survives_a_rigid_re_pose() {
 
 /// **Row 11 — the census through public doors**, on the vessel's
 /// cavity: the mesh meshes it (its spiric-bounded torus wall on the
-/// chart lane's torus row), and the STEP writer, which now WRITES an
-/// export-only spline, refuses this body for a different reason than "no
-/// arm": the sagitta certificate cannot state `ε/4` under the node cap
-/// at the kernel's ε (`work/export/spiric-step-spline-bound-is-second-order.md`),
-/// which is why the row asserts that exact `kind` rather than any
-/// `spiric…` prefix — the day the bound is fixed this row must move,
-/// loudly. The at-rest gate a boolean operand is finished through no
-/// longer refuses: check 7 measures the spiric cap and wall (the closing
-/// rows below).
+/// chart lane's torus row), and the at-rest gate a boolean operand is
+/// finished through measures its spiric caps and walls (check 7; the
+/// closing rows below). STEP is row 10.
 #[test]
-fn the_census_refusals_through_public_doors() {
+fn the_cavity_passes_the_public_doors() {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
     let cavity = topo::finish(topo::Built::of(cavity), tol())
         .unwrap_or_else(|e| panic!("the cavity passes the at-rest gate, check 7 included: {e:?}"));
@@ -358,18 +352,6 @@ fn the_census_refusals_through_public_doors() {
         .unwrap_or_else(|e| panic!("the cavity meshes, its torus wall on the torus row: {e:?}"));
     mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("the cavity's mesh: {e:?}"));
     crate::common::differential::assert_meshed_geometry("the cavity", &cavity, &mesh, delta);
-    let e = step_export::step_string(&cavity, &step_export::StepOptions::default(), tol())
-        .expect_err("the sagitta bound cannot state eps/4 under the node cap");
-    assert!(
-        matches!(
-            e,
-            step_export::StepExportError::UnsupportedCurve {
-                kind: "spiric: export tolerance not met",
-                ..
-            }
-        ),
-        "the node cap's typed refusal, got {e:?}"
-    );
 }
 
 /// **The elbow hollows to its measured volume at two more walls.** The
@@ -739,131 +721,72 @@ fn a_displaced_azimuth_constant_reds_at_every_sample() {
     );
 }
 
-/// **Row 10 — STEP.** The export-only cubic spline, both sides of
-/// §5's tolerance gate, on the vessel cavity's two spiric rims.
-///
-/// **At the kernel's own ε the arm REFUSES**, and that is a measured
-/// property of the spec's certificate rather than of the geometry:
-/// §5 bounds the export error by the node interval's sagitta,
-/// `h²·(M_s + M_P)/8`, which is SECOND order in `h`, while a cubic
-/// interpolant's true error is fourth order. On this fixture
-/// (`R = 0.09375`, `r = 0.0703125`, `|d| = 0.0078125`, span
-/// `1.7822450157733059`) the cap's own numbers are: at 1024 node
-/// intervals the stated bound is `5.012842262733273e-6` m and the
-/// densely sampled true deviation is `1.675804795143954e-14` m — a
-/// factor of 3·10⁸ — so `ε/4 = 2.5e-10` is unreachable under the
-/// 1024-node cap and the arm answers
-/// `UnsupportedCurve { kind: "spiric: export tolerance not met" }`.
-/// Filed as `work/export/spiric-step-spline-bound-is-second-order.md`.
-///
-/// That refusal is also the row that kills §6's named mutant for this
-/// row: with the node cap ignored the loop does not refuse here at
-/// all, it walks past 1024 (the schedule needs ~2·10⁴ intervals to
-/// state `ε/4` with this bound).
-///
-/// **At a tolerance the bound can state** the whole arm runs: one
-/// `B_SPLINE_CURVE_WITH_KNOTS` per spiric edge, the bound `≤ ε/4`,
-/// and the `FILE_DESCRIPTION` sentence naming the worst bound over
-/// the file's spiric edges.
+/// **Row 10 — STEP.** The vessel cavity exports at the kernel's own ε:
+/// one `B_SPLINE_CURVE_WITH_KNOTS` for each of its two spiric rims, and a
+/// `FILE_DESCRIPTION` that states the worst bound over them, which is at
+/// most `ε/4` and holds a dense sample of each rim against the spline that
+/// the writer's own door makes. An uncertainty below what the rounding of
+/// the coordinates lets a bound state is refused.
 #[test]
 fn the_spiric_body_exports_one_spline_per_rim_with_its_bound_stated() {
     let (_, cavity) = vessel_cavity(1.0 / 128.0);
-    let rims = spiric_edges(&cavity).len();
-    assert_eq!(rims, 2, "the cavity carries two spiric rims");
+    let rims = spiric_edges(&cavity);
+    assert_eq!(rims.len(), 2, "the cavity carries two spiric rims");
     let cavity = at_rest(&cavity);
 
-    let e = step_export::step_string(&cavity, &step_export::StepOptions::default(), tol())
-        .expect_err("the sagitta bound cannot state eps/4 under the node cap");
-    println!("[step] at the kernel's eps: {e:?}");
+    let doc = step_export::step_string(&cavity, &step_export::StepOptions::default(), tol())
+        .expect("the spiric body exports at the kernel's ε");
+    let line = doc
+        .lines()
+        .find(|l| l.starts_with("FILE_DESCRIPTION"))
+        .expect("the header states its description");
+    println!("[step] at ε {:e}: {line}", tol().eps());
+    let stated: f64 = line
+        .split("spiric edges approximated to ")
+        .nth(1)
+        .and_then(|rest| rest.split(" m").next())
+        .and_then(|n| n.parse().ok())
+        .expect("the stated bound parses");
     assert!(
-        matches!(
-            e,
-            step_export::StepExportError::UnsupportedCurve {
-                kind: "spiric: export tolerance not met",
-                ..
-            }
-        ),
-        "the node cap's typed refusal, got {e:?}"
+        stated <= tol().eps() / 4.0,
+        "the stated bound {stated:e} is within a quarter of ε"
+    );
+    assert_eq!(
+        doc.matches("B_SPLINE_CURVE_WITH_KNOTS").count(),
+        rims.len(),
+        "one export-only spline per spiric edge and no other B-spline curve"
     );
 
-    let loose = 1e-4;
-    let doc = step_export::step_string(
+    let mut worst_bound: f64 = 0.0;
+    for (edge, carrier, (t0, t1)) in rims {
+        let (spline, bound) =
+            step_export::spiric_export_spline(tol().eps(), &carrier, edge, (t0, t1))
+                .expect("the writer's own fit");
+        println!("[step] {} points", spline.control().len());
+        worst_bound = worst_bound.max(bound);
+        for k in 0..=4001 {
+            let tau = f64::from(k) / 4001.0;
+            let apart = spline
+                .eval(tau)
+                .distance(carrier.eval(t0 + (t1 - t0) * tau));
+            assert!(apart <= stated, "at {tau}: {apart:e} apart");
+        }
+    }
+    assert_eq!(
+        stated.to_bits(),
+        worst_bound.to_bits(),
+        "the file states the worst rim's bound"
+    );
+
+    let e = step_export::step_string(
         &cavity,
         &step_export::StepOptions {
-            uncertainty_m: Some(loose),
+            uncertainty_m: Some(1e-16),
             ..Default::default()
         },
         tol(),
     )
-    .expect("the spiric body exports at a tolerance the bound can state");
-    let line = doc
-        .lines()
-        .find(|l| l.starts_with("FILE_DESCRIPTION"))
-        .expect("the header states its description");
-    println!("[step] {line}");
-    assert!(
-        line.contains("spiric edges approximated to"),
-        "the file states its approximation budget: {line}"
-    );
-    let bound: f64 = line
-        .split("approximated to ")
-        .nth(1)
-        .and_then(|rest| rest.split(" m").next())
-        .and_then(|n| n.parse().ok())
-        .expect("the stated bound parses");
-    assert!(
-        bound <= loose / 4.0,
-        "the stated bound {bound:e} is within eps/4 = {:e}",
-        loose / 4.0
-    );
-    let splines = doc.matches("B_SPLINE_CURVE_WITH_KNOTS").count();
-    assert_eq!(
-        splines, rims,
-        "one export-only spline per spiric edge and no other B-spline curve"
-    );
-    // The node count rides the knot vector: a cubic interpolation of
-    // `n + 1` points on a clamped knot vector has `n + 3` control
-    // points, so the record says which power of two the schedule
-    // chose. Printed, because it is a measured quantity of this
-    // fixture and this tolerance; the row that FIXES a number is the
-    // cap's refusal above.
-    for record in doc.split(";\n") {
-        if record.contains("B_SPLINE_CURVE_WITH_KNOTS") {
-            println!("[step] spline record refs: {}", record.matches('#').count());
-        }
-    }
-}
-
-/// **The node cap is the binding number, and one extra doubling
-/// reads it.** §6's row-10 mutant is "the cap ignored", and the
-/// RAISING direction needs a tolerance the schedule can meet at 2048
-/// intervals and cannot at 1024. The bounds bracket one: `5.013e-6` at
-/// 1024 and `1.253e-6` at 2048, so any `uncertainty_m` whose `ε/4`
-/// lands in `[5.013e-6, 2.005e-5)` refuses under the shipped cap and
-/// would emit under a doubled one.
-///
-/// At `1.9e-5` (`ε/4 = 4.75e-6 < 5.013e-6`) the export refuses; at
-/// `2.1e-5` (`ε/4 = 5.25e-6 > 5.013e-6`) it emits at 1024. **This row
-/// is what a raised cap reds**: with `SPIRIC_MAX_NODES` at 2048 the
-/// first half succeeds and the `expect_err` fails. One 2049-point
-/// collocation solve is the whole cost — the PR body's earlier
-/// "not cheaply demonstrable" was wrong and is withdrawn.
-#[test]
-fn the_node_cap_refuses_one_doubling_short_of_the_tolerance() {
-    let (_, cavity) = vessel_cavity(1.0 / 128.0);
-    let cavity = at_rest(&cavity);
-    let export = |eps: f64| {
-        step_export::step_string(
-            &cavity,
-            &step_export::StepOptions {
-                uncertainty_m: Some(eps),
-                ..Default::default()
-            },
-            tol(),
-        )
-    };
-    let e = export(1.9e-5).expect_err("1024 intervals cannot state eps/4 = 4.75e-6");
-    println!("[step] at 1.9e-5: {e:?}");
+    .expect_err("no bound states a quarter of 1e-16 m");
     assert!(
         matches!(
             e,
@@ -872,24 +795,39 @@ fn the_node_cap_refuses_one_doubling_short_of_the_tolerance() {
                 ..
             }
         ),
-        "the cap's typed refusal, got {e:?}"
+        "the typed refusal, got {e:?}"
     );
-    let doc = export(2.1e-5).expect("eps/4 = 5.25e-6 is met at the cap itself");
-    let line = doc
-        .lines()
-        .find(|l| l.starts_with("FILE_DESCRIPTION"))
-        .expect("the header states its description");
-    println!("[step] at 2.1e-5: {line}");
-    let bound: f64 = line
-        .split("approximated to ")
-        .nth(1)
-        .and_then(|rest| rest.split(" m").next())
-        .and_then(|n| n.parse().ok())
-        .expect("the stated bound parses");
-    assert!(
-        (4.9e-6..5.1e-6).contains(&bound),
-        "the cap's own bound is what the file states: {bound:e}"
-    );
+}
+
+/// **A plate filleted round a corner that a straight side makes with an
+/// arc, then cut across the arc beside that corner, exports at the kernel's
+/// ε.** The cut's plane is square to the plate, so it meets the arc's
+/// fillet, a torus, in two spirics. The plate is a chord and a 240° arc of
+/// radius 1, and its rim is rounded at 0.1.
+#[test]
+fn a_filleted_plate_cut_beside_its_corner_exports() {
+    use super::band_round_turn::{Verb, at_height, edges_where, outline, prism};
+    let plate = outline("long segment");
+    let (x, y, _) = plate[1];
+    let plate = at_rest(&prism::<f64>(&plate, at_height(0.0), 1.0));
+    let rim = edges_where(&plate, |p| (p.z - 1.0).abs() < 1e-9);
+    assert_eq!(rim.len(), 2, "the top rim is the chord and the arc");
+    let rounded = Verb::Fillet
+        .apply::<f64>(&plate, &rim, 0.1)
+        .expect("the rim fillets round its corners")
+        .body;
+    // The block past a plane 0.02 outside the corner, its normal turned 20°
+    // from the chord.
+    let (s, c) = 20.0_f64.to_radians().sin_cos();
+    let at = |out: f64, along: f64| (x + c * out - s * along, y + s * out + c * along, 0.0);
+    let block = vec![at(0.02, -3.0), at(3.0, -3.0), at(3.0, 3.0), at(0.02, 3.0)];
+    let block = at_rest(&prism::<f64>(&block, at_height(-1.0), 3.0));
+    let cut = topo::subtract(&rounded, &block, tol()).expect("the cut builds");
+    let cut = &cut.body().expect("a body").body;
+    assert_eq!(spiric_edges(cut).len(), 2, "the cut meets the torus twice");
+    let doc = step_export::step_string(cut, &step_export::StepOptions::default(), tol())
+        .expect("the cut plate exports at the kernel's ε");
+    assert!(doc.contains("spiric edges approximated to"));
 }
 
 /// **A `uncertainty_m` the writer cannot use is refused once, for one
@@ -903,8 +841,8 @@ fn an_invalid_uncertainty_refuses_the_same_way_with_or_without_a_spiric() {
     let (quarter, cavity) = vessel_cavity(1.0 / 128.0);
     let (quarter, cavity) = (at_rest(&quarter), at_rest(&cavity));
     // `INFINITY` first, on purpose: with the check misplaced after the
-    // geometry, an infinite budget is "met" at the four-node floor, so
-    // the regression shows after one five-point fit instead of after
+    // geometry, an infinite budget is "met" at the fewest nodes, so
+    // the regression shows after one fit instead of after
     // a walk to the node cap.
     for value in [f64::INFINITY, -1.0, 0.0, f64::NAN] {
         for (what, body) in [("with a spiric", &cavity), ("without one", &quarter)] {
@@ -923,62 +861,6 @@ fn an_invalid_uncertainty_refuses_the_same_way_with_or_without_a_spiric() {
             );
         }
     }
-}
-
-/// **The writer's certificate premise, measured.** The bound the file
-/// states is a sagitta over node intervals, and it is only a bound
-/// because the spline INTERPOLATES the carrier at every node. Row 10
-/// checks the header and the record count, both of which survive a
-/// wrong node schedule; this row checks the premise itself, through
-/// the same public door the writer spends (`spiric_export_spline`):
-/// the difference vanishes at every node, and a dense sweep of the
-/// whole span stays under the bound the door reported.
-#[test]
-fn the_export_splines_difference_vanishes_at_its_nodes_and_respects_its_bound() {
-    let (_, cavity) = vessel_cavity(1.0 / 128.0);
-    let (edge, carrier, (t0, t1)) = spiric_edges(&cavity).remove(0);
-    let Curve3::Spiric { ring, offset, .. } = carrier else {
-        panic!("a spiric rim carries a spiric");
-    };
-    let major_radius = ring.major_radius();
-    let minor_radius = ring.minor_radius();
-    let (spline, bound) = step_export::spiric_export_spline(
-        1e-4,
-        &carrier,
-        edge,
-        t0,
-        t1,
-        major_radius,
-        minor_radius,
-        offset,
-    )
-    .expect("the export fit at a tolerance the bound can state");
-    // A cubic interpolation of `n + 1` points has `n + 1` control
-    // points, so the node count is readable off the net.
-    let nodes = spline.control().len() - 1;
-    println!("[step] the export fit chose {nodes} node intervals, bound {bound:e}");
-    assert!(nodes.is_power_of_two(), "the schedule walks powers of two");
-    #[allow(clippy::cast_precision_loss)]
-    let n = nodes as f64;
-    for i in 0..=nodes {
-        #[allow(clippy::cast_precision_loss)]
-        let f = i as f64 / n;
-        let gap = spline.eval(f).distance(carrier.eval(t0 + (t1 - t0) * f));
-        assert!(
-            gap <= 1e-15,
-            "node {i}: the fit does not interpolate its own sample, gap {gap:e}"
-        );
-    }
-    let mut worst: f64 = 0.0;
-    for k in 0..=8192u32 {
-        let f = f64::from(k) / 8192.0;
-        worst = worst.max(spline.eval(f).distance(carrier.eval(t0 + (t1 - t0) * f)));
-    }
-    println!("[step] densely sampled true sup {worst:e} against the stated {bound:e}");
-    assert!(
-        worst <= bound,
-        "the stated bound must dominate the sampled truth: {worst:e} > {bound:e}"
-    );
 }
 
 mod interval_rows {

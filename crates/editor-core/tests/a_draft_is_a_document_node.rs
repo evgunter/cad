@@ -91,10 +91,7 @@ fn pocketed_by(
     z: (f64, f64),
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, tool) = slab(doc, vec![outline], z.1 - z.0);
-    let at = editor_core::Frame {
-        translation: [0.0, 0.0, z.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([0.0, 0.0, z.0]);
     let (doc, tool) =
         fixture::against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at);
     fixture::insert(
@@ -401,10 +398,7 @@ fn a_placed_copy_drafts_as_its_source_does() {
     let (doc, block) = block();
     let walls = sides(&doc, block);
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        translation: [7.0, -2.0, 5.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([7.0, -2.0, 5.0]);
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     // The base and the axis are read off the copy's own faces.
     let read = Operand::output(copy, 0);
@@ -530,18 +524,18 @@ fn a_neutral_plane_off_another_part_refuses_at_the_door() {
 
 // ---- What it refuses. ----
 
-/// No wall is the kernel's own refusal, and a wall the part does not hold
+/// A draft of no wall is not written, and a wall the part does not hold
 /// stops at the selection, as it does for every verb.
 #[test]
 fn an_empty_and_a_stale_selection_refuse() {
     let (doc, block) = block();
-    let (none, draft) = fixture::insert(doc.clone(), from_level(&doc, block, Vec::new(), 1.0, TWO));
-    let (error, cited) = draft_refusal(&none, draft);
-    assert!(matches!(error, DraftError::NoWalls), "{error:?}");
-    assert!(cited.is_empty());
-    assert_eq!(
-        refusal(&none, draft).to_string(),
-        "the draft op refused: no wall was selected to draft. Recourse: select at least one wall"
+    let none = fixture::insert_refused(&doc, from_level(&doc, block, Vec::new(), 1.0, TWO));
+    assert!(
+        matches!(none, EditError::SelectionShape { .. })
+            && none
+                .to_string()
+                .contains("Recourse: name at least one face"),
+        "{none}"
     );
 
     let ghost = fname(block, RoleSeg::Lateral(fixture::no_piece_of(&doc).into()));
@@ -566,7 +560,11 @@ fn a_deleted_body_leaves_its_walls_and_open_faces_reading_nothing() {
     );
     let (doc, shell) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![top]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![top]),
+        ),
     );
     let gone = apply(&doc, &DocEdit::DeleteNode { id: block }, Tol::witness());
     let doc = gone.expect("the kernel's delete strands").doc;
@@ -616,7 +614,11 @@ fn a_box_too_thin_for_the_angle_refuses_of_no_one_wall() {
     let open = caps(block)[1].clone();
     let (doc, part) = fixture::insert(
         doc,
-        Node::shell(Operand::output(block, 0), len(0.2), vec![open]),
+        Node::shell(
+            Operand::output(block, 0),
+            len(0.2),
+            crate::fixture::flat(vec![open]),
+        ),
     );
     let walls = upright(&eval::<f64>(&doc), part);
     assert_eq!(walls.len(), 8);
@@ -791,10 +793,10 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
 fn turned_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, block) = block();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [7.0, -2.0, 5.0],
-    };
+    let at = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [7.0, -2.0, 5.0],
+    );
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     (doc, block, copy)
 }

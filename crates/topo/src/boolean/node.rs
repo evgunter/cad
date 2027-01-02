@@ -530,7 +530,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             // sweep-only door's table holds none and mints no node.
             let held = match sections.held((a_operand, fa), (b_operand, fb)) {
                 Some(Ok(held)) => held,
-                Some(Err(_)) => return Ok(CandidateRead::Unread),
+                Some(Err(why)) => return Ok(super::section_table::sectionless(why)),
                 None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => {
                     return Ok(read);
                 }
@@ -602,6 +602,193 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
         })?;
     }
     Ok(out)
+}
+
+/// [`mint_joints`]' face pairs.
+pub(super) const JOINT_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
+    "bool_joint_pairs",
+    "the face pairs with a spline wall whose boxes meet, read for their sections' joints",
+);
+
+/// Whether a face's surface may stand in a pair whose section lists
+/// joints: a spline wall, or a partner whose section with one is read.
+pub(super) fn holds_joints<T: Decide>(s: &geom::Surface<T>) -> bool {
+    is_spline(s.kind()) || geom_brep::pair_section::builds(s.kind(), geom::SurfaceKind::Nurbs)
+}
+
+fn is_spline(kind: geom::SurfaceKind) -> bool {
+    matches!(kind, geom::SurfaceKind::Nurbs | geom::SurfaceKind::Approx)
+}
+
+/// **Every joint of the two operands' sections that lies inside both its
+/// faces, minted** ([`super::vtxfac::mint_joint`]), over `pairs`, the face
+/// pairs whose boxes overlap ([`holds_joints`]). The section runs on
+/// through a joint, on a seam of a wall's chart where the wall may have no
+/// edge, so no crossing marks it and the arcs on its two sides would find
+/// no germ there. Definitely outside either face it is no point of the
+/// pair's section there, and on an edge or a vertex of either the sweep's
+/// own site stands at it.
+///
+/// A section with no such joint is not read for them, and so not marched
+/// here: one of walls that close in no channel, and one the two faces' own
+/// reading clears ([`super::faces_first::clears`]). A section that passed
+/// through a seam inside both faces would cross a side of the chart that
+/// does not bound the wall's face, which leaves the pair uncleared. The
+/// interior-loop guard asks `clears` of the pair again
+/// (`ops::pair_verdict`): of the same two operands at the same band, neither
+/// of them the copy that is minted in, so the two answers are one.
+///
+/// # Errors
+///
+/// [`BooleanError::NodeUnbuilt`] for a point on the seam inside both faces
+/// whose arc ends are not joined ([`geom_brep::Unjoined`]), and for a
+/// joint that a face's trim cannot place, unless the other face does not
+/// hold it; the containment door's refusals, and
+/// [`super::vtxfac::mint_joint`]'s. A pair whose section refuses is
+/// skipped: a germ riding it refuses the same at the join, and a loop of
+/// it inside both faces, which no germ rides, is the interior-loop guard's
+/// to refuse (`ops::pair_verdict`).
+pub(super) fn mint_joints<T: Decide + crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    (a, b): (&mut Body<T>, &mut Body<T>),
+    (a_indexed, b_indexed): (
+        &crate::face_boxes::Indexed<'_, T>,
+        &crate::face_boxes::Indexed<'_, T>,
+    ),
+    pairs: &[crate::face_boxes::OfferedPair],
+    band: Band,
+    tol: Tol,
+) -> Result<Vec<super::vtxfac::NodeOut<T>>, BooleanError> {
+    let (a_operand, b_operand) = (a_indexed.body(), b_indexed.body());
+    let mut out = Vec::new();
+    for &(place, (fa, fb)) in pairs {
+        let rows = (
+            super::ops::FaceRow::of(a_indexed, fa),
+            super::ops::FaceRow::of(b_indexed, fb),
+        );
+        let walls = [
+            rows.0.surface().spline_chart(),
+            rows.1.surface().spline_chart(),
+        ];
+        if walls.iter().all(Option::is_none) {
+            continue;
+        }
+        let mut examine = || {
+            let closes = |net| geom_brep::curve_face::spline_face::ClosedIn::of(net, band).any();
+            if !walls.into_iter().flatten().any(closes)
+                || super::faces_first::clears((a_operand, &rows.0), (b_operand, &rows.1), band)
+            {
+                return Ok(CandidateRead::Clear);
+            }
+            let section = match sections.listed((a_operand, fa), (b_operand, fb)) {
+                Some(Ok(section)) => section,
+                Some(Err(_)) => return Ok(CandidateRead::Unread),
+                None => return Ok(CandidateRead::Clear),
+            };
+            let mut read = CandidateRead::Clear;
+            for joint in section.joints() {
+                let refuse = |why| {
+                    Err(BooleanError::NodeUnbuilt {
+                        a_face: fa,
+                        b_face: fb,
+                        why,
+                    })
+                };
+                let here = [
+                    joint_in((Operand::A, a_operand), fa, joint.point, band),
+                    joint_in((Operand::B, b_operand), fb, joint.point, band),
+                ];
+                // Either face without it settles the point, whatever the
+                // other reads.
+                if here.iter().any(|h| matches!(h, Ok(InJoint::Not))) {
+                    continue;
+                }
+                let mut normals = [None; 2];
+                for (normal, stands) in normals.iter_mut().zip(here) {
+                    match stands? {
+                        InJoint::In(n) => *normal = Some(n),
+                        InJoint::Unplaced(why) => return refuse(why),
+                        InJoint::Not => {}
+                    }
+                }
+                let [Some(n_a), Some(n_b)] = normals else {
+                    continue;
+                };
+                let ends = match &joint.joined {
+                    Ok(ends) => ends,
+                    Err(why) => return refuse(super::NodeWhy::SeamUnjoined(*why)),
+                };
+                read = CandidateRead::Stands;
+                out.push(super::vtxfac::mint_joint(
+                    (&mut *a, &mut *b),
+                    (fa, fb),
+                    (joint.point, ends),
+                    [n_a, n_b],
+                    section.lever(),
+                    band,
+                    tol,
+                )?);
+            }
+            Ok(read)
+        };
+        try_candidate(JOINT_PAIRS, place, || examine().map(|read| (read, ())))?;
+    }
+    Ok(out)
+}
+
+/// Where a joint stands to one face ([`mint_joints`]).
+enum InJoint<V: geom_core::Real> {
+    /// Outside the face, or on its boundary, where the sweep has its site.
+    Not,
+    /// Inside it, where the face's outward normal is this.
+    In(geom_core::Vec3<V>),
+    /// The face's trim gives it no verdict.
+    Unplaced(super::NodeWhy),
+}
+
+/// [`InJoint`] of the joint at `point` and `face`, a spline's normal read
+/// at the foot its placement read the point at.
+fn joint_in<T: geom_brep::ScalarLanes>(
+    (operand, body): (Operand, &Body<T>),
+    face: crate::entity::FaceKey,
+    point: geom_core::Point3<T>,
+    band: Band,
+) -> Result<InJoint<T::Value>, BooleanError> {
+    // Its section put it on both carriers, so a plane is not asked again.
+    let (placed, _, foot) = crate::contain::placement_unheld(body, face, point, band)
+        .map_err(|e| super::reduce::esc(e, operand, face))?;
+    let normal = || -> Result<_, BooleanError> {
+        let gone = BooleanError::JoinDesync {
+            what: "a face a joint stands in no longer resolves",
+        };
+        if let Some(uv) = foot.map(|f| f.uv) {
+            use crate::face_normal::SplineNormalError;
+            return match crate::face_normal::spline_outward_normal_at(body, face, uv, point, band) {
+                Ok(n) => Ok(n.vec()),
+                Err(SplineNormalError::At(why)) => {
+                    Err(BooleanError::of_pierced_normal(why, operand, face))
+                }
+                Err(_) => Err(gone),
+            };
+        }
+        match crate::face_normal::face_outward_normal_or_why(body, face, point, band) {
+            Ok(Ok(n)) => Ok(n.vec().map(geom_core::Real::without_tangent)),
+            Ok(Err(why)) => Err(BooleanError::of_declined_normal(operand, face, why, gone)),
+            Err(why) => Err(BooleanError::of_pierced_normal(why, operand, face)),
+        }
+    };
+    Ok(match placed {
+        CurvedPlacement::Trim(Some(FaceContainment::In)) => InJoint::In(normal()?),
+        CurvedPlacement::Trim(Some(
+            FaceContainment::Out | FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+        )) => InJoint::Not,
+        CurvedPlacement::Trim(None) => InJoint::Unplaced(super::NodeWhy::Unplaced(operand)),
+        CurvedPlacement::OffCarrier => {
+            return Err(BooleanError::JoinDesync {
+                what: "a joint of a pair's section reads off a face it lies on",
+            });
+        }
+    })
 }
 
 /// **The component leaving the node `n` along each of its rays**, in
@@ -972,7 +1159,7 @@ pub(super) fn apex_node<'s, T: Decide + crate::props::AtRestPolicy>(
     let refused = super::join::carried_site_refusal((sections, section), a, b, band);
     Ok(match section.site(apex, band).map_err(refused)? {
         geom_brep::SiteReading::AtNode(n) => Some((section, n)),
-        geom_brep::SiteReading::OnArc(_) => None,
+        geom_brep::SiteReading::OnArc(_) | geom_brep::SiteReading::AtJoint(_) => None,
     })
 }
 
@@ -1234,10 +1421,10 @@ mod crossing_rows {
 
     fn cone(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> geom::Surface<f64> {
         let axis = axis.normalize();
-        geom::Surface::Cone {
-            frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        }
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     }
 
     fn cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64) -> geom::Surface<f64> {
@@ -1491,7 +1678,11 @@ mod apex_rows {
         let mut reader = SectionTable::reader(None, Some(region), band());
         if let Some((sa, sb)) = read {
             let key = |body: &Body<f64>, f| body.get_face(f).unwrap().surface;
-            reader.read((key(a, fa), sa), (key(b, fb), sb));
+            reader.read(
+                (key(a, fa), sa),
+                (key(b, fb), sb),
+                crate::boolean::section_table::PairRegion::Operation,
+            );
         }
         reader.finish()
     }
@@ -1514,14 +1705,14 @@ mod apex_rows {
     fn a_pair_read_elsewhere_reads_no_apex_node_and_an_unread_one_desyncs() {
         let ((a, fa), (b, fb)) = (face(), face());
         let apex = Point3::new(0.0, 0.0, 0.0);
-        let cone = geom::Surface::Cone {
-            frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
-        let through = geom::Surface::Cone {
-            frame: geom::Frame::new(apex, Vec3::unit_x(), Vec3::unit_y()),
-            slope: geom::ConeSlope::fixture_half_angle(0.3),
-        };
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
+        let through = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, Vec3::unit_x(), Vec3::unit_y()),
+            geom::ConeSlope::fixture_half_angle(0.3),
+        ));
         let ball = geom::Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, -0.4), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(0.4, Tol::witness()),

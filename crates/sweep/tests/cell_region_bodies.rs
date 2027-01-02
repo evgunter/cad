@@ -358,8 +358,8 @@ fn window(body: &Body<Interval>, face: FaceKey, s: &Surface<f64>) -> ((f64, f64)
                 span(pts.iter().map(|p| (*p - origin).dot(axis)).collect()),
             )
         }
-        Surface::Cone { frame, .. } => {
-            let apex = frame.origin();
+        Surface::Cone(cone) => {
+            let apex = cone.apex();
             let reach = pts.iter().map(|p| (*p - apex).norm()).fold(0.0, f64::max) + 0.3;
             ((0.0, TAU), (-reach, reach))
         }
@@ -957,18 +957,19 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
     let (face, _) = t
         .body
         .faces()
-        .find(|(f, _)| matches!(face_surface(&t.body, *f), Surface::Cone { .. }))
+        .find(|(f, _)| matches!(face_surface(&t.body, *f), Surface::Cone(_)))
         .expect("the frustum has a cone wall");
     let s = surface_f64(&face_surface(&t.body, face));
-    let Surface::Cone { frame, .. } = s else {
+    let Surface::Cone(cone) = s else {
         unreachable!("a cone")
     };
-    let apex = frame.origin();
-    // A cell straddling the slant origin, at the far side of the turn
-    // from the wall's quarter: the apex is its only feature.
-    let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (-0.2, 0.2), band());
+    let apex = cone.apex();
+    // A cell straddling the apex, at the far side of the turn from the
+    // wall's quarter: the apex is its only feature.
+    let v = |from_apex: f64| cone.apex_v() + from_apex;
+    let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (v(-0.2), v(0.2)), band());
     assert!(
-        s.eval(PI + 0.2, 0.0).distance(apex) < 1e-9,
+        s.eval(PI + 0.2, v(0.0)).distance(apex) < 1e-9,
         "the cell holds the apex"
     );
     assert_eq!(
@@ -976,7 +977,7 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
         CellRegion::Undecided,
         "a cell round the apex is kept"
     );
-    let off = cell_region(&t.body, face, (PI, PI + 0.4), (0.6, 1.0), band());
+    let off = cell_region(&t.body, face, (PI, PI + 0.4), (v(0.6), v(1.0)), band());
     assert_eq!(
         off,
         CellRegion::Outside,

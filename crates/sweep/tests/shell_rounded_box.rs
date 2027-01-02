@@ -116,9 +116,10 @@ fn shells(rounded: Rounded) {
         ("open at the top", vec![top(&body)], within(t)),
     ] {
         let at = format!("{rounded:?}, {how}");
-        let shelled = topo::shell_open(&body, t, &open, tol, geom_core::WorkAllowance::ONE)
-            .unwrap_or_else(|e| panic!("{at}: {e}"))
-            .body;
+        let shelled =
+            crate::common::shell_flat(&body, t, &open, tol, geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| panic!("{at}: {e}"))
+                .body;
         assert_eq!(topo::validate_geometric(&shelled, tol), Ok(()), "{at}");
         let props =
             topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
@@ -189,7 +190,7 @@ fn one_round_beside_a_creased_wall_shells_closed() {
             (Point2::new(0.0, d), 0.0),
         ];
         let body = finished("the bar", prism(section, h, tol), tol);
-        let shelled = topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE)
+        let shelled = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("a crease of {crease} degrees: {e}"))
             .body;
         assert_eq!(
@@ -266,7 +267,7 @@ fn a_flat_beside_a_round_that_the_wall_uses_up_is_named() {
             let block = [w, d, h];
             let body = finished("the rounded block", rounded.body(block, tol), tol);
             let flat = d - ROUND;
-            let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+            let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
             let t = 0.8 * flat;
             let at = format!("{rounded:?}, {d} deep, a wall of {t}");
             let built = shelled(t).unwrap_or_else(|e| panic!("{at}: {e}")).body;
@@ -306,7 +307,7 @@ fn a_flat_beside_a_chamfer_that_the_wall_uses_up_is_named() {
         .map(|[x, y]| (Point2::new(x, y), 0.0));
     let body = finished("the bar", prism(section.to_vec(), 3.0, tol), tol);
     let gone = (d - 1.0) / 2.0_f64.sqrt();
-    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
     shelled(0.9 * gone).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
     let p = middle(
         &body,
@@ -338,7 +339,7 @@ fn a_round_beside_a_crease_that_the_wall_uses_up_is_named() {
         (Point2::new(0.0, 3.0), 0.0),
     ];
     let body = finished("the bar", prism(section, 2.0, tol), tol);
-    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
     shelled(0.1).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
     let face = used_up(
         shelled(0.2),
@@ -398,7 +399,7 @@ fn a_cut_corner_of_a_d_shaft_is_named_and_not_its_end() {
     let rod = finished("the rod", prism(rod, 50.0, tol), tol);
     for (label, first, then) in [("flat first", flat, slant), ("slant first", slant, flat)] {
         let shaft = cut(&cut(&rod, first), then);
-        let shelled = |t| topo::shell_open(&shaft, t, &[], tol, geom_core::WorkAllowance::ONE);
+        let shelled = |t| topo::shell(&shaft, t, tol, geom_core::WorkAllowance::ONE);
         shelled(7.4).unwrap_or_else(|e| panic!("{label}: a thinner wall: {e}"));
         let face = used_up(shelled(7.6), "the flat face, 3.98", label);
         let p = middle(&shaft, face);
@@ -426,7 +427,7 @@ fn a_leaning_flat_is_named_with_its_width() {
     });
     let body = sweep::blend::chamfer_edges(&sharp, &[edge.unwrap()], 10.0, tol).unwrap();
     let body = finished("the chamfered bar", topo::Body::clone(&body.body), tol);
-    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
     shelled(1.0).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
     used_up(shelled(1.6), "the flat face, 2 m across", "past the flat");
 }
@@ -455,7 +456,7 @@ fn a_drafted_top_that_runs_out_both_ways_is_named() {
         angle: Angle::radians(20.0_f64.to_radians()),
     };
     let body = topo::draft_faces(&cube, &walls, draft, tol).unwrap().body;
-    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
     // The top is `40 - 80·tan 20°` wide, and the walls take
     // `2t(1/cos 20° - tan 20°)` off it.
     let (sin, cos) = 20.0_f64.to_radians().sin_cos();
@@ -502,7 +503,7 @@ fn a_tapered_flat_is_not_told_to_turn_a_seam() {
     });
     let body = fillet_edges(&sharp, &[edge.unwrap()], 4.0, tol).unwrap();
     let body = finished("the rounded bar", topo::Body::clone(&body.body), tol);
-    let shelled = |t| topo::shell_open(&body, t, &[], tol, geom_core::WorkAllowance::ONE);
+    let shelled = |t| topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE);
     shelled(1.45).unwrap_or_else(|e| panic!("a thinner wall: {e}"));
     let (cause, says) = passed(shelled(1.55), "past the narrow end");
     assert_eq!(cause, topo::PassCause::Unnamed, "{says}");

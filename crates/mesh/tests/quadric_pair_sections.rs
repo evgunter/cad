@@ -1,5 +1,5 @@
 //! **Booleans of quadric pairs whose section is a closed fitted loop
-//! build, and mesh.** A closed fitted section loop is a periodic cubic,
+//! build, and mesh.** A closed fitted section loop is a periodic spline,
 //! seated by its span; an edge on it is the loop's carrier and a span,
 //! read as the clamped view over that span, whose interior knots are
 //! simple (`crates/geom-brep/README.md` C11). On a sphere or a torus
@@ -41,7 +41,7 @@ fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
 }
 
 /// The donut of major radius `big` and tube radius `r` about `y`.
-fn donut(big: f64, r: f64) -> topo::AtRestBody<f64> {
+pub(crate) fn donut(big: f64, r: f64) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(big, -r), 1.0),
         (Point2::new(big, r), 1.0),
@@ -87,7 +87,7 @@ fn spline_edges(body: &Body<f64>) -> Vec<(topo::EdgeKey, &geom_brep::EdgeCurve<f
 struct Section {
     /// Its spline edges.
     edges: usize,
-    /// Those stored as a span of a periodic cubic.
+    /// Those stored as a span of a periodic spline.
     on_loops: usize,
     /// The greatest interior knot multiplicity any of them reads.
     worst_knot: usize,
@@ -174,7 +174,7 @@ fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 const DELTAS: [f64; 3] = [2e-2, 5e-3, 1e-3];
 
 /// Every op of `a` and `b` builds; every spline edge of each result is
-/// a span of a periodic cubic whose reading holds simple interior knots
+/// a span of a periodic spline whose reading holds simple interior knots
 /// only; and each result answers `want` at every δ.
 fn assert_ops(
     what: &str,
@@ -394,22 +394,11 @@ fn a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders() {
         donut(0.6, 0.2),
         Affine3::translation(by) * Affine3::rotation_about_axis(Point3::origin(), x, turn),
     );
-    // Pinned red at ε 1e-6: the oval's cut-in is not made there, and the
-    // section pass's refusal stands (`FallbackExtentUnsupported`)
-    // (`work/lathe/a-ball-against-a-donut-turned-a-quarter-refuses-its-cut-in-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-6],
-        "the ball and the donut turned a quarter at ε 1e-6",
-        &["FallbackExtentUnsupported", "cutting it in is not built"],
-        || {
-            cut_in_volumes(
-                "the ball and the donut turned a quarter",
-                (&six(&ball, &ring), [&ball, &ring]),
-                (ball_volume(0.5), DONUT_VOLUME),
-                donut_lens(by, turn),
-            );
-        },
+    cut_in_volumes(
+        "the ball and the donut turned a quarter",
+        (&six(&ball, &ring), [&ball, &ring]),
+        (ball_volume(0.5), DONUT_VOLUME),
+        donut_lens(by, turn),
     );
 }
 

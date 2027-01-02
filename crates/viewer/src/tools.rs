@@ -59,6 +59,7 @@ use crate::pickindex::{PickIndex, PickKinds};
 use crate::placement::{PlacementEditor, PlacementEvent};
 use crate::seats::SeatEvent;
 use crate::session::{PlaceTarget, Selection, SessionOp};
+use crate::shelltool::ShellTool;
 use crate::vocab::vocabulary;
 
 vocabulary! {
@@ -373,6 +374,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::ProductIntoWorld
@@ -701,7 +703,7 @@ pub enum OpenTool {
     /// The sweep tool.
     Sweep(SweepTool),
     /// The shell tool, open.
-    Shell(FaceList),
+    Shell(ShellTool),
     /// The draft tool.
     Draft(DraftTool),
     /// The re-pick tool, opened on one slot of a live node.
@@ -818,7 +820,7 @@ impl OpenTool {
                 })
                 .into_iter()
                 .collect(),
-            Self::Shell(tool) => tool
+            Self::Shell(ShellTool { faces: tool, .. }) => tool
                 .spoken_target()
                 .map(|target| {
                     let body = body(target);
@@ -888,7 +890,7 @@ impl OpenTool {
             ToolKind::Assertion => Self::Assertion(AssertionTool::new()),
             ToolKind::Loft => Self::Loft(LoftTool::default()),
             ToolKind::Sweep => Self::Sweep(SweepTool::default()),
-            ToolKind::Shell => Self::Shell(FaceList::new(crate::seats::Seat::ShelledBody)),
+            ToolKind::Shell => Self::Shell(ShellTool::new()),
             ToolKind::Draft => Self::Draft(DraftTool::default()),
             ToolKind::ProfileOnFace => Self::ProfileOnFace(OnFaceTool::default()),
             ToolKind::Repick | ToolKind::RevolveAxis => return None,
@@ -1004,7 +1006,7 @@ impl OpenTool {
         };
         match self {
             Self::Blend(tool) => edges(tool),
-            Self::Shell(tool) => faces(tool),
+            Self::Shell(tool) => faces(&tool.faces),
             Self::Draft(tool) => {
                 let mut held = faces(tool.walls());
                 held.extend(tool.neutral_face().cloned().map(Selection::Face));
@@ -1300,7 +1302,7 @@ impl Tools {
             Some(OpenTool::Boolean(tool)) => tool.clear(),
             Some(OpenTool::Loft(tool)) => tool.clear(),
             Some(OpenTool::Blend(tool)) => tool.clear(),
-            Some(OpenTool::Shell(tool)) => tool.clear(),
+            Some(OpenTool::Shell(tool)) => tool.faces.clear(),
             Some(OpenTool::Draft(tool)) => tool.clear(),
             Some(OpenTool::Repick(tool)) => {
                 if !tool.clear() {
@@ -1648,8 +1650,11 @@ impl Tools {
     /// placement or a body rather than by a first pick (the Properties'
     /// `edit placement` and `remove`, a finding's lead), closing
     /// whatever was open.
-    pub fn open_placement(&mut self, tool: PlacementEditor) {
+    pub fn open_placement(&mut self, mut tool: PlacementEditor) {
         self.show();
+        if let Some(open) = self.placement() {
+            tool.take_over(open);
+        }
         let on = |tool: &PlacementEditor| tool.door().map(|door| door.placement);
         let why = match self.placement() {
             Some(open) if on(open) == on(&tool) => DropWhy::Reopened,
@@ -1802,6 +1807,7 @@ impl Tools {
     /// tool's walls, or the re-pick tool's at a slot that reads a list.
     pub fn faces(&self) -> Option<&FaceList> {
         self.shell()
+            .map(|tool| &tool.faces)
             .or_else(|| self.draft().map(DraftTool::walls))
             .or_else(|| self.repick().and_then(RepickTool::faces))
     }
@@ -1819,10 +1825,23 @@ impl Tools {
 
     /// The open shell tool, by reference (the read-door rule on
     /// [`Tools`]: it holds a list).
-    pub fn shell(&self) -> Option<&FaceList> {
+    pub fn shell(&self) -> Option<&ShellTool> {
         match &self.open {
             Some(OpenTool::Shell(tool)) => Some(tool),
             _ => None,
+        }
+    }
+
+    /// **How the walls end that the open tool opens** (the shell tool, or a
+    /// shell's re-pick): `mode`, as its panel was told.
+    pub(crate) fn end_walls(&mut self, mode: pncad::topo::OpeningMode) {
+        let held = match &mut self.open {
+            Some(OpenTool::Shell(tool)) => Some(tool),
+            Some(OpenTool::Repick(tool)) => tool.opening_mut(),
+            _ => None,
+        };
+        if let Some(held) = held {
+            held.mode = mode;
         }
     }
 
@@ -1939,8 +1958,12 @@ impl Tools {
     /// it made, and the editor's own [`SessionOp::SetBundle`] landing or
     /// refused settles its draft ([`PlacementEditor::landed`],
     /// [`PlacementEditor::refused`]), answering what a landing could not
-    /// make. Any other op, and an op the editor did not form, leaves the
-    /// tools alone.
+    /// make. A landed [`SessionOp::AddDatum`] opens the editor on the
+    /// datum it made, with one mate row of the kind its button named
+    /// ([`Self::awaiting_datum`]). Any other op, and an op the editor did
+    /// not form, leaves the tools alone. A hook that follows an op's
+    /// answer goes here; one that follows a refusal's lead goes in
+    /// `Drafts::take_heard`.
     #[must_use = "a change the landing could not make is said by its notice"]
     pub fn answered(
         &mut self,
@@ -1949,6 +1972,10 @@ impl Tools {
         committed: bool,
         doc: &Doc<ProfileProgram>,
     ) -> Vec<ToolNotice> {
+        if let SessionOp::AddDatum { .. } | SessionOp::CreateLabelled { .. } = op {
+            self.datum_made(op, made.filter(|_| committed), doc);
+            return Vec::new();
+        }
         let Some(OpenTool::Place(tool)) = &mut self.open else {
             return Vec::new();
         };
@@ -1976,7 +2003,7 @@ impl Tools {
 
     /// **A New plane, New axis or New frame button clicked**: the kind
     /// of the mate row the placement editor opens the datum with once it
-    /// is made ([`Self::datum_made`]) — the tool's state, not the op's —
+    /// is made ([`Self::answered`]) — the tool's state, not the op's —
     /// and the face selected then, which that row reads on its far side.
     pub fn awaiting_datum(
         &mut self,
@@ -1995,7 +2022,7 @@ impl Tools {
     /// row already. A seat that did not land is the row's first pick, as
     /// if clicked, and the editor's own panel says why. An `AddDatum`
     /// that made nothing forgets what was awaited.
-    pub fn datum_made(
+    fn datum_made(
         &mut self,
         op: &SessionOp,
         made: Option<RecipeNodeId>,
@@ -2307,7 +2334,7 @@ impl Tools {
             }
             // A face opens; a graph pick is the body alone, for the
             // sealed hollow.
-            Some(OpenTool::Shell(tool)) => match selection {
+            Some(OpenTool::Shell(ShellTool { faces: tool, .. })) => match selection {
                 Selection::Face(face) => {
                     notices.extend(tool.pick(doc, face).map(ToolNotice::Shell));
                 }
@@ -2373,7 +2400,7 @@ impl Tools {
             Some(OpenTool::Assertion(tool)) => tool.respeak(doc),
             Some(OpenTool::Loft(tool)) => tool.respeak(doc),
             Some(OpenTool::Sweep(tool)) => tool.respeak(doc),
-            Some(OpenTool::Shell(tool)) => tool.respeak(doc),
+            Some(OpenTool::Shell(tool)) => tool.faces.respeak(doc),
             Some(OpenTool::Draft(tool)) => tool.respeak(doc),
             Some(OpenTool::Repick(tool)) => tool.respeak(doc),
             Some(OpenTool::RevolveAxis(tool)) => tool.respeak(doc),
@@ -2393,7 +2420,7 @@ impl Tools {
             Some(OpenTool::Mirror(tool)) => tool.held(),
             Some(OpenTool::Split(tool)) => tool.held(),
             Some(OpenTool::Assertion(tool)) => tool.held(),
-            Some(OpenTool::Shell(tool)) => tool.held(),
+            Some(OpenTool::Shell(tool)) => tool.faces.held(),
             Some(OpenTool::Draft(tool)) => tool.held(),
             Some(OpenTool::Repick(tool)) => tool.held(),
             Some(OpenTool::ProfileOnFace(tool)) => tool.held(),
@@ -2718,6 +2745,7 @@ impl Tools {
             }
             OpenTool::Shell(tool) => {
                 return tool
+                    .faces
                     .reconcile(doc, landed)
                     .into_iter()
                     .map(ToolNotice::Shell)

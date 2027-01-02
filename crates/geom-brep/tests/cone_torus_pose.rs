@@ -42,10 +42,10 @@ fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
 
 fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surface<f64> {
     let axis = axis.normalize();
-    Surface::Cone {
-        frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn torus(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> Surface<f64> {
@@ -73,10 +73,11 @@ fn torus_distance(t: &Surface<f64>, q: Point3<f64>) -> f64 {
 /// The oracle's double-cone residual, its elevation
 /// `ρ cos α − |h| sin α`, the signed distance from the double cone.
 fn cone_elevation(k: &Surface<f64>, q: Point3<f64>) -> f64 {
-    let Surface::Cone { frame, slope } = *k else {
+    let Surface::Cone(cone) = *k else {
         unreachable!()
     };
-    let (apex, d) = (frame.origin(), frame.axis().normalize());
+    let slope = cone.slope();
+    let (apex, d) = (cone.apex(), cone.axis().normalize());
     let w = q - apex;
     let h = w.dot(d);
     let rho = (w - d * h).norm();
@@ -174,12 +175,12 @@ fn tangent_row(lower: bool) {
 /// How the torus's residual changes sign round the cone's two circles of
 /// slant `slant` about the apex: the number of sign changes on each.
 fn sign_changes_about_apex(k: &Surface<f64>, t: &Surface<f64>, slant: f64) -> [usize; 2] {
-    let Surface::Cone { frame, slope } = *k else {
+    let Surface::Cone(cone) = *k else {
         unreachable!()
     };
-    let (apex, d) = (frame.origin(), frame.axis().normalize());
+    let (apex, d) = (cone.apex(), cone.axis().normalize());
     let (u, v) = d.orthonormal_basis();
-    let (s, c) = slope.sin_cos();
+    let (s, c) = cone.slope().sin_cos();
     let mut changes = [0; 2];
     for (nappe, sense) in [1.0, -1.0].into_iter().enumerate() {
         let at = |k: usize| {

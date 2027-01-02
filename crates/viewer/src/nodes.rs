@@ -122,8 +122,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, Whose, leaf_role,
-    resolve,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, leaf_role, resolve,
 };
 
 use crate::frame::Tone;
@@ -2345,7 +2344,8 @@ pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad
                     editor_core::MeasureReads::Pair { refs, .. } => {
                         refs.into_iter().copied().collect()
                     }
-                    editor_core::MeasureReads::Solids { of } => vec![*of],
+                    editor_core::MeasureReads::Solids { of }
+                    | editor_core::MeasureReads::Diameter { of } => vec![*of],
                 })
                 .collect()
         }
@@ -2505,12 +2505,7 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read)
-                        .is_some_and(|on| match doc.read_at(on).whose(name) {
-                            Whose::Part(instance) => instance == Some(on),
-                            Whose::Here => name.node == on,
-                            Whose::Unknown => false,
-                        })
+                    doc.operation_of(at.read).is_some_and(|on| name.node == on)
                 }
                 _ => false,
             };
@@ -3032,6 +3027,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Skin { .. }
         | NodeErrorKind::Loft(_)
         | NodeErrorKind::PathSweep(_)
+        | NodeErrorKind::ScrewSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }
@@ -3052,7 +3048,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::IndexCount { .. }
         | NodeErrorKind::IndexCountOutOfRange { .. }
         | NodeErrorKind::UnschedulableCycle
-        | NodeErrorKind::Shell(_)
+        | NodeErrorKind::Shell { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::Draft { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }

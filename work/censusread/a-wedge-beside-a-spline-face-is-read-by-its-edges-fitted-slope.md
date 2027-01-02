@@ -48,7 +48,8 @@ same tangent.
 
 An edge along which its two faces are tangent, one between two faces of one
 surface, and one at a cone's apex take their own tangent too. No line of two
-planes says their direction, whatever is known of the faces.
+planes says their direction, whatever is known of the faces:
+[three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error](three-kinds-of-edge-keep-a-splines-fitted-slope-with-no-error.md).
 
 ## What it can get wrong
 
@@ -71,6 +72,9 @@ cut from, at a corner is read so, and is sound
   corner, lofts split, joined and cut. The reader of a spline face's crease does
   take such an edge as one whose direction is not known
   (`star::Departure::by_slope`), and no test there changes.
+
+PR 11499 reads a spline face's normal too, and is to land together with PR 11070
+([the-spline-direction-and-the-sheets-proof-land-together](the-spline-direction-and-the-sheets-proof-land-together.md)).
 
 ## Done when
 

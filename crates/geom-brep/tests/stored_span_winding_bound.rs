@@ -83,10 +83,10 @@ fn surface<T: Real>(kind: Kind) -> Surface<T> {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
         },
-        Kind::Cone => Surface::Cone {
-            frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            slope: geom::ConeSlope::fixture_half_angle(f(HALF)),
-        },
+        Kind::Cone => Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(f(HALF)),
+        )),
         Kind::Sphere => Surface::Sphere {
             frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture_at(R, geom_core::Tol::witness()),
@@ -122,7 +122,7 @@ fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
         Kind::Cylinder => Curve3::line(p(R * c, R * s, 0.0), geom_core::UnitVec3::exact_z()),
         Kind::Cone => Curve3::line(
             p(0.0, 0.0, 0.0),
-            geom_core::UnitVec3::checked(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
+            geom_core::UnitVec3::along(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
                 .fixture_at(T::from_f64),
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)
@@ -335,7 +335,7 @@ fn the_rim_decide_escalates_in_certifications_ambiguity_band() {
     for (consumer, r) in consumers(Kind::Cylinder, &rim_rect::<f64>(Kind::Cylinder, mid)) {
         assert!(
             matches!(&r, Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some(RIM_WINDING.erased())),
+                if cause.predicate == RIM_WINDING.erased()),
             "{consumer}: {r:?}"
         );
     }
@@ -581,7 +581,7 @@ fn the_torus_meridian_band_is_metered_at_the_minor_radius() {
     let (lo, _) = levels(Kind::Torus, DV);
     let escalates = |r: &Result<FaceContribution<f64>, PropsError>| {
         matches!(r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(MERIDIAN_WINDING.erased()))
+            if cause.predicate == MERIDIAN_WINDING.erased())
     };
     let mid = TAU + 0.5 * (bd.zero() + bd.escalate()) / MINOR;
     let r = curved_face(
@@ -623,7 +623,7 @@ fn the_torus_rim_band_is_metered_at_the_rim_radius() {
     );
     assert!(
         matches!(&r, Err(PropsError::Escalated { cause, .. })
-            if cause.predicate == Some(RIM_WINDING.erased())),
+            if cause.predicate == RIM_WINDING.erased()),
         "mid-band rim: {r:?}"
     );
 }

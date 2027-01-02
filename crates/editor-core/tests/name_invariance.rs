@@ -984,7 +984,7 @@ const VACUOUS_OPERAND_ORDER: &[Vacuous] = &[
 /// The bridging prism folded last, after the plate and both wedges,
 /// refuses the union's fold step.
 const BRIDGE_FOLDED_LAST: &str =
-    "work/borders/a-union-folding-a-bridging-prism-last-refuses-its-fold-step.md";
+    "work/partorder/a-union-folding-a-bridging-prism-last-refuses-its-fold-step.md";
 
 // ------------------------------------------------------------------ //
 // Merged chords
@@ -1930,18 +1930,18 @@ const VACUOUS_HISTORY: &[Vacuous] = &[
     ("bridging / after an unrelated node", BRIDGE_FOLDED_LAST),
     (
         "the plate less the pinch's blocks / authored in another order",
-        LINE_WEDGES,
+        COINCIDENT_WEDGES,
     ),
     (
         "the plate less the twins / authored in another order",
-        LINE_WEDGES,
+        COINCIDENT_WEDGES,
     ),
 ];
 
 /// A plate less blocks that meet on a line through it refuses
-/// `LineWedges`: the contact is two coincident edges whose material
+/// `CoincidentWedges`: the contact is two coincident edges whose material
 /// wedges overlap.
-const LINE_WEDGES: &str =
+const COINCIDENT_WEDGES: &str =
     "work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md";
 
 // ------------------------------------------------------------------ //
@@ -2001,8 +2001,10 @@ fn add_hole(
     };
     ids.push(vec![None; steps.len()]);
     let loops = vec![
-        LoopProgram::polygon(outline.to_vec()).expect("finite corners"),
-        hole,
+        LoopProgram::polygon(outline.to_vec())
+            .expect("finite corners")
+            .into(),
+        hole.into(),
     ];
     crate::fixture::step(
         doc,

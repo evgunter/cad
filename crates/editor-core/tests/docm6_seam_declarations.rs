@@ -19,7 +19,7 @@ use editor_core::Formula;
 
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, Coord, DocEdit, DocRef, DocumentId, EntityKind, Frame, Mate, MateRef, Node, Operand,
+    CapEnd, Coord, DocEdit, DocRef, DocumentId, EntityKind, Mate, MateRef, Node, Operand,
     ProfileDoc, RecipeNodeId, StableName, TargetAxis, product_recorded,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -61,8 +61,8 @@ fn wrap(node: RecipeNodeId, inner: impl Into<StableName>) -> crate::fixture::res
 }
 
 /// Cube `k`'s `cap` as the stand `stand` names it in its product: the
-/// cube's own name, keyed by the copy of cube instance `k` that the
-/// stand's `⊔` reads. [`stand`] inserts its two cubes first.
+/// cube's own name under the mark of cube instance `k`, keyed by the
+/// instance's copy, which the stand's `⊔` reads. [`stand`] inserts its two cubes first.
 fn in_stand(
     store: &PartStore,
     stand: DocRef,
@@ -71,9 +71,8 @@ fn in_stand(
     cap: CapEnd,
 ) -> StableName {
     let doc = store.doc(stand.id);
-    let copy = doc
-        .output(doc.placements()[k], 0)
-        .expect("the cube instance's copy");
+    let cube = doc.placements()[k];
+    let copy = doc.output(cube, 0).expect("the cube instance's copy");
     let assembled = doc
         .product()
         .and_then(|var| doc.operation_of(var))
@@ -83,7 +82,7 @@ fn in_stand(
         node: assembled,
         path: vec![editor_core::RoleSeg::From {
             read: copy,
-            of: fixture::resolver::in_world(body, cap).into(),
+            of: fixture::marked(cube, fixture::resolver::in_world(body, cap)).into(),
         }],
     }
 }
@@ -156,7 +155,7 @@ fn place(doc: ProfileDoc, store: &PartStore, node: RecipeNodeId, at: [f64; 3]) -
     fixture::pin(
         doc,
         node,
-        &Frame::translation(at),
+        &editor_core::test_support::shift(at),
         &with_resolver(store.clone()),
     )
 }
@@ -451,7 +450,7 @@ fn a_measure_on_a_product_evaluates() {
     let cap = |end| {
         editor_core::Operand::select(
             instance,
-            vec![wrap(instance, in_stand(&store, inner_ref, 1, cube_body, end)).name],
+            vec![wrap(instance, in_stand(&store, inner_ref, 1, cube_body, end)).marked()],
         )
     };
     let (doc, datum) = fixture::measure_node(
@@ -828,7 +827,7 @@ fn what_a_part_could_not_look_at_crosses_whole() {
     let (mid, _) = fixture::in_world(
         mid,
         block,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
     );
     let own = fixture::could_not_look(
         &fixture::at_rest(&mid, &run(&mid, &with_resolver(store.clone())))

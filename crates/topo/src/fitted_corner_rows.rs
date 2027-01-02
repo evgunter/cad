@@ -255,7 +255,7 @@ fn a_course_is_sure_over_the_length_it_is_read_at() {
     use crate::link::{DirError, Heading};
     let band = Band::linear(tol()).unwrap();
     let said = |turn: f64| Heading {
-        dir: geom_core::UnitVec3::squared(V::unit_x()),
+        dir: geom_core::UnitVec3::along(V::unit_x()),
         error: Some(DirError::Across { turn, lean: turn }),
     };
     let sure = |turn: f64, arm: Option<f64>| ground::sure_over(said(turn), || arm, band);

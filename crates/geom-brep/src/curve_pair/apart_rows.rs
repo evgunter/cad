@@ -8,7 +8,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide, Interval, Point3, Real, Size, Tol, UnitVec3, Vec3};
 
 use super::nets::{Net, Node, Run, Unclear, Way, search};
-use super::{NotApart, least_way, pieces};
+use super::{NotApart, PAIR_VISITS, least_way, pieces};
 use crate::curve_pair::{Span, SpanEnd};
 
 fn eps() -> f64 {
@@ -33,7 +33,7 @@ fn read(a: (&Curve3<f64>, (f64, f64)), b: (&Curve3<f64>, (f64, f64))) -> Result<
 
 /// Whether the nets show `a` and `b` apart, past the escalation.
 fn apart<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, normal: Vec3<T>) -> Result<(), NotApart> {
-    let least = least_way(a, b, normal, band())?;
+    let least = least_way(a, b, normal, PAIR_VISITS, band())?;
     assert!(least > band().escalate(), "{least}");
     Ok(())
 }
@@ -70,7 +70,7 @@ fn skin(spans: usize, out: f64) -> Curve3<f64> {
 fn line(from: [f64; 2], to: [f64; 2]) -> (Curve3<f64>, (f64, f64)) {
     let d = Vec3::new(to[0] - from[0], to[1] - from[1], 0.0);
     let len = d.norm();
-    let dir = UnitVec3::held(d * (1.0 / len));
+    let dir = UnitVec3::along(d);
     (
         Curve3::line(Point3::new(from[0], from[1], 0.0), dir),
         (0.0, len),
@@ -187,8 +187,56 @@ fn a_spiric_is_not_read() {
     let said = read((&oval, (0.0, 1.0)), (&at, run));
     assert_eq!(said, Err(NotApart::Unread));
     let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
-    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], up(), band());
+    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(up()), band());
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
+}
+
+/// **A spiric's end is read at the vertex it is joined to** as well as at its
+/// carrier's own: a line square to the spiric's end, past the escalation from
+/// the carrier's and within it from the vertex, which stands 0.98 of the zero
+/// band nearer, is not shown apart. One past it from both is, in either order
+/// and at either end, whichever of the two has the vertex.
+///
+/// Red where the walk reads the carriers alone.
+#[test]
+fn an_end_is_read_at_the_vertex_it_is_joined_to() {
+    use crate::curve_pair::SpanEnd;
+    let ring = geom::RingTorus::fixture(3.0, 1.0, Tol::witness());
+    let oval = Curve3::spiric(Point3::origin(), up(), x(), ring, 0.5, band()).unwrap();
+    let run = (0.2, 0.5);
+    let normal = oval.deriv(run.0).cross(oval.deriv(run.1)).normalize();
+    let e = band().zero();
+    for (which, t, on) in [(SpanEnd::Start, run.0, -1.0), (SpanEnd::Stop, run.1, 1.0)] {
+        // Past the end along the spiric, and square to that.
+        let past = oval.deriv(t).normalize() * on;
+        let side = UnitVec3::along(normal.cross(past));
+        for (gap, want) in [(9.1, false), (9.5, false), (9.8, false), (11.0, true)] {
+            for on_the_line in [false, true] {
+                let far = oval.eval(t) + past * ((gap + 0.98) * e);
+                let at = Curve3::line(far, side);
+                let line = Span::new(&at, (0.0, 0.1));
+                let own = Span::new(&oval, run);
+                let (own, other) = if on_the_line {
+                    (
+                        own,
+                        line.joined(SpanEnd::Start, far - past * (0.98 * e), band()),
+                    )
+                } else {
+                    (
+                        own.joined(which, oval.eval(t) + past * (0.98 * e), band()),
+                        line,
+                    )
+                };
+                let door =
+                    |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(normal), band());
+                let got = [door(&own, &other), door(&other, &own)];
+                assert_eq!(
+                    got, [want; 2],
+                    "{which:?}, {gap} zeros, line's: {on_the_line}"
+                );
+            }
+        }
+    }
 }
 
 /// Uniform draws of `(0, 1)`.
@@ -602,7 +650,7 @@ fn a_search_that_runs_out_answers_nothing() {
         run(vec![node(0.0, 0.0), node(1.0, 0.0)]),
         run(vec![node(0.0, 0.1), node(1.0, 0.1)]),
     );
-    let size = |b: &super::nets::Box<2>| b[0].1 - b[0].0;
+    let size = |b: &super::nets::Extents<2>| b[0].1 - b[0].0;
     // Boxes alone, asked for more than a hair under the gap.
     let boxes = |a: &Run<2>, b: &Run<2>, _: &mut usize| {
         Way::AtLeast(
@@ -643,7 +691,7 @@ fn the_door_reads_two_spans_side_by_side_by_their_nets() {
         &a,
         &b,
         &[],
-        up(),
+        Some(up()),
         band()
     ));
 }

@@ -94,10 +94,10 @@ fn rims() -> [Rim; 4] {
         },
         Rim {
             what: "the cone",
-            partner: Surface::Cone {
-                frame: upright(R * cos / sin),
-                slope: geom::ConeSlope::fixture_half_angle(rise),
-            },
+            partner: Surface::Cone(geom::Cone::at_apex(
+                upright(R * cos / sin),
+                geom::ConeSlope::fixture_half_angle(rise),
+            )),
             rise,
         },
     ]
@@ -110,8 +110,8 @@ fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
         Surface::Plane { frame, .. }
         | Surface::Cylinder { frame, .. }
         | Surface::Sphere { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. } => *frame = frame.moved(by),
+        Surface::Cone(cone) => *cone = cone.placed(cone.held_frame().moved(by)),
         _ => unreachable!("no other partner here"),
     }
     partner
@@ -453,12 +453,12 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 }
 
 /// **An angle the kernel cannot bound is not the faces' fault**: a wall
-/// crossing at 0.23° all along the rim, a fiftieth of [`LEAN`]'s slope,
+/// crossing at 0.06° all along the rim, a two hundredth of [`LEAN`]'s slope,
 /// refuses at 1e-6 beside the sphere and the cone on the tube's bound, the
 /// enclosure there being loose, and the refusal of an edge the kernel built
 /// ends in the kernel's limit. Under a finer band, whose tubes are
 /// narrower, the same walls certify. Turning the pair changes neither
-/// answer, and a wall crossing at 11° certifies turned or not.
+/// answer, and a wall crossing at 11° or 0.23° certifies turned or not.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
     let axis = geom_core::UnitVec3::new(
@@ -472,9 +472,11 @@ fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
             continue;
         }
         for by in [RigidMotion::identity(), turn] {
-            let steep = read(&rim, [LEAN; 3], &by);
-            assert!(steep.is_ok(), "{} at 11°: {steep:?}", rim.what);
-            let got = read(&rim, [0.02 * LEAN; 3], &by);
+            for part in [1.0, 0.02] {
+                let steep = read(&rim, [part * LEAN; 3], &by);
+                assert!(steep.is_ok(), "{} at {part}: {steep:?}", rim.what);
+            }
+            let got = read(&rim, [0.005 * LEAN; 3], &by);
             if band().zero() < 1e-7 {
                 assert!(got.is_ok(), "{}: {got:?}", rim.what);
                 continue;
@@ -578,6 +580,8 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
         }
         for k in [1.5, -1.5] {
             let got = read_wall(&c, &off(lean, [k * eps; 3]), &at_rest);
+            // Since CURVE's PR 11579 a read that shows the rim in the band
+            // of its wall outranks limb 2's escalation, which proves nothing.
             assert!(
                 matches!(
                     got,
@@ -585,7 +589,7 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
                         check: CertCheck::PlaneNurbsOnLocus,
                         ..
                     })
-                ),
+                ) || matches!(&got, Err(CertifyError::Incidence(r)) if r.shown_in_band()),
                 "lean {far}, {k} ε off: {got:?}"
             );
         }
