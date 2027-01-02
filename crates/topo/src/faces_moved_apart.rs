@@ -23,11 +23,9 @@
 //! where a pair is shown to cross** ([`Wanted`]). The engine does not yet
 //! certify every pair of a right body, a face and the spline beside it above
 //! all, and offsets serve such bodies. So an offset can still make a body that
-//! crosses itself where nothing shows it. Two holes cross behind a wall that
-//! moved out where a rim of one slid past the other's, so a pair that is not
-//! read refuses where a rim of either slid past its own middle. Where one rim
-//! of the move did, a rim whose slide is not read counts as one that did
-//! ([`slid`])
+//! crosses itself where nothing shows it. Two holes cross in what a wall moved
+//! over where the rim of one passed the other's on the way, so a pair that is
+//! not read refuses there ([`passed_on_the_way`]), and is otherwise passed by
 //! (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 
 use std::collections::BTreeSet;
@@ -101,8 +99,8 @@ pub(crate) enum Wanted {
     /// Every pair is shown to meet only where it is joined.
     ShownApart,
     /// No pair is shown to cross: a touch, and a pair that is not decided,
-    /// are passed by, unless a rim of one of the two slid past its own middle
-    /// and they share no edge.
+    /// are passed by, unless they share no edge and a rim of one passed the
+    /// other's on the way.
     NotShownToCross,
 }
 
@@ -126,9 +124,8 @@ pub enum HowFacesMeet {
     Uncertified(EngineRefusal),
     /// The body does not pass tier 3, whose facts the engine reads.
     NotFinished(crate::NotFinished),
-    /// The pair is one that an offset passes by, and a rim of one of the two
-    /// slid past its own middle.
-    SlidUnread,
+    /// The pair is not read, and a rim of one passed the other's on the way.
+    PassedUnread,
 }
 
 /// **No changed face meets another away from where they are joined**
@@ -200,13 +197,13 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
                 continue;
             }
             if crossing && !passed_by && spline {
-                return refused(face, beside, HowFacesMeet::SlidUnread);
+                return refused(face, beside, HowFacesMeet::PassedUnread);
             }
             // The engine reads the finish's facts of the whole body.
             let facts = match geometric.get_or_insert_with(|| crate::geometric(staged, tol)) {
                 Ok(facts) => facts,
                 Err(_) if passed_by => continue,
-                Err(_) if crossing => return refused(face, beside, HowFacesMeet::SlidUnread),
+                Err(_) if crossing => return refused(face, beside, HowFacesMeet::PassedUnread),
                 Err(findings) => {
                     let findings = crate::NotFinished::new(core::mem::take(findings));
                     return refused(face, beside, HowFacesMeet::NotFinished(findings));
@@ -229,7 +226,7 @@ pub(crate) fn faces_moved_apart<T: crate::props::CertifiedPolicy + geom_core::Ce
                 Embedding::Crosses(_) => return refused(face, beside, HowFacesMeet::Meet),
                 Embedding::Refused(_) if passed_by => {}
                 Embedding::Refused(_) if crossing => {
-                    return refused(face, beside, HowFacesMeet::SlidUnread);
+                    return refused(face, beside, HowFacesMeet::PassedUnread);
                 }
                 Embedding::Refused(refusal) => {
                     return refused(face, beside, HowFacesMeet::Uncertified(refusal));
@@ -647,4 +644,68 @@ pub(crate) fn offset_faces_apart<T: crate::props::CertifiedPolicy + geom_core::C
         wanted: Wanted::NotShownToCross,
     };
     faces_moved_apart(staged, &moved, band, tol)
+}
+
+#[cfg(test)]
+mod rims_meet_rows {
+    use super::{Rim, rims_meet};
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+
+    /// The circle of radius `r` about `(x, y, 0)`, square to `x`.
+    fn ring<T: geom_core::Decide>(x: f64, y: f64, r: f64) -> geom::Curve3<T> {
+        let frame = geom::Frame::new(
+            Point3::new(x, y, 0.0).map(T::from_f64),
+            Vec3::unit_x(),
+            Vec3::unit_y(),
+        );
+        geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)))
+    }
+
+    /// Whether the circle of radius `a.2` that goes from `a.0` to `a.1` is not
+    /// shown to stay clear of `b`'s.
+    fn meets<T: geom_core::Decide>(a: (f64, f64, f64), b: (f64, f64, f64)) -> bool {
+        let pair = |(from, to, r)| (ring::<T>(0.0, from, r), ring::<T>(1.0, to, r));
+        let whole = (T::zero(), T::from_f64(core::f64::consts::TAU));
+        let (a, b) = (pair(a), pair(b));
+        rims_meet(
+            &Rim {
+                was: (&a.0, whole),
+                now: (&a.1, whole),
+            },
+            &Rim {
+                was: (&b.0, whole),
+                now: (&b.1, whole),
+            },
+            Vec3::unit_x(),
+            Band::linear(Tol::witness()).unwrap(),
+        )
+    }
+
+    /// **Two rims meet on the way where one passes the other**, and where one
+    /// ends inside the other, and not where both go far side by side, one holds
+    /// the other all the way, or one comes near.
+    fn rows<T: geom_core::Decide>() {
+        for (a, b, want) in [
+            ((3.0, -3.0, 1.0), (0.0, 0.0, 0.1), true),
+            ((3.0, 0.0, 1.0), (0.0, 0.0, 0.1), true),
+            ((3.0, 1.0, 1.0), (0.0, 4.0, 0.5), true),
+            ((3.0, 53.0, 1.0), (0.0, 50.0, 1.0), false),
+            ((3.0, 3.0, 1.0), (0.0, 0.0, 1.0), false),
+            ((0.0, 5.0, 1.0), (0.0, 5.0, 0.98), false),
+            ((3.0, 2.02, 1.0), (0.0, 0.0, 1.0), false),
+        ] {
+            assert_eq!(meets::<T>(a, b), want, "{a:?}, {b:?}");
+            assert_eq!(meets::<T>(b, a), want, "{b:?}, {a:?}");
+        }
+    }
+
+    #[test]
+    fn rims_meet_where_one_passes_the_other() {
+        rows::<f64>();
+    }
+
+    #[test]
+    fn rims_meet_where_one_passes_the_other_at_interval() {
+        rows::<Interval>();
+    }
 }

@@ -2602,7 +2602,7 @@ fn faces_stand_apart<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
                 refusal,
             },
             HowFacesMeet::NotFinished(findings) => not_finished(staged, plan, findings, band),
-            HowFacesMeet::SlidUnread => unreachable!("a draft passes no pair by"),
+            HowFacesMeet::PassedUnread => unreachable!("a draft passes no pair by"),
         }
     })
 }

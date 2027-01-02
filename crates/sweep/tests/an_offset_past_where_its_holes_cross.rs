@@ -434,8 +434,7 @@ fn of_splines() -> Body<f64> {
 }
 
 /// The wide hole's wall is a spline, which the offset does not read against
-/// the thin one: it refuses where the thin one's rim slid past its own middle,
-/// and only there.
+/// the thin one: it refuses where the thin one's rim passed the wide one's.
 #[test]
 fn a_hole_moved_past_one_of_splines_refuses() {
     let at = [3.8, 4.3, 2.0];
@@ -457,9 +456,8 @@ fn a_hole_moved_past_one_of_splines_refuses() {
     }
 }
 
-/// **A hole that opens onto a spline wall** slides with its own wall past its
-/// own middle, and is served: the spline is the face that it ends at, and not
-/// one that it could have passed.
+/// **A hole that opens onto a spline wall** slides with its own wall, and is
+/// served: no rim of the spline is on that wall for it to pass.
 #[test]
 fn a_hole_that_opens_onto_splines_slides_with_its_wall() {
     let (r, lean) = (0.05, 0.4_f64);
@@ -485,39 +483,119 @@ fn a_hole_that_opens_onto_splines_slides_with_its_wall() {
     }
 }
 
-/// **A leaning hole of splines that passes a thin one is not served on the
-/// strength of a third hole.** How far the splines' rim slid is not read. Alone
-/// that is passed by. Beside a round hole that slid past its own middle, whose
-/// cut the offset lays again, the pair refuses, and that hole by itself is
-/// served.
-#[test]
-fn a_hole_of_splines_moved_past_another_refuses_beside_a_hole_that_slid() {
+/// The hole of splines of radius 1 along `(1, -1, 0)`, which crosses `x = 4`
+/// about `y = 1.585`.
+fn leaning_splines() -> Body<f64> {
     let eighth = core::f64::consts::FRAC_PI_4;
-    // Runs along `(1, -1, 0)` and crosses `x = 4` about `y = 1.585`.
-    let leaning = || {
-        let o = Point3::new(0.0, 0.0, 0.0);
-        let turned = |body: &Body<f64>, axis, by| {
-            let turn = geom_core::Affine3::rotation_about_axis(o, axis, by);
-            topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap()
-        };
-        let splines = turned(&lofted_cylinder(40.0, tol()), Vec3::unit_z(), 0.3);
-        let splines = turned(&splines, Vec3::unit_y(), 2.0 * eighth);
-        let splines = turned(&splines, Vec3::unit_z(), -eighth);
-        let to = geom_core::RigidMotion::translation(Vec3::new(2.9, 2.685, 0.0)).unwrap();
-        topo::transform_rigid(&splines, &to).unwrap()
+    let o = Point3::new(0.0, 0.0, 0.0);
+    let turned = |body: &Body<f64>, axis, by| {
+        let turn = geom_core::Affine3::rotation_about_axis(o, axis, by);
+        topo::transform_rigid(body, &geom_core::test_support::rigid(&turn, tol())).unwrap()
     };
-    let wall = || boxed((0.0, 4.0), (-10.0, 10.0), (-3.0, 9.0));
-    let thin = || bar([-0.5, 0.0, 0.0], [20.0, 0.0, 0.0], 0.1);
+    let splines = turned(&lofted_cylinder(40.0, tol()), Vec3::unit_z(), 0.3);
+    let splines = turned(&splines, Vec3::unit_y(), 2.0 * eighth);
+    let splines = turned(&splines, Vec3::unit_z(), -eighth);
+    let to = geom_core::RigidMotion::translation(Vec3::new(2.9, 2.685, 0.0)).unwrap();
+    topo::transform_rigid(&splines, &to).unwrap()
+}
+
+/// A cone with its tip at `(9, 0, 21)`, which opens by 0.4 along
+/// `(-1, 0, -0.6)`: a hole that closes as the `x = 4` wall moves out.
+fn closing_cone() -> Body<f64> {
+    let at = |x: f64, y: f64| (geom_core::Point2::new(x, y), 0.0);
+    let h = 12.0;
+    let raw = sweep::test_support::revolved_about_y_at(
+        vec![at(0.0, 0.0), at(0.4 * h, h), at(0.0, h)],
+        sweep::Revolution::Full,
+        tol(),
+    );
+    // The turn that takes `y` to the cone's axis.
+    let axis = Vec3::new(-0.6, 0.0, 1.0);
+    let turn = geom_core::Affine3::rotation_about_axis(
+        Point3::new(0.0, 0.0, 0.0),
+        axis,
+        core::f64::consts::FRAC_PI_2,
+    );
+    let raw = topo::transform_rigid(&raw, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    let to = geom_core::RigidMotion::translation(Vec3::new(9.0, 0.0, 21.0)).unwrap();
+    topo::transform_rigid(&raw, &to).unwrap()
+}
+
+/// **A leaning hole of splines that passes a thin one refuses, whatever else
+/// the wall has in it**: nothing, a round hole that slides past its own width,
+/// or a cone that closes and slides by less. Each of those two by itself is
+/// served. Stopped with the thin one's mouth inside the other's, it refuses as
+/// well.
+#[test]
+fn a_hole_of_splines_moved_past_another_refuses() {
+    let wall = || boxed((0.0, 4.0), (-12.0, 12.0), (-3.0, 30.0));
+    let pair = || {
+        let thin = bar([-0.5, 0.0, 0.0], [20.0, 0.0, 0.0], 0.1);
+        less(less(wall(), thin), leaning_splines())
+    };
     let far = || bar([3.3, 0.0, 6.0], [13.3, 5.0, 6.0], 0.2);
     let d = 3.4;
-    let alone = less(wall(), far());
-    at_rest(moved(&alone, d).unwrap());
-    let part = less(less(less(wall(), thin()), leaning()), far());
-    match moved(&part, d).map(|_| ()) {
+    for alone in [far(), closing_cone()] {
+        at_rest(moved(&less(wall(), alone), d).unwrap());
+    }
+    at_rest(moved(&pair(), 0.05).unwrap());
+    let refuses = |part: &Body<f64>, d: f64| match moved(part, d).map(|_| ()) {
         Err(ReplaceFaceError::MovedFacesUnread { face, other }) => {
             let kinds = [face, other].map(|f| part.face_surface(f).unwrap().kind());
-            assert!(kinds.contains(&geom::SurfaceKind::Nurbs), "{kinds:?}");
+            assert!(kinds.contains(&geom::SurfaceKind::Nurbs), "{d}: {kinds:?}");
         }
-        other => panic!("{other:?}"),
+        other => panic!("{d}: {other:?}"),
+    };
+    for part in [pair(), less(pair(), far()), less(pair(), closing_cone())] {
+        refuses(&part, d);
+    }
+    refuses(&pair(), 1.5);
+}
+
+/// The volume of a moved part is that of the same part cut from the wider
+/// block.
+#[track_caller]
+fn is_as_cut(moved: Body<f64>, cut: Body<f64>) {
+    let volume = |body: Body<f64>| {
+        let body = at_rest(body);
+        topo::mass_properties(&body, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap()
+            .enclosure
+            .volume_bracket()
+    };
+    let (a, b) = (volume(moved), volume(cut));
+    assert!(a.lo() <= b.hi() && b.lo() <= a.hi(), "{a:?}, {b:?}");
+}
+
+/// **A hole that slides far past nothing takes no other with it.** A straight
+/// hole of splines and a groove 0.15 beside it, which both stand still, and far
+/// from them a notch that slides past its own width: the part is served.
+#[test]
+fn a_notch_that_slides_far_leaves_splines_beside_a_groove_served() {
+    let part = |x: f64| {
+        let wall = less(boxed((0.0, x), (-8.0, 8.0), (-4.0, 8.0)), splines_at_zero());
+        let wall = less(wall, bar([5.0, -25.0, 2.4], [5.0, 25.0, 2.4], 1.25));
+        less(wall, bar([2.0, -9.0, 8.0], [7.0, 6.0, 8.0], 0.3))
+    };
+    is_as_cut(moved(&part(4.0), 0.5).unwrap(), part(4.5));
+}
+
+/// [`of_splines`] about the `x` axis.
+fn splines_at_zero() -> Body<f64> {
+    let to = geom_core::RigidMotion::translation(Vec3::new(0.0, -2.0, -2.0)).unwrap();
+    topo::transform_rigid(&of_splines(), &to).unwrap()
+}
+
+/// **A notch that all but leaves its edge keeps its turn.** Its rim goes from
+/// three quarters of an ellipse to one, each corner by a quarter turn, so that
+/// the two together move by half a turn.
+#[test]
+fn a_notch_that_all_but_leaves_its_edge_keeps_its_turn() {
+    let part = |x: f64| {
+        let notch = bar([1.5, 0.0, 5.3], [9.0, 0.0, 12.8], 0.2);
+        less(boxed((0.0, x), (-8.0, 8.0), (4.0, 8.0)), notch)
+    };
+    for d in [0.35, 0.4, 0.45] {
+        is_as_cut(moved(&part(4.0), d).unwrap(), part(4.0 + d));
     }
 }

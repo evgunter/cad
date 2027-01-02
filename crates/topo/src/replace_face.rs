@@ -609,11 +609,10 @@ pub enum ReplaceFaceError<T: Real> {
         other: FaceKey,
     },
     /// **Whether two faces of the moved body cross was not read**, and a rim
-    /// of one of them slid past its own middle, as one does that passes
-    /// another rim on its wall, or slid by what is not read where another rim
-    /// of the move slid so ([`crate::faces_moved_apart`]): the two may
-    /// cross behind the wall. One of them is a spline, or the clearance engine
-    /// does not decide the pair.
+    /// of one passed a rim of the other on the wall that moved, or is not shown
+    /// not to have ([`crate::faces_moved_apart`]): the two cross behind the
+    /// wall there. One of them is a spline, or the clearance engine does not
+    /// decide the pair.
     ///
     /// Standing ([`Self::refusal`]): row 2, valid input the kernel has not built: a limit.
     MovedFacesUnread {
@@ -1639,10 +1638,9 @@ impl<T: Real> ReplaceFaceError<T> {
                  wall before the features that cross are cut",
             ),
             Self::MovedFacesUnread { .. } => f.write_str(
-                "whether the move carries two faces of the body into each other is not read: a \
-                 hole's rim slides far along its wall, and the kernel cannot tell the hole from \
-                 the face beside it. Recourse: use a smaller offset, or offset the wall before \
-                 the hole is cut",
+                "the move carries the edge of one face over the edge of another on the wall that \
+                 they share, or too near it to tell, so the two would cross behind the wall. \
+                 Recourse: use a smaller offset, or offset the wall before the two are cut",
             ),
             Self::ApexInsideFace { .. } => write!(
                 f,
@@ -2835,7 +2833,9 @@ pub(crate) fn adopt_moved<T: Decide + crate::props::AtRestPolicy>(
             T::offset_faces_apart(body, &staged, cells, band, tol).map_err(|found| {
                 let [face, other] = found.faces.map(|f| cells.face(f));
                 match found.how {
-                    HowFacesMeet::SlidUnread => ReplaceFaceError::MovedFacesUnread { face, other },
+                    HowFacesMeet::PassedUnread => {
+                        ReplaceFaceError::MovedFacesUnread { face, other }
+                    }
                     _ => ReplaceFaceError::MovedFacesMeet { face, other },
                 }
             })?;
@@ -6765,8 +6765,8 @@ fn net_about<T: Decide>(
 }
 
 /// An edge's parameters, read where its two corners landed. A derived
-/// section (`seeds` `None`) reads a closed form's own inverse — the end
-/// from the start across the old span, so a closed edge keeps its turn
+/// section (`seeds` `None`) reads a closed form's own inverse — each end
+/// from the foot that the old one had on it, so a closed edge keeps its turn
 /// — and a spline's foot from where the section passes the corner nearest,
 /// a marched loop with one vertex taking its whole turn; a transported edge
 /// reads each end from its own parameter. Each must name its corner
@@ -6791,7 +6791,6 @@ fn read_ends<T: Decide + geom::StoresFoot>(
     };
     let (p_start, p_end) = (at(plan.start), at(plan.end));
     let carrier = &plan.spec.carrier;
-    let span = plan.spec.param_end - plan.spec.param_start;
     let over = (plan.spec.param_start, plan.spec.param_end);
     // A derived section can pass its end nearer another branch's
     // place than the corner's, so its feet are sought from where it
@@ -6838,9 +6837,15 @@ fn read_ends<T: Decide + geom::StoresFoot>(
                     read(c.param_beside(p_start, s0)),
                     read(c.param_beside(p_end, s1)),
                 ),
+                // Each on the turn that it came by, and the two together on the
+                // first: by the old span alone, an arc that got longer or
+                // shorter by half a turn, each end by a quarter, would be read
+                // a turn off.
                 None => {
+                    let from = read(c.param_near(p_start, over.0));
+                    let run = read(c.param_near(p_end, over.1)) - from;
                     let t0 = read(c.param_near(p_start, T::zero()));
-                    (t0, read(c.param_near(p_end, t0 + span)))
+                    (t0, read(c.param_near(p_end, t0 + run)))
                 }
             }
         }
