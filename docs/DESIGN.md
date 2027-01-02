@@ -647,6 +647,21 @@ shared by all bodies because any two must be combinable, and never
 loosened mid-run. ε ≈ 1e-9 m covers microns to kilometres with about
 four orders of `f64` headroom at the kilometre.
 
+A tolerance that the kernel refuses stops the run, and is never replaced
+by another ([loud-failure]): a run at an ε nobody asked for answers a
+question nobody asked. Today's means is `Tol::try_witness`, the door a
+program takes its tolerance at, which answers an environment that holds a
+refused ε or K with a typed error and commits nothing. The error names
+the variable and what the kernel admits there, and the program ends with
+it: a binary prints it and exits nonzero, and Python raises it. A
+variable that is unset is not a refused one, and runs at the default. Nor
+is one that goes unread, since a value stated outright comes before the
+environment's and is not checked against it. `Tolerance::init` states ε
+and K, so neither variable is read after it. A document whose ε is
+committed first states ε alone: the environment's ε goes unread, and its
+K is still read, and refuses the run where it is no K or leaves that ε
+too little headroom.
+
 **There is no angular tolerance.** An angle means something only through
 the displacement it causes at a length (d = r·θ), so a fixed one would
 privilege a hidden length scale. An angle is metered in whatever way
