@@ -2,10 +2,11 @@
 id: main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224
 kind: issue
 title: main red (slow set): six ssi rows of geom-brep, five of them pinned to the fitted spans' counts before PR 11224's last changes to the fit
-status: open
+status: dispatched
 opened: 2026-12-28
 priority: P1
 cost: M
+branch: ssi/fitted-rows
 ---
 
 
