@@ -93,7 +93,7 @@ fn built<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
     for f in &out.band_faces {
         let surface = out.body.face_surface(*f).expect("a band face's surface");
         assert!(
-            matches!(surface, geom::Surface::Cone { .. }),
+            matches!(surface, geom::Surface::Cone(_)),
             "{what}: a frustum band is a cone, got {surface:?}"
         );
     }

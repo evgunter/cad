@@ -476,7 +476,7 @@ mod tests {
             .faces()
             .map(|(f, _)| f)
             .find(|&f| {
-                matches!(brick.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                matches!(brick.proven_face(f).surface(), Ok(geom::Surface::Plane { frame, .. })
                     if frame.origin().z > 0.5 && frame.axis().z.abs() > 0.5)
             })
             .unwrap();

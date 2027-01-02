@@ -145,3 +145,10 @@ Pinned by `step-import`'s
 `an_imported_solid_resting_on_itself_is_parted_as_the_one_that_was_built`,
 which goes red if the parting reads records only before then. Once the
 gate refuses this import, that test changes to say so.
+
+## 2026-12-27 — the import's cut holds its record (PR 11874)
+
+The parting cites its own row for a line that nothing cites, so the imported solid's cut passes
+tier 3′ on its own records, and a cut and a union across the parted line give what the
+native one's do. The same test holds it. What this row owes is unchanged: the import itself
+still arrives with no record.

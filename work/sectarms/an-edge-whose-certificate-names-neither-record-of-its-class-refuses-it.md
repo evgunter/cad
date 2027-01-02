@@ -2,8 +2,9 @@
 id: an-edge-whose-certificate-names-neither-record-of-its-class-refuses-it
 kind: issue
 title: A spline class refuses where an edge's certificate names neither the kept record nor its face's, and the face has no pcurve for it
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -36,3 +37,13 @@ and as one n-ary union, so its class was not read.
 A loft cut twice unites, in steps and as one n-ary union, and either no class
 refuses here or this one is read. The certificate on one record given up,
 plus that record's distance from the kept one, bounds such an edge.
+
+## Closed (`sectarms/a-cut-loft-unites-again`)
+
+Read as *Done when* says. An n-ary union of a loft cut twice reaches it where
+its ends are united before the middle. The third record is held against the
+kept one directly, by the bound over both whole surfaces that a moved face is
+held by, and the edge's certificate on it is added. The rows
+`an_edge_that_names_a_third_record_is_read_through_it` and
+`a_key_equal_to_the_kept_ones_in_another_body_names_nothing`
+(`crates/topo/src/one_record_rows.rs`) hold both sides.

@@ -32,9 +32,8 @@
 //!    each AP214 record is read as the kernel description it is evidence
 //!    of, at the file's band ([`interpret::file_band`]). A placement is
 //!    built from its ratio vectors by `build_axes`, which keeps a frame
-//!    that it brings no nearer square as the file states it, and its move
-//!    is reported where it is beyond rounding
-//!    ([`NormalizationKind::PlacementReMinted`]); a cone placed at its base circle is moved to its apex; a NURBS
+//!    that it brings no nearer square as the file states it; a
+//!    cone placed at its base circle is moved to its apex; a NURBS
 //!    surface or carrier whose residual reads Zero is promoted; two
 //!    surface records of one locus become one
 //!    ([`NormalizationKind::OneRecord`]); a relation between two
@@ -101,10 +100,10 @@
 //!    about. Why each solid is asked is `docs/DESIGN.md` import step 4.
 //!    The assembled body, finished, then meets the census against its
 //!    records (`gate3`, the rest of tier 3′). The finish and that census
-//!    are the only places this crate calls the validator, and neither
-//!    holds an opinion: no body kind is exempt, no verdict class is
-//!    filtered (an escalated verdict refuses like any other —
-//!    escalate-never-guess).
+//!    are the only places this crate calls the validator. No body kind is
+//!    exempt and no verdict is dropped: the finish refuses on any, an
+//!    escalated one like any other (escalate-never-guess), and the census's
+//!    refuse or are reported by which solids each is about, whatever it says.
 //!
 //!    This is D9 engineering convention 2 applied to the door #260
 //!    found open: import cannot hold an idea of validity that differs
@@ -114,12 +113,15 @@
 //!    entities ([`StepImportError::TierInvalid`]) — a statement about
 //!    the FILE's geometry, never the kernel-bug voice.
 //!
-//!    **The aggregate gate is tier 3′** (D7 step 4): the coincidence
+//!    **The aggregate gate is a `⊔`'s** (D7 step 4): the tier 3′ coincidence
 //!    census over the assembled body, each solid its own group, records
 //!    every touch between two solids as a row of its own Zero and a
 //!    record citing it (`topo::record_at_rest`), which ship on
-//!    [`StepImport::Solid`]; a touch inside one solid, or two solids
-//!    that overlap, refuse.
+//!    [`StepImport::Solid`]. What the census finds between two solids and
+//!    does not record (an overlap, a pair it cannot read) ships beside
+//!    them and refuses nothing, as at a native `⊔`, the body then at tier 3
+//!    ([`topo::Bar::Tier3`]); a finding inside one solid, or that names no
+//!    two, refuses.
 //!
 //! # Two tolerances (D7)
 //!
@@ -169,10 +171,8 @@
 //! chart's pcurve mint accepts; `RevolvedPoint` for arc rims, whose
 //! degree-1 chart image the certificate's hull refuses, on rational
 //! walls minting nothing — the native rational body's own state).
-//! A NURBS face with more than one bound refuses typed (a spline chart
-//! has no closed-form inverse to read how a bound winds), as do spline
-//! sub-types the writer never emits (knots-implied `QUASI_UNIFORM_CURVE`
-//! and kin).
+//! Spline sub-types the writer never emits (knots-implied
+//! `QUASI_UNIFORM_CURVE` and kin) refuse typed.
 //!
 //! **Coverage is bounded by what the writer can emit** (#207): the
 //! loft/sweep skin's chord-length fit drifts unit weights on any
@@ -233,7 +233,11 @@
 //!   two representations list the other way round and that places a part
 //!   apart when it is read so ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
-//!   ([`StepImportError::AssemblySpent`]).
+//!   ([`StepImportError::AssemblySpent`]), and one that uses a part more
+//!   often than it places it ([`StepImportError::UsesUnplaced`]).
+//! - **What is not read is said**: a surface, a tessellated body or one more
+//!   copy of a part, stated beside the shapes that are read, refuses. What
+//!   is not known to make the shape returned wrong is reported ([`PassedOver`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
 //!   half-edge direction; no carrier is ever reversed.
 //!
@@ -248,8 +252,10 @@
 //! ([`NormalizationKind::SeamlessPeriodicBand`]); one that winds a cone or
 //! a sphere alone is the rim of a cap. Any of the three may hold interior
 //! rings. On a sphere no bound is outer by the geometry, so a file may state
-//! any of them outer, or none. Bounds that name no one region refuse typed,
-//! as does a spline face with more than one bound.
+//! any of them outer, or none. On a spline wall the bounds are read by their
+//! feet on it, and nest as any do. Bounds that name no one region refuse
+//! typed, and so does one that goes all the way round a spline wall closed
+//! on itself.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 mod adopt;
@@ -367,12 +373,14 @@ pub struct PlacedInstance {
     /// the one occurrence. [`Self::copy`] is one instance's alone.
     pub within: Vec<HeldBy>,
     /// The rigid map actually applied to this copy, through
-    /// [`topo::transform_rigid`]. `None` is the identity — the file
-    /// stated a placement that is the identity at ε_in, or stated
-    /// none; either way nothing moved, and recording the map as
-    /// applied (rather than as stated) is what makes the record
-    /// re-adoptable without re-deciding anything.
-    pub placement: Option<geom_core::Affine3<f64>>,
+    /// [`topo::transform_rigid`]. `None` is the identity: the file
+    /// stated none, or one that is the identity at ε_in, whose distance
+    /// from it the ledger holds
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]). The copy
+    /// itself was not moved, and recording the map as applied (rather than
+    /// as stated) is what makes the record re-adoptable without
+    /// re-deciding anything.
+    pub placement: Option<geom_core::RigidMotion<f64>>,
     /// The ε_in this copy's solid was read at, in metres: the caller's
     /// override if given, else the uncertainty the solid's own
     /// representation context declares. An assembly's parts may each
@@ -574,8 +582,10 @@ pub enum NormalizationKind {
     /// **An edge carrier split at its interior C⁰ knots** (Ev's PR 5913
     /// ruling; `docs/DESIGN.md` `[topology]`): a B-spline carrier with an
     /// interior knot run of multiplicity at least its degree has no
-    /// derivative there by its structure, so the edge is cut into its
-    /// sub-arcs, a vertex at each knot. Exact: each sub-arc is a
+    /// derivative there by its structure, so an edge beside a face whose own
+    /// chart has such a knot is cut into its sub-arcs, a vertex at each
+    /// knot. Between other faces the edge is carried on a curve built of
+    /// them, which has no such knot, and is not cut. Exact: each sub-arc is a
     /// partition of the carrier's own net. One record per split edge,
     /// keyed by the least `ADVANCED_FACE` it bounds; its census pair is
     /// the edge, become `n` edges and the `n − 1` vertices between them.
@@ -588,30 +598,36 @@ pub enum NormalizationKind {
     /// own splits) and the faces it became with every edge and vertex
     /// they use.
     FaceSplitAtC0Knot,
-    /// **A placement whose stated fields `build_axes` moved** (`[import]`,
-    /// `[tolerance.boundary]`): a placement frame whose fields as stated
-    /// are no rigid frame within their own rounding is built from its
-    /// ratio vectors by ISO 10303-42's `build_axes` (the axis normalized,
-    /// the reference direction projected perpendicular and normalized).
-    /// A STEP `direction` is a ratio vector, so normalizing one is its
-    /// meaning and moves nothing: `moved_by` is measured from the frame
-    /// of the two directions normalized (its columns the reference, the
-    /// axis crossed with it and the axis) to the built frame, as the
-    /// farthest a point of the session box moves. Keyed by the
-    /// `AXIS2_PLACEMENT_3D` of a surface's or curve's placement, or by an
-    /// assembly's `ITEM_DEFINED_TRANSFORMATION`, whose one entry sums its
-    /// two frames' moves and, where the pair reads as the identity at the
-    /// file's band, the snap to it. A file's ε_in bounds no such move
-    /// (`work/onehome/a-step-files-input-tolerance-has-no-bound-the-ratified-text-states.md`).
-    /// Keyed by that record's instance id, not a face; its census
-    /// pair is empty, since no face, edge or vertex changes.
-    PlacementReMinted {
-        /// The `AXIS2_PLACEMENT_3D` or `ITEM_DEFINED_TRANSFORMATION` whose
-        /// frames were moved.
+    /// **An assembly's placement read as the identity** (`[import]`,
+    /// `[tolerance.boundary]`): the pair of frames an
+    /// `ITEM_DEFINED_TRANSFORMATION` states moves no point of the session
+    /// box by a distance the file's band reads off zero, so the component
+    /// takes no motion, and some point moves for it. Keyed by that
+    /// record's instance id, not a face; its census pair is empty, since
+    /// no face, edge or vertex changes.
+    PlacementSnappedToIdentity {
+        /// The `ITEM_DEFINED_TRANSFORMATION` read as the identity.
         transform: u64,
-        /// The move (metres): over the session box, the farthest a point
-        /// moves between a frame normalized and built, summed over a
-        /// pair's frames and its snap to the identity.
+        /// The move (metres): the farthest a point of the session box
+        /// stands from where the stated pair would put it, by the farther
+        /// reading where two units read the pair.
+        moved_by: f64,
+    },
+    /// **An assembly's pair of placements listed crosswise, read as its
+    /// record states it** (`[import]`, `[tolerance.boundary]`): each of the
+    /// two representations lists the other's placement, so the lists state
+    /// the inverse motion. The file's band does not tell the two motions
+    /// apart, so the import took the record's, and some point of the
+    /// session box still moves by the choice. Two that the band tells apart refuse
+    /// ([`StepImportError::PlacementsCrossed`]). Keyed as
+    /// [`Self::PlacementSnappedToIdentity`] is, with an empty census pair;
+    /// a pair may have both rows.
+    PlacementReadAsStated {
+        /// The `ITEM_DEFINED_TRANSFORMATION` whose pair it is.
+        transform: u64,
+        /// The move (metres): the farthest a point of the session box
+        /// stands from where the lists' reading would put it, by the
+        /// farther reading where two units read the pair.
         moved_by: f64,
     },
     /// **Two surface records of one locus, made one** (`[import]`,
@@ -669,9 +685,15 @@ pub enum NormalizationKind {
         /// the printed carrier over the edge stands off the built
         /// carrier's locus, or, where that is more, a distance that a point
         /// of the built edge is proved to stand off the printed one (a bulb
-        /// of the wall whose neck the printed edge cuts across). **It is a
+        /// of the wall whose neck the printed edge cuts across). **It may be
+        /// many times ε_in**: an edge's printed curve is asked to lie
+        /// within ε_in of its two surfaces, and where they cross at a small
+        /// angle such a curve may stand off the built one by ε_in over the
+        /// angle's sine. There it bounds the distance of every point of each
+        /// from the other. **It is a
         /// bound, and may be loose**: never by more than the file band's
-        /// zero, which any bound here is within. Two splines on one basis
+        /// zero, or, at such an angle, than to ten times the distance it
+        /// bounds. Two splines on one basis
         /// are read by their farthest pair of controls, which can stand
         /// farther apart than the curves do; a pair with another closed form
         /// at rounding; any other within an eighth of the zero of the
@@ -758,6 +780,10 @@ pub enum SingularityFound {
 /// ([`StepImport::normalizations`]): something interpretation re-minted
 /// or moved beyond rounding, said as data, never silently.
 ///
+/// **A placement read as its two directions state it is no move**, and has
+/// no row: a reference that leans off square to its axis is ISO 10303-42's
+/// way to state the direction square to it.
+///
 /// Two families share the row. A **structure normalization** (D7
 /// stage-3 repair, in its letter: the face kinds) re-mints a
 /// tessellation the file's locus fully explains but whose boundary
@@ -766,17 +792,20 @@ pub enum SingularityFound {
 /// vertices, the census pair being the mapping a reader needs to
 /// reconcile the file's counts with the body's. An **interpretation
 /// move** ([`NormalizationKind::OneRecord`],
-/// [`NormalizationKind::PlacementReMinted`],
+/// [`NormalizationKind::PlacementSnappedToIdentity`],
+/// [`NormalizationKind::PlacementReadAsStated`],
 /// [`NormalizationKind::CurvePromoted`]) changes what the file's
 /// statements are read as, by at most the distance it reports (a face
-/// carried onto another record, a frame built, a carrier promoted
-/// within its certified residual), so the body differs from the stated
+/// carried onto another record, a placement read as the identity, a
+/// carrier promoted within its certified residual), so the body differs from the stated
 /// geometry by that bound; its census pair is [`FaceCensus::EMPTY`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states; where the
-    /// kind names no face, the entity it does: an `AXIS2_PLACEMENT_3D` or
-    /// `ITEM_DEFINED_TRANSFORMATION` ([`NormalizationKind::PlacementReMinted`]),
+    /// kind names no face, the entity it does: an
+    /// `ITEM_DEFINED_TRANSFORMATION`
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`],
+    /// [`NormalizationKind::PlacementReadAsStated`]),
     /// a curve ([`NormalizationKind::CurvePromoted`]). The ledger's own row
     /// type is filed
     /// (`work/importgate/the-move-ledger-wants-its-own-row-type.md`).
@@ -797,7 +826,7 @@ pub struct StructureNormalization {
 /// The analytic kinds D7 CURVE recognition can promote a NURBS
 /// carrier to (#327 stage 1; the line #388). Ellipse and helix are
 /// named exclusions with a filed follow-up; such carriers stay NURBS.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PromotedCurveKind {
     /// A circle: a closed carrier's full period, or an open carrier's
     /// arc, which its edge trims at its vertices.
@@ -808,15 +837,19 @@ pub enum PromotedCurveKind {
     Line,
 }
 
+impl PromotedCurveKind {
+    /// The kind of the promoted carrier.
+    fn carrier(self) -> geom::CurveKind {
+        match self {
+            Self::Circle => geom::CurveKind::Circle,
+            Self::Line => geom::CurveKind::Line,
+        }
+    }
+}
+
 impl core::fmt::Display for PromotedCurveKind {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(
-            match self {
-                Self::Circle => geom::CurveKind::Circle,
-                Self::Line => geom::CurveKind::Line,
-            }
-            .name(),
-        )
+        f.write_str(self.carrier().name())
     }
 }
 
@@ -842,7 +875,8 @@ pub struct CurvePromotion {
     /// The curve entity instance the file states (the `EDGE_CURVE`'s
     /// carrier — e.g. dm1's `#684`, not the `#685` edge that uses it:
     /// one carrier may serve several edges, and the promotion is a
-    /// property of the carrier).
+    /// property of the carrier). Two parts that read one curve as two
+    /// kinds, each at its own ε_in, make a promotion for each kind.
     pub curve: u64,
     /// The kind that certified.
     pub kind: PromotedCurveKind,
@@ -902,7 +936,7 @@ impl WireframeCurve {
     }
 
     /// The copy of this curve that `instance` places.
-    fn placed(&self, instance: &entities::Instanced, eps_in: f64) -> Result<Self, StepImportError> {
+    fn placed(&self, instance: &entities::Instanced) -> Result<Self, StepImportError> {
         let Some(entities::Placed {
             map: Some(motion),
             transform,
@@ -911,16 +945,10 @@ impl WireframeCurve {
         else {
             return Ok(self.clone());
         };
-        let (carrier, stretch) =
-            topo::transform::carrier_at(&motion, &self.carrier).map_err(|source| {
-                StepImportError::Placement {
-                    transform,
-                    source,
-                    file: geom_core::FileCoincidence::new(eps_in),
-                }
-            })?;
-        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
-        let moved = Self { carrier, span };
+        let moved = Self {
+            carrier: topo::transform::carrier_at(&motion, &self.carrier),
+            span: self.span,
+        };
         if !moved.is_finite() {
             return Err(StepImportError::Structure {
                 id: transform,
@@ -930,6 +958,56 @@ impl WireframeCurve {
         }
         Ok(moved)
     }
+}
+
+/// **One thing that a file states and the import did not read**, and why the
+/// shape was returned without it. What is known to make that shape wrong
+/// refuses instead.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PassedOver {
+    /// The record passed over.
+    pub id: u64,
+    /// Its type, as the file spells it.
+    pub keyword: String,
+    /// The representation that holds it, for an item of one.
+    pub representation: Option<u64>,
+    /// Why the shape was returned without it.
+    pub why: PassedOverWhy,
+}
+
+/// Why the shape was returned without a [`PassedOver`] record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PassedOverWhy {
+    /// It states over again a shape that was read, where that stands: it is
+    /// made of the same records, or maps the part onto itself.
+    Restated,
+    /// It is a tessellation that the file links to a shape that was read.
+    /// The link was read, and the triangles were not compared with it.
+    Linked,
+    /// It bounds no material: a curve, a point or an annotation.
+    NoMaterial,
+    /// The representation that holds it is of something other than the
+    /// part's shape: construction geometry, a drawing, a mechanism.
+    NotThePartsShape,
+    /// A surface or a single face, which encloses nothing, that no
+    /// representation holds.
+    Unheld,
+    /// The one use that an assembly makes of a part, with no placement
+    /// stated: the part is returned where its own representation has it.
+    StatesNoPlace,
+    /// A use of a part that no shape read is known to be of, as of one whose
+    /// shape is in a file of its own: the shape returned is then without
+    /// that part. Where the file has the shape and says whose it is in a way
+    /// that this importer does not follow, the shape returned may have fewer
+    /// copies of it than the file uses.
+    NoShapeRead,
+    /// A use that more placements are linked to than it is uses. Each
+    /// placement came back as a copy, so the shape returned has more copies
+    /// of the part than the file's uses say.
+    PlacedMoreOften,
+    /// It is of a kind that this importer does not know, so whether the
+    /// shape returned is right without it is not known either.
+    Unknown,
 }
 
 /// Per-call import options (D7's ε_in override door).
@@ -1023,6 +1101,21 @@ pub enum StepImport {
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
         coincidences: Vec<topo::OwnRow>,
+        /// What the file states beside its shape that this import did not
+        /// read ([`PassedOver`]), each with why, and that is not known to make what
+        /// is returned wrong; empty where it was all read. The reasons
+        /// [`PassedOverWhy::NoShapeRead`], [`PassedOverWhy::PlacedMoreOften`] and
+        /// [`PassedOverWhy::Unknown`] leave open whether it is right.
+        passed_over: Vec<PassedOver>,
+        /// **What the census found between two of `body`'s solids and did
+        /// not record**, as a native `⊔` hands it back
+        /// ([`topo::Censused::findings`]): two solids that overlap, or a
+        /// pair it could not read, with every touch between those two.
+        /// [`topo::census_finding_solids`] says which two, always two
+        /// different ones here.
+        /// `body` is then at [`topo::Bar::Tier3`]. Empty where every
+        /// meeting of two solids is recorded.
+        findings: Vec<topo::ValidationError>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no
     /// solid: the reconstructed carriers, exact. **No body is
@@ -1052,6 +1145,8 @@ pub enum StepImport {
         /// (#327), by ascending curve entity id, and the placements
         /// their frames were built from where the build moved them.
         normalizations: Vec<StructureNormalization>,
+        /// As [`StepImport::Solid::passed_over`].
+        passed_over: Vec<PassedOver>,
     },
 }
 
@@ -1068,6 +1163,7 @@ impl StepImport {
     /// moved beyond rounding or re-minted, naming the entity, what moved
     /// and a bound in metres: every curve promotion first, by ascending
     /// curve entity id, then the rest in the order the import made them.
+    /// What it leaves out is on [`StructureNormalization`].
     pub fn normalizations(&self) -> &[StructureNormalization] {
         match self {
             Self::Solid { normalizations, .. } | Self::Wireframe { normalizations, .. } => {
@@ -1331,7 +1427,7 @@ fn import_bytes(
                         .placed
                         .as_mut()
                         .map_or_else(Vec::new, |p| std::mem::take(&mut p.within)),
-                    placement: motion.map(|(m, _)| m.to_affine()),
+                    placement: motion.map(|(m, _)| m),
                     eps_in: part_eps_in,
                 });
             }
@@ -1375,11 +1471,13 @@ fn import_bytes(
             // is the unit a touch is between. A touch between two solids
             // is a row and a record citing it, confirmed on the census's
             // next pass, so an imported assembly whose parts touch
-            // certifies; a touch inside one solid is its defect, and
-            // two solids that overlap refuse. The per-solid gates above stay
+            // certifies; what it finds between two solids and does not
+            // record is a finding of the result, and one inside a solid
+            // is that solid's defect. The per-solid gates above stay
             // tier 3: contact is an aggregate-body fact, and the
             // aggregate census sweeps every entity of every instance.
-            let (body, coincidences) = gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
+            let (body, coincidences, findings) =
+                gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
             normalizations.retain(|n| promotion_carried(n, &holders));
             let origins = CellOrigins::of(&body, placed_cells, solids[0].id)?;
             Ok(StepImport::Solid {
@@ -1389,23 +1487,26 @@ fn import_bytes(
                 instances: record,
                 origins,
                 coincidences,
+                passed_over: model.passed_over,
+                findings,
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
             curves: model
                 .instances
                 .iter()
-                .map(|instance| curves[instance.item].placed(instance, eps_in))
+                .map(|instance| curves[instance.item].placed(instance))
                 .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),
+            passed_over: model.passed_over.clone(),
         }),
     }
 }
 
 /// **Whether a ledger record stands, given what the edges hold**: every
-/// record but a [`NormalizationKind::CurvePromoted`] whose curve some
-/// edge holds as a spline and NO edge holds analytic — every edge on it
+/// record but a [`NormalizationKind::CurvePromoted`] whose curve, read as
+/// the record's kind, some edge holds as a spline and NO edge holds analytic — every edge on it
 /// holds a spline the body built instead (a wall's column), the
 /// promotion reached nothing, and each of those edges reports what it
 /// holds through its own `CarrierBuilt`. "Analytic" counts any analytic
@@ -1417,9 +1518,11 @@ fn import_bytes(
 /// wireframe's) keeps its record: the wireframe hands back the promoted
 /// curve. Per edge, the ledger is never silent and never false.
 fn promotion_carried(record: &StructureNormalization, holders: &build::CurveHolders) -> bool {
-    !(matches!(record.kind, NormalizationKind::CurvePromoted { .. })
-        && holders.spline.contains(&record.face)
-        && !holders.analytic.contains(&record.face))
+    let NormalizationKind::CurvePromoted { kind, .. } = record.kind else {
+        return true;
+    };
+    let of = (record.face, kind.carrier());
+    !holders.spline.contains(&of) || holders.analytic.contains(&of)
 }
 
 /// The move ledger as the model's resolution left it: each curve
@@ -1464,12 +1567,20 @@ fn gate(
     })
 }
 
+/// What [`gate3`] hands back: the finished body, the rows its records
+/// cite, and the findings between its solids.
+type Gated = (
+    topo::AtRestBody<f64>,
+    Vec<topo::OwnRow>,
+    Vec<topo::ValidationError>,
+);
+
 /// The aggregate subject's gate: the `⊔`'s finish
 /// ([`topo::finish_assembled`], each solid its own arrival), whose
 /// census records the contacts it finds between the body's solids on
-/// the finished body — the same gate a native `⊔` goes through, with the
-/// same no-opinion contract as [`gate`] — followed by the measurement
-/// the reader ships.
+/// the finished body — the same gate a native `⊔` goes through. Nothing
+/// is reworded, and what the census leaves is sorted by the solids it is
+/// about alone ([`gate3_findings`]).
 ///
 /// What ships is the finished body, holding its records and the
 /// certificate its check 7 decided on: each solid's SIGN, certified per
@@ -1490,7 +1601,7 @@ fn gate3(
     body: topo::Body<f64>,
     tol: Tol,
     file: geom_core::FileCoincidence,
-) -> Result<(topo::AtRestBody<f64>, Vec<topo::OwnRow>), StepImportError> {
+) -> Result<Gated, StepImportError> {
     let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
         body.solids().map(|(solid, _)| solid).zip(0..).collect();
     let topo::Censused {
@@ -1504,13 +1615,14 @@ fn gate3(
             file,
         }
     })?;
-    let rows = gate3_findings(&finished, tol, &instance, rows, findings, file)?;
-    Ok((finished, rows))
+    let (rows, findings) = gate3_findings(&finished, tol, &instance, rows, findings, file)?;
+    Ok((finished, rows, findings))
 }
 
 /// The aggregate gate's findings over what its census decided, the
-/// flush pairs between instances included: its rows where there are no
-/// findings, else the gate's refusal.
+/// flush pairs between instances included: its rows, and its findings
+/// where each is between two solids. One inside a solid, or that names
+/// no two, is no `⊔`'s to report, and refuses.
 fn gate3_findings(
     body: &topo::Body<f64>,
     tol: Tol,
@@ -1518,7 +1630,7 @@ fn gate3_findings(
     mut rows: Vec<topo::OwnRow>,
     mut findings: Vec<topo::ValidationError>,
     file: geom_core::FileCoincidence,
-) -> Result<Vec<topo::OwnRow>, StepImportError> {
+) -> Result<(Vec<topo::OwnRow>, Vec<topo::ValidationError>), StepImportError> {
     // The flush pairs between instances are rows of their own, which no
     // record cites.
     let flush = match geom_core::Band::linear(tol) {
@@ -1534,9 +1646,12 @@ fn gate3_findings(
         },
     };
     topo::with_flush_findings(&mut findings, flush.findings);
-    if findings.is_empty() {
+    let between_two = |finding: &topo::ValidationError| {
+        topo::census_finding_solids(body, finding).is_some_and(|(x, y)| x != y)
+    };
+    if findings.iter().all(between_two) {
         rows.extend(flush.rows);
-        Ok(rows)
+        Ok((rows, findings))
     } else {
         Err(StepImportError::TierInvalid {
             solid: None,
@@ -1551,8 +1666,8 @@ fn gate3_findings(
 /// caps read one carrier in band, and each pair of side walls lies on one
 /// plane facing the same way with its boundaries a band apart, so where
 /// they meet does not read. The census's aligned face-pair arm and the
-/// flush door both read each wall pair, by one reading, and the gate's
-/// refusal names it once. Red if the gate adds the flush door's finding
+/// flush door both read each wall pair, by one reading, and the gate
+/// names it once. Red if the gate adds the flush door's finding
 /// beside the census's own.
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
@@ -1573,9 +1688,7 @@ mod gate3_rows {
         )
         .expect("the cube grafts above the other");
         let file = geom_core::FileCoincidence::new(tol.eps());
-        let Err(StepImportError::TierInvalid { errors, .. }) = gate3(body, tol, file) else {
-            panic!("the stacked cubes' undecided pairs refuse the gate");
-        };
+        let (_, _, errors) = gate3(body, tol, file).expect("findings between two solids");
         let pairs: Vec<[topo::FaceKey; 2]> = errors
             .iter()
             .filter_map(|e| match *e {
@@ -1601,6 +1714,74 @@ mod gate3_rows {
             "each pair is one finding: {errors:?}"
         );
     }
+
+    /// A finding is the result's where it is between two solids, and refuses
+    /// where it is inside one or names no two, beside one between two all
+    /// the same.
+    #[test]
+    fn a_finding_inside_one_solid_or_of_no_two_refuses() {
+        let tol = Tol::witness();
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let mut body = prism_z::<f64>(&square, 0.0, 1.0, tol).body;
+        let [a, b, ..] = body.vertices().map(|(v, _)| v).collect::<Vec<_>>()[..] else {
+            panic!("a cube's corners")
+        };
+        topo::graft_disjoint(&mut body, &prism_z::<f64>(&square, 2.0, 3.0, tol).body)
+            .expect("the cube grafts above the other");
+        let far = body.vertices().last().expect("the other's corners").0;
+        let touch = |a, b| topo::ValidationError::UnrecordedContact {
+            contact: topo::CensusContact::VertexVertex { a, b },
+            witness: String::new(),
+            margin: None,
+        };
+        let instance = body.solids().map(|(solid, _)| solid).zip(0..).collect();
+        let gated = |findings| {
+            let file = geom_core::FileCoincidence::new(tol.eps());
+            gate3_findings(&body, tol, &instance, Vec::new(), findings, file)
+        };
+        let (_, reported) = gated(vec![touch(a, far)]).expect("a finding between two solids");
+        assert_eq!(reported.len(), 1);
+        let of_no_two = || topo::ValidationError::CensusLaneUnsupported {
+            subject: topo::CensusSubject::Entity(topo::EntityId::Vertex(a)),
+        };
+        assert_eq!(topo::census_finding_solids(&body, &of_no_two()), None);
+        for findings in [
+            vec![touch(a, b)],
+            vec![touch(a, far), touch(a, b)],
+            vec![of_no_two()],
+            vec![touch(a, far), of_no_two()],
+        ] {
+            let refused = gated(findings).expect_err("a finding not between two solids");
+            assert!(
+                matches!(refused, StepImportError::TierInvalid { solid: None, .. }),
+                "{refused}"
+            );
+        }
+    }
+
+    /// The flush door's own rows and findings are the gate's too: two cubes,
+    /// one on the other, have four pairs of walls on one plane, each a row,
+    /// and a gap in the band between them leaves each pair a finding.
+    #[test]
+    fn what_the_flush_door_reads_is_the_gates() {
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).expect("the witness band");
+        let gap = (band.zero() * band.escalate()).sqrt();
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        for (gap, rows, findings) in [(0.0, 4, 0), (gap, 0, 4)] {
+            let mut body = prism_z::<f64>(&square, 0.0, 1.0, tol).body;
+            topo::graft_disjoint(
+                &mut body,
+                &prism_z::<f64>(&square, 1.0 + gap, 2.0, tol).body,
+            )
+            .expect("the cube grafts above the other");
+            let instance = body.solids().map(|(solid, _)| solid).zip(0..).collect();
+            let file = geom_core::FileCoincidence::new(tol.eps());
+            let read = gate3_findings(&body, tol, &instance, Vec::new(), Vec::new(), file)
+                .expect("each is between the two");
+            assert_eq!((read.0.len(), read.1.len()), (rows, findings), "{read:?}");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1621,18 +1802,15 @@ mod promotion_ledger_rows {
             file_census: FaceCensus::EMPTY,
             kernel_census: FaceCensus::EMPTY,
         };
-        let promoted = |face| {
-            record(
-                face,
-                NormalizationKind::CurvePromoted {
-                    kind: PromotedCurveKind::Circle,
-                    residual: 0.0,
-                },
-            )
+        let read_as = |face, kind| {
+            let residual = 0.0;
+            record(face, NormalizationKind::CurvePromoted { kind, residual })
         };
+        let promoted = |face| read_as(face, PromotedCurveKind::Circle);
+        let (circle, line) = (geom::CurveKind::Circle, geom::CurveKind::Line);
         let holders = build::CurveHolders {
-            spline: [1, 2].into_iter().collect(),
-            analytic: [2, 3].into_iter().collect(),
+            spline: [(1, circle), (2, circle), (5, line)].into(),
+            analytic: [(2, circle), (3, circle), (5, circle)].into(),
         };
         assert!(
             !promotion_carried(&promoted(1), &holders),
@@ -1646,6 +1824,11 @@ mod promotion_ledger_rows {
         assert!(
             promotion_carried(&promoted(4), &holders),
             "no edge read: kept"
+        );
+        assert!(
+            promotion_carried(&promoted(5), &holders)
+                && !promotion_carried(&read_as(5, PromotedCurveKind::Line), &holders),
+            "read as two kinds: each by the edges that read it so"
         );
         assert!(
             promotion_carried(

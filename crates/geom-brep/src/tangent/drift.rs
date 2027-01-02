@@ -77,9 +77,9 @@ impl<T: Real> CircleRun<T> {
                     theta_rate: radial / rho.powi(2),
                 }))
             }
-            Surface::Cone { frame, slope, .. } => {
-                let run = Revolved::of(self, frame.origin(), frame.axis_unit());
-                let (_, cos) = slope.sin_cos();
+            Surface::Cone(cone) => {
+                let run = Revolved::of(self, cone.held_point(), cone.axis_unit());
+                let (_, cos) = cone.slope().sin_cos();
                 // Within ε of the cone and this far from its axis, the
                 // circle stays on one nappe.
                 let rho = (run.rho_floor - self.eps / cos).max(T::zero());
@@ -104,7 +104,8 @@ impl<T: Real> CircleRun<T> {
                     theta_rate: meridian * (big / tube).max(T::one()) / rho.powi(2),
                 }))
             }
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,

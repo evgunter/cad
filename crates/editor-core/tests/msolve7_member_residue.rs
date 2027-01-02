@@ -24,7 +24,7 @@ use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, ContentPin, Coord, Dimension, Distribution, DocEdit, DocRef, DocumentId, EntityKind,
     EvalOptions, Formula, FreeValue, FreeVar, MateRef, Node, Operand, PersistError, ProfileDoc,
-    RecipeNodeId, RoleSeg, SitedFace, StableName, TargetAxis, VarName, apply, load, save,
+    RecipeNodeId, SitedFace, StableName, TargetAxis, VarName, apply, load, save,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head_at, insert, len, on_frame, solve, step};
@@ -236,7 +236,7 @@ fn named(name: &'static str, dim: Dimension) -> Formula {
 }
 
 /// The solved pose of the top, faults asserted absent.
-fn top_pose(s: &Scene, what: &str) -> editor_core::Frame {
+fn top_pose(s: &Scene, what: &str) -> geom_core::RigidMotion<f64> {
     let poses = solve(&s.doc, &s.opts, Tol::witness());
     assert!(
         poses.fault(s.rest.placement).is_none(),
@@ -247,11 +247,12 @@ fn top_pose(s: &Scene, what: &str) -> editor_core::Frame {
 }
 
 /// The bits of a frame, for a bit-for-bit comparison.
-fn bits(f: &editor_core::Frame) -> Vec<u64> {
-    f.columns
+fn bits(f: &geom_core::RigidMotion<f64>) -> Vec<u64> {
+    f.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(&f.translation)
+        .chain(&f.origin().to_array())
         .map(|x| x.to_bits())
         .collect()
 }
@@ -315,7 +316,7 @@ fn a1_a_slide_value_is_the_documents_nominal_parameter_bit_for_bit() {
         "the pose follows the edit"
     );
     assert!(
-        (t2.translation[0] - t.translation[0] - 2.5).abs() <= 1e-12,
+        (t2.origin().to_array()[0] - t.origin().to_array()[0] - 2.5).abs() <= 1e-12,
         "the edit moved the top 2.5 m along the slide: {t:?} vs {t2:?}"
     );
     // One document, two solves: bit-identical.
@@ -337,7 +338,7 @@ fn a1_a_spin_value_follows_the_documents_angle_parameter() {
         len(1.0),
         Formula::zero(Dimension::Angle),
     );
-    let c = top_pose(&control, "control").affine();
+    let c = top_pose(&control, "control").to_affine();
     let s = scene(
         "msolve7-a1-spin",
         &params,
@@ -346,7 +347,7 @@ fn a1_a_spin_value_follows_the_documents_angle_parameter() {
     );
     let check = |doc: ProfileDoc, th: f64, what: &str| -> Affine3<f64> {
         let sc = Scene { doc, ..s.clone() };
-        let t = top_pose(&sc, what).affine();
+        let t = top_pose(&sc, what).to_affine();
         let expected = Affine3::rotation_about_axis(
             Point3::origin() + c.translation,
             Vec3::new(0.0, 0.0, 1.0),
@@ -410,12 +411,12 @@ fn saved_with_a_bundle(label: &str) -> (ProfileDoc, String) {
     }
     // A part's cap, read at the instance whose copy carries it.
     let name = |node, end| {
-        fixture::head_at(
+        fixture::worn_at(
             node,
             StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, 1),
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::synthetic_cap(end)],
             },
         )
     };

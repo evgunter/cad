@@ -2,9 +2,10 @@
 id: a-search-that-answers-can-drop-what-it-read-past-undecided
 kind: issue
 title: Wanting::reading holds what an answering reading left undecided, and nothing makes its caller keep it
-status: open
+status: closed
 opened: 2026-12-26
-priority: P1
+closed: 2026-12-26
+priority: P3
 cost: M
 ---
 
@@ -84,3 +85,32 @@ On four of the five sites "to settle first":
   (`census/face_pair.rs`) tries one proof of "apart" after another, so what is
   open beside `true` is likely an earlier proof that did not hold, as for
   `Screen`. Read as far as its first proof and not through the depth gap's.
+
+## Closed (2026-12-26): no second site needs it
+
+PR 11328's was the only site found where a member refuses for what was dropped,
+so the door stays as it is. What each site to settle first came to:
+
+- **`curve_face/pose.rs:662`**: `geom::spiric_regime` answers only where each of
+  its readings decided, so nothing is held beside an answer. By reading.
+- **`curve_face/spline_face.rs:674`**: a foot is one by its distance alone, or by
+  every residual along the chart. Each is enough, whatever the other reads. By
+  reading.
+- **`half_angle.rs:1009`**: the walk leaves nothing beside an answer, as it says.
+  By reading.
+- **`profile/src/seg.rs:2487`**: each of a screen's tests shows the pair clear
+  alone. By reading.
+- **`census.rs:9905`, `faces_apart`**: each of its proofs is enough alone, and a
+  cover is narrowed only on a decided reading. A spline's cover is its net's or
+  its boundary's hull and never asks whether the chart closes, which is what
+  PR 11328's site had dropped. A print beside "apart" never fired over the fast
+  rows of `topo` (6,984) and `sweep` (3,236). Boxes against members:
+  `a_cap_shown_apart_from_a_block_over_a_box_is_apart_at_every_member`, in
+  `census/stand_clear_rows.rs`.
+
+The sites that drop with an argument were read, and the arguments hold as
+written. They were not drawn against members.
+
+**The two PRs**: 11310 keeps one reading wherever its wall is not shown through
+and a smaller box may settle one, and what it drops beside "through" is behind a
+definite overlap. 11234 adds no `Wanting`. Both by reading, on 2026-12-26.

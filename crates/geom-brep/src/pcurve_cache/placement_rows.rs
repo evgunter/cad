@@ -27,7 +27,7 @@ type Arm = (&'static str, Surface<f64>, Curve3<f64>, (f64, f64));
 /// A ring torus `R = 2`, `r = 0.7` about `z`, and its Villarceau circle
 /// through azimuth `phi` on `family` (`±1`), started at `psi` (PR 5225's
 /// second review).
-fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
+pub(super) fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
     let (major, minor) = (2.0, 0.7);
     let (axis, u_ref) = (Vec3::unit_z(), Vec3::unit_x());
     let torus = Surface::Torus {
@@ -48,11 +48,11 @@ fn villarceau(phi: f64, family: f64, psi: f64) -> (Surface<f64>, Curve3<f64>) {
 
 /// A cone of half-angle 0.4 about `z` and its section by a plane tilted
 /// 0.2 rad off the axis at height 1.5: an ellipse, the focal arm's.
-fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+pub(super) fn cone_ellipse() -> (Surface<f64>, Curve3<f64>) {
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let tilt: f64 = 0.2;
     let plane = Surface::Plane {
         frame: geom::Frame::new(
@@ -85,10 +85,10 @@ fn arms() -> Vec<Arm> {
         frame: geom::Frame::new(o, z, x),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(o, z, x),
-        slope: geom::ConeSlope::fixture_half_angle(0.4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(o, z, x),
+        geom::ConeSlope::fixture_half_angle(0.4),
+    ));
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(o, z, x),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
@@ -277,10 +277,10 @@ fn line_arms() -> Vec<Arm> {
         alpha.sin() * phi.sin(),
         alpha.cos(),
     );
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(o, z, x),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(o, z, x),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     vec![
         (
             "cylinder meridian",
@@ -862,10 +862,10 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
             frame: geom::Frame::new(o, a, e1),
             ring: geom::RingTorus::fixture(2.0, 0.7, geom_core::Tol::witness()),
         },
-        Surface::Cone {
-            frame: geom::Frame::new(o, a, e1),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        },
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, a, e1),
+            geom::ConeSlope::fixture_half_angle(0.4),
+        )),
     );
     let lat: f64 = -1.2;
     let tube: f64 = 2.4;
@@ -1246,10 +1246,10 @@ fn a_stretched_spheroids_bounds_take_each_radius_where_it_acts() {
     }
 }
 
-/// **No carrier has a projected lane on a spheroid**, a spline's
-/// included, which has one on every kind a lane is built for.
+/// **A conic has a projected lane on a spheroid and a spline has none**,
+/// which has one on a sphere.
 #[test]
-fn no_carrier_has_a_projected_lane_on_a_spheroid() {
+fn a_spline_has_no_projected_lane_on_a_spheroid() {
     let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let tol = Tol::witness();
     let circle = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(2.0)));
@@ -1269,8 +1269,9 @@ fn no_carrier_has_a_projected_lane_on_a_spheroid() {
         frame,
         radii: geom::SpheroidRadii::fixture(2.0, 0.5, tol),
     };
-    for carrier in [circle, net] {
-        assert!(super::projected::lane_of(&carrier, &sphere).is_some());
-        assert!(super::projected::lane_of(&carrier, &spheroid).is_none());
+    for (carrier, on_the_spheroid) in [(circle, true), (net, false)] {
+        let lane = |s| super::projected::lane_of(&carrier, s).is_some();
+        assert!(lane(&sphere));
+        assert_eq!(lane(&spheroid), on_the_spheroid, "{carrier:?}");
     }
 }

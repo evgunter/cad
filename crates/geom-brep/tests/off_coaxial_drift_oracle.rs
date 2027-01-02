@@ -147,10 +147,10 @@ fn torus(big: f64, small: f64) -> Surface<f64> {
     }
 }
 fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(O, Z, X),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(O, Z, X),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 const TORI: [(f64, f64); 5] = [(1.0, 0.2), (1.0, 0.25), (0.3, 0.2), (0.21, 0.2), (5.0, 0.1)];

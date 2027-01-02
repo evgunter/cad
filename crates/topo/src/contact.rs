@@ -79,9 +79,9 @@ pub enum GlueClass {
     Tangent,
     /// Two faces on distinct carriers that both end on one rim, joined
     /// there in a smooth seam whose interiors do not meet: the routing's
-    /// π wedge with the faces leaving on opposite sides, each operand's
-    /// own rim edge convex. No touch is claimed along the rim, so no
-    /// reader of a tangency reads it.
+    /// π wedge with the faces leaving on opposite sides, and the operands'
+    /// edges there as C4 asks (the topo README). No touch is claimed along
+    /// the rim, so no reader of a tangency reads it.
     Junction,
 }
 
