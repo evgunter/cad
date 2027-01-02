@@ -3957,7 +3957,7 @@ mod tests {
         assert!(!took, "no radius was taken");
         let preview = sketch::preview(sketch::profile_plane(), &[steps], Tol::witness(), 1.0e-4)
             .expect("one ellipse previews");
-        assert!(preview.loops[0].end.is_whole(), "drawn whole");
+        assert!(preview.loops[0].as_ref().expect("drawn").end.is_whole(), "drawn whole");
         assert!(preview.invalid.is_none(), "{:?}", preview.invalid);
 
         let drawn = [
@@ -4015,7 +4015,7 @@ mod tests {
             "two holes inside the outer validate: {:?}",
             preview.invalid
         );
-        for (drawn, centre) in preview.loops[1..].iter().zip(holes) {
+        for (drawn, centre) in preview.loops[1..].iter().flatten().zip(holes) {
             assert!(drawn.end.is_whole(), "a hole is drawn whole");
             assert!(
                 drawn.points.iter().all(|p| {

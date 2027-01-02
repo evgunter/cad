@@ -1933,7 +1933,7 @@ mod drive_review_unclosed {
                     .clone()
                     .expect("mapped");
                 for (leg, &owner) in owners.iter().enumerate() {
-                    let mid = middle(&crate::sketch::leg_points(&preview.loops[0], leg));
+                    let mid = middle(&crate::sketch::leg_points(preview.loops[0].as_ref().expect("drawn"), leg));
                     driver.app.drafts.step_lit = None;
                     driver
                         .click_at(

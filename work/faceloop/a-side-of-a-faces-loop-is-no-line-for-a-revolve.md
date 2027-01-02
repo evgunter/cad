@@ -26,5 +26,5 @@ refused there.
 
 The viewer says so where it is met: **Revolve…** on a profile that holds a
 face's loop draws each side of that loop as no axis, with the reason
-(`NoTurn::OfFace`, `crates/viewer/src/axispick.rs`), and offers the lines that
+(`Candidate::OfFace`, `crates/viewer/src/axispick.rs`), and offers the lines that
 steps drew and the profile's own axes. This row takes that refusal out.

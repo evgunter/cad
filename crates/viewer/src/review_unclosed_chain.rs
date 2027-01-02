@@ -34,7 +34,7 @@ fn fillet(radius: f64) -> Step<f64> {
 fn read(steps: &[Step<f64>]) -> (usize, Option<[f64; 2]>, String) {
     match sketch::preview(SketchPlane::xy(), &[steps.to_vec()], Tol::witness(), 1.0e-4) {
         Ok(drawn) => {
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             let legs = lp.vertices.len() - usize::from(!lp.end.closes());
             let kind = match &lp.end {
                 LoopEnd::Closed => "closed",

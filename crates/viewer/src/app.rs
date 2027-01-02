@@ -24789,7 +24789,7 @@ mod properties_pane_tests {
                 .traced_preview(&display)
                 .expect("the trace is drawn");
             assert!(!preview.loops.is_empty(), "the trace draws points");
-            for tick in preview.loops.iter().map(|lp| lp.drawn_on(&preview.plane)) {
+            for tick in preview.loops.iter().flatten().map(|lp| lp.drawn_on(&preview.plane)) {
                 let [a, b] = tick[..] else {
                     panic!("a tick is one leg: {tick:?}")
                 };
@@ -29383,7 +29383,7 @@ mod properties_pane_tests {
         let drawn = crate::sketch::preview(plane, &loops, tol, 1.0e-6).expect("draws");
         let legs = crate::sketch::leg_steps(&loops, tol);
         let mut bad = Vec::new();
-        for (index, (lp, owners)) in drawn.loops.iter().zip(&legs).enumerate() {
+        for (index, (lp, owners)) in drawn.loops.iter().flatten().zip(&legs).enumerate() {
             let owners = owners.as_ref().expect("mapped");
             println!("face loop {index}: {:?} owners {owners:?}", loops[index]);
             for (leg, &owner) in owners.iter().enumerate() {
@@ -29506,7 +29506,7 @@ mod properties_pane_tests {
                 1.0e-5,
             )
             .expect("draws");
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             let owners = crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0]
                 .clone()
                 .expect("mapped");
@@ -29803,7 +29803,7 @@ mod properties_pane_tests {
             ]);
             driven.quiet();
             assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             let Some(owners) =
                 crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0].clone()
             else {

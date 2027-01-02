@@ -6056,7 +6056,7 @@ mod tests {
             let legs = super::leg_steps(std::slice::from_ref(&steps), tol);
             match (&drawn, &legs[0]) {
                 (Ok(d), Some(owners)) => {
-                    let lp = &d.loops[0];
+                    let lp = d.loops[0].as_ref().expect("drawn");
                     let verbs: Vec<String> = owners
                         .iter()
                         .map(|&s| format!("{s}:{:?}", steps[s].verb()))
@@ -6292,7 +6292,7 @@ mod tests {
                 bad.push(format!("{name}: unmapped"));
                 continue;
             };
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             let points = super::step_points(&steps, lp);
             let mut labels: Vec<([f64; 2], Vec<usize>)> = Vec::new();
             for &(step, at) in &points {
@@ -6376,7 +6376,7 @@ mod tests {
             ],
         );
         let drawn = previewed(vec![arc]).expect("the arc and its chord draw");
-        let lp = &drawn.loops[0];
+        let lp = drawn.loops[0].as_ref().expect("drawn");
         assert!(lp.legs.is_some(), "the arc loop is mapped");
         assert!(
             lp.vertices[1] > 1,
@@ -7790,7 +7790,7 @@ mod tests {
     fn planted(closed: bool, invalid: Option<ProfileError>) -> ProfilePreview {
         ProfilePreview {
             plane: SketchPlane::xy(),
-            loops: vec![drawn_loop(if closed {
+            loops: vec![Some(drawn_loop(if closed {
                 LoopEnd::Closed
             } else {
                 LoopEnd::Unfinished(Some(super::Cut {
@@ -7804,7 +7804,7 @@ mod tests {
                     },
                     closes: false,
                 }))
-            })],
+            }))],
             invalid,
         }
     }
@@ -7937,11 +7937,11 @@ mod tests {
         ];
         let span = |loops: Vec<Vec<Step<f64>>>| {
             previewed(loops).map(|drawn| {
-                let xs = drawn.loops[0].points.iter().map(|at| at[0]);
+                let xs = drawn.loops[0].as_ref().expect("drawn").points.iter().map(|at| at[0]);
                 (
                     xs.clone().fold(f64::INFINITY, f64::min),
                     xs.fold(f64::NEG_INFINITY, f64::max),
-                    format!("{:?}", drawn.loops[0].end),
+                    format!("{:?}", drawn.loops[0].as_ref().expect("drawn").end),
                     drawn.invalid.is_some(),
                 )
             })
@@ -7970,7 +7970,7 @@ mod tests {
     /// The one loop `loops` previews to, and the refusal it carries.
     fn refused_loop(loops: Vec<Vec<Step<f64>>>) -> (PreviewLoop, PreviewError) {
         let drawn = previewed(loops).expect("the prefix draws");
-        let [only] = drawn.loops.as_slice() else {
+        let [Some(only)] = drawn.loops.as_slice() else {
             panic!("one loop: {drawn:?}")
         };
         let refused = only
@@ -7989,7 +7989,7 @@ mod tests {
     #[test]
     fn a_refused_step_draws_the_prefix_before_it_carrying_the_refusal() {
         let drawn = previewed(vec![cut_at_step_3()]).expect("the prefix draws");
-        let only = &drawn.loops[0];
+        let only = drawn.loops[0].as_ref().expect("drawn");
         let refused = only.end.refusal().expect("the loop carries its refusal");
         assert!(
             matches!(
@@ -8087,10 +8087,10 @@ mod tests {
         ];
         let legs = vec![[0.0, 0.06], [0.0, 0.0], [0.02, 0.0], [0.02, 0.02]];
         let drawn = previewed(vec![lead.clone()]).expect("the legs written draw");
-        assert_eq!(drawn.loops[0].points, legs, "the heading is not written");
+        assert_eq!(drawn.loops[0].as_ref().expect("drawn").points, legs, "the heading is not written");
         assert!(
             matches!(
-                drawn.loops[0].end.unfinished_refusal(),
+                drawn.loops[0].as_ref().expect("drawn").end.unfinished_refusal(),
                 Some(PreviewError::Transition {
                     state: TipState::PlainPoint,
                     verb: None,
@@ -8098,7 +8098,7 @@ mod tests {
                 })
             ),
             "{:?}",
-            drawn.loops[0].end
+            drawn.loops[0].as_ref().expect("drawn").end
         );
         for (angle, corner) in [
             (core::f64::consts::FRAC_PI_2, false),
@@ -8214,7 +8214,7 @@ mod tests {
     fn each_step_is_numbered_at_its_own_point() {
         let steps = rounded_square();
         let drawn = previewed(vec![steps.clone()]).expect("draws");
-        let points = super::step_points(&steps, &drawn.loops[0]);
+        let points = super::step_points(&steps, drawn.loops[0].as_ref().expect("drawn"));
         assert_eq!(
             points.iter().map(|(step, _)| *step).collect::<Vec<_>>(),
             (0..steps.len()).collect::<Vec<_>>(),
@@ -8252,7 +8252,7 @@ mod tests {
             "closed and valid: {:?}",
             drawn.hold()
         );
-        let [only] = drawn.loops.as_slice() else {
+        let [Some(only)] = drawn.loops.as_slice() else {
             panic!("one loop: {drawn:?}")
         };
         assert!(only.end.closes(), "the fillet's close is the loop's");
@@ -8280,6 +8280,7 @@ mod tests {
         let ends: Vec<_> = drawn
             .loops
             .iter()
+            .flatten()
             .map(|drawn| match drawn.end {
                 LoopEnd::Closed => "closed",
                 LoopEnd::Open => "open",
@@ -8288,7 +8289,7 @@ mod tests {
             })
             .collect();
         assert_eq!(ends, ["unfinished", "refused", "closed", "refused"]);
-        let refused = drawn.loops[1].end.refusal().expect("refused");
+        let refused = drawn.loops[1].as_ref().expect("drawn").end.refusal().expect("refused");
         assert!(
             matches!(refused, PreviewError::Geometry { loop_: 1, .. }),
             "{refused}"
@@ -8480,7 +8481,7 @@ mod tests {
         for fixture in test_support::geometry_refused_closes() {
             let steps = &fixture.steps;
             let drawn = previewed(vec![steps.clone()]).expect("the legs written draw");
-            let only = &drawn.loops[0];
+            let only = drawn.loops[0].as_ref().expect("drawn");
             assert_eq!(vertex_points(only), fixture.vertices, "{steps:?}");
             assert!(only.end.is_unfinished(), "{steps:?}: {:?}", only.end);
             assert_eq!(only.end.closes(), fixture.closes, "{steps:?}");
@@ -8504,9 +8505,9 @@ mod tests {
     fn a_last_leg_a_close_would_run_tangent_to_is_kept() {
         for (steps, tip) in test_support::tangent_closes() {
             let drawn = previewed(vec![steps.clone()]).expect("the legs written draw");
-            assert!(drawn.loops[0].end.is_unfinished(), "{steps:?}");
+            assert!(drawn.loops[0].as_ref().expect("drawn").end.is_unfinished(), "{steps:?}");
             assert_eq!(
-                vertex_points(&drawn.loops[0]).len(),
+                vertex_points(drawn.loops[0].as_ref().expect("drawn")).len(),
                 steps.len(),
                 "{steps:?}: a vertex per leg"
             );
@@ -8611,7 +8612,7 @@ mod tests {
             refused.push(test_support::ill_typed());
             for steps in [steps, refused] {
                 let drawn = previewed(vec![steps.clone()]).expect("the legs before it draw");
-                let only = &drawn.loops[0];
+                let only = drawn.loops[0].as_ref().expect("drawn");
                 assert!(!only.end.closes(), "{steps:?}");
                 let got = vertex_points(only);
                 assert_eq!(got.len(), vertices.len(), "{steps:?}: {got:?}");
@@ -8749,7 +8750,7 @@ mod tests {
         (1..=steps.len())
             .map(|end| match previewed(vec![steps[..end].to_vec()]) {
                 Ok(drawn) => {
-                    let lp = &drawn.loops[0];
+                    let lp = drawn.loops[0].as_ref().expect("drawn");
                     if end < steps.len() {
                         assert!(lp.end.is_unfinished(), "{end} steps: {:?}", lp.end);
                         assert!(!lp.end.closes(), "{end} steps");
@@ -8935,13 +8936,13 @@ mod tests {
         let mut steps = rounded_square();
         steps[5] = Step::Fillet { radius: 1.0 };
         let before = previewed(vec![steps[..7].to_vec()]).expect("draws");
-        assert!(before.loops[0].end.is_unfinished(), "nothing refuses yet");
+        assert!(before.loops[0].as_ref().expect("drawn").end.is_unfinished(), "nothing refuses yet");
         let (after, refused) = refused_loop(vec![steps[..8].to_vec()]);
         assert!(
             matches!(refused, PreviewError::Geometry { step: 5, .. }),
             "the fillet's own step: {refused}"
         );
-        assert_eq!(after.points, before.loops[0].points);
+        assert_eq!(after.points, before.loops[0].as_ref().expect("drawn").points);
         assert_eq!(after.legs(), Some(&[2, 2, 4][..]));
 
         let opens = [
@@ -9085,7 +9086,7 @@ mod tests {
         for (name, steps) in cases {
             let drawn = previewed(vec![steps.clone()])
                 .unwrap_or_else(|refused| panic!("{name}: draws nothing ({refused:?})"));
-            let lp = &drawn.loops[0];
+            let lp = drawn.loops[0].as_ref().expect("drawn");
             // The corner the chain stands on after each step.
             let mut corners = Vec::with_capacity(steps.len());
             for step in &steps {

@@ -5748,7 +5748,7 @@ mod tests {
         push_step_marks(&mut steps, &drawn, Some(a_view()), &[]);
         let extent = drawn_extent(&[], &no_outline, &loops).expect("the chain draws");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
+        for [x, y] in drawn.loops.iter().flatten().flat_map(|l| l.points.iter().copied()) {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
@@ -5846,7 +5846,7 @@ mod tests {
             })
             .expect("the fit framed an extent");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
-        for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
+        for [x, y] in drawn.loops.iter().flatten().flat_map(|l| l.points.iter().copied()) {
             lo = [lo[0].min(x), lo[1].min(y)];
             hi = [hi[0].max(x), hi[1].max(y)];
         }
@@ -6010,7 +6010,7 @@ mod tests {
         let picked = sketch::fresh_step_at(Verb::ArcFilletArc, Some(TipState::DirectedPoint));
         let drawn = chain(vec![picked, Step::LineTo(Target::Start)]);
         assert!(
-            drawn.loops[0].end.refusal().is_some(),
+            drawn.loops[0].as_ref().expect("drawn").end.refusal().is_some(),
             "a fixture whose picked step refuses: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6045,7 +6045,7 @@ mod tests {
     fn an_unfinished_chains_tip_is_painted_going_on() {
         let drawn = chain(Vec::new());
         assert!(
-            drawn.loops[0].end.is_unfinished(),
+            drawn.loops[0].as_ref().expect("drawn").end.is_unfinished(),
             "a fixture that is merely unfinished: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6527,7 +6527,7 @@ mod tests {
             let drawn = chain(way_in);
             assert!(
                 matches!(
-                    drawn.loops[0].end.unfinished_refusal(),
+                    drawn.loops[0].as_ref().expect("drawn").end.unfinished_refusal(),
                     Some(sketch::PreviewError::Transition { state: at, verb: None, .. }) if *at == state
                 ),
                 "{state:?}: a fixture whose tip is unclosable: {drawn:?}"
@@ -6569,7 +6569,7 @@ mod tests {
             Step::Turn(0.5),
         ]);
         assert!(
-            matches!(&drawn.loops[0].end, sketch::LoopEnd::Unfinished(Some(cut)) if cut.closes),
+            matches!(&drawn.loops[0].as_ref().expect("drawn").end, sketch::LoopEnd::Unfinished(Some(cut)) if cut.closes),
             "a fixture whose drawn prefix closes: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6598,7 +6598,7 @@ mod tests {
             Step::LineTo(Target::Point(Point2::new(0.005, 0.005))),
         ]);
         assert!(
-            drawn.loops[0].end.refusal().is_some(),
+            drawn.loops[0].as_ref().expect("drawn").end.refusal().is_some(),
             "a fixture whose last step refuses: {drawn:?}"
         );
         let painted = painted_preview(&drawn);
@@ -6681,7 +6681,7 @@ mod tests {
         for (mut steps, tip) in cases {
             steps.push(ill_typed());
             let drawn = path(steps.clone());
-            let only = &drawn.loops[0];
+            let only = drawn.loops[0].as_ref().expect("drawn");
             assert!(only.end.refusal().is_some(), "{steps:?}");
             let at = only
                 .vertices
@@ -6823,7 +6823,7 @@ mod tests {
         steps.push(fused(Some(TipState::DirectedPoint)));
         let (preview, committed, drawn) = frame_with(steps);
         assert!(
-            matches!(&preview, Ok(p) if p.loops[0].end.refusal().is_some()),
+            matches!(&preview, Ok(p) if p.loops[0].as_ref().expect("drawn").end.refusal().is_some()),
             "a fixture refused at step 3 with two legs before it: {preview:?}"
         );
         assert!(
