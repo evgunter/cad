@@ -218,3 +218,24 @@ edge on, as well as the cavity's own.
 ## A false ending on this refusal (2026-12-25, SCALAR)
 
 Where the coincident edges are those of two solids of the operand, there is a way through, and the refusal says that there is none ("There is no way through yet", `BooleanError::Revert`'s arm in `crates/topo/src/boolean/mod.rs`). A pin standing flush in its bore, a cone flush in its sink, or a ring whose seam lies on its groove's, the two as one operand taken away from a block that holds them: the cut refuses here, and cutting by one piece and then by the other builds a valid body. Found by the review of PR 11161 (`p9_recourse` in `crates/sweep/tests/review_a_curved_seat_probes.rs`, branch `scalar/review-a-curved-seat`). The slit of one solid has no such way, so the sentence turns on whether the two edges lie in one solid.
+
+## 2027-01-02: the Boolean pairs the sheets by the material (CLEAVETAIL)
+
+`boolean::sheets::pair_by_material` exchanges half-edges on the body that the zip
+leaves, and on the both-kept fallback, for all three operations
+(`work/cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md`).
+The rows that were listed above as returning with the re-pairing build, each at
+its closed-form volume and at tiers 3 and 3′, but for two sets:
+
+- one edge runs on past the other's end
+  (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`):
+  the slab and the plate less two blocks of different heights;
+- the wedges are undecided in band
+  (`work/honeone/four-flush-unions-read-their-overlap-as-undecided-in-band-since-the-wedge-lever.md`).
+
+What is left here is `Body::revert` and the void door, where no zip runs: a body
+with a slit still refuses `RevertError::CoincidentEdges`, and two cavities that
+kiss on one line still graft unpaired. The exchange itself
+(`census::sheet_pairs::Runs::exchange`, `boolean::zip::reglue`) works on any
+body, so what is owed is to call it on the reverted body and to hand back the
+record of an edge that it leaves in a face.

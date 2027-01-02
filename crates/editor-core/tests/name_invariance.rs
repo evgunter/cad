@@ -1938,11 +1938,11 @@ const VACUOUS_HISTORY: &[Vacuous] = &[
     ),
 ];
 
-/// A plate less blocks that meet on a line through it refuses
-/// `CoincidentWedges`: the contact is two coincident edges whose material
-/// wedges overlap.
+/// A plate less blocks that meet on a line through it, one from lower than
+/// the other, refuses `CoincidentWedges`: the contact is two coincident edges
+/// whose material wedges overlap, and one runs on past the other's end.
 const COINCIDENT_WEDGES: &str =
-    "work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md";
+    "work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md";
 
 // ------------------------------------------------------------------ //
 // Far features

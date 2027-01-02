@@ -23,6 +23,22 @@ Of 1,000 random pairs of unions and differences of lattice prisms (5,828 ops),
 2 differences stand so, both on a line, beside 27 that the exchange builds. None
 was found on a curve.
 
+It takes only two blocks of different heights that touch along an edge, cut out
+of a third together. These rows pin the same refusal:
+
+- `topo` `records_cite_their_decision::cutting_a_touching_pair_out_of_a_slab_refuses_its_revert`:
+  the blocks end at `z = 2` and `z = 1.73` inside the slab.
+- `editor-core` `union_pinch_member_order`:
+  `a_slab_holding_the_contact_refuses_to_be_cut` (the same pair) and
+  `the_plate_against_the_joined_blocks_builds_in_every_op` (they begin at `0.3`
+  and `0.27` inside the plate).
+- `editor-core` `name_invariance`, the two history cases that `COINCIDENT_WEDGES`
+  lists.
+
+There is a way through today: cut by one block and then by the other. The second
+cut meets one body, whose edge its own corner divides, and it builds
+(`pierce_strut_at_a_pinch::the_staircase_and_the_plate_build_in_every_op`).
+
 Why the long edge comes undivided: the reduction records the shorter edge's end
 on it, a vertex–edge record, and does not split it there.
 

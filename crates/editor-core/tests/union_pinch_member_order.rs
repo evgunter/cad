@@ -30,8 +30,10 @@
 //!   pierces stay in two faces and so stay two vertices;
 //! - the plate minus the joined blocks, and a slab less them, which
 //!   refuse `CoincidentWedges`: the blocks' contact runs inside the other
-//!   operand, where the complement pairs one block's faces with the
-//!   other's, and the result's two edges there overlap.
+//!   operand, and the blocks end at different heights there, so one
+//!   block's edge runs on past the other's end and the sheets are not
+//!   paired again
+//!   (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`).
 //!
 //! Each row also reads the result's contact record, its tier-3′ verdict
 //! and `check_mesh` on its tessellation: every result passes 3′, every
@@ -865,9 +867,8 @@ fn the_copies_of_a_corner_tie_in_every_order_of_the_cuts() {
 /// **The plate against the joined blocks: a union both ways round
 /// builds the member-order body, an intersection keeps the two
 /// footprints apart, and a subtraction refuses `CoincidentWedges`**: the
-/// blocks' contact runs inside the plate, and ∖ does not build the
-/// re-pairing its complement needs, so the result's two edges there
-/// bound 270° each, overlapping.
+/// blocks' contact runs inside the plate from `z = 0.3`, where one of them
+/// begins, and the other's edge runs on below it (module docs).
 #[test]
 fn the_plate_against_the_joined_blocks_builds_in_every_op() {
     let (doc, m) = pinch(ProfileDoc::empty_derived("union_pinch", Tol::witness()));
@@ -931,12 +932,11 @@ fn the_plate_against_the_joined_blocks_builds_in_every_op() {
 }
 
 /// **The slab the two blocks are cut from refuses**: `slab ∖ blocks`
-/// keeps the blocks' contact inside the slab, where the complement pairs
-/// one block's faces with the other's. The result would carry the
-/// contact as two coincident edges bounding 270° each, overlapping, and
-/// the result gate refuses `CoincidentWedges`. The six ops of that slab against the plate return
-/// with the re-pairing
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+/// keeps the blocks' contact inside the slab up to `z = 1.73`, where one of
+/// them ends, and the other's edge runs on to `z = 2` (module docs). The
+/// result gate refuses `CoincidentWedges`, and the six ops of that slab
+/// against the plate return with that case
+/// (`work/cleavetail/an-edge-that-runs-past-anothers-end-keeps-its-sheets-there.md`).
 #[test]
 fn a_slab_holding_the_contact_refuses_to_be_cut() {
     let doc = ProfileDoc::empty_derived("union_pinch", Tol::witness());
