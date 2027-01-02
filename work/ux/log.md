@@ -5216,3 +5216,65 @@ picks the track up:
   `app::drive::drag_rate`** (the command is at its first row). Take the figures of
   a change and of its base in turn, on a machine with nothing else running.
 - 2026-12-26 — **Three lag rows go to P1, as investigations.** (TESSLANE orchestrator, at Ev's word in chat) `an-offer-of-one-mate-solves-the-document-on-the-ui-thread`, `an-edit-in-a-document-of-many-features-or-edges-takes-fifty-milliseconds` and `a-held-pick-costs-tens-of-milliseconds-on-die`, all from P2. The ask is to find the cause and what a cure would take. A simple cure is made, and a really complicated one is deferred to a row of its own.
+
+2026-12-24: **a note from the daily UX drive** (a session Ev set up in chat on 2026-12-23: each day it models a new part through the viewer, files what it trips over here, and takes ux up as orchestrator once it is `ready`).
+- Today's part: a hex standoff (10 mm across flats, 30 mm long, 3.2 mm bore, 0.5 mm chamfer on the top edges), modeled end to end, saved and reopened.
+- Filed: P1 `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` (a new variable's 20 became 2030 mm, unsaid); P2 `the-drive-reads-a-twelve-digit-decimal-fraction-as-a-node-tag`, `a-regular-polygon-is-seven-typed-path-steps` (design), `the-expression-vocabulary-has-no-square-root-and-its-refusal-names-none`, `a-name-typed-into-a-field-reads-as-a-parse-failure-far-from-its-offer`, `the-profile-status-counts-from-zero-and-says-recourse`, `save-as-a-name-without-pncad-is-refused-in-store-words`; P3 `picking-the-first-verb-leaves-no-field-with-the-keyboard`, `a-long-profile-scrolls-its-loop-and-extrude-buttons-out-of-view` (design), `the-drive-examples-cold-build-takes-forty-minutes-and-runs-out-of-memory`.
+
+2026-12-25: **a note from the daily UX drive.**
+- Today's part: an L-bracket (L profile 40 × 30 mm with 4 mm legs, extruded 20 mm, a 5 mm hole through the long leg drawn on its face, a 3 mm fillet in the inside corner), on main `66cac6143c`.
+- Filed: P1 `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (design, COINCIDE's checks); P2 `a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand` (design), `a-first-loop-on-a-face-lands-on-the-faces-corner`.
+- Rechecked on this main: the caret row filed on the 2026-12-24 branch (`uxdaily/2026-12-24`) still reproduces. The drive's release build after a pull that touched topo took 58 min with `-j 2`.
+
+2026-12-26: **a note from the daily UX drive.**
+- Today's part: a flanged bushing (a half-section revolved a whole turn, a bolt circle of four 3 mm holes in the flange), on main `dc7e37f3b0`.
+- Filed: P2 `a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check` (parked: the test-build check of a held value panics on the subtract; first filed as a P0 crash, re-read the same day: only a test build has the check, and BOXFINISH's PR 11700 is likely its cure); P2 `a-pattern-of-a-cutter-drawn-on-a-face-forgets-the-body-it-stands-on`. Seen again, noted on their rows: `the-pattern-tool-asks-nothing` (a circular pattern turns about a fixed axis, not the flange's), `a-first-loop-on-a-face-lands-on-the-faces-corner`, `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`.
+- Rechecked on this main: `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` still reproduces. The drive's release build took 48 min with `-j 2`.
+
+2026-12-27: **a note from the daily UX drive.**
+- Today's part: a lofted funnel (a 5 mm circle at the base to a 20 mm circle above it), on main `0f3f16624b`.
+- Filed: P2 `a-loft-stacks-its-sections-by-a-height-not-where-they-are-drawn` (design), P3 `a-plane-a-height-up-is-made-in-the-mate-editor` (design).
+- Closed `a-bolt-circle-cut-from-a-revolved-flange-stops-the-drive-at-the-held-value-check`: replayed after BOXFINISH's PR 11700, the bushing's subtract commits; it now lights 9 cautions, noted on `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`. `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text` still reproduces. The drive's release build took 70 min after a toolchain update.
+
+2026-12-28: **a note from the daily UX drive.**
+- Today's part: an open box (a 60 × 40 mm rectangle extruded 25 mm, shelled 2 mm open at the top, three vertical outer edges filleted 3 mm), driven on the build of main `0f3f16624b` while today's main compiled.
+- Filed: P3 `a-used-profiles-outline-is-drawn-over-the-finished-part` (design), P3 `the-shell-tool-opens-ready-to-commit-a-sealed-hollow`. The shell and the fillet built as asked.
+
+2026-12-29: **a note from the daily UX drive.**
+- Today's part: a keyed shaft (a 12 mm circle extruded 40 mm, a 4 × 3 mm keyway cut 10 mm into one end); the cut built. Seen again and noted on their rows: `a-first-loop-on-a-face-lands-on-the-faces-corner` (a 10 × 10 mm square on a 12 mm end cap), `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (2 cautions), `a-used-profiles-outline-is-drawn-over-the-finished-part`.
+- On main `7c27c45210`, the two rows of 2026-12-28 still reproduce. A lean typed into a circle's extrude was refused on the 2026-12-27 build; on this main it builds and draws its line, so no row is filed for it.
+
+2026-12-30: **a note from the daily UX drive.**
+- Today's part: a pipe elbow (a 90° hollow bend, 30 mm bend radius, 20 mm pipe, 2 mm wall, with a 20 mm straight run united onto one end), driven on the build of main `7c27c45210` while today's main compiled.
+- Filed: P2 `an-elbow-tube-is-sized-in-torus-words`. Seen again, noted on their rows: `a-first-loop-on-a-face-lands-on-the-faces-corner` (the end cap's circles land at the bend's centre), `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (12 cautions on the union).
+
+2026-12-31: **a note from the daily UX drive.**
+- Today's part: a plate with a counterbored hole (50 × 30 × 8 mm, an 8 mm bore 3 mm deep, a 3.2 mm hole through), driven on the build of main `7c27c45210` while today's main compiled. It built. No new row; seen again and noted on `a-hole-in-a-face-is-a-boss-turned-inside-out-by-hand` (a counterbore is six nodes), `a-first-loop-on-a-face-lands-on-the-faces-corner`, `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`.
+- Rechecked on main `1d75033cb6`: `an-elbow-tube-is-sized-in-torus-words` and the plate's three notes reproduce as written.
+
+- 2027-01-01, a note from the daily UX drive: drove a drawer pull (a
+  swept bar, a boss mirrored across a datum, a hole in each boss) on main
+  `c7662963ec`. Filed `a-circle-drawn-on-a-mirrored-bosss-cap-lands-on-the-boss-it-copies`
+  (P1: the second hole is cut into the first boss),
+  `tab-from-a-paths-last-field-lands-on-clear-and-enter-empties-the-path`,
+  `a-datum-plane-is-picked-only-on-its-rim` and
+  `the-wheel-zooms-on-the-middle-of-the-view-not-under-the-pointer`;
+  evidence on `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions`.
+- 2026-12-28 — **`an-offer-of-one-mate-solves-the-document-on-the-ui-thread` closes on a row for the fix.** (cross-program sitting) Worked while ux is `ready`. Measured again beside the die: the offer is 0.28 s, and 223 ms of its run is the world's `Assemble`, which the offer does not read; the copy's reads alone give the same pose in 2.3 ms. No cure is simple: judged outside the memo the offer moves the cost to its press, and inside it every placement press stops taking the product from its trial. Deferred to `a-placement-trial-re-assembles-the-product-on-the-window-thread` (P1, `design: true`, the options and figures there), with the kernel's cure filed as `work/perf/an-assemble-with-one-member-moved-is-made-again-whole.md`.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path` is filed, P1: Ev met a path sweep's refusal in ordinary use and could not tell what was wrong. Its likely cause is PYDOOR's row `a-bends-own-radius-is-told-as-a-second-one-by-a-rounding`.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `the-edge-where-a-sweep-and-a-ball-are-unioned-cannot-be-picked-for-a-fillet` is filed, P1: Ev could not pick the join of a union to fillet it. Not replayed; the row lists what to tell apart first.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-profile-stays-drawn-after-something-reads-it` is filed, P1: a profile that something reads is to leave the picture by default, as a body does, with its View toggle to bring it back.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `the-button-that-joins-two-mates-is-lost-under-the-refusals-text` is filed, P1: Ev saw only error text where two mates overlap, and missed the button that makes them one.
+- 2026-12-29 — **From BORDERS, at Ev's word in chat:** `two-sweeps-along-one-curve-have-no-visible-way-to-be-lined-up-edge-by-edge` is filed, P1: Ev could not see how to mate two sweeps of one curved path by a pair of their edges. A way by a frame mate is in the row, read and not run.
+- 2026-12-29 — **From BORDERS, at Ev's word in chat:** `orbit-and-pan-have-no-touch-gesture` is P1 now, with the gestures that Ev named (as on a map), and is given to a lane on `ux/touch-navigation`.
+- 2026-12-29 — **From BORDERS, for Ev (in chat):** `a-traced-face-is-hard-to-change` filed, P1: how to change what a profile on a face traces is not clear, in the form or after.
+
+- 2027-01-02: taken up again `active` by the daily UX session, acting as
+  the UX orchestrator on Ev's word of 2027-01-02 ("oh yes please do take
+  up the ux track, and prioritize fixing things over doing lots of extra
+  modeling of parts"). This PR lands the rows the daily drives filed from
+  2026-12-24 to 2027-01-01 on `ux/orchestrator`. First on the slate are
+  the three open P1s from those drives:
+  `a-click-on-a-field-that-already-has-the-keyboard-puts-the-caret-in-its-text`,
+  `a-circle-drawn-on-a-mirrored-bosss-cap-lands-on-the-boss-it-copies` and
+  `a-through-hole-cut-to-the-walls-thickness-lights-six-cautions` (design).

@@ -236,7 +236,7 @@
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Decide, Point3};
 
-use crate::attach::KillMove;
+use crate::attach::{KillMove, StoredOver};
 use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
 use crate::entity::{
     EdgeKey, EntityId, FaceKey, HalfEdgeKey, Loop, LoopBoundary, LoopKey, ShellKey, VertexKey,
@@ -1076,11 +1076,11 @@ impl<T: Decide> Body<T> {
         if !stand {
             self.drop_rows(ring_halves);
         }
-        crate::pcurves::apply_site_rows(self, rows, None);
         // A re-described edge keeps its carrier, so its rows stand.
         for (edge, curve) in described {
-            self.replace_edge_curve(edge, curve);
+            self.replace_edge_curve(edge, curve, StoredOver::Kept);
         }
+        crate::pcurves::apply_site_rows(self, rows, None);
         let killed_shell = if cross_shell {
             // Shell fusion: f2's surviving faces re-home into f1's
             // shell — appended in their surviving f2-shell list order
@@ -1944,7 +1944,7 @@ impl<T: Decide> Body<T> {
         (members, last)
     }
 
-    /// The ring every site removes is named by nothing the kill keeps:
+    /// The ring a kill removes is named by nothing the kill keeps:
     /// no half-edge but `members`, the ring's cycle walk (none for an
     /// `Empty` ring), claims it ([`Body::require_run_of`]), and no face
     /// but `face`, which drops it, lists it
@@ -1954,7 +1954,7 @@ impl<T: Decide> Body<T> {
     ///
     /// As those two proofs do: on a tier-1-valid body neither fails.
     #[track_caller]
-    fn require_ring_unnamed(
+    pub(crate) fn require_ring_unnamed(
         &self,
         ring: LoopKey,
         members: impl IntoIterator<Item = HalfEdgeKey>,

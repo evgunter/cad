@@ -58,7 +58,8 @@ pub fn document() -> CorpusDoc {
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)])
-                .expect("finite plate corners"),
+                .expect("finite plate corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -71,10 +72,13 @@ pub fn document() -> CorpusDoc {
 
     let hole = |cx: f64| {
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
-                radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(cx), len(0.0)],
+                    radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })
@@ -94,7 +98,7 @@ pub fn document() -> CorpusDoc {
     // Each hole is a construction of its own: the second, placed
     // against the first where it was drawn, joins its space, so the
     // distance between them is a distance in one space.
-    let hole_b = r.against(hole_a, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_b = r.against(hole_a, hole_b, &geom_core::RigidMotion::identity());
 
     // The wall names come from the SELECTION door, the way a user gets
     // them — evaluate what is built so far, then ask each hole for its

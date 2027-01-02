@@ -83,7 +83,8 @@ is checked against what was meant.
   `[intent.statements]` Dependency is reading a variable ([operations]);
   location is a placement ([placement]); that two things coincide is
   said either by constructing them as one, which proves it, or by
-  asserting a bound, which claims it and is checked ([assertions]).
+  asserting a bound, which claims it and is checked ([assertions]);
+  what fixes a number that was only drawn is a relation ([sketches]).
   Nothing else carries dependency or intent, and nothing restates what a
   construction already says.
 - **Geometry follows the values.** `[intent.geometry]` What the kernel
@@ -303,14 +304,15 @@ them is a defect.
 | What a decision may do with its answer | lane choice or structural act | [verdicts.consumers] |
 | A refusal's recourse | one per decision, carried by the failure as data; its words are rendered from that | [tolerance.recourse] |
 | Topology construction | the Euler operators | [topology.operators] |
-| A vertex's neighbourhood cut by a surface | `topo::star` | [one-way] |
+| What a solid holds at a point, and how two solids meet there | the solid's link, `topo::link` | [intrinsic.meaning], [one-way] |
+| The walk round one vertex, and the null edges minted there | `topo::star` | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
 | A body's at-rest validity | the scalar's `finish`, for native and imported bodies alike | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
 | A locus one chart defines | `Chart`, one (surface, `Pcurve`) form | [edges] |
-| A loop's position in its face's chart | its lift, `topo::pcurves::Lift` | [edges] |
+| A loop's position in its face's chart, and the side of it that the face lies on | its lift, `topo::pcurves::Lift`; code that holds no lift is handed both | [edges], [topology.operators] |
 | Re-describing an existing edge | one door; only a mint states a new description | [edges] |
 | Dependency | reading a variable | [operations] |
 | Location | a placement | [placement] |
@@ -323,6 +325,21 @@ them is a defect.
 | Which document a held value is of | the identity it carries, never its node ids | [assemblies.pairing] |
 | A document's validity | `persist::check::validate_document`, at save and at load | [engineering] |
 | The frontier | refusals whose standing is `Refusal::Unbuilt` | [failure] |
+
+**What a solid holds at a point is read whole, and from the solid
+alone.** It is the solid's *link* there: which directions from the point
+lead into its material, which lie in each of its faces, and which run
+along its edges. It is the same however many vertices stand at the point,
+and no direction that the kernel chose has a part in it. Today a face's
+part of a link is a set of arcs, each from one of the face's edges to the
+next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
+corners by a face's arcs, but classes an edge there by the face's corner at
+one vertex
+(`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
+and refuses a crossing that runs between two vertices
+(`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
+Both the Boolean and the split cut a corner of half a turn or more
+(`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 **A body is finished once.** A door takes finished bodies and returns
 one, and nothing downstream gates it again. What a finish has shown is a
@@ -345,7 +362,7 @@ a `⊔`'s result is finished by the operation that consumes it
 ### One reading per question `[one-way.readings]`
 
 Every decision the kernel takes about geometric carriers is a *reading*:
-of one carrier and a point (its residual, distance, foot and chart
+of one carrier and a point (its distance, side, foot and chart
 coordinates); of a carrier pair's *pose* (apart, coincident ±, coaxial,
 parallel axes, point touch, line tangent, generic, in band); or of a
 pair *outcome* (the section's carrier, C5; its components and their
@@ -359,6 +376,36 @@ its own. A consumer serving fewer pairs matches on the reading's answer
 and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
+
+**A point is placed against a carrier by its distance to the locus that
+the carrier stores**: on it by a proven upper bound on that distance, off
+it by a proven lower bound. An implicit residual is a proxy for the
+distance ([intrinsic.meaning]), so it serves to find roots and decides
+nothing. *Not yet*
+(`work/honeone/point-to-carrier-distance-is-spelled-seven-times.md`).
+
+**Over the region where the answer is used** `[one-way.region]`: a fact
+about two carriers is read over the points that its answer is used for,
+taken from the covers of the cells that use it, and never from where a
+reader stands. What may then be read again depends on what the fact is.
+
+- **A claim is about points.** One about every point (each point of these
+  faces is within ε of that surface) holds over any part of its region,
+  and one about some point (somewhere these faces part) over any region
+  that holds that point. So a claim may be asked of another region, by its
+  one reading. The answers may differ, and each is right for its own
+  region: two faces that part over their whole width can lie on one
+  surface over a strip of it.
+- **A choice is what a result is built from**: which curve stands for a
+  section, how many pieces it has. Two choices do not combine, so it is
+  made once for the pair in an operation, over everywhere that the pair's
+  faces can meet, and is held. A reader that uses less of it takes its
+  part and does not choose again.
+
+So whether one surface holds some faces is read over all of those faces,
+and how two surfaces meet over where their faces can meet. *Not yet*
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`,
+`work/honeone/carrier-coincidence-is-decided-by-seven-readings.md`).
 
 **Total**: a reading is one exhaustive match over its kind or kind pair,
 with one method fixed per arm. An unlisted arm refuses typed, naming
@@ -438,7 +485,10 @@ topology never branches on `T`.
   each lane and `max` the greater, `abs` is `max(x, −x)`, a jump is
   non-finite on the side it jumps, and a slope that rests on an unknown
   one is unknown. At an `Interval` the tangent encloses the
-  subdifferential.
+  subdifferential. *Not yet* where a rule charges a bound that moves
+  (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`)
+  or reads a spheroid face's edges
+  (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
 - **What a lane scalar takes from `f64` is a choice, never a claim, and
   the same across the box.** This holds of every scalar that is not
   `f64`; at a `Dual` the box is the neighbourhood its tangent speaks
@@ -495,6 +545,15 @@ decided wherever it holds.
   and definite answer differently, as whether there is a gap at all,
   keeps the whole band. A claim on a volume states a tolerance of its
   own, and [tolerance.measure] says how it is read.
+- **The sliver band is counted once.** `[verdicts.apart]` The band alone
+  says how near is too near to tell, so no allowance taken off a distance
+  repeats it. A test of whether two things are apart works from a lower
+  bound on their distance. It takes off only the error by which what it
+  read may differ from the true geometry, which the test names and
+  derives, and asks whether the rest is past the band. It answers *shown
+  apart* or *not shown*. A lower bound never shows that things touch or
+  overlap, so *not shown* says nothing of the geometry, and at a point it
+  is an answer and no refusal.
 - **A structural decision in the band refuses typed**
   ([verdicts.consumers]). At `f64` the refusal reaches the user with its
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
@@ -587,6 +646,21 @@ become.
 shared by all bodies because any two must be combinable, and never
 loosened mid-run. ε ≈ 1e-9 m covers microns to kilometres with about
 four orders of `f64` headroom at the kilometre.
+
+A tolerance that the kernel refuses stops the run, and is never replaced
+by another ([loud-failure]): a run at an ε nobody asked for answers a
+question nobody asked. Today's means is `Tol::try_witness`, the door a
+program takes its tolerance at, which answers an environment that holds a
+refused ε or K with a typed error and commits nothing. The error names
+the variable and what the kernel admits there, and the program ends with
+it: a binary prints it and exits nonzero, and Python raises it. A
+variable that is unset is not a refused one, and runs at the default. Nor
+is one that goes unread, since a value stated outright comes before the
+environment's and is not checked against it. `Tolerance::init` states ε
+and K, so neither variable is read after it. A document whose ε is
+committed first states ε alone: the environment's ε goes unread, and its
+K is still read, and refuses the run where it is no K or leaves that ε
+too little headroom.
 
 **There is no angular tolerance.** An angle means something only through
 the displacement it causes at a length (d = r·θ), so a fixed one would
@@ -730,10 +804,10 @@ yet:* a volume's answer still carries the area, and no question asks for one
   open for the same reason, and the door offers none.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
-  budget refuses that. The kernel's own questions each state a constant,
-  times the call's work factor. What a measurement spends depends on what
-  it asks and on the geometry, never on how its surface is cut into faces
-  or how finely a trim curve was fitted.
+  budget refuses that. The kernel's own questions draw on the
+  kernel's one amount ([failure]). What a measurement spends depends on
+  what it asks and on the geometry, never on how its surface is cut into
+  faces or how finely a trim curve was fitted.
 - **It returns the narrowest enclosure reached and why it stopped.** A
   deciding predicate still undecided there is the one quadrature
   refusal, which carries the enclosure. Where the budget stopped it while
@@ -786,11 +860,18 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it. *Not
+the tolerance the body was built at, to a body within ε of it, with the
+same solids. A file does not state how its solids meet, so that is
+decided again from the values, and a touch the kernel had recorded may
+come back only reported ([import]). An op that joins two such solids may
+then refuse where it built on the original. *Not
 yet:* a staircase of steps each under ε
 (`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
 a prism folded just past the band
 (`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+a bar of straight sides bent on two nearly equal rings, or with a corner or
+a slant just past the band
+(`work/importgate/a-bar-bent-on-nearly-equal-rings-or-with-a-side-or-corner-just-past-the-band-does-not-re-import.md`),
 and a ball or a sloped flare a fraction of ε off the circle it shares
 with a bend
 (`work/importgate/a-ball-of-ours-a-fraction-of-eps-off-a-bends-circle-does-not-re-import.md`),
@@ -856,6 +937,20 @@ tiers".
   never by a numeric compare or a default. Every "which way is out"
   consumer reads the signed normal. Reversal is therefore exact
   structure: `revert ∘ revert` is bit-identical at every scalar.
+- **A face's sense and its loops' lift together say which region it is, and
+  one reading on the lift holds the one against the other.** Tier 3 and
+  every later reader ask that reading, and code below the lift is handed
+  its answer, so that two readers cannot put one face on two sides of its
+  loops. *Today's means:* tier 3 reads which way the loops turn (the next
+  rule) on every face. Another reader needs the turn only where the surface
+  is closed (a sphere, a torus), since there the other side of a loop is a
+  region too. On a surface with an open end the other side runs off that
+  end and is no face, so a face whose loops are all read to close is the
+  region that they enclose. *Not yet:* the embedding walk's window and
+  the quadrature read a side by rules of their own
+  (`work/quad/the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign.md`),
+  and the quadrature and the closed forms place a loop again
+  (`work/quad/props-and-tier-3-each-derive-a-loops-chart-position-again.md`).
 - **Which way a loop turns is read wherever no movement of its points by
   less than ε could reverse it, and nowhere else.** What the loop runs
   back along is left out first: an edge that it runs both ways, or two
@@ -877,6 +972,9 @@ tiers".
   (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
   and on a spline face it misses one in some loops of over a thousand edges
   (`work/scalar/the-search-for-a-spline-faces-point-is-not-proved-to-find-one.md`).
+  Nor is it proved that such a point on a spline face is clear of the ε
+  that an iso edge's image may be drawn past its own end or short of it
+  (`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -916,11 +1014,9 @@ promises, and holds the tier before it.
      loops as stored and a chart-free one the surface boundary; none
      reads a turn at a wrap tip. Whether a point lies in a face is read
      by the point-in-face doors alone, on the face's edge curves. *Not
-     yet:* two cycles that meet where neither has a vertex pass tier 3 on
-     a spiric, spline or periodic edge
-     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-     and on any edge off the plane, on a spline chart only on a face the
-     region arm exempts (`crates/topo/src/one_region.rs` lists them)
+     yet:* two cycles that meet where neither has a vertex pass tier 3
+     off the plane, on a spline chart only on a face the region arm
+     exempts (`crates/topo/src/one_region.rs` lists them)
      (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
@@ -979,14 +1075,22 @@ tier 3 kept takes the bundle, never the bare body.
   reading the operand), and material it added that overlaps another
   piece is a new interference finding, never a refusal
   ([operations.operators]). Nor does anything a `⊔` finds between its
-  operands refuse ([assertions]). *Not yet:* a split and a shell read
-  what they made. A blend's made cells are read by nothing
-  (`work/bypiece/an-ops-made-cells-are-read-once-against-the-other-pieces.md`),
-  and a Boolean over a `⊔` decides its pieces' overlaps again
-  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`).
+  operands refuse ([assertions]). *Not yet:* a Boolean over a `⊔`
+  decides its pieces' overlaps again
+  (`work/bypiece/an-op-over-an-assembly-answers-only-for-what-it-made.md`),
+  and nothing quiets an overlap of added material
+  (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
   undecided
   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+- **A solid made of several pieces of an operand is made by the op that
+  joined them**, and so is every meeting inside it. Where the pieces
+  meet, a tie states it. What the operand left unsettled between them is
+  settled there, by a record or by reading them apart, or the op refuses
+  and names the pieces. *Not yet:* two curved faces of such a solid that
+  a record says meet at one place can touch at another that nothing
+  states
+  (`work/importgate/two-joined-faces-recorded-at-one-place-may-touch-unsaid-at-another.md`).
 - **Its verdict is a fact of the shape**, up to isometry. The session
   box is not, being about where the body lies; nor is which finding the
   embedding question meets first, since it stops there. The refusal
@@ -1033,8 +1137,8 @@ their least distance. Cells that share a vertex, a point key or an edge
 meet there by construction, and the question is whether they meet
 anywhere else, so the number is their largest distance over the shorter
 cell beyond what they share. A definite number is a legal configuration,
-however thin; one in the sliver band refuses; a Zero is a coincidence,
-which the op that made the body glues and records, so a Zero no record
+however thin; one in the sliver band refuses (between two operands of a
+`⊔` it is reported, [assertions]); a Zero is a coincidence, which the op that made the body glues and records, so a Zero no record
 backs is that op's defect. Near what two cells share every pair is
 within the band whatever its angle; that neighbourhood is no
 coincidence, and the census does not measure its extent. The census
@@ -1124,7 +1228,9 @@ changes their cells, never re-derived at the gate.
   structure, and at a chart singularity no authored edge reaches, which
   gets one wrap edge ending there, at a conventional place round the
   axis. That wrap edge is the face's seam. The join never removes a cut
-  the kernel added for either reason.
+  the kernel added for either reason. Where the kernel chooses how a
+  surface is written, it writes it with no such break if the surface can
+  be written so. So its choice never decides which faces a body has.
 
 **The frontier is typed and named.** Every unbuilt case refuses with a
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
@@ -1166,6 +1272,17 @@ The type is `EdgeDescription<T>`
   found numerically the selector is a **witness**: the branch through a
   point, which also seeds the marching. A curve no lane can yet select
   refuses typed, naming the lane.
+- **A description says where its edge is, and the two surfaces alone do
+  not.** Where two surfaces barely part, they are within ε of each other
+  over a strip that can be far wider than ε. Every curve in it lies on both
+  to within ε, so the pair and a point name no one of them. So a curve that
+  has a closed form in both charts is stated in them, at whatever angle the
+  surfaces meet. The statement is where this body trims its two faces, and
+  every step of the kernel takes the edge to be there. It is no claim that
+  the part fixes the place: within ε the kernel may have had to choose it.
+  Today's form is one image in each chart. *Not yet* for a line between two
+  planes
+  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own
@@ -1214,7 +1331,11 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the three less usual ones:
+a curve kind that exists. The locus is one sheet, in one piece with its
+singular points taken out, so a face's surface alone says which sheet it
+is on: a cone is one half of the double cone. *Not yet*: a stored cone is
+both halves (`work/honeone/cone-nappe-is-decided-in-five-places.md`).
+Hence the three less usual kinds:
 
 - a **spheroid** is a sphere stretched along one axis; a revolve mints it
   from an ellipse arc centred on its axis with a principal direction
@@ -1222,8 +1343,7 @@ a curve kind that exists. Hence the three less usual ones:
 - an **elliptic cylinder** is a cylinder whose section square to its
   rulings is an ellipse; an extrusion mints it from an ellipse arc, and
   from a circular arc swept along a direction that leans out of the
-  sketch's normal (*Not yet*:
-  `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`);
+  sketch's normal;
 - a **spindle sheet** is one sheet of a spindle or horn torus, the lemon
   or the apple, chosen by the sign of its major radius.
 
@@ -1307,9 +1427,12 @@ rather than guessing.
 4. **The shared at-rest gate**: only a body the kernel's own validator
    passes ships, at the tiers a native body passes. Each solid is gated
    on its own body before aggregation, because a whole-body sum would
-   let an inside-out solid cancel against its neighbour. An imported
-   assembly's touches are decided from values, since no imported cell is
-   a construction of the document's variables, so each is an
+   let an inside-out solid cancel against its neighbour.
+5. **A file's solids are the operands of a `⊔`**: the file sets them side
+   by side and says nothing of how they meet. So what lies between two of
+   them is found and reported as at any `⊔`, and refuses nothing
+   ([assertions]). A touch is decided from values, since no imported cell
+   is a construction of the document's variables, so it is an
    `unproven-coincidence` finding ([coincidence]), quieted by asserting
    the gap is zero at the site.
 
@@ -1465,9 +1588,7 @@ suits the slot. How variables are stored is
     author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*: a
-    slant over a profile that holds an arc,
-    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
+    the profile's axes, both `0` for a straight extrude.
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
@@ -1487,15 +1608,21 @@ suits the slot. How variables are stored is
 - *Spaces:* `Space`, a coordinate system ([placement.spaces]).
 - *Text:* `Text`, a string; and `Font`, the font file that it is drawn
   with ([variables.text]).
+- *Threads:* `ThreadTable`, a table of standard threads; and
+  `ThreadSize`, one thread of it ([variables.threads]).
 - *Selections* of a shape: one cell of a body (`Face`, `Edge`,
   `Vertex`), or the set of them a slot reads (`Faces`, `Edges`).
 
 **Free and defined.** A variable is **free** (a value, its written unit
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
-a body (a source, a pick), or as an output of an operation. Poses are
-only defined, spaces only minted, and a `Text` only free. A
-`Font` is free, or is read from another document ([variables.elsewhere]).
+a body (a source, a pick), or as an output of an operation. A `Length`,
+an `Angle` or a `Scalar` that one profile's steps read may instead be
+**sketched**: drawn, and fixed by that profile's relations ([sketches]).
+Poses are only defined, spaces only minted, and a `Text` only free. A
+`Font` and a `ThreadTable` are each free, or read from another document
+([variables.elsewhere]). A `ThreadSize` is defined, as a row of a table or
+by a diameter and a pitch, and an `Expr` reads its lengths.
 
 **A value from another document.** `[variables.elsewhere]` What many
 documents share is stated once, in a document of its own, and the others
@@ -1504,10 +1631,10 @@ another document, by a `DocRef` and under its pin ([assemblies.pins]). So
 an edit there changes nothing here until the pin is moved, which is a
 recorded edit. The value read is one that means the same wherever it is
 read, so a pose or a selection is not one, and a body comes through an
-instance. *Today's kinds* are a `Font` and a row of a table of threads.
+instance. *Today's kinds* are a `Font` and a `ThreadTable`.
 The program ships some such documents, the standard tables among them,
 and a document that reads one builds without a folder. *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`,
+(`work/lettering/a-word-cannot-be-engraved-or-embossed.md`,
 `work/newverbs/a-thread-cannot-be-authored.md`).
 
 **Text.** `[variables.text]` A string means what its font says it means,
@@ -1527,8 +1654,28 @@ runs only readers that this project has published, since anything
 Turing-complete stays out of a document ([recipe]).
 
 A letter's outline is built as the font states it and never fitted
-([surfaces]). *Not yet*
-(`work/newverbs/a-word-cannot-be-engraved-or-embossed.md`).
+([surfaces]).
+
+A document holds texts and fonts. *Not yet*: a sketch that draws one
+(`work/newverbs/a-sketch-holds-text-in-a-font-that-the-document-carries.md`),
+a letter with a curve
+(`work/lettering/a-letter-of-curves-is-drawn-as-its-font-states-it.md`),
+and a font cut down to the characters asked for
+(`work/lettering/a-persons-own-font-comes-in-cut-down-to-its-characters.md`):
+a document holds a font whole.
+
+**Threads.** `[variables.threads]` A thread's size refers to a table, and
+the table's numbers stand there and nowhere else in the document. So M6
+becomes M8 by one edit, and every length that follows from the size
+follows it. A document holds its table, as it holds its font, or reads
+one from another document. A size is a row of the table by its name, or a
+diameter and a pitch written out, for which the table still gives
+whatever it lists by pitch. A formula reads a size's lengths and never
+copies them. A name that the table does not have refuses, by name.
+
+*Today's means* is a table for each standard, which names the source of
+its numbers. *Not yet*
+(`work/newverbs/a-thread-is-written-by-its-standard-size.md`).
 
 **No dimensioned literal.** `[variables.literals]` A dimensioned literal
 stands nowhere, neither in a slot nor inside a formula, because a
@@ -1556,7 +1703,8 @@ placement's alone.
   plane forgets motion in the plane, an axis slide and spin along
   itself. A **flag** is a plane, a line in it and the side of the line
   its face lies on, and forgets slide along the line: a face with one of
-  its edges, or a plane cut by a plane. A **pivot** is an axis with a
+  its edges, a plane cut by a plane, or an axis with a direction across it,
+  whose plane holds the axis and faces that way. A **pivot** is an axis with a
   point on it, and forgets spin: a circular edge, a cone, a torus, or a
   face with a vertex. There is a kind for each subgroup that is the
   symmetry of something a cell determines, alone or with one cell
@@ -1570,10 +1718,18 @@ placement's alone.
   variable.
 - **A finer pose is built from a coarser one and one more pose.** The
   first is held whole, and the second says only what the first leaves
-  open. Today's means is the cut, by a plane or an axis that crosses what
-  it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
-  axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross.
+  open. So it is read as the kind that says just that, and what else it
+  says is a fact of the part's shape, which the finer pose does not state.
+  Beside an axis that is held, a face says which way the part faces: it is
+  read as a direction, and not for how far it stands from the axis. Today's
+  means are two. *Where* the second meets the first: a plane cut by a plane
+  is a flag, a plane cut by an axis or an axis cut by a plane is a pivot, and
+  a flag cut by a plane or an axis is a frame. And *which way* a direction
+  points across an axis, which ends the turn about it: an axis taken with one
+  is a flag whose line is the axis, and a pivot taken with one is a frame.
+  Either refuses where the second says nothing of what is open.
+  *Not yet*: a flag cut by an axis, and either use of a direction
+  (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is
@@ -1586,15 +1742,93 @@ placement's alone.
   Where the profile is drawn on a frame, a 2-D pose lifts to a pose of
   that frame's space; a free profile's lifts nowhere (PATHS-DESIGN §1b).
 
+### Drawn numbers and relations `[sketches]`
+
+*From:* [intent.stored], [intent.statements], [one-way],
+[intrinsic.no-guess], [loud-failure].
+
+*Not yet built:* this section
+(`work/sketching/a-sketch-has-no-constraint-solver.md`,
+`work/sketching/the-viewer-has-no-sketcher.md`). How it is kept is
+`crates/editor-core/README.md` (W1–W9).
+
+**A number that was drawn is not a number that was meant, and the
+document tells the two apart.** `[sketches.drawn]` A person draws
+roughly and then says what matters: these are parallel, this is 20 mm
+wide. So a number in a profile's step may be **sketched**, which says
+that it was only drawn and that something else fixes it. What fixes it
+is a **relation**, an equation between measures of the profile's own
+pieces: distances, angles, lengths, radii. A dimension in one is an
+ordinary variable ([variables]).
+
+- **There is one way to write an outline.** A sketch is a profile in its
+  steps, like any other. It gains or loses a relation without being
+  written again, and its pieces keep their names whatever is solved.
+- **What a step can construct is constructed.** A tangent joint is the
+  step's own word. A relation says what no step says, and a claim that
+  should only be checked is an assertion ([assertions]).
+- **A measure that has a sign or a direction is read with it**, so a
+  relation says which side it means wherever it can.
+- **A relation is a statement of the document's**
+  ([coincidence.structural]).
+
+**What is built rests on nothing unsaid.** `[sketches.fixed]` A profile
+with a sketched number that nothing fixes does not build, and neither
+does one whose relations say more than there is to fix. A refusal names
+the numbers left over, or the whole set of relations that say too much,
+and never the last one written. A person who wants a number left where
+they drew it says that: it is **held**, a statement of its own that the
+editor can write and show, and not a dimension.
+
+**The figure that was accepted is the witness to which solution is
+meant.** `[sketches.drawing]` Relations often have several solutions (a
+triangle given by its three sides stands above its base or below it), and
+nothing in them says which. So the document keeps the **drawing**: the
+sketched numbers as the person last left them, and the values that the
+profile read then. It is a *witness*, as an edge's is ([edges]): one point
+of the branch that is meant. It picks among solutions and never says what
+a number is.
+
+- **The solution built is joined to the witness by a homotopy**: as the
+  values move from the witness's to today's, one solution moves with them
+  from the witness to what is built, and it is proved to be the only one
+  near by all the way. Two ways of moving the values can lead to different
+  solutions, so the way is part of the rule: today a straight line, for
+  every value at once. So what is built is a function of the document
+  alone, and never of the edits that led to it.
+- **A rough drawing is a witness too**, to the same relations each missed
+  by some amount. Those misses are values like the others, and go to
+  nothing along the way.
+- **Values move and choices hold.** The way an arc turns, or which of two
+  fillets was drawn, is written in the step where the step has a word for
+  it, and is taken from the drawing otherwise. Evaluation lists each
+  choice that only the drawing made.
+- **Where two solutions meet on the way, or a choice stops existing, it
+  refuses** and says where. It never jumps to another solution, and
+  "did not converge" is never a diagnosis.
+- **Only an act of the person writes the drawing**: drawing, dragging,
+  changing the relations, or asking for it. A changed value does not, and
+  no evaluation does. After such an act the drawing holds solved numbers.
+- **A document stores what could be computed only as such a witness**,
+  where nothing else says which of several answers its author accepted:
+  today a drawing, and a pick of one of the places that a name fits
+  (`crates/editor-core/src/names/README.md`, N2).
+
+**The solve is part of evaluation.** `[sketches.solve]` It is
+deterministic ([determinism]) and its answer is numbers that pass through
+the profile's own replay and checks. Today's means is a solver of our own:
+exact elimination of what is linear, then Newton's method with an interval
+proof.
+
 ### Operations `[operations]`
 
 *From:* [intent.statements], [pure-model], [one-way].
 
 A node is an operation: it reads variables and defines the variables its
-signature states, a fixed list of named, typed ports set by its variant.
-A split defines two bodies, a revolve its body and its axis, an
-assertion none. A mate or a value is a constraint of a placement, not an
-operation.
+signature states, a fixed list of named, typed ports set by its variant,
+and for a sweep by its motion. A split defines two bodies, a revolve or a
+sweep along a screw its body and its axis, an assertion none. A mate or a
+value is a constraint of a placement, not an operation.
 
 **Reading is the only dependency.** Nothing consumes anything, so an
 operand stays a first-class value after a boolean reads it.
@@ -2004,6 +2238,10 @@ document's constructions and statements generate:
   trace and swept by a motion in the symmetry that face's construction
   states is tangent to the face along the swept curve. One whose frame's
   plane contains an axis of that symmetry is tangent at the crossing.
+- **A relation of a sketch** that makes two poses one, or puts one at a
+  stated distance or angle from another, states that they are so built,
+  as a mate does, wherever the profile builds. One that equates two
+  lengths makes no two poses one. *Not yet* ([sketches]).
 
 *The second rung is an identity in the variables.* It evaluates the
 construction's own code with every variable a symbol, so each output
@@ -2083,7 +2321,10 @@ one space ([placement.spaces]).
 - **A shell's role is read from outside it**: off a ray aimed at one of
   its faces, and off the certified sign of its volume where no ray
   reads. A ray that meets an edge within the band counts half a crossing
-  for each face the edge bounds ([verdicts]). It refuses only on two
+  for each face the edge bounds ([verdicts]). *Not yet:* it reads nothing
+  where one of those faces crosses it past the band from the edge
+  (`work/attempts/a-ray-that-meets-an-edge-refuses-where-one-face-crosses-its-carrier-past-the-band.md`).
+  It refuses only on two
   faces that do not meet whose crossings lie in band of each other, and
   one that meets a corner or a wedge reads nothing. The volume's sign is
   certified by its enclosure alone, so how thin a result is gets judged
@@ -2131,7 +2372,7 @@ lies in their overlap's closure. It finds:
 | contact, an `unproven-coincidence` | two cells touch (the gap is zero) and it is not structural; a mate-placed face is |
 | flush pair, an `unproven-coincidence` | two faces on one carrier face the same way and share boundary but no interior, and nothing establishes it (a flag mate, or offsets written with one variable, would) |
 | interference | the two materials overlap (the gap is negative over one connected region) |
-| could not look | the census has no lane for the pair |
+| could not look | the census has no lane for the pair, or reads it in the sliver band |
 
 So no outcome of the census is silence. A finding belongs to the `⊔`
 whose census decided it and is reported once there, however many times
@@ -2278,12 +2519,19 @@ happened. Read a *firing* panic as evidence of a bug, never a panic in
 the source as a defect to remove. A check that fails on the kernel's own
 result reports a bug even though some input triggered it.
 
-**Every traversal is bounded: never a hang.** A kernel question that
-refines until it resolves states one bound on its work, its **cap**, in
-its own unit, named on its design page ([tolerance.measure]). Bounds on
-what it holds or how fine it reads may stand beside it. A question that
-ends neither answered nor with its reading wholly in the band says which
-of two things stopped it:
+**Every search ends: never a hang.** A limit on work belongs where the
+length of the work cannot be told from its input. Such work is a
+**search**: it refines, or goes on trying, until something settles. A
+**question** is a search that runs inside no other, with all that it asks
+on the way, and it has one limit on its work, its **cap**. A loop that
+asks questions, and whose length the input does not fix, is itself a
+search. Work whose amount the input fixes has no limit, such as reading
+each face once, and nor has the number of questions that a model raises,
+so a model is not refused because there is much of it. (One question may
+be about a whole body, as whether it passes through itself is, and a
+large enough body can still reach that cap.) A question that ends neither
+answered nor with its reading wholly in the band says which of two things
+stopped it:
 
 - **A cap was reached**: the allowed work ran out while refining still
   narrowed the question, so more work may answer it. The refusal names
@@ -2297,14 +2545,41 @@ of two things stopped it:
 built from what a capped search had reached, and nothing is built
 differently because it was capped. So raising a cap can turn a refusal
 into an answer or narrow an enclosure, and can do nothing else. A bound
-whose spending picks a value, a route or a construction is part of the
-construction, and is no cap: its docs say so, and no work factor scales
-it. For the same reason a question may be refused for what others spent
-before it, so questions may draw on one shared cap. Today's means: each
-cap is a constant of its own question, times one work factor, which the
-call states and the document does not record.
-*Not yet:* the offset surface's fit is the one question whose caps read
-the factor and whose refusal says that a cap was reached. The other caps
+whose spending picks a value, a route or a construction, or sends a
+search on another way, is part of the construction, and is no cap: its
+docs say so, it is a constant in that search's own steps, and no work
+factor scales it. So a spent cap ends the operation, as a stop does, and
+nothing goes on another way because of it.
+
+**Whoever asks a question states its cap.** The kernel states one amount
+for every question that it asks itself, times one work factor, which the
+call states and the document does not record. A caller who asks for a
+measurement states that question's own ([tolerance.measure]), and no
+factor reaches it. Two questions share no cap, so none is refused for
+another's work.
+
+**Work is counted where it is done, in one unit**, so that no search can
+leave out what it does and a cap stands for time, to about an order of
+magnitude. It is a count and never a clock, so whether a question is
+answered does not depend on the machine. It depends on the question alone:
+a result kept from before is charged once in a question, known by its
+content, at what it costs from nothing.
+
+**How long a run may take is its caller's to say**, by stopping it or by
+stating a total of work. Either leaves the run unfinished and refuses
+nothing ([engineering], Cancelation).
+
+*Today's means:* one for an operation on intervals, two for a test of a
+number against the tolerance, and at least one for each round of a search;
+4 billion for a question of the kernel's own, which is about 100 seconds
+on the machine that it was measured on.
+
+*Not yet:* each cap is still a constant of its own, in its search's own
+steps. A stop is heard only between a document's nodes
+(`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`),
+and no caller can state a total. The offset surface's fit is the one
+question whose caps read the factor and whose refusal says that a cap was
+reached. The other caps
 are constants: some refuse by a name of their own, and some leave a
 question undecided for the caller to refuse or to read another way. Some
 of them can still move an answer once spent, or may:
@@ -2580,7 +2855,7 @@ cost.
 - **Viewport**: LOD, silhouettes, section views, snapping, navigation.
 - **The interactive sketcher**, the largest single item: dragging,
   dimensions, constraint inference and over-/under-constraint feedback.
-  It makes [open.sketch-solver]'s solver mandatory.
+  What it draws is ruled in [sketches].
 - **Recipe graph UI**: rollback, reorder, suppress, edit in place.
 - **Error UX**: a typed error ([tolerance.typed-failure]) must become
   "this fillet fails *here*", with the entity highlighted.
@@ -2637,29 +2912,6 @@ back no record, and the lint is their only reader. Is that record part
 of the model's output, or lint evidence the pipeline should not be
 producing?
 
-### The sketch constraint solver: build or bind `[open.sketch-solver]`
-
-No solver is in the tree. **ezpz** (Zoo, MIT) is a pure-Rust solver in
-production, pre-1.0, and the strongest option. **libslvs** is GPLv3 with
-dead bindings, **planegcs** has no Rust bindings, and **ISOtope**
-(archived, non-OSI) is the best writeup of the constraint-as-energy
-math, for reference only. No solver in Rust diagnoses degrees of
-freedom, so that is ours to build regardless.
-
-Leading answer: adopt ezpz when constraint-driven sketches have a
-consumer, and fall back to our own on `levenberg-marquardt` or `faer`. A
-solver sits *upstream* of the certified core (its output is numbers that
-pass through our construction and checks), so an arm's length dependency
-stays principled.
-
-- **Sketch DOF diagnosis is two named layers, never conflated.** The
-  **structural layer** (DOF counting, graph decomposition: exact,
-  combinatorial, float-free) diagnoses over- and under-constraint. What
-  it leaves, a sketch that is well constrained in general and degenerate
-  at its values, is a Jacobian-rank fact at the witness, caught by GQ1's
-  bifurcation margin under its own name ("degenerate configuration" ≠
-  "over-constrained"). "Solver didn't converge" is never a diagnosis.
-
 ### The project's name `[open.name]`
 
 Pending (`docs/NAME-CANDIDATES.md`); a placeholder is acceptable,
@@ -2704,7 +2956,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `crates/sweep/README.md` | ARMS3-DESIGN A3-1…A3-3, the sphere×sphere fillet and run-outs; the blend vocabulary V1–V4 | #992 |
 | `crates/verbs/README.md` | VERB-SEAT-DESIGN S1–S4, V1–V4, P1, one verb vocabulary | #1388, #1870, #1983, #1997, #5457 |
 | `crates/mesh/README.md` | `[mesh.sizing]`, the mesher's sizing rule | #5708 |
-| `crates/editor-core/README.md` | SOLVER-DESIGN W1–W9, the witness mechanism; PROFILE-LIFT-DESIGN PP1–PP6, the profile-parameter lift; GROUP-BOOLEAN-DESIGN, a union over copies | #79; #1151, with a recorded hedge; #496, option A′ |
+| `crates/editor-core/README.md` | SOLVER-DESIGN W1–W9, how [sketches] is kept; PROFILE-LIFT-DESIGN PP1–PP6, the profile-parameter lift; GROUP-BOOLEAN-DESIGN, a union over copies | #79; #1151, with a recorded hedge; #496, option A′ |
 | `crates/editor-core/src/names/README.md` | NAMING-DESIGN N1–N7, persistent naming | #74 |
 | `crates/editor-core/VARIABLES.md` | VARIABLES-DESIGN VR1–VR9, how a variable is represented | yes |
 | `crates/editor-core/REFERENCES.md` | DM1–DM8, what a recipe reference may be | 2026-09-04, amended to 2026-09-16 |
@@ -2757,7 +3009,7 @@ serde-free (`scripts/gates/kernel-serde-free.sh`).
 | Dual numbers | `num-dual` | Test oracle only; duals are the in-house `Dual<T>` |
 | NURBS | `curvo`, `nalgebra` | Test oracle only, git-pinned at the audited commit |
 | STEP | `truck-stepio`, `ruststep` | Test oracles only: they parse back what the in-house writer emits |
-| Sketch constraints | `ezpz` | Not adopted ([open.sketch-solver]) |
+| Sketch constraints | `ezpz` | Test oracle at most ([sketches.solve]) |
 | Persistent collections | `imbl` or `rpds` | Candidates; nothing has needed them. Not `im`, which is unmaintained with an open soundness advisory |
 | Polygon booleans, display triangulation | `i_overlay`, `earcut` | Candidates |
 
@@ -2821,8 +3073,8 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | D10 | the principle is [intent]; "Variables" is [variables]; "Operations" is [operations]; "Repetition" is [repetition]; "Spaces and placement" is [placement]; "Coincidence" is [coincidence]; "Booleans" is [coincidence.booleans]; "Assertions" is [assertions]; the clauses it superseded are retired (`docs/doc-ledger/intent-leaves-the-tracker.md`) |
 | Q1 | [scalars] and [verdicts] |
 | Q2, Q4, Q6, Q7, Q8 (resolved) | [tolerance], [tolerance.units] and [units], [recipe], [determinism], OFFSET-DESIGN O1–O6 |
-| Q3 | [open.sketch-solver] |
+| Q3 | [sketches.solve] |
 | Q5 | the `curvo` paragraph under [Crate landscape](#crate-landscape) |
 | Q9 | [open.name]; the license is dual MIT OR Apache-2.0 |
 | Roadmap | [Milestones](#milestones); its standing outcomes: bit-identity coincidence checking's retirement is dropped as long settled (the `bit-identity-consumer` gate keeps it), and K = 10 is in [verdicts] |
-| Banked principles | naming localized to predicate flips → [identity]; content-keyed cache transfer → [determinism]; coincidence is a margined verdict → [verdicts]; the evaluation service generic over `Real` → [scalars]; ε and persistence → [tolerance]; fillet validity → [verdicts]; SSI completeness → [edges]; non-manifold results → [topology]; the total expression sublanguage and bit-exact persisted floats → [recipe]; sketch DOF diagnosis → [open.sketch-solver]; flags → [Beyond the kernel](#beyond-the-kernel-the-usability-gap) |
+| Banked principles | naming localized to predicate flips → [identity]; content-keyed cache transfer → [determinism]; coincidence is a margined verdict → [verdicts]; the evaluation service generic over `Real` → [scalars]; ε and persistence → [tolerance]; fillet validity → [verdicts]; SSI completeness → [edges]; non-manifold results → [topology]; the total expression sublanguage and bit-exact persisted floats → [recipe]; sketch DOF diagnosis → [sketches.fixed]; flags → [Beyond the kernel](#beyond-the-kernel-the-usability-gap) |

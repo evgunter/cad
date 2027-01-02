@@ -20,8 +20,8 @@ use editor_core::UnitSym;
 use editor_core::expr::DimensionError;
 use editor_core::{
     AssertionRelation, Dimension, DocEdit, DocumentId, EditError, EntityKind, Formula, FreeVar,
-    MeasurePrimitive, Node, PersistError, ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName,
-    VarName, apply, load, save,
+    MeasurePrimitive, Node, PersistError, ProfileDoc, RecipeNodeId, SitedRef, StableName, VarName,
+    apply, load, save,
 };
 use geom_core::Tol;
 
@@ -60,17 +60,22 @@ fn two_named_nodes(doc: &ProfileDoc) -> (ProfileDoc, [RecipeNodeId; 2]) {
 fn two_named_faces(doc: &ProfileDoc) -> (ProfileDoc, [SitedRef; 2]) {
     let (doc, [a, b]) = two_named_nodes(doc);
     let (doc, copy) = crate::fixture::stood_in(doc, b, a);
-    let at_copy = SitedRef::new(copy, name(b).name);
-    (doc, [name(a), at_copy])
+    let at_copy = SitedRef::new(copy, name(&doc, b).name);
+    (doc.clone(), [name(&doc, a), at_copy])
 }
 
-fn name(node: RecipeNodeId) -> SitedRef {
+fn name(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> SitedRef {
     // Read at the minting node: these fixtures are about the WIRE, and
     // none of them places geometry.
     crate::fixture::sited_ref(StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     })
 }
 
@@ -263,7 +268,7 @@ fn a_dimension_refusal_in_a_measured_definition_crosses_the_load_door_whole() {
     let doc = every_form();
     let value = crate::fixture::assertion_value(&doc, assertion(&doc));
     let text = save(&doc, Tol::witness()).expect("the document saves");
-    let (header, body_text) = text.split_once('\n').expect("a header line");
+    let (header, body_text) = crate::wire::header_and_body(&text);
     let mut body: serde_json::Value = serde_json::from_str(body_text).expect("a JSON body");
     let held = &mut body["snapshot"]["vars"][value.0.to_string().as_str()]["def"]["Defined"];
     assert!(!held.is_null(), "the web is a definition");

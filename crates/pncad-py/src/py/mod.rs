@@ -21,6 +21,7 @@ mod resolve;
 mod select;
 mod step;
 mod store;
+mod thread;
 mod trace;
 mod value;
 
@@ -612,9 +613,10 @@ pyo3::create_exception!(
      interval of its own (`slot_is_defined`). A `built` evaluation of \
      another document is `evaluation_of_another_document` at the \
      kernel's door; this door raises ValueError for it first.\n\n\
-     From the nominal build: a node does not build, so there is no \
-     build to prove an interval the same as (`witness_does_not_build`, \
-     `node` and `cause`), or the build was stopped (`stopped`).\n\n\
+     From the nominal build: a node does not build, or builds past a \
+     question that no reading answers, so there is no build to prove an \
+     interval the same as (`witness_does_not_build`, `node` and \
+     `cause`), or the build was stopped (`stopped`).\n\n\
      `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`, \
      `hi` and `analyzed`) and `more_than_one_axis_varies` (`varying`) \
      are the kernel's guards on its own derived document, and \
@@ -647,6 +649,43 @@ pyo3::create_exception!(
      `repeated_loop`: a block repeats the stated loop, once per value \
      of its index, so the handle names no one piece of it."
 );
+
+pyo3::create_exception!(
+    pncad,
+    ToleranceError,
+    PncadError,
+    "The environment sets a tolerance the kernel refuses, so this \
+     process has none to decide at. Every door that decides geometry \
+     raises it. Carries `variant` (`unparsable`, `invalid` or \
+     `below_floor`), `variable` (the environment variable, \
+     `CAD_TOLERANCE_EPS` or `CAD_AMBIGUITY_K`) and `raw` \
+     (the text it holds).\n\n\
+     Unset the variable to run at the default. Nothing is committed \
+     by a refusal, so a corrected environment is read by the next \
+     call."
+);
+
+/// **The run's tolerance, for a door Python calls**: Python cannot hold
+/// a [`Tol`](pncad::tolerance::Tol), so each door that decides geometry
+/// takes the run's here, and raises `ToleranceError` where the
+/// environment's is refused.
+pub(crate) fn run_tol() -> PyResult<pncad::tolerance::Tol> {
+    pncad::tolerance::try_witness().map_err(|e| {
+        Python::attach(|py| {
+            let text = |s: &str| pyo3::types::PyString::new(py, s).into_any().unbind();
+            typed_err(
+                py,
+                ErrorClass::Tolerance,
+                e.to_string(),
+                &[
+                    ("variant", text(crate::tags::tolerance_env_error_tag(&e))),
+                    ("variable", text(e.var)),
+                    ("raw", text(&e.raw)),
+                ],
+            )
+        })
+    })
+}
 
 /// Raise the exception class [`ErrorClass`] names, with `fields`
 /// attached as instance attributes.
@@ -791,6 +830,7 @@ fn raise_typed(
         ErrorClass::Mc => McRefusal::new_err(message),
         ErrorClass::Range => RangeRefusal::new_err(message),
         ErrorClass::StepHandle => StepHandleError::new_err(message),
+        ErrorClass::Tolerance => ToleranceError::new_err(message),
     };
     // Attaching attributes needs the instance, which materialises the
     // exception value; a failure here would itself be a Python error,
@@ -898,7 +938,8 @@ fn class_discriminant(class: ErrorClass) -> Option<ClassDiscriminant> {
         | ErrorClass::AnalysisPolicy
         | ErrorClass::Mc
         | ErrorClass::Range
-        | ErrorClass::StepHandle => None,
+        | ErrorClass::StepHandle
+        | ErrorClass::Tolerance => None,
     }
 }
 
@@ -966,6 +1007,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("McRefusal", py.get_type::<McRefusal>())?;
     m.add("RangeRefusal", py.get_type::<RangeRefusal>())?;
     m.add("StepHandleError", py.get_type::<StepHandleError>())?;
+    m.add("ToleranceError", py.get_type::<ToleranceError>())?;
 
     quantity::register(m)?;
     path::register(m)?;
@@ -973,6 +1015,7 @@ fn pncad_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     place::register(m)?;
     pose::register(m)?;
     doc::register(m)?;
+    thread::register(m)?;
     expr::register(m)?;
     select::register(m)?;
     readback::register(m)?;

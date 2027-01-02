@@ -1,44 +1,36 @@
 //! `demo_tour::tolerance`'s tests.
 
 mod tests {
-    use demo_tour::plate::{Plate, RADIUS_SIGMA, SPACING_HALF_WIDTH, WEB, WEB_BOUND, plate};
-    use demo_tour::tolerance::*;
-    use pncad::analysis::{AnalysisPolicy, McConfig, analyzed_box, drive, monte_carlo};
+    use demo_tour::plate::{CENTRE_HALF_WIDTH, Plate, RADIUS_SIGMA, WEB_BOUND};
+    use demo_tour::tolerance::jig_study;
+    use pncad::analysis::{AnalysisPolicy, McConfig, analyzed_box, monte_carlo};
     use pncad::document::{CancelToken, EvalOptions, ValuePayload, evaluate};
     use pncad::geom_core::Tol;
 
     /// The verdict bits a plate's assertion lands on: its nominal `f64`
-    /// verdict, the Monte Carlo lane's verdict tally and its population
-    /// of the asserted web, and — at the certifiable box — what the
-    /// requirement decides over the certified leaves, with its masses.
-    /// The pins, one per ε row CI gates (1e-6, the default 1e-9, the
-    /// least, keyed by `test_utils::eps_row`): the studies are built from `tol.eps()`, so their verdict
-    /// bits are a function of the row. At 1e-6 the Monte Carlo lane
-    /// leaves 24 of the real plate's samples unevaluated, where the
-    /// finer rows evaluate all of them. The least row was measured at
-    /// 1.37e-12.
-    const PINNED: [(&str, &str); 3] = [
+    /// verdict, and the Monte Carlo lane's verdict tally and its
+    /// population of the asserted web. The sizes are the shop's and not
+    /// ε's, so ε moves only which samples the lane leaves unevaluated: at
+    /// 1e-6 the escalation band is 0.01 mm wide and holds some, and the
+    /// default row and the least one share a pin. The rows are named by
+    /// `test_utils::eps_row`.
+    const PINNED: [(&[&str], &str); 2] = [
         (
-            "1e-6",
-            "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=482 violated=6 unevaluated=24 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=482 violated=6 unevaluated=24 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673090415105098 }; mc holds=512 violated=0 unevaluated=0 web 3f43a929d0544c58 3e33818d12ab46b9 3f43a90e02f5d8a0 3f43a948c8f04d5c 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
+            &["1e-6"],
+            "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=501 violated=6 unevaluated=5 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
+cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=501 violated=6 unevaluated=5 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512",
         ),
         (
-            "1e-9",
+            &["1e-9", "least"],
             "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246337605741 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a303c9eb1 3d93f96572a381d8 3f43a92a291e92cc 3f43a92a382a5808 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
-        ),
-        (
-            "least",
-            "real: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512\n\
-certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673246493470492 }; mc holds=512 violated=0 unevaluated=0 web 3f43a92a305529bb 3cfc057d4095337a 3f43a92a3052aab8 3f43a92a3057f1a0 512; leaves HOLDS over every certified leaf holds 3fefd3d2aadd38d5 violated 0000000000000000 unevaluated 0000000000000000",
+cut: nominal Holds Holds { measured: 4558673246493684320, bound: 4557750909289998842 }; mc holds=499 violated=13 unevaluated=0 web 3f438e85babb60ac 3f0e4e721371c0fa 3f3fb4c4f36116c8 3f47f8928a0e25e4 512",
         ),
     ];
 
-    fn verdict_bits(name: &str, p: &Plate, leaves: bool, tol: Tol) -> String {
+    /// The jig study's bits, at every ε: no sample falls under its floor.
+    const JIG: &str = "jig: nominal Holds Holds { measured: 4558673246493684320, bound: 4558212077891841583 }; mc holds=512 violated=0 unevaluated=0 web 3f43a3525565a412 3eefa2a87a2e7f99 3f4239c42c409da0 3f45392e4c9bf554 512";
+
+    fn verdict_bits(name: &str, p: &Plate, tol: Tol) -> String {
         let ev = evaluate::<f64>(
             &p.doc,
             None,
@@ -75,7 +67,7 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
                 .expect("the web has a row");
             (v.mean, v.sigma, v.min, v.max, v.measured)
         };
-        let mut line = format!(
+        format!(
             "{name}: nominal {nominal}; mc holds={} violated={} unevaluated={} web \
              {:016x} {:016x} {:016x} {:016x} {}",
             tally.holds,
@@ -86,69 +78,39 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             web.2.to_bits(),
             web.3.to_bits(),
             web.4
-        );
-        if leaves {
-            let verdict = drive(
-                &p.doc,
-                &analyzed,
-                &parallel(),
-                &pncad::document::Stop::default(),
-                tol,
-            )
-            .expect("the nominal builds");
-            let (decided, masses) =
-                requirement_over_leaves(&p.doc, &analyzed, &verdict, p.assertion, tol)
-                    .expect("the replays run to completion at the default member budget");
-            line.push_str(&format!(
-                "; leaves {} holds {:016x} violated {:016x} unevaluated {:016x}",
-                describe(&decided),
-                masses.holds.to_bits(),
-                masses.violated.to_bits(),
-                masses.unevaluated.to_bits()
-            ));
-        }
-        line
+        )
     }
 
-    /// **The plate's verdicts are the bits they were before a measure
-    /// became one primitive** (INTENT stage 2 test 13): the web is a
-    /// definition over the distance measure now, and every verdict
-    /// over it — nominal, Monte Carlo and per leaf — lands where the
-    /// measure's own arithmetic landed. Each ε row has its own pin
-    /// ([`PINNED`]).
+    /// **The plate's verdicts hold their bits** (INTENT stage 2 test 13):
+    /// the web is a definition over the distance measure, and its nominal
+    /// and sampled verdicts are pinned for the shop study, for the plate with
+    /// its holes cut, and for the jig study ([`PINNED`], [`JIG`]). What each
+    /// certified leaf of the jig study answers is held to the web's own
+    /// sums, in `demo-tour certified`.
     #[test]
     fn the_plate_verdicts_hold_their_bits() {
         let tol = Tol::witness();
-        let spread = tol.eps() / 64.0;
-        let (half, sigma) = (0.05 * spread, 0.2 * spread);
-        let worst = 2.0 * half + 2.0 * (3.0 * sigma);
-        let rss3 = 3.0 * ((2.0 * half / 3.0_f64.sqrt()).powi(2) + 2.0 * sigma.powi(2)).sqrt();
         let lines = [
-            verdict_bits("real", &demo_tour::plate::real_study(tol), false, tol),
+            verdict_bits("real", &demo_tour::plate::real_study(tol), tol),
             verdict_bits(
                 "cut",
-                &demo_tour::plate::cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol),
-                false,
-                tol,
-            ),
-            verdict_bits(
-                "certifiable",
-                &plate(half, sigma, WEB - 0.5 * (worst + rss3), tol),
-                true,
+                &demo_tour::plate::cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol),
                 tol,
             ),
         ]
         .join("\n");
-        println!("{lines}");
+        let jig = verdict_bits("jig", &jig_study(tol), tol);
+        println!("{lines}\n{jig}");
         let eps = tol.eps();
         let row = test_utils::eps_row(eps);
-        let Some((_, pinned)) = PINNED.iter().find(|(at, _)| *at == row) else {
+        let Some((_, pinned)) = PINNED.iter().find(|(at, _)| at.contains(&row.as_str())) else {
             panic!(
                 "no plate verdicts are pinned at eps={eps}: run this row with --nocapture \
                  and add the printed lines as that ε's pin"
             );
         };
         assert_eq!(lines, *pinned, "a plate verdict moved at eps={eps}");
+        assert_eq!(jig, JIG, "a verdict of the jig study moved at eps={eps}");
     }
 
     /// **The cut plate evaluates over its whole study box, no node
@@ -173,7 +135,7 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
         use pncad::document::{Evaluation, Node, NodeStanding};
         use pncad::geom_core::{Interval, Sym};
         let tol = Tol::witness();
-        let p = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
+        let p = cut_plate(CENTRE_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
         let analyzed = analyzed_box(&p.doc, &AnalysisPolicy::default());
         let opts = EvalOptions {
             param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),

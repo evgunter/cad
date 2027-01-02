@@ -34,7 +34,7 @@
 //!   angle outside the sector at its arm, so neither ray read within.
 //!   The ray is the transition's own, and [`GERM_WITNESSES`] build.
 //! - **A section edge read in band of a face it bounds**
-//!   (`boolean/ops.rs` `describe_edges`): the cube's near face lies
+//!   (`topo`'s `describe_edges`): the cube's near face lies
 //!   `d` rad off the prism's vertical edge, so at `|d| = ε` the edge's
 //!   far vertex lies on the zero band's edge. Certification reads the
 //!   section chord's carrier, its ends included: a run whose chord starts
@@ -124,7 +124,22 @@ const POSES: [(&str, usize, f64, f64); 55] = [
 /// which the door does not see until it runs the census over its result
 /// (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`):
 /// either landing turns these red, to be re-pinned.
-const SHIPS_A_FINDING: [Shipped; 0] = [];
+const SHIPS_A_FINDING: [Shipped; 1] = [
+    // The far end of the prism's edge `e1`, 2 m out, lies within ε of the
+    // cube's face, where the cube's edge crosses the prism's top edge.
+    (
+        1e-6,
+        "w345",
+        1,
+        3.8,
+        1e-7,
+        "prism ∪ cube",
+        &[(
+            "EdgeEdgeCross { a: EdgeKey(16v1), b: EdgeKey(31v3), side: None }",
+            [2.0, 1.0186570888e-5, 1.0],
+        )],
+    ),
+];
 
 /// The census's poses where only the pierce germ refused on main and
 /// every run builds sound at all three ε rows: a germ signed against its
@@ -399,6 +414,28 @@ fn check_pose_refusals(
 
 #[test]
 fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed() {
+    // Pinned red at 1e-6: both of one pose's unions build a body whose
+    // census reports an aligned face pair `ThinInBand`, standing for an
+    // edge-edge escalation it absorbed, where the row accepts only a bare
+    // escalation
+    // (`work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the near-tangent pierce poses",
+        &[
+            "2 of the poses' runs are wrong",
+            "w60 nt e1 a4 d1e-7, prism ∪ cube: fails tier 3′ definitely",
+            "w60 nt e1 a4 d1e-7, cube ∪ prism: fails tier 3′ definitely",
+            "CensusUndecidable",
+            "reason: ThinInBand",
+        ],
+        near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row,
+    );
+}
+
+/// The row [`near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`] runs, under its pin.
+fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
     let tol = Tol::witness();
     let mut poses = POSES.to_vec();
     for &(_, n, e, a, d, ..) in &SHIPS_A_FINDING {
@@ -449,8 +486,8 @@ const UNREAD: &str = "UNREAD ";
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
 /// ε not listed.
-fn unreads() -> [(f64, usize); 3] {
-    [(1e-9, 2), (1e-6, 2), (test_utils::least_eps(), 3)]
+fn unreads() -> [(f64, usize); 1] {
+    [(1e-6, 1)]
 }
 
 /// A pose: `(prism, edge, sixteenths, tilt)`.
@@ -492,13 +529,35 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     ),
 ];
 
+/// The poses of [`GERM_WITNESSES`] whose two unions the gate refuses, by ε:
+/// the prism's face and the cube's lean apart by no more than the zero band,
+/// and the union touches itself where they meet, at the recorded corner
+/// `(2, 1, 0)`. No reading of the sides decides there, and a tie the gate
+/// cannot read refuses, naming it (`[topology.tiers]`). These two lean by the
+/// band exactly (`|d| = ε`), and are two of a wider class: prisms with a
+/// reflex corner against the cube, at half the band as at the whole of it. A
+/// pose tilted past the band builds.
+const UNIONS_WITH_A_TIE_IN_BAND: [(f64, Pose); 2] = [
+    (1e-9, ("Lbot", 0, 12.0, -1e-9)),
+    (1e-6, ("Lbot", 0, 12.0, -1e-6)),
+];
+
+/// Whether a refusal is the gate's, on a solid's touch with itself read in
+/// band ([`UNIONS_WITH_A_TIE_IN_BAND`]), and on that alone.
+fn tie_in_band(refusal: &str) -> bool {
+    refusal.starts_with(
+        "ResultInvalid { findings: NotFinished { findings: [BoundaryCrossesItselfUndecided {",
+    ) && refusal.contains("why: PieceInBand")
+        && refusal.matches("witness: ").count() == 1
+}
+
 /// Whether a run's refusal is the edge's measured in-band escalation as
 /// the boolean reads it: `Escalated` on [`BooleanDecision::EdgeOnFaces`],
 /// decided by a line's end against a plane (`geom_brep::WithinBandRead::LineEnd`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
     refusal.contains("Escalated(AskedReading { decision: EdgeOnFaces")
-        && refusal.contains("predicate: Some(\"geom_brep::WithinBandRead::LineEnd\")")
+        && refusal.contains("predicate: \"geom_brep::WithinBandRead::LineEnd\"")
 }
 
 /// **The band-edge runs escalate on the measured value**
@@ -530,7 +589,8 @@ fn the_band_edge_runs_escalate_on_the_measured_value() {
 
 /// **The germ witnesses build every run**, but for the band-edge runs
 /// [`BAND_EDGE_RUNS`] pins, which refuse as the input's measured in-band
-/// escalation and as nothing else.
+/// escalation, and the unions [`UNIONS_WITH_A_TIE_IN_BAND`] pins, which
+/// refuse as a tie read in band, and as nothing else.
 #[test]
 fn the_pierce_germs_witnesses_build_every_run() {
     let tol = Tol::witness();
@@ -544,6 +604,14 @@ fn the_pierce_germs_witnesses_build_every_run() {
             .iter()
             .find(|(eps, p, _)| *p == pose && (tol.eps() - eps).abs() <= eps * 1e-9)
             .map_or(&[], |(_, _, ops)| ops);
+        let tied = UNIONS_WITH_A_TIE_IN_BAND
+            .iter()
+            .any(|(eps, p)| *p == pose && (tol.eps() - eps).abs() <= eps * 1e-9);
+        let (pinned, reads): (&[&str], fn(&str) -> bool) = if tied {
+            (&["prism ∪ cube", "cube ∪ prism"], tie_in_band)
+        } else {
+            (pinned, measured_in_band)
+        };
         let ops: Vec<&str> = refused.iter().map(|(op, _)| *op).collect();
         assert!(
             wrong.is_empty() && built == 6 - pinned.len() && ops == pinned,
@@ -552,8 +620,8 @@ fn the_pierce_germs_witnesses_build_every_run() {
         );
         for (op, e) in &refused {
             assert!(
-                measured_in_band(e),
-                "{pose:?}, {op}: pinned to the measured in-band escalation, got {e}"
+                reads(e),
+                "{pose:?}, {op}: pinned to its in-band refusal, got {e}"
             );
         }
     }

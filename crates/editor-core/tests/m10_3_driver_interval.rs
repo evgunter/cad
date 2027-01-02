@@ -117,7 +117,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -163,13 +163,16 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [len(0.5), height],
-            [len(1.0), len(0.0)],
-            [len(1.0), len(1.0)],
-            [len(0.0), len(1.0)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [len(0.5), height],
+                [len(1.0), len(0.0)],
+                [len(1.0), len(1.0)],
+                [len(0.0), len(1.0)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -212,11 +215,13 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                .expect("finite plate corners"),
+                .expect("finite plate corners")
+                .into(),
             LoopProgram::Circle {
                 centre: [len(1.0), len(1.0)],
                 radius: param("hole_r"),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -256,7 +261,7 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -1196,12 +1201,15 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon_expr([
-            [len(0.0), len(0.0)],
-            [len(1.0), len(0.0)],
-            [len(1.0), param("height")],
-            [len(-1.0), len(2.0)],
-        ])],
+        loops: vec![
+            LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [len(1.0), len(0.0)],
+                [len(1.0), param("height")],
+                [len(-1.0), len(2.0)],
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -1230,7 +1238,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 /// other way and fails on it, so it is a flip naming that decision at
 /// the profile; and a leaf that reaches zero, or the band about it, is
 /// refused for the leaf BUDGET, spent bisecting toward zero
-/// (`work/boxfinish/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
+/// (`work/leafrecord/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
 /// The flips this fixture carries above `height = 0.5` are another
 /// reading's, a pair gap.
 ///
@@ -1902,7 +1910,7 @@ fn a_witness_that_does_not_build_refuses_up_front() {
     );
     assert!(
         err.to_string().starts_with(&format!(
-            "the witness build refuses at {node}: {cause} — ",
+            "the witness build gives no answer at {node}: {cause} — ",
             node = editor_core::test_support::node_text(node)
         )),
         "{err}"

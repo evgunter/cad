@@ -329,7 +329,7 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     assert!(matches!(
         &events[0],
         PlacementEvent::PickLost {
-            row: 0,
+            row: viewer::placement::RowAt { row: 0, .. },
             side: MateSide::To,
             seat: MateSeat::One,
             ..
@@ -643,7 +643,7 @@ fn a_pick_on_a_union_of_instances_stands_on_the_member() {
     let doc = common::pin(
         &doc,
         union_copy,
-        &pncad::document::Frame::translation([0.0, UNION_SHIFT, 0.0]),
+        &editor_core::test_support::shift([0.0, UNION_SHIFT, 0.0]),
         &bench.opts(),
         tol,
     );
@@ -718,7 +718,7 @@ fn the_place_tool_reaches_an_instance_through_a_unions_name() {
     let doc = common::pin(
         &doc,
         union_copy,
-        &pncad::document::Frame::translation([0.0, UNION_SHIFT, 0.0]),
+        &editor_core::test_support::shift([0.0, UNION_SHIFT, 0.0]),
         &bench.opts(),
         tol,
     );
@@ -798,10 +798,13 @@ fn spun_post(session: &mut DocSession, bench: &asm::Bench) -> RecipeNodeId {
 /// The master entity a family member's pick names, from the `Member`
 /// qualifier its head carries; a pick on no member names it itself.
 fn master_face(pick: &FaceSelection) -> pncad::prelude::StableName {
-    match pick.name.path.first() {
+    let face = match pick.name.path.first() {
         Some(RoleSeg::Member { of, .. }) => (**of).clone(),
         _ => pick.name.clone(),
-    }
+    };
+    // Since PERF PR 11250 an instance marks every name of its copy, so the
+    // master's face is the part's name under that mark.
+    crate::fixture::unmarked(&face).clone()
 }
 
 /// **A ROTATED copy is a target whose rotation is applied once.** A
@@ -1317,7 +1320,13 @@ fn a_freshly_mated_copy_moves_only_by_the_snap() {
     .expect("the seat proposes");
     common::commit_mate(&mut session, proposal.op());
     let after = pose(&session);
-    for (c, (got, was)) in after.columns.iter().zip(&before.columns).enumerate() {
+    for (c, (got, was)) in after
+        .linear()
+        .to_cols_array()
+        .iter()
+        .zip(&before.linear().to_cols_array())
+        .enumerate()
+    {
         for r in 0..3 {
             assert!(
                 (got[r] - was[r]).abs() < 1e-12,
@@ -1327,11 +1336,11 @@ fn a_freshly_mated_copy_moves_only_by_the_snap() {
     }
     for i in 0..2 {
         assert!(
-            (after.translation[i] - before.translation[i]).abs() < 1e-12,
+            (after.origin().to_array()[i] - before.origin().to_array()[i]).abs() < 1e-12,
             "post_b keeps its {} : {:?} was {:?}",
             ["x", "y"][i],
-            after.translation,
-            before.translation
+            after.origin().to_array(),
+            before.origin().to_array()
         );
     }
     assert_faces_rest(&session, &post_top, &shelf_bottom, "the snapped seat");
@@ -1498,7 +1507,7 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         common::commit_mate(&mut session, proposal.op());
         let after = pose(&session);
         // Expected: least turn of R0·z onto +z, composed after R0.
-        let r0 = before.columns;
+        let r0 = before.linear().to_cols_array();
         let f = r0[2];
         let (c, k) = (f[2], [f[1], -f[0], 0.0]); // f × z
         let s = |e: [f64; 3]| -> [f64; 3] {
@@ -1512,14 +1521,15 @@ fn the_snap_moves_a_turned_copy_only_by_the_snap() {
         };
         let want: Vec<[f64; 3]> = r0.iter().map(|&col| s(col)).collect();
         let dcol = after
-            .columns
+            .linear()
+            .to_cols_array()
             .iter()
             .zip(&want)
             .flat_map(|(got, want)| got.iter().zip(want).map(|(g, w)| (g - w).abs()))
             .fold(0.0_f64, f64::max);
         let h = asm::POST_HEIGHT;
-        let p = |fr: &pncad::document::Frame| -> [f64; 3] {
-            [0, 1, 2].map(|i| fr.translation[i] + fr.columns[2][i] * h)
+        let p = |fr: &pncad::geom_core::RigidMotion<f64>| -> [f64; 3] {
+            [0, 1, 2].map(|i| fr.origin().to_array()[i] + fr.linear().to_cols_array()[2][i] * h)
         };
         let (pb, pa) = (p(&before), p(&after));
         let dxy = (pa[0] - pb[0]).abs().max((pa[1] - pb[1]).abs());
@@ -1783,7 +1793,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
     );
     let (doc, ev) = session.landed_pair().expect("landed");
     let refused = tool.proposal(doc, ev, tol);
-    let Err(PlacementError::KindDoesNotRead { row: 0, side, .. }) = refused else {
+    let Err(PlacementError::KindDoesNotRead { row, side, .. }) = refused else {
         panic!("its empty seat holds the draft: {refused:?}")
     };
     let seat = viewer::placement::MateSeat::One;
@@ -1793,7 +1803,7 @@ fn a_loaded_mate_with_an_empty_seat_holds_the_draft() {
         None => side.name().to_owned(),
     };
     assert_eq!(
-        PlacementError::SeatEmpty { row: 0, side, seat }.to_string(),
+        PlacementError::SeatEmpty { row, side, seat }.to_string(),
         format!("no mate 1 {role} picked yet")
     );
     // While the picture is behind, the draft waits and writes no bundle
@@ -2129,7 +2139,12 @@ fn a_change_made_while_a_strike_lands_follows_its_row() {
         "the kind chosen while it landed is on the old row 2"
     );
     assert!(
-        matches!(&dropped[..], [PlacementEvent::ChangeDropped { row: 0 }]),
+        matches!(
+            &dropped[..],
+            [PlacementEvent::ChangeDropped {
+                row: viewer::placement::RowAt { row: 0, .. }
+            }]
+        ),
         "the un-strike of the dropped mate is said: {dropped:?}"
     );
 }

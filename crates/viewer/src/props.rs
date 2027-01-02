@@ -917,9 +917,9 @@ impl SlotDriver {
             return Self::Literal;
         }
         let mut read: Vec<VarId> = Vec::new();
-        for (var, _) in refs {
-            if !read.contains(&var) {
-                read.push(var);
+        for held in refs {
+            if !read.contains(&held.var) {
+                read.push(held.var);
             }
         }
         Self::Expression {
@@ -1769,7 +1769,7 @@ pub fn shown_formula(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -
     let mut formula = doc.unparse(expr);
     let mut refs = Vec::new();
     expr.var_reads(&mut refs);
-    for (var, _) in refs {
+    for var in refs.into_iter().map(|read| read.var) {
         if doc.var_name(var).is_some() {
             continue;
         }
@@ -2035,8 +2035,9 @@ pub struct VariableRow {
 /// reads it (`Doc::written` replaces it by what it holds), so no door
 /// names it and a row for it would repeat every literal in the
 /// document. An anonymous index is not written away — a placement
-/// reads it as itself — so it has a row, spelled by its tag, for its
-/// doors to land on (`pane::properties::edit_doors`).
+/// reads it as itself — so it has a row, spelled as
+/// [`crate::nodes::UNNAMED_VARIABLE`], for its doors to land on
+/// (`pane::properties::edit_doors`).
 pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     let Some(held) = doc.var(var) else {
         return false;
@@ -2101,6 +2102,84 @@ pub struct SourceRow {
     pub body: String,
     /// The placements reading it.
     pub copies: usize,
+}
+
+/// **A table of threads or a thread's size**, as the variables pane lists
+/// it: what it is, in words. The pane shows it and edits neither.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThreadsRow {
+    /// The variable.
+    pub var: VarId,
+    /// Its name.
+    pub label: SpokenVar,
+    /// What it is: `23 threads, M1.6 to M24`; `M6 of threads: diameter
+    /// 6 mm, pitch 1 mm`, or in place of the lengths why it has none.
+    pub said: String,
+}
+
+/// Every table of threads and every thread's size, declaration order.
+pub fn threads_rows(doc: &Doc<ProfileProgram>) -> Vec<ThreadsRow> {
+    doc.var_ids()
+        .iter()
+        .filter_map(|&var| {
+            let def = doc.var(var)?.def();
+            let said = match (def.threads(), def.size()) {
+                (Some(table), _) => table_said(table),
+                (None, Some(def)) => size_said(doc, var, def),
+                (None, None) => return None,
+            };
+            Some(ThreadsRow {
+                var,
+                label: doc.spoken_var(var),
+                said,
+            })
+        })
+        .collect()
+}
+
+/// A table of threads in words.
+fn table_said(table: &pncad::document::ThreadTable) -> String {
+    match table.rows() {
+        [] => "no threads".to_owned(),
+        [one] => format!("1 thread, {}", one.name),
+        [first, .., last] => {
+            format!(
+                "{} threads, {} to {}",
+                table.rows().len(),
+                first.name,
+                last.name
+            )
+        }
+    }
+}
+
+/// The size `var`, defined by `def`, in words.
+fn size_said(doc: &Doc<ProfileProgram>, var: VarId, def: &pncad::document::SizeDef) -> String {
+    use pncad::document::{ThreadLength, ThreadSize};
+    let table = variable_label(doc, def.table());
+    let row = match def.size() {
+        ThreadSize::Row(name) => name,
+        ThreadSize::Written { diameter, pitch } => {
+            let (diameter, pitch) = (shown_formula(doc, diameter), shown_formula(doc, pitch));
+            return format!("diameter {diameter}, pitch {pitch}, of {table}");
+        }
+    };
+    let read = Expr::size_length(var, ThreadLength::Pitch);
+    let held = doc.var(def.table()).and_then(|held| held.def().threads());
+    let lengths = match evaluated(&read, Dimension::Length, doc.nominal_env()) {
+        Err(fault) => {
+            let speaker = pncad::document::Speaker::of(doc);
+            crate::nodes::said_in(doc, &pncad::document::Said(&fault, speaker).sentence())
+        }
+        Ok(_) => held
+            .and_then(|table| table.row(row))
+            .map_or_else(String::new, |row| {
+                let [diameter, pitch] = [row.diameter, row.pitch]
+                    .map(|length| shown_text(Some(length.unit().def()), length.meters()));
+                format!("diameter {diameter}, pitch {pitch}")
+            }),
+    };
+    format!("{row} of {table}: {lengths}")
 }
 
 /// Every NAMED source, declaration order: an anonymous one is its
@@ -2365,9 +2444,7 @@ pub fn slot_formula_edit(
 pub struct Offered {
     /// The variable accepting the offer makes the slot read.
     pub var: VarId,
-    /// How the offer names it: its name, or for an anonymous variable
-    /// the slot that reads it (`the depth of "base" (3fa9c1d2a0b1)`), as VR2
-    /// says an unnamed variable reads; its tag where no slot reads it.
+    /// How the offer names it ([`variable_label`]).
     pub label: String,
 }
 

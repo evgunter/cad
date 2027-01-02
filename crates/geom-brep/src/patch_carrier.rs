@@ -32,7 +32,8 @@
 //!   it, read here as the curve arms read it) turns those three into an
 //!   upper bound on the distance of every point of the cell from the
 //!   locus: `|f|/(ρ + R)` on a cylinder and its sphere twin, on a cone
-//!   the lesser of `|f|` over the generator lever `ρ cos α + z sin α`
+//!   the lesser of `|f|` over the generator lever `ρ cos α + w`, `w` the
+//!   axial part ([`cone_axial`](geom_core::canonical_form::cone_axial))
 //!   (where it decides positive) and `√|f|`, and `|f|` over the core-circle and
 //!   `(ρ + R)² − r²` levers on a torus. Each is an inequality at every
 //!   point of the cell, never a linearization.
@@ -46,7 +47,7 @@
 //! The cone's locus is the DOUBLE cone ([`geom::Surface::Cone`]'s
 //! complete locus), so both of its readings bound the distance and the
 //! lesser is taken (`projected::Locus::Carrier`): the lever
-//! `ρ cos α + |z| sin α` away from the apex, the apex root near it, where
+//! `ρ cos α + |w|` away from the apex, the apex root near it, where
 //! `|f|` is small and the lever is not.
 //!
 //! # Refusal
@@ -81,13 +82,20 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
         return f64::NAN;
     };
     let meters = match meters {
-        Meters::Cone { sin, cos, .. } => Meters::Cone { sin, cos, locus },
+        Meters::Cone {
+            radius, sin, cos, ..
+        } => Meters::Cone {
+            radius,
+            sin,
+            cos,
+            locus,
+        },
         other => other,
     };
     let Ok(data) = SurfaceCertData::new(
         patch.knots_u_f64_interim(),
         patch.knots_v_f64_interim(),
-        patch.weights_f64_interim(),
+        patch.weights(),
         &coords,
     ) else {
         return f64::NAN;
@@ -225,10 +233,10 @@ mod tests {
                 let center = frame.origin();
                 ((p - center).norm() - radius.get()).abs()
             }
-            Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
                 let (rho, h) = rho_h(p, apex, axis);
-                let (s, c) = slope.sin_cos();
+                let (s, c) = cone.slope().sin_cos();
                 // The two generator rays of the meridian half-plane.
                 let ray = |dir: (f64, f64)| {
                     let t = rho * dir.0 + h * dir.1;
@@ -284,10 +292,10 @@ mod tests {
 
     fn cone(half_angle: f64, apex: Point3<f64>) -> Surface<f64> {
         let (axis, u_ref) = y_axis();
-        Surface::Cone {
-            frame: geom::Frame::new(apex, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(apex, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     fn cylinder_z(radius: f64) -> Surface<f64> {
@@ -386,7 +394,33 @@ mod tests {
                 true,
             ),
         ];
-        for (what, patch, surface, on) in cases {
+        // Each cone again, held at a circle: the bound is the apex's.
+        let held: Vec<_> = cases
+            .iter()
+            .filter_map(|(what, patch, surface, on)| {
+                let cone = surface.cone()?;
+                let (frame, up) = (cone.apex_frame(), 0.6);
+                let circle = geom::Cone::at_circle(
+                    frame.with_origin(frame.origin() + frame.axis() * up),
+                    geom::Radius::fixture(up * cone.slope().get(), geom_core::Tol::witness()),
+                    cone.slope(),
+                );
+                let circle = Surface::Cone(circle);
+                let (one, other) = (
+                    patch_distance_sup(patch, surface),
+                    patch_distance_sup(patch, &circle),
+                );
+                assert!(
+                    one == other
+                        || (one - other).abs() <= 1e-12
+                        || (one.is_nan() && other.is_nan()),
+                    "{what}: {one:e} from the apex, {other:e} from a circle"
+                );
+                Some((*what, *patch, circle, *on))
+            })
+            .collect();
+        assert_eq!(held.len(), 5);
+        for (what, patch, surface, on) in cases.into_iter().chain(held) {
             let bound = patch_distance_sup(patch, &surface);
             // The oracle evaluates the patch at `f64`: its own rounding,
             // a few ulps of the patch's metre scale, is not a distance.

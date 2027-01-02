@@ -53,6 +53,7 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod exact_q;
 mod refusal;
+mod sketch_equations;
 mod span_fixtures;
 
 #[path = "a_circle_reads_its_standing_off_a_torus_to_its_own_digits.rs"]
@@ -75,6 +76,8 @@ mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
 mod a_point_reads_its_standing_off_a_sphere_to_its_own_digits;
 #[path = "a_remainder_is_known_only_to_its_bound.rs"]
 mod a_remainder_is_known_only_to_its_bound;
+#[path = "a_slope_that_rests_on_a_gap.rs"]
+mod a_slope_that_rests_on_a_gap;
 #[path = "a_slopes_sine_and_cosine_are_read_to_an_ulp.rs"]
 mod a_slopes_sine_and_cosine_are_read_to_an_ulp;
 #[path = "a_two_sided_reading_is_the_bands_alone.rs"]
@@ -228,6 +231,9 @@ test_utils::every_suite_file_is_aggregated!();
 
 #[path = "cert4r2_probes.rs"]
 mod cert4r2_probes;
+
+#[path = "homotopy.rs"]
+mod homotopy;
 
 #[path = "one_axis_weight_oracle.rs"]
 mod one_axis_weight_oracle;

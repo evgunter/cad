@@ -149,7 +149,11 @@ fn translate(r: &mut Recorder, input: RecipeNodeId, t: [Formula; 3]) -> RecipeNo
 
 fn prism(r: &mut Recorder, corners: &[(f64, f64)], height: f64) -> RecipeNodeId {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(corners.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(corners.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -205,11 +209,30 @@ fn notch_nodes(bound: f64, relation: AssertionRelation) -> Notch {
     let block_at = r.against(
         ell,
         block,
-        &editor_core::Frame::translation([0.0, 0.0, 1.0 + LIFT]),
+        &editor_core::test_support::shift([0.0, 0.0, 1.0 + LIFT]),
     );
     let assertion = r.insert(Node::clearance(
-        crate::fixture::sited_ref(fixture::fname(ell, RoleSeg::Cap(CapEnd::End))),
-        SitedRef::new(block_at, fixture::fname(block, RoleSeg::Cap(CapEnd::Start))),
+        crate::fixture::sited_ref(fixture::fname(
+            ell,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                ell,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        )),
+        SitedRef::new(
+            block_at,
+            fixture::fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
         bounds(relation, bound),
     ));
     Notch {
@@ -621,7 +644,9 @@ fn report_key_tells_two_budgets_apart() {
     );
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).expect("square"),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+                .expect("square")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -1367,7 +1392,8 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
                 (4.0e-3, 2.0e-3),
                 (-4.0e-3, 2.0e-3),
             ])
-            .expect("plate"),
+            .expect("plate")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -1379,10 +1405,13 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
     });
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [centre, len(0.0)],
-                radius: Formula::named(name(radius), Dimension::Length),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [centre, len(0.0)],
+                    radius: Formula::named(name(radius), Dimension::Length),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -1407,8 +1436,8 @@ fn the_tours_stop_two_assertion_reads_holds_where_the_caption_says_fails() {
         "hole_b_r",
     );
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
     let ev = eval_over::<f64>(&r.doc, None);
     let wall = |node: RecipeNodeId| {
         let mut faces = select_where(

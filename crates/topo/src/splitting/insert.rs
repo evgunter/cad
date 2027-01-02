@@ -57,9 +57,8 @@
 use geom_core::{Band, Decide, Real, Sign, Vec3};
 use slotmap::SecondaryMap;
 
-use super::{
-    NullEdgeRecord, PlaneSide, SectionGermFault, SectionGermReading, SplitPlane, SplitReduceError,
-};
+use super::{NullEdgeRecord, SectionGermFault, SectionGermReading, SplitPlane, SplitReduceError};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::chord_join::ApexRulingFault;
 use crate::entity::{HalfEdgeKey, VertexKey};
@@ -180,7 +179,6 @@ fn section_chords<T: Decide>(
         let across = normal.cross(t);
         let bends = [section_bend(a, t, across), section_bend(b, t, across)];
         match geom_brep::tied_germ_turn(normal, t, bends, arm, band) {
-            Ok(Sign::Zero) => Err(unordered(SectionGermFault::Coincident)),
             Ok(sign) => Ok(sign),
             Err(geom_brep::TiedGermsError::Singular) => Err(unordered(SectionGermFault::Singular)),
             Err(geom_brep::TiedGermsError::Lever(escalation)) => {
@@ -206,25 +204,28 @@ fn section_chords<T: Decide>(
         .collect();
     let rep = |g: usize| groups[g][0];
     // Counterclockwise about `normal` is clockwise about `−normal`.
+    let fault = |why: crate::star::OrderRefusal| match why.decision() {
+        GermOrderRead::Side | GermOrderRead::Order
+            if why.source().margin.rejected_sign() == Some(Sign::Zero) =>
+        {
+            unordered(SectionGermFault::Coincident)
+        }
+        GermOrderRead::Side | GermOrderRead::Order | GermOrderRead::Sense => {
+            escalated(SectionGermReading::Order, why.erased())
+        }
+    };
     let order = crate::star::germ_order(
         &reps,
         -normal,
         crate::star::Ties {
-            along: |i: usize, j: usize, _| {
-                Ok(curving(rep(j), rep(i), reps[i].1.min(reps[j].1))? == Sign::Positive)
+            along: |i: usize, j: usize, line: &crate::star::OneLine| {
+                let bends = curving(rep(j), rep(i), reps[i].1.min(reps[j].1));
+                let turn = line.ordered_by(bends.map(Some), fault)?;
+                Ok(turn == geom_core::NonzeroSign::Positive)
             },
             pair: |i: usize, j: usize, arm| Ok(Some(curving(rep(i), rep(j), arm)?.flip())),
         },
-        |why| match why.decision() {
-            GermOrderRead::Side | GermOrderRead::Order
-                if why.source().margin.rejected_sign() == Some(Sign::Zero) =>
-            {
-                unordered(SectionGermFault::Coincident)
-            }
-            GermOrderRead::Side | GermOrderRead::Order | GermOrderRead::Sense => {
-                escalated(SectionGermReading::Order, why.erased())
-            }
-        },
+        fault,
         band,
     )?;
     let groups: Vec<&Vec<usize>> = order.iter().map(|&g| &groups[g]).collect();
@@ -317,8 +318,8 @@ fn tangent_germ<T: Decide>(
 /// the germ is the ruling of the plane's section that lies inside the
 /// cut's sub-sector, `rays[c]` back to `rays[c + 1]`: one of the
 /// section's two rulings through the apex (or its one, where the plane
-/// is tangent), read off the same section table the join pairs the
-/// face's crossings along ([`crate::chord_join::wall_section`]), and
+/// is tangent), read off the section table over the sector's own face
+/// ([`crate::chord_join::wall_section`]), and
 /// turned onto the face's nappe. The walk subdivided the sector where
 /// the plane's side along its rulings turns, so the sub-sector's bounds
 /// lie on opposite sides and exactly one section ruling lies inside it;

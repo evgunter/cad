@@ -239,10 +239,12 @@ pub fn loop_windings<T: AtRestPolicy>(
 ///    A face a null edge holds open ([`held_open`]) is not derived: the
 ///    edge has no carrier to derive from, and the scaffold is tier 2's
 ///    finding at rest.
-/// 2. **A face that stores some of its rows** reports each gap
-///    ([`PcurveMintError::MissingCache`]), and the derivation's refusal
-///    where it refuses; the rows it does store are measured as a
-///    complete face's are, below.
+/// 2. **A face that stores some of its rows** says why the others are
+///    missing, once: the derivation's refusal where it refuses, and each
+///    gap ([`PcurveMintError::MissingCache`]) where the rows derive, are
+///    not owed, or are not derived at all (a face a null edge holds
+///    open). The rows it does store are measured as a complete face's are,
+///    below.
 /// 3. **Every stored row states its edge's interval**
 ///    ([`PcurveMintError::RowInterval`] where it does not — a row left
 ///    from before a split or a carrier swap) **and is re-certified**
@@ -319,25 +321,35 @@ pub(crate) enum TipReading {
 
 /// **A stored row certified at rest**, where the scalar certifies
 /// ([`geom_core::Real::certified`]): the finding is the row's, named by
-/// its half-edge. The record is not kept: the row holds its own.
+/// its half-edge.
 ///
 /// This helper exists to name the half-edge on the finding. Its one
-/// caller reports the refusal and builds nothing on it; it is not a
+/// caller reports the refusal and builds nothing on it, and hands the
+/// envelope of a row that certified to the embedding question alone; it is not a
 /// way to hold a half's refusal where
 /// `scripts/gates/certify-half-refusals-propagate.sh` does not read.
 fn row_at_rest<T: geom_core::Real>(
     half_edge: HalfEdgeKey,
     at_rest: geom_brep::RowAtRest<'_, T>,
-) -> Result<(), PcurveMintError> {
-    T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })?;
-    Ok(())
+) -> Result<HeldImage<T>, PcurveMintError> {
+    let held = T::certified(geom_brep::RowEnvelope(at_rest))
+        .map_err(|error| PcurveMintError::Certify { half_edge, error })?;
+    Ok(held)
 }
 
-/// [`validate_pcurves`]' findings, and the wrap tips its joint reading
-/// places off their face's chart singularity.
-pub(crate) struct PcurvePass {
+/// A row's envelope as it certified at rest, metres, held where the scalar
+/// certifies ([`geom_brep::RowEnvelope`]).
+pub(crate) type HeldImage<T> = <T as geom_core::Real>::Carries<f64>;
+
+/// [`validate_pcurves`]' findings, the wrap tips its joint reading
+/// places off their face's chart singularity, and each row's envelope.
+pub(crate) struct PcurvePass<T: geom_core::Real> {
     pub(crate) findings: Vec<PcurveMintError>,
     pub(crate) tips: Vec<TipOff>,
+    /// Each stored row's envelope, by its face and edge, at an enclosure
+    /// scalar: a point scalar's envelope is a rounded reading, and is not
+    /// handed on. A slit's edge has two.
+    pub(crate) images: Vec<(crate::entity::FaceKey, crate::entity::EdgeKey, HeldImage<T>)>,
 }
 
 /// **[`validate_pcurves`], with tier 3's wrap-tip rule read off the same
@@ -355,13 +367,14 @@ pub(crate) struct PcurvePass {
 /// escalation) is that finding's, and reports nothing here, so one joint
 /// is never refused twice.
 #[track_caller]
-pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> PcurvePass {
+pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> PcurvePass<T> {
     let tips_at = crate::validate::wrap_tips(body);
     let tip_at = |he: HalfEdgeKey| {
         let h = body.get_half_edge(he)?;
         (tips_at.get(h.start) == Some(&he)).then_some((h.edge, h.start))
     };
     let mut tips = Vec::new();
+    let mut images = Vec::new();
     let mut findings = Vec::new();
     for face in body.face_views() {
         let face_key = face.key();
@@ -393,11 +406,16 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 }
                 continue;
             }
-            findings.extend(stored.gaps.iter().map(|gap| PcurveMintError::MissingCache {
-                half_edge: gap.half_edge,
-            }));
-            if let Some(e) = refusal.filter(|e| !not_owed::<T>(e)) {
-                findings.push(e);
+            // One finding a cause: rows that cannot be derived are missing
+            // for the derivation's refusal, and rows that can are the
+            // producer's own gaps.
+            match refusal.filter(|e| !not_owed::<T>(e)) {
+                Some(e) => findings.push(e),
+                None => {
+                    findings.extend(stored.gaps.iter().map(|gap| PcurveMintError::MissingCache {
+                        half_edge: gap.half_edge,
+                    }));
+                }
             }
         }
         let cycles: Vec<Vec<HalfEdgeKey>> =
@@ -422,11 +440,17 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 // A report, and nothing more: the half's refusal joins
                 // this pass's findings and the pass goes on to the next
                 // row as it would have. Nothing is built, chosen or
-                // skipped on it (DL5.3), which is what lets a reporting
+                // skipped on the refusal (DL5.3), which is what lets a reporting
                 // pass hold it one level above `row_at_rest`'s `?`; a
-                // door that builds may not copy this shape.
-                if let Err(e) = row_at_rest(he, at_rest) {
-                    findings.push(e);
+                // door that builds may not copy this shape. A row that
+                // certified hands on its envelope, which no finding of
+                // tier 3 reads ([`crate::Tier3Facts::images`]).
+                match (row_at_rest(he, at_rest), T::WITNESS) {
+                    (Err(e), _) => findings.push(e),
+                    (Ok(held), geom_core::Witness::Exact) => {
+                        images.extend(body.get_half_edge(he).map(|h| (face_key, h.edge, held)));
+                    }
+                    (Ok(_), geom_core::Witness::Inexact) => {}
                 }
             }
         }
@@ -609,5 +633,9 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
             }
         }
     }
-    PcurvePass { findings, tips }
+    PcurvePass {
+        findings,
+        tips,
+        images,
+    }
 }

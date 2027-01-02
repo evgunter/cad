@@ -95,6 +95,9 @@ UNHASHABLE = {
     "`WrittenLength`, which folds `-0.0` and hashes",
     "Angle": "by design: `Length`'s reason, for the angle newtype; "
     "`WrittenAngle` is the authored record that keys",
+    "ThreadTable": "by design: `editor_core::ThreadTable` derives "
+    "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
+    "document holds a table as a variable, which is the key",
     "AnalysisPolicy": "by design: `editor_core::AnalysisPolicy` derives "
     "`PartialEq` and no `Hash`, and this class mirrors its derives. A "
     "policy is an argument to one run (E2: request configuration, never "
@@ -132,8 +135,8 @@ UNHASHABLE = {
     "`PartialEq` and `Eq` and no `Hash`, and this class mirrors its "
     "derives. Three counts read like a key, but the kernel reports a "
     "census beside the region it counted and never tallies by one",
-    "Frame": "by design: `editor_core::Frame` derives `PartialEq` and "
-    "no `Hash`, and this class mirrors its derives. A pose is a value "
+    "Frame": "by design: `geom_core::RigidMotion` has no `Hash`, and this "
+    "class compares by its `bit_eq`. A pose is a value "
     "the solver consumes, not a key it tallies by, and it bottoms out "
     "in `f64`",
     "Mate": "by design: `editor_core::Mate` derives `PartialEq` and no "

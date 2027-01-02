@@ -11,7 +11,7 @@ workspace = true
 [features]
 # Test-only. Five things ride it: the `test_support` module (the
 # suites' one reading of a reporting margin's upper end, `rigid`,
-# their one admission of a fixture map at the decided rigidity door,
+# their one door from a fixture's twelve numbers to a rigid motion,
 # and `fixture`, the one door a test's number enters a scalar by,
 # which `scripts/gates/from-f64-allowlist.sh` holds to this module),
 # `PatchSpans::cell_coeffs` (one Bernstein coefficient, read by
@@ -25,7 +25,9 @@ workspace = true
 # names, bit for bit, with no branch in the funnel when this is off;
 # and `sym::NodeRecord::read`, the reach of a record's `over` that
 # editor-core's node-store rows read; and `spline::restrictions`, the
-# count of a net's cuts that geom's, geom-brep's and topo's rows read.
+# count of a net's cuts that geom's, geom-brep's and topo's rows read;
+# and `Tol::witness`, a test's door to the run's tolerance, which panics
+# where a program's `Tol::try_witness` answers a refusal.
 # Enabled by the `test-support` of geom, geom-brep, topo, profile, sweep
 # and editor-core, and by their dev-dependencies here.
 test-support = ["dep:strum"]
@@ -58,7 +60,7 @@ probe = []
 # bound a document if a named identity residual WERE discharged — the
 # staged ceiling walk M10-9's reviews used to show that the two-hole
 # plate is four identity residuals from a macroscopic box
-# (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). Measuring
+# (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`). Measuring
 # that needs the funnel to pass one predicate at a time, which is
 # exactly what the funnel must never do in a run that decides anything.
 #

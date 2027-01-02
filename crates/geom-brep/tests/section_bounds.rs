@@ -76,10 +76,10 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 
 /// The cone of half-angle `alpha` about `z` with its apex at `(0, 0, 1)`.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// A point's distance from the surface, and the surface's unit normal
@@ -101,13 +101,13 @@ fn measure(s: &Surface<f64>, y: Point3<f64>) -> (f64, Vec3<f64>) {
             let v = y - center;
             ((v.norm() - radius.get()).abs(), v.normalize())
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let v = y - apex;
             let z = v.dot(axis);
             let radial = v - axis * z;
             let rho = radial.norm();
-            let (sa, ca) = slope.sin_cos();
+            let (sa, ca) = cone.slope().sin_cos();
             // The distance from each nappe's generator ray in the
             // meridian half-plane: the segment's foot, or the apex.
             let ray = |side: f64| {
@@ -1039,14 +1039,14 @@ fn a_long_arc_states_its_bounds_in_every_frame() {
         let by = Affine3::translation(Vec3::new(0.7, -0.4, 1.1))
             * Affine3::rotation_about_axis(Point3::origin(), axis, angle);
         let turned = |v: Vec3<f64>| by.transform_vec(v).normalize();
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 by.transform_point(p(0.0, 0.0, 1.0)),
                 turned(Vec3::unit_z()),
                 turned(Vec3::unit_x()),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(alpha),
-        };
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         let cut = plane(by.transform_point(p(d, 0.0, 0.0)), turned(Vec3::unit_x()));
         // The arc as one span: its end tangents cross on the vertex's far side,
         // and `y = d·sinh t` makes its weight `cosh t` at its ends.
@@ -1112,4 +1112,50 @@ fn a_needle_cones_section_near_its_apex_states_its_vertexs_angle() {
             &cone(alpha),
         );
     }
+}
+
+/// **An edge's tube answers how wide it is, and a point of the section is
+/// found only where there is one**: two crossing cylinders of radii 0.5 and
+/// 0.49 meet in two loops, whose nearest points stand `2·√(0.5² − 0.49²)`
+/// apart, about 0.2. Red if the radius reaches the other loop, if a curve off
+/// a wall has a tube, or if a point past the reach is answered as near.
+#[test]
+fn a_tube_answers_its_radius_and_a_section_point_its_place() {
+    let origin = p(0.0, 0.0, 0.0);
+    let (wide, thin) = (
+        cylinder(origin, Vec3::unit_y(), 0.5),
+        cylinder(origin, Vec3::unit_x(), 0.49),
+    );
+    let near = (0.25 - 0.49_f64.powi(2)).sqrt();
+    let edge = |up: f64| {
+        let at = |k: u32| {
+            let (z, y) = (core::f64::consts::PI * f64::from(k) / 256.0).sin_cos();
+            let (z, y) = (0.49 * z, 0.49 * y);
+            p((0.25 - z * z).sqrt(), y, z + up)
+        };
+        let points: Vec<_> = (0..=256).map(at).collect();
+        NurbsCurve3::interpolate(&points, 3).unwrap()
+    };
+    let radius = |curve: &NurbsCurve3<f64>, walls: (&Surface<f64>, &Surface<f64>)| {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        geom_brep::analytic_tube_radius(curve, curve.domain(), walls.0, walls.1, band)
+    };
+    let edge_on = edge(0.0);
+    let read = radius(&edge_on, (&wide, &thin)).unwrap();
+    assert!(1e-3 < read && read < 2.0 * near, "{read}");
+    assert!(
+        radius(&edge(1e-4), (&wide, &thin)).is_err(),
+        "off both walls"
+    );
+
+    let found = |x: f64| geom_brep::section_point_within(p(x, 0.0, 0.49), 0.01, &wide, &thin);
+    assert!(found(near) && found(near + 1e-3) && found(-near));
+    assert!(!found(near + 0.02) && !found(0.0));
+    let at_it = p(near, 0.0, 0.49);
+    let reaches = [0.0, -1.0, f64::NAN];
+    assert!(
+        reaches
+            .iter()
+            .all(|&r| !geom_brep::section_point_within(at_it, r, &wide, &thin))
+    );
 }

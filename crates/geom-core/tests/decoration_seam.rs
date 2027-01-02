@@ -56,7 +56,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::interval::certification::Certification;
-use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
+use geom_core::predicate::{Band, Decide, MarginDiag, OpenSign};
 use geom_core::spline::KnotVector;
 use geom_core::{CertifiedEnclosure, Interval, Real};
 
@@ -104,7 +104,7 @@ fn the_trv_fixture_is_nonempty_with_finite_endpoints() {
     assert_eq!((lo, hi), (0.0, 2.0), "fixture is not the clamped sqrt");
     assert!(matches!(
         x.sign_within(band()).map(|d| d.sign),
-        Err(Indeterminate {
+        Err(OpenSign {
             margin: MarginDiag::INVALID,
             ..
         })
