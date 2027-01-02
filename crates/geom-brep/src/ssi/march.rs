@@ -1725,7 +1725,7 @@ pub(crate) fn decide_transversality<const N: usize>(
 ///
 /// [`SsiError::TransversalityBand`] in the σ₂ sliver band (toward C7),
 /// [`SsiError::StepCollapsed`], [`SsiError::StepBudget`],
-/// [`SsiError::SelfCrossingLocus`], [`SsiError::Escalated`] for any
+/// [`SsiError::LocusNearItself`], [`SsiError::Escalated`] for any
 /// other in-band trilean, [`SsiError::StepUnusable`] when the step
 /// minted from the march speed cannot be taken,
 /// [`SsiError::SeedRefinementFailed`] when the seed will not settle
@@ -2037,7 +2037,7 @@ where
                     ) {
                         Ok(Sign::Positive) => {}
                         Ok(Sign::Zero | Sign::Negative) => {
-                            return Err(SsiError::SelfCrossingLocus {
+                            return Err(SsiError::LocusNearItself {
                                 cos_phi,
                                 arc_length: arc,
                             });

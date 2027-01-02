@@ -185,7 +185,8 @@ use crate::expr::Dimension;
 use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
 use crate::names::{
-    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
+    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RegionRef, RoleSeg, SegRewrite,
+    StableName,
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
@@ -2709,6 +2710,16 @@ impl SegRewrite for Remapping<'_> {
                 member,
             },
             ProfileVertexRef::Section { .. } => v,
+        })
+    }
+
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Self::Error> {
+        Ok(match r {
+            RegionRef::Drawn { step, member } => RegionRef::Drawn {
+                step: self.step(step)?,
+                member,
+            },
+            RegionRef::Section => r,
         })
     }
 
@@ -6488,13 +6499,13 @@ mod remap_keeps_the_kind {
             kind,
             node: RecipeNodeId::new(0, 0),
             path: vec![
-                RoleSeg::Cap(CapEnd::End),
+                RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
                 RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: NameRef::new(StableName {
                         kind: EntityKind::Edge,
                         node: RecipeNodeId::new(0, 1),
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                     }),
                 },
             ],
@@ -6566,13 +6577,13 @@ mod a_miss_two_segments_down_is_not_the_outer_name {
             kind,
             node: OUTER,
             path: vec![
-                RoleSeg::Cap(CapEnd::End),
+                RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section),
                 RoleSeg::From {
                     read: crate::names::FOLD_A,
                     of: NameRef::new(StableName {
                         kind: EntityKind::Edge,
                         node: INNER,
-                        path: vec![RoleSeg::Cap(CapEnd::Start)],
+                        path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                     }),
                 },
             ],
@@ -6651,7 +6662,7 @@ mod a_remap_that_reorders_ids_republishes_the_canonical_form {
         StableName {
             kind,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         }
     }
 
@@ -6917,7 +6928,7 @@ mod remap_a_run {
         NameRef::new(StableName {
             kind: EntityKind::Edge,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         })
     }
 

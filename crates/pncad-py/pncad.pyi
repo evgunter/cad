@@ -2518,7 +2518,12 @@ class Frame:
     # identity rather than being folded into `0.0`. No `__hash__`: the
     # kernel's `RigidMotion` has no `Hash`.
 
-_MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
+_CellRef: TypeAlias = tuple[NodeId | Var | IndexedRead, str]
+"""A cell, by where it is read and its name there: a node, read at its
+one output, one of several outputs (`Doc.output(node, port)`), or one
+member of a family (`xs[i]`)."""
+
+_MeasureRef: TypeAlias = _CellRef | PoseDef | Var
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
@@ -2531,9 +2536,11 @@ class MeasurePrimitive:
     `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
-    and the node its carrier is READ AT; or `(xs[i], name)`, one member
-    of a family by the member's own name. A text that is not a name
-    raises ValueError here.
+    and the node its carrier is READ AT; or `(doc.output(node, port),
+    name)` for a node with several outputs, such as a revolve or a screw
+    (the node alone refuses `ambiguous_output` at insert); or
+    `(xs[i], name)`, one member of a family by the member's own name. A
+    text that is not a name raises ValueError here.
     """
 
     @staticmethod
@@ -2549,7 +2556,7 @@ class MeasurePrimitive:
 
     @staticmethod
     def angle(
-        a: tuple[NodeId | IndexedRead, str], b: tuple[NodeId | IndexedRead, str]
+        a: _CellRef, b: _CellRef
     ) -> MeasurePrimitive:
         """The angle between two referenced entities — an angle. Each
         reference names a face or an edge (another kind refuses
@@ -2584,7 +2591,7 @@ class MeasurePrimitive:
         reference that is no body refuses `slot_var_kind` at insert."""
 
     @staticmethod
-    def diameter(of: tuple[NodeId | IndexedRead, str] | Var) -> MeasurePrimitive:
+    def diameter(of: _CellRef | Var) -> MeasurePrimitive:
         """The diameter of what is round — a `Length`: twice the radius
         of a cylinder's or a sphere's face, or of a circular edge, whole
         or a part of its turn. A face or an edge that is not round
@@ -2607,7 +2614,7 @@ class MeasurePrimitive:
     ) -> (
         tuple[_MeasureRef, _MeasureRef]
         | tuple[NodeId | Var | IndexedRead]
-        | tuple[tuple[NodeId | IndexedRead, str] | Var]
+        | tuple[_CellRef | Var]
     ):
         """The references, in ARGUMENT order and as they were passed
         — a gap's pair reads `(outer, inner)` and is not re-sorted, a
@@ -2679,7 +2686,9 @@ class Node:
         (`SweepMotion.path`), or along a screw (`SweepMotion.screw`),
         which makes a spring, a threaded rod or a twisted bar. The
         section is a profile, or, for a screw it stands around, a path.
-        The body lies in the section's coordinates.
+        The body lies in the section's coordinates. A sweep along a screw
+        has a second output, `Doc.output(sweep, 1)`: the axis it turns
+        about, which other nodes read. One along a path has none.
 
         The motion's refusals arrive at `evaluate` as `EvaluationError`
         `kind` `path_sweep` or `screw_sweep`."""
@@ -2892,7 +2901,7 @@ class Node:
         frame: _Operand, faces: list[tuple[_BodyArg, str]], outline: Chain | list[Chain]
     ) -> Node:
         """A profile drawn on `frame`, tracing `faces`: its chain (a
-        `Chain`, or a list of them, outer first) reads the trace of each
+        `Chain`, or a list of them, in any order) reads the trace of each
         face, by its place in `faces`, in the frame's xy plane — a run
         onto a crossing (`TraceTarget.on_trace`), a heading along the
         trace (`Chain.along_trace`). `frame` is a frame pose of a body's
@@ -3198,8 +3207,8 @@ class Node:
 
     @staticmethod
     def clearance(
-        a: tuple[NodeId | IndexedRead, str],
-        b: tuple[NodeId | IndexedRead, str],
+        a: _CellRef,
+        b: _CellRef,
         *,
         at_least: Optional[Formula] = None,
         at_most: Optional[Formula] = None,
@@ -3210,7 +3219,8 @@ class Node:
         and never a value — the minimum distance is not computed, and no
         formula reads it.
 
-        Each seat is a `(node, name)` pair: a BODY name selects every
+        Each seat is a `(node, name)` pair, or `(doc.output(node, port),
+        name)` for a node with several outputs: a BODY name selects every
         face of that body, a FACE name the one. An edge or a vertex
         refuses when the node is inserted (`slot_var_kind`).
 
@@ -4998,8 +5008,9 @@ class Doc:
 
     def pieces(self, profile: NodeId) -> list[list[Piece]]:
         """The piece every canonical segment of the profile at
-        `profile` is, one list per canonical loop (0 the outer loop,
-        then the holes in description order), one piece per canonical
+        `profile` is, one list per canonical loop (each region's
+        outer loop, then its holes, the regions in the order their
+        outer loops are written in), one piece per canonical
         segment in the loop's canonical traversal from its authored
         start — under the document's current parameter values.
 
@@ -5457,7 +5468,7 @@ class Doc:
         gives, as one profile node in `body`'s space; nothing is
         placed. `outline` is a `ClosedLoop` (as `Node.profile` takes
         one) or a traced `Chain` (as `Node.drawn_profile` takes one),
-        or a list of them, outer first; `traced` is the faces of that
+        or a list of them, in any order; `traced` is the faces of that
         space a chain reads the trace of, each `(body, name)`, by its
         place in the list. `face` is opaque name text from
         `Evaluation.all_faces` / `select`; on one member of a family,

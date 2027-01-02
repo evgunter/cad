@@ -659,13 +659,18 @@ axis and how the section stands to it:
   twisted bar.
 
 The axis is a line in the section's own coordinates, written as a
-revolve's is.
+revolve's is. It is also the sweep's second output, `doc.output(rod, 1)`,
+which a mate reads to set a nut on a rod, so a read of the body names it:
+`doc.output(rod, 0)`. A face, an edge or a vertex of the body is named the
+same way: a revolve or a screw takes `(doc.output(rod, 0), name)` wherever
+a node with one output takes `(node, name)`.
 
 ```python
 import math
 
-from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
-from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+from pncad import Doc, DocEdit, EntityKind, EvaluationError, GeomPred, MeasurePrimitive
+from pncad import NamePat, Node, Pose2Def, ScrewStance, Selector, Settle, SurfaceKind
+from pncad import SweepMotion, evaluate, mm, start
 
 doc = Doc()
 axis = Pose2Def.moved("y")
@@ -697,6 +702,13 @@ climb = (
 thread = doc.insert(Node.path(climb))
 rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Its two ends, named in its body, are as far apart as it is long.
+body = doc.output(rod, 0)
+faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+ends = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Plane)])
+long = doc.insert(Node.measure(MeasurePrimitive.distance(*((body, end) for end in ends))))
+assert abs(evaluate(doc).value(long).measure().value - 5e-3) < 1e-9
 
 # Climbing no more than the wire is tall, one turn runs into the next.
 doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
@@ -1262,11 +1274,11 @@ assert doc.bit_eq(loaded), "the load is bit-identical, not merely close"
 The same document always evaluates to the same bits (DESIGN
 `[determinism]`).
 
-### A profile with holes
+### A profile with holes, or in several parts
 
-A profile is a list of loops, the outer boundary first and then the
-holes. Whether the holes lie inside and no two loops cross is checked
-when the profile is evaluated.
+A profile is a list of loops, in any order. A loop inside another is a
+hole in it, and a loop inside a hole is an island of its own. Whether
+any two loops cross or touch is checked when the profile is evaluated.
 
 ```python
 import math
@@ -1292,17 +1304,31 @@ body.validate()
 area = 6.0 * 3.0 - 2.0 * math.pi * 0.7 * 0.7
 assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 0.6 * area) < 1e-12
 
-# Two disjoint circles are not an outline and its hole. The kernel
-# says so when the profile evaluates; neither the binding nor the edit
-# door, which reads no value, pre-empts it.
+# Loops that stand apart are regions of one profile, so a word is
+# sketched once and extruded once. The body holds a solid per region.
 other = Doc()
 pair = other.insert(
     Node.profile(
         [circle((0 * m, 0 * m), 1 * m), circle((5 * m, 0 * m), 1 * m)],
     )
 )
+pegs = other.insert(Node.extrude(pair, Formula.length_in(0.5, m)))
+body = evaluate(other).value(pegs).body()
+body.validate()
+volume = body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+assert abs(volume - 2.0 * math.pi * 0.5) < 1e-12
+
+# Circles that cross bound no regions. The kernel says so when the
+# profile evaluates; neither the binding nor the edit door, which reads
+# no value, pre-empts it.
+crossed = Doc()
+pair = crossed.insert(
+    Node.profile(
+        [circle((0 * m, 0 * m), 1 * m), circle((1 * m, 0 * m), 1 * m)],
+    )
+)
 try:
-    evaluate(other).value(pair)
+    evaluate(crossed).value(pair)
     raise AssertionError("that profile should not have validated")
 except EvaluationError as refusal:
     assert refusal.kind == "profile"
@@ -1917,8 +1943,8 @@ body that it changes has the name that it had before.
 
 A *piece* is what one step of the profile drew. Every authoring call
 hands back its step as `.step`. With `h = call.step`,
-`doc.piece(profile, loop, h.leg)` names the piece. Loop 0 is the outer
-one, and the holes follow in order. A leg has `.leg`. A fillet has
+`doc.piece(profile, loop, h.leg)` names the piece. Loops count from 0,
+in the order the profile was given them. A leg has `.leg`. A fillet has
 `.run_in` and `.arc`, and `.run_out` where its arrival is an arc. A
 `circle`, `circle_split`, `ellipse` or `rectangle` has `.piece(k)`. The straight
 run after a fillet is the `.leg` of the step that draws it.

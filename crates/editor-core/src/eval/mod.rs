@@ -1297,20 +1297,22 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
     /// # Errors
     ///
     /// A port its members hold no body at (a measure's, an assertion's,
-    /// a profile's or a datum's family, or a family of bodies' port 1)
-    /// refuses as the operand it is not, in its own word. Nothing else
-    /// refuses here: a family whose names do not gather failed when it
-    /// was made.
+    /// a profile's or a datum's family, or an axis or a space beside its
+    /// members' bodies) refuses as the operand it is not, in its own word.
+    /// Nothing else refuses here: a family whose names do not gather
+    /// failed when it was made.
     pub fn bodies(&self, port: u8) -> Result<&FamilyBodies<T>, NodeErrorKind> {
-        let slot = self.gathered.0.get(usize::from(port)).unwrap_or_else(|| {
-            unreachable!(
-                "node {:?}: a family's port {port} past a split's two",
-                self.node
-            )
-        });
-        if let Some(bodies) = slot.get() {
+        let slot = self.gathered.0.get(usize::from(port));
+        if let Some(bodies) = slot.and_then(|slot| slot.get()) {
             return Ok(bodies);
         }
+        // Beside its members' bodies: a revolve's axis, a split's tool, an
+        // operation's space.
+        let ports = self.ports();
+        let beside = !ports.is_empty() && !ports.contains(&port);
+        let Some(slot) = slot.filter(|_| !beside) else {
+            return Err(wire::not_of_bodies(self));
+        };
         let gathered = wire::gather_bodies(self, port)?;
         Ok(slot.get_or_init(|| gathered))
     }
@@ -3024,9 +3026,10 @@ pub enum NodeErrorKind {
     /// "Constructing a coincidence"; [`crate::trace`]), naming the step
     /// and the traced face.
     Trace(crate::trace::TraceRefusal),
-    /// The extrude op refused.
+    /// The extrude op refused. A loop it names is the profile's written
+    /// one ([`ProfilePieces::written_loop`]).
     Extrude(ExtrudeError),
-    /// The revolve op refused.
+    /// The revolve op refused, its loops as [`Self::Extrude`]'s.
     Revolve(RevolveError),
     /// A TUBE door refused — the solid door's or the hollow door's.
     ///
@@ -3118,9 +3121,12 @@ pub enum NodeErrorKind {
     },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
-    /// Euler assembly, pcurve mint, stacking orientation.
+    /// Euler assembly, pcurve mint, stacking orientation. A loop it
+    /// names is one of every section, and is numbered as the first
+    /// section's profile writes it.
     Loft(sweep::LoftError),
-    /// The path sweep refused ([`PathSweepRefusal`]).
+    /// The path sweep refused ([`PathSweepRefusal`]), its loops as
+    /// [`Self::Extrude`]'s.
     PathSweep(PathSweepRefusal),
     /// The screw sweep refused ([`ScrewSweepRefusal`]).
     ScrewSweep(Box<ScrewSweepRefusal>),
@@ -11969,6 +11975,14 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             role(h, *r);
         }
     };
+    let region = |h: &mut SegFeed<'a>, r: &crate::names::RegionRef| match r {
+        crate::names::RegionRef::Drawn { step, member: at } => {
+            member(h, at);
+            h.write_tag(1);
+            h.write_id(step.0);
+        }
+        crate::names::RegionRef::Section => h.write_tag(2),
+    };
     // A run of pieces: one piece feeds as that piece, so a one-piece
     // run digests as the bare locator did; several feed under a tag no
     // locator starts with, then the count and the pieces.
@@ -12040,8 +12054,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
     h.write_tag(seg_content_tag(SegTag::of(seg)));
     match seg {
         RoleSeg::OutputBody => {}
-        RoleSeg::Cap(c) => {
+        RoleSeg::Cap(c, r) => {
             h.write_tag(cap(*c));
+            region(h, r);
         }
         RoleSeg::Lateral(r) => {
             run(h, r);
@@ -12136,8 +12151,9 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.write_tag(mer(*m));
             pv(h, v);
         }
-        RoleSeg::RevolveCap(m) => {
+        RoleSeg::RevolveCap(m, r) => {
             h.write_tag(mer(*m));
+            region(h, r);
         }
         RoleSeg::Pole(v) => {
             pv(h, v);
@@ -13040,8 +13056,56 @@ mod name_feed_tests {
         StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, node),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         }
+    }
+
+    /// **Caps over two regions key apart**, by the step that opens each
+    /// and by its member. The key's other inputs are not enough to tell
+    /// two selections of one body apart: only the ids that the naming
+    /// key adds would, and an equal content key says equal content.
+    #[test]
+    fn a_caps_region_is_in_its_key() {
+        use crate::RegionRef::{Drawn, Section};
+        use crate::names::MeridianEnd;
+        use crate::node::StepId;
+        let step = |n| StepId::new(0, n);
+        let k = crate::VarId::new(1, 9);
+        let regions = [
+            Section,
+            Drawn {
+                step: step(3),
+                member: Vec::new(),
+            },
+            Drawn {
+                step: step(4),
+                member: Vec::new(),
+            },
+            Drawn {
+                step: step(3),
+                member: vec![(k, 0)],
+            },
+            Drawn {
+                step: step(3),
+                member: vec![(k, 1)],
+            },
+        ];
+        let keys: std::collections::BTreeSet<ContentKey> = regions
+            .iter()
+            .flat_map(|r| {
+                [
+                    RoleSeg::Cap(CapEnd::End, r.clone()),
+                    RoleSeg::RevolveCap(MeridianEnd::End, r.clone()),
+                ]
+            })
+            .map(|seg| {
+                key(&StableName {
+                    path: vec![seg],
+                    ..leaf(1)
+                })
+            })
+            .collect();
+        assert_eq!(keys.len(), 2 * regions.len());
     }
 
     /// `name` one level deeper, held in turn by each shape a segment
