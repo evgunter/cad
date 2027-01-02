@@ -36,14 +36,33 @@ a root off its crossing:
 2. **The coefficients round.** They are differences of terms in `R²` and `R⁴`,
    which moves a root by about `u·R²/r`, by estimate, whatever the sine.
 
-**What comes of it** (`point_in_solid`, on main and on PR 11880's head alike, at
-R/r about 300 with the ray within an ε or so of square to the axis):
+**What comes of it** (`point_in_solid`, at R/r about 300 with the ray within an ε
+or so of square to the axis):
 
-- a plain ring and a point 12 ε to 60 ε off its outer side: 95 of 600 read wrong
-  at the least ε and 69 of 600 at 1e-9;
-- a ring-shaped cavity with a second 12 ε to 60 ε clear of it, and a point deep in
-  the first: 62 of 400 and 40 of 400;
-- at R/r about 100, 1 of 300 at each. At R/r about 30, none of 1,200. At 1e-6 none.
+- **a plain ring** and a point 12 ε to 60 ε off its outer side: 95 of 600 read
+  wrong at the least ε and 69 of 600 at 1e-9, on main and with PR 11880 alike. At
+  R/r about 100, 1 of 300 at each; at about 30, none of 1,200; at 1e-6 none;
+- **a ring-shaped cavity beside a flat-sided one** 12 ε to 60 ε clear of it, and a
+  point deep in the first: 62 of 400 on main at the least ε. PR 11880 reads all
+  400 right, since the flat side's own root is good;
+- **a ring-shaped cavity beside its own twin**, as far clear: both crossings are
+  misplaced, so PR 11880 can show a false order. The wrong points are not close to
+  a surface: one is 0.4 mm deep in the cavity.
+
+  | ε | R/r about | points | main wrong | with PR 11880 |
+  |---|---|---|---|---|
+  | least | 100 | 400 | 19 | 0 |
+  | least | 300 | 400 | 142 | 49 |
+  | least | 1,000 | 400 | 172 | 145 |
+  | 1e-9 | 100 | 400 | 19 | 0 |
+  | 1e-9 | 300 | 400 | 110 | 31 |
+  | 1e-9 | 1,000 | 400 | 36 | 26 |
+
+  No point that main reads right is wrong with PR 11880. One of them, from the
+  second review's probe (`ring 1 400 300 0 0 1` at the least ε; the probe and its
+  table are described in `review/solid-contain-order/report-2.md` at
+  `ef64f622d5`): R 1.7583, r 4.701e-3, the twin 12.6 ε clear, the point 3.0e8 ε
+  inside, read `In`.
 
 No Boolean was found that a ring gets wrong; the reviewer's check of them was too
 weak to say either way.
@@ -56,6 +75,13 @@ distance to the torus, read at the point: `hypot(ρ − R, z) − r`, a length t
 cancels nothing of the ring's size. So a root is placed on that distance, near
 the quartic's, with `q̂` never dropped; and at an enclosure what is returned is
 shown to hold the crossing.
+
+**It has to pass** the twin rings above, all read right; and the torus joins
+`every_root_but_a_toruss_is_placed_on_its_own_carrier`
+(`topo::solid_contain::along::rows`), which holds every other door's root to half
+an ε of its own carrier. With the torus let in as the row draws it now, `R/r` from
+1.1 to 4, it is red at the least ε alone; so it joins with thin rings drawn too,
+`R/r` to 1,000.
 
 `line-torus-coefficients-lose-a-shallow-crossing-to-their-formation` is the
 same formation, for the count alone.

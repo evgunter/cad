@@ -938,6 +938,28 @@ pub fn line_torus_roots<T: Decide>(
     }
 }
 
+/// **Where a line's distance off a ring torus may turn**: the advances, in
+/// order, at which the quartic [`line_torus_roots`] solves is stationary,
+/// so between two neighbours it takes each value at most once. They are
+/// places, computed at the values' middles, and prove nothing: a reader
+/// decides on the surface at each. A pair of turns too close for the
+/// cubic to tell apart is left out, the quartic being flat between them.
+#[must_use]
+pub fn line_torus_turns<T: Decide>(
+    line: geom::Line<T>,
+    torus: geom::Line<T>,
+    major_radius: T,
+    minor_radius: T,
+) -> Vec<f64> {
+    let quartic = LineTorusQuartic::of(line, torus, major_radius, minor_radius);
+    let place = |x: T| x.middle().unwrap_or(f64::NAN);
+    let shift = place(quartic.shift);
+    crate::quartic::depressed_quartic_turns(place(quartic.p), place(quartic.q_hat))
+        .into_iter()
+        .map(|y| y - shift)
+        .collect()
+}
+
 /// **The depressed quartic [`line_torus_roots`] solves**: its
 /// coefficients `p`, `q̂`, `s` (that function's docs) and the shift
 /// `b = (q − c)·d` it was depressed by (`t = y − b`).
