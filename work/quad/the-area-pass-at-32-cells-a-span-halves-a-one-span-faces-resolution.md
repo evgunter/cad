@@ -37,10 +37,13 @@ usually ten times narrower or more. It is of second order without a kink,
 since it takes the root out: `|M| = (|M|²/σ + σ)/2 − (|M| − σ)²/(2σ)`.
 What is left of this row is the polynomial lane, and the cells that the
 rule declines.
-## Since `quad/area-refines` (2026-12-26)
 
-**The area half is answered.** The pad of a whole cell takes the mean distance
-from its middle and not the greatest, which halves it at the same cells and
-the same work (`cell_mean_reach`, `props/quad/cells.rs`), and a question that
-waits on the area refines it. What is left open is the last section's: the
-flux's hull blocks at four a span.
+## The polynomial half, and the cells that the rule declines (`quad/area-refines`, 2027-01-02)
+
+The pad of a whole cell takes the mean distance from its middle and not the
+greatest, which halves it at the same cells and the same work
+(`cell_mean_reach`, `props/quad/cells.rs`), and a question that waits on the
+area refines it, block by block. A cell that the high-order rule serves is one
+block, and halves by that rule (`AreaSource::by_rule`,
+`props/quad/area_blocks.rs`). What is left is the last section's: the flux's hull
+blocks at four a span.

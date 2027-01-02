@@ -2,7 +2,9 @@
 id: a-converged-face-takes-most-of-a-measurements-budget
 kind: issue
 title: A face with nothing left to gain takes most of a measurement's budget, and the face that is wide stops a round short
-status: open
+status: closed
+closed: 2027-01-02
+branch: quad/area-refines
 opened: 2026-12-26
 priority: P1
 cost: M
@@ -60,3 +62,23 @@ The measure is the three poses above within the suites' budget, and
 `crates/topo/tests/a_conic_torus_whole_and_as_tiles_spend_alike.rs`.
 `the-one-cell-lanes-spend-by-how-their-surface-is-cut` is another cause of
 uneven spending: the cost of a round by the number of trim edges.
+
+## Closed (2027-01-02, `quad/area-refines`)
+
+A step takes whole ranks down to an eighth of the best yield and no further
+(`geom_brep::props::quad::batch_end`), and nothing that was spent enters it. So
+the cap, whose next round buys next to nothing, is left where it is.
+
+The three poses, asked the suites' resolution within their budget at ε 1e-9,
+work past the reading:
+
+| `y` | pole | main of 2027-01-02 | this branch |
+|---|---|---|---|
+| -0.04 | `x` / `z` | met, 18.6 M / 25.1 M | met, 17.6 M / 18.4 M |
+| 0.035 | `x` / `z` | met, 18.6 M / 25.3 M | met, 17.6 M / 18.4 M |
+| 0.05 | `x` / `z` | met, 18.6 M / 24.7 M | met, 17.6 M / 18.3 M |
+
+Main met all three before this, for a cause that was not looked for. What the
+ball's pole costs is gone with the rule. Row:
+`a_batch_reaches_a_fixed_share_under_the_best`
+(`crates/geom-brep/src/props/quad/run.rs`).

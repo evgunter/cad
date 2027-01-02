@@ -26,7 +26,7 @@ neither decides, so each spends its budget on the flux:
 | 64 M | 1.1e-10 | 2.1e-8 | 50 s | 103 s |
 
 **Why, by reading.** Such a wall had an arm exact in `v`, whose rounds cut `u`
-alone. It is gone: a cell is read by its strips (`Strips`,
+alone. Commit `9cb6f23da7c` took it away: a cell is read by its strips (`Strips`,
 `crates/geom-brep/src/props/quad/rational.rs`), and where their series does not
 settle the cell takes the grid's rounds, which cut both ways. Past degree 4 the
 high-order rule declines it too. That it is the strips that decline here was not

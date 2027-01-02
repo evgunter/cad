@@ -55,3 +55,7 @@ The first reading still takes its bounds once a hull block. A block that a
 question waits on is cut, and each half reads the statement on itself, so the
 narrower bounds of the last column above are bought where they are needed and
 nowhere else (`crates/geom-brep/src/props/quad/area_blocks.rs`, `Density::bounds`).
+
+Since main's high-order rule (`props/quad/ellipse.rs`, 2026-12-24) a cell of
+degree at most four reads no statement for its area where the rule serves it. So
+what is said above is of the cells that it declines, past degree four or steep.
