@@ -256,8 +256,8 @@ is what list prices are set on.
 
 Three of the 78 changes have had a defect traced to them since, and in
 all three neither review had raised it: one OO (9588) and two OF (10817,
-11074). That is too few to compare, and the oldest change is ten days
-old.
+11074). That is too few to compare, and the first of the 78 merged only
+nine days ago.
 
 ### Sequential units, apart from the pairs
 

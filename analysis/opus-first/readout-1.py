@@ -8,7 +8,7 @@ import random
 import statistics as st
 from pathlib import Path
 
-random.seed(20270102)
+RNG = random.Random(20270102)  # noqa: S311 — a pinned seed for resampling, no secret
 ROWS = list(csv.DictReader(open(Path(__file__).with_name("readout-1-units.csv"))))
 PAIRS = [r for r in ROWS if r["counted"] == "yes"]
 OO = [r for r in PAIRS if r["arm"] == "OO"]
@@ -28,12 +28,12 @@ def dollars(row, slot):
     t = [num(row, f"r{slot}_{k}_tokens") for k in ("uncached_input", "cache_read", "cache_write", "output")]
     if None in t[1:]:
         return None
-    return sum((x or 0) * p for x, p in zip(t, PRICE[model])) / 1e6
+    return sum((x or 0) * p for x, p in zip(t, PRICE[model], strict=True)) / 1e6
 
 
 def interval(stat, *groups):
     """95% percentile bootstrap over whole pairs."""
-    got = sorted(stat(*[random.choices(g, k=len(g)) for g in groups]) for _ in range(DRAWS))
+    got = sorted(stat(*[RNG.choices(g, k=len(g)) for g in groups]) for _ in range(DRAWS))
     return got[int(0.025 * DRAWS)], got[int(0.975 * DRAWS)]
 
 
@@ -41,7 +41,7 @@ def shuffle_p(a, b):
     """How often a random split of the same pairs differs by as much."""
     gap, both, hits = abs(st.mean(a) - st.mean(b)), a + b, 0
     for _ in range(DRAWS):
-        random.shuffle(both)
+        RNG.shuffle(both)
         hits += abs(st.mean(both[: len(a)]) - st.mean(both[len(a):])) >= gap - 1e-12
     return hits / DRAWS
 
@@ -67,12 +67,20 @@ def wide(slot):
     return lambda r: num(r, f"r{slot}_only_major")
 
 
+def half(key):
+    """The mean of the two reviews of a pair."""
+    return lambda r: (num(r, key.format(1)) + num(r, key.format(2))) / 2
+
+
+def geo(logs):
+    return math.exp(st.mean(logs))
+
+
 S, F = "r{}_only_major_demonstrated", "r{}_only_major_firm"
 print(f"fair concurrent pairs: OO {len(OO)}, OF {len(OF)}\n\nPER PAIR")
 compare("second alone, demonstrated MAJOR", col(S.format(2)))
 compare("  the same, firm", col(F.format(2)))
 compare("  the same, wide", wide(2))
-half = lambda k: lambda r: (num(r, k.format(1)) + num(r, k.format(2))) / 2
 compare("  OO read both ways", half(S), col(S.format(2)))
 compare("  OO read both ways, firm", half(F), col(F.format(2)))
 compare("first alone, demonstrated MAJOR", col(S.format(1)))
@@ -112,7 +120,6 @@ print("\nCOST: the second review over the first, in one pair (geometric mean)")
 COST = {"minutes": lambda r, s: num(r, f"r{s}_minutes"), "output tokens": lambda r, s: num(r, f"r{s}_output_tokens"),
         "cache reads": lambda r, s: num(r, f"r{s}_cache_read_tokens"), "cache writes": lambda r, s: num(r, f"r{s}_cache_write_tokens"),
         "harness total": lambda r, s: num(r, f"r{s}_harness_total_tokens"), "list price, $": dollars}
-geo = lambda x: math.exp(st.mean(x))
 for what, f in COST.items():
     for name, g in (("OO", OO), ("OF", OF)):
         h = [(f(r, 1), f(r, 2)) for r in g if f(r, 1) and f(r, 2)]
