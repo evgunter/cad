@@ -44,7 +44,7 @@ use topo::construction::Construct;
 
 use geom::Surface;
 use geom::{Curve3, NurbsCurve3};
-use geom_brep::ssi::{self, SsiDomain};
+use geom_brep::ssi::{self, SsiScale};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache, SurfacePair};
 use geom_core::Tol;
 use geom_core::{Band, Point3, Real, Vec3};
@@ -112,16 +112,14 @@ fn branch() -> &'static ssi::SsiBranch {
 /// The trace itself — the full `cylinder_sphere_ssi` exhaustiveness run
 /// the memo above wraps.
 fn trace_branch() -> ssi::SsiBranch {
-    let slab = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.5,
+    let scale = SsiScale {
         extent: 2.0,
         floor_scale: 1.0,
     };
     match ssi::cylinder_sphere_ssi(
         &cylinder::<f64>(),
         &sphere::<f64>(),
-        slab,
+        scale,
         Band::linear(Tol::witness()).unwrap(),
     ) {
         Ok(out) => out.branches.into_iter().next().expect("two loops"),

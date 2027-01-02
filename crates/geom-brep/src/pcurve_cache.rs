@@ -1118,8 +1118,8 @@ pub enum Pcurve<T: Real> {
     /// certificate, since the chart's meters composite needs a root.
     FocalSection(FocalImage<T>),
     /// The **projected image** of a carrier with no closed-form image on
-    /// an analytic chart — a spline carrier, or a circle on a sphere
-    /// that is neither a parallel nor a meridian: the chart's own
+    /// an analytic chart — a spline carrier, or a conic on a sphere or a
+    /// spheroid that is neither a parallel nor a meridian: the chart's own
     /// inverse applied to the carrier, `P(t) = ψ(C(t))`, evaluated from
     /// the carrier written in the chart's frame on one `atan2` branch
     /// per piece. Exact, not a fit; its envelope bounds the
@@ -3283,12 +3283,6 @@ impl PcurveCertifyError {
     /// ([`PcurveCertifyError::render`]).
     fn write_payload(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::UnsupportedChart { chart } if crate::edge_nurbs::unprojected(*chart) => write!(
-                f,
-                "pcurve certification: only a parallel or a meridian is imaged on a {} chart \
-                 yet; the geometry is valid",
-                chart.name()
-            ),
             Self::UnsupportedChart { chart } => write!(
                 f,
                 "pcurve certification: no {}-chart lane covers this pcurve — every \
@@ -4438,6 +4432,9 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         ProjectedChart::Plane => ProjectedChart::Plane,
         ProjectedChart::Cylinder => ProjectedChart::Cylinder,
         ProjectedChart::Sphere => ProjectedChart::Sphere,
+        ProjectedChart::Spheroid { unstretch } => ProjectedChart::Spheroid {
+            unstretch: cross(unstretch),
+        },
         ProjectedChart::Cone {
             sin,
             cos,
@@ -6169,9 +6166,8 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::NodeUnisolated { .. }
         | E::NodeTouches { .. }
         | E::StepRefinementFailed { .. }
-        | E::SelfCrossingLocus { .. }
+        | E::LocusNearItself { .. }
         | E::Fit(_)
-        | E::TraceUnresolved { .. }
         | E::BoundaryGraze { .. }
         | E::BoundaryTangent { .. }
         | E::SideCoincidence { .. }
@@ -18071,6 +18067,9 @@ mod speed_net_rows;
     clippy::panic
 )]
 mod speed_net_search;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod spheroid_lane_rows;
 pub use allowance::FitAllowance;
 pub use lifted::LiftedImage;
 

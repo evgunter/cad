@@ -382,22 +382,8 @@ fn elbow((r, ring): (f64, f64), bend_first: bool, turned: f64) -> Elbow {
 }
 
 /// **An elbow is cut across both halves of its joint**, and drilled.
-/// Pinned red at ε 1e-6 since SECTCONE's PR 12050: `work/sectcone/an-elbow-cut-by-a-drill-refuses-its-slab-exit-at-1e-6-since-pr-12050.md`.
 #[test]
 fn an_elbow_is_cut_across_both_halves_of_its_joint() {
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-6],
-        "an_elbow_is_cut_across_both_halves_of_its_joint",
-        &[
-            "cut by drill",
-            "whether the traced branch has left the domain's slab is undecided",
-        ],
-        an_elbow_is_cut_across_both_halves_of_its_joint_row,
-    );
-}
-
-fn an_elbow_is_cut_across_both_halves_of_its_joint_row() {
     cuts([elbow(SIZES[4], true, 0.7)], &BOTH);
 }
 

@@ -105,7 +105,7 @@
 //! together too much, only those that are a small share of ε each.
 //!
 //! Two shadows that none of the four parts are left undecided.
-//! *Not yet* (`work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md`):
+//! *Not yet* (`work/demould/a-body-releases-by-the-outline-of-its-shadows.md`):
 //!
 //! - neither is convex, and one of the two faces is no plane, or they are
 //!   off one another by more than their sides bear ("By its sides", below);
@@ -441,6 +441,21 @@ pub enum Unproven {
     /// What leans that way within ε, and what overlaps by no more, are too
     /// much to pass together.
     Together,
+}
+
+impl Unproven {
+    /// The faces it is about, in its own order: none where it is of all
+    /// that lean that way.
+    pub fn faces(&self) -> Vec<FaceKey> {
+        match self {
+            Self::Unread { face, .. }
+            | Self::Unsettled { face }
+            | Self::NotConvex { face }
+            | Self::Uncounted { face } => vec![*face],
+            Self::Several { faces } => faces.to_vec(),
+            Self::Together => Vec::new(),
+        }
+    }
 }
 
 impl core::fmt::Display for Unproven {
@@ -2611,5 +2626,16 @@ mod tests {
             }
         }
         assert!(some > 500 && none > 500, "{some} and {none}");
+    }
+
+    /// **What did not prove a release names each face it is about**, both of
+    /// two.
+    #[test]
+    fn every_face_of_an_unproven_way_is_told() {
+        let mut faces = slotmap::SlotMap::<FaceKey, ()>::with_key();
+        let [a, b] = [faces.insert(()), faces.insert(())];
+        assert_eq!(Unproven::Several { faces: [a, b] }.faces(), [a, b]);
+        assert_eq!(Unproven::Uncounted { face: b }.faces(), [b]);
+        assert_eq!(Unproven::Together.faces(), []);
     }
 }

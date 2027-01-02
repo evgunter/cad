@@ -659,13 +659,18 @@ axis and how the section stands to it:
   twisted bar.
 
 The axis is a line in the section's own coordinates, written as a
-revolve's is.
+revolve's is. It is also the sweep's second output, `doc.output(rod, 1)`,
+which a mate reads to set a nut on a rod, so a read of the body names it:
+`doc.output(rod, 0)`. A face, an edge or a vertex of the body is named the
+same way: a revolve or a screw takes `(doc.output(rod, 0), name)` wherever
+a node with one output takes `(node, name)`.
 
 ```python
 import math
 
-from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
-from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+from pncad import Doc, DocEdit, EntityKind, EvaluationError, GeomPred, MeasurePrimitive
+from pncad import NamePat, Node, Pose2Def, ScrewStance, Selector, Settle, SurfaceKind
+from pncad import SweepMotion, evaluate, mm, start
 
 doc = Doc()
 axis = Pose2Def.moved("y")
@@ -697,6 +702,13 @@ climb = (
 thread = doc.insert(Node.path(climb))
 rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, length=5 * mm)))
 assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Its two ends, named in its body, are as far apart as it is long.
+body = doc.output(rod, 0)
+faces = Selector.of(NamePat.of_kind(EntityKind.Face))
+ends = evaluate(doc).select_where(body, faces, [GeomPred.surface_kind(SurfaceKind.Plane)])
+long = doc.insert(Node.measure(MeasurePrimitive.distance(*((body, end) for end in ends))))
+assert abs(evaluate(doc).value(long).measure().value - 5e-3) < 1e-9
 
 # Climbing no more than the wire is tall, one turn runs into the next.
 doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
@@ -1818,6 +1830,102 @@ except EvaluationError as refusal:
     assert (refusal.kind, refusal.inner_kind) == ("draft", "pivot_misses_wall")
 ```
 
+### Claiming that a part leaves its mould
+
+Two claims record what a moulded part has to do, and an evaluation
+answers them. Neither stops a build.
+
+- `Node.releases(body, pull)`: some mould in two parts, opening along the
+  pull, lets the body go.
+- `Node.least_draft(body, faces, pull, angle)`: each face leans from the
+  pull by at least `angle` at every point. `faces` is a list of names, or
+  `None` for every face the body has. The angle is the one that `draft`
+  leaves a wall at, so one variable can be the draft and the claim of it.
+
+`Value.assertion` reads the answer, and `status` is one of three.
+
+- `"Holds"`.
+- `"Violated"`, with what shows it. A release has its `undercut`: a line
+  along the pull that leaves the part and enters it again, its two faces,
+  and at least how wide the `gap` between them is. The gap is that of this
+  one line, and the part can overhang by more elsewhere. A least draft has
+  a `short` face, the point of it that leans the least, and how far it
+  falls `behind`.
+- `"NotDecided"`, with `holds` `None` and the reason on `reason`. It is
+  not a pass.
+
+A verdict has no truth value, so that a failed claim cannot pass an
+`assert`: read `verdict.holds`.
+
+A least draft of no faces asks nothing, and the insert refuses it. One at
+90 degrees or more asks nothing either: its node fails, and has no verdict
+to read.
+
+```python
+from pncad import (
+    CapEnd,
+    Doc,
+    EditError,
+    EntityKind,
+    Formula,
+    NamePat,
+    Node,
+    PoseDef,
+    RoleRead,
+    SegPat,
+    SegTag,
+    Selector,
+    deg,
+    evaluate,
+    m,
+)
+
+
+def extruded(doc, points, height):
+    corners = [(Formula.length_in(x, m), Formula.length_in(y, m)) for x, y in points]
+    return doc.insert(Node.extrude(doc.insert(Node.polygon(corners)), Formula.length_in(height, m)))
+
+
+# A block a unit deep, with a V-shaped notch in its left side.
+doc = Doc()
+part = extruded(
+    doc,
+    [(0, 0), (4, 0), (4, 3), (0, 3), (0, 2), (1, 1.5), (0, 1)],
+    1,
+)
+faces = NamePat.of_kind(EntityKind.Face)
+ev = evaluate(doc)
+(top,) = ev.select(part, Selector.of(faces.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End))))
+along_depth = RoleRead(PoseDef.plane(part, top), "normal")
+
+# Pulled along its depth it comes out, and pulled across the notch it does not.
+sides = ev.select(part, Selector.of(faces.seg(SegPat.tag(SegTag.Lateral))))
+across = next(
+    face for face in sides if abs(ev.face_frame(part, face).axis[1]) == 1
+)
+out = doc.insert(Node.releases(part, along_depth))
+stuck = doc.insert(Node.releases(part, RoleRead(PoseDef.plane(part, across), "normal")))
+ev = evaluate(doc)
+assert ev.value(out).assertion().holds
+verdict = ev.value(stuck).assertion()
+assert verdict.status == "Violated"
+assert 0 < verdict.undercut.gap.meters < 1
+assert {verdict.undercut.leaves, verdict.undercut.enters} <= set(sides)
+
+# It releases along its depth, and its upright sides have no draft.
+bare = doc.insert(Node.least_draft(part, sides, along_depth, 1 * deg))
+verdict = evaluate(doc).value(bare).assertion()
+assert not verdict.holds
+assert verdict.short.face in sides
+
+# A claim of no faces is no pass.
+try:
+    doc.insert(Node.least_draft(part, [], along_depth, 1 * deg))
+    raise AssertionError("a claim of nothing should be refused")
+except EditError as refusal:
+    assert refusal.variant == "selection_shape"
+```
+
 ### Naming a role before the body exists
 
 The selections above were read off an evaluation. The first time you
@@ -2344,6 +2452,38 @@ is written.
 *Not yet in Python:* the certified stackup (`docs/ERROR-DESIGN.md`, E4
 to E6 and E10;
 `work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`).
+
+### 3.4 Threads: a size from a table
+
+A thread's size refers to a table that the document holds, so its
+numbers stand there once. A formula reads a size's `diameter` and
+`pitch`, and M6 becomes M8 by one edit.
+
+```python
+from pncad import *
+
+doc = Doc("a bolt")
+threads, screw = VarName("threads"), VarName("screw")
+# The ISO metric coarse threads, M1.6 to M24. `ThreadTable(source, rows)`
+# writes a table of your own.
+doc.apply(DocEdit.declare_var(threads, VarDecl.threads(ThreadTable.iso_metric_coarse())))
+doc.apply(DocEdit.declare_var(screw, VarDecl.thread_size(threads, "M6")))
+
+# What a slot takes: here, the height of a nut over the bolt's diameter.
+height = doc.parse_formula("0.8 * screw.diameter")
+assert abs(doc.eval(height).in_unit(mm) - 4.8) < 1e-9
+
+doc.apply(DocEdit.define_var(screw, VarDecl.thread_size(threads, "M8")))
+assert abs(doc.eval(height).in_unit(mm) - 6.4) < 1e-9
+
+# A size that the table does not list is written out.
+fine = VarDecl.thread_size(threads, diameter=6 * mm, pitch=0.75 * mm)
+doc.apply(DocEdit.define_var(screw, fine))
+assert abs(doc.eval(doc.parse_formula("screw.pitch")).in_unit(mm) - 0.75) < 1e-9
+```
+
+A name that the table does not have refuses where the size is read, and
+the refusal lists the nearest threads that it has.
 
 ## 4. The rest of the documentation
 
