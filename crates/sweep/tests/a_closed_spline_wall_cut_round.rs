@@ -10,7 +10,7 @@ use geom_brep::ChartAxis;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use mesh::validate::{check_mesh, check_volume};
 use topo::test_support::{
-    barrel, barrel_section, barrel_solid, barrel_solid_of_one_wall, barrel_solid_split_on_the_seam,
+    barrel, barrel_section, barrel_solid, barrel_solid_one_face, barrel_solid_split_on_the_seam,
     finished, round_barrel, split_plane, straight_barrel, volume_at,
 };
 use topo::{AtRestBody, Body, BooleanResult};
@@ -175,13 +175,13 @@ fn slab(wall: &Walled) {
 
 /// A 16-sided wall that bulges, one face, its seam an edge.
 fn one_face() -> Walled {
-    let body = barrel_solid_of_one_wall(&barrel(1.0, 0.0), tol());
+    let body = barrel_solid_one_face(&barrel(1.0, 0.0), ChartAxis::U, false, tol()).unwrap();
     Walled::new(body, barrel_section(), true)
 }
 
 /// The same on a rational net, round.
 fn one_round_face() -> Walled {
-    let body = barrel_solid_of_one_wall(&round_barrel(false), tol());
+    let body = barrel_solid_one_face(&round_barrel(false), ChartAxis::U, false, tol()).unwrap();
     Walled::new(body, std::f64::consts::PI, true)
 }
 

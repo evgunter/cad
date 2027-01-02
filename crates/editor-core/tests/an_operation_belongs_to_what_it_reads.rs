@@ -798,10 +798,7 @@ fn a_refusing_part(tol: Tol) -> (Arc<dyn PartResolver>, DocRef) {
 
 /// `doc` with `of` shelled by a wall thicker than it is, which refuses.
 fn too_thick(doc: ProfileDoc, of: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
-    let shell = Node::Shell {
-        thickness: fixture::len(3.0),
-        open: editor_core::Operand::select(of, vec![]),
-    };
+    let shell = Node::shell(of, fixture::len(3.0), None);
     fixture::insert(doc, shell)
 }
 

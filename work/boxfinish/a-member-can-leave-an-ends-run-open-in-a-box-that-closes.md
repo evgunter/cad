@@ -2,10 +2,12 @@
 id: a-member-can-leave-an-ends-run-open-in-a-box-that-closes
 kind: issue
 title: A member can leave an end's run open at f64 in a box that closes
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: M
+closed: 2026-12-27
+branch: boxfinish/an-ends-run-is-one-question
 ---
 
 
@@ -42,6 +44,12 @@ plane:
 The first moves along `(-0.9006560294549043, -0.19449178896774494, -0.38857645403530644)` by
 ±4.69087374603983e-10.
 
-**Not known:** why the box decides the run and the member does not.
+**A second kind** of member left open, `PairWindowRead::On`, has a row of its own:
+`a-member-answers-over-a-reading-its-box-closes-the-other-way`.
+
+**Why**: both answered. The member's first bound of the run did not decide and was halved, and it stayed open
+beside the answer, as in `an-ends-run-is-left-open-over-a-box-whose-members-all-close`. The run is one question on
+the record now, and the pose above leaves nothing open at its middle
+(`curve_pair::end_run_rows::a_member_that_halves_an_ends_run_leaves_nothing_open`).
 
 **Closes when** the pose above leaves nothing open at its middle, or its box is open with it.

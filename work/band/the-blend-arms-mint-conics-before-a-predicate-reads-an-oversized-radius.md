@@ -20,7 +20,7 @@ Filed by GERM's `germ/conic-constructions-audit` lane (2026-11-23), from
 (`resolve_link` → `classify_arm`) before predicates 1 to 3 (headroom,
 clearance, spine regularity) read the radius, and the arms
 (`sweep::blend::arms::plane_sphere_blend`, `Meridian::blend`,
-`Ruling::blend`, `chamfer_frustum`) mint their trim circles as they go.
+`Ruling::blend`, `coaxial_chamfer`) mint their trim circles as they go.
 They are documented "total arithmetic, public, and callable bare"
 (`battery.rs`, `BallRoom`), which held while a conic could carry poison
 to the predicates.
@@ -45,9 +45,7 @@ capping a coaxial cylinder `a = 9.99999987393` at
 `+1.13e-7`, `Positive` at ε = 1e-9, and the root's argument is
 `−5.6e-14`, a NaN centre.
 
-**Smaller.** `chamfer_frustum`'s cylinder-side foot radius,
-`R_rim + distance·(inward·radial)`, is decided by nothing (its plane
-foot is `fillet3_face_clearance`'s own expression). The bare arms panic
+**Smaller.** The bare arms panic
 on inputs their docs call total: `plane_sphere_blend` with
 `offset < |h|`.
 

@@ -31,9 +31,11 @@ is bicubic with 75 × 7. At each node of the exact flux rule and each
 midpoint of the area rule, a reading collapsed every row of the net and
 used four (`PatchGrid::channel`), so a face cost its spans times its rows.
 
-PR 10443 reads the rows of the span alone, shares each `u` collapse along
-`v`, and reads each derivative bound once a span rectangle: 3 s for the
-same body. What is left is linear in the spans and filed
+Two changes cured it. Main's own (`PatchGrid::reads`, PR 10212) reads the
+rows of the span alone, and took most of it: one reading of a bicubic
+75 × 7 face went from about 30 s to 5 to 6 s. PR 10443 shares each `u`
+collapse along `v` and reads each derivative bound once a span rectangle:
+about 3 s. What is left is linear in the spans and filed
 (`work/quad/a-fitted-faces-volume-is-its-area-pass-at-seconds-a-reading.md`).
 
 ## Done when

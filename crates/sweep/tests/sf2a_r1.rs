@@ -452,7 +452,7 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                     );
                 };
                 assert_eq!(site, near_straight_site());
-                assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
+                assert_eq!(source.predicate, profile::Gate::ChordSide.erased());
                 assert_eq!(source.band, b);
                 // `==`, not a ceiling: the replica above and the
                 // kernel's own arithmetic must agree bit for bit.
@@ -729,7 +729,7 @@ fn r1h_widened_bit_identity_dump() {
         ),
         (
             "box_cup",
-            topo::shell_open(
+            crate::common::shell_flat(
                 &finished("the operand", body.clone(), tol),
                 t,
                 &[top],
@@ -741,7 +741,7 @@ fn r1h_widened_bit_identity_dump() {
         ),
         (
             "box_tube",
-            topo::shell_open(
+            crate::common::shell_flat(
                 &finished("the operand", body.clone(), tol),
                 t,
                 &[top, bottom],

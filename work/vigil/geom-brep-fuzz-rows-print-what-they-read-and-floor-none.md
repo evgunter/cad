@@ -82,3 +82,12 @@ on a pinned draw floors the share decided.
 should not sit on the varying draw. Set each floor from a measured run at
 each ε row. In `line_clearance_fuzz`, count a belly and a clear once it
 is answered, and measure before keeping `100`.
+
+## 2026-12-26: two of the sweeps have a floor (ONEROUND, `oneround/conic-root-slacks`)
+
+In `conic_quadric/cone_rows.rs`,
+`certified_answers_hold_against_the_quadric_form` asks for nine tenths of its
+draws answered (97.8% or more measured at each ε) and
+`grazes_and_apex_passes_never_certify_what_they_cannot` for half (69% or
+more). Both floors sit on the varying draw, seven or more standard deviations
+below what it gives. The other sweeps above are open.

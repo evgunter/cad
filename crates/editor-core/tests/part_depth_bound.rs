@@ -116,7 +116,12 @@ fn leaf_cap(leaf: &ProfileDoc, block: RecipeNodeId, end: CapEnd) -> editor_core:
             of: editor_core::StableName {
                 kind: editor_core::EntityKind::Face,
                 node: block,
-                path: vec![editor_core::RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    leaf,
+                    block,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             }
             .into(),
         }],
@@ -483,11 +488,11 @@ fn mated(
 ) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let (doc, ids) = first_pinned(label, first, second, authoring);
     let mate = fixture::rest(
-        fixture::head_at(
+        fixture::worn_at(
             ids[1],
             leaf_cap(&second_doc, second_block, CapEnd::Start).into_name(),
         ),
-        fixture::head_at(
+        fixture::worn_at(
             ids[0],
             leaf_cap(&first_doc, first_block, CapEnd::End).into_name(),
         ),
@@ -523,11 +528,11 @@ fn rested_on_first(
 ) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let (doc, ids) = first_pinned(label, first, second, authoring);
     let mate = fixture::rest(
-        fixture::head_at(
+        fixture::worn_at(
             ids[1],
             leaf_cap(&second_doc, second_block, CapEnd::Start).into_name(),
         ),
-        fixture::head_at(
+        fixture::worn_at(
             ids[0],
             leaf_cap(&first_doc, first_block, CapEnd::End).into_name(),
         ),

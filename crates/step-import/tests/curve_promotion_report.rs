@@ -7,13 +7,10 @@
 //! property of the CARRIER, decided at the sole `NurbsCurve3`
 //! construction site, and the wireframe lane reaches that site with
 //! nothing else in the way — no adoption ladder, no pcurve mint, no
-//! at-rest gate. dm1, the corpus's only file with a certifying
-//! carrier, refuses at the at-rest gate for an unrelated reason
-//! (#390), so it cannot witness the report. This fixture states dm1's
+//! at-rest gate. This fixture states dm1's
 //! carrier VERBATIM in form — degree 2, 7 control points, weights
 //! `1, ½, …`, knots at multiples of √3, the 3×120° construction,
-//! r = 5 mm — as a curve set, so the report has an executable witness
-//! that does not wait on #390.
+//! r = 5 mm — as a curve set.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -21,8 +18,13 @@
     clippy::float_cmp
 )]
 
-use geom_core::Tol;
+use crate::common::at_rest;
+
+use geom_core::{Point2, Tol};
+use profile::test_support::bulge_loop;
+use profile::{Profile, SketchPlane};
 use step_import::{ImportOptions, PromotedCurveKind, StepImport, import_step};
+use sweep::{ExtrudeSide, Extrusion, extrude};
 
 fn fixture() -> String {
     let path: std::path::PathBuf = [
@@ -120,4 +122,86 @@ fn past_the_files_band_nothing_is_promoted_and_nothing_is_reported() {
         matches!(curves[0].carrier, geom::Curve3::Nurbs(_)),
         "the carrier must ship exactly as stated when nothing certifies"
     );
+}
+
+/// **A curve that two parts read as two kinds is reported as both.** The
+/// two print one plate, one of whose sides is an arc that bows 1 mm,
+/// stated as a spline: a circle to the part that declares a fine
+/// uncertainty, and a line to the one that declares 2 mm.
+#[test]
+fn a_curve_two_parts_read_as_two_kinds_is_reported_as_both() {
+    let tol = Tol::witness();
+    let (r, half) = (10.0_f64, 0.014_142_f64);
+    let y = r * half.sin();
+    let outline = vec![
+        (Point2::new(0.0, -y), 0.0),
+        (Point2::new(0.2, -y), (half / 2.0).tan()),
+        (Point2::new(0.2, y), 0.0),
+        (Point2::new(0.0, y), 0.0),
+    ];
+    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(outline)])
+        .validate(tol)
+        .unwrap();
+    let plate = extrude(&profile, Extrusion::straight(0.1, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
+    let options = step_export::StepOptions::default();
+    let mut text = step_export::step_string(&at_rest(&plate), &options, tol).unwrap();
+    // Each cap's arc as the spline that it is.
+    for (circle, z, new) in [("#30", 0.1, 900), ("#71", 0.0, 910)] {
+        let from = text.find(&format!("\n{circle} = CIRCLE(")).unwrap() + 1;
+        let to = from + text[from..].find('\n').unwrap() + 1;
+        let (a, b, c) = (new, new + 1, new + 2);
+        let beyond = 0.2 - r * half.cos() + r / half.cos();
+        let weight = half.cos();
+        let spline = format!(
+            "#{a} = CARTESIAN_POINT('', (0.2, {:?}, {z:?}));\n\
+             #{b} = CARTESIAN_POINT('', ({beyond:?}, 0.0, {z:?}));\n\
+             #{c} = CARTESIAN_POINT('', (0.2, {y:?}, {z:?}));\n\
+             {circle} = ( BOUNDED_CURVE() \
+             B_SPLINE_CURVE(2, (#{a}, #{b}, #{c}), .UNSPECIFIED., .F., .U.) \
+             B_SPLINE_CURVE_WITH_KNOTS((3, 3), (0.0, 1.0), .UNSPECIFIED.) CURVE() \
+             GEOMETRIC_REPRESENTATION_ITEM() \
+             RATIONAL_B_SPLINE_CURVE((1.0, {weight:?}, 1.0)) REPRESENTATION_ITEM('') );\n",
+            -y
+        );
+        text.replace_range(from..to, &spline);
+    }
+    // The second part: the same shell, in a context of its own.
+    let end = text.rfind("ENDSEC;").unwrap();
+    text.insert_str(
+        end,
+        "#920 = UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(2.0E-3), #157, \
+         'distance_accuracy_value', '');\n\
+         #921 = ( GEOMETRIC_REPRESENTATION_CONTEXT(3) \
+         GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#920)) \
+         GLOBAL_UNIT_ASSIGNED_CONTEXT((#157, #158, #159)) \
+         REPRESENTATION_CONTEXT('Context #2', '3D') );\n\
+         #922 = ADVANCED_BREP_SHAPE_REPRESENTATION('', (#156, #929), #921);\n\
+         #929 = MANIFOLD_SOLID_BREP('coarse', #151);\n\
+         #923 = PRODUCT('coarse', 'coarse', '', (#165));\n\
+         #924 = PRODUCT_DEFINITION_FORMATION('', '', #923);\n\
+         #925 = PRODUCT_DEFINITION_CONTEXT('part definition', #163, 'design');\n\
+         #926 = PRODUCT_DEFINITION('design', '', #924, #925);\n\
+         #927 = PRODUCT_DEFINITION_SHAPE('', '', #926);\n\
+         #928 = SHAPE_DEFINITION_REPRESENTATION(#927, #922);\n",
+    );
+    let import = import_step(&text, &ImportOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("the two plates import: {}", e.render()));
+    let said = import.curve_promotions();
+    let kinds: Vec<_> = said.iter().map(|p| (p.curve, p.kind)).collect();
+    let (circle, line) = (PromotedCurveKind::Circle, PromotedCurveKind::Line);
+    assert_eq!(
+        kinds,
+        [(30, circle), (30, line), (71, circle), (71, line)],
+        "{said:?}"
+    );
+    for p in said {
+        let bows = if p.kind == line {
+            9e-4..=2e-3
+        } else {
+            0.0..=1e-9
+        };
+        assert!(bows.contains(&p.residual), "at its own residual: {p:?}");
+    }
 }

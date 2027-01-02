@@ -337,7 +337,7 @@ fn held_from_the_world(
     editor.placed(session.committed_doc(), placed);
     for (node, body) in [(placed, small), (wide, wide)] {
         let face = FaceSelection {
-            name: top_of(body),
+            name: top_of(session.committed_doc(), body),
             node,
             body: 0,
         };
@@ -352,11 +352,16 @@ fn held_from_the_world(
 }
 
 /// The end cap of the box `body` extrudes.
-fn top_of(body: RecipeNodeId) -> pncad::prelude::StableName {
+fn top_of(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> pncad::prelude::StableName {
     pncad::prelude::StableName {
         kind: pncad::prelude::EntityKind::Face,
         node: body,
-        path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            pncad::prelude::CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -392,7 +397,10 @@ fn placing_the_picked_body_here_writes_only_the_copy_and_the_mate() {
     let states = session.history().len();
     let here = relating(&session, &tools).here.expect("the second offer");
     assert_eq!(here.body.node, wide);
-    tools.placement_mut().expect("open").land(here.op.clone());
+    tools
+        .placement_mut()
+        .expect("open")
+        .land(here.op.clone(), here.wrote.clone());
     let outcome = session.perform(here.op.clone());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
@@ -516,8 +524,9 @@ fn into_names_the_reader_it_would_strand() {
     assert!(named.refusal.is_none(), "{:?}", named.refusal);
     session.pump();
     let small = viewer::world::original_of(session.committed_doc(), placed);
+    let drawn = session.committed_doc().clone();
     let face = |node: RecipeNodeId, body: RecipeNodeId| FaceSelection {
-        name: top_of(body),
+        name: top_of(&drawn, body),
         node,
         body: 0,
     };
@@ -592,7 +601,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let mut on_copy = tools.placement().expect("open").clone();
     on_copy.focus(0);
     let face = FaceSelection {
-        name: top_of(wide),
+        name: top_of(session.committed_doc(), wide),
         node: copy,
         body: 0,
     };
@@ -605,7 +614,10 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let (mut session, mut tools, placed, _) =
         held_from_the_world("group-pick-written", |_, _| {}, tol);
     let here = relating(&session, &tools).here.expect("the second offer");
-    tools.placement_mut().expect("open").land(here.op.clone());
+    tools
+        .placement_mut()
+        .expect("open")
+        .land(here.op.clone(), here.wrote.clone());
     assert!(session.perform(here.op.clone()).refusal.is_none());
     session.pump();
     let _ = tools.answered(&here.op, None, true, session.committed_doc());
@@ -616,8 +628,8 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
     let side = |body: RecipeNodeId| {
         pncad::select::all_faces(session.evaluation().expect("landed"), body)
             .into_iter()
-            .find(|name| !matches!(name.path[..], [pncad::prelude::RoleSeg::Cap(_)]))
-            .expect("a wall")
+            .find(|name| matches!(name.path[..], [pncad::prelude::RoleSeg::Cap(..)]))
+            .expect("an end")
     };
     for (node, body) in [(placed, small), (other, other)] {
         let face = FaceSelection {
@@ -628,7 +640,7 @@ fn an_offer_that_one_press_would_not_land_is_not_made() {
         assert!(editor.pick(session.doc(), face).is_none());
     }
     // The written mate reads the world, so the placement cannot leave it;
-    // and a second plane repeats an equation of the first, so the mate
+    // and a second plane parallel to the first adds nothing to it, so the mate
     // would not stand on the copy either. Each says what stopped it.
     let offers = session.relating(editor).expect("held between two spaces");
     assert!(
