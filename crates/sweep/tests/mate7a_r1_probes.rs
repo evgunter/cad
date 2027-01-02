@@ -117,7 +117,7 @@ pub(crate) fn arch_revolved() -> sweep::Revolved<f64> {
 /// frame origin); the joint is where the cap is centred.
 pub(crate) fn arch_joints() -> (Point3<f64>, Point3<f64>) {
     let caps = sweep::revolved_caps(&arch_revolved()).expect("a windowed tube has caps");
-    (caps.start.origin, caps.end.origin)
+    (caps[0].start.origin, caps[0].end.origin)
 }
 
 fn plane_faces(body: &Body<f64>) -> Vec<(FaceKey, Point3<f64>, Vec3<f64>)> {

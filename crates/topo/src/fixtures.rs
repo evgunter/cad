@@ -1829,3 +1829,78 @@ pub(crate) fn poisoned_net(poisoned: impl Fn(usize) -> bool) -> geom::Surface<f6
         geom::NurbsSurface::new(unit(), unit(), control, vec![1.0; 4]).unwrap(),
     ))
 }
+
+/// Re-glues one section pair: `kfmrh(below_face, above_face)` (same
+/// solid, cross-shell fusion), then the loopglue zip — per coincident
+/// vertex pair a scaffolding `mekr`/`mef` + `kev`, per doubled edge a
+/// `kef` — the ch. 12 machinery's ch. 14 call site.
+pub(crate) fn reglue_pair<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    below_face: FaceKey,
+    above_face: FaceKey,
+    tol: Tol,
+) {
+    let fused = body.kfmrh(below_face, above_face).unwrap();
+    let ring = fused.ring; // the above loop, now a ring of below_face
+    let outer = body.get_face(below_face).unwrap().outer;
+
+    // Align the two antiparallel coincident cycles: for the outer's
+    // anchor vertex, find the ring half-edge STARTING at the
+    // bit-identical point whose mate-cycle direction is antiparallel:
+    // outer he b_i→b_{i+1} pairs with ring he a_{i+1}→a_i.
+    let crate::entity::LoopBoundary::Cycle { first: outer_first } =
+        body.get_loop(outer).unwrap().boundary
+    else {
+        panic!("section outer loop is a cycle");
+    };
+    let crate::entity::LoopBoundary::Cycle { first: ring_first } =
+        body.get_loop(ring).unwrap().boundary
+    else {
+        panic!("section ring loop is a cycle");
+    };
+    let outer_cycle = body.loop_cycle(outer_first).unwrap();
+    let ring_cycle = body.loop_cycle(ring_first).unwrap();
+    let n = outer_cycle.len();
+    assert_eq!(ring_cycle.len(), n, "coincident cycles have equal length");
+    let point_of = |body: &Body<T>, he| {
+        let v = body.get_half_edge(he).unwrap().start;
+        *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
+    };
+    let bits = |p: Point3<T>| format!("{p:?}");
+
+    // `ob[j]` = outer half starting at b_j (b_j → b_{j+1});
+    // `rs[j]` = ring half starting at a_j (a_j → a_{j-1}) — the
+    // antiparallel coincident cycle, aligned by bit-equal points.
+    let ob: Vec<_> = outer_cycle;
+    let mut rs = Vec::with_capacity(n);
+    for &b_he in &ob {
+        let b_bits = bits(point_of(body, b_he));
+        let matched = ring_cycle
+            .iter()
+            .copied()
+            .find(|&rhe| bits(point_of(body, rhe)) == b_bits)
+            .expect("each below corner has a coincident above copy");
+        rs.push(matched);
+    }
+
+    // The zip, derived from OUR op semantics (see the trace in the PR
+    // writeup): pair 0 via mekr (kills the ring loop) + kev; pairs
+    // n−1 … 1 via mef + kev + kef(rs[j+1 mod n]); final kef(rs[1]).
+    // Each pair is fused (`crate::fuse::fuse`): the copy moved onto the
+    // corner's stored point, its distance decided and its chords
+    // certified again there, then a null joint and its kill.
+    let start =
+        |body: &Body<T>, he: crate::entity::HalfEdgeKey| body.get_half_edge(he).unwrap().start;
+    for j in crate::fuse::fusion_order(n) {
+        // Pair 0 joins the two loops (`mekr`), each later pair divides
+        // the one they make (`mef`).
+        let joint = crate::fuse::Joint::between(body, ob[j], rs[j]).unwrap();
+        let keep = start(body, ob[j]);
+        // Each piece is killed below, by the pair behind it.
+        let _ = body.fuse(joint, keep, tol).unwrap().consuming();
+        if j != 0 {
+            body.kef(rs[(j + 1) % n]).unwrap();
+        }
+    }
+    body.kef(rs[1 % n]).unwrap();
+}

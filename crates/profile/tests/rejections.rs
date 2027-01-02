@@ -46,7 +46,7 @@ const KNOWN: plane::Known = &[
         plane::Shows::These(&["SegEscalates"]),
     ),
     // A sound corner on two near circles, over a box
-    // (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
+    // (`work/ovoid/a-boxed-corners-own-root-could-be-excused-by-the-depth-of-its-lobe.md`).
     (
         "a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner",
         plane::Shows::TheseAndFrom(&[], "InstanceRefuses geom_brep::MeetRead::PairGap", 1.4e-12),
@@ -98,32 +98,32 @@ fn sref(loop_index: usize, segment_index: usize) -> SegmentRef {
 fn a_profile_with_no_loops_validates_to_the_empty_region() {
     let p = profile::Profile::<f64>::new(SketchPlane::xy(), vec![]);
     let validated = p.validate(tol()).expect("validate admits no loops");
-    assert!(validated.loops().is_empty(), "validate: {validated:?}");
+    assert!(validated.regions().is_empty(), "validate: {validated:?}");
     let (recorded, structure) = p
         .validate_recording(tol())
         .expect("validate_recording admits no loops");
     assert!(
-        recorded.loops().is_empty(),
+        recorded.regions().is_empty(),
         "validate_recording: {recorded:?}"
     );
     assert!(structure.loops.is_empty(), "the record: {structure:?}");
     let guided = p
         .validate_guided(tol(), &structure)
         .expect("validate_guided admits no loops");
-    assert!(guided.loops().is_empty(), "validate_guided: {guided:?}");
+    assert!(guided.regions().is_empty(), "validate_guided: {guided:?}");
 
     // The constructed twins: a replay of no loops.
     let replayed = profile::ConstructedProfile::<f64>::new(SketchPlane::xy(), vec![]);
     let validated = replayed.validate(tol()).expect("constructed validate");
-    assert!(validated.loops().is_empty(), "constructed validate");
+    assert!(validated.regions().is_empty(), "constructed validate");
     let (recorded, structure) = replayed
         .validate_recording(tol())
         .expect("constructed validate_recording");
-    assert!(recorded.loops().is_empty() && structure.loops.is_empty());
+    assert!(recorded.regions().is_empty() && structure.loops.is_empty());
     let guided = replayed
         .validate_guided(tol(), &structure)
         .expect("constructed validate_guided");
-    assert!(guided.loops().is_empty(), "constructed validate_guided");
+    assert!(guided.regions().is_empty(), "constructed validate_guided");
 }
 
 /// A plane that is not finite refuses at every validation door, and at
@@ -377,33 +377,6 @@ fn doubled_arc_digon_is_an_overlap() {
             first: sref(0, 0),
             second: sref(0, 1),
             kind: ContactKind::Overlap,
-        }
-    );
-}
-
-#[test]
-fn hole_outside_outer_means_two_outer_loops() {
-    let p = profile(vec![rect(0.0, 0.0, 2.0, 2.0), rect(5.0, 0.0, 1.0, 1.0)]);
-    assert_eq!(
-        err(&p),
-        ProfileError::MultipleOuterLoops {
-            outer_loops: vec![0, 1],
-        }
-    );
-}
-
-#[test]
-fn nesting_deeper_than_holes_is_rejected() {
-    let p = profile(vec![
-        rect(0.0, 0.0, 10.0, 10.0),
-        rect(1.0, 1.0, 8.0, 8.0),
-        rect(2.0, 2.0, 6.0, 6.0),
-    ]);
-    assert_eq!(
-        err(&p),
-        ProfileError::NestingTooDeep {
-            loop_index: 2,
-            depth: 2,
         }
     );
 }
@@ -1530,7 +1503,7 @@ fn a_tangent_cusp_on_near_concentric_carriers_validates_its_long_stretch() {
         let p = joint_loop(near_concentric(d, g), 0.0, sweep);
         assert_eq!(validate_both(&p), Ok(()), "{label}");
         let v = p.validate(tol()).expect("validated above");
-        let lp = &v.loops()[0];
+        let lp = v.regions()[0].outer();
         assert_eq!(
             (lp.tangent_joints(), lp.cusp_joints()),
             (&[1][..], &[1][..]),
@@ -1583,7 +1556,7 @@ fn a_cusp_on_crossing_carriers_95_eps_apart_validates() {
     ])]);
     assert_eq!(validate_both(&p), Ok(()), "the 95ε witness validates");
     let v = p.validate(tol()).expect("validated above");
-    let lp = &v.loops()[0];
+    let lp = v.regions()[0].outer();
     assert_eq!(
         (lp.tangent_joints(), lp.cusp_joints()),
         (&[1][..], &[1][..]),
@@ -1649,9 +1622,9 @@ fn a_joint_at_a_crossing_of_near_concentric_carriers_is_a_corner() {
             assert_eq!(validate_both(&p), Ok(()), "{label}");
             let v = p.validate(tol()).expect("validated above");
             assert!(
-                v.loops()[0].tangent_joints().is_empty(),
+                v.regions()[0].outer().tangent_joints().is_empty(),
                 "{label}: the joint is a corner, got tangent joints {:?}",
-                v.loops()[0].tangent_joints()
+                v.regions()[0].outer().tangent_joints()
             );
         }
     }
@@ -1958,55 +1931,55 @@ fn a_radius_within_the_band_of_a_carrier_radius_escalates_the_enclosing_gate() {
     );
 }
 
-/// A two-segment table: a counterclockwise half turn about the origin of
-/// stored radius `r`, from `(r + off, 0)` to `(−r, 0)`, and the line
-/// back. `off` puts the start `off` off the carrier.
-fn half_turn_table(r: f64, off: f64) -> profile::Profile<f64> {
+/// A two-segment table: a counterclockwise half turn of radius 1 about
+/// `(x, 0)`, from `(x + 1 + off, 0)` to `(x − 1, 0)`, and the line back.
+/// `off` puts the start `off` off the carrier.
+fn half_turn_table(x: f64, off: f64) -> profile::Profile<f64> {
     use geom_core::Arc2;
     use profile::{ProfileLoop, RawLoop, Segment};
     let arc = Arc2 {
-        centre: Point2::new(0.0, 0.0),
-        radius: r,
+        centre: Point2::new(x, 0.0),
+        radius: 1.0,
         sweep: std::f64::consts::PI,
     };
     let lp = <ProfileLoop<f64> as RawLoop<f64>>::new([
-        (Point2::new(r + off, 0.0), Segment::Arc(arc)),
-        (Point2::new(-r, 0.0), Segment::Line),
+        (Point2::new(x + 1.0 + off, 0.0), Segment::Arc(arc)),
+        (Point2::new(x - 1.0, 0.0), Segment::Line),
     ]);
     profile(vec![lp])
 }
 
 /// **A table arc read off its vertex below the scene's resolution is
-/// refused as unreadable, not as inconsistent.** The radius is the
-/// power of two whose ulp is at least 4·K·ε at the running ε, so
+/// refused as unreadable, not as inconsistent.** The arc, of radius 1,
+/// stands off at the power of two whose ulp is at least 4·K·ε at the running ε, so
 /// `f64` rounding at that magnitude is past the escalation band, and
 /// the start sits one ulp off the carrier: `profile::Gate::ArcStartOnCarrier`
 /// reads a definite difference, and `profile::Gate::ArcCarrierResolution` says the
 /// scene cannot read it. The same one-ulp-scale offset (2·K·ε) at
-/// radius 1 is a real inconsistency, the control.
+/// the origin is a real inconsistency, the control.
 #[test]
 fn a_table_arc_off_its_vertex_below_the_scene_resolution_is_unreadable_not_inconsistent() {
     let band = geom_core::Band::linear(tol()).expect("the suite's band");
     let floor = 4.0 * band.escalate();
-    let mut r = 1.0_f64;
-    while r * f64::EPSILON < floor {
-        r *= 2.0;
+    let mut x = 1.0_f64;
+    while x * f64::EPSILON < floor {
+        x *= 2.0;
     }
-    let ulp = r * f64::EPSILON;
+    let ulp = x * f64::EPSILON;
     assert!(ulp >= floor && ulp > band.escalate());
-    match err(&half_turn_table(r, ulp)) {
+    match err(&half_turn_table(x, ulp)) {
         ProfileError::ArcBelowSceneResolution { at, check, .. } => {
             assert_eq!(at, sref(0, 0));
             assert_eq!(check, profile::ArcCheck::OnCarrier);
         }
-        other => panic!("expected the scene-resolution refusal at r = {r:e}, got {other:?}"),
+        other => panic!("expected the scene-resolution refusal at x = {x:e}, got {other:?}"),
     }
-    match err(&half_turn_table(1.0, 2.0 * band.escalate())) {
+    match err(&half_turn_table(0.0, 2.0 * band.escalate())) {
         ProfileError::InconsistentArc { at, check } => {
             assert_eq!(at, sref(0, 0));
             assert_eq!(check, profile::ArcCheck::OnCarrier);
         }
-        other => panic!("expected a real inconsistency at r = 1, got {other:?}"),
+        other => panic!("expected a real inconsistency at the origin, got {other:?}"),
     }
 }
 
@@ -2079,8 +2052,6 @@ fn every_row_shows_the_differences_it_lists() {
         collinear_spike_is_an_overlap,
         two_line_digon_is_an_overlap,
         doubled_arc_digon_is_an_overlap,
-        hole_outside_outer_means_two_outer_loops,
-        nesting_deeper_than_holes_is_rejected,
         internally_tangent_hole_is_a_tangential_contact,
         arc_kissing_a_line_is_a_tangential_contact,
         an_end_in_band_of_a_carrier_but_past_its_segment_is_no_contact,

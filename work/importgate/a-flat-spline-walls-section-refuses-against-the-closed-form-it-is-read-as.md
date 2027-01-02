@@ -37,6 +37,9 @@ cylinder itself.
 At ε 1e-9 it is no matter of few digits either: a loft's flat wall against a
 drill, its printed edge bent 0.5e-9 m off the wall and written with every digit,
 refuses as 1.04e-9 m off (the review's false-statement draw, seed 3).
+Seeds 7 and 28 of that draw, flat walls with a print bent at its middle, are
+this too. So is a wall that the file states as a plane: seed 24 at 9 digits, a
+plane against a cylinder.
 
 ## The rule
 

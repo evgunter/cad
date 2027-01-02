@@ -461,6 +461,24 @@ fn apart_by(s: Shape, o: Shape) -> (f64, f64) {
     (least, 64.0 * f64::EPSILON * s.size().max(o.size()))
 }
 
+/// Past how many escalations two segments that meet nowhere are answered, where the
+/// band is no finer than what their numbers round to: up to there a reader of their
+/// distance may leave it in the band, and one of long arcs side by side may run out of
+/// readings (`PARTED_VISITS`, `geom_brep::curve_pair::plane`). All but a few in a
+/// million drawn there are within 1.0001.
+pub const AT_THE_EDGE: f64 = 1.1;
+
+/// **How near the far ends of a corner's two legs come to the other leg**, `pair`'s
+/// first leg running to the corner and its second from there: the lesser of the two
+/// distances, and the referee's rounding.
+pub fn far_ends_off<T: Lane>(pair: &[SegmentAsRead<T>; 2]) -> (f64, f64) {
+    let origin = (pair[0].ends[1].x.mid(), pair[0].ends[1].y.mid());
+    let [s, o] = [0, 1].map(|k| Shape::of(&pair[k], origin));
+    let off = |q: P, from: Shape| far(q, from.foot(q));
+    let least = off(s.ends()[0], o).min(off(o.ends()[1], s));
+    (least, 64.0 * f64::EPSILON * s.size().max(o.size()))
+}
+
 /// Whether `s` stays within `reach` of `o` all the way from `p` to `q`.
 fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
     let [from, to] = [p, q].map(|p| s.share(s.foot(p)));
@@ -660,6 +678,16 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             unreachable!("`seg` names no stretch, and the instance's is taken apart above")
         }
         (Said::Undecided(_), Said::Undecided(_)) => Ok(None),
+        (Said::Points(m), Said::Undecided(why))
+            if m.is_empty()
+                && p.vertices.is_empty()
+                && slack + stored_apart([0.0; 2], origin.0.hypot(origin.1)) < zero
+                && apart > escalate * AT_THE_EDGE + slack =>
+        {
+            wrong(&format!(
+                "the instance refuses two that stand apart, on {why:?}"
+            ))
+        }
         (_, Said::Undecided(why)) => Ok(Some(Difference::InstanceRefuses(why))),
         (Said::Undecided(_), Said::Points(m)) if m.is_empty() => {
             if clear {

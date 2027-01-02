@@ -432,7 +432,7 @@ pub(crate) fn split(
             ea,
             eb,
         );
-        let point = surface.eval(m[0], m[1]);
+        let point = row.point(surface, (m[0], m[1]));
         if read_only {
             return match landing(face, (a, b), positions, triangles, point)? {
                 Some(_) => Err(TessellateError::Triangulation { face }),
@@ -1013,16 +1013,18 @@ mod tests {
     /// (`work/tesslane/a-forced-split-on-a-long-spheroid-can-refuse-as-folded.md`).
     #[test]
     fn a_forced_split_of_a_long_spheroids_zone_refuses_as_folded() {
-        use crate::spheroid_rows::{stretched, zone};
-        let zone = zone((-0.5, 0.9), sweep::Revolution::Partial(2.0));
+        let turn = sweep::Revolution::Partial(2.0);
+        let tol = Tol::witness();
         for part in [0.3, 0.1, 0.03] {
             for (ratio, folds) in [(1.0, false), (10.0, true)] {
-                let body = stretched(&zone, ratio);
+                let radii = (1.0, ratio);
+                let zone = sweep::test_support::spheroid_zone::<f64>(radii, (-0.5, 0.9), turn, tol);
+                let body = topo::test_support::finished("the zone", zone, tol);
                 FORCED.with(|f| f.set(true));
-                let got = crate::tessellate::tessellate_impl(&body, part, Tol::witness(), None);
+                let got = crate::tessellate(&body, part, tol);
                 FORCED.with(|f| f.set(false));
                 match got {
-                    Ok((mesh, _)) => {
+                    Ok(mesh) => {
                         assert!(!folds, "ratio {ratio}, δ {part}: meshes");
                         assert_eq!(crate::validate::check_mesh(&mesh), Ok(()));
                     }
@@ -1384,6 +1386,49 @@ mod tests {
             HELD.with(core::cell::Cell::get) > 0,
             "a memo hit's split pieces are read"
         );
+    }
+
+    /// **A thread's sides split on the thread.** Its walls are laid on a
+    /// chart that leans, so a split point is put back on the wall's own:
+    /// every corner of the mesh with all the sides inside a wall split is
+    /// within the fit of the wall. A V of thirty degrees, one turn.
+    #[test]
+    fn a_threads_split_points_are_on_the_thread() {
+        let (r, depth, climb) = (3.0e-3, 0.5e-3, 1.0e-3);
+        let p = geom_core::Point2::new;
+        let tol = Tol::witness();
+        let outline = profile::start(p(r, 0.0))
+            .line_to(p(r - depth, 0.5 * climb), tol)
+            .and_then(|o| o.line_to(p(r, climb), tol))
+            .unwrap()
+            .end(tol)
+            .unwrap()
+            .chain;
+        let section = sweep::ScrewSection::Around {
+            outline: &outline,
+            plane: profile::SketchPlane::zx(),
+            axis: sweep::RevolveAxis {
+                origin: p(0.0, 0.0),
+                dir: geom_core::Vec2::new(0.0, 1.0),
+            },
+        };
+        let rod = sweep::screw_sweep(section, climb, sweep::ScrewExtent::Turns(1.0), tol).unwrap();
+        MADE.with(|n| n.set(0));
+        let (_, mesh) = forced(&rod.body, 1.0e-4);
+        assert!(MADE.with(core::cell::Cell::get) > 0, "a wall's side splits");
+        let walls: Vec<_> = rod.walls.iter().flatten().flatten().collect();
+        for patch in mesh.patches.iter().filter(|p| walls.contains(&&p.face)) {
+            for &i in patch.triangles.iter().flatten() {
+                // The half-plane that the axis, the world's `x`, and the
+                // corner span: the V there is a turn's share up.
+                let q = mesh.positions[i as usize];
+                let turn = (-q.y).atan2(q.z) / core::f64::consts::TAU;
+                let up = (q.x / climb - turn).rem_euclid(1.0);
+                let deep = depth * (1.0 - (2.0 * up - 1.0).abs());
+                let off = (q.y.hypot(q.z) - (r - deep)).abs();
+                assert!(off <= tol.eps(), "{q:?} is {off:e} m off the V");
+            }
+        }
     }
 
     /// **A side from a cone's apex splits on the chart lane** (the fix

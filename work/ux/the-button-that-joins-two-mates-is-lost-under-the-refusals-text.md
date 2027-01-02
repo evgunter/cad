@@ -1,0 +1,44 @@
+---
+id: the-button-that-joins-two-mates-is-lost-under-the-refusals-text
+kind: issue
+title: The button that replaces two refused mates with one is easy to miss under the refusal's text
+status: open
+opened: 2026-12-29
+priority: P1
+cost: E
+---
+
+## Finding
+
+Ev, in chat, 2026-12-29, lining up the diamond-shaped ends of a sweep and a
+loft. Told that where two mates overlap the editor often offers one mate that
+does both: "oh, i somehow missed the button that replaces them! i just saw a
+bunch of error text. that seems sufficient".
+
+Not replayed. Whether the button was drawn for the pair Ev picked isn't known:
+it is offered only where one press lands (`crates/viewer/src/one_mate.rs`), and
+otherwise the refusal stands alone. Ask that first, with a diamond's face, an
+edge and a corner in the orders a person would pick them.
+
+## Today
+
+Where it is offered, the panel draws the refusal whole, as a sentence in the
+refusal's tone, and under it a plain button, `replace mates 1 and 2 with one
+frame mate`, just above the row with `close` (`place_tool_ui`,
+`crates/viewer/src/pane/create.rs`).
+
+## Wanted
+
+Where a press answers the refusal, the press is what a person sees first: the
+button before the words, or in the refusal's place, with one short line that the
+two mates overlap and the full text on hover or folded. Where nothing is
+offered, the words stay as they are.
+
+Ev first asked for a mate made from picks alone, with no kind chosen, and
+called this button sufficient once told of it. So that isn't asked for here.
+
+**Done when** a driven test picks two overlapping mates on parts with matching
+diamond ends and finds the button above the refusal's text, or the row says which
+picks are offered nothing and why.
+
+**Band.** P1: a GUI defect that Ev met.

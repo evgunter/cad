@@ -439,8 +439,9 @@
 //!   side of the plane, the patch lying in the net's convex hull (its
 //!   weights are positive); a net within the zero band everywhere is
 //!   coincident (R-tan, named) and one in band escalates (R-tan). A
-//!   collapsed side not decided clear of the plane refuses at the door
-//!   (R-reach). Through the march door the boundary pass refuses a graze
+//!   collapsed side in band of the plane refuses at the door (R-reach), and
+//!   one on it by name, whatever the value lists
+//!   (`section_table::clear_of_poles`). Through the march door the boundary pass refuses a graze
 //!   or a side held tangent (R-tan, named), whatever the plane face
 //!   reaches (F1 has declined by here), and the regularity sweep reads
 //!   the surfaces loop-free: the wall's normal bounded off the
@@ -549,7 +550,7 @@ geom_core::decisions! {
 
 /// Which face of the pair a statement is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub(in crate::boolean) enum Side {
     /// The pair's first face.
     F,
     /// The pair's second face.
@@ -558,7 +559,7 @@ pub(crate) enum Side {
 
 /// One connected component of a pair's section.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Component<T: Real> {
+pub(in crate::boolean) struct Component<T: Real> {
     /// The component is unbounded (a line).
     pub unbounded: bool,
     /// It cannot lie inside `F` if `F` describes: essential on `F`'s
@@ -592,7 +593,7 @@ pub(crate) struct Component<T: Real> {
 impl<T: Real> Component<T> {
     /// A component a closed form reads: unbounded or not, essential on
     /// `[F, G]` or not, its witness on it, reaching no chart boundary.
-    pub(crate) fn closed_form(
+    pub(in crate::boolean) fn closed_form(
         unbounded: bool,
         [essential_f, essential_g]: [bool; 2],
         witness: Option<Point3<T>>,
@@ -610,7 +611,7 @@ impl<T: Real> Component<T> {
 
 /// A pair's section, classified.
 #[derive(Clone, Debug)]
-pub(crate) enum Section<T: Real> {
+pub(in crate::boolean) enum Section<T: Real> {
     /// The components, and whether their count is CERTIFIED to be one
     /// (`single`), which W4 needs.
     Components {
@@ -646,7 +647,7 @@ pub(crate) enum Section<T: Real> {
 /// tangent pose meets in one point, the near band about it one piece
 /// (module docs, "A touch").
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Touch<T: Real> {
+pub(in crate::boolean) struct Touch<T: Real> {
     /// The margin decided `Zero`.
     pub name: geom_core::Predicate,
     /// The touch: the actual pose's deepest point, on both carriers
@@ -660,7 +661,7 @@ pub(crate) struct Touch<T: Real> {
 
 /// Why a component was cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Cleared {
+pub(in crate::boolean) enum Cleared {
     /// F1, the pair whole: no component of the section lies inside both
     /// faces ("The two faces asked first").
     Faces,
@@ -687,7 +688,7 @@ pub(crate) enum Cleared {
 /// Why a pair refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 // The roster the refusal censuses read (test builds only).
-pub(crate) enum Refusal {
+pub(in crate::boolean) enum Refusal {
     /// R-reach: no arm.
     Reach,
     /// R-tan, with the margin's predicate.
@@ -721,7 +722,7 @@ pub(crate) enum Refusal {
 /// interior lifts to a closed curve with zero winding
 /// (`ops::ChartCache::describes`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Sheet {
+pub(in crate::boolean) enum Sheet {
     /// It does: W2 clears a component essential on the face.
     One,
     /// The walk read the face and cannot certify it: a loop winds, two
@@ -742,7 +743,7 @@ impl Refusal {
     /// # Errors
     ///
     /// [`Self::Spent`]'s cap.
-    pub(crate) fn what(self) -> Result<&'static str, geom_core::work::RanOut> {
+    pub(in crate::boolean) fn what(self) -> Result<&'static str, geom_core::work::RanOut> {
         Ok(match self {
             Self::Reach => {
                 "a curved face's box overlaps a face of the other solid, no crossing layer saw \
@@ -868,7 +869,7 @@ fn swapped<T: Real>(s: Section<T>) -> Section<T> {
 /// region, which the section value reads a pair with no bounded side
 /// over (two cylinders), and the band.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn classify<T: crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn classify<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
     reach: &Reach<T>,
@@ -876,16 +877,7 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
     lane: Option<T::SsiLane>,
     band: Band,
 ) -> Section<T> {
-    classify_known(
-        f,
-        g,
-        reach,
-        region,
-        lane,
-        band,
-        geom_brep::KnownPair::default(),
-        &|| false,
-    )
+    classify_known(f, g, reach, region, lane, band, &|| false)
 }
 
 /// **The faces before a march**: `marched`, but where `cleared` holds. The
@@ -902,18 +894,17 @@ pub(super) fn unless_cleared<T: Real>(
     }
 }
 
-/// [`classify`] with what the boolean knows of a spline pair handed in
-/// (`known`, read by the spline pair's arm alone), and `cleared`, asked
-/// before an implicit pair is marched ([`unless_cleared`]).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
+/// **The classifier of a pair the section table does not hold**:
+/// [`classify`], with `cleared`, asked before an implicit pair is marched
+/// ([`unless_cleared`]). Two spline walls are always held
+/// (`ops::surfaces_verdict`), so its arm for them has nothing handed in.
+pub(in crate::boolean) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
     reach: &Reach<T>,
     region: Option<ExtentBall<T>>,
     lane: Option<T::SsiLane>,
     band: Band,
-    known: geom_brep::KnownPair<T>,
     cleared: &dyn Fn() -> bool,
 ) -> Section<T> {
     use geom::Surface as S;
@@ -923,14 +914,15 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
         (S::Torus { .. }, S::Cone(_)) | (S::Cone(_), S::Torus { .. }) => {
-            cone_torus(f, g, band, marched)
+            cone_torus(f, g, region, band, marched)
         }
         // A pair the section table does not hold (a sweep-only door's,
         // or a row's), read on the certificate's own plane rows; a held
         // one is read on its section (`ops::pair_verdict`).
         (S::Torus { .. }, S::Plane { .. }) => torus_pair(f, g, band),
         (S::Plane { .. }, S::Torus { .. }) => swapped(torus_pair(g, f, band)),
-        (S::Cone(_), S::Cylinder { .. } | S::Cone(_)) | (S::Cylinder { .. }, S::Cone(_)) => {
+        (S::Cone(_), S::Cylinder { .. } | S::EllipticCylinder { .. } | S::Cone(_))
+        | (S::Cylinder { .. } | S::EllipticCylinder { .. }, S::Cone(_)) => {
             cone_ruled(f, g, reach, region, band, marched)
         }
         // A cone against a plane or a sphere: the value serves both and
@@ -956,7 +948,7 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
             S::Nurbs(_) | S::Approx(_),
         ) => spline_implicit(f, g, lane, band),
         (S::Nurbs(_) | S::Approx(_), S::Nurbs(_) | S::Approx(_)) => {
-            spline_pair(f, g, known, lane, band)
+            spline_pair(f, g, geom_brep::KnownPair::default(), lane, band)
         }
         _ => Section::Intractable,
     }
@@ -998,7 +990,9 @@ fn spline_implicit<T: crate::props::AtRestPolicy>(
 ) -> Section<T> {
     let whole = |s: &geom_brep::PairSection<T>| Some(s.read_whole(lane, band));
     match geom_brep::pair_section(f, g, None, lane, band) {
-        Ok(geom_brep::SectionRead::Built(section)) => of_listed(&Ok(section), band, whole),
+        Ok(geom_brep::SectionRead::Built(section)) => {
+            of_listed(&super::section_table::clear_of_poles(section), band, whole)
+        }
         Ok(geom_brep::SectionRead::Elsewhere(_)) => Section::Intractable,
         Err(e) => of_listed(&Err(e), band, whole),
     }
@@ -1058,10 +1052,12 @@ fn torus_pair<T: Decide>(t: &geom::Surface<T>, p: &geom::Surface<T>, band: Band)
 
 /// **Cone × torus**, read on the section value's pose
 /// ([`geom_brep::ConeTorusPose`]): the coaxial pose here in closed form,
-/// across the pose's own slack, every other one the section value's.
+/// across the pose's own slack, every other one the section value's,
+/// over `region`.
 fn cone_torus<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
     marched: impl FnOnce(&geom_brep::PairSection<T>) -> Section<T>,
 ) -> Section<T> {
@@ -1072,7 +1068,7 @@ fn cone_torus<T: crate::props::AtRestPolicy>(
     };
     let geom_brep::KtStance::Coaxial { slack, .. } = pose.stance() else {
         return of_pair_section(
-            &geom_brep::pair_section::cone_torus::cone_torus(pose),
+            &geom_brep::pair_section::cone_torus::cone_torus(pose, region, band),
             band,
             marched,
         );
@@ -1879,8 +1875,11 @@ pub(super) fn of_pair_section<T: Decide>(
 /// each of these reads no claim here and stays R-tan.
 ///
 /// On each arm that answers, the section lists exactly that parallel:
-/// the tangency decided `Zero`, no node, one loop. That is asserted in
-/// debug builds, not read.
+/// the tangency decided `Zero`, no node, one loop. Where the operation's
+/// region is decided clear of the parallel, the arm lists nothing and
+/// records no tangency (`geom_brep::PairSection::decided`), which reads
+/// apart and makes no claim here. Both are asserted in debug builds, not
+/// read.
 ///
 /// [`of_pair_section`] refuses such a section R-tan, since its count is
 /// not certified across the poses the margin admits. A rim junction
@@ -1892,19 +1891,23 @@ pub(in crate::boolean) fn lone_tangent_parallel<T: Decide>(
     let Ok(section) = read else {
         return false;
     };
-    let tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    let pose_tangent = matches!(section.pose().tangent_parallel(), Ok(Some(_)));
+    let listed = pose_tangent && section.tangency().is_some();
     debug_assert!(
-        !tangent
-            || (section.tangency().is_some()
-                && section.nodes().is_empty()
+        !pose_tangent
+            || (section.nodes().is_empty()
                 && matches!(
                     section.components(),
                     geom_brep::Components::Counted(c)
-                        if matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                        if if listed {
+                            matches!(c.as_slice(), [one] if one.shape == geom_brep::ComponentShape::Loop)
+                        } else {
+                            c.is_empty()
+                        }
                 )),
-        "a pose tangent along one parallel lists that parallel alone"
+        "a pose tangent along one parallel lists that parallel alone, or nothing past the region"
     );
-    tangent
+    listed
 }
 
 /// **Whether each side of `surface`'s chart `reach` names bounds a face
@@ -1984,7 +1987,7 @@ pub(super) fn of_carried<T: Decide>(
 /// # Errors
 ///
 /// The pair's [`Refusal`].
-pub(crate) fn certify_section_pair<T: Decide>(
+pub(in crate::boolean) fn certify_section_pair<T: Decide>(
     section: &Section<T>,
     evented: bool,
     band: Band,
@@ -2107,7 +2110,7 @@ mod section_cert_cone_rows;
 mod section_cert_parallel_tori_rows;
 #[cfg(test)]
 #[path = "section_cert_rows.rs"]
-pub(crate) mod section_cert_rows;
+pub(in crate::boolean) mod section_cert_rows;
 #[cfg(test)]
 #[path = "section_cert_spline_pair_rows.rs"]
 mod section_cert_spline_pair_rows;
@@ -2120,6 +2123,9 @@ mod section_cert_square_rows;
 #[cfg(test)]
 #[path = "section_cert_tangency_clear_rows.rs"]
 mod section_cert_tangency_clear_rows;
+#[cfg(test)]
+#[path = "section_cert_tangent_circle_clear_rows.rs"]
+mod section_cert_tangent_circle_clear_rows;
 #[cfg(test)]
 #[path = "section_cert_touch_doors_rows.rs"]
 mod section_cert_touch_doors_rows;

@@ -2,11 +2,12 @@
 id: a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record
 kind: issue
 title: A line and conic's pose that asks whether the found meetings are all of them leaves the road that answered on the record, so a box that takes another parts
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P1
 cost: M
-branch: attempts/found-roads
+branch: attempts/a-meeting-says-its-answer
 ---
 
 Cut from `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
@@ -17,13 +18,16 @@ measurement and has none.
 
 ## The defect
 
+(`first_road` is `shown_first` now, and `TouchZero`'s undecided reading is no
+route: it stays on the record, since a member it shows may answer otherwise.)
+
 `geom-brep` `curve_pair/pose.rs` `first_road` reads a road, splices its
 record where it answers and drops it whole where it does not, an undecided
 reading included. The roads are `EdgePairPose::FoundOne`, `FoundRun`,
 `TouchZero`, `RootSide`, `Bend`, `Turn`, `PastEnd` and `Place::Past`. A
 member that a road answers and a box that straddles it leave two records of
 one pair, and the leaf is refused as `Parted`, never bisected. Pinned by
-`found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
+`found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`.
 Two roads that both hold part the same way where the run and the box take
 different ones.
 
@@ -65,7 +69,7 @@ are outside this row.
 
 ## Acceptance
 
-- `both_runs_leave_one_record_beside_the_crossings_threshold` holds, its pin
+- `a_box_across_the_crossings_threshold_is_left_open` holds, its pin
   gone, with the box undecided there or recording what the member does.
 - The review's draw of 20,000 boxes (22 parted) reads none parted.
 - The leaf counts of a document that logs a line against a conic over a box
@@ -100,3 +104,19 @@ the "undecided" of the three outcomes there.
 where a member answers `Apart` by it. Their records part with nothing open. The other way round
 too (review of PR 10984, `boxes2 1e-9 1 50 ival ell` on `review/arcs-run`): a clean box of
 two ellipses' arcs records `SpanClear` where its member reads `OneCurve`.
+
+## Closed (2026-12-29)
+
+**No road is on the record any more, answering or not**: `curve_pair::meet` and
+`InOnePlane::meet` record their answer and keep every reading's verdict off the
+log (`crates/geom-brep/src/curve_pair.rs`, "What the record holds"). What a
+reading leaves undecided stands beside the answer. So the question proposed
+above, whether the found meetings are all of them, was not needed.
+
+- The pinned pose's box is left open now, since a member past the threshold takes in
+  no place where the box can
+  (`found_meeting_rows::a_box_across_the_crossings_threshold_is_left_open`).
+- The draw of boxes against their members, before and after, is on the pull
+  request.
+- What a reader beside `meet` still leaves is
+  `two-readers-of-a-pair-still-leave-their-route-on-the-log`.

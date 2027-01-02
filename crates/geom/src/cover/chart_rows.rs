@@ -143,6 +143,63 @@ fn a_spheroids_cover_holds_it_and_says_no_level() {
     }
 }
 
+/// **A spheroid's cover over a rectangle holds the rectangle and closes on
+/// it**: every sampled point of a cell lies within the cell's cover's range
+/// along each direction, and what the range runs past the points' own by
+/// falls with the square of the cell's width.
+///
+/// Mutants: the chord's hull without the tangents' meeting point, which the
+/// arc's middle leaves; the whole carrier's cover, which does not close.
+#[test]
+fn a_spheroids_cover_over_a_rectangle_closes_on_it() {
+    let frame = Frame::new(
+        Point3::new(0.3, -0.2, 0.5),
+        Vec3::new(0.0, 0.6, 0.8),
+        Vec3::unit_x(),
+    );
+    let directions = [
+        Vec3::unit_x(),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        Vec3::new(0.6, -0.48, 0.64),
+        frame.axis(),
+    ];
+    for (a, c) in [(1.3, 0.5), (0.4, 1.1), (0.2, 2.0), (2.0, 0.2)] {
+        let s: Surface<f64> = Surface::Spheroid {
+            frame,
+            radii: crate::SpheroidRadii::fixture(a, c, Tol::witness()),
+        };
+        for (u0, v0) in [(0.3, -FRAC_PI_2), (2.0, -0.2), (4.5, 0.9), (5.9, 1.3)] {
+            let mut width = 0.27;
+            for _ in 0..5 {
+                let (u, v) = ((u0, u0 + width), (v0, v0 + width));
+                let cover = s
+                    .cover_over(ParamWindow::new(u.0, u.1), ParamWindow::new(v.0, v.1))
+                    .expect("bounded");
+                for e in directions {
+                    let (lo, hi) = cover.range_along(Point3::origin(), e);
+                    let (mut least, mut most) = (f64::INFINITY, f64::NEG_INFINITY);
+                    for i in 0..=16 {
+                        for j in 0..=16 {
+                            let at =
+                                |(lo, hi): (f64, f64), k: i32| lo + (hi - lo) * f64::from(k) / 16.0;
+                            let h = (s.eval(at(u, i), at(v, j)) - Point3::origin()).dot(e);
+                            (least, most) = (least.min(h), most.max(h));
+                        }
+                    }
+                    assert!(lo - rounding() <= least && most <= hi + rounding());
+                    let excess = (least - lo).max(hi - most);
+                    assert!(
+                        excess <= a.max(c) * width * width + rounding(),
+                        "({a}, {c}) at ({u0}, {v0}) by {width}: {excess}"
+                    );
+                }
+                width *= 0.5;
+            }
+        }
+    }
+}
+
 /// **The rounding a fixture's support may differ by**: 256 ulps of the
 /// fixture's reach, the largest distance of a point of its rectangles
 /// from the world's origin (here under 4: an origin and a move each

@@ -317,11 +317,15 @@ pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
 /// smooth faces undecided, in the coincidence levers its payload's own
 /// sentence ends in. A limit of the kernel's reading
 /// ([`geom_brep::WedgeRung::is_chart_limit`]) is no margin of the edge's,
-/// so it ends at `at` as one and offers no lever.
+/// so it ends at `at` as one and offers no lever. Where the caller has a
+/// `lever` of its own, a corner's question ends in it, along the whole edge
+/// too: what the reading cannot carry between two stations is then the
+/// wall's bend, which the lever eases.
 pub(crate) fn sliver_text(
     f: &mut core::fmt::Formatter<'_>,
     what: &str,
     escalation: geom_brep::WedgeEscalation,
+    lever: Option<&'static str>,
     at: Option<geom_brep::recourse::ReadAt>,
 ) -> core::fmt::Result {
     use geom_brep::WedgeRung;
@@ -330,19 +334,16 @@ pub(crate) fn sliver_text(
         .station()
         .map_or_else(String::new, |i| format!(" at sample {i}"));
     let question = match escalation.rung() {
+        WedgeRung::Arm | WedgeRung::Wedge if lever.is_some() => {
+            format!("whether {what} is a corner or smooth{station}")
+        }
+        WedgeRung::Span if lever.is_some() => {
+            format!("whether {what} is a corner or smooth along all of it")
+        }
         WedgeRung::Arm | WedgeRung::Wedge => {
             return write!(
                 f,
                 "{what} is neither a definite corner nor definitely smooth{station}: {source}"
-            );
-        }
-        WedgeRung::Kind(kind) => {
-            return write!(
-                f,
-                "how the faces at {what} meet is not read yet: one of them is on a {}, whose \
-                 curvature the kernel does not read. {}",
-                kind.word(),
-                geom_core::NOT_YET_ENDING
             );
         }
         WedgeRung::Normal => format!("whether the spline face at {what} has one normal{station}"),
@@ -363,10 +364,12 @@ pub(crate) fn sliver_text(
         }
         WedgeRung::End => format!("whether the faces at {what} close a cusp or a slit{station}"),
     };
-    let ending = if escalation.rung().is_chart_limit() {
+    let eased = escalation.rung() == WedgeRung::Span && lever.is_some();
+    let ending = if escalation.rung().is_chart_limit() && !eased {
         at.and_then(|at| escalation.limit_ending(at))
     } else {
-        Some(source.ending(geom_core::COINCIDENCE_RECOURSE).to_string())
+        let lever = lever.unwrap_or(geom_core::COINCIDENCE_RECOURSE);
+        Some(source.ending(lever).to_string())
     };
     write!(
         f,
@@ -1468,22 +1471,62 @@ where
     Ok((turn, swept))
 }
 
-/// **An edge re-described where its whole wedge says it rests**: the
-/// one spelling of the rule the sweep verbs store a join, rim or hinge
-/// by once both its faces exist (`extrude`'s module docs, step 4).
-/// [`topo::edge_wedge_description`] reads the wedge; a refusal leaves
-/// as the caller's typed error through `refuse`; what it demands is
-/// stored by [`store_demanded`].
+/// What is asked first of an edge between two walls ([`rest_by_wedge`]).
+#[derive(Clone, Copy)]
+enum AskedFirst {
+    /// Whether it is a row of both charts that the walls run on from.
+    Row,
+    /// Whether the walls cross: they are two planes, whose line their pair
+    /// names ([`geom_brep::analytic_shared_row`]).
+    Crossing,
+}
+
+impl AskedFirst {
+    fn of<T: Decide + topo::AtRestPolicy>(body: &Body<T>, edge: EdgeKey) -> Self {
+        let walls = topo::edge_faces(body, edge).map(|face| {
+            body.get_surface(face_surface_key(body, face))
+                .unwrap_or_else(|_| unreachable!("{edge:?}'s walls carry their surfaces"))
+        });
+        if geom::Surface::are_planes(walls) {
+            Self::Crossing
+        } else {
+            Self::Row
+        }
+    }
+}
+
+/// **An edge described where it rests**, once both its faces exist
+/// (`extrude`'s module docs, step 4): the one spelling of the rule the
+/// sweep verbs store a join, rim or hinge by.
 ///
-/// Interim under DESIGN `[edges]` (D2): a construction never classifies
-/// its own joins by measurement, and SELECT's unit 2 replaces this with
-/// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+/// Where the faces run on to opposite sides of the edge
+/// ([`topo::edge_faces_run_on`]), an edge that is a row of both walls'
+/// charts is stated as that row ([`rest_shared_row`]), and how the walls
+/// meet is not asked. Two planes that cross name their line by their pair,
+/// so they are asked first whether they do, and their edge is the row where
+/// that is undecided. Where the faces are not read to run on, they may
+/// stand over each other, and how they meet is all that holds them apart, so
+/// it is decided before a row is stated.
+///
+/// An edge that is no row is described by what its wedge demands
+/// ([`topo::edge_wedge_description`], [`store_demanded`]). A wedge that has
+/// to be decided and is not leaves as the caller's typed error through
+/// `refuse`.
+///
+/// The wedge's description is interim under DESIGN `[edges]` (D2): a
+/// construction never classifies its own joins by measurement, and SELECT's
+/// unit 2 replaces this with structural selectors
+/// (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
 /// New code does not copy it.
 ///
 /// # Panics
 ///
 /// On a kernel bug: an edge this sweep minted with a certified carrier
 /// whose wedge cannot be read, or as [`store_demanded`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: where the row states two planes' edge, its undecided class decides nothing"
+)]
 pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1491,10 +1534,40 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
-        unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
-    });
-    store_demanded(body, edge, demanded.map_err(refuse)?, tol)?;
+    let row_where_they_run_on = |body: &mut Body<T>| {
+        Ok::<_, E>(
+            topo::edge_faces_run_on(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
+        )
+    };
+    let demanded = |body: &Body<T>| {
+        topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+            unreachable!(
+                "{edge:?} was minted by this sweep with a certified carrier between two walls"
+            )
+        })
+    };
+    let demanded = match AskedFirst::of(body, edge) {
+        AskedFirst::Row => {
+            if row_where_they_run_on(body)? {
+                return Ok(());
+            }
+            let demanded = demanded(body).map_err(refuse)?;
+            if rest_shared_row(body, edge, band, tol)? {
+                return Ok(());
+            }
+            demanded
+        }
+        AskedFirst::Crossing => {
+            let demanded = geom_core::k_stats::sealed(|| demanded(body));
+            let row = demanded.look().is_err() && row_where_they_run_on(body)?;
+            let demanded = demanded.splice_where(|_| !row);
+            if row {
+                return Ok(());
+            }
+            demanded.map_err(refuse)?
+        }
+    };
+    store_demanded(body, edge, demanded, tol)?;
     Ok(())
 }
 
@@ -2034,13 +2107,22 @@ pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
     })
 }
 
-/// What a start lamina left ([`lay_lamina`]).
-pub(crate) struct Lamina<R> {
-    /// The `mvfs` seed. Its face holds every loop's ring and is the face
-    /// the sweep carries: it survives as the end cap.
+/// One region's part of a start lamina ([`lay_lamina`]): the solid the
+/// sweep of that region grows from.
+pub(crate) struct Sheet {
+    /// The `mvfs` seed. Its face holds the ring of each of the region's
+    /// loops and is the face the sweep carries: it survives as the
+    /// region's end cap.
     pub(crate) seed: topo::construction::MvfsCreated,
-    /// The start cap.
+    /// The region's start cap.
     pub(crate) start_face: FaceKey,
+}
+
+/// What a start lamina left ([`lay_lamina`]). Loops are the profile's
+/// canonical ones.
+pub(crate) struct Lamina<R> {
+    /// Per region, its sheet.
+    pub(crate) sheets: Vec<Sheet>,
     /// Per loop, its chain's half-edges in the seed face (`hes[j]` runs
     /// swept position `j` → `j + 1`), or a one-segment loop's near rim's
     /// plus half, in its wall.
@@ -2053,18 +2135,20 @@ pub(crate) struct Lamina<R> {
 }
 
 /// **The start lamina every profile sweep lays** (`extrude`'s module
-/// docs, steps 1, 2 and 7): the outer loop's chain on an `mvfs` seed,
-/// closed by an `mef` whose new face is the start cap on `start_cap`;
-/// then each hole planted as a ring in the seed face
+/// docs, steps 1, 2 and 7), region by region, each a solid of its own:
+/// the outer loop's chain on an `mvfs` seed, closed by an `mef` whose
+/// new face is the region's start cap on a fresh `start_cap()`; then
+/// each of its holes planted as a ring in the seed face
 /// ([`plant_hole_ring`]), grown as a chain whose closing face is a
 /// [`transient_disc`] the same-shell `kfmrh` demotes into the start cap.
-/// Genus rises by one per hole. `place` places the chains and `points`
-/// are their swept positions placed.
+/// Genus rises by one per hole. `regions` says which of `loops` bound
+/// each region, and between them they name every one; `place` places the
+/// chains and `points` are their swept positions placed.
 ///
 /// A one-segment loop (D1's full turn) has no chain: it is swept whole
 /// where its chain would be laid, far rim first, by `full_turn(body,
 /// loop_index, ring, near_cap)`, from a lone vertex at `far(loop_index)`
-/// — the seed for the outer loop, a ring planted there for a hole
+/// — the seed for an outer loop, a ring planted there for a hole
 /// ([`full_turn_hole`]) — its near face the start cap, or a disc
 /// demoted into it.
 ///
@@ -2075,10 +2159,11 @@ pub(crate) struct Lamina<R> {
 pub(crate) fn lay_lamina<T, S, R, E>(
     body: &mut Body<T>,
     place: RigidMotion<T>,
+    regions: &[profile::RegionLoops],
     loops: &[&[S]],
     points: &[Vec<Point3<T>>],
     far: impl Fn(usize) -> Point3<T>,
-    start_cap: FaceSurface<T>,
+    start_cap: impl Fn() -> FaceSurface<T>,
     mut full_turn: impl FnMut(
         &mut Body<T>,
         usize,
@@ -2097,67 +2182,78 @@ where
             .unwrap_or_else(|| unreachable!("half-edge {he:?} was minted just now"))
             .start
     };
-    let mut hes = Vec::with_capacity(loops.len());
-    let mut verts = Vec::with_capacity(loops.len());
+    let mut sheets = Vec::with_capacity(regions.len());
+    let mut hes: Vec<Vec<HalfEdgeKey>> = vec![Vec::new(); loops.len()];
+    let mut verts: Vec<Vec<topo::VertexKey>> = vec![Vec::new(); loops.len()];
     let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
-    let outer = loops[0];
-    let (seed, start_face, anchor) = if profile::validate::is_full_turn(outer) {
-        let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
-        let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
-        hes.push(vec![turn.near_in_wall]);
-        verts.push(vec![start_of(body, turn.near_in_wall)]);
-        early[0] = Some(swept);
-        (seed, turn.near_face, turn.far_kept)
-    } else {
-        let seed = body.mvfs(points[0][0], geom_brep::FaceSense::ALONG)?;
-        let chain = build_chain(
-            body,
-            place,
-            seed.r#loop,
-            seed.vertex,
-            outer,
-            &points[0],
-            start_cap,
-            tol,
-        )?;
-        let anchor = chain.hes[0];
-        hes.push(chain.hes);
-        verts.push(chain.verts);
-        (seed, chain.face, anchor)
-    };
-    let start_surface = face_surface_key(body, start_face);
-    for (li, segs) in loops.iter().enumerate().skip(1) {
-        if profile::validate::is_full_turn(segs) {
-            let (turn, swept) =
-                full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
-                    full_turn(b, li, ring, disc)
-                })?;
-            hes.push(vec![turn.near_in_wall]);
-            verts.push(vec![start_of(body, turn.near_in_wall)]);
+    for region in regions {
+        let li = region.outer;
+        let segs = loops[li];
+        let (seed, start_face, anchor) = if profile::validate::is_full_turn(segs) {
+            let seed = body.mvfs(far(li), geom_brep::FaceSense::ALONG)?;
+            let (turn, swept) = full_turn(body, li, seed.r#loop, start_cap())?;
+            hes[li] = vec![turn.near_in_wall];
+            verts[li] = vec![start_of(body, turn.near_in_wall)];
             early[li] = Some(swept);
-            continue;
+            (seed, turn.near_face, turn.far_kept)
+        } else {
+            let seed = body.mvfs(points[li][0], geom_brep::FaceSense::ALONG)?;
+            let chain = build_chain(
+                body,
+                place,
+                seed.r#loop,
+                seed.vertex,
+                segs,
+                &points[li],
+                start_cap(),
+                tol,
+            )?;
+            let anchor = chain.hes[0];
+            hes[li] = chain.hes;
+            verts[li] = chain.verts;
+            (seed, chain.face, anchor)
+        };
+        let start_surface = face_surface_key(body, start_face);
+        for &li in &region.holes {
+            let segs = loops[li];
+            if profile::validate::is_full_turn(segs) {
+                let (turn, swept) =
+                    full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
+                        full_turn(b, li, ring, disc)
+                    })?;
+                hes[li] = vec![turn.near_in_wall];
+                verts[li] = vec![start_of(body, turn.near_in_wall)];
+                early[li] = Some(swept);
+                continue;
+            }
+            // The ring keeps the forward chain, and the face the chain
+            // closes is the transient disc, consumed into the start cap:
+            // its loop becomes the cap's ring, the same-shell genus
+            // supplier.
+            let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
+            let chain = build_chain(
+                body,
+                place,
+                ring,
+                ring_vertex,
+                segs,
+                &points[li],
+                transient_disc(start_surface),
+                tol,
+            )?;
+            body.kfmrh(start_face, chain.face)?;
+            hes[li] = chain.hes;
+            verts[li] = chain.verts;
         }
-        // The ring keeps the forward chain, and the face the chain
-        // closes is the transient disc, consumed into the start cap:
-        // its loop becomes the cap's ring, the same-shell genus supplier.
-        let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
-        let chain = build_chain(
-            body,
-            place,
-            ring,
-            ring_vertex,
-            segs,
-            &points[li],
-            transient_disc(start_surface),
-            tol,
-        )?;
-        body.kfmrh(start_face, chain.face)?;
-        hes.push(chain.hes);
-        verts.push(chain.verts);
+        sheets.push(Sheet { seed, start_face });
+    }
+    for (li, chain) in hes.iter().enumerate() {
+        if chain.is_empty() {
+            unreachable!("loop {li} bounds one of the regions");
+        }
     }
     Ok(Lamina {
-        seed,
-        start_face,
+        sheets,
         hes,
         verts,
         early,
@@ -2175,9 +2271,11 @@ pub(crate) struct CapRims {
 /// **The rim phase every profile sweep ends with** (`extrude`'s module
 /// docs, step 6; the ratified rim decision), once both cap planes
 /// exist: per loop, per wall in swept order, the start-cap rim and then
-/// the end-cap rim rest by their whole wedge ([`rest_by_wedge`]) — a
-/// crease is the pair's `Intersection`, a smooth rim stores what the
-/// must-carry rule demands. `rims[li][j]` is `None` where collapsed
+/// the end-cap rim are described where they rest ([`rest_by_wedge`]): a
+/// rim that is a row of its cap's and its wall's charts states that row
+/// where the two run on, and of any other a crease is the pair's
+/// `Intersection` and a smooth rim stores what the must-carry rule demands.
+/// `rims[li][j]` is `None` where collapsed
 /// segment `j` sweeps no wall, which `unwalled(body, li, j)` takes in
 /// its place, in the same order. A refusal leaves as `refuse(li, j,
 /// edge, refusal)`.
@@ -2240,10 +2338,10 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// **An edge that is a row of both its walls' charts, stated as one**
 /// (D2's structural selector, [`geom_brep::analytic_shared_row`]): the
 /// two walls' `Intersection` along the edge's stored carrier and
-/// interval, selected by the shared row, so no transversality margin is
-/// owed and the certificate reads the contact class, crossing or
-/// touching, over the whole row. A construction that knows its edge is
-/// such a row by construction states it here.
+/// interval, selected by the shared row, so the certificate reads that
+/// the row lies on both walls and nothing of how they meet along it. A
+/// construction that knows its edge is such a row by construction states
+/// it here.
 ///
 /// `Ok(false)` where the edge's images in the two charts are not read as
 /// one row at `band`: nothing is stored then.
@@ -2920,7 +3018,7 @@ mod tests {
         let vp = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
             .validate(Tol::witness())
             .expect("the table validates");
-        swept_segments(&vp.loops()[0], false).expect("lines")
+        swept_segments(vp.regions()[0].outer(), false).expect("lines")
     }
 
     /// **A placed line's carrier ends at its placed far vertex, read from
@@ -3067,7 +3165,8 @@ mod tests {
                 let signs = [false, true]
                     .into_iter()
                     .flat_map(|reverse| {
-                        swept_segments::<_, Infallible>(&vp.loops()[0], reverse).expect("lines")
+                        swept_segments::<_, Infallible>(vp.regions()[0].outer(), reverse)
+                            .expect("lines")
                     })
                     .map(|seg| {
                         let a = seg.a;
@@ -3128,7 +3227,9 @@ mod tests {
                 .expect("the pentagon validates");
             [false, true]
                 .into_iter()
-                .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse).expect("lines"))
+                .flat_map(|reverse| {
+                    swept_segments(vp.regions()[0].outer(), reverse).expect("lines")
+                })
                 .collect()
         }
         let stations = [0.0, 0.1, 1.0 / 3.0, 0.5, 0.7, 0.9, 1.0];
@@ -3676,7 +3777,8 @@ mod carried_directions {
         )
         .validate(Tol::witness())
         .expect("the D validates")
-        .loops()[0]
+        .regions()[0]
+            .outer()
             .clone()
     }
 
@@ -3732,7 +3834,8 @@ mod carried_directions {
         )
         .validate(Tol::witness())
         .expect("the bent rectangle validates")
-        .loops()[0]
+        .regions()[0]
+            .outer()
             .clone();
         let segs = swept_segments(&lp, false).expect("lines");
         let director = |s: &SweptSeg<f64>| match s.kind.get() {

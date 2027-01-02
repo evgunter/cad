@@ -59,6 +59,8 @@
 //! beside a tangency, which `docs/DESIGN.md` `[topology.tiers]` concedes
 //! within ε. The heights are the shared edge's own error, held within ε
 //! apart from them (`crates/topo/README.md`, "The embedding question").
+//! *Not yet*: the two fall at one point, and are owed one sum
+//! (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
 //!
 //! Tier 3's tie at a closing crease's vertex ([`parted_at`]) is of the two
 //! rims, which bound the faces there; it adds no distance to these. It is a

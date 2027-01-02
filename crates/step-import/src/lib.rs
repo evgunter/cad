@@ -826,7 +826,7 @@ pub struct StructureNormalization {
 /// The analytic kinds D7 CURVE recognition can promote a NURBS
 /// carrier to (#327 stage 1; the line #388). Ellipse and helix are
 /// named exclusions with a filed follow-up; such carriers stay NURBS.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PromotedCurveKind {
     /// A circle: a closed carrier's full period, or an open carrier's
     /// arc, which its edge trims at its vertices.
@@ -837,15 +837,19 @@ pub enum PromotedCurveKind {
     Line,
 }
 
+impl PromotedCurveKind {
+    /// The kind of the promoted carrier.
+    fn carrier(self) -> geom::CurveKind {
+        match self {
+            Self::Circle => geom::CurveKind::Circle,
+            Self::Line => geom::CurveKind::Line,
+        }
+    }
+}
+
 impl core::fmt::Display for PromotedCurveKind {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(
-            match self {
-                Self::Circle => geom::CurveKind::Circle,
-                Self::Line => geom::CurveKind::Line,
-            }
-            .name(),
-        )
+        f.write_str(self.carrier().name())
     }
 }
 
@@ -871,7 +875,8 @@ pub struct CurvePromotion {
     /// The curve entity instance the file states (the `EDGE_CURVE`'s
     /// carrier — e.g. dm1's `#684`, not the `#685` edge that uses it:
     /// one carrier may serve several edges, and the promotion is a
-    /// property of the carrier).
+    /// property of the carrier). Two parts that read one curve as two
+    /// kinds, each at its own ε_in, make a promotion for each kind.
     pub curve: u64,
     /// The kind that certified.
     pub kind: PromotedCurveKind,
@@ -1500,8 +1505,8 @@ fn import_bytes(
 }
 
 /// **Whether a ledger record stands, given what the edges hold**: every
-/// record but a [`NormalizationKind::CurvePromoted`] whose curve some
-/// edge holds as a spline and NO edge holds analytic — every edge on it
+/// record but a [`NormalizationKind::CurvePromoted`] whose curve, read as
+/// the record's kind, some edge holds as a spline and NO edge holds analytic — every edge on it
 /// holds a spline the body built instead (a wall's column), the
 /// promotion reached nothing, and each of those edges reports what it
 /// holds through its own `CarrierBuilt`. "Analytic" counts any analytic
@@ -1513,9 +1518,11 @@ fn import_bytes(
 /// wireframe's) keeps its record: the wireframe hands back the promoted
 /// curve. Per edge, the ledger is never silent and never false.
 fn promotion_carried(record: &StructureNormalization, holders: &build::CurveHolders) -> bool {
-    !(matches!(record.kind, NormalizationKind::CurvePromoted { .. })
-        && holders.spline.contains(&record.face)
-        && !holders.analytic.contains(&record.face))
+    let NormalizationKind::CurvePromoted { kind, .. } = record.kind else {
+        return true;
+    };
+    let of = (record.face, kind.carrier());
+    !holders.spline.contains(&of) || holders.analytic.contains(&of)
 }
 
 /// The move ledger as the model's resolution left it: each curve
@@ -1795,18 +1802,15 @@ mod promotion_ledger_rows {
             file_census: FaceCensus::EMPTY,
             kernel_census: FaceCensus::EMPTY,
         };
-        let promoted = |face| {
-            record(
-                face,
-                NormalizationKind::CurvePromoted {
-                    kind: PromotedCurveKind::Circle,
-                    residual: 0.0,
-                },
-            )
+        let read_as = |face, kind| {
+            let residual = 0.0;
+            record(face, NormalizationKind::CurvePromoted { kind, residual })
         };
+        let promoted = |face| read_as(face, PromotedCurveKind::Circle);
+        let (circle, line) = (geom::CurveKind::Circle, geom::CurveKind::Line);
         let holders = build::CurveHolders {
-            spline: [1, 2].into_iter().collect(),
-            analytic: [2, 3].into_iter().collect(),
+            spline: [(1, circle), (2, circle), (5, line)].into(),
+            analytic: [(2, circle), (3, circle), (5, circle)].into(),
         };
         assert!(
             !promotion_carried(&promoted(1), &holders),
@@ -1820,6 +1824,11 @@ mod promotion_ledger_rows {
         assert!(
             promotion_carried(&promoted(4), &holders),
             "no edge read: kept"
+        );
+        assert!(
+            promotion_carried(&promoted(5), &holders)
+                && !promotion_carried(&read_as(5, PromotedCurveKind::Line), &holders),
+            "read as two kinds: each by the edges that read it so"
         );
         assert!(
             promotion_carried(

@@ -31,8 +31,8 @@ use std::sync::Arc;
 
 use geom_core::{Real, Tol};
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::props::AtRestPolicy;
 use crate::validate::{AtRestBody, ValidationError};
 
@@ -598,7 +598,6 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let verdict = arrival.kept_verdict(KernelOnly(()));
         let keys = self.graft(
@@ -631,7 +630,6 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let finished =
             T::leaf_as_finished(arrival).and_then(|finished| finished.kept_verdict(KernelOnly(())));
@@ -697,7 +695,6 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     ) -> Result<crate::GraftKeys, AssembleError> {
         use crate::Cell;
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Graft(e)))?;
         let arrival = self.arrivals.parts.arrive(verdict);
         let carried = records
@@ -1163,6 +1160,30 @@ pub(crate) fn complete_in_place<T: AtRestPolicy>(
 ) -> Result<Vec<ValidationError>, NotFinished> {
     closed(body)?;
     Ok(refusals(crate::pcurves::complete_pcurves(body, tol)))
+}
+
+/// **A copy of `body` with its rows completed**, for a reader inside a
+/// surgery outside this crate that reads trimmed faces before the finish
+/// ([`complete_in_place`] says why a reader needs it): a blend whose second
+/// carve reads the bands of its first. A face's cover is read off its
+/// boundary's images, and without them such a reader meets the whole of the
+/// face's surface.
+///
+/// The surgery's own body keeps the rows it has, and its finish completes
+/// and judges them. So a face whose rows do not complete is only left
+/// without them in the copy: the reader reads it as loosely as before, and
+/// the finish reports it.
+///
+/// # Errors
+///
+/// Tiers 1 and 2's findings.
+pub fn completed_to_read<T: AtRestPolicy>(
+    body: &Body<T>,
+    tol: Tol,
+) -> Result<Body<T>, NotFinished> {
+    let mut copy = body.clone();
+    let _left_without: Vec<ValidationError> = complete_in_place(&mut copy, tol)?;
+    Ok(copy)
 }
 
 /// **The finding set of a body whose completion refused**, for a door
@@ -2403,7 +2424,6 @@ impl CensusEscalation {
                     | Region::TrimOffFace { .. }
                     | Region::MissingCache { .. }
                     | Region::ArmUnbounded { .. }
-                    | Region::KindUnbuilt { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
                     | Region::RestOfSurface { .. }
@@ -2415,6 +2435,7 @@ impl CensusEscalation {
                     | Region::NoOutline(_)
                     | Region::ShortLoop { .. }
                     | Region::RayExhausted
+                    | Region::ArcUnread(_)
                     | Region::WitnessSegmentCapExceeded { .. }
                     | Region::WitnessCellCapExceeded { .. }
                     | Region::EdgeScale
@@ -2814,10 +2835,14 @@ impl ValidationError {
             | Self::PlanarBoundaryResidual { .. }
             | Self::PlanarBoundaryEscalated { .. } => F::Planar,
             Self::SliverDihedral { .. }
+            | Self::EdgeTurnFolds { .. }
+            | Self::TurnFolds { .. }
+            | Self::TurnUndecidedAtRest { .. }
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
             | Self::LaminaWedge { .. }
-            | Self::TiedVertexUnread { .. } => F::Dihedral,
+            | Self::TiedVertexUnread { .. }
+            | Self::EdgeIntoCornerUnparted { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
@@ -3480,6 +3505,11 @@ pub(crate) mod standing_tests {
         ("SameSideInterference", "two instances decided overlapping"),
         ("TouchInterference", "two instances decided overlapping"),
         ("LaminaWedge", "two faces decided flat against each other"),
+        (
+            "TurnFolds",
+            "two faces decided folded where their corner turns",
+        ),
+        ("EdgeTurnFolds", "two faces decided folded inside an edge"),
         ("SliverInsideOut", "a solid decided inside-out"),
         ("InsideOut", "a solid decided inside-out"),
         ("SingularTurn", "a corner decided on a pole"),
@@ -3545,7 +3575,7 @@ pub(crate) mod standing_tests {
     const ROW_TWO_WITH_A_LEVER: &[(&str, &str)] = &[
         (
             "ApproxLaneUnsupported",
-            "no offset-fit door at the interval scalar; check at f64",
+            "no fitting door at the interval scalar; check at f64",
         ),
         (
             "CensusLaneUnsupported",
@@ -3574,6 +3604,10 @@ pub(crate) mod standing_tests {
         (
             "WallCostly",
             "a spline face whose measure takes too long; a lower degree avoids it",
+        ),
+        (
+            "ScrewWallHoled",
+            "a screw's wall with a window in it; a cut that runs out past an end avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",
@@ -3705,8 +3739,8 @@ pub(crate) mod standing_tests {
     }
 
     /// **Where `finding`'s standing and its words at rest part**, for a
-    /// row over samples an engine builds, whose names this module may not
-    /// spell (`scripts/gates/engine-leaves.sh`): its words and standing,
+    /// row over samples an engine builds, whose insides this module cannot
+    /// name: its words and standing,
     /// or `None` where they agree ([`a_finding_stands_as_its_ending_reads`]'s
     /// rule, with no listed exemption).
     pub(crate) fn ending_disagrees(finding: &ValidationError) -> Option<String> {

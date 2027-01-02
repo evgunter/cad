@@ -86,9 +86,11 @@
 //!    of arcs on one circle, the point's side of that circle; otherwise
 //!    by ray parity (rays through arc segments included); a grazing ray is refused and
 //!    the next candidate ray tried deterministically (Mäntylä ch. 13's
-//!    retry made principled); exhaustion is a typed escalation. Depth 0
-//!    = the outer boundary, depth 1 = holes; deeper nesting or multiple
-//!    outers are typed errors at M2 (one face region per profile).
+//!    retry made principled); exhaustion is a typed escalation. A loop
+//!    inside an even number of others bounds a region from outside; one
+//!    inside an odd number bounds a hole in the region of the loop just
+//!    outside it ([`crate::CanonicalStructure::regions`]). So a profile
+//!    may hold several regions, and an island may stand in a hole.
 //! 6. **Canonicalization** — see [`ValidatedProfile`] for the rules.
 //!
 //! # What this gate is asking, and what it is not
@@ -165,8 +167,8 @@
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
 //! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis (`geom_core::one_line`) | direct |
 //! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line | direct |
-//! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end, past its rounding | direct |
-//! | `Gate::CircleExtremePastArc` | chordal defect from the apex, at the point of an arc's circle nearest or farthest from another carrier, plus its rounding | ×1/cos(θ/4) near full arcs |
+//! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end | direct |
+//! | `Gate::CircleExtremePastArc` | r·sin of the turn from the point of an arc's circle nearest or farthest from another carrier to the arc's end | the radius |
 //! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does | — |
 //! | `Gate::CollinearOverlap` | overlap length along the host's axis (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
@@ -268,6 +270,7 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      it as a possible kernel defect";
 
 use geom::StoresFoot;
+use geom_brep::session_box::PastReach;
 
 use crate::meeting::{MEET_ENDING, PairUnread};
 use crate::seg::{
@@ -275,7 +278,8 @@ use crate::seg::{
     build_loop_seg,
 };
 use crate::structure::{
-    CanonicalStructure, Decision, DecisionValue, LoopCanonical, SegmentShape, StructureRefusal,
+    CanonicalStructure, Decision, DecisionValue, LoopCanonical, RegionLoops, SegmentShape,
+    StructureRefusal, nest, role_at,
 };
 use crate::{
     ConstructedLoop, ConstructedSegment, Profile, ProfileLoop, Segment, SketchPlane, StoredSegment,
@@ -299,13 +303,18 @@ fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
     }
 }
 
-/// **How the refusal of an undecided pair ends where the two are smooth at
-/// the corner they share.** Curves that bend alike there part so slowly that
-/// they stay in the band of each other, at any size and any tolerance, and
-/// wherever the corner stands. So it offers neither.
-const SMOOTH_JOINT_ENDING: &str = "They join smoothly, and may run too close there to be told \
-     apart. Recourse: change the radius that one has there by a per cent or more, or draw the \
-     two as one arc";
+/// **How the refusal of an undecided pair ends where the two are on one
+/// tangent at the corner they share.** Two kinds of pair come here. Curves
+/// folded back along each other that bend alike part so slowly beside the
+/// corner that they stay in the band of each other, at any size and any
+/// tolerance, and wherever the corner stands: so it offers neither, and names
+/// the radius. Two that run on through the corner are parted by a line across
+/// it, however alike they bend, so they are here only where they come near each
+/// other again farther along. The words ask for both, since the reader does not
+/// say which it was.
+const SMOOTH_JOINT_ENDING: &str = "They share a tangent at their corner, and come too close to \
+     be told apart there or farther along. Recourse: where one folds back along the other, \
+     change its radius at the corner by at least a per cent; else keep them from meeting again";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
@@ -639,6 +648,16 @@ pub enum ProfileError {
     /// review fix). Split the arc at another vertex, or close it as a
     /// full circle: one arc at one vertex (D1's full turn).
     NearFullArc(SegmentRef),
+    /// An arc's radius, or an ellipse arc's longer semi-axis, is past what the
+    /// kernel reads at this tolerance: no placement of the profile brings its
+    /// carrier within the bound that a body's faces and edges are held to, so
+    /// nothing would build from it.
+    ArcPastRoundingReach {
+        /// The offending segment.
+        at: SegmentRef,
+        /// How far past, and the ε that would read it where one would.
+        past: PastReach,
+    },
     /// A stored arc disagrees with its own vertices: one of the three
     /// consistency checks ([`ArcCheck`]) decided it definitely off. The
     /// stored form is redundant and validation verifies it rather than
@@ -651,7 +670,8 @@ pub enum ProfileError {
     },
     /// A consistency check read a stored arc off its vertices, but at a
     /// magnitude where `f64` rounding alone is past the band
-    /// (`Gate::ArcCarrierResolution`): the reading is the scene's
+    /// (`Gate::ArcCarrierResolution`), which is past the run's rounding
+    /// reach: the reading is the scene's
     /// resolution, not a statement about the input, so the arc is
     /// refused as unreadable here rather than as inconsistent.
     ArcBelowSceneResolution {
@@ -661,11 +681,10 @@ pub enum ProfileError {
         check: ArcCheck,
         /// What that check classified.
         margin: MarginDiag,
-        /// What `Gate::ArcCarrierResolution` classified: K·ε/(n·2⁻⁵²) less
-        /// the check's magnitude, meters, for the check's stated
-        /// rounding bound of n ulps — how far the magnitude sits below
-        /// the one where that rounding reaches the escalation band (not
-        /// positive here).
+        /// What `Gate::ArcCarrierResolution` classified: the run's rounding
+        /// reach (`geom_core::Tol::rounding_reach`), one length for every
+        /// check, less the magnitude that the check was read at, meters
+        /// (not positive here).
         headroom: MarginDiag,
     },
     /// A stored ellipse arc has no carrier, or disagrees with its own
@@ -703,8 +722,9 @@ pub enum ProfileError {
         first: SegmentRef,
         /// The other.
         second: SegmentRef,
-        /// Whether the two are neighbours at a joint with no turn, a smooth
-        /// one or a cusp, where curves that bend alike cannot be told apart.
+        /// Whether the two are neighbours at a joint with no turn: a cusp, whose
+        /// curves cannot be told apart beside it where they bend alike, or a smooth
+        /// joint, whose curves come near each other again farther along.
         smooth: bool,
         /// The predicate-layer escalation.
         source: Indeterminate,
@@ -787,19 +807,13 @@ pub enum ProfileError {
         /// Index of the offending loop.
         loop_index: usize,
     },
-    /// More than one loop at containment depth 0: multiple outer
-    /// boundaries (multi-region profiles are deferred past M2).
-    MultipleOuterLoops {
-        /// The depth-0 loop indices.
-        outer_loops: Vec<usize>,
-    },
-    /// A loop nests deeper than outer + hole (depth ≥ 2).
-    NestingTooDeep {
+    /// The containment verdicts put a loop inside loops that do not nest
+    /// one in another, two that are apart from each other for one. Loops
+    /// that neither meet nor touch nest, so verdicts that say this
+    /// contradict each other, and no region is made from them.
+    NestingContradicted {
         /// Index of the offending loop.
         loop_index: usize,
-        /// Its containment depth (number of loops strictly containing
-        /// it).
-        depth: usize,
     },
     /// Every candidate ray grazed while testing loop containment — a
     /// typed escalation (the deterministic retry list is exhausted;
@@ -875,6 +889,7 @@ impl ProfileError {
         match self {
             Self::DegenerateSegment(at)
             | Self::NearFullArc(at)
+            | Self::ArcPastRoundingReach { at, .. }
             | Self::InconsistentArc { at, .. }
             | Self::ArcBelowSceneResolution { at, .. }
             | Self::InconsistentEllipse { at, .. }
@@ -896,7 +911,7 @@ impl ProfileError {
             | Self::TangentJointOutOfRange { loop_index, .. }
             | Self::TangentJointOnFullTurn { loop_index }
             | Self::SliverLoop { loop_index }
-            | Self::NestingTooDeep { loop_index, .. }
+            | Self::NestingContradicted { loop_index }
             | Self::Escalated {
                 site: EscalationSite::Loop { loop_index },
                 ..
@@ -909,41 +924,7 @@ impl ProfileError {
                 loop_index,
                 against_loop,
             } => loops(&[*loop_index, *against_loop]),
-            Self::MultipleOuterLoops { outer_loops } => loops(outer_loops),
             Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
-        }
-    }
-
-    /// **Whether this refusal of some of a profile's loops stands
-    /// whatever the profile's other loops are.** Every check but one
-    /// reads a loop alone, or two against each other, and a loop only
-    /// gets deeper as loops are added. Several outer loops do not stand:
-    /// a loop around them all makes them its holes.
-    fn stands_with_more_loops(&self) -> bool {
-        match self {
-            Self::MultipleOuterLoops { .. } => false,
-            Self::Band(_)
-            | Self::PlaneNotFinite
-            | Self::EmptyLoop { .. }
-            | Self::DegenerateSegment(_)
-            | Self::NearFullArc(_)
-            | Self::InconsistentArc { .. }
-            | Self::ArcBelowSceneResolution { .. }
-            | Self::InconsistentEllipse { .. }
-            | Self::EllipseBelowSceneResolution { .. }
-            | Self::MeetingUndecided { .. }
-            | Self::MeetingUnread { .. }
-            | Self::EllipseContainmentUnbuilt { .. }
-            | Self::NonSimple { .. }
-            | Self::TangentialContact { .. }
-            | Self::TangentJointOutOfRange { .. }
-            | Self::TangentJointOnFullTurn { .. }
-            | Self::TangencyContradicted { .. }
-            | Self::SliverLoop { .. }
-            | Self::NestingTooDeep { .. }
-            | Self::RayCastingExhausted { .. }
-            | Self::Escalated { .. }
-            | Self::Structure(_) => true,
         }
     }
 
@@ -955,6 +936,7 @@ impl ProfileError {
         match &mut self {
             Self::DegenerateSegment(s)
             | Self::NearFullArc(s)
+            | Self::ArcPastRoundingReach { at: s, .. }
             | Self::InconsistentArc { at: s, .. }
             | Self::ArcBelowSceneResolution { at: s, .. }
             | Self::InconsistentEllipse { at: s, .. }
@@ -979,7 +961,7 @@ impl ProfileError {
             | Self::TangentJointOutOfRange { loop_index, .. }
             | Self::TangentJointOnFullTurn { loop_index }
             | Self::SliverLoop { loop_index }
-            | Self::NestingTooDeep { loop_index, .. }
+            | Self::NestingContradicted { loop_index }
             | Self::Escalated {
                 site: EscalationSite::Loop { loop_index },
                 ..
@@ -994,9 +976,6 @@ impl ProfileError {
             } => {
                 *loop_index = at(*loop_index);
                 *against_loop = at(*against_loop);
-            }
-            Self::MultipleOuterLoops { outer_loops } => {
-                outer_loops.iter_mut().for_each(|i| *i = at(*i));
             }
             // A guided validation's, which names loops of its record: a
             // profile with a loop missing is guided by none.
@@ -1028,6 +1007,9 @@ impl fmt::Display for ProfileError {
                 "{s} is within tolerance of a full circle — split the arc at another \
                  vertex, or write the full circle as one arc at one vertex"
             ),
+            Self::ArcPastRoundingReach { at, past } => {
+                write!(f, "{at} cannot be read: {past}. {}", past.recourse())
+            }
             Self::ArcBelowSceneResolution {
                 at,
                 check,
@@ -1036,9 +1018,8 @@ impl fmt::Display for ProfileError {
             } => write!(
                 f,
                 "{at} stores an arc whose {check} reads {margin} off its vertices, a difference \
-                 this scene's magnitude cannot resolve (the largest magnitude at which the \
-                 check's f64 rounding stays inside the tolerance band, less the one it was read at: \
-                 {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
+                 this scene's magnitude cannot resolve (the largest magnitude that the tolerance \
+                 reads, less the one it was read at: {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
             ),
             Self::InconsistentArc { at, check } => write!(
                 f,
@@ -1149,16 +1130,11 @@ impl fmt::Display for ProfileError {
                 "loop {loop_index} encloses no area that its coordinates can state. \
                  Recourse: draw it nearer the origin or smaller"
             ),
-            Self::MultipleOuterLoops { outer_loops } => write!(
+            Self::NestingContradicted { loop_index } => write!(
                 f,
-                "profile has {} outer boundaries {}; one face region per profile",
-                outer_loops.len(),
-                crate::structure::index_list(outer_loops)
-            ),
-            Self::NestingTooDeep { loop_index, depth } => write!(
-                f,
-                "loop {loop_index} nests at depth {depth}; only outer boundaries \
-                 (depth 0) and holes (depth 1) are supported"
+                "loop {loop_index} reads as inside loops that do not nest one in another, \
+                 so it bounds no one region. \
+                 Recourse: draw it nearer the origin or larger"
             ),
             Self::RayCastingExhausted {
                 loop_index,
@@ -1211,14 +1187,14 @@ impl ProfileError {
 
 impl std::error::Error for ProfileError {}
 
-/// A validated loop's traversal role, assigned by the containment
-/// forest.
+/// What a loop bounds, assigned by the containment forest
+/// ([`crate::LoopCanonical::role`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoopRole {
-    /// The outer boundary (canonicalized counterclockwise in sketch
-    /// coordinates).
+    /// A region's outer boundary (canonicalized counterclockwise in
+    /// sketch coordinates).
     Outer,
-    /// A hole (canonicalized clockwise).
+    /// A hole in a region (canonicalized clockwise).
     Hole,
 }
 
@@ -1384,8 +1360,8 @@ pub fn is_full_turn<S>(segments: &[S]) -> bool {
     segments.len() == 1
 }
 
-/// A canonicalized loop: role, chain, and classified segments —
-/// read-only.
+/// A canonicalized loop: chain and classified segments — read-only.
+/// What it bounds is where it stands in its [`ValidatedRegion`].
 #[derive(Debug, Clone)]
 pub struct ValidatedLoop<T: Real> {
     vertices: Vec<Point2<T>>,
@@ -1393,7 +1369,6 @@ pub struct ValidatedLoop<T: Real> {
     tangent_joints: Vec<usize>,
     cusp_joints: Vec<usize>,
     decided_joints: Vec<DecidedJoint>,
-    role: LoopRole,
 }
 
 /// **A tangent joint no constructor made**: validation decided it from
@@ -1425,11 +1400,6 @@ pub enum JointCarriers {
 }
 
 impl<T: Real> ValidatedLoop<T> {
-    /// The loop's role in the face region.
-    pub fn role(&self) -> LoopRole {
-        self.role
-    }
-
     /// The canonical vertices, verbatim (see [`ValidatedProfile`] for
     /// the canonical-form rules).
     pub fn vertices(&self) -> &[Point2<T>] {
@@ -1546,7 +1516,7 @@ impl<T: Real> ValidatedLoop<T> {
     ///     .expect("the eye slot validates");
     ///
     /// // One filleted corner, found by structure — no radius scan.
-    /// let blends = slot.loops()[0].blend_arcs();
+    /// let blends = slot.regions()[0].outer().blend_arcs();
     /// assert_eq!(blends.len(), 1);
     /// let arc = blends[0].arc;
     /// assert!((arc.radius - 0.25).abs() < 1e-12);
@@ -1577,8 +1547,8 @@ impl<T: Real> ValidatedLoop<T> {
 #[cfg(any(test, feature = "test-support"))]
 impl ValidatedLoop<f64> {
     /// The `f64` loop embedded at `U`: each vertex through
-    /// [`Point2::map`], the segments in place, the role and the joint
-    /// set carried. See [`ValidatedProfile::lift_onto`].
+    /// [`Point2::map`], the segments in place, the joint sets carried. See
+    /// [`ValidatedProfile::lift_onto`].
     fn lift<U: geom_core::PlaneUnitTarget>(self) -> ValidatedLoop<U> {
         ValidatedLoop {
             vertices: self
@@ -1590,7 +1560,6 @@ impl ValidatedLoop<f64> {
             tangent_joints: self.tangent_joints,
             cusp_joints: self.cusp_joints,
             decided_joints: self.decided_joints,
-            role: self.role,
         }
     }
 }
@@ -1619,9 +1588,12 @@ pub struct BlendArc<T: Real> {
 ///
 /// # Canonical form (deterministic, D9-load-bearing)
 ///
-/// - **Loop order**: the outer boundary first, then holes in input
-///   (discovery) order.
-/// - **Traversal**: the outer loop runs counterclockwise, holes run
+/// - **Regions**: one [`ValidatedRegion`] per loop that an even number
+///   of the others contain, in the input order of those loops. Each
+///   holds that loop as its outer boundary, and as its holes the loops
+///   directly inside it, in input order. A loop directly inside a hole
+///   is an island: the outer boundary of a region of its own.
+/// - **Traversal**: outer loops run counterclockwise, holes run
 ///   clockwise, *in sketch coordinates* (reversal negates sweeps — the
 ///   involution of the crate docs).
 /// - **Starting vertex**: each loop starts at its AUTHORED vertex 0.
@@ -1645,8 +1617,10 @@ pub struct BlendArc<T: Real> {
 /// within an ulp of a band edge could in principle classify
 /// differently across directions — a measure-zero configuration,
 /// stated rather than hidden. It is **not** invariant under reordering
-/// the input's loop *list*: holes keep discovery (input) order, and D9
-/// recipes replay that order — see the crate docs.
+/// the input's loop *list*: regions and holes keep input order, and D9
+/// recipes replay that order — see the crate docs. The order lists
+/// them and decides nothing: which loops make a region is the
+/// containment forest's answer, the same in any order.
 ///
 /// **Its mints**, the one list of them: [`Profile::validate`],
 /// [`Profile::validate_recording`] and [`Profile::validate_guided`] from
@@ -1658,7 +1632,33 @@ pub struct BlendArc<T: Real> {
 #[derive(Debug, Clone)]
 pub struct ValidatedProfile<T: Real> {
     plane: crate::SketchPlane<T>,
-    loops: Vec<ValidatedLoop<T>>,
+    regions: Vec<ValidatedRegion<T>>,
+}
+
+/// **One region of material** in a [`ValidatedProfile`]: the area
+/// inside one outer boundary and outside each of its holes. The type
+/// says which loop is the outer one.
+#[derive(Debug, Clone)]
+pub struct ValidatedRegion<T: Real> {
+    outer: ValidatedLoop<T>,
+    holes: Vec<ValidatedLoop<T>>,
+}
+
+impl<T: Real> ValidatedRegion<T> {
+    /// The outer boundary, counterclockwise in sketch coordinates.
+    pub fn outer(&self) -> &ValidatedLoop<T> {
+        &self.outer
+    }
+
+    /// The holes, each clockwise in sketch coordinates, in input order.
+    pub fn holes(&self) -> &[ValidatedLoop<T>] {
+        &self.holes
+    }
+
+    /// The region's whole boundary: the outer loop, then its holes.
+    pub fn loops(&self) -> impl Iterator<Item = &ValidatedLoop<T>> {
+        core::iter::once(&self.outer).chain(&self.holes)
+    }
 }
 
 impl<T: Real> ValidatedProfile<T> {
@@ -1677,10 +1677,35 @@ impl<T: Real> ValidatedProfile<T> {
         Self { plane, ..self }
     }
 
-    /// The canonicalized loops (outer first, then holes in input
-    /// order).
-    pub fn loops(&self) -> &[ValidatedLoop<T>] {
-        &self.loops
+    /// The regions of material, in the input order of their outer
+    /// loops.
+    pub fn regions(&self) -> &[ValidatedRegion<T>] {
+        &self.regions
+    }
+
+    /// Every canonicalized loop, region by region and each region's
+    /// outer loop first. **Canonical loop `k`** is the `k`-th of these:
+    /// the number a sweep's per-loop records and refusals count by.
+    pub fn loops(&self) -> impl Iterator<Item = &ValidatedLoop<T>> {
+        self.regions.iter().flat_map(ValidatedRegion::loops)
+    }
+
+    /// **Which canonical loops bound each region**, in
+    /// [`Self::regions`]' order, by the numbers [`Self::loops`] counts.
+    #[must_use]
+    pub fn region_loops(&self) -> Vec<RegionLoops> {
+        let mut next = 0;
+        self.regions
+            .iter()
+            .map(|r| {
+                let outer = next;
+                next += 1 + r.holes.len();
+                RegionLoops {
+                    outer,
+                    holes: (outer + 1..next).collect(),
+                }
+            })
+            .collect()
     }
 }
 
@@ -1735,8 +1760,8 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
     /// the plane, each vertex, each segment's endpoints, each arc's
     /// carrier and sweep — read as its one `f64`
     /// ([`SpanLocate::point_value`](geom_core::spline::SpanLocate::point_value)),
-    /// and everything else — roles, the segment classifications and
-    /// turns, the joint sets — carried. The decisions were made along
+    /// and everything else — the regions, the segment classifications
+    /// and turns, the joint sets — carried. The decisions were made along
     /// this channel (C6), so they hold of it as they hold of the form.
     ///
     /// **A recorded direction is the one exception to "no single point
@@ -1763,8 +1788,7 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                 _ => Err(site),
             };
         let plane = self.plane.point_value().ok_or(ValueNotAPoint::Plane)?;
-        let mut loops = Vec::with_capacity(self.loops.len());
-        for (loop_index, lp) in self.loops.iter().enumerate() {
+        let channel = |loop_index: usize, lp: &ValidatedLoop<T>| {
             let vertices = lp
                 .vertices
                 .iter()
@@ -1851,16 +1875,31 @@ impl<T: geom_core::spline::SpanLocate> ValidatedProfile<T> {
                     Ok(ValidatedSegment { start, end, kind })
                 })
                 .collect::<Result<Vec<_>, ValueNotAPoint>>()?;
-            loops.push(ValidatedLoop {
+            Ok(ValidatedLoop {
                 vertices,
                 segments,
                 tangent_joints: lp.tangent_joints.clone(),
                 cusp_joints: lp.cusp_joints.clone(),
                 decided_joints: lp.decided_joints.clone(),
-                role: lp.role,
-            });
-        }
-        Ok(ValidatedProfile { plane, loops })
+            })
+        };
+        let regions = self
+            .regions
+            .iter()
+            .zip(self.region_loops())
+            .map(|(r, at)| {
+                Ok(ValidatedRegion {
+                    outer: channel(at.outer, &r.outer)?,
+                    holes: r
+                        .holes
+                        .iter()
+                        .zip(at.holes)
+                        .map(|(h, k)| channel(k, h))
+                        .collect::<Result<_, _>>()?,
+                })
+            })
+            .collect::<Result<_, ValueNotAPoint>>()?;
+        Ok(ValidatedProfile { plane, regions })
     }
 }
 
@@ -1887,7 +1926,7 @@ impl ValidatedProfile<f64> {
     /// # What is carried, and on whose authority
     ///
     /// The canonical form is two kinds of fact. The COMBINATORIAL ones
-    /// — loop order (outer first, holes in input order), the loop
+    /// — loop order (region by region), the loop
     /// count, each loop's vertex count, segment `k` running from vertex
     /// `k` to `k + 1 mod n`, the tangent-joint set as sorted canonical
     /// vertex indices — are index structure; the lift maps no index,
@@ -1925,7 +1964,14 @@ impl ValidatedProfile<f64> {
         }
         Ok(ValidatedProfile {
             plane,
-            loops: self.loops.into_iter().map(|lp| lp.lift()).collect(),
+            regions: self
+                .regions
+                .into_iter()
+                .map(|r| ValidatedRegion {
+                    outer: r.outer.lift(),
+                    holes: r.holes.into_iter().map(ValidatedLoop::lift).collect(),
+                })
+                .collect(),
         })
     }
 }
@@ -2137,7 +2183,7 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         if loops_in.is_empty() {
             return Ok(ValidatedProfile {
                 plane,
-                loops: Vec::new(),
+                regions: Vec::new(),
             });
         }
 
@@ -2257,7 +2303,6 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
         // 4: containment forest — RE-RUN under guidance, containment
         // being an ordinary decided predicate, and compared.
         let n = loops_in.len();
-        let mut depth = vec![0usize; n];
         let mut within: Vec<Vec<usize>> = vec![Vec::new(); n];
         for i in 0..n {
             for (j, other) in loop_segs.iter().enumerate() {
@@ -2309,49 +2354,19 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                     )));
                 }
                 if inside {
-                    depth[i] += 1;
                     within[i].push(j);
                 }
             }
         }
-        let outer_loops: Vec<usize> = (0..n).filter(|&i| depth[i] == 0).collect();
-        // Depth first: no loop added makes one less deep, and one added
-        // around them all makes several outer loops one
-        // ([`ProfileError::stands_with_more_loops`]).
-        if let Some(i) = (0..n).find(|&i| depth[i] >= 2) {
-            return Err(ProfileError::NestingTooDeep {
-                loop_index: i,
-                depth: depth[i],
-            });
-        }
-        if outer_loops.len() > 1 {
-            return Err(ProfileError::MultipleOuterLoops { outer_loops });
-        }
-        // With ≥ 1 loop, simplicity makes containment a strict partial
-        // order, so a depth-0 loop exists; defensively treat absence as
-        // the multi-outer error shape (empty list = inconsistent
-        // forest).
-        let Some(&outer_index) = outer_loops.first() else {
-            return Err(ProfileError::MultipleOuterLoops { outer_loops });
-        };
+        let nest =
+            nest(&within).map_err(|loop_index| ProfileError::NestingContradicted { loop_index })?;
 
-        // 5: canonicalize each loop; assemble outer-first.
-        let mut canonical: Vec<Option<ValidatedLoop<T>>> = (0..n).map(|_| None).collect();
+        // 5: canonicalize each loop, in input order, so what a loop
+        // refuses is named before what a later one does; then assemble
+        // the regions.
+        let mut canonical: Vec<Option<ValidatedLoop<T>>> = Vec::with_capacity(n);
         for (li, input) in loops_in.iter().enumerate() {
-            let role = if li == outer_index {
-                LoopRole::Outer
-            } else {
-                LoopRole::Hole
-            };
-            if let Some(rec) = guide.loop_at(li)
-                && rec.role != role
-            {
-                return Err(ProfileError::Structure(StructureRefusal::flipped(
-                    Decision::Role { loop_: li },
-                    DecisionValue::Role(rec.role),
-                    DecisionValue::Role(role),
-                )));
-            }
+            let role = role_at(within[li].len());
             let (validated, shapes) = canonicalize_loop(
                 input.vertices(),
                 input.stored(),
@@ -2365,7 +2380,6 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 guide.loop_at(li),
             )?;
             guide.record(LoopCanonical {
-                role,
                 inside: core::mem::take(&mut within[li]),
                 representative: rep_index[li],
                 reversed: shapes.reversed,
@@ -2373,16 +2387,21 @@ fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
                 tangent_joints: validated.tangent_joints.clone(),
                 cusp_joints: validated.cusp_joints.clone(),
             });
-            canonical[li] = Some(validated);
+            canonical.push(Some(validated));
         }
-        let mut loops = Vec::with_capacity(n);
-        if let Some(outer) = canonical[outer_index].take() {
-            loops.push(outer);
-        }
-        for c in canonical.into_iter().flatten() {
-            loops.push(c);
-        }
-        Ok(ValidatedProfile { plane, loops })
+        let mut take = |li: usize| {
+            canonical[li]
+                .take()
+                .unwrap_or_else(|| unreachable!("`nest` puts loop {li} in one region, once"))
+        };
+        let regions = nest
+            .into_iter()
+            .map(|r| ValidatedRegion {
+                outer: take(r.outer),
+                holes: r.holes.into_iter().map(&mut take).collect(),
+            })
+            .collect();
+        Ok(ValidatedProfile { plane, regions })
     }
 }
 
@@ -2458,13 +2477,13 @@ impl<T: StoresFoot> ConstructedProfile<T> {
     /// become**, of a profile whose others are not finished:
     /// [`validate`](Self::validate)'s refusal, its loops numbered as the
     /// profile's (`at` the place there of each of these, in order), or
-    /// `None` where they pass or a loop still to come can settle it
-    /// (several outer loops, which a loop around them all makes holes).
+    /// `None` where they pass. A refusal is of a loop alone, of two
+    /// against each other, or of a loop and those around it whose
+    /// verdicts contradict. Loops still to come change none of those, so
+    /// none of them settles a refusal.
     #[must_use]
     pub fn wrong_among(&self, at: &[usize], tol: Tol) -> Option<ProfileError> {
-        (self.validate(tol).err())
-            .filter(ProfileError::stands_with_more_loops)
-            .map(|refused| refused.renumbered(|i| at[i]))
+        (self.validate(tol).err()).map(|refused| refused.renumbered(|i| at[i]))
     }
 
     /// [`Profile::validate_recording`] of loops the lattice constructed,
@@ -2627,6 +2646,9 @@ fn seg_refusal<T: Real>(
         }
         SegIssue::Shape(ShapeIssue::NearFull { .. }) => ProfileError::NearFullArc(at),
         SegIssue::Shape(ShapeIssue::Escalated(source)) => escalated(source),
+        SegIssue::Shape(ShapeIssue::PastRoundingReach(past)) => {
+            ProfileError::ArcPastRoundingReach { at, past }
+        }
         SegIssue::Inconsistent { check } => ProfileError::InconsistentArc { at, check },
         SegIssue::BelowSceneResolution {
             check,
@@ -2725,13 +2747,13 @@ impl Answer for Meeting {
 /// line may overlap along the one and touch along the other, and a member
 /// may read the other. Both refuse.
 ///
-/// Either order of the two segments gives one answer, but where an arc's
-/// radius is tens of kilometres or more and its turn nearly full: how such
-/// an arc's carrier meets another is read uncharged, and the two orders may
-/// round it to a crossing, a touch or nothing
-/// (`work/profile/a-near-full-arc-of-a-far-centre-reads-a-crossing-clear-one-way-round.md`).
-/// Over a box, one order may leave a reading undecided that the other does
-/// not take.
+/// **Inside the session box**, neither order of the two segments reads clear
+/// what the other reads a meeting: every carrier here is one that the kernel
+/// reads at this tolerance (`seg::length_within_reach`), so it rounds apart by
+/// less than the band. A profile may lie past the box, and there this promises
+/// nothing (the geom-core README, "Float rounding"). At the band's
+/// very edge the two orders may name the kind of a meeting differently, and
+/// one may leave undecided what the other answers, as over a box.
 pub(crate) fn judge_pair<T: StoresFoot>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
@@ -3073,8 +3095,17 @@ fn judge_joints<T: Decide>(
 /// has to stand in over the whole box, or the replay refuses
 /// ([`Decision::SegmentShape`]).
 ///
+/// **What was asked is on the log where the circle's arc was taken, and only
+/// there** (audit row F103). Its form rests on that answer, and a replay asks
+/// it again. An ellipse arc's does not: it is exact at every ratio of its
+/// semi-axes. So a choice made here and its replay log alike.
+///
 /// A joint between two arcs of one circle, where the form of one of them
 /// is chosen here, is one carrier continuing, as it is between any two.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F103): what a kept ellipse arc's form was asked, which its replay does not ask; where the circle's arc is taken, spliced whole"
+)]
 fn round_legs<T: Decide>(
     segs: &mut [Seg<T>],
     joints: &mut JointVerdicts,
@@ -3104,7 +3135,13 @@ fn round_legs<T: Decide>(
             beside
         };
         let Some(rec) = recorded else {
-            round.push(circle_for(leg, &beside, band).unwrap_or(None));
+            let chosen = geom_core::k_stats::sealed(|| circle_for(leg, &beside, band));
+            round.push(if matches!(chosen.look(), Ok(Some(_))) {
+                chosen.splice().unwrap_or(None)
+            } else {
+                let _kept = chosen.dropped_under("F103");
+                None
+            });
             continue;
         };
         let canonical = if rec.reversed { n - 1 - k } else { k };
@@ -3518,7 +3555,6 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
             tangent_joints,
             cusp_joints,
             decided_joints,
-            role,
         },
         LoopPermutation {
             reversed,
@@ -3661,7 +3697,7 @@ mod ellipse_containment_tests {
         let a = Point2::new(2.0, 0.0);
         let segment = Segment::Ellipse(ellipse);
         let arc = build_seg(a, ellipse.landing(a), segment, Consistency::Decide, band)
-            .unwrap_or_else(|e| panic!("a sound arc: {}", e.gate().key()));
+            .unwrap_or_else(|e| panic!("a sound arc: {}", e.decision()));
         let got = point_in_loop(Point2::new(0.0, 0.0), &[arc], band, 3, 7);
         assert_eq!(
             got,
@@ -3798,7 +3834,7 @@ mod pair_question_rows {
         assert_eq!(geom_core::test_support::first_parting(&all), None);
     }
 
-    /// The least admitted band, where a far centre's rounding passes it.
+    /// The least admitted band: its bound on a radius is 1,002 m.
     fn least_band() -> Band {
         let eps = test_utils::least_eps();
         Band::new(eps, 10.0 * eps).unwrap()
@@ -3961,62 +3997,132 @@ mod pair_question_rows {
         );
     }
 
-    /// **A line that crosses an arc of a far centre is no clear pair**: the
-    /// radius is 8·10⁵ m, whose rounding is ten times the least band, read here, and the
-    /// line crosses 50 nm from the arc's end, off its circle there by less
-    /// than that rounding.
+    /// **Two nearly concentric arcs are told apart by the few ε that part
+    /// them**, at the least band and up to its bound on a radius. The centres
+    /// stand `apart` from each other and the radii differ by `wider`, both in
+    /// ε. Where `wider` is the more, the circles are nested and part by the
+    /// difference; where it is the less they cross twice, both times on these
+    /// arcs, each of which turns nearly all the way round.
     ///
-    /// Red with the sides' readings uncharged
-    /// (`seg::arc_clear_of_carrier`).
+    /// Read both ways round and with either arc turned back. Arcs that stand
+    /// apart round the circle are the next row's.
     #[test]
-    fn a_crossing_near_a_far_centred_arcs_end_is_not_clear() {
-        let band = least_band();
-        let arc = Segment::Arc(Arc2 {
-            centre: Point2::new(-27_625.440_045_011_88, -802_446.866_719_368_1),
-            radius: 802_305.097_236_096_4,
-            sweep: -3.681_756_046_720_016e-8,
-        });
-        let a = (311.558_219_035_909_13, -628.312_943_629_804_1);
-        let b = (311.587_740_039_049_1, -628.313_972_202_362_5);
-        let line = (
-            (314.811_776_585_433_7, -628.424_482_325_178_4),
-            (289.664_572_977_628_2, -627.562_384_070_599_8),
-        );
-        let (got, _) = judged(
-            seg(a, b, arc, band),
-            seg(line.0, line.1, Segment::Line, band),
-            band,
-        );
-        assert!(got.is_err(), "{got:?}");
+    fn nearly_concentric_arcs_are_told_apart_by_a_few_eps() {
+        let (band, eps) = (least_band(), least_band().zero());
+        for r in [1.0, 100.0, 1000.0] {
+            for (apart, wider) in [
+                (5.0, 25.0),
+                (0.0, 13.0),
+                (25.0, 1e6),
+                (40.0, 3.0),
+                (60.0, 30.0),
+                (1e6, 5.0),
+            ] {
+                let arc = |c: (f64, f64), r: f64, from: f64, turn: f64| {
+                    let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
+                    let centre = Point2::new(c.0, c.1);
+                    let kind = Segment::Arc(Arc2 {
+                        centre,
+                        radius: r,
+                        sweep: turn,
+                    });
+                    (at(from), at(from + turn), kind)
+                };
+                let one = arc((3.0, -2.0), r, 0.3, 5.9);
+                let two = arc((3.0 + apart * eps, -2.0), r + wider * eps, 0.2, 5.9);
+                let back = |(a, b, kind): ((f64, f64), (f64, f64), Segment<f64>)| match kind {
+                    Segment::Arc(arc) => (
+                        b,
+                        a,
+                        Segment::Arc(Arc2 {
+                            sweep: -arc.sweep,
+                            ..arc
+                        }),
+                    ),
+                    other => (a, b, other),
+                };
+                for (x, y) in [
+                    (one, two),
+                    (back(one), two),
+                    (one, back(two)),
+                    (back(one), back(two)),
+                ] {
+                    for (x, y) in [(x, y), (y, x)] {
+                        let (got, _) =
+                            judged(seg(x.0, x.1, x.2, band), seg(y.0, y.1, y.2, band), band);
+                        assert_eq!(got.is_ok(), wider > apart, "{r} {apart} {wider}: {got:?}");
+                    }
+                }
+            }
+        }
     }
 
-    /// **Nor is a line whose own end is read beside such an arc's circle**:
-    /// it crosses the arc 11 mm inside both, the radius 10⁶ m, and starts
-    /// off the circle by less than reading its distance from the centre
-    /// rounds at.
+    /// **Two arcs of nearly one circle are clear of each other where they stand
+    /// apart round it**, whatever parts the circles: the centres by `apart` and
+    /// the radii by `wider`, both in ε, as arcs drawn on one circle with their
+    /// points rounded are. The second starts 0.7 radians past the first's end,
+    /// and one of them has both its ends past the band on one side of the
+    /// other's circle.
     ///
-    /// Red with an end's distance from a circle uncharged
-    /// (`seg::end_clear_of_circle`).
+    /// **And they are never clear where they meet**: the second starts before
+    /// the first ends, the centres part square to where they cross, and the
+    /// radii are one.
+    ///
+    /// Red with the miss measured over a length that counts the radius, so that
+    /// it shrinks with the centres' distance.
     #[test]
-    fn a_line_that_ends_beside_a_far_centred_arc_it_crosses_is_not_clear() {
-        let band = least_band();
-        let arc = Segment::Arc(Arc2 {
-            centre: Point2::new(21_456.866_226_188_446, 986_372.231_727_422_4),
-            radius: 985_719.094_557_891_4,
-            sweep: 9.928_611_851_947_718e-8,
-        });
-        let a = (602.620_593_837_498_7, 873.762_010_125_094_1);
-        let b = (602.718_440_155_818_8, 873.759_939_592_797_3);
-        let line = (
-            (602.691_014_795_873_6, 873.760_519_939_185_8),
-            (602.620_593_837_499_4, 873.762_010_125_125_9),
-        );
-        let (got, _) = judged(
-            seg(a, b, arc, band),
-            seg(line.0, line.1, Segment::Line, band),
-            band,
-        );
-        assert!(got.is_err(), "{got:?}");
+    fn arcs_of_nearly_one_circle_are_clear_where_they_stand_apart_round_it() {
+        let (band, eps) = (least_band(), least_band().zero());
+        let arc = |c: (f64, f64), r: f64, from: f64| {
+            let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
+            let kind = Segment::Arc(Arc2 {
+                centre: Point2::new(c.0, c.1),
+                radius: r,
+                sweep: 1.0,
+            });
+            seg(at(from), at(from + 1.0), kind, band)
+        };
+        let both = |r: f64, (apart, wider): (f64, f64), toward: f64, from: f64| {
+            let c = (0.3, -0.2);
+            let (x, y) = (toward.cos(), toward.sin());
+            let off = (c.0 + apart * eps * x, c.1 + apart * eps * y);
+            let other = r + wider * eps;
+            [
+                judged(arc(c, r, 0.3), arc(off, other, from), band).0,
+                judged(arc(off, other, from), arc(c, r, 0.3), band).0,
+            ]
+        };
+        let mut read = 0;
+        for r in [3e7 * eps, 1.0, 100.0, 1000.0] {
+            for apart in [15.0, 50.0, 300.0] {
+                for wider in [0.0, apart - 3.0, apart, apart + 3.0, 3.0 - apart, -apart] {
+                    for k in 0..12 {
+                        let toward = f64::from(k) * 0.52;
+                        // How far off the other circle an arc's ends stand,
+                        // in ε: past the band, on one side of it.
+                        let off = |t: f64| wider + apart * (t - toward).cos();
+                        let apart_from = |[one, two]: [f64; 2]| {
+                            one.abs().min(two.abs()) > 11.0 && one * two > 0.0
+                        };
+                        if !apart_from([off(0.3), off(1.3)]) && !apart_from([off(2.0), off(3.0)]) {
+                            continue;
+                        }
+                        read += 1;
+                        let got = both(r, (apart, wider), toward, 2.0);
+                        assert!(
+                            got.iter().all(Result::is_ok),
+                            "{r} {apart} {wider} {toward}: {got:?}"
+                        );
+                    }
+                }
+                let across = 1.2 + core::f64::consts::FRAC_PI_2;
+                for toward in [across, across + core::f64::consts::PI] {
+                    let got = both(r, (apart, 0.0), toward, 1.1);
+                    assert!(got.iter().all(Result::is_err), "{r} {apart}: {got:?}");
+                }
+            }
+        }
+        assert!(read > 500, "{read} read");
     }
 
     /// **What a pair leaves open is kept, or a box answers for a member that
@@ -4072,8 +4178,19 @@ mod pair_question_rows {
         ];
         for ends in [drawn, short(2e-4), short(5e-4)] {
             let both = read::<Interval>(ends, band).zip(read::<f64>(ends, band));
-            // A turn so near a full one is refused as it is built at a wide ε.
-            assert!(both.is_some() || band.zero() > 1e-9, "{ends:?}");
+            // A turn so near a full one is refused as it is built: at a wide ε
+            // for its gap, and at the least for its radius.
+            let radius = |i: usize| {
+                let (((x, y), turn), ((u, v), _)) = (ends[i], ends[1 - i]);
+                let turned = if turn == 0.0 {
+                    1.0
+                } else {
+                    (turn / 2.0).sin().abs()
+                };
+                (x - u).hypot(y - v) * 0.5 / turned
+            };
+            let past = radius(0).max(radius(1)) > band.stored_extent_width().get();
+            assert!(both.is_some() || past || band.zero() > 1e-9, "{ends:?}");
             let Some(((said, open), (own, _))) = both else {
                 test_utils::vacuity::stood_down(
                     "the loops of two",

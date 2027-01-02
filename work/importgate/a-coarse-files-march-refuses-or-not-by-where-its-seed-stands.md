@@ -2,8 +2,10 @@
 id: a-coarse-files-march-refuses-or-not-by-where-its-seed-stands
 kind: issue
 title: import: at a coarse file's uncertainty a march's step lands in the band or not by where its seed stands, so a readable edge refuses by chance
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
+pr: 11562
 priority: P2
 cost: M
 ---
@@ -39,3 +41,11 @@ balls that import asks, so a wider or narrower one does not help.
 An edge is not refused for where its seed stands: import asks from another place
 on the edge, or the march takes a step that the band decides. Held by a file that
 refuses today.
+
+## Closed
+
+A spline wall's section is asked from four places on its edge in turn
+(`geom_brep::section_domain::seed_shares`), the next where a step of the march
+lands in the band. The three files named above come back. Held by
+`crates/step-import/tests/a_marched_edge_reads_back.rs`
+`a_square_hole_into_a_lofted_wall_reads_back` at ε 1e-6.
