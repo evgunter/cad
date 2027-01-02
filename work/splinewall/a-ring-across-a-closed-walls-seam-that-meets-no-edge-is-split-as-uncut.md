@@ -2,10 +2,12 @@
 id: a-ring-across-a-closed-walls-seam-that-meets-no-edge-is-split-as-uncut
 kind: issue
 title: A plane's ring on a closed spline wall that crosses the chart's seam and no edge is read as no cut, so a split answers the whole body on one side
-status: open
+status: closed
 opened: 2026-12-26
 priority: P0
 cost: E
+closed: 2027-01-02
+pr: 11652
 refs: [a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open, a-closed-collapsed-side-has-no-turn-or-side-reading]
 ---
 
@@ -65,3 +67,10 @@ that crosses the seam and closes is a `Loop`, whatever it goes round, and
 `read_wall` then needs no arm.
 
 P0: a live wrong answer.
+
+## Closed (2027-01-02, PR 11652)
+
+The section lists the ring as a loop, and `read_wall` returns early only where
+each side of the chart that the section reaches bounds a face; otherwise it
+reads the section whole and places each part. The poses on main above refuse
+`InnerLoop`.
