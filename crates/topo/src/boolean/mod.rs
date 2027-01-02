@@ -9983,7 +9983,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     let joined: Vec<_> = vv.iter().map(|c| (c.record.a, c.record.b)).collect();
     let pair_stars = sectors::PairStars::of([(&a, &tips[0]), (&b, &tips[1])], &joined, band)?;
     let mut classified = Vec::with_capacity(vv.len());
-    let mut line_touches = Vec::new();
+    let mut meetings = Vec::new();
     for (i, c) in vv.iter().map(|c| c.record).enumerate() {
         // Each vertex's sectors, cut where the other's faces turn their
         // side along them ([`sectors::PairStars::sectors`]).
@@ -10081,7 +10081,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             &mut fates,
         )?;
         let sector_read = (records.clone(), raw.clone());
-        let mut touched = Vec::new();
+        let mut read = Vec::new();
         recl::recl_edges(
             &mut records,
             &mut raw,
@@ -10094,10 +10094,10 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             band,
             &recl::Reversed::default(),
             held_faces(&touches, c),
-            &mut touched,
+            &mut read,
             &tips,
         )?;
-        line_touches.extend(touched.into_iter().map(|he| (i, he)));
+        meetings.extend(read.into_iter().map(|m| (i, m)));
         // A crossing at no one vertex of a face that touches itself is minted
         // nowhere.
         if let Some(unplaced) = records
@@ -10196,7 +10196,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
     // An edge of a shared vertex that two crossing pairs' edge-edge
     // germs run along folds Out in each of them (`recl::Reversed`).
     // Read before the insertion moves any edge's end onto a copy.
-    let ee = touch_rows(&a, &b, &vv, &line_touches)?;
+    let ee = touch_rows(&a, &b, &vv, &meetings)?;
     let both = |w: &_, a_s: &_, b_s: &_| {
         let bound = |a_side| recl::edge_edge_bound(w, a_s, b_s, a_side);
         bound(true).zip(bound(false))
@@ -10236,7 +10236,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
         let (_, a_sectors, b_sectors, records, raw, (sector_records, sector_raw)) =
             &mut classified[i];
         (*records, *raw) = (sector_records.clone(), sector_raw.clone());
-        let mut retouched = Vec::new();
+        let mut reread = Vec::new();
         recl::recl_edges(
             records,
             raw,
@@ -10249,18 +10249,15 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             band,
             &reversed,
             held_faces(&touches, vv[i].record),
-            &mut retouched,
+            &mut reread,
             &tips,
         )?;
-        // A reversal moves a germ between flankers, after the touch is
-        // read: the pass reads the touches the first did.
-        let first = line_touches
-            .iter()
-            .filter(|(j, _)| *j == i)
-            .map(|(_, he)| he);
-        if !retouched.iter().eq(first) {
+        // A reversal moves a germ between flankers, after the meeting is
+        // read: the pass reads what the first did.
+        let first = meetings.iter().filter(|(j, _)| *j == i).map(|(_, m)| m);
+        if !reread.iter().eq(first) {
             return Err(BooleanError::ClassificationInvariant {
-                what: "a reversed edge pass reads other touches than the first pass at its vertex pair",
+                what: "a reversed edge pass reads other meetings of edges than the first pass at its vertex pair",
             });
         }
     }
@@ -10448,26 +10445,35 @@ fn riding_edges<T: Decide>([a, b]: [&Body<T>; 2], settled: &[SettledPair]) -> Ve
 /// two half-edges' edges, where both are lines, recorded as A's edge
 /// and B's. The reduction split each edge at every vertex of the other
 /// lying on it, so the two edges run between the same two points, each
-/// a vertex pair the classification reads, and it reads the touch at
-/// both. The row cites what C3's shortest chain asks of a pair two
+/// a vertex pair the classification reads, and it reads the two edges'
+/// meeting at both. The row cites what C3's shortest chain asks of a pair two
 /// vertex identities imply: the vertex records at its two ends, the two
 /// pairs it was read at. Read before the insertion, while every edge
 /// still ends at the vertex its row names. A touch along two curved
 /// edges writes no row: two arcs leaving a vertex along one tangent
 /// need not coincide.
 ///
+/// **A touch that one end reads and the other does not is no row.** A
+/// solid may have several vertices at an end's point, and each pair reads
+/// the material about the line by one of them: where a face of another
+/// holds the line, that end misses it. The two ends then part, and
+/// neither says which has the whole. *Not yet*: a touch left out that is
+/// real is refused at the finish only where the two edges are of one solid
+/// of the result. Between two solids no reader asks for it
+/// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
+///
 /// # Errors
 ///
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve or
 /// its edge does not end at the pair's vertex;
-/// [`BooleanError::ClassificationInvariant`] where a touch is read at
-/// other than its two ends: an end with no vertex record is a bound D1
-/// never infers.
+/// [`BooleanError::ClassificationInvariant`] where the meeting of two
+/// edges that touch is read at other than their two ends: an end with no
+/// vertex record is a bound D1 never infers.
 fn touch_rows<T: Real>(
     a: &Body<T>,
     b: &Body<T>,
     vv: &[KindRow<'_, VvContact>],
-    touches: &[(usize, [HalfEdgeKey; 2])],
+    meetings: &[(usize, recl::EdgeMeeting)],
 ) -> Result<Vec<Cited<EeContact>>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     // The edge `he` lies on, which ends at `near`.
@@ -10482,27 +10488,34 @@ fn touch_rows<T: Real>(
             None => Err(desync("a touch's edge does not resolve")),
         }
     };
-    // Each pair of edges, and the vertex pairs it was read at.
-    let mut read: Vec<(EeContact, Vec<usize>)> = Vec::new();
-    for &(i, [ha, hb]) in touches {
-        let ea = edge(a, ha, vv[i].a)?;
-        let eb = edge(b, hb, vv[i].b)?;
+    // Each pair of edges, and the vertex pairs that read it, each with
+    // whether the edges touch there.
+    let mut read: Vec<(EeContact, Vec<(usize, bool)>)> = Vec::new();
+    for &(i, recl::EdgeMeeting { halves, touch }) in meetings {
+        let ea = edge(a, halves[0], vv[i].a)?;
+        let eb = edge(b, halves[1], vv[i].b)?;
         if !(crate::census::edge_is_line(a, ea) && crate::census::edge_is_line(b, eb)) {
             continue;
         }
         let pair = EeContact { a: ea, b: eb };
         match read.iter_mut().find(|(p, _)| *p == pair) {
-            Some((_, ends)) if ends.contains(&i) => {}
-            Some((_, ends)) => ends.push(i),
-            None => read.push((pair, vec![i])),
+            Some((_, ends)) => match ends.iter_mut().find(|(at, _)| *at == i) {
+                Some((_, touches)) => *touches |= touch,
+                None => ends.push((i, touch)),
+            },
+            None => read.push((pair, vec![(i, touch)])),
         }
     }
     read.into_iter()
-        .map(|(pair, ends)| match ends[..] {
-            [here, there] => Ok(Cited::new(pair, vv[here].cites.union(vv[there].cites))),
-            _ => Err(BooleanError::ClassificationInvariant {
+        .filter(|(_, ends)| ends.iter().any(|&(_, touch)| touch))
+        .filter_map(|(pair, ends)| match ends[..] {
+            [(here, true), (there, true)] => {
+                Some(Ok(Cited::new(pair, vv[here].cites.union(vv[there].cites))))
+            }
+            [_, _] => None,
+            _ => Some(Err(BooleanError::ClassificationInvariant {
                 what: "two edges touching along a line are read at other than their two ends",
-            }),
+            })),
         })
         .collect()
 }

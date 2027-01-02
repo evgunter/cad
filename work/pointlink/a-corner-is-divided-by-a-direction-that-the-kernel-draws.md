@@ -96,6 +96,19 @@ lies in several corners of the dropped face". Least: `a` as in
   144 operations refuse (`JoinDesync`, an invariant's error or loose ends).
   None builds, and so none builds wrongly.
 
+## What it decides along a line that a face holds
+
+An edge of a solid can lie inside one of the solid's own faces, and the other
+solid's edge on the same line. `recl_edges` reads that face about the line only
+where the divider of its half-turn lies on the line (`recl::Folded`). By run,
+on 7,200 drawn operations
+([their row](a-solid-along-a-line-that-a-face-holds-refuses-at-most-poses.md)):
+where the other solid's two sides there are on both sides of the face, a line
+off the divider ends in "odd number of surviving crossing records at a vertex
+pair" (408 operations, every one off it), and a line on it does not. With no
+divider there is no such mention of the face at all, so the vertex-against-vertex
+part has to ask it of the corner that holds the line.
+
 ## What it is measured on
 
 - The tie poses and hunts of the review of PR 11794

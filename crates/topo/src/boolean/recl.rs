@@ -26,18 +26,19 @@
 //! [`super::sectors::crossing_flank`]) makes the transition — the
 //! on-bound joins the In run, so the germ goes on the flanker whose
 //! other bound reads Out — with the On code rewritten to the transition
-//! partner of that other bound. At an edge-edge site each solid applies
-//! the rule to its OWN flankers' membership keys, apart: the germ's
-//! record is the pair of the two solids' transition flankers, minted
-//! when `pair_search` met no such pair (two coplanar flankers touching
-//! along the edge never make a record of their own). An edge-sector
-//! crossing's record is minted the same way where the search did not
-//! meet the fold flanker (`resolve_edge_sector`). Two germs leave the
-//! fold rule's flanker for the edge's other one, inside the other
-//! solid's wedge: an edge two crossing pairs at one vertex both run a
-//! germ along, which folds Out in each ([`Reversed`]); and a wedge that
-//! crosses both wedges of a slit's line, whose germs then lie apart on
-//! their own sides ([`onto_inside`]).
+//! partner of that other bound. Beside a flanker that lies on the face
+//! crossed, the germ goes on the other one ([`crossing_beside`]). At an
+//! edge-edge site each solid applies the rule to its OWN flankers'
+//! membership keys, apart: the germ's record is the pair of the two
+//! solids' transition flankers, minted when `pair_search` met no such
+//! pair (two coplanar flankers touching along the edge never make a
+//! record of their own). An edge-sector crossing's record is minted the
+//! same way where the search did not meet the fold flanker
+//! (`resolve_edge_sector`). Two germs leave the fold rule's flanker for
+//! the edge's other one, inside the other solid's wedge: an edge two
+//! crossing pairs at one vertex both run a germ along, which folds Out in
+//! each ([`Reversed`]); and a wedge that crosses both wedges of a slit's
+//! line, whose germs then lie apart on their own sides ([`onto_inside`]).
 //!
 //! Postcondition (checked loudly): no surviving record carries an On
 //! code.
@@ -822,9 +823,8 @@ fn mark_germ(rec: &mut PairRecord) -> Result<(), BooleanError> {
 /// other flanker, folding the edge into the run on its Out side
 /// ([`Reversed`]).
 ///
-/// An edge-edge event that reads a touch ([`EdgeEdge::Touch`]) puts
-/// its two half-edges at this vertex, A's then B's, on `touches`, for
-/// the reduction's edge-edge row.
+/// Each edge-edge event puts what it reads of its two edges on
+/// `meetings`, for the reduction's edge-edge rows ([`EdgeMeeting`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     records: &mut Vec<PairRecord>,
@@ -838,7 +838,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     band: Band,
     reversed: &Reversed,
     held: [Option<HeldFace<T>>; 2],
-    touches: &mut Vec<[crate::entity::HalfEdgeKey; 2]>,
+    meetings: &mut Vec<EdgeMeeting>,
     tips: &[crate::sector_shape::SlitTips; 2],
 ) -> Result<(), BooleanError> {
     let (n_a, n_b) = (a_sectors.len(), b_sectors.len());
@@ -984,9 +984,10 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         // to its other flanker; or, between two edges whose flanking
         // faces the op keeps, a touch. Each solid's material is its
         // wedge with a plane face of its own holding the line, held or
-        // folded, but blind to its other edges' wedges: a touch's other
-        // end may be a lone pair that holds no more (`touch_rows` takes
-        // it only where both ends read it), and where another edge's
+        // folded, but blind to its other edges' wedges, and to the faces
+        // of another vertex of its own at the point: a touch's other end
+        // may be a pair that holds more or less (`touch_rows` takes it
+        // only where both ends read it), and where another edge's
         // wedge swallows an edge, the carry drops it (`ops::Descendants`).
         let mut meet = |aw: Wedge, bw: Wedge, faces: [&[Folded<T>]; 2], fallback| {
             let (read, flanks) = resolve_edge_edge(
@@ -997,6 +998,12 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             let edge =
                 |secs: &[BoolSector<T>], w: Wedge| w.edge.then(|| bound(secs, w.flankers[0]));
             let (ha, hb) = (edge(a_sectors, aw), edge(b_sectors, bw));
+            if let (Some(ha), Some(hb)) = (ha, hb) {
+                meetings.push(EdgeMeeting {
+                    halves: [ha, hb],
+                    touch: matches!(read, EdgeEdge::Touch),
+                });
+            }
             let germ = match read {
                 EdgeEdge::Germ(mut germ) => {
                     if ha.is_some_and(|h| reversed.a.contains(&h)) {
@@ -1007,13 +1014,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     }
                     Some(germ)
                 }
-                EdgeEdge::Touch => {
-                    if let (Some(ha), Some(hb)) = (ha, hb) {
-                        touches.push([ha, hb]);
-                    }
-                    None
-                }
-                EdgeEdge::Dropped => None,
+                EdgeEdge::Touch | EdgeEdge::Dropped => None,
             };
             Ok::<_, BooleanError>((germ, flanks))
         };
@@ -1407,6 +1408,16 @@ pub(super) enum EdgeEdge {
     Dropped,
 }
 
+/// What a vertex pair reads of two edges that leave it along one line
+/// ([`resolve_edge_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct EdgeMeeting {
+    /// The edges' halves at the pair, A's then B's.
+    pub halves: [crate::entity::HalfEdgeKey; 2],
+    /// Whether they touch there ([`EdgeEdge::Touch`]).
+    pub touch: bool,
+}
+
 /// Where an on-edge event's germ goes.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum EdgeGerm {
@@ -1479,8 +1490,24 @@ type Rep<T> = (Vec3<T>, BoundSupport<T>);
 type FlankPair<T> = [(usize, Rep<T>); 2];
 
 /// A boundary of a solid's about a line that crosses the other solid's
-/// material: its two flankers, and which of them lie in it.
-type Crossing<T> = (FlankPair<T>, [bool; 2]);
+/// material.
+struct Crossing<T: geom_core::Real> {
+    flanks: FlankPair<T>,
+    /// How each of them lies to that material.
+    lie: [Membership; 2],
+    /// The half-turn whose boundary it is, where that is a face folded
+    /// into the wedge ([`Folded`]), and not the wedge's own flanks.
+    folded: Option<Wedge>,
+}
+
+/// How a flanker lies to the other solid's material about a line.
+#[derive(Clone, Copy, Debug)]
+struct Membership {
+    inside: bool,
+    /// The other's sector it lies on, where it is inside or outside as
+    /// that coincidence lumps.
+    on: Option<usize>,
+}
 
 /// **A face of one solid's through a vertex pair's point**: the face
 /// the other solid's vertex there touches (`vtxfac`'s pierce read
@@ -2081,7 +2108,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                       own_idx: usize,
                       which: super::sectors::Which,
                       (dir, reach): Rep<T>|
-     -> Result<bool, BooleanError> {
+     -> Result<Membership, BooleanError> {
+        let apart = |inside| Membership { inside, on: None };
         let (own, other) = if own_is_a { (0, 1) } else { (1, 0) };
         let (cone, from) = &cones[other];
         // The representative's side of every face of the cone, read
@@ -2209,8 +2237,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         .map_err(unreached)?;
         match cone.reads_tied_departed(at, &given, (&departed, &abstained), band) {
             Ok(Material::On(k)) if abstained.contains(&k) => Err(abstained_on(k, None)),
-            Ok(Material::In) => Ok(true),
-            Ok(Material::Out) => Ok(false),
+            Ok(Material::In) => Ok(apart(true)),
+            Ok(Material::Out) => Ok(apart(false)),
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),
             Ok(Material::On(k)) => match from[k] {
                 // The representative's own reading of the face is what
@@ -2221,7 +2249,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 // cone agrees with, or a departure's, is that side; one
                 // it decides against is `Unsettled::Contradicted`).
                 Sheet::Sector(oi) => match on[k] {
-                    Some(read) => coplanar(own, own_idx, oi, read.corner_on(band)),
+                    Some(read) => Ok(Membership {
+                        inside: coplanar(own, own_idx, oi, read.corner_on(band))?,
+                        on: Some(oi),
+                    }),
                     None => Err(BooleanError::ClassificationInvariant {
                         what: "a line cone read a representative on a sheet its departure \
                                or its own reading decided it off",
@@ -2246,12 +2277,16 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     // A held face bounds none of it that the other crosses: the other's
     // vertex only touches it, so its flanks lie on one side of the face.
     let crossings = |own_is_a: bool,
-                     fl: FlankPair<T>,
-                     inside: [bool; 2]|
+                     flanks_of_wedge: FlankPair<T>,
+                     lie: [Membership; 2]|
      -> Result<Vec<Crossing<T>>, BooleanError> {
         let mut crossing = Vec::new();
-        if inside[0] != inside[1] {
-            crossing.push((fl, inside));
+        if lie[0].inside != lie[1].inside {
+            crossing.push(Crossing {
+                flanks: flanks_of_wedge,
+                lie,
+                folded: None,
+            });
         }
         for face in faces[usize::from(!own_is_a)] {
             let fl = flanks(secs_of(usize::from(!own_is_a)), face.wedge);
@@ -2259,13 +2294,17 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 membership(own_is_a, fl[0].0, end, fl[0].1)?,
                 membership(own_is_a, fl[1].0, start, fl[1].1)?,
             ];
-            if rays[0] != rays[1] {
-                crossing.push((fl, rays));
+            if rays[0].inside != rays[1].inside {
+                crossing.push(Crossing {
+                    flanks: fl,
+                    lie: rays,
+                    folded: Some(face.wedge),
+                });
             }
         }
         Ok(crossing)
     };
-    let flank_read: FlankRead = [a_in, b_in];
+    let flank_read: FlankRead = [a_in, b_in].map(|lie| lie.map(|m| m.inside));
     let cross_a = crossings(true, a_fl, a_in)?;
     let cross_b = crossings(false, b_fl, b_in)?;
     if cross_a.len() > 1 || cross_b.len() > 1 {
@@ -2279,8 +2318,8 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     }
     if cross_a.is_empty() {
         // A flanking face the op keeps lies on its operand's kept side.
-        let both = a_in.iter().all(|&i| kept_by(op, Operand::A, i))
-            && b_in.iter().all(|&i| kept_by(op, Operand::B, i));
+        let both = a_in.iter().all(|m| kept_by(op, Operand::A, m.inside))
+            && b_in.iter().all(|m| kept_by(op, Operand::B, m.inside));
         let read = if both {
             EdgeEdge::Touch
         } else {
@@ -2288,25 +2327,31 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         };
         return Ok((read, flank_read));
     }
-    // The one fold rule per solid, on that solid's own membership keys:
-    // the common edge joins the run `fold_on_bound` names, so the
-    // crossing is recorded on the flanker `crossing_flank` picks, with
-    // the edge read On at its bound — `mark_germ` then folds it. The two
-    // solids decide apart, so the record is the pair of their two
-    // flankers whether or not `pair_search` met that pair (two coplanar
+    // One rule per solid, on that solid's own membership keys
+    // ([`crossing_beside`]), with the edge read On at the flanker's bound:
+    // `mark_germ` then folds it. Where the other solid's boundary that is
+    // crossed is a face folded in, the rule is the one that the edge and
+    // that face are read by where the other's edge is at another vertex
+    // ([`resolve_edge_sector`]), so a run along the line has one flanker
+    // at both its ends. The two solids decide apart, so the record is the
+    // pair of their two flankers whether or not `pair_search` met that pair (two coplanar
     // flankers touching along the edge are never a record of their own).
-    let pick = |fl: &[(usize, Rep<T>); 2], inside: [bool; 2]| {
-        let (before, after) = (side_of(inside[0]), side_of(inside[1]));
-        match crossing_flank(before, after) {
-            Some(Flank::Before) => Ok((fl[0].0, (SideCode::On, before))),
-            Some(Flank::After) => Ok((fl[1].0, (after, SideCode::On))),
+    let pick = |own: &Crossing<T>, other: &Crossing<T>| {
+        let codes = own.lie.map(|m| side_of(m.inside));
+        let on_face = own.lie.map(|m| {
+            (m.on.zip(other.folded)).is_some_and(|(on, face)| face.flankers.contains(&on))
+        });
+        let [before, after] = codes;
+        match crossing_beside(codes, on_face) {
+            Some(Flank::Before) => Ok((own.flanks[0].0, (SideCode::On, before))),
+            Some(Flank::After) => Ok((own.flanks[1].0, (after, SideCode::On))),
             None => Err(BooleanError::ClassificationInvariant {
                 what: "an edge-edge germ whose flankers read one side",
             }),
         }
     };
-    let (a, sa) = pick(&cross_a[0].0, cross_a[0].1)?;
-    let (b, sb) = pick(&cross_b[0].0, cross_b[0].1)?;
+    let (a, sa) = pick(&cross_a[0], &cross_b[0])?;
+    let (b, sb) = pick(&cross_b[0], &cross_a[0])?;
     let germ = PairRecord {
         a,
         b,
@@ -2321,39 +2366,47 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     Ok((EdgeEdge::Germ(germ), flank_read))
 }
 
+/// **Which of an edge's two flankers a crossing of the other solid's
+/// face is recorded on**, from the side of its material that each is on,
+/// `Before`'s then `After`'s, and whether each lies on the face, its side
+/// then the one it lumps to. A crossing is exactly one flanker inside,
+/// TOG's Table II, its `Rule` cells Table III's lump. Beside a flanker on
+/// the face it is recorded on the other flanker, the on-flanker lumping
+/// whole with the face; else on the one fold rule's
+/// ([`super::sectors::crossing_flank`]). Both on the face is no crossing:
+/// the edge lies in it with both its faces.
+fn crossing_beside(sides: [SideCode; 2], on_face: [bool; 2]) -> Option<Flank> {
+    let at = crossing_flank(sides[0], sides[1])?;
+    match on_face {
+        [true, true] => None,
+        [true, false] => Some(Flank::After),
+        [false, true] => Some(Flank::Before),
+        [false, false] => Some(at),
+    }
+}
+
 /// **Which flanker an edge-sector crossing is recorded on**
-/// ([`resolve_edge_sector`]), from the two flankers' keys against the
-/// reference face, `Before`'s then `After`'s, and `lumps_in` for a
-/// flanker keyed `On` (on the face): whether it lies in the reference's
-/// material as it lumps. A crossing is exactly one flanker inside, TOG's
-/// Table II, its `Rule` cells Table III's lump. Beside a flanker on the
-/// face it is recorded on the other flanker, the on-flanker lumping whole
-/// with the face; else on the one fold rule's
-/// ([`super::sectors::crossing_flank`]). Both on the face to every order
-/// read is no crossing: the edge lies in it with both its faces. Returns
-/// the flanker, and whether the other one is on the face.
+/// ([`resolve_edge_sector`], [`crossing_beside`]), from the two flankers'
+/// keys against the reference face, and `lumps_in` for a flanker keyed
+/// `On` (on the face): whether it lies in the reference's material as it
+/// lumps. Returns the flanker, and whether the other one is on the face.
 fn edge_sector_crossing(
     keys: [FlankKey; 2],
     lumps_in: impl FnOnce(Flank, super::sectors::BoundTie) -> Result<bool, BooleanError>,
 ) -> Result<Option<(Flank, bool)>, BooleanError> {
-    let (on, tie, other) = match keys {
+    let (sides, on_face) = match keys {
         [FlankKey::On(_), FlankKey::On(_)] => return Ok(None),
-        [FlankKey::On(tie), other] => (Flank::Before, tie, other.code()),
-        [other, FlankKey::On(tie)] => (Flank::After, tie, other.code()),
-        [before, after] => {
-            return Ok(crossing_flank(before.code(), after.code()).map(|at| (at, false)));
-        }
+        [FlankKey::On(tie), other] => (
+            [side_of(lumps_in(Flank::Before, tie)?), other.code()],
+            [true, false],
+        ),
+        [other, FlankKey::On(tie)] => (
+            [other.code(), side_of(lumps_in(Flank::After, tie)?)],
+            [false, true],
+        ),
+        [before, after] => ([before.code(), after.code()], [false, false]),
     };
-    if lumps_in(on, tie)? == (other == SideCode::In) {
-        return Ok(None);
-    }
-    Ok(Some((
-        match on {
-            Flank::Before => Flank::After,
-            Flank::After => Flank::Before,
-        },
-        true,
-    )))
+    Ok(crossing_beside(sides, on_face).map(|at| (at, on_face != [false, false])))
 }
 
 /// Edge-sector coincidence (module docs): the other solid's material
@@ -4132,6 +4185,11 @@ mod tests {
         }
     }
 
+    /// How many of `meetings` are touches.
+    fn touches(meetings: &[EdgeMeeting]) -> usize {
+        meetings.iter().filter(|m| m.touch).count()
+    }
+
     fn rec(a: usize, b: usize, sa: (SideCode, SideCode), sb: (SideCode, SideCode)) -> PairRecord {
         PairRecord {
             a,
@@ -5210,7 +5268,7 @@ mod tests {
             let b = dipped(tie, d);
             let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
             let mut first_read = records.clone();
-            let mut touches = Vec::new();
+            let mut meetings = Vec::new();
             recl_edges(
                 &mut records,
                 &mut first_read,
@@ -5223,10 +5281,10 @@ mod tests {
                 band,
                 &Reversed::default(),
                 [Some(held), None],
-                &mut touches,
+                &mut meetings,
                 &Default::default(),
             )
-            .map(|()| touches.len())
+            .map(|()| touches(&meetings))
         };
         let one_point = run(0.0, 1.5 * zero).expect("the vertices at one point");
         for dip in [1.5 * zero, 1e-3] {
@@ -5355,7 +5413,7 @@ mod tests {
         let meet = |a: &[BoolSector<f64>], b: &[BoolSector<f64>], op, held| {
             let mut records = vec![rec(0, 0, (On, Out), (On, Out))];
             let mut first_read = records.clone();
-            let mut touches = Vec::new();
+            let mut meetings = Vec::new();
             recl_edges(
                 &mut records,
                 &mut first_read,
@@ -5368,10 +5426,10 @@ mod tests {
                 band,
                 &Reversed::default(),
                 [held, None],
-                &mut touches,
+                &mut meetings,
                 &Default::default(),
             )
-            .map(|()| touches.len())
+            .map(|()| touches(&meetings))
         };
         let run = |op, held| meet(&above, &below, op, held);
         let flat = face(Vec3::new(0.0, 1.0, 0.0));
@@ -5467,7 +5525,7 @@ mod tests {
                 rec(2, 0, (On, Out), (On, Out)),
             ];
             let mut first_read = records.clone();
-            let mut touches = Vec::new();
+            let mut meetings = Vec::new();
             recl_edges(
                 &mut records,
                 &mut first_read,
@@ -5480,10 +5538,10 @@ mod tests {
                 band,
                 &Reversed::default(),
                 [None, None],
-                &mut touches,
+                &mut meetings,
                 &Default::default(),
             )
-            .map(|()| (touches.len(), records))
+            .map(|()| (touches(&meetings), records))
         };
         let at_own = |op| at_own_against(&below, op).map(|(touches, _)| touches);
         for (op, touch) in [(BooleanOp::Subtract, 1), (BooleanOp::Union, 0)] {

@@ -23,6 +23,12 @@ Drawn by `a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one`
 CAD_FUZZ_SEED=0x543e075986ae2f27`. That row lets only an intersection refuse `Join`, so it goes red at a seed that
 reaches this. Not traced.
 
+**Not the germ on a flanker that lies on the crossed face.** An edge-edge germ
+beside such a flanker goes on the edge's other one (`recl::crossing_beside`), which
+ends one `Join(NotSameFace)` of a face that holds the other solid's line. By run,
+this cut refuses the same with that rule and without it, its tool assembled or
+united first.
+
 ## Done when
 
 The cut builds, and has a row.

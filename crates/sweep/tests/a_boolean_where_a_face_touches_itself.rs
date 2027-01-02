@@ -165,27 +165,26 @@ fn a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides() {
     );
 }
 
-/// **A wedge that crosses at the vertex of the two faces** leaves four
-/// operations to end as the kernel's own fault
-/// (`work/pointlink/a-corner-of-a-divided-face-refuses-where-a-solid-meets-it.md`).
-/// The volumes they are to build are `union`, `both` and `29/128 - both`. Red
-/// when a cure lands, and when the two that build stop.
+/// **A wedge that crosses at the vertex of the two faces builds.** An edge of
+/// it runs along the narrow wedge's top edge, which the box's bottom holds: at
+/// the one end `a` has one vertex, at the other one for each. Red where the
+/// two ends' readings of the line have to agree, or put the crossing along it
+/// on two sides of the edge.
 #[test]
-fn a_wedge_across_the_vertex_of_two_faces_builds_two_operations_of_six() {
+fn a_wedge_across_the_vertex_of_two_faces_builds() {
     let a = touching(7.0, 2.0);
     let b = along_x(&[(5.0, 3.0), (6.0, 3.0), (5.0, 4.0)], (2.0, 5.0));
-    let union = 683.0 / 2880.0;
-    let both = 29.0 / 128.0 + 3.0 / 128.0 - union;
+    let (va, vb, both) = (29.0 / 128.0, 3.0 / 128.0, 37.0 / 2880.0);
     check(
         "a wedge through the corner",
         (&a, &b),
         [
-            Refuses(BooleanErrorKind::ClassificationInvariant),
-            Refuses(BooleanErrorKind::ClassificationInvariant),
-            Refuses(BooleanErrorKind::Join),
+            Builds(va + vb - both),
+            Builds(va + vb - both),
             Builds(both),
-            Refuses(BooleanErrorKind::Join),
-            Builds(3.0 / 128.0 - both),
+            Builds(both),
+            Builds(va - both),
+            Builds(vb - both),
         ],
     );
 }
@@ -572,5 +571,320 @@ fn a_box_of_poses_records_what_its_members_do() {
                 );
             }
         }
+    }
+}
+
+/// A convex prism over `base`, counterclockwise seen from where `along` comes
+/// from, in quarters: a body to build, and half-spaces to measure.
+struct Member {
+    base: Vec<[f64; 3]>,
+    along: [f64; 3],
+}
+
+impl Member {
+    /// Over the `(y, z)` profile `at`, drawn at `x`.
+    fn over(x: f64, at: &[(f64, f64)], along: [f64; 3]) -> Self {
+        let base = at.iter().map(|&(y, z)| [x, y, z]).collect();
+        Self { base, along }
+    }
+
+    fn body(&self) -> AtRestBody<f64> {
+        prism(&self.base, self.along)
+    }
+
+    /// The half-spaces `n·x ≤ d` that hold it, in model units.
+    fn planes(&self) -> Vec<([f64; 3], f64)> {
+        let sub = |a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|k| a[k] - b[k]);
+        let cross = |a: [f64; 3], b: [f64; 3]| {
+            [0, 1, 2].map(|k| a[(k + 1) % 3] * b[(k + 2) % 3] - a[(k + 2) % 3] * b[(k + 1) % 3])
+        };
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let n = self.base.len();
+        let inner = [0, 1, 2]
+            .map(|k| self.base.iter().map(|p| p[k]).sum::<f64>() / n as f64 + self.along[k] / 2.0);
+        let far = [0, 1, 2].map(|k| self.base[0][k] + self.along[k]);
+        let cap = cross(
+            sub(self.base[1], self.base[0]),
+            sub(self.base[2], self.base[0]),
+        );
+        let side = |k: usize| {
+            let edge = sub(self.base[(k + 1) % n], self.base[k]);
+            (self.base[k], cross(edge, self.along))
+        };
+        [(self.base[0], cap), (far, cap)]
+            .into_iter()
+            .chain((0..n).map(side))
+            .map(|(at, normal)| {
+                let out = dot(normal, sub(at, inner)).signum();
+                let normal = normal.map(|c| c * out);
+                (normal, dot(normal, at) / 4.0)
+            })
+            .collect()
+    }
+}
+
+/// How `a` is drawn about a line that one of its faces holds, and where `b`
+/// stands on that line, in quarters. The line is `z = 3`, `y = 5 + slope · (x
+/// − 4)`; `a`'s edge runs along it from `x = 4` over `width`.
+#[derive(Clone, Copy, Debug)]
+struct Pose {
+    slope: f64,
+    width: f64,
+    /// Where the foot of the wedge under the line starts.
+    foot: f64,
+    /// Whether a wall of `a` stands across the line's near end, at `x = 4`, and
+    /// across `x = 5`. Where one does, the faces there are parted at the line
+    /// and `a` has one vertex at its end; else it has one for the edge and one
+    /// for the box, or the edge's alone.
+    walls: [bool; 2],
+    /// Where `b`'s edge runs along the line.
+    b: (f64, f64),
+    /// The way each face of `b` at that edge leaves the line, `(y, z)`,
+    /// counterclockwise.
+    sides: [(f64, f64); 2],
+}
+
+impl Pose {
+    fn of_a(&self) -> Vec<Member> {
+        let Self {
+            slope, width, foot, ..
+        } = *self;
+        let wall = |x| Member::over(x, &[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], [1.0, 0.0, 0.0]);
+        let mut all = vec![
+            Member::over(
+                4.0,
+                &[(4.0, 3.0), (7.0, 3.0), (7.0, 4.0), (4.0, 4.0)],
+                [1.0, 0.0, 0.0],
+            ),
+            Member::over(
+                4.0,
+                &[(foot, 2.0), (5.0, 2.0), (5.0, 3.0)],
+                [width, slope * width, 0.0],
+            ),
+        ];
+        all.extend(
+            [3.0, 5.0]
+                .into_iter()
+                .zip(self.walls)
+                .filter(|(_, is)| *is)
+                .map(|(x, _)| wall(x)),
+        );
+        all
+    }
+
+    fn of_b(&self) -> Member {
+        let (from, to) = self.b;
+        let (y, z) = (5.0 + self.slope * (from - 4.0), 3.0);
+        let [p, q] = self.sides.map(|(dy, dz)| (y + dy, z + dz));
+        Member::over(
+            from,
+            &[(y, z), p, q],
+            [to - from, self.slope * (to - from), 0.0],
+        )
+    }
+
+    /// What each operation comes to, in the order of [`OPS`]: the volume, which
+    /// has to be that of the half-spaces, or the refusal. Every touch of a built
+    /// body's edges has to be on its records ([`unrecorded`]).
+    fn outcomes(&self) -> [Result<f64, BooleanError>; 6] {
+        use crate::join_pierce_runs_sweep::convex_volume;
+        let (of_a, of_b) = (self.of_a(), self.of_b());
+        let a = of_a[1..]
+            .iter()
+            .fold(of_a[0].body(), |a, m| unite(&a, &m.body()));
+        let sum = |with: &[([f64; 3], f64)]| -> f64 {
+            of_a.iter()
+                .map(|m| convex_volume(&[&m.planes(), with].concat()))
+                .sum()
+        };
+        let (va, vb, both) = (sum(&[]), convex_volume(&of_b.planes()), sum(&of_b.planes()));
+        let want = [
+            va + vb - both,
+            va + vb - both,
+            both,
+            both,
+            va - both,
+            vb - both,
+        ];
+        let b = of_b.body();
+        core::array::from_fn(|k| {
+            let what = format!("{self:?}, {}; {}", OPS[k].0, test_utils::fuzz::replay());
+            let got = match operate(k, &a, &b)? {
+                BooleanResult::Empty => 0.0,
+                BooleanResult::Body(r) => {
+                    let missing = unrecorded(&r);
+                    assert!(missing.is_empty(), "{what}: no record of {missing:?}");
+                    volume(&r.body)
+                }
+            };
+            assert!(
+                (got - want[k]).abs() < 1e-9,
+                "{what}: {got}, want {}",
+                want[k]
+            );
+            Ok(got)
+        })
+    }
+}
+
+/// The pairs of `out`'s cells that touch along a length with no record of it:
+/// two edges over one stretch of a line, or an edge inside a face, every
+/// carrier a line or a plane. Read off the corners alone.
+fn unrecorded(out: &topo::BooleanBody<f64>) -> Vec<[topo::Cell; 2]> {
+    use geom_core::Vec3;
+    use topo::Cell;
+    const NEAR: f64 = 1e-7;
+    let body = &out.body;
+    let ends = |e| {
+        let (u, v) = body.edge_vertices(e).unwrap();
+        [u, v].map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap())
+    };
+    let edges: Vec<_> = body.edges().map(|(e, _)| (e, ends(e))).collect();
+    let recorded = |x: Cell, y: Cell| {
+        (out.contacts().cell_pairs()).any(|pair| pair == (x, y) || pair == (y, x))
+    };
+    let mut missing = Vec::new();
+    for (i, &(e, [p, q])) in edges.iter().enumerate() {
+        let along = (q - p).normalize();
+        for &(f, [r, s]) in &edges[i + 1..] {
+            let off = |x: Point3<f64>| (x - p).cross(along).norm();
+            let at = [r, s].map(|x| (x - p).dot(along));
+            let shared = at[0].max(at[1]).min((q - p).norm()) - at[0].min(at[1]).max(0.0);
+            if off(r).max(off(s)) < NEAR && shared > NEAR && !recorded(Cell::Edge(e), Cell::Edge(f))
+            {
+                missing.push([Cell::Edge(e), Cell::Edge(f)]);
+            }
+        }
+    }
+    for (f, face) in body.faces() {
+        let sides: Vec<[Point3<f64>; 2]> = core::iter::once(face.outer)
+            .chain(face.rings.iter().copied())
+            .flat_map(|l| {
+                let ring = body.loop_vertices(l).unwrap();
+                let at: Vec<_> = (ring.iter())
+                    .map(|&v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap())
+                    .collect();
+                (0..at.len())
+                    .map(|k| [at[k], at[(k + 1) % at.len()]])
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let o = sides[0][0];
+        let normal = (sides.iter())
+            .fold(Vec3::new(0.0, 0.0, 0.0), |n, [p, q]| {
+                n + (*p - o).cross(*q - o)
+            })
+            .normalize();
+        for &(e, [p, q]) in &edges {
+            let mid = p + (q - p) * 0.5;
+            let off_plane = [p, q].map(|x| (x - o).dot(normal).abs());
+            let on_side = |[r, s]: &[Point3<f64>; 2]| {
+                let t = ((mid - *r).dot(*s - *r) / (*s - *r).dot(*s - *r)).clamp(0.0, 1.0);
+                (mid - (*r + (*s - *r) * t)).norm() < NEAR
+            };
+            if off_plane[0].max(off_plane[1]) > NEAR || sides.iter().any(on_side) {
+                continue;
+            }
+            // The turn of the boundary about the edge's middle.
+            let turn: f64 = (sides.iter())
+                .map(|[r, s]| {
+                    let (u, v) = (*r - mid, *s - mid);
+                    u.cross(v).dot(normal).atan2(u.dot(v))
+                })
+                .sum();
+            if turn.abs() > 1.0 && !recorded(Cell::Edge(e), Cell::Face(f)) {
+                missing.push([Cell::Edge(e), Cell::Face(f)]);
+            }
+        }
+    }
+    missing
+}
+
+/// **A solid with an edge on a line that the other's face holds builds**,
+/// whichever vertices the other has at the line's two ends: the edge that
+/// runs along the line under the face has its own, the face's may be another.
+/// Red where a touch that one end alone reads is a broken invariant, and for
+/// the flush sides where the crossing's two ends are on two sides of the edge.
+#[test]
+fn a_solid_along_a_line_that_a_face_holds_builds() {
+    let pose = |slope, width, foot, walls, b, sides| Pose {
+        slope,
+        width,
+        foot,
+        walls,
+        b,
+        sides,
+    };
+    let (up, flush, level) = ((0.0, 1.0), (1.0, 0.0), (-1.0, 0.0));
+    for pose in [
+        // One vertex at one end, or at the other.
+        pose(0.0, 1.0, 2.0, [true, false], (2.0, 5.0), [flush, up]),
+        pose(0.0, 1.0, 2.0, [false, true], (4.0, 5.0), [flush, up]),
+        pose(0.0, 1.0, 2.0, [true, false], (2.0, 5.0), [up, level]),
+        // Off the way that the wall's half-turn is divided.
+        pose(0.5, 1.0, 2.0, [true, false], (2.0, 5.0), [flush, up]),
+        pose(0.25, 1.0, 3.0, [true, false], (4.25, 5.0), [(1.0, 0.5), up]),
+        // The edge's vertex alone at an end, inside the face.
+        pose(
+            -0.25,
+            0.5,
+            3.0,
+            [false, false],
+            (2.0, 5.0),
+            [up, (-1.0, 0.5)],
+        ),
+    ] {
+        for (out, (op, _)) in pose.outcomes().into_iter().zip(OPS) {
+            if let Err(why) = out {
+                panic!("{pose:?}, {op}: {why:?}");
+            }
+        }
+    }
+}
+
+/// **Every body that a solid along such a line builds is right**, with each
+/// touch of its edges on record (shape 1). Refusals are not counted: an edge
+/// of `a` inside its own face is met by few operations yet
+/// (`work/pointlink/a-solid-along-a-line-that-a-face-holds-refuses-at-most-poses.md`).
+#[test]
+fn a_solid_drawn_along_a_line_that_a_face_holds_builds_right_or_refuses() {
+    const ROUND: [(f64, f64); 11] = [
+        (1.0, 0.0),
+        (1.0, 0.5),
+        (0.0, 1.0),
+        (-1.0, 0.5),
+        (-1.0, 0.0),
+        (-1.5, -0.25),
+        (-1.5, -0.5),
+        (-0.5, -1.0),
+        (0.0, -1.0),
+        (0.5, -1.0),
+        (1.0, -0.5),
+    ];
+    let mut rng = test_utils::fuzz::start("a line that a face holds");
+    for _ in 0..test_utils::fuzz::scaled(8) {
+        let mut one_of = |of: &[f64]| of[rng.below(of.len())];
+        let (slope, width) = (one_of(&[0.0, 0.5, 0.25, -0.25]), one_of(&[1.0, 1.0, 0.5]));
+        let (foot, b) = (
+            one_of(&[2.0, 3.0]),
+            (one_of(&[2.0, 4.0, 4.25]), one_of(&[4.5, 5.0, 6.0])),
+        );
+        let walls = [(); 2].map(|()| rng.below(2) == 1);
+        // Less than half a turn from the one side to the other.
+        let at = rng.below(ROUND.len());
+        let sides: Vec<_> = (1..ROUND.len())
+            .map(|k| [ROUND[at], ROUND[(at + k) % ROUND.len()]])
+            .filter(|[p, q]| p.0 * q.1 - p.1 * q.0 > 0.0)
+            .collect();
+        let sides = sides[rng.below(sides.len())];
+        let pose = Pose {
+            slope,
+            width,
+            foot,
+            walls,
+            b,
+            sides,
+        };
+        pose.outcomes();
     }
 }

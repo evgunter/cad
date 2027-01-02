@@ -28,6 +28,12 @@ whose one solid is flush with the target along several faces. Not traced further
 
 The row above lets a cut refuse `Join` for this draw (`FLUSH_REFUSALS`).
 
+**Not the germ on a flanker that lies on the crossed face.** An edge-edge germ
+beside such a flanker goes on the edge's other one (`recl::crossing_beside`), which
+ends one `Join(NotSameFace)` of a face that holds the other solid's line. By run,
+this cut refuses the same with that rule and without it, its tool assembled or
+united first.
+
 ## Done when
 
 The cut builds, and `Join` comes off that list for cuts.
