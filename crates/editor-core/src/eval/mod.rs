@@ -4979,6 +4979,10 @@ struct Canceling {
     stop: AtomicU8,
     /// Who waits, to be told ([`CancelToken::wakes`]).
     waiting: std::sync::Mutex<Vec<std::sync::Weak<dyn kept::Wake>>>,
+    /// The checks left before the token cancels itself, where a test set
+    /// it so ([`CancelToken::at_check`]); 0 where none did.
+    #[cfg(any(test, feature = "test-support"))]
+    checks_left: std::sync::atomic::AtomicUsize,
 }
 
 impl core::fmt::Debug for CancelToken {
@@ -5019,7 +5023,30 @@ impl CancelToken {
 
     /// Whether the run is stopped, either way.
     pub fn is_canceled(&self) -> bool {
+        #[cfg(any(test, feature = "test-support"))]
+        if (self.0.checks_left)
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            == Ok(1)
+        {
+            self.cancel();
+        }
         self.0.stop.load(Ordering::SeqCst) != 0
+    }
+
+    /// **A token that cancels itself at its `n`th check**
+    /// ([`Self::is_canceled`]), which then reads it canceled, as does every
+    /// check after it; `n` 0 is one canceled from the start. A test walks a
+    /// cancel over every moment of a run with it, by count rather than by the
+    /// clock, so the moment a reading goes wrong at repeats.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn at_check(n: usize) -> Self {
+        let token = Self::new();
+        if n == 0 {
+            token.cancel();
+        } else {
+            (token.0.checks_left).store(n, Ordering::SeqCst);
+        }
+        token
     }
 
     /// Whether it is given up, and not canceled since.
