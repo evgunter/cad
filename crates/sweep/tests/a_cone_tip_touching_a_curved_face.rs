@@ -193,10 +193,21 @@ type Run<'a> = (
 /// Holds the six ops of the cone of `alpha` and `turn` with `h`, whose
 /// common part holds `common`.
 fn six(what: &str, (alpha, turn): (f64, Turn), h: &Partner, common: f64) {
-    let c = &cone(alpha, turn);
-    let (vc, vh) = (cone_volume(alpha, turn), h.volume);
+    let c = Partner {
+        name: "the cone".to_owned(),
+        body: cone(alpha, turn),
+        volume: cone_volume(alpha, turn),
+        region: the_cone(alpha, turn),
+    };
+    six_of(what, &c, h, common);
+}
+
+/// Holds the six ops of `c` with `h`, whose common part holds `common`.
+fn six_of(what: &str, c: &Partner, h: &Partner, common: f64) {
+    let (cone, vc, vh) = (&c.region, c.volume, h.volume);
+    let c = &c.body;
     let lattice = (Point3::new(-1.3, -0.3, -1.3), Point3::new(1.3, 2.1, 1.3));
-    let (cone, partner) = (the_cone(alpha, turn), &h.region);
+    let partner = &h.region;
     let both = |p| cone(p).min(partner(p));
     let either = |p| cone(p).max(partner(p));
     let c_less = |p| cone(p).min(-partner(p));
@@ -239,6 +250,55 @@ fn a_cone_tip_resting_on_a_curved_face_keeps_both_whole() {
                 six(&what, (alpha, turn), &partner, 0.0);
             }
         }
+    }
+}
+
+/// **Two tips on one curved face, in one operation**: the 30° cone and its
+/// image half round the partner's spine, one operand of two solids, against
+/// the ball and the rod between them.
+#[test]
+fn two_cone_tips_resting_on_one_curved_face_keep_all_whole() {
+    let alpha = 30.0;
+    for tilt in [0.0, 0.5] {
+        for partner in resting(tilt, 0.0).into_iter().take(2) {
+            let c = NORTH + toward(tilt) * R;
+            let half = Affine3::rotation_about_axis(c, Vec3::unit_z(), PI);
+            let one = cone(alpha, Turn::Whole);
+            let two = moved("the far cone", &one, &half);
+            let both = union(&one, &two, tol()).unwrap();
+            let near = the_cone(alpha, Turn::Whole);
+            let far = the_cone(alpha, Turn::Whole);
+            let pair = Partner {
+                name: "two cones".to_owned(),
+                body: both.body().unwrap().body.clone(),
+                volume: 2.0 * cone_volume(alpha, Turn::Whole),
+                region: Box::new(move |p| near(p).max(far(half.transform_point(p)))),
+            };
+            six_of(&format!("two tips, tilt {tilt}"), &pair, &partner, 0.0);
+        }
+    }
+}
+
+/// **A touch at an apex no face holds is out of the face**: the 45° cone cut
+/// off at height 0.9, each partner's surface through the tip that is no
+/// longer there.
+#[test]
+fn a_frustum_under_a_surface_through_its_missing_tip_keeps_both_whole() {
+    let alpha = 45.0;
+    let top = brick(Point3::new(-3.0, 0.9, -3.0), Point3::new(3.0, 3.0, 3.0));
+    let whole = the_cone(alpha, Turn::Whole);
+    let frustum = Partner {
+        name: "a frustum".to_owned(),
+        body: finished(
+            "the frustum",
+            cut("top", &cone(alpha, Turn::Whole), &top),
+            tol(),
+        ),
+        volume: cone_volume(alpha, Turn::Whole) * (1.0 - 1e-3),
+        region: Box::new(move |p| whole(p).min(0.9 - p.y)),
+    };
+    for partner in resting(0.3, 0.0).into_iter().take(2) {
+        six_of("a missing tip", &frustum, &partner, 0.0);
     }
 }
 
