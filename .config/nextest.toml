@@ -1832,6 +1832,8 @@ failure-output = "immediate-final"
 # branch (0.47 s and 0.49 s locally, each in its own target; 1.00 s on
 # the hosted runner):
 #    1.00 s  geom-core::all m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes
+# A sketch of 99 unknowns followed to three times its size (locally, alone):
+#    0.30 s  geom-core::all homotopy::a_plate_of_holes_grows_three_times
 # The told number's sweeps over the whole format in every notation, each
 # spelling decided in exact arithmetic, and the unit door's sweep of every
 # fifth binade in every unit (a local run, the box shared with other lanes):
@@ -5721,6 +5723,10 @@ failure-output = "immediate-final"
 #    1.9 s  topo merge_faces::spline_rows::two_classes_that_withhold_edges_are_each_staged_alone
 #    1.7 s  topo spline_region::rows::a_loop_open_in_the_chart_by_the_most_a_joint_closes_reads_as_closed
 #    2.9 s  mesh::all a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube
+# A section that leaves a vertex along two opposite rays, over a box and at its members (this box, dev, alone):
+#    2.0 s  topo::all a_cut_through_an_inner_corner_certifies_over_a_box::a_cut_through_an_inner_corner_certifies_over_a_box
+#    8.1 s  topo::all a_cut_through_an_inner_corner_certifies_over_a_box::three_wedges_on_a_line_in_a_slabs_top_certify_over_a_box
+#   11.9 s  topo::all a_cut_through_an_inner_corner_certifies_over_a_box::a_line_flat_in_a_side_certifies_over_a_box
 # A notched loft and its piece, each less the other, met and united, both orders (this box, opt 1, alone):
 #   16.7 s  sweep::all a_spline_face_shows_its_inside::a_notch_in_a_spline_wall_and_its_piece_share_nothing
 #   23.3 s  sweep::all a_spline_face_shows_its_inside::a_notch_in_a_bulged_spline_wall_and_its_piece_share_nothing
@@ -8150,6 +8156,7 @@ not (
   (binary_id(sweep::all) & test(=a_closed_conic_in_the_partners_face::a_boss_on_a_plate)) |
   (binary_id(sweep::all) & test(=a_closed_conic_in_the_partners_face::a_boss_on_a_plate_at_interval)) |
   (binary_id(geom-core::all) & test(=m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes)) |
+  (binary_id(geom-core::all) & test(=homotopy::a_plate_of_holes_grows_three_times)) |
   (binary_id(sweep::all) & (test(=blend_per_shell_carry::an_outer_blend_carries_the_void_shell) | test(=blend_recourse_followability::the_corner_recourse_names_a_fully_requested_uniform_corner_that_builds) | test(=blend_recourse_followability::the_geometry_recourse_names_a_ring_and_an_order_that_builds) | test(=blend_recourse_followability::the_turn_recourse_builds_at_each_end_it_names) | test(=closed_chain_junctions::n_arc_discs_carve_the_annulus_at_the_convex_closed_form) | test(=closed_chain_junctions::n_arc_pocket_floors_carve_the_annulus_at_the_concave_closed_form) | test(=review_m6_surgery_probes::p6_reversed_pip_walls_carry_through) | test(=review_pr12_probes::probe_e_hexagon_tier3_error) | test(=review_pr12_probes::probe_f_skinny_triangle_refusal_boundary) | test(=review_pr12_probes::probe_h_door_a_closed_tool) | test(=ring_clearance_forms::the_bosss_two_rims_carve_together_and_compose_sequentially))) |
   (binary_id(profile) & (test(=plane_differential::every_draw_of_the_reach_fuzz_agrees) | test(=plane_differential::every_rival_of_the_reach_fuzz_agrees) | test(=plane_differential::every_joint_of_the_reach_fuzz_agrees) | test(=plane_differential::every_row_shows_the_differences_it_lists) | test(=plane_differential::a_joint_that_the_instance_excuses_has_no_crossing_but_its_own) | test(=plane_differential::a_corner_that_is_refused_has_a_far_end_in_the_band))) |
   (binary_id(geom-brep) & (test(=curve_pair::in_one_plane_rows::what_the_spans_answer_parts_for_good) | test(=curve_pair::in_one_plane_rows::a_boxed_smooth_joint_is_one_place_and_a_second_crossing_is_not) | test(=curve_pair::in_one_plane_rows::a_crossing_inside_a_joints_stretch_is_not_the_joints) | test(=curve_pair::in_one_plane_rows::a_corner_off_its_arc_does_not_account_for_a_crossing_past_its_band) | test(=curve_pair::in_one_plane_rows::a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone) | test(=curve_pair::in_one_plane_rows::a_touch_near_a_long_arcs_start_is_told_as_its_two_crossings) | test(=curve_pair::in_one_plane_rows::a_drawn_touch_near_a_long_arcs_start_is_told_where_it_is))) |
@@ -8180,6 +8187,7 @@ not (
   (binary_id(editor-core) & test(=coincide::stated::stated_rows::every_statement_holds_at_any_numbers)) |
   (binary_id(editor-core::all) & (test(=coincidence_door::a_bore_glued_to_its_slid_copy_parts_when_one_end_moves) | test(=coincidence_door::two_annuli_are_one_plane_only_where_every_end_is_one_height) | test(=coincidence_door::two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis) | test(=coincidence_door::a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one) | test(=coincidence_door::a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn) | test(=coincidence_door::a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone) | test(=coincidence_door::a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls))) |
   (binary_id(editor-core::all) & test(=a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_over_the_box_at_sym_interval)) |
+  (binary_id(topo::all) & (test(=a_cut_through_an_inner_corner_certifies_over_a_box::a_cut_through_an_inner_corner_certifies_over_a_box) | test(=a_cut_through_an_inner_corner_certifies_over_a_box::three_wedges_on_a_line_in_a_slabs_top_certify_over_a_box) | test(=a_cut_through_an_inner_corner_certifies_over_a_box::a_line_flat_in_a_side_certifies_over_a_box))) |
   (binary_id(editor-core::all) & (test(=a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_rod_certifies_in_one_leaf) | test(=a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_turned_rod_certifies_in_one_leaf))) |
   (binary_id(geom-brep) & (test(=chart_singularity::axis_rows::a_box_a_turn_wide_says_no_point_off_that_a_member_has_on) | test(=chart_singularity::axis_rows::a_point_at_any_vertex_is_on_the_walked_loop_and_nothing_is_open))) |
   (binary_id(sweep::all) & test(=a_half_ball_on_a_turned_rod::a_half_ball_on_a_turned_rod_unites_by_one_record_over_a_thin_box)) |
