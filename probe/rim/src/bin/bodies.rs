@@ -141,7 +141,7 @@ fn main(){ let a:Vec<String>=std::env::args().collect(); let n:usize=a[1].parse(
   let only=a.get(3).cloned().unwrap_or_default(); std::panic::set_hook(Box::new(|_|{}));
   let mut tab:BTreeMap<String,usize>=BTreeMap::new(); let mut r=R(0x9e3779b97f4a7c15^seed.wrapping_mul(0x2545F4914F6CDD1D)); for _ in 0..5{r.u();}
   let mut drawn=0; let t0=std::time::Instant::now();
-  for k in 0..n{ if t0.elapsed().as_secs()>520{println!("stopped at {k}");break}
+  for k in 0..n{ if t0.elapsed().as_secs()>6000{println!("stopped at {k}");break}
     let tools=["cyl","sph","cone","tor"]; let bases=["rod","rod","cut","cut"]; let tool=tools[k%4];
     let base=bases[r.n(4)]; let boss=r.u()<0.4;
     let mvs:&[&str]=match(tool,base){("ell"|"spd",_)|(_,"elr")=>&["top"],_=>&["all","all","shell","top","side","tool"]}; let mvs:&[&str]=if base!="elr"&&(tool=="ell"||tool=="spd"){&["top","side"]}else if base=="elr"&&!(tool=="ell"||tool=="spd"){&["top","tool"]}else{mvs};
