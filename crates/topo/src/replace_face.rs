@@ -4340,9 +4340,9 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
         Some((image, Alike::Beside)) => {
             let why =
                 "the planes give no section, and the image is the edge to what its corners ask";
-            match geom_core::k_stats::step(why, derived, Result::is_err) {
-                Ok(plan) => return Ok(plan),
-                Err(_) => image,
+            match geom_core::k_stats::step(why, derived, no_section) {
+                undecided if no_section(&undecided) => image,
+                section => return section,
             }
         }
     };
@@ -4397,6 +4397,14 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
         read_over: None,
         follows: Follows::TheEdge,
     })
+}
+
+/// Whether two planes' section was refused because they are too nearly one to
+/// have it: whether they are parallel was not decided. Any other refusal is the
+/// edge's own answer.
+fn no_section<T: Real>(plan: &Result<EdgePlan<T>, ReplaceFaceError<T>>) -> bool {
+    matches!(plan, Err(ReplaceFaceError::Escalated { source })
+        if source.predicate == geom_brep::PoseRead::PlanesParallel.erased())
 }
 
 /// How near each other an edge's two images are ([`carried_alike`]).
