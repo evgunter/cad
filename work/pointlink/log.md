@@ -23,3 +23,13 @@ From BOXFINISH's orchestrator:
 - **PR 11970 can be stacked on from its next head**, and not from 9077329c3e5, which refuses slanted poses that main builds. The undivided star, `corner_pass::sides_passed` and the arc table did not change.
 - **The scenes of `a-corner-of-a-divided-face-refuses-where-a-solid-meets-it` were lost when a boolean began to divide such a face** (11 of 66 operations gained, 13 lost). PR 11960 builds most of them by leaving the face whole, which is no cure.
 - Two rows come here by a tracker PR of BOXFINISH's.
+
+## 2027-01-02 — a divided face's corner has two causes
+
+Traced by run on 4892f510347; the detail is in the row on `pointlink/a-corner-of-a-divided-face` (6c1ddac4e02).
+
+- **The wedge**: one end of a contact line is at two vertices of `a`, and the pair there sees only one of them, so the two ends read the line apart. Beside it, `resolve_edge_edge` lacks a rule that `edge_sector_crossing` has. With both cured, all six operations build.
+- **The horn**: the star walk asks a cusp's tangents alone. `link::tied` answers it from the bends, and all eighteen operations build with it.
+- So it is not one cause for both, as BOXFINISH had thought.
+
+Decided: two PRs, each single, full, letter M. A touch read at one end is left out only where the other end's pair exists and reads otherwise (the alternative, to leave out every such touch, would hide an end that is really missing). The horn is cured in the walk now and is carried over by the P0, and does not wait for it.
