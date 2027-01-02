@@ -287,8 +287,8 @@ struct Tally {
     texts: usize,
     wrong: usize,
     judged: usize,
-    /// Members read by the same ray where the box answers and leaves
-    /// nothing open: on demand, and with every place read first.
+    /// Members read by the same ray where the box answers, or says nothing,
+    /// and leaves nothing open: on demand, and with every place read first.
     beside: [usize; 2],
     /// Of those, the ones that answer another side.
     otherwise: [usize; 2],
@@ -473,6 +473,7 @@ fn read_members<T: Decide + crate::props::AtRestPolicy>(
         match &boxed {
             Ok(_) => {}
             Err((NOTHING, _)) => {
+                t.beside[k] += members.len();
                 let says = |one| one_way(one, ray, schedule, first, band).is_ok();
                 t.unsaid[k] += members.iter().filter(|one| says(one)).count();
                 continue;
@@ -778,7 +779,8 @@ fn a_box_clear_of_the_same_corner_leaves_nothing_open() {
 
 /// **One ray by a corner of a thin plate, read over a box, is every
 /// member's**: no member beside a box that answers with nothing open
-/// refuses, or reads another side.
+/// refuses, or reads another side, and none beside one that says nothing reads
+/// a side.
 ///
 /// Red where an edge's end waits where the ray passes the edge, and not as
 /// near as the crossings a member stands the edge for: the box's count then
@@ -806,8 +808,8 @@ fn a_ray_by_a_thin_plates_corner_over_a_box_is_every_members() {
     println!("{t:?}");
     assert!(t.beside[0] >= 150, "{t:?} {}", fuzz::replay());
     assert_eq!(
-        (t.otherwise, t.refused),
-        ([0; 2], [0; 2]),
+        (t.otherwise, t.refused, t.unsaid),
+        ([0; 2], [0; 2], [0; 2]),
         "{t:?} {}",
         fuzz::replay()
     );

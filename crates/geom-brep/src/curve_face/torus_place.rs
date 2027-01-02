@@ -168,7 +168,7 @@ impl<T: Decide> LineOnTorus<T> {
     /// the value is read so.
     ///
     /// `None` where the answer is not in `window`, or `g′` reaches zero on `X`.
-    fn held(&self, at: f64, window: Window) -> Option<T> {
+    pub(super) fn held(&self, at: f64, window: Window) -> Option<T> {
         let c = placed::<T>(at);
         let here = self.standing(c);
         let step = c - here.off / here.rate;

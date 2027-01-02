@@ -13,7 +13,7 @@ cost: M
 
 Seven slow rows of `geom-brep::all` turned red at ONEROUND's PR 11605 (`33a3f5633c1`, "A settle's target is its place as well as its residual"; green at `4135d15b0cb` just before it). Bisected locally by GREEN lane B over main's merges from `977a256b55` at the default ε. The PR's own run was geom-brep's fast set and sweep's slow set, so these rows were not in it. Each still reads so on main `8d9204a1f14`.
 
-- `m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget` (`crates/geom-brep/tests/m5_pr7_ssi.rs`): a cylinder and a sphere at 1e8 m still refuse, but on `Escalated { decision: StepProgress }`, a step's progress at 5.37e-9 m in a band of [1e-9, 1e-8], where the row expects `SsiError::StepBudget`. At every ε.
+- `m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget` (`crates/geom-brep/tests/m5_pr7_ssi.rs`): a cylinder and a sphere at 1e8 m still refuse, but on `Escalated { decision: StepProgress }`, a step's progress at 5.37e-9 m in a band of [1e-9, 1e-8], where the row expects `SsiError::StepBudget`. At every ε. Since PR 12424 the row is `a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps` and expects this refusal alone: at 1e8 m a state is rounded by more than ε, so its step is held in the band, and no budget would help.
 - `m5_pr7_ssi::a_sliver_the_march_could_step_through_refuses_as_near_tangent`: the pair β = 3, g = 1e-3 still refuses, but as `CertificateEscalated { limb: Tube }` on `SectionLimbRead::TubeTransversalityStraddle`, over [−2.49e-3, 2.88e-4], where the row expects the march's step refused in the band over a straddling tube. At every ε. The row's comment says an older trace refused on the tube itself.
 - Five rows of `cone_pair_section` fail one check (`crates/geom-brep/tests/cone_pair_section.rs`, `carried_node_ends`' tangent test): a carried arc's tangent at its node runs off the node's ray, cosines 0.953 to 0.989 where the row wants over 0.99. `a_crossing_tangencys_arcs_are_carried_to_it`, `a_crossing_near_the_generator_is_carried_to_it`, `a_moved_crossing_is_carried_to_it`, `a_moved_cone_pairs_crossing_is_carried_to_it` and `moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node`. Red at 1e-9, green at 1e-6. At the least ε all five fail otherwise, and also only since this merge (all green at `4135d15b0cb` there): the carry answers `Desync("a marched arc's end names another ray than its tube's last box's sector")`, the desync of SECTCONE's `a-crossing-tangent-within-the-band-names-no-ray-of-its-node`.
 
@@ -50,3 +50,16 @@ to 50° off at 1e-8 m. The arc is off, and the ray is not. The fix is being buil
 The sliver is pinned on
 `work/ssi/main-red-six-ssi-rows-pinned-before-the-fits-last-changes-since-pr-11224.md`:
 it stops at an earlier wall, which certifies.
+
+## The far pair is settled (2027-01-02)
+
+Its new refusal is the right one, and the row states it, as
+`a_far_quadric_pair_outside_the_box_refuses_as_no_step_keeps`, without a pin.
+Coordinates at 1e8 m stand 1.5e-8 m apart, fifteen times the row's ε of 1e-9, so a
+step's end rounds off the locus by more than ε at any length. Traced: 40 steps are
+taken, most after halvings, and the last is halved nine times, from 2.7e-6 m to
+5.4e-9 m, which is in the band. Before PR 11605 the states settled less closely, and a
+step is kept within ε of the residual its state settled to, so more steps passed and the
+march ran to its budget.
+
+What is left here is the cone rows.

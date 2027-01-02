@@ -909,6 +909,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::Place { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
@@ -2561,6 +2562,12 @@ pub fn tool_notice(
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {
             Retold::Again
         }
+        ToolNotice::Assertion(crate::combine::AssertionEvent::Mould(event)) => match event {
+            crate::mouldtool::MouldEvent::Pull(event)
+            | crate::mouldtool::MouldEvent::PullLost(event) => plane_retold(event),
+            crate::mouldtool::MouldEvent::Faces(event) => faces_retold(event),
+            crate::mouldtool::MouldEvent::Curved(_) => Retold::Again,
+        },
         ToolNotice::Seated {
             event: SeatEvent::PickLost { .. },
             ..

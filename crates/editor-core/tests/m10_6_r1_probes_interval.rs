@@ -212,8 +212,27 @@ fn notch_nodes(bound: f64, relation: AssertionRelation) -> Notch {
         &editor_core::test_support::shift([0.0, 0.0, 1.0 + LIFT]),
     );
     let assertion = r.insert(Node::clearance(
-        crate::fixture::sited_ref(fixture::fname(ell, RoleSeg::Cap(CapEnd::End))),
-        SitedRef::new(block_at, fixture::fname(block, RoleSeg::Cap(CapEnd::Start))),
+        crate::fixture::sited_ref(fixture::fname(
+            ell,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                ell,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        )),
+        SitedRef::new(
+            block_at,
+            fixture::fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
         bounds(relation, bound),
     ));
     Notch {

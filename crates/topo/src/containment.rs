@@ -8,10 +8,10 @@
 //! # Method: in-plane ray parity with a deterministic retry schedule
 //!
 //! [`point_in_loop`] first certifies its plane: the loop and `q` lie
-//! in the plane through the loop's first vertex square to the frame's
-//! axis (the `LoopRead::Plane` and `LoopRead::Query` rows below). It then reads the loop on its edges' own
-//! carriers. A loop of lines is the polygon through its vertices, and
-//! its walk — the boundary pre-pass and one ray's parity count — is
+//! in the plane it is handed (the `LoopRead::Plane` and `LoopRead::Query`
+//! rows below). It then reads the loop on its edges' own carriers. A loop
+//! of lines is the polygon through its vertices, and its walk — the
+//! boundary pre-pass and one ray's parity count — is
 //! [`crate::ray_walk`], shared with the 2-D chart-space consumer. A
 //! loop bearing any other edge crosses each conic on its conic, and
 //! each spiric or spline arc piece by piece (the `point_in_arc_loop_*`
@@ -488,15 +488,15 @@ pub struct OffPlane {
 /// What lies off the plane [`point_in_loop`] was handed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OffPlaneCause {
-    /// The loop does not lie in the plane through its first vertex with
-    /// that normal — it is not planar, or the normal is not its plane's.
+    /// The loop does not lie in that plane: it is not planar, or the plane
+    /// is another.
     /// `edge` is the first, in cycle order, with a vertex or carrier off
     /// the plane.
     Loop {
         /// That edge.
         edge: EdgeKey,
     },
-    /// The query point does not lie in the loop's plane.
+    /// The query point does not lie in that plane.
     Query,
 }
 
@@ -506,9 +506,11 @@ impl core::fmt::Display for OffPlane {
             OffPlaneCause::Loop { .. } => write!(
                 f,
                 "the loop does not lie in the plane given for it: it is not planar, or the \
-                 normal is not its plane's"
+                 plane is another"
             ),
-            OffPlaneCause::Query => write!(f, "the point does not lie in the loop's plane"),
+            OffPlaneCause::Query => {
+                write!(f, "the point does not lie in the plane given for the loop")
+            }
         }
     }
 }
@@ -1784,11 +1786,12 @@ enum Boundary<'a> {
 ///   the caller's.
 ///
 /// `plane` is the loop's plane, as its carrier's frame (a face's
-/// `Plane` chart, a split's section plane), read for its axis alone; `q`
-/// must lie in that plane. The loop and `q` are certified to lie in the
-/// plane through the loop's first vertex square to the axis before the
-/// walk, and a loop or point that does not refuses rather than being
-/// read in some other plane.
+/// `Plane` chart, a split's section plane); `q` must lie in that plane.
+/// The loop and `q` are certified to lie in it before the walk, and a loop
+/// or point that does not refuses rather than being read in some other
+/// plane. Each corner of a body is on its face's plane to the band's zero,
+/// so two that stand off it on opposite sides are in it, however far apart
+/// that puts them.
 ///
 /// # Which of the plane's two frames
 ///
@@ -1857,13 +1860,12 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
-    let normal = plane.axis();
     let lp = body.area_cycle(r#loop).map_err(|miss| match miss {
         NoArea::Torn => PointInLoopError::CorruptLoop { r#loop },
         NoArea::Point | NoArea::Undescribed => PointInLoopError::LoneLoop { r#loop },
     })?;
-    certify_plane(lp, normal, q, band)?;
-    point_in_loop_projected(lp, normal, q, band)
+    certify_plane(lp, plane, q, band)?;
+    point_in_loop_projected(lp, plane.axis(), q, band)
 }
 
 /// [`point_in_loop`] with no precondition certified: the loop is read
@@ -1912,14 +1914,13 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
 }
 
 /// **[`point_in_loop`]'s preconditions, certified**: the whole loop lies
-/// in the plane through its first vertex with the unit vector `normal`
-/// (a frame's axis, unit by type), and so does `q` (the module docs' two
-/// rows). A wrong plane is a different region, so anything but a definite
-/// `Zero` refuses. An edge is read at its cover's range along the
-/// normal (`crate::cover::edge_cover`); null scaffolding at its vertex.
+/// in `plane`, and so does `q` (the module docs' two rows). A wrong plane
+/// is a different region, so anything but a definite `Zero` refuses. An edge
+/// is read at its cover's range along the normal
+/// (`crate::cover::edge_cover`); null scaffolding at its vertex.
 fn certify_plane<T: Decide>(
     lp: AreaCycle<'_, T>,
-    normal: Vec3<T>,
+    plane: geom::Frame<T>,
     q: Point3<T>,
     band: Band,
 ) -> Result<(), PointInLoopError> {
@@ -1929,7 +1930,11 @@ fn certify_plane<T: Decide>(
     let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Plane);
     let off_plane = |cause| PointInLoopError::OffPlane(OffPlane { r#loop, cause });
     let steps = cycle_steps(body, cycle.first());
-    let origin = steps.first().ok_or_else(corrupt)?.point;
+    // An empty loop would be read in any plane, with no datum off it.
+    if steps.is_empty() {
+        return Err(corrupt());
+    }
+    let (origin, normal) = (plane.origin(), plane.axis());
     // One identity over every datum ([`read_identity`]): every point and
     // axis of the loop's carriers lies on the plane, and so does `q`. Any
     // datum decided apart answers "off the plane", whatever an earlier
@@ -2132,8 +2137,8 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 /// through `q` with `u_ref = d` and the caller's `normal`
 /// ([`Charted::held`](geom_brep::curve_pair::on_surface::Charted::held)),
 /// under `face`'s key. That it carries the loop's arcs is the premise
-/// that the loop and `q` lie in the plane through the loop of normal
-/// `normal`, and each way in holds it differently:
+/// that the loop and `q` lie in one plane of normal `normal`, each to the
+/// band's zero, and each way in holds it differently:
 /// - [`point_in_loop`] certifies it ([`certify_plane`]).
 /// - On the projected read it is that read's own premise, above.
 /// - [`contfp`](crate::contain::contfp), through

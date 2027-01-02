@@ -122,7 +122,12 @@ fn shelled(
     let cap = pncad::prelude::StableName {
         kind: pncad::prelude::EntityKind::Face,
         node: extrude,
-        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::Start)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            extrude,
+            pncad::select::CapEnd::Start,
+            geom_core::Tol::witness(),
+        )],
     };
     common::inserted(
         doc,
@@ -335,7 +340,12 @@ fn a_body_a_built_mirror_and_a_failed_subtract_read_is_drawn() {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block_source,
-                path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block_source,
+                    pncad::select::CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node: block,
             body: 0,
@@ -651,7 +661,12 @@ fn shelled_member(
     let cap = pncad::prelude::StableName {
         kind: pncad::prelude::EntityKind::Face,
         node: body,
-        path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::Start)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            pncad::select::CapEnd::Start,
+            geom_core::Tol::witness(),
+        )],
     };
     common::inserted(
         doc,

@@ -1,11 +1,13 @@
 //! **The face reading's rows** ([`super::face_crossings`],
-//! [`super::window_off_face`], [`super::ball_off_face`]): a window off the
+//! [`super::window_off_face`], [`super::ball_against_face`]): a window off the
 //! face is no event, and every window the face may hold refuses, by the
 //! window's own why.
 
 #![allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 
-use super::{FaceCrossings, FaceMeeting, MedialDistance, ball_off_face, face_crossings};
+use super::{
+    BallHolds, FaceCrossings, FaceMeeting, MedialDistance, ball_against_face, face_crossings,
+};
 use crate::body::Body;
 use crate::boolean::{BooleanError, Operand};
 use crate::contain::{CurvedPlacement, FaceContainment};
@@ -320,7 +322,8 @@ fn a_ball_whose_radius_reads_in_band_against_the_reach_refuses() {
     let gap = (b.zero() + b.escalate()) / 2.0;
     let rho = MedialDistance::Bounded(1.0);
     let off = |radius: f64| {
-        ball_off_face(&y, face, foot, radius, rho, b).unwrap_or_else(|e| panic!("{e:?}"))
+        ball_against_face(&y, face, foot, radius, rho, b).unwrap_or_else(|e| panic!("{e:?}"))
+            == BallHolds::Nothing
     };
     assert!(
         !off(1.0 - gap),
@@ -678,7 +681,8 @@ fn a_ball_is_read_against_a_ring_toruss_reach() {
     let foot = Point3::new(-1.0, 0.0, 0.5);
     let read = |major: f64| {
         let rho = super::reach(&torus(major)).unwrap_or_else(|| panic!("a torus has a reach"));
-        ball_off_face(&y, face, foot, 0.6, rho, band()).unwrap_or_else(|e| panic!("{e:?}"))
+        ball_against_face(&y, face, foot, 0.6, rho, band()).unwrap_or_else(|e| panic!("{e:?}"))
+            == BallHolds::Nothing
     };
     assert!(!read(1.5), "a ball past the reach 0.5 is not read off");
     assert!(read(3.0), "a ball within the reach 1 is read off the face");
