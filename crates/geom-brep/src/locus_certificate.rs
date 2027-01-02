@@ -258,21 +258,21 @@ impl LineRead {
 /// knew may be needed).
 ///
 /// **What limb 3 claims of an edge that reads such a certificate** is
-/// one arc in each box of the tube *within the slab*, where the edge's own
+/// one arc in each box of the tube *within the box searched*, where the edge's own
 /// door cuts its boxes to nothing. The surfaces' crossing angle is
-/// enclosed over each whole box, in the slab or past it
-/// (`ssi::certify`'s cover); the slab cuts the count alone. So past the
-/// slab a box may hold another arc, and none that meets this one.
+/// enclosed over each whole box, in the box searched or past it
+/// (`ssi::certify`'s cover); that box cuts the count alone. So past
+/// it a box may hold another arc, and none that meets this one.
 ///
 /// That is enough for what reads it. An edge rests on limb 3 for its
 /// curve being *the* branch through its witness, asked at points of the
-/// carrier, which the arc runs the length of within the slab. How far off
+/// carrier, which the arc runs the length of within it. How far off
 /// the next branch is no edge reads: the edge door's limbs return no
 /// distance, and a tube's radius is read by the carry alone
 /// ([`LocusCertificate::limbs`]), of the section the march was cut to.
 #[derive(Clone, Copy, Debug)]
 struct SearchRegion {
-    slab: Box3,
+    searched: Box3,
     extent: f64,
 }
 
@@ -663,7 +663,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
         } = &*self.0;
         let lane = Lane::Spatial {
             pair: (a, b),
-            slab: region.slab,
+            searched: region.searched,
         };
         // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — the
         //   extent the march's tube was levered by, a stated length
@@ -915,10 +915,13 @@ impl LocusCertificate<f64> {
             Images(ChartImages),
         }
         let (pair, past) = match &lane {
-            Lane::Spatial { pair: (a, b), slab } => (
+            Lane::Spatial {
+                pair: (a, b),
+                searched,
+            } => (
                 [(*a).clone(), (*b).clone()],
                 Past::Region(SearchRegion {
-                    slab: *slab,
+                    searched: *searched,
                     extent,
                 }),
             ),
@@ -1221,14 +1224,14 @@ impl LocusCertificate<f64> {
         let &Prover::March { limbs, region } = by else {
             return None;
         };
-        let SearchRegion { slab, extent } = region;
+        let SearchRegion { searched, extent } = region;
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
         let narrow = narrow_rung(
             &self.net(),
             (a, b),
-            (slab, extent, *band),
+            (searched, extent, *band),
             (radius, limbs.tube_boxes),
             nodes,
         );
@@ -1266,8 +1269,13 @@ impl LocusCertificate<f64> {
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
-        crate::ssi::certify::wider_chain(&self.net(), (a, b), (region.slab, *band), (radius, nodes))
-            .map(|(_, chain)| chain)
+        crate::ssi::certify::wider_chain(
+            &self.net(),
+            (a, b),
+            (region.searched, *band),
+            (radius, nodes),
+        )
+        .map(|(_, chain)| chain)
     }
 }
 
@@ -1310,7 +1318,7 @@ impl<T: Real> LocusCertificate<T> {
         let by = limbs.map_or(door, |limbs| Prover::March {
             limbs,
             region: SearchRegion {
-                slab: Box3::around(geom_core::Point3::origin(), 1.0),
+                searched: Box3::around(geom_core::Point3::origin(), 1.0),
                 extent: 1.0,
             },
         });
@@ -1934,7 +1942,7 @@ mod tests {
     }
 
     /// **A marched certificate holds the region its search used**: the
-    /// slab and the extent its constructor was handed, each apart from
+    /// box searched and the extent its constructor was handed, each apart from
     /// what the curve alone would give, kept through the narrow rung, and
     /// enough to run the proof again to the same numbers. The curve is a
     /// ruling, whose tube is a few boxes. Red under another extent stored
@@ -1948,10 +1956,10 @@ mod tests {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let ends = [-0.25, 0.25].map(|z| Point3::new(1.0, 0.0, z));
         let ruling = NurbsCurve3::new(kv, ends.to_vec(), vec![1.0, 1.0]).unwrap();
-        let (slab, extent) = (Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5), 0.4);
+        let (searched, extent) = (Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5), 0.4);
         let lane = Lane::Spatial {
             pair: (&upright, &rod),
-            slab,
+            searched,
         };
         let marched =
             LocusCertificate::searched(Curve3::Nurbs(Arc::new(ruling)), lane, extent, band())
@@ -1962,7 +1970,7 @@ mod tests {
                 panic!("a march's");
             };
             assert_eq!(region.extent, extent);
-            assert_eq!(format!("{:?}", region.slab), format!("{slab:?}"));
+            assert_eq!(format!("{:?}", region.searched), format!("{searched:?}"));
         }
         let Prover::March { limbs, region } = marched.0.by else {
             panic!("a march's");

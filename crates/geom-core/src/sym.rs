@@ -6217,6 +6217,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_cross_of_units(u, v)
     }
 
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        Self::posed_meet_of_planes(normals, sides)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }
@@ -10238,6 +10242,13 @@ mod reading_rows {
                     Sym::cross_of_units(turn[0], turn[1])
                         .into_iter()
                         .zip(crate::real::plain_cross(turn[0], turn[1]))
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
+                    "meet_of_planes",
+                    Sym::meet_of_planes(turn, q)
+                        .into_iter()
+                        .zip(crate::real::plain_meet_of_planes(turn, q))
                         .all(|(r, m)| proven_zero(r - m)),
                 ),
                 (
