@@ -107,7 +107,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.u().get(), m.v().get(), m.w().get()]
+                [m.linear().c0, m.linear().c1, m.linear().c2]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )

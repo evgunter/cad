@@ -33,10 +33,10 @@ use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished, prism};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::boolean::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::clearance::{
     BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
+use topo::voids::{VoidContainment, VoidEvidence, insert_void};
 use topo::{Body, FaceKey, ShellError, Shelled};
 
 use crate::common::shell_operands::{tube_at, vessel_at};
@@ -294,7 +294,7 @@ fn the_curved_dumbbell_waits_on_the_offset_door_at_interval() {
                 && matches!(
                     &*error,
                     topo::ReplaceFaceError::Escalated { source }
-                        if source.predicate == Some(topo::OffsetDeriveRead::CornerOnSurface.erased())
+                        if source.predicate == topo::OffsetDeriveRead::CornerOnSurface.erased()
                 ) => {}
         other => panic!(
             "the general offset door refuses the curved twin at Interval, typed; got {:?}",

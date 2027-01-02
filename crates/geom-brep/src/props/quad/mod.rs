@@ -33,6 +33,10 @@
 //!   its weights are constant along `v` (or, transposed, along `u`), by
 //!   a composite inner rule where they vary both ways.
 //!
+//! A spheroid's face takes none of them: it is read on its sphere
+//! ([`super::spheroid_face_rounds`]), and `spheroid_rim` is what an edge
+//! of it adds to its area.
+//!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
 //! [`cells`] (the composite's cells and the rational lane's hull
@@ -78,6 +82,7 @@ mod rotational;
 mod run;
 pub use run::QuadRead;
 mod series;
+pub(super) mod spheroid_rim;
 mod trimmed;
 
 pub use area::boundary_chord_perimeter_lo;
@@ -91,8 +96,9 @@ pub use patch::nurbs_patch_face;
 pub use patch::{ScrewPatch, nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
-    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TorusMemberQ, TrimEdgeQ, UnplacedFaceQ,
-    rotational_cut_face_rounds, rotational_material_sign, torus_cover_by_count, torus_region_cover,
+    RegionClaimQ, RegionMemberQ, RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ,
+    UnplacedFaceQ, region_cover_by_area, region_cover_by_count, rotational_cut_face_rounds,
+    rotational_material_sign,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use rotational::{LaneWork, lane_work_by};

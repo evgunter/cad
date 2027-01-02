@@ -66,3 +66,9 @@ edge's own end" is no longer a question (`BuildQuestion::SectionExit` is
 gone). What is left of this row is the sweep cell (`ruling_cut`).
 Which of the files named above still refuse, and by what, has not been
 measured again.
+
+`shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
+default band: a run of radius 10 mm less a through hole of radius 1.5 mm
+crossing it at 25 degrees, both seams at 0, written to STEP and read back,
+refuses on one edge with a margin of -9.5e-9 inside (1e-9, 1e-8). The same
+part at 28 and at 30 degrees, and with a hole of 3 mm at 25, reads back.

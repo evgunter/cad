@@ -17,7 +17,11 @@ asks for beyond them:
 | an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
-| the two claims (DR6) | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
+| the two claims (DR6), as assertions of a document: `topo::releases_along` and `topo::least_draft` answer them of a body | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
+| whether a body releases (DR6) where two faces that lean one way are parted by no strip, ring or rim: a step on both sides whose outline is not convex, or is along an ellipse or a spline; a round face that turns over, or a round hole's wall pulled askew, beside another. Also walls within ε that add up past it, and any body with a face on a torus whose axis is about 17° off the pull or more, or less where its hole is narrow beside its tube: 6° at a twelfth of the tube's radius | [a body releases by the outline of its shadows](../work/newverbs/a-body-releases-by-the-outline-of-its-shadows.md) |
+| a body with a spline or a spindle face (DR6), of which neither claim is decided: such a face's lean is not read | [the lean of a spline or spindle face](../work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md) |
+| a round face that leans by barely less than was asked over a small part of it (DR6), whose least draft is left undecided | [a face short by a hair](../work/newverbs/a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md) |
+| a body that is moved, or turned with its pull (DR6), which can be refuted in one place and not decided in another: where a line is sought turns on rounding | [a refutation is lost by a move](../work/newverbs/a-moved-body-can-lose-its-refutation.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots

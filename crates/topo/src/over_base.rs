@@ -435,9 +435,6 @@ fn moved_dual<S: AtRestPolicy>(
     let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
-        crate::finish::Owed::Faces(faces) => {
-            crate::finish::refusals(crate::pcurves::complete_faces(&mut body, &faces, tol))
-        }
         crate::finish::Owed::Whole => {
             crate::finish::complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?
         }
@@ -835,7 +832,7 @@ mod rows {
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
             // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
+            Err(crate::AssembleError::Graft(crate::graft::PlacedGraftError::Move(
                 crate::MoveError::NotFinished(found),
             ))) => found.into_findings(),
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),

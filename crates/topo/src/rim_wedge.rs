@@ -213,10 +213,10 @@ pub(crate) enum RimRouting {
     /// they make, named by their phases (`0..CERT_SAMPLES`): the rim is
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
-    /// A face the kernel cannot read along the rim: one of an analytic
-    /// kind whose curvature is not read ([`geom_brep::WedgeRung::Kind`]),
-    /// or a spline face whose normal is not: no image of it on the face's chart ([`rim_image`]), a station off
-    /// a regular chart point ([`geom_brep::WedgeRung::Image`],
+    /// A face the kernel cannot read along the rim, a spline face whose
+    /// normal is not read: no image of it on the face's chart
+    /// ([`rim_image`]), a station off a regular chart point
+    /// ([`geom_brep::WedgeRung::Image`],
     /// [`geom_brep::WedgeRung::Normal`]), or a reading its stations agree
     /// on that the faces' normal bound does not carry across some span
     /// between them, or a tangency, which no span carries
@@ -1937,7 +1937,7 @@ mod redfirst {
         Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::from_array(center),
-                geom_core::UnitVec3::squared(Vec3::from_array(axis)),
+                geom_core::UnitVec3::along(Vec3::from_array(axis)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(radius),
@@ -2455,7 +2455,7 @@ mod arc_end_rows {
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
         let is_straddle =
-            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.erased());
+            |d: &Indeterminate| d.predicate == geom_brep::SpanRead::EndStraddle.erased();
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
@@ -2728,7 +2728,7 @@ mod boundary_midpoint_rows {
             "{what}: a midpoint on the boundary is not placed, never `NoEdge`"
         );
         assert!(
-            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == Some(predicate)),
+            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == predicate),
             "{what}: a midpoint in the band escalates on `{predicate}`, got {:?}",
             got[1]
         );
@@ -2798,7 +2798,7 @@ mod boundary_midpoint_rows {
             assert_eq!(got[0], Ok(false), "alpha {alpha}: cut at the corner");
             assert!(
                 matches!(got[1], Err(RimUnread::ReaderInBand(r))
-                    if r.reading().predicate == Some(geom::CarrierRead::Gap.erased())),
+                    if r.reading().predicate == geom::CarrierRead::Gap.erased()),
                 "alpha {alpha}: {:?}",
                 got[1]
             );
@@ -3254,17 +3254,15 @@ mod unplaced_rows {
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]
-mod unbuilt_kind_rows {
+mod spheroid_rows {
     use super::*;
     use geom_core::{Point3, Tol, Vec3};
 
-    /// **A rim beside a spheroid is a face not read**, on either side: a
-    /// gap of the kernel's, as a spline face's is, and not a contact in
-    /// band. The plane through the equator crosses the sphere that holds
-    /// the same rim, so the pair is one the routing reads. Red where the
-    /// rungs that are a limit are listed here and not asked of the rung.
+    /// **A rim beside a spheroid is routed as one beside the sphere that
+    /// holds it**, on either side: the plane through the equator crosses
+    /// both.
     #[test]
-    fn a_rim_beside_a_spheroid_is_a_face_not_read() {
+    fn a_rim_beside_a_spheroid_is_routed() {
         let tol = Tol::witness();
         let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
         let plane = geom::Surface::Plane { frame };
@@ -3295,7 +3293,7 @@ mod unbuilt_kind_rows {
         assert!(matches!(route(&sphere, &plane), Ok(RimRouting::Transverse)));
         for (a, b) in [(&spheroid, &plane), (&plane, &spheroid)] {
             let got = route(a, b);
-            assert!(matches!(got, Ok(RimRouting::ChartUnread)), "{got:?}");
+            assert!(matches!(got, Ok(RimRouting::Transverse)), "{got:?}");
         }
     }
 }

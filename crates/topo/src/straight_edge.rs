@@ -44,7 +44,7 @@ fn planes_direction<A: ReadAs<T>, T: Real>(
     };
     let [a, b] = pair.keys();
     // The two cross, as the edge's certificate decided.
-    Some(UnitVec3::squared(normal(a)?.cross(normal(b)?)))
+    Some(UnitVec3::along(normal(a)?.cross(normal(b)?)))
 }
 
 /// `edge`'s two vertices, in the order of its curve's parameters.

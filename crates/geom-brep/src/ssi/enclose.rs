@@ -388,15 +388,14 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             let at = |b: Box3| Quartic::over(b, center, axis, major_radius, minor_radius);
             mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
-        Surface::Cone { frame, slope, .. } => {
-            ConeReading::over(b, frame.origin(), frame.axis(), slope)
-                .elevation()
-                .unwrap_or_else(Interval::refused)
-        }
+        Surface::Cone(cone) => ConeReading::over(b, cone.apex(), cone.axis(), cone.slope())
+            .elevation()
+            .unwrap_or_else(Interval::refused),
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in. A
         // spheroid's form has no enclosure yet.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Interval::refused(),
@@ -417,12 +416,10 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
     b: Box3,
 ) -> Interval {
     match *surface {
-        Surface::Cone { frame, slope, .. } => {
-            match ConeReading::over(b, frame.origin(), frame.axis(), slope) {
-                ConeReading::Gated(g) => g,
-                ConeReading::Off(parts) => parts.quadric(),
-            }
-        }
+        Surface::Cone(cone) => match ConeReading::over(b, cone.apex(), cone.axis(), cone.slope()) {
+            ConeReading::Gated(g) => g,
+            ConeReading::Off(parts) => parts.quadric(),
+        },
         _ => implicit_enclosure(surface, b),
     }
 }
@@ -558,12 +555,13 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let (center, axis) = (frame.origin(), frame.axis());
             Quartic::over(b, center, axis, major_radius, minor_radius).gradient()
         }
-        Surface::Cone { frame, slope, .. } => {
-            let angle = cone_sin_cos(slope);
-            let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
+        Surface::Cone(cone) => {
+            let angle = cone_sin_cos(cone.slope());
+            let parts = ConeParts::over(b, cone.apex(), cone.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => refused,
@@ -574,7 +572,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
 /// (`super::certify`'s `cube_ends`, `super::march_cone_ruled`).
 pub(crate) fn cone_apex<T: CertifiedBounds>(s: &Surface<T>) -> Option<Point3<T>> {
     match s {
-        Surface::Cone { frame, .. } => Some(frame.origin()),
+        Surface::Cone(cone) => Some(cone.apex()),
         _ => None,
     }
 }
@@ -605,11 +603,11 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     partner: &Surface<T>,
     cube: Box3,
 ) -> bool {
-    let Surface::Cone { frame, slope, .. } = *cone else {
+    let Surface::Cone(cone) = *cone else {
         return false;
     };
-    let (sin, cos) = cone_sin_cos(slope);
-    let axis = constv(frame.axis());
+    let (sin, cos) = cone_sin_cos(cone.slope());
+    let axis = constv(cone.axis());
     let a2 = norm_sq(&axis);
     let c2 = cos.sqr();
     let k = c2 * (Interval::point(2.0) - a2) + sin.sqr();
@@ -970,7 +968,8 @@ impl Hessian {
                 Some(Self::axial(frame.axis(), radius.get()))
             }
             Surface::Torus { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -2828,7 +2827,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         };
         let bu = basis_funs_in(su, Interval::point(u));
         let bv = basis_funs_in(sv, Interval::point(v));
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         // Read twice, about the origin and about the window's corner
         // control point `o` (a point), and met: both enclose the one
         // exact point. `S − o = Σ bw·(P − o) / Σ bw` in ℝ, and each
@@ -2912,7 +2911,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             })
             .as_ref()?;
         let (su, sv) = (win.span_u(), win.span_v());
-        let (control, weights) = (self.surface.control(), self.surface.weights());
+        let (control, weights) = (self.surface.control(), self.surface.held_weights());
         let window = (0..=su.degree())
             .flat_map(|i| (0..=sv.degree()).map(move |j| win.row(i) + j))
             .map(|idx| {
@@ -2982,7 +2981,7 @@ impl CellGrid {
         let homogeneous: Vec<[Interval; 4]> = surface
             .control()
             .iter()
-            .zip(surface.weights())
+            .zip(surface.held_weights())
             .map(|(p, &w)| {
                 let w = Interval::from_certified(w);
                 let [x, y, z] = [p.x, p.y, p.z].map(|x| w * Interval::from_certified(x));
@@ -3229,7 +3228,7 @@ impl<'a> Block<'a> {
     /// Its points are written in `seat` where one is given.
     fn of_cell<T: CertifiedBounds>(win: SurfaceWindow<'a, T>, seat: Option<&Seat>) -> Option<Self> {
         let s = win.surface();
-        let (ctl, wts) = (s.control(), s.weights());
+        let (ctl, wts) = (s.control(), s.held_weights());
         Self::of_spans((win.span_u(), win.span_v()), win.stride(), |k| {
             let (p, &w) = ctl.get(k).zip(wts.get(k))?;
             let p = [p.x, p.y, p.z].map(Interval::from_certified);
@@ -4756,10 +4755,7 @@ pub(super) mod tests {
                 frame: of(&frame),
                 ring,
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: of(&frame),
-                slope,
-            },
+            Surface::Cone(cone) => Surface::Cone(cone.placed(of(&cone.held_frame()))),
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4825,10 +4821,9 @@ pub(super) mod tests {
                 frame: turned(&frame, frame.axis(), 0.0, flipped),
                 ring,
             },
-            Surface::Cone { frame, slope } => Surface::Cone {
-                frame: turned(&frame, frame.axis(), 0.0, false),
-                slope,
-            },
+            Surface::Cone(cone) => {
+                Surface::Cone(cone.placed(turned(&cone.held_frame(), cone.axis(), 0.0, false)))
+            }
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4874,14 +4869,14 @@ pub(super) mod tests {
     /// A cone about [`cylinder`]'s axis, its section `0.51` in radius at
     /// `z = 0` and opening upward.
     fn horn() -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.5, 0.0, -2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.25),
-        }
+            geom::ConeSlope::fixture_half_angle(0.25),
+        ))
     }
 
     /// A curved partner of each kind and a wall by it: the nearly
@@ -5929,10 +5924,10 @@ pub(super) mod tests {
             matches!(tube_margin(read), Some(Clearance::Straddles(_))),
             "and is no graph: {read:?}"
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture_half_angle(0.6),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.6),
+        ));
         let beside = Box3::around(Point3::new(0.6, 0.1, 0.9), 0.02);
         let (read, two) = (
             graph_quantity(&cone, &sphere(), beside, e),
@@ -6398,10 +6393,10 @@ pub(super) mod tests {
         } else {
             Vec3::new(0.0, 1.0, 0.0)
         };
-        Surface::Cone {
-            frame: geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
-            slope: geom::ConeSlope::fixture_half_angle(half_angle),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::new(apex[0], apex[1], apex[2]), axis, x_ref),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ))
     }
 
     fn plane(origin: [f64; 3], normal: [f64; 3]) -> Surface<f64> {
@@ -6648,14 +6643,14 @@ pub(super) mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, -2.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        };
+            geom::ConeSlope::fixture_half_angle(0.4),
+        ));
         let torus = Surface::Torus {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),

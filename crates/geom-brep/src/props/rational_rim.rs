@@ -283,7 +283,7 @@ fn bernstein_rows(
         curve
             .control()
             .iter()
-            .zip(curve.weights())
+            .zip(curve.held_weights())
             .map(|(p, &w)| match c {
                 0 => (p.x - r.x) * w,
                 1 => (p.y - r.y) * w,
@@ -1028,6 +1028,51 @@ mod tests {
             va[2].lo() <= truth && truth <= va[2].hi(),
             "{:?} ∌ {truth:e}",
             va[2]
+        );
+    }
+
+    /// **An edge that starts a rounding before a knot measures as one that
+    /// starts on it**: its first span holds fewer numbers than it is cut in
+    /// pieces, and those of no width add nothing.
+    #[test]
+    fn an_edge_that_starts_a_rounding_before_a_knot_measures() {
+        let (_, c) = (cases().into_iter())
+            .find(|(name, _)| name.contains("cubic"))
+            .unwrap();
+        let knots = c.knot_values().values().to_vec();
+        let end = knots[knots.len() - 1].lo();
+        let knot = (knots.iter().map(|k| k.lo()))
+            .find(|&k| k > knots[0].lo() && k < end)
+            .unwrap();
+        let from = |t0: f64| {
+            let e = rational_edge_q(&c, iv(t0), iv(end), true, c.control()[0]).unwrap();
+            let (area, _) = rational_vector_area_split(&e, 64);
+            // A bound of the numerator's speed, a finite rate on every piece.
+            let speed = |j: &RationalJets<2>| j.db[0].0[0].mag();
+            let fits = |j: &RationalJets<2>, _: f64| j.db[0].0[0].is_certified();
+            (
+                area[2],
+                rational_rate_bound::<2>(&e, 4, speed),
+                rational_span_pieces::<2>(&e, 64, fits),
+            )
+        };
+        let (on, before) = (from(knot), from(knot.next_down()));
+        assert_eq!(
+            (on.2.len() + 1, &on.2[..]),
+            (before.2.len(), &before.2[1..])
+        );
+        assert_eq!(before.2[0], 1);
+        assert!(
+            before.0.is_certified() && before.0.width() < 1.01 * on.0.width(),
+            "{:?}",
+            before.0
+        );
+        assert!(before.0.lo() < on.0.hi() && on.0.lo() < before.0.hi());
+        assert!(
+            (before.1 - on.1).abs() < 1e-9 * on.1,
+            "{} {}",
+            before.1,
+            on.1
         );
     }
 

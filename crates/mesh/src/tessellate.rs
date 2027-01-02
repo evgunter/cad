@@ -696,7 +696,7 @@ fn renaming(
 /// twice; a face over δ on the second reading refuses. A refusal of any
 /// other kind, or a bound that is not a number, refuses at once.
 pub(crate) fn tessellate_impl(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     mut memo: Option<&mut PatchMemo>,

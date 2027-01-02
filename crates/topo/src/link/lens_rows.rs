@@ -360,7 +360,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                along: UnitVec3::squared(v(0.0, dir, 0.0)),
+                along: UnitVec3::along(v(0.0, dir, 0.0)),
                 reach: ex(2.0),
                 edge: Bound {
                     edge,
@@ -1430,7 +1430,7 @@ fn crescent_cut<T: Decide>(
         let (wall, m) = (upright(p, 2.0, 1.0), v(1.0, 0.0, 0.0));
         if cut.held {
             let fan = TangentFan::Edge {
-                along: geom_core::UnitVec3::squared(d0),
+                along: geom_core::UnitVec3::along(d0),
                 reach: ex(2.0),
                 edge: line(up),
                 ends: None,
@@ -2275,14 +2275,14 @@ fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
             Walls::Cones => {
                 let alpha = core::f64::consts::FRAC_PI_6;
                 let (s, c) = alpha.sin_cos();
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - axis * T::from_f64(c / s),
                         axis * T::from_f64(c) - x * T::from_f64(s),
                         axis.cross(x),
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                }
+                    geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                ))
             }
             Walls::Tori => geom::Surface::Torus {
                 frame: geom::Frame::new(p - x * T::from_f64(2.0), axis.cross(x), x),
@@ -2791,14 +2791,14 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         Ridge::Cone => {
             let alpha = core::f64::consts::FRAC_PI_6;
             (
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - z * T::from_f64(3.0),
                         x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
                         y,
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                },
+                    geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                )),
                 true,
                 1.0 / (3.0 * alpha.tan()),
             )

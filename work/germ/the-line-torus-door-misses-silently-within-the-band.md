@@ -106,3 +106,21 @@ finding.
 - The guard this row says can be lifted is still in `decided_glue`'s file, as
   the closure `curve_beside_a_torus` (`boolean/glue.rs`).
 - Next step: choose where the clearance is read, with those callers in view.
+
+## 2026-12-26: a boolean builds past it (SECTARMS)
+
+Run on main `261d6812d4c`. A lofted solid's straight edge, 0.18 m long, stands
+`k` ε outside a donut at its middle (ring radius 0.137 m, tube 0.1 m, the
+nearest point 29° above the tube's equator), clear at both ends; the solids
+overlap elsewhere, where the loft's wall crosses the tube.
+
+| `k` | the six ops, at ε 1e-9, 1e-6 and 1.37e-12 |
+|---|---|
+| ±0.3, ±0.6, and −0.9 to −9 | refuse, `CurvedPierceEscalated`, `TorusRoots` |
+| +0.9, +1.01, +3, +9 | all build |
+
+The margin reads the gap about 16 times too long (at 1e-9, 9.5e-9 for a gap of
+0.6 ε), so 0.9 ε is past the band. The volumes are right and tier 3′ passes, on
+a body whose edge stands within ε of the torus with no contact on record
+(`ContactRecords` is empty at +0.9 ε in ∪ and ∩). The same dip off a plane
+puts its touch on record in ∪, and off a cone refuses.

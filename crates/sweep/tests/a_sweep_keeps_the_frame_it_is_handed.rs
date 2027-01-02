@@ -946,7 +946,7 @@ const SKEW: [[(f64, f64); 4]; 2] = [
 
 /// The holed skew quad on `plane`. `flipped` writes both loops the other
 /// way round.
-fn skew<T: Decide>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
+fn skew<T: geom::StoresFoot>(plane: SketchPlane<T>, flipped: bool) -> ValidatedProfile<T> {
     let loops = SKEW
         .iter()
         .map(|corners| {
@@ -1339,7 +1339,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds
         let refused = disc_along(tilted::<S>(), local()).expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.erased())),
+                if source.predicate == sweep::ExtrusionRead::Obliquity.erased()),
             "{refused:?}"
         );
     });
@@ -1632,11 +1632,11 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
 }
 
 /// **At a far pose a bulge arc read as a table validates and its door
-/// refuses typed**: a clockwise bulge of radius about `3e6` drawn `5e6`
+/// refuses typed**: a clockwise bulge of radius about `6e5` drawn `5e6`
 /// from the origin (`profile`'s
 /// `a_far_poses_table_validates_with_its_radials_minted`), read back as
 /// a table. Validation mints its radials from its points and passes it;
-/// the extrude's first edge then reaches about 9e6 m past the session
+/// the extrude's first edge then reaches some 6e6 m past the session
 /// box, and certification's ask of the box refuses it there
 /// (`OutsideSessionBox`), before the carrier-end check reads the placed
 /// arc's end against its vertex at one rounding of a coordinate there
@@ -1653,7 +1653,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         return;
     }
     let w = tol();
-    let p = |x: f64, y: f64| Point2::new(5.0e6 + 1.0e6 * x, 5.0e6 + 1.0e6 * y);
+    let p = |x: f64, y: f64| Point2::new(5.0e6 + 2.0e5 * x, 5.0e6 + 2.0e5 * y);
     let lp: ProfileLoop<f64> = profile::start(p(0.0, 0.0))
         .line_to(p(4.0, 0.0), w)
         .unwrap()
@@ -1859,7 +1859,7 @@ fn each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage() {
         let miss = u.norm_squared() - lit(1.0);
         let read = miss.sign_within(band).ok();
         assert_eq!(
-            read.map(|d| (d.sign, d.margin.proven())),
+            read.map(|d| (d.sign, d.margin.marked_proven())),
             Some((geom_core::Sign::Zero, true)),
             "{what} is a unit through the tier, as a theorem"
         );
