@@ -2,7 +2,7 @@
 id: a-lump-less-a-slab-refuses-a-slit-tip-unread-by-how-its-unions-were-joined
 kind: issue
 title: A fate cut refuses TipUnread on a ring that turns back at a slit's tip and at a spur, since only the sum of its half-turns is read
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M

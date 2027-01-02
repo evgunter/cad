@@ -24,4 +24,4 @@ Most refusals are the profile's own gates, `ArcLanding` and `ArcStartOnCarrier`.
 
 **One refusal is not a gate of the profile.** A four-sided loft 0.1 across, its bulges unlike and from 0.10 to 0.76, builds at a point and refuses `JoinUndecidedAtRest` for a half width of 1e-14. It has not been traced.
 
-Not measured: where between 1e-3 and 0.03 the refusals begin, and the same lofts at `Sym<Interval>`. There `a_loft_of_arcs_over_their_own_box_certifies` (`crates/editor-core/tests/e6_drive_over_a_loft_at_interval.rs`) certifies one. `work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md` holds what a bulge over a box of 0.02 does at that scalar, in other readers of the same validation.
+Not measured: where between 1e-3 and 0.03 the refusals begin, and the same lofts at `Sym<Interval>`. There `a_loft_of_arcs_over_their_own_box_certifies` (`crates/editor-core/tests/e6_drive_over_a_loft_at_interval.rs`) certifies one. `work/boxwidth/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md` holds what a bulge over a box of 0.02 does at that scalar, in other readers of the same validation.

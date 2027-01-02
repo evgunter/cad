@@ -83,7 +83,8 @@ serde_json = "1.0.151"
 test-utils = { path = "../../crates/test-utils" }
 # The suite reads a refused face's kind off the result gate's record
 # (`topo::boolean::refused_face_kind`, `test-support`), as the kernel's
-# own pins do; the bin's build does not carry it.
+# own pins do. The bin carries it wherever the suite built it, as in the
+# nightly's `demo-tour` steps, and not in a plain `cargo run`.
 pncad = { path = "../../crates/pncad", features = ["test-support"] }
 
 
@@ -118,7 +119,8 @@ overflow-checks = true
 
 # ci.yml's per-PR `demos tour suite` builds the tour at opt-level 1, every
 # other knob as release above (assertions and overflow checks armed). The
-# nightly and the render lanes keep the full release profile.
+# nightly's suite keeps the full release profile. render.yml's `scene-inputs`
+# job is at opt-level 1 too, by its environment.
 #
 # Measured on one 4-core box, the kernel built from scratch with
 # CARGO_INCREMENTAL=0 and the `ci` nextest profile run after:

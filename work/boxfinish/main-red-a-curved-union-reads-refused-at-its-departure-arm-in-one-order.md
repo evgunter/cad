@@ -1,8 +1,8 @@
 ---
 id: main-red-a-curved-union-reads-refused-at-its-departure-arm-in-one-order
 kind: issue
-title: "Main red (slow set): review_curved's union reads Refused at the shared edge in one operand order, Embedded in the other"
-status: open
+title: Main red (slow set): review_curved's union reads Refused at the shared edge in one operand order, Embedded in the other
+status: dispatched
 opened: 2026-12-28
 priority: P1
 cost: M

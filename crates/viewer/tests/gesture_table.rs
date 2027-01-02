@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 92;
+const OP_COUNT: usize = 94;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -374,7 +374,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         SessionOp::AddShell {
             target: node,
             thickness: len(0.001),
-            open: vec![face(node)],
+            open: crate::common::flat(vec![face(node)]),
         },
         SessionOp::AddDraft {
             target: node,
@@ -420,6 +420,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             matching: pncad::document::LoftMatch::InOrder,
         },
         SessionOp::DrawFree { node },
+        SessionOp::SetOpeningMode {
+            node,
+            mode: pncad::topo::OpeningMode::Flat,
+        },
         SessionOp::Repick {
             node,
             slot: pncad::document::OperandSlot::Target,
@@ -542,6 +546,16 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             of: viewer::session::AssertedSeat::Body(node.into()),
             relation: pncad::document::AssertionRelation::AtLeast,
             bound: Formula::count(1),
+        },
+        // A claim about a mould, of a body and a pull off a face of it.
+        SessionOp::AssertMould {
+            of: node,
+            pull: viewer::session::ToolPlane::Face(viewer::session::FaceSelection {
+                name: face(node),
+                node,
+                body: 0,
+            }),
+            claim: viewer::session::MouldClaim::Releases { on: face(node) },
         },
     ]
 }
@@ -697,6 +711,9 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // re-pick tool picks on.
         SessionOp::ShowBefore { .. } => (78, true),
         SessionOp::DrawFree { .. } => (79, false),
+        // A mode written: a document edit, fenced for `SetVariable`'s
+        // reason.
+        SessionOp::SetOpeningMode { .. } => (92, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -750,6 +767,8 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::Recount { .. } => (83, false),
         // The same insert door, over one body's count.
         SessionOp::AssertSolids { .. } => (74, false),
+        // The same insert door, over a body and a pull.
+        SessionOp::AssertMould { .. } => (93, false),
     }
 }
 
@@ -1300,6 +1319,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddAssertion { .. }
         | SessionOp::AssertQuieting { .. }
         | SessionOp::AssertSolids { .. }
+        | SessionOp::AssertMould { .. }
         | SessionOp::AddPattern { .. }
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
@@ -1313,6 +1333,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::SetBoundShape { .. }
         | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
+        | SessionOp::SetOpeningMode { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }

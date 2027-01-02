@@ -12,9 +12,10 @@
 //!   its projection to the other's carrier, so this is loose by how far the
 //!   two carriers lie apart, which is within the band's zero.
 //! - *They are apart* where a direction parts them
-//!   ([`crate::separating::apart`], [`super::faces_apart`]), or, on a carrier
-//!   that does not cross itself, where no edge of one meets an edge of the
-//!   other and each loop of either has a vertex placed outside the other.
+//!   ([`crate::separating::apart`], [`super::faces_apart`], and between two
+//!   spline faces [`super::spline_faces_apart`]), or, on a carrier that does
+//!   not cross itself, where no edge of one meets an edge of the other and
+//!   each loop of either has a vertex placed outside the other.
 //!   Then no point is common to the two. Each loop is connected and misses
 //!   the other face's boundary, so it lies wholly outside the other face.
 //!   Were the common part not empty, it would be closed, and it would have a
@@ -45,6 +46,7 @@ use geom_core::{Band, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad;
+use crate::chart_region::RegionLaneOf;
 use crate::contain::{CurvedPlacement, FaceContainment, placement_unheld};
 use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::line_runs::pieces_in_face;
@@ -61,6 +63,12 @@ geom_core::decisions! {
         /// The two faces are apart: Positive where they are, Zero where they
         /// meet.
         Apart,
+        /// Some direction parts two spline faces' nets
+        /// ([`super::spline_apart`]'s answer).
+        NetsApart,
+        /// The gap between two spline faces' nets along a direction, or how far
+        /// a sheet is from having no true edge where that is less.
+        NetGap,
         /// The same of two faces whose carriers touch along a curve.
         ApartAlong,
         /// How far a piece of that curve that one face holds stands along it
@@ -114,6 +122,8 @@ fn cycles<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey) -> Vec<Loop<
 enum Probe {
     /// The axis between the two faces' anchors.
     Axis,
+    /// The parts of its wall each of two spline faces covers.
+    Nets,
     /// A vertex of the loop `r#loop` of side `of`, placed in the other face.
     Vertex { of: usize, r#loop: usize, at: usize },
     /// An edge of each, by their places in each side's spans.
@@ -251,7 +261,7 @@ fn stood<E>(read: Result<Result<Sign, E>, core::convert::Infallible>) -> Stand {
 
 /// **Whether the faces `fa` and `fb`, decided on one carrier, meet**
 /// (module docs). One question, read in turn and recorded once.
-pub(crate) fn stand<T: geom_brep::ScalarLanes>(
+pub(crate) fn stand<T: crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, FaceKey),
     (b, fb): (&Body<T>, FaceKey),
     band: Band,
@@ -284,11 +294,14 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
     let count = |side: usize| bounds[side].iter().map(|l| l.edges.len()).sum::<usize>();
     let (of_a, of_b) = (count(0), count(1));
     let edges = (0..of_a).flat_map(|i| (0..of_b).map(move |j| Probe::Edges(i, j)));
+    // Two faces on one carrier are both spline faces or neither.
+    let spline = (sides.iter()).any(|&(body, face)| super::spline_apart::on_spline(body, face));
     // A face whose carrier does not read is taken for one that may.
     let embedded = (sides.iter()).all(|&(body, face)| {
         crate::readback::face_carrier_kind(body, face).is_ok_and(|kind| !may_cross_itself(kind))
     });
     let readings = core::iter::once(Probe::Axis)
+        .chain(spline.then_some(Probe::Nets))
         .chain(vertices)
         .chain(edges)
         .chain(embedded.then_some(Probe::Boundaries))
@@ -299,6 +312,15 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
             Probe::Axis => {
                 let (x, y) = ((a, Item::Face(fa)), (b, Item::Face(fb)));
                 if apart(x, y, &[], pad, band) {
+                    Ok(Sign::Positive)
+                } else {
+                    Err(clear(Report::Nothing))
+                }
+            }
+            Probe::Nets => {
+                let parted =
+                    T::region_lane().is_some_and(|lane| lane.spline_apart(a, fa, b, fb, band));
+                if parted {
                     Ok(Sign::Positive)
                 } else {
                     Err(clear(Report::Nothing))
@@ -329,7 +351,7 @@ pub(crate) fn stand<T: geom_brep::ScalarLanes>(
                 // Unjoined ([`EdgeSpan::joined_with`]): the two edges are of
                 // two bodies, whose point keys are not one body's.
                 match meet_unlogged(&x.span(), &y.span(), MeetingAsked::Whether, band) {
-                    Ok(met) if !met.points.is_empty() || !met.beside.is_empty() => Ok(Sign::Zero),
+                    Ok(met) if met.meets() => Ok(Sign::Zero),
                     Ok(met) if met.undecided.is_none() => Err(clear(Report::Edges)),
                     Err(refusal) if !refusal.found.is_empty() => Ok(Sign::Zero),
                     Ok(_) | Err(_) => Err(open(Report::Edges)),
@@ -674,6 +696,143 @@ mod rows {
         let (a, fa) = over(&chart, (0.25, 0.75), (0.25, 0.6));
         let (b, fb) = over(&chart, (2.25, 2.75), (0.4, 0.75));
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
+            assert_eq!(super::stand(x, y, band), super::Stand::Unread);
+        }
+    }
+
+    /// **Two parts of one spline wall are shown apart by the parts alone**,
+    /// whose nets a direction parts though they are one carrier's: past the
+    /// band's escalation width and an ε for each, and at no gap within it.
+    /// Those that touch meet.
+    #[test]
+    fn two_parts_of_one_spline_wall_are_parted_past_the_band() {
+        let chart = crossing_itself();
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (a, fa) = over(&chart, (0.25, 0.75), (0.2, 0.5));
+        for (gap, parted) in [
+            (0.0, false),
+            (0.5, false),
+            (3.0, false),
+            (9.0, false),
+            (11.5, false),
+            (12.5, true),
+            (30.0, true),
+        ] {
+            let (b, fb) = over(&chart, (0.25, 0.75), (0.5 + gap * band.zero(), 0.8));
+            for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
+                let read = super::stand(x, y, band);
+                assert_eq!(read == super::Stand::Parted, parted, "{gap} ε: {read:?}");
+                assert!(gap >= 1.0 || read == super::Stand::Meet, "{gap} ε");
+            }
+        }
+    }
+
+    /// **A part of a spline wall is parted from a flat face past the band**,
+    /// though the wall's whole net runs through that face: a block's
+    /// underside over the part's top. The wall's error is ε and the flat
+    /// face's 2ε, and more or less taken off the gap moves where the two part.
+    #[test]
+    fn a_part_of_a_spline_wall_is_parted_from_a_flat_face_past_the_band() {
+        let chart = crossing_itself();
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (a, wall) = over(&chart, (0.25, 0.75), (0.2, 0.5));
+        let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+        for (gap, parted) in [
+            (0.0, false),
+            (9.0, false),
+            (11.5, false),
+            (12.5, false),
+            (13.5, true),
+            (30.0, true),
+        ] {
+            let foot = 0.5 + gap * band.zero();
+            let block =
+                crate::test_support::prism_z::<f64>(&square, foot, 1.0, geom_core::Tol::witness());
+            let (b, under) = (&block.body, block.bottom_face);
+            for ((x, fx), (y, fy)) in [((&a, wall), (b, under)), ((b, under), (&a, wall))] {
+                assert_eq!(
+                    crate::census::spline_faces_apart(x, fx, y, fy, band),
+                    parted,
+                    "{gap} ε"
+                );
+            }
+        }
+    }
+
+    /// **Which side of a flat face the part is on is no matter**, nor which of
+    /// the two is asked first: a block's near side, whose normal looks at the
+    /// part, and one whose far side looks away from it.
+    #[test]
+    fn a_flat_face_on_either_side_of_a_part_is_parted_from_it() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let chart = crate::spline_region::rows::twisted(0.0);
+        let (a, wall) = over(&chart, (0.2, 0.5), (0.2, 0.5));
+        for (x0, x1) in [(0.6, 2.0), (-2.0, 0.1)] {
+            let square = [(x0, -2.0), (x1, -2.0), (x1, 2.0), (x0, 2.0)];
+            let block =
+                crate::test_support::prism_z::<f64>(&square, -1.0, 1.0, geom_core::Tol::witness());
+            for side in [1, 3] {
+                let (b, flat) = (&block.body, block.side_faces[side]);
+                assert!(crate::census::spline_faces_apart(&a, wall, b, flat, band));
+                assert!(crate::census::spline_faces_apart(b, flat, &a, wall, band));
+            }
+        }
+    }
+
+    /// **A wall closed both ways is not read by its loops**: with no true side,
+    /// a loop may bound what is outside it. The same face on the wall cut open
+    /// is, and stands clear.
+    #[test]
+    fn a_wall_with_no_true_side_is_not_parted() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        // A ring of four flats each way, `n` of them round.
+        let ring = |n: u32| {
+            let turn = |i: u32| (0.5 * f64::from(i % 4) * core::f64::consts::PI).sin_cos();
+            let at = |i, j| {
+                let ((s, c), (t, d)) = (turn(i), turn(j));
+                let r = 2.0 + 0.5 * d;
+                geom_core::Point3::new(r * c, r * s, 0.5 * t)
+            };
+            let knots = |n: u32| {
+                let inner = (0..=n).map(f64::from);
+                let ends = core::iter::once(0.0).chain(inner).chain([f64::from(n)]);
+                geom_core::spline::KnotVector::clamped(ends.collect(), 1).unwrap()
+            };
+            let control: Vec<_> = (0..=n).flat_map(|i| (0..=4).map(move |j| (i, j))).collect();
+            let control: Vec<_> = control.into_iter().map(|(i, j)| at(i, j)).collect();
+            let weights = vec![1.0; control.len()];
+            geom::NurbsSurface::new(knots(n), knots(4), control, weights).unwrap()
+        };
+        let square = [(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)];
+        let block =
+            crate::test_support::prism_z::<f64>(&square, 3.0, 4.0, geom_core::Tol::witness());
+        for (n, parted) in [(3, true), (4, false)] {
+            let (a, wall) = over(&ring(n), (0.25, 0.75), (0.25, 0.75));
+            let under = (&block.body, block.bottom_face);
+            let apart = crate::census::spline_faces_apart(&a, wall, under.0, under.1, band);
+            assert_eq!(apart, parted, "{n} flats round");
+        }
+    }
+
+    /// **Two faces that no plane parts are left undecided on a spline
+    /// carrier**: a face in the notch of another, clear of it all round.
+    #[test]
+    fn a_face_in_the_notch_of_another_is_not_parted_on_a_spline_carrier() {
+        let chart = crossing_itself();
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let notched = [
+            (0.1, 0.1),
+            (0.9, 0.1),
+            (0.9, 0.9),
+            (0.7, 0.9),
+            (0.7, 0.3),
+            (0.3, 0.3),
+            (0.3, 0.9),
+            (0.1, 0.9),
+        ];
+        let (a, fa) = crate::spline_region::rows::sheet(&chart, &notched);
+        let (b, fb) = over(&chart, (0.4, 0.6), (0.4, 0.8));
         for (x, y) in [((&a, fa), (&b, fb)), ((&b, fb), (&a, fa))] {
             assert_eq!(super::stand(x, y, band), super::Stand::Unread);
         }

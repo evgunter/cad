@@ -340,7 +340,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
 fn no_length<T: Decide>((from, to): (T, T), band: Band) -> bool {
     matches!(
         decide(
-            crate::boolean::BooleanSiteRead::TangentLineRun,
+            crate::BooleanSiteRead::TangentLineRun,
             Margin::of(to - from),
             band
         ),

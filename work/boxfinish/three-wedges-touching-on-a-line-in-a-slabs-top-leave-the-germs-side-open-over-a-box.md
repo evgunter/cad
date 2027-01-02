@@ -2,7 +2,7 @@
 id: three-wedges-touching-on-a-line-in-a-slabs-top-leave-the-germs-side-open-over-a-box
 kind: issue
 title: Two or three wedges that touch on a line in a slab's top leave GermOrderRead::Side open over any box, and at the nominal too
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M

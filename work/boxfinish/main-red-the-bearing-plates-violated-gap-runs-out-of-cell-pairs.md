@@ -2,7 +2,7 @@
 id: main-red-the-bearing-plates-violated-gap-runs-out-of-cell-pairs
 kind: issue
 title: main red (tour): the bearing plate's tight gap is refused for cell pairs, where its row wants it violated
-status: open
+status: dispatched
 opened: 2026-12-27
 priority: P2
 cost: E

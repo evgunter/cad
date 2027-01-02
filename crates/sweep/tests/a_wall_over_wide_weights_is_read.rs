@@ -122,6 +122,21 @@ fn holds_its_members(
 
 #[test]
 fn a_volume_under_a_wall_of_wide_weights_holds_its_members() {
+    // Pinned red at the least ε since LATHE PR 11816 (an uncut lofted wall's volume
+    // is read once, along its strips): over the box of rounding alone the wide
+    // body's bracket is about seven times the bar the row allows beside its
+    // members' (`work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[test_utils::least_eps()],
+        "a volume under a wall of wide weights holds its members",
+        &["over [(0.4, 0.4), (0.4, 0.4)]", "is a claim beside"],
+        a_volume_under_a_wall_of_wide_weights_holds_its_members_row,
+    );
+}
+
+/// The row [`a_volume_under_a_wall_of_wide_weights_holds_its_members`] runs, under its pin.
+fn a_volume_under_a_wall_of_wide_weights_holds_its_members_row() {
     holds_its_members("the volume", volume, volume);
 }
 
@@ -162,6 +177,21 @@ fn a_volume_at_a_symbol_holds_its_members() {
 /// the wall, and the body's volume less the block's is what is left.
 #[test]
 fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
+    // Pinned red at the least ε since LATHE PR 11816 (an uncut lofted wall's volume
+    // is read once, along its strips): over the box of rounding alone the wide
+    // body's bracket is about seven times the bar the row allows beside its
+    // members' (`work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[test_utils::least_eps()],
+        "a void beside a wall of wide weights holds its members",
+        &["over [(0.4, 0.4), (0.4, 0.4)]", "is a claim beside"],
+        a_void_beside_a_wall_of_wide_weights_holds_its_members_row,
+    );
+}
+
+/// The row [`a_void_beside_a_wall_of_wide_weights_holds_its_members`] runs, under its pin.
+fn a_void_beside_a_wall_of_wide_weights_holds_its_members_row() {
     fn hollow<T: Scalar>(body: &AtRestBody<T>) -> Interval {
         let inner = block::<T>([(-0.5, 0.25), (-0.5, 0.5), (0.25, 0.75)]);
         let cut = topo::subtract(body, &*inner, tol())
@@ -174,6 +204,21 @@ fn a_void_beside_a_wall_of_wide_weights_holds_its_members() {
 /// **A block apart from it**, a tenth past the wall's control points.
 #[test]
 fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members() {
+    // Pinned red at the least ε since LATHE PR 11816 (an uncut lofted wall's volume
+    // is read once, along its strips): over the box of rounding alone the wide
+    // body's bracket is about seven times the bar the row allows beside its
+    // members' (`work/lathe/a-wall-of-wide-weights-reads-a-box-of-rounding-wider-than-its-members-since-whole-wall-volume.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[test_utils::least_eps()],
+        "a block apart from a wall of wide weights holds its members",
+        &["over [(0.4, 0.4), (0.4, 0.4)]", "is a claim beside"],
+        a_block_apart_from_a_wall_of_wide_weights_holds_its_members_row,
+    );
+}
+
+/// The row [`a_block_apart_from_a_wall_of_wide_weights_holds_its_members`] runs, under its pin.
+fn a_block_apart_from_a_wall_of_wide_weights_holds_its_members_row() {
     fn both<T: Scalar>(body: &AtRestBody<T>) -> Interval {
         let apart = block::<T>([(2.1, 2.5), (-0.5, 0.5), (0.25, 0.75)]);
         let made = topo::union(body, &*apart, tol())

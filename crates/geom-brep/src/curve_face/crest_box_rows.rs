@@ -274,7 +274,7 @@ fn a_box_answers_as_its_members_do_whole_records() {
 /// the walk is. A run that the walk reads off over a box may be left open: where
 /// the plane tilts through level, a piece's middle can stand off at every member
 /// while the highest and lowest points change places
-/// (`work/boxfinish/a-conics-run-off-a-plane-that-tilts-through-level-is-left-open.md`).
+/// (`work/leafrecord/a-conics-run-off-a-plane-that-tilts-through-level-is-left-open.md`).
 ///
 /// Mutant: the rise not held to what the run can hold, red.
 #[test]

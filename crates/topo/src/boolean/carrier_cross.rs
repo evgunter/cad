@@ -78,7 +78,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
         p: Point3<T>,
         at: FaceContainment,
         /// The margin that decided `p` on that boundary entity.
-        margin: geom_core::MarginDiag,
+        margin: crate::pieced_arc::OnEdgeAt,
         /// The meeting's parameter on the boundary edge `at` names
         /// ([`Held`]).
         on_edge: Option<Held<T>>,

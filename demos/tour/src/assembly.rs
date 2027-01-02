@@ -112,7 +112,9 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, NamePat, NameTable, RoleSeg, SegPat, SegTag, Selector};
+use pncad::select::{
+    CapEnd, EntityKind, NamePat, NameTable, PlacedPart, RoleSeg, SegPat, SegTag, Selector,
+};
 use pncad::topo::Body;
 use pncad::topo::EulerCounts;
 use pncad::topo::readback::euler_counts;
@@ -225,12 +227,26 @@ fn pe(src: &str, params: &BTreeMap<VarName, Dimension>) -> Formula {
 /// for a mesh report; this one is a `StableName` whose kind is
 /// `Face`.
 ///
-/// The head is the part's own face, read at the instance whose copy
-/// carries it: a copy carries its source's names as they are.
+/// The head is the part's own face under the instance's mark, read at
+/// the instance.
 fn head(instance: RecipeNodeId, local: &StableName) -> SitedFace {
-    let name = pncad::document::FaceName::new(local.clone())
+    let name = pncad::document::FaceName::new(marked(instance, local))
         .unwrap_or_else(|err| panic!("a mate head names a face: {err}"));
     SitedFace::new(instance, name)
+}
+
+/// `name`, a part's, as `instance`'s copy names it: under the instance's
+/// mark.
+fn marked(instance: RecipeNodeId, name: &StableName) -> StableName {
+    PlacedPart { instance }.marked(name.clone())
+}
+
+/// `name`, as the part spells it, where an instance marked it.
+fn in_the_part(name: &StableName) -> &StableName {
+    match name.path.as_slice() {
+        [RoleSeg::OfPart(of)] => of,
+        other => panic!("an instance marks its copy's names, not {other:?}"),
+    }
 }
 
 /// The plane of the face `local` of `instance`'s part, outward normal
@@ -539,7 +555,7 @@ fn cap_of(doc: &ProfileDoc, end: CapEnd, tol: Tol) -> StableName {
     let (_, body) = placed_body(doc);
     let sel =
         Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
-    let found = pncad::select::select(&ev, body, &sel);
+    let found = pncad::select::select(&ev, body, &sel).expect("a pattern that can match here");
     assert_eq!(
         found.len(),
         1,
@@ -1018,18 +1034,20 @@ fn layout_scene(ws: &Workspace, doc: &ProfileDoc, pattern: RecipeNodeId, tol: To
     // name away — the family's `Member(k = 1)` segment wrapping the
     // part's own cap name (D10 `[repetition]`).
     // The name NESTS rather than concatenating: `Member` carries the
-    // member's own name as its argument, and a copy carries its
-    // source's names as they are, so the member's name is the part's
-    // product name, which is the part's cap in the one copy its
-    // placement puts in the part's world. So the family reads as one
-    // wrapper deep — the index's value, then the part's own cap.
+    // member's own name as its argument, which is the instance's name for
+    // the face: its mark, `OfPart`, over the part's product name, which is
+    // the part's cap in the one copy its placement puts in the part's
+    // world. So the family reads as two wrappers deep — the index's value,
+    // the instance, then the part's own cap.
     let face = || NamePat::of_kind(EntityKind::Face);
     let cap_of_part = face().seg(SegPat::tag(SegTag::Cap).side(CapEnd::End));
+    let marked = face().seg(SegPat::tag(SegTag::OfPart).of([cap_of_part]));
     let caps = pncad::select::select(
         &ev,
         pattern,
-        &Selector::of(face().seg(SegPat::tag(SegTag::Member).of([cap_of_part]))),
-    );
+        &Selector::of(face().seg(SegPat::tag(SegTag::Member).of([marked]))),
+    )
+    .expect("a pattern that can match here");
     let indexed: Vec<&StableName> = caps
         .iter()
         .filter(|n| {
@@ -1695,10 +1713,11 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
     // sample: kept names verbatim, cut names re-read through the
     // remainder's new instance. The product is a `⊔` of the layout's
     // copies, naming each copy's entities by the read it takes them
-    // through; a copy carries its source's names, so the shelf's are
-    // the shelf part's own on either side of the seam, and what moves
-    // is the read: the shelf instance's copy before, the remainder
-    // instance's after.
+    // through, and each under the marks of the instances it came in by.
+    // So the shelf's are the shelf part's own, read at the shelf
+    // instance and under its mark before; after, at the remainder's new
+    // instance and under its mark, with the shelf instance's inside it,
+    // which went into the part.
     let (was, now) = (
         layout
             .output(shelf_i, 0)
@@ -1712,12 +1731,16 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         let expected = match name.path.as_slice() {
             [RoleSeg::From { read, of }] if *read == was => {
                 crossed += 1;
+                let gone = marked(
+                    out.instance,
+                    &marked(out.node_map[&shelf_i], in_the_part(of)),
+                );
                 StableName {
                     kind: name.kind,
                     node: name.node,
                     path: vec![RoleSeg::From {
                         read: now,
-                        of: of.clone(),
+                        of: gone.into(),
                     }],
                 }
             }
@@ -1811,12 +1834,13 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         let expected = match name.path.as_slice() {
             [RoleSeg::From { read, of }] if *read == was => {
                 returned += 1;
+                let come = marked(restored, in_the_part(of));
                 StableName {
                     kind: name.kind,
                     node: name.node,
                     path: vec![RoleSeg::From {
                         read: again,
-                        of: of.clone(),
+                        of: come.into(),
                     }],
                 }
             }
