@@ -213,6 +213,7 @@ pub mod pattern;
 pub mod prelude;
 pub mod profile;
 pub mod select;
+pub mod thread;
 pub mod tolerance;
 pub mod topo;
 pub mod trace;
