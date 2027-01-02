@@ -1787,7 +1787,7 @@ impl Within<'_, '_> {
             };
             bounds.extend(refs.iter().filter_map(|r| {
                 let id = as_ref(face, r, "a bound").ok()?;
-                self.bound(face, id, edges, vertices).ok()
+                self.bound(face, id, edges, vertices, citing).ok()
             }));
         }
         let mut asked = std::collections::BTreeSet::new();
@@ -1802,6 +1802,58 @@ impl Within<'_, '_> {
         past
     }
 
+    /// The surfaces of the shell's faces that edge `id` bounds. One that does not
+    /// read is passed over, and refuses when its face is read. A promoted one is
+    /// its analytic kind, which holds the patch, unless nothing measures a point
+    /// from it.
+    fn walls_of(&self, id: u64, citing: &Citing) -> Vec<Surface<f64>> {
+        let refs = |value: &Value| -> Vec<u64> {
+            let Value::List(items) = value else {
+                return Vec::new();
+            };
+            items
+                .iter()
+                .filter_map(|r| as_ref(id, r, "an entity").ok())
+                .collect()
+        };
+        let bounds = |face: u64| match self.simple(face, face, "ADVANCED_FACE") {
+            Ok([_, bounds, ..]) => refs(bounds),
+            _ => Vec::new(),
+        };
+        let uses = |bound: u64| {
+            let [(_, args)] = self.instance(bound, bound).ok()?.records.as_slice() else {
+                return None;
+            };
+            let around = as_ref(bound, args.get(1)?, "a loop").ok()?;
+            let [_, uses] = self.simple(bound, around, "EDGE_LOOP").ok()? else {
+                return None;
+            };
+            Some(refs(uses))
+        };
+        let of = |oriented: u64| match self.simple(oriented, oriented, "ORIENTED_EDGE") {
+            Ok([_, _, _, edge, _]) => as_ref(oriented, edge, "an edge").ok(),
+            _ => None,
+        };
+        let bounded = |&face: &u64| {
+            let mut uses = bounds(face).into_iter().filter_map(uses).flatten();
+            uses.any(|oriented| of(oriented) == Some(id))
+        };
+        citing
+            .faces
+            .iter()
+            .filter_map(|(&surface, faces)| {
+                let face = *faces.iter().find(|face| bounded(face))?;
+                let read = self.interpreted(face, surface).ok()?;
+                let measured =
+                    geom_brep::curve_face::carrier_distance::foot(&read.surface, Point3::origin());
+                Some(match (measured, read.spline) {
+                    (None, Some(spline)) => spline,
+                    _ => read.surface,
+                })
+            })
+            .collect()
+    }
+
     /// The stretch of its carrier that edge `id` runs over once, which is a part
     /// of a spline that it is trimmed out of ([`geometry::spline_trim`]).
     fn taken(&self, id: u64, e: &EdgeSpec, vertices: &BTreeMap<u64, Point3<f64>>) -> (f64, f64) {
@@ -1809,7 +1861,8 @@ impl Within<'_, '_> {
         let once = match (&e.carrier, ends) {
             (Curve3::Nurbs(n), Some((&start, &end))) => {
                 let ends = [(e.start, start), (e.end, end)];
-                let read = geometry::spline_trim(id, n, ends, self.budget());
+                // Where the walls chose its run, that is what it was read at.
+                let read = geometry::spline_trim(id, n, ends, &|_| false, self.budget());
                 read.ok().map(|covered| covered.once)
             }
             _ => None,
@@ -1864,7 +1917,7 @@ impl Within<'_, '_> {
         let mut bound_specs = Vec::new();
         for bound in as_list(id, bounds, expected)? {
             let bound_id = as_ref(id, bound, expected)?;
-            bound_specs.push(self.bound(id, bound_id, edges, vertices)?);
+            bound_specs.push(self.bound(id, bound_id, edges, vertices, citing)?);
         }
         if bound_specs.is_empty() {
             return Err(StepImportError::Topology {
@@ -2309,6 +2362,7 @@ impl Within<'_, '_> {
         id: u64,
         edges: &mut BTreeMap<u64, EdgeSpec>,
         vertices: &mut BTreeMap<u64, Point3<f64>>,
+        citing: &Citing,
     ) -> Result<BoundSpec, StepImportError> {
         let instance = self.instance(from, id)?;
         let [(kw, args)] = instance.records.as_slice() else {
@@ -2395,7 +2449,7 @@ impl Within<'_, '_> {
             let forward = as_bool(oe_id, orientation, oexpected)?;
             let spec = match edges.entry(edge_id) {
                 std::collections::btree_map::Entry::Vacant(slot) => {
-                    slot.insert(self.edge(oe_id, edge_id, vertices)?)
+                    slot.insert(self.edge(oe_id, edge_id, vertices, citing)?)
                 }
                 std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             };
@@ -2437,6 +2491,7 @@ impl Within<'_, '_> {
         from: u64,
         id: u64,
         vertices: &mut BTreeMap<u64, Point3<f64>>,
+        citing: &Citing,
     ) -> Result<EdgeSpec, StepImportError> {
         let args = self.simple(from, id, "EDGE_CURVE")?;
         let expected = "EDGE_CURVE(name, #start, #end, #curve, same_sense)";
@@ -2483,7 +2538,15 @@ impl Within<'_, '_> {
         let carrier = self.curve(id, curve_id)?;
         let (t0, t1) = match &carrier {
             Curve3::Nurbs(n) if start != end => {
-                geometry::spline_trim(id, n, [(start, p_start), (end, p_end)], self.budget())?.trim
+                let walls = std::cell::OnceCell::new();
+                let off_walls = |p| {
+                    let walls = walls.get_or_init(|| self.walls_of(id, citing));
+                    walls
+                        .iter()
+                        .any(|wall| geometry::off_wall(wall, p, self.budget()))
+                };
+                let ends = [(start, p_start), (end, p_end)];
+                geometry::spline_trim(id, n, ends, &off_walls, self.budget())?.trim
             }
             _ => geometry::endpoint_params(id, &carrier, p_start, p_end, start == end)?,
         };

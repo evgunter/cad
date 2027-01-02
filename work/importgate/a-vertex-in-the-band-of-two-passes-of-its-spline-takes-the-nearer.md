@@ -49,17 +49,28 @@ spline with a vertex beside its start (one pass).
 
 `geometry::passes` finds every stretch of the curve at the vertex, by halving the curve
 down to pieces that its control points hold off the vertex or within the band's
-escalation of it. Two stretches are two passes where the curve between leaves the vertex
-by more than that escalation, so a cusp is one, and so is a closed curve's start. A
-vertex at its own end of the domain keeps that end.
+escalation of it. Two stretches are two passes where a piece between them is proved
+past that escalation, so a cusp is one. A closed curve's start is counted once.
 
-The edge runs forward, so where the other vertex leaves one run that run is taken: an
-edge round the loop, between two vertices at the crossing, is read as that loop. Where more are
-left the vertex refuses, as `Touching` under `VertexToOtherPass`. Rows in
-`crates/step-import/src/geometry.rs`: a crossing, two passes side by side, a cusp, and a
-closed curve's start.
+The edge runs forward, so each pass of its start before a pass of its end is a run of
+it. Where there is more than one, **the edge's own walls are asked**: a run with a point
+proved past the band's escalation off either wall is not the edge. One run left is
+taken. Where more are left the edge refuses, as `Refusal::TwoPasses`, which names the
+edge and the vertex and says to cut the curve to the edge's stretch. Where the walls
+deny every run, the edge is read from the nearest points and refused by its own miss.
 
-**What stays as it was.** An edge on one vertex is the whole of its curve. A hairpin
-whose two sides lie within the band along the whole edge is a curve that goes over
-itself (`runs_again`), and is handed on whole. And a second pass that lies in the band,
-past its zero, is not refused.
+**What is still taken without a word.**
+
+- **A vertex at its own end of the domain is on that end**, though the curve passes it
+  again, where the walls hold that run. So "where more are left the edge refuses" does
+  not hold for it: a closed figure of eight that starts at its crossing is read from or
+  to its start.
+- An edge on one vertex is the whole of its curve.
+- A hairpin whose two sides lie within the band along the whole edge is a curve that
+  goes over itself (`runs_again`), and is handed on whole.
+- A second pass in the band, past its zero, is not refused.
+- A choice between runs that are all a few of the band long moves the edge by no more
+  than the band's escalation, and the nearest is taken.
+
+Rows in `crates/step-import/src/geometry.rs`, and whole prisms in
+`crates/step-import/tests/a_vertex_on_two_passes_of_its_spline.rs`.

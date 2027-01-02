@@ -159,6 +159,8 @@ mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_vertex_on_two_passes_of_its_spline.rs"]
+mod a_vertex_on_two_passes_of_its_spline;
 #[path = "a_wall_is_stated_longer_than_its_face.rs"]
 mod a_wall_is_stated_longer_than_its_face;
 #[path = "a_wall_slotted_from_its_side_reads_back.rs"]

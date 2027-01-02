@@ -407,6 +407,16 @@ impl FileBand {
         }
     }
 
+    /// The refusal of an edge whose `vertex` stands on two passes of its spline,
+    /// `gap` off the second.
+    pub(crate) fn two_passes(self, vertex: u64, gap: f64) -> Refusal {
+        Refusal::TwoPasses {
+            vertex,
+            gap: gap.abs(),
+            run_eps: self.run_eps,
+        }
+    }
+
     /// The refusal of `gap` read in band under `reading`, where the act
     /// needs the two apart: reading them one would refuse too
     /// ([`Self::touching`]), so only the levers that read them apart are
@@ -889,6 +899,18 @@ pub enum Refusal {
         /// The door's refusal.
         refusal: geom::HalfAngleRefusal,
     },
+    /// **An edge that could run from or to either of two places**: its spline
+    /// passes one of its vertices twice at the band the file is read at, and its
+    /// faces hold both runs. An ε_in below `gap` takes the second pass off the
+    /// vertex, where the run's own tolerance is below it too.
+    TwoPasses {
+        /// The `VERTEX_POINT`.
+        vertex: u64,
+        /// How far the vertex stands off the second pass, in metres.
+        gap: f64,
+        /// The run's ε (metres), which floors the band.
+        run_eps: f64,
+    },
     /// **Two statements that read as one where the act needs them
     /// apart**: the distance reads Zero at the band the file is read at
     /// (a face's bound touching another). Reading them apart takes a band
@@ -1042,6 +1064,7 @@ impl Refusal {
                 length: gap,
                 ..
             } => (reading, gap.is_finite()),
+            Self::TwoPasses { gap, .. } => (Reading::VertexToOtherPass, gap.is_finite()),
             Self::Unheld {
                 reading, gap, step, ..
             } => (reading, gap.is_finite() && step.is_finite()),
@@ -1154,6 +1177,20 @@ impl Refusal {
             ),
             Self::InvalidRoot { what, value, unit } => format!(
                 "{what}: it reads {value} {unit}, which no kernel construction takes at any ε_in"
+            ),
+            Self::TwoPasses {
+                vertex,
+                gap,
+                run_eps,
+            } => format!(
+                "its curve passes its vertex #{vertex} twice, the second time {} m off it \
+                 ({}), which reads as none at the band the file is read at (from the larger of \
+                 its declared ε_in = {} m and this run's tolerance {} m), and its faces hold the \
+                 curve either way, so nothing in the file says which stretch the edge is",
+                Readable(gap),
+                Reading::VertexToOtherPass,
+                Readable(eps_in),
+                Readable(run_eps)
             ),
             Self::HalfAngle { ref refusal } => format!(
                 "a cone whose {refusal}, as read in radians, which no kernel construction takes \
@@ -1280,6 +1317,19 @@ impl Refusal {
                     () => "import with a much smaller ε_in and tolerance",
                 };
                 format!("Recourse: {levers}, so that the band is small beside the edge")
+            }
+            // No band parts a curve from itself where it crosses itself, so the
+            // lever is the curve, and a band only where the run's own allows it.
+            Self::TwoPasses { gap, run_eps, .. } => {
+                let cut = "Recourse: state the edge on a curve cut to the edge's own stretch";
+                if gap > run_eps {
+                    format!(
+                        "{cut}, or, if the file is exact enough, import with ε_in below {} m",
+                        Readable(gap)
+                    )
+                } else {
+                    cut.to_owned()
+                }
             }
             Self::InvalidRoot { .. } | Self::HalfAngle { .. } => {
                 format!("Recourse: {lever} from a valid model")
