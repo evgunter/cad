@@ -268,6 +268,9 @@ pub(crate) mod pole_slit_tests;
 mod lift_agreement_rows;
 
 #[cfg(test)]
+mod rim_near_a_pole_rows;
+
+#[cfg(test)]
 mod lift_tests;
 
 #[cfg(test)]

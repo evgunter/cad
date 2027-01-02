@@ -5049,56 +5049,39 @@ pub(crate) mod sphere_rect_rows {
     /// `t ≈ 1e-8`, so the box dropped `r·t·cos v₀`: at `ε = 1e-9` it
     /// sat ~1e-5 m inside the face, hundreds of times the pad its readers
     /// take. The sphere reaches 920 m, inside the session box. The box,
-    /// padded as its readers pad it, must reach the rim at every tilt at ε
-    /// 1e-9 and 1e-6; at 1e-12 the row is pinned to the pcurve mint's
-    /// envelope escalation, which still stops it on the 800 m zone (read
-    /// so on PR 7272's head).
+    /// padded as its readers pad it, must reach the rim at every tilt.
     #[test]
     fn a_zone_axis_near_a_box_row_keeps_its_radial_share() {
-        // Pinned at ε = 1e-12 to the pcurve mint's envelope escalation on the
-        // zone (1 km when pinned; 800 m since PR 7272 placed it in the box)
-        // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
-        test_utils::pinned_red::row(
-            geom_core::Tol::witness().eps(),
-            &[test_utils::least_eps()],
-            "a_zone_axis_near_a_box_row_keeps_its_radial_share",
-            &[
-                geom_brep::EnvelopeRead::Envelope.key(),
-                "EnvelopeTerm(Radius)",
-            ],
-            || {
-                let tol = Tol::witness();
-                let band = Band::linear(tol).unwrap();
-                let (r, h0) = (8e2, -0.3);
-                let c = Point3::new(120.0, -40.0, 75.0);
-                for t in [1e-9f64, 1e-8, 1e-7, 1e-4, 1e-3] {
-                    let axis = Vec3::new(t.sin(), 0.0, t.cos());
-                    let (body, cap, _) = strut_cap(
-                        c,
-                        r,
-                        frame_about(axis),
-                        (h0, -0.9),
-                        (false, true),
-                        true,
-                        tol,
-                    );
-                    let boxed = face_box(&body, cap, super::sweep_pad(band), band);
-                    let top = c.z + r * (h0 * t.cos() + (1.0 - h0 * h0).sqrt() * t.sin());
-                    assert!(
-                        boxed.max_z >= top,
-                        "tilt {t:e}: the padded box's top {} is {:e} m inside the cap's rim {top}",
-                        boxed.max_z,
-                        top - boxed.max_z
-                    );
-                    // The window was read: the box is the zone, not the ball.
-                    assert!(
-                        boxed.max_z < c.z,
-                        "tilt {t:e}: the cap's box {} reads the ball, not its zone",
-                        boxed.max_z
-                    );
-                }
-            },
-        );
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (r, h0) = (8e2, -0.3);
+        let c = Point3::new(120.0, -40.0, 75.0);
+        for t in [1e-9f64, 1e-8, 1e-7, 1e-4, 1e-3] {
+            let axis = Vec3::new(t.sin(), 0.0, t.cos());
+            let (body, cap, _) = strut_cap(
+                c,
+                r,
+                frame_about(axis),
+                (h0, -0.9),
+                (false, true),
+                true,
+                tol,
+            );
+            let boxed = face_box(&body, cap, super::sweep_pad(band), band);
+            let top = c.z + r * (h0 * t.cos() + (1.0 - h0 * h0).sqrt() * t.sin());
+            assert!(
+                boxed.max_z >= top,
+                "tilt {t:e}: the padded box's top {} is {:e} m inside the cap's rim {top}",
+                boxed.max_z,
+                top - boxed.max_z
+            );
+            // The window was read: the box is the zone, not the ball.
+            assert!(
+                boxed.max_z < c.z,
+                "tilt {t:e}: the cap's box {} reads the ball, not its zone",
+                boxed.max_z
+            );
+        }
     }
 
     /// **The zone's support is well-posed near a box row, measured**

@@ -2818,7 +2818,8 @@ pub enum EnvelopeTerm {
     /// - a meridian's constant radial against the cylinder's radius,
     ///   and a cone ruling's anchor off its generator;
     /// - a still class's (winding decided Zero) image constant at its
-    ///   full length: `ρ`, or the torus's `R + r` plus the tube gap.
+    ///   full length: `ρ`, or the torus's `R + r` plus the tube gap; on a
+    ///   sphere, whose still image is the pole, the centre's gap from it.
     Radius,
     /// A linear term the class has no room for: a cylinder line's
     /// radial direction, a cone ruling's direction off its generator,
@@ -3970,9 +3971,15 @@ pub enum EnvelopeStatement {
     ///   the anchor off the generator, + **line** `‖l − (l·ĝ)·ĝ‖·T`. A
     ///   datum `h·e + p·q̂ + m·e×q̂` is `√((p·cos α − h·sin α)² + m²)`
     ///   off it; the reference datum's is `||h|·sin α − ‖q‖·cos α|`.
-    /// - **Sphere, parallel** (`ρ = √(r² − h²)` is `r·cos asin(h/r)`):
-    ///   the cone rim's form with `ρ`, `k` spelled over `r² − h² −
-    ///   a_r·a_r` ⇒ **centre** + **radius** + **line**.
+    /// - **Sphere, parallel** (the image's latitude is the direction of
+    ///   the circle's own point `(‖a_r‖, h)`, `m` from the centre, so its
+    ///   radius is `‖a_r‖·(1 + κ)` and its height `h·(1 + κ)`, `κ = r/m −
+    ///   1`; a spheroid's heights are squashed into the sphere of its
+    ///   equatorial radius first): the cone rim's form with `k = κ` and
+    ///   the lift `h·κ` ⇒ **centre** + **radius** the lift and the pair
+    ///   at [`constant_and_pair`]'s sup + **line**. A winding decided
+    ///   Zero images at the pole, the point `(0, h)`, and its pair is
+    ///   **drift**.
     /// - **Sphere, meridian** (`δ = atan2(a·e, ‖a_r‖)` and `d̂` the
     ///   azimuth direction read, so `r·(cos δ·d̂ + sin δ·e) = a′·(1 + k)`
     ///   and `r·(cos δ·e − sin δ·d̂) = b′·(1 + k)` with `a′ = ‖a_r‖·d̂ +
@@ -9326,25 +9333,6 @@ fn constant_and_pair<T: Real>(c: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     (c.norm_squared() + harmonic_sup(a, b).powi(2) + two * cross).sqrt()
 }
 
-/// **A sphere's or a spheroid's parallel's radius as its image reads
-/// it**: `R·cos v`, `R` the equatorial radius, with `v = asin(x)` and `x`
-/// the height over the polar radius ([`PoledChart::sine`]), the quotient the derivation takes,
-/// spelled `R·√((1 − x)(1 + x))`, with its square.
-///
-/// Near the pole `asin` is conditioned by `R/ρ`: an ulp of `x` moves the
-/// image's parallel by `ε·R²/ρ`, so `√(R² − h²)`, read off the carrier's
-/// own height, can miss the radius the image actually turns at by more
-/// than the band (the pinned envelope sweep's trial 2273: `1.05e-8`
-/// against the image's `1.35e-8`). The image's radius is read here off
-/// the same `x`, where `1 − x` is exact for `x` near 1, so it carries
-/// only the round trip through `asin`, `cos` and `sin`: a few ulps of `R`,
-/// which the caller charges beside it (`rounding_charge(R + |h|)`, eight
-/// ulps), together with the image's height `R·sin v` off `h`.
-fn polar_read_radius<T: Real>(radius: T, x: T) -> (T, T) {
-    let rho_sq = radius.powi(2) * ((T::one() - x) * (T::one() + x));
-    (rho_sq.sqrt(), rho_sq)
-}
-
 /// **A chart that closes over its poles, read as a sphere of its
 /// equatorial radius**: a sphere is one, and a spheroid is one once its
 /// heights are squashed by `a/c`. The squash keeps every azimuth and every
@@ -9378,9 +9366,17 @@ impl<T: Real> PoledChart<T> {
         }
     }
 
-    /// The sine of the latitude at height `h`.
-    fn sine(self, h: T) -> T {
-        h / self.polar
+    /// **The point of a parallel's circle that its image reads**, off the
+    /// circle's height `h` and its radial `a_r`: its distance from the axis
+    /// and its squashed height. Its direction from the centre is the
+    /// parallel's latitude, good to a rounding of the radius at every
+    /// latitude; read off the height alone (`asin`) it is good to that
+    /// times the radius over the parallel's, without bound at the pole. A
+    /// circle whose winding decided Zero is within the band of the pole,
+    /// and a still image cannot turn with it, so it reads the pole.
+    fn parallel_point(self, beta: i32, a_r: Vec3<T>, h: T) -> (T, T) {
+        let out = if beta == 0 { T::zero() } else { a_r.norm() };
+        (out, self.squashed(h))
     }
 
     /// A height on the sphere the chart is read as.
@@ -9585,11 +9581,24 @@ fn incidence<T: Decide>(
             terms.add(Line, l.norm() * reach);
             match derivation {
                 Derivation::SphereParallel { beta } => {
-                    let (rho, rho_sq) = polar_read_radius(radius, poled.sine(h));
+                    // The image is the circle's point brought along its
+                    // direction to the radius, `1 + k` times it, `k` the
+                    // point's gap from the sphere over its distance from
+                    // the centre.
+                    let (out, height) = poled.parallel_point(beta, a_r, h);
+                    let point = (out.powi(2) + height.powi(2)).sqrt();
+                    let rho = radius * (out / point);
+                    let lift = h * ((radius - point) / point);
                     terms.add(Centre, w_r.norm());
-                    class_circle(terms, beta, (rho, rho_sq), (a, b), axis, true, None);
-                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-                    terms.add(Radius, geom_core::rounding_charge(radius + h.abs()));
+                    class_circle(
+                        terms,
+                        beta,
+                        (rho, rho.powi(2)),
+                        (a, b),
+                        axis,
+                        true,
+                        Some(lift),
+                    );
                 }
                 Derivation::SphereMeridian { pole, sigma, far } => {
                     // The image turns `(1 + k)·(a′·cos t + σ·b′·sin t)` with
@@ -15348,7 +15357,8 @@ fn derive_class_zero<T: Decide>(
                         |m| angle_rate::<T>(beta) * m,
                         band,
                     )?;
-                    let polar = poled.sine(wa).asin();
+                    let (out, height) = poled.parallel_point(beta, a_r, wa);
+                    let polar = height.direction_angle(out);
                     Ok((
                         Pcurve::Harmonic {
                             u: Channel::Angle {
@@ -18061,6 +18071,9 @@ mod speed_net_rows;
     clippy::panic
 )]
 mod speed_net_search;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod sphere_parallel_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod spheroid_lane_rows;
