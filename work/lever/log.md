@@ -174,3 +174,14 @@ Two `[ev]` PRs wait on Ev: 10863 (which faces a cut may merge) and 12466.
 Found beside the question, and on the item in that PR: a long edge that leans
 over a small face is denied its contact, like two large faces over a small
 overlap; an edge or a vertex on a cone, a torus or a spline has no form.
+
+## 2027-01-02, 15:05Z: shallow legs are not asked of Ev
+
+The pen's survey on its final code: no outline drawn, to 10 km and 1:50000,
+ends past the headroom at ε 1e-6 or 1e-9. At 1.37e-12 long flat ones do (1 km
+from 1:5000, 2 km from 1:2000, 10 km at every fall), at the worst by about 3500ε
+and with no word. **Ruled: no refusal is built, and no `[ev]` question.** The
+alternatives were a replay at `Interval` that refuses past the headroom, and
+double-double arithmetic for outlines. Either would serve only the least ε, where
+a 1 km coordinate's last place is already ε/12. What is left is filed at P3 with
+the pen's PR.
