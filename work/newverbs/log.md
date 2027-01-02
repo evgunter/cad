@@ -923,3 +923,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+
+- 2027-01-02: work taken up again after the pause. The last gate of PR 10225 had no red of its own. The track is split (work/README.md, Track size; asked for in the note of 2026-12-28): DEMOULD, FINETHREAD and LETTERING take what was not begun, and NEWVERBS keeps the rows in flight.
