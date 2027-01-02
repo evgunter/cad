@@ -328,7 +328,7 @@ accounting of the whole domain shows that none was missed.
   them.** The fitted curve holds none of the march's samples, and a span
   of it that misses them is halved. When limb 1 or 2 refuses, it names
   the spans it refused, and those are halved, with new samples where a
-  span has too few. Limb 3 reads its tube as one claim and names no
+  span has too few. On a spline chart those spans are limb 2's alone. Limb 3 reads its tube as one claim and names no
   span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
   with what each round of limbs 1 and 2 refused. The boxes that a branch

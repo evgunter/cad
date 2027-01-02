@@ -5140,10 +5140,8 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// was: it is the rounding of the wall's point through a composite of
 /// degree 35. The rounds run from about 4 490
 /// samples until the next would overrun the branch's step budget, every
-/// one in band: on limb 2 at the same width, or on limb 1 where the wall
-/// image's own resolution, a few `f64` ulps of the wall's point and above
-/// this ε, is what the foot reads. The refusal is the wall's, its ending
-/// naming the stall.
+/// one in band on limb 2 at the same width. The refusal is the wall's, its
+/// ending naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
@@ -5185,15 +5183,14 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     );
     let margins: Vec<f64> = rounds
         .iter()
-        .filter_map(|round| match round.margin {
+        .map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => Some(hi),
+                    geom_core::ErrorTextReading::Enclosure { lo: 0.0, hi } => hi,
                     other => panic!("a bound's two ends: {other:?}"),
                 }
             }
-            RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,
-            _ => panic!("limb 1 or 2 in band every round: {rounds:?}"),
+            _ => panic!("limb 2 in band every round: {rounds:?}"),
         })
         .collect();
     assert!(
