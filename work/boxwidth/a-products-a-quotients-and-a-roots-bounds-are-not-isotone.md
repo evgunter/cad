@@ -27,6 +27,21 @@ Products and quotients above the least normal number: no pair in 24,000,000 draw
 chance: where an end is exact, the next number's product or quotient stands more than half a place past it, and so
 rounds away from it.
 
+**Where a lost ulp of a root can matter** (read, 2027-01-02, over every comparison of one enclosure's end with
+another's in `topo`, `geom-brep` and `geom`; not run). Nearly every root is read against a band, where an ulp moves the
+answer only for a margin within an ulp of the band's edge. What lost the sum's certificate was a comparison of two ends
+to the float, and those are few:
+
+- `topo/src/injective/joint.rs`, `JointEnd::gives_up` and `spans`, and the lines' sides beside them: on chart places,
+  stored or a period on, and so sums. No root enters one.
+- `topo/src/injective.rs`, `PastVertex` (`short_of`, `within`, `meets`): a column read off a chart curve against the
+  vertex's own. On an ellipse's or a spline's image that column is a composed form. Whether a root is in it was not
+  traced: this is the one to draw first.
+- `topo/src/injective.rs`, `past_the_ball`: a reach against `√(2ε/κ)`, both of them roots. An ulp lost splits a pair
+  once more, and refuses nothing.
+
+So no door is known to lose an answer to a root, and the row is P2 for the one that was not traced.
+
 *Cure*: `fma(a, b, -r)`, `fma(q, b, -a)` and `fma(s, s, -a)` have the sign of the rounding, as the TwoSum error has
 for a sum, so an end steps only where it was rounded inward. **The witness is valid only above `2^-960`**
 (`TWO_PROD_VALID_MIN`); under it the residual can round to zero, and its sign says nothing. There a root and a
