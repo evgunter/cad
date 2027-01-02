@@ -12021,12 +12021,12 @@ mod properties_pane_tests {
     /// as a click on a closed field does**, until the edit's first press
     /// or first key: `t`'s value opened by the chrome (the `edit` door's
     /// focus), clicked and typed over, reads what was typed. A second
-    /// click in one edit, or a click after a key, puts the caret in the
-    /// text instead, and what is typed joins it.
+    /// click in one edit, a click after a key, or a press held into a drag
+    /// puts the caret in the text instead, and what is typed joins it.
     ///
     /// Red if the first click puts the caret where it lands (20 and a
-    /// typed 35 make 2035 or 3520), or a later click selects what was
-    /// typed or clicked into.
+    /// typed 35 make 2035 or 3520), or a later click, or a held press,
+    /// selects what was typed or clicked into.
     #[test]
     fn a_click_on_a_field_the_chrome_opened_selects_its_text() {
         let key = |key| egui::Event::Key {
@@ -12085,6 +12085,27 @@ mod properties_pane_tests {
         assert!(
             after_a_key > 0.01,
             "the click after a key put the caret by the typed 4, so 6 joined it: {after_a_key}"
+        );
+        // A press held past a click's time is a drag, which selects what it
+        // covers: here nothing, so the caret.
+        let held = edit(
+            &|driven| {
+                let button = |pressed| egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::default(),
+                };
+                driven.frame(vec![egui::Event::PointerMoved(at)]);
+                driven.frame(vec![button(true)]);
+                driven.frame(Vec::new());
+                driven.frame(vec![button(false)]);
+            },
+            "7",
+        );
+        assert!(
+            held > 0.1,
+            "the held press left the caret in the text, so 7 joined it: {held}"
         );
     }
 

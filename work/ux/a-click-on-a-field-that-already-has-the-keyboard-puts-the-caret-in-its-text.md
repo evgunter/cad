@@ -55,8 +55,8 @@ Filed by the daily UX drive.
 
 ## Closed
 
-The first press in a value field's edit now selects all of its text,
-whoever opened the edit, until something is typed or a press has landed
-there (`widgets::press_selects`, kept on `OpenEdit` in
+The first click in a value field's edit now selects all of its text,
+whoever opened the edit, until something is typed or the edit has had a
+click or a drag (`widgets::click_selects`, kept on `OpenEdit` in
 `value_field_ops`). The δ field follows the same rule. Driven again with
 the steps above: the distance reads `20 mm` and the variable `30`.

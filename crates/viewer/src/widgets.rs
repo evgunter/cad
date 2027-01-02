@@ -42,7 +42,7 @@
 //! `take_keyboard`, which pass it to the commit the press leads to;
 //! `context_menu`, which hangs a menu on a `Response`; [`type_over`],
 //! which opens a value field to be typed over, `select_all`, which selects its text, and
-//! [`press_selects`], which selects it at an edit's first click;
+//! [`click_selects`], which selects it at an edit's first click;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
@@ -1728,8 +1728,8 @@ struct OpenEdit {
     /// the buffer (`drag_value.rs`, `change != 0.0`), and a field
     /// showing text is not stepped by a key.
     copy: String,
-    /// Whether a press of the pointer has landed in the edit, the click
-    /// that opened it included ([`press_selects`]).
+    /// Whether the pointer has clicked or dragged in the edit, the click
+    /// that opened it included ([`click_selects`]).
     pointed: bool,
 }
 
@@ -2113,8 +2113,8 @@ pub(crate) fn value_field_ops<Op>(
         edit.seed = Some(seed);
     }
     if let Some(edit) = open.as_mut() {
-        let clicked_open = widget.gained_focus() && widget.clicked();
-        edit.pointed = press_selects(&widget, edit.pointed || clicked_open);
+        let clicked_open = widget.gained_focus() && widget.clicked_by(egui::PointerButton::Primary);
+        edit.pointed = click_selects(&widget, edit.pointed || clicked_open);
     }
     if let Some(edit) = open.as_mut()
         && let Some(buffer) = ui.data(|data| data.get_temp::<String>(id))
@@ -2196,25 +2196,27 @@ pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
     select_all(ctx, field);
 }
 
-/// **A press of the pointer on `field`, which has the keyboard, selects
-/// all of its text where it is the first press of the edit and nothing is
-/// typed yet**, as the click that opens a closed field does: an edit that
-/// the chrome or a key opened takes the person's first click the same way.
-/// A press after that, or after a key, puts the caret where it lands.
-/// `pointed` is whether a press has landed in the edit already; answers
-/// whether one has now. Read once `field` is drawn, which is when the
-/// press has put the caret.
-pub(crate) fn press_selects(field: &egui::Response, pointed: bool) -> bool {
-    // A press as the text edit reads one
-    // (`egui::text_selection::CursorState::pointer_interaction`).
-    let pressed = field.hovered() && field.ctx.input(|input| input.pointer.any_pressed());
-    if !(pressed && field.has_focus()) {
+/// **A click on `field`, which has the keyboard, selects all of its text
+/// where it is the edit's first and nothing is typed yet**, as the click
+/// that opens a closed field does: an edit that the chrome or a key opened
+/// takes the person's first click the same way. A later click, or one
+/// after something is typed, leaves the caret where the press put it, and
+/// a drag selects what it covers. `pointed` is whether the edit has had a
+/// click or a drag already; answers whether it has now. Read once `field`
+/// is drawn, after the text edit has read the pointer.
+pub(crate) fn click_selects(field: &egui::Response, pointed: bool) -> bool {
+    if !field.has_focus() {
         return pointed;
     }
-    if !pointed && !typing::typed_in(&field.ctx, field.id) {
-        select_all(&field.ctx, field.id);
+    // The pointer's: `Response::clicked` also counts a focused field's
+    // Space and Enter, which are keys.
+    if field.clicked_by(egui::PointerButton::Primary) {
+        if !pointed && !typing::typed_in(&field.ctx, field.id) {
+            select_all(&field.ctx, field.id);
+        }
+        return true;
     }
-    true
+    pointed || field.dragged()
 }
 
 /// **The widget under `at`**, as the last frame drew the window: the
@@ -4160,7 +4162,7 @@ mod roster_tests {
             "context_menu",
             "select_all",
             "type_over",
-            "press_selects",
+            "click_selects",
             "doors_context",
             "doors_width",
             "rest_of_the_line",

@@ -530,6 +530,8 @@ mod tests {
         draft: Option<String>,
         notices: Vec<frame::Message>,
         request: Option<DisplayTolerance>,
+        /// The clock, a second a frame, so no two clicks are a double click.
+        time: f64,
     }
 
     impl Field {
@@ -541,13 +543,16 @@ mod tests {
                 draft: None,
                 notices: Vec::new(),
                 request: None,
+                time: 0.0,
             }
         }
 
         /// One frame, with `events` delivered to it.
         fn frame(&mut self, events: Vec<egui::Event>) {
             let ctx = self.ctx.clone();
+            self.time += 1.0;
             let input = egui::RawInput {
+                time: Some(self.time),
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(800.0, 600.0),
@@ -609,12 +614,13 @@ mod tests {
     }
 
     /// **A click on the δ field selects its text, as a click on any value
-    /// field does**: the press that opens it, and the first press after a
+    /// field does**: the click that opens it, and the first click after a
     /// Tab opened it, each leave all of `0.05` selected, so what is typed
-    /// replaces it.
+    /// replaces it. A second click puts the caret where it lands.
     ///
-    /// Red if a press puts the caret where it lands, so that `0.02` typed
-    /// into `0.05` makes a number nobody wrote.
+    /// Red if the first click puts the caret where it lands, so that `0.02`
+    /// typed into `0.05` makes a number nobody wrote, or if every click
+    /// selects, so that the caret cannot be put in the text.
     #[test]
     fn a_click_on_the_field_selects_its_text() {
         let click = |field: &mut Field, at: egui::Pos2| {
@@ -650,8 +656,8 @@ mod tests {
         let mut closed = Field::at(0.05);
         closed.frame(Vec::new());
         for (field, how) in [
-            (&mut closed, "the press that opened it"),
-            (&mut tabbed, "a press after Tab"),
+            (&mut closed, "the click that opened it"),
+            (&mut tabbed, "a click after Tab"),
         ] {
             click(field, at);
             field.type_text("0.02");
@@ -662,6 +668,18 @@ mod tests {
                 "{how} selected 0.05, so 0.02 replaced it"
             );
         }
+        // A second click in one edit puts the caret in the text.
+        let mut twice = Field::at(0.05);
+        twice.frame(Vec::new());
+        click(&mut twice, at);
+        click(&mut twice, at);
+        twice.type_text("7");
+        twice.frame(vec![enter.clone()]);
+        assert!(
+            twice.request.is_some_and(|delta| delta.get() < 1.0e-3),
+            "the second click put the caret in 0.05, so 7 joined it, not 7 mm: {:?}",
+            twice.request
+        );
     }
 
     /// A δ below half a micrometre — `0.0004` mm, which the render
