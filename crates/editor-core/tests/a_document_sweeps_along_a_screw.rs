@@ -1443,7 +1443,10 @@ fn a_cut_edges_whole_is_refused_with_its_pieces() {
 #[test]
 fn a_document_joins_a_bolt_of_twenty_turns() {
     if Tol::witness().eps() >= 1.0e-7 {
-        println!("a nominal shank joins no thread at so loose a tolerance");
+        test_utils::vacuity::stood_down(
+            "a bolt of twenty turns",
+            "no nominal shank joins a thread at 1e-7 or looser, so there is no bolt to read",
+        );
         return;
     }
     let turns = if Tol::witness().eps() < 1.0e-10 {

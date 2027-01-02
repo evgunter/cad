@@ -186,7 +186,10 @@ fn a_spring_of_eight_turns_comes_back() {
 fn a_bolt_comes_back() {
     let tol = Tol::witness();
     if tol.eps() >= 1e-7 {
-        println!("a nominal shank joins no thread at so loose a tolerance");
+        test_utils::vacuity::stood_down(
+            "a bolt through STEP",
+            "no nominal shank joins a thread at 1e-7 or looser, so there is no bolt to read",
+        );
         return;
     }
     let (pitch, turns) = (1e-3, 1.3);

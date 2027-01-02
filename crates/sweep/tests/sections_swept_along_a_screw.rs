@@ -832,8 +832,8 @@ fn a_crest_of_either_form_is_one_body() {
             Ok(swept) => swept,
             // At the finest tolerance a wall known so widely is not certified.
             Err(ScrewSweepError::Wall { source, .. }) if tol().eps() < 1.0e-11 => {
-                println!("{what}: {source}");
                 assert_eq!(expected, 0, "{what}: {source}");
+                test_utils::vacuity::clause_not_asked(what, "its volume", "the wall is refused");
                 continue;
             }
             Err(why) => panic!("{what}: {why}"),
