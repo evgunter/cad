@@ -27,7 +27,9 @@ be read. Not tried: no such body was built for this row.
 their bounds are read, but a polynomial wall of degree 5 has no rule for its volume
 once a second bound trims it. The crest is written at the same degree, so it needs
 that rule too. Shown on a two-turn spring with a pocket written into its file by
-hand, since the kernel does not cut one.
+hand, since the kernel does not cut one. Before the face itself refused, that
+file took 51 s to build and then failed the at-rest gate: "the kernel cannot yet
+measure a face of this kind".
 
 ## Done when
 
