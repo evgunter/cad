@@ -56,20 +56,30 @@ mod euler_cube_support;
 
 #[path = "a_certified_mesh_is_within_delta_far_from_the_origin.rs"]
 mod a_certified_mesh_is_within_delta_far_from_the_origin;
+#[path = "a_cut_beside_a_bound_cell_meshes.rs"]
+mod a_cut_beside_a_bound_cell_meshes;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_face_across_its_walls_seam_meshes.rs"]
 mod a_face_across_its_walls_seam_meshes;
+#[path = "a_filleted_rods_cap_meshes.rs"]
+mod a_filleted_rods_cap_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
 mod a_fraction_of_a_turn_counts_alike;
+#[path = "a_merged_spline_wall_meshes.rs"]
+mod a_merged_spline_wall_meshes;
 #[path = "a_remnant_keeps_its_seam.rs"]
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]
 mod a_ring_outside_its_face_refuses;
+#[path = "a_section_by_a_pole_is_embedded.rs"]
+mod a_section_by_a_pole_is_embedded;
 #[path = "a_solid_mesh_bounds_a_region.rs"]
 mod a_solid_mesh_bounds_a_region;
 #[path = "a_solid_mesh_bounds_a_region_fuzz.rs"]
 mod a_solid_mesh_bounds_a_region_fuzz;
+#[path = "a_turned_seam_meshes.rs"]
+mod a_turned_seam_meshes;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]
@@ -218,6 +228,8 @@ mod a_rim_corner_is_the_lifts;
 mod a_seamless_band_refuses_its_outer_loop;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]
 mod a_thin_lemons_poles_are_its_rows;
+#[path = "a_threads_mesh_runs_along_its_flank.rs"]
+mod a_threads_mesh_runs_along_its_flank;
 #[path = "route_rows.rs"]
 mod route_rows;
 #[path = "the_one_slit_band.rs"]

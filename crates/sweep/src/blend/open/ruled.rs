@@ -68,12 +68,13 @@ use geom::Surface;
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
-use topo::{Body, EdgeKey, EntityId, FaceKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey};
 
-use super::end_face::{CapSliver, CutRims, EndCut, cut_off, end_rims, fold_sliver};
+use super::end_face::{CapSliver, CutRims, EndCut, SpineAt, cut_off, end_rims, fold_sliver};
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
-use crate::blend::band_end::EndSection;
+use crate::blend::band_end::CutOffs;
+use crate::blend::cut_parts::CutParts;
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
@@ -112,7 +113,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         body: &Body<T>,
         link: AdmittedOpen<'a, T>,
         opens: &[AdmittedOpen<'_, T>],
-        end_faces: &[(VertexKey, EndSection<T>)],
+        end_faces: &CutOffs<T>,
         band: Band,
     ) -> Result<Self, BlendError> {
         let l = link.link();
@@ -142,31 +143,21 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
         let (hp, hm) = halves_of(body, edge)
             .ok_or_else(|| unresolved(EntityId::Edge(edge), "a ruled link's edge"))?;
         for (face, half) in [(l.face_a, hp), (l.face_b, hm)] {
-            let fd = body
-                .get_face(face)
-                .ok_or_else(|| unresolved(EntityId::Face(face), "a ruled link's support"))?;
             if body.face_of_half_edge(half) != Some(face) {
                 return Err(disagrees(
                     EntityId::Edge(edge),
                     "a ruled link's half-edges do not lie in the faces the verdict names",
                 ));
             }
-            let planar = matches!(body.face_surface(face), Ok(Surface::Plane { .. }));
-            if !planar && !fd.rings.is_empty() {
-                return Err(unbuilt_chain(
-                    edge,
-                    "a ruled band's support face carries a ring, which its curved support cannot \
-             carry through",
-                ));
-            }
         }
+        curved_supports_ringless(body, l)?;
 
         let mut ends = Vec::with_capacity(2);
         for v in [l.start(), l.end()] {
             // The battery's classification, read rather than re-made:
             // predicate 6 tagged this end `EndFace` and the verdict
             // carries it.
-            let Some((_, section)) = end_faces.iter().find(|(e, _)| *e == v) else {
+            let Some(section) = end_faces.at(edge, v) else {
                 return Err(disagrees(
                     EntityId::Vertex(v),
                     "a ruled link's end is not among the end faces the verdict classified",
@@ -190,7 +181,7 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
                 (q_a, q_b),
                 tau,
                 section.clone(),
-                (&l.blend.surface, band),
+                (SpineAt::of_cylinder(&l.blend.surface), band),
             )?);
         }
         let Ok(ends) = <[EndCut<T>; 2]>::try_from(ends) else {
@@ -217,6 +208,32 @@ impl<'a, T: Decide + Bounds> RuledPlan<'a, T> {
     }
 }
 
+/// **A ruled link's curved supports carry no ring**, which neither of its
+/// carves carries through.
+///
+/// # Errors
+///
+/// [`BlendError::UnsupportedChain`] where one does.
+pub(in crate::blend) fn curved_supports_ringless<T: Decide>(
+    body: &Body<T>,
+    link: &crate::blend::chain::Link<T>,
+) -> Result<(), BlendError> {
+    for face in [link.face_a, link.face_b] {
+        let fd = body
+            .get_face(face)
+            .ok_or_else(|| unresolved(EntityId::Face(face), "a ruled link's support"))?;
+        let planar = matches!(body.face_surface(face), Ok(Surface::Plane { .. }));
+        if !planar && !fd.rings.is_empty() {
+            return Err(unbuilt_chain(
+                link.edge(),
+                "a ruled band's support face carries a ring, which its curved support cannot \
+             carry through",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// **Carve one ruled link**: the band between its two plane caps.
 /// Returns the band face and the new edges awaiting their descriptions.
 ///
@@ -232,7 +249,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     plan: &RuledPlan<'_, T>,
     sources: &SourceFaces,
-    rec: &mut BlendNaming,
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
 ) -> Result<(FaceKey, Described<T>), BlendError> {
     let l = plan.link.link();
@@ -245,7 +262,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     // crease runs along a through-hole. ----
     let mut cuts: Vec<CutRims> = Vec::with_capacity(2);
     for end in &plan.ends {
-        let (rims, row) = cut_off(body, end, crease, (l.face_a, l.face_b), rec, tol)?;
+        let (rims, row) = cut_off(body, end, l, rec, tol)?;
         described.push(row);
         cuts.push(rims);
     }
@@ -287,9 +304,11 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
+        rec.cut_part(body, &created, (crease, l.convexity));
         trims.push(created.edge);
     }
 
+    cut_parts.hold(body, rec);
     // ---- (3) Excise the crease across its two strips. ----
     sources.kef_minted(body, hp, "ruled crease kef", tol)?;
     rec.dead.edges.push(crease);

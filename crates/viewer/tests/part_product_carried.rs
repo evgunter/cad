@@ -27,7 +27,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, RoleSeg};
+use pncad::select::{CapEnd, EntityKind};
 use pncad::workspace::Workspace;
 use viewer::nodes::{CarriedLine, NodeRow, RowStatus};
 use viewer::parts::PartFiles;
@@ -153,6 +153,7 @@ fn a_nested_part_failure_draws_one_line_per_document_within_the_budget() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -447,6 +448,7 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -455,8 +457,9 @@ fn block(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// **A cap of `block`'s product, read at `instance`**: the extrude's
-/// cap, which the part's copy and the instance's carry as it is.
+/// cap, which the part's copy carries as it is and the instance marks.
 fn in_part(
+    doc: &editor_core::ProfileDoc,
     instance: RecipeNodeId,
     (body, _): (RecipeNodeId, RecipeNodeId),
     cap: CapEnd,
@@ -466,7 +469,12 @@ fn in_part(
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(cap)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                cap,
+                geom_core::Tol::witness(),
+            )],
         },
     }
 }
@@ -538,14 +546,14 @@ fn a_mates_carried_level_inside_a_part_is_labelled_with_the_part() {
         &sub,
         cap,
         crate::fixture::rest(
-            common::head(in_part(cap, (top_body, top_copy), CapEnd::Start)),
+            common::head(in_part(&top, cap, (top_body, top_copy), CapEnd::Start)),
             common::head_at(
                 pattern,
                 crate::fixture::in_copy(
                     pattern,
                     k,
                     1,
-                    in_part(legs, (leg_body, leg_copy), CapEnd::End),
+                    in_part(&leg, legs, (leg_body, leg_copy), CapEnd::End),
                 ),
             ),
         ),

@@ -53,6 +53,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -105,7 +106,10 @@ fn a_mirror_is_its_sources_reflection_under_its_sources_names() {
         .collect();
     reflected.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(corners(image), reflected, "the image's corners");
-    let cap = fixture::fname(plate, RoleSeg::Cap(CapEnd::Start));
+    let cap = fixture::fname(
+        plate,
+        editor_core::test_support::cap_role(&doc, plate, CapEnd::Start, geom_core::Tol::witness()),
+    );
     let out = doc.output(mirror, 0).expect("the mirror defines its body");
     assert!(
         ev.table(out)
@@ -166,7 +170,15 @@ fn a_body_and_its_mirror_across_its_own_face_union_to_one_solid() {
     let (doc, plate) = plate();
     let face = Operand::select(
         Operand::output(plate, 0),
-        vec![fixture::fname(plate, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     let (doc, mirror) = fixture::insert(
         doc,
@@ -270,6 +282,7 @@ fn a_mirror_plane_off_another_construction_refuses_at_the_door() {
         Node::Extrude {
             profile,
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (space_a, space_b) = (fixture::space(&doc, plate), fixture::space(&doc, other));
@@ -313,6 +326,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         Node::Extrude {
             profile: other.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, block) = fixture::on_frame(
@@ -327,6 +341,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         Node::Extrude {
             profile: block.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::stood_in(doc, block, plate);
@@ -347,7 +362,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         &editor_core::DocEdit::SetParam {
             node: copy,
             slot: editor_core::SlotId::Operand(OperandSlot::Space),
-            value: editor_core::SlotValue::Read(Operand::Var(fixture::space(&doc, other))),
+            value: editor_core::SlotValue::from(Operand::Var(fixture::space(&doc, other))),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -630,7 +645,15 @@ fn a_symmetric_parts_seam_is_its_face_read_twice() {
             coincide::construction(&doc, read, name, Tol::witness()).expect("the cell walks")
         };
         assert_eq!(walk(image, &seam), walk(source, &seam), "across {what}");
-        let off = fixture::fname(plate, RoleSeg::Cap(CapEnd::End));
+        let off = fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        );
         assert_eq!(
             walk(image, &off).maps,
             [coincide::Map::Mirror(mirror)],
@@ -665,6 +688,7 @@ fn c_shape() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -829,6 +853,7 @@ fn extruded_profile(profile: ProfileProgram<Formula>) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1052,7 +1077,7 @@ fn two_mirrors_across_one_plane_are_two_links() {
         .find(|n| {
             matches!(
                 n.path.as_slice(),
-                [editor_core::RoleSeg::Cap(editor_core::CapEnd::End)]
+                [editor_core::RoleSeg::Cap(editor_core::CapEnd::End, ..)]
             )
         })
         .unwrap();
@@ -1156,7 +1181,7 @@ fn wall_on(ev: &Evaluation<f64>, slab: RecipeNodeId, y: f64) -> StableName {
 fn a_rectangles_mirror_across_its_wall_proves_every_row() {
     for x in [0.5, 2.0] {
         let (doc, plate) = extruded_profile(ProfileProgram {
-            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap()],
+            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap().into()],
             ids: Vec::new(),
             on: None,
         });
@@ -1205,7 +1230,10 @@ fn typed_corners_mirror_leaves_the_square_walls_unproven() {
         "the two square walls, each against its image"
     );
     for end in [CapEnd::Start, CapEnd::End] {
-        let cap = fixture::fname(plate, RoleSeg::Cap(end));
+        let cap = fixture::fname(
+            plate,
+            editor_core::test_support::cap_role(&doc, plate, end, geom_core::Tol::witness()),
+        );
         assert!(meets(&ev, union, &cap), "the {end:?} cap meets its image");
     }
 

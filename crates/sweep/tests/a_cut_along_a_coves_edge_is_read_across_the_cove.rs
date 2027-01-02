@@ -24,6 +24,7 @@ fn prism(outline: &[((f64, f64), f64)], depth: f64, tol: Tol) -> topo::AtRestBod
     let along = Extrusion::Distance {
         depth,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let body = extrude(&profile.validate(tol).unwrap(), along, tol).unwrap();
     sweep::test_support::finished("a prism", body.body, tol)

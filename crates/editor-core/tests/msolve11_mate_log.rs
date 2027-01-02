@@ -52,6 +52,7 @@ fn slab(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -139,7 +140,12 @@ impl Scene {
     fn copy_edge(&self) -> Operand {
         fixture::axis(SitedRef::new(
             self.copy1,
-            in_copy(self.pattern, self.k, 1, self.edge.clone()),
+            in_copy(
+                self.pattern,
+                self.k,
+                1,
+                fixture::marked(self.block, self.edge.clone()),
+            ),
         ))
     }
 
@@ -150,7 +156,10 @@ impl Scene {
 
     /// A block's lateral edge, as an axis read at the block.
     fn block_edge(&self, block: RecipeNodeId) -> Operand {
-        fixture::axis(SitedRef::new(block, self.edge.clone()))
+        fixture::axis(SitedRef::new(
+            block,
+            fixture::marked(block, self.edge.clone()),
+        ))
     }
 
     /// Inserts `node` through the door.

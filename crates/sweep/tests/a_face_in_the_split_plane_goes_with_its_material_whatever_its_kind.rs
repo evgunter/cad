@@ -114,6 +114,7 @@ impl Strip {
         let along = sweep::Extrusion::Distance {
             depth: 1.0,
             side: sweep::ExtrudeSide::Along,
+            slide: None,
         };
         let bar = sweep::extrude(&profile, along, tol).unwrap().body;
         sweep::test_support::finished("the bar", bar, tol)
@@ -211,7 +212,7 @@ fn refused(label: &str, body: &AtRestBody<f64>, cut: &topo::SplitPlane<f64>) -> 
             .unwrap_or_else(|| panic!("{label}: no reading: {fault:?}")),
         other => panic!("{label}: {other:?}"),
     };
-    diag.predicate.unwrap()
+    diag.predicate
 }
 
 /// **A strip not proved in the plane is read as before**, and refuses in

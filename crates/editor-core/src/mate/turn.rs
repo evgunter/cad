@@ -8,8 +8,8 @@
 //! an arithmetic of its own.
 
 use super::MateRead;
-use geom_core::linalg::{Mat3, Point3, Vec3};
-use geom_core::{Band, Lever, RigidMotion, Tol, UnitVec3};
+use geom_core::linalg::{Point3, Vec3};
+use geom_core::{Band, Lever, RigidMotion, Tol, Turns, UnitVec3};
 
 use super::{SlideAxes, SolveScalar, TargetAxis};
 
@@ -37,27 +37,14 @@ use super::{SlideAxes, SolveScalar, TargetAxis};
 /// rather than the half turn alone, which leaves `from` off `to` by the
 /// tilt.
 #[must_use]
-pub fn turn_onto(from: Vec3<f64>, to: Vec3<f64>, band: Band, tol: Tol) -> Option<Mat3<f64>> {
-    let unit = |v: Vec3<f64>| UnitVec3::new(v, MateRead::SnapTurn, band).ok();
-    let least = |a: Vec3<f64>, b: Vec3<f64>| {
-        unit(a).zip(unit(b)).and_then(|(f, t)| {
-            RigidMotion::least_turn(
-                f,
-                t,
-                Point3::origin(),
-                Lever::session_box(),
-                MateRead::SnapTurn,
-                band,
-                tol,
-            )
-            .ok()
-        })
-    };
+pub fn turn_onto(from: Vec3<f64>, to: Vec3<f64>, band: Band, tol: Tol) -> Option<RigidMotion<f64>> {
     if let Some(turn) = least_turn_onto(from, to, band, tol)? {
         return Some(turn);
     }
-    let half = half_turn(across(from).normalize());
-    least(half * from, to).map(|rest| rest.linear() * half)
+    let across = UnitVec3::new(across(from), MateRead::SnapTurn, band).ok()?;
+    let half = RigidMotion::turned(Point3::origin(), across, Turns::new(1, 2)?);
+    let rest = least_turn_onto(half.transform_vec(from), to, band, tol)??;
+    rest.compose(half).ok()
 }
 
 /// **The least turn carrying the unit `from` onto the unit `to`**
@@ -71,7 +58,7 @@ pub fn least_turn_onto(
     to: Vec3<f64>,
     band: Band,
     tol: Tol,
-) -> Option<Option<Mat3<f64>>> {
+) -> Option<Option<RigidMotion<f64>>> {
     let unit = |v: Vec3<f64>| UnitVec3::new(v, MateRead::SnapTurn, band).ok();
     let (f, t) = unit(from).zip(unit(to))?;
     Some(
@@ -84,29 +71,20 @@ pub fn least_turn_onto(
             band,
             tol,
         )
-        .ok()
-        .map(|turn| turn.linear()),
+        .ok(),
     )
 }
 
-/// A half turn about the unit `a`: `2 a aᵀ − I`.
-fn half_turn(a: Vec3<f64>) -> Mat3<f64> {
-    let col = |e: Vec3<f64>| a * (2.0 * a.dot(e)) - e;
-    Mat3::from_cols(
-        col(Vec3::unit_x()),
-        col(Vec3::unit_y()),
-        col(Vec3::unit_z()),
-    )
-}
-
-/// **Whether `x` is zero exactly**: zero at every point it stands for
-/// ([`SolveScalar::zero_everywhere`]), so never at `Sym<f64>`.
+/// **Whether `x`'s value is zero exactly**: zero at every point it stands
+/// for ([`SolveScalar::zero_everywhere`]), so never at `Sym<f64>`.
 pub(crate) fn zero<T: SolveScalar>(x: T) -> bool {
     x.zero_everywhere()
 }
 
 /// **The target axis `n` lies along exactly**, if it lies along one: its
-/// index.
+/// index. A selection, so a dual answers as its value does (DL5.3), and
+/// `n` may move off the axis: what is built on the answer reads `n`'s
+/// other two components, zero in value, for how it moves.
 #[must_use]
 pub fn aligned<T: SolveScalar>(n: Vec3<T>) -> Option<usize> {
     match [n.x, n.y, n.z].map(zero) {
@@ -163,20 +141,21 @@ pub fn slides_across(dirs: &[Vec3<f64>]) -> SlideAxes {
 }
 
 /// **A direction across the unit `n`**, the reference a spin about `n`
-/// is measured from: where `n` lies along axis `j`, the next axis
-/// `(j + 1) mod 3` exactly; otherwise the target axis least along `n`
-/// with its part along `n` taken off, which the reader normalizes in its
-/// own band.
+/// is measured from: a target axis with its part along `n` taken off.
+/// Where `n` lies along axis `j` that is the next axis `(j + 1) mod 3`,
+/// whose part along `n` is zero, so it is read as the axis exactly,
+/// tilting as `n` does. Otherwise it is the axis least along `n`, and the
+/// reader normalizes the result in its own band.
 #[must_use]
 pub fn across<T: SolveScalar>(n: Vec3<T>) -> Vec3<T> {
     let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+    let off = |e: Vec3<T>| e - n * n.dot(e);
     if let Some(j) = aligned(n) {
-        return axes[(j + 1) % 3];
+        let e = axes[(j + 1) % 3];
+        return super::solve::read_exactly(e, || off(e));
     }
     let q = [n.x.quoted().abs(), n.y.quoted().abs(), n.z.quoted().abs()];
-    let least = (0..3).fold(0, |b, i| if q[i] < q[b] { i } else { b });
-    let e = axes[least];
-    e - n * n.dot(e)
+    off(axes[(0..3).fold(0, |b, i| if q[i] < q[b] { i } else { b })])
 }
 
 #[cfg(test)]
@@ -242,12 +221,12 @@ mod tests {
                 "tilt {tau:e} is inside the band, where the mint refuses"
             );
             let m = turn_onto(from, to, band, Tol::witness()).expect("the snap seats");
-            let landing = (m * from - to).norm();
+            let landing = (m.transform_vec(from) - to).norm();
             assert!(
                 landing * SESSION_BOX_EXTENT <= eps,
                 "tilt {tau:e}: |turn·from − to| = {landing:e}, past ε {eps:e} at the box's lever"
             );
-            let g = m.transpose() * m;
+            let g = m.linear().transpose() * m.linear();
             let id = geom_core::linalg::Mat3::<f64>::identity();
             let rigid = [g.c0 - id.c0, g.c1 - id.c1, g.c2 - id.c2]
                 .into_iter()
@@ -257,20 +236,20 @@ mod tests {
         }
     }
 
-    /// **A normal on an axis in value alone is not aligned**: at `Dual`
-    /// a normal `(0, 0, 1)` whose `x` moves (derivative `1`) leaves the
-    /// axis off the seed, so the chart takes the general branches and
-    /// keeps the tangent; at `Sym<f64>` an exact value says nothing of the
-    /// symbols. *Breaks if* `zero` reads the value channel alone. The
+    /// **A dual's normal is aligned where its value is, and a symbol's is
+    /// not**: at `Dual` a normal `(0, 0, 1)` whose `x` moves selects the
+    /// axis the `f64` build selects (DL5.3); at `Sym<f64>` an exact value
+    /// says nothing of the symbols, which range over every value. *Breaks
+    /// if* `zero` reads a dual's tangent, or a symbol's nominal. The
     /// symbolic row flips when the tier answers whether a form is the zero
     /// form (BOXFINISH's EX1, `Expression::proves_zero`): these literals
     /// are.
     #[test]
-    fn a_normal_on_an_axis_in_value_alone_is_not_aligned() {
+    fn a_duals_normal_is_aligned_by_its_value_and_a_symbols_is_not() {
         use geom_core::{Dual, Sym};
         let d = |value: f64, deriv: f64| Dual { value, deriv };
         let moving = Vec3::new(d(0.0, 1.0), d(0.0, 0.0), d(1.0, 0.0));
-        assert_eq!(super::aligned(moving), None, "a moving dual normal");
+        assert_eq!(super::aligned(moving), Some(2), "a moving dual normal");
         let still = Vec3::new(d(0.0, 0.0), d(0.0, 0.0), d(1.0, 0.0));
         assert_eq!(super::aligned(still), Some(2), "a still dual normal");
         let sym = |x: f64| <Sym<f64> as geom_core::Real>::from_f64(x);

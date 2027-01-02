@@ -286,6 +286,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
         | EditError::SetDrawnOnNonProfile { node }
+        | EditError::SetShellOpenOnNonShell { node }
         | EditError::WitnessOnNonSketch { node }
         | EditError::DuplicateWitnessEntry { node }
         | EditError::TakeOverRepeatsCopy { node }
@@ -319,14 +320,14 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 | ProgramRefusal::StepIds(_)
                 | ProgramRefusal::Trace(_)
                 | ProgramRefusal::Unlisted { .. }
-                | ProgramRefusal::NestedBlock { .. }
                 | ProgramRefusal::NotAnIndex { .. }
                 | ProgramRefusal::StrayIndexRead { .. } => None,
             },
             ..none
         },
         EditError::StepIdsRefused { node, fault: _ }
-        | EditError::SectionIdsRefused { node, fault: _ } => EditPayload {
+        | EditError::SectionIdsRefused { node, fault: _ }
+        | EditError::StrutIdsRefused { node, fault: _ } => EditPayload {
             node: Some(node.id()),
             ..none
         },
@@ -410,7 +411,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             expected_kind: Some(*expected),
             ..none
         },
-        EditError::AxisLine { node, fault: _ } => EditPayload {
+        EditError::AxisLine { node, .. } => EditPayload {
             node: Some(node.id()),
             slot: Some("axis_line"),
             ..none
@@ -474,15 +475,14 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         EditError::SlotDimensionMismatch {
             slot,
             expected,
-            found,
-        } => EditPayload {
+            found, read: _ } => EditPayload {
             slot: Some(slot_id_tag(slot)),
             expected: Some(slot_kind_tag(*expected)),
             found: Some(dim(*found)),
             ..none
         },
-        EditError::StructuralSlotNeedsStructuralEdit { slot }
-        | EditError::NotStructuralSlot { slot } => EditPayload {
+        EditError::StructuralSlotNeedsStructuralEdit { slot, read: _ }
+        | EditError::NotStructuralSlot { slot, read: _ } => EditPayload {
             slot: Some(slot_id_tag(slot)),
             ..none
         },
@@ -503,7 +503,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             node: Some(node.id()),
             param: var.name(),
             expected: Some(var_kind_tag(*declared)),
-            found: Some(dim(*referenced)),
+            found: Some(var_kind_tag(*referenced)),
             ..none
         },
         EditError::SlotUnknownVarName { name, node, slot } => EditPayload {
@@ -563,7 +563,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             param: var.name(),
             ..none
         },
-        EditError::NotAFreeVar { var, door: _ }
+        EditError::NotAFreeVar {
+            var,
+            kind: _,
+            door: _,
+        }
         | EditError::DefinitionCycle { var, through: _ }
         | EditError::DefinitionUnknownVarName { var, name: _ }
         | EditError::DefinitionUnresolvedVar { var, read: _ } => EditPayload {
@@ -628,6 +632,20 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 index: Some(*section),
                 ..none
             },
+            // The strut's place, and the count of its ends where that is
+            // what is wrong; the section is in the prose.
+            pncad::document::LoftFault::StrutEnds { strut, ends, .. } => EditPayload {
+                node: Some(node.id()),
+                index: Some(*strut),
+                count: Some(*ends),
+                ..none
+            },
+            pncad::document::LoftFault::StrutPiece { strut, .. }
+            | pncad::document::LoftFault::StrutUndrawn { strut, .. } => EditPayload {
+                node: Some(node.id()),
+                index: Some(*strut),
+                ..none
+            },
         },
         EditError::LoftSectionCount {
             node,
@@ -652,7 +670,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         } => EditPayload {
             param: var.name(),
             expected: Some(var_kind_tag(*declared)),
-            found: Some(dim(*referenced)),
+            found: Some(var_kind_tag(*referenced)),
             ..none
         },
         EditError::VarNameTaken { name, holder: _ } => EditPayload {
@@ -676,6 +694,7 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         EditError::VarNameUnchanged { var }
         | EditError::AnonymousVarUnread { var }
         | EditError::SharedVarNeedsName { var }
+        | EditError::ThreadsUnnamed { var }
         | EditError::DeleteAnonymousVar { var } => EditPayload {
             param: var.name(),
             ..none

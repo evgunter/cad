@@ -41,7 +41,7 @@ fn read_over(build: impl FnOnce() -> Body<S>) -> (Vec<ValidationError>, Vec<Unre
         let geo = snapshot(&body);
         let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
         let lane = <S as crate::props::AtRestPolicy>::region_lane();
-        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands.whole());
         let findings = census_and_certify(&body, &Default::default(), band, tol, lane);
         (findings, found.unread)
     });
@@ -459,7 +459,7 @@ fn a_face_inside_the_band_reads_thin_beside_one_sunk_past_it() {
     let geo = snapshot(&body);
     let cands = Candidates::build(&body, &geo, band(), CensusStrategy::Realized, None);
     let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
-    let unread = planar_face_pairs(&body, &geo, band(), lane, &cands).unread;
+    let unread = planar_face_pairs(&body, &geo, band(), lane, &cands.whole()).unread;
     assert!(
         matches!(
             unread[..],
@@ -501,7 +501,11 @@ fn unread_of(body: &Body<f64>) -> Vec<UnreadPair> {
     let geo = snapshot(body);
     let cands = Candidates::build(body, &geo, band(), CensusStrategy::Realized, None);
     let lane = <f64 as crate::props::AtRestPolicy>::region_lane();
-    planar_face_pairs(body, &geo, band(), lane, &cands).unread
+    let pairs = PairCandidates {
+        all: &cands,
+        reads: PairScope::Every,
+    };
+    planar_face_pairs(body, &geo, band(), lane, &pairs).unread
 }
 
 /// **Two carriers answer for the shared area where each face is parted,

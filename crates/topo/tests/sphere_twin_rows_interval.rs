@@ -65,7 +65,8 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>() -> Result<Body<T>, String> {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(rim, f(0.0), T::pi()).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim), f(0.0), T::pi())
+                .unwrap(),
             tol,
         )
         .map_err(|e| format!("mev {e:?}"))?;
@@ -74,7 +75,7 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>() -> Result<Body<T>, String> {
             he1: e_rim.he_minus,
             he2: e_rim.he_plus,
         },
-        EdgeCurveSpec::arc_of_circle(g, f(0.0), t_end).unwrap(),
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(g), f(0.0), t_end).unwrap(),
         FaceSurface::Inherit,
         tol,
     )
@@ -284,7 +285,8 @@ fn strut_from_the_pole<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str)
                 he2: made.he_plus,
             },
             tip,
-            EdgeCurveSpec::arc_of_circle(side, f(0.0), f(theta)).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(side), f(0.0), f(theta))
+                .unwrap(),
             tol,
         )
         .unwrap_or_else(|e| panic!("{lane}: the strut: {e:?}"));

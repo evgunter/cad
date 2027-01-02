@@ -43,7 +43,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use super::canonical;
 use super::nest::{Descent, Kept, Stopped, descend};
-use crate::node::{RecipeNodeId, SectionId, StepId};
+use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 use crate::var::VarId;
 
 /// **The handle a role segment holds its argument [`StableName`] by**:
@@ -620,7 +620,8 @@ macro_rules! wrapped_edge_of {
         match $seg {
             RoleSeg::From { of: n, .. }
             | RoleSeg::SplitFragment { parent: n, .. }
-            | RoleSeg::Member { of: n, .. } => Some(n),
+            | RoleSeg::Member { of: n, .. }
+            | RoleSeg::OfPart(n) => Some(n),
             _ => None,
         }
     };
@@ -633,7 +634,7 @@ pub(crate) fn wrapped_edge(seg: &RoleSeg) -> Option<&NameRef> {
 }
 
 /// [`wrapped_edge`], mutably.
-fn wrapped_edge_mut(seg: &mut RoleSeg) -> Option<&mut NameRef> {
+pub(super) fn wrapped_edge_mut(seg: &mut RoleSeg) -> Option<&mut NameRef> {
     wrapped_edge_of!(seg)
 }
 
@@ -885,6 +886,40 @@ pub enum ProfileVertexRef {
     },
 }
 
+/// **A profile's region by what opens it** (`names/README.md`, N1 "The
+/// caps of a region"): the authored step that opens the region's outer
+/// loop, or the one region of a kernel-built section. How many regions
+/// the profile holds, and where this one stands among them, does not
+/// enter it.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub enum RegionRef {
+    /// The region inside the loop the authored step `step` opens.
+    Drawn {
+        /// The step's minted id.
+        step: StepId,
+        /// The member, as [`ProfileEdgeRef::Piece`] holds it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        member: MemberAt,
+    },
+    /// A kernel-built section's region: it has one.
+    Section,
+}
+
+impl RegionRef {
+    /// The authored step that opens the region's outer loop, where it is
+    /// one.
+    #[must_use]
+    pub fn step(&self) -> Option<StepId> {
+        match self {
+            Self::Drawn { step, .. } => Some(*step),
+            Self::Section => None,
+        }
+    }
+}
+
 /// A piece outside any block prints as it did before pieces carried a
 /// member: the member only where it has one. Committed test digests
 /// read names and resolutions through this text
@@ -915,6 +950,80 @@ macro_rules! piece_debug {
 }
 piece_debug!(ProfileEdgeRef);
 piece_debug!(ProfileVertexRef);
+
+/// **What one section gives a loft's wall** ([`RoleSeg::LoftWall`]): the
+/// piece the wall runs along there, or the one point both its struts pass
+/// through.
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum LoftRim {
+    /// A piece.
+    Side(ProfileEdgeRef),
+    /// A vertex: the wall comes to a point there.
+    Corner(ProfileVertexRef),
+    /// A point part way along this piece, which the wall comes to. The
+    /// pieces do not say which point, and the struts that follow them do
+    /// ([`RoleSeg::Between`]).
+    Within(ProfileEdgeRef),
+}
+
+impl LoftRim {
+    /// The piece the rim rests on: itself, the one that starts at the
+    /// vertex, or the one the point is on.
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
+        match self {
+            Self::Side(e) | Self::Within(e) => e.clone(),
+            Self::Corner(v) => v.piece(),
+        }
+    }
+}
+
+/// **Where a part of a loft entity ends** ([`RoleSeg::Between`]).
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum PartEnd {
+    /// Where the pieces do, at a vertex of every section it lies on.
+    Vertex,
+    /// At this strut of the loft's list.
+    Strut(StrutId),
+    /// At the strut of a wrapped loft where the sections face as this piece
+    /// of this one does, as [`RoleSeg::AtFacing`] has it.
+    Facing(SectionId, LoftFacing),
+}
+
+/// **What the author drew that a strut of a wrapped loft is at**
+/// ([`crate::LoftMatch::Wrap`]): the strut is where the sections face as
+/// this does. A wrapped loft lists no strut, so this stands where a
+/// listed one's id does. An arc's start and end are as it is drawn.
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum LoftFacing {
+    /// A straight side.
+    Side(ProfileEdgeRef),
+    /// An arc, at its start.
+    ArcStart(ProfileEdgeRef),
+    /// An arc, at its end.
+    ArcEnd(ProfileEdgeRef),
+    /// A vertex part way along a straight run, whose strut goes to a run
+    /// parallel to it.
+    Vertex(ProfileVertexRef),
+}
+
+impl LoftFacing {
+    /// The piece it rests on: itself, or the one that starts at the
+    /// vertex.
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
+        match self {
+            Self::Side(e) | Self::ArcStart(e) | Self::ArcEnd(e) => e.clone(),
+            Self::Vertex(v) => v.piece(),
+        }
+    }
+}
 
 impl ProfileEdgeRef {
     /// The authored step this piece belongs to, where it is one.
@@ -947,7 +1056,8 @@ impl ProfileVertexRef {
     }
 
     /// The piece that starts here.
-    pub(crate) fn piece(&self) -> ProfileEdgeRef {
+    #[must_use]
+    pub fn piece(&self) -> ProfileEdgeRef {
         match self.clone() {
             Self::Piece { step, role, member } => ProfileEdgeRef::Piece { step, role, member },
             Self::Section { circle, role } => ProfileEdgeRef::Section { circle, role },
@@ -957,6 +1067,7 @@ impl ProfileVertexRef {
 
 /// **What a name's profile locator denotes of a profile's partition**
 /// ([`crate::program::ProfilePartition`], REFERENCES.md DM7), read whole: the
+/// region a cap is, the
 /// run an extrude's or a revolve's wall, rim, meridian or axis edge is
 /// swept over, the corner its strut, cap vertex, latitude rim or pole
 /// sits at, and the piece a loft pairs, whose seams sit at its
@@ -969,15 +1080,31 @@ pub(crate) enum Referent {
     Wall(PieceRun),
     /// A vertex between two swept walls.
     Corner(ProfileVertexRef),
+    /// A region, by the step that opens its outer loop.
+    Region(RegionRef),
 }
 
 impl Referent {
-    /// The pieces it rests on: a corner, the piece that starts there.
+    /// The pieces it rests on: a corner, the piece that starts there; a
+    /// region, which rests on a step and no piece of it, none.
     pub(crate) fn pieces(&self) -> Vec<ProfileEdgeRef> {
         match self {
             Self::Piece(piece) => vec![piece.clone()],
             Self::Wall(run) => run.pieces().to_vec(),
             Self::Corner(vertex) => vec![vertex.piece()],
+            Self::Region(_) => Vec::new(),
+        }
+    }
+
+    /// The authored steps it rests on.
+    pub(crate) fn steps(&self) -> Vec<StepId> {
+        match self {
+            Self::Region(region) => region.step().into_iter().collect(),
+            Self::Piece(_) | Self::Wall(_) | Self::Corner(_) => self
+                .pieces()
+                .iter()
+                .filter_map(ProfileEdgeRef::step)
+                .collect(),
         }
     }
 }
@@ -1051,6 +1178,25 @@ impl SplitHalf {
         SplitHalf::ALL
             .into_iter()
             .find(|half| half.output_body() == index)
+    }
+
+    /// **The output-body index of this half of member `member`** of a
+    /// split evaluated once per member (D10 `[repetition]`): the members
+    /// in index order, each its two halves in turn, so a split evaluated
+    /// once reads as its member 0 ([`Self::output_body`]). The one
+    /// definition of the order; [`Self::of_member_body`] is its inverse.
+    #[must_use]
+    pub fn member_body(self, member: u32) -> u32 {
+        member * 2 + self.output_body()
+    }
+
+    /// **Which member output body `index` of a split is a half of, and
+    /// which half**: the inverse of [`Self::member_body`].
+    #[must_use]
+    pub fn of_member_body(index: u32) -> (u32, SplitHalf) {
+        let half = SplitHalf::of_output_body(index % 2)
+            .unwrap_or_else(|| unreachable!("a remainder of two is a half"));
+        (index / 2, half)
     }
 }
 
@@ -1140,7 +1286,7 @@ impl Sense {
 )]
 #[serde(deny_unknown_fields)]
 pub struct RunLine {
-    /// The line: an edge's name read as its line, or a union seam edge's.
+    /// The line: an edge's name read as its line, or a seam edge's.
     pub line: NameRef,
     /// The line's sense at the vertex.
     pub sense: Sense,
@@ -1242,10 +1388,29 @@ pub(crate) const FOLD_A: VarId = VarId::new(0, 0);
 /// **The joining member's side of a union fold step**, as [`FOLD_A`].
 pub(crate) const FOLD_B: VarId = VarId::new(0, 1);
 
+/// **The body a cut of several tools continues, in its fold**: the read
+/// its names are keyed by there, as [`FOLD_A`]. It is a seat and no read,
+/// since the cut's tools can be read through the variable its body is.
+/// What the cut publishes holds none
+/// (`names::emit_union::pass_on_kept`).
+pub(crate) const FOLD_KEPT: VarId = VarId::new(0, 2);
+
 /// Whether `read` is one of a union fold step's two sides
 /// ([`FOLD_A`], [`FOLD_B`]) rather than a read a document holds.
 pub(crate) fn is_fold_side(read: VarId) -> bool {
     read == FOLD_A || read == FOLD_B
+}
+
+/// The crease past a [`RoleSeg::Turn`]: before it, the edge is the
+/// other.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum EdgeTurnTo {
+    /// Its two faces meet at a convex corner past it.
+    Convex,
+    /// At a concave one.
+    Concave,
 }
 
 /// One op-typed role segment (N1; closed enum, spec D2). Grouped by
@@ -1262,8 +1427,8 @@ pub enum RoleSeg {
     OutputBody,
 
     // ---- Extrude ----
-    /// A cap face.
-    Cap(CapEnd),
+    /// A cap face: the cap end, and the region of the profile it is.
+    Cap(CapEnd, RegionRef),
     /// A side-wall face swept from a run of profile pieces on one
     /// carrier (N1, "Swept walls over a run").
     Lateral(PieceRun),
@@ -1276,12 +1441,12 @@ pub enum RoleSeg {
     CapVertex(CapEnd, ProfileVertexRef),
 
     // ---- Loft ----
-    /// A loft wall: each section it spans, by its id, with the piece
-    /// the skin paired into the wall there, in section order — every
+    /// A loft wall: each section it spans, by its id, with what the
+    /// section gives the wall ([`LoftRim`]), in section order — every
     /// section, or a degree-1 slab's two. A loft's caps, rims and cap
     /// vertices are the extrude's roles, each spelled with its own end
     /// section's locator.
-    LoftWall(Vec<(SectionId, ProfileEdgeRef)>),
+    LoftWall(Vec<(SectionId, LoftRim)>),
     /// A loft seam: the wall–wall edge through the vertices the skin
     /// paired, each with its section's id, in section order.
     LoftSeam(Vec<(SectionId, ProfileVertexRef)>),
@@ -1291,20 +1456,47 @@ pub enum RoleSeg {
     /// A vertex of an interior section: the section's id, and the
     /// profile vertex it lies on there.
     LoftSectionVertex(SectionId, ProfileVertexRef),
-    /// **One sub-arc piece of a loft entity**, composed AFTER the
+    /// **One sub-arc piece of a loft or screw sweep entity**, composed AFTER the
     /// segment that names the whole (`[LoftWall(..), SubArc(q)]` a face,
     /// `[RimEdge(..), SubArc(q)]` or `[LoftSectionEdge(..), SubArc(q)]`
     /// an edge): piece `q`, counting from zero along the segment, of a
     /// segment the loft cuts at its wall's sub-arc joints
     /// (`crates/sweep/README.md`, "Walls"). A segment of one piece
-    /// carries none.
+    /// carries none. A screw sweep cuts the segment that is all of its
+    /// loop, and no other, in two: its faces are `[Lateral(..), SubArc(q)]`.
     SubArc(u32),
-    /// **A sub-arc joint of a loft entity**, composed after the segment
+    /// **A sub-arc joint of a loft or screw sweep entity**, composed after the segment
     /// that names the whole, as [`RoleSeg::SubArc`]: the joint between
     /// pieces `q − 1` and `q`. After `LoftWall` it is the seam edge
-    /// between those two walls, after `RimEdge` the cap vertex, and
+    /// between those two walls (after `Lateral`, a screw's), after `RimEdge` the cap vertex, and
     /// after `LoftSectionEdge` the interior section's vertex.
     SubArcJoint(u32),
+    /// **A part of a loft entity between two struts**, composed after the
+    /// segment that names the whole by its pieces and before any
+    /// [`RoleSeg::SubArc`]: a wall, a rim edge or an interior section's
+    /// edge, by the strut it starts at and the one it ends at, walking the
+    /// loop on (`names/README.md`, N1). Where both are at vertices of every
+    /// section the entity lies on, the pieces alone name it and it carries
+    /// none.
+    Between(PartEnd, PartEnd),
+    /// **What of a loft lies at a strut that ends part way along a side**,
+    /// composed after the segment that names what the strut starts: after
+    /// `LoftWall` the seam, after `RimEdge` the cap vertex, and after
+    /// `LoftSectionEdge` the interior section's vertex.
+    AtStrut(StrutId),
+    /// **[`RoleSeg::AtStrut`] of a wrapped loft**, whose struts no list
+    /// numbers: at the strut where the sections face as this piece of this
+    /// one does. Where several sections have a piece that does, it is the
+    /// one of the least id.
+    AtFacing(SectionId, LoftFacing),
+    /// **The vertex where a loft's edge ends because the way its two
+    /// faces meet changes** (DESIGN `[topology.conventions]`), composed
+    /// after every segment that names the whole edge: which way the edge
+    /// turns there, a seam's from the first section on and a rim's or an
+    /// interior section's edge's the way its loop is walked. The edge's
+    /// pieces are named by their ends ([`Qualifier::Ends`]), as any
+    /// edge's are.
+    Turn(EdgeTurnTo),
     /// **One leg's piece of a path sweep entity**, composed after the
     /// extrude role that names the whole along the path:
     /// `[Lateral(..), Leg(k)]` the wall leg `k` sweeps, and
@@ -1331,8 +1523,9 @@ pub enum RoleSeg {
     /// A meridian vertex: the copy of a profile vertex on a wedge
     /// cap plane (partial) or the surviving meridian vertex (full).
     MeridianVertex(MeridianEnd, ProfileVertexRef),
-    /// A wedge cap face (partial revolve; `Start`/`End` only).
-    RevolveCap(MeridianEnd),
+    /// A wedge cap face (partial revolve; `Start`/`End` only), and the
+    /// region of the profile it is.
+    RevolveCap(MeridianEnd, RegionRef),
     /// An on-axis (pole) vertex at a profile vertex on the axis.
     Pole(ProfileVertexRef),
     /// The shared axis edge of a run of on-axis profile pieces
@@ -1342,11 +1535,11 @@ pub enum RoleSeg {
     // ---- Carried in from an input ----
     /// **An entity an operation carries in from an input** (DM4; N1):
     /// `read` is the variable the input slot holds and `of` the
-    /// entity's name in that variable's table. One segment serves a
-    /// union's and an intersect's members, a subtract's body kept and
-    /// each of its tools, and a
-    /// one-input operation's input (a shell's, a blend's); which seat a
-    /// read sits in is the node's to say, never the name's.
+    /// entity's name in that variable's table. One segment serves every
+    /// operation that gathers bodies: a union's, an intersect's and a
+    /// `⊔`'s members, and each of a cut's tools. The body that a cut, a
+    /// blend or a shell continues is not carried in: its names pass on as
+    /// they are ([`VerbatimEdge::Continued`]).
     ///
     /// The key is the read, never the inner name's minting node: a
     /// placement adds no name segment, so two members that are
@@ -1412,9 +1605,9 @@ pub enum RoleSeg {
     /// A vertex where two or more lines meet (N2): the RUN of those
     /// lines in name order, each a [`RunLine`]. A line is an edge cut at
     /// the vertex, edges that run flush on one line counted once, as
-    /// their `Merged` set; at a union it is also a seam through the
-    /// vertex whose two faces bound none of those edges, cited as a seam
-    /// edge is. Each carries its [`Sense`] against the closed bodies of
+    /// their `Merged` set; at a union, and where a cut united its tool's
+    /// parts, it is also a seam through the vertex whose two faces bound
+    /// none of those edges, cited as a seam edge is. Each carries its [`Sense`] against the closed bodies of
     /// the other entries' members. Vertices that share a run tie (N4).
     EdgeCrossing(Vec<RunLine>),
     /// An F7 merged face, an edge a boolean's output stage joined
@@ -1576,7 +1769,10 @@ pub enum RoleSeg {
     /// edge running off the rim (on a ladder rim, a cap meridian). Both
     /// arguments are needed, for the reason [`RoleSeg::BandSlit`]
     /// states: two rims at the two ends of one meridian segment each
-    /// cross that segment's seam, once per band.
+    /// cross that segment's seam, once per band. One band can cross one
+    /// line twice, at the two ends of the stretch it takes, so the
+    /// crossing carries the line's sense, as every crossing of a line by
+    /// a face does (N2). Crossings that share all three tie (N4).
     BandCross {
         /// The source edge the trimline crossed.
         edge: NameRef,
@@ -1587,6 +1783,9 @@ pub enum RoleSeg {
         /// carried across a cut names its face by the run alone
         /// (`sweep::blend::BlendNaming::bands`).
         band: Vec<StableName>,
+        /// The line's sense against the stretch the band takes: a
+        /// trimline cuts it, so it crosses and never touches.
+        sense: Sense,
     },
     /// The surviving piece of a source edge the band's trimline cut —
     /// on a ladder rim a cap meridian, on a ruled band a cap rim edge.
@@ -1624,8 +1823,7 @@ pub enum RoleSeg {
     // an upstream bump exactly as the blend segments do: the target's
     // names move, and these move with them. The outer wall is not
     // here — a survivor keeps its operand key and is named
-    // [`RoleSeg::From`], the blend's pass-through, because it IS
-    // the same entity carried through one op.
+    // as the operand names it, because it IS the same entity.
     /// **The cavity twin of a source entity**: the face, edge or
     /// vertex the inward offset minted for the named one. A designated
     /// face's own twin dies in the rim surgery and is never named; its
@@ -1633,18 +1831,40 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The annular rim a designated chart became**, named for the
+    /// **The rim at the opened face's outer boundary**, named for the
     /// FIRST face designated on that chart — the face the chart's
     /// members merged onto, whose own name vanishes with the merge.
     /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    ///
+    /// **The rule for a rim's faces**, written here alone. A name says which
+    /// outline the face stands at, read from the far side of its walls: the
+    /// one whose walls end in it (`topo::RimPlace`).
+    ///
+    /// - The face at the outer boundary, where that is one face, is the
+    ///   `Rim`, whole or cut short by a wall that rises beside it.
+    /// - The face at a hole and not at the outer boundary, where the opened
+    ///   face has one hole and that is one face, is the [`Self::HoleRim`],
+    ///   whole or cut short.
+    /// - Any other is a [`Self::RimStrip`], by its edges.
+    /// - The end of a wall that rises from the opened face's edge is no part
+    ///   of that face, and is a [`Self::WallEnd`] by its edges, always.
+    ///
+    /// So an edit that leaves no face at an outline, or several, takes the
+    /// name away, and what stands at another outline never gets it. The
+    /// count of an outline's faces decides whether it has a name, and never
+    /// which outline's a name is.
+    /// A name goes where its outline does: where walls rise from all of the
+    /// outer boundary but one side, the `Rim` is the face at that side, and
+    /// an edit that opens another side in its place takes it there.
     Rim(NameRef),
-    /// **The promoted rim of a designated face's HOLE**: the annulus
-    /// between a hole's boundary and its cavity twin, one per hole, in
-    /// the kernel's pairing order.
+    /// **The rim at the opened face's one hole** ([`Self::Rim`] has the
+    /// rule). On a chart that wraps between two boundaries it is the band at
+    /// the second.
     HoleRim {
         /// The first designated face of the chart the hole is in.
         of: NameRef,
-        /// The hole's index in the kernel's pairing order.
+        /// Always zero, as there is one hole: the field is in the hash of
+        /// every stored name.
         hole: u32,
     },
 
@@ -1680,6 +1900,36 @@ pub enum RoleSeg {
     /// (`names/README.md`, "A conventional vertex"), so its name cites
     /// no member, position or fold step, and it resolves to the edge.
     ConventionalVertex(NameRef),
+    /// **An entity of the part that this instance copies**, by its name in
+    /// the part, in the part's ids ([`crate::names::PlacedPart`]). The mark
+    /// says which copy, and nothing of where the copy went since.
+    OfPart(NameRef),
+
+    // ---- Shell (appended: a variant's index feeds a name's hash) ----
+    /// **Any other face of the rim** ([`Self::Rim`] has the rule), named for
+    /// the edges that bound it, a sorted set: an edge of the opened face by
+    /// its own name, and an edge of the hollow by its [`Self::Inner`].
+    RimStrip(Vec<StableName>),
+    /// **A vertex where the opened face's outline crosses the hollow's.**
+    RimCrossing {
+        /// The opened face's edge there.
+        edge: NameRef,
+        /// The source edge whose cavity twin crosses it. Where the inset made
+        /// one twin of several edges, their [`Self::Merged`] set, and where it
+        /// parted an edge's twin, that edge, whichever piece crosses.
+        hollow: NameRef,
+        /// Whether the opened face's outline, walked with the face on its
+        /// left, runs into the hollow's there: an arc can cross a line
+        /// twice.
+        enters: bool,
+    },
+    /// **The end of a wall that rises from the opened face's edge**, which
+    /// looks into the hollow: named as a [`Self::RimStrip`] is, for the
+    /// edges that bound it, whether the wall stands all the way round, a
+    /// pocket's, or along a part of the edge. On a void, whose hollow is round it,
+    /// the two change places: the rim is what the hollow covers past the
+    /// opened face, and this is what is left of the face itself.
+    WallEnd(Vec<StableName>),
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1741,14 +1991,10 @@ pub fn meridian_vertex(
     }
 }
 
-/// **The name a survivor of `node` takes**: [`RoleSeg::From`] the
-/// target's read `read` of the name `inner` it had in that variable's
-/// table — the single-operand pass-through a blend's shrunk support or
-/// a shell's outer wall wears one op later.
-///
-/// The kind is `inner`'s and cannot be anything else: a survivor is
-/// the same entity carried through one op, so the wrapper renames it
-/// without re-kinding it.
+/// **The name that the entity `inner` of a gathered body takes at
+/// `node`**: [`RoleSeg::From`] the read `read` that the body came through,
+/// as a union's member or a cut's tool. The kind is `inner`'s, since it is
+/// the same entity.
 #[must_use]
 pub fn carried(node: RecipeNodeId, read: VarId, inner: StableName) -> StableName {
     StableName {
@@ -1808,7 +2054,11 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
-        | RoleSeg::ConventionalVertex(_) => None,
+        | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::RimStrip(_)
+        | RoleSeg::RimCrossing { .. }
+        | RoleSeg::WallEnd(_)
+        | RoleSeg::OfPart(_) => None,
     }
 }
 
@@ -1851,37 +2101,46 @@ pub enum VerbatimEdge<'a> {
         /// The selection of the walls.
         walls: crate::VarId,
     },
+    /// Every entity that the operation keeps of the one body it changes
+    /// in place: a cut's, a fillet's, a chamfer's and a shell's. What it
+    /// makes, merges or divides is named at it, so which names come
+    /// through is the geometry's answer, as an [`Self::Intact`]'s is. The
+    /// result is a new body: a walk that asks whose body this is stops
+    /// here, and one that holds a name follows it to `body`.
+    Continued {
+        /// The body continued, `None` where the selection that says it is
+        /// no more.
+        body: Option<crate::VarId>,
+    },
     /// Every entity of the source, copied (D10 `[placement.placement]`):
     /// a [`Node::Place`](crate::node::Node::Place)'s copy of its
-    /// `source`, or an instance's copy of its part's product, whose
-    /// names are spelled in the part's ids and which no walk of this
-    /// document follows (`source` is `None`). The copy's own body row
-    /// is minted at the copying node.
+    /// `source`. The copy's own body row is minted at the copying node. An
+    /// instance's copy is none: it marks every name itself.
     Copied {
-        /// The source's read, `None` for an instance.
-        source: Option<crate::VarId>,
+        /// The source's read.
+        source: crate::VarId,
     },
 }
 
 impl VerbatimEdge<'_> {
     /// **The body read whose names the edge carries**: the split's
     /// target, the mirror's body, the body a draft's walls are selected
-    /// in, the copy's source. `None` for an instance, whose names are its
-    /// part's and are read in no body here, and for a draft whose walls
-    /// are no selection the document holds.
+    /// in, the body an operation continues, the copy's source. `None` for a
+    /// draft whose walls are no selection the document holds.
     #[must_use]
     pub fn carried_read(&self) -> Option<crate::VarId> {
         match *self {
             Self::Intact { target } => Some(target),
             Self::Reflected { body, .. } => Some(body),
-            Self::Drafted { body, .. } => body,
-            Self::Copied { source } => source,
+            Self::Drafted { body, .. } | Self::Continued { body } => body,
+            Self::Copied { source } => Some(source),
         }
     }
 }
 
-/// **The name-carrying edge `node` of `doc` is, if any**: a part's projection,
-/// a split's intact entities, a mirror's image, a drafted body's cells
+/// **The name-carrying edge `node` of `doc` is, if any**: a placement's copy,
+/// a split's intact entities, a mirror's image, a drafted body's cells,
+/// what a cut, a blend or a shell keeps of its body
 /// (N1's pass-through ops). Every other node
 /// is classified as re-minting what it carries.
 ///
@@ -1901,7 +2160,7 @@ impl VerbatimEdge<'_> {
 /// with what the evaluator actually passes through (`eval::wire`'s
 /// `wire_split`) — is held at runtime by
 /// `tests/names_verbatim_edge_evaluator.rs`, per edge over an evaluated
-/// corpus: an `Intact` or a `Drafted` node publishes both kinds, and a `None` node
+/// corpus: an `Intact`, a `Drafted` or a `Continued` node publishes both kinds, and a `None` node
 /// heads every row itself. Every node kind the corpus can evaluate is sampled
 /// with rows, except the kinds that publish none at all, which that
 /// suite names and holds at zero.
@@ -1925,10 +2184,23 @@ pub fn verbatim_edge<'n, P>(
                 .map(|select| doc.selected_body(select).read),
             walls: *walls,
         }),
-        Node::Place { source, .. } => Some(VerbatimEdge::Copied {
-            source: Some(source.read),
+        Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
+            Some(continued(doc, *selection))
+        }
+        Node::Shell { open, .. } => Some(match open {
+            crate::ShellOpen::Closed { target } => VerbatimEdge::Continued {
+                body: Some(target.read),
+            },
+            crate::ShellOpen::Faces(opening) => continued(doc, opening.faces),
         }),
-        Node::InstantiatePart { .. } => Some(VerbatimEdge::Copied { source: None }),
+        Node::Subtract { from, .. } => Some(VerbatimEdge::Continued {
+            body: Some(from.read),
+        }),
+        Node::Place { source, .. } => Some(VerbatimEdge::Copied {
+            source: source.read,
+        }),
+        // It marks every name of its copy with its own id.
+        Node::InstantiatePart { .. } => None,
         // A datum's frame has no cells to name.
         Node::Datum { .. } => None,
         Node::Profile(_)
@@ -1939,10 +2211,6 @@ pub fn verbatim_edge<'n, P>(
         | Node::HollowTube { .. }
         | Node::Loft { .. }
         | Node::Sweep { .. }
-        | Node::Fillet { .. }
-        | Node::Chamfer { .. }
-        | Node::Shell { .. }
-        | Node::Subtract { .. }
         | Node::Union { .. }
         | Node::Intersect { .. }
         | Node::Assemble { .. }
@@ -1950,6 +2218,16 @@ pub fn verbatim_edge<'n, P>(
         | Node::Space
         | Node::Measure { .. }
         | Node::Assertion(_) => None,
+    }
+}
+
+/// The edge of an operation that continues the body `selection` selects
+/// in.
+fn continued<P>(doc: &crate::doc::Doc<P>, selection: crate::VarId) -> VerbatimEdge<'static> {
+    VerbatimEdge::Continued {
+        body: doc
+            .selection(selection)
+            .map(|select| doc.selected_body(select).read),
     }
 }
 
@@ -1986,7 +2264,7 @@ pub fn verbatim_edge<'n, P>(
 /// compiler holds.
 macro_rules! name_free_seg {
     () => {
-        $crate::names::inert_seg!() | $crate::names::locator_seg!()
+        $crate::names::inert_seg!() | $crate::names::locator_seg!() | $crate::names::strut_seg!()
     };
 }
 
@@ -1996,27 +2274,29 @@ macro_rules! name_free_seg {
 macro_rules! inert_seg {
     () => {
         $crate::names::RoleSeg::OutputBody
-            | $crate::names::RoleSeg::Cap(_)
-            | $crate::names::RoleSeg::RevolveCap(_)
             | $crate::names::RoleSeg::SplitBody
             | $crate::names::RoleSeg::SectionFace
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
     };
 }
 
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
-/// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
-/// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
+/// [`ProfileVertexRef`] or a [`RegionRef`] DIRECTLY — the ones the emitters of the
+/// swept verbs mint (an extrude, a revolve, a loft, a sweep along a path or a
+/// screw; which of them is the minting node's to say), the ones `eval::anchor` re-anchors and the ones
 /// the whole-program edit's segment map moves. The other half of
 /// [`name_free_seg`]: none of them embeds a name. A variant that
 /// begins to carry a locator has to be added here or every rewrite
 /// walk stops compiling, which is the point.
 macro_rules! locator_seg {
     () => {
-        $crate::names::RoleSeg::Lateral(_)
+        $crate::names::RoleSeg::Cap(..)
+            | $crate::names::RoleSeg::RevolveCap(..)
+            | $crate::names::RoleSeg::Lateral(_)
             | $crate::names::RoleSeg::RimEdge(..)
             | $crate::names::RoleSeg::LateralEdge(_)
             | $crate::names::RoleSeg::CapVertex(..)
@@ -2024,6 +2304,8 @@ macro_rules! locator_seg {
             | $crate::names::RoleSeg::LoftSeam(_)
             | $crate::names::RoleSeg::LoftSectionEdge(..)
             | $crate::names::RoleSeg::LoftSectionVertex(..)
+            | $crate::names::RoleSeg::Between(..)
+            | $crate::names::RoleSeg::AtFacing(..)
             | $crate::names::RoleSeg::Band(_)
             | $crate::names::RoleSeg::BandRim(_)
             | $crate::names::RoleSeg::Meridian(..)
@@ -2033,9 +2315,115 @@ macro_rules! locator_seg {
     };
 }
 
+/// The [`RoleSeg`] variants that carry the id of a loft's strut and
+/// nothing else, the last part of [`name_free_seg`]: a rewrite between
+/// documents maps it ([`SegRewrite::strut`]).
+macro_rules! strut_seg {
+    () => {
+        $crate::names::RoleSeg::AtStrut(_)
+    };
+}
+
+impl RoleSeg {
+    /// **Whether a name pattern may leave this segment out**, `before` being
+    /// the one that it follows (`names/README.md`, N1): it says which piece a
+    /// name is ([`RoleSeg::is_piece`]), or which stretch of a seam or of a set
+    /// of flush edges. Such an edge states its ends wherever another shares its
+    /// line, divided or not (N2), so what a pattern of the seam finds does not
+    /// turn on what lies beside it.
+    pub(crate) fn left_out_after(&self, before: &Self) -> bool {
+        self.is_piece()
+            || matches!(self, Self::Fragment(Qualifier::Ends(_)))
+                && matches!(before, Self::Seam { .. } | Self::Merged(_))
+    }
+
+    /// **Whether this segment says which PIECE a name is**: a part of the
+    /// same thing that the segments before it name, of its kind and in its
+    /// role (`names/README.md`, N1). A name pattern may leave it out
+    /// ([`NamePat`](super::NamePat)'s `path`).
+    ///
+    /// - A joint, a strut's end and a turn are where a part ends, and no
+    ///   part. `names::words`' `cuts` asks the wider question, whether a
+    ///   segment is *said* of the whole before it, and so takes them in.
+    /// - Every wall and strut of a path sweep says its [`RoleSeg::Leg`], so
+    ///   there is no whole beside it, and a pattern that leaves the leg out
+    ///   finds none of them rather than some.
+    /// - [`RoleSeg::Fragment`] is relied on to tell a divided thing from a
+    ///   whole one, but after a seam or an edge's set
+    ///   ([`RoleSeg::left_out_after`])
+    ///   (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+    ///
+    /// Exhaustive, so that a new variant answers here.
+    pub(crate) fn is_piece(&self) -> bool {
+        match self {
+            Self::SubArc(_) | Self::Between(..) => true,
+            Self::OutputBody
+            | Self::Cap(..)
+            | Self::Lateral(..)
+            | Self::RimEdge(..)
+            | Self::LateralEdge(..)
+            | Self::CapVertex(..)
+            | Self::LoftWall(..)
+            | Self::LoftSeam(..)
+            | Self::LoftSectionEdge(..)
+            | Self::LoftSectionVertex(..)
+            | Self::SubArcJoint(..)
+            | Self::AtStrut(..)
+            | Self::AtFacing(..)
+            | Self::Turn(..)
+            | Self::Leg(..)
+            | Self::LegJoint(..)
+            | Self::Band(..)
+            | Self::BandRim(..)
+            | Self::Meridian(..)
+            | Self::MeridianVertex(..)
+            | Self::RevolveCap(..)
+            | Self::Pole(..)
+            | Self::AxisEdge(..)
+            | Self::From { .. }
+            | Self::Seam { .. }
+            | Self::Crossing { .. }
+            | Self::EdgeCrossing(..)
+            | Self::Merged(..)
+            | Self::Fragment(..)
+            | Self::SplitBody
+            | Self::SectionFace
+            | Self::SectionEdge { .. }
+            | Self::SplitFragment { .. }
+            | Self::CrossingVertex { .. }
+            | Self::OnToolVertex { .. }
+            | Self::BlendFace(..)
+            | Self::CornerFace(..)
+            | Self::TrimEdge { .. }
+            | Self::FootVertex { .. }
+            | Self::EndArc { .. }
+            | Self::Mitre { .. }
+            | Self::TurnFoot { .. }
+            | Self::BandFace(..)
+            | Self::BandTrim { .. }
+            | Self::BandFoot(..)
+            | Self::BandCross { .. }
+            | Self::BandCut(..)
+            | Self::BandSection { .. }
+            | Self::BandSlit { .. }
+            | Self::Inner(..)
+            | Self::Rim(..)
+            | Self::HoleRim { .. }
+            | Self::RimStrip(..)
+            | Self::RimCrossing { .. }
+            | Self::WallEnd(_)
+            | Self::Member { .. }
+            | Self::HostFoot { .. }
+            | Self::ConventionalVertex(..)
+            | Self::OfPart(..) => false,
+        }
+    }
+}
+
 pub(crate) use inert_seg;
 pub(crate) use locator_seg;
 pub(crate) use name_free_seg;
+pub(crate) use strut_seg;
 
 /// **What a rewrite of a role path does to each thing a segment
 /// carries** — the holes in the one walk [`RoleSeg::rewrite`]
@@ -2089,9 +2477,20 @@ pub(crate) trait SegRewrite {
         Ok(v)
     }
 
+    /// A region locator the segment carries directly; its member is
+    /// moved after this answers, as [`SegRewrite::edge`]'s is.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Self::Error> {
+        Ok(r)
+    }
+
     /// A segment that carries a profile locator ([`locator_seg`]),
     /// whole, before its locators are passed through
-    /// [`SegRewrite::edge`] and [`SegRewrite::vertex`].
+    /// [`SegRewrite::edge`], [`SegRewrite::vertex`] and
+    /// [`SegRewrite::region`].
     fn located(&mut self, seg: &RoleSeg) {
         let _ = seg;
     }
@@ -2106,6 +2505,14 @@ pub(crate) trait SegRewrite {
     ///
     /// The rewriter's own.
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error>;
+
+    /// The id of a loft's strut the segment carries directly. Required, as
+    /// [`SegRewrite::section`] is.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error>;
 
     /// What becomes of a name the segment carries ([`Carry`]), asked with
     /// where it is carried ([`Level`]): the node that spelled the name
@@ -2123,6 +2530,19 @@ pub(crate) trait SegRewrite {
     /// The rewriter's own.
     fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
         let _ = level;
+        Ok(Carry::Keep)
+    }
+
+    /// **What an instance marked** ([`RoleSeg::OfPart`]), at `instance`: a
+    /// name of its part, in the part's ids. It is kept, since no id of it
+    /// is this document's, whatever the ids say: a part and its host can
+    /// have minted one. A rewriter that takes a part's names over says so.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn marked(&mut self, instance: RecipeNodeId, of: &StableName) -> Result<Carry, Self::Error> {
+        let _ = (instance, of);
         Ok(Carry::Keep)
     }
 
@@ -2198,6 +2618,27 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         Ok(())
     }
 
+    /// What a wrapped loft's strut faces as, its locator through the
+    /// rewriter.
+    fn facing(&mut self, at: &LoftFacing) -> Result<LoftFacing, Stopped<'s, W::Error>> {
+        Ok(match at {
+            LoftFacing::Side(e) => LoftFacing::Side(self.edge(e.clone())?),
+            LoftFacing::ArcStart(e) => LoftFacing::ArcStart(self.edge(e.clone())?),
+            LoftFacing::ArcEnd(e) => LoftFacing::ArcEnd(self.edge(e.clone())?),
+            LoftFacing::Vertex(v) => LoftFacing::Vertex(self.vertex(v.clone())?),
+        })
+    }
+
+    /// Where a part of a loft entity ends, what it carries through the
+    /// rewriter.
+    fn part_end(&mut self, end: &PartEnd) -> Result<PartEnd, Stopped<'s, W::Error>> {
+        Ok(match end {
+            PartEnd::Vertex => PartEnd::Vertex,
+            PartEnd::Strut(s) => PartEnd::Strut(self.w.strut(*s).map_err(Stopped::Refused)?),
+            PartEnd::Facing(s, at) => PartEnd::Facing(self.section(*s)?, self.facing(at)?),
+        })
+    }
+
     /// `n` through the rewriter: `None` where it is kept.
     fn through_name(
         &mut self,
@@ -2222,12 +2663,27 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         read: Option<VarId>,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let level = Level {
-            at: self.at,
-            read,
-            name: n,
-        };
-        match self.w.carried(level).map_err(Stopped::Refused)? {
+        let carry = self.w.carried(Level { read, name: n });
+        self.taken(n, carry)
+    }
+
+    /// The name an instance marked, through the rewriter
+    /// ([`SegRewrite::marked`]): `None` where it is kept.
+    fn through_mark(
+        &mut self,
+        n: &'s StableName,
+    ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
+        let carry = self.w.marked(self.at, n);
+        self.taken(n, carry)
+    }
+
+    /// `n` as `carry` leaves it.
+    fn taken(
+        &mut self,
+        n: &'s StableName,
+        carry: Result<Carry, W::Error>,
+    ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
+        match carry.map_err(Stopped::Refused)? {
             Carry::Keep => Ok(None),
             Carry::Replace(next) => Ok(Some(next)),
             Carry::Descend => match (self.kept.get(n), &mut self.listing) {
@@ -2255,6 +2711,14 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
             self.indices(member)?;
         }
         Ok(v)
+    }
+
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Stopped<'s, W::Error>> {
+        let mut r = self.w.region(r).map_err(Stopped::Refused)?;
+        if let RegionRef::Drawn { member, .. } = &mut r {
+            self.indices(member)?;
+        }
+        Ok(r)
     }
 
     fn section(&mut self, s: SectionId) -> Result<SectionId, Stopped<'s, W::Error>> {
@@ -2393,16 +2857,26 @@ impl RoleSeg {
             w.w.located(self);
         }
         Ok(match self {
+            R::AtStrut(s) => R::AtStrut(w.w.strut(*s).map_err(Stopped::Refused)?),
             // Neither a locator nor a name: verbatim.
             inert_seg!() => self.clone(),
             // The locators.
+            R::Cap(c, r) => R::Cap(*c, w.region(r.clone())?),
+            R::RevolveCap(m, r) => R::RevolveCap(*m, w.region(r.clone())?),
             R::Lateral(run) => R::Lateral(run.try_map(|e| w.edge(e))?),
             R::RimEdge(c, run) => R::RimEdge(*c, run.try_map(|e| w.edge(e))?),
             R::LateralEdge(v) => R::LateralEdge(w.vertex(v.clone())?),
             R::CapVertex(c, v) => R::CapVertex(*c, w.vertex(v.clone())?),
             R::LoftWall(es) => R::LoftWall(
                 es.iter()
-                    .map(|(s, e)| Ok((w.section(*s)?, w.edge(e.clone())?)))
+                    .map(|(s, rim)| {
+                        let rim = match rim {
+                            LoftRim::Side(e) => LoftRim::Side(w.edge(e.clone())?),
+                            LoftRim::Within(e) => LoftRim::Within(w.edge(e.clone())?),
+                            LoftRim::Corner(v) => LoftRim::Corner(w.vertex(v.clone())?),
+                        };
+                        Ok((w.section(*s)?, rim))
+                    })
                     .collect::<Result<_, Stopped<'s, W::Error>>>()?,
             ),
             R::LoftSeam(vs) => R::LoftSeam(
@@ -2414,6 +2888,8 @@ impl RoleSeg {
             R::LoftSectionVertex(s, v) => {
                 R::LoftSectionVertex(w.section(*s)?, w.vertex(v.clone())?)
             }
+            R::Between(from, to) => R::Between(w.part_end(from)?, w.part_end(to)?),
+            R::AtFacing(s, at) => R::AtFacing(w.section(*s)?, w.facing(at)?),
             R::Band(run) => R::Band(run.try_map(|e| w.edge(e))?),
             R::BandRim(v) => R::BandRim(w.vertex(v.clone())?),
             R::Meridian(m, run) => R::Meridian(*m, run.try_map(|e| w.edge(e))?),
@@ -2473,6 +2949,10 @@ impl RoleSeg {
             },
             R::BlendFace(n) => R::BlendFace(rewrite_ref(n, w)?),
             R::ConventionalVertex(n) => R::ConventionalVertex(rewrite_ref(n, w)?),
+            R::OfPart(n) => R::OfPart(match w.through_mark(n.name())? {
+                Some(next) => NameRef::new(next),
+                None => n.clone(),
+            }),
             R::CornerFace(n) => R::CornerFace(rewrite_ref(n, w)?),
             R::TrimEdge { edge, support } => R::TrimEdge {
                 edge: rewrite_ref(edge, w)?,
@@ -2505,9 +2985,10 @@ impl RoleSeg {
                 support: *support,
             },
             R::BandFoot(n) => R::BandFoot(rewrite_ref(n, w)?),
-            R::BandCross { edge, band } => R::BandCross {
+            R::BandCross { edge, band, sense } => R::BandCross {
                 edge: rewrite_ref(edge, w)?,
                 band: rewrite_set(band, w)?,
+                sense: rewrite_sense(sense, w)?,
             },
             R::BandCut(n) => R::BandCut(rewrite_ref(n, w)?),
             R::BandSlit { edge, band } => R::BandSlit {
@@ -2519,6 +3000,17 @@ impl RoleSeg {
             R::HoleRim { of, hole } => R::HoleRim {
                 of: rewrite_ref(of, w)?,
                 hole: *hole,
+            },
+            R::RimStrip(v) => R::RimStrip(rewrite_set(v, w)?),
+            R::WallEnd(v) => R::WallEnd(rewrite_set(v, w)?),
+            R::RimCrossing {
+                edge,
+                hollow,
+                enters,
+            } => R::RimCrossing {
+                edge: rewrite_ref(edge, w)?,
+                hollow: rewrite_ref(hollow, w)?,
+                enters: *enters,
             },
             R::Member { at, of } => R::Member {
                 at: {
@@ -2584,43 +3076,47 @@ impl StableName {
         Ok(canonical::form(now))
     }
 
-    /// **What this name spells in its own document**, where the levels
-    /// `part` marks are another document's: the walk records each
-    /// level's node, every read a level carries, and what its profile
-    /// locators denote, and stops at each carried name `part` holds for.
-    ///
-    /// What a door asks of a name read where an instance is: a level
-    /// spelled in its part's ids carries the part's nodes, reads and
-    /// steps, which the part answers for, while every level around it is
-    /// the host's ([`crate::doc::ReadIn::spells`], which asks `part` of
-    /// this name too). This name is always recorded here.
-    pub(crate) fn spelled_outside(&self, part: &dyn Fn(Level<'_>) -> bool) -> SpelledIds {
+    /// **What this name spells in its own document**: each level's node,
+    /// every read that a level carries, and what its profile locators
+    /// denote. What stands under an instance's mark is its part's, which
+    /// answers for it. `minted` says which nodes the document minted
+    /// ([`crate::Doc::spells`]): a level of any other is not walked.
+    pub(crate) fn spelled(&self, minted: &dyn Fn(RecipeNodeId) -> bool) -> SpelledIds {
         let mut walk = Locators {
-            spelled: SpelledIds {
-                nodes: std::collections::BTreeSet::from([self.node]),
-                ..SpelledIds::default()
-            },
-            part,
+            spelled: SpelledIds::default(),
+            minted,
         };
-        let Ok(_) = self.clone().rewrite_path(&mut walk);
+        if minted(self.node) {
+            walk.spelled.nodes.insert(self.node);
+            let Ok(_) = self.clone().rewrite_path(&mut walk);
+        }
         walk.spelled
+    }
+
+    /// **The instance whose copy this names an entity of**, and the name
+    /// that its part has for it, in the part's ids; `None` for a name that
+    /// holds no mark. A piece that an operation cut of it is of it too.
+    #[must_use]
+    pub fn copied(&self) -> Option<(RecipeNodeId, &NameRef)> {
+        match self.path.first() {
+            Some(RoleSeg::OfPart(of)) => Some((self.node, of)),
+            _ => None,
+        }
     }
 }
 
-/// **A name carried in another's path**, with what says where it is
-/// read.
+/// **A name carried in another's path**, as a rewriter is asked of it
+/// ([`SegRewrite::carried`]).
 #[derive(Clone, Copy, Debug)]
-pub struct Level<'n> {
-    /// The node that spelled the name carrying it.
-    pub at: RecipeNodeId,
+pub(crate) struct Level<'n> {
     /// The read it was carried in from, for a [`RoleSeg::From`]'s.
-    pub read: Option<VarId>,
+    pub(crate) read: Option<VarId>,
     /// The name.
-    pub name: &'n StableName,
+    pub(crate) name: &'n StableName,
 }
 
 /// **The ids a name spells in its own document**
-/// ([`StableName::spelled_outside`]).
+/// ([`StableName::spelled`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SpelledIds {
     /// The node of every level walked, the outer name's among them.
@@ -2635,23 +3131,20 @@ pub(crate) struct SpelledIds {
 }
 
 impl SpelledIds {
-    /// Every authored step a walked level spells a piece of.
+    /// Every authored step a walked level spells a piece of, or the
+    /// region it opens.
     pub(crate) fn steps(&self) -> std::collections::BTreeSet<StepId> {
-        self.referents
-            .iter()
-            .flat_map(Referent::pieces)
-            .filter_map(|p| p.step())
-            .collect()
+        self.referents.iter().flat_map(Referent::steps).collect()
     }
 }
 
-/// The walk behind [`StableName::spelled_outside`]: every locator
+/// The walk behind [`StableName::spelled`]: every locator
 /// segment read whole for what it denotes ([`RoleSeg::referents`]),
-/// every carried name descended (its node and reads recorded) but
-/// those `part` marks, nothing rewritten.
+/// every carried name of a node that `minted` answers for descended (its
+/// node and reads recorded), nothing rewritten.
 struct Locators<'p> {
     spelled: SpelledIds,
-    part: &'p dyn Fn(Level<'_>) -> bool,
+    minted: &'p dyn Fn(RecipeNodeId) -> bool,
 }
 
 impl SegRewrite for Locators<'_> {
@@ -2662,16 +3155,20 @@ impl SegRewrite for Locators<'_> {
         Ok(s)
     }
 
+    fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
+        Ok(s)
+    }
+
     fn located(&mut self, seg: &RoleSeg) {
         self.spelled.referents.extend(seg.referents());
     }
 
     fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
-        Ok(if (self.part)(level) {
-            Carry::Keep
-        } else {
+        Ok(if (self.minted)(level.name.node) {
             self.spelled.nodes.insert(level.name.node);
             Carry::Descend
+        } else {
+            Carry::Keep
         })
     }
 
@@ -2698,9 +3195,10 @@ impl RoleSeg {
     /// **The profile pieces this segment's own locators rest on**: the
     /// run a swept wall, rim, meridian or axis edge is built over, the
     /// piece that starts at a corner it sits at, the pieces a loft
-    /// pairs; none for a segment that carries no locator. The cited
-    /// names a segment carries (a `From`'s, a `Merged` set's) are not
-    /// this segment's locators, and are not walked.
+    /// pairs; none for a cap, which is a region's ([`RegionRef`]), and
+    /// none for a segment that carries no locator. The cited names a
+    /// segment carries (a `From`'s, a `Merged` set's) are not this
+    /// segment's locators, and are not walked.
     #[must_use]
     pub fn pieces(&self) -> Vec<ProfileEdgeRef> {
         self.referents().iter().flat_map(Referent::pieces).collect()
@@ -2708,8 +3206,8 @@ impl RoleSeg {
 
     /// **What this segment's own profile locators denote** ([`Referent`]):
     /// a run-carrying segment its run, a vertex an extrude or a revolve
-    /// builds only at a corner that corner, a loft's pairings their
-    /// pieces; nothing for a segment that carries no locator. A segment
+    /// builds only at a corner that corner, a cap its region, a loft's
+    /// pairings their pieces; nothing for a segment that carries no locator. A segment
     /// added to [`RoleSeg`] is classified here or this stops compiling.
     fn referents(&self) -> Vec<Referent> {
         use RoleSeg as R;
@@ -2724,11 +3222,24 @@ impl RoleSeg {
             | R::BandRim(v)
             | R::MeridianVertex(_, v)
             | R::Pole(v) => vec![Referent::Corner(v.clone())],
-            R::LoftWall(es) => es.iter().map(|(_, e)| Referent::Piece(e.clone())).collect(),
+            R::Cap(_, r) | R::RevolveCap(_, r) => vec![Referent::Region(r.clone())],
+            R::LoftWall(rims) => rims
+                .iter()
+                .map(|(_, r)| Referent::Piece(r.piece()))
+                .collect(),
             R::LoftSectionEdge(_, e) => vec![Referent::Piece(e.clone())],
             R::LoftSeam(vs) => vs.iter().map(|(_, v)| Referent::Piece(v.piece())).collect(),
             R::LoftSectionVertex(_, v) => vec![Referent::Piece(v.piece())],
+            R::AtFacing(_, at) => vec![Referent::Piece(at.piece())],
+            R::Between(from, to) => [from, to]
+                .into_iter()
+                .filter_map(|end| match end {
+                    PartEnd::Facing(_, at) => Some(Referent::Piece(at.piece())),
+                    PartEnd::Vertex | PartEnd::Strut(_) => None,
+                })
+                .collect(),
             inert_seg!()
+            | strut_seg!()
             | R::From { .. }
             | R::Seam { .. }
             | R::Crossing { .. }
@@ -2758,7 +3269,11 @@ impl RoleSeg {
             | R::Rim(_)
             | R::HoleRim { .. }
             | R::Member { .. }
-            | R::ConventionalVertex(_) => Vec::new(),
+            | R::ConventionalVertex(_)
+            | R::RimStrip(_)
+            | R::RimCrossing { .. }
+            | R::WallEnd(_)
+            | R::OfPart(_) => Vec::new(),
         }
     }
 }
@@ -2767,7 +3282,11 @@ impl RoleSeg {
 /// PATTERN rather than a predicate.
 ///
 /// A union's value is a fold of the pair verb, so a fold table is a
-/// boolean table and this is the same list for both. Two matches
+/// boolean table and this is the same list for both. It is a list of what
+/// is minted, and in a fold's tables of what heads a name at all, since
+/// every operand enters a fold under a key ([`RoleSeg::From`]). The table
+/// that a cut publishes is no such table: a name that the cut passes on
+/// stands in it under the head that its maker gave it. Two matches
 /// classify segments by it and each does something different with the
 /// half it does recognize — the rewrite descends a name's head
 /// (`emit_union`'s `collapse`) and rebuilds its tail. Only the
@@ -2790,7 +3309,7 @@ impl RoleSeg {
 /// one.
 macro_rules! never_in_a_boolean_table {
     () => {
-        $crate::names::RoleSeg::Cap(_)
+        $crate::names::RoleSeg::Cap(..)
             | $crate::names::RoleSeg::Lateral(_)
             | $crate::names::RoleSeg::RimEdge(..)
             | $crate::names::RoleSeg::LateralEdge(_)
@@ -2801,13 +3320,17 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::LoftSectionVertex(..)
             | $crate::names::RoleSeg::SubArc(_)
             | $crate::names::RoleSeg::SubArcJoint(_)
+            | $crate::names::RoleSeg::Turn(_)
+            | $crate::names::RoleSeg::AtStrut(_)
+            | $crate::names::RoleSeg::Between(..)
+            | $crate::names::RoleSeg::AtFacing(..)
             | $crate::names::RoleSeg::Leg(_)
             | $crate::names::RoleSeg::LegJoint(_)
             | $crate::names::RoleSeg::Band(_)
             | $crate::names::RoleSeg::BandRim(_)
             | $crate::names::RoleSeg::Meridian(..)
             | $crate::names::RoleSeg::MeridianVertex(..)
-            | $crate::names::RoleSeg::RevolveCap(_)
+            | $crate::names::RoleSeg::RevolveCap(..)
             | $crate::names::RoleSeg::Pole(_)
             | $crate::names::RoleSeg::AxisEdge(_)
             | $crate::names::RoleSeg::SplitBody
@@ -2835,6 +3358,10 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
+            | $crate::names::RoleSeg::RimStrip(_)
+            | $crate::names::RoleSeg::RimCrossing { .. }
+            | $crate::names::RoleSeg::WallEnd(_)
+            | $crate::names::RoleSeg::OfPart(_)
     };
 }
 
@@ -2843,8 +3370,8 @@ pub(crate) use never_in_a_boolean_table;
 #[cfg(test)]
 mod tests {
     use super::{
-        EntityKind, MeridianEnd, NameRef, PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle,
-        StableName, band, band_rim, carried, meridian_vertex,
+        CapEnd, EntityKind, LoftRim, MeridianEnd, NameRef, PieceRole, ProfileEdgeRef, RegionRef,
+        RoleSeg, SectionCircle, StableName, band, band_rim, carried, meridian_vertex,
     };
     use crate::node::{RecipeNodeId, StepId};
 
@@ -3015,6 +3542,9 @@ mod tests {
             ) -> Result<crate::node::SectionId, Self::Error> {
                 Ok(s)
             }
+            fn strut(&mut self, s: crate::StrutId) -> Result<crate::StrutId, Self::Error> {
+                Ok(s)
+            }
             fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
                 Ok(crate::VarId::new(index.0.ordinal() + 1, index.0.digest()))
             }
@@ -3031,6 +3561,25 @@ mod tests {
         assert_eq!(moved, wall(to), "an edge's member index moves");
         let Ok(moved) = corner(from).rewrite_path(&mut Shift);
         assert_eq!(moved, corner(to), "a vertex's member index moves");
+        let caps = |at| {
+            let region = || RegionRef::Drawn {
+                step: StepId::new(0, 3),
+                member: vec![(at, 4)],
+            };
+            [
+                RoleSeg::Cap(CapEnd::End, region()),
+                RoleSeg::RevolveCap(MeridianEnd::End, region()),
+            ]
+            .map(|seg| StableName {
+                kind: EntityKind::Face,
+                node: N,
+                path: vec![seg],
+            })
+        };
+        for (old, new) in caps(from).into_iter().zip(caps(to)) {
+            let Ok(moved) = old.rewrite_path(&mut Shift);
+            assert_eq!(moved, new, "a cap's member index moves");
+        }
     }
 
     /// **A piece prints its member only where it has one**, so a piece
@@ -3072,7 +3621,7 @@ mod tests {
         let carried_wall = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), wall(1, 4));
         assert_eq!(
             carried_wall
-                .spelled_outside(&|_| false)
+                .spelled(&|_| true)
                 .steps()
                 .into_iter()
                 .collect::<Vec<_>>(),
@@ -3081,7 +3630,7 @@ mod tests {
         let [_, section] = edges();
         let section = band(N, section);
         assert!(
-            section.spelled_outside(&|_| false).steps().is_empty(),
+            section.spelled(&|_| true).steps().is_empty(),
             "a section has no step"
         );
     }
@@ -3126,8 +3675,11 @@ mod tests {
             ),
             (RoleSeg::Pole(v.clone()), vec![corner]),
             (
-                RoleSeg::LoftWall(vec![(section, piece(3))]),
-                vec![Referent::Piece(piece(3))],
+                RoleSeg::LoftWall(vec![
+                    (section, LoftRim::Side(piece(3))),
+                    (section, LoftRim::Corner(v.clone())),
+                ]),
+                vec![Referent::Piece(piece(3)), Referent::Piece(piece(4))],
             ),
             (
                 RoleSeg::LoftSectionEdge(section, piece(3)),
@@ -3155,13 +3707,67 @@ mod tests {
                 path: vec![seg.clone()],
             };
             let want: std::collections::BTreeSet<Referent> = want.into_iter().collect();
-            assert_eq!(name.spelled_outside(&|_| false).referents, want, "{seg:?}");
+            assert_eq!(name.spelled(&|_| true).referents, want, "{seg:?}");
             let outer = carried(RecipeNodeId::new(0, 9), crate::VarId::new(1, 9), name);
-            assert_eq!(
-                outer.spelled_outside(&|_| false).referents,
-                want,
-                "{seg:?}, carried"
-            );
+            assert_eq!(outer.spelled(&|_| true).referents, want, "{seg:?}, carried");
+        }
+    }
+
+    /// **What stands under an instance's mark is no name of this
+    /// document's**, though its ids be this document's: a rewriter does not
+    /// see it, and it spells nothing here. *Breaks if* a mark is descended
+    /// as any other carry is. The same name under a `Member` is seen.
+    #[test]
+    fn a_rewriter_keeps_what_stands_under_a_mark() {
+        struct Sees(Vec<RecipeNodeId>);
+        impl super::SegRewrite for Sees {
+            type Error = core::convert::Infallible;
+            fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
+                self.0.push(level.name.node);
+                Ok(super::Carry::Descend)
+            }
+            fn section(
+                &mut self,
+                s: crate::node::SectionId,
+            ) -> Result<crate::node::SectionId, Self::Error> {
+                Ok(s)
+            }
+            fn strut(
+                &mut self,
+                s: crate::node::StrutId,
+            ) -> Result<crate::node::StrutId, Self::Error> {
+                Ok(s)
+            }
+            fn index(&mut self, index: crate::VarId) -> Result<crate::VarId, Self::Error> {
+                Ok(index)
+            }
+        }
+        let inner = band_rim(N, edges()[0].start());
+        let [copy, outer] = [8, 9].map(|n| RecipeNodeId::new(0, n));
+        let under = |node, seg: RoleSeg| StableName {
+            kind: inner.kind,
+            node,
+            path: vec![seg],
+        };
+        let of = || NameRef::new(inner.clone());
+        let member = RoleSeg::Member {
+            at: Vec::new(),
+            of: of(),
+        };
+        for (seg, want) in [(RoleSeg::OfPart(of()), vec![copy]), (member, vec![copy, N])] {
+            let name = carried(outer, crate::VarId::new(1, 7), under(copy, seg));
+            let mut sees = Sees(Vec::new());
+            let Ok(same) = name.clone().rewrite_path(&mut sees);
+            // A level is asked again once what it carries is descended.
+            sees.0.sort();
+            sees.0.dedup();
+            let mut want = want;
+            want.sort();
+            assert_eq!((same, &sees.0), (name.clone(), &want));
+            let nodes: Vec<_> = name.spelled(&|_| true).nodes.into_iter().collect();
+            let mut want: Vec<_> = want.into_iter().chain([outer]).collect();
+            want.sort();
+            assert_eq!(nodes, want);
         }
     }
 

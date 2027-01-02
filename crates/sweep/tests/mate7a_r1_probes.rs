@@ -117,7 +117,7 @@ pub(crate) fn arch_revolved() -> sweep::Revolved<f64> {
 /// frame origin); the joint is where the cap is centred.
 pub(crate) fn arch_joints() -> (Point3<f64>, Point3<f64>) {
     let caps = sweep::revolved_caps(&arch_revolved()).expect("a windowed tube has caps");
-    (caps.start.origin, caps.end.origin)
+    (caps[0].start.origin, caps[0].end.origin)
 }
 
 fn plane_faces(body: &Body<f64>) -> Vec<(FaceKey, Point3<f64>, Vec3<f64>)> {
@@ -419,18 +419,19 @@ fn a_stem_window_reaching_over_a_loop_does_not_glue() {
         ("arch ∪ long", topo::union(&a, &long, Tol::witness())),
     ] {
         // The door's own stop on the pair, its cell budget, as the door
-        // row below pins it.
+        // row below pins it: the kernel's limit to a reader of the section.
         assert!(
             matches!(
                 &r,
-                Err(BooleanError::GermSectionUnbuilt {
+                Err(e @ BooleanError::GermSectionUnbuilt {
                     a_kind: geom::SurfaceKind::Torus,
                     b_kind: geom::SurfaceKind::Torus,
                     why: topo::SectionUnbuilt::Carry(geom_brep::CarryRefusal::March(
                         geom_brep::SsiError::CellBudget { .. }
                     )),
                     ..
-                })
+                }) if matches!(e.refusal(), Ok(geom_core::ladder::Refusal::Unsettled))
+                    && e.render(geom_brep::recourse::Reading::Build).ends_with(geom_core::KERNEL_LIMIT_RECOURSE)
             ),
             "{what}: the two tube walls refuse at their germs: {:?}",
             r.err()
@@ -513,7 +514,7 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
         section.tangency().is_none() && section.counted().is_some_and(|c| !c.is_empty()),
         "a transverse gap, its components listed"
     );
-    let got = geom_brep::torus_torus_ssi(&stem, &arch, section.pose().domain(), band);
+    let got = geom_brep::torus_torus_ssi(&stem, &arch, band);
     assert!(
         matches!(&got, Err(geom_brep::SsiError::CellBudget { .. })),
         "the door's stop on the lily's pair: {:?}",

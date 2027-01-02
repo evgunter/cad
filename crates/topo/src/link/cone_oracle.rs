@@ -16,6 +16,8 @@ test_utils::gated_to![
     "crates/topo/src/link.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom_core::test_support::RawEnds as _;
@@ -553,6 +555,184 @@ fn interval_readings_enclose_their_boxes_on_ninety_cones() {
         }
     }
     fail(label, &bad);
+}
+
+/// A link about `apex`, its faces' rays given, each face's in turn about its
+/// outward normal.
+fn boxed_link<T: Decide>(apex: [T; 3], fans: &[Vec<[T; 3]>]) -> Link<T> {
+    let v = |[x, y, z]: [T; 3]| Vec3::new(x, y, z);
+    let p0 = Point3::from_array(apex);
+    let sectors = fans
+        .iter()
+        .map(|f| {
+            FaceSector::planar(Sector {
+                outward: v(f[0]).cross(v(f[1])).normalize(),
+                apex: p0,
+                wedges: f.windows(2).map(|w| (p0 + v(w[0]), p0 + v(w[1]))).collect(),
+                closed: false,
+            })
+        })
+        .collect();
+    Link::of(p0, sectors).unwrap_or_else(|_| panic!("a link"))
+}
+
+/// The least over a boxed link of the exact segment, and at a member of it.
+fn least_and_a_members(
+    fans: impl Fn(
+        &dyn Fn([f64; 3], [f64; 3]) -> [Interval; 3],
+    ) -> ([Interval; 3], Vec<Vec<[Interval; 3]>>),
+    (a, b): ([f64; 3], [f64; 3]),
+) -> [Interval; 2] {
+    let hull = |p: [f64; 3], q: [f64; 3]| {
+        core::array::from_fn(|i| Interval::from_bounds(p[i].min(q[i]), p[i].max(q[i])))
+    };
+    let at = |of: &dyn Fn([f64; 3], [f64; 3]) -> [Interval; 3]| {
+        let (apex, fans) = fans(of);
+        let p = |q: [f64; 3]| Point3::from_array(hull(q, q));
+        boxed_link(apex, &fans)
+            .lowest_on((p(a), p(b)), band())
+            .expect("the segment reads")
+    };
+    // The member is at the first corner of each box.
+    [at(&hull), at(&|p, _| hull(p, p))]
+}
+
+fn opposite(v: [Interval; 3]) -> [Interval; 3] {
+    v.map(|c| -c)
+}
+
+/// **A lost tie of a ray is counted as a plane's is**: a right notch leaning
+/// on two edges with a box each, and an exact segment inside whose member's
+/// least is where a ray and another piece stand equally far. Red without the
+/// `drop` of a tie that has a ray.
+#[test]
+fn a_rays_lost_tie_is_in_the_least_over_a_boxed_notch() {
+    let segment = (
+        [
+            0.1645850926073625,
+            -0.5508232802027337,
+            -0.07940928618742751,
+        ],
+        [
+            -0.20927521187502404,
+            -0.8733684434008198,
+            0.4299047884636891,
+        ],
+    );
+    let [over, member] = least_and_a_members(
+        |of| {
+            let b0 = [-0.3622612084238123, 0.4739653432475839, 0.8025731557132467];
+            let b0 = of(b0, b0);
+            let b1 = of(
+                [-0.8851123639150327, 0.08330020949684745, -0.455588852123967],
+                [
+                    -0.8843788120010093,
+                    0.09494683283347952,
+                    -0.4659712849037656,
+                ],
+            );
+            let b2 = of(
+                [
+                    -0.2921351059288525,
+                    -0.8754095911829451,
+                    0.39063725967827106,
+                ],
+                [
+                    -0.28822923531166716,
+                    -0.8754095911829451,
+                    0.37472130341959276,
+                ],
+            );
+            let zero = Interval::from_bounds(0.0, 0.0);
+            (
+                [zero; 3],
+                vec![
+                    vec![b0, opposite(b1), opposite(b0), b1],
+                    vec![b1, b2],
+                    vec![b2, b0],
+                ],
+            )
+        },
+        segment,
+    );
+    assert!((member.lo() + 0.413_116).abs() < 1e-5, "{:e}", member.lo());
+    assert!(
+        over.lo() <= member.lo() && member.hi() <= over.hi(),
+        "[{:e}, {:e}] misses [{:e}, {:e}]",
+        over.lo(),
+        over.hi(),
+        member.lo(),
+        member.hi()
+    );
+}
+
+/// **An offset over a boxed wedge keeps its plane where the side of a ray is
+/// open**: an edge along `(2.5, 0, 1)` whose wall turns about it by a tenth on
+/// four metres, the wall's corners all to one side of the point the link is
+/// read at, and a point square off the edge a little to the other. Where the
+/// wall turns under the point its plane is nearer than the edge. Red where an
+/// open side behind the apex puts an enclosure off the wedge, and where the
+/// derivative over the box is the edge's alone.
+#[test]
+fn a_boxed_wedge_keeps_its_plane_where_the_side_is_open() {
+    let of = |v: [f64; 3], y: (f64, f64)| {
+        let e = |x| Interval::from_bounds(x, x);
+        [
+            e(v[0]),
+            Interval::from_bounds(v[1] + y.0, v[1] + y.1),
+            e(v[2]),
+        ]
+    };
+    let still = (0.0, 0.0);
+    // The edge up and down from its middle, the wall's far corners, and the
+    // other wall's.
+    let rays = |y: (f64, f64)| {
+        let (up, down) = (of([1.25, 0.0, 0.5], still), of([-1.25, 0.0, -0.5], still));
+        let (near, far) = (of([-2.75, 0.0, 0.5], y), of([-5.25, 0.0, -0.5], y));
+        let other = |z: f64| of([z * 2.5, -1.0, z], still);
+        let walls = [
+            vec![down, far, near, up],
+            vec![up, other(0.5), other(-0.5), down],
+        ];
+        (of([0.0; 3], still), walls)
+    };
+    // The point moved along the wall, where the edge and the wall differ.
+    let at = |y: (f64, f64)| {
+        let dual = |v: [Interval; 3], d: [f64; 3]| -> [Dual<Interval>; 3] {
+            core::array::from_fn(|i| Dual::new(v[i], Interval::from_bounds(d[i], d[i])))
+        };
+        let q = dual(of([0.02, 0.25, 0.008], still), [0.3, 0.1, 1.0]);
+        let (apex, fans) = rays(y);
+        let fans: Vec<Vec<_>> = fans
+            .iter()
+            .map(|f| f.iter().map(|&v| dual(v, [0.0; 3])).collect())
+            .collect();
+        boxed_link(dual(apex, [0.0; 3]), &fans)
+            .offset(Point3::from_array(q), band())
+            .expect("the point reads")
+    };
+    let over = at((-0.1, 0.1));
+    for y in [-0.1, -0.05, 0.0, 0.05, 0.1] {
+        let member = at((y, y));
+        assert!(
+            member.value.lo() > 0.0,
+            "outside the slab: {:e}",
+            member.value.lo()
+        );
+        for (what, box_, one) in [
+            ("offset", over.value, member.value),
+            ("derivative", over.deriv, member.deriv),
+        ] {
+            assert!(
+                box_.lo() <= one.lo() && one.hi() <= box_.hi(),
+                "the {what} at {y}: [{:e}, {:e}] misses [{:e}, {:e}]",
+                box_.lo(),
+                box_.hi(),
+                one.lo(),
+                one.hi()
+            );
+        }
+    }
 }
 
 /// **Beside a hole's short ray the offset reads its sign**: an octant
@@ -1731,4 +1911,186 @@ fn four_admissible_tangents_read_one_between_the_sides() {
         t.line(),
         t.notes.join("\n")
     );
+}
+
+/// **A least at an end moves as its end does, whichever root reads it**: a
+/// turned block's corner, a segment falling by some `1e-4` toward its top
+/// face and ending on the plane of a side one, whose crossing is a root
+/// within rounding of that end and reads the lower of the two on some
+/// turns. The derivative
+/// is the end's own motion off the top face. Red if a root's own tangent
+/// reaches the least: the crossing slides along the segment, which falls.
+#[test]
+fn a_least_at_an_end_moves_as_the_end_does() {
+    let b = band();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_end",
+        0x2468_ace0_1357_9bdf,
+    ));
+    let mut bad = Vec::new();
+    for i in 0..400 {
+        let turn = rot(&mut r);
+        let m = |v: V| turn[0] * v.x + turn[1] * v.y + turn[2] * v.z;
+        let link: Link<Dual<f64>> = corner(1.0).turned(turn).link();
+        let (yl, low) = (r.r(-0.8, -0.2), r.r(0.1, 0.3));
+        let high = low + 1e-4 * r.r(0.5, 2.0);
+        let q0 = m(Vec3::new(r.r(-0.9, -0.2), yl, high));
+        let q1 = m(Vec3::new(0.0, yl, low));
+        let (d0, d1) = (r.v(), r.v());
+        let want = d1.dot(m(z()));
+        match link.lowest_on((dp(q0, d0), dp(q1, d1)), b) {
+            Ok(g) if (g.value - low).abs() <= 1e-12 && (g.deriv - want).abs() <= 1e-9 => {}
+            got => bad.push(format!("#{i}: {got:?}, the end moves {want}")),
+        }
+    }
+    assert!(bad.is_empty(), "{} of 400:\n{}", bad.len(), bad.join("\n"));
+}
+
+/// **A tie's share does not move with the pieces it weighs**: a block's
+/// corner with its faces in the order `x, z, y`, a segment short beside the
+/// band's inverse where `x` and `y` tie and `z` stands a quarter of the
+/// band's zero off them, falling as `y` does. The tangent read is the first
+/// pair's, `x` and `z` at their share of a half. Red if the share's own
+/// tangent reaches the least: it is the moves over the run, and what the
+/// two offsets differ by, which the band alone bounds, does not cancel it.
+#[test]
+fn a_ties_share_is_held_as_its_root_is() {
+    let b = differences_band();
+    let eps = geom_core::tolerance::DEFAULT_EPS;
+    let link: Link<Dual<f64>> = corner_in_order([0, 2, 1]).link();
+    let mut r = Rng(test_utils::fuzz::pinned(
+        "link_cone_oracle_share",
+        0x0f1e_2d3c_4b5a_6978,
+    ));
+    let mut bad = Vec::new();
+    for i in 0..64 {
+        let run = eps * r.r(2e2, 2e3);
+        let mid = Vec3::new(-0.5, -0.5, -0.5 - 0.25 * eps);
+        let half = Vec3::new(run, -run, -run) * 0.5;
+        let (d0, d1) = (r.v(), r.v());
+        let moved = (d0 + d1) * 0.5;
+        let want = (moved.x + moved.z) * 0.5;
+        match link.lowest_on((dp(mid - half, d0), dp(mid + half, d1)), b) {
+            Ok(g) if (g.value + 0.5).abs() <= 1e-12 && (g.deriv - want).abs() <= 1e-6 => {}
+            got => bad.push(format!("#{i}, run {run:e}: {got:?}, the tie moves {want}")),
+        }
+    }
+    assert!(bad.is_empty(), "{} of 64:\n{}", bad.len(), bad.join("\n"));
+}
+
+// What a least carries at an enclosure, and what `f64` asks for it.
+
+/// `q` at a dual over an enclosure of no width, moving along `d`.
+fn di(q: V, d: V) -> Point3<Dual<Interval>> {
+    let i = |x: f64, d: f64| Dual::new(Interval::from_f64(x), Interval::from_f64(d));
+    Point3::new(i(q.x, d.x), i(q.y, d.y), i(q.z, d.z))
+}
+
+/// **At an enclosure a least with two sides holds both** (DESIGN
+/// `[scalars]`: at an `Interval` the tangent encloses the
+/// subdifferential): a block's corner and a segment level with its top
+/// face, one end rising as the other falls. The least falls at the same
+/// rate whichever way the ends are moved, so its subdifferential is
+/// `[−1, 1]`, in the face, off it and in the material. Red if one end's
+/// motion is handed out for the pair's.
+#[test]
+fn at_an_enclosure_a_plateau_holds_both_its_ends_motions() {
+    let link: Link<Dual<Interval>> = corner(1.0).link();
+    let mut bad = Vec::new();
+    for h in [0.0, 0.25, -0.125] {
+        for s in [z(), -z()] {
+            let (q0, q1) = (Vec3::new(-0.5, -0.25, h), Vec3::new(-0.25, -0.75, h));
+            let got = link
+                .lowest_on((di(q0, s), di(q1, -s)), differences_band())
+                .expect("reads");
+            let (lo, hi) = (got.deriv.lo(), got.deriv.hi());
+            if !(lo <= -1.0 && 1.0 <= hi) {
+                bad.push(format!(
+                    "height {h}, ends moved {s:?} and back: [{lo}, {hi}]"
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **At an enclosure a tie's root carries its own tangent to the least**:
+/// a block's corner and a segment whose least is where `x` and `z` tie,
+/// its ends of no width. The root rounds to an enclosure of some ulps, so
+/// no point of it is held fixed, and the least moves as its closed form
+/// does: what `Dual<f64>` reads is in it and neither face's own motion
+/// is. Red if such a root is held fixed, which reads one face's own.
+#[test]
+fn at_an_enclosure_a_tie_moves_as_its_root_does() {
+    let b = differences_band();
+    let at_f64: Link<Dual<f64>> = corner(1.0).link();
+    let at_box: Link<Dual<Interval>> = corner(1.0).link();
+    let (q0, q1) = (
+        Vec3::new(-0.31, -0.83, -0.12),
+        Vec3::new(-0.13, -0.77, -0.41),
+    );
+    let (d0, d1) = (Vec3::new(0.7, 0.1, -0.3), Vec3::new(-0.2, 0.3, 0.9));
+    let point = at_f64
+        .lowest_on((dp(q0, d0), dp(q1, d1)), b)
+        .expect("reads");
+    let held = at_box
+        .lowest_on((di(q0, d0), di(q1, d1)), b)
+        .expect("reads");
+    let t = (q0.z - q0.x) / ((q1.x - q0.x) - (q1.z - q0.z));
+    let moved = d0 + (d1 - d0) * t;
+    let (lo, hi) = (held.deriv.lo(), held.deriv.hi());
+    assert!(hi - lo < 1e-9, "[{lo}, {hi}] is wide");
+    assert!(
+        lo - 1e-12 <= point.deriv && point.deriv <= hi + 1e-12,
+        "[{lo}, {hi}] misses {}",
+        point.deriv
+    );
+    for alone in [moved.x, moved.z] {
+        assert!(
+            alone < lo - 1e-3 || hi + 1e-3 < alone,
+            "[{lo}, {hi}] is one face's own motion, {alone}"
+        );
+    }
+}
+
+/// **`f64` decides nothing for a tangent it does not carry, and a dual
+/// only for a candidate that can be the least**: the decisions a least
+/// makes at `f64` are the first ones it makes at a dual, in order, and the
+/// dual's are 48 more. Red if `f64` is asked which pieces are nearest the
+/// least, or a dual which are nearest a candidate past it (510 more). Asked of
+/// `least_along`, since the door leaves nothing on the record.
+#[test]
+fn at_f64_no_decision_is_asked_for_a_tangent() {
+    use geom_core::k_stats::Bracket;
+    let b = differences_band();
+    let (q0, q1) = (
+        Vec3::new(-0.31, -0.83, -0.12),
+        Vec3::new(-0.13, -0.77, -0.41),
+    );
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let at_f64: Link<f64> = corner(1.0).link();
+    let at_dual: Link<Dual<f64>> = corner(1.0).link();
+    let names = |log: Bracket| {
+        log.finish()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect::<Vec<_>>()
+    };
+    let log = Bracket::open();
+    at_f64.least_along((pt(q0), pt(q1)), b).expect("reads");
+    let value = names(log);
+    let log = Bracket::open();
+    at_dual
+        .least_along((dp(q0, still), dp(q1, still)), b)
+        .expect("reads");
+    let dual = names(log);
+    let more = dual.len().saturating_sub(value.len());
+    assert!(
+        (1..=100).contains(&more),
+        "a dual asks {} and f64 {}",
+        dual.len(),
+        value.len()
+    );
+    assert_eq!(dual[..value.len()], value[..]);
 }

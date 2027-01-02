@@ -20,6 +20,9 @@
 //! tangency at the points known on the wall and a corner at its reach, so
 //! it is in band. Every pose of the pit refuses.
 //!
+//! The convex cone is nowhere past any of these planes by more than `ε`, so
+//! it is whole on its one side at every pose, and no graze of it is read.
+//!
 //! The table is what the split returns for each pose at ε = 1e-9 and
 //! 1e-12, by the refusal's arm.
 
@@ -110,19 +113,12 @@ fn arm(got: &Result<topo::splitting::SplitResult<f64>, topo::splitting::SplitErr
 }
 
 /// The arm the table holds for `body` in pose `how` at turn `c` under
-/// normal sign `s`; it is the same at both ε.
+/// normal sign `s`; it is the same at both ε. The cone is nowhere past the
+/// plane, whatever the turn.
 fn tabled(body: &str, how: &str, c: f64, s: f64) -> &'static str {
-    let whole = if s > 0.0 {
-        "whole below"
-    } else {
-        "whole above"
-    };
     match (body, how) {
-        ("cone", "along") => whole,
-        ("cone", _) if c == 0.0 => whole,
-        // The wall beside the cone is in band at the far rim.
-        ("cone", _) if c.abs() == 0.05 => "Reduce(SliverSector",
-        ("cone", _) => "Join(UnpairedLooseEnds",
+        ("cone", _) if s > 0.0 => "whole below",
+        ("cone", _) => "whole above",
         ("pit", _) if c == 0.0 => "Reduce(KnifeEdge(KnifeEdge",
         _ => "Reduce(SliverSector",
     }
@@ -173,7 +169,7 @@ fn reads_its_table(
 }
 
 #[test]
-fn a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling() {
+fn a_plane_grazing_a_convex_cones_short_ruling_leaves_it_whole() {
     reads_its_table(
         "cone",
         oblique_cone(),

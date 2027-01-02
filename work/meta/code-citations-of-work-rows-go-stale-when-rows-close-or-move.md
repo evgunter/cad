@@ -56,3 +56,23 @@ citations. What it adds:
   its citations. Thirteen were found there, one inside an assertion string.
 - `docs/` cites closed rows too (`docs/DESIGN-FORK-LOG.md` among them), as
   history, which is allowed.
+
+## Left after the 2026-12-26 pass
+
+That pass re-pointed 47 citations of moved rows, in 41 files under
+`crates/`, `demos/` and `scripts/`. Five of the 47 name a row that is
+closed as well as moved: their path resolves now, and whether they should
+cite it was not judged. A count after it, over the `*.rs`, `*.py` and
+`*.toml` files of `crates/`, `demos/` and `tools/`, whole paths on one
+line only: 1630 name a row that is not closed, 399 a closed row, 88 an id
+that is nowhere under `work/`, and 12 a moved row. Still owed:
+
+- **The 12 moved ones.** Eleven are in files that other open branches were
+  editing: `m10_4_stackup_interval.rs`, `test_north_star.py`,
+  `topo/src/{chord_join,validate}.rs`, `topo/src/injective.rs` (three), and
+  `viewer/src/{blend,combine,nodes,session/select}.rs`. The twelfth is
+  inside an assertion's message, in `m10_9_r2_probes_interval.rs`. One more
+  is in a gate's data, `scripts/gates/unread-carrier-use.counts:9`.
+- **The 88 missing and the 399 closed**, which need reading one by one.
+- **The decision above**: which citations a check holds. Without one, moved
+  paths collect again.

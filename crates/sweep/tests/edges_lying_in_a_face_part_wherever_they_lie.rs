@@ -60,17 +60,10 @@ fn extrude_on(
     h: f64,
 ) -> AtRestBody<f64> {
     let profile = Profile::new(plane, loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body();
     finished(what, body, tol())
 }
 

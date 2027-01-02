@@ -237,8 +237,10 @@ const OPS: [(&str, Op); 3] = [
 
 /// The slab poses whose wall face the operation reads first, by ε and
 /// order: `x = 1 + dd` turned `t` about `y` leans `t` off the axis it
-/// runs along, and that tilt, levered across the operation's region
-/// (about `2.03·t`), reads in band of the face holding the axis, so the
+/// runs along, and that tilt, levered across the region the wall face and
+/// the cylinder's own faces can share (C3: read by its window along the
+/// wall's axis, about `1.118·t`; across the operation's region, which the
+/// pair was read over before, it was `2.03·t`), reads in band of the face holding the axis, so the
 /// pair's section, two rulings or a conic, is undecided
 /// (`geom_brep::SectionPoseRead::PlaneCylinderParallel`) before any end is read on the face read
 /// square, with the margin each reads. Every other pose and order
@@ -247,32 +249,32 @@ const WALL_FIRST: [(f64, &str, &str); 6] = [
     (
         1e-9,
         "WallTilt { dd: -5e-8 } t1e-9 ab",
-        "2.0307763945219517e-9",
+        "1.118034001749895e-9",
     ),
     (
         1e-9,
         "WallTilt { dd: -5e-8 } t1e-9 ba",
-        "2.0307763945219517e-9",
+        "1.118034001749895e-9",
     ),
     (
         1e-9,
         "WallTilt { dd: -1e-6 } t1e-9 ab",
-        "2.030775919522071e-9",
+        "1.1180340017498941e-9",
     ),
     (
         1e-9,
         "WallTilt { dd: -1e-6 } t1e-9 ba",
-        "2.030775919522071e-9",
+        "1.1180340017498941e-9",
     ),
     (
         1e-6,
         "WallTilt { dd: -5e-5 } t1e-6 ba",
-        "2.0307645242024e-6",
+        "1.1180469886997084e-6",
     ),
     (
         1e-6,
         "WallTilt { dd: -0.001 } t1e-6 ba",
-        "2.0302896443898143e-6",
+        "1.1180469877497084e-6",
     ),
 ];
 
@@ -343,7 +345,7 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
                         diag,
                     )) if wall_first.as_ref() == Some(&format!("{:?}", diag.margin))
                         && diag.predicate
-                            == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.erased())
+                            == geom_brep::SectionPoseRead::PlaneCylinderParallel.erased()
                 ) {
                     continue;
                 }
@@ -896,30 +898,13 @@ fn a_torus_section_read_square_off_its_centre_refuses_as_the_inputs() {
 
 /// **Off the torus's centre the square read's lever builds**: the face
 /// `y = 0.2` turned clearly off square, the union and the intersection
-/// valid at their volumes ([`torus_square_lever`]). Pinned red at 1e-12,
-/// where both refuse the ring homing on a spline edge
-/// (`work/green/main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12.md`).
-/// The row reads those two alone, so the pin names every stop it makes.
+/// valid at their volumes ([`torus_square_lever`]). At main's least ε the
+/// section's marched edge has more spans than one walk's budget.
 #[test]
 fn the_torus_square_lever_off_its_centre_builds_at_its_volumes() {
-    let eps = Tol::witness().eps();
-    let says = ["∪", "∩"].map(|op| {
-        format!(
-            "h0.2 turned off square, {op}: Join(BooleanJoin(RingHoming(Uncrossable(\
-             Uncrossable {{ loop: LoopKey(9v1), edge: EdgeKey(15v1), carrier: Spline }}))))"
-        )
-    });
-    test_utils::pinned_red::row(
-        eps,
-        &[test_utils::least_eps()],
-        "the torus square lever off its centre",
-        &says.iter().map(String::as_str).collect::<Vec<_>>(),
-        || {
-            let tol = Tol::witness();
-            let torus = square_torus(tol);
-            let mut wrong = Vec::new();
-            torus_square_lever(&torus, 0.2, tol, &mut wrong);
-            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-        },
-    );
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    torus_square_lever(&torus, 0.2, tol, &mut wrong);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

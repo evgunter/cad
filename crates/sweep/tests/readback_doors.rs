@@ -36,10 +36,7 @@ fn face_pose_reads_an_extruded_cap_plane() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -47,7 +44,7 @@ fn face_pose_reads_an_extruded_cap_plane() {
     // The top cap sits on the sketch plane translated by the
     // extrusion — z = 1, normal along +z. No literal was transcribed
     // to learn that.
-    let top = face_pose(&block.body, block.top).expect("a planar cap");
+    let top = face_pose(&block.body, block.regions[0].top).expect("a planar cap");
     assert_eq!(top.origin.z, 1.0);
     assert_eq!(top.axis.z, 1.0);
     // A plane fixes its in-plane reference direction; the triad is
@@ -63,10 +60,7 @@ fn vertex_point_reads_every_corner_of_a_block() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -87,10 +81,7 @@ fn edge_pose_reads_a_line_without_inventing_a_perpendicular() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -111,16 +102,13 @@ fn both_extrusion_caps_read_off_the_result_s_own_handles() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("it extrudes");
 
-    let bottom = face_pose(&block.body, block.bottom).expect("a planar cap");
-    let top = face_pose(&block.body, block.top).expect("a planar cap");
+    let bottom = face_pose(&block.body, block.regions[0].bottom).expect("a planar cap");
+    let top = face_pose(&block.body, block.regions[0].top).expect("a planar cap");
     assert_eq!(bottom.origin.z, 0.0);
     assert_eq!(top.origin.z, 2.0);
     // Each cap's chart normal points out of its own end: the door
@@ -143,7 +131,14 @@ fn both_loft_caps_read_off_the_result_s_own_handles() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let loft = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("it lofts");
+    let loft = loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("it lofts");
 
     let bottom = face_pose(&loft.body, loft.bottom).expect("a planar cap");
     let top = face_pose(&loft.body, loft.top).expect("a planar cap");

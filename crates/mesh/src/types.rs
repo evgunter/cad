@@ -208,6 +208,10 @@ pub enum TessellateError {
     /// - **The chart lane's walk** (a cylinder or cone face meshed as the
     ///   triangles between its two rows) lays no point and runs no
     ///   correction of its own.
+    /// - **A wall laid on the chart that it is straight along** is charged
+    ///   for how far its fit is off its screw, whatever the lattice
+    ///   (`nurbs_cert::Lean::charged`). A δ no greater than that charge is
+    ///   refused before the face is sized, with the charge as `bound`.
     CertificateExceeded {
         /// The face whose patch failed.
         face: FaceKey,
@@ -337,7 +341,9 @@ pub enum TessellateError {
     /// wound inward, as a closed manifold mesh, so it refuses. A valid
     /// body does not reach it; a trimmed face on an analytic chart whose
     /// `sense` disagrees with its loops does (a planar face winds by its
-    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
+    /// loops, and tier 3's planar check is the guard there:
+    /// `LoopRoleInverted`, or `LoopTurnUndecided`, `LoopTurnUncertified` or
+    /// `LoopEnclosesNothing` where a loop's turn is not read).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
@@ -526,6 +532,7 @@ impl TessellateError {
             ),
             Self::DomainUnread { cause, .. } => {
                 use topo::pcurves::{ChainSideStop, ChainSideUnread, RingPlacementError as R};
+                let ran_out;
                 let why = match **cause {
                     R::Gap(_) => {
                         "a loop of it has no lift in the face's chart: an edge of it \
@@ -577,10 +584,13 @@ impl TessellateError {
                              the outer loop reaches a point of the ring, or no reading \
                              parts them"
                         }
-                        ChainSideUnread::Stopped(ChainSideStop::Work) => {
-                            "where a ring of it lies against its outer loop is undecided: \
-                             the reading of the outer loop ran past its work bounds (a \
-                             boundary image whose box does not tighten)"
+                        ChainSideUnread::Stopped(ChainSideStop::Work(spent)) => {
+                            ran_out = format!(
+                                "where a ring of it lies against its outer loop is \
+                                 undecided: the reading of the outer loop stopped short, \
+                                 and {spent}"
+                            );
+                            &ran_out
                         }
                         ChainSideUnread::Stopped(ChainSideStop::NoWindow) => {
                             "where a ring of it lies against its outer loop is undecided: \
@@ -628,8 +638,8 @@ impl TessellateError {
                 "tessellate: a face's worst triangle certifies to only {bound:e} \
                  m of deviation against the requested δ = {requested:e} m — the \
                  conservative promise could not be established, and an \
-                 uncertified mesh is never shipped; this is a kernel-side defect \
-                 or degenerate geometry",
+                 uncertified mesh is never shipped; this is a kernel-side defect, \
+                 degenerate geometry, or a δ finer than the face's own fit",
             ),
             Self::Triangulation { .. } => f.write_str(
                 "tessellate: a face's constrained triangulation could not be built — \

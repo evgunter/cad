@@ -47,7 +47,6 @@
 
 use std::collections::HashSet;
 
-use geom::Surface;
 use geom_core::Point3;
 
 use crate::cert;
@@ -58,6 +57,12 @@ use crate::cert;
 /// added points refuses
 /// [`CertificateExceeded`](crate::types::TessellateError::CertificateExceeded).
 /// It is a budget, not a proof: nothing bounds the rounds a face needs.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a face that spends it on the body's first reading has the body read
+/// again with that face's edges a chord finer (`crate::tessellate`), so
+/// another count can give another mesh. Spent on the second reading, it
+/// refuses.
 ///
 /// The value is a margin and no derived bound. MEASURED, not held by a
 /// row: the suites' natural faces and the forced rows (`trimmed::tests`)
@@ -156,7 +161,7 @@ pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
 /// (`work/tesslane/the-corrections-point-rule-is-not-shown-better-than-a-centroid.md`
 /// has the grid and what limits it).
 pub(crate) fn point(
-    surface: &Surface<f64>,
+    at: impl Fn((f64, f64)) -> Point3<f64>,
     p: [Point3<f64>; 3],
     free: [bool; 3],
     middle: impl Fn(usize) -> (f64, f64),
@@ -164,8 +169,7 @@ pub(crate) fn point(
 ) -> (f64, f64) {
     let sag = |k: usize| {
         let (a, b) = (p[k], p[(k + 1) % 3]);
-        let (u, v) = middle(k);
-        let s = surface.eval(u, v);
+        let s = at(middle(k));
         ((s.x - geom::mid_param(a.x, b.x)).powi(2)
             + (s.y - geom::mid_param(a.y, b.y)).powi(2)
             + (s.z - geom::mid_param(a.z, b.z)).powi(2))
@@ -232,6 +236,7 @@ pub(crate) fn note_rounds(rounds: usize) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
+    use geom::Surface;
 
     thread_local! {
         /// A factor on the lane's analytic steps, its square on the
@@ -334,7 +339,7 @@ pub(crate) mod tests {
         let (s, uv, p) = triangle();
         let middle = |k: usize| chart_middle(&uv, k);
         let inside = || chart_centroid(&uv);
-        let at = |free: [bool; 3]| point(&s, p, free, middle, inside);
+        let at = |free: [bool; 3]| point(|(u, v)| s.eval(u, v), p, free, middle, inside);
         assert_eq!(at([true; 3]), middle(0), "the side that sags most");
         assert_eq!(
             at([false, true, true]),

@@ -103,10 +103,10 @@ fn door_pose(
             let beta = rng.range(-1.0, 1.0);
             let d = e * beta.cos() + g * beta.sin();
             (
-                geom::Surface::Cone {
-                    frame: frame(c, axis, m),
-                    half_angle: geom::HalfAngle::fixture(alpha),
-                },
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    frame(c, axis, m),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 c + g * s,
                 nu,
                 d,

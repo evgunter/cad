@@ -2,10 +2,12 @@
 id: a-cone-wedges-apex-corner-beside-two-moved-caps-is-read-as-a-pole
 kind: issue
 title: the axial door reads a cone wedge's apex corner, between the cone and two moved meridian caps, as the axis's pole, so a whole cone's wedge refuses to hollow
-status: open
+status: closed
 opened: 2026-10-28
 priority: P2
 cost: M
+closed: 2026-12-29
+pr: 12078
 ---
 
 
@@ -32,3 +34,12 @@ profile as well as a circle (the caps fix the radial line, the generator
 the station).
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+## Closed
+
+PR 12078: `cap_pair_corner` takes a line profile, and a corner at a cone's
+own apex reads its nappe off the faces of the wall
+(`offset_axial::at_its_apex`). Wedges of a quarter and of a third of a turn
+hollow, either way up, and so does a reflex one
+(`an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided`, PR
+12187).

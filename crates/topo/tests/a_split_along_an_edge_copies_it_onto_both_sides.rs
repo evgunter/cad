@@ -77,22 +77,19 @@ fn a_record_citing_an_edge_in_the_plane_lands_on_each_side() {
     }
 }
 
-/// **A split along a straight pinch the operand holds no record of
-/// passes tier 3, and its sides owe tier 3′ an edge–edge record.** Two
-/// unit bricks meeting along the line `x = y = 1`, split by `x = y`
-/// through that line. With the union's records kept, the pinch's record
-/// rides the split onto each side, and each side passes the census on its
-/// records. With them given up, each side holds two distinct edges on the
-/// pinch's segment and no record of them: the split records only two
-/// copies of one operand edge on one side, and the operand's two edges
-/// there are its own touch, which only the operand's record backs (Ev,
-/// `[ev]` PR 9330). Pinned at today's verdict: tier 3 passes on each such
-/// side, and the census refuses one unrecorded edge–edge overlap, which
-/// the split's tier 3′ gate will refuse
-/// (`work/heldrecords/the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime.md`).
+/// **A split along a straight pinch leaves each side holding a record of
+/// it, whether or not the operand held one.** Two unit bricks meeting along
+/// the line `x = y = 1`, split by `x = y` through that line. With the
+/// union's records kept, the pinch's record rides the split onto each side,
+/// citing the operand's (Ev, `[ev]` PR 9330), and the split decides nothing
+/// of it again. With them given up, nobody decided the pinch; the cut parts
+/// the material round both edges, so each side's gate reads the two against
+/// each other and records the touch as its own decision. Either way each
+/// side passes the census on its records. Red where a side holds the pinch
+/// unrecorded, or where the split cites itself for a touch the operand's
+/// record states.
 #[test]
-fn a_split_along_a_record_less_pinch_passes_tier_3_and_its_sides_owe_an_edge_edge_record() {
-    use topo::{CensusContact, ValidationError};
+fn a_split_along_a_pinch_leaves_each_side_its_record_kept_or_given_up() {
     let tol = Tol::witness();
     let at_rest = |b| topo::finish(b, tol).unwrap();
     let brick = |x, y| {
@@ -115,12 +112,12 @@ fn a_split_along_a_record_less_pinch_passes_tier_3_and_its_sides_owe_an_edge_edg
     let bare = at_rest(topo::Built::of(topo::FinishedBody::into_body(kept.clone())));
     let plane =
         topo::test_support::split_plane(Point3::new(1.0, 1.0, 0.0), Vec3::new(1.0, -1.0, 0.0), tol);
-    for (what, operand, owes) in [
+    for (what, operand, decides) in [
         ("records kept", &kept, false),
         ("records given up", &bare, true),
     ] {
         let r = split(operand, &plane, tol).unwrap();
-        for (side, part) in [("above", r.above), ("below", r.below)] {
+        for (at, side, part) in [(0, "above", r.above), (1, "below", r.below)] {
             let SplitPart::Body(body) = part else {
                 panic!("{what}, {side}: a side is empty");
             };
@@ -131,37 +128,21 @@ fn a_split_along_a_record_less_pinch_passes_tier_3_and_its_sides_owe_an_edge_edg
             );
             let census =
                 topo::validate_pseudomanifold(&*body, topo::FinishedBody::records(&body), tol);
-            if !owes {
-                assert_eq!(census, Ok(()), "{what}, {side}: tier 3′ on its records");
-                continue;
-            }
-            let errors = census.expect_err(&format!("{what}, {side}: the pinch is unrecorded"));
-            assert!(
-                matches!(
-                    errors.as_slice(),
-                    [ValidationError::UnrecordedContact {
-                        contact: CensusContact::EdgeEdgeOverlap { .. },
-                        ..
-                    }]
-                ),
-                "{what}, {side}: the census refuses the one unrecorded pair: {errors:?}"
-            );
+            assert_eq!(census, Ok(()), "{what}, {side}: tier 3′ on its records");
+            assert_eq!(body.bar(), topo::Bar::Tier3Prime, "{what}, {side}");
+            let read = &r.made[at];
+            assert_eq!(read.unread, vec![], "{what}, {side}: every pair is read");
+            assert_eq!(!read.rows.is_empty(), decides, "{what}, {side}: {read:?}");
         }
     }
 }
 
-/// **A plane grazing a drum's two circles states what it made of them.**
-/// The seamless drum (radius 0.5, height 1) split by `y = 0.5`, tangent
-/// to its wall along a ruling: a convex graze, so the plane cuts nothing
-/// and the drum lands whole on one side. Each circle is split at its
-/// tangency and joined whole again on that side. The split's lineage
-/// states each circle divided into its pieces, with the tangency vertex
-/// the cut decided between them, which a join killed and no section face
-/// holds. Red where the uncut split drops its edge pieces, or where an
-/// edge division names only vertices on a section face: the split then
-/// refuses the vertex the join killed, `FinishDesync::CellUnstated`.
+/// **A drum that a plane only grazes lands whole as it stands.** The
+/// seamless drum (radius 0.5, height 1) split by `y = 0.5`, tangent to its
+/// wall along a ruling: the drum is nowhere past the plane, so each circle is
+/// held by itself, undivided at its tangency.
 #[test]
-fn a_graze_states_each_circle_divided_at_its_tangency() {
+fn a_graze_of_a_whole_drum_divides_no_circle() {
     let tol = Tol::witness();
     let drum = topo::test_support::finished(
         "the drum",
@@ -181,19 +162,10 @@ fn a_graze_states_each_circle_divided_at_its_tangency() {
     assert_eq!(held, ["below"], "the drum lands whole below");
     let lineage = r.lineage();
     for e in circles {
-        match lineage.fate(Cell::Edge(e)) {
-            topo::Fate::Divided(d) => {
-                assert!(
-                    d.pieces.len() >= 2,
-                    "circle {e:?}: its pieces {:?}",
-                    d.pieces
-                );
-                assert!(
-                    d.minted.iter().any(|c| matches!(c, Cell::Vertex(_))),
-                    "circle {e:?}: the tangency vertex between its pieces, {d:?}"
-                );
-            }
-            other => panic!("circle {e:?}: divided at its tangency, got {other:?}"),
-        }
+        let fate = lineage.fate(Cell::Edge(e));
+        assert!(
+            matches!(fate, topo::Fate::Held(_)),
+            "circle {e:?}: {fate:?}"
+        );
     }
 }

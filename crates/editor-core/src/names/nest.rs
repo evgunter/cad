@@ -1,10 +1,11 @@
 //! **Every walk over a [`StableName`] carries its own stack.**
 //!
-//! A name nests one whole name per derivation level: a boolean's
-//! survivor holds its operand's name ([`RoleSeg::From`]), a pattern
-//! copy its master's ([`RoleSeg::Member`]), and so on down the chain.
-//! Nothing bounds the depth: a document of a thousand booleans nests
-//! its survivors a thousand deep.
+//! A name nests one whole name per derivation level: what a union
+//! keeps holds its member's name ([`RoleSeg::From`]), a pattern
+//! copy its master's ([`RoleSeg::Member`]), a wall that a cut makes its
+//! tool's, and so on down the chain. A body that a cut, a blend or a
+//! shell continues adds no level. Nothing bounds the depth all the same:
+//! a chain of a thousand unions nests its survivors a thousand deep.
 //! A walk that recursed once per level would need a stack proportional
 //! to that depth, and the smallest stack a door runs on (the wasm32
 //! build's one mebibyte) holds a few hundred levels at most.
@@ -308,7 +309,7 @@ fn reading() -> bool {
 }
 
 /// A name a segment holds: through a shared handle, or by value (the
-/// sets of [`RoleSeg::Merged`], [`RoleSeg::BandFace`] and the bands,
+/// sets of [`RoleSeg::Merged`], [`RoleSeg::BandFace`], [`RoleSeg::RimStrip`], [`RoleSeg::WallEnd`] and the bands,
 /// and a `Borders` qualifier's walls).
 #[derive(Clone, Copy)]
 pub(crate) enum Hold<'a> {
@@ -358,7 +359,8 @@ impl RoleSeg {
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
+            | RoleSeg::ConventionalVertex(n)
+            | RoleSeg::OfPart(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names(sense, f);
@@ -378,7 +380,12 @@ impl RoleSeg {
                 support: b,
             }
             | RoleSeg::EndArc { vertex: a, edge: b }
-            | RoleSeg::HostFoot { vertex: a, edge: b } => {
+            | RoleSeg::HostFoot { vertex: a, edge: b }
+            | RoleSeg::RimCrossing {
+                edge: a,
+                hollow: b,
+                enters: _,
+            } => {
                 f(Shared(a));
                 f(Shared(b));
             }
@@ -386,8 +393,16 @@ impl RoleSeg {
                 f(Shared(&l.line));
                 sense_names(&l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) => set.iter().for_each(|n| f(Owned(n))),
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::Merged(set)
+            | RoleSeg::BandFace(set)
+            | RoleSeg::RimStrip(set)
+            | RoleSeg::WallEnd(set) => set.iter().for_each(|n| f(Owned(n))),
+            RoleSeg::BandCross { edge, band, sense } => {
+                f(Shared(edge));
+                band.iter().for_each(|n| f(Owned(n)));
+                sense_names(sense, f);
+            }
+            RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter().for_each(|n| f(Owned(n)));
             }
@@ -419,7 +434,8 @@ impl RoleSeg {
             | RoleSeg::Rim(n)
             | RoleSeg::HoleRim { of: n, .. }
             | RoleSeg::Member { of: n, .. }
-            | RoleSeg::ConventionalVertex(n) => f(Shared(n)),
+            | RoleSeg::ConventionalVertex(n)
+            | RoleSeg::OfPart(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names_mut(sense, f);
@@ -439,7 +455,12 @@ impl RoleSeg {
                 support: b,
             }
             | RoleSeg::EndArc { vertex: a, edge: b }
-            | RoleSeg::HostFoot { vertex: a, edge: b } => {
+            | RoleSeg::HostFoot { vertex: a, edge: b }
+            | RoleSeg::RimCrossing {
+                edge: a,
+                hollow: b,
+                enters: _,
+            } => {
                 f(Shared(a));
                 f(Shared(b));
             }
@@ -447,10 +468,18 @@ impl RoleSeg {
                 f(Shared(&mut l.line));
                 sense_names_mut(&mut l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) => {
+            RoleSeg::Merged(set)
+            | RoleSeg::BandFace(set)
+            | RoleSeg::RimStrip(set)
+            | RoleSeg::WallEnd(set) => {
                 set.iter_mut().for_each(|n| f(Owned(n)));
             }
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, sense } => {
+                f(Shared(edge));
+                band.iter_mut().for_each(|n| f(Owned(n)));
+                sense_names_mut(sense, f);
+            }
+            RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter_mut().for_each(|n| f(Owned(n)));
             }
@@ -1859,20 +1888,31 @@ pub(super) mod tests {
             };
             vec![
                 R::OutputBody,
-                R::Cap(CapEnd::Start),
+                R::Cap(CapEnd::Start, crate::RegionRef::Section),
                 R::Lateral(e().into()),
                 R::RimEdge(CapEnd::End, e2().into()),
                 R::LateralEdge(v()),
                 R::CapVertex(CapEnd::Start, v()),
                 R::LoftWall(vec![
-                    (SectionId::new(1, 1), e()),
-                    (SectionId::new(2, 2), e2()),
+                    (SectionId::new(1, 1), LoftRim::Side(e())),
+                    (SectionId::new(2, 2), LoftRim::Side(e2())),
+                    (SectionId::new(3, 3), LoftRim::Corner(v())),
+                    (SectionId::new(4, 4), LoftRim::Within(e())),
                 ]),
                 R::LoftSeam(vec![(SectionId::new(1, 1), v())]),
                 R::LoftSectionEdge(SectionId::new(2, 2), e()),
                 R::LoftSectionVertex(SectionId::new(3, 3), v()),
                 R::SubArc(1),
                 R::SubArcJoint(2),
+                R::Between(PartEnd::Vertex, PartEnd::Strut(StrutId::new(5, 5))),
+                R::Turn(crate::names::EdgeTurnTo::Convex),
+                R::AtStrut(StrutId::new(6, 6)),
+                R::Between(
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::Side(e())),
+                    PartEnd::Facing(SectionId::new(1, 1), LoftFacing::ArcStart(e())),
+                ),
+                R::AtFacing(SectionId::new(2, 2), LoftFacing::ArcEnd(e2())),
+                R::AtFacing(SectionId::new(3, 3), LoftFacing::Vertex(v())),
                 R::Leg(3),
                 R::LegJoint(4),
                 R::Band(e().into()),
@@ -1885,7 +1925,13 @@ pub(super) mod tests {
                 R::RimEdge(CapEnd::Start, PieceRun::new(vec![e2(), e()]).unwrap()),
                 R::AxisEdge(PieceRun::new(vec![e(), e2()]).unwrap()),
                 R::MeridianVertex(MeridianEnd::End, v()),
-                R::RevolveCap(MeridianEnd::End),
+                R::RevolveCap(
+                    MeridianEnd::End,
+                    crate::RegionRef::Drawn {
+                        step,
+                        member: Vec::new(),
+                    },
+                ),
                 R::Pole(v()),
                 R::AxisEdge(e2().into()),
                 R::From {
@@ -1978,9 +2024,13 @@ pub(super) mod tests {
                 R::BandCross {
                     edge: r(a),
                     band: vec![b.clone()],
+                    sense: Sense::Through {
+                        entering: vec![r(b)],
+                    },
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
+                R::OfPart(r(a)),
                 R::BandSlit {
                     edge: r(b),
                     band: vec![a.clone(), b.clone()],
@@ -1988,6 +2038,13 @@ pub(super) mod tests {
                 R::Inner(r(a)),
                 R::Rim(r(b)),
                 R::HoleRim { of: r(a), hole: 4 },
+                R::RimStrip(vec![a.clone(), b.clone()]),
+                R::WallEnd(vec![b.clone(), a.clone()]),
+                R::RimCrossing {
+                    edge: r(a),
+                    hollow: r(b),
+                    enters: true,
+                },
                 R::Member {
                     at: vec![(crate::VarId::new(9, 9), 5)],
                     of: r(a),
@@ -2007,7 +2064,13 @@ pub(super) mod tests {
                 node: RecipeNodeId::new(0, node),
                 path,
             };
-            let leaf = |node: u64| named(EntityKind::Face, node, vec![RoleSeg::Cap(CapEnd::End)]);
+            let leaf = |node: u64| {
+                named(
+                    EntityKind::Face,
+                    node,
+                    vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
+                )
+            };
             let (x, y) = (leaf(1), leaf(2));
             let mut out = vec![x.clone(), y.clone()];
             for seg in every_segment!(&x, &y) {
@@ -2055,11 +2118,11 @@ pub(super) mod tests {
     /// The names under test, built by the corpus.
     mod ours {
         pub(super) use super::super::super::role::{
-            CapEnd, EntityKind, MeridianEnd, NameRef, PieceRole, PieceRun, ProfileEdgeRef,
-            ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine, SectionCircle, Sense,
-            StableName,
+            CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRole,
+            PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, RunLine,
+            SectionCircle, Sense, StableName,
         };
-        use crate::node::{RecipeNodeId, SectionId, StepId};
+        use crate::node::{RecipeNodeId, SectionId, StepId, StrutId};
 
         fn stamp_in_order(low: &NameRef, high: &NameRef) {
             let epoch = super::super::super::role::next_epoch().expect("an epoch");
@@ -2089,7 +2152,11 @@ pub(super) mod tests {
     }
 
     fn leaf(node: u64) -> StableName {
-        named(EntityKind::Face, node, vec![RoleSeg::Cap(CapEnd::End)])
+        named(
+            EntityKind::Face,
+            node,
+            vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
+        )
     }
 
     fn named(kind: EntityKind, node: u64, path: Vec<RoleSeg>) -> StableName {
@@ -2224,6 +2291,7 @@ pub(super) mod tests {
                 _ => RoleSeg::BandCross {
                     edge: NameRef::new(side.clone()),
                     band: vec![n],
+                    sense: Sense::Enters,
                 },
             };
             n = named(EntityKind::Face, level as u64 + 20, vec![seg]);
@@ -2396,9 +2464,7 @@ pub(super) mod tests {
                 of: r,
             };
             assert_eq!(
-                wrapped(piece, DEEP, 8, copy)
-                    .spelled_outside(&|_| false)
-                    .steps(),
+                wrapped(piece, DEEP, 8, copy).spelled(&|_| true).steps(),
                 [StepId::new(0, 7)].into(),
                 "the step at the foot of a chain of members"
             );
@@ -2469,7 +2535,7 @@ pub(super) mod tests {
             3,
             vec![RoleSeg::Merged((0..WIDE).map(member).collect())],
         );
-        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps());
+        let (steps, asked, levels) = counted(|| wide.spelled(&|_| true).steps());
         assert_eq!(steps.len(), WIDE, "every member's step");
         assert_eq!(
             levels,

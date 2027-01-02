@@ -44,6 +44,7 @@ pub(crate) fn cube_doc(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -286,7 +287,12 @@ fn a_two_index_read_picks_its_member() {
     let cube_cap = editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: cube,
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            cube,
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     for &(i, j, p) in &reads {
         let k = flat(i as usize, j as usize);
@@ -365,7 +371,7 @@ fn the_placers_admit_a_body_or_a_family_and_a_union_reads_a_family_whole() {
         doc,
         Node::Union {
             members: editor_core::Bodies::Spelled(vec![
-                editor_core::Spell::All(row.into()),
+                editor_core::Spell::all(row),
                 editor_core::Spell::One(cube.into()),
             ]),
         },

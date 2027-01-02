@@ -142,7 +142,7 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
             let measured = x0 == 0.3 && theta == 0.3 && Tol::witness().eps() == 1e-6;
             assert!(
                 measured
-                    && matches!(e, topo::BooleanError::Escalated { .. })
+                    && matches!(e, topo::BooleanError::Escalated(..))
                     && read.contains("SectorSide")
                     && read.contains(topo::SectorPairRead::FaceDeparture.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
@@ -295,6 +295,10 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// and a memo hit records none on any body but the cone. The pipe cut on a tilt's bytes are those of its
 /// section held on its arc: the same locus at a new phase, its K stream
 /// unchanged, 22 vertices, 40 triangles, 4 faces, volume 9.135495621.
+/// The rounded prism's and the washer's bytes were re-taken after PR 11713
+/// (a stored direction is a unit vector), as `d9_mesh_goldens`' were: the
+/// same positions, the triangles re-chosen or re-ordered, the streams
+/// unchanged.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -332,13 +336,17 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "ball less a slab turned 0.3",
             0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
-            0x3dfa_edbe_9086_00fc,
+            0x0c3b_cec1_9c20_b7be,
         ),
         (
             "pipe cut on a tilt",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
-            0x4a31_2b95_2160_7ee9,
+            // SECTCONE's PR 12113 value: a plane and a cylinder are read over
+            // their own region, so the tilted section starts at a new phase of
+            // the same locus. The K stream, the counts and the volume are
+            // unchanged; the bytes are the same at every ε.
+            0xbb49_940e_c95e_f3aa,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
@@ -419,6 +427,9 @@ fn obliquely_posed_washer() -> Body<f64> {
 /// on no coordinate line by form (`geom_brep::Pcurve::coordinate_line`
 /// reads structural zeros), the walk does not take the walls, and the
 /// chart lane lays its cylinder lattice on them. Pinned at ε 1e-9.
+/// The order in which a wall lists its triangles is in the bytes, and a
+/// moved last place in the frame can reorder them with every vertex and
+/// every triangle the same.
 #[test]
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
@@ -433,7 +444,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0x6873_b7ab_ee2e_1c12,
+        0x79b2_2a77_6faf_51d1,
         "the pinned bytes"
     );
 }

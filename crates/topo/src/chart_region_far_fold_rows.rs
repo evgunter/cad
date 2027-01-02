@@ -39,6 +39,7 @@ fn a_face_walked_from_a_far_stated_arc_reads_in_the_window_and_folds_onto_its_tw
             );
             if uv
                 .outer
+                .corners()
                 .iter()
                 .any(|p| !(window.0 - 1e-12..=window.1 + 1e-12).contains(&p.x))
             {
@@ -50,7 +51,7 @@ fn a_face_walked_from_a_far_stated_arc_reads_in_the_window_and_folds_onto_its_tw
                     face,
                     &twin,
                     face,
-                    super::CarrierPremise::Decided,
+                    super::CarrierPremise::Decided(crate::Facing::Opposite),
                     band
                 ),
                 Ok(ChartOverlap::PositiveArea),

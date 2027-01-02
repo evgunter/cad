@@ -11,19 +11,23 @@
 
 use geom::Curve3;
 use geom_core::{Point3, Real, Vec3};
-use topo::{FaceKey, VertexKey};
+use topo::{EdgeKey, FaceKey, VertexKey};
 
+use super::seam::Seam;
 use super::trihedron::Trihedron;
 
 /// **What a band's plane end face cuts from it**: a chord from a plane
-/// band, and from a cylinder band the kind [`cap_transverse`] picked —
-/// one kind per configuration (D3).
+/// band, from a cylinder band the kind [`cap_transverse`] picked, and
+/// from a band about a circular rim, whose end face holds the rim's
+/// axis, the ball's circle or a frustum's generator — one kind per
+/// configuration (D3).
 ///
 /// [`cap_transverse`]: super::battery::cap_transverse
 #[derive(Clone, Debug)]
 pub enum EndSection<T: Real> {
-    /// A plane band's (the chamfer's) section, at any angle: the
-    /// straight chord between the feet.
+    /// A chamfer's section, the straight chord between the feet: a
+    /// strip's by a plane at any angle, a frustum's by a plane through
+    /// its axis.
     Chord,
     /// The end face is perpendicular to the spine: the section is the
     /// circle of the band's radius about the spine's crossing, a circle
@@ -37,6 +41,37 @@ pub enum EndSection<T: Real> {
     /// cosine of the tilt, along the tilt's trace. The plan carries it
     /// to the spine's crossing.
     Ellipse(Curve3<T>),
+}
+
+/// **The ends predicate 6 cut off**, each the end at one vertex of one
+/// link. A vertex may end several links and cut off only some of them (a
+/// ruled link meets its cap at a corner whose rims are requested too), so
+/// an end is read by its link and its vertex together.
+#[derive(Clone, Debug)]
+pub struct CutOffs<T: Real>(Vec<(EdgeKey, VertexKey, EndSection<T>)>);
+
+impl<T: Real> CutOffs<T> {
+    pub(super) fn none() -> Self {
+        Self(Vec::new())
+    }
+
+    pub(super) fn push(&mut self, link: EdgeKey, vertex: VertexKey, section: EndSection<T>) {
+        self.0.push((link, vertex, section));
+    }
+
+    /// The section the end of `link` at `vertex` is cut off in, `None`
+    /// where that end is no cut-off.
+    pub fn at(&self, link: EdgeKey, vertex: VertexKey) -> Option<&EndSection<T>> {
+        self.0
+            .iter()
+            .find(|(e, v, _)| (*e, *v) == (link, vertex))
+            .map(|(_, _, section)| section)
+    }
+
+    /// Every cut-off end, its link's edge first.
+    pub fn iter(&self) -> impl Iterator<Item = &(EdgeKey, VertexKey, EndSection<T>)> {
+        self.0.iter()
+    }
 }
 
 /// **A turn predicate 6 admitted**: two of a trivalent vertex's three
@@ -80,6 +115,9 @@ pub struct TurnMeet<T: Real> {
     pub out: [Vec3<T>; 2],
     /// Where the two bands' trimlines on `shared` cross.
     pub crossing: Point3<T>,
+    /// The bands' seam where a band goes about a circular rim, `None`
+    /// where both are straight and the mitre lies in a plane.
+    pub seam: Option<Seam<T>>,
 }
 
 /// **How a turn's mitre meets its third edge** ([`Turn::run_out`]).
@@ -176,11 +214,37 @@ pub(super) enum BandEnd<T: Real> {
     /// corner, the odd band cut off in `E` and the pair's link through
     /// it.
     Patch(Option<MixedVertex>),
+    /// All three edges of a trivalent vertex requested, a circular rim
+    /// among them: the corner patch over a round wall.
+    RoundPatch(Box<RoundCorner<T>>),
     /// One edge requested: cut off in the section its end face cuts.
     CutOff(EndSection<T>),
     /// Two edges requested: the turn, mitred or overrun as its
     /// [`Turn::run_out`] says.
     Turn(Box<Turn<T>>),
+}
+
+/// **A corner with a round rim predicate 6 admitted with all three edges
+/// requested**: two rims of one plane face, at least one circular, and the
+/// edge between their walls, square to that face, all rounding one way.
+///
+/// The ball at rest there touches the face where the two rims' trims
+/// cross, so its centre stands one radius below that crossing, and each of
+/// the three bands ends on a great circle of it.
+#[derive(Clone, Debug)]
+pub struct RoundCorner<T: Real> {
+    /// The corner's vertex.
+    pub vertex: VertexKey,
+    /// The plane face the two rims share.
+    pub shared: FaceKey,
+    /// The ball's foot on that face: the two rims' trims' crossing.
+    pub foot: Point3<T>,
+    /// The two walls, each with the ball's foot on it.
+    pub walls: [(FaceKey, Point3<T>); 2],
+    /// The ball's centre at rest.
+    pub centre: Point3<T>,
+    /// The turn that the two rims make there without the third edge.
+    pub turn: Turn<T>,
 }
 
 /// **A mixed corner predicate 6 admitted with all three edges

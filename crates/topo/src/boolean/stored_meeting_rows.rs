@@ -103,7 +103,7 @@ fn stored<T: Decide + AtRestPolicy>(
     let mut out = vec![cut(a, edge)];
     if let super::StandsOn::OnEdge(on, _) = at {
         assert!(on_edge.is_some(), "the boundary edge's own parameter");
-        let held = (p, on_edge);
+        let held = (p, on_edge, None);
         super::split_other_at_point(b, Operand::B, on, held, by, band(), tol, acc).unwrap();
         out.push(cut(b, on));
     }
@@ -233,7 +233,7 @@ fn rims_touching<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
             record.certified().unwrap(),
             &glue,
             band(),
-            (refused, &|_, diag| panic!("the boundary reads: {diag:?}")),
+            (refused, &|asked| panic!("the boundary reads: {asked:?}")),
         )
         .unwrap()
     };

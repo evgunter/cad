@@ -169,11 +169,11 @@ fn hollow_torus_carries_its_cavity() {
     assert_eq!(t.body.solids().count(), 1);
     assert_eq!(t.body.shells().count(), 2, "outer boundary + the cavity");
     assert_eq!(t.cavities.len(), 1);
-    assert_ne!(t.cavities[0].shell, t.shell);
+    assert_ne!(t.cavities[0].shell, t.regions[0].shell);
     let cavity = t.body.get_shell(t.cavities[0].shell).unwrap();
-    let outer = t.body.get_shell(t.shell).unwrap();
-    assert_eq!(cavity.solid, t.solid);
-    assert_eq!(outer.solid, t.solid);
+    let outer = t.body.get_shell(t.regions[0].shell).unwrap();
+    assert_eq!(cavity.solid, t.regions[0].solid);
+    assert_eq!(outer.solid, t.regions[0].solid);
     assert_eq!(cavity.faces.len(), 2, "the cavity is a two-wall torus");
     assert_eq!(outer.faces.len(), 2);
 
@@ -459,9 +459,9 @@ mod certified {
 
     use crate::common::interval::{iv, p3, v3};
 
-    fn encloses(value: Interval, pad: f64, exact: f64, what: &str) {
-        let lo = geom_core::test_support::RawEnds::lo(value) - pad;
-        let hi = geom_core::test_support::RawEnds::hi(value) + pad;
+    fn encloses(value: Interval, exact: f64, what: &str) {
+        let lo = geom_core::test_support::RawEnds::lo(value);
+        let hi = geom_core::test_support::RawEnds::hi(value);
         assert!(lo <= exact && exact <= hi, "{what}: {exact} ∈ [{lo}, {hi}]");
     }
 
@@ -498,14 +498,12 @@ mod certified {
         )
         .expect("mass properties");
         encloses(
-            m.enclosure.volume,
-            m.enclosure.volume_pad,
+            m.enclosure.volume_bracket(),
             2.0 * PI * PI * R * (OUTER * OUTER - INNER * INNER),
             "volume",
         );
         encloses(
-            m.enclosure.surface_area,
-            m.enclosure.area_pad,
+            m.enclosure.area_bracket(),
             4.0 * PI * PI * R * (OUTER + INNER),
             "area",
         );
@@ -546,8 +544,7 @@ mod certified {
         )
         .expect("mass properties");
         encloses(
-            m.enclosure.volume,
-            m.enclosure.volume_pad,
+            m.enclosure.volume_bracket(),
             (T1 - T0) * R * PI * (OUTER * OUTER - INNER * INNER),
             "volume",
         );

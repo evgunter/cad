@@ -81,10 +81,16 @@ pub fn prism() -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect::<Vec<_>>();
-    sweep::loft_body::<f64>(&[square(), square()], &places, 1, Tol::witness())
-        .expect("the square prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[square(), square()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square prism lofts")
+    .body
+    .into_body()
 }
 
 /// What the offset fit of a [`twisted_loft`]`(0.3)` saddle wall reaches
@@ -144,8 +150,14 @@ pub fn twisted_lofted(theta: f64) -> Lofted<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
-    sweep::loft_body::<f64>(&[square, rotated], &places, 1, Tol::witness())
-        .expect("the twisted square lofts")
+    sweep::loft_body::<f64>(
+        &[square, rotated],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the twisted square lofts")
 }
 
 /// The box `[0,2]² x [0,1]` — planar faces and `Line` carriers
@@ -358,7 +370,7 @@ pub fn with_spline_cap(
                     geom_brep::Pcurve::iso_line_for_tests([p0.x, p0.y], [pl.x, pl.y])
                         .expect("a box edge's image on its face is a row or a column"),
                 ),
-                carrier: curve.carrier().clone(),
+                carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
                 param_start,
                 param_end,
             },
@@ -583,7 +595,7 @@ pub fn try_approx_walls(
         let (param_start, param_end) = re.params();
         let spec = EdgeCurveSpec {
             description: re.restated_description(),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -655,7 +667,7 @@ pub fn reattach_certifies_at(body: &Body<f64>, edge: EdgeKey, eps: f64) -> bool 
     let (param_start, param_end) = curve.params();
     let spec = EdgeCurveSpec {
         description: curve.restated_description(),
-        carrier: curve.carrier().clone(),
+        carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
         param_start,
         param_end,
     };
@@ -686,12 +698,11 @@ pub fn reattach_certifies_at(body: &Body<f64>, edge: EdgeKey, eps: f64) -> bool 
 /// - outward at ε ≤ 1e-9: the old seam's middle settles onto the section
 ///   outside the fit's window, so the moved fit no longer meets the held
 ///   wall there (`NoBranch`);
-/// - outward at ε = 1e-6, where `d` is far inside ε: on the loft the
-///   boundary pass refuses as inward; on the prism the middle settles
-///   inside and the trace loses the section at the side, one seam with
-///   no crossing to end at (`CrossingUnmatched`), the other by the
-///   step-progress decision (`Escalated { StepProgress }`).
-pub fn assert_seam_verdict(name: &str, curved: bool, d: f64, e: &topo::ReplaceFaceError<f64>) {
+/// - outward at ε = 1e-6, where `d` is far inside ε: the middle settles
+///   inside and the trace loses the section at the side, a seam with no
+///   crossing to end at (`CrossingUnmatched`), or by the step-progress
+///   decision (`Escalated { StepProgress }`), as one of the prism's does.
+pub fn assert_seam_verdict(name: &str, d: f64, e: &topo::ReplaceFaceError<f64>) {
     use geom_brep::{SsiError, TraceDecision};
     use topo::SectionVerdict;
     let topo::ReplaceFaceError::EdgeSection {
@@ -708,7 +719,7 @@ pub fn assert_seam_verdict(name: &str, curved: bool, d: f64, e: &topo::ReplaceFa
     };
     let eps = Tol::witness().eps();
     let traced = |want: &dyn Fn(&SsiError) -> bool| matches!(verdict, SectionVerdict::FromMiddle(ssi) if want(ssi));
-    let ok = if d < 0.0 || (curved && eps > 1e-8) {
+    let ok = if d < 0.0 {
         traced(&|ssi| matches!(ssi, SsiError::PairBoundaryUnresolved { .. }))
     } else if eps > 1e-8 {
         traced(&|ssi| {

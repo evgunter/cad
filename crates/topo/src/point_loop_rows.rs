@@ -100,11 +100,19 @@ fn carriers() -> Vec<Carried> {
             [p(1.0, 0.0, 0.0), p(0.0, 1.0, 0.4)],
         ),
         (
-            "cone",
-            Surface::Cone {
+            "elliptic cylinder",
+            Surface::EllipticCylinder {
                 frame: frame(),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                section: geom::SectionAxes::fixture(1.0, 0.5, geom_core::Tol::witness()),
             },
+            [p(1.0, 0.0, 0.0), p(0.0, 0.5, 0.4)],
+        ),
+        (
+            "cone",
+            Surface::Cone(geom::Cone::at_apex(
+                frame(),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             [p(slope, 0.0, 1.0), p(0.0, 2.0 * slope, 2.0)],
         ),
         (
@@ -170,7 +178,7 @@ fn refused_by_every_area_reader(
     assert_eq!(view.area_loops().err(), Some(no), "{what}: the facet");
     let refusal = crate::solid_contain::no_outline(no);
     assert_eq!(
-        crate::region::boundary(body, face, &[]).err(),
+        crate::region::boundary::<crate::read_as::AsStored, _>(body, face, &[]).err(),
         Some(refusal.clone()),
         "{what}: the region gather"
     );
@@ -251,7 +259,10 @@ fn refused_by_every_area_reader(
     // elsewhere, which holds the far point.
     let cover = crate::cover::face_cover(body, face, band());
     match view.surface().unwrap() {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => assert!(
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone(_) => assert!(
             matches!(&cover, Err(why) if why
                 .carrier()
                 .unwrap()
@@ -402,8 +413,7 @@ fn outlined() -> Vec<Outlined> {
     // A quarter of the torus's outer side, a rectangle in its chart, whose
     // cover is short of its carrier's through its chart window.
     let quarter = [(0.0, -0.8), (1.5, -0.8), (1.5, 0.8), (0.0, 0.8)];
-    let (mut body, face) =
-        crate::boolean::section_cert::section_cert_rows::torus_sheet((2.0, 0.5), &quarter);
+    let (mut body, face) = crate::sheet_fixtures::torus_sheet((2.0, 0.5), &quarter);
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     let on = |u: f64, t: f64| {
         let rho = 2.0 + 0.5 * t.cos();
@@ -547,7 +557,7 @@ fn an_undescribed_ring_is_refused_by_every_area_reader() {
             );
         }
         assert!(
-            crate::region::boundary(&body, face, &[]).is_err(),
+            crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]).is_err(),
             "{kind}: the region gather"
         );
     }
@@ -581,7 +591,10 @@ fn a_ring_of_a_parted_null_edge_is_a_gap_and_no_point_ring() {
                 "{what}: the lift refuses the gap"
             );
             assert!(
-                !matches!(crate::region::boundary(&body, face, &[]), Ok(Some(_))),
+                !matches!(
+                    crate::region::boundary::<crate::read_as::AsStored, _>(&body, face, &[]),
+                    Ok(Some(_))
+                ),
                 "{what}: the region gather reads no boundary past the gap"
             );
         }

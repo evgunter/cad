@@ -33,3 +33,6 @@ copy and state at the arm that `gate_operand` decided the edge clears.
 ## Closed (2026-12-24, tracker clean-up): fixed
 
 The second arm is gone. `edge_clears` has one caller outside tests, `carrier_gate` in `crates/topo/src/splitting/classify.rs`, and `CurvedEdgeUnsupported` is raised only there.
+
+The first went after it, with the gate's refusal of a spline edge
+(`sectarms/a-plane-splits-no-loft-its-wall-reaches`).

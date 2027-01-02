@@ -74,7 +74,7 @@ fn rest_two_peg_reaches_downstream_of_classification() {
                 topo::CarrierPairRead::EveryFloor,
             ]
             .iter()
-            .any(|read| e.source.predicate == Some(read.erased()))
+            .any(|read| e.source.predicate == read.erased())
         }),
         "no glued wall pair's claim escalates: {:?}",
         log.escalations
@@ -151,7 +151,7 @@ fn tangent_door_escalates_and_verifies() {
     let grazing = lying_cyl(1.5 + (band.zero() * band.escalate()).sqrt());
     let err =
         topo::union(&a, &grazing, Tol::witness()).expect_err("an in-band tangency gap escalates");
-    assert!(matches!(err, BooleanError::Escalated { .. }), "{err:?}");
+    assert!(matches!(err, BooleanError::Escalated(..)), "{err:?}");
     // The genuinely-touching pair verifies.
     let resting = lying_cyl(1.5);
     let bracket = Bracket::open();

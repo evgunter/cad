@@ -178,8 +178,7 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// each face's boundary against itself, and is `SOUND` at the default ε.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
-    // Pinned red at ε 1e-6 and the least ε, where the `k = 60` union stops
-    // differently at each
+    // Pinned red at ε 1e-6, where the `k = 60` union stops on its pad
     // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
     let eps = Tol::witness().eps();
     test_utils::pinned_red::row(
@@ -188,28 +187,17 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         "the steep ellipse at ε 1e-6",
         // The census passes there, and the union is judged BAD on its pad
         // alone, past the 1e-4 ceiling. The pad's last digits differ
-        // between builds, so it is kept to two.
+        // between builds, so it is kept to two. The volume is kept to
+        // twelve: its last two move with where the plane × cylinder conic
+        // is anchored (its region's foot: `…543` over the operation's
+        // region, `…533` over the pair's own since PR 12113).
         &[
             "k = 60, A ∪ B: OK BAD t2=true t3p=true cert=true operand=true",
-            "v=892.480211543",
+            "v=892.480211533",
             "pad=5.7e-4",
             "want=892.480215737",
         ],
-        || {
-            test_utils::pinned_red::row(
-                eps,
-                &[test_utils::least_eps()],
-                "the steep ellipse at the least ε",
-                // The census escalates once, on whether the pierce clears
-                // the face's curved edges.
-                &[
-                    "k = 60, A ∪ B: tier 3′ passes",
-                    "margin: MarginDiag(Value(-1.30331",
-                    "predicate: Some(\"topo::CensusRead::PierceCurveClear\")",
-                ],
-                build_at_the_closed_form,
-            );
-        },
+        build_at_the_closed_form,
     );
 }
 

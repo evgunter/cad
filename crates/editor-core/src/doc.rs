@@ -8,11 +8,11 @@
 use crate::sentence;
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::predicate::Decide;
+use geom_core::predicate::{Decide, Sign};
 
 use crate::appearance::{AppearanceMap, AppearanceRecord};
 use crate::distribution::{Distribution, DistributionFault, DistributionField};
-use crate::expr::{Dimension, Expr, ExprPath, ParamValue, VarEnv};
+use crate::expr::{Dimension, Expr, ExprPath, ParamValue, VarEnv, VarRead};
 use crate::ident::DocumentId;
 use crate::names::StableName;
 use crate::node::{Node, RecipeNodeId, SlotDimension, SlotId};
@@ -367,15 +367,14 @@ pub(crate) enum VarReadFault {
         /// The id.
         var: VarId,
     },
-    /// A reader of a live variable at a dimension its kind does not
-    /// read at.
+    /// A reader of a live variable as another kind than its own.
     Kind {
         /// The variable.
         var: VarId,
         /// Its kind.
         declared: crate::VarKind,
-        /// The dimension the leaf reads it at.
-        referenced: Dimension,
+        /// The kind the leaf reads it as.
+        referenced: crate::VarKind,
     },
 }
 
@@ -966,14 +965,6 @@ pub enum NameCarrier<'a> {
 }
 
 impl<'a> NameCarrier<'a> {
-    /// The store key `key` as a carrier.
-    pub(crate) fn of_key(key: &'a crate::appearance::AppearanceKey) -> Self {
-        Self::Store {
-            body: key.at,
-            name: &key.name,
-        }
-    }
-
     /// The name, for the callers that ask one question of both
     /// carriers — `inline_part`'s classification, the snapshot
     /// validator's id check, DM7's filter on the deleted node.
@@ -1111,175 +1102,6 @@ impl ReadIndex {
     }
 }
 
-/// **Whose names a node passes on** ([`Doc::passed_on`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PassedOn {
-    /// The nodes of this document on the way down, the node asked first:
-    /// each may spell a name read there.
-    own: Vec<RecipeNodeId>,
-    /// The instance the way ends at, whose part spells every other.
-    instance: Option<RecipeNodeId>,
-}
-
-impl PassedOn {
-    /// Whether these are where a name spelled at `minter` came from.
-    fn reaches(&self, minter: RecipeNodeId) -> bool {
-        self.instance.is_some() || self.own.contains(&minter)
-    }
-
-    /// The instance a name spelled at `minter` and read here came in
-    /// through, asked of nothing else: `None` where a node of this document
-    /// on the way may spell it.
-    pub fn entered(&self, minter: RecipeNodeId) -> Option<RecipeNodeId> {
-        self.instance.filter(|_| !self.own.contains(&minter))
-    }
-
-    /// **Whose ids a name spelled at `minter` and read here is in**;
-    /// `None` where these reach no such name, or where it can be either's:
-    /// an id this document minted before the instance can be the part's
-    /// too, and one it minted after cannot, since the mint chains over the
-    /// instance's own insert, which no part holds of itself.
-    #[must_use]
-    pub fn spelled(&self, minter: RecipeNodeId) -> Option<crate::names::Spelled> {
-        use crate::names::Spelled;
-        if !self.own.contains(&minter) {
-            return self.instance.map(Spelled::Part);
-        }
-        let either = self
-            .instance
-            .is_some_and(|instance| minter.0.ordinal() < instance.0.ordinal());
-        (!either).then_some(Spelled::Here)
-    }
-}
-
-/// **Where a name is read**, and so whose ids it is in: this document's,
-/// or those of a part whose copy carries its names verbatim
-/// (`work/refs/a-part-name-in-the-host-is-spelled-in-the-parts-ids.md`).
-///
-/// **The one question** every door asks before it reads a name's node,
-/// read or step as this document's, of the name and of each level it
-/// carries: an operation over an instance's copy carries the part's
-/// names inside its own. It is answered from the read
-/// ([`Doc::spelled_at`]). Where the read does not say, a node this
-/// document minted is its own, deleted since or not, and stays held to
-/// its rules; any other is a part's, whose copy can be gone or no longer
-/// be what is read here.
-pub struct ReadIn<'d, P> {
-    doc: &'d Doc<P>,
-    /// The node the name is read at.
-    site: Option<RecipeNodeId>,
-}
-
-impl<P> Clone for ReadIn<'_, P> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<P> Copy for ReadIn<'_, P> {}
-
-impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
-    /// **Whose `name` is.** Every other question here is asked of this.
-    #[must_use]
-    pub fn whose(&self, name: &StableName) -> crate::names::Whose {
-        self.whose_at(name.node)
-    }
-
-    /// Whose a name spelled at `minter` is.
-    pub(crate) fn whose_at(&self, minter: RecipeNodeId) -> crate::names::Whose {
-        use crate::names::{Spelled, Whose};
-        match self.site.map(|site| self.doc.spelled_at(site, minter)) {
-            Some(Some(Spelled::Here)) => Whose::Here,
-            Some(Some(Spelled::Part(instance))) => Whose::Part(Some(instance)),
-            Some(None) | None if !self.doc.has_minted(minter) => Whose::Part(None),
-            Some(None) => Whose::Unknown,
-            // Read at no node, a name is the mint log's to place.
-            None => Whose::Here,
-        }
-    }
-
-    /// **Whether `name` is of something `reach` holds**: the node that
-    /// minted it, or for a part's the instance it came in through, any
-    /// where the read does not say which.
-    pub(crate) fn reached(&self, name: &StableName, reach: &BTreeSet<RecipeNodeId>) -> bool {
-        use crate::names::Whose;
-        match self.whose(name) {
-            Whose::Here | Whose::Unknown => reach.contains(&name.node),
-            Whose::Part(Some(instance)) => reach.contains(&instance),
-            Whose::Part(None) => reach
-                .iter()
-                .any(|&id| matches!(self.doc.node(id), Some(Node::InstantiatePart { .. }))),
-        }
-    }
-
-    /// The document's mint log.
-    pub(crate) fn mint(&self) -> &crate::mint::Mint {
-        &self.doc.mint
-    }
-
-    /// Whether `name` is a part's.
-    #[must_use]
-    pub fn parts(&self, name: &StableName) -> bool {
-        matches!(self.whose(name), crate::names::Whose::Part(_))
-    }
-
-    /// **Whether an instance's copy brings `name` in here as the document
-    /// stands**: what a door asks of a name an edit writes, since a part's
-    /// that is gone is no name to write. With no site, any instance can.
-    pub(crate) fn brings_in(&self, name: &StableName) -> bool {
-        let instance =
-            |id: RecipeNodeId| matches!(self.doc.node(id), Some(Node::InstantiatePart { .. }));
-        match self.whose(name) {
-            crate::names::Whose::Part(Some(_)) => true,
-            crate::names::Whose::Part(None) => match self.site {
-                Some(site) => {
-                    instance(site) || strict_ancestors(self.doc, site).into_iter().any(instance)
-                }
-                None => self.doc.holds_instance(),
-            },
-            crate::names::Whose::Here | crate::names::Whose::Unknown => false,
-        }
-    }
-
-    /// **The node of this document `name` came in at**: the one that
-    /// minted it, or for a part's the instance whose copy brought it in,
-    /// else the node it is read at.
-    pub(crate) fn came_in(&self, name: &StableName) -> RecipeNodeId {
-        match self.whose(name) {
-            crate::names::Whose::Part(instance) => instance.or(self.site).unwrap_or(name.node),
-            crate::names::Whose::Here | crate::names::Whose::Unknown => name.node,
-        }
-    }
-
-    /// **`level`, read where the name carrying it says**: at the
-    /// operation a `From` reads, else at the node that spelled the name,
-    /// which cites what it reads.
-    #[must_use]
-    pub fn within(&self, level: crate::names::Level<'_>) -> Self {
-        Self {
-            doc: self.doc,
-            site: level
-                .read
-                .and_then(|read| self.doc.read_operation(read))
-                .or(Some(level.at)),
-        }
-    }
-
-    /// Whether the carried `level` is a part's.
-    pub(crate) fn parts_level(&self, level: crate::names::Level<'_>) -> bool {
-        self.within(level).parts(level.name)
-    }
-
-    /// **What `name` spells of this document**
-    /// ([`StableName::spelled_outside`]): nothing, where it is a part's.
-    pub(crate) fn spells(&self, name: &StableName) -> crate::names::SpelledIds {
-        if self.parts(name) {
-            return crate::names::SpelledIds::default();
-        }
-        name.spelled_outside(&|level| self.parts_level(level))
-    }
-}
-
 impl<P> Doc<P> {
     /// The empty document under the given identity: no nodes, no
     /// params, recorded ε = the process's ambient tolerance (M4 PR 6
@@ -1357,23 +1179,20 @@ impl<P> Doc<P> {
         self.nodes.get(&id)
     }
 
-    /// **Could this document have minted `id`** — the one reading of
-    /// the mint log that DI1's minting-entry walk asks of a history
-    /// entry (`crates/editor-core/IDENTITY.md`).
+    /// **Did this document mint `id`** — the first of the two questions
+    /// a holder of a bare id asks the document in hand
+    /// (`crates/editor-core/IDENTITY.md`, DI1).
     ///
-    /// True exactly when the mint log holds `id` as a node's. The log
-    /// only grows — deletion does not free ids (spec D3) — so along any
-    /// forward path of [`Doc::apply`]s this answer goes false to true
-    /// and never back. That is what makes DI1's walk — up the history
-    /// until the document no longer holds the id — land on the entry
-    /// that minted it: the predicate is false above the mint and true
-    /// from the mint on.
+    /// True exactly when the mint log holds `id` as a node's; an id it
+    /// does not hold is foreign. The log only grows — deletion does not
+    /// free ids (spec D3) — so along any forward path of [`Doc::apply`]s
+    /// this answer goes false to true and never back.
     ///
     /// **What a `true` does NOT mean**: not that the node is there.
     /// A minted id may since have been deleted, and its id is not
     /// reused, so the predicate keeps answering true for it forever.
-    /// Liveness is [`Doc::node`]'s question, and DI1's rule asks both
-    /// — descent first, then liveness.
+    /// Liveness is [`Doc::node`]'s question, the second of the two: an
+    /// id minted here that is not live is deleted.
     pub fn has_minted(&self, id: RecipeNodeId) -> bool {
         self.mint.has_node(id)
     }
@@ -1456,168 +1275,96 @@ impl<P> Doc<P> {
         }
     }
 
-    /// **A name read in the body `body`** ([`ReadIn`]): a selection's,
-    /// an appearance key's, a `Rebind`'s.
-    #[must_use]
-    pub fn read_in(&self, body: VarId) -> ReadIn<'_, P>
-    where
-        P: crate::program::ProfilePayload,
-    {
-        self.read_where(self.read_operation(body))
+    /// **What `name` spells of this document** ([`StableName::spelled`]):
+    /// nothing under an instance's mark, which is its part's. A name of a
+    /// node that this document never minted spells nothing here either: one
+    /// that a document saved before an instance marked its copy's names can
+    /// hold, which resolves nowhere.
+    pub(crate) fn spells(&self, name: &StableName) -> crate::names::SpelledIds {
+        name.spelled(&|node| self.has_minted(node))
     }
 
-    /// A name read in a body whose operation is `site`: `None` for a body
-    /// no operation defines, which no instance's copy is.
-    fn read_where(&self, site: Option<RecipeNodeId>) -> ReadIn<'_, P>
-    where
-        P: crate::program::ProfilePayload,
-    {
-        ReadIn { doc: self, site }
-    }
-
-    /// **A name read in the body `body` reads as authored**
-    /// ([`Self::read_in`]), whether or not the document holds a variable
-    /// for it yet: a pick's, a source's and a selection's operation is the
-    /// one their own body's is.
-    pub(crate) fn read_authored(&self, body: &crate::Operand) -> ReadIn<'_, P>
-    where
-        P: crate::program::ProfilePayload,
-    {
-        self.read_where(self.authored_operation(body))
-    }
-
-    /// The operation `read` reaches, as [`Self::read_operation`] says it
-    /// of the variable the edit door makes of it.
-    fn authored_operation(&self, read: &crate::Operand) -> Option<RecipeNodeId> {
-        match read {
-            crate::Operand::Var(var) => self.read_operation(*var),
-            crate::Operand::Name(name) => self.read_operation(self.var_named(name.as_str())?),
-            crate::Operand::Node(node) | crate::Operand::Output { node, .. } => Some(*node),
-            crate::Operand::Select { body, .. } | crate::Operand::Source(body) => {
-                self.authored_operation(&body.read)
-            }
-            crate::Operand::Pick { placement, .. } => self.authored_operation(placement),
-            crate::Operand::Pose(_) | crate::Operand::Pose2(_) => None,
-        }
-    }
-
-    /// **A name read at the node `site`** ([`ReadIn`]).
-    #[must_use]
-    pub fn read_at(&self, site: RecipeNodeId) -> ReadIn<'_, P>
-    where
-        P: crate::program::ProfilePayload,
-    {
-        ReadIn {
-            doc: self,
-            site: Some(site),
-        }
-    }
-
-    /// **A name read in no body** ([`ReadIn`]): a payload's, and one an
-    /// unsited `Rebind` writes.
-    #[must_use]
-    pub fn read_nowhere(&self) -> ReadIn<'_, P> {
-        ReadIn {
-            doc: self,
-            site: None,
-        }
-    }
-
-    /// **Where `carrier`'s name is read** ([`ReadIn`]).
-    pub(crate) fn read_of(&self, carrier: NameCarrier<'_>) -> ReadIn<'_, P>
-    where
-        P: crate::program::ProfilePayload,
-    {
-        match carrier {
-            NameCarrier::Store { body, .. } => self.read_in(body),
-            NameCarrier::Select { var, .. } => {
-                self.read_in(self.selection(var).map_or(var, |select| select.body.read))
-            }
-            NameCarrier::Payload { .. } => self.read_nowhere(),
-        }
-    }
-
-    /// **Whose ids a name spelled at `minter` is in, read at `site`**.
-    /// `site` is followed through the nodes that pass their input's names
-    /// on ([`Self::passed_on`]): it reaches `minter`, and the name is this
-    /// document's, or an instance first, and the name is that part's. A
-    /// site that mints names of its own cites those of what it reads, so
-    /// there each body it reads is followed.
-    ///
-    /// It asks where the name was read and never whether `minter` is held
-    /// here: a mint chain starts empty in every document, so a part and
-    /// this document whose first edits are alike mint the same ids.
-    /// `None` where nothing says: `site` reaches neither, what it reads
-    /// answers two ways, or the name can be either's
-    /// ([`PassedOn::spelled`]).
-    #[must_use]
-    pub fn spelled_at(
-        &self,
-        site: RecipeNodeId,
-        minter: RecipeNodeId,
-    ) -> Option<crate::names::Spelled>
-    where
-        P: crate::program::ProfilePayload,
-    {
-        let passed = self.passed_on(site);
-        // A node this document minted after the instance is no part's
-        // ([`PassedOn::spelled`]), wherever its name is read. No door
-        // refuses a part that holds an older version of itself, and this
-        // is wrong of one case of that: the part went on from the insert
-        // of this very instance by this document's own edits, and the
-        // instance's pin was then moved to it.
-        if let Some(instance) = passed.entered(minter)
-            && self.has_minted(minter)
-            && minter.0.ordinal() > instance.0.ordinal()
-        {
-            return Some(crate::names::Spelled::Here);
-        }
-        if passed.reaches(minter) {
-            return passed.spelled(minter);
-        }
-        let mut read = self
-            .upstream(site)
-            .into_iter()
-            .map(|input| self.passed_on(input))
-            .filter(|passed| passed.reaches(minter))
-            .map(|passed| passed.spelled(minter));
-        let first = read.next()?;
-        read.all(|other| other == first).then_some(first)?
-    }
-
-    /// **The names `site` passes on unchanged**: down from it through each
-    /// placement's copy, split's intact entities, mirror's image and
-    /// drafted body ([`verbatim_edge`](crate::names::verbatim_edge)), to
-    /// the first node
-    /// that mints its own names or instances a part.
-    #[must_use]
-    pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
-        use crate::names::{VerbatimEdge, verbatim_edge};
-        let mut passed = PassedOn {
-            own: Vec::new(),
-            instance: None,
+    /// **The operations whose names `site` can hold as they spell them**:
+    /// `site`, then down through the body it reads
+    /// ([`Self::passing_reads`]) wherever that body's names pass on
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)): through a copy, a
+    /// split, a mirror and a draft, which mint no name of what they keep,
+    /// and through a cut, a blend and a shell, which mint those of what
+    /// they make. The way ends at the first node that takes no name over.
+    fn passed_on(&self, site: RecipeNodeId) -> Vec<RecipeNodeId> {
+        let Some(node) = self.node(site) else {
+            return Vec::new();
         };
-        let mut at = Some(site);
-        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
-            let Some(node) = self.node(id) else { break };
-            passed.own.push(id);
-            let edge = verbatim_edge(self, node);
-            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
-                passed.instance = Some(id);
-            }
-            at = edge
-                .and_then(|edge| edge.carried_read())
-                .and_then(|read| self.read_operation(read));
-        }
-        passed
+        let below = crate::names::verbatim_edge(self, node)
+            .and_then(|edge| edge.carried_read())
+            .map(|read| self.passing_reads(read));
+        core::iter::once(site)
+            .chain(below.into_iter().flatten().map(|(_, op)| op))
+            .collect()
     }
 
-    /// **Whether this document holds an instance**: where a payload name
-    /// may be a part's ([`ReadIn`]).
-    pub fn holds_instance(&self) -> bool {
-        self.nodes
-            .values()
-            .any(|n| matches!(n, Node::InstantiatePart { .. }))
+    /// **The nearest operation, from the one `body` is of down, that
+    /// continues a body and so decided whether `name` goes on**; `None`
+    /// where none stands above the name's maker.
+    pub(crate) fn last_passed_by(&self, body: VarId, name: &StableName) -> Option<RecipeNodeId> {
+        self.passed_on(self.read_operation(body)?)
+            .into_iter()
+            .take_while(|&op| op != name.node)
+            .find(|&op| self.continues(op))
+    }
+
+    /// **The body that `op` continues** ([`crate::names::VerbatimEdge::Continued`]):
+    /// `None` where it continues none, and `Some(None)` where the selection
+    /// that says which is no more.
+    pub(crate) fn continued_body(&self, op: RecipeNodeId) -> Option<Option<VarId>> {
+        match crate::names::verbatim_edge(self, self.node(op)?)? {
+            crate::names::VerbatimEdge::Continued { body } => Some(body),
+            _ => None,
+        }
+    }
+
+    /// Whether `op` continues a body, and so decides which of its names go
+    /// on.
+    pub(crate) fn continues(&self, op: RecipeNodeId) -> bool {
+        self.continued_body(op).is_some()
+    }
+
+    /// **The reads whose tables a name read at `site` can have come up
+    /// through**, `site` first, each with the operation that defines it:
+    /// the one walk down the bodies whose names pass on.
+    pub(crate) fn passing_reads(&self, site: VarId) -> Vec<(VarId, RecipeNodeId)> {
+        let mut out: Vec<(VarId, RecipeNodeId)> = Vec::new();
+        let mut at = Some(site);
+        while let Some(read) = at.map(|read| self.through_sources(read).read)
+            && let Some(op) = self.operation_of(read)
+            && !out.iter().any(|&(_, seen)| seen == op)
+        {
+            out.push((read, op));
+            at = self
+                .node(op)
+                .and_then(|node| crate::names::verbatim_edge(self, node))
+                .and_then(|edge| edge.carried_read());
+        }
+        out
+    }
+
+    /// **Whether `minter`'s names can come up to `site`** on the way
+    /// [`Self::passing_reads`] takes, as a recipe can say it: not past a
+    /// split that is read straight, since which half holds an entity is the
+    /// geometry's answer. Under an operation that continues the half, the
+    /// way is that operation's own.
+    pub(crate) fn brings_up(&self, site: VarId, minter: RecipeNodeId) -> bool {
+        let mut continued = false;
+        for (_, op) in self.passing_reads(site) {
+            if op == minter {
+                return true;
+            }
+            continued |= self.continues(op);
+            if !continued && matches!(self.node(op), Some(Node::Split { .. })) {
+                return false;
+            }
+        }
+        false
     }
 
     /// **The read the placement `node` copies**: its source's read, or
@@ -1740,24 +1487,26 @@ impl<P> Doc<P> {
         self.var_read_faults_of(reads)
     }
 
-    /// [`Self::var_read_faults`] of the reads `reads`, each a variable
-    /// and the dimension it is read at, in order.
-    pub(crate) fn var_read_faults_of(&self, reads: Vec<(VarId, Dimension)>) -> Vec<VarReadFault> {
+    /// [`Self::var_read_faults`] of the reads `reads`, in order.
+    pub(crate) fn var_read_faults_of(&self, reads: Vec<VarRead>) -> Vec<VarReadFault> {
         reads
             .into_iter()
-            .filter_map(|(var, referenced)| match self.vars.get(&var) {
-                None if self.mint.has_var(var) => Some(VarReadFault::Dead { var }),
-                None => Some(VarReadFault::Unminted { var }),
-                Some(held) if held.kind().dimension() != Some(referenced) => {
-                    Some(VarReadFault::Kind {
-                        var,
-                        declared: held.kind(),
-                        referenced,
-                    })
-                }
-                Some(_) => None,
-            })
+            .filter_map(|read| self.read_as(read.var, read.kind()))
             .collect()
+    }
+
+    /// Why `var` cannot be read as a variable of kind `referenced`.
+    pub(crate) fn read_as(&self, var: VarId, referenced: crate::VarKind) -> Option<VarReadFault> {
+        match self.vars.get(&var) {
+            None if self.mint.has_var(var) => Some(VarReadFault::Dead { var }),
+            None => Some(VarReadFault::Unminted { var }),
+            Some(held) if held.kind() != referenced => Some(VarReadFault::Kind {
+                var,
+                declared: held.kind(),
+                referenced,
+            }),
+            Some(_) => None,
+        }
     }
 
     /// **The scope the edit door lowers a name in**: the variable the
@@ -1846,7 +1595,19 @@ impl<P> Doc<P> {
             Some(VarDef::Defined(expr)) => expr.var_reads(&mut reads),
             Some(VarDef::Index(index)) => {
                 index.count.var_reads(&mut reads);
-                reads.extend(index.after().map(|before| (before, Dimension::Count)));
+                reads.extend(
+                    index
+                        .after()
+                        .map(|before| VarRead::whole(before, Dimension::Count)),
+                );
+            }
+            Some(def @ VarDef::Size(size)) => {
+                for expr in def.exprs() {
+                    expr.var_reads(&mut reads);
+                }
+                return core::iter::once(size.table())
+                    .chain(reads.into_iter().map(|read| read.var))
+                    .collect();
             }
             Some(VarDef::Select(select)) => {
                 return core::iter::once(select.body.read)
@@ -1868,9 +1629,9 @@ impl<P> Doc<P> {
             Some(VarDef::Pose2(def)) => {
                 return def.scalars().into_iter().map(|(_, &s)| s).collect();
             }
-            Some(VarDef::Free(_) | VarDef::Output { .. }) | None => {}
+            Some(VarDef::Free(_) | VarDef::Output { .. } | VarDef::Threads(_)) | None => {}
         }
-        reads.into_iter().map(|(read, _)| read).collect()
+        reads.into_iter().map(|read| read.var).collect()
     }
 
     /// **The graph of definitions**, built in one pass over the
@@ -1899,6 +1660,7 @@ impl<P> Doc<P> {
                         | VarDef::Pose2(_)
                         | VarDef::Index(_)
                         | VarDef::Source(_)
+                        | VarDef::Size(_)
                 )
             ) {
                 continue;
@@ -2203,10 +1965,12 @@ impl<P> Doc<P> {
         let mut defining = std::collections::BTreeSet::new();
         for held in self.vars.values() {
             match held.def() {
-                crate::VarDef::Defined(defined) => {
+                def @ (crate::VarDef::Defined(_) | crate::VarDef::Size(_)) => {
                     let mut read = Vec::new();
-                    defined.var_reads(&mut read);
-                    for (var, _) in read {
+                    for expr in def.exprs() {
+                        expr.var_reads(&mut read);
+                    }
+                    for crate::expr::VarRead { var, .. } in read {
                         *reads.entry(var).or_default() += 1;
                         defining.insert(var);
                     }
@@ -2316,18 +2080,14 @@ impl<P> Doc<P> {
             return observed;
         }
         for id in self.definition_order() {
-            // A pose definition is a definition too: a standoff by a
-            // measured length is as observed as the length.
-            if !matches!(
-                self.vars.get(&id).map(Var::def),
-                Some(VarDef::Defined(_) | VarDef::Pose(_) | VarDef::Pose2(_))
-            ) {
-                continue;
-            }
-            if self
-                .definition_reads(id)
-                .iter()
-                .any(|read| observed.contains(read))
+            // A standoff by a measured length is as observed as the
+            // length, and so is a thread's size by a measured diameter.
+            let computed = self.vars.get(&id).and_then(|v| v.def().computed());
+            if computed.is_some()
+                && self
+                    .definition_reads(id)
+                    .iter()
+                    .any(|read| observed.contains(read))
             {
                 observed.insert(id);
             }
@@ -2403,10 +2163,8 @@ impl<P> Doc<P> {
                 }
                 continue;
             }
-            if let Some(expr) = held.def().defined() {
-                let mut reads = Vec::new();
-                expr.var_reads(&mut reads);
-                stack.extend(reads.into_iter().rev().map(|(read, _)| read));
+            if held.def().computed().is_some() {
+                stack.extend(self.definition_reads(at).into_iter().rev());
             }
         }
         out
@@ -2422,6 +2180,7 @@ impl<P> Doc<P> {
     /// [`Self::definition_order`], and how many of its variables
     /// Kahn's algorithm placed: the rest are on a cycle or read one.
     fn ordered(&self) -> (Vec<VarId>, usize) {
+        crate::kept::derived();
         let edges = self.definition_edges();
         if !edges.any {
             let placed = edges.ids.len();
@@ -2499,10 +2258,16 @@ impl<P> Doc<P> {
         let cap = crate::edit::DEFINITION_NODE_BOUND + 1;
         let mut sizes: BTreeMap<VarId, usize> = BTreeMap::new();
         for &id in order {
-            let size = match self.vars.get(&id).and_then(|v| v.def().defined()) {
-                None => 1,
-                Some(expr) => expanded_size(expr, &sizes, cap),
-            };
+            // A size expands to its larger length: a reader reads one.
+            let exprs = self
+                .vars
+                .get(&id)
+                .map_or_else(Vec::new, |v| v.def().exprs());
+            let size = exprs
+                .into_iter()
+                .map(|expr| expanded_size(expr, &sizes, cap))
+                .max()
+                .unwrap_or(1);
             sizes.insert(id, size);
         }
         sizes
@@ -2797,7 +2562,8 @@ impl<P> Doc<P> {
     /// member read's indices each the formula it was written as
     /// ([`Self::written`]), so a selection authored afresh over another
     /// read of its body reads the same member.
-    pub(crate) fn written_body(
+    #[must_use]
+    pub fn written_body(
         &self,
         body: &crate::BodyRead<VarId>,
         read: crate::Operand,
@@ -2820,6 +2586,12 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&var) {
             return crate::Operand::Var(var);
         }
+        self.defining_operand(var)
+    }
+
+    /// [`Self::written_operand`] of what `var` is defined as, whether or not
+    /// it has a name: the names within it stand.
+    pub fn defining_operand(&self, var: VarId) -> crate::Operand {
         match self.vars.get(&var).map(Var::def) {
             Some(VarDef::Select(select)) => crate::Operand::select(
                 self.written_body(&select.body, crate::Operand::Var(select.body.read)),
@@ -2941,7 +2713,11 @@ impl<P> Doc<P> {
                 .piece()
                 .and_then(|piece| self.profile_of_step(piece.step))
                 .map(|profile| (profile, 0)),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => None,
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Index(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_) => None,
         };
         if let Some(at) = at
             && !out.contains(&at)
@@ -2982,7 +2758,11 @@ impl<P> Doc<P> {
                 .piece()
                 .is_some_and(|piece| self.profile_of_step(piece.step).is_none())
                 .then_some(var),
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Index(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_) => Some(var),
         }
     }
 
@@ -3398,10 +3178,12 @@ impl<P> Doc<P> {
     /// **What reads `node`**, for one question: each node with an operand
     /// seat whose read reaches it ([`Self::operand_reads`]), with that
     /// seat — what [`ReadIndex::read_by`] answers for every node at once.
+    /// It walks the document, so a caller asking of many nodes asks that.
     pub fn read_by(&self, node: RecipeNodeId) -> Vec<(RecipeNodeId, crate::OperandSlot)>
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         self.nodes
             .keys()
             .flat_map(|&reader| {
@@ -3551,13 +3333,22 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        if found == 0 || self.unresolved_read(read).is_some() {
-            return None;
-        }
-        let rank = self
-            .yielding(self.through_sources(read).read)
-            .map_or(0, |binder| self.binder_indices(binder).len());
-        (found != rank).then_some(rank)
+        (found != 0)
+            .then(|| self.member_rank(read))?
+            .filter(|&rank| found != rank)
+    }
+
+    /// **How many indices key a member of what `read` reads**: its
+    /// binder's, none for a body that is no family; `None` where its body
+    /// is gone.
+    pub(crate) fn member_rank(&self, read: VarId) -> Option<usize>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.unresolved_read(read).is_none().then(|| {
+            self.yielding(self.through_sources(read).read)
+                .map_or(0, |binder| self.binder_indices(binder).len())
+        })
     }
 
     /// **The variable `node`'s first port defines** ([`Self::output`]
@@ -3578,14 +3369,20 @@ impl<P> Doc<P> {
 
     /// **The output reads each read feeds**: for every live operation,
     /// each read it takes as an operand — a selection's body read for a
-    /// selection of it — feeds that operation's outputs. What appearance
-    /// resolution walks downstream from an entry's body read.
+    /// selection of it — feeds that operation's outputs, but for the body
+    /// that an operation continues. What appearance resolution walks
+    /// downstream from an entry's body read: paint stays on that body and
+    /// its copies, and an operation that continues it makes a new one
+    /// (names README, N1), though the names go on.
     pub(crate) fn feeds(&self) -> BTreeMap<VarId, Vec<VarId>>
     where
         P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
         for (&id, node) in self.nodes.iter() {
+            if self.continues(id) {
+                continue;
+            }
             let outputs = self.outputs(id);
             for (_, var) in node.operand_rows() {
                 let read = self
@@ -3677,13 +3474,21 @@ impl<P> Doc<P> {
     /// **The read holding output body `body` of `node`'s value**: its one
     /// output, which holds every body of it (a family's members at their
     /// places), or, for an operation with several outputs, the port
-    /// `body` (a split's half). `None` for a node that is not live or
-    /// defines no such port. What a pick — a node and the body the ray
-    /// met — resolves its name in ([`crate::resolve::resolve`]).
+    /// `body`, a split's the port of the half `body` is, whichever
+    /// member's ([`crate::SplitHalf::of_member_body`]). `None` for a node
+    /// that is not live or defines no such port. What a pick — a node and
+    /// the body the ray met — resolves its name in
+    /// ([`crate::resolve::resolve`]).
     pub fn read_of_body(&self, node: RecipeNodeId, body: u32) -> Option<VarId> {
         match self.outputs(node).as_slice() {
             [one] => Some(*one),
-            several => several.get(usize::try_from(body).ok()?).copied(),
+            several => {
+                let port = match self.node(node)? {
+                    Node::Split { .. } => crate::SplitHalf::of_member_body(body).1.output_body(),
+                    _ => body,
+                };
+                several.get(usize::try_from(port).ok()?).copied()
+            }
         }
     }
 
@@ -3800,6 +3605,33 @@ impl<P> Doc<P> {
             .iter()
             .filter_map(|(id, name)| Some((name.clone(), self.vars.get(id)?.kind().dimension()?)))
             .collect()
+    }
+
+    /// **The formula that `text` writes over the document's variables**
+    /// ([`crate::parse_formula`]).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ParseError`]; a name of a variable that is no number is
+    /// [`crate::ParseError::NoNumber`], where the parser, which holds the
+    /// numbers alone, knows it for no name.
+    pub fn parse_formula(&self, text: &str) -> Result<crate::Formula, crate::ParseError> {
+        crate::parse_formula(text, &self.var_scope()).map_err(|fault| match fault {
+            crate::ParseError::UnknownParam { pos, name } => {
+                let held = self.var_named(&name);
+                let held =
+                    held.and_then(|id| Some((self.var_names.get(&id)?, self.vars.get(&id)?)));
+                match held {
+                    Some((name, held)) => crate::ParseError::NoNumber {
+                        pos,
+                        name: name.clone(),
+                        kind: held.kind(),
+                    },
+                    None => crate::ParseError::UnknownParam { pos, name },
+                }
+            }
+            fault => fault,
+        })
     }
 
     /// `id` as a sentence names it: its name, or `variable <tag>`.
@@ -4006,6 +3838,21 @@ impl<P> Doc<P> {
         })
     }
 
+    /// **[`Self::slots`] of `node`, each with the variable it reads**: a
+    /// reader of all of them asks this, and not [`Self::slot`] of each,
+    /// which walks the node again.
+    pub fn slot_reads(&self, node: RecipeNodeId) -> Vec<(SlotId, VarId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.nodes.get(&node).map_or_else(Vec::new, |held| {
+            self.slot_rows(held)
+                .into_iter()
+                .map(|(slot, &var)| (slot, var))
+                .collect()
+        })
+    }
+
     /// [`Self::slots`] of `node`, each with the variable it reads.
     pub(crate) fn slot_rows<'d>(&'d self, node: &'d Node<P>) -> Vec<(SlotId, &'d VarId)>
     where
@@ -4038,10 +3885,8 @@ impl<P> Doc<P> {
     /// line it defines. `None` for a node that reads no line, or a line
     /// the document does not hold.
     pub fn axis_line(&self, node: &Node<P>) -> Option<(VarId, &crate::pose2::Pose2Def)> {
-        let Node::Revolve { axis, .. } = node else {
-            return None;
-        };
-        Some((*axis, self.vars.get(axis)?.def().pose2()?))
+        let (_, axis) = node.turned()?;
+        Some((axis, self.vars.get(&axis)?.def().pose2()?))
     }
 
     /// **The variable a node's slot reads** (VARIABLES-DESIGN VR4): an
@@ -4194,7 +4039,8 @@ impl<P> Doc<P> {
         &self,
         formula: &crate::Formula,
     ) -> Result<crate::Formula, crate::DimensionError> {
-        formula.substitute_vars(&mut |var| {
+        formula.substitute_vars(&mut |read| {
+            let var = read.var;
             if self.var_names.contains_key(&var) {
                 return None;
             }
@@ -4224,6 +4070,8 @@ impl<P> Doc<P> {
                 | crate::VarDef::Pose2(_)
                 | crate::VarDef::Pick(_)
                 | crate::VarDef::Source(_)
+                | crate::VarDef::Threads(_)
+                | crate::VarDef::Size(_)
                 | crate::VarDef::Index(_) => None,
             }
         })
@@ -4267,9 +4115,7 @@ impl<P> Doc<P> {
             .collect();
         let mut env = VarEnv {
             bindings,
-            refused: BTreeMap::new(),
-            written: std::collections::BTreeSet::new(),
-            turns: BTreeMap::new(),
+            ..VarEnv::default()
         };
         self.bind_definitions(&mut env);
         env
@@ -4298,7 +4144,7 @@ impl<P> Doc<P> {
                 env.bindings.remove(&id);
                 env.refused
                     .insert(id, crate::EvalError::OutputRead { var: id });
-                env.written.insert(id);
+                env.written.insert(id, ());
             }
             // An index has a value in one member's evaluation alone
             // ([`Self::bind_member`]).
@@ -4320,19 +4166,101 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        crate::kept::derived();
         for &(index, value) in at {
             env.refused.remove(&index);
             env.bindings.insert(index, ParamValue::Count(value));
         }
-        let mut reach = crate::repetition::Reach::new(self);
-        for id in self.definition_order() {
-            if self.vars.get(&id).and_then(|v| v.def().defined()).is_none() {
-                continue;
+        // A definition reaching two of the indices is bound once, and
+        // the places put those of every index in one definition order.
+        let reaching: BTreeMap<usize, VarId> = at
+            .iter()
+            .flat_map(|&(index, _)| self.definitions_reaching(index))
+            .copied()
+            .collect();
+        for id in reaching.into_values() {
+            self.bind_definition(id, env);
+        }
+    }
+
+    /// The document's sizes of threads, by variable.
+    pub(crate) fn sizes(&self) -> impl Iterator<Item = (VarId, &crate::SizeDef)> {
+        self.vars
+            .iter()
+            .filter_map(|(&id, held)| Some((id, held.def().size()?)))
+    }
+
+    /// The lengths of tables that the document's sizes name, each once for
+    /// each size that names it.
+    pub(crate) fn row_lengths(&self) -> impl Iterator<Item = crate::threads::RowLength<'_>> {
+        self.sizes().flat_map(|(_, def)| {
+            crate::ThreadLength::ALL
+                .into_iter()
+                .filter_map(|which| def.row_length(which))
+        })
+    }
+
+    /// The row that the size `def` names, where its table has it.
+    pub(crate) fn row_of<'a>(
+        &'a self,
+        def: &'a crate::SizeDef,
+    ) -> Option<(&'a crate::ThreadName, &'a crate::ThreadRow)> {
+        let crate::ThreadSize::Row(name) = def.size() else {
+            return None;
+        };
+        let table = self.vars.get(&def.table())?.def().threads()?;
+        Some((name, table.row(name)?))
+    }
+
+    /// **The lengths of the size `def`** over `env`: a row's as `env` holds
+    /// them, and else as its table writes them, or the written ones
+    /// evaluated.
+    fn size_in<T: Decide>(
+        &self,
+        id: VarId,
+        def: &crate::SizeDef,
+        env: &VarEnv<T>,
+    ) -> Result<crate::ThreadLengths<T>, crate::EvalError> {
+        match def.size() {
+            crate::ThreadSize::Row(name) => {
+                if let Some(lengths) = env.rows.get(&(def.table(), name.clone())) {
+                    return Ok(*lengths);
+                }
+                let table = self.vars.get(&def.table()).and_then(|v| v.def().threads());
+                let table = table.ok_or(crate::EvalError::UnresolvedVar { var: def.table() })?;
+                let row = table.row(name).ok_or_else(|| {
+                    crate::EvalError::NoThread(Box::new(crate::NoThread {
+                        table: def.table(),
+                        name: name.clone(),
+                        near: table.near(name),
+                        of_another_pitch: table.of_another_pitch(name).cloned(),
+                    }))
+                })?;
+                Ok(crate::ThreadLengths {
+                    diameter: crate::expr::authored(row.diameter.meters()),
+                    pitch: crate::expr::authored(row.pitch.meters()),
+                })
             }
-            let reached = reach.of_var(id);
-            if at.iter().any(|(index, _)| reached.contains(index)) {
-                self.bind_definition(id, env);
+            crate::ThreadSize::Written { diameter, pitch } => {
+                // A length whose sign the run does not settle is its
+                // reader's to refuse, by what it is there.
+                let positive = |which, expr| {
+                    let length: T = crate::expr::eval(expr, env)?;
+                    let sign = geom_core::k_stats::decide(
+                        crate::eval::EvalRead::ThreadLength,
+                        geom_core::predicate::Margin::sign_of(length),
+                        geom_core::predicate::Band::enclosure_sign(),
+                    );
+                    match sign {
+                        Ok(Sign::Zero | Sign::Negative) => {
+                            Err(crate::EvalError::ThreadLengthNotPositive { size: id, which })
+                        }
+                        Ok(Sign::Positive) | Err(_) => Ok(length),
+                    }
+                };
+                Ok(crate::ThreadLengths {
+                    diameter: positive(crate::ThreadLength::Diameter, diameter)?,
+                    pitch: positive(crate::ThreadLength::Pitch, pitch)?,
+                })
             }
         }
     }
@@ -4342,8 +4270,18 @@ impl<P> Doc<P> {
     /// refusal ([`Self::bind_definitions`]' step). Nothing for a
     /// variable that is not defined.
     pub(crate) fn bind_definition<T: Decide>(&self, id: VarId, env: &mut VarEnv<T>) {
-        let Some(expr) = self.vars.get(&id).and_then(|v| v.def().defined()) else {
-            return;
+        let expr = match self.vars.get(&id).map(Var::def) {
+            Some(VarDef::Defined(expr)) => expr,
+            Some(VarDef::Size(def)) => {
+                env.sizes.remove(&id);
+                env.refused.remove(&id);
+                match self.size_in(id, def, env) {
+                    Ok(lengths) => env.sizes.insert(id, lengths),
+                    Err(refusal) => env.refused.insert(id, refusal),
+                };
+                return;
+            }
+            _ => return,
         };
         env.bindings.remove(&id);
         env.refused.remove(&id);
@@ -4351,7 +4289,7 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&id) {
             env.written.remove(&id);
         } else {
-            env.written.insert(id);
+            env.written.insert(id, ());
         }
         let bound = if expr.dim() == Dimension::Count {
             crate::expr::eval_count(expr, env).map(ParamValue::Count)
@@ -4389,6 +4327,7 @@ fn expanded_size(expr: &Expr, sizes: &BTreeMap<VarId, usize>, cap: usize) -> usi
     while let Some(at) = stack.pop() {
         total = total.saturating_add(match at.kind() {
             crate::expr::ExprKind::Var(var) => sizes.get(var).copied().unwrap_or(1),
+            crate::expr::ExprKind::Size(size, _) => sizes.get(&**size).copied().unwrap_or(1),
             _ => 1,
         });
         if total >= cap {
@@ -4843,7 +4782,7 @@ mod tests {
         assert_eq!(doc.definition_order(), vec![a, b]);
         assert_eq!(doc.definition_cycle(a), Some(vec![a, b]));
         let env = doc.var_env::<f64>();
-        assert!(env.bindings.is_empty(), "{:?}", env.bindings);
+        assert_eq!(env.values().next(), None, "{:?}", env.bindings);
         assert_eq!(
             env.refused.get(&a),
             Some(&EvalError::UnresolvedVar { var: b })
@@ -4988,7 +4927,12 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // A pose is in the first space it reaches.
             VarDef::Pose(_) => self.reached_all([var]).first().copied(),
             // A line stands in its profile's coordinates, in no space.
-            VarDef::Free(_) | VarDef::Defined(_) | VarDef::Pose2(_) | VarDef::Index(_) => None,
+            VarDef::Free(_)
+            | VarDef::Defined(_)
+            | VarDef::Pose2(_)
+            | VarDef::Index(_)
+            | VarDef::Threads(_)
+            | VarDef::Size(_) => None,
         }
     }
 
@@ -5009,7 +4953,7 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // A `new_space()` defines a space and builds no body.
             Node::Space => None,
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
-                let first = members.rows().first().map(|(_, read)| read.read);
+                let first = members.reads().next().map(|read| read.read);
                 first.and_then(|read| self.var(read))
             }
             Node::Subtract { from, .. } => self.var(from.read),
@@ -5018,7 +4962,11 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
                 self.var(*selection)
             }
-            Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => self.var(*faces),
+            Node::Shell { open, .. } => match open {
+                crate::ShellOpen::Closed { target } => self.var(target.read),
+                crate::ShellOpen::Faces(opening) => self.var(opening.faces),
+            },
+            Node::Draft { walls: faces, .. } => self.var(*faces),
             // A profile drawn on a frame is in the frame's space; a free
             // profile is in none.
             Node::Profile(_) => {
@@ -5032,7 +4980,9 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // space; of a free one, in the space it defines.
             Node::Extrude { profile, .. }
             | Node::Revolve { profile, .. }
-            | Node::Sweep { profile, .. }
+            | Node::Sweep {
+                section: profile, ..
+            }
             | Node::Loft { first: profile, .. } => {
                 let profile = *profile;
                 self.var(profile).or_else(|| self.own(id))

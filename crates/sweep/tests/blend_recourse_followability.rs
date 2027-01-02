@@ -74,7 +74,7 @@ use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::lantern_rims::NECK;
 use sweep::test_support::waisted_rims::{BASE, WAIST};
 use sweep::test_support::{
-    Cap, ROD_FILLET, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
+    Cap, ROD_FILLET, crowned_post, cube, keyed, prism, realized, rod_creases, rod_with_flat, spool,
 };
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::boolean::BooleanOp;
@@ -347,20 +347,13 @@ fn the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent() {
     builds(&body, &[kiss], 0.3, "the ball that fits the crescent");
 }
 
-/// **No fixture in this suite reaches `FILLET3_WEDGE_RECOURSE`** —
-/// "blend an edge whose supports meet at a definite angle or definitely
-/// tangent".
-///
-/// It is the lever of an in-band convexity sign only: an edge whose
-/// dihedral is neither definite nor definitely zero at its arm. The
-/// slit this row used to witness decides Zero, and a knife now builds
-/// where its ball is defined, so the caller meets a band, not the
-/// sentence. **The premise:** no door here authors an edge whose wedge
-/// lands within the band of tangency, and this row goes red where the
-/// slit stops building. The missing witness is its own row,
-/// `work/band/the-in-band-wedge-recourse-has-no-witness.md`.
+/// **A slit's own fillet builds, and so does a definite corner's beside
+/// it**: neither meets `FILLET3_WEDGE_RECOURSE`, the lever of an edge whose
+/// class is undecided, which
+/// `a_joint_typed_a_hair_off_tangent_builds::an_undecided_joint_refuses_the_reader_of_its_class_alone`
+/// follows to a build.
 #[test]
-fn the_wedge_recourse_has_no_witness_in_this_suite() {
+fn a_slit_and_the_corner_beside_it_each_fillet() {
     let (body, kiss, corner) = lune_slit_plate();
     builds(&body, &[kiss], 0.05, "the slit's own fillet");
     builds(&body, &[corner], 0.05, "the definite-angle edge");
@@ -379,32 +372,20 @@ fn the_wedge_recourse_has_no_witness_in_this_suite() {
 /// edges of one corner, each build now (`band_planar_cut_off`).
 #[test]
 fn the_chain_recourse_is_followed_by_a_tangent_continuous_chain() {
-    let (body, front) = half_round_end();
-    let arc = query::all_edges(&body)
-        .into_iter()
-        .find(|&e| {
-            query::edge_adjacent_matches(
-                &body,
-                e,
-                query::SurfaceKindSet::just(geom::SurfaceKind::Plane),
-                query::SurfaceKindSet::just(geom::SurfaceKind::Cylinder),
-            ) && {
-                let he = body.get_edge(e).unwrap().he_plus;
-                let v = body.get_half_edge(he).unwrap().start;
-                body.get_point(body.get_vertex(v).unwrap().point).unwrap().z > 0.5
-            }
-        })
-        .expect("the half-round's top arc");
+    // The boss's base arc and a boss's side round opposite ways, so no plan
+    // builds their turn.
+    let body = crate::band_mixed_corner::disc_corner();
+    let es = crate::band_mixed_corner::at(&body, (0.0, -1.0, 0.0));
     let err = refusal(
         &body,
-        &[front, arc],
+        &es[..2],
         0.1,
-        "a line and an arc at a kink",
-        false,
+        "a line and an arc rounding opposite ways",
+        true,
     );
     assert!(
         matches!(err, BlendError::ChainNotG1 { .. }),
-        "a line meeting an arc at a kink is not tangent-continuous, got {err:?}"
+        "a line meeting an arc at a corner is not tangent-continuous, got {err:?}"
     );
     carries(&err, FILLET3_CHAIN_RECOURSE, "chain not G1");
     assert!(
@@ -807,8 +788,9 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
 ///
 /// The refusal: an OPEN chain whose supports are not plane–plane (the
 /// edge between a wedge wall and the sphere zone of a PARTIAL revolve),
-/// which has no built termination — the sentence's own open-chain
-/// clause, so it is true at the site that carries it.
+/// which has no built termination at a corner whose three edges are all
+/// requested — the sentence's own open-chain clause, so it is true at the
+/// site that carries it.
 ///
 /// The sentence names requests that carve, and each is built here:
 /// one-link open plane–plane chains ending at fully requested
@@ -825,56 +807,86 @@ fn the_corner_independence_recourse_is_followed_by_each_of_its_levers() {
 /// plane–plane corner, which no fixture here builds.
 #[test]
 fn the_assembly_recourse_names_four_doors_that_all_carve() {
-    // A PARTIAL revolve of the dome profile: its wedge walls are planes
-    // and its zone wall is a sphere, so the edge between them is an OPEN
-    // chain whose supports are not plane–plane — the termination clause
-    // of the sentence ("open chains are single plane–plane links").
-    let wedge = sweep::test_support::revolved_about_y(
+    // A PARTIAL revolve of the dome profile: its equator is an arc
+    // between a plane and a sphere that ends at the wedge's two cut
+    // walls, which hold its axis.
+    let wedge = keyed::revolved_about_y(
         sweep::test_support::dome_profile(1.0),
         sweep::Revolution::Partial(core::f64::consts::FRAC_PI_2),
         tol(),
     );
-    // The plane–SPHERE edge specifically: the wedge's bore is a
-    // cylinder, and its edge against a wedge wall is a RULED crease
-    // ending in the two transverse caps — a chain the open door now
-    // carves — so "any plane–curved edge" no longer names a refusal.
-    let open_curved = query::all_edges(&wedge)
-        .into_iter()
-        .find(|&e| {
-            query::edge_adjacent_matches(
-                &wedge,
-                e,
-                query::SurfaceKindSet::just(geom::SurfaceKind::Plane),
-                query::SurfaceKindSet::just(geom::SurfaceKind::Sphere),
-            )
-        })
-        .expect("a wedge has an edge between a flat wall and the sphere zone");
-    let err = refusal(
+    let arc = wedge.rim_seed(0, EQUATOR);
+    let wedge = wedge.body;
+    builds(
         &wedge,
-        &[open_curved],
+        &[arc],
         0.05,
-        "an open plane–sphere chain",
+        "an arc of a latitude rim ending at flat faces that hold its axis",
+    );
+    // An octant of a ball, each of whose arcs builds alone, with all
+    // three edges at one of its corners requested together.
+    let octant = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(1.0, 0.0), (core::f64::consts::PI / 8.0).tan()),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        sweep::Revolution::Partial(core::f64::consts::FRAC_PI_2),
+        tol(),
+    );
+    let at_corner = |v| {
+        let p = octant.get_vertex(v).unwrap().point;
+        (octant.get_point(p).unwrap().x - 1.0).abs() < 1e-9
+    };
+    let flat = query::SurfaceKindSet::just(geom::SurfaceKind::Plane);
+    let corner: Vec<_> = query::all_edges(&octant)
+        .into_iter()
+        .filter(|&e| {
+            let (a, b) = octant.edge_vertices(e).unwrap();
+            at_corner(a) || at_corner(b)
+        })
+        .collect();
+    assert_eq!(corner.len(), 3, "the octant's corner is trivalent");
+    let round = query::SurfaceKindSet::just(geom::SurfaceKind::Sphere);
+    let arcs = corner
+        .iter()
+        .filter(|&&e| query::edge_adjacent_matches(&octant, e, flat, round));
+    for &edge in arcs {
+        builds(
+            &octant,
+            &[edge],
+            0.05,
+            "an arc of the octant's corner alone",
+        );
+    }
+    let err = refusal(
+        &octant,
+        &corner,
+        0.05,
+        "a corner of an octant of a ball",
         false,
     );
     // The refusal is pinned by its exact detail, not by a substring that
     // several other `UnsupportedChain` arms also satisfy.
     assert!(
         matches!(&err, BlendError::UnsupportedChain { detail, .. }
-            if *detail == "an open chain link is not plane–plane, ruled, or a band of revolution \
-                 between two junctions"),
+            if *detail == "an open link is not plane–plane, ruled, or a band of revolution \
+                 with both ends built"),
         "an open chain whose link is neither plane–plane, nor ruled, nor a band of revolution \
-         between two junctions has no built termination: {err:?}"
+         ending at junctions and cut-offs has no built termination: {err:?}"
     );
     carries(&err, FILLET3_ASSEMBLY_RECOURSE, "unsupported chain");
     // The clause's conditions, each true of every open chain the surgery
     // carves and each a reader needs: a link neither plane–plane nor a
-    // band of revolution between tangent junctions, or an end that is
-    // not a trivalent vertex between planes, still refuses. Pinned one
+    // band of revolution ending at tangent junctions and flat faces
+    // through its axis, or an end that is not a trivalent vertex between
+    // planes or between a round rim's upright walls, still refuses. Pinned one
     // by one, so dropping any is red.
     for condition in [
         "chains of plane\u{2013}plane links",
-        "joined by bands of revolution where they meet tangentially",
-        "ending at trivalent vertices between planes",
+        "and tangent bands of revolution",
+        "ending at trivalent vertices between planes or upright walls",
+        "an arc between flat faces through its axis",
     ] {
         assert!(
             FILLET3_ASSEMBLY_RECOURSE.contains(condition),
@@ -897,11 +909,10 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     // continuation, its walls merged: the continuation's vertex is
     // joined at rest, so each rim reaches the blend as one link.
     let t = tol();
-    let joined: profile::ProfileLoop<f64> = profile::Open
-        .at(Point2::new(0.0, 0.0))
+    let joined: profile::ProfileLoop<f64> = profile::start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|p| p.line(0.5, t))
-        .and_then(|p| p.continue_to(Point2::new(1.0, 0.0), t))
+        .and_then(|p| p.tangent().line_to(Point2::new(1.0, 0.0), t))
         .and_then(|p| p.turn(core::f64::consts::FRAC_PI_2, t))
         .and_then(|p| p.line(1.0, t))
         .and_then(|p| p.turn(core::f64::consts::FRAC_PI_2, t))
@@ -914,10 +925,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         .expect("the profile validates");
     let mut merged = sweep::extrude(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         t,
     )
     .expect("the prism extrudes")
@@ -958,15 +966,16 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
     );
 }
 
-/// **`FILLET3_SPINE_KIND_RECOURSE` — four support kinds, then two
+/// **`FILLET3_SPINE_KIND_RECOURSE` — five support kinds, then two
 /// families they may meet in.**
 ///
-/// The spool's outer wall is a TORUS, a kind no arm traces, so it
-/// reaches the refusal that carries the sentence.
+/// The crowned post's shoulder is a SPINDLE sheet, a kind no arm traces,
+/// so it reaches the refusal that carries the sentence.
 ///
 /// **What this row pins is that a representative request of each
 /// family BUILDS**, which is the followability bar: the dome's
-/// plane–sphere rim for the coaxial family, and the rod's
+/// plane–sphere rim and the spool's torus–plane one for the coaxial
+/// family, and the rod's
 /// cylinder–plane crease — the ruled door's own pair, terminating in
 /// transverse caps — for the ruled one. It is deliberately not a
 /// completeness check over the arm table: whether the sentence names a
@@ -977,22 +986,18 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
 /// door the sentence forgets to name is caught there.
 #[test]
 fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
-    let s = spool(Revolution::Full, tol());
-    let torus_edges: Vec<EdgeKey> = query::all_edges(&s)
-        .into_iter()
-        .filter(|k| {
-            matches!(
-                fillet_edges(&sweep::test_support::at_rest(&s, tol()), &[*k], 0.05, tol())
-                    .map_err(|r| r.error),
-                Err(BlendError::SpineUnsupported { .. })
-            )
-        })
-        .collect();
-    assert!(
-        !torus_edges.is_empty(),
-        "the spool's torus wall has no analytic arm"
+    let post = crowned_post(tol());
+    let err = refusal(
+        &post.body,
+        &[post.one_edge_rim(0, 3)],
+        0.05,
+        "an edge on a spindle sheet",
+        false,
     );
-    let err = refusal(&s, &torus_edges[..1], 0.05, "a torus-supported edge", false);
+    assert!(
+        matches!(err, BlendError::SpineUnsupported { .. }),
+        "the spindle sheet has no analytic arm, got {err:?}"
+    );
     carries(&err, FILLET3_SPINE_KIND_RECOURSE, "spine unsupported");
 
     let coaxial = keyed::dome(1.0, tol());
@@ -1001,6 +1006,19 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
         &[coaxial.one_edge_rim(0, EQUATOR)],
         0.1,
         "a rim between two coaxial surfaces of revolution",
+    );
+    let s = spool(Revolution::Full, tol());
+    let on_torus = |e: &EdgeKey| {
+        let sides = topo::readback::edge_sides(&s, *e).unwrap();
+        let torus = |f| matches!(s.face_surface(f), Ok(geom::Surface::Torus { .. }));
+        torus(sides.plus.face) != torus(sides.minus.face)
+    };
+    let rim = query::all_edges(&s).into_iter().find(on_torus);
+    builds(
+        &s,
+        &[rim.expect("the spool's torus wall meets a flat")],
+        0.05,
+        "a rim with a torus support",
     );
 
     // The ruled family's own pair, not a cube edge: a caller reading
@@ -1016,21 +1034,24 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
     );
 }
 
-/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges whose two supports are
-/// both planes, or where a cylinder meets a plane square to its axis,
-/// round a whole rim or between the lines of a rounded outline".**
+/// **`CHAMFER_ARM_RECOURSE` — "chamfer edges between two planes; or, where
+/// planes, spheres, cylinders, cones or ring tori share an axis, a whole
+/// rim, an arc of one between flat faces through that axis, or a whole
+/// rounded outline".**
 ///
-/// The dome's equator is plane–sphere: the ruled strip has no arm over
-/// it. The requests the sentence names are the cube, a post's top rim
-/// and a rounded outline's top, and each chamfers.
+/// The rod's crease is cylinder–plane along a ruling, which no arm of the
+/// chamfer takes. The requests the sentence names are the cube, a dome's
+/// equator, a post's top rim, a quarter post's top arc and a rounded
+/// outline's top, and each
+/// chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
-    let d = keyed::dome(1.0, tol());
+    let rod = rod_with_flat(tol());
     let err = refusal(
-        &d.body,
-        &[d.one_edge_rim(0, EQUATOR)],
-        0.1,
-        "chamfering a plane–sphere rim",
+        &rod,
+        &rod_creases(&rod)[..1],
+        0.05,
+        "chamfering a crease along a ruling",
         true,
     );
     assert!(
@@ -1046,6 +1067,13 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
         0.1,
         "a both-planes chamfer request",
     );
+    let d = keyed::dome(1.0, tol());
+    chamfers(
+        &d.body,
+        &[d.one_edge_rim(0, EQUATOR)],
+        0.1,
+        "a rim between a sphere and a plane",
+    );
     let post = sweep::test_support::keyed::cylinder_of_arcs_at(
         2,
         0.5,
@@ -1056,6 +1084,13 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
     );
     chamfers(&post.body, &post.cap_rim(0, Cap::Top), 0.1, "a whole rim");
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let quarter = crate::band_open_mixed_chain::outline::<f64>(
+        &[(1.0, 0.0, q), (0.0, 1.0, 0.0), (0.0, 0.0, 0.0)],
+        0.0,
+        0.5,
+    );
+    let arc = crate::band_open_mixed_chain::edges_at(&quarter, 0.5, |x, y| x > 0.1 && y > 0.1);
+    chamfers(&quarter, &arc, 0.1, "an arc of a rim");
     let rounded = prism(
         vec![
             (Point2::new(0.3, 0.0), 0.0),

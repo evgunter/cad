@@ -226,6 +226,21 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
 /// they were cut from, is measured over the whole of them or refused.
 #[test]
 fn shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there the wall's fit reaches the sample cap at 1.39e-10 on
+    // its (62, 35) grid, off the reach the row pins; at 1e-12 it reaches it
+    // (`work/sectarms/the-curved-lofts-shell-fit-stops-short-at-the-least-eps.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "shelling the curved loft builds or refuses at a walls fit",
+        &["the fit stopped at 1.39", "on (62, 35)"],
+        shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit_row,
+    );
+}
+
+/// The row [`shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit`] runs, under its pin.
+fn shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit_row() {
     let shelled = |theta| {
         topo::shell(
             &finished("the operand", twisted_loft(theta), Tol::witness()),
@@ -303,7 +318,8 @@ fn shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit() {
 /// The prism's seams run along the cap's normal, so its corner is
 /// carried along them and the gap is measured from the carried point.
 /// The twisted loft's are oblique, so its corner is a root the spline
-/// lane looks for, and the gap is that lane's bound.
+/// lane looks for, and the gap is measured from the seam's end to the
+/// moved cap.
 #[test]
 fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
     let past_the_end = |name: &str, body: &Body<f64>| {
@@ -325,23 +341,15 @@ fn an_outward_cap_offset_runs_past_the_seam_patchs_end() {
         assert_wall_seam(body, edge, name);
         gap
     };
-    let prism = past_the_end("prism", &prism());
-    let topo::EndGap::Measured(gap) = prism else {
-        panic!("the prism's corner is carried along its seam, got {prism:?}");
-    };
+    let gap = past_the_end("prism", &prism());
     assert!(
         (gap - THICKNESS).abs() < 1e-12,
         "the prism's corner is the offset past the seam's end, got {gap}"
     );
-    let twisted = past_the_end("twisted", &twisted_loft(0.3));
-    let topo::EndGap::Bound(gap) = twisted else {
-        panic!("the twisted loft's corner is the spline lane's root, got {twisted:?}");
-    };
-    // A bound is not under the offset, past the rounding of its reading,
-    // and is of use only beside it.
+    let gap = past_the_end("twisted", &twisted_loft(0.3));
     assert!(
-        (THICKNESS - 1e-12..=1.001 * THICKNESS).contains(&gap),
-        "the twisted loft's gap is bounded at the offset, got {gap}"
+        (gap - THICKNESS).abs() < 1e-12,
+        "the twisted loft's seam ends the offset short of the moved cap, got {gap}"
     );
 }
 
@@ -411,6 +419,7 @@ fn a_dual_scalar_refuses_the_spline_seam_re_anchor_by_name() {
     let body = sweep::loft_body::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&[square(), square()]),
         &sweep::test_support::lift_places::<Dual64>(&places, geom_core::Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -447,6 +456,7 @@ fn vase() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[circle(1.0), circle(1.3), circle(1.0)],
         &places,
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -661,7 +671,6 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     // row's (their slabs differ by 1.7e-13); what it pins is a gross misread,
     // such as the wall's rectangle taken from `v = 0`, which moves the volume
     // by 0.16.
-    use geom_core::test_support::RawEnds as _;
     topo::validate_geometric(&alone, Tol::witness())
         .expect("the vase with its cap moved alone validates");
     let measured = topo::mass_properties(
@@ -680,8 +689,16 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     };
     let turned = core::f64::consts::PI * (antiderivative(2.0) - antiderivative(z));
     let (lo, hi) = (
-        measured.volume.lo() - measured.volume_pad,
-        measured.volume.hi() + measured.volume_pad,
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .lo(),
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .hi(),
     );
     assert!(
         lo <= turned && turned <= hi,
@@ -734,10 +751,16 @@ fn tilted_top_prism() -> Body<f64> {
         0.2,
     ) * geom_core::Affine3::translation(Vec3::new(0.0, 0.0, 1.0));
     let places = [profile::SketchPlane::xy(), crate::common::plane_of(&tilt)];
-    sweep::loft_body::<f64>(&[square(), square()], &places, 1, Tol::witness())
-        .expect("the tilted-top prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[square(), square()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the tilted-top prism lofts")
+    .body
+    .into_body()
 }
 
 /// **A tilted cap moves along its marched rims.** The moved tilted cap's
@@ -828,6 +851,7 @@ fn at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
         sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&[square(0.0), square(turn)]),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         )
@@ -1050,7 +1074,7 @@ fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
             pair: SurfacePair::new(cap_key, once),
             selector: geom_brep::CurveSelector::Witness(curve.carrier().eval(0.5 * (t0 + t1))),
         },
-        carrier: curve.carrier().clone(),
+        carrier: geom_brep::StatedCurve::new(curve.carrier().clone()),
         param_start: t0,
         param_end: t1,
     };
@@ -1231,6 +1255,35 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
     }
 }
 
+/// The unit box with its cap a biquadratic bump over `[-1, 3]²`, the middle
+/// control point raised 0.1 above `z = 1`, and the cap.
+fn box_under_a_bump() -> (Body<f64>, FaceKey) {
+    use crate::common::approx::{top_face, unit_box};
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+        .expect("a clamped quadratic knot vector");
+    let mut control = Vec::new();
+    for x in [-1.0, 1.0, 3.0] {
+        for y in [-1.0, 1.0, 3.0] {
+            let bump = if x == 1.0 && y == 1.0 { 0.1 } else { 0.0 };
+            control.push(geom_core::Point3::new(x, y, 1.0 + bump));
+        }
+    }
+    let patch =
+        geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).expect("a biquadratic bump");
+    let mut body = unit_box();
+    let cap = top_face(&body);
+    // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
+    body.set_face_surface_unvouched_for_tests(
+        cap,
+        topo::construction::FaceSurface::New {
+            surface: geom::Surface::Nurbs(std::sync::Arc::new(patch)),
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .expect("the cap takes a NURBS surface");
+    (body, cap)
+}
+
 /// **A curved fitted cap moves where its fit certifies.** The unit
 /// box's cap is swapped for a biquadratic NURBS bump over `[-1, 3]²`
 /// (its middle control point raised 0.1 above `z = 1`) and moved by
@@ -1256,32 +1309,9 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies() {
 
 /// The row [`a_moved_curved_fitted_cap_builds_where_its_fit_certifies`] runs, under its pin.
 fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
-    use crate::common::approx::{top_face, unit_box};
-    use std::sync::Arc;
-    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
-        .expect("a clamped quadratic knot vector");
-    let mut control = Vec::new();
-    for x in [-1.0, 1.0, 3.0] {
-        for y in [-1.0, 1.0, 3.0] {
-            let bump = if x == 1.0 && y == 1.0 { 0.1 } else { 0.0 };
-            control.push(geom_core::Point3::new(x, y, 1.0 + bump));
-        }
-    }
-    let patch =
-        geom::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 9]).expect("a biquadratic bump");
     let eps = Tol::witness().eps();
     for d in [0.05, -0.05] {
-        let mut body = unit_box();
-        let cap = top_face(&body);
-        // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
-        body.set_face_surface_unvouched_for_tests(
-            cap,
-            topo::construction::FaceSurface::New {
-                surface: geom::Surface::Nurbs(Arc::new(patch.clone())),
-                sense: geom_brep::FaceSense::ALONG,
-            },
-        )
-        .expect("the cap takes a NURBS surface");
+        let (mut body, cap) = box_under_a_bump();
         let moved = topo::replace_face_offset(
             &mut body,
             cap,
@@ -1366,6 +1396,50 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
             )
         });
     }
+}
+
+/// **A curved fitted cap moved into its box is embedded beside a side.** The
+/// box of [`a_moved_curved_fitted_cap_builds_where_its_fit_certifies`], its cap
+/// moved by `-0.05` and asked against one plane side. The cap's corner on that
+/// side is of two spline edges. Read as one run, its zero goes on along the next
+/// edge, off the side's plane, and nothing parts the pair on it. Read in columns
+/// along the next edge, its zero is the shared edge up to the vertex, and the plane
+/// signs that (`topo::injective`'s `next_edges_columns`).
+///
+/// Red, refused `Departure` on their edge, without that reading.
+///
+/// Below the fit's reach the move refuses, which the row above pins.
+#[test]
+fn a_curved_fitted_cap_moved_in_is_embedded_beside_a_side() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding};
+    let tol = Tol::witness();
+    if tol.eps() < 4.382e-11 {
+        return;
+    }
+    let (mut body, cap) = box_under_a_bump();
+    topo::replace_face_offset(&mut body, cap, -0.05, tol, geom_core::WorkAllowance::ONE)
+        .expect("the cap moves in");
+    let body = Body::clone(&finished("the box under its moved cap", body, tol));
+    let side = body
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&k| {
+            matches!(body.face_surface(k), Ok(geom::Surface::Plane { frame })
+                if frame.axis().x.abs() > 0.5)
+        })
+        .expect("a plane side");
+    let of = topo::geometric(&body, tol).expect("the moved box passes tier 3");
+    let verdict = topo::clearance::embedded(
+        &of,
+        vec![cap, side],
+        geom_core::Band::linear(tol).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict;
+    assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
 }
 
 /// The box whose cap wears the planar NURBS patch over `[0, 2]²`, each

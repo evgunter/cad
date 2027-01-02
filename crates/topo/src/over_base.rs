@@ -73,9 +73,9 @@ use std::sync::Arc;
 
 use geom_core::{Real, RigidMotion, Tol};
 
-use crate::body::Body;
-// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::ContactRecords;
+use crate::body::Body;
+use crate::face_boxes::HeldBoxes;
 use crate::finish::{FinishedBody, KeptVerdict, KernelOnly, LeafBody, MoveError, NotFinished};
 use crate::props::AtRestPolicy;
 
@@ -92,6 +92,9 @@ use crate::props::AtRestPolicy;
 pub struct OverBase<S: Real, B> {
     dual: Arc<Body<S>>,
     base: Arc<B>,
+    /// The dual body's face boxes, once a search has asked: its keys are
+    /// its own, not the base copy's.
+    boxes: HeldBoxes<S>,
 }
 
 impl<S: Real, B> Clone for OverBase<S, B> {
@@ -99,13 +102,18 @@ impl<S: Real, B> Clone for OverBase<S, B> {
         Self {
             dual: Arc::clone(&self.dual),
             base: Arc::clone(&self.base),
+            boxes: self.boxes.clone(),
         }
     }
 }
 
 impl<S: Real, B: fmt::Debug> fmt::Debug for OverBase<S, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self { dual, base } = self;
+        let Self {
+            dual,
+            base,
+            boxes: _,
+        } = self;
         f.debug_struct("OverBase")
             .field("dual", dual)
             .field("base", base)
@@ -136,6 +144,7 @@ impl<S: Real, B> OverBase<S, B> {
         Ok(OverBase {
             dual: Arc::clone(&self.dual),
             base: step(&self.base)?,
+            boxes: self.boxes.clone(),
         })
     }
 }
@@ -168,6 +177,7 @@ where
         Ok(Self {
             base: Arc::new(base(copy)?),
             dual: Arc::new(dual),
+            boxes: HeldBoxes::default(),
         })
     }
 }
@@ -186,7 +196,6 @@ type LeafOver<S> = OverBase<S, <<S as Real>::Value as AtRestPolicy>::Leaf>;
 /// The copy's refusal ([`copied`]), or the base's finish's.
 pub(crate) fn finish_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<FinishedOver<S>, NotFinished>
@@ -199,6 +208,33 @@ where
     })
 }
 
+/// **A dual's gate of what its door made**
+/// ([`AtRestPolicy::finish_made_completed`]): the base's over the
+/// completed body's copy, which keeps every key.
+///
+/// # Errors
+///
+/// The copy's refusal ([`copied`]), or the base's gate's.
+pub(crate) fn finish_made_completed<S>(
+    body: crate::Completed<S>,
+    records: ContactRecords,
+    made: &crate::Made,
+    tol: Tol,
+) -> Result<crate::FinishedMade<S>, NotFinished>
+where
+    S: AtRestPolicy<Finished = FinishedOver<S>>,
+    S::Value: AtRestPolicy,
+{
+    let mut read = crate::MadeRead::default();
+    let body = OverBase::over_copy(body.into_body(), tol, |copy| {
+        let built = crate::Built::of(copy).recording(records);
+        let base = <S::Value as AtRestPolicy>::finish_made(built, made, tol)?;
+        read = base.read;
+        Ok(base.body)
+    })?;
+    Ok(crate::FinishedMade { body, read })
+}
+
 /// **A dual's leaf** ([`AtRestPolicy::leaf_completed`]): the base's leaf
 /// of the completed body's copy, handed the records.
 ///
@@ -207,7 +243,6 @@ where
 /// The copy's refusal ([`copied`]), or the base's leaf's.
 pub(crate) fn leaf_completed<S>(
     body: crate::Completed<S>,
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: ContactRecords,
     tol: Tol,
 ) -> Result<LeafOver<S>, NotFinished>
@@ -247,6 +282,7 @@ where
             carried,
             arrivals: crate::finish::Arrivals {
                 by_solid: arrivals.by_solid,
+                parts: arrivals.parts.at_the_base(),
                 kept: crate::finish::KeptArrivals::Derived,
             },
         },
@@ -273,6 +309,7 @@ where
         body: OverBase {
             dual,
             base: Arc::new(censused.body),
+            boxes: HeldBoxes::default(),
         },
         rows: censused.rows,
         findings: censused.findings,
@@ -298,6 +335,7 @@ where
     let over = |base| OverBase {
         dual: Arc::clone(&dual),
         base,
+        boxes: HeldBoxes::default(),
     };
     Ok(
         match <S::Value as AtRestPolicy>::leaf_assembled(base, tol)? {
@@ -311,6 +349,7 @@ where
                 body: Arc::new(OverBase {
                     dual: Arc::clone(&dual),
                     base: body,
+                    boxes: HeldBoxes::default(),
                 }),
                 rows,
                 findings,
@@ -337,6 +376,16 @@ where
         .map(Arc::new)
 }
 
+/// **A dual `⊔`'s door has closed** ([`AtRestPolicy::leaf_door_closed`]):
+/// told to the base's leaf, whose gate it is.
+pub(crate) fn leaf_door_closed<S>(leaf: &LeafOver<S>, record: &Arc<geom_core::sym::NodeRecord>)
+where
+    S: AtRestPolicy,
+    S::Value: AtRestPolicy,
+{
+    <S::Value as AtRestPolicy>::leaf_door_closed(&leaf.base, record);
+}
+
 /// **What a dual `⊔`'s leaf census decided** ([`AtRestPolicy::leaf_census`]):
 /// the base's, its body beside the same dual body.
 pub(crate) fn leaf_census<S>(
@@ -352,6 +401,7 @@ where
         body: Arc::new(OverBase {
             dual: Arc::clone(&leaf.dual),
             base: census.body,
+            boxes: leaf.boxes.clone(),
         }),
         rows: census.rows,
         findings: census.findings,
@@ -381,9 +431,6 @@ fn moved_dual<S: AtRestPolicy>(
     let (mut body, owed) = crate::finish::moved_body(dual, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         crate::finish::Owed::Nothing => Vec::new(),
-        crate::finish::Owed::Faces(faces) => {
-            crate::finish::refusals(crate::pcurves::complete_faces(&mut body, &faces, tol))
-        }
         crate::finish::Owed::Whole => {
             crate::finish::complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?
         }
@@ -423,6 +470,7 @@ fn moved_pair<S: AtRestPolicy, B>(
     Ok(OverBase {
         dual: Arc::new(dual),
         base: Arc::new(base),
+        boxes: HeldBoxes::default(),
     })
 }
 
@@ -459,7 +507,6 @@ where
         Self::into_body(self)
     }
 
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
@@ -475,6 +522,14 @@ where
 
     fn kept_verdict(&self, _: KernelOnly) -> Option<KeptVerdict<S>> {
         None
+    }
+
+    fn edge_class(&self, edge: crate::EdgeKey) -> Option<crate::EdgeClass> {
+        self.base.edge_class(edge)
+    }
+
+    fn held_boxes(&self, _: KernelOnly) -> &HeldBoxes<S> {
+        &self.boxes
     }
 
     fn moved_by(&self, iso: &crate::Isometry<S>, tol: Tol) -> Result<Self, MoveError> {
@@ -511,7 +566,6 @@ where
         Self::into_body(self)
     }
 
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     fn records(&self) -> &ContactRecords {
         self.base.records()
     }
@@ -771,8 +825,7 @@ mod rows {
         };
         let mut gather = crate::Assembled::<T>::new();
         let grafted = match gather.graft_finished(&finished, Some(far), tol()) {
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
-            Err(crate::AssembleError::Graft(crate::boolean::PlacedGraftError::Move(
+            Err(crate::AssembleError::Graft(crate::graft::PlacedGraftError::Move(
                 crate::MoveError::NotFinished(found),
             ))) => found.into_findings(),
             other => panic!("the graft refuses in the box: {:?}", other.map(drop)),

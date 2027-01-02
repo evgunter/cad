@@ -2,10 +2,12 @@
 id: two-faces-each-read-by-a-run-past-one-shared-edge-at-its-vertex-are-parted-by-no-separator
 kind: issue
 title: An obtuse corner on a coordinate line is read as one run along the line, so a partner that runs straight on past the same vertex is parted by no separator
-status: review
+status: closed
 branch: embedgate/obtuse-corner-over-its-lines-axis
 opened: 2026-12-22
 refs: [two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens]
+closed: 2026-12-23
+pr: 10091
 ---
 
 ## Finding
@@ -62,7 +64,10 @@ longer stretch of the same piece too (`Pieces::rate_near`).
 
 **What stays.** A corner whose other edge is held on neither axis has no
 such second reading; it is on
-`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`.
+`a-corner-of-two-section-splines-at-a-decided-angle-is-read-by-no-run-on-a-periodic-chart`,
+which is open. `along_the_next_edge` reads such a corner in columns along its
+next edge, whatever the edge's direction. It is asked beside `across_the_line`
+and after it, not in its place: each reads corners that the other does not.
 
 ## Bodies that reach it (2026-12-23)
 

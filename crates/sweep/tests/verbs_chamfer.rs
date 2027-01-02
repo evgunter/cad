@@ -266,7 +266,7 @@ fn a_circular_prisms_rims_chamfer_as_frustums() {
     assert_eq!(out.band_faces.len(), 2, "a frustum per rim");
     for f in &out.band_faces {
         assert!(
-            matches!(out.body.face_surface(*f), Ok(Surface::Cone { .. })),
+            matches!(out.body.face_surface(*f), Ok(Surface::Cone(_))),
             "a frustum band is a cone"
         );
     }
@@ -290,27 +290,26 @@ fn a_circular_prisms_rims_chamfer_as_frustums() {
 
 /// **A curved support refuses through the chamfer's OWN arm table**,
 /// with its own recourse: the missing door is the chamfer over that
-/// curved support, not the fillet's canal surface, and the
-/// plane–sphere pair the fillet offers is no alternative here. The
-/// dome's equator is plane–sphere.
+/// curved pair, not the fillet's canal surface. The rod's crease is a
+/// cylinder meeting a plane along a ruling.
 #[test]
 fn a_curved_support_refuses_with_the_chamfers_own_sentence() {
-    let dome = sweep::test_support::dome(1.0, Tol::witness());
-    let edges = query::all_edges(&dome);
+    let rod = sweep::test_support::rod_with_flat(Tol::witness());
+    let edges = sweep::test_support::rod_creases(&rod);
     let err = chamfer_edges(
-        &sweep::test_support::at_rest(&dome, Tol::witness()),
+        &sweep::test_support::at_rest(&rod, Tol::witness()),
         &edges,
-        D,
+        0.02,
         Tol::witness(),
     )
-    .expect_err("a plane–sphere rim has no chamfer band");
+    .expect_err("a crease along a ruling has no chamfer band");
     assert!(
         matches!(err.error, BlendError::ChamferArmUnsupported { .. }),
         "the arm table is what refused: {err:?}"
     );
     let text = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        text.starts_with("chamfer:") && text.contains("both planes"),
+        text.starts_with("chamfer:") && text.contains("between two planes"),
         "the refusal speaks as the chamfer: {text}"
     );
 }
@@ -463,10 +462,7 @@ fn cylinder(r: f64, h: f64) -> Body<f64> {
         .expect("a circle is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a circular prism")
@@ -495,10 +491,7 @@ fn l_bracket() -> Body<f64> {
         .expect("the L is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bracket extrudes")

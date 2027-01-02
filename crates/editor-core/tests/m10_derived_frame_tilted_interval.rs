@@ -13,7 +13,7 @@
 //!
 //! The preamble this file shares with its siblings — `failures`, the
 //! `budget()` constants — is copied across the `m10_*` family; the
-//! class is `work/sym/interval-test-preamble-is-copied-across-the-m10-files`.
+//! class is `work/tier/interval-test-preamble-is-copied-across-the-m10-files`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
@@ -25,7 +25,7 @@ use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName,
+    FreeVar, Node, NodeStanding, ProfileDoc, UnitSym, VarName,
 };
 use geom_core::{Interval, SymBudget, SymRules, Tol};
 
@@ -102,6 +102,7 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let (under, end) = if derived {
         let p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
@@ -110,12 +111,19 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
         let cube = r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         });
         (cube, CapEnd::End)
     } else {
         (boss, CapEnd::Start)
     };
-    let face = editor_core::Operand::select(under, vec![fixture::fname(under, RoleSeg::Cap(end))]);
+    let face = editor_core::Operand::select(
+        under,
+        vec![fixture::fname(
+            under,
+            editor_core::test_support::cap_role(&r.doc, under, end, geom_core::Tol::witness()),
+        )],
+    );
     let rim = editor_core::Operand::select(
         under,
         vec![fixture::rim_edge(
@@ -141,7 +149,15 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
     )));
     let start = editor_core::Operand::select(
         boss,
-        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            boss,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                boss,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     r.constrain(
         placement,
@@ -279,6 +295,7 @@ fn boss_on_spun(
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let (under, cube_at, mate_spin) = match by {
         SpunBy::Cube => {
@@ -309,15 +326,34 @@ fn boss_on_spun(
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
-    let top =
-        editor_core::Operand::select(under, vec![fixture::fname(cube, RoleSeg::Cap(CapEnd::End))]);
+    let top = editor_core::Operand::select(
+        under,
+        vec![fixture::fname(
+            cube,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                cube,
+                CapEnd::End,
+                geom_core::Tol::witness(),
+            ),
+        )],
+    );
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         editor_core::Operand::from(boss),
     )));
     let start = editor_core::Operand::select(
         boss,
-        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            boss,
+            editor_core::test_support::cap_role(
+                &r.doc,
+                boss,
+                CapEnd::Start,
+                geom_core::Tol::witness(),
+            ),
+        )],
     );
     r.constrain(
         placement,

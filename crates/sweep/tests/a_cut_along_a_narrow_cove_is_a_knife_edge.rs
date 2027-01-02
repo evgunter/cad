@@ -48,6 +48,7 @@ fn a_cut_along_a_narrow_coves_edge_is_a_knife_edge() {
     let along = Extrusion::Distance {
         depth: 1.0,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let body = extrude(&profile, along, tol).unwrap().body;
     let body = sweep::test_support::finished("the bar", body, tol);

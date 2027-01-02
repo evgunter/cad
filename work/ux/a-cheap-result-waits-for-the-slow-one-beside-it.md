@@ -2,8 +2,10 @@
 id: a-cheap-result-waits-for-the-slow-one-beside-it
 kind: issue
 title: A result that is ready is not drawn until the slowest operation beside it has finished
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
+pr: 10950
 priority: P1
 ---
 
@@ -48,3 +50,18 @@ running:
   as one the run was cancelled before.
 - **Order**: the schedule runs in levels, so an unrelated cheap node in a later level waits for a
   slow one in an earlier level even inside one run.
+
+## Where it stands (2026-12-24)
+
+The design is settled (PR 10449, `crates/viewer/GUI-DESIGN.md` GQ2 and GQ6), and two of its four parts are on main: a node starts once what it reads has settled (PR 10701), and a pane asks for the results that it reads by naming their nodes (PR 10755). Neither changes what a person sees of a run. What is left is the picture that is drawn as results come in, with a body's last picture held meanwhile (`ux/as-it-settles-picture`), and one store of results per open document, with the parallel schedule on in the viewer (`ux/as-it-settles-kept`).
+
+**2026-12-25**: the store of results and the parallel schedule are on main too (PR 10917). What is left is the picture (PR 10950).
+
+## Closed (2026-12-25)
+
+A run lands as far as it has got, once a frame, until it is whole. The extrude of a separate
+profile is drawn as soon as it is worked out, and a body that is being worked out again keeps its
+last picture, faded and named once it has been out of date for 0.2 s (GQ2 and GQ6). PR 10950. The
+block beside a 100-sided cut of 1.0 to 1.2 s is drawn 113 times in a 2 s drag, where it was drawn
+at the end alone. What a drag of the slow body's own inputs shows is
+`a-drag-draws-nothing-while-a-run-takes-longer-than-a-frame`.

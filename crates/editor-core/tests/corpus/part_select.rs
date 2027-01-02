@@ -91,12 +91,14 @@ pub fn document() -> CorpusDoc {
     let cube = r.insert(Node::Extrude {
         profile: box_p.into(),
         distance: Formula::named(VarName::from_static(H), Dimension::Length),
+        slide: editor_core::straight(),
     });
 
     // ---- the cut at mid-height, and its two halves as bodies ----
     let split = r.insert(Node::Split {
         target: cube.into(),
         tool: start_cap_at(
+            &r.doc,
             cube,
             Formula::named(VarName::from_static(CUT), Dimension::Length),
         ),

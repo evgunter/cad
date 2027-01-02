@@ -137,9 +137,7 @@ fn unions_or_refuses(theta: f64, about: About) {
             Err(e) => {
                 eprintln!("{what}: refuses {e:?}");
                 Some(match &e {
-                    topo::BooleanError::Escalated { diag, .. } => {
-                        Want::Escalates(diag.predicate.unwrap_or(Predicate::UNNAMED))
-                    }
+                    topo::BooleanError::Escalated(diag) => Want::Escalates(diag.predicate),
                     topo::BooleanError::CurvedPierceUnsupported { .. } => {
                         Want::Refuses("CurvedPierceUnsupported")
                     }

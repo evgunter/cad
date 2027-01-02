@@ -358,3 +358,16 @@ same way. Halves by finding:
   edges, at every ε. At `100ε` both halves pass. This is
   `work/splitdoor/tier-3-prime-cannot-settle-a-ruling-against-an-ellipse-it-ends-at-on-a-needle-cone.md`'s
   finding on a cone that is no needle.
+
+## 2026-12-25 — the split records a pinch the operand held no record of (from BYPIECE)
+
+`bypiece/made-cells` (PR 10999): a split reads the cells it made against
+its operand's other solids, and a cell of the operand that lies on the cut
+is one of them, since the cut parts the material round it. So where the two
+pinched pieces are two solids, a record-less pinch split along itself is
+recorded by each side's gate as its own decision, and the row above now
+pins that
+(`a_split_along_a_pinch_leaves_each_side_its_record_kept_or_given_up`).
+Where the operand holds the pinch's record, that record is still what backs
+it (Ev, `[ev]` PR 9330). A pinch inside one solid is not read by this, and
+is still owed.

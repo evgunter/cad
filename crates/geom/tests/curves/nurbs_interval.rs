@@ -15,6 +15,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use geom::NurbsCurve3;
+use geom::curves::SpanDers;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::test_support::RawEnds as _;
@@ -169,10 +170,10 @@ fn meets(x: Interval, b: Interval) -> bool {
     b.lo() <= x.hi() && x.lo() <= b.hi()
 }
 
-/// **`span_enclosure` and `span_deriv` enclose the curve and its
-/// derivative over a parameter range**: ranges inside one span, ranges
+/// **`span_enclosure`, `span_deriv` and `SpanDers` enclose the curve and
+/// its derivatives over a parameter range**: ranges inside one span, ranges
 /// straddling the circle's double knots, and the whole domain, each
-/// sampled densely; every `C(t)` and `C′(t)` evaluated at `Interval`
+/// sampled densely; every `C(t)`, `C′(t)` and `C″(t)` evaluated at `Interval`
 /// at a point parameter meets the door's box. A range with no extent,
 /// or one past the domain, is declined.
 #[test]
@@ -193,6 +194,9 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
             .span_enclosure(lo, hi)
             .expect("a range inside the domain");
         let der = ni.span_deriv(lo, hi).expect("a range inside the domain");
+        let [first, second, _] = SpanDers::of(ni.clone())
+            .over(lo, hi)
+            .expect("a range inside the domain");
         for k in 0..=64 {
             let t = (lo + (hi - lo) * f64::from(k) / 64.0).min(hi);
             let p = ni.eval(Interval::from_f64(t));
@@ -205,11 +209,24 @@ fn span_enclosure_and_span_deriv_contain_every_sampled_value() {
                 meets(d.x, der.x) && meets(d.y, der.y) && meets(d.z, der.z),
                 "C′({t}) = {d:?} misses span_deriv({lo}, {hi}) = {der:?}"
             );
+            assert!(
+                meets(d.x, first.x) && meets(d.y, first.y) && meets(d.z, first.z),
+                "C′({t}) = {d:?} misses SpanDers over {lo}..{hi} = {first:?}"
+            );
+            // At a knot the evaluator reads the span above, which a range
+            // that ends there does not hold.
+            let d2 = ni.deriv2(Interval::from_f64(t));
+            assert!(
+                t == hi || meets(d2.x, second.x) && meets(d2.y, second.y) && meets(d2.z, second.z),
+                "C″({t}) = {d2:?} misses SpanDers over {lo}..{hi} = {second:?}"
+            );
         }
     }
     for (lo, hi) in [(0.4, 0.4), (0.6, 0.5), (-0.1, 0.5), (0.5, 1.1)] {
         assert!(
-            ni.span_enclosure(lo, hi).is_none() && ni.span_deriv(lo, hi).is_none(),
+            ni.span_enclosure(lo, hi).is_none()
+                && ni.span_deriv(lo, hi).is_none()
+                && SpanDers::of(ni.clone()).over(lo, hi).is_none(),
             "{lo}..{hi} is declined"
         );
     }
@@ -300,6 +317,23 @@ fn span_deriv_narrows_on_a_few_ulp_meet_past_a_knot() {
             "the two-ulp meet widens span_deriv({lo}, {hi}) = {der:?} past the near span's \
              {ranged:?}"
         );
+    }
+    // The second derivative too: a cubic's is affine on each span, so over
+    // the two ulps it is its value at the knot.
+    let [_, bend, turn] = SpanDers::of(ni.clone())
+        .over(k, hi)
+        .expect("the meet alone");
+    let at_end = ni.deriv2(Interval::from_f64(hi));
+    for (c, at) in [(bend.x, at_end.x), (bend.y, at_end.y), (bend.z, at_end.z)] {
+        assert!(meets(c, at), "C″({hi}) = {at_end:?} misses {bend:?}");
+        assert!(c.hi() - c.lo() <= speed / 100.0, "over two ulps: {bend:?}");
+    }
+    // And the third, constant on the span: the second's slope across it.
+    let far = ni.deriv2(Interval::from_f64(0.75));
+    let rise = (far - at_end) * Interval::from_f64(4.0);
+    for (c, at) in [(turn.x, rise.x), (turn.y, rise.y), (turn.z, rise.z)] {
+        assert!(meets(c, at), "C‴ = {rise:?} misses {turn:?}");
+        assert!(c.hi() - c.lo() <= speed / 100.0, "over two ulps: {turn:?}");
     }
 }
 
@@ -430,6 +464,68 @@ fn a_memoised_edge_restricts_each_range_as_the_plain_edge_does() {
             })
             .collect();
     }
+}
+
+/// **A long range is the hull of its spans' pieces, bit for bit, and a
+/// memoised edge reads each whole span in it once.** On the circle, whose
+/// knots sit at quarters, a range that holds two whole spans and part of the
+/// two beside them: the enclosure and the derivative are the hulls of the four
+/// pieces asked alone. The memo then holds the range and the two spans. A
+/// second such range adds itself alone, and a span asked for itself adds
+/// nothing. Red where a part of a span is kept as the span, and where a whole
+/// span is cut again.
+#[test]
+fn a_memoised_edge_reads_a_whole_span_of_a_long_range_once() {
+    use geom_core::spline::SpanLocate as _;
+    let plain = nurbs_circle().included::<geom_core::Interval>();
+    let memo = plain.with_span_memo();
+    let bits =
+        |cs: [Interval; 3]| cs.map(|c| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified()));
+    let boxed = |edge: &NurbsCurve3<Interval>, (lo, hi)| {
+        let p = edge.span_enclosure(lo, hi).expect("inside the domain");
+        [p.x, p.y, p.z]
+    };
+    let slope = |edge: &NurbsCurve3<Interval>, (lo, hi)| {
+        let d = edge.span_deriv(lo, hi).expect("inside the domain");
+        [d.x, d.y, d.z]
+    };
+    let hull = |pieces: [[Interval; 3]; 4]| {
+        let [a, b, c, d] = pieces;
+        let two = |a: [Interval; 3], b: [Interval; 3]| [0, 1, 2].map(|k| a[k].enclosure_hull(b[k]));
+        two(two(a, b), two(c, d))
+    };
+    let entries = || memo.memo_entries().expect("the edge keeps");
+    let mut held = 0;
+    // What each range adds: itself and its whole spans not held yet, of the
+    // boxes and of the derivatives.
+    for ((lo, hi), adds) in [((0.1, 0.9), 3), ((0.05, 0.8), 1)] {
+        let pieces = [(lo, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, hi)];
+        for pass in ["first", "second"] {
+            for (what, edge) in [("plain", &plain), ("memoised", &memo)] {
+                assert_eq!(
+                    bits(boxed(edge, (lo, hi))),
+                    bits(hull(pieces.map(|p| boxed(&plain, p)))),
+                    "the {what} edge over {lo}..{hi}, {pass} read"
+                );
+                assert_eq!(
+                    bits(slope(edge, (lo, hi))),
+                    bits(hull(pieces.map(|p| slope(&plain, p)))),
+                    "the {what} edge's derivative over {lo}..{hi}, {pass} read"
+                );
+            }
+        }
+        held += 2 * adds;
+        assert_eq!(entries(), held, "after {lo}..{hi}");
+    }
+    for span in [(0.25, 0.5), (0.5, 0.75)] {
+        assert_eq!(bits(boxed(&memo, span)), bits(boxed(&plain, span)));
+        assert_eq!(bits(slope(&memo, span)), bits(slope(&plain, span)));
+    }
+    assert_eq!(
+        entries(),
+        held,
+        "a span held for a range is held for itself"
+    );
 }
 
 /// **The memo tells apart ranges a few ulps apart.** On the circle, whose

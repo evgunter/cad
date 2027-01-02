@@ -3,19 +3,20 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{Open, PathError, Profile, SketchPlane, Start};
+use profile::{PathError, Profile, SketchPlane, Start, start};
 
-/// Author `line(1)` from the origin along +x, then `continue_to((2, dy))`.
-/// `at = (1,0)`, `û = (1,0)`, so `across == dy` EXACTLY (perp_dot of a
-/// unit +x ray with `(1, dy)`), which is what makes ulp probing sound.
+/// Author `line(1)` from the origin along +x, then
+/// `.tangent().line_to((2, dy))`. `at = (1,0)`, `û = (1,0)`, so `across == dy` EXACTLY (perp_dot of
+/// a unit +x ray with `(1, dy)`), which is what makes ulp probing sound.
 fn attempt(dy: f64) -> Result<(), PathError<f64>> {
     let t = Tol::witness();
-    Open.at(Point2::new(0.0, 0.0))
+    start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, dy), t)
+        .tangent()
+        .line_to(Point2::new(2.0, dy), t)
         .map(|_| ())
 }
 
@@ -45,7 +46,7 @@ fn down(x: f64) -> f64 {
 
 /// **P1 — the three regimes at both band edges, ±1 ulp.** The funnel
 /// contract is |m| ≤ ε ⇒ Zero, |m| ≥ K·ε ⇒ definite, strictly between ⇒
-/// Indeterminate. If `continue_to` really rides the funnel on the linear
+/// Indeterminate. If `.tangent().line_to` really rides the funnel on the linear
 /// band, the transitions must land on exactly those ulps.
 #[test]
 fn r1_band_edges_to_the_ulp() {
@@ -110,16 +111,16 @@ fn r1_no_lever_is_scale_free_in_the_director() {
         if mag <= t.k() * t.eps() {
             continue;
         }
-        let err = Open
-            .at(Point2::new(0.0, 0.0))
+        let err = start(Point2::new(0.0, 0.0))
             .toward(mag, 0.0, t)
             .unwrap()
             .line(1.0, t)
             .unwrap()
-            .continue_to(Point2::new(2.0, miss), t)
+            .tangent()
+            .line_to(Point2::new(2.0, miss), t)
             .expect_err("definitely off the ray whatever the director's magnitude");
         match err {
-            PathError::ContinuationTargetOffRay { across, along } => {
+            PathError::ContinuationTargetOffRay { across, along, .. } => {
                 let (across, along) = (crate::common::told(&across), crate::common::told(&along));
                 println!("R1: director magnitude {mag:e} -> across={across:e} along={along:e}");
                 assert!(
@@ -147,12 +148,13 @@ fn r1_no_lever_angular_sensitivity_versus_target_distance() {
         // A target L along the ray, tilted so the miss is exactly eps.
         let theta = (eps / l).atan();
         assert!(
-            Open.at(Point2::new(0.0, 0.0))
+            start(Point2::new(0.0, 0.0))
                 .angle(0.0, t)
                 .unwrap()
                 .line(1.0, t)
                 .unwrap()
-                .continue_to(Point2::new(1.0 + l, eps), t)
+                .tangent()
+                .line_to(Point2::new(1.0 + l, eps), t)
                 .is_ok(),
             "a miss of exactly eps must be accepted at L={l:e}"
         );
@@ -165,13 +167,13 @@ fn r1_no_lever_angular_sensitivity_versus_target_distance() {
     let far = {
         let l = 1e4;
         let t2 = Tol::witness();
-        match Open
-            .at(Point2::new(0.0, 0.0))
+        match start(Point2::new(0.0, 0.0))
             .angle(0.0, t2)
             .unwrap()
             .line(1.0, t2)
             .unwrap()
-            .continue_to(Point2::new(1.0 + l, theta * l), t2)
+            .tangent()
+            .line_to(Point2::new(1.0 + l, theta * l), t2)
         {
             Ok(_) => Regime::Accept,
             Err(PathError::Escalated { .. }) => Regime::Escalate,
@@ -192,31 +194,34 @@ fn r1_the_closer_mints_nothing_and_leaves_no_degenerate_segment() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
     let entry = Point2::new(0.0, 0.0);
-    let loop_ = Open
-        .at(entry)
+    let loop_ = start(entry)
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 0.0), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(2.0, 2.0), t)
+        .tangent()
+        .line_to(Point2::new(2.0, 2.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Point2::new(0.0, 2.0), t)
+        .tangent()
+        .line_to(Point2::new(0.0, 2.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .continue_to(Start, t)
+        .tangent()
+        .line_to(Start, t)
         .unwrap();
     let lowered = loop_.loop_.clone();
     assert_eq!(lowered.vertices().len(), 8, "no ninth vertex");
@@ -235,19 +240,19 @@ fn r1_the_closer_mints_nothing_and_leaves_no_degenerate_segment() {
         .expect("the closed square passes the data gate");
 }
 
-/// **P4 — the open-fillet asymmetry.** `continue_to(Start)` guards an
-/// open pending fillet with a typed refusal; `continue_to(point)` has no
+/// **P4 — a declared continuation behind an open fillet.** A close guards
+/// an open pending fillet with a typed refusal; a leg to a point has no
 /// such guard, and neither does `line(len)`. Probe whether the guarded
 /// state is even reachable, and what the point form does if it is.
 #[test]
 fn r1_open_fillet_before_a_declared_continuation() {
     let t = Tol::witness();
-    let after_fillet = Open
-        .at(Point2::new(0.0, 0.0))
+    let after_fillet = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
+        .tangent()
         .fillet(0.2, t);
     match after_fillet {
         Ok(_) => println!("R1: fillet(r) from a directed point is Ok — state is Open, not NoAng"),
@@ -264,8 +269,7 @@ fn r1_open_fillet_before_a_declared_continuation() {
 fn r1_site_seam_is_reachable_from_the_declared_verb() {
     let t = Tol::witness();
     // Ring: (2,0) entry, (3,0) corner, (3,3), (0,3), (0,0), (1,0) sub.
-    let chain = Open
-        .at(Point2::new(2.0, 0.0))
+    let chain = start(Point2::new(2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -286,7 +290,7 @@ fn r1_site_seam_is_reachable_from_the_declared_verb() {
         .unwrap()
         .line(1.0, t)
         .unwrap();
-    match chain.continue_to(Start, t) {
+    match chain.tangent().line_to(Start, t) {
         Err(PathError::SeamTurnWithinTolerance { turn }) => {
             println!("R1: SeamTurnWithinTolerance {turn}");
         }
@@ -372,8 +376,7 @@ fn r1_try_close(ring: &[Point2<f64>], t: Tol) -> bool {
     };
     let dist = |a: Point2<f64>, b: Point2<f64>| (b - a).norm_squared().sqrt();
     let d0 = ring[1] - ring[0];
-    let mut chain = match Open
-        .at(ring[0])
+    let mut chain = match start(ring[0])
         .toward(d0.x, d0.y, t)
         .and_then(|c| c.line(dist(ring[0], ring[1]), t))
     {
@@ -383,7 +386,7 @@ fn r1_try_close(ring: &[Point2<f64>], t: Tol) -> bool {
     for i in 1..n - 1 {
         let len = dist(ring[i], ring[i + 1]);
         let next = if straight_at(i) {
-            chain.line(len, t)
+            chain.tangent().line(len, t)
         } else {
             let d = ring[i + 1] - ring[i];
             match chain.toward(d.x, d.y, t) {
@@ -396,7 +399,7 @@ fn r1_try_close(ring: &[Point2<f64>], t: Tol) -> bool {
             Err(_) => return false,
         };
     }
-    let closed = match chain.continue_to(Start, t) {
+    let closed = match chain.tangent().line_to(Start, t) {
         Ok(c) => c,
         Err(_) => return false,
     };
@@ -502,7 +505,7 @@ fn r1_widened_hunt_positive_control() {
 
 /// **P7 — the accepted band, does it accumulate along a run?** An
 /// author who biases every target `0.5·ε` further to one side. Each
-/// `continue_to` is read against the line bound at the run's first
+/// `.tangent().line_to` is read against the line bound at the run's first
 /// vertex (PATHS-DESIGN §4, as ruled on #5498), so the bias is charged
 /// to the run, not reset at each vertex: the run refuses once its
 /// targets leave the band's zero, and no accepted vertex stands more
@@ -514,8 +517,7 @@ fn r1_in_band_misses_accumulate_along_a_declared_run() {
     let eps = t.eps();
     let bias = 0.5 * eps; // the same side, every leg
     let n = 40usize;
-    let mut chain = Open
-        .at(Point2::new(0.0, 0.0))
+    let mut chain = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -524,7 +526,7 @@ fn r1_in_band_misses_accumulate_along_a_declared_run() {
     for i in 0..n {
         let x = 1.0 + (i as f64 + 1.0);
         let y = (i as f64 + 1.0) * bias;
-        match chain.clone().continue_to(Point2::new(x, y), t) {
+        match chain.clone().tangent().line_to(Point2::new(x, y), t) {
             Ok(next) => {
                 assert!(y <= eps, "leg {i} accepted {y:e} off the run's line");
                 chain = next;

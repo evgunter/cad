@@ -137,8 +137,10 @@ impl Seam {
     }
 
     /// **Whether `error` on `half_edge` is the ellipse's rounding**: a
-    /// half of the ellipse, refused on its map residual or its chart
-    /// height (`EnvelopeTerm(FidelityV)`), and either undecided in the
+    /// half of the ellipse, refused on its map residual, its chart height
+    /// (`EnvelopeTerm(FidelityV)`) or its centre's offset from the wall's
+    /// axis (`EnvelopeTerm(Centre)`, read on the stored frame), and either
+    /// undecided in the
     /// band with a margin within [`Self::bound`], or, at ε below 1e-9,
     /// past the band where the bound itself exceeds the band's zero.
     /// `ResidualExceeded` carries no residual, so its size is read off the
@@ -152,7 +154,8 @@ impl Seam {
         let read_off_the_centre = |check: &PcurveCheck| {
             matches!(
                 check,
-                PcurveCheck::MapResidual | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV)
+                PcurveCheck::MapResidual
+                    | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV | EnvelopeTerm::Centre)
             )
         };
         if !self.ellipse.contains(&half_edge) {
@@ -181,6 +184,24 @@ impl Seam {
 /// put the ellipse's semi-major axis at `10⁶`–`10⁷`.
 #[test]
 fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
+    // Pinned red at the least ε since EMBEDCORNER's PR 11495: beside the
+    // ellipse's rounding, the side reads a decided crossing into a corner
+    // (`work/embedcorner/a-rim-near-a-node-at-root-escalate-refuses-a-less-b-on-its-into-corner-bend-since-pr-11495.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "a split through a seam vertex returns no side tier three refuses",
+        &[
+            "every finding is the ellipse's own rounding",
+            "EdgeIntoCornerUnparted {",
+            "cause: Cross(",
+        ],
+        a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses_row,
+    );
+}
+
+/// The row [`a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses`] runs, under its pin.
+fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses_row() {
     let mut answered = 0;
     let mut refused_at_rest = 0;
     for phi in [2.2_f64, 0.9] {

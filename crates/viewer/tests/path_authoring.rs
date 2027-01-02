@@ -29,7 +29,7 @@ use pncad::profile::{
 };
 use viewer::props::Notation;
 use viewer::session::{DocSession, SessionOp};
-use viewer::sketch::{self, LoopEnd, PreviewError, admits_at, preview};
+use viewer::sketch::{self, LoopEnd, PreviewError, ReadAs, admits_at, preview};
 
 /// The flattening tolerance the rows read at — a tenth of a
 /// millimetre, fine enough that a circle's points land on it to well
@@ -47,11 +47,11 @@ fn session(tol: Tol) -> DocSession {
     DocSession::inline(Doc::empty_derived("path-start", tol), tol)
 }
 
-/// A closed square, authored the way the form does: bind the entry,
+/// A closed square, authored the way the form does: start at a point,
 /// three legs, then a leg that targets the start.
 fn square(side: f64) -> Vec<Step<f64>> {
     vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::LineTo(Target::Point(Point2::new(side, 0.0))),
         Step::LineTo(Target::Point(Point2::new(side, side))),
         Step::LineTo(Target::Point(Point2::new(0.0, side))),
@@ -88,7 +88,7 @@ fn a_line_chain_previews_and_authors_the_same_square() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![shape(&square(side))],
+            loops: vec![shape(&square(side)).into()],
         },
     );
     let extrude = session_insert(
@@ -119,7 +119,7 @@ fn an_arc_leg_flattens_onto_its_own_carrier() {
     let radius = 0.01;
     // A half turn: b = tan(θ/4) = tan(π/4) = 1 over the diameter.
     let template = vec![
-        Step::At(Point2::new(-radius, 0.0)),
+        Step::Start(Point2::new(-radius, 0.0)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(radius, 0.0)),
             b: 1.0,
@@ -178,7 +178,7 @@ fn an_arc_leg_flattens_onto_its_own_carrier() {
 #[test]
 fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
     let tol = Tol::witness();
-    let template = vec![Step::At(Point2::new(0.0, 0.0)), Step::Tangent];
+    let template = vec![Step::Start(Point2::new(0.0, 0.0)), Step::Tangent];
     let refusal = preview(
         SketchPlane::xy(),
         core::slice::from_ref(&template),
@@ -194,7 +194,8 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
                 step: 1,
                 state: TipState::PlainPoint,
                 verb: Some(Verb::Tangent),
-                after: Some(Verb::At),
+                after: Some(Verb::Start),
+                read: ReadAs::Loops,
             }
         ),
         "{refusal}",
@@ -215,6 +216,65 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
     assert_eq!((loop_, error.raised_at(), unfinished), (0, 1, false));
 }
 
+/// **An arc that takes a direction, written where none is bound, is
+/// told what gives it one**, by the preview and by the evaluation of the
+/// document alike, and each step that they name lets the chain through.
+#[test]
+fn an_arc_by_its_end_off_a_leg_is_told_to_continue_smoothly() {
+    let tol = Tol::witness();
+    let chain = |before: Option<Step<f64>>| {
+        let mut steps = vec![
+            Step::Start(Point2::new(0.0, 0.0)),
+            Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
+        ];
+        steps.extend(before);
+        steps.extend([
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(Point2::new(0.02, 0.02)),
+            }),
+            Step::LineTo(Target::Start),
+        ]);
+        steps
+    };
+    let shown = |steps: &[Step<f64>]| preview(SketchPlane::xy(), &[steps.to_vec()], tol, CHORD);
+    let evaluated = |steps: &[Step<f64>]| {
+        let mut session = session(tol);
+        let out = session.perform(SessionOp::AddProfile {
+            loops: vec![shape(steps).into()],
+        });
+        let profile = out.made.expect("the op makes the profile");
+        session.pump();
+        let (_, ev) = session.landed_pair().expect("landed");
+        ev.node_error(profile).map(|e| e.kind.to_string())
+    };
+    let ended = |steps: &[Step<f64>]| shown(steps).expect("the leg draws").loops[0].end.clone();
+    let LoopEnd::Refused(cut) = ended(&chain(None)) else {
+        panic!("no direction is bound")
+    };
+    for said in [
+        cut.refusal.to_string(),
+        evaluated(&chain(None)).expect("evaluation refuses it too"),
+    ] {
+        assert!(
+            said.contains(
+                "Recourse: for an arc by \"sweep\", \"arc length\" or \"end\", first continue \
+                 smoothly (`tangent`) or give a direction (`angle`, `toward` or `turn`)"
+            ),
+            "{said}"
+        );
+    }
+    for before in [
+        Step::Tangent,
+        Step::Angle(0.3),
+        Step::Toward { dx: 1.0, dy: 0.2 },
+        Step::Turn(0.3),
+    ] {
+        let steps = chain(Some(before));
+        assert!(ended(&steps).closes(), "{before:?}");
+        assert_eq!(evaluated(&steps), None, "{before:?}");
+    }
+}
+
 /// **A chain that has not closed yet draws, and the document holds
 /// it as unfinished.**
 ///
@@ -228,7 +288,7 @@ fn an_illegal_walk_refuses_at_the_preview_and_when_evaluated() {
 fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::LineTo(Target::Point(Point2::new(0.01, 0.0))),
         Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
     ];
@@ -267,7 +327,7 @@ fn an_unclosed_chain_draws_its_authored_legs_and_is_held_unfinished() {
 fn held(template: &[Step<f64>], tol: Tol) -> (u32, pncad::profile::ReplayError<f64>, bool) {
     let mut session = session(tol);
     let out = session.perform(SessionOp::AddProfile {
-        loops: vec![shape(template)],
+        loops: vec![shape(template).into()],
     });
     assert!(
         out.refusal.is_none(),
@@ -297,7 +357,7 @@ fn held(template: &[Step<f64>], tol: Tol) -> (u32, pncad::profile::ReplayError<f
 #[test]
 fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
     let tol = Tol::witness();
-    let template = vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
+    let template = vec![Step::Start(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
     let refusal = preview(
         SketchPlane::xy(),
         std::slice::from_ref(&template),
@@ -314,6 +374,7 @@ fn an_unclosable_chain_reports_the_refusal_for_the_program_that_was_written() {
                 state: TipState::DirectedPlain,
                 verb: None,
                 after: Some(Verb::Angle),
+                read: ReadAs::Loops,
             }
         ),
         "{refusal}",
@@ -348,7 +409,10 @@ fn an_invalid_profile_is_drawn_with_its_refusal_beside_it() {
 
     let mut session = session(tol);
     let out = session.perform(SessionOp::AddProfile {
-        loops: overlapping.iter().map(|steps| shape(steps)).collect(),
+        loops: overlapping
+            .iter()
+            .map(|steps| shape(steps).into())
+            .collect(),
     });
     assert!(
         out.refusal.is_none(),
@@ -436,7 +500,7 @@ fn a_path_authored_in_millimetres_remembers_its_notation() {
         angle: pncad::quantity::DEG,
     };
     let path = vec![
-        Step::At(Point2::new(0.0, 0.001)),
+        Step::Start(Point2::new(0.0, 0.001)),
         Step::Angle(0.5),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::ArcTo(ArcData::Bulge {
@@ -451,7 +515,7 @@ fn a_path_authored_in_millimetres_remembers_its_notation() {
     };
     let written = |expr: &pncad::document::Formula| expr.display_unit().map(|unit| unit.symbol());
     let [
-        ProgramStep::At([x, y]),
+        ProgramStep::Start([x, y]),
         ProgramStep::Angle(theta),
         ProgramStep::Toward { dx, dy },
         ProgramStep::ArcTo(ProgramArcData::Bulge {
@@ -497,20 +561,21 @@ fn every_verbs_starting_step_names_that_verb() {
 /// it held a copy of the kernel's step rather than the step itself.
 ///
 /// A square whose left side is cut at its midpoint and continued with
-/// `continue_to`, and whose entry sits mid-way along the bottom side,
+/// `.tangent().line_to`, and whose entry sits mid-way along the bottom side,
 /// so the closing leg arrives continuing the side the entry leaves
 /// along: a TANGENT seam, which is refused unless the target declares
 /// it.
 #[test]
-fn continue_to_and_the_declared_arrival_author_through_the_door() {
+fn a_declared_continuation_and_the_declared_arrival_author_through_the_door() {
     let tol = Tol::witness();
     let steps = vec![
-        Step::At(Point2::new(0.005, 0.0)),
+        Step::Start(Point2::new(0.005, 0.0)),
         Step::LineTo(Target::Point(Point2::new(0.01, 0.0))),
         Step::LineTo(Target::Point(Point2::new(0.01, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.01))),
         Step::LineTo(Target::Point(Point2::new(0.0, 0.005))),
-        Step::ContinueTo(Target::Point(Point2::new(0.0, 0.0))),
+        Step::Tangent,
+        Step::LineTo(Target::Point(Point2::new(0.0, 0.0))),
         Step::LineTo(Target::StartArriving),
     ];
     let drawn = preview(SketchPlane::xy(), std::slice::from_ref(&steps), tol, CHORD)
@@ -523,7 +588,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     // carried by the loop it cut short, which draws every step before
     // the refused close.
     let mut undeclared = steps.clone();
-    undeclared[6] = Step::LineTo(Target::Start);
+    undeclared[7] = Step::LineTo(Target::Start);
     let cut = preview(SketchPlane::xy(), &[undeclared], tol, CHORD)
         .expect("the steps before an undeclared seam still draw");
     let refusal = cut.loops[0]
@@ -533,7 +598,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     assert!(
         matches!(
             refusal,
-            PreviewError::Geometry { step: 6, rendered, .. } if rendered.to_string().contains("arrives_tangent")
+            PreviewError::Geometry { step: 7, rendered, .. } if rendered.to_string().contains("arrives_tangent")
         ),
         "{refusal}",
     );
@@ -542,7 +607,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
         .iter()
         .map(|&at| cut.loops[0].points[at])
         .collect();
-    // Through the `continue_to`: the drawn tip is where the refused
+    // Through the continuation: the drawn tip is where the refused
     // close leaves from.
     assert_eq!(
         before,
@@ -561,7 +626,7 @@ fn continue_to_and_the_declared_arrival_author_through_the_door() {
     session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![shape(&steps)],
+            loops: vec![shape(&steps).into()],
         },
     );
 }
@@ -576,7 +641,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     let tol = Tol::witness();
     let theta = 1e-3;
     let steps = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Fillet {
             radius: 0.5 * tol.eps() / theta,
@@ -594,7 +659,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     assert!(
         matches!(
             &refusal,
-            PreviewError::Geometry { loop_: 0, step: 2, kind: PathErrorKind::FilletArcFlattenedInStorage, rendered }
+            PreviewError::Geometry { loop_: 0, step: 2, kind: PathErrorKind::FilletArcFlattenedInStorage, read: ReadAs::Loops, rendered }
                 if rendered.to_string().starts_with(
                     "step 2's fillet, not stored at the close: "
                 )
@@ -616,7 +681,7 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     let node = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![shape(&steps)],
+            loops: vec![shape(&steps).into()],
         },
     );
     session.pump();
@@ -643,7 +708,7 @@ fn a_complete_loop_verb_is_admitted_only_at_the_entry() {
     let entry = sketch::tip_state_at(&[circle], 0, tol);
     assert_eq!(entry, Some(TipState::Entry));
     assert!(admits_at(entry, Verb::Circle).is_ok());
-    let chain = [sketch::fresh_step(Verb::At), circle];
+    let chain = [sketch::fresh_step(Verb::Start), circle];
     let state = sketch::tip_state_at(&chain, 1, tol);
     assert_eq!(
         admits_at(state, Verb::Circle),
@@ -655,32 +720,36 @@ fn a_complete_loop_verb_is_admitted_only_at_the_entry() {
 /// **An arc-spec verb is offered wherever its row is, and lands in a
 /// form its row takes.** The combo used to judge `arc_to` by one fixed
 /// starting spec — `Radius`, which no `arc_to` row admits — so it was
-/// greyed at every tip. At a leg end (a `tangent_arc_to`'s end, the
-/// middle of a `B`) it is offered and starts endpoint-full; over a
+/// greyed at every tip. At a leg end (an `arc_to(End)`'s end, the
+/// middle of a `B`) it is offered and starts self-aiming; over a
 /// bound direction it starts endpoint-free; and either way the chain
 /// it lands in replays without a lattice refusal at that step.
 #[test]
 fn an_arc_spec_verb_starts_in_a_form_its_row_takes() {
     let tol = Tol::witness();
     let leg_end = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
-        Step::TangentArcTo(Target::Point(Point2::new(0.0, 0.01))),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(Point2::new(0.0, 0.01)),
+        }),
     ];
-    let directed = vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
-    for (prefix, want) in [
-        (&leg_end, TipState::DirectedPoint),
-        (&directed, TipState::DirectedPlain),
+    let directed = vec![Step::Start(Point2::new(0.0, 0.0)), Step::Angle(0.0)];
+    let at_a_leg_end = [Verb::ArcTo, Verb::ArcFillet, Verb::ArcFilletArc];
+    let along_a_direction = [
+        Verb::ArcTo,
+        Verb::FilletArc,
+        Verb::ArcFillet,
+        Verb::ArcFilletArc,
+    ];
+    for (prefix, want, verbs) in [
+        (&leg_end, TipState::DirectedPoint, &at_a_leg_end[..]),
+        (&directed, TipState::DirectedPlain, &along_a_direction[..]),
     ] {
         let at = prefix.len();
         let state = sketch::tip_state_at(prefix, at, tol);
         assert_eq!(state, Some(want));
-        for verb in [
-            Verb::ArcTo,
-            Verb::FilletArc,
-            Verb::ArcFillet,
-            Verb::ArcFilletArc,
-        ] {
+        for &verb in verbs {
             assert!(admits_at(state, verb).is_ok(), "{verb} at {want:?}");
             let mut chain = prefix.clone();
             chain.push(sketch::fresh_step_at(verb, state));
@@ -708,7 +777,7 @@ fn an_arc_spec_verb_starts_in_a_form_its_row_takes() {
 /// this layer judges.
 #[test]
 fn a_non_finite_field_refuses_at_the_lowering() {
-    let template = vec![Step::At(Point2::new(f64::NAN, 0.0))];
+    let template = vec![Step::Start(Point2::new(f64::NAN, 0.0))];
     let refusal = preview(
         SketchPlane::xy(),
         std::slice::from_ref(&template),
@@ -740,7 +809,7 @@ fn a_non_finite_field_refuses_at_the_lowering() {
 fn an_arc_whose_radius_is_not_a_number_refuses_at_the_preview() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(0.01, 0.0)),
             b: 1.0e-320,
@@ -760,7 +829,8 @@ fn an_arc_whose_radius_is_not_a_number_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 0
+                vertex: 0,
+                ..
             }
         ),
         "{refusal}",
@@ -791,7 +861,7 @@ fn an_arc_whose_radius_is_not_a_number_refuses_at_the_preview() {
 fn an_arc_whose_centre_overflows_refuses_at_the_preview() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(1.6e308, 0.0)),
+        Step::Start(Point2::new(1.6e308, 0.0)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(1.5e308, 0.0)),
             b: 1.0,
@@ -829,7 +899,7 @@ fn an_arc_whose_centre_overflows_refuses_at_the_preview() {
 fn an_undrawable_arc_is_refused_and_not_skipped() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(0.01, 0.0)),
             b: 1.0e-320,
@@ -858,6 +928,7 @@ fn an_undrawable_arcs_refusal_says_which_vertex_and_why() {
     let refusal = PreviewError::Unflattenable {
         loop_: 2,
         vertex: 7,
+        read: sketch::ReadAs::Loops,
     };
     let sentence = refusal.to_string();
     assert!(sentence.contains("loop 2"), "{sentence}");
@@ -883,7 +954,7 @@ fn an_undrawable_arcs_refusal_says_which_vertex_and_why() {
 fn a_vertex_past_the_exponent_range_refuses_at_the_preview() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(1.0e308, 0.0)),
+        Step::Start(Point2::new(1.0e308, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Line(1.0e308),
         Step::LineTo(Target::Point(Point2::new(0.0, 1.0e307))),
@@ -901,7 +972,8 @@ fn a_vertex_past_the_exponent_range_refuses_at_the_preview() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",
@@ -931,7 +1003,7 @@ fn a_vertex_past_the_exponent_range_refuses_at_the_preview() {
 fn an_arcs_far_side_past_the_range_refuses_though_its_frame_is_finite() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(8.0e307, -1.0e307)),
+        Step::Start(Point2::new(8.0e307, -1.0e307)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(8.0e307, 1.0e307)),
             b: 10.0,
@@ -979,7 +1051,7 @@ fn an_arcs_far_side_past_the_range_refuses_though_its_frame_is_finite() {
 fn a_leg_whose_separation_overflows_gets_no_heading() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(-7.0e307, -7.0e307)),
+        Step::Start(Point2::new(-7.0e307, -7.0e307)),
         Step::LineTo(Target::Point(Point2::new(7.0e307, 7.0e307))),
         Step::LineTo(Target::Point(Point2::new(0.0, 7.0e307))),
         Step::LineTo(Target::Start),
@@ -1024,7 +1096,7 @@ fn a_leg_whose_separation_overflows_gets_no_heading() {
 fn a_vertexs_second_coordinate_is_asked_the_question_too() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(0.0, 1.0e308)),
+        Step::Start(Point2::new(0.0, 1.0e308)),
         Step::Toward { dx: 0.0, dy: 1.0 },
         Step::Line(1.0e308),
         Step::LineTo(Target::Point(Point2::new(1.0e307, 0.0))),
@@ -1042,7 +1114,8 @@ fn a_vertexs_second_coordinate_is_asked_the_question_too() {
             refusal,
             PreviewError::Unflattenable {
                 loop_: 0,
-                vertex: 1
+                vertex: 1,
+                ..
             }
         ),
         "{refusal}",
@@ -1064,7 +1137,7 @@ fn a_vertexs_second_coordinate_is_asked_the_question_too() {
 fn a_far_millimetre_arc_refuses_at_the_door() {
     let tol = Tol::witness();
     let template = vec![
-        Step::At(Point2::new(1.6e308, 0.0)),
+        Step::Start(Point2::new(1.6e308, 0.0)),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(1.6e308, 1.0e-3)),
             b: 0.5,
@@ -1108,7 +1181,7 @@ fn a_scalar_arguments_recorded_row_leaves_the_lowering_the_save_and_the_field_al
         angle: pncad::quantity::DEG,
     };
     let path = vec![
-        Step::At(Point2::new(0.0, 0.0)),
+        Step::Start(Point2::new(0.0, 0.0)),
         Step::LineTo(Target::Point(Point2::new(0.01, 0.0))),
         Step::ArcTo(ArcData::Bulge {
             target: Target::Point(Point2::new(0.01, 0.01)),
@@ -1135,7 +1208,7 @@ fn a_scalar_arguments_recorded_row_leaves_the_lowering_the_save_and_the_field_al
         session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![program],
+                loops: vec![program.into()],
             },
         );
         let doc = session.committed_doc().clone();

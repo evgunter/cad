@@ -74,7 +74,7 @@ fn ellipse_at(at: Corner, (along, down): (f64, f64), turn: f64, backwards: bool)
 
 fn line_at(at: Corner, length: f64, backwards: bool) -> Edge {
     let dir = if backwards { -at.u } else { at.u };
-    let carrier = Curve3::line(at.p, geom_core::UnitVec3::squared(dir));
+    let carrier = Curve3::line(at.p, geom_core::UnitVec3::along(dir));
     stored(carrier, length, backwards)
 }
 

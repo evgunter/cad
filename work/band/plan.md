@@ -63,7 +63,6 @@ Track size). Nothing dispatched.
 | P3 | `a-cup-on-a-strip-beside-a-band-not-cut-off-at-both-ends-is-not-carved` | M | a cup on a strip beside a band that is not one link cut off at both ends refuses at the screen |
 | P3 | `a-cup-leaning-off-the-spine-under-a-fillet-is-charged-its-boxs-diagonal` | M | a leaning cup under a fillet is charged its box's diagonal |
 | P3 | `a-ruled-bands-cup-has-no-core-to-read-its-far-faces-in` | M | a cup inside a ruled cut-off's region refuses as a bound |
-| P3 | `a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption` | M | a touch inside the strip refuses before any carry |
 | P3 | `chamfer-ends-in-a-curved-end-face` | M | a chamfer's straight band refuses a curved end face whose section is exact |
 | P3 | `blend-two-geometry-refusals-meet-no-shape` | M | two `UnsupportedGeometry` sites render a shape recourse for a fact it does not address |
 
@@ -150,7 +149,6 @@ Track size). The P0 is closed (PR 6779).
 | pri | item | cost | title |
 |---|---|---|---|
 | P3 | `blend-reach-meters-a-nurbs-face-on-its-box-alone` | M | the reach has no surface distance for a NURBS face, so a loft wall whose box meets a band refuses |
-| P3 | `blend-reach-takes-an-open-arc-link-over-the-whole-turn` | M | an open arc link's reach is taken over the whole turn |
 | P3 | `blend-reach-refuses-a-bore-clear-of-a-ruled-cut-offs-sliver` | M | the reach refuses D-rod bores that stay clear of the sliver the cut-off removes |
 | P3 | `the-cross-chain-excuse-misses-an-oblique-cell-past-a-windows-end` | M | the cross-chain excuse misses an oblique cell past a link's window end |
 | P3 | `blend-reach-never-meters-the-bands-of-one-chain-against-each-other` | M | the reach never meters two bands of one chain, or of two chains that meet, against each other |

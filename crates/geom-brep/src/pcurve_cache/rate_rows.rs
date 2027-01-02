@@ -314,7 +314,7 @@ fn projected<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
-        apex: Default::default(),
+        ends: Default::default(),
     }))
 }
 
@@ -343,7 +343,7 @@ fn projected_on<T: Real>(
         v_off: T::from_f64(-0.5),
         v_sign: T::from_f64(-1.0),
         pole: None,
-        apex: Default::default(),
+        ends: Default::default(),
     }))
 }
 
@@ -355,7 +355,7 @@ fn charts<T: Real>() -> Vec<(&'static str, ProjectedChart<T>, (bool, bool))> {
 }
 
 /// [`charts`], the torus's major radius `major` The one spelling of the
-/// six charts a projected image is read on, each with which of its
+/// eight charts a projected image is read on, each with which of its
 /// channels are angles; `speed_rows` and `speed_net_search` read it.
 #[allow(clippy::type_complexity)]
 pub(super) fn charts_about<T: Real>(
@@ -365,7 +365,11 @@ pub(super) fn charts_about<T: Real>(
     let cone = |nappe| ProjectedChart::Cone {
         sin: T::from_f64(sin),
         cos: T::from_f64(cos),
+        radius: T::zero(),
         nappe,
+    };
+    let spheroid = |a_over_c| ProjectedChart::Spheroid {
+        unstretch: T::from_f64(a_over_c),
     };
     vec![
         ("plane", ProjectedChart::Plane, (false, false)),
@@ -373,6 +377,8 @@ pub(super) fn charts_about<T: Real>(
         ("cone", cone(Nappe::Opening), (true, false)),
         ("mirror cone", cone(Nappe::Mirror), (true, false)),
         ("sphere", ProjectedChart::Sphere, (true, false)),
+        ("oblate", spheroid(40.0), (true, false)),
+        ("prolate", spheroid(0.02), (true, false)),
         (
             "torus",
             ProjectedChart::Torus {
@@ -519,6 +525,7 @@ fn a_64th_of_a_hyperbolas_span_decides_its_azimuth_on_a_cone() {
     let chart = ProjectedChart::Cone {
         sin,
         cos,
+        radius: 0.0,
         nappe: Nappe::Opening,
     };
     let net = hyperbola();
@@ -577,6 +584,54 @@ fn a_general_images_rate_box_holds_its_chords_and_a_stated_one_reads_it_again() 
                 read(&image),
                 "{what}: a stated net's rate box over ({lo}, {hi}) is its net's"
             );
+        }
+    }
+}
+
+/// **A piece cut a rounding short of a break reads the rate that one cut
+/// on it does.** The two stretches it holds are its own and one an ulp long,
+/// whose controls differ by rounding alone: a rate read off their difference
+/// over an ulp has no bound, and no smaller cell of a reader's narrows it.
+/// Such cuts are met where a reader's pieces and a fit's spans halve one
+/// length. The image is `C¹` at the break, so the two rates are one to
+/// rounding, at either end of the piece and at both scalars.
+#[test]
+fn a_piece_an_ulp_past_a_break_reads_its_rate_as_one_that_ends_on_it() {
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
+    let pts = vec![
+        Point2::new(0.1, 0.3),
+        Point2::new(0.4, 0.7),
+        Point2::new(0.7, 0.2),
+        Point2::new(1.1, 0.9),
+    ];
+    let net = geom::NurbsCurve2::<f64>::new(kv, pts, vec![1.0; 4]).unwrap();
+    let image = Pcurve::General(Arc::new(net));
+    let wide = image.fixture_at(geom_core::lift::Stated(Interval::from_f64));
+    let ends =
+        |w: ChartWindow<Interval>| [(w.u_min.lo(), w.u_max.hi()), (w.v_min.lo(), w.v_max.hi())];
+    let at_f64 = |a: f64, b: f64| {
+        let w = image.rate_box(a, b).unwrap();
+        [(w.u_min, w.u_max), (w.v_min, w.v_max)]
+    };
+    let at_interval = |a: f64, b: f64| {
+        let [a, b] = [a, b].map(|t| Interval::from_bounds(t, t));
+        ends(wide.rate_box(a, b).unwrap())
+    };
+    for (on, past) in [
+        ((0.4, 0.5), (0.4_f64.next_down(), 0.5)),
+        ((0.3, 0.4), (0.3, 0.4_f64.next_up())),
+    ] {
+        for (at, read) in [
+            ("f64", &at_f64 as &dyn Fn(f64, f64) -> [(f64, f64); 2]),
+            ("Interval", &at_interval),
+        ] {
+            let (on, past) = (read(on.0, on.1), read(past.0, past.1));
+            for (a, b) in on.iter().zip(&past) {
+                assert!(
+                    (a.0 - b.0).abs() < 1e-12 && (a.1 - b.1).abs() < 1e-12,
+                    "{at}: {past:?} against {on:?}"
+                );
+            }
         }
     }
 }
@@ -1327,18 +1382,18 @@ fn the_rate_box_at_a_point_lies_in_the_box_of_every_piece_holding_it() {
     }
 }
 
-/// **A row that holds its pieces' readings answers every range as the row
-/// does, bit for bit, and restricts a net once a piece** ([`HeldRow`]):
+/// **A row that holds its readings answers every range as the row does, bit
+/// for bit, and restricts a net once a range** ([`HeldRow`]):
 /// a cubic's and a hyperbola's image on every chart, a general net's, and
 /// a harmonic row's, over a span of seven pieces (its bounds are no
 /// dyadic). Asked twice each: every piece, its middle point, the piece a
 /// ulp short at either end, halves of a piece, two pieces run together,
-/// and the whole span. Red where a neighbour or a near miss is served a
-/// piece's reading, where a middle is served a piece's, and, by the
-/// count, where a piece is restricted again.
+/// and the whole span. Red where a neighbour or a near miss is served
+/// another range's reading, and, by the count, where a range is restricted
+/// again.
 #[test]
 #[allow(clippy::type_complexity)] // a fixture list, each entry named as it is pushed
-fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
+fn a_held_row_reads_as_its_row_does_and_takes_each_range_once() {
     use geom_core::spline::restrictions;
     const PIECES: usize = 7;
     let bits = |w: ChartWindow<Interval>| {
@@ -1367,9 +1422,13 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
         false,
     ));
     for (what, row, span, net) in rows {
-        let held = HeldRow::new(row.clone(), span, PIECES);
-        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| span_piece(span, PIECES, i)).collect();
-        assert_eq!((pieces[0].0, pieces[PIECES - 1].1), span, "{what}: the cut");
+        let held = HeldRow::new(row.clone(), span);
+        #[allow(clippy::cast_precision_loss)] // seven pieces
+        let cut = |i: usize| match i {
+            PIECES => span.1,
+            _ => span.0 + (span.1 - span.0) * (i as f64) / (PIECES as f64),
+        };
+        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| (cut(i), cut(i + 1))).collect();
         let mut asked = Vec::new();
         for (i, &(a, b)) in pieces.iter().enumerate() {
             let m = geom::mid_param(a, b);
@@ -1396,17 +1455,191 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_piece_once() {
                 );
             }
         }
-        let fresh = HeldRow::new(row, span, PIECES);
+        let fresh = HeldRow::new(row, span);
         let read = || {
-            for &(a, b) in &pieces {
-                let m = geom::mid_param(a, b);
-                let _ = (fresh.box_over((a, b)), fresh.box_over((m, m)));
-                let _ = fresh.rate_over((a, b));
+            for &t in &asked {
+                let _ = (fresh.box_over(t), fresh.rate_over(t));
             }
         };
         let (first, ()) = restrictions::taken_by(read);
         let (second, ()) = restrictions::taken_by(read);
         assert_eq!(first > 0, net, "{what}: what restricts a net");
-        assert_eq!(second, 0, "{what}: a piece read again restricts nothing");
+        assert_eq!(second, 0, "{what}: a range read again restricts nothing");
     }
+}
+
+/// **A row asked more ranges than it has room for answers each as the row
+/// does, and holds the ones asked last** ([`HeldRow`]): one range more than
+/// the room, each read against the row's own answer; the last then restricts
+/// nothing and the first is taken again. A range from `-0.0` is not the one
+/// from `0.0`: each is taken, and the two read alike. Red where a full table
+/// drops the answer it could not hold, where it never makes room, and where
+/// it grows past its room.
+#[test]
+fn a_held_row_with_no_room_left_reads_afresh() {
+    use super::held_row::ROOM;
+    use geom_core::spline::restrictions;
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let pts = [(0.0, 0.0), (2.0, 0.3)].map(|(u, v)| Point2::new(u, v));
+    let net = geom::NurbsCurve2::new(kv, pts.to_vec(), vec![1.0; 2]).unwrap();
+    let row = Pcurve::General(Arc::new(net.included::<Interval>()));
+    let bits = |w: ChartWindow<Interval>| {
+        [w.u_min, w.u_max, w.v_min, w.v_max].map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+    };
+    let own = |(a, b): (f64, f64)| {
+        bits(row.chart_box(Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+    };
+    let held = HeldRow::new(row.clone(), (0.0, 1.0));
+    let taken = |t| restrictions::taken_by(|| bits(held.box_over(t)));
+
+    let (positive, negative) = (taken((0.0, 0.5)), taken((-0.0, 0.5)));
+    assert!(
+        positive.0 > 0 && negative.0 > 0,
+        "each zero is its own range"
+    );
+    assert_eq!(positive.1, negative.1, "and reads alike");
+
+    // The two above are held already: the last of these is one past the room.
+    #[allow(clippy::cast_precision_loss)] // a count far below 2^53
+    let range = |i: usize| (0.25, 0.5 + i as f64 / (1 << 20) as f64);
+    let last = ROOM - 2;
+    for i in 0..=last {
+        assert_eq!(taken(range(i)).1, own(range(i)), "range {i}");
+    }
+    let again = taken(range(last));
+    assert_eq!(
+        (again.0, again.1),
+        (0, own(range(last))),
+        "the last is held"
+    );
+    let first = taken(range(0));
+    assert!(first.0 > 0, "the first gave up its room");
+    assert_eq!(first.1, own(range(0)), "and is read to the same bits");
+}
+
+/// **A straight channel's box reads each parameter's own tangent.** The
+/// channel `0.3 + 2·t` over `[0.1, 0.9]`: a parameter that moves its
+/// constant, its rate or an end moves the box's ends as the linear part
+/// moves, whatever another parameter does to its swing.
+#[test]
+fn a_straight_channels_box_reads_each_slot_as_its_linear_part() {
+    use geom_core::{Dual, Dual64x4, TangentSlot};
+    let seeded = |x: f64, slot: usize| -> Dual64x4 { Dual::seeded(x, TangentSlot(slot)).unwrap() };
+    let still = Dual64x4::still(0.0);
+    let (c, l) = (seeded(0.3, 0), seeded(2.0, 1));
+    let (t0, t1) = (Dual64x4::still(0.1), seeded(0.9, 2));
+    for (a, swung) in [(still, 0.0), (seeded(0.0, 3), 1.0)] {
+        let (lo, hi) = coefficient_span([c, a, still, l], t0, t1);
+        let base = coefficient_span([0.3, 0.0, 0.0, 2.0], 0.1, 0.9);
+        assert_eq!((lo.value, hi.value), base, "the value is the base's");
+        // Slot 3 swings the channel by `cos t`: each end's is the image's
+        // own there.
+        let swings = (3, swung * 0.1_f64.cos(), swung * 0.9_f64.cos());
+        for (slot, dlo, dhi) in [(0, 1.0, 1.0), (1, 0.1, 0.9), (2, 0.0, 2.0), swings] {
+            let at = |x: Dual64x4| x.slot(TangentSlot(slot)).unwrap();
+            assert_eq!((at(lo), at(hi)), (dlo, dhi), "slot {slot}");
+        }
+    }
+}
+
+/// **A harmonic channel's box is never empty, and holds a sub-span's**: at a
+/// crest and at a trough, where the end's own value reads a rounding past the
+/// amplitude, over a point, over a stretch and over a part of it. Red where an
+/// end is held to the amplitude on its own side alone.
+#[test]
+fn a_harmonic_channels_box_at_a_crest_is_not_empty() {
+    let mut rng = test_utils::fuzz::start("a harmonic channel's box at a crest");
+    let mut past = [0, 0];
+    for _ in 0..test_utils::fuzz::scaled(4000) {
+        let (r, at) = (rng.range(0.1, 3.0), rng.range(-3.0, 3.0));
+        let (a, b) = (r * at.cos(), r * at.sin());
+        for (k, crest) in [at, at + core::f64::consts::PI].into_iter().enumerate() {
+            let value = a * crest.cos() + b * crest.sin();
+            past[k] += usize::from(value.abs() > a.hypot(b));
+            let of = [0.0, a, b, 0.0];
+            let ulps = 4.0 * f64::EPSILON * r;
+            let (lo, hi) = coefficient_span(of, crest, crest);
+            assert!(lo <= hi, "{of:?} at {crest}: {lo} to {hi}");
+            // The stretch runs past the crest or ends at it.
+            let (from, to) = (crest - rng.range(0.0, 0.5), crest + rng.range(0.0, 0.5));
+            for (t0, t1) in [(from, to), (from, crest), (to, crest)] {
+                let whole = coefficient_span(of, t0, t1);
+                assert!(
+                    whole.0 <= lo + ulps && hi <= whole.1 + ulps,
+                    "{of:?}: {whole:?} over {t0} to {t1} does not hold {lo} to {hi}"
+                );
+            }
+        }
+    }
+    assert!(past.iter().all(|&n| n > 0), "past the amplitude: {past:?}");
+}
+
+/// **A spline carrier's own interval is its held knots' domain**, so at a
+/// dual its ends move as the end knots do. Red where the ends are read off
+/// the bare `f64` vector.
+#[test]
+fn a_spline_carriers_own_interval_moves_with_its_end_knots() {
+    use geom_core::Dual64;
+    let knots = geom_core::spline::Knots::from(
+        KnotVector::clamped(vec![1.0, 1.0, 2.5, 4.0, 4.0], 1).unwrap(),
+    )
+    .fixture_at(|k| Dual64::new(k, 3.0 * k));
+    let point = |x: f64| Point3::new(x, 0.0, 0.0).map(Dual64::constant);
+    let net = geom::NurbsCurve3::new(
+        knots,
+        vec![point(0.0), point(1.0), point(3.0)],
+        vec![Dual64::constant(1.0); 3],
+    )
+    .unwrap();
+    let (lo, hi) = own_interval(&geom::Curve3::Nurbs(Arc::new(net)));
+    assert_eq!((lo.value, hi.value), (1.0, 4.0));
+    assert_eq!((lo.deriv, hi.deriv), (3.0, 12.0));
+}
+
+/// **A parameter that swings a straight channel reads a slope the box
+/// has.** The channel `0.3 + a·cos t + b·sin t + l·t` at `a = b = 0`
+/// turns a corner as a parameter moves `a` and `b`: each end's tangent
+/// lies between the box's two one-sided slopes there, whatever the rate
+/// and whether or not the span holds a crest. Red where an end passes a
+/// chain of ties, each keeping one operand: it can keep a slope neither
+/// side has.
+#[test]
+fn a_swung_straight_channels_box_reads_a_slope_between_its_sides() {
+    use geom_core::Dual64;
+    let still = Dual64::constant;
+    let h = 1e-6;
+    let mut corners = 0;
+    for l in [2.0, -2.0, 0.0, 0.05] {
+        for (t0, t1) in [(0.1, 0.9), (-0.7, 0.4), (0.2, 6.4), (1.0, 2.5)] {
+            for (da, db) in [(1.0, 0.0), (0.0, 1.0), (0.6, -0.8), (-1.0, 0.3)] {
+                let at = |s: f64| coefficient_span([0.3, s * da, s * db, l], t0, t1);
+                let (behind, here, ahead) = (at(-h), at(0.0), at(h));
+                let (lo, hi) = coefficient_span(
+                    [
+                        still(0.3),
+                        Dual64::new(0.0, da),
+                        Dual64::new(0.0, db),
+                        still(l),
+                    ],
+                    still(t0),
+                    still(t1),
+                );
+                for (what, got, [b, x, a]) in [
+                    ("lo", lo, [behind.0, here.0, ahead.0]),
+                    ("hi", hi, [behind.1, here.1, ahead.1]),
+                ] {
+                    assert_eq!(got.value, x, "{what}: the value is the base's");
+                    let (p, q) = ((x - b) / h, (a - x) / h);
+                    corners += usize::from((p - q).abs() > 1e-3);
+                    assert!(
+                        p.min(q) - 1e-6 <= got.deriv && got.deriv <= p.max(q) + 1e-6,
+                        "{what}, l = {l}, [{t0}, {t1}], ({da}, {db}): tangent {}, one-sided \
+                         slopes {p} and {q}",
+                        got.deriv
+                    );
+                }
+            }
+        }
+    }
+    assert!(corners > 32, "{corners} ends turn a corner");
 }

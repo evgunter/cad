@@ -41,10 +41,7 @@ fn swept(outline: ProfileLoop<Boxed>, depth: Boxed) -> Arc<AtRestBody<Boxed>> {
     let profile = Profile::new(SketchPlane::<Boxed>::xy(), vec![outline])
         .validate(tol())
         .expect("the profile validates over the box");
-    let depth = Extrusion::Distance {
-        depth,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(depth, ExtrudeSide::Along);
     let leaf = extrude(&profile, depth, tol()).expect("it extrudes").body;
     topo::take::<Boxed>(&Arc::new(leaf), tol()).expect("it finishes in its own frame")
 }
@@ -129,6 +126,21 @@ fn a_pin_through_a_cube_over_a_box_on_its_radius_and_height() {
 /// decided.
 #[test]
 fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided() {
+    // Pinned red since PR 10503 changed what a search records of a pair:
+    // the gap of the two bodies' faces is decided over the box, where the
+    // row wants it left undecided
+    // (`work/attempts/the-pins-gate-decides-the-bodies-gap-over-the-box-since-pr-10503.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a pin that meets a cubes edge inside the box is left undecided",
+        &["topo::SeparatingRead::Gap was decided"],
+        a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided_row,
+    );
+}
+
+/// The row [`a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided`] runs, under its pin.
+fn a_pin_that_meets_a_cubes_edge_inside_the_box_is_left_undecided_row() {
     let left = in_session(|| {
         let pin = (boxed("pin_radius", 0.5, 1e-4), f(2.0));
         undecided(pin, Some([f(0.7), f(-0.1), f(0.9)]))

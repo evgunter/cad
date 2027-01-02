@@ -30,7 +30,7 @@
 //! The preamble this file shares with its siblings — `param_doc`,
 //! `failures`, the budget constants — is copied across the `m10_*`
 //! family; the class is
-//! `work/sym/interval-test-preamble-is-copied-across-the-m10-files`.
+//! `work/tier/interval-test-preamble-is-copied-across-the-m10-files`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
@@ -43,7 +43,7 @@ use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, ProfileDoc, RecipeNodeId, RoleSeg, UnitSym, VarName,
+    FreeVar, Node, ProfileDoc, RecipeNodeId, UnitSym, VarName,
 };
 use geom_core::{Interval, SymRules, Tol};
 
@@ -137,8 +137,16 @@ fn at_rest() -> Vec<(editor_core::Coord<editor_core::Operand>, Formula)> {
 
 /// The plane of `body`'s `end` cap, read at `site` (the body itself, or
 /// a placement of it, whose copy carries the cap's name as it is).
-fn cap_plane(site: RecipeNodeId, body: RecipeNodeId, end: CapEnd) -> editor_core::Operand {
-    let name = fixture::fname(body, RoleSeg::Cap(end));
+fn cap_plane(
+    doc: &editor_core::ProfileDoc,
+    site: RecipeNodeId,
+    body: RecipeNodeId,
+    end: CapEnd,
+) -> editor_core::Operand {
+    let name = fixture::fname(
+        body,
+        editor_core::test_support::cap_role(doc, body, end, geom_core::Tol::witness()),
+    );
     fixture::plane(editor_core::Operand::select(site, vec![name]))
 }
 
@@ -157,7 +165,7 @@ fn seated_as(
     r.constrain(
         placement,
         editor_core::Mate {
-            on: cap_plane(body, body, CapEnd::Start).into(),
+            on: cap_plane(&r.doc, body, body, CapEnd::Start).into(),
             to: to.into(),
             sensed: Some(sensed),
         },
@@ -187,9 +195,9 @@ fn upended(sense: editor_core::MateSense) -> editor_core::Sensed {
 
 /// `body`'s start-cap plane slid `by` up its own z, still facing down
 /// it: the plane a copy of `body` rests on, opposed, to stand `by` up.
-fn raised(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
+fn raised(doc: &editor_core::ProfileDoc, body: RecipeNodeId, by: Formula) -> editor_core::Operand {
     use editor_core::pose::{PoseDef, PoseRole, RoleRead};
-    let start = || cap_plane(body, body, CapEnd::Start);
+    let start = || cap_plane(doc, body, body, CapEnd::Start);
     editor_core::Operand::Pose(Box::new(PoseDef::Slide {
         pose: RoleRead::plain(start()),
         along: RoleRead::through(start(), PoseRole::Normal),
@@ -199,7 +207,7 @@ fn raised(body: RecipeNodeId, by: Formula) -> editor_core::Operand {
 
 /// [`seated_as`] on [`raised`], opposed and upended.
 fn seated_raised(r: &mut Recorder, body: RecipeNodeId, by: Formula) -> RecipeNodeId {
-    let to = raised(body, by);
+    let to = raised(&r.doc, body, by);
     seated_as(r, body, to, upended(editor_core::MateSense::Opposed))
 }
 
@@ -219,6 +227,7 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(VarName::from_static("h"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let boss_p = r.insert(Node::Profile(fixture::desc(vec![fixture::square(
         0.0, 0.0, 0.5,
@@ -226,8 +235,10 @@ pub(crate) fn boss_on_widened_box(half: f64) -> (ProfileDoc, RecipeNodeId, Recip
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
-    let placed = seated(&mut r, boss, cap_plane(cube, cube, CapEnd::End));
+    let top = cap_plane(&r.doc, cube, cube, CapEnd::End);
+    let placed = seated(&mut r, boss, top);
     (r.doc, boss_p, placed)
 }
 
@@ -244,6 +255,7 @@ pub(crate) fn boss_on_widened_authored_frame(half: f64) -> (ProfileDoc, RecipeNo
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     let z0 = Formula::named(VarName::from_static("z0"), Dimension::Length);
     let placed = seated_raised(&mut r, boss, z0);
@@ -265,6 +277,7 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let lift = Formula::named(VarName::from_static("lift"), Dimension::Length);
     let lifted = seated_raised(&mut r, cube, lift);
@@ -274,13 +287,15 @@ pub(crate) fn transform_lifted_boss(half: f64) -> ProfileDoc {
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(0.25),
+        slide: editor_core::straight(),
     });
     // The lifted copy stands upended, so its end cap faces down, the way
     // the boss's start cap does: the boss stands as it is drawn.
+    let top = cap_plane(&r.doc, lifted, cube, CapEnd::End);
     seated_as(
         &mut r,
         boss,
-        cap_plane(lifted, cube, CapEnd::End),
+        top,
         editor_core::Sensed::new(editor_core::MateSense::Same),
     );
     r.doc

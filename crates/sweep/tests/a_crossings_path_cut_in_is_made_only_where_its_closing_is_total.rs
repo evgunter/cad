@@ -2,14 +2,15 @@
 //! The output stage closes a sphere cut-in's cut
 //! (`topo::boolean::slit`, closing a cut) on two premises: no join chord
 //! runs along the cut, and where a cut's piece parts a face bounded by
-//! section circles alone, the chart's pole lies beyond one of them. The
+//! section circles alone, a pole of the chart lies beyond one part or at a
+//! vertex of one part alone. The
 //! no-crossings path holds both by construction. On the crossings path
 //! (PR 7440's interior-loop cut-in) the first is held by the cut's
 //! meridian, chosen off every first-pass section on its face
 //! (`interior_cuts::closing_meridians`); the second is read by the
-//! closing itself, and where it reads no pole the re-entry answers
-//! `CutOutlineUndecided`, the op goes on uncut, and the interior-loop
-//! guard's refusal stands. It is never a `JoinDesync`.
+//! closing itself, and where the poles do not say it the op refuses with
+//! `CutOutlineUndecided`, which no pose here meets. It is never a
+//! `JoinDesync`.
 //!
 //! In each pose the ball's one face carries a first-pass crossing beside
 //! the interior loop, each in all six ops at the run's ε:
@@ -23,7 +24,7 @@
 //!   plane `z = 0` that holds that circle's own meridian;
 //! - a cap box and a far box under the equator: the far box's plane
 //!   `z = 0` holds both poles, its section far from the cut;
-//! - a cap box and nine thin boxes, one in each plane of the meridian
+//! - a cap box and fifteen thin boxes, one in each plane of the meridian
 //!   ladder or a hair off it;
 //! - a cap box and a rod (a cylinder) crossing the face, or a dome (a
 //!   trimmed ball) read by its radical plane;
@@ -138,17 +139,23 @@ fn turned(x: (f64, f64), y: (f64, f64), z: (f64, f64), phi: f64) -> AtRestBody<f
     )
 }
 
-/// The cap box with a thin box in each of the meridian ladder's nine
+/// The cap box with a thin box in each of the meridian ladder's fifteen
 /// planes, a hair `delta` (radians) off it: each is the plane `x = 0`
 /// turned by `atan(t) + delta` about the axis, beside the cap circle.
-/// The ladder is `interior_cuts::meridian_turns`' `t`.
+/// The ladder is `interior_cuts::meridian_turns`' `t`: nine fixed, and the
+/// quarters of the circle's half-width, `0.8` at `0.6` from the axis.
 fn cap_and_turned_boxes(delta: f64) -> AtRestBody<f64> {
-    [0.0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375, 0.5, -0.5]
+    let half = 0.8 / 0.6;
+    let fixed = [0.0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375, 0.5, -0.5];
+    let fixed = fixed.map(|t| (t, (0.15, 0.25)));
+    let wide = [0.25, -0.25, 0.5, -0.5, 0.75, -0.75].map(|share| (share * half, (0.3, 0.4)));
+    fixed
         .into_iter()
-        .fold(cap_box(), |other, t: f64| {
+        .chain(wide)
+        .fold(cap_box(), |other, (t, z): (f64, _)| {
             joined(
                 &other,
-                &turned((-0.01, 0.0), (0.5, 2.0), (0.15, 0.25), t.atan() + delta),
+                &turned((-0.01, 0.0), (0.5, 2.0), z, t.atan() + delta),
             )
         })
 }
@@ -183,11 +190,19 @@ fn corner_box() -> AtRestBody<f64> {
     boxed((-2.0, -0.2), (-2.0, -0.7), (-2.0, 0.0))
 }
 
+/// A volume as [`topo::test_support::pinned_volume`] measures it: the
+/// body's own lies within `pad` of `at`.
+#[derive(Debug, Clone, Copy)]
+struct Volume {
+    at: f64,
+    pad: f64,
+}
+
 /// What a run yields.
 #[derive(Debug)]
 enum Got {
-    /// A body: its volume, and tier 3′'s reading of it.
-    Body(f64, Result<(), Vec<topo::ValidationError>>),
+    /// A body: its volume as measured, and tier 3′'s reading of it.
+    Body(Volume, Result<(), Vec<topo::ValidationError>>),
     /// The interior-loop guard's refusal.
     Guard,
     /// An escalation: a reading in band.
@@ -217,9 +232,12 @@ fn run(label: &str, op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> 
                 topo::validate_geometric_certificate(&out.body, tol()).is_ok(),
                 "{label}: the certificate"
             );
-            let v = topo::test_support::pinned_volume(label, &out.body, tol()).volume;
+            let measured = topo::test_support::pinned_volume(label, &out.body, tol());
             Got::Body(
-                v,
+                Volume {
+                    at: measured.volume,
+                    pad: measured.volume_pad,
+                },
                 topo::validate_pseudomanifold(&out.body, out.contacts(), tol()),
             )
         }
@@ -227,7 +245,7 @@ fn run(label: &str, op: BooleanOp, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> 
             site: topo::PairRefusalSite::InteriorLoopGuard,
             ..
         }) => Got::Guard,
-        Err(BooleanError::Escalated { .. }) => Got::Escalated,
+        Err(BooleanError::Escalated(..)) => Got::Escalated,
         other => panic!("{label}: a body, the interior-loop guard or an escalation, not {other:?}"),
     };
     println!("[closing] {label}: {got:?}");
@@ -253,6 +271,11 @@ fn both_orders(name: &str, other: &AtRestBody<f64>) -> Vec<(BooleanOp, [Got; 2])
 
 /// A sound body's volume: tier 3′ passes.
 fn sound(label: &str, got: &Got) -> f64 {
+    measured(label, got).at
+}
+
+/// A sound body's volume with its pad: tier 3′ passes.
+fn measured(label: &str, got: &Got) -> Volume {
     match got {
         Got::Body(v, Ok(())) => *v,
         other => panic!("{label}: a body passing tier 3′, not {other:?}"),
@@ -264,7 +287,7 @@ fn sound(label: &str, got: &Got) -> f64 {
 /// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 fn built(label: &str, got: &Got) -> f64 {
     match got {
-        Got::Body(v, Ok(())) => *v,
+        Got::Body(v, Ok(())) => v.at,
         Got::Body(v, Err(findings))
             if findings.iter().all(|f| {
                 matches!(
@@ -276,7 +299,7 @@ fn built(label: &str, got: &Got) -> f64 {
                 )
             }) =>
         {
-            *v
+            v.at
         }
         other => panic!("{label}: a body passing tier 3′ or its census alone, not {other:?}"),
     }
@@ -288,6 +311,18 @@ fn same_volume(label: &str, v: f64, w: f64) {
     assert!(
         (v - w).abs() <= 1e-12 * v.abs().max(w.abs()),
         "{label}: {v} and {w}"
+    );
+}
+
+/// Two measurements of one body agree as far as they were taken: their
+/// brackets meet. A face bounded by a marched section is measured by
+/// quadrature, and the two op orders may split a volume differently
+/// between that and the closed forms, so the middles of the two brackets
+/// agree to no set digits.
+fn same_bracket(label: &str, v: Volume, w: Volume) {
+    assert!(
+        (v.at - w.at).abs() <= v.pad + w.pad,
+        "{label}: {v:?} and {w:?}"
     );
 }
 
@@ -443,43 +478,27 @@ fn a_section_through_both_poles_far_from_the_cut_does_not_stop_it() {
     inclusion_exclusion(name, &other, &runs, false);
 }
 
-/// **The die's slab builds where the closing reads a pole and refuses at
-/// the guard where it reads none.** Its bottom cuts the ball's face in
+/// **The die's slab builds in every op.** Its bottom cuts the ball's face in
 /// the circle `z = 0` through both poles. Where the result keeps the band
 /// between that circle and the top's circle `z = 0.7`, bounded by the two
-/// alone (the intersection, and the slab less the ball), neither part of
-/// the cut face's loop reads a pole beyond it; the closing answers
-/// `CutOutlineUndecided`, the op goes on uncut, and the interior-loop
-/// guard's refusal stands, in either order
-/// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
-/// The union and the ball less the slab build sound at their closed
-/// forms: `11.2 + 4π/3 − π(0.7 − 0.7³/3)` and `4π/3 − π(0.7 − 0.7³/3)`.
+/// alone (the intersection, and the slab less the ball), no pole lies beyond
+/// either, and the circle that has the poles for vertices keeps the outline.
+/// The volumes are the closed forms of the ball, `4π/3`, the slab, `11.2`, and
+/// the band, `π(0.7 − 0.7³/3)`. *Breaks if* the closing asks only for a pole
+/// beyond a part.
 #[test]
-fn the_die_slab_builds_where_its_closing_reads_a_pole_and_refuses_where_none() {
+fn the_die_slab_builds_in_every_op() {
     let band = PI * (0.7 - 0.7f64.powi(3) / 3.0);
     let whole = 4.0 / 3.0 * PI;
     for (op, [ab, ba]) in both_orders("the die's slab", &slab()) {
         let label = format!("the die's slab, {op:?}");
-        match op {
-            BooleanOp::Union => {
-                for got in [&ab, &ba] {
-                    same_volume(&label, sound(&label, got), 11.2 + whole - band);
-                }
-            }
-            BooleanOp::Intersect => {
-                assert!(
-                    matches!((&ab, &ba), (Got::Guard, Got::Guard)),
-                    "{label}: the guard's refusal in either order: {ab:?} {ba:?}"
-                );
-            }
-            BooleanOp::Subtract => {
-                same_volume(&label, sound(&label, &ab), whole - band);
-                assert!(
-                    matches!(ba, Got::Guard),
-                    "{label}, the slab less the ball: the guard's refusal: {ba:?}"
-                );
-            }
-        }
+        let [first, second] = match op {
+            BooleanOp::Union => [11.2 + whole - band; 2],
+            BooleanOp::Intersect => [band; 2],
+            BooleanOp::Subtract => [whole - band, 11.2 - band],
+        };
+        same_volume(&label, sound(&label, &ab), first);
+        same_volume(&label, sound(&label, &ba), second);
     }
     // The built bodies hold the circle `z = 0` through both poles, and
     // carry each pole as a vertex (DESIGN `[topology]`: a chart
@@ -497,6 +516,14 @@ fn the_die_slab_builds_where_its_closing_reads_a_pole_and_refuses_where_none() {
         (
             "the ball ∖ the slab",
             topo::boolean::subtract(&ball(), &slab(), tol()),
+        ),
+        (
+            "the slab ∖ the ball",
+            topo::boolean::subtract(&slab(), &ball(), tol()),
+        ),
+        (
+            "the ball ∩ the slab",
+            topo::boolean::intersect(&ball(), &slab(), tol()),
         ),
     ] {
         let Ok(BooleanResult::Body(out)) = r else {
@@ -576,8 +603,8 @@ fn marched_runs() -> bool {
 /// about `(0.5, 0)` meets the ball's face in one loop, which the cut-in
 /// cuts along its own meridian; the corner box crosses the face away from
 /// it. Every op builds sound, a union or an intersection at one volume in
-/// either order, and every volume as the operands' own, to the
-/// resolution its measurement meets. From ε `1e-10` up ([`marched_runs`]).
+/// either order as far as it is measured, and every volume as the
+/// operands' own, to the resolution its measurement meets. From ε `1e-10` up ([`marched_runs`]).
 #[test]
 fn a_loops_cut_beside_a_first_pass_section_builds() {
     if !marched_runs() {
@@ -588,11 +615,11 @@ fn a_loops_cut_beside_a_first_pass_section_builds() {
     let mut runs = Vec::new();
     for (op, [ab, ba]) in both_orders(name, &other) {
         let label = format!("{name}, {op:?}");
-        let (v, w) = (sound(&label, &ab), sound(&label, &ba));
+        let (v, w) = (measured(&label, &ab), measured(&label, &ba));
         if op != BooleanOp::Subtract {
-            same_volume(&label, v, w);
+            same_bracket(&label, v, w);
         }
-        runs.push((op, [v, w]));
+        runs.push((op, [v.at, w.at]));
     }
     inclusion_exclusion(name, &other, &runs, true);
 }
@@ -621,7 +648,7 @@ fn a_loop_and_a_circle_cut_in_on_one_face_refuse_at_the_guard() {
 
 /// **A box in every turn of the meridian ladder: on the planes the
 /// guard's refusal stands, a hair off them in band the op escalates, and
-/// clear of them it builds.** R1's nine thin boxes, each in a plane of
+/// clear of them it builds.** Fifteen thin boxes, each in a plane of
 /// the ladder turned by `delta`, beside the cap box's circle `z = 0.6`,
 /// whose own meridian is the ladder's first plane:
 /// - `delta = 0`: every turn is decidedly blocked, and the op goes on
@@ -638,7 +665,7 @@ fn a_loop_and_a_circle_cut_in_on_one_face_refuse_at_the_guard() {
 fn a_box_in_every_turn_blocks_escalates_or_builds_as_its_offset_reads() {
     let eps = tol().eps();
     for (delta, want) in [(0.0, "guard"), (10.0 * eps, "escalated")] {
-        let name = format!("nine turned boxes, δ {delta:e}");
+        let name = format!("fifteen turned boxes, δ {delta:e}");
         for (op, [ab, ba]) in both_orders(&name, &cap_and_turned_boxes(delta)) {
             let got = match (&ab, &ba) {
                 (Got::Guard, Got::Guard) => "guard",
@@ -648,7 +675,7 @@ fn a_box_in_every_turn_blocks_escalates_or_builds_as_its_offset_reads() {
             assert_eq!(got, want, "{name}, {op:?}: {ab:?} {ba:?}");
         }
     }
-    let name = format!("nine turned boxes, δ {:e}", 100.0 * eps);
+    let name = format!("fifteen turned boxes, δ {:e}", 100.0 * eps);
     let other = cap_and_turned_boxes(100.0 * eps);
     let mut runs = Vec::new();
     for (op, [ab, ba]) in both_orders(&name, &other) {

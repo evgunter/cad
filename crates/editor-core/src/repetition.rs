@@ -269,12 +269,12 @@ impl Binders {
 
     /// [`Doc::spell`] against these binders, `doc`'s.
     #[must_use]
-    pub fn spell<P: crate::program::ProfilePayload, R>(
+    pub fn spell<P: crate::program::ProfilePayload, S: crate::Slot>(
         &self,
         doc: &Doc<P>,
         var: VarId,
-        read: R,
-    ) -> crate::Spell<R> {
+        read: crate::BodyRead<S>,
+    ) -> crate::Spell<S> {
         crate::Spell::of(read, self.family_through_sources(doc, var))
     }
 
@@ -382,13 +382,14 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
                 | VarDef::Pose2(_)
                 | VarDef::Select(_)
                 | VarDef::Pick(_)
-                | VarDef::Source(_),
+                | VarDef::Source(_)
+                | VarDef::Size(_),
             ) => {
                 for read in doc.definition_reads(var) {
                     out.extend(self.of_read(read));
                 }
             }
-            Some(VarDef::Free(_)) | None => {}
+            Some(VarDef::Free(_) | VarDef::Threads(_)) | None => {}
         }
         // A yield is one member per value of its binder's every index.
         if self.yield_edges
@@ -591,7 +592,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
     /// `…var`, where `var` is through its sources a family a binder
     /// yields, and read as one body otherwise (D10 `[repetition]`).
     #[must_use]
-    pub fn spell<R>(&self, var: VarId, read: R) -> crate::Spell<R> {
+    pub fn spell<S: crate::Slot>(&self, var: VarId, read: crate::BodyRead<S>) -> crate::Spell<S> {
         self.binders().spell(self, var, read)
     }
 
@@ -676,6 +677,31 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         self.kept.reaches.get_or_init(|| Reaches::of(self))
     }
 
+    /// **The definitions reaching the index `index`**, each with its
+    /// place in the document's definition order, in that order: what a
+    /// member binds again ([`Doc::bind_member`]). Kept, so a member costs
+    /// what its own index reaches, and not the document.
+    pub(crate) fn definitions_reaching(&self, index: VarId) -> &[(usize, VarId)] {
+        let reaching = self.kept.reaching.get_or_init(|| {
+            crate::kept::derived();
+            let reaches = &self.kept_reaches().vars;
+            let mut reaching: BTreeMap<VarId, Vec<(usize, VarId)>> = BTreeMap::new();
+            for (place, id) in self.definition_order().into_iter().enumerate() {
+                if !self
+                    .var(id)
+                    .is_some_and(|v| v.def().computed() == Some(crate::var::Computed::ByFormula))
+                {
+                    continue;
+                }
+                for &index in reaches.get(&id).into_iter().flatten() {
+                    reaching.entry(index).or_default().push((place, id));
+                }
+            }
+            reaching
+        });
+        reaching.get(&index).map_or(&[], Vec::as_slice)
+    }
+
     /// **The indices `expr` reaches**, ordered outermost first: those the
     /// variables it reads reach, a yield's excepted.
     #[must_use]
@@ -685,8 +711,8 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         expr.var_reads(&mut reads);
         let set: BTreeSet<VarId> = reads
             .into_iter()
-            .filter(|&(read, _)| binders.yielding(read).is_none())
-            .filter_map(|(read, _)| reaches.vars.get(&read))
+            .filter(|read| binders.yielding(read.var).is_none())
+            .filter_map(|read| reaches.vars.get(&read.var))
             .flatten()
             .copied()
             .collect();
@@ -707,9 +733,18 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
         &'a self,
         chain: &'a [VarId],
     ) -> impl Iterator<Item = Result<MemberEnv<T>, MemberCountFault>> + 'a {
+        self.members_over(self.var_env::<T>(), chain)
+    }
+
+    /// [`Self::member_envs`] over `env`, the document's own.
+    fn members_over<'a, T: geom_core::Decide + 'a>(
+        &'a self,
+        env: crate::VarEnv<T>,
+        chain: &'a [VarId],
+    ) -> impl Iterator<Item = Result<MemberEnv<T>, MemberCountFault>> + 'a {
         crate::eval::members::members(
             self,
-            self.var_env::<T>(),
+            env,
             chain,
             |env: &crate::VarEnv<T>| env,
             |env: &mut crate::VarEnv<T>, at| self.bind_member(env, at),
@@ -745,7 +780,7 @@ impl<P: crate::program::ProfilePayload> Doc<P> {
                 })
                 .collect();
             let count = |env: &crate::VarEnv<f64>, var| crate::eval_var_count(var, env).ok();
-            self.member_envs::<f64>(chain)
+            self.members_over(self.nominal_env().clone(), chain)
                 .map(|member| {
                     let MemberEnv { at, env } = member.ok()?;
                     let counts = counts.iter().map(|&var| (var, count(&env, var))).collect();

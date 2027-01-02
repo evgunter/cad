@@ -29,13 +29,15 @@ impl<T: Real> Surface<T> {
     /// no spine, the sheet's about the spine `|R|`, which holds its whole
     /// revolved circle; along a unit `e` in a unit orthogonal frame the
     /// support is `c·e + R·|e⊥| + r`), which lies at its level about its
-    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a spline's control net (the
+    /// centre or core ([`Cover::about`], [`Cover::range_about`]); a
+    /// spheroid's lies in the solid cylinder about its axis of its
+    /// equatorial radius between its poles, a bound that states no level; a spline's control net (the
     /// fit's, for an approximating surface).
     ///
     /// # Errors
     ///
     /// [`Uncovered`] naming the kind: [`Unknown::Unbounded`] for a plane,
-    /// a cylinder or a cone, [`Unknown::PoisonedNet`] for a net that is
+    /// a cylinder of either kind or a cone, [`Unknown::PoisonedNet`] for a net that is
     /// not finite (NaN or `±∞` alike: a spline never reads
     /// `NonFinite`), and [`Unknown::NonFinite`] for an analytic datum
     /// that is not a finite number.
@@ -43,11 +45,22 @@ impl<T: Real> Surface<T> {
         let entity = Entity::Surface(self.kind());
         let refuse = |what| Uncovered::new(entity, what);
         match self {
-            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => {
-                Err(refuse(Unknown::Unbounded))
-            }
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_) => Err(refuse(Unknown::Unbounded)),
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
+            }
+            Surface::Spheroid { frame, radii } => {
+                let c = radii.polar_radius();
+                Cover::slab(
+                    frame.origin(),
+                    frame.axis_unit(),
+                    radii.equatorial_radius(),
+                    ParamWindow::new(-c, c),
+                )
+                .ok_or_else(|| refuse(Unknown::NonFinite))
             }
             Surface::Torus { frame, ring } => {
                 let major_radius = ring.major_radius();
@@ -79,9 +92,12 @@ impl<T: Real> Surface<T> {
     /// - A cylinder's or a cone's is its ruled rectangle
     ///   ([`Cover::ruled`]): the convex hull of its two iso-`v` arcs,
     ///   the cone's apex an arc of radius zero.
+    /// - An elliptic cylinder's is the convex hull of its two iso-`v`
+    ///   arcs, which its rulings span.
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
+    /// - A spheroid's is its bands' ([`Cover::spheroid_patch`]).
     /// - A spline's is its whole control net, as [`Self::cover`]: a
     ///   restricted net is its chart's own reading
     ///   (`NurbsSurface::rect_net`).
@@ -109,9 +125,22 @@ impl<T: Real> Surface<T> {
                 ]))
             }
             Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
-            Surface::Cone { frame, half_angle } => {
-                let (sin, cos) = half_angle.sin_cos();
-                finite(ruled(frame, &|v| (v * cos, v * sin)))
+            Surface::EllipticCylinder { frame, section } => {
+                let arc = |v: T| {
+                    let at = frame.with_origin(frame.origin() + frame.axis() * v);
+                    section.ellipse(&at).cover_over(CoverSpan::Window(u))
+                };
+                finite(
+                    arc(v.lo)
+                        .zip(arc(v.hi))
+                        .map(|(lo, hi)| lo.hull(hi).convex()),
+                )
+            }
+            Surface::Cone(cone) => {
+                let cos = cone.slope().cos();
+                finite(ruled(&cone.held_frame(), &|v| {
+                    (v * cos, cone.radius_along(v))
+                }))
             }
             Surface::Sphere { frame, radius } => {
                 finite(Cover::patch(frame, (T::zero(), radius.get()), u, v))
@@ -128,6 +157,9 @@ impl<T: Real> Surface<T> {
                 u,
                 v,
             )),
+            Surface::Spheroid { frame, radii } => {
+                finite(Cover::spheroid_patch(frame, *radii, u, v))
+            }
             Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
         }
     }
@@ -156,8 +188,11 @@ impl<T: Real> Surface<T> {
     ///   the cover reads it `[0, r]` about the core, since the sheet's
     ///   points reach it.
     ///
-    /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, a
-    /// cone, whose distance from its axis grows along each generator,
+    /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, an
+    /// elliptic cylinder, whose distance from its axis varies round its
+    /// section, a cone, whose distance from its axis grows along each
+    /// generator, a
+    /// spheroid, whose distance from its centre does along its meridian,
     /// and a spline), and for a datum that is not a finite number.
     #[must_use]
     pub fn level_over(&self, within: &Cover<T>) -> Option<Cover<T>> {
@@ -176,7 +211,9 @@ impl<T: Real> Surface<T> {
                 Some(Level::Shell)
             }
             Surface::Plane { .. }
-            | Surface::Cone { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
+            | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
         }
@@ -194,8 +231,10 @@ impl<T: Real> Surface<T> {
             Surface::Approx(approx) => approx.fit().control(),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => return false,
         };
@@ -208,8 +247,8 @@ impl<T: Real> Surface<T> {
     /// region `boundary`**, for a reader that has the face's boundary
     /// (an import before its body exists, and `topo`'s face cover before
     /// it meets in what it proves). A bound, never narrower than the
-    /// face: a plane's or a cylinder's face lies in its boundary's convex
-    /// hull (a plane's region is that hull; a cylinder's face is swept by
+    /// face: a plane's face, or that of a cylinder of either kind, lies in
+    /// its boundary's convex hull (a plane's region is that hull; a cylinder's face is swept by
     /// rulings between boundary points); a cone's is swept by rulings
     /// through its apex, and a face that reaches the apex (a cap stated by
     /// its rim alone) has no boundary there, so the apex joins the hull
@@ -230,17 +269,17 @@ impl<T: Real> Surface<T> {
         match self {
             // Rulings sweep a cylinder's face only along a direction: an
             // axis that is none bounds no face.
-            Surface::Cylinder { frame, .. } if !is_direction(frame.axis()) => Err(non_finite()),
-            Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(boundary.convex()),
-            Surface::Cone { frame, .. } => {
-                let tip = Cover::points(vec![frame.origin()]).ok_or_else(non_finite)?;
-                Ok(match apex {
-                    Apex::MayHold => boundary.hull(tip),
-                    Apex::Off => boundary,
-                }
-                .convex())
+            Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. }
+                if !is_direction(frame.axis()) =>
+            {
+                Err(non_finite())
             }
+            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+                Ok(boundary.convex())
+            }
+            Surface::Cone(cone) => Ok(apex.with(cone, boundary).ok_or_else(non_finite)?.convex()),
             Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -257,10 +296,11 @@ impl<T: Real> Cover<T> {
     /// ([`Cover::range_along`], exact on a polygon's convex hull); a
     /// sphere's, a cylinder's and a ring torus's from its centre, axis or
     /// core, positive outside ([`Cover::range_about`]); a cone's
-    /// `ρ·cos α − |h|·sin α`, `ρ` the distance from its axis and `h` the
-    /// height along it from the apex, positive off the axis past either
-    /// nappe. Exact on a point. `None` for a spindle sheet and a spline,
-    /// whose distance is no function of these readings.
+    /// `(ρ − |r|)·cos α`, `ρ` the distance from its axis and `r` the
+    /// cone's signed radius at the point's height, positive off the axis
+    /// past either nappe. Exact on a point. `None` for an elliptic
+    /// cylinder, a spheroid, a spindle sheet and a spline, whose distance
+    /// is no function of these readings.
     pub fn stand_off_range(&self, carrier: &Surface<T>) -> Option<(T, T)> {
         let less = |(lo, hi): (T, T), by: T| (lo - by, hi - by);
         let along =
@@ -285,15 +325,20 @@ impl<T: Real> Cover<T> {
                 })),
                 ring.minor_radius(),
             ),
-            Surface::Cone { frame, half_angle } => {
-                let (rho_lo, rho_hi) = self.range_about(&Around::Line(axis(frame)));
-                let (h_lo, h_hi) = along(frame);
-                let h_least = geom_core::nearest_to_zero(h_lo, h_hi).abs();
-                let h_most = h_lo.abs().max(h_hi.abs());
-                let (sin, cos) = half_angle.get().sin_cos();
-                (rho_lo * cos - h_most * sin, rho_hi * cos - h_least * sin)
+            Surface::Cone(cone) => {
+                let (rho_lo, rho_hi) = self.range_about(&Around::Line(cone.axis_line()));
+                let (h_lo, h_hi) = along(&cone.held_frame());
+                let (r_lo, r_hi) = (cone.radius_at(h_lo), cone.radius_at(h_hi));
+                let r_least = geom_core::nearest_to_zero(r_lo, r_hi).abs();
+                let r_most = r_lo.abs().max(r_hi.abs());
+                let cos = cone.slope().cos();
+                ((rho_lo - r_most) * cos, (rho_hi - r_least) * cos)
             }
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
         })
     }
 }
@@ -302,8 +347,11 @@ impl<T: Real> Surface<T> {
     /// **A bound from below on a point's distance from a carrier whose
     /// distance [`Cover::stand_off_range`] does not read**, unsigned: a
     /// spindle sheet's, the point's distance from its meridian arc
-    /// ([`crate::sheet_distance`]); a spline's, the point's distance from
-    /// the carrier's cover. `None` for the kinds that range reads, and
+    /// ([`crate::sheet_distance`]); an elliptic cylinder's and a
+    /// spheroid's, `b·|n − 1|`, `n` the point's distance from the axis or
+    /// the centre with each coordinate over its semi-axis and `b` the
+    /// least of those: `n` is 1 on the carrier and its rate is at most
+    /// `1/b`; a spline's, the point's distance from the carrier's cover. `None` for the kinds that range reads, and
     /// for a spline with no cover.
     pub fn distance_floor(&self, p: Point3<T>) -> Option<T> {
         match self {
@@ -316,13 +364,28 @@ impl<T: Real> Surface<T> {
                 let (major, minor) = sheet.radii();
                 Some(crate::sheet_distance(major, minor, rho, h))
             }
+            Surface::EllipticCylinder { frame, section } => {
+                let (x, y) = section.unit_of(frame, p - frame.origin());
+                let n = (x.powi(2) + y.powi(2)).sqrt();
+                Some((n - T::one()).abs() * section.least())
+            }
+            Surface::Spheroid { frame, radii } => {
+                let (h, rho) = Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                }
+                .height_and_distance(p);
+                let (x, y) = (rho / radii.equatorial_radius(), h / radii.polar_radius());
+                let n = (x.powi(2) + y.powi(2)).sqrt();
+                Some((n - T::one()).abs() * radii.least())
+            }
             Surface::Nurbs(_) | Surface::Approx(_) => {
                 Some(self.cover().ok()?.distance_range(&super::Site::Point(p)).0)
             }
             Surface::Plane { .. }
             | Surface::Sphere { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
+            | Surface::Cone(_)
             | Surface::Torus { .. } => None,
         }
     }
@@ -337,6 +400,19 @@ pub enum Apex {
     /// The face is shown to hold its apex nowhere past its boundary's
     /// hull, so the hull alone bounds it.
     Off,
+}
+
+impl Apex {
+    /// A face of `cone`'s `boundary`, with the apex where the face may hold
+    /// it: what the face's rulings run between. `None` for an
+    /// apex that is not a finite point.
+    pub fn with<T: Real>(self, cone: &crate::Cone<T>, boundary: Cover<T>) -> Option<Cover<T>> {
+        let tip = Cover::points(vec![cone.apex()])?;
+        Some(match self {
+            Self::MayHold => boundary.hull(tip),
+            Self::Off => boundary,
+        })
+    }
 }
 
 impl<T: SpanLocate> Curve3<T> {
@@ -472,17 +548,31 @@ impl<T: SpanLocate> Curve3<T> {
             // over the window where the window has one.
             (Curve3::Periodic(p), CoverSpan::Window(window)) => {
                 let whole = net(entity, p.whole_loop().control())?;
-                let view = window
-                    .lo
-                    .point_value()
-                    .zip(window.hi.point_value())
-                    .and_then(|span| p.clamped_view(span).ok());
-                match view {
-                    Some(view) => {
+                match p.clamped_view((window.lo, window.hi)) {
+                    Ok(view) => {
                         Ok(whole).meet(Curve3::Nurbs(std::sync::Arc::new(view)).cover_over(window))
                     }
-                    None => Ok(whole),
+                    Err(_) => Ok(whole),
                 }
+            }
+        }
+    }
+}
+
+impl<T: SpanLocate> Curve3<T> {
+    /// **A spline's own nets over `window`, from its low end to its high
+    /// one**, over the pieces [`Self::cover_over`] reads: each a control net
+    /// whose first and last points are the piece's ends and whose hull holds
+    /// it. A reader of the curve at one of its ends, which the hull of them
+    /// all holds, finds the net that leaves that end first or last.
+    ///
+    /// `None` for a carrier that is no spline, and where a piece has no net.
+    pub fn spline_nets(&self, window: ParamWindow<T>) -> Option<Vec<Vec<Point3<T>>>> {
+        match self {
+            Curve3::Nurbs(spline) => nets_over(spline, window),
+            Curve3::Periodic(p) => nets_over(&p.clamped_view((window.lo, window.hi)).ok()?, window),
+            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                None
             }
         }
     }
@@ -503,7 +593,21 @@ fn spline_pieces<T: SpanLocate>(
     window: ParamWindow<T>,
     entity: Entity,
 ) -> Covered<T> {
-    let non_finite = || Uncovered::new(entity, Unknown::NonFinite);
+    nets_over(spline, window)
+        .and_then(|nets| {
+            nets.into_iter()
+                .map(Cover::net)
+                .reduce(|a, b| Some(a?.hull(b?)))
+                .flatten()
+        })
+        .ok_or_else(|| Uncovered::new(entity, Unknown::NonFinite))
+}
+
+/// The nets [`spline_pieces`] hulls, in the window's order.
+fn nets_over<T: SpanLocate>(
+    spline: &crate::NurbsCurve3<T>,
+    window: ParamWindow<T>,
+) -> Option<Vec<Vec<Point3<T>>>> {
     let ends = window.lo.point_value().zip(window.hi.point_value());
     let end = |k: u32| {
         let (lo, hi) = ends?;
@@ -519,17 +623,10 @@ fn spline_pieces<T: SpanLocate>(
             }
         })
     };
-    (0..SPLINE_PIECES)
+    let pieces = (0..SPLINE_PIECES)
         .map(|k| piece_nets(spline, (end(k)?, end(k + 1)?)))
-        .collect::<Option<Vec<_>>>()
-        .and_then(|nets| {
-            nets.into_iter()
-                .flatten()
-                .map(Cover::net)
-                .reduce(|a, b| Some(a?.hull(b?)))
-                .flatten()
-        })
-        .ok_or_else(non_finite)
+        .collect::<Option<Vec<_>>>()?;
+    Some(pieces.into_iter().flatten().collect())
 }
 
 /// **A spline's pieces over the window between `a` and `b`** (either
@@ -569,7 +666,7 @@ fn piece_nets<T: SpanLocate>(
         let homogeneous: Vec<[T; 4]> = span
             .window()
             .map(|i| {
-                let (w, c) = (spline.weights()[i], spline.control()[i]);
+                let (w, c) = (spline.held_weights()[i], spline.control()[i]);
                 [c.x * w, c.y * w, c.z * w, w]
             })
             .collect();
@@ -601,6 +698,7 @@ fn piece_nets<T: SpanLocate>(
 /// for a window over the whole domain) can stand off it by the net's
 /// size: four pieces read a quadratic arc within a sixteenth of its
 /// window's net's standoff.
+// work-bound: unspendable — every piece is read, and how close the cover fits turns on how many
 pub const SPLINE_PIECES: u32 = 4;
 
 /// A control net's hull, where it bounds a region: every coordinate is

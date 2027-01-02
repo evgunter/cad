@@ -1,5 +1,5 @@
 //! **A target on the departure ray is the straight segment, at both
-//! scalars.** `tangent_arc_to` and `arc_onto` share one kernel, which
+//! scalars.** `arc_to(End)` and `arc_onto` share one kernel, which
 //! DECIDES whether the target lies on the departure line. A target
 //! authored on an oblique director's ray sits a sub-band `across` off
 //! the rounded unit ray, so the line has to come from that decision
@@ -21,13 +21,13 @@ test_utils::gated_to![
 use crate::common::{tol, try_replay_at};
 use geom_core::{Interval, Point2};
 use profile::{
-    ConstructedLoop, ConstructedProfile, PathErrorKind, ReplayError, ReplayErrorKind, Segment,
-    SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathErrorKind,
+    ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 /// Whether segment 0 of `steps`' loop is the straight segment, at `T`;
 /// `None` when the replay escalated.
-fn first_leg_is_a_line<T: profile::ArcCarrierScalar>(
+fn first_leg_is_a_line<T: profile::ArcCarrierScalar + geom::StoresFoot>(
     steps: &[Step<f64>],
 ) -> Result<Option<bool>, String> {
     match try_replay_at::<T>(steps) {
@@ -46,7 +46,9 @@ fn first_leg_is_a_line<T: profile::ArcCarrierScalar>(
     }
 }
 
-fn validates<T: profile::ArcCarrierScalar>(lp: &ConstructedLoop<T>) -> Result<(), String> {
+fn validates<T: profile::ArcCarrierScalar + geom::StoresFoot>(
+    lp: &ConstructedLoop<T>,
+) -> Result<(), String> {
     ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
         .validate(tol())
         .map(|_| ())
@@ -66,14 +68,29 @@ fn a_target_on_an_oblique_departure_ray_is_a_line_at_both_scalars() {
         // A right triangle: the leg on the ray, a quarter turn, home.
         let q = Point2::new(p.x - len * dy / n, p.y + len * dx / n);
         let tail = [Step::LineTo(Target::Point(q)), Step::LineTo(Target::Start)];
-        let at = Step::At(Point2::new(0.0, 0.0));
+        let start = Step::Start(Point2::new(0.0, 0.0));
         let toward = Step::Toward { dx, dy };
         for (verb, steps) in [
             (
-                "tangent_arc_to",
-                [at, toward, Step::TangentArcTo(Target::Point(p))],
+                "arc_to(End)",
+                vec![
+                    start,
+                    toward,
+                    Step::ArcTo(ArcData::End {
+                        target: Target::Point(p),
+                    }),
+                ],
             ),
-            ("arc_onto", [at, Step::ArcOnto(Target::Point(p)), toward]),
+            (
+                "arc_onto",
+                vec![
+                    start,
+                    Step::ArcOnto(DirectedTarget::Point {
+                        p,
+                        dir: Direction::Toward { dx, dy },
+                    }),
+                ],
+            ),
         ] {
             let steps = [steps.as_slice(), &tail].concat();
             let what = format!(

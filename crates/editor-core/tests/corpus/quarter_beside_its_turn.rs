@@ -29,7 +29,7 @@ pub const REACH: f64 = 0.5;
 /// variable `ball`: `"reach"`, the reach's own, or another of value `at`.
 pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let steps = vec![
-        ProgramStep::At([zero(), zero()]),
+        ProgramStep::Start([zero(), zero()]),
         ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
         ProgramStep::Angle(quarter()),
         ProgramStep::ArcTo(ProgramArcData::Sweep {
@@ -81,7 +81,7 @@ fn owned(name: &'static str, own: &[&'static str]) -> &'static str {
 fn knob_steps(own: &[&'static str]) -> Vec<ProgramStep<Formula>> {
     let read = |name| read(owned(name, own));
     vec![
-        ProgramStep::At([zero(), zero()]),
+        ProgramStep::Start([zero(), zero()]),
         ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
         ProgramStep::Angle(quarter()),
         ProgramStep::ArcTo(ProgramArcData::Sweep {
@@ -150,7 +150,7 @@ fn beside_its_turn(
     }
     let mut swept = |steps| {
         let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::Chain(steps)],
+            loops: vec![editor_core::LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }));

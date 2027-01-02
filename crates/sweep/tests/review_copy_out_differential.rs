@@ -113,15 +113,13 @@ fn lofted<T: Driven>() -> Body<T> {
     sweep::test_support::loft_body_construction::<T>(
         &[section(b), section(b)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
     .expect("the arc-sided prism lofts")
     .body
 }
-
-/// The fields a copy derives again rather than carry.
-const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
 
 /// `dual`'s copy is `plain`'s own copy; `plain`'s copy is `plain` but
 /// for its certificate-kind fields; the copy finishes. What
@@ -155,7 +153,7 @@ where
     }
     let carried: Vec<_> = topo::copy_out::stored_differences(&own, plain)
         .into_iter()
-        .filter(|d| !CERTIFICATE_KIND.iter().any(|kind| d.ends_with(kind)))
+        .filter(|d| !topo::copy_out::is_derived_again(d))
         .collect();
     if !carried.is_empty() {
         failed.push(format!(
@@ -236,6 +234,7 @@ fn smooth_junction_loft<T: Driven>() -> sweep::Lofted<T, Body<T>> {
             section(T::one()),
         ],
         &[at(0.0), at(1.0), at(2.0)],
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -268,8 +267,7 @@ fn shared_rows<T: geom_core::Real>(body: &Body<T>) -> usize {
 /// body copies out to the plain build's.
 ///
 /// Red where a dual build states a junction its base states as a shared
-/// row on one wall, as when the reader's net identity is read off the
-/// tangent.
+/// row on one wall, as when the contact's class is read off the tangent.
 #[test]
 fn a_smooth_junction_loft_copies_out_at_dual64() {
     let dual = smooth_junction_loft::<Dual<f64>>();
@@ -322,7 +320,7 @@ fn a_moved_bodys_rows_are_derived_again() {
         let differ = topo::copy_out::stored_differences(&copy, &moved);
         let other: Vec<_> = differ
             .iter()
-            .filter(|d| !CERTIFICATE_KIND.iter().any(|kind| d.ends_with(kind)))
+            .filter(|d| !topo::copy_out::is_derived_again(d))
             .collect();
         assert!(
             other.is_empty(),

@@ -13,8 +13,8 @@ use crate::fixture::{insert, len, len2, slid, table};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
-    names::EntityKey, names::EntityRef,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId,
+    StableName, apply, names::EntityKey, names::EntityRef,
 };
 use geom_core::Tol;
 use std::f64::consts::PI;
@@ -30,26 +30,40 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 /// A rounded rectangle `[x0, x0 + w] × [y0, y0 + h]`, corner radius `r`.
-fn rounded(x0: f64, y0: f64, w: f64, h: f64, r: f64) -> LoopProgram<editor_core::Formula> {
+pub(crate) fn rounded(
+    x0: f64,
+    y0: f64,
+    w: f64,
+    h: f64,
+    r: f64,
+) -> LoopProgram<editor_core::Formula> {
     let p = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]));
     let t = || ProgramStep::Tangent;
     LoopProgram::Chain(vec![
-        ProgramStep::At(len2([x0 + r, y0])),
+        ProgramStep::Start(len2([x0 + r, y0])),
         ProgramStep::LineTo(p(x0 + w - r, y0)),
         t(),
-        ProgramStep::TangentArcTo(p(x0 + w, y0 + r)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: p(x0 + w, y0 + r),
+        }),
         t(),
         ProgramStep::Line(len(h - 2.0 * r)),
         t(),
-        ProgramStep::TangentArcTo(p(x0 + w - r, y0 + h)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: p(x0 + w - r, y0 + h),
+        }),
         t(),
         ProgramStep::Line(len(w - 2.0 * r)),
         t(),
-        ProgramStep::TangentArcTo(p(x0, y0 + h - r)),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: p(x0, y0 + h - r),
+        }),
         t(),
         ProgramStep::Line(len(h - 2.0 * r)),
         t(),
-        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::StartArriving,
+        }),
     ])
 }
 
@@ -61,7 +75,7 @@ fn prism(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp],
+            loops: vec![lp.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -71,6 +85,7 @@ fn prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
+            slide: editor_core::straight(),
         },
     )
 }

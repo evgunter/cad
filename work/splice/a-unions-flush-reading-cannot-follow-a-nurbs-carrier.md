@@ -4,7 +4,7 @@ kind: issue
 title: The flush reading cannot follow a NURBS carrier: such a member edge is a line of its own, covers nothing and holds no point
 status: open
 opened: 2026-10-14
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -26,15 +26,36 @@ NURBS carrier. So `EdgeCarrier::of_edge` reads such an edge as
   NURBS edge keeps the name the fold gave it (the member the fold kept)
   rather than the least member edge it lies within.
 
-Unreachable today: the boolean refuses an operand with a NURBS or
-spiric edge (`topo::boolean::reduce::gate_operand_edges`,
-`CurvedEdgeUnsupported`), and the union folds its members through it.
-The arm exists so that the reading refuses nothing a union names once
-that gate opens.
+## Reached (2026-12-25, BORDERS)
+
+`tube(1, 0.3)` with its seam at 0, less a block x < 0.8, which leaves the cap at
+x > 0.8, united with a block x 0..3, y -2..2, z 0.02..1 (the third look at PR
+10527, and `n7 cap_halfz_U_s0` of its poses). The union builds, and names alike
+in both member orders. But:
+
+- **The cap's rim is named as a seam** between the cap's plane and the ring,
+  where "Flush edges at a union" (`crates/editor-core/src/names/README.md`)
+  asks for the `Merged` of the four edges of the cap that it runs along. The
+  fold's step names it so, off the join's record. The union's own pass keeps a
+  spline edge's fold name only where that is one member edge
+  (`emit_union::name_by_parents`, `HeldEdge::own`), and a set falls through to
+  the seam.
+- **So its ends at (0.8, ±1.024, 0.02) are each an `EdgeCrossing` of three
+  seams.** With the rim read as a line of the cap's, each is the `Crossing` of
+  that line and the block's foot, which it is with the seam at 60, where the
+  cap's rim is one edge.
+
+Keeping the set is not enough. A vertex cites the one edge of the set that it
+lies on, and here the fold's name for the vertex does not say which: two of the
+four edges have one line name. `emit_topo::end_holder` does not say either,
+since the four close round and none has a free end. The pair naming reads it
+off the kernel's record (`BooleanNaming::edge_classes`), which the union's pass
+is not handed.
 
 ## Next
 
-When the gate admits a NURBS edge, place a point on it by a certified
+For the pose above, hand the union's pass what the step's record says: the set,
+and the edge classified at each end. For the rest, place a point on the edge by a certified
 projection (or a certified distance to the piece), as
 `a-flush-reading-finds-no-point-on-a-nurbs-member-edge` (merged below)
 needs for the subtract, and read it as `EdgeCarrier::Curved`. A fixture: two lofts
@@ -66,3 +87,10 @@ The operand gate this row calls the reason it is unreachable (`gate_operand_edge
 ## Merged from `a-flush-reading-finds-no-point-on-a-nurbs-member-edge` (2026-12-24, tracker clean-up)
 
 The same want of a parameter in the subtract's and the union's point reading: `emit_topo::Track::offset` places a point by `Curve3::param_near`, which has none for a NURBS carrier, and `None` there means "off the carrier". So every point reads as off a NURBS member edge, and an edge running flush along one is not cited as a piece of it. A certified distance to the piece answers this as well as a parameter would.
+
+## A cut's joined edges, too
+
+A cut whose tool's parts were united reads its edges by the same rule
+(`crates/editor-core/src/names/tool_edges.rs`). Where such an edge is a spline and more
+than one of the parts' edges may be the one it lies on, the cut refuses `FusedToolEdge` or
+`FusedToolPoint`. No scene shows it yet.

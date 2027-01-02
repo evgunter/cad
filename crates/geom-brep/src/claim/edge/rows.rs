@@ -35,7 +35,7 @@ fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
 }
 
 fn line(tilt: f64, length: f64) -> Edge {
-    let dir = geom_core::UnitVec3::squared(Vec3::new(tilt.cos(), tilt.sin(), 0.0));
+    let dir = geom_core::UnitVec3::along(Vec3::new(tilt.cos(), tilt.sin(), 0.0));
     edge(Curve3::line(Point3::origin(), dir), length)
 }
 
@@ -365,7 +365,7 @@ fn edges_apart_along_the_normal_too_are_not_together() {
     }
     // Two straight edges over one line of the plane, `1.9ε` apart at the end.
     let rising = |up: f64| {
-        let dir = geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, up));
+        let dir = geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, up));
         edge(Curve3::line(Point3::origin(), dir), 1.0)
     };
     let answer = read(&rising(0.95 * ZERO), &rising(-0.95 * ZERO));

@@ -2,11 +2,12 @@
 id: a-cell-just-outside-a-seam-is-read-as-meeting-the-face-by-its-section-splines-spill
 kind: issue
 title: A cell just outside a face across its seam counts as meeting it, because the section spline that ends on the seam widens the face's extent by more than the chart's slack
-status: review
+status: closed
 branch: embedgate/a-splines-end-past-its-line
 pr: 10207
 priority: P1
 opened: 2026-12-23
+closed: 2026-12-24
 ---
 
 

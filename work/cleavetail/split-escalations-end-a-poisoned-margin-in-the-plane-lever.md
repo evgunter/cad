@@ -139,3 +139,7 @@ Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merg
   bullets above are answered: a face beside an edge with no corner is read by
   a claim over its region, and one not on its neighbours' side refuses by
   how it stands (`SectorReading`).
+
+## 2026-12-24: `OrderEscalated` is gone (PR 10682)
+
+The split's join orders no crossings, so `OrderEscalated` and its frame and order decisions no longer exist. The rest of this row stands.

@@ -618,11 +618,12 @@ impl<V: Decide<Value = V>> Normals<V> {
         let surface = Surface::clone(&face.surface.value_view());
         let normal = face.normal.map(Real::without_tangent).normalize();
         if let Some(chart) = surface.spline_chart() {
-            let arm = T::chart_arm(chart, at, reach).ok()?;
+            let screw = surface.approx().and_then(|a| a.screw_net());
+            let arm = T::chart_arm(chart, screw.as_deref(), at, reach).ok()?;
             return Some(Self {
                 normal,
                 along: true,
-                arm: Some(arm),
+                arm: Some(V::from_f64(arm)),
                 surface,
             });
         }
@@ -662,9 +663,26 @@ impl<V: Decide<Value = V>> Normals<V> {
                 });
             }
             Surface::Sphere { frame, .. } => (q - frame.origin()).norm(),
-            Surface::Cylinder { frame, .. } | Surface::Cone { frame, .. } => off_axis(frame, q),
+            Surface::Cylinder { frame, .. } => off_axis(&frame.axis_line(), q),
+            Surface::Cone(cone) => off_axis(&cone.axis_line(), q),
+            // With `n` the norm of the point's coordinates over the
+            // semi-axes, the level sets' gradient is at least `n` over the
+            // greatest of them and turns by at most the least's inverse
+            // square a metre.
+            Surface::EllipticCylinder { frame, section } => {
+                let (x, y) = section.unit_of(frame, q - frame.origin());
+                (x.powi(2) + y.powi(2)).sqrt() * section.sharpest()
+            }
+            Surface::Spheroid { frame, radii } => {
+                let up = (q - frame.origin()).dot(frame.axis_unit().get());
+                let (x, y) = (
+                    off_axis(&frame.axis_line(), q) / radii.equatorial_radius(),
+                    up / radii.polar_radius(),
+                );
+                (x.powi(2) + y.powi(2)).sqrt() * radii.least_curvature_radius()
+            }
             Surface::Torus { frame, ring } => {
-                let rho = off_axis(frame, q);
+                let rho = off_axis(&frame.axis_line(), q);
                 let up = (q - frame.origin()).dot(frame.axis_unit().get());
                 let tube = ((rho - ring.major_radius()).powi(2) + up.powi(2)).sqrt();
                 tube.min(rho)
@@ -697,9 +715,9 @@ struct Turning<V: Real> {
     radius: Option<V>,
 }
 
-/// How far `q` is from the frame's axis.
-fn off_axis<V: Real>(frame: &geom::Frame<V>, q: Point3<V>) -> V {
-    (q - frame.origin()).cross(frame.axis_unit().get()).norm()
+/// How far `q` is from the axis.
+fn off_axis<V: Real>(axis: &geom::Line<V>, q: Point3<V>) -> V {
+    (q - axis.origin).cross(axis.dir.get()).norm()
 }
 
 /// **An edge read against the wall of a line or a circle**, on the value
@@ -817,7 +835,7 @@ impl<V: StoresFoot<Value = V>> Walled<'_, V> {
         // heading's and the face's. The middle alone says nothing of the
         // piece's ends, and nothing else asks for a piece to be halved until
         // it does.
-        let wall = piece_curl(medial, V::zero(), off, ell, |gap| at_least(gap, ell));
+        let wall = piece_curl(medial, V::zero(), off.abs(), ell, |gap| at_least(gap, ell));
         Ok(within(about.radius, gap + ell)
             && wall
                 .is_some_and(|wall| at_least(sine - about.turn - ell * (wall + turning), half())))

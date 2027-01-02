@@ -180,9 +180,9 @@ use crate::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use crate::distribution::Distribution;
 use crate::doc::{Doc, FreeVar};
 use crate::drive::{
-    BudgetKind, Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict,
-    RefusalReason, SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_rows,
-    classify, does_not_build, witness_build,
+    Deciding, DriveConfig, DriveMemos, DriveRefusal, FlipEvidence, LeafVerdict, RefusalReason,
+    SymbolicDials, Unsplit, VerdictVector, VerdictVectorKey, certifying_rows, classify,
+    does_not_build, witness_build,
 };
 use crate::edit::{DocEdit, EditError, apply};
 use crate::eval::Evaluation;
@@ -348,9 +348,19 @@ pub enum Unproven {
         /// The width of the interval that last moved the proof's end.
         width: f64,
     },
-    /// The driver refused the frontier interval for good: a terminal
-    /// sliver, an interval at [`RangeBudget::max_depth`] or the `f64`
-    /// grid ([`BudgetKind::Depth`], [`BudgetKind::Resolution`]), a
+    /// The frontier interval sits at [`RangeBudget::max_depth`], the
+    /// search's cap on halving a side, with the `f64` grid still able to
+    /// halve it: a deeper search may decide it, and more replays cannot.
+    Depth {
+        /// The bound.
+        max_depth: u32,
+        /// The interval's deciding node, which the bound left unsettled.
+        stopped_on: Deciding,
+    },
+    /// The driver refused the frontier interval for good, at no budget's
+    /// bound (that is [`Self::Depth`]): a terminal
+    /// sliver, an interval that the `f64` grid does not halve
+    /// ([`RefusalReason::Resolution`]), a
     /// node that does not read the ranged variable
     /// ([`RefusalReason::ReadsNoVariable`]), which no budget moves (its
     /// recourse is the node's own), or a record that parted from the
@@ -374,7 +384,7 @@ impl NotDecided {
     /// Whether more replays can change this side's answer: the schedule
     /// still had work on it ([`Unproven::Unfinished`]). A stall and a
     /// floor are where the schedule stops; a deeper
-    /// [`RangeBudget::max_depth`] can move a depth floor, and more
+    /// [`RangeBudget::max_depth`] can move [`Unproven::Depth`], and more
     /// replays cannot.
     #[must_use]
     pub fn more_time_helps(&self) -> bool {
@@ -657,8 +667,8 @@ pub enum RangeRefusal {
     /// The build handed to [`admit`] is an evaluation of another
     /// document (ASSEMBLY A2a, the pairing doors).
     EvaluationOfAnotherDocument(Mispaired),
-    /// The witness does not build, or its build was stopped: the
-    /// driver's refusal, verbatim.
+    /// The witness does not build, or leaves a question that no reading
+    /// answers, or its build was stopped: the driver's refusal, verbatim.
     Drive(Box<DriveRefusal>),
 }
 
@@ -695,7 +705,7 @@ impl crate::Say for RangeRefusal {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(" carries no {} slot", slot.label())
+                    format_args!(" carries no {} slot", by.slot(node.id(), *slot))
                 )
             }
             Self::CountSlot { node, slot } => say!(
@@ -803,7 +813,9 @@ pub struct Admission {
 /// caller's finished `f64` build of this document, where it holds one:
 /// a build of another document refuses
 /// ([`RangeRefusal::EvaluationOfAnotherDocument`]), and a node that is
-/// not usable there refuses as the witness build would
+/// not usable there, or that the field moves and that left a question no
+/// reading answers, refuses as
+/// the witness build would
 /// ([`DriveRefusal::WitnessDoesNotBuild`]), without building it again.
 ///
 /// The pairing is by identity, as at every pairing door: an earlier
@@ -837,7 +849,7 @@ pub fn admit(
     if let Some(m) = built.and_then(|built| crate::ident::mispaired(doc.id(), built.document)) {
         return Err(RangeRefusal::EvaluationOfAnotherDocument(m));
     }
-    if let Some(refusal) = built.and_then(|built| does_not_build(doc, built)) {
+    if let Some(refusal) = built.and_then(|built| does_not_build(doc, |var| var == axis, built)) {
         return Err(RangeRefusal::Drive(Box::new(refusal)));
     }
     Ok(Admission { axis, nominal })
@@ -977,7 +989,8 @@ fn edit(
 /// # Errors
 ///
 /// [`RangeRefusal`] when the request is not admitted ([`admit`]), the
-/// witness does not build, or `stop` stops the witness build. A stop
+/// witness does not build or leaves a question that no reading answers, or
+/// `stop` stops the witness build. A stop
 /// after that keeps what was proven and is not a refusal.
 pub fn certified_range(
     doc: &Doc<ProfileProgram>,
@@ -1081,9 +1094,15 @@ enum Ground {
     Proven,
     /// Replayed and proven not the witness's build.
     Different(Box<FlipEvidence>),
-    /// Undecided for good: a terminal sliver, an interval at the depth
-    /// bound or the `f64` grid, a parting, or a flip on the interval that
-    /// holds the current value.
+    /// Undecided at the depth bound, on this node: this search halves it
+    /// no further.
+    AtDepth {
+        max_depth: u32,
+        stopped_on: Deciding,
+    },
+    /// Undecided for good: a terminal sliver, an interval at the `f64`
+    /// grid, a parting, or a flip on the interval that holds the current
+    /// value.
     Floor(RefusalReason),
 }
 
@@ -1210,7 +1229,7 @@ impl Side {
         let scouting = different == self.cells.len()
             && self.cells.get(frontier).is_some_and(|c| match &c.ground {
                 Ground::Undecided(_) => !open(frontier, c.depth),
-                Ground::Floor(_) => true,
+                Ground::Floor(_) | Ground::AtDepth { .. } => true,
                 Ground::Unreached | Ground::Proven | Ground::Different(_) => false,
             });
         let scout = |at: usize, depth: u32| scouting && at > frontier && depth < STALL_LEVELS;
@@ -1270,6 +1289,13 @@ impl Side {
         } else {
             match &frontier.ground {
                 Ground::Different(_) | Ground::Proven => None,
+                Ground::AtDepth {
+                    max_depth,
+                    stopped_on,
+                } => Some(Unproven::Depth {
+                    max_depth: *max_depth,
+                    stopped_on: stopped_on.clone(),
+                }),
                 Ground::Floor(reason) => Some(Unproven::Floor(reason.clone())),
                 // An interval short of the nearest difference that is not
                 // replayed is work, so an unreached frontier with none
@@ -1514,16 +1540,19 @@ fn flip(cell: &Cell, flipped: Box<FlipEvidence>) -> Ground {
     }
 }
 
-/// What an undecided interval becomes: its halves, nearer first, or the
-/// floor that forbids halving it, refused at `deciding`.
+/// What an undecided interval becomes: its halves, nearer first, or what
+/// keeps it from being halved, stopped on `deciding`: the grid's floor,
+/// asked first since no deeper search moves it, or the depth bound.
 fn halves(cell: &Cell, axis: BoxAxis, max_depth: u32, deciding: Deciding) -> Ground {
-    let floor = |kind| Ground::Floor(Unsplit::Budget(kind).refusal(deciding));
-    if cell.depth >= max_depth {
-        return floor(BudgetKind::Depth { max_depth });
-    }
     let Some([(lo, mid), (_, hi)]) = axis.halves() else {
-        return floor(BudgetKind::Resolution);
+        return Ground::Floor(Unsplit::Grid.refusal(deciding));
     };
+    if cell.depth >= max_depth {
+        return Ground::AtDepth {
+            max_depth,
+            stopped_on: deciding,
+        };
+    }
     let half = |near, far| Cell {
         near,
         far,
@@ -1561,19 +1590,44 @@ mod tests {
         RecipeNodeId::new(0, n)
     }
 
+    /// **A build that left a question no reading answers is not admitted**: the
+    /// caller's own build refuses as the search's witness would, and the same
+    /// build without it is admitted. Red where admission asks only what built.
+    #[test]
+    fn a_build_that_left_a_question_open_is_not_admitted() {
+        let tol = Tol::witness();
+        let slab = crate::test_support::measured_slab("range-open", 1.0, tol);
+        let field = RangeField::Param(slab.depth);
+        let seed = RangeSeed::symmetric(0.25);
+        let mut built = crate::test_support::evaluate::<f64>(
+            &slab.doc,
+            None,
+            &crate::CancelToken::new(),
+            &crate::EvalOptions::default(),
+            tol,
+        );
+        assert!(admit(&slab.doc, &field, seed, Some(&built)).is_ok());
+        let record = built.value_mut(slab.block).expect("the block builds");
+        let mut verdicts = record.verdicts.to_vec();
+        verdicts.push(geom_core::k_stats::Verdict {
+            predicate: geom_core::k_stats::DoorRead::Unanswered.erased(),
+            sign: Sign::Zero,
+            role: Role::Choice,
+        });
+        record.verdicts = std::sync::Arc::new(verdicts);
+        let refused = admit(&slab.doc, &field, seed, Some(&built));
+        assert!(
+            matches!(&refused, Err(RangeRefusal::Drive(why))
+                if matches!(**why, DriveRefusal::WitnessDoesNotBuild { .. })),
+            "{refused:?}"
+        );
+    }
+
     /// The deciding node every undecided interval here stopped on.
     fn stopped() -> Deciding {
         Deciding {
             node: node(7),
             unsettled: crate::drive::Unsettled::Undecided,
-        }
-    }
-
-    /// The floor `kind` sets, stopped on [`stopped`].
-    fn budget(kind: BudgetKind) -> RefusalReason {
-        RefusalReason::Budget {
-            kind,
-            stopped_on: Some(stopped()),
         }
     }
 
@@ -1590,7 +1644,7 @@ mod tests {
                 node: node(7),
                 role: Role::Choice,
                 flip: VerdictFlip {
-                    predicate: profile::Gate::SegmentGap.erased(),
+                    predicate: profile::Gate::PathJunctionTurn.erased(),
                     from: Sign::Negative,
                     to: Sign::Positive,
                 },
@@ -1624,8 +1678,12 @@ mod tests {
         Cell { ground, ..c }
     }
 
-    fn depth_floor() -> Ground {
-        Ground::Floor(budget(BudgetKind::Depth { max_depth: 3 }))
+    /// Undecided at a depth bound of `max_depth`, on [`stopped`].
+    fn at_depth_bound(max_depth: u32) -> Ground {
+        Ground::AtDepth {
+            max_depth,
+            stopped_on: stopped(),
+        }
     }
 
     fn row(cells: Vec<Cell>) -> Side {
@@ -1668,7 +1726,7 @@ mod tests {
         ] {
             let side = row(vec![
                 cell(0.0, 0.5, Ground::Proven),
-                cell(0.5, 0.75, depth_floor()),
+                cell(0.5, 0.75, at_depth_bound(3)),
                 cell(0.75, 1.0, Ground::Different(evidence(old, new))),
             ]);
             let different = side
@@ -1688,8 +1746,8 @@ mod tests {
     fn a_difference_past_undecided_ground_is_reported_at_its_near_edge() {
         let mut side = row(vec![
             cell(0.0, 1.0, Ground::Proven),
-            cell(1.0, 1.5, depth_floor()),
-            at_depth(1, 1.5, 2.0, depth_floor()),
+            cell(1.0, 1.5, at_depth_bound(3)),
+            at_depth(1, 1.5, 2.0, at_depth_bound(3)),
             cell(2.0, 4.0, different()),
             cell(
                 4.0,
@@ -1709,7 +1767,10 @@ mod tests {
         assert_eq!(gap.past(), 1.0);
         assert_eq!(
             *gap.reason(),
-            Unproven::Floor(budget(BudgetKind::Depth { max_depth: 3 }))
+            Unproven::Depth {
+                max_depth: 3,
+                stopped_on: stopped(),
+            }
         );
         assert!(!gap.more_time_helps(), "nothing is left to do on this side");
     }
@@ -1722,7 +1783,7 @@ mod tests {
         for beyond in [Ground::Unreached, undecided(1, 1.5, 2.0).ground] {
             let mut side = row(vec![
                 cell(0.0, 1.0, Ground::Proven),
-                cell(1.0, 1.5, depth_floor()),
+                cell(1.0, 1.5, at_depth_bound(3)),
                 at_depth(1, 1.5, 2.0, beyond),
                 cell(2.0, 4.0, different()),
             ]);
@@ -1793,15 +1854,17 @@ mod tests {
         );
         assert_eq!(near.depth, 1);
         let axis = BoxAxis::Varying { lo: -0.5, hi: 0.0 };
-        assert_eq!(
-            halves(near, axis, 1, stopped()),
-            Ground::Floor(budget(BudgetKind::Depth { max_depth: 1 }))
-        );
+        assert_eq!(halves(near, axis, 1, stopped()), at_depth_bound(1));
         let next = 1.0 + f64::EPSILON;
         let tiny = cell(1.0, next, Ground::Unreached);
         assert_eq!(
             halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 64, stopped()),
-            Ground::Floor(budget(BudgetKind::Resolution))
+            Ground::Floor(RefusalReason::Resolution(stopped()))
+        );
+        // At its depth too, the grid speaks: no deeper search halves it.
+        assert_eq!(
+            halves(&tiny, BoxAxis::Varying { lo: 1.0, hi: next }, 0, stopped()),
+            Ground::Floor(RefusalReason::Resolution(stopped()))
         );
     }
 
@@ -1812,7 +1875,7 @@ mod tests {
     fn the_schedule_works_only_where_the_answer_can_move() {
         let mut side = row(vec![
             cell(0.0, 1.0, Ground::Proven),
-            at_depth(2, 1.0, 1.25, depth_floor()),
+            at_depth(2, 1.0, 1.25, at_depth_bound(3)),
             undecided(2, 1.25, 1.5),
             undecided(1, 1.5, 2.0),
             cell(2.0, 4.0, different()),
@@ -1825,7 +1888,7 @@ mod tests {
             Some(3),
             "only the approach moves"
         );
-        side.cells[3].ground = depth_floor();
+        side.cells[3].ground = at_depth_bound(3);
         assert_eq!(
             side.work(),
             None,
@@ -1862,7 +1925,7 @@ mod tests {
         );
 
         let mut approach = row(vec![
-            cell(0.0, 0.5, depth_floor()),
+            cell(0.0, 0.5, at_depth_bound(3)),
             undecided(deep, 0.5, 0.75),
             cell(0.75, 1.0, different()),
         ]);
@@ -1884,7 +1947,7 @@ mod tests {
     fn a_settled_frontier_with_no_difference_looks_past_itself() {
         let mut side = row(vec![
             cell(0.0, 0.5, Ground::Proven),
-            at_depth(9, 0.5, 0.5 + 2f64.powi(-10), depth_floor()),
+            at_depth(9, 0.5, 0.5 + 2f64.powi(-10), at_depth_bound(3)),
             undecided(STALL_LEVELS - 1, 0.5 + 2f64.powi(-10), 0.75),
             undecided(1, 0.75, 1.0),
         ]);

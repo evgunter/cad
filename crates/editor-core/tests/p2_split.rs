@@ -28,7 +28,7 @@ use crate::p2_gauges::{Parts, body_of, cut, min_corner, parts, placed_pair, poin
 
 use editor_core::pose::PoseRole;
 use editor_core::{
-    CapEnd, DocEdit, DocRef, DocumentId, EvalOptions, Frame, InlineOutcome, Label, MateRef, Node,
+    CapEnd, DocEdit, DocRef, DocumentId, EvalOptions, InlineOutcome, Label, MateRef, Node,
     PartResolver, ProfileDoc, RecipeNodeId, SitedFace, SplitError, SplitOutcome, StableName, VarId,
 };
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
@@ -69,7 +69,7 @@ pub(crate) fn pinned_at(
     at: [f64; 3],
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
-    crate::p2_gauges::pinned(doc, part, Frame::translation(at), o)
+    crate::p2_gauges::pinned(doc, part, editor_core::test_support::shift(at), o)
 }
 
 /// **An instance of `part` pinned to the world turned `angle` about z
@@ -111,7 +111,12 @@ pub(crate) fn repin(
     at: [f64; 3],
     o: &EvalOptions,
 ) -> ProfileDoc {
-    crate::p2_gauges::set_pin(doc, placement, Some(Frame::translation(at)), o)
+    crate::p2_gauges::set_pin(
+        doc,
+        placement,
+        Some(editor_core::test_support::shift(at)),
+        o,
+    )
 }
 
 /// Whether `placement` solves to the identity of `doc`'s world.
@@ -217,14 +222,21 @@ fn in_world_of(part: &ProfileDoc, name: impl crate::fixture::Sited) -> StableNam
 }
 
 /// **`name`, as `part`'s product names it, landed by an inline**: the
-/// name [`in_world_of`] gives, its `⊔` and the read it takes the copy
-/// through mapped onto the nodes and outputs the inline spliced.
+/// name [`in_world_of`] gives, its `⊔`, the read it takes the copy
+/// through and the instance whose mark it holds mapped onto the nodes and
+/// outputs the inline spliced.
 fn landed(
     out: &editor_core::InlineOutcome,
     part: &ProfileDoc,
     name: impl crate::fixture::Sited,
 ) -> StableName {
     let name = in_world_of(part, name);
+    let marked = |of: &StableName| match of.copied() {
+        Some((at, inner)) if out.node_map.contains_key(&at) => {
+            fixture::marked(out.node_map[&at], inner.name().clone())
+        }
+        _ => of.clone(),
+    };
     let node = out.node_map.get(&name.node).copied().unwrap_or(name.node);
     let path = match name.path.as_slice() {
         [editor_core::RoleSeg::From { read, of }] => {
@@ -234,10 +246,10 @@ fn landed(
                     .doc
                     .output(out.node_map[&at], port)
                     .expect("the spliced copy"),
-                of: of.clone(),
+                of: marked(of).into(),
             }]
         }
-        _ => name.path.clone(),
+        _ => marked(&name).path.clone(),
     };
     StableName {
         kind: name.kind,
@@ -247,7 +259,7 @@ fn landed(
 }
 
 /// `name` as a host spells a face of its part through `instance`: the
-/// part's own name, which the instance's copy carries verbatim.
+/// part's own name, which the instance marks.
 fn wrap(instance: RecipeNodeId, name: impl Into<StableName>) -> crate::fixture::resolver::PartName {
     crate::fixture::resolver::PartName {
         at: instance,
@@ -376,7 +388,7 @@ fn s2_a_cut_of_pinned_instances_moves_verbatim_and_round_trips() {
                     eval: &eval
                 },
                 read,
-                &name.name
+                &name.marked()
             )
             .expect("the copy holds a body"),
             editor_core::Resolution::Resolved(_)
@@ -772,7 +784,7 @@ fn i5_a_mate_placed_instance_over_any_part_inlines() {
     let shifted = crate::fixture::assemble_world_copies(shifted);
     // The shifted part's product is a `⊔` minted after its own edits,
     // so the host names its faces anew in the new version
-    // (`work/intent/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
+    // (`work/refs/a-name-through-a-parts-assemble-moves-with-every-earlier-part-edit.md`).
     let shifted_bottom = in_world_of(&shifted, base_bottom(&p, shifted_base));
     let mut shifted_store = store.clone();
     let shifted_ref = shifted_store.insert(shifted, Tol::witness());
@@ -1833,6 +1845,20 @@ fn the_products_pick_lives_as_long_as_the_slot_reads_it() {
     assert!(doc.var(read).is_none(), "an unread pick is swept");
 }
 
+/// **A diff reads the product slot**: two documents that differ in their
+/// product alone are not the same document.
+#[test]
+fn a_diff_reads_the_product_slot() {
+    let p = parts("product-diff");
+    let (doc, _) = three_pinned(&p, "product-diff");
+    assert!(doc.product().is_some(), "the premise: a product");
+    let (cleared, _) = step(doc.clone(), DocEdit::SetProduct { product: None });
+    let diff = doc.diff(&cleared);
+    assert!(diff.product_changed && !diff.is_empty(), "{diff:?}");
+    assert!(diff.nodes.is_empty() && diff.vars.is_empty(), "{diff:?}");
+    assert!(!doc.diff(&doc.clone()).product_changed);
+}
+
 /// `three_pinned` with a copy of the fixture's `⊔` placed in the world:
 /// `(doc, [c, a, b, the `⊔`, its placement], that copy, a's copy)`.
 fn copy_of_the_union(p: &Parts, label: &str) -> (ProfileDoc, [RecipeNodeId; 5], VarId, VarId) {
@@ -2272,7 +2298,7 @@ fn nested_copy(p: &Parts, label: &str) -> (ProfileDoc, [RecipeNodeId; 6], VarId,
 
 /// `name` given to the anonymous pick `read` mints when the product slot
 /// reads it, the slot then set back to what it read.
-fn named_pick(
+pub(crate) fn named_pick(
     doc: ProfileDoc,
     read: editor_core::Operand,
     name: &'static str,

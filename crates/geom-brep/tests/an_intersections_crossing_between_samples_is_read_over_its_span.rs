@@ -45,7 +45,7 @@ fn certify<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 pair: SurfacePair::new(k1, k2),
                 selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },

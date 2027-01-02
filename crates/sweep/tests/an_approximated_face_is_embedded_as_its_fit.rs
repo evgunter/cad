@@ -73,8 +73,8 @@ fn embedding(of: &topo::Geometric<'_, f64>) -> EmbeddingReport {
     )
 }
 
-/// `body` on fixture facts ([`topo::Geometric::fixture`]: the runs tier 3
-/// would keep, no class), having asserted what tier 3 itself says of
+/// `body` on fixture facts ([`topo::Geometric::fixture`]: none of
+/// tier 3's), having asserted what tier 3 itself says of
 /// it: refused with a first finding whose text holds `finding`, or
 /// passed where `finding` is `None`.
 fn on_fixture_facts<'b>(body: &'b Body<f64>, finding: Option<&str>) -> topo::Geometric<'b, f64> {
@@ -115,7 +115,7 @@ fn loose_cap() -> topo::SurfaceSlot<f64> {
     let off = approx
         .certificate()
         .expect("a certified slot holds one")
-        .hull_sup;
+        .hull_sup();
     assert!(
         (0.009..=0.02).contains(&off),
         "the certificate proves the fit's 0.01 from its description: {off}"

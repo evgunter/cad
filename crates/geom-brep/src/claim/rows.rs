@@ -404,10 +404,10 @@ fn carrier(rng: &mut fuzz::Rng) -> (Surface<f64>, &'static str) {
             "cylinder",
         ),
         3 => (
-            Surface::Cone {
-                frame: frame(o, a),
-                half_angle: geom::HalfAngle::fixture(rng.range(0.1, 1.4)),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                frame(o, a),
+                geom::ConeSlope::fixture_half_angle(rng.range(0.1, 1.4)),
+            )),
             "cone",
         ),
         _ => (
@@ -430,8 +430,8 @@ fn true_stand_off(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         Surface::Plane { frame }
         | Surface::Sphere { frame, .. }
         | Surface::Cylinder { frame, .. }
-        | Surface::Cone { frame, .. }
         | Surface::Torus { frame, .. } => of(frame),
+        Surface::Cone(cone) => (cone.apex(), cone.axis()),
         _ => unreachable!(),
     };
     let w = q - o;
@@ -441,8 +441,8 @@ fn true_stand_off(s: &Surface<f64>, q: Point3<f64>) -> f64 {
         Surface::Plane { .. } => h,
         Surface::Sphere { radius, .. } => w.norm() - radius.get(),
         Surface::Cylinder { radius, .. } => off.norm() - radius.get(),
-        Surface::Cone { half_angle, .. } => {
-            let alpha = half_angle.get();
+        Surface::Cone(cone) => {
+            let alpha = cone.slope().half_angle();
             let v = (off.norm(), h);
             let ray = |g: (f64, f64)| {
                 let t = (v.0 * g.0 + v.1 * g.1).max(0.0);
@@ -1323,9 +1323,11 @@ fn every_kind_the_tilt_door_reads_and_the_planes_it_does_not() {
     );
     assert!(matches!(got, Ok(All::Zero(_))), "spheres: {got:?}");
     let alpha = 0.5_f64;
-    let cone = |axis: Vec3<f64>| Surface::Cone {
-        frame: frame(Point3::origin(), axis),
-        half_angle: geom::HalfAngle::fixture(alpha),
+    let cone = |axis: Vec3<f64>| {
+        Surface::Cone(geom::Cone::at_apex(
+            frame(Point3::origin(), axis),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     };
     let ruling = span(
         Point3::origin(),
@@ -1419,9 +1421,11 @@ fn two_cones_apart_by_their_half_angles_prove_no_all_zero() {
     let eps = band().zero();
     let z = Vec3::new(0.0, 0.0, 1.0);
     let alpha = 0.5_f64;
-    let cone = |half: f64| Surface::Cone {
-        frame: frame(Point3::origin(), z),
-        half_angle: geom::HalfAngle::fixture(half),
+    let cone = |half: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            frame(Point3::origin(), z),
+            geom::ConeSlope::fixture_half_angle(half),
+        ))
     };
     let ruling = span(
         Point3::origin(),
@@ -1480,9 +1484,11 @@ fn a_tilts_range_from_its_site_alone_holds_every_sampled_point() {
             )
         } else {
             let alpha = rng.range(0.2, 1.2);
-            let cone = |o: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
-                frame: frame(o, axis),
-                half_angle: geom::HalfAngle::fixture(half),
+            let cone = |o: Point3<f64>, axis: Vec3<f64>, half: f64| {
+                Surface::Cone(geom::Cone::at_apex(
+                    frame(o, axis),
+                    geom::ConeSlope::fixture_half_angle(half),
+                ))
             };
             let ruling = (a1 * alpha.cos() + out * alpha.sin()).normalize();
             let t0 = rng.range(0.0, 6.0);

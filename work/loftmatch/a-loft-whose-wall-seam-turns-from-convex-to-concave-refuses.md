@@ -31,7 +31,8 @@ samples.
 **To reproduce:** `three_sections_of_different_counts_come_to_one`
 (`crates/editor-core/tests/a_loft_refusal_asks_for_what_the_loop_can_take.rs`)
 with its hexagon's radius set from 0.7 to 1.0. The test uses 0.7 to avoid
-this, and says so.
+this, and says so. That test file left the tree with the refusal it was about: `git show f89a44d0aeb:<that path>` has it. The
+outlines build the same through `in_order`.
 
 **How far it reaches:** a throwaway probe over hexagon radii 0.7, 1.0,
 1.3, 1.6 and 2.0, four start angles and four section orders built all 16

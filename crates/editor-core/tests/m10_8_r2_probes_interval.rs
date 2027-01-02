@@ -127,27 +127,31 @@ fn pad_built(
     };
     let pad_loop = LoopProgram::Chain(
         [
-            vec![ProgramStep::At([len(-HALF_W), len(0.0)])],
+            vec![ProgramStep::Start([len(-HALF_W), len(0.0)])],
             first_leg,
             vec![
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(0.0),
                 },
                 ProgramStep::FarEndTo([len(HALF_W - 2.0 * CORNER), len(HALF_H)]),
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(0.0),
                     dy: scl(-1.0),
                 },
                 ProgramStep::FarEndTo([len(HALF_W), len(-HALF_H + 2.0 * CORNER)]),
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::Toward {
                     dx: scl(-1.0),
                     dy: scl(0.0),
                 },
                 ProgramStep::FarEndTo([len(-HALF_W + 2.0 * CORNER), len(-HALF_H)]),
+                ProgramStep::Tangent,
                 ProgramStep::Fillet(plen("corner_r")),
                 ProgramStep::CloseTo,
             ],
@@ -155,7 +159,7 @@ fn pad_built(
         .concat(),
     );
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![pad_loop],
+        loops: vec![pad_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -163,23 +167,28 @@ fn pad_built(
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
 
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: plen("bore_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: plen("bore_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
+        slide: editor_core::straight(),
     });
 
     // The bore joins the body's space where it is drawn.
-    let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(body, bore, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,

@@ -51,10 +51,10 @@ fn cylinder() -> Surface<f64> {
 }
 
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// A band of `cone(alpha)` between the rims of radius 1 and 2, the
@@ -371,16 +371,16 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
     let e2 = a.cross(e1);
     let g = |u: T| e1 * (sa * u.cos()) + e2 * (sa * u.sin()) + a * ca;
     let two = f(2.0);
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(apex, a, e1),
-        half_angle: geom::HalfAngle::fixture(f(0.5)),
-    };
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, a, e1),
+        geom::ConeSlope::fixture_half_angle(f(0.5)),
+    ));
     let edge = |carrier, t1: T, tag: u32| {
         LoopEdge::hand_built(carrier, T::zero(), t1, true, tag, (tag + 1) % 3)
     };
     let edges = vec![
         edge(
-            Curve3::line(apex, geom_core::UnitVec3::checked(g(T::zero()))),
+            Curve3::line(apex, geom_core::UnitVec3::along(g(T::zero()))),
             two,
             0,
         ),
@@ -397,7 +397,7 @@ fn skew_sector<T: Real>() -> (Surface<T>, Vec<LoopEdge<T>>) {
         edge(
             Curve3::line(
                 apex + g(T::one()) * two,
-                geom_core::UnitVec3::checked(Vec3::zero() - g(T::one())),
+                geom_core::UnitVec3::along(Vec3::zero() - g(T::one())),
             ),
             two,
             2,

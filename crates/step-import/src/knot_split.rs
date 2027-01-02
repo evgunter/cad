@@ -9,7 +9,12 @@
 //! at it:
 //!
 //! - **an edge carrier** is split at each such knot into its sub-arcs,
-//!   a new vertex at the knot's point;
+//!   a new vertex at the knot's point, where a face whose own chart has
+//!   such a knot borders the edge. The build carries an edge on a curve
+//!   it makes of the two faces, their section or a row or column of a
+//!   wall, and never on the printed one. Between faces with no such knot
+//!   that curve has none either, so no reader meets the break and nothing
+//!   is cut (the at-rest gate refuses a carrier that holds one);
 //! - **a face chart** is split along the knot's iso line into the
 //!   pieces the line parts the face into, each on its side's sub-patch,
 //!   each run of the line inside the face minted as an edge between
@@ -54,6 +59,7 @@ use crate::interpret::FileBand;
 use crate::normalize::surgery::{
     self, At, CutLine, Place, Split, boundary_census, split_edge, use_start,
 };
+use crate::origin::{KnotDirection, KnotLine, MadeAt, MadeEdge, up_is_below};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 /// Runs both splits over the shell: edges first, so a face's knot line
@@ -84,11 +90,30 @@ fn least_face_using(solid: &SolidSpec, edge: u64) -> Option<u64> {
         .min()
 }
 
-/// Splits every B-spline edge carrier at each of its crease knots.
-///
-/// A B-spline edge spans its carrier's whole knot domain
-/// ([`crate::geometry::endpoint_params`]), so every crease knot is
-/// strictly inside the edge. Each sub-arc is the carrier's
+/// Whether a face whose own chart holds a crease knot borders `edge`, so
+/// that the curve the build carries the edge on may hold one too.
+fn beside_a_creased_wall(solid: &SolidSpec, edge: u64) -> bool {
+    solid.faces.iter().enumerate().any(|(f, face)| {
+        let creased = solid.surface(f).spline_chart().is_some_and(|s| {
+            !(s.knot_values_u().crease_values().is_empty()
+                && s.knot_values_v().crease_values().is_empty())
+        });
+        creased
+            && face
+                .loops
+                .iter()
+                .any(|l| l.uses.iter().any(|u| u.edge == edge))
+    })
+}
+
+/// The place of `knot` among the distinct knots of `knots`, from 0.
+fn distinct_place(knots: &Knots<f64>, knot: f64) -> usize {
+    knots.breakpoints().take_while(|&k| k < knot).count()
+}
+
+/// Splits every B-spline edge carrier beside a creased wall at each of its
+/// crease knots strictly inside the edge, which may run along a part of its carrier
+/// ([`crate::geometry::spline_trim`]). Each sub-arc is the carrier's
 /// [`NurbsCurve3::split_at`] child on the parent's own parameter, and
 /// the new vertex is the control point the sub-arcs share, which the
 /// spline interpolates at a crease run.
@@ -99,19 +124,26 @@ fn split_edges(
 ) -> Result<(), StepImportError> {
     let ids: Vec<u64> = solid.edges.keys().copied().collect();
     for id in ids {
-        let Curve3::Nurbs(ref carrier) = solid.edges[&id].carrier else {
+        let spec = &solid.edges[&id];
+        let Curve3::Nurbs(ref carrier) = spec.carrier else {
             continue;
         };
-        let carrier = Arc::clone(carrier);
-        let knots = carrier.knot_values().crease_values();
-        if knots.is_empty() {
+        let mut knots = carrier.knot_values().crease_values();
+        knots.retain(|&k| spec.t0 < k && k < spec.t1);
+        if knots.is_empty() || !beside_a_creased_wall(solid, id) {
             continue;
         }
         let face = least_face_using(solid, id).ok_or(StepImportError::Topology {
             id,
             what: "internal: an EDGE_CURVE the shell holds bounds no face",
         })?;
-        let at: Vec<(f64, Place)> = knots.iter().map(|&k| (k, Place::Joint)).collect();
+        let at: Vec<(f64, Place, MadeAt)> = knots
+            .iter()
+            .map(|&k| {
+                let knot = distinct_place(carrier.knot_values(), k);
+                (k, Place::Joint, MadeAt::CurveKnot { knot })
+            })
+            .collect();
         let Split { pieces, .. } =
             split_edge(solid, id, &at, mint).ok_or(StepImportError::Topology {
                 id,
@@ -257,6 +289,32 @@ impl Children {
             }
         };
         Some([part((lo, at)), part((at, hi))])
+    }
+
+    /// The iso line of `parent`'s knot `knot` (along `v` where `along_v`)
+    /// as a line of the face `face`, its knot counted in the source record.
+    fn line(
+        &self,
+        solid: &SolidSpec,
+        face: u64,
+        parent: u64,
+        knot: f64,
+        along_v: bool,
+    ) -> Option<KnotLine> {
+        let source = self.span(solid, parent)?.source;
+        let Surface::Nurbs(ref source) = solid.surfaces[&source].surface else {
+            return None;
+        };
+        let (direction, knots) = if along_v {
+            (KnotDirection::V, source.knot_values_v())
+        } else {
+            (KnotDirection::U, source.knot_values_u())
+        };
+        Some(KnotLine {
+            face,
+            direction,
+            knot: distinct_place(knots, knot),
+        })
     }
 
     /// The record of span `span`, whose net is `net`: minted the first
@@ -901,7 +959,12 @@ fn split_face_once(
         .iter()
         .zip(&corners(&hi, false))
         .all(|(&l, &h)| near(l, h));
-    let up_is_low = sense != along_v;
+    let up_is_low = up_is_below(solid.faces[fi].drawn(), along_v);
+    let cut = children
+        .line(solid, face_id, parent, knot, along_v)
+        .ok_or(refuse(
+            "the crease knot is not a knot of the chart's source record",
+        ))?;
     let w_domain = iso.knot_values().domain();
     // The line as the curve-pair reader reads it: an iso that reads as
     // the straight MAP (`recognize_curve::straight_map`, INV-C5) is read
@@ -945,20 +1008,37 @@ fn split_face_once(
     };
 
     // The parameter along `column` (an iso curve of the chart) of a point
-    // within the band of it.
+    // within the band of it; a refusal where the search for it ran out.
     let on = |column: &NurbsCurve3<f64>, p: Point3<f64>| {
-        let f = column.project(p).best?;
-        (f.distance <= band.escalate()).then_some(f.t)
+        let column = Curve3::Nurbs(std::sync::Arc::new(column.clone()));
+        let p = geom_core::scalar_map::Included::included::<geom_core::Interval>(&p);
+        let within = band.zero() / 64.0;
+        let mut tubes = crate::stand_off::tubes();
+        let f = geom::NearestOn::whole(&column).nearest(p, None, within, &mut tubes);
+        if f.ran_out {
+            return Err(refuse(
+                "the search for a vertex's foot on a line of the chart ran out of the work it is \
+                 allowed",
+            ));
+        }
+        Ok((f.upper <= band.escalate()).then_some(f.t))
     };
     // The chart's iso pcurve at `at` an edge runs along, certified, as
     // its ends' parameters on that iso's curve `column`. The vertices'
     // reading on the column only proposes the pcurve's ends; the
     // certificate decides.
-    let along = |spec: &EdgeSpec, at: f64, column: &NurbsCurve3<f64>| -> Option<(f64, f64)> {
-        let wa = on(column, solid.vertices[&spec.start])?;
-        let wb = on(column, solid.vertices[&spec.end])?;
+    let along = |spec: &EdgeSpec,
+                 at: f64,
+                 column: &NurbsCurve3<f64>|
+     -> Result<Option<(f64, f64)>, StepImportError> {
+        let (Some(wa), Some(wb)) = (
+            on(column, solid.vertices[&spec.start])?,
+            on(column, solid.vertices[&spec.end])?,
+        ) else {
+            return Ok(None);
+        };
         if wa == wb {
-            return None;
+            return Ok(None);
         }
         let image = if along_v {
             Pcurve::iso_row(at, (wa, wb), (spec.t0, spec.t1))
@@ -966,9 +1046,8 @@ fn split_face_once(
             Pcurve::iso_column(at, (wa, wb), (spec.t0, spec.t1))
         };
         let surface = solid.surface(fi);
-        PcurveCache::certify(image, spec.t0, spec.t1, &spec.carrier, surface, band)
-            .ok()
-            .map(|_| (wa, wb))
+        let run = PcurveCache::certify(image, spec.t0, spec.t1, &spec.carrier, surface, band);
+        Ok(run.ok().map(|_| (wa, wb)))
     };
     // The chart's low boundary column across the split, which a chart
     // closed across it wears on both sides as its seam.
@@ -997,8 +1076,8 @@ fn split_face_once(
     for (&e, &n) in &uses_of {
         let spec = &solid.edges[&e];
         let (pa, pb) = (solid.vertices[&spec.start], solid.vertices[&spec.end]);
-        if closed && (n == 2 || along(spec, seam_at, &seam).is_some()) {
-            let (Some(wa), Some(wb)) = (on(&seam, pa), on(&seam, pb)) else {
+        if closed && (n == 2 || along(spec, seam_at, &seam)?.is_some()) {
+            let (Some(wa), Some(wb)) = (on(&seam, pa)?, on(&seam, pb)?) else {
                 return Err(refuse(
                     "a seam edge of the chart closed across the split did not project onto it",
                 ));
@@ -1006,7 +1085,7 @@ fn split_face_once(
             stand.insert(e, Stand::Seam { w: (wa, wb) });
             continue;
         }
-        if let Some((wa, wb)) = along(spec, knot, &iso) {
+        if let Some((wa, wb)) = along(spec, knot, &iso)? {
             on_line.insert(spec.start, wa);
             on_line.insert(spec.end, wb);
             alongs.push((wa.min(wb), wa.max(wb)));
@@ -1020,7 +1099,7 @@ fn split_face_once(
                      at the file's band",
                 )
             })?;
-        if met.shared.is_some() {
+        if let curve_pair::AsOne::One { .. } = met.as_one() {
             return Err(refuse(
                 "a boundary edge shares a run with the knot's iso line",
             ));
@@ -1078,9 +1157,12 @@ fn split_face_once(
                 touches.push(w);
                 continue;
             }
-            let Some(Split { vertices, pieces }) =
-                split_edge(solid, rest, &[(t, Place::At(q))], mint)
-            else {
+            let Some(Split { vertices, pieces }) = split_edge(
+                solid,
+                rest,
+                &[(t, Place::At(q), MadeAt::KnotLine(cut))],
+                mint,
+            ) else {
                 return Err(refuse(
                     "a boundary edge refused its split where the knot's iso line crosses it",
                 ));
@@ -1218,6 +1300,13 @@ fn split_face_once(
                 t1: w_hi,
                 reversed: false,
                 curve: None,
+            },
+        );
+        solid.made.edge(
+            e,
+            MadeEdge::KnotLine {
+                line: cut,
+                ends: [v_lo, v_hi],
             },
         );
         runs.push(CutLine {
@@ -1386,7 +1475,7 @@ mod tests {
             )]),
             vertices: BTreeMap::from([(30, p)]),
             surfaces: crate::entities::records_of([(40, Surface::Nurbs(Arc::new(s)))]),
-            band_seams: BTreeSet::new(),
+            made: crate::origin::Made::default(),
         }
     }
 
@@ -2379,7 +2468,7 @@ mod tests {
     /// `kept` row asserts a line crossed by more than ε_in is never left
     /// out.
     mod crossings_between_samples {
-        use std::collections::{BTreeMap, BTreeSet};
+        use std::collections::BTreeMap;
         use std::sync::Arc;
 
         use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
@@ -2443,7 +2532,7 @@ mod tests {
                 edges: map,
                 vertices,
                 surfaces: crate::entities::records_of([(40, Surface::Nurbs(Arc::new(s)))]),
-                band_seams: BTreeSet::new(),
+                made: crate::origin::Made::default(),
             }
         }
 

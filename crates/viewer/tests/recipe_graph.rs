@@ -70,6 +70,7 @@ fn a_run_dresses_the_boxes_and_moves_no_structure() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -265,6 +266,7 @@ fn a_read_of_a_constructions_own_space_draws_no_arrow() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -514,7 +516,7 @@ fn cones_disagree(
 fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
     use pncad::document::{Dimension, MeasurePrimitive, Node, SitedRef};
     use pncad::prelude::StableName;
-    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use pncad::select::{CapEnd, EntityKind};
     use viewer::nodes::Readout;
     use viewer::props::{Computed, SlotValue};
     use viewer::session::{DocSession, SessionOp};
@@ -528,16 +530,19 @@ fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
             StableName {
                 kind: EntityKind::Face,
                 node: extrude,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    extrude,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
         )
     };
+    let (start, end) = (cap(CapEnd::Start), cap(CapEnd::End));
     let measure = crate::common::insert_into(
         &mut doc,
-        Node::measure(&MeasurePrimitive::Distance {
-            a: cap(CapEnd::Start),
-            b: cap(CapEnd::End),
-        }),
+        Node::measure(&MeasurePrimitive::Distance { a: start, b: end }),
         tol,
     );
     let mut session = DocSession::inline(doc, tol);
@@ -624,7 +629,7 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
 
     use pncad::document::{MeasurePrimitive, SitedRef};
     use pncad::prelude::StableName;
-    use pncad::select::{CapEnd, EntityKind, RoleSeg};
+    use pncad::select::{CapEnd, EntityKind};
 
     // The parametric plate and a measure across it: a profile, a
     // variable-driven extrude and an observation, which `dress` reads
@@ -637,16 +642,19 @@ fn a_nodes_row_read_alone_is_its_row_in_the_list() {
             StableName {
                 kind: EntityKind::Face,
                 node: extrude,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    extrude,
+                    end,
+                    geom_core::Tol::witness(),
+                )],
             },
         )
     };
+    let (start, end) = (cap(CapEnd::Start), cap(CapEnd::End));
     crate::common::insert_into(
         &mut doc,
-        Node::measure(&MeasurePrimitive::Distance {
-            a: cap(CapEnd::Start),
-            b: cap(CapEnd::End),
-        }),
+        Node::measure(&MeasurePrimitive::Distance { a: start, b: end }),
         tol,
     );
     let orphan = crate::common::insert_into(&mut doc, Node::Space, tol);

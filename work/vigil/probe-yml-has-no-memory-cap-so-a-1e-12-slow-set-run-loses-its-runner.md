@@ -36,3 +36,13 @@ Give `probe.yml`'s test step the cgroup and the swap of the nightly's
 `full suite` legs, once a scheduled night has shown them to hold. With
 three users (the build, the legs, the probe) the setup belongs in one
 script under `scripts/`.
+
+- 2026-12-24 (UX, PR 10762): **at the default ε too.** 837 slow rows of
+  `editor-core`, named in one probe (run 51640365857, on `536dccda6c`), lost
+  the runner after 95 minutes of tests. No log was left.
+- 2026-12-26 (BOXFINISH): **the build step too, at the default ε and at
+  1e-6.** Probes of `topo`, `sweep` and `editor-core` together lost their
+  runner while compiling (runs 52012388247, 52017179554, 52018091738), as
+  the nightly's build used to. The build step now runs through
+  `scripts/capped-build.sh`, whose swap stays on for the tests. The test
+  step's own cgroup is still to be done, so this row stays open.

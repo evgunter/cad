@@ -23,7 +23,7 @@
 //! where the closed form is. One run refuses, at every ε: the slab
 //! difference that leaves two wedges of material on the vertex's
 //! vertical edge, which the finished-body gate reads as overlapping
-//! there (`LineWedges`, the re-pairing
+//! there (`CoincidentWedges`, the re-pairing
 //! `work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`
 //! owes); it refuses so with the short edges `0.2` long too.
 
@@ -51,10 +51,7 @@ fn prism(outline: &[&[(f64, f64)]], z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(h, ExtrudeSide::Along);
     let body = extrude(&profile, depth, tol()).unwrap().body;
     let up = Affine3::translation(Vec3::new(0.0, 0.0, z0));
     let body = topo::transform_rigid(&body, &geom_core::test_support::rigid(&up, tol())).unwrap();
@@ -88,6 +85,14 @@ fn boss(s: f64, theta: f64) -> [(f64, f64); 4] {
         (0.35, 0.25),
         (s * FRAC_PI_4.cos(), s * FRAC_PI_4.sin()),
     ]
+}
+
+/// [`boss`] with its far corner at `(0.4, 0.3)`: the edge to it from the
+/// long edge's end is square to the hole's edge that it crosses, to
+/// within `θ²`.
+fn square_boss(s: f64, theta: f64) -> [(f64, f64); 4] {
+    let [o, p, _, r] = boss(s, theta);
+    [o, p, (0.4, 0.3), r]
 }
 
 /// The area of [`boss`] outside [`hole`]: the triangle between the long
@@ -160,7 +165,7 @@ fn a_boss_beside_a_holes_long_edge_at_every_angle() {
 /// `z0 = −0.5`. Where `θ > 0` the boss pokes out of the slab in the
 /// wedge, and every op builds; where `θ < 0` it lies inside, and the
 /// slab less the boss leaves material either side of the boss's
-/// corner on the vertical edge there, which refuses `LineWedges`
+/// corner on the vertical edge there, which refuses `CoincidentWedges`
 /// (module docs). At the arm, `θ = 10⁻²` refused `topo::WithinSectorRead::Within`
 /// and `θ = 10⁻³` the intersection `ClassificationInvariant` ("a fate
 /// cut's end lies in no corner of the dropped face").
@@ -183,8 +188,8 @@ fn two_slabs_beside_a_short_arm() {
                     assert!(
                         matches!(
                             r,
-                            Err(BooleanError::LineWedges {
-                                fault: topo::LineWedgeFault::Overlap { .. },
+                            Err(BooleanError::CoincidentWedges {
+                                fault: topo::WedgeFault::Overlap { .. },
                                 ..
                             })
                         ),
@@ -196,5 +201,28 @@ fn two_slabs_beside_a_short_arm() {
                 holds(&row, r, want);
             }
         }
+    }
+}
+
+/// **A boss whose edge crosses the hole's square to it**: where it does,
+/// the plate's top has a straight corner, and the boss's edge lies
+/// within `10ε` of square to it at the tenth of a unit the two are read
+/// at, `θ = 10√ε`. Square to the edge is where the star cuts a straight
+/// corner nothing is read beside; the cut is no edge of the plate's, so
+/// each op builds.
+///
+/// Mutant: cutting the corner square to its edge refuses the unions,
+/// `Coincidence(Sectors)`.
+#[test]
+fn a_boss_crossing_a_holes_edge_square_to_it() {
+    let s = 300.0 * tol().eps();
+    let theta = 10.0 * tol().eps().sqrt();
+    let quad = square_boss(s, theta);
+    let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+    let plate = prism(&[&square, &hole(s)], -0.5, 0.5);
+    let b = prism(&[&quad], 0.0, 1.0);
+    let v = (area(&quad), (4.0 - area(&hole(s))) * 0.5, 0.0);
+    for (op, r, want) in every_op_both_orders(&b, &plate, v, tol()) {
+        holds(op, r, want);
     }
 }

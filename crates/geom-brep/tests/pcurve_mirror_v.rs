@@ -487,7 +487,7 @@ fn chart_edge(
     EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart_image(key, image),
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -660,7 +660,7 @@ fn a_description_without_a_chart_image_is_invariant_under_the_door() {
                 pair: SurfacePair::new(a, b),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         },

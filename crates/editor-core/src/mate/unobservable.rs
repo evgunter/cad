@@ -138,7 +138,7 @@ fn pose_move(doc: &ProfileDoc, ev: &Evaluation<f64>, def: &PoseDef, band: Band, 
 }
 
 /// Whether a spin value on `mate` turns `placement`'s placed copy onto
-/// itself: the line an axis mate's spin turns about is its target axis;
+/// itself: the line an axis or a pivot mate's spin turns about is its target's;
 /// a plane's or a direction's, the line through the copy's origin along
 /// the mated direction.
 fn spin_moves_nothing(
@@ -158,6 +158,7 @@ fn spin_moves_nothing(
     });
     let (point, dir) = match to {
         Ok(PoseValue::Axis(line)) => (line.foot(), line.dir()),
+        Ok(PoseValue::Pivot { point, dir }) => (point, dir),
         Ok(PoseValue::Plane { normal: dir, .. } | PoseValue::Direction { dir }) => {
             (copy_origin, dir)
         }
@@ -223,7 +224,9 @@ fn round_about(
         match kind {
             K::Plane => axis.is_ok_and(along),
             K::Sphere => on(at.origin),
-            K::Cylinder | K::Cone | K::Torus => axis.is_ok_and(along) && on(at.origin),
+            K::Cylinder | K::Cone | K::Spheroid | K::Torus => {
+                axis.is_ok_and(along) && on(at.origin)
+            }
             _ => false,
         }
     })

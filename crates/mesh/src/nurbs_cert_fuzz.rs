@@ -20,7 +20,7 @@ test_utils::gated_to![
 ];
 
 use crate::nurbs_cert::tests::{
-    Domination, fold_bound, nurbs_face_bound, sample_worst, whole_net_bound,
+    Domination, fold_bound, nurbs_face_bound, sample_worst, straight_wall, whole_net_bound,
 };
 use crate::nurbs_cert::*;
 use geom::NurbsSurface;
@@ -75,6 +75,103 @@ fn split_steps_stay_on_the_ellipse_and_inside_the_cap() {
                 fuzz::replay()
             );
         }
+    }
+}
+
+/// **A leaning chart's steps** stay on the same ellipse, are no wider than
+/// the chart and keep within their own aspect; and where neither of those
+/// binds they use the whole budget. *Red where* the root taken at the
+/// chart's width is the wrong one.
+#[test]
+fn leaning_steps_stay_on_the_ellipse_and_inside_the_chart() {
+    let mut rng = fuzz::start("nurbs_cert::leaning_steps");
+    let mut stopped = 0;
+    for _ in 0..fuzz::scaled(500) {
+        let mut mag = |lo: f64, hi: f64| 10.0f64.powf(rng.range(lo, hi));
+        let b = NurbsFaceBound {
+            // The rounding of a slope's worth, or none.
+            muu: if mag(-1.0, 1.0) < 1.0 {
+                0.0
+            } else {
+                mag(-20.0, -12.0)
+            },
+            muv: mag(-5.0, 1.0),
+            mvv: mag(-5.0, 1.0),
+            mu1: mag(-3.0, 0.0),
+            mv1: mag(-3.0, 0.0),
+        };
+        let (budget, width) = (mag(-8.0, -3.0), mag(-1.0, 1.0));
+        let s = b.leaning_steps(width, budget);
+        let q = b.muu * s.hu.powi(2) + 2.0 * b.muv * s.hu * s.hv + b.mvv * s.hv.powi(2);
+        let aspect = (s.hu * b.mu1) / (s.hv * b.mv1);
+        let (most, near) = (true_aspect(), 1.0 + 1e-9);
+        let say = || format!("{s:?} for {b:?} — {}", fuzz::replay());
+        assert!(s.hu <= width && q <= budget * near, "{}", say());
+        assert!(
+            aspect <= most * near && 1.0 <= aspect * most * near,
+            "{}",
+            say()
+        );
+        if !s.cap {
+            stopped += 1;
+            assert!(q * near >= budget, "{}", say());
+        }
+    }
+    assert!(stopped > 0, "a chart's width stops a step");
+}
+
+/// **A leaning chart's certificate is of the screw as well as of its fit.**
+/// Of a wall whose fit is as loose as its tolerance lets it be, triangles
+/// with their corners on the fit are measured against both at the chart's
+/// own points: neither is further than the certificate, and at its
+/// closest it is at most four times as far. A triangle too small to sag shows what the fit
+/// alone is off by, which the certificate must cover. *Red where* the fit's
+/// distance is not charged, or either door of the chart leans the wrong way.
+#[test]
+fn a_leaning_charts_certificate_is_of_its_screw() {
+    use geom_core::Point3;
+    let mut rng = fuzz::start("nurbs_cert::leaning_cert");
+    for climb in [1.0e-3, -1.0e-3, 12.0e-3] {
+        let (swept, surface) = straight_wall(climb);
+        let grid = straight_grid(&surface).expect("a straight wall");
+        let (lean, end) = (grid.lean(), surface.approx().unwrap().window().v.1);
+        let on = |uw: (f64, f64)| {
+            let (u, v) = lean.own(uw);
+            (surface.eval(u, v), swept.at(u, v * swept.rise / end))
+        };
+        let mut worst = 0.0_f64;
+        for _ in 0..fuzz::scaled(400) {
+            let size = 10.0f64.powf(rng.range(-4.0, -0.5));
+            let (u, v) = (
+                rng.range(0.0, 1.0 - size),
+                rng.range(0.0, end * (1.0 - size)),
+            );
+            let uv: [[f64; 2]; 3] = core::array::from_fn(|_| {
+                let v = v + end * size * rng.unit() * 0.2;
+                let (u, w) = lean.laid((u + size * rng.unit(), v));
+                [u, w]
+            });
+            let cert = grid.cert(uv);
+            let at = uv.map(|p| on((p[0], p[1])).0);
+            for k in [
+                [0.5, 0.5, 0.0],
+                [0.0, 0.5, 0.5],
+                [0.5, 0.0, 0.5],
+                [1.0 / 3.0; 3],
+            ] {
+                let sum = |f: &dyn Fn(usize) -> f64| (0..3).map(|i| k[i] * f(i)).sum::<f64>();
+                let flat = Point3::new(sum(&|i| at[i].x), sum(&|i| at[i].y), sum(&|i| at[i].z));
+                let (fit, screw) = on((sum(&|i| uv[i][0]), sum(&|i| uv[i][1])));
+                let far = (flat - fit).norm().max((flat - screw).norm());
+                assert!(
+                    far <= cert * (1.0 + 1e-9),
+                    "{far:e} over {cert:e} — {}",
+                    fuzz::replay()
+                );
+                worst = worst.max(far / cert);
+            }
+        }
+        assert!(worst >= 0.25, "{climb}: {worst}");
     }
 }
 
@@ -323,4 +420,91 @@ fn cert10_sweep(rng: &mut fuzz::Rng, trials: usize) -> Cert10Tally {
         }
     }
     tally
+}
+
+/// **The certificate of a triangle on a cone over a curve dominates the
+/// triangle's own deviation** ([`NurbsCellGrid::cert_about`]), over random
+/// rational sides (degrees 1-3, up to three spans, log-uniform weights)
+/// ruled to a point at either end of a `v` that need not run over `[0, 1]`.
+/// The flat triangle's point of weights `λ` is compared with the wall's
+/// point at the `u` its corners' shares of the way out weigh, taken from
+/// the side's curve and the apex, not from the net. The floor keeps the
+/// sweep where the bound is tight, so a halved bound goes red.
+#[test]
+fn a_cones_certificate_dominates_its_triangles() {
+    let mut rng = fuzz::start("nurbs_cert::cones_certificate");
+    let mut worst = 0.0f64;
+    let (mut affine, mut not_affine) = (0usize, 0.0f64);
+    for trial in 0..fuzz::scaled(60) {
+        let p = 1 + rng.below(3);
+        let spans = if p >= 2 { 1 + rng.below(3) } else { 1 };
+        let mut k = vec![0.0; p + 1];
+        #[allow(clippy::cast_precision_loss)]
+        k.extend((1..spans).map(|i| i as f64 / spans as f64));
+        k.extend(vec![1.0; p + 1]);
+        let kv_u = KnotVector::clamped(k, p).unwrap();
+        let (v0, v1) = [(0.0, 1.0), (-3.0, 5.0), (2.0, 2.5)][rng.below(3)];
+        let kv_v = KnotVector::clamped(vec![v0, v0, v1, v1], 1).unwrap();
+        let far = rng.below(2) == 1;
+        let n = kv_u.control_count();
+        let mut point = |r: f64| Point3::new(rng.range(-r, r), rng.range(-r, r), rng.range(-r, r));
+        let apex = point(4.0);
+        let side: Vec<_> = (0..n).map(|_| point(2.0)).collect();
+        let spread = [0.0, 0.5, 2.0][rng.below(3)];
+        let w: Vec<f64> = (0..n)
+            .map(|_| 10f64.powf(rng.range(-spread, spread)))
+            .collect();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (c, w) in side.iter().zip(&w) {
+            control.extend(if far { [*c, apex] } else { [apex, *c] });
+            weights.extend([*w, *w]);
+        }
+        let s = NurbsSurface::new(kv_u, kv_v, control, weights).unwrap();
+        let grid = nurbs_cell_grid(&s, None, FaceKey::default()).unwrap();
+        not_affine = not_affine.max(grid.patch().mvv);
+        affine += usize::from(grid.patch().mvv == 0.0);
+        let (held, open) = if far { (v1, v0) } else { (v0, v1) };
+        for _ in 0..20 {
+            let (mid, half) = (rng.unit(), 10f64.powf(rng.range(-2.0, 0.0)));
+            let mut uv = [0, 1, 2].map(|_| {
+                let u = (mid + rng.range(-half, half)).clamp(0.0, 1.0);
+                (u, rng.unit())
+            });
+            if rng.below(3) == 0 {
+                uv[rng.below(3)].1 = 0.0;
+            }
+            let bound = grid.cert_about(uv.map(|(u, r)| [u, held + (open - held) * r]), held);
+            let out = |u: f64| s.eval(u, open) - apex;
+            let corner = uv.map(|(u, r)| out(u) * r);
+            for a in 0..=12 {
+                for b in 0..=(12 - a) {
+                    let l = [a, b, 12 - a - b].map(|x| f64::from(x) / 12.0);
+                    let r: f64 = (0..3).map(|i| l[i] * uv[i].1).sum();
+                    if r == 0.0 {
+                        continue;
+                    }
+                    let u = (0..3).map(|i| l[i] * uv[i].1 * uv[i].0).sum::<f64>() / r;
+                    let flat = corner[0] * l[0] + corner[1] * l[1] + corner[2] * l[2];
+                    let d = (flat - out(u) * r).norm();
+                    assert!(
+                        d <= bound * (1.0 + 1e-9) + 1e-13,
+                        "trial {trial}: {d:e} over {bound:e} at {uv:?}, far {far} — {}",
+                        fuzz::replay()
+                    );
+                    if bound > 1e-9 {
+                        worst = worst.max(d / bound);
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "cone certificate: worst truth/bound {worst:.6}; {affine} read affine in v, \
+         the largest second v-partial read off one {not_affine:e}"
+    );
+    assert!(
+        worst > 0.6,
+        "the sweep reaches the bound: worst {worst} — {}",
+        fuzz::replay()
+    );
 }

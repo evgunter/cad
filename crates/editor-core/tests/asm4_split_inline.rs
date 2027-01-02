@@ -56,6 +56,7 @@ fn part(label: &str, cx: f64, side: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     fixture::place(doc, body).0
@@ -136,11 +137,18 @@ fn member_read(name: &StableName) -> Option<editor_core::VarId> {
     }
 }
 
-/// `name`, a `⊔`'s name, keyed by the member read `to` instead.
-fn rekeyed(name: &StableName, to: editor_core::VarId) -> StableName {
+/// `name`, a `⊔`'s name of an instance's entity, keyed by the member read
+/// `to` instead, and marked by `copies` in place of that instance, outermost
+/// first.
+fn rekeyed(name: &StableName, to: editor_core::VarId, copies: &[RecipeNodeId]) -> StableName {
     let mut name = name.clone();
-    if let [RoleSeg::From { read, .. }] = name.path.as_mut_slice() {
+    if let [RoleSeg::From { read, of }] = name.path.as_mut_slice() {
         *read = to;
+        let (_, own) = of.copied().expect("an instance marks its copy's names");
+        let marked = (copies.iter().rev()).fold(StableName::clone(own), |name, &copy| {
+            fixture::marked(copy, name)
+        });
+        *of = marked.into();
     }
     name
 }
@@ -244,10 +252,10 @@ fn row1_split_one_instance_preserves_structure_and_names() {
 
     // NAME-RESOLUTION identity: every product name of the unsplit
     // evaluation resolves after the split — kept names verbatim, cut
-    // names re-keyed to the remainder instance's copy (probing the
-    // WHOLE table is the strongest form of "probe several"). The
-    // product is the `⊔` of the two copies, which keys each name by
-    // the copy it came from; a copy carries its part's names verbatim.
+    // names re-keyed to the remainder instance's copy, which marks the
+    // cut instance's mark (probing the WHOLE table is the strongest form
+    // of "probe several"). The product is the `⊔` of the two copies, which
+    // keys each name by the copy it came from.
     let cut_copy = doc.output(ids[1], 0).expect("the cut instance's copy");
     let new_copy = out
         .remainder
@@ -256,7 +264,7 @@ fn row1_split_one_instance_preserves_structure_and_names() {
     let mut probed_cut = 0usize;
     for (name, _) in names1.iter() {
         if member_read(name) == Some(cut_copy) {
-            let expected = rekeyed(name, new_copy);
+            let expected = rekeyed(name, new_copy, &[out.instance, out.node_map[&ids[1]]]);
             assert!(
                 names2.iter().any(|(n, _)| *n == expected),
                 "cut name {name:?} re-resolves as {expected:?}"
@@ -282,7 +290,7 @@ fn row1_split_one_instance_preserves_structure_and_names() {
         .map(|(n, _)| n.clone())
         .expect("a cut vertex name");
     let before = editor_core::vertex_position(&ev1, sample.node, &sample).expect("resolves");
-    let after_name = rekeyed(&sample, new_copy);
+    let after_name = rekeyed(&sample, new_copy, &[out.instance, out.node_map[&ids[1]]]);
     let after =
         editor_core::vertex_position(&ev2, after_name.node, &after_name).expect("resolves after");
     assert_eq!(before.x.to_bits(), after.x.to_bits());
@@ -306,6 +314,7 @@ fn row1_split_plain_subtree_preserves_structure() {
         Node::Extrude {
             profile: p2.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place(doc, e2).0;
@@ -416,7 +425,7 @@ fn row2_inline_inverts_split_and_undo_restores() {
         .expect("the returned instance's copy");
     for (name, _) in names1.iter() {
         let expected = if member_read(name) == Some(cut_copy) {
-            rekeyed(name, back_copy)
+            rekeyed(name, back_copy, &[back])
         } else {
             name.clone()
         };
@@ -475,21 +484,23 @@ fn row2_appearance_rides_the_bridge_both_ways() {
         opts.resolver.as_ref(),
     )
     .expect("legal");
-    // The instance's name is its part's, and the remainder instance's
-    // copy carries it verbatim: the key keeps its name and moves onto
-    // that copy.
-    let keyed = |doc: &ProfileDoc, at: editor_core::VarId| {
+    // The key moves onto the remainder instance's copy, and its name says
+    // both instances.
+    let own = StableName::clone(face.copied().expect("a marked name").1);
+    let keyed = |doc: &ProfileDoc, at: editor_core::VarId, copies: &[RecipeNodeId]| {
+        let name =
+            (copies.iter().rev()).fold(own.clone(), |name, &copy| fixture::marked(copy, name));
         doc.appearance()
             .keys()
-            .any(|key| key.at == at && key.name == face)
+            .any(|key| key.at == at && key.name == name)
     };
     let held = out
         .remainder
         .output(out.instance, 0)
         .expect("the remainder instance's copy");
     assert!(
-        keyed(&out.remainder, held),
-        "the record re-anchored on the instance's copy, its name verbatim"
+        keyed(&out.remainder, held, &[out.instance, out.node_map[&ids[1]]]),
+        "the record re-anchored on the instance's copy"
     );
     assert_eq!(
         out.remainder.appearance().len(),
@@ -512,7 +523,7 @@ fn row2_appearance_rides_the_bridge_both_ways() {
     let back = node_map[&out.node_map[&ids[1]]];
     let restored = flat.output(back, 0).expect("the returned instance's copy");
     assert!(
-        keyed(&flat, restored),
+        keyed(&flat, restored, &[back]),
         "inline and flatten restore the key on the returned instance's copy"
     );
     assert_eq!(flat.appearance().len(), 1, "and nowhere else");
@@ -595,6 +606,7 @@ fn row3_uncut_param_reference_refuses() {
         Node::Extrude {
             profile: p1.into(),
             distance: h(),
+            slide: editor_core::straight(),
         },
     );
     let (doc, p2) = insert(doc, Node::Profile(desc(vec![square(10.0, 0.0, 0.5)])));
@@ -603,6 +615,7 @@ fn row3_uncut_param_reference_refuses() {
         Node::Extrude {
             profile: p2.into(),
             distance: h(),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place_all(doc, &[e1, e2]);
@@ -713,6 +726,7 @@ fn row3_further_typed_refusals() {
         Node::Extrude {
             profile: block_profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // The block joins the instance's copy in the world.
@@ -768,9 +782,8 @@ fn row3_further_typed_refusals() {
         .expect("the new placement solves");
     // The whole placement, exactly: the pin wrote the slide it means and
     // no turn.
-    assert_eq!(
-        landed,
-        editor_core::Frame::translation([3.0, 0.0, 0.0]),
+    assert!(
+        landed.bit_eq(&editor_core::test_support::shift([3.0, 0.0, 0.0])),
         "the inlined copy takes the instance's pose"
     );
     // The same instance at IDENTITY inlines too.
@@ -970,6 +983,7 @@ fn a_separated_cut_comes_back_after_the_kept_placements_and_the_round_trip_keeps
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let doc = fixture::place(doc, e).0;
@@ -1028,22 +1042,14 @@ fn a_separated_cut_comes_back_after_the_kept_placements_and_the_round_trip_keeps
     // The product's `⊔` keys each copy's names by the copy's read, so a
     // cut copy's names come back read through its round-tripped copy.
     let moved = |read: editor_core::VarId| {
-        [i0, i2]
-            .into_iter()
-            .find(|&i| doc.output(i, 0) == Some(read))
-            .and_then(|i| flat.output(back(i), 0))
+        let of = |i: &RecipeNodeId| doc.output(*i, 0) == Some(read);
+        let now = back([i0, i2].into_iter().find(of)?);
+        Some((flat.output(now, 0)?, now))
     };
     for (name, _) in names1.iter() {
         let expected = match name.path.as_slice() {
-            [editor_core::RoleSeg::From { read, of }] => match moved(*read) {
-                Some(read) => StableName {
-                    kind: name.kind,
-                    node: name.node,
-                    path: vec![editor_core::RoleSeg::From {
-                        read,
-                        of: of.clone(),
-                    }],
-                },
+            [editor_core::RoleSeg::From { read, .. }] => match moved(*read) {
+                Some((read, now)) => rekeyed(name, read, &[now]),
                 None => name.clone(),
             },
             _ => name.clone(),
@@ -1125,6 +1131,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
         Node::Extrude {
             profile: cut_p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let straddler = StableName {
@@ -1541,6 +1548,7 @@ fn inline_name_refusals_fire_typed_and_name_their_subjects() {
             Node::Extrude {
                 profile: extra_profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         );
         let body = part_doc.ids()[BODY_POSITION];
@@ -1654,6 +1662,7 @@ fn reshaped_component(
         Node::Extrude {
             profile: p2.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let program = match doc.node(p2) {
@@ -1671,7 +1680,7 @@ fn reshaped_component(
             Node::shell(
                 e2,
                 len(0.01),
-                vec![fixture::fname(e2, RoleSeg::Lateral(dropped.into()))],
+                crate::fixture::flat(vec![fixture::fname(e2, RoleSeg::Lateral(dropped.into()))]),
             ),
         );
         (doc, Some(id))
@@ -1687,7 +1696,7 @@ fn reshaped_component(
             loops: program
                 .loops
                 .iter()
-                .map(editor_core::LoopProgram::authored)
+                .map(editor_core::LoopEntry::authored)
                 .collect(),
             ids,
             fresh: Vec::new(),
@@ -1781,9 +1790,11 @@ fn a_name_on_a_dropped_step_refuses_a_split_and_an_inline() {
     let doc = labelled(doc, e2, "walled block");
     let shell = shell.expect("the stranded shell");
     let dropped = match doc.node(shell) {
-        Some(Node::Shell { open, .. }) => {
-            doc.selection(*open).expect("a face selection").names[0].clone()
-        }
+        Some(Node::Shell { open, .. }) => doc
+            .selection(open.opening().expect("an opened shell").faces)
+            .expect("a face selection")
+            .names[0]
+            .clone(),
         other => panic!("a shell, got {other:?}"),
     };
     let dropped_step = match dropped.path.as_slice() {
@@ -2057,6 +2068,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
         &out.node_map,
         &out.step_map,
         &out.section_map,
+        &out.strut_map,
         &reds,
     )
     .expect("the split's maps cover the run");
@@ -2078,6 +2090,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &out.node_map,
             &out.step_map,
             &out.section_map,
+            &out.strut_map,
             &reds,
         )
         .expect("covered"),
@@ -2108,6 +2121,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
             &inlined.node_map,
             &inlined.step_map,
             &inlined.section_map,
+            &inlined.strut_map,
             &reds,
         )
         .expect("the inline's maps cover the run"),
@@ -2149,7 +2163,7 @@ fn an_inline_keeps_each_profiles_order_and_re_sorts_a_run_across_two() {
             loops: program
                 .loops
                 .iter()
-                .map(editor_core::LoopProgram::authored)
+                .map(editor_core::LoopEntry::authored)
                 .collect(),
             ids,
             fresh: Vec::new(),
@@ -2265,6 +2279,7 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -2276,10 +2291,16 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
             body,
         ))),
     );
+    let read = part.clone();
     let cap = |node, end| StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            &read,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     };
     // The copy's bottom seated on the anchor's top, two along x.
     let (part, _) = crate::p2_split::seat_at(
@@ -2318,9 +2339,8 @@ fn inline_at_a_pose_carries_a_copy_seated_on_a_construction() {
     let landed = fixture::solve(&inlined.doc, &EvalOptions::default(), Tol::witness())
         .placement(&inlined.doc, inlined.placement)
         .expect("the new placement solves");
-    assert_eq!(
-        landed,
-        editor_core::Frame::translation([0.0, 0.0, 5.0]),
+    assert!(
+        landed.bit_eq(&editor_core::test_support::shift([0.0, 0.0, 5.0])),
         "the union's copy takes the instance's pose"
     );
 }
@@ -2369,6 +2389,7 @@ fn lofted_component(
             then: (1..profiles.len())
                 .map(|k| up(profiles[k], k as f64, None))
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
         },
     );
@@ -2384,7 +2405,10 @@ fn lofted_component(
             _ => false,
         })
         .expect("a wall over the last two sections");
-    let (doc, shell) = insert(doc, Node::shell(loft, len(0.01), vec![wall.clone()]));
+    let (doc, shell) = insert(
+        doc,
+        Node::shell(loft, len(0.01), crate::fixture::flat(vec![wall.clone()])),
+    );
     let doc = if drop_last {
         step(
             doc,
@@ -2393,6 +2417,7 @@ fn lofted_component(
                 first: profiles[0].into(),
                 first_id: Some(ids[0]),
                 then: vec![up(profiles[1], 1.0, Some(ids[1]))],
+                matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },
         )
@@ -2408,7 +2433,7 @@ fn lofted_component(
 fn opened(doc: &ProfileDoc, shell: RecipeNodeId) -> Vec<StableName> {
     match doc.node(shell) {
         Some(Node::Shell { open, .. }) => doc
-            .selection(*open)
+            .selection(open.opening().expect("an opened shell").faces)
             .expect("a face selection")
             .names
             .clone(),
@@ -2452,6 +2477,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &out.node_map,
         &out.step_map,
         &out.section_map,
+        &out.strut_map,
         &reds,
     )
     .expect("the split's maps cover the wall");
@@ -2481,6 +2507,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         &inlined.node_map,
         &inlined.step_map,
         &inlined.section_map,
+        &inlined.strut_map,
         &reds,
     )
     .expect("the inline's maps cover the wall");

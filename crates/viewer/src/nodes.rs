@@ -122,8 +122,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, Whose, leaf_role,
-    resolve,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, leaf_role, resolve,
 };
 
 use crate::frame::Tone;
@@ -156,6 +155,14 @@ pub const THIS_DOCUMENT: &str = "this document";
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
+    /// **The node has no result yet**, and has been waited for long enough
+    /// to say so ([`crate::session::DocSession::mark_awaited`]).
+    Underway {
+        /// Why it has none.
+        owed: pncad::document::Owed,
+        /// What it waits for, in words ([`owed_said`]).
+        said: Option<Sentence>,
+    },
     /// The node's own operation failed: the failure as one value, the
     /// refusals it carries, and where it stands.
     Failed {
@@ -217,6 +224,11 @@ impl RowStatus {
     pub fn badge(&self) -> &'static str {
         match self {
             Self::Ok => "ok",
+            Self::Underway { owed, .. } => match owed {
+                pncad::document::Owed::Running => "being worked out",
+                pncad::document::Owed::Waiting { .. } | pncad::document::Owed::Queued => "waiting",
+                pncad::document::Owed::Stopped => "not worked out",
+            },
             Self::Failed { .. } => "FAILED",
             Self::Unfinished { .. } => "unfinished",
             Self::Poisoned { .. } => "POISONED",
@@ -246,6 +258,7 @@ impl RowStatus {
     pub fn tone(&self) -> Tone {
         match self {
             Self::Ok
+            | Self::Underway { .. }
             | Self::Unfinished { .. }
             | Self::Unevaluated
             | Self::NoResult
@@ -305,6 +318,93 @@ pub struct NodeRow {
     /// on one that failed for want of its part's file, whose failure says
     /// so.
     pub standing: Option<crate::parts::Standing>,
+}
+
+/// **An answer, and what it waits for**: a control draws it either way,
+/// live only where it waits for nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settled<V> {
+    /// The answer: this moment's, or the last there was.
+    pub answer: V,
+    /// What this moment's answer waits for; `None` where `answer` is it.
+    pub waits: Option<Waits>,
+}
+
+/// **What an answer read off a run waits for.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waits {
+    /// The run: the one landed is of an earlier document.
+    Run,
+    /// A result that the document's run does not have yet, of those that
+    /// the answer reads.
+    Node {
+        /// The node whose result it is.
+        node: RecipeNodeId,
+        /// Why there is none.
+        owed: pncad::document::Owed,
+    },
+    /// The trial of the act, which is running or queued.
+    Trial,
+}
+
+impl Waits {
+    /// The words for [`Self::Run`].
+    pub const RUN: &'static str = "the last change has not been evaluated yet";
+    /// The words for [`Self::Trial`].
+    pub const TRIAL: &'static str = "checking what this would do";
+
+    /// **The words a greyed control says it in**, naming the node of `doc`
+    /// that is worked out now, or that was not.
+    pub fn said(self, doc: &Doc<ProfileProgram>) -> String {
+        said_in(
+            doc,
+            &pncad::document::Said(&self, Speaker::of(doc)).sentence(),
+        )
+    }
+}
+
+/// The node waited for, named.
+impl pncad::document::Say for Waits {
+    fn say(&self, f: &mut Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        use pncad::document::Owed;
+        let (node, owed) = match *self {
+            Self::Run => return f.write_str(Self::RUN),
+            Self::Trial => return f.write_str(Self::TRIAL),
+            Self::Node { node, owed } => (node, owed),
+        };
+        let (node, rest) = match owed {
+            Owed::Stopped => (node, "was not worked out: the evaluation was stopped"),
+            Owed::Waiting { on } => (on, "is still being worked out"),
+            Owed::Running => (node, "is still being worked out"),
+            Owed::Queued => (node, "is still to be worked out"),
+        };
+        pncad::document::say!(f, by.node(node), " ", rest)
+    }
+}
+
+/// Its words where no document is to hand.
+impl core::fmt::Display for Waits {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints
+        display_said(self, Speaker::TAG, f)
+    }
+}
+
+/// **What a node with no result yet waits for**, where it waits for
+/// another: a clause after "waiting", or after what is drawn meanwhile.
+#[must_use]
+pub fn owed_said(doc: &Doc<ProfileProgram>, owed: pncad::document::Owed) -> Option<Sentence> {
+    match owed {
+        pncad::document::Owed::Waiting { on } => Some(pncad::document::sentence!(
+            "until ",
+            Speaker::of(doc).node(on),
+            " is worked out"
+        )),
+        pncad::document::Owed::Running
+        | pncad::document::Owed::Queued
+        | pncad::document::Owed::Stopped => None,
+    }
 }
 
 /// **One constraint of a placement**: its address and what it is.
@@ -467,6 +567,8 @@ pub enum Requirement<'r> {
     Value(&'r Asserted),
     /// A clearance.
     Clearance(&'r Cleared),
+    /// A claim about a mould.
+    Mould(&'r Moulded),
 }
 
 /// **Which answer a requirement has, for telling whether it is still the
@@ -497,7 +599,10 @@ impl Requirement<'_> {
                     | AssertionVerdict::Violated { measured, .. } => {
                         Some(measured.canonical.to_bits())
                     }
-                    AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
+                    AssertionVerdict::Unevaluated { .. }
+                    | AssertionVerdict::Clearance(_)
+                    | AssertionVerdict::Releases(_)
+                    | AssertionVerdict::LeastDraft(_) => None,
                 },
                 members: asserted.members,
             },
@@ -505,12 +610,19 @@ impl Requirement<'_> {
                 judged,
                 kind: match &cleared.answer {
                     Certified::Answered(answer) => Some(core::mem::discriminant(answer)),
-                    Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => {
-                        None
-                    }
+                    Certified::Certifying
+                    | Certified::Stopped
+                    | Certified::NotRun
+                    | Certified::OutOfBudget { .. } => None,
                 },
                 measured: cleared.pair().map(|pair| pair.distance.to_bits()),
                 members: None,
+            },
+            Self::Mould(moulded) => Answer {
+                judged,
+                kind: None,
+                measured: moulded.number().map(f64::to_bits),
+                members: moulded.members,
             },
         }
     }
@@ -520,6 +632,7 @@ impl Requirement<'_> {
         match self {
             Self::Value(asserted) => asserted.judged(),
             Self::Clearance(cleared) => cleared.judged(),
+            Self::Mould(moulded) => moulded.judged(),
         }
     }
 
@@ -530,6 +643,7 @@ impl Requirement<'_> {
         let (asked, found) = match self {
             Self::Value(asserted) => (asserted.asked(notation), asserted.found(notation)),
             Self::Clearance(cleared) => (cleared.equation(notation), cleared.found(notation)),
+            Self::Mould(moulded) => (moulded.asked(notation), moulded.found(notation)),
         };
         match found {
             Some(found) => format!("asked {asked}, {found}"),
@@ -542,6 +656,7 @@ impl Requirement<'_> {
         match self {
             Self::Value(asserted) => asserted.why(),
             Self::Clearance(cleared) => cleared.sentence(),
+            Self::Mould(moulded) => moulded.why(),
         }
     }
 }
@@ -560,6 +675,8 @@ pub enum Readout {
     Asserted(Asserted),
     /// A clearance requirement, as its equation and its answer.
     Clearance(Cleared),
+    /// A requirement that a body releases, or that faces have a draft.
+    Mould(Moulded),
     /// A boolean's typed empty result, or a split with a side that
     /// holds no material: ∅, a legal value every body seat reads by its
     /// algebra and only a read of its cells refuses, so the row it came
@@ -568,11 +685,32 @@ pub enum Readout {
 }
 
 impl Readout {
+    /// This requirement with its answer still to come; `None` for the
+    /// readout of anything else.
+    pub(crate) fn pending(self) -> Option<Self> {
+        match self {
+            Self::Asserted(asserted) => Some(Self::Asserted(Asserted {
+                owed: true,
+                ..asserted
+            })),
+            Self::Clearance(cleared) => Some(Self::Clearance(Cleared {
+                answer: Certified::Certifying,
+                ..cleared
+            })),
+            Self::Mould(moulded) => Some(Self::Mould(Moulded {
+                owed: true,
+                ..moulded
+            })),
+            Self::Value(_) | Self::Empty(_) => None,
+        }
+    }
+
     /// The requirement this readout answers, where it is one's.
     fn requirement(&self) -> Option<Requirement<'_>> {
         match self {
             Self::Asserted(asserted) => Some(Requirement::Value(asserted)),
             Self::Clearance(cleared) => Some(Requirement::Clearance(cleared)),
+            Self::Mould(moulded) => Some(Requirement::Mould(moulded)),
             Self::Value(_) | Self::Empty(_) => None,
         }
     }
@@ -667,6 +805,10 @@ pub struct Asserted {
     /// Where it is asked of each member of a pattern, how many of them
     /// stand where [`Self::verdict`], the worst member's, does.
     pub members: Option<Members>,
+    /// Whether [`Self::verdict`] is the run before's, and this one's is
+    /// still to come: the requirement is then pending, and says nothing of
+    /// what was found.
+    pub owed: bool,
 }
 
 /// **How many of a pattern's members stand where the worst does.**
@@ -685,6 +827,9 @@ impl Eq for Asserted {}
 impl Asserted {
     /// Where the requirement stands.
     pub fn judged(&self) -> Judged {
+        if self.owed {
+            return Judged::Pending;
+        }
         judged_of(&self.verdict)
     }
 
@@ -706,6 +851,9 @@ impl Asserted {
     /// is broken the number is the one farthest off: `measured 5 mm at
     /// worst, broken on 2 of 3 members`.
     pub fn found(&self, notation: Notation) -> Option<String> {
+        if self.owed {
+            return None;
+        }
         let Some(Members { count, of }) = self.members else {
             return self.measured(notation);
         };
@@ -737,12 +885,18 @@ impl Asserted {
                     format!("measured {said}")
                 })
             }
-            AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => None,
+            AssertionVerdict::Unevaluated { .. }
+            | AssertionVerdict::Clearance(_)
+            | AssertionVerdict::Releases(_)
+            | AssertionVerdict::LeastDraft(_) => None,
         }
     }
 
     /// Why there is no verdict, with the recourse.
     fn why(&self) -> Option<Sentence> {
+        if self.owed {
+            return None;
+        }
         match &self.verdict {
             AssertionVerdict::Unevaluated { reason } => {
                 // reads-at: at_rest — an assertion's measurement is read at rest
@@ -751,7 +905,9 @@ impl Asserted {
             }
             AssertionVerdict::Holds { .. }
             | AssertionVerdict::Violated { .. }
-            | AssertionVerdict::Clearance(_) => None,
+            | AssertionVerdict::Clearance(_)
+            | AssertionVerdict::Releases(_)
+            | AssertionVerdict::LeastDraft(_) => None,
         }
     }
 }
@@ -777,6 +933,358 @@ pub struct Cleared {
 // a pair's numbers are finite: they are points the `f64` verifier placed
 // on two faces and the distance between them (`clearance::closest_pair`).
 impl Eq for Cleared {}
+
+/// **A requirement about a mould, as its row says it**: that a body
+/// releases along a pull, or that faces lean from it by an angle. Its
+/// verdict is the kernel's own, and what is not decided is said undecided.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moulded {
+    /// What it is of, as the document says it.
+    pub of: String,
+    /// The angle asked, for a draft; `None` for a release.
+    pub angle: Option<Bound>,
+    /// Along what the part is pulled ([`pull_said`]).
+    pull: String,
+    /// The verdict, of a pattern's members the worst.
+    pub verdict: MouldVerdict,
+    /// The names of the faces that break it, as the body's own table spells
+    /// them: a pattern's member's as its family's, which say the member.
+    faces: Vec<StableName>,
+    /// The faces that break it, in the document's words.
+    told: String,
+    /// Why it was not decided.
+    why: Option<Sentence>,
+    /// How many of a pattern's members stand where `verdict` does.
+    pub members: Option<Members>,
+    /// Whether its answer is still to come.
+    owed: bool,
+}
+
+// Its numbers are the finite ones of a verdict's evidence, as a
+// clearance's are.
+impl Eq for Moulded {}
+
+/// The kernel's verdict on a requirement about a mould.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MouldVerdict {
+    /// Whether a body releases.
+    Releases(pncad::document::ReleaseVerdict),
+    /// Whether faces have a draft.
+    Draft(pncad::document::DraftVerdict),
+}
+
+impl MouldVerdict {
+    /// The verdict of a claim about a mould; `None` for any other's.
+    fn of(verdict: AssertionVerdict<f64>) -> Option<Self> {
+        match verdict {
+            AssertionVerdict::Releases(verdict) => Some(Self::Releases(*verdict)),
+            AssertionVerdict::LeastDraft(verdict) => Some(Self::Draft(*verdict)),
+            AssertionVerdict::Holds { .. }
+            | AssertionVerdict::Violated { .. }
+            | AssertionVerdict::Unevaluated { .. }
+            | AssertionVerdict::Clearance(_) => None,
+        }
+    }
+
+    fn judged(&self) -> Judged {
+        let holds = match self {
+            Self::Releases(verdict) => verdict.holds(),
+            Self::Draft(verdict) => verdict.holds(),
+        };
+        match holds {
+            Some(false) => Judged::Broken,
+            Some(true) => Judged::Holds,
+            None => Judged::Undecided,
+        }
+    }
+
+    /// How far it misses by, in metres: an undercut's gap, or how far a
+    /// face falls behind.
+    fn number(&self) -> Option<f64> {
+        use pncad::document::{DraftVerdict, ReleaseVerdict};
+        match self {
+            Self::Releases(ReleaseVerdict::Undercut(line)) => Some(line.gap),
+            Self::Draft(DraftVerdict::Short(short)) => Some(short.behind.below),
+            Self::Releases(
+                ReleaseVerdict::Releases
+                | ReleaseVerdict::NotDecided { .. }
+                | ReleaseVerdict::NeedsCertifyingLane { .. },
+            )
+            | Self::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => None,
+        }
+    }
+
+    /// The faces the verdict names: an undercut's two, or the short one.
+    fn faces(&self) -> Vec<&pncad::document::ClaimedFace> {
+        use pncad::document::{DraftVerdict, ReleaseVerdict};
+        match self {
+            Self::Releases(ReleaseVerdict::Undercut(line)) => vec![&line.leaves, &line.enters],
+            Self::Draft(DraftVerdict::Short(short)) => vec![&short.face],
+            Self::Releases(
+                ReleaseVerdict::Releases
+                | ReleaseVerdict::NotDecided { .. }
+                | ReleaseVerdict::NeedsCertifyingLane { .. },
+            )
+            | Self::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => Vec::new(),
+        }
+    }
+}
+
+impl Moulded {
+    /// Where the requirement stands.
+    pub fn judged(&self) -> Judged {
+        if self.owed {
+            return Judged::Pending;
+        }
+        self.verdict.judged()
+    }
+
+    /// The number its answer was decided on ([`MouldVerdict::number`]).
+    fn number(&self) -> Option<f64> {
+        self.verdict.number()
+    }
+
+    /// **What is asked**, in `notation`: `<body> releases along <pull>`, or
+    /// `draft of <faces> ≥ 2° along <pull>`.
+    pub fn asked(&self, notation: Notation) -> String {
+        let Self { of, pull, .. } = self;
+        match &self.angle {
+            None => format!("{of} releases {pull}"),
+            Some(angle) => format!("draft of {of} ≥ {} {pull}", angle.spelled(notation)),
+        }
+    }
+
+    /// **What was found**, in `notation`: the undercut or the short face
+    /// that breaks it, and how many of a pattern's members stand there.
+    pub fn found(&self, notation: Notation) -> Option<String> {
+        use pncad::document::Dimension;
+        use pncad::document::{DraftVerdict, ReleaseVerdict};
+        if self.owed {
+            return None;
+        }
+        let said = |canonical: f64, dimension| {
+            Computed {
+                canonical,
+                dimension,
+            }
+            .spelled(notation)
+        };
+        let found = match &self.verdict {
+            MouldVerdict::Releases(ReleaseVerdict::Undercut(line)) => Some(format!(
+                "found an undercut of at least {} between {}, and one on every line within {}",
+                said(line.gap, Dimension::Length),
+                self.told,
+                said(line.reach, Dimension::Length)
+            )),
+            MouldVerdict::Draft(DraftVerdict::Short(short)) => Some(format!(
+                "found {} leaning {}, which falls {} behind",
+                self.told,
+                said(short.lean, Dimension::Angle),
+                said(short.behind.below, Dimension::Length)
+            )),
+            MouldVerdict::Releases(
+                ReleaseVerdict::Releases
+                | ReleaseVerdict::NotDecided { .. }
+                | ReleaseVerdict::NeedsCertifyingLane { .. },
+            )
+            | MouldVerdict::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => None,
+        };
+        let shared = self.members.map(|Members { count, of }| {
+            format!("{} on {count} of {of} members", self.judged().word())
+        });
+        match (found, shared) {
+            (Some(found), Some(shared)) => Some(format!("{found} at worst, {shared}")),
+            (found, shared) => found.or(shared),
+        }
+    }
+
+    /// **Why it was not decided**, in the kernel's reasons.
+    pub fn why(&self) -> Option<Sentence> {
+        if self.owed { None } else { self.why.clone() }
+    }
+
+    /// The names of the faces that break it.
+    pub fn faces(&self) -> &[StableName] {
+        &self.faces
+    }
+}
+
+/// **What a claim about a mould fails on**: an undercut's line, by its two
+/// ends, or the point where a face that is short of its draft leans the
+/// least.
+#[derive(Clone, Debug)]
+pub struct MouldFailure {
+    /// The output whose body the claim is of.
+    pub output: (RecipeNodeId, u8),
+    /// The space that body is in, whose coordinates [`Self::points`] are.
+    pub space: Option<pncad::document::VarId>,
+    /// The faces: the two an undercut runs between, or the short one.
+    pub faces: Vec<StableName>,
+    /// The line's two ends, or the one point.
+    pub points: Vec<pncad::geom_core::Point3<f64>>,
+}
+
+/// [`MouldFailure`] of the requirement `id`, off `evaluation`; `None` for
+/// one that is about no mould, or did not fail there.
+pub(crate) fn mould_failure(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    id: RecipeNodeId,
+) -> Option<MouldFailure> {
+    use pncad::document::{DraftVerdict, ReleaseVerdict};
+    let Some(Readout::Mould(moulded)) = readout_of(doc, id, doc.node(id)?, evaluation) else {
+        return None;
+    };
+    let points = match &moulded.verdict {
+        MouldVerdict::Releases(ReleaseVerdict::Undercut(line)) => vec![line.from, line.to],
+        MouldVerdict::Draft(DraftVerdict::Short(short)) => vec![short.at],
+        MouldVerdict::Releases(
+            ReleaseVerdict::Releases
+            | ReleaseVerdict::NotDecided { .. }
+            | ReleaseVerdict::NeedsCertifyingLane { .. },
+        )
+        | MouldVerdict::Draft(DraftVerdict::Drafted | DraftVerdict::NotDecided { .. }) => {
+            return None;
+        }
+    };
+    let body = moulded_body(doc, id)?.read;
+    Some(MouldFailure {
+        output: evaluation.read_port(body)?,
+        space: doc.operand_space(&pncad::document::Operand::Var(body)),
+        faces: moulded.faces,
+        points: (points.into_iter())
+            .map(|[x, y, z]| pncad::geom_core::Point3::new(x, y, z))
+            .collect(),
+    })
+}
+
+/// **The body that the claim `id` about a mould is of**, through the source
+/// that reads it: a body whole, or a pattern's member at its indices. `None`
+/// for a node that claims nothing of a mould.
+pub(crate) fn moulded_body(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+) -> Option<pncad::document::BodyRead<pncad::document::VarId>> {
+    let of = match doc.node(id)? {
+        Node::Assertion(editor_core::Claim::Releases { body: of, .. })
+        | Node::Assertion(editor_core::Claim::LeastDraft { faces: of, .. }) => *of,
+        _ => return None,
+    };
+    Some(match doc.selection(of) {
+        Some(select) => doc.selected_body(select),
+        None => doc.through_sources(of),
+    })
+}
+
+/// **Along what a part is pulled, said**: `along the normal of <face>`, or
+/// `against` it where the pull is the flip of one, so that two claims of one
+/// part are told apart by their pulls.
+fn pull_said(
+    doc: &Doc<ProfileProgram>,
+    by: Speaker<'_>,
+    pull: &pncad::document::pose::RoleRead<pncad::document::VarId>,
+) -> String {
+    use pncad::document::VarDef;
+    use pncad::document::pose::PoseDef;
+    // A pull with a name is said by it; one written in place, by what it is
+    // read off.
+    let in_place = |var| match doc.var(var)?.def() {
+        VarDef::Pose(def) if doc.var_name(var).is_none() => Some(def),
+        _ => None,
+    };
+    let (way, pull) = match in_place(pull.read) {
+        Some(PoseDef::Flip { pose }) if pull.role.is_none() => ("against", pose),
+        _ => ("along", pull),
+    };
+    let of = match in_place(pull.read) {
+        Some(PoseDef::Plane { face }) => seat_said(doc, by, *face),
+        _ => seat_said(doc, by, pull.read),
+    };
+    match pull.role {
+        Some(role) => format!("{way} the {role} of {of}"),
+        None => format!("{way} {of}"),
+    }
+}
+
+/// **The name of a claim's face in its body's own table.** A claim asked of
+/// each member of a pattern names a face as the member does, which is every
+/// member's name for it: `at` is the body read and the claim's own member,
+/// whose family's name it is answered as.
+fn face_in_table(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    id: RecipeNodeId,
+    (body, member): (
+        &pncad::document::BodyRead<pncad::document::VarId>,
+        Option<usize>,
+    ),
+    name: &StableName,
+) -> StableName {
+    let own = || {
+        let family = doc.operation_of(body.read)?;
+        let read = crate::world::members_read(doc, id, family, &body.at)?;
+        let at = usize::try_from(*read.get(member?)?).ok()?;
+        let key = crate::world::members_of(doc, family)?.into_iter().nth(at)?;
+        let key = (key.into_iter())
+            .map(|value| u32::try_from(value).ok())
+            .collect::<Option<Vec<_>>>()?;
+        pncad::select::family_entity(evaluation, body.read, &key, name)
+    };
+    own().unwrap_or_else(|| name.clone())
+}
+
+/// **The row of the claim `id` about a mould**: of `of`, along `pull`, at
+/// `angle` for a draft, its verdicts one per member of the pattern it reads,
+/// or one. `None` only where a pattern has no member to ask it of.
+fn moulded(
+    (doc, evaluation, by): (&Doc<ProfileProgram>, &Evaluation<f64>, Speaker<'_>),
+    id: RecipeNodeId,
+    (of, pull, angle): (
+        pncad::document::VarId,
+        &pncad::document::pose::RoleRead<pncad::document::VarId>,
+        Option<pncad::document::VarId>,
+    ),
+    verdicts: Vec<MouldVerdict>,
+    family: bool,
+) -> Option<Moulded> {
+    let (member, worst) = (verdicts.iter().enumerate()).min_by(|(_, a), (_, b)| {
+        let off = |v: &MouldVerdict| v.number().unwrap_or(0.0);
+        a.judged().cmp(&b.judged()).then(off(b).total_cmp(&off(a)))
+    })?;
+    let worst = worst.clone();
+    let members = family.then(|| Members {
+        count: (verdicts.iter())
+            .filter(|verdict| verdict.judged() == worst.judged())
+            .count(),
+        of: verdicts.len(),
+    });
+    let body = moulded_body(doc, id)?;
+    let (mut faces, mut told) = (Vec::new(), Vec::new());
+    for face in worst.faces() {
+        let mut face = face.clone();
+        if let pncad::document::SiteName::Named(name) = &mut face.cited {
+            let at = (&body, family.then_some(member));
+            *name = face_in_table(doc, evaluation, id, at, name);
+            faces.push(name.clone());
+        }
+        told.push(said_in(doc, &pncad::document::Said(&face, by).sentence()));
+    }
+    let why = (worst.judged() == Judged::Undecided).then(|| match &worst {
+        MouldVerdict::Releases(verdict) => pncad::document::Said(verdict, by).sentence(),
+        MouldVerdict::Draft(verdict) => pncad::document::Said(verdict, by).sentence(),
+    });
+    Some(Moulded {
+        of: seat_said(doc, by, of),
+        angle: angle.map(|var| bound_said(doc, var, pncad::document::Dimension::Angle)),
+        pull: pull_said(doc, by, pull),
+        verdict: worst,
+        faces,
+        told: told.join(" and "),
+        why,
+        members,
+        owed: false,
+    })
+}
 
 /// **One bound of a requirement, said**: its length, spelled when the
 /// row is drawn, with its variable's name and definition where the
@@ -825,6 +1333,9 @@ pub enum Certified {
     /// nothing certifies this landing: it is certified again when a
     /// landing answers, which a cancelled request never does.
     Stopped,
+    /// The landing is of an evaluation that was stopped, and nothing
+    /// certifies it.
+    NotRun,
     /// The certify job ran out of its member budget before it answered:
     /// `sentence` says so, with the recourse.
     OutOfBudget {
@@ -841,6 +1352,11 @@ pub enum Certified {
 pub const CERTIFY_STOPPED: &str = "pending until the next evaluation lands: a newer one was asked \
      for before this requirement was certified. Recourse: Re-evaluate if that evaluation was \
      cancelled";
+
+/// What a row says under it that nothing certifies, because the evaluation
+/// it is of was stopped.
+pub const CERTIFY_NOT_RUN: &str = "not certified: the evaluation was stopped. Recourse: \
+     Re-evaluate";
 
 /// **The pair a clearance answer drew on**, where it has one: the pair
 /// that proves an upper bound (`Within`) or violates a lower one
@@ -878,7 +1394,7 @@ impl Cleared {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
             Certified::Certifying | Certified::Stopped => Judged::Pending,
-            Certified::OutOfBudget { .. } => Judged::Undecided,
+            Certified::NotRun | Certified::OutOfBudget { .. } => Judged::Undecided,
             Certified::Answered(answer) => match answer {
                 O::Holds | O::Within(_) => Judged::Holds,
                 O::Violated(_) | O::Crosses(_) | O::Exceeded => Judged::Broken,
@@ -924,6 +1440,7 @@ impl Cleared {
             }
             Certified::Certifying
             | Certified::Stopped
+            | Certified::NotRun
             | Certified::OutOfBudget { .. }
             | Certified::Answered(
                 O::Holds | O::Refused { .. } | O::OverMembers { .. } | O::Unanswered { .. },
@@ -943,6 +1460,7 @@ impl Cleared {
                 | O::Unanswered { sentence },
             ) => Some(sentence.clone()),
             Certified::Stopped => Some(CERTIFY_STOPPED.into()),
+            Certified::NotRun => Some(CERTIFY_NOT_RUN.into()),
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
             | Certified::Answered(
@@ -974,6 +1492,7 @@ impl Cleared {
             }
             Certified::Certifying
             | Certified::Stopped
+            | Certified::NotRun
             | Certified::OutOfBudget { .. }
             | Certified::Answered(
                 O::Holds
@@ -990,8 +1509,72 @@ impl Cleared {
     pub fn pair(&self) -> Option<&pncad::analysis::PairOfPoints> {
         match &self.answer {
             Certified::Answered(answer) => witness_pair(answer),
-            Certified::Certifying | Certified::Stopped | Certified::OutOfBudget { .. } => None,
+            Certified::Certifying
+            | Certified::Stopped
+            | Certified::NotRun
+            | Certified::OutOfBudget { .. } => None,
         }
+    }
+}
+
+/// The bound `var` holds, a `dimension`, as the document writes it.
+fn bound_said(
+    doc: &Doc<ProfileProgram>,
+    var: pncad::document::VarId,
+    dimension: pncad::document::Dimension,
+) -> Bound {
+    match crate::props::variable_value(doc, var) {
+        Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
+            value: Computed {
+                canonical,
+                dimension,
+            },
+            written: crate::props::Written::of(doc, var),
+        },
+        Some(crate::props::SlotValue::Count(_)) | None => Bound::written(doc, var),
+    }
+}
+
+/// **What a claim's seat reads, said**: a selection its faces; a body its
+/// read — a copy's as the body it places ([`crate::world::copy_source`]),
+/// the part the author picked, and a pattern's member by its indices.
+fn seat_said(doc: &Doc<ProfileProgram>, by: Speaker<'_>, var: pncad::document::VarId) -> String {
+    match doc.selection(var) {
+        Some(selection) if !selection.names.is_empty() => said_in(
+            doc,
+            &entities_said(&selection.names, None, by.through(selection.body.read)),
+        ),
+        // A member read in place has no name of its own.
+        _ if doc.var_name(var).is_none() && doc.source(var).is_some() => {
+            let read = doc.through_sources(var);
+            let at: Vec<String> = (read.at.iter())
+                .map(|&at| {
+                    said_in(
+                        doc,
+                        &pncad::document::sentence!(by.formula(&doc.written(
+                            &editor_core::Expr::var(at, pncad::document::Dimension::Count)
+                        ),)),
+                    )
+                })
+                .collect();
+            let of = said_in(doc, &pncad::document::sentence!(by.read(read.read)));
+            if at.is_empty() {
+                of
+            } else {
+                format!("{of}[{}]", at.join(", "))
+            }
+        }
+        _ => said_in(
+            doc,
+            &pncad::document::sentence!(
+                by.read(
+                    doc.defined_by(var)
+                        .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
+                        .filter(|source| !source.member)
+                        .map_or(var, |source| source.body_var),
+                )
+            ),
+        ),
     }
 }
 
@@ -1004,36 +1587,8 @@ fn cleared(
     bounds: &pncad::document::ClearanceBounds<pncad::document::VarId>,
     answer: pncad::analysis::ClearanceOutcome,
 ) -> Cleared {
-    let bound = |var: pncad::document::VarId| match crate::props::variable_value(doc, var) {
-        Some(crate::props::SlotValue::Continuous(canonical)) => Bound::Value {
-            value: Computed {
-                canonical,
-                dimension: pncad::document::Dimension::Length,
-            },
-            written: crate::props::Written::of(doc, var),
-        },
-        Some(crate::props::SlotValue::Count(_)) | None => Bound::written(doc, var),
-    };
-    // A face seat is its face, said; a body seat its read — a copy's
-    // as the body it places ([`crate::world::copy_source`]), the
-    // part the author picked.
-    let seat = |var: pncad::document::VarId| match doc.selection(var) {
-        Some(selection) if !selection.names.is_empty() => said_in(
-            doc,
-            &entities_said(&selection.names, None, by.through(selection.body.read)),
-        ),
-        _ => said_in(
-            doc,
-            &pncad::document::sentence!(
-                by.read(
-                    doc.defined_by(var)
-                        .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
-                        .filter(|source| !source.member)
-                        .map_or(var, |source| source.body_var),
-                )
-            ),
-        ),
-    };
+    let bound = |var| bound_said(doc, var, pncad::document::Dimension::Length);
+    let seat = |var| seat_said(doc, by, var);
     Cleared {
         a: seat(a),
         b: seat(b),
@@ -1265,12 +1820,14 @@ pub fn listed_sentences(mut said: Vec<pncad::document::Sentence>) -> pncad::docu
 }
 
 /// **A body of `node` as the viewer names it**, `body` its index: a
-/// split's by its half, any other as the node ([`called`]).
+/// split's by its half, whichever member's it is, any other as the node
+/// ([`called`]).
 pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
     let name = name_of(doc, node);
-    match SplitHalf::of_output_body(body) {
-        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => half_of(half, &name),
-        _ => name,
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_of(SplitHalf::of_member_body(body).1, &name)
+    } else {
+        name
     }
 }
 
@@ -1344,7 +1901,8 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 }
 
 /// **[`said`] over the document on screen**: each node it mentions by
-/// [`called`], as a drawn sentence says it.
+/// [`called`] and each variable as [`mention_in`] says it, which is how
+/// a drawn sentence says them.
 pub fn said_in(doc: &Doc<ProfileProgram>, sentence: &pncad::document::Sentence) -> String {
     said_by(sentence, &|mention| mention_in(doc, mention))
 }
@@ -1382,8 +1940,9 @@ fn said_by(
 /// document` — deleted, or another document's — a space with no name
 /// and no defining node `an unnamed space`, a variable read with no
 /// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
-/// through `a read`, a profile step or loft section no document places
-/// `a profile step` or `a loft section not in this document`, a variable
+/// through `a read`, a profile step, loft section or loft strut no document
+/// places `a step`, `a loft section` or `a loft strut not in this
+/// document`, a variable
 /// called by a noun `an unnamed <noun>`, and an id given as an aside
 /// nothing at all. Its
 /// tag is [`by_tag_hover`]'s.
@@ -1398,8 +1957,9 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         }
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
-        pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Step(_) => "a step not in this document".to_owned(),
         pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
+        pncad::document::ByTag::Strut(_) => "a loft strut not in this document".to_owned(),
         pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
     }
 }
@@ -1430,11 +1990,18 @@ pub fn mention_text(mention: &pncad::document::Mention) -> String {
 }
 
 /// [`mention_text`] over the document on screen: a node by [`called`]
-/// where the mention is of that document.
+/// where the mention is of that document, and an unnamed variable `doc`
+/// holds by its reader ([`crate::props::variable_label`], VR2), as the
+/// button that offers it says it.
 pub fn mention_in(doc: &Doc<ProfileProgram>, mention: &pncad::document::Mention) -> String {
     match mention.mentioned() {
         pncad::document::Mentioned::Node(node) if mention.document() == Some(doc.id()) => {
             called(doc, node)
+        }
+        pncad::document::Mentioned::Var(var)
+            if var.name().is_none() && doc.var(var.id()).is_some() =>
+        {
+            crate::props::variable_label(doc, var.id())
         }
         _ => mention_text(mention),
     }
@@ -1906,6 +2473,7 @@ pub(crate) fn row(
         ),
         RowStatus::Poisoned { .. }
         | RowStatus::Unfinished { .. }
+        | RowStatus::Underway { .. }
         | RowStatus::Unevaluated
         | RowStatus::NoResult => (None, None),
     };
@@ -1997,7 +2565,9 @@ fn requirement_readout(
                     }
                     AssertionVerdict::Holds { .. }
                     | AssertionVerdict::Violated { .. }
-                    | AssertionVerdict::Unevaluated { .. } => {
+                    | AssertionVerdict::Unevaluated { .. }
+                    | AssertionVerdict::Releases(_)
+                    | AssertionVerdict::LeastDraft(_) => {
                         unreachable!("a clearance is answered by its report")
                     }
                 },
@@ -2012,6 +2582,29 @@ fn requirement_readout(
                 bounds,
                 answer,
             )))
+        }
+        (Claim::Releases { .. } | Claim::LeastDraft { .. }, stand) => {
+            let of = match claim {
+                Claim::LeastDraft { faces, pull, angle } => (*faces, pull, Some(*angle)),
+                Claim::Releases { body, pull } => (*body, pull, None),
+                Claim::Value { .. } | Claim::Clearance { .. } => {
+                    unreachable!("the arm is a claim about a mould")
+                }
+            };
+            let told = |value: &_| {
+                MouldVerdict::of(verdict(value))
+                    .unwrap_or_else(|| unreachable!("a claim is answered in its own verdict"))
+            };
+            let (verdicts, family) = match stand {
+                Stand::Value(value) => (vec![told(value)], false),
+                Stand::Family(family) => (
+                    (family.members.members.iter())
+                        .map(|(_, value)| told(value))
+                        .collect(),
+                    true,
+                ),
+            };
+            moulded((doc, evaluation, by), id, of, verdicts, family).map(Readout::Mould)
         }
         (
             Claim::Value {
@@ -2074,7 +2667,10 @@ fn off_by(verdict: &AssertionVerdict<f64>) -> f64 {
     match verdict {
         AssertionVerdict::Holds { measured, bound }
         | AssertionVerdict::Violated { measured, bound } => (measured - bound).abs(),
-        AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => 0.0,
+        AssertionVerdict::Unevaluated { .. }
+        | AssertionVerdict::Clearance(_)
+        | AssertionVerdict::Releases(_)
+        | AssertionVerdict::LeastDraft(_) => 0.0,
     }
 }
 
@@ -2174,12 +2770,14 @@ fn split_emptiness(above: &SplitSide<f64>, below: &SplitSide<f64>) -> Option<Emp
     }
 }
 
-/// **What the requirement `id` is asked of**: a clearance's two seats, or
-/// what the measures under a bounded value read. Empty for a node that
-/// is no requirement.
+/// **What the requirement `id` is asked of**: a clearance's two seats, the
+/// body or the faces of a claim about a mould, or what the measures under a
+/// bounded value read. Empty for a node that is no requirement.
 pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad::document::VarId> {
     match doc.node(id) {
         Some(Node::Assertion(editor_core::Claim::Clearance { a, b, .. })) => vec![*a, *b],
+        Some(Node::Assertion(editor_core::Claim::Releases { body: of, .. }))
+        | Some(Node::Assertion(editor_core::Claim::LeastDraft { faces: of, .. })) => vec![*of],
         Some(Node::Assertion(editor_core::Claim::Value { value, .. })) => {
             measures_under(doc, *value)
                 .into_iter()
@@ -2187,7 +2785,8 @@ pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad
                     editor_core::MeasureReads::Pair { refs, .. } => {
                         refs.into_iter().copied().collect()
                     }
-                    editor_core::MeasureReads::Solids { of } => vec![*of],
+                    editor_core::MeasureReads::Solids { of }
+                    | editor_core::MeasureReads::Diameter { of } => vec![*of],
                 })
                 .collect()
         }
@@ -2273,7 +2872,10 @@ fn asserted(
         AssertionVerdict::Holds { bound, .. } | AssertionVerdict::Violated { bound, .. } => {
             Some(*bound)
         }
-        AssertionVerdict::Unevaluated { .. } | AssertionVerdict::Clearance(_) => {
+        AssertionVerdict::Unevaluated { .. }
+        | AssertionVerdict::Clearance(_)
+        | AssertionVerdict::Releases(_)
+        | AssertionVerdict::LeastDraft(_) => {
             crate::props::variable_value(doc, bound).map(|value| Computed {
                 canonical: value.as_f64(),
                 dimension: dim,
@@ -2294,6 +2896,7 @@ fn asserted(
         },
         measure: measures.first().map(|(measure, _)| doc.spoken(*measure)),
         members,
+        owed: false,
     }
 }
 
@@ -2346,12 +2949,7 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read)
-                        .is_some_and(|on| match doc.read_at(on).whose(name) {
-                            Whose::Part(instance) => instance == Some(on),
-                            Whose::Here => name.node == on,
-                            Whose::Unknown => false,
-                        })
+                    doc.operation_of(at.read).is_some_and(|on| name.node == on)
                 }
                 _ => false,
             };
@@ -2477,7 +3075,9 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
         Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
-        Err(NodeStanding::NotInDocument { .. }) => Standing::Unevaluated,
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            Standing::Unevaluated
+        }
         Err(NodeStanding::Failed { node }) => {
             // failure-read: admitted — the reading itself: builds the row's status from the run and
             // asks which node a failure is
@@ -2614,6 +3214,16 @@ pub fn cause_row(id: RecipeNodeId, evaluation: &Evaluation<f64>) -> Option<Recip
     }
 }
 
+/// **A count in a sentence**: a word up to ten, digits past it.
+pub(crate) fn number_word(count: usize) -> String {
+    const WORDS: [&str; 11] = [
+        "no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    ];
+    WORDS
+        .get(count)
+        .map_or_else(|| count.to_string(), |word| (*word).to_owned())
+}
+
 /// **`id`'s own failure, as its row reads it**: `Some` exactly when
 /// its row is drawn from its own error, off the same [`standing`] as
 /// [`status_of`]. A poisoned node answers `None` — its cause is an
@@ -2657,7 +3267,9 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. } => standing,
+        NodeStanding::NotInDocument { .. }
+        | NodeStanding::NotAsked { .. }
+        | NodeStanding::Members { .. } => standing,
     }
 }
 
@@ -2803,8 +3415,10 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         // The revolve's axis names a piece no profile draws: the repair
         // is another line at the revolve itself.
         | NodeErrorKind::AxisPiece { .. }
+        | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::EmptyOperand { .. }
-        | NodeErrorKind::MemberOutOfRange { .. } => None,
+        | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberLeftOut { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
         NodeErrorKind::MissingInput { .. } => None,
         // The input's door shipped a body that does not finish: a
@@ -2857,6 +3471,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Skin { .. }
         | NodeErrorKind::Loft(_)
         | NodeErrorKind::PathSweep(_)
+        | NodeErrorKind::ScrewSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }
@@ -2877,10 +3492,11 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::IndexCount { .. }
         | NodeErrorKind::IndexCountOutOfRange { .. }
         | NodeErrorKind::UnschedulableCycle
-        | NodeErrorKind::Shell(_)
+        | NodeErrorKind::Shell { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::Draft { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
+        | NodeErrorKind::LeastDraft { .. }
         | NodeErrorKind::WitnessBifurcation(_)
         | NodeErrorKind::MeasureNonFinite { .. }
         | NodeErrorKind::MeasureNotParallel { .. }
@@ -3026,7 +3642,7 @@ pub fn has_faults(rows: &[NodeRow]) -> bool {
         // failure-read: admitted — the reading itself: builds the row's status from the run and
         // asks which node a failure is
         RowStatus::Failed { .. } | RowStatus::Poisoned { .. } => true,
-        RowStatus::Unevaluated | RowStatus::NoResult => false,
+        RowStatus::Underway { .. } | RowStatus::Unevaluated | RowStatus::NoResult => false,
         RowStatus::Ok | RowStatus::Unfinished { .. } => false,
     })
 }
@@ -3099,7 +3715,12 @@ mod picked_name {
         let cap = |end| StableName {
             kind: EntityKind::Face,
             node: boss,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                boss,
+                end,
+                geom_core::Tol::witness(),
+            )],
         };
         // A copy carries its body's names, so the boss's cap is read
         // through the copy's output.
@@ -3126,7 +3747,7 @@ mod picked_name {
                 said(&cap(CapEnd::End), boss, 0),
                 said(&cap(CapEnd::End), boss, 1),
                 said(&carried(union), union, 0),
-                said(&carried(subtract), subtract, 0),
+                said(&cap(CapEnd::End), subtract, 0),
             ],
             [
                 format!("the start cap of Extrude {b}, on Place {p}"),
@@ -3173,7 +3794,12 @@ mod picked_name {
             name: StableName {
                 kind: EntityKind::Face,
                 node: boss,
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    &doc,
+                    boss,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                )],
             },
             node,
             body: 0,
@@ -3246,6 +3872,7 @@ mod written_bounds {
     #[test]
     fn a_requirements_bound_reads_as_its_author_wrote_it() {
         let asserted = |bound| Asserted {
+            owed: false,
             members: None,
             verdict: AssertionVerdict::Holds {
                 measured: length(0.0125),
@@ -3290,6 +3917,7 @@ mod written_bounds {
     #[test]
     fn a_requirement_broken_past_the_digits_shown_says_by_how_much() {
         let broken = |measured: f64| Asserted {
+            owed: false,
             members: None,
             verdict: AssertionVerdict::Violated {
                 measured: length(measured),

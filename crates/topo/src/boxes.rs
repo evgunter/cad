@@ -40,8 +40,8 @@
 //!   sweeps. The backstop's two classes — its reach boxes over
 //!   `face_reach` and its instance extents — read the same direction
 //!   through the same door (`census::Candidates::class`); they are
-//!   built from `face_reach`, not from these constructors, so the
-//!   gate's reader markers do not stand at them. Pass 2′'s curved-edge class
+//!   built from `face_reach`, not from these constructors, so no
+//!   reader marker stands at them. Pass 2′'s curved-edge class
 //!   (`census::Trees::curved`: [`edge_box`] of each curved edge, a
 //!   spline's control hull) reads the same direction: a loose box
 //!   admits a vertex to `census::curved::may_rest_on`, whose walk passes
@@ -67,22 +67,23 @@
 //!   the overlap (`separating`, reaches along directions that
 //!   turn with the operands) parts the pair.
 //! - the glue door (`boolean::glue`) only PRUNES: a face pair whose
-//!   boxes clear is never asked, and whether two faces lie on one
-//!   carrier is decided by the carrier ladder through `Decide`, so a
-//!   bigger box costs exact work there and decides nothing.
+//!   boxes clear is never asked. Whether two faces lie on one carrier is
+//!   decided by the carrier ladder, and whether two that do meet each other
+//!   by `census::one_carrier`, both through `Decide`. So a bigger box costs
+//!   exact work there and decides nothing.
 //! - `separation` GRANTS on non-overlap — `Ok(())` IS the
 //!   disjointness certificate — so a bigger box refuses a placement
 //!   pair that is genuinely separated.
 //! - `boolean::ops`'s sphere-extent fallback refuses typed unless the
 //!   ball's certified extent CLEARS the face's box (the same
-//!   `face_rows` box), so a bigger box
+//!   `FaceRow`'s), so a bigger box
 //!   turns a separated sphere × approximated-face pair into
 //!   `CurvedBooleanUnsupported`, and a plane face's boundary-edge box
 //!   met by a section circle's box ([`circle_box`], the circle's own
 //!   extent) into `FallbackExtentUnsupported` unless the narrow phase
 //!   parts the edge and the circle.
 //! - `boolean::ops`'s section certificate (`walk_pairs` over the boxes
-//!   `face_rows` builds once per face, taken by `section_pairs` on both
+//!   the operands hold, read by `section_pairs` on both
 //!   paths and by `sphere_faces_apart`, the sphere-extent fallback's
 //!   reading of a crossing sphere pair's faces) EXAMINES every pair
 //!   whose two face boxes overlap and the narrow phase does not part,
@@ -107,8 +108,8 @@
 //!   (a box, direction or depth gap), and costs probes, never a wrong
 //!   clear (`bool4r1_probes::probe_d`).
 //! - `census::depth_gap`, arm 1's clear on a gap in depth, GRANTS: it
-//!   reads each face's cover's distance range from an axis or a centre
-//!   ([`face_cover`]), and its boundary's
+//!   reads each face's cover's range about an axis, a centre or a circle
+//!   or off a cone's line ([`face_cover`]), and its boundary's
 //!   ([`boundary_cover`](crate::cover::boundary_cover)) where a
 //!   plane face's least lies on it. A cover that holds more than its
 //!   face can only raise a face's greatest depth and lower its least,
@@ -148,9 +149,14 @@
 //!   GRANTS on non-overlap: two faces whose grown footprints clear are
 //!   never read for clearance, so a bigger footprint sends a pair that
 //!   clears to the wall reading, which REFUSES (`WallClearance`) a pair
-//!   whose planes stand closer than twice the offset. A footprint TIGHTER
-//!   than its face is the unsound direction: it could pass walls that
-//!   cross.
+//!   whose planes stand closer than twice the offset with material
+//!   between them. A footprint TIGHTER than its face is the unsound
+//!   direction: it could pass walls that cross.
+//! - the same gate's reading of air (`lies_outside`, a face's reach along
+//!   the other's normal from the same covers) GRANTS: a face wholly outside
+//!   the other's plane has no material between, and the pair is passed. A
+//!   bigger reach leaves the pair to refuse as material. A reach TIGHTER
+//!   than the face is the unsound direction: it could take material for air.
 //! - `shell`'s moved walls (`moved_walls`, each wall's box from its
 //!   edges' covers, [`edge_cover_linked`](crate::cover::edge_cover_linked)) PRUNE: two walls whose boxes
 //!   are apart are never read for a crossing, and whether two walls
@@ -176,7 +182,7 @@
 //!   tangent; a cover TIGHTER than the arc is the unsound direction, which
 //!   reads a departing arc as along it.
 //! - the face reaches (`crate::cover::face_reach_from`,
-//!   `face_range_along`, `face_axial_range`, `cone_face_reach`, each a
+//!   `face_range_along`, `axial_range`, `cone_region_reach`, each a
 //!   read of [`face_cover`]) size the levers the split's sector rows,
 //!   the section table's plane×cylinder and plane×torus arms, the
 //!   split's plane×cone arm, the germ frame, the link fan and the ray's
@@ -197,7 +203,7 @@
 //!   lands more claims in band, and a face with no cover refuses its pair
 //!   (`PairUnread::Extent`). Two splines' nets are compared whole, over no
 //!   region.
-//! - the tangent witness's span (`boolean::witness_span`, each face's
+//! - the tangent witness's span (`touch_at_rest::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
 //!   pair to the exact line reading (more exact work), and lengthens
@@ -235,14 +241,15 @@
 //!
 //! So nothing here may say "loose is free" about a BOX. It is a claim
 //! about a door, and the door has to be named. The doors are not
-//! recited here: `scripts/gates/cover-kind-match.sh` finds every
-//! reference to a public door of this module or of [`crate::cover`], in
-//! every crate and a point-free one included, and requires a marker at
-//! it, `// cover-reader: DIRECTION — ARGUMENT` on its line or above it in
-//! the same statement, with the direction it reads looseness in and the
-//! argument for it. A new reader lands with its marker, so no door lands
-//! unargued. **The direction is recited, not computed**; that gap is
-//! `S234` and has an owner rather than a disclosure.
+//! recited here: a reader of a public door of this module or of
+//! [`crate::cover`] says at its own site what a region looser than the
+//! entity does there, `// cover-reader: DIRECTION — ARGUMENT`. It
+//! `prunes` (costs work, never an answer), `refuses` (more, and never
+//! grants wrongly), `examines` (sends more to an exact reading) or is
+//! `two-sided` (either way is another answer); at a `namesake` the name
+//! is another item's. No gate asks for the comment: a new reader's is
+//! looked for in review. **The direction is recited, not computed**
+//! (`S234`).
 //!
 //! [`sweep_pad`] is the band's own tolerance, sized so the padding can
 //! never lose an accepted pair at the sweep's door (its derivation
@@ -295,14 +302,19 @@ use crate::entity::{EdgeKey, FaceKey};
 /// Each term is a geometric tolerance of the run's band; none charges
 /// float rounding (`[simple.conditioned]`).
 ///
+/// **For proposing pairs, and not for showing two things apart.** A new test of
+/// whether two faces are apart takes off what the faces themselves can be off by
+/// ([`crate::census::face_own_error`]) and not this pad, which makes it refuse
+/// two that are clear (`docs/DESIGN.md`, `[verdicts.apart]`).
+///
 /// The sum is deliberately generous, and what that buys differs by
 /// door (module docs). At the sweep's it only admits more candidate
 /// pairs and never changes an answer (the differential suite pins
-/// that). At `separation`'s and at `boolean::ops`'s fallback it can
+/// that). At `Separation`'s and at `boolean::ops`'s fallback it can
 /// only make a certificate harder to obtain, never wrongly grant one
 /// — the same direction, but a cost rather than a free one. The depth
-/// gap (`census::depth_gap`) takes it off each face too, and through it
-/// the census's arm 1 and the clearance engine's root reading
+/// gap (`census::depth_gap`) takes it off each face of the clearance engine's
+/// root reading too
 /// (`clearance`'s `parted_in_depth`, so the embedding certificate):
 /// there a smaller pad parts faces a larger one would not.
 pub(crate) fn sweep_pad(band: Band) -> f64 {
@@ -623,7 +635,7 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(plane, cyl),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -814,7 +826,7 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(wall, plane),
                         selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, z)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1587,10 +1599,10 @@ pub(crate) mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.5),
+            )),
             Surface::Torus {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
@@ -1795,7 +1807,7 @@ pub(crate) mod tests {
                     pair: SurfacePair::new(torus, plane),
                     selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1846,7 +1858,7 @@ pub(crate) mod tests {
             };
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1939,10 +1951,10 @@ pub(crate) mod tests {
         z1: f64,
     ) -> (Body<f64>, FaceKey) {
         let (mut body, face) = revolved_wall(&|z| z * alpha.tan(), u0, u1, z0, z1);
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ));
         relabel(&mut body, face, cone);
         // The cone arm reads the wall's stored lift.
         crate::pcurves::mint_pcurves_of(&mut body, &[face], Tol::witness()).unwrap();
@@ -2218,7 +2230,12 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(torus, pk),
                         selector: geom_brep::CurveSelector::Witness(on(u, core::f64::consts::PI)),
                     },
-                    carrier: Curve3::circle(spine, ax, geom_core::Size::fixture(minor), e(u)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                        spine,
+                        ax,
+                        geom_core::Size::fixture(minor),
+                        e(u),
+                    )),
                     param_start: 0.0,
                     param_end: core::f64::consts::TAU,
                 },
@@ -2247,7 +2264,12 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(torus, eq_plane),
                 selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, 0.0)),
             },
-            carrier: Curve3::circle(center, axis, geom_core::Size::fixture(major + minor), u_ref),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                center,
+                axis,
+                geom_core::Size::fixture(major + minor),
+                u_ref,
+            )),
             param_start: u0,
             param_end: u1,
         };
@@ -3819,7 +3841,13 @@ pub(crate) mod tests {
             let slab = Cover::slab(origin, unit, r, ParamWindow::new(0.0, 0.0)).unwrap();
             // The cone's axis point at `h = r` is `r·cos t` up, read to
             // an ulp of `r`.
-            let cone = Cover::frustum(origin, unit, 1.0, ParamWindow::new(r, r)).unwrap();
+            let cone = Cover::frustum(
+                origin,
+                unit,
+                geom::ConeSlope::fixture(1.0),
+                ParamWindow::new(r, r),
+            )
+            .unwrap();
             let frame = geom::Frame::new(origin, tilted, u_ref);
             let tube = Cover::tube(&frame, r, 0.0).unwrap();
             let patch = Cover::patch(&frame, (r, 0.0), CoverSpan::Whole, CoverSpan::Whole).unwrap();
@@ -4161,7 +4189,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4328,7 +4356,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4465,7 +4493,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(-half, half)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: -half,
                 param_end: half,
             }
@@ -4675,7 +4703,7 @@ pub(crate) mod sphere_rect_rows {
                         pair: geom_brep::SurfacePair::new(sphere, plane),
                         selector: geom_brep::CurveSelector::Witness(witness),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 }

@@ -23,10 +23,7 @@ fn tol() -> Tol {
 #[test]
 fn a_near_collinear_run_extrudes_at_every_offset_the_cosurface_verdict_joins() {
     use profile::{Profile, test_support::bulge_loop};
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     let eps = tol().eps();
     let mut built_rows = Vec::new();
     for k in [0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 0.99] {

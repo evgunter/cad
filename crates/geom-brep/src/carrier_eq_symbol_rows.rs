@@ -49,13 +49,13 @@ fn read(pair: impl FnOnce() -> [CarrierDesc<S>; 2]) -> Option<(CarrierRelation, 
 fn axis(flip: bool) -> UnitVec3<S> {
     let i = S::from_f64;
     let z = if flip { -1.0 } else { 1.0 };
-    UnitVec3::squared(Vec3::new(i(0.0), i(0.0), i(z)))
+    UnitVec3::along(Vec3::new(i(0.0), i(0.0), i(z)))
 }
 
 /// The axis `z` turned by the variable `name`, zero by its value.
 fn leaning(name: &str) -> UnitVec3<S> {
     let (s, c) = var(name, 0.0).sin_cos();
-    UnitVec3::squared(Vec3::new(s, S::from_f64(0.0), c))
+    UnitVec3::along(Vec3::new(s, S::from_f64(0.0), c))
 }
 
 fn at(x: S) -> Point3<S> {
@@ -74,7 +74,7 @@ fn cone(x: S, axis: UnitVec3<S>, half_angle: S, outward: bool) -> CarrierDesc<S>
     CarrierDesc::Cone {
         apex: at(x),
         axis,
-        half_angle,
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
         outward,
     }
 }

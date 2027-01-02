@@ -22,7 +22,8 @@ use sweep::test_support::{
     CircleAt, Within, assert_circle_census, assert_closed_circle, face_edges,
 };
 use sweep::{Extrusion, extrude};
-use topo::splitting::{PlaneSide, SplitPart, split};
+use topo::PlaneSide;
+use topo::splitting::{SplitPart, split};
 use topo::{Body, validate, validate_closed, validate_geometric};
 
 /// The disc profile: two half-circle arcs (bulge 1), radius 0.5 about
@@ -41,10 +42,7 @@ fn disc() -> ValidatedProfile<f64> {
 fn cylinder_body() -> Body<f64> {
     extrude(
         &disc(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -318,10 +316,7 @@ mod interval {
             .unwrap();
         let body = extrude(
             &vp,
-            Extrusion::Distance {
-                depth: iv(1.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(iv(1.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -720,23 +715,15 @@ fn even_crossing_belly_cut_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
     .body;
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     // The tilted-belly even-crossing configuration (both rims crossed
-    // twice + both seams once). Axis-parallel even-crossing planes put
-    // crossing-vertex PAIRS at equal in-plane u (vertically aligned),
-    // and at Interval the join's exact-band order comparator then
-    // escalates typed (`topo::SplitOrderRead::OrderU` — the honest
-    // subdivision-refusal posture for enclosure-width ties), so the
-    // interval row uses the tilted variant, the same belly class with
-    // all six section vertices order-distinct.
+    // twice + both seams once), all six section vertices apart in every
+    // coordinate.
     let nv = Vec3::new(0.3, 2.0, 1.0).normalize();
     let plane = topo::test_support::split_plane(
         p3(0.03, 0.11, 0.47),
@@ -855,20 +842,23 @@ fn definite_roots_mint_four_crossings() {
     }
 }
 
-/// `geom_brep::EdgeFacePose::BellyGraze` in-band, end to end: a plane 3ε shy of
-/// the rim apex is an ill-conditioned graze — CrossingEscalated, with
-/// the predicate named and the shared recourse riding the payload.
+/// `geom_brep::EdgeFacePose::BellyGraze` in-band, end to end: a rim apex 3ε
+/// past the plane is an ill-conditioned graze — CrossingEscalated, with
+/// the predicate named and the shared recourse riding the payload. An apex 3ε
+/// short of the plane is a cylinder all on one side.
 #[test]
 fn near_graze_escalates_typed() {
     let body = cylinder_body();
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     let eps = Tol::witness().get().eps;
-    let plane = topo::test_support::split_plane(
-        Point3::new(0.0, 0.5 + 3.0 * eps, 0.0),
-        Vec3::unit_y(),
-        geom_core::Tol::witness(),
-    );
-    let err = split(&body, &plane, Tol::witness()).unwrap_err();
+    let at = |y: f64| {
+        let tol = Tol::witness();
+        let plane = topo::test_support::split_plane(Point3::new(0.0, y, 0.0), Vec3::unit_y(), tol);
+        split(&body, &plane, tol)
+    };
+    let short = at(0.5 + 3.0 * eps).unwrap();
+    lands_whole("3ε short", &short.above, &short.below);
+    let err = at(0.5 - 3.0 * eps).unwrap_err();
     let msg = err.render(geom_brep::recourse::Reading::Build);
     assert!(
         format!("{err:?}").contains(geom_brep::EdgeFacePose::BellyGraze.key()),

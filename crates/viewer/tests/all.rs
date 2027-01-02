@@ -62,6 +62,8 @@ mod common;
 mod corpus;
 mod fixture;
 
+#[path = "a_drag_is_drawn.rs"]
+mod a_drag_is_drawn;
 #[path = "assembly_display.rs"]
 mod assembly_display;
 #[path = "assembly_walk.rs"]
@@ -111,6 +113,8 @@ mod display_budget;
 mod doc_io;
 #[path = "door_at_rest.rs"]
 mod door_at_rest;
+#[path = "draft_tool.rs"]
+mod draft_tool;
 #[path = "drawn_on_face.rs"]
 mod drawn_on_face;
 #[path = "drive.rs"]
@@ -131,6 +135,10 @@ mod error_display;
 mod eval_seam;
 #[path = "face_offset.rs"]
 mod face_offset;
+#[path = "finer_mate.rs"]
+mod finer_mate;
+#[path = "flag_and_pivot.rs"]
+mod flag_and_pivot;
 #[path = "focus_highlight.rs"]
 mod focus_highlight;
 #[path = "frame_policy.rs"]
@@ -163,10 +171,16 @@ mod keyboard_menu;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaning_extrude.rs"]
+mod leaning_extrude;
 #[path = "leaving.rs"]
 mod leaving;
 #[path = "leaving_review.rs"]
 mod leaving_review;
+#[path = "lists_keep_their_entries.rs"]
+mod lists_keep_their_entries;
+#[path = "loft_match_places.rs"]
+mod loft_match_places;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -175,6 +189,8 @@ mod mate_kinds;
 mod measure_faces;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
+#[path = "mould_claims.rs"]
+mod mould_claims;
 #[path = "named_press.rs"]
 mod named_press;
 #[path = "named_source.rs"]
@@ -183,6 +199,8 @@ mod named_source;
 mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
+#[path = "pattern_of_a_pattern.rs"]
+mod pattern_of_a_pattern;
 #[path = "placement_editor.rs"]
 mod placement_editor;
 #[path = "range_reading.rs"]
@@ -224,6 +242,8 @@ mod node_badges;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_body_at_a_time.rs"]
+mod one_body_at_a_time;
 #[path = "one_editor.rs"]
 mod one_editor;
 #[path = "one_editor_review.rs"]
@@ -234,6 +254,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "open_steps.rs"]
+mod open_steps;
 #[path = "outline_held.rs"]
 mod outline_held;
 #[path = "panel_display.rs"]
@@ -292,6 +314,8 @@ mod requirement_broken_review;
 mod review_10080;
 #[path = "review_10160_viewer.rs"]
 mod review_10160_viewer;
+#[path = "review_11044.rs"]
+mod review_11044;
 #[path = "review_6302.rs"]
 mod review_6302;
 #[path = "review_9792.rs"]
@@ -330,6 +354,8 @@ mod review_recheck_6300;
 mod review_space_said;
 #[path = "review_subtract_tool_seat.rs"]
 mod review_subtract_tool_seat;
+#[path = "rows_in_lists.rs"]
+mod rows_in_lists;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 #[path = "save_and_fork_doors.rs"]
@@ -360,6 +386,8 @@ mod story_authoring;
 mod story_parametric;
 #[path = "subtract_tool_seat.rs"]
 mod subtract_tool_seat;
+#[path = "sweep_authoring.rs"]
+mod sweep_authoring;
 #[path = "takeovers.rs"]
 mod takeovers;
 #[path = "theme.rs"]

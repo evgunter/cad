@@ -18,8 +18,7 @@
 use crate::a_pick_of_a_pick_reaches_the_copy_it_reads::{block, evaluate, nested, set_h};
 use crate::fixture::{fname, len, stood};
 use editor_core::{
-    Bodies, BodyRead, CapEnd, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    VarId,
+    Bodies, BodyRead, CapEnd, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, VarId,
 };
 use geom_core::Tol;
 
@@ -89,16 +88,35 @@ fn gap_from(doc: ProfileDoc, bolt: RecipeNodeId, body: Operand) -> (ProfileDoc, 
     let (doc, lid) = crate::fixture::in_world(
         doc,
         lid_block,
-        &editor_core::Frame::translation([0.0, 0.0, 3.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 3.0]),
     );
     crate::fixture::measure_node(
         &doc,
         MeasurePrimitive::Gap { outer: 0, inner: 1 },
         vec![
-            Operand::select(body, vec![fname(bolt, RoleSeg::Cap(CapEnd::End))]),
+            Operand::select(
+                body,
+                vec![fname(
+                    bolt,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        bolt,
+                        CapEnd::End,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
+            ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    editor_core::test_support::cap_role(
+                        &doc,
+                        lid_block,
+                        CapEnd::Start,
+                        geom_core::Tol::witness(),
+                    ),
+                )],
             ),
         ],
     )
@@ -254,7 +272,9 @@ fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
 /// **A file holding a read loop through a pick of a pick is refused at
 /// load**: the snapshot the tree before the fix wrote (its door admitted
 /// the loop the row above refuses) answers `ReadCycle`, and the sentence
-/// it prints is true: no edit on this tree writes one.
+/// it prints is true: no edit on this tree writes one. Each extrude's
+/// `slide`, a field that tree did not have, is written in by hand, its two
+/// zeros the extrude's own, so the loop is all that is wrong with it.
 #[test]
 fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
     let text = include_str!("golden/a_read_loop_through_a_pick_of_a_pick.cad");
@@ -267,6 +287,15 @@ fn a_read_loop_through_a_pick_of_a_pick_is_refused_at_load() {
          file; report it",
         "the refusal a user reads"
     );
+    // The pair's third member is the reader of its own copy.
+    let looping = ",\n              \"115:1128090b4ec23a8f\"";
+    assert_eq!(text.matches(looping).count(), 1);
+    let cut = text.replace(looping, "");
+    let tol = Tol::witness();
+    let here = editor_core::test_support::restamped_at(&cut, tol);
+    if let Err(e) = editor_core::persist::load(&here, tol) {
+        panic!("without its loop the file loads: {e}");
+    }
 }
 
 /// **The one tracked document the load door refuses as a read loop is

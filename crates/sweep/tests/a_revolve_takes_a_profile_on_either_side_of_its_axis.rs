@@ -143,7 +143,7 @@ struct FaceRead {
     origin: Point3<f64>,
     axis: Vec3<f64>,
     sense: bool,
-    /// The surface's own size: a radius, a minor radius, a half angle.
+    /// The surface's own size: a radius, a minor radius, a slope.
     size: f64,
 }
 
@@ -164,7 +164,7 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                         let (_, minor_radius) = surface.revolved_radii();
                         minor_radius
                     }
-                    geom::Surface::Cone { half_angle, .. } => half_angle.get(),
+                    geom::Surface::Cone(cone) => cone.slope().get(),
                     _ => 0.0,
                 },
             }
@@ -431,7 +431,7 @@ fn gaps_rank_along_the_authored_axis_on_either_side() {
                 let cavity = built
                     .cavities
                     .iter()
-                    .find(|c| c.origin == CavityOrigin::Pocket { gap })
+                    .find(|c| c.origin == CavityOrigin::Pocket { loop_index: 0, gap })
                     .unwrap_or_else(|| panic!("{row}: no gap {gap}"));
                 let shell = built.body.get_shell(cavity.shell).unwrap();
                 let ys: Vec<f64> = shell

@@ -51,14 +51,14 @@ impl Pose {
     }
 
     fn face(&self) -> geom::Surface<f64> {
-        geom::Surface::Cone {
-            frame: geom::Frame::new(
+        geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, self.up()),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(self.half_angle),
-        }
+            geom::ConeSlope::fixture_half_angle(self.half_angle),
+        ))
     }
 
     /// The plane section whose crossing of the axis is at the slant `level`'s
@@ -113,6 +113,7 @@ impl Pose {
                     turn: (!spline).then(|| fixture_turn(t0, t1)).flatten(),
                     forward,
                     slit: false,
+                    covered: Default::default(),
                 });
             }
         }
@@ -176,7 +177,7 @@ fn on<T: geom::StoresFoot>(
     surface: &geom::Surface<T>,
     edges: Vec<RegionEdge<T>>,
 ) -> RuledFaceRegion<T> {
-    let geom::Surface::Cone { frame, .. } = surface else {
+    let geom::Surface::Cone(cone) = surface else {
         unreachable!("the rows' face is a cone's")
     };
     let hull = edges
@@ -188,12 +189,13 @@ fn on<T: geom::StoresFoot>(
         })
         .reduce(geom::cover::Cover::hull);
     RuledFaceRegion {
+        stretched: None,
         charted: Charted::record(crate::SurfaceKey::default(), surface),
         surface: Ruled::of(surface).unwrap(),
         sense: geom_brep::FaceSense::ALONG,
         reach: RuledReach::Apex(geom_brep::ExtentBall::of_cover_from(
             hull.as_ref(),
-            frame.origin(),
+            cone.apex(),
         )),
         edges,
     }
@@ -468,7 +470,7 @@ fn patch(pose: &Pose) -> (crate::Body<f64>, crate::FaceKey) {
                 pair: geom_brep::SurfacePair::new(cone, plane),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         }

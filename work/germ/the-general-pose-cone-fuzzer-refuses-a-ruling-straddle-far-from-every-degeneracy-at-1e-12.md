@@ -50,3 +50,23 @@ traced.
 ## Merged from `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb`
 
 A third seed of the same row, `0xadc3f60beda619bb`, failed at the default ε in slow-set probe run 49717612990 (2026-12-16, PR 9448's lane), as a mismatch against the traced section. Not traced: whether it is this straddle is open. Whoever takes this row replays all three seeds.
+
+## 2026-12-25 — a seed at 1e-9 (LEVER, PR 10639's slow rows)
+
+`CAD_FUZZ_SEED=0xe66a7fe93666b83b` at ε = 1e-9 fails the same row with one
+refusal, `DiscriminantStraddle`, on a cone near its apex. It fails the same
+way on `oneround/ev-definite-sign` at `35ae273702b`, before that PR. It was
+not tried on main and is not traced.
+The pose, with `CAD_FUZZ_EFFORT=1`: apex (−19.4027, 25.0716, −24.5584), axis
+(−0.21352, −0.28377, 0.93482), α 0.070535, scale 32.33; the other apex
+(−25.9705, 7.6377, 13.2892), axis (0.59846, −0.76726, 0.23055), α 0.073080.
+It stands 1.609 m off every degeneracy, 1.41 of the must-answer floor.
+
+## 2026-12-29 — another seed at 1.37e-12, out of cells (SECTARMS, the run on two nets)
+
+`CAD_FUZZ_SEED=0xfdec14eb00c08b78 CAD_FUZZ_EFFORT=1` at
+`CAD_TOLERANCE_EPS=1.37e-12` fails with one mismatch on a "cone near an apex"
+pose: apexes about `(-11.86, 6.78, 24.28)` and `(-2.74, 14.86, 14.04)`, slopes
+0.178 and 0.206, scale 33.8, margin −2.774, `4.403e-2` m off every degeneracy
+(1.0 of the must-answer floor), refused out of `ruling_cells`. It is the same
+with that branch's reading turned off.

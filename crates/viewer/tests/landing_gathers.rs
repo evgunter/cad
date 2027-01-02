@@ -34,7 +34,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
-use viewer::evalseam::EvalDone;
+use viewer::evalseam::EvalSeen;
 use viewer::nodes::RowStatus;
 use viewer::session::{AtRestBadge, DocSession, Landing, SessionOp};
 
@@ -56,10 +56,11 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
         .expect("and the session knows its generation");
     let before = gathers_on_this_thread();
     assert_eq!(
-        session.land(EvalDone {
+        session.land(EvalSeen::last(
             generation,
-            ran: Ok(evaluation),
-        }),
+            Arc::new(session.committed_doc().clone()),
+            Ok(evaluation)
+        )),
         Landing::Landed,
         "the re-land is a landing"
     );
@@ -246,6 +247,7 @@ fn a_stranded_product_lands_with_a_fault_and_no_report() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -331,7 +333,7 @@ fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
     let mut asm = ProfileDoc::empty(DocumentId::derive("body-less-assembly"), tol);
     let post = common::insert_into(&mut asm, crate::fixture::mated_instance(bench.post), tol);
     let mut asm = crate::fixture::into_new_space(asm, post).0;
-    let top = bench.post_top.clone();
+    let top = crate::fixture::marked(post, bench.post_top.clone());
     common::insert_into(
         &mut asm,
         Node::measure(&MeasurePrimitive::Distance {
@@ -392,6 +394,7 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
+            slide: pncad::document::straight(),
         },
         tol,
     );

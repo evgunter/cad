@@ -82,7 +82,7 @@ pub(crate) fn foot(
     seed: Point3<f64>,
     band: Band,
 ) -> Result<(f64, f64), SsiError> {
-    crate::stopped_foot::foot(s.project(seed), band, MarchRead::SeedFoot)
+    crate::stopped_foot::nearest_foot(s.project(seed), band, MarchRead::SeedFoot)
         .map(|f| (f.iterate().u, f.iterate().v))
         .map_err(|run| SsiError::FootPointInconclusive {
             t: f64::NAN,
@@ -124,7 +124,11 @@ where
     pub(crate) fn settle(&self, start: [f64; N]) -> Result<[f64; N], SsiError> {
         let mode = StepperMode::Realized;
         let x = newton_refine(self.sys, start, self.ctx.tol)
-            .ok_or(SsiError::SeedRefinementFailed { mode: mode.name() })?;
+            .map_err(|unsettled| SsiError::SeedRefinementFailed {
+                mode: mode.name(),
+                unsettled,
+            })?
+            .state;
         if !self.exit.holds_domain(&x, &self.ctx) {
             return Err(SsiError::SeedOffDomain {
                 mode: mode.name(),
@@ -216,6 +220,29 @@ impl<T: Copy> Banked<T> {
         self.tubes.push(tube);
         self.branches.push(branch);
         self.branches.len() - 1
+    }
+
+    /// **The branches `which` names, on shorter spans**
+    /// ([`Ends::finer`]), each with its new tube; whether any was halved.
+    /// A reader past a branch's certificate that refuses it asks this, and
+    /// its refusal stands where none was ([`super::refine`]).
+    pub(crate) fn finer<const M: usize, const N: usize, S>(
+        &mut self,
+        ends: &Ends<'_, S, M, N>,
+        which: impl Fn(usize) -> bool,
+    ) -> bool
+    where
+        S: SectionSystem<M, N>,
+    {
+        let mut any = false;
+        for (i, branch) in self.branches.iter_mut().enumerate() {
+            if let Some(finer) = which(i).then(|| ends.finer(branch)).flatten() {
+                self.tubes[i] = (self.tube_of)(&finer);
+                *branch = finer;
+                any = true;
+            }
+        }
+        any
     }
 
     /// Bank a certified branch and its tube; its index.
@@ -333,7 +360,7 @@ impl<T: Copy> Banked<T> {
         let mut arcs: Vec<Vec<[f64; N]>> = Vec::new();
         let mut waiting: Vec<[f64; N]> = Vec::new();
         for state in seeds {
-            let landed = newton_refine(ends.sys, state, ends.ctx.tol).unwrap_or(state);
+            let landed = newton_refine(ends.sys, state, ends.ctx.tol).map_or(state, |s| s.state);
             if held(self, &landed) {
                 continue;
             }
@@ -347,6 +374,8 @@ impl<T: Copy> Banked<T> {
                 ends.band,
             ) {
                 Ok(t) => t,
+                // No branch here, which reads nothing as a fact: the
+                // accounting decides whether that was a miss.
                 Err(SsiError::SeedRefinementFailed { .. } | SsiError::SeedOffDomain { .. }) => {
                     continue;
                 }
@@ -416,5 +445,39 @@ impl<T: Copy> Banked<T> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use geom_core::spline::KnotVector;
+
+    /// **The march's seed takes no far foot that wasn't read for the
+    /// nearest**: a metre over a flat net, one of whose far corners is no
+    /// number. Red against the seed's foot read by
+    /// [`crate::stopped_foot::foot`].
+    #[test]
+    fn a_seed_whose_far_foot_was_not_read_for_the_nearest_is_refused() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let over = |corner: f64| {
+            let rows = [(0.0, 0.0), (1.0, 0.0), (2.0, corner)];
+            let flat = NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+                KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+                rows.into_iter()
+                    .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+                    .collect(),
+                vec![1.0; 6],
+            )
+            .unwrap();
+            foot(&flat, Point3::new(0.25, 0.5, 1.0), band)
+        };
+        assert_eq!(over(0.0).ok(), Some((0.125, 0.5)));
+        assert!(matches!(
+            over(f64::NAN),
+            Err(SsiError::FootPointInconclusive { .. })
+        ));
     }
 }

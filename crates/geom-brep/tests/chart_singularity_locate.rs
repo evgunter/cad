@@ -8,7 +8,8 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 use geom::{Curve3, Surface};
 use geom_brep::chart_singularity::{
-    FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate, traversal_corners,
+    CarrierUnread, FaceLoop, InBand, Lies, Located, SideUnread, Singularity, Unread, locate,
+    traversal_corners,
 };
 use geom_brep::props::LoopEdge;
 use geom_core::{Band, Point3, Vec3};
@@ -300,14 +301,14 @@ fn a_sampled_carrier_through_the_pole_places_it_on_the_edge() {
 /// bounds under the chart normal, and inside it run west.
 #[test]
 fn a_cone_rim_holds_its_apex_on_one_side() {
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+    ));
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
         Vec3::new(0.0, 0.0, 1.0),
@@ -423,7 +424,7 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
                 matches!(
                     &l.lies,
                     Err(Unread::Side { why: SideUnread::InBand(InBand::Loop, cause), .. })
-                        if cause.predicate == Some(geom_brep::SphereFaceRead::ArcSpanForward.erased())
+                        if cause.predicate == geom_brep::SphereFaceRead::ArcSpanForward.erased()
                 ),
                 "forward {forward}: {:?} {:?}",
                 l.singularity,
@@ -435,14 +436,14 @@ fn a_small_face_far_from_the_poles_reads_them_outside_where_the_band_clears_it()
 
 /// The unit cone about `+Z` with its apex at the origin, half-angle π/4.
 fn cone() -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    }
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+    ))
 }
 
 /// The parallel of the cone at height `z`.
@@ -466,7 +467,7 @@ fn a_sliver_beside_the_apex_reads_it_by_its_orientation() {
     let generator =
         // The generator at `u`, its parameter `√2` metres per unit of
         // height.
-        |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0)));
+        |u: f64| Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0)));
     let (u0, u1) = (0.2, 0.2 + FRAC_PI_2);
     for z in [1e-3_f64, 1e-6] {
         for w in [1e-3_f64, 1e-6, 1e-9] {
@@ -583,8 +584,8 @@ fn a_sampled_sliver_beside_a_pole_reads_outside_or_undecided() {
 /// list): a loop that winds twice states no single winding
 /// ([`Unread::Loop`]), and a sampled carrier passing the pole in band
 /// where its speed is far below its bound, which needs more bisections
-/// than the refinement's budget to settle on or off
-/// ([`Unread::Carrier`]).
+/// than the refinement may make to settle on or off
+/// ([`Unread::Carrier`], on the cap: no span of it comes to the floor).
 #[test]
 fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
     // A parallel traversed twice.
@@ -620,7 +621,14 @@ fn a_loop_winding_twice_and_an_unsettled_carrier_are_exempt() {
     let edge = vec![LoopEdge::hand_built(grazing, -0.5, 0.5, true, 0, 1)];
     let read = lies(&unit_sphere(), &[edge], true);
     assert!(
-        matches!(read[0].lies, Err(Unread::Carrier { r#loop: 0, edge: 0 })),
+        matches!(
+            read[0].lies,
+            Err(Unread::Carrier {
+                r#loop: 0,
+                edge: 0,
+                why: CarrierUnread::Spent(_)
+            })
+        ),
         "{:?}",
         read[0].lies
     );
@@ -832,5 +840,42 @@ fn a_distance_in_band_is_reported_ahead_of_an_unsettled_edge() {
             matches!(got, Ok(Lies::InsideEdge { .. })),
             "{order}, coarser band: {got:?}"
         );
+    }
+}
+
+/// The rational quadratic through `a`, `mid`, `b` at the weights `w`: a
+/// conic's arc.
+fn conic_arc(net: [Point3<f64>; 3], w: [f64; 3]) -> Curve3<f64> {
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+    Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(knots.unwrap(), net.to_vec(), w.to_vec()).unwrap(),
+    ))
+}
+
+/// **A rational spline is read as any other sampled carrier**: a circle's
+/// arc over the north pole, stated as one, places the pole inside it, and
+/// the south pole off it. Mutant: no speed bound for a rational spline.
+#[test]
+fn a_rational_arc_through_a_pole_places_it_inside_the_edge() {
+    let half = 0.6_f64;
+    let arc = conic_arc(
+        [
+            Point3::new(half.sin(), 0.0, half.cos()),
+            Point3::new(0.0, 0.0, 1.0 / half.cos()),
+            Point3::new(-half.sin(), 0.0, half.cos()),
+        ],
+        [1.0, half.cos(), 1.0],
+    );
+    let edge = vec![LoopEdge::hand_built(arc, 0.0, 1.0, true, 0, 1)];
+    let read = lies(&unit_sphere(), &[edge], true);
+    match read[0].lies {
+        Ok(Lies::InsideEdge {
+            r#loop: 0,
+            edge: 0,
+            t,
+        }) => {
+            assert!((t - 0.5).abs() < 1e-8, "at the arc's middle: {t}");
+        }
+        ref other => panic!("the north pole: {other:?}"),
     }
 }

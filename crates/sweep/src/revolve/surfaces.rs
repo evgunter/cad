@@ -21,9 +21,9 @@ use super::axis::{AxisFrame, WallKind};
 
 /// The wall surface a classified off-axis segment sweeps, in the
 /// call's shared azimuthal frame (file docs).
-pub(super) fn wall_surface<T: Decide>(
+pub(super) fn wall_surface<T: Decide, E>(
     kind: &WallKind<T>,
-    seg: &SweptSeg<T>,
+    seg: &SweptSeg<T, E>,
     frame: &AxisFrame<T>,
 ) -> Surface<T> {
     match *kind {
@@ -34,16 +34,17 @@ pub(super) fn wall_surface<T: Decide>(
             frame: frame.chart().with_origin(frame.foot3(seg.a)),
             radius,
         },
-        WallKind::Cone {
-            apex_axial,
-            half_angle,
-        } => Surface::Cone {
-            frame: frame.chart().with_origin(frame.foot3_at(apex_axial)),
-            half_angle,
-        },
+        WallKind::Cone { apex_axial, slope } => Surface::Cone(geom::Cone::at_apex(
+            frame.chart().with_origin(frame.foot3_at(apex_axial)),
+            slope,
+        )),
         WallKind::Sphere { center_sk, radius } => Surface::Sphere {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
             radius,
+        },
+        WallKind::Spheroid { center_sk, radii } => Surface::Spheroid {
+            frame: frame.chart().with_origin(frame.foot3(center_sk)),
+            radii,
         },
         WallKind::Torus { center_sk, ring } => Surface::Torus {
             frame: frame.chart().with_origin(frame.foot3(center_sk)),
@@ -84,7 +85,12 @@ pub(super) fn revolved_strut_spec<T: Real>(
                 angle: theta,
             },
         )),
-        carrier: frame.latitude(center, radius, axis_c, frame.motion.into()),
+        carrier: geom_brep::StatedCurve::new(frame.latitude(
+            center,
+            radius,
+            axis_c,
+            frame.motion.into(),
+        )),
         param_start: T::zero(),
         param_end: theta.abs(),
     }

@@ -105,7 +105,8 @@ fn filleted_cube() -> (ProfileDoc, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -113,6 +114,7 @@ fn filleted_cube() -> (ProfileDoc, RecipeNodeId) {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: Formula::named(name("depth"), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let blank = r.insert(Node::fillet(
         cube,

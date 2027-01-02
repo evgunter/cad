@@ -13,7 +13,7 @@
 //! both surfaces. This module proves the rest.
 //!
 //! **One piece per box.** Let `R` be a box cut to the region it is
-//! searched over (the wall's knot rectangle; the ℝ³ slab where a search
+//! searched over (the wall's knot rectangle; the region ball's cube in ℝ³ where a search
 //! clips to one); it is convex. Each connected piece of the solution set
 //! in `R` is a graph over the slices, so it ends on `∂R` at two distinct
 //! points. It cannot end inside `R`, where the zero set continues by the
@@ -45,7 +45,12 @@
 //! ([`side_stretch`]). Each such solution is joined to the side
 //! through wall no farther from the partner than the side is, so it is no
 //! second piece, however far along the wall it stands. The piece is that
-//! stretch of the side, as a region of the locus, not a curve. Two
+//! stretch of the side, as a region of the locus, not a curve. Where the
+//! partner crosses the stretch at two points decided more than ε apart,
+//! one arc leaves the wall there and another enters, and the region says
+//! nothing of which the carrier follows: a chain that comes to such a
+//! stretch, or leaves it, and holds both crossings on its own part of it is
+//! refused ([`Shortfall::JoinsArms`]). Two
 //! stretches of one side link where their overlap reads within ε. A
 //! carrier near a side that it does not run along is an arc's or none:
 //! nothing ties two arcs it joins to each other.
@@ -100,7 +105,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point2, SpanLocat
 
 use super::ChartAxis;
 use super::boundary::{
-    ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch,
+    ChartEnd, ChartSide, Reading, SIDES, along, cut_along, read_stretch_by, side_stretch,
 };
 use super::certify::ChartWindow;
 use super::enclose::{
@@ -109,12 +114,16 @@ use super::enclose::{
 };
 use super::exhaust::UvRect;
 use super::section::{SectionReader, magnitude, sign};
-use geom_core::bisect::{Budget, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_breadth_within, bisect_within};
 
 mod fold;
 
 /// The deepest a walk cuts one edge or face piece.
-pub(crate) const EXIT_DEPTH: u32 = 40;
+///
+/// A walk that spends it leaves its rung undecided, and the tube's next
+/// rung or layout is the one a branch then stores.
+// work-bound: construction — the tube's next rung or layout is the one that a branch stores
+pub(crate) const EXIT_DEPTH: usize = 40;
 
 /// Where a walk cuts a piece, as a fraction of it from its low end. The
 /// value is a choice, not a derivation: off the middle, where the
@@ -126,18 +135,14 @@ pub(crate) const EXIT_DEPTH: u32 = 40;
 /// ([`super::four`]) reads it on neither piece, and stops.
 pub(crate) const EXIT_CUT: f64 = 0.5 - 1.0 / 128.0;
 
-/// How wide across an edge the strip is that an edge piece's derivative
-/// is read over, as a fraction of the piece's length. A choice: small
-/// enough that the derivative's variation across the strip stays below
-/// the slack a band-thin `φ` along the edge leaves, and the strip is
-/// never under two ulps of the edge's coordinate.
-pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
-
 /// **The pieces one box's one-arc proof may read**, across all of its
 /// edge or face walks, in either lane (ℝ³ here, ℝ⁴ in [`super::four`]):
 /// one wall they share. It is not [`geom_core::bisect::PIECE_BUDGET`],
 /// which bounds one walk; the two share a size by choice, not by
 /// derivation.
+///
+/// Spent, it picks the next rung or layout, as [`EXIT_DEPTH`] does.
+// work-bound: construction — as `EXIT_DEPTH`: the tube's next rung or layout
 pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
 
 /// Why a chain was not proved one arc.
@@ -155,6 +160,10 @@ pub(crate) enum Shortfall {
     Short,
     /// A walk resolved no count, or a linking or end reading no sign.
     Undecided,
+    /// The chain comes to a side's stretch or leaves it, and the partner
+    /// crosses the chain's part of the stretch at two points decided apart
+    /// ([`joins_two_arms`]): it is within ε of the locus and joins two arcs.
+    JoinsArms,
     /// [`Self::Undecided`] from the reading of whether a chart chain's
     /// piece reaches the carrier's `end` (`0` its start), every box and
     /// link of the chain proved: no solution is certified on the slice
@@ -273,19 +282,8 @@ fn edge_runs<'p, T: CertifiedBounds>(
     let piece = |s: f64, t: f64| if along_u { (s, t, c, c) } else { (c, c, s, t) };
     let sign_at = |s: f64| sign(phi_over(boxes, partner, piece(s, s)));
     let mut out = Vec::new();
-    let walked = bisect_within([(a, b, 0u32)], pieces, |(s, t, depth)| {
-        // The derivative over a strip across the edge: of positive width,
-        // since a net is cut only to a rectangle that has one and a strip
-        // of none would read the whole span cell's, and thin beside the
-        // piece, since the derivative along the edge varies across it and
-        // a wide strip would read that variation into the slope.
-        let w = (t - s) * EXIT_STRIP;
-        let across = ((c - w).min(c.next_down()), (c + w).max(c.next_up()));
-        let (r0, r1, r2, r3) = if along_u {
-            (s, t, across.0, across.1)
-        } else {
-            (across.0, across.1, s, t)
-        };
+    let walked = bisect_within([(a, b, 0)], pieces, |(s, t, depth)| {
+        let (r0, r1, r2, r3) = piece(s, t);
         let slope = partner.partial(boxes, UvWindow::new(r0, r1, r2, r3), along_u);
         // `[m − h, m + h]` holds `[s, t]`: `h` is the larger half,
         // rounded up.
@@ -829,6 +827,7 @@ fn near_end<T: CertifiedBounds>(
 
 /// The most cuts [`crossing_near`] takes: past this many a chord is below
 /// an `f64`'s resolution.
+// work-bound: unspendable — the ends are adjacent floats first
 const NEAR_HALVINGS: u32 = 1100;
 
 /// A carrier's end, as the slice through it reads it.
@@ -1037,6 +1036,110 @@ pub(crate) fn refuses_an_end<'p, T: CertifiedBounds>(
     })
 }
 
+/// The most pieces of a side [`arms_apart`] reads. What it has not signed
+/// by then parts no two crossings, and the chain is read as without it.
+// work-bound: cap — crossings past it are not told apart, and the side's stretch joins them
+const ARMS_PIECES: usize = 512;
+
+/// **Whether the partner crosses `side` twice or more in the stretch
+/// `[a, b]`, two of the crossings decided apart**: a stretch where `φ` is
+/// certified of one sign, its ends more than `eps` metres from each other,
+/// with a point of the other sign certified on either side of it. Each
+/// change of sign holds a crossing, so an arc of the locus leaves the wall
+/// at one and another enters at the other.
+///
+/// `false` proves nothing: the crossings may be nearer than `eps`, which
+/// is one coincidence, or not resolved.
+fn arms_apart<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    reader: &SectionReader,
+    (side, domain): (ChartSide, UvRect),
+    (a, b): (f64, f64),
+    eps: f64,
+) -> bool {
+    let mut signed: Vec<(f64, f64, bool)> = Vec::new();
+    // Breadth first: a stretch on the partner to rounding never signs, and
+    // must not spend the reads that would part the crossings beside it.
+    let _what_it_signed_stands =
+        bisect_breadth_within([(a, b)], &mut Budget::new(ARMS_PIECES), |(s, t)| {
+            if let Some(positive) = sign(reader.over((s, t))) {
+                signed.push((s, t, positive));
+                return Step::Settled;
+            }
+            let m = geom::mid_param(s, t);
+            if s < m && m < t {
+                Step::Halve([(s, m), (m, t)])
+            } else {
+                Step::<_, ()>::Settled
+            }
+        });
+    signed.sort_by(|p, q| p.0.total_cmp(&q.0));
+    let at = |t: f64| {
+        let fixed = edge_at(side, domain);
+        let (u, v) = split((fixed, t), side);
+        UvWindow::new(u, u, v, v).map_or_else(refused_box, |w| boxes.rect_box(w))
+    };
+    let runs: Vec<_> = signed.chunk_by(|p, q| p.2 == q.2).collect();
+    runs.len() > 2
+        && runs[1..runs.len() - 1]
+            .iter()
+            .any(|run| nearest(at(run[0].0), at(run[run.len() - 1].1)) > eps)
+}
+
+/// Whether a chain of `pieces` over the windows `clipped` passes along a
+/// side's stretch from one arm of the locus to another ([`arms_apart`]): a
+/// run of windows holding one side's stretch, over which the carrier meets
+/// two crossings of the partner decided apart. A run that starts or ends the
+/// chain is read from the carrier's own end `ends` on, for the side past
+/// that end is no part of the chain's: an arc that starts at its crossing
+/// keeps to one side of it, and a chain that ends past two has joined their
+/// arms. A chain that is all one run lies along the side, which is its edge,
+/// and joins nothing.
+///
+/// `through` is where the carrier passes from window `k - 1` to window `k`,
+/// for `k` from 1.
+fn joins_two_arms<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    readers: &[Option<SectionReader>; 4],
+    (domain, eps): (UvRect, f64),
+    (pieces, clipped): (&[Piece], &[UvRect]),
+    (ends, through): ([(f64, f64); 2], impl Fn(usize) -> (f64, f64)),
+) -> bool {
+    let mut from = 0;
+    pieces.chunk_by(|p, q| p == q).any(|run| {
+        let held = from..from + run.len();
+        from = held.end;
+        let (starts, stops) = (held.start == 0, held.end == pieces.len());
+        let (Piece::Side(side), false) = (run[0], starts && stops) else {
+            return false;
+        };
+        let place = |p| split(p, side).1;
+        // The run's stretch, cut at the carrier's end there where it has
+        // one, which lies the way the carrier leaves the run.
+        let (lo, hi) = clipped[held.clone()]
+            .iter()
+            .map(|r| along(side, *r))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+                (lo.min(a), hi.max(b))
+            });
+        let cut = if starts {
+            Some((place(ends[0]), place(through(held.end))))
+        } else if stops {
+            Some((place(ends[1]), place(through(held.start))))
+        } else {
+            None
+        };
+        let stretch = match cut {
+            Some((end, on)) if end < on => (lo.max(end), hi),
+            Some((end, on)) if on < end => (lo, hi.min(end)),
+            _ => (lo, hi),
+        };
+        stretch.0 < stretch.1
+            && reader_of(readers, side)
+                .is_some_and(|reader| arms_apart(boxes, reader, (side, domain), stretch, eps))
+    })
+}
+
 /// **The chart chain's solution set is one arc, and it spans the
 /// carrier** (module docs).
 ///
@@ -1047,6 +1150,14 @@ pub(crate) fn refuses_an_end<'p, T: CertifiedBounds>(
 ///   whose claim is the node's own reading and whose arc ends at the
 ///   node, the carrier's end.
 /// - **Consecutive windows:** their pieces meet ([`link`]).
+/// - **A side's stretch that the chain comes to or leaves** joins no two arms
+///   ([`joins_two_arms`]).
+/// - **The last window and the first:** their pieces meet too, where the
+///   carrier's ends are not read apart ([`closes`]), each window holds
+///   the image's other end, and neither is a node's box. Otherwise the
+///   link is not asked and `Ok` says nothing of it. So it is with an
+///   image that runs from side to side of its chart, and with one that
+///   the caller cut at a seam, each cut's chain being read on its own.
 /// - **The carrier's ends:** the first window's piece reaches the
 ///   carrier's start, the last window's its end ([`reaches_end`]).
 ///
@@ -1119,14 +1230,34 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         }
         other => other?,
     };
-    for k in 1..windows.len() {
-        let overlap = meet(clipped[k - 1], clipped[k]).ok_or(Shortfall::Undecided)?;
-        let (w, e) = windows[k - 1];
+    if joins_two_arms(
+        boxes,
+        &readers,
+        (domain, band.zero()),
+        (&pieces, &clipped),
+        ([start.0, end.0], |k: usize| {
+            chart_point(pcurve, windows[k].0.ends.0)
+        }),
+    ) {
+        return Err(Shortfall::JoinsArms.into());
+    }
+    let n = windows.len() - 1;
+    // A closed carrier whose image runs from one side of the chart to
+    // another, across a wall's own seam, has end windows that do not hold
+    // each other's ends.
+    let closed = closes(ends)
+        && !(windows[0].0.node || windows[n].0.node)
+        && clipped[n].holds(start.0)
+        && clipped[0].holds(end.0);
+    let closing = (n > 0 && closed).then_some((n, 0));
+    for (j, k) in (1..=n).map(|k| (k - 1, k)).chain(closing) {
+        let overlap = meet(clipped[j], clipped[k]).ok_or(Shortfall::Undecided)?;
+        let (w, e) = windows[j];
         link(
             boxes,
             partner,
             (domain, &readers, band.zero()),
-            (pieces[k - 1], pieces[k]),
+            (pieces[j], pieces[k]),
             overlap,
             (chart_point(pcurve, w.ends.1), e),
         )?;
@@ -1187,8 +1318,12 @@ enum Region {
     Fold(usize, [Interval; 2]),
 }
 
-/// The most times [`narrow`] reads an operator again: a cap on a loop
-/// that ends sooner, where the meet stalls. A choice.
+/// The most times [`narrow`] reads an operator again. The loop ends sooner,
+/// where the meet stalls. A choice.
+///
+/// The box it reached holds the solution at any count, and a listed branch's
+/// witness stands at its centre (`super::pair::branch_witness`).
+// work-bound: construction — a listed branch's witness stands at the centre of the box reached
 pub(crate) const NARROWINGS: u32 = 64;
 
 /// **An isolated solution's enclosure `q`, narrowed**: met with its
@@ -1439,7 +1574,7 @@ fn face_walk<T: CertifiedBounds>(
 ) -> Option<()> {
     let (i, j) = ((k + 1) % 3, (k + 2) % 3);
     let mut budget = *walk.pieces;
-    let walked = bisect_within([(whole, 0u32)], &mut budget, |(x, depth)| {
+    let walked = bisect_within([(whole, 0)], &mut budget, |(x, depth)| {
         if sign(implicit_sign_enclosure(s1, x)).is_some()
             || sign(implicit_sign_enclosure(s2, x)).is_some()
         {
@@ -1650,7 +1785,7 @@ fn image_with<T: CertifiedBounds>(
 /// [`Shortfall::Short`] only where both are certified not so: the
 /// slice's walk resolved with no root, and the box about the end is
 /// disjoint from `r` or its walk resolved with none. An end whose slice
-/// lies outside `r` along `k` (a carrier leaving a search's slab, which
+/// lies outside `r` along `k` (a carrier leaving a search's box, which
 /// a search does not hand over) is [`Shortfall::Undecided`].
 fn r3_reaches_end<T: CertifiedBounds>(
     (s1, s2): (&Surface<T>, &Surface<T>),
@@ -1728,6 +1863,13 @@ pub(crate) fn dominant_axis(e: [f64; 3]) -> usize {
     }
 }
 
+/// **Whether a carrier whose ends these enclose may close**: they are not
+/// read apart. An open carrier so short of closing owes the closing link
+/// too, which only refuses more.
+fn closes([start, end]: [Box3; 2]) -> bool {
+    !start.definitely_disjoint(end)
+}
+
 /// One end of an ℝ³ chain ([`one_arc_r3`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ChainEnd {
@@ -1748,13 +1890,17 @@ pub(crate) enum ChainEnd {
 /// carrier** (module docs).
 ///
 /// - **Hypothesis:** a zero-free `(∇f₁ × ∇f₂)·e` over every box, each
-///   cut to the searched `slab` where a search clips to one, but a
+///   cut to the box `searched` where a search clips to one, but a
 ///   node's cube at an end ([`ChainEnd::Node`]).
 /// - **Each box:** exactly two simple solutions on its boundary
 ///   ([`face_roots`]), or it is a node's cube.
 /// - **Consecutive boxes:** they share their piece where a boundary
 ///   solution of either lies in the other, which then holds it too; a
 ///   box beside a node's cube has a boundary solution in the cube.
+/// - **The last box and the first:** they share a point of their pieces
+///   too, where the carrier's ends are not read apart ([`closes`]) and
+///   neither is a node. Otherwise the link is not asked and `Ok` says
+///   nothing of it. Of two boxes it is the link that they have already.
 /// - **The carrier's ends:** the first box's piece reaches the carrier's
 ///   start, the last box's its end ([`r3_reaches_end`]), where `ends`
 ///   holds each end's point and the axis the carrier runs most along
@@ -1763,17 +1909,17 @@ pub(crate) enum ChainEnd {
 /// # Errors
 ///
 /// The first [`Shortfall`] met, boxes in order, then links in order,
-/// then the start and the end.
+/// the closing one last, then the start and the end.
 pub(crate) fn one_arc_r3<T: CertifiedBounds>(
     s1: &Surface<T>,
     s2: &Surface<T>,
-    (boxes, slab): (&[Box3], Option<Box3>),
+    (boxes, searched): (&[Box3], Option<Box3>),
     ends: [ChainEnd; 2],
     eps: f64,
 ) -> Result<(), Shortfall> {
     let cut = boxes
         .iter()
-        .map(|b| slab.map_or(Some(*b), |s| b.intersection(s)))
+        .map(|b| searched.map_or(Some(*b), |s| b.intersection(s)))
         .collect::<Option<Vec<Box3>>>()
         .ok_or(Shortfall::Undecided)?;
     let Some(n) = cut.len().checked_sub(1) else {
@@ -1802,13 +1948,16 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
             None => return Err(Shortfall::Undecided),
         }
     }
-    (1..cut.len()).try_for_each(|k| {
+    let closed = matches!(ends, [ChainEnd::At(a, _), ChainEnd::At(b, _)] if closes([a, b]));
+    let closing = (n > 0 && closed).then_some((n, 0));
+    let mut links = (1..cut.len()).map(|k| (k - 1, k)).chain(closing);
+    links.try_for_each(|(j, k)| {
         let into = |from: usize, to: usize| roots[from].iter().any(|q| q.contained_in(cut[to]));
-        let shared = match (node(k - 1), node(k)) {
+        let shared = match (node(j), node(k)) {
             (true, true) => false,
-            (false, true) => into(k - 1, k),
-            (true, false) => into(k, k - 1),
-            (false, false) => into(k - 1, k) || into(k, k - 1),
+            (false, true) => into(j, k),
+            (true, false) => into(k, j),
+            (false, false) => into(j, k) || into(k, j),
         };
         if shared {
             Ok(())
@@ -2651,6 +2800,91 @@ mod tests {
                 1e-9
             ),
             Err(Shortfall::Unlinked)
+        );
+    }
+
+    /// The unit circle of `two_boxes_on_two_arcs_do_not_link` in eight
+    /// boxes of an eighth of a turn from angle zero, whose first and last
+    /// boxes run `past` metres beyond `y = 0`, or stop short of it where
+    /// `past` is negative.
+    fn eight_box_circle() -> (Surface<f64>, Surface<f64>, impl Fn(f64) -> Vec<Box3>) {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
+        };
+        let z0 = 8.0f64.sqrt();
+        let chain = move |past: f64| -> Vec<Box3> {
+            let (n, pad) = (8, 0.02);
+            (0..n)
+                .map(|k| {
+                    let at = |k: i32| (f64::from(k) * core::f64::consts::FRAC_PI_4).sin_cos();
+                    let ((s0, c0), (s1, c1)) = (at(k), at(k + 1));
+                    let mut y = (s0.min(s1) - pad, s0.max(s1) + pad);
+                    if k == 0 {
+                        y.0 = -past;
+                    }
+                    if k == n - 1 {
+                        y.1 = past;
+                    }
+                    let x = (c0.min(c1) - pad, c0.max(c1) + pad);
+                    bx(x, y, (z0 - pad, z0 + pad))
+                })
+                .collect()
+        };
+        (cylinder, sphere, chain)
+    }
+
+    /// **Half a turn of a closed circle is not the circle**
+    /// ([`one_arc_r3`]). The first four boxes link, and the last one's
+    /// slice across the end's axis holds the circle's far side, so both
+    /// ends read reached. Only the closing link refuses the chain.
+    #[test]
+    fn half_of_a_closed_circles_chain_is_refused() {
+        let (cylinder, sphere, chain) = eight_box_circle();
+        let end = ChainEnd::At(Box3::point_of(Point3::new(1.0, 0.0, 8.0f64.sqrt())), 1);
+        assert_eq!(
+            one_arc_r3(
+                &cylinder,
+                &sphere,
+                (&chain(0.02)[..4], None),
+                [end, end],
+                1e-9,
+            ),
+            Err(Shortfall::Unlinked)
+        );
+    }
+
+    /// **The closing link asks a closed chain alone, and holds where the
+    /// ends overlap** ([`one_arc_r3`], on [`eight_box_circle`]). Where the
+    /// ends stop `10⁻¹⁰` m short of `y = 0` on either side, a carrier that
+    /// stops there too is not asked for it, and a closed one is refused by
+    /// it.
+    #[test]
+    fn a_closed_chains_last_box_links_to_its_first() {
+        let (cylinder, sphere, chain) = eight_box_circle();
+        let z0 = 8.0f64.sqrt();
+        let read = |past: f64, closed: bool| {
+            let end = |y: f64| ChainEnd::At(Box3::point_of(Point3::new(1.0, y, z0)), 1);
+            let short = if closed { 0.0 } else { 1e-10 };
+            one_arc_r3(
+                &cylinder,
+                &sphere,
+                (&chain(past), None),
+                [end(short), end(-short)],
+                1e-9,
+            )
+        };
+        assert_eq!(read(0.02, true), Ok(()), "overlapping, closed");
+        assert_eq!(read(0.02, false), Ok(()), "overlapping, open");
+        assert_eq!(read(-1e-10, false), Ok(()), "apart, open");
+        assert_eq!(
+            read(-1e-10, true),
+            Err(Shortfall::Unlinked),
+            "apart, closed"
         );
     }
 

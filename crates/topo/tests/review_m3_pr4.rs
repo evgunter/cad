@@ -463,7 +463,7 @@ fn notch_fill_dense_ties() {
                 assert_eq!(red.contacts.vv().count(), 6, "op {op:?}");
             }
             Err(
-                e @ (BooleanError::ClassificationInvariant { .. } | BooleanError::Escalated { .. }),
+                e @ (BooleanError::ClassificationInvariant { .. } | BooleanError::Escalated(..)),
             ) => {
                 eprintln!(
                     "op {op:?}: refused: {e_at}",
@@ -657,10 +657,10 @@ fn brick_with_cone_face_at(x: (f64, f64)) -> (topo::Body<f64>, topo::FaceKey) {
     b.set_face_surface_unvouched_for_tests(
         face,
         topo::construction::FaceSurface::New {
-            surface: geom::Surface::Cone {
-                frame: geom::Frame::new(apex, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)),
-                half_angle: geom::HalfAngle::fixture(0.25),
-            },
+            surface: geom::Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)),
+                geom::ConeSlope::fixture_half_angle(0.25),
+            )),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -710,7 +710,7 @@ fn not_adjacent_edges(errors: &[topo::ValidationError]) -> Vec<topo::EdgeKey> {
 /// face's first owed one (`topo::pcurves::validate_pcurves`, step 1).
 fn assert_cone_face_refuses_at_rest(b: Body<f64>, face: topo::FaceKey) {
     assert!(
-        matches!(b.face_surface(face), Ok(geom::Surface::Cone { .. })),
+        matches!(b.face_surface(face), Ok(geom::Surface::Cone(_))),
         "the relabelled face carries the cone"
     );
     let (edges, hes) = face_boundary(&b, face);

@@ -248,11 +248,11 @@ pub(crate) enum Lane {
 /// A described NURBS face and an approximating surface's fit are the
 /// chart lane's like any other non-planar face (M7); illegal-rational/C⁰ classes
 /// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
-/// geometry, so the triangles it produces are the face's own. The
-/// certificate's bound is deliberately NOT folded into the mesh tolerance
-/// — widening `tol` by the fit's ε so the mesh certifies against the
-/// DESCRIPTION is a separate statement, and this pass makes the plain
-/// one.
+/// geometry, so the triangles it produces are the face's own, and δ is held
+/// to the fit alone: how far the fit is from its description is not charged.
+/// A wall laid on the chart that it is straight along is the exception. Its
+/// cells bound the screw and not the fit, so its certificate is charged that
+/// distance twice, and δ is held to both (`nurbs_cert::Lean::charged`).
 ///
 /// Read once per face per run, by [`Routes::of`], and handed to the
 /// chord pass, the sizing and the lanes, so no two of them can answer
@@ -695,13 +695,12 @@ fn renaming(
 /// that reads over δ is raised together, so a body is read at most
 /// twice; a face over δ on the second reading refuses. A refusal of any
 /// other kind, or a bound that is not a number, refuses at once.
-fn tessellate_impl(
-    finished: &AtRestBody<f64>,
+pub(crate) fn tessellate_impl(
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     mut memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
-    let body: &Body<f64> = finished;
     let mut over = HashSet::new();
     match read_once(
         body,
@@ -728,13 +727,14 @@ fn tessellate_impl(
 /// whose lane refused with a certificate over δ and a bound that is a
 /// number ([`tessellate_impl`]).
 fn read_once(
-    body: &Body<f64>,
+    finished: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: Option<&mut PatchMemo>,
     raised: &HashSet<FaceKey>,
     over: &mut HashSet<FaceKey>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let body: &Body<f64> = finished;
     #[cfg(test)]
     patch_tests::READINGS.with(|n| n.set(n.get() + 1));
     if !(chordal.is_finite() && chordal > 0.0) {
@@ -790,7 +790,7 @@ fn read_once(
     // consumers).
     // Each edge's schedule and floor, read once: both chord passes lay
     // the division on them.
-    let scheduled = crate::chords::chains(
+    let mut scheduled = crate::chords::chains(
         body,
         chordal,
         raised,
@@ -799,6 +799,9 @@ fn read_once(
         &positions,
         &mut bounds,
     )?;
+    // A corner that a record rests on a straight edge is a point of its
+    // chords, before anything reads them (`crate::rests`).
+    crate::rests::lay(finished, &mut scheduled.0)?;
     let none = crate::division::Declined::new();
     let (mut chords, division) = compute_chords(
         body,
@@ -990,9 +993,7 @@ fn read_once(
                 let Answer::Placed(Ok(placement)) = &w.answer else {
                     return None;
                 };
-                let mut corners = Vec::new();
-                placement.corners(|t| corners.push(t));
-                Some((w.face, corners))
+                Some((w.face, placement.corners()))
             })
             .collect();
         let mut carried = Vec::new();
@@ -1233,14 +1234,10 @@ const fn short_of_two(n: usize, balance: i64) -> bool {
 }
 
 /// The least side of [`side_uses`]' whose `(uses, balance)` is `bad`.
-fn first_side(
-    uses: &HashMap<(u32, u32), (usize, i64)>,
-    bad: fn(usize, i64) -> bool,
-) -> Option<((u32, u32), (usize, i64))> {
+fn first_side(uses: &[SideUses], bad: fn(usize, i64) -> bool) -> Option<SideUses> {
     uses.iter()
-        .filter(|&(_, &(n, balance))| bad(n, balance))
-        .map(|(&side, &u)| (side, u))
-        .min()
+        .copied()
+        .find(|&(_, (n, balance))| bad(n, balance))
 }
 
 /// **A tie one face holds whose chains are apart**, at a side the census
@@ -1311,9 +1308,12 @@ fn tie_chains_apart(
     None
 }
 
+/// A side with its `(uses, balance)` ([`side_uses`]).
+type SideUses = ((u32, u32), (usize, i64));
+
 /// **The triangle uses of every side between two shared ids**, across
 /// the patches, every chord segment among them used or not: per side,
-/// `(uses, balance)`, as [`EdgeUses::of`] reads them.
+/// ascending, `(uses, balance)`, as [`EdgeUses::of`] reads them.
 ///
 /// `shared_below` is the first id minted after the chord pass. Ids are
 /// minted topology-vertices-then-chords-then-per-face-grid (D9's
@@ -1321,30 +1321,37 @@ fn tie_chains_apart(
 /// above the mark is one face's private grid point: a side with such an
 /// end is one patch's alone and is never counted. Testing that first is
 /// what keeps this scan an integer compare on the overwhelming majority
-/// of triangle sides rather than a map probe.
+/// of triangle sides, and the sort one of the shared sides alone.
 fn side_uses<'a>(
     polylines: &[&[u32]],
     patches: impl IntoIterator<Item = &'a [[u32; 3]]>,
     shared_below: u32,
-) -> HashMap<(u32, u32), (usize, i64)> {
-    let mut uses: HashMap<(u32, u32), (usize, i64)> = HashMap::new();
+) -> Vec<SideUses> {
+    // One entry a use, `±1` by its direction, and one a chord segment, 0.
+    let mut entries: Vec<((u32, u32), i64)> = Vec::new();
     for ids in polylines {
-        for w in ids.windows(2) {
-            uses.entry(crate::boundary::edge_key(w[0], w[1]))
-                .or_default();
-        }
+        entries.extend(
+            ids.windows(2)
+                .map(|w| (crate::boundary::edge_key(w[0], w[1]), 0)),
+        );
     }
     for &t in patches.into_iter().flatten() {
         for (a, b) in crate::boundary::directed_sides(t) {
             // Both ends are shared when the greater is.
             if a.max(b) < shared_below {
-                let u = uses.entry(crate::boundary::edge_key(a, b)).or_default();
-                u.0 += 1;
-                u.1 += if a < b { 1 } else { -1 };
+                let way = if a < b { 1 } else { -1 };
+                entries.push((crate::boundary::edge_key(a, b), way));
             }
         }
     }
-    uses
+    crate::boundary::by_side(entries)
+        .chunk_by(|x, y| x.0 == y.0)
+        .map(|of_side| {
+            let uses = of_side.iter().filter(|&&(_, way)| way != 0).count();
+            let balance = of_side.iter().map(|&(_, way)| way).sum();
+            (of_side[0].0, (uses, balance))
+        })
+        .collect()
 }
 
 /// The faces whose patches hold a triangle with side `side`, in arena

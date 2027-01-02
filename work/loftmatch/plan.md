@@ -5,22 +5,21 @@ should a profile that is part straight and part curved.
 
 ## Order
 
-Units 1 to 4 share no output, so they start together.
+The match, the walls that come to a point, `wrap`, the mixed seam and the
+Loft tool's row are on main, and so is tier 3's question about a fold that
+is cut (PR 12133). What is left at P1:
 
-1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
-   as a required field, with `in_order` and `struts`.
-2. `open-rim-end-corner-of-a-partial-revolve-does-not-classify` (P0, M).
-   Klein wall 2, in the blend's corner reader. No loft code.
-3. `a-wrapped-loft-needs-walls-whose-rim-is-one-point` (P1, H). First the
-   walls whose rim on one section is a point. `wrap` itself needs 1.
-4. `the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
-   (P1, H, design). Weighed by designers, then an `[ev]` PR. `in_order`
-   and `struts` both make twisted walls, so the answer binds 1's bodies.
-5. `the-loft-tool-has-no-row-for-the-match` (P1, M). The viewer's row,
-   after 1.
+1. Two turns of one edge closer than a thousandth of it (PR 12204, in
+   review). The reader finds each, or refuses.
+2. `a-loft-cannot-end-at-a-point` (H): Ev approved the design (PR 12194).
+   One lane builds it as two PRs, the kernel on `loftmatch/loft-tip` and
+   then the document, Python and the Loft tool on
+   `loftmatch/loft-tip-document`. EMBEDGATE mends the embedding question for
+   such lofts.
 
-`a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
-waits on NEWVERBS's helix sweep (PR 10203 settled its design).
+Then the track is handed back, and what is left of the tail is moved to the
+programs whose ground it is on, so that no program stays open for a few rows
+at P2 and below (Ev, in chat).
 
 No cut is relayed between sections any more. Whether two sides are
 parallel under the band is `wrap`'s to decide.
@@ -35,7 +34,12 @@ other's question, but whichever lands second is rebuilt on the first.
 ## The tail: P2 and below
 
 - **The match.**
-  `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections`.
+  `a-loft-creases-at-a-smooth-joint-whose-tangent-turns-between-its-sections`,
+  `a-wrapped-loft-needs-walls-whose-rim-is-one-point` (planes that are not
+  parallel) and `a-station-or-a-strut-on-a-loft-hinge-refuses-as-a-kernel-defect`.
+- **The viewer's row.**
+  `undo-while-a-loft-tool-picks-points-undoes-the-document-and-not-the-last-point`
+  first, then the panel's row and the refusal's words.
 - **The chain walk.** `a-walked-chain-closes-at-a-corner-without-a-junction`,
   `corner-valence-reads-a-self-closed-edge-once`,
   `blend-an-edge-in-another-shell-moves-predicate-4-at-a-cavity-corner`

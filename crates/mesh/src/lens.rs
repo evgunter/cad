@@ -22,15 +22,15 @@
 //! folded at its far corner, though its point is a wall's length from the
 //! lens.
 //!
-//! `P` is any boundary point of `f` that is not the chord's own end by
-//! identity (a topology vertex, or one chord point of one edge); a point
-//! of another edge at the same position is read. The identity is read
-//! rather than left to (2): a chord's own end, its foot read back through
-//! the carrier's parameter, can land a rounding inside the arc, where (1)
-//! reads its degenerate triangle as a tie; every row that meshes a cut
-//! body goes wrong without it. (2) is strict: a foot at an end bitwise is
-//! that end's; no body read places another point's foot there, so no row
-//! holds the strictness.
+//! `P` is any boundary point of `f` that does not stand, bitwise, on an
+//! end of the chord: the end itself, or another vertex at its position,
+//! where the body is pinched and holds one vertex per cone. No cut takes
+//! such a point out of a lens. That is read rather than left to (2): the
+//! point's foot, read back through the carrier's parameter, can land a
+//! rounding inside the arc, where (1) reads its degenerate triangle as a
+//! tie; every row that meshes a cut body goes wrong without it. (2) is
+//! strict: a foot at an end bitwise is that end's; no body read places
+//! another point's foot there, so no row holds the strictness.
 //!
 //! A round reads every face against the same chords and applies its cuts
 //! together, so no order of faces or edges is read: a chord a round finds
@@ -42,13 +42,14 @@
 //! the face refuses ([`TessellateError::ChordLensUncut`]).
 //!
 //! **Its cost.** A round reads each face against its own chords: a box
-//! tree over the face's `n` boundary points (`bvh::Bvh`, `O(n log n)` to
-//! build), queried by each of its `c` curved chords with that chord's
-//! lens region ([`lens_region`], `O(log n)` each, plus the `k` points the
-//! regions hold, each then read against its chord once). A point outside
-//! a chord's region fails (3), so the region drops no point the read
-//! would find; the region is a cull derived from (3), and (3) is the
-//! rule. Where chords are short beside the distances between loops,
+//! tree over the face's `n` boundary points, in runs along their edges
+//! ([`Boundary`], `O(n log n)` to build), queried by each of its `c`
+//! curved chords with that chord's lens region ([`lens_region`],
+//! `O(log n)` each, plus the `k` points the regions hold, each then read
+//! against its chord once). A face with no curved chord is not read. A
+//! point outside a chord's region fails (3), so the region drops no point
+//! the read would find; the region is a cull derived from (3), and (3) is
+//! the rule. Where chords are short beside the distances between loops,
 //! `k` is about the chords' own neighbours and a round costs
 //! `O((n + c) log n)`
 //! (`tests::the_lens_read_grows_with_the_holes_not_their_square`).
@@ -76,21 +77,27 @@ use crate::types::TessellateError;
 /// (`tests::the_lens_budget_refuses_typed_when_it_is_spent`).
 pub(crate) const MAX_LENS_ROUNDS: usize = 16;
 
-/// **The faces the rule reads**: a plane, a cylinder and a cone, the
-/// surfaces `[mesh.sizing]`'s rim-chord rule names, on its measurement.
+/// **The faces the rule reads**: a plane, a cylinder of either kind and a
+/// cone, the surfaces `[mesh.sizing]`'s rim-chord rule names, on its
+/// measurement (an elliptic cylinder is a circular one stretched, and a
+/// stretch keeps which side of a chord a point is on).
 /// Reading every surface changes no body the suites read, so no row holds
 /// the list; it is the rule's scope.
 pub(crate) fn reads(surface: &Surface<f64>) -> bool {
     matches!(
         surface,
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. }
+        Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
     )
 }
 
 /// One edge's chain as the rounds read and cut it: the carrier, its
 /// parameters (ends included, `he_plus`-forward) and their points (the
-/// ends the topology vertices' own, bitwise; every other the carrier's at
-/// its parameter, the point the chord pass mints).
+/// ends the topology vertices' own, bitwise; a corner that rests on the edge
+/// ([`Chain::rest`]) at its own position, bitwise; every other the carrier's
+/// at its parameter, the point the chord pass mints).
 #[derive(Clone)]
 pub(crate) struct Chain<'a> {
     carrier: &'a Curve3<f64>,
@@ -127,7 +134,9 @@ impl<'a> Chain<'a> {
     }
 
     /// The same edge's chain at the interior parameters `interior`, in
-    /// order, its ends kept.
+    /// order, its ends kept. Every interior point is the carrier's, so a
+    /// corner laid by [`Self::rest`] is not kept: the division lays rims
+    /// again by this, and corners are laid on straight edges, which are none.
     pub(crate) fn at(&self, interior: impl IntoIterator<Item = f64>) -> Self {
         let last = self.ts.len() - 1;
         let mut ts = vec![self.ts[0]];
@@ -155,6 +164,63 @@ impl<'a> Chain<'a> {
     pub(crate) fn interior(&self) -> impl Iterator<Item = (f64, Point3<f64>)> + '_ {
         let last = self.ts.len() - 1;
         (1..last).map(|i| (self.ts[i], self.points[i]))
+    }
+
+    /// **Lays `points`, corners that rest on this chain's inside, on it**
+    /// (`crate::rests`), each at its own position to the bit and at its foot's
+    /// parameter. A scheduled point within rounding of one
+    /// ([`Self::one_place`]) gives way to it. One that close to an end, or
+    /// whose foot is not inside the chain, is that end's place, and of two
+    /// that close to each other the nearer to the start serves both.
+    pub(crate) fn rest(&mut self, points: Vec<Point3<f64>>) {
+        let last = self.ts.len() - 1;
+        let (t0, t1) = (self.ts[0], self.ts[last]);
+        let (start, end) = (self.points[0], self.points[last]);
+        let mid = geom_core::mid_param(t0, t1);
+        let mut rests: Vec<(f64, Point3<f64>)> = points
+            .into_iter()
+            .filter_map(|p| match self.carrier.nearest(p, mid) {
+                Nearest::At(t) => (t > t0 && t < t1).then_some((t, p)),
+                Nearest::Every { .. } | Nearest::Unread => None,
+            })
+            .filter(|&(_, p)| !Self::one_place(p, start) && !Self::one_place(p, end))
+            .collect();
+        rests.sort_by(|(s, p), (t, q)| {
+            let along = s.total_cmp(t);
+            let place = |a: &Point3<f64>, b: &Point3<f64>| {
+                (a.x.total_cmp(&b.x))
+                    .then(a.y.total_cmp(&b.y))
+                    .then(a.z.total_cmp(&b.z))
+            };
+            along.then_with(|| place(p, q))
+        });
+        rests.dedup_by(|next, kept| Self::one_place(next.1, kept.1));
+        if rests.is_empty() {
+            return;
+        }
+        let mut laid: Vec<(f64, Point3<f64>)> = self
+            .interior()
+            .filter(|&(_, p)| !rests.iter().any(|&(_, q)| Self::one_place(p, q)))
+            .chain(rests.iter().copied())
+            .collect();
+        laid.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.ts = core::iter::once(t0)
+            .chain(laid.iter().map(|l| l.0))
+            .chain([t1])
+            .collect();
+        self.points = core::iter::once(start)
+            .chain(laid.iter().map(|l| l.1))
+            .chain([end])
+            .collect();
+    }
+
+    /// Whether `p` and `q` stand too near each other for a triangle between
+    /// them to be read: the distance within which two lines of a run are one
+    /// ([`crate::division::LINE_RESOLUTION`]).
+    fn one_place(p: Point3<f64>, q: Point3<f64>) -> bool {
+        let scale = crate::validate::coordinate_scale([p, q, q]);
+        let reach = crate::division::LINE_RESOLUTION * crate::validate::rounding_allowance(scale);
+        (p - q).norm() <= reach
     }
 
     /// Point `i`'s identity.
@@ -315,36 +381,110 @@ const LENS_SITE: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::
     "the boundary points of a face whose boxes meet a chord's lens region",
 );
 
+/// The most points one box of a [`Boundary`]'s tree holds.
+const RUN: usize = 8;
+
+/// **A face's boundary points**, each once, in the walk's order, and the
+/// tree a chord's lens region finds them through. The tree's items are
+/// runs of at most [`RUN`] consecutive points, so it is built over a
+/// fraction of the points. A run stays within one edge's chain, whose
+/// consecutive points are near one another, so its box is small; the next
+/// edge of the walk may be on another loop, across the face. What a region
+/// is answered with is read off each point's own box, so no run is seen
+/// from outside.
+struct Boundary {
+    points: Vec<(Id, Point3<f64>)>,
+    /// Each point's box: itself, or the poison box where a coordinate does
+    /// not certify, which every region meets.
+    boxes: Vec<bvh::Aabb>,
+    /// The runs, consecutive over `points`, one an item of `tree`.
+    runs: Vec<core::ops::Range<usize>>,
+    tree: bvh::Bvh,
+}
+
+impl Boundary {
+    /// The points of `walk`'s edges on `chains`. A chain's interior points
+    /// are that edge's alone, so an edge walked again adds none, and only
+    /// the vertices are looked up one by one.
+    fn of(walk: &[(EdgeKey, bool)], chains: &HashMap<EdgeKey, Chain<'_>>) -> Self {
+        let mut points = Vec::new();
+        let mut runs = Vec::new();
+        let (mut edges, mut vertices) = (HashSet::new(), HashSet::new());
+        for &(ek, _) in walk {
+            let Some(chain) = chains.get(&ek) else {
+                continue;
+            };
+            if !edges.insert(ek) {
+                continue;
+            }
+            let from = points.len();
+            for (i, &p) in chain.points.iter().enumerate() {
+                let id = chain.id(ek, i);
+                let new = match id {
+                    Id::Vertex(vk) => vertices.insert(vk),
+                    Id::Chord(..) => true,
+                };
+                if new {
+                    points.push((id, p));
+                }
+            }
+            runs.extend(
+                (from..points.len())
+                    .step_by(RUN)
+                    .map(|at| at..(at + RUN).min(points.len())),
+            );
+        }
+        let boxes: Vec<bvh::Aabb> = points
+            .iter()
+            .map(|&(_, p)| bvh::Aabb::from_points([p]).unwrap_or_else(bvh::Aabb::poison))
+            .collect();
+        let hulls: Vec<bvh::Aabb> = runs
+            .iter()
+            .map(|run| {
+                boxes[run.clone()]
+                    .iter()
+                    .copied()
+                    .reduce(|hull, b| hull.hull(&b))
+                    .unwrap_or_else(bvh::Aabb::poison)
+            })
+            .collect();
+        Self {
+            points,
+            boxes,
+            runs,
+            tree: bvh::Bvh::build(&hulls),
+        }
+    }
+
+    /// The points whose boxes meet `region`, ascending, marked under
+    /// [`LENS_SITE`].
+    fn meeting(&self, region: &bvh::Aabb) -> Vec<usize> {
+        self.tree.overlapping_members(LENS_SITE, region, |run| {
+            self.runs[run]
+                .clone()
+                .filter(|&k| self.boxes[k].overlaps(region))
+        })
+    }
+}
+
 /// Reads one face's chords against its boundary points, noting each
 /// chord a point stands in the lens of in `cuts` and the pairs read in
 /// `read`; the first such chord's edge. A point is read against a chord
 /// only where it lies in the chord's lens region ([`lens_region`]),
-/// found through a box tree over the face's boundary points.
+/// found through the face's [`Boundary`].
 fn read_face(
     face: &Face<'_>,
     chains: &HashMap<EdgeKey, Chain<'_>>,
     cuts: &mut BTreeMap<(EdgeKey, usize), Cut>,
     read: &mut usize,
 ) -> Option<EdgeKey> {
-    let mut fired = None;
-    let mut seen = HashSet::new();
-    let mut points = Vec::new();
-    for &(ek, _) in &face.walk {
-        let Some(chain) = chains.get(&ek) else {
-            continue;
-        };
-        for (i, &p) in chain.points.iter().enumerate() {
-            let id = chain.id(ek, i);
-            if seen.insert(id) {
-                points.push((id, p));
-            }
-        }
+    // A straight chord is its own arc, so a face of them has no lens.
+    let curved = |ek| chains.get(ek).is_some_and(|c| c.carrier.is_curved());
+    if !face.walk.iter().any(|(ek, _)| curved(ek)) {
+        return None;
     }
-    let boxes: Vec<bvh::Aabb> = points
-        .iter()
-        .map(|&(_, p)| bvh::Aabb::from_points([p]).unwrap_or_else(bvh::Aabb::poison))
-        .collect();
-    let tree = bvh::Bvh::build(&boxes);
+    let mut fired = None;
+    let boundary = Boundary::of(&face.walk, chains);
     let mut walked = HashSet::new();
     for &(ek, forward) in &face.walk {
         let Some(chain) = chains.get(&ek) else {
@@ -355,11 +495,14 @@ fn read_face(
         }
         for j in 0..chain.ts.len() - 1 {
             let sag = sagitta(chain, j);
-            let candidates = tree.overlapping(LENS_SITE, &lens_region(chain, j, sag));
+            let candidates = boundary.meeting(&lens_region(chain, j, sag));
             *read += candidates.len();
             for k in candidates {
-                let (id, p) = points[k];
-                if id == chain.id(ek, j) || id == chain.id(ek, j + 1) {
+                let (_, p) = boundary.points[k];
+                if [j, j + 1]
+                    .iter()
+                    .any(|&i| at_bits(p) == at_bits(chain.points[i]))
+                {
                     continue;
                 }
                 let Some(t) = foot_on(chain, j, p, face.band) else {
@@ -378,6 +521,11 @@ fn read_face(
         }
     }
     fired
+}
+
+/// Where `p` stands, to the bit: the vertices of a pinch store one point.
+fn at_bits(p: Point3<f64>) -> [u64; 3] {
+    p.to_array().map(f64::to_bits)
 }
 
 /// The rounding allowance at the coordinate scale of `points`.

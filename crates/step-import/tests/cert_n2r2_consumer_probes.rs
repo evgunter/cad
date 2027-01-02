@@ -33,10 +33,16 @@ fn loft() -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the offset square prism builds")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the offset square prism builds")
+    .body
+    .into_body()
 }
 
 fn nurbs_wall(body: &Body<f64>) -> FaceKey {
@@ -186,8 +192,7 @@ fn n2r2_class9_validate_geometric_and_pseudomanifold() {
         let (body, _, _) = masqueraded(f);
         let g = topo::validate_geometric(&body, tol());
         eprintln!("[class 9 {name}] validate_geometric -> {g:?}");
-        let pm =
-            topo::validate_pseudomanifold(&body, &topo::boolean::ContactRecords::default(), tol());
+        let pm = topo::validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol());
         eprintln!("[class 8/7 {name}] validate_pseudomanifold -> {pm:?}");
     }
 }

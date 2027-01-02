@@ -50,8 +50,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
     FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SitedRef, VarId, VarName,
-    analysis::seed_env, expr::ParamValue,
+    ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, VarId, VarName, analysis::seed_env,
+    expr::ParamValue,
 };
 use geom_core::interval::Interval;
 use geom_core::{CertifiedEnclosure, Dual64, Tol};
@@ -242,7 +242,7 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
         def: editor_core::VarDecl::Free(continuous(Dimension::Length, 2.0, None)),
     });
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([
             param("w", Dimension::Length),
             len(0.0),
@@ -255,18 +255,20 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));
     let block = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: param("d", Dimension::Length),
+        slide: editor_core::straight(),
     });
     let cube_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(5.0, 5.0), (6.0, 5.0), (6.0, 6.0), (5.0, 6.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -274,12 +276,35 @@ fn slab(w_dist: Option<Distribution>, d_dist: Option<Distribution>) -> Slab {
     let cube = r.insert(Node::Extrude {
         profile: cube_profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let refs = vec![
         SitedRef::new(block, fname(block, wall(&r.doc, block, 3))),
         SitedRef::new(block, fname(block, wall(&r.doc, block, 1))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    block,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
     ];
     let measured = r.measure(
         &[
@@ -322,11 +347,13 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let bore_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
             LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(0.5),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -334,21 +361,26 @@ pub(crate) fn fit(r_dist: Option<Distribution>) -> (ProfileDoc, VarId) {
     let bore = r.insert(Node::Extrude {
         profile: bore_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.1), len(0.0)],
-            radius: param("r", Dimension::Length),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.1), len(0.0)],
+                radius: param("r", Dimension::Length),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     let pin = r.insert(Node::Extrude {
         profile: pin_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
-    let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
+    let pin = r.against(bore, pin, &geom_core::RigidMotion::identity());
     let ev = eval(&r.doc);
     let refs = vec![cyl_wall(&ev, &r.doc, bore), cyl_wall(&ev, &r.doc, pin)];
     let m = r
@@ -378,7 +410,8 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let pa = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -386,11 +419,13 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(3.0, 0.0), (4.0, 0.0), (4.0, 1.0), (3.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -398,12 +433,35 @@ fn caps(h_dist: Option<Distribution>) -> (ProfileDoc, VarId, VarId) {
     let b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: param("h", Dimension::Length),
+        slide: editor_core::straight(),
     });
     // `b` joins `a`'s space where it stands.
-    let b_at = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b_at = r.against(a, b, &geom_core::RigidMotion::identity());
     let refs = vec![
-        SitedRef::new(a, fname(a, RoleSeg::Cap(CapEnd::End))),
-        SitedRef::new(b_at, fname(b, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            a,
+            fname(
+                a,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    a,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
+        SitedRef::new(
+            b_at,
+            fname(
+                b,
+                editor_core::test_support::cap_role(
+                    &r.doc,
+                    b,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            ),
+        ),
     ];
     let angle = r
         .measure(&[MeasurePrimitive::Angle { a: 0, b: 1 }], &refs)
@@ -430,7 +488,7 @@ fn loft() -> (ProfileDoc, VarId) {
     });
     let section = |z: f64| {
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([
                 param("w", Dimension::Length),
                 len(0.0),
@@ -448,13 +506,13 @@ fn loft() -> (ProfileDoc, VarId) {
     // it up the first's z.
     let (c0, _) = section(0.0);
     let p0 = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![c0],
+        loops: vec![c0.into()],
         ids: Vec::new(),
         on: None,
     }));
     let (c1, z1) = section(1.0);
     let p1 = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![c1],
+        loops: vec![c1.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -468,6 +526,7 @@ fn loft() -> (ProfileDoc, VarId) {
                 by: len(z1),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
@@ -527,7 +586,7 @@ fn the_seed_rides_exactly_one_binding_on_an_aliasing_shaped_fixture() {
         &editor_core::Seeding::one(var(&s.doc, "w")),
     )
     .expect("w is continuous");
-    let binding = |n: &'static str| match env.bindings[&var(&s.doc, n)] {
+    let binding = |n: &'static str| match *env.binding(var(&s.doc, n)).expect("bound") {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),
     };

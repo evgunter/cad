@@ -52,10 +52,7 @@ fn a_plane_cylinder_rim_reads_a_radius_its_mint_decided() {
     assert_eq!(verdict(-1.0), Ok(Sign::Negative), "a negative radius");
     assert_eq!(verdict(0.0), Ok(Sign::Zero), "a zero radius");
     let undecided = verdict(in_band).expect_err("a radius in the band is undecided");
-    assert_eq!(
-        undecided.predicate,
-        Some(geom::RadiusMint::Convention.erased())
-    );
+    assert_eq!(undecided.predicate, geom::RadiusMint::Convention.erased());
     assert!(!undecided.margin.is_invalid(), "in band: {undecided:?}");
     let poisoned = verdict(f64::NAN).expect_err("a poisoned radius is undecided");
     assert!(poisoned.margin.is_invalid(), "NaN: {poisoned:?}");
@@ -157,10 +154,9 @@ fn a_plane_sphere_circle_past_the_float_range_refuses_at_interval() {
 ///   escalates (`geom_brep::SectionPoseRead::PlaneTorusNormal` on poison) before any radius is read;
 /// - audit #17, a crossing parallel of the torus (`crossing_parallels`,
 ///   `Ring::parallel`): a sphere coaxial with that torus, crossing its
-///   tube at `1.5e308`, escalates its tube pose
-///   (`geom_brep::TorusPairRead::SphereTubeFloor` on a margin of no number) before any
-///   crossing is read, so the crossing's mint (`SectionError::Size`)
-///   stays the backstop.
+///   tube at `1.5e308`, has a core circle past the range from its
+///   centre, whose mint refuses before the tube row reads it, so the
+///   crossing's mint stays the backstop.
 ///
 /// `cone_cylinder_section`, `gap::Core::of` and `winds`' core channel
 /// read a witness's size and mint nothing: they close by type.
@@ -188,10 +184,10 @@ fn the_audits_open_sites_refuse_past_the_range() {
         "two spheres of 1e154: {got:?}"
     );
 
-    let cone = Surface::Cone {
-        frame: frame(0.0),
-        half_angle: geom::HalfAngle::fixture(1.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame(0.0),
+        geom::ConeSlope::fixture_half_angle(1.5),
+    ));
     let got = geom_brep::intersect::cone_sphere_section(
         &cone,
         &sphere(1e300, 1e300),
@@ -206,10 +202,10 @@ fn the_audits_open_sites_refuse_past_the_range() {
     let got = geom_brep::intersect::cone_torus_section(&cone, &wide, fixture_lever(1e300), band());
     assert!(past_the_range(&got), "a coaxial torus of 1e300: {got:?}");
 
-    let steep = Surface::Cone {
-        frame: frame(0.0),
-        half_angle: geom::HalfAngle::fixture(1.55),
-    };
+    let steep = Surface::Cone(geom::Cone::at_apex(
+        frame(0.0),
+        geom::ConeSlope::fixture_half_angle(1.55),
+    ));
     let far = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1e307), Vec3::unit_z(), Vec3::unit_x()),
     };
@@ -230,22 +226,18 @@ fn the_audits_open_sites_refuse_past_the_range() {
     let got =
         geom_brep::intersect::plane_torus_section(&across, &torus, fixture_lever(1e308), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == geom_brep::SectionPoseRead::PlaneTorusNormal.erased()),
         "a torus past the range escalates its pose: {got:?}"
     );
     // Audit #17, `Ring::parallel` at a crossing: a sphere coaxial with
-    // the torus, crossing its tube, at the top of the range. Whether the
-    // sphere crosses the tube is read first, over squares past the range,
-    // so the pose escalates on a margin of no number
-    // (`geom_brep::TorusPairRead::SphereTubeFloor`), and no crossing parallel is minted.
+    // the torus, crossing its tube, at the top of the range. The core
+    // circle's distance from its centre is read as a size before the tube
+    // row, whose margin on it would be infinite, so definite, and no
+    // crossing parallel is minted.
     let ball = sphere(0.0, 1.5e308);
     let got = geom_brep::pair_section(&ball, &torus, None, None::<geom_core::NoLane>, band());
     assert!(
-        matches!(
-            &got,
-            Err(SectionError::Escalated(d))
-                if d.predicate == Some(geom_brep::TorusPairRead::SphereTubeFloor.erased()) && d.margin.is_invalid()
-        ),
-        "a coaxial sphere crossing a torus past the range escalates its pose: {got:?}"
+        past_the_range(&got),
+        "a coaxial sphere crossing a torus past the range: {got:?}"
     );
 }

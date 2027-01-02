@@ -213,7 +213,16 @@ fn crossing_slots_recipe_document_evaluates_and_resolves() {
         s1,
         RoleSeg::From {
             read: fixture::out(&doc, b1),
-            of: fname(b1_block, RoleSeg::Cap(CapEnd::Start)).into(),
+            of: fname(
+                b1_block,
+                editor_core::test_support::cap_role(
+                    &doc,
+                    b1_block,
+                    CapEnd::Start,
+                    geom_core::Tol::witness(),
+                ),
+            )
+            .into(),
         },
     );
     let (doc, _, b2) = block_at(doc, slab, (-1.0, 4.0), (1.0, 2.0), 0.5, 1.0);
@@ -247,24 +256,17 @@ fn crossing_slots_recipe_document_evaluates_and_resolves() {
         Ok(())
     );
     // Resolution corpus seed (boolean-of-boolean DAG): the two slot
-    // floors GLUED — the wrapped floor lineage retired
+    // floors GLUED — the floor lineage retired
     // into the Merged row, fails typed, and OFFERS the merge; the
     // Merged row itself resolves on the final body (N3, live).
     let ctx = editor_core::resolve::RunCtx {
         doc: &doc,
         eval: &ev,
     };
-    let wrapped_floor1 = fname(
-        s2,
-        RoleSeg::From {
-            read: fixture::out(&doc, s1),
-            of: floor1.into(),
-        },
-    );
     let merged_row: StableName = crate::fixture::table(&ev, s2)
         .iter()
         .find_map(|(n, _)| {
-            matches!(n.path.first(), Some(RoleSeg::Merged(cs)) if cs.contains(&wrapped_floor1))
+            matches!(n.path.first(), Some(RoleSeg::Merged(cs)) if cs.contains(&floor1))
                 .then(|| n.clone())
         })
         .expect("the glued floors mint a Merged row embedding the slot-floor lineage");
@@ -281,7 +283,7 @@ fn crossing_slots_recipe_document_evaluates_and_resolves() {
     match editor_core::resolve::resolve(
         ctx,
         ctx.eval.at_var(s2).expect("the final body's read"),
-        &wrapped_floor1,
+        &floor1,
     )
     .expect("a body read")
     {

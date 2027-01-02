@@ -14,7 +14,7 @@ use super::planar_lane_carrier_rows::{on_face, sweep_a};
 use crate::Body;
 use crate::test_support_fixtures::prism_z;
 use geom_core::exact::Dd;
-use geom_core::{Point3, Tol, Vec3};
+use geom_core::{Point3, Sign, Tol, Vec3};
 
 /// `a · b` over three components.
 fn dot(a: [Dd; 3], b: [Dd; 3]) -> Dd {
@@ -189,6 +189,43 @@ fn a_line_crossing_a_narrow_face_within_the_band_of_both_its_edges_refuses() {
     );
 }
 
+/// States each edge of `body` along `e` and longer than `0.2` as the same line
+/// on a cubic Bézier: how many there are.
+pub(super) fn state_as_cubics(body: &mut Body<f64>, e: Vec3<f64>) -> usize {
+    let long: Vec<_> = body
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&k| {
+            let curve = body.proven_edge(k).certified().unwrap();
+            let (t0, t1) = curve.params();
+            let chord = curve.carrier().eval(t1) - curve.carrier().eval(t0);
+            chord.norm() > 0.2 && chord.normalize().dot(e).abs() > 0.99999
+        })
+        .collect();
+    for &k in &long {
+        let curve = body.proven_edge(k).certified().unwrap();
+        let (t0, t1) = curve.params();
+        let (q0, q1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
+        let (s1, s2) = crate::readback::edge_sides(body, k).unwrap().surfaces();
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|t| q0 + (q1 - q0) * t);
+        let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(q0 + (q1 - q0) * 0.5),
+            },
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        body.set_edge_curve(k, spec, Tol::witness()).unwrap();
+    }
+    long.len()
+}
+
 /// A triangular prism whose two long edges cross a brick's face at `sine`,
 /// `over` zero bands over its upright trim edge: the finished pair. The long
 /// edges are lines, or with `cubic` the same lines stated as cubic Béziers.
@@ -203,37 +240,8 @@ fn prism_over_a_trim_edge(sine: f64, over: f64, cubic: bool) -> [crate::AtRestBo
         tol,
     )
     .body;
-    let long: Vec<_> = a
-        .edges()
-        .map(|(k, _)| k)
-        .filter(|&k| {
-            let curve = a.proven_edge(k).certified().unwrap();
-            let (t0, t1) = curve.params();
-            let chord = curve.carrier().eval(t1) - curve.carrier().eval(t0);
-            chord.norm() > 0.5 && chord.normalize().dot(e).abs() > 0.99
-        })
-        .collect();
-    assert_eq!(long.len(), 2, "the prism's two long edges");
-    for k in long.into_iter().filter(|_| cubic) {
-        let curve = a.proven_edge(k).certified().unwrap();
-        let (t0, t1) = curve.params();
-        let (q0, q1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
-        let (s1, s2) = crate::readback::edge_sides(&a, k).unwrap().surfaces();
-        let knots =
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
-                .unwrap();
-        let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|t| q0 + (q1 - q0) * t);
-        let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
-        let spec = geom_brep::EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::Intersection {
-                pair: geom_brep::SurfacePair::new(s1, s2),
-                selector: geom_brep::CurveSelector::Witness(q0 + (q1 - q0) * 0.5),
-            },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        a.set_edge_curve(k, spec, tol).unwrap();
+    if cubic {
+        assert_eq!(state_as_cubics(&mut a, e), 2, "the prism's two long edges");
     }
     let b = crate::test_support_fixtures::brick::<f64>(
         (-1.0, over * band().zero() / sine),
@@ -278,6 +286,96 @@ fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
     }
 }
 
+/// A triangular prism whose long edges start half a zero band under the plane
+/// of a brick's face `y = 0` and cross it at a sine of `10⁻²`, `run` along,
+/// with the brick's side half way between; and `run`.
+fn prism_beside_a_side() -> ([Body<f64>; 2], f64) {
+    let tol = Tol::witness();
+    let (zero, sine) = (band().zero(), 1e-2);
+    let run = 0.5 * zero / sine;
+    let e = Vec3::new(1.0, sine, 0.0).normalize();
+    let at = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
+    let corners = [at(-run, 0.0), at(0.27, 0.0), at(0.0, 0.2)];
+    let prism = prism_z::<f64>(&corners, -0.3, 0.3, tol).body;
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let brick = brick((-0.5 * run, 1.0), (0.0, 1.0), (-1.0, 1.0), tol);
+    ([prism, brick], run)
+}
+
+/// **Its operations refuse as a kernel fault**, a germ's record lying on both
+/// its bounds, whether or not the long edges are split at the side
+/// (`work/splitdoor/a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant.md`).
+/// The row pins what the kernel says, and moves with that row.
+#[test]
+fn a_prism_starting_in_band_beside_a_side_breaks_a_germ_invariant() {
+    let tol = Tol::witness();
+    let (bodies, _) = prism_beside_a_side();
+    let [a, b] = bodies.map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+    for got in [
+        crate::union(&a, &b, tol),
+        crate::subtract(&a, &b, tol),
+        crate::subtract(&b, &a, tol),
+        crate::intersect(&a, &b, tol),
+    ] {
+        let why = got.expect_err("refused");
+        assert!(
+            matches!(
+                why,
+                crate::boolean::BooleanError::ClassificationInvariant { what }
+                    if what.starts_with("germ record without a clean")
+            ),
+            "{why:?}"
+        );
+    }
+}
+
+/// **A line split on a face's boundary beside its end is read against that
+/// face again, both pieces of it.** Each long edge of [`prism_beside_a_side`]
+/// is split at the side. The piece back to the start then reads as lying in
+/// the plane, and the piece past it as leaving the split into the brick.
+///
+/// Red where the pieces go on from the next face: neither side is read.
+#[test]
+fn both_pieces_of_a_line_split_beside_its_end_are_read_against_the_face_again() {
+    use crate::boolean::Operand;
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let ([prism, brick], run) = prism_beside_a_side();
+    let low = brick
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| crate::face_normal::face_plane(&brick, f).is_some_and(|p| p.normal.y < -0.5));
+    let low = low.expect("the brick's face y = 0");
+    let (mut x, mut y) = (prism.clone(), brick.clone());
+    let mut acc = super::ContactAcc::default();
+    super::sweep_direction(
+        (&mut x, &crate::sector_shape::SlitTips::of(&prism)),
+        &mut y,
+        Operand::A,
+        &crate::boolean::GluedPairs::default(),
+        &mut acc,
+        band(),
+        super::SweepStrategy::Realized,
+        &super::SweepKnobs::default(),
+        None,
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        tol,
+    )
+    .unwrap();
+    let sides = acc.take_line_sides();
+    let split = |v: crate::VertexKey| {
+        let (_, p) = x.vertex_points().find(|(k, _)| *k == v).unwrap();
+        (p.x + 0.5 * run).abs() < zero && p.y.abs() < zero
+    };
+    let lying = sides.lying.iter().filter(|l| l.2 == low).count();
+    let into = sides
+        .leaving
+        .iter()
+        .filter(|((_, _, v, f, _), side)| *f == low && split(*v) && **side == Sign::Negative)
+        .count();
+    assert_eq!((lying, into), (2, 2), "of the two long edges");
+}
+
 /// **And where the edges are straight cubics**, at a sine of `10⁻³`. Split at
 /// the trim edge, a cubic's fragment starts within the band of the face and
 /// has its root five hundred zero bands along: `cross` answers the start's
@@ -290,51 +388,47 @@ fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
     }
 }
 
-/// **Where the run from a cubic fragment's start to its root is not read
-/// against the trim, the refusal says why, and blames no operand**: both
-/// solids are sound.
+/// **And wherever the cubic's root stands against the trim**: eight to ten
+/// zero bands from it at a sine of `5·10⁻³`, and at `10⁻⁴`, where the root
+/// is thousands of them along. The fragment past the trim starts on the edge
+/// and is read from there, so where its root stands moves nothing. Each
+/// result holds what the straight prism's does, and the three volumes add up.
 ///
-/// - At a sine of `5·10⁻³`, the root eight to ten zero bands along from the
-///   trim, the run's foot stands within the band's gap of it: that decision's
-///   escalation, with its margin.
-/// - At `10⁻⁴` the root's bracket leaves the zero band of the face beside
-///   the trim, and the walk of the run ends at its floor: unsettled.
-///
-/// Mutants, each red: a held run, and a run no piece of which places, read
-/// as a pose with no reading.
+/// Red where the root's own foot is placed against the trim: in band at
+/// some of the first, and unsettled at the last.
 #[test]
-fn a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand() {
-    use crate::boolean::BooleanError;
-    let read = |sine, over| {
-        let [a, b] = prism_over_a_trim_edge(sine, over, true);
-        [
-            crate::union(&a, &b, Tol::witness()),
-            crate::subtract(&a, &b, Tol::witness()),
-            crate::intersect(&a, &b, Tol::witness()),
-        ]
-        .map(|got| got.map(|_| ()))
-    };
-    // Rounding decides which of these poses the placement reads in band.
-    let near: Vec<_> = [8.0, 8.5, 9.0, 9.5, 10.0]
-        .into_iter()
-        .flat_map(|along| read(5e-3, 5e-3 * along))
-        .collect();
-    let in_band = |got: &Result<(), _>| matches!(got, Err(BooleanError::Escalated { .. }));
-    assert!(near.iter().any(in_band), "{near:?}");
-    assert!(
-        near.iter().all(|got| got.is_ok() || in_band(got)),
-        "{near:?}"
-    );
-    for got in read(1e-4, 0.5) {
+fn a_cubic_prism_builds_wherever_its_root_stands_against_the_trim() {
+    let volumes = |sine, over, cubic| {
+        let [a, b] = prism_over_a_trim_edge(sine, over, cubic);
+        let tol = Tol::witness();
+        let volume = |body: &crate::AtRestBody<f64>| {
+            let to = crate::test_support::resolution(1e-6);
+            let read = crate::mass_properties(body, tol, to).unwrap();
+            read.met().unwrap().volume
+        };
+        let of = |got: Result<crate::BooleanResult<f64>, crate::BooleanError>| match got {
+            Ok(crate::BooleanResult::Body(got)) => volume(&got.body),
+            got => panic!("sine {sine}, {over} over, cubic {cubic}: {:?}", got.err()),
+        };
+        let [union, less, common] = [
+            of(crate::union(&a, &b, tol)),
+            of(crate::subtract(&a, &b, tol)),
+            of(crate::intersect(&a, &b, tol)),
+        ];
+        let (a, b) = (volume(&a), volume(&b));
         assert!(
-            matches!(
-                got,
-                Err(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Floor,
-                    ..
-                })
-            ),
-            "at the floor: {got:?}"
+            (union + common - a - b).abs() < 1e-6,
+            "sine {sine}: the union"
+        );
+        assert!((less + common - a).abs() < 1e-6, "sine {sine}: the rest");
+        common
+    };
+    let near = [8.0, 8.5, 9.0, 9.5, 10.0].map(|along| (5e-3, 5e-3 * along));
+    for (sine, over) in near.into_iter().chain([(1e-4, 0.5)]) {
+        let (cubic, straight) = (volumes(sine, over, true), volumes(sine, over, false));
+        assert!(
+            (cubic - straight).abs() < 1e-6,
+            "sine {sine}, {over} over: {cubic} {straight}"
         );
     }
 }
@@ -479,15 +573,16 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
         answer,
         band(),
         (
-            &super::door_escalates,
+            &super::no_nappe,
             &|why| {
                 super::plane_refused(
                     why,
-                    |diag| BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::of_plane_coincidence(
+                    super::EdgeEnds::unnamed(),
+                    |margin| {
+                        super::AskedReading::of_plane_pose(
+                            margin,
                             super::super::DeclarationRead::Moot,
-                        ),
-                        diag,
+                        )
                     },
                     || BooleanError::TangencyUnsupported,
                 )
@@ -668,4 +763,1056 @@ fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings()
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// **A cubic prism finishes with a hair between two of its edges' knots, or
+/// from an edge's start to its first**: a knot span far shorter than the
+/// band leaves the edge no less an edge, and its caps' loops are read past
+/// it.
+///
+/// Red against: such a span read as a part of its edge that turns back
+/// (`geom_brep::curve_pair::parts_that_run_on`).
+#[test]
+fn a_cubic_prism_with_a_hair_of_a_knot_span_finishes() {
+    let tol = Tol::witness();
+    // The two long edges of the prism, straight and at one speed over
+    // `[from, 1]`, on cubics with the knots `inner` inside.
+    let built = |inner: &[f64], from: f64| {
+        let mut body = prism_z::<f64>(&[(-0.3, 0.1), (0.3, 0.1), (0.0, 0.4)], -0.3, 0.3, tol).body;
+        let ends = |body: &Body<f64>, edge| {
+            let curve = body.proven_edge(edge).certified().unwrap();
+            let (t0, t1) = curve.params();
+            [t0, t1].map(|t| curve.carrier().eval(t))
+        };
+        let long: Vec<_> = body
+            .edges()
+            .map(|(edge, _)| edge)
+            .filter(|&edge| {
+                let [p, q] = ends(&body, edge);
+                (q.x - p.x).abs() > 0.55
+            })
+            .collect();
+        assert_eq!(long.len(), 2);
+        for edge in long {
+            let [p, q] = ends(&body, edge);
+            let (s1, s2) = crate::readback::edge_sides(&body, edge).unwrap().surfaces();
+            let start = if from < 0.0 { -1.0 } else { 0.0 };
+            let knots = [&[start; 4], inner, &[1.0; 4]].concat();
+            let at = |t: f64| p + (q - p) * ((t - from) / (1.0 - from));
+            let net: Vec<_> = knots[1..knots.len() - 1]
+                .windows(3)
+                .map(|k| at((k[0] + k[1] + k[2]) / 3.0))
+                .collect();
+            let weights = vec![1.0; net.len()];
+            let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+            let carrier = geom::NurbsCurve3::new(knots, net, weights).unwrap();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(s1, s2),
+                    selector: geom_brep::CurveSelector::Witness(p + (q - p) * 0.5),
+                },
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                    carrier,
+                ))),
+                param_start: from,
+                param_end: 1.0,
+            };
+            body.set_edge_curve(edge, spec, tol).unwrap();
+        }
+        crate::finish(crate::Built::of(body), tol)
+    };
+    for d in [1e-8, 1e-10, 1e-13] {
+        let between = built(&[0.5, 0.5 + d], 0.0);
+        assert!(between.is_ok(), "{d:e} between: {:?}", between.err());
+        let before = built(&[0.0], -d);
+        assert!(before.is_ok(), "{d:e} before: {:?}", before.err());
+    }
+}
+
+/// A bar of triangular `section`, its first corner the ridge: from `start`
+/// along `e`, `length` long. The section's first axis is level, and its second
+/// is square to it and to the ridge.
+fn bar(start: Vec3<f64>, e: Vec3<f64>, section: [(f64, f64); 3], length: f64) -> Body<f64> {
+    use crate::test_support_fixtures as fixtures;
+    let level = Vec3::new(0.0, 0.0, 1.0).cross(e).normalize();
+    let up = e.cross(level);
+    let mut body = Body::<f64>::new();
+    fixtures::prism_ops(
+        &mut body,
+        &section,
+        (0.0, length),
+        |u, v, w| Point3::origin() + (start + level * u + up * v + e * w),
+        fixtures::FaceGeometry::Certified,
+        Tol::witness(),
+    );
+    fixtures::describe_as_intersections(&mut body, Tol::witness());
+    body
+}
+
+/// The volume of `got`, zero where it is empty; its refusal as it stands.
+fn held(
+    got: Result<crate::BooleanResult<f64>, crate::BooleanError>,
+) -> Result<f64, crate::BooleanError> {
+    Ok(got?.body().map_or(0.0, |got| {
+        let to = crate::test_support::resolution(1e-6);
+        let read = crate::mass_properties(&got.body, Tol::witness(), to).unwrap();
+        read.met().unwrap().volume
+    }))
+}
+
+/// A bar standing over the plane `z = 1`, its ridge from `x = from` to its
+/// line's crossing of that plane at `x = root`, both in zero bands, half a
+/// zero band over the plane at the start or, with `high` negative, under it.
+fn bar_over_the_plane(from: f64, root: f64, high: f64) -> Body<f64> {
+    let zero = band().zero();
+    let along = Vec3::new(root - from, 0.0, -0.5 * high);
+    bar(
+        Vec3::new(from * zero, 0.5, 1.0 + 0.5 * high * zero),
+        along.normalize(),
+        [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)],
+        0.3,
+    )
+}
+
+/// The union of a bar and the unit-high brick over `x` holds both volumes.
+#[track_caller]
+fn unites(bar: Body<f64>, x: (f64, f64), what: &str) {
+    let tol = Tol::witness();
+    let brick = crate::test_support_fixtures::brick(x, (0.0, 1.0), (0.0, 1.0), tol);
+    let [bar, brick] =
+        [bar, brick].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+    let union = held(crate::union(&bar, &brick, tol));
+    assert!(
+        union
+            .as_ref()
+            .is_ok_and(|v| (v - (x.1 - x.0) - 0.0045).abs() < 1e-5),
+        "{what}: {union:?}"
+    );
+}
+
+/// **A bar whose ridge rests in band on a brick's face and leaves over its
+/// side unites with the brick**: the bar stands over the face, its ridge
+/// starts inside the side `x = 0`, and its line crosses the face's plane past
+/// the side. The two bodies meet in the band alone, so the union holds both
+/// volumes.
+///
+/// The short piece of the ridge between its start and the side is recorded as
+/// lying in the face, and the result's ridge is one edge again, which leaves
+/// the plane. Red, a stale record, where an edge in a face is confirmed by its
+/// two ends; and from `15ε`, where the piece's middle is in the band of the
+/// side, where it is read at its middle alone.
+#[test]
+fn a_ridge_resting_on_a_face_beside_its_side_unites_with_the_brick() {
+    for from in [50.0, 15.0] {
+        for high in [1.0, -1.0] {
+            let bar = bar_over_the_plane(from, -50.0, high);
+            unites(bar, (0.0, 1.0), &format!("from {from}, {high}"));
+        }
+    }
+}
+
+/// **And with a wall so thin that the ridge is in the band of a side all the
+/// way across it**: the wall is `19ε` thick, and the ridge crosses both its
+/// sides at a right angle.
+///
+/// Red where the piece between them is placed by its middle alone, in the
+/// sweep or in the record's confirmation.
+#[test]
+fn a_ridge_resting_across_a_thin_wall_unites_with_it() {
+    for high in [1.0, -1.0] {
+        let bar = bar_over_the_plane(100.0, -50.0, high);
+        unites(bar, (0.0, 19.0 * band().zero()), &format!("{high}"));
+    }
+}
+
+/// A bar whose ridge starts beside the corner of a wedge's top, in band of
+/// the top's plane, and a wedge whose corner is an upright edge at the origin.
+struct OverACorner {
+    /// The way the ridge heads, an angle in the top's plane.
+    heading: f64,
+    /// How far along itself the ridge passes the corner, and how far to the
+    /// left of it (right, negative), in zero bands.
+    corner: (f64, f64),
+    /// How far along itself its line crosses the top's plane, in zero bands.
+    /// It starts half a zero band over the plane, or `under` it.
+    root: f64,
+    under: bool,
+    /// The bar's section, a ridge and two corners `0.2` off it: the first's
+    /// angle, and the second's past it.
+    section: (f64, f64),
+    /// The wedge's first side's angle, and its second's past it.
+    wedge: (f64, f64),
+}
+
+/// The bar and the wedge, finished; with `cubic`, the bar's three long edges
+/// are stated as cubics.
+fn over_a_corner(pose: &OverACorner, cubic: bool) -> [crate::AtRestBody<f64>; 2] {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let at = |turn: f64, r: f64| (r * turn.cos(), r * turn.sin());
+    let two = |(first, past): (f64, f64), r| [(0.0, 0.0), at(first, r), at(first + past, r)];
+    let (x, y) = at(pose.heading, 1.0);
+    let (ahead, left) = (Vec3::new(x, y, 0.0), Vec3::new(-y, x, 0.0));
+    let up = Vec3::new(0.0, 0.0, if pose.under { -0.5 } else { 0.5 });
+    let start = ahead * (-pose.corner.0 * zero) + left * (pose.corner.1 * zero);
+    let along = (ahead - up / pose.root).normalize();
+    let start = start + Vec3::new(0.0, 0.0, 0.5) + up * zero;
+    let mut bar = bar(start, along, two(pose.section, 0.2), 0.31);
+    if cubic {
+        assert_eq!(state_as_cubics(&mut bar, along), 3, "the bar's long edges");
+    }
+    let wedge = prism_z::<f64>(&two(pose.wedge, 0.6), -0.5, 0.5, tol).body;
+    [bar, wedge].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"))
+}
+
+/// **Every operation on a bar and a wedge whose corner its ridge passes holds
+/// what clipping the two convex bodies by half-spaces gives**, computed apart
+/// from the kernel: the volumes of the bar, the wedge and their common part.
+///
+/// - The ridge passes over a side about where its line crosses the top's
+///   plane, on into the wedge. Red where no joined run is read against the
+///   boundary: the operations refuse in the band's gap
+///   (`Coincidence(VertexOnFace)`). At `ε = 1e-6` the bar's sectors read in
+///   the gap, and an operation may refuse so.
+/// - The ridge crosses the wedge near its corner, `19ε` from side to side.
+///   Red where that piece is placed by its middle alone, which is in the band
+///   of a side.
+/// - The ridge, a cubic, passes the corner at `0.56ε`, so the wedge's top edge
+///   ends on it. Red where an edge that a joined run's end is on is read over
+///   the whole of the run.
+/// - The ridge crosses its plane as it passes the corner at `0.8ε`, so the
+///   wedge's side edge starts on it and leaves at an angle. Red at the least
+///   `ε`, for the wedge less the bar, where an edge that leaves the one its end
+///   is on is not shown clear of it before some point of it is decided so.
+/// - The ridge, a cubic, starts `29ε` beside a side it runs along. Red at the
+///   least `ε` where only the pair's own pass can show that side clear: it
+///   leaves the few hundred `ε` of the cubic open.
+#[test]
+fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
+    let onto_a_side = OverACorner {
+        heading: 1.49,
+        corner: (80.0, 53.3),
+        root: 98.1,
+        under: true,
+        section: (-1.11, 1.79),
+        wedge: (0.84, 1.85),
+    };
+    let across = OverACorner {
+        heading: -0.3693,
+        corner: (127.155, 37.68),
+        root: 207.6,
+        under: true,
+        section: (-0.777, 1.9),
+        wedge: (1.99, 0.3496),
+    };
+    let at_the_corner = OverACorner {
+        heading: 0.18,
+        corner: (200.1784, -0.56),
+        root: 143.6,
+        under: true,
+        section: (-1.99, 2.26),
+        wedge: (1.3, 1.42),
+    };
+    let past_the_corner = OverACorner {
+        heading: -1.741_04,
+        corner: (167.532, -0.825_45),
+        root: 165.111,
+        under: true,
+        section: (-2.355_29, 0.493_326),
+        wedge: (-1.242_015, 0.377_638),
+    };
+    let beside_a_side = OverACorner {
+        heading: -0.502_66,
+        corner: (160.306, -34.6757),
+        root: 243.121,
+        under: true,
+        section: (2.4, 1.98),
+        wedge: (-0.118_836, 2.792_53),
+    };
+    for (what, pose, cubic, [ours, theirs, common]) in [
+        (
+            "onto a side",
+            onto_a_side,
+            false,
+            [0.006_051_640, 0.173_029_537, 0.003_205_541],
+        ),
+        ("across", across, false, [0.005_867_061, 0.061_653_966, 0.0]),
+        (
+            "at the corner",
+            at_the_corner,
+            true,
+            [0.004_784_867, 0.177_957_317, 0.000_154_126],
+        ),
+        (
+            "past the corner",
+            past_the_corner,
+            false,
+            [0.002_936_059, 0.066_370_668, 0.0],
+        ),
+        (
+            "beside a side",
+            beside_a_side,
+            true,
+            [0.005_688_115, 0.061_563_085, 0.0],
+        ),
+    ] {
+        let [bar, wedge] = over_a_corner(&pose, cubic);
+        let tol = Tol::witness();
+        let mut built = vec![
+            (
+                "union",
+                crate::union(&bar, &wedge, tol),
+                ours + theirs - common,
+            ),
+            (
+                "subtract",
+                crate::subtract(&bar, &wedge, tol),
+                ours - common,
+            ),
+            ("intersect", crate::intersect(&bar, &wedge, tol), common),
+        ];
+        // A cubic edge is not split at another body's vertex.
+        if !cubic {
+            let less = crate::subtract(&wedge, &bar, tol);
+            built.push(("the wedge less it", less, theirs - common));
+        }
+        for (op, got, owed) in built {
+            let got = held(got);
+            let in_band = what == "onto a side"
+                && band().zero() > 1e-7
+                && matches!(got, Err(crate::BooleanError::Escalated(..)));
+            assert!(
+                in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+                "{what}, {op}: {got:?}, not {owed}"
+            );
+        }
+    }
+}
+
+/// A unit brick beside a bar whose ridge goes `long` from `start`, `along`,
+/// with a record that the ridge lies in the brick's top, finished.
+fn with_a_record_of_its_ridge(
+    ridge: (Vec3<f64>, Vec3<f64>, f64),
+) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
+    let unit = (0.0, 1.0);
+    let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+    beside_with_a_record_of_its_ridge(brick, ridge)
+}
+
+/// `body` beside a bar whose ridge goes `long` from `start`, `along`, with a
+/// record that the ridge lies in `body`'s one top, finished.
+fn beside_with_a_record_of_its_ridge(
+    mut body: Body<f64>,
+    (start, along, long): (Vec3<f64>, Vec3<f64>, f64),
+) -> Result<crate::AtRestBody<f64>, crate::NotFinished> {
+    use crate::boolean::Cell;
+    let tol = Tol::witness();
+    let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], long);
+    let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+    crate::graft_disjoint_all_keyed(&mut body, &bar).unwrap();
+    let at = |v, q: Vec3<f64>| {
+        let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+        (p - (Point3::origin() + q)).norm() < 1e-9
+    };
+    let ridge = body.edges().map(|(k, _)| k).find(|&k| {
+        let (a, b) = crate::query::edge_ends(&body, k);
+        let stop = start + along * long;
+        at(a, start) && at(b, stop) || at(b, start) && at(a, stop)
+    });
+    let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
+    let record = crate::Cited::new(pair, crate::Cites::decided(0));
+    let records: crate::ContactRecords = [record].into_iter().collect();
+    crate::finish(crate::Built::of(body).recording(records), tol)
+}
+
+/// **An edge that crosses a face's plane inside the face lies in no face**:
+/// a bar's ridge goes `0.2` m into a brick at a sine of `0.1`, both its ends
+/// decided off the plane, and a record says that the ridge lies in the
+/// brick's top. The gate refuses that record.
+///
+/// Red where a record is confirmed by the run of an edge within the band of
+/// the plane, whatever the edge does past that run: the two solids stand in
+/// each other, and the body is finished.
+#[test]
+fn a_record_that_an_edge_piercing_a_face_lies_in_it_is_refused() {
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.5, 0.5, 1.0) - along * 0.2;
+    let got = with_a_record_of_its_ridge((start, along, 0.4));
+    assert!(got.is_err(), "finished, with one solid 2 cm into the other");
+}
+
+/// **A run that leaves the side its end is on, and meets it again farther
+/// on, is not read as meeting nothing**: a cubic starts in band of a brick's
+/// top, `0.4ε` beside the side `y = 0`, goes `29ε` from it, and comes back
+/// over it `10⁴ε` along at a sine of `10⁻²`, a thousand `ε` before it crosses
+/// the top's plane. It meets the side there, or refuses.
+///
+/// Red, `NoInterior`, where the side is shown clear of the run from the last
+/// point decided clear of it on the way back to the end
+/// (`face_reading::Beside::misses`): the run crosses the side between the two.
+#[test]
+fn a_run_that_comes_back_to_its_ends_side_is_not_read_as_missing_it() {
+    use super::{SpanVerdict, wall_crossing};
+    use crate::boolean::{BooleanError, Operand};
+    let tol = Tol::witness();
+    let zero = band().zero();
+    let brick =
+        crate::test_support_fixtures::brick::<f64>((-0.5, 0.5), (0.0, 1.0), (0.0, 1.0), tol);
+    let top = crate::test_support_fixtures::face_facing(&brick, 1.0);
+    let plane = brick.face(top).unwrap().surface().unwrap().clone();
+    // How far off the side it goes, where it is back, its root, its height
+    // over the plane and its start's distance from the side, in zero bands.
+    let mut missed = Vec::new();
+    for (off, back, root, high, beside) in [
+        (29.3, 10106.0, 11129.0, -0.91, -0.40),
+        (-15.0, 6926.0, 7581.0, 0.67, 0.31),
+        (23.2, 22020.0, 23751.0, -0.71, -0.15),
+    ] {
+        let long: f64 = 30.0 * root;
+        // `y = beside + 4·off·(s/back)(1 − s/back)`, as a cubic.
+        let (first, second) = (
+            4.0 * off * long / back,
+            -4.0 * off * f64::powi(long / back, 2),
+        );
+        let y = [
+            0.0,
+            first / 3.0,
+            (2.0 * first + second) / 3.0,
+            first + second,
+        ];
+        let net = [3_u8, 2, 1, 0].map(|k| {
+            let t = f64::from(k) / 3.0;
+            let (x, z) = (long * t, high * (1.0 - long * t / root));
+            Point3::new(
+                x * zero,
+                (beside + y[usize::from(k)]) * zero,
+                1.0 + z * zero,
+            )
+        });
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+        let cubic = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        let got = wall_crossing(
+            &brick,
+            top,
+            Operand::B,
+            &plane,
+            &geom::Curve3::Nurbs(std::sync::Arc::new(cubic)),
+            0.0,
+            1.0,
+            super::EdgeEnds::unnamed(),
+            band(),
+            &super::door_escalates,
+        );
+        let met = 1.0 - back / long;
+        match got {
+            Ok(SpanVerdict::Pierce { t, .. }) if (t - met).abs() < 0.02 * back / long => {}
+            Ok(SpanVerdict::Unsettled) | Err(BooleanError::Escalated(..)) => {}
+            got => missed.push(format!("back at {back}: {got:?}")),
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// **A bar whose ridge runs in band over a slot in a plate is parted by it**: the
+/// ridge starts in band of the plate's top, runs over the slot,
+/// `143ε` wide, and crosses the plate's plane past it; one piece of it that a
+/// face holds is in the band of a side at its middle. What the two have in
+/// common builds, and what the bar has beside it, and the two make the bar up.
+///
+/// At `ε = 1e-6` the bar's sectors read in the gap, and an operation may refuse
+/// so.
+///
+/// Red where the census places a piece of an edge lying in a face by its middle
+/// alone.
+#[test]
+fn a_ridge_over_a_slot_is_parted_with_nothing_lost() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let heading = 0.477_701_f64;
+    let ahead = Vec3::new(heading.cos(), heading.sin(), 0.0);
+    let start = ahead * (-37.6103 * zero) + Vec3::new(0.0, 0.0, 0.5 - 0.425_174 * zero);
+    let along = (ahead + Vec3::new(0.0, 0.0, 0.425_174 / 133.994)).normalize();
+    let at = |turn: f64| (0.2 * turn.cos(), 0.2 * turn.sin());
+    let section = [(0.0, 0.0), at(-1.199_84), at(-0.630_845)];
+    let bar = bar(start, along, section, 0.31);
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let half = (-0.5, 0.5);
+    let slot = brick((-0.3, 0.3), (0.0, 143.329 * zero), (-0.7, 0.7), tol);
+    let [bar, plate, slot] = [bar, brick(half, half, half, tol), slot]
+        .map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+    let plate = crate::subtract(&plate, &slot, tol).unwrap();
+    let plate = plate.body().unwrap().body.clone();
+    let read = crate::mass_properties(&bar, tol, crate::test_support::resolution(1e-6));
+    let whole = read.unwrap().met().unwrap().volume;
+    let parts = [
+        held(crate::intersect(&bar, &plate, tol)),
+        held(crate::subtract(&bar, &plate, tol)),
+    ];
+    let in_band = |got: &Result<f64, _>| matches!(got, Err(crate::BooleanError::Escalated(..)));
+    if zero > 1e-7 && parts.iter().any(in_band) {
+        return;
+    }
+    let [Ok(common), Ok(less)] = parts else {
+        panic!("{parts:?}");
+    };
+    assert!(common > 1e-5 && (common + less - whole).abs() < 1e-5);
+}
+
+/// **Nor does an edge that dives into a face beside its side**: the ridge
+/// starts half a zero band over a brick's top, `0.1` m inside the side
+/// `x = 1`, and goes on at a sine of `0.1` out through that side, a centimetre
+/// beneath the top. The gate refuses a record that it lies in the top.
+///
+/// Red where the edge is held to dive only over a cell whose middle the face
+/// holds: nothing cuts this one at the side, which it passes far beneath the
+/// boundary, so its middle is past the side.
+#[test]
+fn a_record_of_an_edge_that_dives_in_beside_a_side_is_refused() {
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.9, 0.5, 1.0 + 0.5 * band().zero());
+    let got = with_a_record_of_its_ridge((start, along, 0.4));
+    assert!(got.is_err(), "finished, with one solid through the other");
+}
+
+/// **Nor does an edge that rests on one part of a face and dives into another**:
+/// a brick with a slot in its top, `100ε` wide, and a ridge that starts half a
+/// zero band over the top, rests on it for a centimetre, passes the slot, and
+/// goes `40ε` into the brick past it. The gate refuses a record that it lies in
+/// the top.
+///
+/// Red where the edge is held for the part that rests, whatever it does over the
+/// rest of the face: nothing else in the body is found, and it is finished with
+/// one solid in the other.
+#[test]
+fn a_record_of_an_edge_that_rests_and_then_dives_in_is_refused() {
+    use crate::ValidationError as Finding;
+    let (tol, zero) = (Tol::witness(), band().zero());
+    // The slot runs out of the brick at one end, so that the top is one face.
+    let plan = [
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.5 + 100.0 * zero, 1.0),
+        (0.5 + 100.0 * zero, 0.2),
+        (0.5, 0.2),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let slotted = crate::test_support_fixtures::prism_z::<f64>(&plan, 0.0, 1.0, tol).body;
+    let start = Vec3::new(0.49, 0.6, 1.0 + 0.5 * zero);
+    let along = Vec3::new(1.0, 0.0, -100.0 * zero).normalize();
+    let refused = beside_with_a_record_of_its_ridge(slotted, (start, along, 0.4));
+    let refused = refused.expect_err("finished, with one solid in the other");
+    let stale = |f: &Finding| matches!(f, Finding::StaleContactDeclaration { .. });
+    assert!(refused.as_slice().iter().any(stale), "{refused:?}");
+}
+
+/// **An edge in band beneath a face where it leaves the face, or where it
+/// ends, is neither confirmed nor stale**: the ridge starts half a zero band
+/// over a brick's top and goes down. Over the side `x = 1` it is on the plane,
+/// in band beneath it, or decided beneath it: its record is confirmed, refused
+/// in band, or stale. A ridge that ends over the top in band beneath it is
+/// refused in band, and so is one that is in band over it throughout.
+///
+/// Red where the edge is read on past the place where it is decided off the
+/// plane: the middle of what is beneath stands for the ridge that leaves
+/// beneath, and is past the side.
+#[test]
+fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
+    use crate::ValidationError as Finding;
+    let zero = band().zero();
+    let said = |ridge| {
+        let Err(refused) = with_a_record_of_its_ridge(ridge) else {
+            return [false; 2];
+        };
+        let any = |is: fn(&Finding) -> bool| refused.as_slice().iter().any(is);
+        [
+            any(|f| matches!(f, Finding::StaleContactDeclaration { .. })),
+            any(|f| matches!(f, Finding::CensusEscalated { .. })),
+        ]
+    };
+    let over_a_side = |depth: f64| {
+        let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+        let back = 10.0 * (0.5 + depth) * zero;
+        let start = Vec3::new(1.0 - back, 0.5, 1.0 + 0.5 * zero);
+        said((start, along, 0.4))
+    };
+    assert!(!over_a_side(0.6)[0], "it leaves on the plane");
+    assert_eq!(over_a_side(5.0), [false, true], "it leaves in band");
+    assert!(over_a_side(40.0)[0], "it leaves beneath");
+    let start = Vec3::new(0.3, 0.5, 1.0 + 0.5 * zero);
+    let along = Vec3::new(0.4, 0.0, -5.5 * zero).normalize();
+    assert_eq!(said((start, along, 0.4)), [false, true], "it ends in band");
+    let level = (
+        Vec3::new(0.3, 0.5, 1.0 + 5.0 * zero),
+        Vec3::new(1.0, 0.0, 0.0),
+        0.4,
+    );
+    assert_eq!(said(level), [false, true], "it is in band throughout");
+}
+
+/// **A record that an edge touching a face at a point lies in it is stale, and
+/// not in band**: a ridge stands on a brick's top, or half a zero band over or
+/// beneath it, and leaves the top, steeply or at a slight angle, up or down, with
+/// its foot well inside the top or on its side `x = 1`, along the side or a few
+/// degrees off it. The carry asks this of
+/// edges that only touch a face, and refuses the operation where it isn't
+/// answered.
+///
+/// Where the ridge goes out over a second side in band of the plane, whether it
+/// rests from side to side is in band, and its record is refused so. One with its
+/// foot beside the side in its band is stale where it is steep: whether the side
+/// cuts it is not decided, and it is on the plane for no length either way.
+///
+/// Red where such an edge is asked how long it stays near the plane, or where
+/// what is near it lies, and not whether it is on the plane at both ends of
+/// what a side cuts off.
+#[test]
+fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
+    use crate::{EntityId, ValidationError as Finding};
+    let zero = band().zero();
+    let from = |y: f64, sine: f64, (across, on): (f64, f64), (past, over): (f64, f64)| {
+        let level = (1.0 - sine * sine).sqrt() / f64::hypot(across, on);
+        let along = Vec3::new(across * level, on * level, sine);
+        let start = Vec3::new(1.0 + past, y, 1.0 + over * zero);
+        let Err(refused) = with_a_record_of_its_ridge((start, along, 0.4)) else {
+            return [false; 2];
+        };
+        let any = |is: fn(&Finding) -> bool| refused.as_slice().iter().any(is);
+        [
+            any(|f| matches!(f, Finding::StaleContactDeclaration { .. })),
+            any(|f| {
+                matches!(
+                    f,
+                    Finding::CensusEscalated {
+                        a: EntityId::Edge(_),
+                        b: EntityId::Face(_),
+                        ..
+                    }
+                )
+            }),
+        ]
+    };
+    let said = |sine, way, foot| from(0.3, sine, way, foot);
+    let inside = (-0.6, 0.0);
+    for (sine, way, foot) in [
+        (0.11, (1.0, 0.0), inside),
+        (0.19, (1.0, 0.0), inside),
+        (0.21, (1.0, 0.0), inside),
+        (0.98, (-1.0, 0.0), (0.0, 0.0)),
+        (0.3, (-1.0, 0.0), (0.0, 0.5)),
+        (0.05, (0.0, 1.0), (0.0, 0.0)),
+        (-0.05, (0.0, 1.0), (0.0, 0.0)),
+        (0.03, (0.3, 1.0), (0.0, 0.0)),
+        (0.03, (-0.2, 1.0), (0.0, 0.0)),
+        (0.09, (1.0, 0.0), inside),
+        (0.001, (1.0, 0.0), inside),
+    ] {
+        assert_eq!(
+            said(sine, way, foot),
+            [true, false],
+            "{sine} {way:?} {foot:?}"
+        );
+    }
+    // Up through the plane at the side: half of its stretch is over the top.
+    let past = (0.1 * (1.0 - 0.15_f64.powi(2)).sqrt(), -0.015 / zero);
+    assert_eq!(
+        said(0.15, (-1.0, 0.0), past),
+        [true, false],
+        "over the side"
+    );
+    let beside = said(0.98, (0.1, 1.0), (-5.0 * zero, 0.0));
+    assert_eq!(beside, [true, false], "beside the side in its band");
+    // From the side `x = 1` in, and out over the side `y = 1` where it is `up`
+    // zero bands over the plane.
+    let over_another = |up: f64| {
+        let ahead = f64::hypot(0.2, 1.0) / (1.0 - 0.03_f64.powi(2)).sqrt();
+        from(
+            1.0 - up * zero / (0.03 * ahead),
+            0.03,
+            (-0.2, 1.0),
+            (0.0, 0.0),
+        )
+    };
+    for up in [2.0, 5.0, 9.0] {
+        assert_eq!(
+            over_another(up),
+            [false, true],
+            "over a second side, {up} up"
+        );
+    }
+}
+
+/// **A shallow ridge flush with a box's side is carried through a union that
+/// merges the face it crosses**: the ridge lies in the box's side `y = 1`, goes
+/// up along it, and crosses the box's bottom edge there. A tall slab across the
+/// box, flush with its bottom, takes that edge's record to the merged bottom,
+/// and the carry asks whether the ridge lies in it: it touches it at a point of
+/// its side, or at the corner where the slab's side `x = 0.4` leaves it. The
+/// union builds, with the ridge's bar beside both.
+///
+/// Red, `CarryRefused`, where the ridge near that point is placed by its
+/// distance in space from the side below it (a sine of `0.05`), and where each
+/// half of its stretch there is a length in band (`0.15`). Red at the corner
+/// (`0.08`) where the ridge is held to rest beside it: the finished union is
+/// refused, as if the slab's bottom went through the bar at the ridge.
+#[test]
+fn a_shallow_ridge_flush_with_a_side_is_carried_through_a_union() {
+    carried_flush_with_a_side(&[(0.05, 0.65, 0.06), (0.15, 0.65, 0.06)]);
+}
+
+/// The corner of [`a_shallow_ridge_flush_with_a_side_is_carried_through_a_union`].
+#[test]
+fn a_shallow_ridge_flush_with_a_side_is_carried_past_a_slabs_corner() {
+    carried_flush_with_a_side(&[(0.08, 0.4, 0.005)]);
+}
+
+/// The unions of [`a_shallow_ridge_flush_with_a_side_is_carried_through_a_union`],
+/// for each sine of the ridge, where it crosses, and how high its bar stands
+/// over it.
+fn carried_flush_with_a_side(poses: &[(f64, f64, f64)]) {
+    use crate::test_support_fixtures::brick;
+    let tol = Tol::witness();
+    for &(sine, at, top) in poses {
+        let along = Vec3::new(1.0, 0.0, sine).normalize();
+        let bottom = 1.0;
+        let start = Vec3::new(at - 0.15, 1.0, bottom - 0.15 * sine);
+        let section = [(0.0, 0.0), (-0.1, top), (-0.1, -0.1)];
+        let bar = bar(start, along, section, 0.5);
+        let block = brick::<f64>((-0.5, 1.3), (1.0, 1.6), (bottom, 2.2), tol);
+        let slab = brick::<f64>((0.2, 0.4), (-1.0, 3.0), (bottom, 2.5), tol);
+        let [bar, block, slab] =
+            [bar, block, slab].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        let both = crate::union(&block, &bar, tol).unwrap();
+        let all = held(crate::union(&both.body().unwrap().body, &slab, tol));
+        // Where the ridge crosses at the slab's side, the bar's top is over the
+        // bottom a little before that: a wedge of the bar is in the slab too.
+        let lap = if at > 0.4 {
+            0.0
+        } else {
+            0.1 * top.powi(2) * (1.0 + sine * sine) / (6.0 * sine)
+        };
+        let owed =
+            1.8 * 0.6 * 1.2 + 0.2 * 4.0 * 1.5 - 0.2 * 0.6 * 1.2 + 0.5 * 0.05 * (top + 0.1) - lap;
+        assert!(
+            all.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-9),
+            "{sine}: {all:?}, not {owed}"
+        );
+    }
+}
+
+/// **A thin bar that rests on one arm of a plate and goes down between its two
+/// arms and under the other unites with it**: the plate is `2` mm thick, the
+/// bar's ridge rests on the near arm for `20ε`, leaves over its side, and
+/// passes `4` mm under the far arm's top, the bar `0.6` mm high. The two meet in
+/// the band alone, so the union holds both volumes.
+///
+/// At `ε = 1e-6` the operation may refuse in band.
+///
+/// Red, a stale record, where the ridge is held to dive into the face by a cell
+/// of it that starts at the near arm's side, is beneath the plane at its end,
+/// and has its middle under the far arm.
+#[test]
+fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let along = Vec3::new(1.0, 0.0, -0.05).normalize();
+    let section = [(0.0, 0.0), (0.0004, 0.0006), (-0.0004, 0.0006)];
+    for high in [0.5, 0.9] {
+        let start = Vec3::new(0.3, 0.5, 1.0 + high * zero);
+        let bar = bar(start, along, section, 0.28);
+        let (near, far) = (0.3 + 20.0 * zero, 0.38);
+        let outline = [
+            (0.0, 0.0),
+            (1.5, 0.0),
+            (1.5, 1.0),
+            (far, 1.0),
+            (far, 0.2),
+            (near, 0.2),
+            (near, 1.0),
+            (0.0, 1.0),
+        ];
+        let plate = prism_z::<f64>(&outline, 0.998, 1.0, tol).body;
+        let [bar, plate] =
+            [bar, plate].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+        let both = volume(&bar) + volume(&plate);
+        let got = held(crate::union(&bar, &plate, tol));
+        let in_band = zero > 1e-7 && matches!(got, Err(crate::BooleanError::Escalated(..)));
+        assert!(
+            in_band || got.as_ref().is_ok_and(|v| (v - both).abs() < 1e-9),
+            "{high}: {got:?}"
+        );
+    }
+}
+
+/// A finished prism over `plan`, given at `z = 1`, between two heights; a point
+/// of it moves by `lean` for each unit it stands over that.
+fn leaning(plan: &[(f64, f64)], z: (f64, f64), lean: (f64, f64)) -> crate::AtRestBody<f64> {
+    use crate::test_support_fixtures as fixtures;
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let place = |x, y, z| Point3::new(x + lean.0 * (z - 1.0), y + lean.1 * (z - 1.0), z);
+    let faces = fixtures::FaceGeometry::Certified;
+    fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
+    fixtures::describe_as_intersections(&mut body, tol);
+    crate::finish(crate::Built::of(body), tol).expect("finished")
+}
+
+/// The corners of the rectangle over `x` and `y`.
+fn rectangle(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
+    [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+/// The union of `members`, joined in turn.
+#[track_caller]
+fn joined(members: &[&crate::AtRestBody<f64>], what: &str) -> crate::AtRestBody<f64> {
+    let mut at = members[0].clone();
+    for (step, member) in members.iter().enumerate().skip(1) {
+        at = match crate::union(&at, member, Tol::witness()) {
+            Ok(crate::BooleanResult::Body(got)) => got.body,
+            got => panic!("{what}, step {step}: {:?}", got.err()),
+        };
+    }
+    at
+}
+
+/// The volume of `body`.
+fn volume(body: &crate::AtRestBody<f64>) -> f64 {
+    let to = crate::test_support::resolution(1e-6);
+    let read = crate::mass_properties(body, Tol::witness(), to);
+    read.unwrap().met().unwrap().volume
+}
+
+/// The members of [`a_record_carried_past_a_leaning_riser_refuses_no_union`]:
+/// a wall, a diamond with an edge in the wall's front, and a bar across the
+/// wall, their sides at `sine` to the level, leaning `along` the seam for each
+/// `across` it. And that lean.
+fn about_a_leaning_riser(
+    sine: f64,
+    (along, across): (f64, f64),
+) -> ([crate::AtRestBody<f64>; 3], (f64, f64)) {
+    let far = (1.0 - sine * sine).sqrt() / sine / f64::hypot(along, across);
+    let lean = (far * along, far * across);
+    let wall = leaning(&rectangle((-0.5, 1.3), (1.0, 1.6)), (0.5, 2.7), lean);
+    let diamond = [(0.9, 0.8), (0.75, 1.0), (0.6, 0.8), (0.75, 0.6)];
+    let diamond = leaning(&diamond, (0.47, 1.03), lean);
+    let bar = leaning(&rectangle((0.2, 0.4), (-1.0, 3.0)), (0.5, 3.0), lean);
+    ([wall, diamond, bar], lean)
+}
+
+/// **A record carried through a union does not refuse it for an edge that goes
+/// through a face's plane at the face's side**: a wall whose front leans, a
+/// diamond whose edge lies in that front, and a bar across the wall. The
+/// diamond's edge passes the plane of the wall's bottom where that bottom ends.
+/// The members are upright ones sheared, which moves no volume, so what they
+/// fill is known apart from the kernel. The walls lean straight across the seam.
+///
+/// Red, `CarryRefused`, where the edge's stretch on the plane is asked its
+/// length, each of the two parts that the side cuts it into being in band.
+#[test]
+fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
+    unites_about_a_leaning_riser(0.15, (0.0, -1.0));
+}
+
+/// **And where the walls lean along the seam too**, so that the edge passes the
+/// plane at 18 degrees to the side that ends the bottom.
+///
+/// Red there as well; and where the part over the bottom is held to rest there:
+/// the finished union is refused for its sides.
+#[test]
+fn a_record_carried_past_a_riser_that_leans_along_its_seam_refuses_no_union() {
+    unites_about_a_leaning_riser(0.05, (-3.0, -1.0));
+}
+
+/// The members of [`about_a_leaning_riser`] unite, and hold the volume that they
+/// hold upright.
+#[track_caller]
+fn unites_about_a_leaning_riser(sine: f64, lean: (f64, f64)) {
+    let ([wall, diamond, bar], _) = about_a_leaning_riser(sine, lean);
+    let got = volume(&joined(&[&diamond, &wall, &bar], "the riser"));
+    // The bar goes through the wall, and the diamond meets neither inside.
+    let owed = 1.8 * 0.6 * 2.2 + 0.2 * 4.0 * 2.5 - 0.2 * 0.6 * 2.2 + 0.06 * 0.56;
+    assert!((got - owed).abs() < 1e-5, "{got}, not {owed}");
+}
+
+/// **And with a stepped plate among the members, at more leans and in more
+/// orders**: at 3 degrees to the side that ends the bottom, where the edge's
+/// place on the plane is in the band of that side; and at 18.
+#[test]
+fn a_stepped_plate_joins_about_a_leaning_riser_in_any_order() {
+    let tol = Tol::witness();
+    let pocket = [
+        (-1.0, -1.0),
+        (2.0, -1.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 1.5),
+        (-1.0, 1.5),
+    ];
+    // The walls' sine, and how far they lean along the seam and across it.
+    for (sine, along, across) in [
+        (0.15, 0.0, -1.0),
+        (0.1, 20.0, 1.0),
+        (0.05, 20.0, -1.0),
+        (0.1, -3.0, 1.0),
+        (0.05, -3.0, -1.0),
+    ] {
+        let ([wall, diamond, bar], lean) = about_a_leaning_riser(sine, (along, across));
+        let whole = leaning(&rectangle((0.0, 3.0), (0.0, 2.0)), (0.0, 2.0), lean);
+        let plate = match crate::subtract(&whole, &leaning(&pocket, (1.0, 3.0), lean), tol) {
+            Ok(crate::BooleanResult::Body(got)) => got.body,
+            got => panic!("the plate: {:?}", got.err()),
+        };
+        for order in [
+            [&wall, &diamond, &bar, &plate],
+            [&diamond, &wall, &bar, &plate],
+            [&plate, &wall, &bar, &diamond],
+        ] {
+            let what = format!("{sine} {along} {across}");
+            let got = volume(&joined(&order, &what));
+            assert!((got - 12.7238).abs() < 1e-5, "{what}: {got}");
+        }
+    }
+}
+
+/// A prism that lies by an edge on the front of a ramp of 5 degrees, the ramp,
+/// and a bar of the same lean through both: the members of
+/// [`an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there`].
+/// And their lean.
+fn on_a_ramps_front() -> ([crate::AtRestBody<f64>; 3], (f64, f64)) {
+    let lean = (0.0, 1.0 / 5.0_f64.to_radians().tan());
+    let prism = [(1.2, 0.2), (1.35, 0.0), (1.5, 0.2), (1.35, 0.4)];
+    let prism = leaning(&prism, (0.45, 1.15), lean);
+    let ramp = rectangle((1.2, 2.4), (-0.6, 0.0));
+    let ramp = leaning(&ramp, (0.5, 1.6), lean);
+    let bar = leaning(&rectangle((1.0, 1.5), (-1.3, 1.4)), (0.5, 1.5), lean);
+    ([prism, ramp, bar], lean)
+}
+
+/// A block over half the prism of [`on_a_ramps_front`].
+fn over_half_the_prism() -> crate::AtRestBody<f64> {
+    let plan = rectangle((1.35, 1.6), (-6.4, -5.6));
+    leaning(&plan, (0.3, 0.9), (0.0, 0.0))
+}
+
+/// **An edge that only ends on a face's corner, at a slight angle, is not
+/// recorded as lying in that face**: a prism lies by an edge on the front of a
+/// ramp of 5 degrees, and a bar of the same lean goes through both. What a block
+/// over half the prism has in common with the result is then asked for; its
+/// volume is that of the members' level slices, summed apart from the kernel.
+///
+/// Red, `CarryRefused`, where the prism's edge beneath the ramp, which is
+/// within the zero of its bottom's plane for some `11ε` before it ends at a
+/// corner of that bottom, takes a record that it lies there: the next operation
+/// refuses on it.
+#[test]
+fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
+    let ([prism, ramp, bar], _) = on_a_ramps_front();
+    let at = joined(&[&prism, &ramp, &bar], "the ramp");
+    let common = held(crate::intersect(
+        &at,
+        &over_half_the_prism(),
+        Tol::witness(),
+    ));
+    let near = |v: &f64| (v - 0.014_095_33).abs() < 1e-6;
+    assert!(common.as_ref().is_ok_and(near), "{common:?}");
+}
+
+/// **And with a shorter ramp in the first and a block at their foot**: the
+/// block over half the prism joins the result, is cut from it and is met with
+/// it, and the three volumes agree.
+#[test]
+fn an_edge_that_ends_on_a_ramps_corner_leaves_the_next_operation_whole() {
+    let tol = Tol::witness();
+    let ([prism, ramp, bar], lean) = on_a_ramps_front();
+    let shorter = leaning(&rectangle((1.2, 1.9), (-0.6, 0.0)), (0.5, 1.6), lean);
+    let foot = leaning(&rectangle((0.0, 3.0), (0.0, 2.0)), (0.0, 1.0), (0.0, 0.0));
+    let at = joined(&[&prism, &ramp, &shorter, &bar, &foot], "the ramps");
+    let tool = over_half_the_prism();
+    let both = volume(&at) + volume(&tool);
+    let all = held(crate::union(&at, &tool, tol)).expect("the union");
+    let common = held(crate::intersect(&at, &tool, tol)).expect("the common part");
+    let less = held(crate::subtract(&at, &tool, tol)).expect("the rest");
+    assert!((all + common - both).abs() < 1e-5, "{all} {common}");
+    assert!((less + common - volume(&at)).abs() < 1e-5, "{less}");
+}
+
+/// **A ridge that rests on a brick, and loses the side it leaves over, is
+/// refused by its record**: the ridge starts half a zero band beneath the
+/// brick's top, `50ε` inside its side, and rises over that side; a second brick,
+/// flush with the first, takes the side away. On the one top that is left the
+/// ridge comes off the plane over the face, so its record is stale, and the
+/// union that makes the two tops one is refused, whichever brick comes last.
+///
+/// Red where that union builds, or is refused for another reason.
+#[test]
+fn a_ridge_whose_side_goes_away_is_refused_by_its_record() {
+    let orders = [[0, 1, 2], [0, 2, 1]];
+    assert_eq!(refused_by_the_ridges_record(&orders), orders);
+}
+
+/// **And so where a brick comes first and the ridge second**. Where the bricks
+/// are one before the ridge comes, the union holds the volumes of its members
+/// and leaves the census nothing to report.
+#[test]
+fn a_ridge_whose_side_goes_away_is_refused_unless_the_bricks_are_one_first() {
+    let first = refused_by_the_ridges_record(&[[1, 0, 2], [1, 2, 0], [2, 0, 1]]);
+    assert_eq!(first, [[1, 0, 2], [2, 0, 1]], "a brick comes last");
+}
+
+/// Those of `orders` in which joining the ridge's bar (`0`) and the two bricks
+/// is refused by a stale record. In the others every union holds its members'
+/// volumes, and leaves the census nothing to report.
+#[track_caller]
+fn refused_by_the_ridges_record(orders: &[[usize; 3]]) -> Vec<[usize; 3]> {
+    use crate::CarryRefusal;
+    let tol = Tol::witness();
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let unit = (0.0, 1.0);
+    let of = [
+        (bar_over_the_plane(50.0, -50.0, -1.0), 0.0045),
+        (brick(unit, unit, unit, tol), 1.0),
+        (brick((-1.0, 0.0), unit, unit, tol), 1.0),
+    ]
+    .map(|(b, v)| {
+        (
+            crate::finish(crate::Built::of(b), tol).expect("finished"),
+            v,
+        )
+    });
+    let (mut wrong, mut stale) = (Vec::new(), Vec::new());
+    for &order in orders {
+        let (mut at, mut owed) = of[order[0]].clone();
+        for &next in &order[1..] {
+            let (member, its) = &of[next];
+            owed += its;
+            match crate::union(&at, member, tol) {
+                Ok(crate::BooleanResult::Body(got)) => at = got.body,
+                Err(crate::BooleanError::CarryRefused {
+                    refusal: CarryRefusal::Stale { .. },
+                    ..
+                }) => {
+                    stale.push(order);
+                    break;
+                }
+                Err(crate::BooleanError::ResultInvalid { findings })
+                    if format!("{findings:?}").contains("StaleContactDeclaration") =>
+                {
+                    stale.push(order);
+                    break;
+                }
+                got => {
+                    wrong.push(format!("{order:?}, joining {next}: {:?}", got.err()));
+                    break;
+                }
+            }
+            let holds = volume(&at);
+            if (holds - owed).abs() > 1e-5 {
+                wrong.push(format!("{order:?}, joining {next}: {holds}, not {owed}"));
+            }
+            if let Err(found) = crate::validate_pseudomanifold(&at, at.records(), tol) {
+                wrong.push(format!("{order:?}, joining {next}: {found:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    stale
 }

@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 fn a_capped_shell() -> NodeErrorKind {
     let cap = geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP;
     let face = topo::FaceKey::default();
-    NodeErrorKind::Shell(Box::new(topo::ShellError::Face {
+    let error = topo::ShellError::Face {
         face,
         error: Box::new(topo::ReplaceFaceError::Fit {
             face,
@@ -22,7 +22,11 @@ fn a_capped_shell() -> NodeErrorKind {
                 grid: (49, 49),
             },
         }),
-    }))
+    };
+    NodeErrorKind::Shell {
+        error: Box::new(error),
+        site: Box::default(),
+    }
 }
 
 fn at_a_member(source: NodeErrorKind) -> NodeErrorKind {
@@ -57,7 +61,7 @@ fn a_quoted_refusal_answers_for_its_cap() {
         at_a_member(at_a_step(shell)),
     ] {
         assert_eq!(quoting.capped(), capped, "{quoting:?}");
-        assert!(matches!(quoting.raised(), NodeErrorKind::Shell(_)));
+        assert!(matches!(quoting.raised(), NodeErrorKind::Shell { .. }));
         assert!(quoting.carried().is_none(), "it is the node's own");
     }
     assert_eq!(at_a_member(NodeErrorKind::RecordRefused).capped(), None);
@@ -89,13 +93,12 @@ fn a_family_carries_what_its_member_carries() {
 /// arm visit it and does not tell them what their arm holds.
 #[test]
 fn every_arm_that_wraps_a_refusal_says_so() {
-    let source = include_str!("mod.rs");
+    let source = test_utils::source::code_only(include_str!("mod.rs"));
     let (_, declared) = source.split_once("\npub enum NodeErrorKind {\n").unwrap();
     let (declared, _) = declared.split_once("\n}\n").unwrap();
     let mut arm = "";
     let mut wrapping = BTreeSet::new();
-    for line in declared.lines() {
-        let code = line.split("//").next().unwrap_or("");
+    for code in declared.lines() {
         if let Some(head) = code.strip_prefix("    ")
             && head.starts_with(|c: char| c.is_ascii_uppercase())
         {

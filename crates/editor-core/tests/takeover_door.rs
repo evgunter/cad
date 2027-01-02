@@ -20,11 +20,16 @@ use editor_core::{
 };
 use geom_core::Tol;
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -34,11 +39,12 @@ fn copy_with_held_top(doc: ProfileDoc, b: RecipeNodeId) -> (ProfileDoc, RecipeNo
     let (doc, copy) = insert(doc, stood(b));
     let copy_out = out(&doc, copy);
     let (doc, _) = insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![cap(b, CapEnd::End)]),
-        },
+        doc.clone(),
+        Node::shell(
+            Operand::Var(copy_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(&doc, b, CapEnd::End)]),
+        ),
     );
     (doc, copy)
 }
@@ -136,7 +142,7 @@ fn a_flush_overlap_merges_the_top_and_rebinds_it() {
     let [DocEdit::Rebind { from, to, .. }] = written.as_slice() else {
         panic!("one rebind: {written:?}");
     };
-    assert_eq!(*from, cap(b, CapEnd::End));
+    assert_eq!(*from, cap(&doc, b, CapEnd::End));
     assert!(
         matches!(to.path.as_slice(), [RoleSeg::Merged(set)] if set.len() == 2),
         "onto the merged top: {to:?}"
@@ -156,12 +162,11 @@ fn a_body_unioned_with_itself_rebinds_the_top_once() {
 }
 
 /// **An instance's copy taken over**: a world copy of an instance, a
-/// shell holding a lateral face of it (a name spelled in the part's ids,
-/// its `Lateral` step the part's), and a fillet of the instance as the
-/// result. The result's name for the face is the fillet's, a node of
-/// the host, carrying the part's name inside it: the rebind is written,
-/// the shell's selection holds a name the copy answers as one face, and
-/// the document saves and loads.
+/// shell holding a lateral face of it (the instance's mark over a name in
+/// the part's ids, its `Lateral` step the part's), and a fillet of the
+/// instance as the result. The fillet passes the face's name on as it is,
+/// so nothing is rebound: the shell's selection holds a name the copy
+/// answers as one face, and the document saves and loads.
 #[test]
 fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     use crate::fixture::resolver::{PartStore, with_resolver};
@@ -182,19 +187,30 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     let ev = crate::fixture::run(&host, &o);
     let lateral_face = all_faces(&ev, copy)
         .into_iter()
-        .find(|n| n.path.iter().any(|s| matches!(s, RoleSeg::Lateral(_))))
+        .find(|n| {
+            matches!(
+                crate::fixture::unmarked(n).path.as_slice(),
+                [RoleSeg::Lateral(_)]
+            )
+        })
         .expect("the copy holds a lateral face");
     let lateral_edge = all_edges(&ev, inst)
         .into_iter()
-        .find(|n| n.path.iter().any(|s| matches!(s, RoleSeg::LateralEdge(_))))
+        .find(|n| {
+            matches!(
+                crate::fixture::unmarked(n).path.as_slice(),
+                [RoleSeg::LateralEdge(_)]
+            )
+        })
         .expect("the instance holds a lateral edge");
     let copy_out = out(&host, copy);
     let (host, _) = insert(
         host,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![lateral_face.clone()]),
-        },
+        Node::shell(
+            Operand::Var(copy_out),
+            len(0.01),
+            crate::fixture::flat(vec![lateral_face.clone()]),
+        ),
     );
     let inst_out = out(&host, inst);
     let (host, f) = insert(
@@ -212,19 +228,24 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         &editor_core::CancelToken::new(),
         Tol::witness(),
     )
-    .expect("a part-spelled face is rebound, not refused");
+    .expect("a face of a part is taken over, not refused");
     let written: Vec<_> = done
         .edits
         .iter()
         .filter(|e| matches!(e, DocEdit::Rebind { .. }))
         .collect();
-    let [DocEdit::Rebind { from, to, .. }] = written.as_slice() else {
-        panic!("one rebind: {written:?}");
-    };
-    assert_eq!(*from, lateral_face, "the part's name, moved");
-    assert_eq!(to.node, f, "onto the fillet's own name for it");
-    // The shell's selection holds the fillet's name, which the copy's
-    // table now answers as one face. (The shell itself then refuses the
+    assert_eq!(
+        written,
+        Vec::<&DocEdit<_>>::new(),
+        "one name before and after"
+    );
+    assert_eq!(
+        lateral_face.node, inst,
+        "the instance's mark: {lateral_face:?}"
+    );
+    let to = &lateral_face;
+    // The shell's selection holds the name as it did, which the copy's
+    // table answers as one face. (The shell itself then refuses the
     // filleted block's corner, which is geometry's, not the name's.)
     let held = done
         .doc
@@ -236,7 +257,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
     assert_eq!(
         held.names,
         vec![to.clone()],
-        "the selection holds the new name"
+        "the selection holds the name it held"
     );
     let ev = crate::fixture::run(&done.doc, &o);
     assert!(
@@ -247,8 +268,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         "the copy holds it as one face"
     );
     // The appearance door holds the same name to the same rule: the
-    // fillet's level is the host's, the part's name inside it the
-    // part's.
+    // mark is the host's, the part's name under it the part's.
     let doc = editor_core::apply(
         &done.doc,
         &DocEdit::SetAppearance {
@@ -263,7 +283,7 @@ fn an_instances_copy_taken_over_with_a_lateral_face_held() {
         },
         Tol::witness(),
     )
-    .expect("a colour on the new name is admitted")
+    .expect("a colour on the name is admitted")
     .doc;
     let text = editor_core::persist::save(&doc, Tol::witness()).expect("it saves");
     let loaded = editor_core::persist::load(&text, Tol::witness()).expect("and loads");
@@ -305,7 +325,7 @@ fn the_door_evaluates_only_where_something_reads_a_copy() {
         "a pick outside holds the copy's top"
     );
     assert!(
-        outside.moved.of(copy, &cap(b, CapEnd::End)).is_some(),
+        outside.moved.of(copy, &cap(&doc, b, CapEnd::End)).is_some(),
         "its top moved, answered for the holder"
     );
     let (read, copy) = copy_with_held_top(doc, b);
@@ -330,11 +350,12 @@ fn a_reader_of_a_copy_of_the_copy_is_rebound() {
     let (doc, copy2) = insert(doc, stood(copy));
     let copy2_out = out(&doc, copy2);
     let (doc, _) = insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy2_out), vec![cap(b, CapEnd::End)]),
-        },
+        doc.clone(),
+        Node::shell(
+            Operand::Var(copy2_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(&doc, b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let done = take_over(
@@ -366,11 +387,16 @@ fn a_reader_of_a_copy_of_the_copy_is_rebound() {
         held.names
     );
     assert_eq!(
-        done.taken.moved.of(copy2, &cap(b, CapEnd::End)),
-        done.taken.moved.of(copy, &cap(b, CapEnd::End)),
+        done.taken.moved.of(copy2, &cap(&doc, b, CapEnd::End)),
+        done.taken.moved.of(copy, &cap(&doc, b, CapEnd::End)),
         "the second copy's top moved as the first's did"
     );
-    assert!(done.taken.moved.of(copy2, &cap(b, CapEnd::End)).is_some());
+    assert!(
+        done.taken
+            .moved
+            .of(copy2, &cap(&doc, b, CapEnd::End))
+            .is_some()
+    );
 }
 
 /// **A source given twice is refused**: redefined once, its copies no
@@ -422,11 +448,12 @@ fn a_reader_down_a_link(
     let (doc, l) = insert(doc, node);
     let l_out = out(&doc, l);
     let (doc, _) = insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(l_out), vec![cap(b, CapEnd::End)]),
-        },
+        doc.clone(),
+        Node::shell(
+            Operand::Var(l_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(&doc, b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let done = take_over(
@@ -523,7 +550,7 @@ fn a_reader_downstream_of_a_mirror_of_the_copy_is_rebound() {
     let done = run.finish().expect("the action finishes").doc;
     let top = taken
         .moved
-        .of(mirror, &cap(b, CapEnd::End))
+        .of(mirror, &cap(&doc, b, CapEnd::End))
         .expect("the mirror's top is answered moved")
         .clone();
     let ev = crate::fixture::run(&done, &o);
@@ -581,15 +608,16 @@ fn past_a_mirror(
         node: joined,
         path: vec![RoleSeg::From {
             read: out(&doc, mirror),
-            of: editor_core::NameRef::new(cap(b, CapEnd::End)),
+            of: editor_core::NameRef::new(cap(&doc, b, CapEnd::End)),
         }],
     };
     let (doc, shell) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(joined_out), vec![through_mirror.clone()]),
-        },
+        Node::shell(
+            Operand::Var(joined_out),
+            len(0.01),
+            crate::fixture::flat(vec![through_mirror.clone()]),
+        ),
     );
     (doc, mirror, joined, shell, through_mirror)
 }
@@ -674,10 +702,28 @@ fn a_reader_of_a_split_of_the_copy_is_rebound_on_an_intact_face() {
     );
 }
 
+/// Another copy of `b` mirrored in a plane on `copy`: a reader of
+/// `copy`'s names that carries none of them on.
+fn mirrored_aside(
+    doc: ProfileDoc,
+    b: RecipeNodeId,
+    copy: RecipeNodeId,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, other) = insert(doc, stood(b));
+    let plane = crate::fixture::plane_on(&doc, copy, [0.0, 1.0, 0.5], [1.0, 0.0, 0.0]);
+    insert(
+        doc,
+        Node::Mirror {
+            body: other.into(),
+            plane,
+        },
+    )
+}
+
 /// **The door evaluates again only for a link it could not answer**: a
-/// shell reading the copy's top is rebound off the door's one run, so
-/// that run (the seed it hands out) predates the rebind and the shell
-/// still fails in it; a mirror of the copy whose plane reads the copy
+/// mirror of another copy, its plane on this one, is rebound off the
+/// door's one run, so that run (the seed it hands out) predates the
+/// rebind and the mirror still fails in it. A mirror of the copy whose plane reads the copy
 /// does not evaluate until that plane is rebound, so the door runs a
 /// second round, and its run answers the mirror. Goes red if the door
 /// runs a round for every rebind, or stops for a link it could not
@@ -689,13 +735,7 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
     let (doc, f) = block_on(doc, b, (3.0, 6.0), (0.0, 2.0), 0.0, 1.0);
     let (doc, u) = union(doc, vec![b, f]);
     let (doc, copy) = insert(doc, stood(b));
-    let (shell_doc, shell) = insert(
-        doc.clone(),
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(out(&doc, copy)), vec![cap(b, CapEnd::End)]),
-        },
-    );
+    let (aside_doc, aside) = mirrored_aside(doc.clone(), b, copy);
     let seed = |doc: &ProfileDoc| {
         take_over(
             doc,
@@ -711,12 +751,12 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
         .expect("a reader: the door evaluated")
     };
     assert!(
-        seed(&shell_doc).evaluation().node_error(shell).is_some(),
-        "one round: the run predates the shell's rebind"
+        seed(&aside_doc).evaluation().node_error(aside).is_some(),
+        "one round: the run predates the plane's rebind"
     );
     let plane = crate::fixture::plane_on(&doc, copy, [0.0, 1.0, 0.5], [1.0, 0.0, 0.0]);
     let (mirror_doc, mirror) = insert(
-        doc,
+        doc.clone(),
         Node::Mirror {
             body: copy.into(),
             plane,
@@ -725,10 +765,11 @@ fn the_door_evaluates_again_only_for_a_link_it_could_not_answer() {
     let mirror_out = out(&mirror_doc, mirror);
     let (mirror_doc, _) = insert(
         mirror_doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(mirror_out), vec![cap(b, CapEnd::End)]),
-        },
+        Node::shell(
+            Operand::Var(mirror_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(&doc, b, CapEnd::End)]),
+        ),
     );
     assert!(
         seed(&mirror_doc).evaluation().table(mirror_out).is_some(),
@@ -769,11 +810,12 @@ fn a_deep_chain_ends_and_rebinds_each_site_once() {
     );
     let m2_out = out(&doc, m2);
     let (doc, _) = insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(m2_out), vec![cap(b, CapEnd::End)]),
-        },
+        doc.clone(),
+        Node::shell(
+            Operand::Var(m2_out),
+            len(0.01),
+            crate::fixture::flat(vec![cap(&doc, b, CapEnd::End)]),
+        ),
     );
     let o = EvalOptions::default();
     let before = crate::fixture::run(&doc, &o);
@@ -826,7 +868,7 @@ fn a_deep_chain_ends_and_rebinds_each_site_once() {
 
 /// **A reader downstream of a body that reads the copy is rebound**: a
 /// fillet of the copy (its edge selection on the copy) and a shell on
-/// the fillet's body holding the top as the fillet carries it. The
+/// the fillet's body holding the top, which the fillet passes on. The
 /// fillet does not evaluate until its selection is rebound, so the
 /// shell's new name cannot be checked in the first round's run: the
 /// door runs a second round, and rebinds the shell too. Goes red if the
@@ -856,16 +898,15 @@ fn a_reader_downstream_of_a_feature_of_the_copy_is_rebound() {
     let ev = crate::fixture::run(&doc, &o);
     let top_in_fillet = editor_core::names::all_faces(&ev, fillet)
         .into_iter()
-        .find(|n| {
-            matches!(n.path.as_slice(), [RoleSeg::From { of, .. }] if *of.name() == cap(b, CapEnd::End))
-        })
-        .expect("the top as the fillet carries it");
+        .find(|n| *n == cap(&doc, b, CapEnd::End))
+        .expect("the top, which the fillet passes on");
     let (doc, _) = insert(
         doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(fillet_out), vec![top_in_fillet]),
-        },
+        Node::shell(
+            Operand::Var(fillet_out),
+            len(0.01),
+            crate::fixture::flat(vec![top_in_fillet]),
+        ),
     );
     let done = take_over(
         &doc,
@@ -898,10 +939,10 @@ fn a_reader_downstream_of_a_feature_of_the_copy_is_rebound() {
 }
 
 /// **The door's evaluation is labelled with the document it answers**:
-/// a shell reads the copy's top, so the door rebinds it after its one
+/// a mirror's plane is on the copy, so the door rebinds it after its one
 /// evaluation, and that run answers the document before the rebind, not
 /// the one the action made. The value says which (`Answered::doc`): the
-/// shell fails in the door's run as it does in a run of the labelled
+/// mirror fails in the door's run as it does in a run of the labelled
 /// document, and evaluates in a run of the made one. Goes red if the
 /// label is the made document while the run predates its rebinds.
 #[test]
@@ -911,14 +952,7 @@ fn the_doors_evaluation_answers_the_document_it_names() {
     let (doc, f) = block_on(doc, b, (3.0, 6.0), (0.0, 2.0), 0.0, 1.0);
     let (doc, u) = union(doc, vec![b, f]);
     let (doc, copy) = insert(doc, stood(b));
-    let copy_out = out(&doc, copy);
-    let (doc, shell) = insert(
-        doc,
-        Node::Shell {
-            thickness: len(0.01),
-            open: Operand::select(Operand::Var(copy_out), vec![cap(b, CapEnd::End)]),
-        },
-    );
+    let (doc, reader) = mirrored_aside(doc, b, copy);
     let o = EvalOptions::default();
     let done = take_over(
         &doc,
@@ -937,16 +971,16 @@ fn the_doors_evaluation_answers_the_document_it_names() {
     let of_labelled = crate::fixture::run(answered.doc(), &o);
     let of_made = crate::fixture::run(&done.doc, &o);
     assert_eq!(
-        answered.evaluation().value(shell).is_some(),
-        of_labelled.value(shell).is_some(),
+        answered.evaluation().value(reader).is_some(),
+        of_labelled.value(reader).is_some(),
         "the door's run answers as a run of the document it is labelled with"
     );
     assert!(
-        of_made.value(shell).is_some(),
-        "the made document's shell evaluates"
+        of_made.value(reader).is_some(),
+        "the made document's mirror evaluates"
     );
     assert!(
-        answered.evaluation().value(shell).is_none(),
+        answered.evaluation().value(reader).is_none(),
         "the door's run predates it"
     );
 }
@@ -988,7 +1022,7 @@ fn a_held_pick_on_a_mirror_whose_plane_reads_the_copy_follows() {
     let to = done
         .taken
         .moved
-        .of(mirror, &cap(b, CapEnd::End))
+        .of(mirror, &cap(&doc, b, CapEnd::End))
         .expect("the mirror's held top follows")
         .clone();
     let ev = crate::fixture::run(&done.doc, &o);

@@ -22,6 +22,9 @@ both are in [`GUI-DESIGN.md`](GUI-DESIGN.md).
 | Shift + middle drag | pan |
 | Scroll | zoom |
 | Pinch | zoom |
+| One finger dragged | pan |
+| Two fingers moved up or down | tilt |
+| Two fingers twisted | turn |
 | Left click | select what is under the pointer |
 | Hover | highlight what is under the pointer |
 
@@ -37,6 +40,23 @@ reads, and a test holds this copy to it.
 - **A pinch follows the fingers** where the system reports it as a
   gesture (macOS, iOS, a browser, a touch screen). A system that turns
   it into ctrl and the wheel zooms at the scroll's rate.
+- **In a browser's page fingers move the view as they do a map**, and a
+  tap is a left click. The point under one finger stays under it. Two
+  fingers moved down raise the eye, and the model turns the way they
+  twist. A pinch and a twist keep what is between the fingers there, and
+  follow them. A stylus on a tablet's page moves the view as a finger does.
+- **Outside a page the rows for fingers do nothing**, and the
+  **Controls** window leaves them out. A finger's or a pen's drag is
+  there a left drag, which moves nothing without Alt. *Not yet*: a drag
+  by touch there
+  (`work/ux/a-plain-drag-by-touch-moves-nothing-outside-a-page.md`).
+- **Two fingers do nothing until they have clearly begun a motion**,
+  which then goes on until one lifts. So a pinch does not tilt or turn
+  by the fingers' jitter. A pinch and a twist can go on together, and a
+  tilt goes on alone. The distances are `TouchThresholds::DEFAULT`
+  (`src/input.rs`).
+- **Lifting one of two fingers moves nothing and selects nothing.** The
+  finger that stays pans once it is dragged.
 - **Nothing is moved by dragging it.** The x, y and z fields in the
   Properties pane, under *Display*, move the space that the selected
   body is in, with everything in it. That changes only how it is drawn.
@@ -110,7 +130,8 @@ it does not move when the selection changes.
   front of its tabs. So do a tool opened from anywhere else, one that
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
-  pick, an undo and a redo ask for nothing.
+  pick, an undo and a redo ask for nothing. A new profile or path leaves
+  the open tool, which would stand in front of its editor.
 - **A file dropped on the window is opened**, as **Open…** opens one:
   asked about where work would be lost, and refused in the same words.
   While it is held there, the picture says so, by name where the name
@@ -207,8 +228,19 @@ number that would cover a label is left out, but the lit step's never is.
   row asks for its verb.
 - **A step whose verb is changed keeps every number both verbs have**, as
   it was written: a centre, a radius, a leg's end, and a variable that one
-  of them reads. An arc switched to another mode does the same. The other
-  numbers are placed by what is drawn around the step.
+  of them reads. An arc switched to another mode, or to end on the start
+  or at a point, does the same, and turns the way it did, unless it was a
+  corner's arc that arrives through a point, whose turn is not read. The
+  other numbers are placed by what is drawn around the step. A line that
+  runs until a coordinate and is made to run until the other, or to a
+  point, ends where it did. A number
+  gives way only where the step itself cannot be built with it, and as few
+  kinds of number do as let it build: an arc's centre that is not as far
+  from the start as from where the arc begins is placed again when the arc
+  is made to end there. A loop that crosses itself elsewhere moves none.
+  An expression never gives way, nor does a number of an arc that keeps
+  its mode and its end, unless a direction bound before the arc rules it
+  out.
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
   reordering that has to get worse before it gets better is greyed:
@@ -220,18 +252,57 @@ number that would cover a label is left out, but the lit step's never is.
   as the end, where the step would no longer have an argument that an
   expression drives. A number written over the expression first frees
   the choice.
-- Some steps are shown as written, because they run against a trace or a
-  written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the profile fails
-  at that step if the move is wrong. A move before it is greyed only where
+- Some steps are shown as written, because they run against a trace. The
+  editor cannot test such a step by itself. So a move of it, or of a row
+  after it, is let through, and the profile fails at that step if the move
+  is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before
   the written one. Such a profile is drawn by its evaluation, so it has
   no step numbers, and clicking its segments opens no row.
 
+**A path is written in the same steps, by the same editor, and ends
+open**: a chain of straight and curved legs that a sweep carries a
+profile along. **New path** inserts one with its start written, which
+is of no account: a sweep reads its legs and its turns, and not where it
+is drawn. So **Add step** is the first thing to press. Pressed again, it
+goes straight on along the heading by a length: two steps, `continue
+smoothly` and a line of that length, in one edit, so one undo takes both
+back. **Add bend**, beside it, goes on smoothly into a quarter turn of
+radius 20 mm, which clears a default profile: `continue smoothly` and an
+arc, in one edit too. It is live wherever the path ends at the end of a
+leg, a bend's own included. After a `continue smoothly` that its author
+wrote, **Add step** writes the arc alone. Of the legs these write, only
+the first ends at a point of its own, so an edit of an earlier leg
+carries the later ones along. An `arc` given by its end alone does
+end at one, and its form says so. A path turns a corner only where its author does,
+since a section about its own origin is refused there. It is unfinished
+until a step ends a leg. A step or an end that would close it
+is greyed.
+
+**Sweep…**, beside a selected profile or path, and **Sweep tool…** in
+**Add** open one tool. It holds what is selected and takes the other, in
+either order, by its outline or in the graph. The path starts at the
+profile's own origin, square to it, and its left is the profile's `x`.
+**heading**, the sweep's one value, turns that. A section has to lie
+outside every corner: where one is refused, the reason names the steps
+that would clear it, as the editor's menu does, and the path is edited
+where it stands, as a profile is. Where an arc written straight after a
+leg makes the corner, the refusal offers **bend smoothly there**: the arc
+goes on smoothly instead, with its own radius, side and turn, written to
+six figures. One press bends every later corner that an arc makes too,
+each as it was drawn. A bend that turns out too tight for the section is
+made 20 mm, and where that is no help, it and the arcs after it keep the
+steps they are written in. Such an arc still ends at its point, so its
+shape changes with its start. The button says how many corners it bends, how many at 20 mm,
+and what is still refused after it.
+
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the
@@ -421,9 +492,6 @@ so a change that breaks its link shows there first.
 
 - **A folder.** So it has no parts of other documents, no undo history
   after a reload, and no saved view positions.
-- **Orbit and pan by touch.** Every drag in the table names a mouse
-  button. A pinch zooms. *Not yet*: touch drags
-  (`work/ux/orbit-and-pan-have-no-touch-gesture.md`).
 - **A layout for a phone.** Four panes do not fit 390 pixels
   (`work/chrome/the-viewer-has-no-layout-for-a-phone.md`).
 - **The GPU's check of a pick.** It waits on the device, which a browser
@@ -481,8 +549,8 @@ A file may be under more than one decision.
 | G1 layer 2: the document as a value, edits, evaluation, hit tests | `crates/editor-core` |
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
-| G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| G3: mates | `src/placement.rs`, `src/placement/pairs.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -534,6 +602,16 @@ changes the rule above.
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drawn` | what is drawn, as one value: the index, the run it is of, and what that run's checks said |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::drive::as_it_settles` | tests of what the window shows while a run goes on, one operation of it held back |
+| `app::drive::as_it_settles::around_a_landing` | tests of the frames around a landing: an opening, a deletion, a cancel, a resting pointer |
+| `app::drive::as_it_settles::pivot` | tests of a mate row given a body that is worked out again: the corners offered beside a pivot's face, and the way its two faces look |
+| `app::drive::as_it_settles::place_by_place` | tests of what is drawn for each node, act after act, and of the tolerance and the plane that a part landing gives |
+| `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
+| `app::drive::as_it_settles::graph_kept` | tests that the recipe graph kept between frames is the one that would be built then, over the app's threads and a folder of part files |
+| `app::drive::as_it_settles::loft` | tests of the loft tool while one of its sections is worked out |
+| `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
+| `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
+| `app::drive::drag_rate` | a measurement, run by hand: the pictures that a drag draws, and how long the last one takes |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
@@ -542,6 +620,7 @@ changes the rule above.
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
 | `pane::hold` | what arrives or leaves in the property pane moves no row under the pointer |
+| `pane::loft` | the loft tool's panel, its sections and struts in the picture, and a loft's match row |
 | `pane::profile` | the profile editor |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
@@ -724,10 +803,108 @@ pending, as it reads the coincidence door that follows them, and a reader
 of the product says nothing of it (`DocSession::checking`) or, where it
 cannot do without, gathers for itself.
 
+**A run lands as far as it has got, once a frame, until it is whole**
+(`DocSession::show_part_way`). `LandedRun` then holds the results that
+are in, and why each other node has none (`LandedRun::owed`: it is
+running, it is next, it waits for another, or the run was stopped).
+`session::Reach` is the one account of how far it is: whole, on its way,
+stopped, or replaced by a later run, in part or whole. What is owed of it,
+whether anything checks or certifies it, and whether the opening δ is
+settled by it, are each a match on that. Nothing checks a stopped run, and
+the Checks window says why. Each
+such landing has a mark of its own (`generation::Landed`, the run and
+which of its landings), and what is kept by the run is kept by that.
+
+- **A reader names the nodes that it reads** (`DocSession::run_for`), and
+  is told which of them it waits for (`nodes::Waits`), so its words can
+  name it. A reader of every node asks `whole_run`; one that asks each
+  node by itself, `run_so_far`. The product, the checks and the prune of
+  the display state read every node, so they come with the last landing.
+- **A pick is read in the last run that has its node's result**
+  (`LandedRun::had`), whole or not, which is the one it was made in: a
+  body from before takes no pick.
+- **An owed node's place shows the last body it finished**
+  (`PickIndex::held`), beside the index's parts and never one of them.
+  Drawing, the ray, zoom to fit and the captions know of it, and nothing
+  else can be handed it. `app::drawn` counts how long each has been out
+  of date, from when the document was changed after it, and marks it
+  after a glance (`app::drawn::GLANCE`). A body that is up to date again
+  loses its mark, though runs of a drag still replace each other.
+- **A node that is owed is not one that failed**, whether or not it ever
+  had a body (`world::RunStanding::awaits`). With none to hold, what it
+  reads is drawn as it stood and unmarked, for a glance; then it is marked
+  and said as what waits, in a held body's look and words
+  (`PickIndex::waiting`). It is never a stand-in, which is what is drawn
+  for a node that nothing works out. No tool takes it, by a click or as
+  what the tool opens on, until the picture has the node's own body
+  (`PickIndex::in_place_of_one_awaited`).
+- **What a run finished is shown even when a later one has replaced it**
+  (`Landing::Overtaken`), until the later one has something: the
+  operation that an edit finds running ends anyway, and in a drag of a
+  body slower than its steps there is no other. One of a document that
+  the person went back from (`DocSession::forward_from`) is not shown.
+- **A held body is the newest that any run finished**, whichever run that
+  was. A run that ends behind the landed one does not land, since what acts
+  and what is picked reads the landed run and may not go back. Its results
+  go to the nodes that the landed run still owes (`DocSession::fill_in`),
+  each where nothing newer is there, and so do those of a landing that was
+  replaced before it was drawn. The index tessellates them after all that
+  the landed run has of its own (`LastDrawn::tessellated`), and the budget
+  prices them with it.
+- **Nothing is tessellated at a δ that the budget does not hold for.**
+  Each body is priced before it is meshed for the first time, together
+  with those drawn. While a document opens δ only gets coarser, and the
+  whole run is priced from the δ that was asked for, as if it had landed
+  in one. Where an edit lands before that price is in, the run after it is
+  priced. A held body is meshed already and is not priced, so the picture
+  may hold one budget's worth of them beside another's of new ones, until
+  the new ones replace them.
+- **An answer stands while nothing that it reads has changed**, in a part
+  landing as in a whole one: a requirement keeps its own by its content key
+  (`session::KeptAnswer`), and only one whose reads are owed waits.
+- **A document that opens part by part opens at one view**, that of all of
+  it, whatever came in first: it is fitted again where a part comes in
+  outside the view and once all of it has been drawn, unless the person
+  moves the view (`app::OpeningView`), and never after that.
+- In the browser the evaluator answers whole, so a run there has one
+  landing.
+
 **A worker takes the newest request the moment it is free**
 (`evalseam`'s `Coalescing`). The window puts requests and never starts
 one, so a move that comes while a run is busy costs that run and none
-after it.
+after it. The evaluator is the exception: it starts the newest request
+at once, beside a run that it gave up, and the two share what they work
+out (`crates/editor-core/README.md`, "Results that outlive a run").
+
+**A drag's runs come to their end while it goes on**
+(`evalseam::ThreadEvaluator`). A run given up begins no further operation,
+so where moves come faster than its first ones take, it never comes to the
+last, which is mostly the one drawn. So where a preview replaces a preview,
+the oldest run that has not ended goes on beside the newest, and only those
+between them are given up. It is given up when the newest ends. Any other
+request gives up every run before it: none is carried on for an edit, though
+what one has finished by then, or finishes in the step it is in, still
+stands in for what the edit's own run owes.
+The older run may not delay the newer one. *Not yet:* the two share the
+cores, so on a machine with few the last move's picture comes later for it
+(`work/ux/a-drags-older-run-takes-cores-from-the-newest.md`).
+
+A frame takes the newest run's state first and then what an earlier run
+finished, beside it (`EvalSeen::older`). So the landed run is the
+document's own wherever that has a state, and it says itself which nodes are
+still owed: a body that is right is not marked, though a replaced run brought
+it.
+
+**A landing costs the window's thread what it changed.** The replaced run
+and index are freed on a thread of their own (`evalseam::Retired`): each
+holds something of every node, and a drag replaces one of each at every
+landing. What the picture shows and hides is kept until the document, the
+nodes that the run lacks, or the display state is another
+(`DocSession::display_view`, `DocSession::toggles`), and the recipe graph
+until another run lands, or another part of one, or the names of the part
+files change, and, with nothing landed, until another document is shown
+(`DocSession::recipe_graph_sharing`); what the graph wears of the checks and
+of what is awaited is put on it in each frame.
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks
@@ -754,9 +931,11 @@ being built, at most two.
   still out by then, the badge says that more is pending only once that
   has taken long; it says so at once where nothing is found and it
   counted something before.
-- **A mark of work under way comes once the work has taken long**, today
-  a quarter of a second (`app::drawn::MARK_AFTER`): the checks badge says
-  "pending" from then on, and no sooner.
+  An edit that no coincidence reads leaves every answer of the door
+  standing (below), and the badge as it is.
+- **A mark of work under way comes once the work has taken long**, a
+  glance (`app::drawn::GLANCE`): the checks badge says "pending" from then
+  on, and no sooner.
 
 Three things are not in it, since each is about something else:
 
@@ -766,6 +945,47 @@ Three things are not in it, since each is about something else:
   document is refused, because a drag dissolved under the pointer is
   half an act. So there is never one to clear;
 - the file and its folder.
+
+### A coincidence is proved once
+
+The coincidence door's answers are kept from landing to landing
+(`DocSession::kept_proofs`, `editor_core::coincide::KeptProofs`), so an
+edit proves again the coincidences that read what it changed and no
+others. The check worker settles what is kept into the report as it makes
+it, and asks the door only where something is left.
+
+- **A kept answer is the answer the door would give now.** Each is kept
+  with all that it was read off: the part of the document that the proof
+  was handed, which is all it can read, as it was written; each part of
+  an assembly as the document that was read; what the proof may spend;
+  and each question that it asked of the whole document, with its answer.
+  It is given again where every one of these is equal now, numbers by
+  their bits, and none by a hash.
+- **What this rests on is that the part handed over is enough.** One
+  function says what brings what into it (`brings`, in `editor-core`'s
+  `src/coincide/cut.rs`), and asks the evaluator what a node depends on
+  rather than saying it again. A debug build compares, for every part cut
+  out, what the evaluator says of each thing in it with what it says in
+  the whole document. `editor-core`'s `tests/kept_proofs.rs` compares the
+  proofs themselves, on the documents it makes. A fact that the evaluator
+  finds by searching the document, and neither of the two asks about,
+  would not be seen.
+- What the findings call a node or a variable is no part of an answer. It
+  is said from the document of now.
+- An undo goes back to what was proved, so it asks nothing. What is kept
+  is bounded by its size (`KEPT`): of each document held, its nodes and
+  variables with what they read, and each answer with what it asked. Past
+  that, the landings used longest ago go, and the last one's answers never
+  do. All of it goes when another document is opened.
+- A canceled proof is not kept. One that ran out of its budget is, for
+  that budget.
+- **The Checks window keeps one order**, whenever a finding comes in: the
+  most severe first, then check by check, and a check's own in the order
+  of the document. So while the door is out its kept findings stand in
+  their places, and one proved later goes in among them, which moves those
+  under it. *Not yet*: nothing holds a row under a resting pointer there,
+  as the Properties pane does
+  ([row](../../work/ux/a-finding-that-comes-in-moves-the-checks-window-under-the-pointer.md)).
 
 ### A frame costs what the document holds
 
@@ -783,8 +1003,11 @@ nodes or the variables for each row.
 
 The session answers two questions: is the picture older than the
 document, and is the worker busy? **Together they are one fact
-(`Outstanding`: current, evaluating, cancelled, or out of its budget),
-and a reader is handed that fact and never two `bool`s.** Two values of
+(`Outstanding`: current, evaluating, canceling, canceled, or out of its budget),
+and a reader is handed that fact and never two `bool`s.** Canceling is a
+run that was told to stop and has not ended: the operation that it is in
+cannot be stopped, so the toolbar answers the press at once and offers no
+second one. Two values of
 one type that mean different things can be swapped with nothing to show
 it. Names prevent that, here and wherever else (`platform`'s `Zenity`
 and `SessionBus`).
@@ -795,7 +1018,9 @@ wanted.
 
 - *Evaluation*: the worker's. The session's own record says something
   else, whether the picture is older. After a cancel, or a run that went
-  over its budget, the picture is old and nothing is running.
+  over its budget, the picture is old and nothing is wanted of the
+  worker, though a step that a cancelled run had begun may still be
+  ending.
 - *The pick index*: the cache's record, since the worker may still be
   finishing a build that nobody wants. The display fit's is read with
   it, because the index waits for the fit (`PickCache::index_seam`).
@@ -1033,7 +1258,7 @@ whether or not the node built (`Drafts::creation_landed`).
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
 the widest number fits, and never inside a number. `app.rs`,
-`app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
+`app/leave.rs`, `pane/create.rs`, `pane/loft.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` call it, and a
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
@@ -1072,6 +1297,23 @@ press stages the act again before it is recorded.
 - **No frame waits for a trial**, since it has a worker of its own. A
   browser has no threads, so there it runs in the frame. A control that
   has no answer yet is greyed, and says that it is being checked.
+- **The press takes what its trial made, for as long as the act is offered.**
+  Both run over the document's kept results (`crates/editor-core/README.md`,
+  "Results that outlive a run"), so an act that was run is worked out once. The
+  session holds on to what the trials used beside their answers: that of the
+  acts offered on the landed state, however many, until another state lands
+  (`DocSession::trying`; the parts of one run are one state), and that of a placement draft until the next draft
+  is judged (`Stood`, `DocSession::relating`).
+- **What is run is less than what is offered.** A trial runs what a finding or
+  a fault offers to bring into the product or the world, a variable's value, a
+  copy's own space and a path's bend. "Add" in Properties is only checked, so its
+  press is served where a finding offered the same act on that landing. An act
+  that no control tries, such as a combine or taking a body out of the
+  product, is worked out at the press.
+- **A press that is judged on the window's thread waits for no other act's
+  trial.** A placement and a takeover are run on a scratch copy there, before
+  they are recorded. Where a trial is making the very result that the press
+  needs, the press waits for it, for no longer than making it would take.
 - **The faults compared** are a node's own failure, the product's, and a
   body that nothing uses. An at-rest finding between bodies that the
   product did not hold together before is not among them.
@@ -1192,9 +1434,11 @@ What follows:
   missing.
 
 What each tool asks for, takes and writes is in its own module:
-`onface.rs`, `blend.rs`, `shelltool.rs`, `combine.rs` (split, mirror,
-pattern, loft, assertion), `placement.rs`, and for tubes and datums
-`pane::create`. These choices are not to be read off the rule above:
+`onface.rs`, `blend.rs`, `shelltool.rs` and `drafttool.rs` (both over
+`facelist.rs`), `combine.rs` (split, mirror, pattern, loft, sweep,
+assertion, whose claims about a mould are in `mouldtool.rs`),
+`placement.rs`, and for tubes and datums `pane::create`. These
+choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
@@ -1208,6 +1452,43 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A claim about a mould** (that a body releases, or a least draft) takes
+  its pull first, off a flat face or a datum, and then the faces it is of.
+  Which way the pull runs is not asked, since whether either claim is true
+  does not depend on it. Whether a release is decided can
+  (`work/demould/a-pull-is-refuted-one-way-and-undecided-the-other.md`).
+  A release is of the whole body, so the pull's own face is enough, and a
+  least draft of no face is withheld. The row says along what the pull is. A least draft opens at the angle that
+  a draft does. While the row of one that failed is selected or under the
+  pointer, the picture draws the undercut's line, or a cross where the short
+  face leans the least (`marks::undercut`). On a body placed more than once
+  the line is drawn on each copy, and the faces are lit on one. One that was
+  not decided says so
+  with the kernel's reason, and is counted apart from those that hold.
+- **A draft** asks for no pull: it follows from the neutral plane, and is
+  then a read of the node. **Flip** beside its angle leans the walls the
+  other way, by negating the angle. The pull is re-picked by the same rule.
+- **A loft says how its sections match before it is committed**
+  (`loftmatch.rs`), since which points join is the author's to say and no
+  property of the profiles
+  (`crates/sweep/README.md`, "A loft's correspondence is written on the
+  loft"). The tool tries the loft on a scratch document while it is open.
+  It is *In order* where that builds, else *Wrap* where that does, so a
+  rectangle to a circle is a pick and a commit. Otherwise nothing is chosen,
+  with the kernel's refusal of *In order* under the row. *Match points* takes a point on each
+  section for each strut: a corner, or a round part of the way along a
+  side. The sections are drawn where the loft will stand them, with the
+  struts between them and a mark on each corner that no strut reaches. The
+  struts of *Wrap* are read off the body that the trial built
+  (`editor_core::eval::loft_struts`), since which points face the same way
+  is the kernel's to say. So a wrapped loft that matches, and is refused for
+  its heights, shows none. A refused loft may be committed only where its own values answer the
+  refusal, the match having been read: where its sections stand, the
+  degree, a seam that turns between them. The match's refusals withhold
+  the commit, and so does every other one (a section that no loft takes, a
+  profile that failed), told by its own account and not as a match that
+  fails. The *match* row of a loft opens the same tool on
+  that loft.
 - **Each choice in a tool says on hover what a person would use it for**,
   in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
@@ -1215,7 +1496,9 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   other.
 - **A new profile's loops** come from templates: a circle, an
   ellipse and a rectangle are whole, and a path starts as one row with no verb. Such a
-  row is the editor's alone, and never in the document.
+  row is the editor's alone, and never in the document. A path that is a
+  node of its own starts with its start written, since where it starts is
+  nobody's choice to make.
 - **A datum** is a frame whichever button made it, and is drawn and
   picked at one size on the screen. It is placed as a copy is, in the
   placement editor, which its Properties opens too.
@@ -1274,10 +1557,9 @@ picked for it.
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that
 can be clicked is the node's own result, and picking one would make a
-cycle. *Not yet*: it cannot write a read that names a role, as a frame's
-`xy` where a plane is wanted
-(`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
-Such a pick is tried against the door at once and declined there.
+cycle. A datum picked for a plane is tried against the door at once, and
+one that the door refuses (it reads the node, or is in another space) is
+declined there.
 
 ### The boolean tool takes a list of picks
 
@@ -1305,9 +1587,12 @@ member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the
-family's own binder. *Not yet*: a combine cannot read one member of a
-family that a list shows whole or that something copies
-(`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+family's own binder.
+
+**A click on one drawn member of a family reads that member as the body a
+subtract keeps**, and every member at any other seat of the tool, which
+takes them all at once. A row under the pick chooses one member, or every
+one again. Neither depends on what shows the family or copies it.
 
 ## The picture
 
@@ -1348,7 +1633,9 @@ last run, and never stored. Shows and hides are display state on top.
 - **A body that a failed node reads is a stand-in.** It is drawn and
   picked as itself, and marked, because a failed union drawn as its two
   parts would look like one that worked. The places that the failure
-  names are marked on it, and one that is not drawn is said.
+  names are marked on it, and one that is not drawn is said. A body that
+  stands in only for nodes that a stopped run did not get to wears a held
+  body's shade instead, since nothing failed.
 - **What a broken requirement is about is marked in the same way**, and
   only while it is broken: the faces its answer names, and the faces,
   edges and vertices it was asked of. A whole body is not marked.
@@ -1379,9 +1666,9 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
-**The plane that a split or a mirror takes is drawn the same way, across
-the body that it is taken for** and a little past it, wherever the plane
-is, since the body is what it cuts or reflects. It is read as the commit
+**The plane that a split, a mirror or a draft takes is drawn the same way,
+across the body that it is taken for** and a little past it, wherever the
+plane is, since the body is what it cuts or reflects. It is read as the commit
 reads it, off the document that the picture is of, so it goes with the
 body through a drag. A body that is drawn as its copies has it on each
 of them. It is not drawn where a face has no plane, or where the plane
@@ -1389,7 +1676,11 @@ is in another space than the body. It is drawn about a pattern, though
 the commit refuses one, since it shows where the plane lies.
 
 **An arrowhead stands at the tip of a normal, as at the end of an axis**:
-the two sides of a plane are named by the way that it points.
+the two sides of a plane are named by the way that it points. A draft's
+points along its pull, which from a face of the drafted body runs into the
+body, so a person sees which way the walls will close in before the
+commit. It is drawn again while the draft's pull or neutral plane is
+re-picked.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
@@ -1501,23 +1792,142 @@ decisions are:
 - **The value rows are derived**: exactly the freedoms that the live
   mates leave, read where the copy stands. A number that a person typed
   is kept while its freedom lasts. One whose freedom goes is said, and
-  never dropped in silence.
+  never dropped in silence: a change lands as it is made, so what it lets
+  go of (each number that is not zero, variable, expression and offset) is
+  said on the status line as it lands.
 - **A turn that no mate fixes is the least turn**, so that a mate moves
   the copy no more than it must.
 - **A new row with an empty seat is not part of the placement yet**, and
-  stops nothing. A row that was loaded and lost its pick holds the
-  draft, because leaving it out would delete the mate.
+  stops nothing. But a pick that is wrong holds the draft until it is
+  replaced or its row removed: one that the row's kind does not read, or
+  two on one side that make no pose together. A row that was loaded and
+  lost its pick holds the draft too, because leaving it out would delete
+  the mate.
+- **A flag is a flat face and a line in it, a pivot an axis and a point
+  on it**, each picked on each part. The line is an edge of the face, or a
+  second flat face, which is how "this side level with that side" is
+  said: of two faces, the first is the one that rests. A further face
+  starts the side again, since a line goes with its face, but where the
+  line held is an edge of some other face, it takes that edge's place. A
+  rim, a cone or a ring is a pivot by itself; otherwise it is a flat face
+  and then one of its corners, and only those corners are offered. What is
+  drawn is the pose that the two make, by the kernel's own read
+  (`pncad::select::entity_pose_beside`): the line the way it runs, or the
+  axis with its point. Two that make none are refused as they are picked.
+- **Two faces picked to meet open opposed, whatever the kind.** The
+  outward normals of a part's bottom and a plate's top are read opposite
+  ways, so mated as read the part stands inside the plate, and no check
+  refuses that. A plane and a flag open opposed. A pivot opens in the
+  sense that sets its flat faces against each other: a face picked, or the
+  one that a rim bounds, whichever way the rim's own axis runs. Where a
+  side has no such face, as a cone has not, it opens as an axis does. *Not
+  yet* by which side of a cone the material is on
+  (`work/ux/a-cones-pivot-opens-by-its-axis-and-may-land-head-down.md`).
+- **A row holds one sense**, wherever the bundle wrote its flips, so a
+  seat picked again leaves the copy the way up it was. A pivot keeps how
+  its sides' flat faces look at each other, since another rim's axis may
+  run the other way. The sides are written as they were until something on
+  them changes.
+- **An offset runs out of the target's face**, or along a pivot's axis the
+  way that its arrow points. It is offered only where the direction can be
+  named: not on a flag that is itself a variable.
 - **A new row opens in the sense that agrees with a mate before it**,
   whatever their kinds and whichever side was picked first. The mates
   that stay are asked in turn, then the landed ones being removed, and
-  the first that fixes the row's direction answers; where none does, the
-  row opens in its kind's own sense. A sense that a person chose is never
+  the first that fixes the row's direction answers; where none does, a row
+  that joins a mate opens the way it stands (below), and any other in its
+  kind's own sense. A sense that a person chose is never
   changed.
-- **A mate that repeats an equation is refused where it is written**,
-  whether it agrees or not. Two that ask the copy to face opposite ways
-  are said to, with the sense that would agree where one would. Where one mate says what
-  two refused ones do, a button offers it, but only where one press lands
-  and the copy keeps its turn (`src/one_mate.rs`).
+- **A second pair of picks makes the mate finer** (DESIGN
+  `[placement.placement]`, `[variables.poses]`). A row that repeats an
+  equation of a mate before it becomes a pair of that mate as it is
+  completed, in one undo step, where the kernel has one mate that holds
+  both: `finer_mate` decides that and the order, and the viewer keeps no
+  table of kinds. A bracket's foot is rested on a plate, and then the
+  bracket's side and the plate's side are picked: one mate, of two pairs.
+  - **Each pair has a row.** A mate that says several pairs opens as a row
+    for each, numbered `mate 1 pair 2`, however it was made and whoever
+    wrote it (the kernel's `said_apart`). Each is picked again, turned,
+    given an offset and removed by itself. Removing the last gives back the
+    mate before it. A mate of no such form is one row, as it was. The line
+    of a flag picked by its edges, and the point of a frame, have a `remove`
+    of their own.
+  - **A row is itself for as long as the editor is open.** Text that its
+    offset refused, and a variable offered for it, stay with the pair that
+    they were typed for as the pairs before it leave and as Undo brings them
+    back, and go, said, when it goes.
+  - **A mate that nothing in it changed is written back as it was read**, a
+    pair picked again on the faces that it holds among them, so that writes
+    no step. An edited one is made again of its pairs. A pair given another
+    pick or sense is asked whether the one mate still holds it. An offset,
+    or a removal beside it, asks nothing.
+  - **A second pair of faces opens the way it stands**, once the copy is
+    seated on the first: two that look at each other are set against each
+    other, and any others are brought level, unless level would put one body
+    inside the other. It would where the two faces, brought level, share
+    area, since behind the plane that they then share there is material of
+    both; the kernel is asked that of the two faces, holes and curved edges
+    and all (`pncad::select::faces_share_area`). A block's side is brought
+    level with the side of the plate that it rests on, which is all below
+    it, and its back is set against the wall that stands beside it.
+    Where no one mate says the likelier way, the other is taken if one does.
+    The row shows which, and one press turns it.
+    - It is asked where the copy stands along the line that the two pairs
+      leave it: a block that rests clear of a wall is brought level with the
+      wall's end. A copy that rests on nothing there, being drawn off the
+      end of the face that its first pair reads, is asked about in the
+      middle of that face. Of a floor in two pieces with a post between,
+      that is the middle of the piece picked, so a block that stands off that
+      piece and into the post is brought level, though it is not clear there.
+    - An offset that sinks the first pair is taken out for the question.
+  - **The first pair opens opposed, whatever it is**, since nothing says
+    what it is for. So the order matters where the first pair is of two
+    sides that look the same way: a rest and then the sides stands the block
+    on the plate, level, and the sides and then the rest hang it beside the
+    plate, upside down, unless the first is pressed `flush`
+    (`work/msolve/sides-picked-before-the-rest-turn-the-copy-over.md`).
+  - **A pair whose sense the mate does not read has none to choose.** A
+    pivot holds its first pair, and of the second reads only where it
+    crosses the first. A frame reads its third pair so. Once a pair before
+    it leaves, such a pair is read the way round it stands, so no removal
+    turns the copy.
+  - **An offset is its pair's own, and its row shows it.** One of the whole
+    mate is shown over its pairs, where the document has one. A face and an
+    edge of its own make a flag, whose line is in its plane, so an offset of
+    the face raises the edge with it.
+  - **Where the parts' angles part after the mate was made**, the first
+    pair is held and the row of the other says by how much it is off.
+    The editor measures that for its words alone.
+  - **What a change lets go of is said in the status line as it lands**: a
+    number on a freedom that the mates now fix, a variable or an expression
+    that sets nothing any more, one in a removed pair's offset among them,
+    and the offset of a whole mate that no pair left runs along. A number
+    that the copy goes on standing by, under another name too, is kept as it
+    was typed. A face that a variable names is read itself in the flag that it
+    makes with its edge, and the name is said to go.
+- **Two mates that no one mate says are refused where they are written**,
+  whether they agree or not, and the panel says which of these it is
+  (`src/one_mate.rs`):
+  - the second adds nothing, whose recourse is an assertion;
+  - the second reads a face that the first already holds against another;
+  - the two parts' own angles differ, by how much, or their distances do;
+  - this tolerance cannot tell;
+  - faces that run along a pivot's axis would set the turn that it leaves,
+    which no one mate says: the `spin` is set by its number;
+  - any other two, a corner on a corner beside a rest or an edge among them, each fix
+    some of what the other does: other faces or edges are to be picked;
+  - the two are a datum's, which are never made one, since its near side is
+    a role of its own frame.
+
+  Two that ask the copy to face opposite ways are said to, with the sense
+  that would agree where one would, and one press takes it. Where one of the
+  two says both, one press keeps it alone. A button is offered only where the
+  draft then lands.
+- **The next pick starts another pair, unless a mate was pressed to be
+  picked again.** A click on a mate's name, its kind or its picks makes it
+  the one that picks fill. Working the sense or the offset of a mate that
+  holds all it reads does not: it is lit, and the next two picks are another
+  pair.
 - **A change that lands selects the placement**, as any commit selects
   what it wrote. A pick that a row takes answers the row and leaves the
   selection as it is; one that no row takes selects. Where nothing is
@@ -1561,11 +1971,69 @@ It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
-  lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, and a family of which one
-  member was read stays, less that member, beside the result. *Not yet*
-  for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  lists that show them.** A list is a `⊔` or the product. The entry
+  of a body that was read, or of a family that was read whole, gives way
+  to the result, however the list spells it. A family of which one member
+  was read stays, less that member, beside the result, and stays so when
+  each of its members has been read in turn: it then shows nothing, and a
+  member that a larger count adds is in the list. Every other entry stays
+  as it was written, and no member that was not read is dropped. A family
+  added to the product after a member of it was used joins less that
+  member too, so the order of the two does not matter.
+  - **Where the result goes.** It takes the place of one operand, in every
+    list that shows that body, and the other operands' entries go, since
+    their material is in the result or is only the tool. **Where a result
+    stands does not turn on the order in which its operands were picked.**
+    - A cut stands where the body cut stood, however the product shows it.
+    - A union or an intersection stands in the place of an operand that the
+      product lists itself, before one that it shows only through a copy, a
+      cut or a piece, and before one that only a list outside the product
+      shows. Where the product is empty, each body that nothing reads counts
+      as shown.
+    - Of several shown alike, one whose place can be written, by the rules
+      below and in its space; then one that stands in every list that
+      another does and in more; and otherwise the one made first in the
+      document. Where none can be written, the press is refused for the one
+      made first.
+    - A list holds only bodies of its own space, so a result stands in the
+      space of the body whose place it takes, and the others come there. Of
+      two bodies that no list shows, that is the space of the one made
+      first, if the other can go to it, and else the other's. A cut stands
+      in the space of the body cut, if its tools can come there.
+    - The product shows what its value holds, through a feature of a list as
+      well; what an intersection shares, or a cut takes away again, it does
+      not hold.
+    - In a list that shapes a cut of the product, the result goes on cutting
+      with all that it is made of. The press is refused where the cut is one
+      of a body that the result is made of.
+
+    So a press that takes a body out of the product shows the result in it,
+    though not in each place that the body goes from: of two bodies in two
+    placed lists, neither of which has both, one goes from its copy, and the
+    result stands in the other.
+  - **A list that shapes the product keeps its bodies**: one that a cut's
+    tool or an operand of an intersection reads, at any depth, a piece of a
+    copy included. The cut or the intersection would change where the body
+    was. So a press that takes a body out of it with no result in its place
+    is refused, and names the cut. A body that is only the tool of the press
+    stays there, and goes on cutting. A cut that the product does not show
+    stops nothing.
+  - **A list that is itself an operand gives up the others that it shows**,
+    and only where nothing else reads it. Where something does, the press
+    is refused and names the reader, which would lose the body too.
+  - **An operation on each member** puts each result in its own member's
+    place, and brings in none that the list did not show, a member it
+    leaves out among them. A list that shows none of the members it leaves
+    alone, the tool's entry included. A split puts both halves of a member
+    there. A mirror's images are bodies beside the family's, and take no
+    place.
+  - **A pattern of a family** brings into a list the copies of what that
+    list held, and no others: of the whole family, all of them; of a member
+    alone, that member's. A member that the list leaves out stays out with
+    its copies, but where another body stands for it, a fillet of it say:
+    then only the copy that would stand on that body does. A list says a
+    member's copies as one row of the pattern, so a count changed later
+    brings in or takes out the copies of what it holds, and of nothing else.
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1600,6 +2068,9 @@ button says what goes and which names it strands.
 
 ### The product
 
+**A press that adds or removes one body leaves the rest of the list as it
+was written** (`src/lists.rs`).
+
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in
 the world is added. A copy elsewhere is moved into the world where
@@ -1610,6 +2081,61 @@ the words of a combine's commit ("Place Extrude 1 into the world and add
 to the product"), wherever the button is drawn. It names the bodies that
 the press puts there and no other: a body that stands there already is
 said to be added, and alone it has the short label.
+
+**A member of a family goes in and out by itself.** A click on one member
+in the picture is about that member. The control names it, says whether
+the product has it, and takes out or adds that one and no other, also where
+the product lists none of its family. Only a group brings more (below). The
+family clicked in the graph is about all of it, and its control names the
+family: taking it out takes every member, and adding it brings in each member
+that no feature has and nothing else in the product stands for. So a member
+that a deleted combine left outside is one press from being back. Where
+that leaves nothing to add, the control says which members the product shows
+nothing of, and what has those. It says to add that, or, where a body would
+then be there twice, the member by itself. A member that is only cut away with
+is in nothing. What the product shows is read from its own list and every group
+that it has, and an add of a family puts no body there that one of them shows.
+An add of a member that a feature still uses, or of a family that a feature
+reads whole, says what it will stand beside. A copy of one member in the world is that member, and is
+no copy of the family. A pattern of a family has each member of it once where
+the member stands: a member that the product has that way is in already.
+
+**An add of a family lists the family, and not its members one by one**, so
+the product follows its count. Members that the list has by themselves go into
+that one entry.
+
+**A group comes in as its list has it.** Where the member asked for is one
+that the list of a group leaves out, and the product does not have that group,
+the member goes into the list and the whole group comes in. The button names
+what comes. A list that shows one member and nothing else is that member, and
+no group. An add of a member that the group in the product shows already is
+held, and leaves each member of the family as the list has it.
+
+**An add of one body of several changes nothing in the product but this**: the
+body that is asked for comes, and each body that it was made of goes, from
+whichever group of the product lists it. A pattern's copy that stands on one
+of those is that body. Every other body stays as its list shows it, whatever
+features have made of it since. A union takes the place of each of its bodies
+that is listed, and of no other member of a family that it takes some of. Of
+groups that stand apart, one gives a body up, and the button says that. Where
+a listed body gives way and a split on the way from it left another half that
+nothing else in the product holds, that half comes with the asked body, and
+the button says so; what a cut removed never comes. A cut's tool stays, and so
+does the body that an image or a pattern's copy is of. Only an add of a whole
+feature, one with a single body too, or of a group that the product does not
+have, brings what the listed bodies have become. The product's own list stays
+as it was written. *Not yet*:
+
+- An add of a whole feature is read through one group, so where a second one
+  shows a member of it, that is there twice
+  ([row](../../work/doors/an-add-of-a-whole-feature-over-two-groups-lists-a-body-twice.md)).
+- An add of a feature that has one body moves the group's other bodies too
+  ([row](../../work/doors/an-add-of-a-feature-with-one-body-sweeps-the-others-of-its-group.md)).
+
+**A family that a person takes out a member at a time is out.** Its entry
+goes with the last of them, whatever else the list shows, so a larger count
+adds nothing to the product. While a feature still uses a member, the entry
+stays, since the feature's result stands for that one in the list.
 
 **Bodies mated together in one space enter another together, as one body
 placed once.** Their mates already say how they stand against each

@@ -28,6 +28,7 @@ fn prism(name: &str, outline: ProfileLoop<f64>, (z0, z1): (f64, f64)) -> AtRestB
     let along = Extrusion::Distance {
         depth: z1 - z0,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let made = extrude(&profile, along, tol()).unwrap();
     finished(name, made.body.into_body(), tol())
@@ -74,7 +75,7 @@ fn a_block_in_a_discs_corner_builds_at_its_closed_forms() {
                         let read = topo::test_support::pinned_volume("made", &made.body, tol());
                         op != "A ∖ B" && (read.volume - want).abs() < 1e-9 * want
                     }
-                    Err(BooleanError::LineWedges { .. }) => op == "A ∖ B",
+                    Err(BooleanError::CoincidentWedges { .. }) => op == "A ∖ B",
                     _ => false,
                 };
                 if !right {

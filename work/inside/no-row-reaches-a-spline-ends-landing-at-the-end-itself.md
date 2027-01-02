@@ -39,3 +39,17 @@ if that arm cannot be reached by any spline the boolean mints, say so
 and drop it.
 
 - 2026-12-24 — `region::spline_landings`, `at_end` and `EndReading` are gone. The arm is now `OnEdge::End(..)` in `region::meetings` (`crates/topo/src/region.rs`), for every edge kind. Re-run the mutant there (drop the two end landings) before building a fixture. Close the row if one goes red.
+
+## Read 2026-12-26 (nothing run)
+
+- Would any row go red if `region::meetings` dropped its `OnEdge::End` arms?
+  By reading, likely one for a circle:
+  `a_crossing_joined_to_the_vertex_by_a_shallow_run_is_the_vertexs`
+  (`crates/topo/src/sphere_region_spline_rows.rs`) asserts that the circle's
+  landings hold one sideless landing at the vertex, and an `End` is the only
+  thing that `meetings` marks sideless.
+- It does not pin the spline: its second half accepts an `Err` for the split
+  arc, so a spline that always grazes passes.
+- The arm is now one for every edge kind, so whether that circle row is
+  enough, or a spline end still needs its own, is what is left. That row may
+  reach only one of `SpanEnd::Start` and `SpanEnd::Stop`; mutate each alone.

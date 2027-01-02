@@ -29,6 +29,11 @@
 //!   (shoelace) area supplies the independent orientation signal, and
 //!   the outer ring's sign must OPPOSE every inner ring's — a genuine
 //!   hole reverses. Both signals must agree.
+//! - Where a cone's chart leaves the question open, since a bound runs
+//!   through the apex, which has no azimuth, or so near it that the
+//!   azimuth turns faster than the bound is sampled, the same rule is
+//!   read on the nappe seen along its axis ([`outer_along_the_axis`]),
+//!   where the apex is a point like any other.
 //! - A ring that winds a periodic chart has no polygon to contain
 //!   anything. What such a ring bounds is the face reader's to say
 //!   (`entities`' curved-face arm), which reads its winding here.
@@ -183,12 +188,14 @@ pub(crate) fn uv_of(
 
 /// Whether the chart wraps in u / v — where a wrapping ring image is
 /// seam-dependent (module docs).
-fn periodic(surface: &Surface<f64>) -> (bool, bool) {
+pub(crate) fn periodic(surface: &Surface<f64>) -> (bool, bool) {
     match surface {
         Surface::Plane { .. } => (false, false),
         Surface::Cylinder { .. }
-        | Surface::Cone { .. }
+        | Surface::Cone(_)
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => (true, false),
         Surface::Torus { .. } => (true, true),
         // The conservative answer for a chart this module cannot
@@ -233,17 +240,8 @@ pub(crate) fn image(
     ring: &[Point3<f64>],
     band: Band,
 ) -> Result<Image, OuternessRefusal> {
-    let (per_u, per_v) = periodic(surface);
     let mut poly: Vec<Point2<f64>> = Vec::with_capacity(ring.len());
-    let lifted = |prev: Point2<f64>, mut uv: Point2<f64>| {
-        if per_u {
-            uv.x = unwrap(prev.x, uv.x)?;
-        }
-        if per_v {
-            uv.y = unwrap(prev.y, uv.y)?;
-        }
-        Ok(uv)
-    };
+    let lifted = |prev, uv| lifted(surface, prev, uv);
     for &p in ring {
         let uv = uv_of(surface, p, Some(band)).ok_or(OuternessRefusal::NotOnChart)?;
         poly.push(match poly.last() {
@@ -265,6 +263,87 @@ pub(crate) fn image(
     let turns = |d: f64| (d / turn).round() as i32;
     let winding = (turns(closed.x - first.x), turns(closed.y - first.y));
     Ok(Image { poly, winding })
+}
+
+/// `uv` on the branch of each of `surface`'s angles that is continuous with
+/// `prev` ([`unwrap`]).
+fn lifted(
+    surface: &Surface<f64>,
+    prev: Point2<f64>,
+    mut uv: Point2<f64>,
+) -> Result<Point2<f64>, OuternessRefusal> {
+    let (per_u, per_v) = periodic(surface);
+    if per_u {
+        uv.x = unwrap(prev.x, uv.x)?;
+    }
+    if per_v {
+        uv.y = unwrap(prev.y, uv.y)?;
+    }
+    Ok(uv)
+}
+
+/// **The parameters that a walk of `carrier` over `(t0, t1)` stops at**,
+/// ascending, both ends among them. A rational curve of degree `p` meets a
+/// plane at most `p` times in a knot span, so it goes at most `p + 1` half
+/// turns round any axis there, and the walk steps `8(p + 1)` times a span.
+pub(crate) fn walk(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> Vec<f64> {
+    let (inner, degree): (Vec<f64>, usize) = match carrier {
+        Curve3::Nurbs(net) => {
+            let knots = net.knot_values();
+            let inner = knots.breakpoints().filter(|&t| t0 < t && t < t1);
+            (inner.collect(), knots.degree())
+        }
+        _ => (Vec::new(), 2),
+    };
+    let breaks: Vec<f64> = [t0].into_iter().chain(inner).chain([t1]).collect();
+    let steps = u32::try_from(8 * (degree + 1)).unwrap_or(u32::MAX);
+    let within = |span: &[f64]| {
+        let (from, step) = (span[0], (span[1] - span[0]) / f64::from(steps));
+        (0..steps).map(move |k| from + step * f64::from(k))
+    };
+    breaks.windows(2).flat_map(within).chain([t1]).collect()
+}
+
+/// **The chart samples of `carrier` over `(t0, t1)`, lifted in runs**, each
+/// run continuous in every angle. A curve through a pole or an apex has no
+/// azimuth there, and its runs are the stretches beside it.
+///
+/// Where a step of the [`walk`] is too long to lift it is halved, down to
+/// `2⁻³⁰` of itself, which only a curve through a pole outlasts.
+pub(crate) fn lifted_runs(
+    surface: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    trim: (f64, f64),
+    band: Band,
+) -> Vec<Vec<Point2<f64>>> {
+    let mut runs: Vec<Vec<Point2<f64>>> = Vec::new();
+    // The run being walked, and the parameter it has reached.
+    let mut run: Vec<Point2<f64>> = Vec::new();
+    let mut from = trim.0;
+    for next in walk(carrier, trim) {
+        let least = (next - from) * geom_core::pow2(-30);
+        let mut ahead = vec![next];
+        while let Some(&t) = ahead.last() {
+            let read = uv_of(surface, carrier.eval(t), Some(band));
+            let lift = read.map(|uv| run.last().map_or(Ok(uv), |&prev| lifted(surface, prev, uv)));
+            match (lift, read) {
+                (Some(Ok(uv)), _) => run.push(uv),
+                (Some(Err(_)), _) if t - from > least => {
+                    ahead.push(geom::mid_param(from, t));
+                    continue;
+                }
+                (_, beyond) => {
+                    runs.push(core::mem::take(&mut run));
+                    run.extend(beyond);
+                }
+            }
+            from = t;
+            ahead.pop();
+        }
+    }
+    runs.push(run);
+    runs.retain(|run| !run.is_empty());
+    runs
 }
 
 /// **A piece of a ring as it is met turning about an axis**: a ball that
@@ -304,6 +383,11 @@ const SWEPT_HALF: f64 = 0.01;
 
 /// How often an edge is halved for [`swept`]: past it a piece is as good as
 /// it gets.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a piece left wider narrows the gaps between the rings, and so can move
+/// the azimuth a chart's seam is laid at ([`clear_azimuth`]). A piece still
+/// not shown clear of the axis there answers `None`, which refuses the face.
 const SWEPT_DEPTH: u32 = 12;
 
 /// **What the edge `carrier` over `span` sweeps about the axis of
@@ -413,6 +497,75 @@ pub(crate) fn clear_azimuth(
             file.apart_in_band(Reading::SeamClearance, gap),
         )),
     }
+}
+
+/// **Which of `rings` is the outer bound of a cone's face, read on the
+/// cone seen along its axis**, in the plane across it at the apex. One
+/// nappe, its apex with it, stands over that plane one point to a point,
+/// so a bound holds there what it holds on the cone, and no length is
+/// greater there than on it. The face is on one nappe and ends, so it is
+/// what its outer bound holds.
+///
+/// A rim is an arc there, which the chart has straight, so a ring close by
+/// one is read only as well as the rim is sampled. `rings` are best finer
+/// than [`infer_outer`]'s, and are asked second.
+///
+/// **What it finds is the outer bound, and what it refuses is no finding
+/// against a bound that the file states outer**: a refusal can be the
+/// sampling's, whatever [`OuternessRefusal::decided`] says of it.
+///
+/// # Errors
+///
+/// [`infer_outer`]'s in that plane; [`OuternessRefusal::NotOnChart`] for a
+/// sample off the cone or a ring on both nappes, and for a surface that is
+/// no cone; [`OuternessRefusal::NoUniqueOuter`] for rings on different
+/// nappes; and [`OuternessRefusal::SeamDependent`] for one that goes round
+/// the axis inside another, or whose samples do not say that it does not: the
+/// two may be a band's rims.
+pub(crate) fn outer_along_the_axis(
+    surface: &Surface<f64>,
+    rings: &[Vec<Point3<f64>>],
+    file: FileBand,
+) -> Result<usize, OuternessRefusal> {
+    let Surface::Cone(cone) = surface else {
+        return Err(OuternessRefusal::NotOnChart);
+    };
+    let band = file.band();
+    let (apex, axis) = (cone.apex(), cone.axis());
+    let mut nappe = None;
+    let mut seen = Vec::with_capacity(rings.len());
+    for ring in rings {
+        let mut side = None;
+        let mut flat = Vec::with_capacity(ring.len());
+        for &p in ring {
+            let read = surface.chart_point(p, band);
+            let read = read.map_err(|_| OuternessRefusal::NotOnChart)?;
+            let up = (p - apex).dot(axis);
+            if !read.singular && *side.get_or_insert(up > 0.0) != (up > 0.0) {
+                return Err(OuternessRefusal::NotOnChart);
+            }
+            flat.push(p - axis * up);
+        }
+        if let Some(side) = side
+            && *nappe.get_or_insert(side) != side
+        {
+            return Err(OuternessRefusal::NoUniqueOuter);
+        }
+        seen.push(flat);
+    }
+    let plane = Surface::Plane {
+        frame: cone.held_frame().with_origin(apex),
+    };
+    let outer = infer_outer(&plane, &seen, file)?;
+    // A winding that does not read is taken as one: two samples over a quarter
+    // turn apart have the apex within half the line between them.
+    let winds = |ring: &[Point3<f64>]| {
+        !image(surface, ring, band).is_ok_and(|image| image.winding == (0, 0))
+    };
+    if (0..rings.len()).any(|i| i != outer && winds(&rings[i])) {
+        return Err(OuternessRefusal::SeamDependent);
+    }
+    Ok(outer)
 }
 
 /// Which of `rings` is the outer bound (module docs' rule). `rings`
@@ -684,14 +837,14 @@ mod tests {
                 ),
                 radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
-            Surface::Cone {
-                frame: geom::Frame::new(
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 1.0),
                     Vec3::new(0.0, 0.0, -1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
-            },
+                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+            )),
             Surface::Sphere {
                 frame: geom::Frame::new(
                     Point3::new(-1.0, 0.0, 0.5),
@@ -1078,5 +1231,91 @@ mod review_outerness {
             Err(OuternessRefusal::SeamDependent),
             "pole-enclosing ring"
         );
+    }
+
+    /// **A cone's bounds seen along its axis**: one that runs through the
+    /// apex holds a hole, whichever is given first, where the chart has no
+    /// answer. Bounds that nest as a band's rims do, or stand apart, or on
+    /// different nappes, have no outer one, and a bound on both nappes is
+    /// not read.
+    #[test]
+    fn a_cones_bounds_are_read_through_its_apex() {
+        use super::{OuternessRefusal, outer_along_the_axis};
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
+        // The point over `(x, y)` on the nappe `side`.
+        let on = |(x, y): (f64, f64), side: f64| Point3::new(x, y, side * x.hypot(y));
+        let ring = |at: &[(f64, f64)], side: f64| -> Vec<Point3<f64>> {
+            at.iter().map(|&p| on(p, side)).collect()
+        };
+        let half = ring(
+            &[(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (-3.0, 3.0), (-3.0, 0.0)],
+            1.0,
+        );
+        let hole =
+            |x: f64, side: f64| ring(&[(x, 1.0), (x, 1.5), (x + 0.5, 1.5), (x + 0.5, 1.0)], side);
+        // Three corners about the axis, a third of a turn apart.
+        let about = |r: f64| {
+            let (c, s) = (0.5 * r, 0.75_f64.sqrt() * r);
+            ring(&[(r, 0.0), (-c, s), (-c, -s)], 1.0)
+        };
+        let mut inner = about(1.0);
+        inner.reverse();
+        // The same rims at twelve corners, whose winding reads.
+        let round = |r: f64, turn: f64| {
+            let at = |k: i32| turn * f64::from(k) * core::f64::consts::TAU / 12.0;
+            let at = (0..12).map(at).map(|a| (r * a.cos(), r * a.sin()));
+            ring(&at.collect::<Vec<_>>(), 1.0)
+        };
+        let mut across = half.clone();
+        across.push(on((-1.0, 0.5), -1.0));
+        let file = crate::interpret::FileBand::new(1e-10, Tol::witness()).unwrap();
+        let read = |rings: &[Vec<Point3<f64>>]| outer_along_the_axis(&cone, rings, file);
+
+        let (a, b) = (half.clone(), hole(0.5, 1.0));
+        let chart = super::infer_outer(&cone, &[a.clone(), b.clone()], file);
+        assert_eq!(chart, Err(OuternessRefusal::NotOnChart), "the chart's");
+        assert_eq!(read(&[a.clone(), b.clone()]), Ok(0), "the bound first");
+        assert_eq!(read(&[b.clone(), a.clone()]), Ok(1), "the hole first");
+        for (what, rings, want) in [
+            (
+                "a band's rims",
+                [about(3.0), inner],
+                OuternessRefusal::SeamDependent,
+            ),
+            (
+                "a band's rims, each read round the axis",
+                [round(3.0, 1.0), round(1.0, -1.0)],
+                OuternessRefusal::SeamDependent,
+            ),
+            (
+                "a hole that turns as the bound does",
+                [a.clone(), b.iter().rev().copied().collect()],
+                OuternessRefusal::OrientationContradicts,
+            ),
+            (
+                "a hole outside",
+                [a.clone(), hole(9.0, 1.0)],
+                OuternessRefusal::NoUniqueOuter,
+            ),
+            (
+                "a hole on the other nappe",
+                [a, hole(0.5, -1.0)],
+                OuternessRefusal::NoUniqueOuter,
+            ),
+            (
+                "a bound on both nappes",
+                [across, b],
+                OuternessRefusal::NotOnChart,
+            ),
+        ] {
+            assert_eq!(read(&rings), Err(want), "{what}");
+        }
     }
 }

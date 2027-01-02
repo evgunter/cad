@@ -113,7 +113,8 @@ fn dumbbell(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
                 ]
                 .into_iter(),
             )
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -121,6 +122,7 @@ fn dumbbell(bounds: &[ClearanceBounds<f64>]) -> Dumbbell {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
+        slide: editor_core::straight(),
     });
     // A rigid translation by the document parameter: identity rotation,
     // so every stored direction passes through the interval lane
@@ -862,7 +864,7 @@ fn a_file_holding_the_retired_measure_refuses_naming_its_replacement() {
     );
 }
 
-/// **Row 11**: an assertion's wire form is one claim or the other. A
+/// **Row 11**: an assertion's wire form is one claim and no other. A
 /// file whose clearance assertion also carries a value claim's key
 /// refuses by name, rather than reading one claim and dropping the
 /// other's field.
@@ -880,8 +882,8 @@ fn a_saved_assertion_mixing_two_claims_refuses_by_name() {
     };
     let said = refusal.to_string();
     assert!(
-        said.contains("nothing of the other"),
-        "the refusal names the two claims' fields: {said}"
+        said.contains("`a`, `b` and `bounds`") && said.contains("nothing of another"),
+        "the refusal names each claim's fields: {said}"
     );
 }
 
@@ -906,23 +908,29 @@ fn pin(asked: &[(PinSeat, PinSeat, ClearanceBounds<f64>)]) -> Dumbbell {
     let radius = Formula::add(len(0.5), Formula::named(name("r"), Dimension::Length))
         .expect("a length plus a length");
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius,
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius,
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let seat = |r: &Recorder, s: PinSeat| {
         let role = match s {
             PinSeat::Wall => {
                 editor_core::RoleSeg::Lateral(fixture::piece(&r.doc, solid, 0, 0).into())
             }
-            PinSeat::Cap(end) => editor_core::RoleSeg::Cap(end),
+            PinSeat::Cap(end) => {
+                editor_core::test_support::cap_role(&r.doc, solid, end, geom_core::Tol::witness())
+            }
         };
         SitedRef::new(solid, fixture::fname(solid, role))
     };
@@ -1199,6 +1207,42 @@ fn prior_body() {
     );
 }
 
+/// **A document's kept results serve a clearance only at its own box**: the
+/// row above, over one store in place of a prior, at `Interval` (a symbolic
+/// session takes nothing from a store) and over two boxes of one point each,
+/// since that scalar has no value for a wider one. A run at the first box
+/// again is served the first verdict. Red if a kept clearance is held to its
+/// keys alone.
+#[test]
+fn kept_results_serve_a_clearance_only_at_its_own_box() {
+    let (doc, assertion, idle) = idle_doc(ClearanceBounds::AtLeast(0.5));
+    let run = |kept: &editor_core::KeptResults<geom_core::Interval>, at| {
+        let opts = EvalOptions {
+            param_box: Some(std::sync::Arc::new(axis_box(idle, (at, at)))),
+            ..EvalOptions::default()
+        };
+        editor_core::evaluate_kept(
+            &doc,
+            (kept, editor_core::RunOf::Committed),
+            &CancelToken::new(),
+            &opts,
+            &editor_core::RunWatch::new(),
+            Tol::witness(),
+        )
+        .expect("nothing stops the run")
+    };
+    let (kept, alone) = Default::default();
+    run(&kept, 0.1);
+    let served = run(&kept, 0.3);
+    let fresh = run(&alone, 0.3);
+    assert_eq!(served.recomputed, 1, "the assertion alone");
+    assert_eq!(
+        report_of(&served, assertion).verdict(),
+        report_of(&fresh, assertion).verdict()
+    );
+    assert_eq!(run(&kept, 0.1).recomputed, 0);
+}
+
 /// **A clearance that holds is served across boxes of a variable no
 /// body reads**: `≥ 0.3` over a 0.4 gap holds, citing no pair, so its
 /// verdict reads nothing of where the rebuild stood. Over
@@ -1265,7 +1309,7 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
     let (doc, square) = fixture::insert(
         f.doc,
         Node::Profile(ProfileProgram {
-            loops: vec![crate::m10_3_driver_interval::unit_square()],
+            loops: vec![crate::m10_3_driver_interval::unit_square().into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1275,6 +1319,7 @@ fn an_undecided_clearance_is_not_split_on_a_variable_beside_it() {
         Node::Extrude {
             profile: square.into(),
             distance: Formula::named(name("other"), Dimension::Length),
+            slide: editor_core::straight(),
         },
     );
     let (other, gap) = (

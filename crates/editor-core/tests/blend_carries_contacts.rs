@@ -188,8 +188,8 @@ fn a_recorded_edge_the_blend_ends_on_keeps_its_record() {
 /// refused before any carry**: the second block's top edges end at its
 /// corner on the first block's edge, so the first block's face lies in
 /// the strip the blend would carve, and the blend refuses that touch
-/// itself (`FaceClearance`), never as a carry
-/// (`work/band/a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption.md`).
+/// itself (`FaceClearance`), never as a carry. The two blocks are one solid
+/// here, so the blend's clearance of its own solid reads the touch.
 /// Red where such a blend builds and drops the record, or refuses it as
 /// a `ContactCarry`.
 #[test]
@@ -266,30 +266,26 @@ fn a_blend_clear_of_a_census_face_record_carries_it() {
     }
 }
 
-/// **A fillet that trims a census face record's face with an arc
-/// refuses the carry, typed**: the fillet of A's vertical edge at the
-/// origin leaves a quarter-circle arc in A's top face's trim. The
-/// carry's confirm of A's top against B's bottom then has no region
-/// reading for a planar face with a conic trim
-/// (`work/charttail/a-planar-face-with-a-conic-trim-has-no-region-door.md`),
-/// so the node refuses `ContactCarry { Unread }` on that pair rather
-/// than building without the record. Red where the fillet builds
-/// recordless, or refuses anything else.
+/// **A fillet that trims a census face record's face with an arc carries
+/// the record**: the fillet of A's vertical edge at the origin leaves a
+/// quarter-circle arc in A's top face's trim. The carry confirms A's top
+/// against B's bottom again, and the region door reads the area they share,
+/// the arc in A's outline included. Red where
+/// the fillet refuses, or builds recordless, or where the body and its record
+/// fail tier 3′.
 #[test]
-fn a_fillet_trimming_a_census_face_record_with_an_arc_refuses_unread() {
-    let (chamfered, chamfer) = stacked_blend(VERTICAL.0, VERTICAL.1, true);
-    let [record] = records(&chamfered, chamfer)[..] else {
-        panic!("the chamfer carries the census's one record")
-    };
+fn a_fillet_trimming_a_census_face_record_with_an_arc_carries_it() {
     let (ev, blend) = stacked_blend(VERTICAL.0, VERTICAL.1, false);
-    match failure(&ev, blend) {
-        Some(editor_core::NodeErrorKind::ContactCarry {
-            refusal: topo::CarryRefusal::Unread { record: 0, cells },
-        }) => assert_eq!(
-            *cells,
-            record.cells(),
-            "the refusal names the record's pair, A's top and B's bottom"
-        ),
-        other => panic!("the fillet refuses the carry Unread: {other:?}"),
-    }
+    let held = records(&ev, blend);
+    assert!(
+        matches!(held[..], [c] if matches!(c.cells(), [topo::Cell::Face(_), topo::Cell::Face(_)])),
+        "the fillet holds the census's one face/face record: {held:?}"
+    );
+    let value = ev.value(blend).unwrap();
+    let body = value.payload.one_body().flatten().expect("one body");
+    assert_eq!(
+        topo::validate_pseudomanifold(body.body(), &value.contacts(), Tol::witness()),
+        Ok(()),
+        "tier 3′"
+    );
 }

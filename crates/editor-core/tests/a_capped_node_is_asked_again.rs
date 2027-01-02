@@ -57,13 +57,11 @@ fn shelled_loft() -> (ProfileDoc, RecipeNodeId) {
                 by: len(scale),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
-    let shell = r.insert(Node::Shell {
-        thickness: len(0.05 * scale),
-        open: editor_core::Operand::select(loft, vec![]),
-    });
+    let shell = r.insert(Node::shell(loft, len(0.05 * scale), None));
     (r.doc, shell)
 }
 
@@ -129,11 +127,9 @@ fn shelled_box(by: f64) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0 * scale),
+        slide: editor_core::straight(),
     });
-    let shell = r.insert(Node::Shell {
-        thickness: len(by * scale),
-        open: editor_core::Operand::select(solid, vec![]),
-    });
+    let shell = r.insert(Node::shell(solid, len(by * scale), None));
     (r.doc, shell)
 }
 
@@ -220,13 +216,7 @@ fn shelled_per_member() -> (ProfileDoc, RecipeNodeId) {
     .unwrap();
     let thickness =
         Formula::mul(Formula::count_to_scalar(count).unwrap(), len(0.05 * scale)).unwrap();
-    let (doc, shell) = crate::fixture::insert(
-        doc,
-        Node::Shell {
-            thickness,
-            open: editor_core::Operand::select(loft, vec![]),
-        },
-    );
+    let (doc, shell) = crate::fixture::insert(doc, Node::shell(loft, thickness, None));
     (crate::fixture::yielded(doc, shell), shell)
 }
 
@@ -270,6 +260,7 @@ fn a_parts_refused_node_is_asked_again_at_a_larger_factor() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let part = crate::fixture::place(part, block).0;

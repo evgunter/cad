@@ -322,8 +322,9 @@ pub(crate) fn volume<T: Scalar + topo::CertifiedPolicy>(body: &Body<T>) -> (f64,
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 /// How far `p` lies from a stored plane, cylinder, sphere or torus.
@@ -687,61 +688,72 @@ pub(crate) fn bowed_corner() -> Body<f64> {
     ])
 }
 
-/// **What the mixed corner does not build refuses typed**: a link at
-/// the corner not between two planes refuses the chain frontier on that
-/// link, word for word as the open-chain door refuses it requested alone
-/// (the quarter-disc boss's base arc, the odd edge there; the bowed base
-/// edge, not the ruled odd edge beside it); an `E` oblique to the odd
-/// edge refuses `ObliqueMixedCorner` for both verbs (the fillet's link
-/// would be a canal surface; the chamfer's is not built); and an odd
-/// edge no longer than the blend's size refuses its clearance.
+/// **What the mixed corner does not build refuses typed**: a round odd
+/// edge refuses the chain frontier on that link (the quarter-disc boss's
+/// base arc), and beside a round pair edge the odd one is named as the edge
+/// to leave out (the bowed base edge's corner, a boss's foot); though the
+/// quarter disc's arc builds alone, cut off in the boss's two walls, which hold
+/// its axis; an `E` oblique to the odd edge refuses `ObliqueMixedCorner`
+/// for both verbs (the fillet's link would be a canal surface; the
+/// chamfer's is not built); and an odd edge no longer than the blend's
+/// size refuses its clearance.
 #[test]
 fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
-    let same_as_alone = |body: &Body<f64>, edges: &[EdgeKey], what: &str| {
+    let curved_link = |body: &Body<f64>, edges: &[EdgeKey], what: &str| {
         let got = Verb::Fillet
             .run(body, edges, R)
             .map(|_| ())
             .expect_err("the corner refuses");
-        let BlendError::UnsupportedChain { edge, detail } = &got else {
+        let BlendError::UnsupportedChain { edge, .. } = &got else {
             panic!("{what}: the chain frontier, got {got:?}");
         };
         assert!(
             topo::query::edge_carrier_kind(body, *edge) != Some(geom::CurveKind::Line),
             "{what}: the refused link is the curved one, got {got:?}"
         );
-        let alone = Verb::Fillet
-            .run(body, &[*edge], R)
-            .map(|_| ())
-            .expect_err("the link alone refuses");
+        let shown = got.render(geom_brep::recourse::Reading::Build);
         assert!(
-            matches!(&alone, BlendError::UnsupportedChain { edge: e, detail: d }
-                if e == edge && d == detail),
-            "{what}: the link alone refuses the same, got {alone:?} against {got:?}"
+            shown.contains(sweep::blend::FILLET3_ASSEMBLY_RECOURSE),
+            "{what}: closed by the chain roster: {shown}"
         );
-        let shown = |e: &BlendError| e.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(shown(&got), shown(&alone), "{what}: the same text");
-        assert!(
-            shown(&got).contains(sweep::blend::FILLET3_ASSEMBLY_RECOURSE),
-            "{what}: closed by the chain roster: {}",
-            shown(&got)
-        );
-        (*edge, shown(&alone))
+        *edge
     };
     let body = disc_corner();
-    let (arc, text) = same_as_alone(&body, &at(&body, (0.0, -1.0, 0.0)), "the disc corner");
-    // Chamfered alone, the arc (a frustum's, which the chamfer's arms
-    // cover) refuses the same: a neighbour at its end the chamfer cannot
-    // resolve is not read as an end that did not classify.
-    let bevel = Verb::Chamfer.run(&body, &[arc], R).map(|_| ());
-    assert!(
-        matches!(&bevel, Err(e @ BlendError::UnsupportedChain { .. })
-            if e.render(geom_brep::recourse::Reading::Build) == text),
-        "the disc corner's arc chamfered alone, got {bevel:?}"
-    );
+    let arc = curved_link(&body, &at(&body, (0.0, -1.0, 0.0)), "the disc corner");
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        verb.run(&body, &[arc], R)
+            .map(|_| ())
+            .unwrap_or_else(|e| panic!("{verb:?}: the disc corner's arc alone, got {e:?}"));
+    }
     let body = bowed_corner();
     let edges = at(&body, (0.0, 0.0, 0.0));
     assert_eq!(edges.len(), 3, "the bowed corner's three edges");
-    same_as_alone(&body, &edges, "the bowed corner");
+    let got = Verb::Fillet.run(&body, &edges, R).map(|_| ());
+    let Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::RoundMixedCorner { odd, .. })) = got
+    else {
+        panic!("the bowed corner: the odd edge named, got {got:?}");
+    };
+    let pair: Vec<EdgeKey> = edges.iter().copied().filter(|&e| e != odd.edge).collect();
+    assert_eq!(
+        pair.len(),
+        2,
+        "the bowed corner's odd edge is one of its own"
+    );
+    // Without it the corner is a turn that builds, and what is left to
+    // refuse is the bowed edge's other end, at a wall off its axis.
+    let got = Verb::Fillet.run(&body, &pair, R).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(BlendError::UnbuiltEnd(
+                sweep::blend::UnbuiltEnd::ObliqueEndFace { vertex, .. }
+            )) if !edges.iter().all(|&e| {
+                let (s, t) = body.edge_vertices(e).unwrap();
+                s == vertex || t == vertex
+            })
+        ),
+        "the bowed corner without its odd edge, got {got:?}"
+    );
     let got = Verb::Chamfer.run(&body, &edges, R);
     assert!(
         matches!(got, Err(BlendError::ChamferArmUnsupported { .. })),
@@ -940,8 +952,8 @@ fn a_bore_behind_a_pair_edges_line_is_read_against_the_other_pair_strip() {
 /// `+y` arm `0.01` behind the `+x` edge's line, well clear of the other
 /// pair edge's strip, builds at the corner's closed form. One grazing
 /// that line within the band (half-way into it, from either side, at
-/// every ε) is not certainly behind it, and refuses `RingClearance` on the definite reading of its
-/// lowest reach past the trimline.
+/// every ε) is not certainly behind it, and builds alike: it stands past
+/// the edge's end, where the band takes nothing.
 #[test]
 fn a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter() {
     let (body, edges) = bored(-0.5, 0.06, 0.05);
@@ -966,16 +978,9 @@ fn a_bore_wholly_behind_a_pair_edges_line_clears_its_ring_meter() {
     let mid = 0.5 * (band.zero() + band.escalate());
     for graze in [mid, -mid] {
         let (body, edges) = bored(-0.5, 0.05 + graze, 0.05);
-        for verb in [Verb::Fillet, Verb::Chamfer] {
-            let got = verb.run(&body, &edges, R);
-            assert!(
-                matches!(
-                    got,
-                    Err(BlendError::RingClearance { ref margin, .. }) if margin.sign == geom_core::Sign::Negative
-                ),
-                "a bore grazing the line by {graze} ({verb:?}), got {got:?}",
-                got = got.as_ref().map(|_| ())
-            );
+        for (verb, truth) in [(Verb::Fillet, fillet), (Verb::Chamfer, chamfer)] {
+            let what = format!("a bore grazing the line by {graze}");
+            builds(&body, &edges, (verb, R), (truth, 1), &what);
         }
     }
 }

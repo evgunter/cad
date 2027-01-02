@@ -47,7 +47,7 @@ fn eval(k: &KnotVector, coeffs: &[f64], t: f64) -> f64 {
     let span = k.span_at(t).expect("a numeric parameter");
     let first = span.first_control();
     let mut acc = 0.0;
-    for (j, nj) in basis_funs::<f64>(span, t).iter().enumerate() {
+    for (j, nj) in basis_funs(span, t).iter().enumerate() {
         acc += nj * coeffs[first + j];
     }
     acc

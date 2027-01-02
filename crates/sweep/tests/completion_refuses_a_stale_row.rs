@@ -271,5 +271,12 @@ fn wrong_rows_on_a_spline_chart_are_refused() {
     gap.detach_pcurve(c);
     let s = verdict("spline swapped", swapped);
     let g = verdict("spline wrong+gap", gap);
-    assert!(s.is_err() && g.is_err(), "laundered");
+    // Each by the row's certificate, taken again on its own edge.
+    for (label, got) in [("swapped", s), ("wrong+gap", g)] {
+        let found = got.expect_err("a wrong row is refused");
+        assert!(
+            found.contains("ResidualExceeded { check: MapResidual"),
+            "{label}: {found}"
+        );
+    }
 }

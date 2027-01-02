@@ -18,8 +18,8 @@ use crate::shared::ring::p3 as p;
 use geom_brep::props::quad::{LaneEnd, LaneRun, RoundWindow, nurbs_patch_face_rounds};
 use geom_core::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::spline::KnotVector;
 use geom_core::spline::algebra::split_points;
+use geom_core::spline::{KnotVector, KnotVectorIssue, SplineError};
 use geom_core::test_support::RawEnds as _;
 
 fn uniform(degree: usize, spans: usize) -> KnotVector {
@@ -85,7 +85,10 @@ fn wavy(x: f64, y: f64) -> [f64; 3] {
 ///
 /// The gate runs 10 × 10 against a 60 s budget, which the per-cell row
 /// collapse (≈ N³) misses by about ten times in a dev build; other sizes
-/// by `DELTA_SPANS`/`DELTA_W`.
+/// by `DELTA_SPANS`/`DELTA_W`. It runs at three weights, one for each lane
+/// that a cell can take: 1 is polynomial, 1.5 is read by the high-order
+/// rule, and 3000 is declined by it, cell by cell, to the grid. Round 0 is
+/// read alone, since the set-up comes before any round.
 #[test]
 fn a_many_span_faces_set_up_is_linear_in_its_span_cells() {
     let env = |k: &str, d: f64| -> f64 {
@@ -95,52 +98,47 @@ fn a_many_span_faces_set_up_is_linear_in_its_span_cells() {
             .unwrap_or(d)
     };
     let spans = env("DELTA_SPANS", 10.0) as usize;
-    let w = env("DELTA_W", 1.0);
+    let w = env("DELTA_W", f64::NAN);
+    let weights = if w.is_nan() {
+        vec![1.0, 1.5, 3000.0]
+    } else {
+        vec![w]
+    };
     let k = uniform(2, spans);
-    let t = std::time::Instant::now();
-    let r = run(
-        &k,
-        &k,
-        &wavy,
-        &|a, b| if (a + b).is_multiple_of(2) { 1.0 } else { w },
-        (0.0, 1.0, 0.0, 1.0),
-        RoundWindow::schedule(geom_brep::props::quad::KERNEL_QUESTION_WORK),
-    );
-    let took = t.elapsed();
-    println!("delta-6092 {spans}x{spans} w {w}: {r:?} in {took:?}");
-    assert!(
-        took.as_secs_f64() < 60.0,
-        "a {spans} x {spans}-span face took {took:?} within its budget: {r:?}"
-    );
+    for w in weights {
+        let t = std::time::Instant::now();
+        let r = run(
+            &k,
+            &k,
+            &wavy,
+            &|a, b| if (a + b).is_multiple_of(2) { 1.0 } else { w },
+            (0.0, 1.0, 0.0, 1.0),
+            RoundWindow::at(0),
+        );
+        let took = t.elapsed();
+        println!("delta-6092 {spans}x{spans} w {w}: {r:?} in {took:?}");
+        assert!(
+            took.as_secs_f64() < 60.0,
+            "a {spans} x {spans}-span face took {took:?} within its budget: {r:?}"
+        );
+    }
 }
 
-/// **A knot of multiplicity p + 1 inside a degree-2 vector**: printed,
-/// whether the vector is built and what the patch door answers on it.
+/// **A knot of multiplicity p + 1 inside a degree-2 vector** is refused
+/// where the vector is built, so no patch door is asked about one.
 #[test]
-fn a_full_multiplicity_interior_knot_is_answered_or_refused() {
+fn a_full_multiplicity_interior_knot_is_refused_at_construction() {
     let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 0.4, 0.4, 1.0, 1.0, 1.0], 2);
-    println!("delta-6092 triple knot: {:?}", k.as_ref().map(|_| ()));
-    if let Ok(ku) = k {
-        let kv = uniform(2, 1);
-        let (nu, nv) = (ku.control_count(), kv.control_count());
-        let mut cp = Vec::new();
-        for i in 0..nu {
-            for j in 0..nv {
-                let c = wavy(i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64);
-                cp.push(p(c[0], c[1], c[2]));
-            }
-        }
-        let r = nurbs_patch_face_rounds::<f64>(
-            &patch_net(&ku, &kv, &cp, &vec![1.0; nu * nv]),
-            (0.0, 1.0, 0.0, 1.0),
-            0.0,
-            0.0,
-            crate::shared::tol::band(),
-            RoundWindow::at(0),
-            &mut |_, _| Ok(false),
-        );
-        println!("delta-6092 triple knot door: {r:?}");
-    }
+    assert!(
+        matches!(
+            k,
+            Err(SplineError::KnotVectorInvalid {
+                reason: KnotVectorIssue::InteriorMultiplicityTooHigh { index: 3 }
+            })
+        ),
+        "a triple knot in a degree-2 vector: {:?}",
+        k.err()
+    );
 }
 
 /// **`split_points` collapses two points on a three-ulp span.** On

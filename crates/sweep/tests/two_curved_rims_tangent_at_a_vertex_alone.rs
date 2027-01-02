@@ -5,8 +5,9 @@
 //! `(0.3, 0, 0)`. The boss's wall stands above the plane and the hole's
 //! hangs below it, so the walls meet at the touch alone. Each rim runs on
 //! through the touch, so each wall is presented by its rim read past the
-//! vertex, and tier 3's tie between the two rims is what parts them
-//! (`injective::tied_apart`).
+//! vertex, whether the rim is one segment there or two arcs, and tier 3's
+//! tie between the two rims is what parts them (`injective::tied_apart`, and
+//! `injective::tied_rims` where a wall has a corner at the touch).
 //!
 //! Two bosses, or two holes, tangent at a vertex put both walls on one side
 //! of the plate, where the arm asks more: that the walls lean apart, and not
@@ -23,7 +24,7 @@ use std::cell::RefCell;
 
 use sweep::test_support::{brick, finished};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::construction::Construct as _;
 use topo::test_support::{Stored, restate_geometry, restate_surface};
 use topo::{AtRestBody, SurfaceKey};
@@ -35,14 +36,23 @@ fn tol() -> Tol {
 /// The circle of radius `r` about `(cx, 0)` as one segment, its vertex at
 /// azimuth `az`.
 fn rim(cx: f64, r: f64, az: f64) -> ProfileLoop<f64> {
-    RawLoop::new([(
-        Point2::new(cx + r * az.cos(), r * az.sin()),
-        Segment::Arc(Arc2 {
-            centre: Point2::new(cx, 0.0),
-            radius: r,
-            sweep: TAU,
-        }),
-    )])
+    rim_in(1, cx, r, az)
+}
+
+/// [`rim`] as `arcs` equal arcs, the first from azimuth `az`.
+fn rim_in(arcs: u32, cx: f64, r: f64, az: f64) -> ProfileLoop<f64> {
+    let sweep = TAU / f64::from(arcs);
+    RawLoop::new((0..arcs).map(|k| {
+        let az = az + sweep * f64::from(k);
+        (
+            Point2::new(cx + r * az.cos(), r * az.sin()),
+            Segment::Arc(Arc2 {
+                centre: Point2::new(cx, 0.0),
+                radius: r,
+                sweep,
+            }),
+        )
+    }))
 }
 
 /// The rod on `rim`, `z ∈ [−3, 3]`, leant `0.3` rad about `x`.
@@ -53,18 +63,25 @@ fn leaning(what: &str, rim: ProfileLoop<f64>) -> AtRestBody<f64> {
 /// The rod on `rim`, `z ∈ [−3, 3]`, turned about each axis through the
 /// origin in order.
 fn turned(what: &str, rim: ProfileLoop<f64>, turns: &[(Vec3<f64>, f64)]) -> AtRestBody<f64> {
+    turned_from(what, rim, turns, 3.0)
+}
+
+/// [`turned`], the rod over `z ∈ [−below, 3]` before it is turned.
+fn turned_from(
+    what: &str,
+    rim: ProfileLoop<f64>,
+    turns: &[(Vec3<f64>, f64)],
+    below: f64,
+) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let extent = Extrusion::Distance {
-        depth: 6.0,
-        side: ExtrudeSide::Along,
-    };
+    let extent = Extrusion::straight(3.0 + below, ExtrudeSide::Along);
     let mut rod = extrude(&profile, extent, tol()).unwrap().body.into_body();
     let turns = turns
         .iter()
         .map(|&(axis, by)| Affine3::rotation_about_axis(Point3::origin(), axis, by));
-    let down = Affine3::translation(Vec3::new(0.0, 0.0, -3.0));
+    let down = Affine3::translation(Vec3::new(0.0, 0.0, -below));
     for by in core::iter::once(down).chain(turns) {
         let by = geom_core::test_support::rigid(&by, tol());
         rod = topo::transform_rigid(&rod, &by).unwrap();
@@ -83,19 +100,64 @@ fn slab(what: &str, x: f64, z: (f64, f64)) -> AtRestBody<f64> {
     finished(what, brick::<f64>((-x, x), (-x, x), z, tol()), tol())
 }
 
-/// The plate with the leaning hole, united with the leaning boss.
-fn boss_beside_a_hole(hole_az: f64, boss_az: f64) -> AtRestBody<f64> {
+/// The plate with the leaning hole, united with the leaning boss, each rim
+/// in so many arcs from its azimuth.
+fn boss_beside_a_hole(hole: (u32, f64), boss: (u32, f64)) -> AtRestBody<f64> {
     let boss = body(topo::intersect(
-        &leaning("the tall boss", rim(0.0, 0.3, boss_az)),
+        &leaning("the tall boss", rim_in(boss.0, 0.0, 0.3, boss.1)),
         &slab("the slab", 2.0, (0.0, 1.0)),
         tol(),
     ));
     let holed = body(topo::subtract(
         &slab("the plate", 1.0, (-0.5, 0.0)),
-        &leaning("the bore", rim(0.4, 0.1, hole_az)),
+        &leaning("the bore", rim_in(hole.0, 0.4, 0.1, hole.1)),
         tol(),
     ));
     body(topo::union(&boss, &holed, tol()))
+}
+
+/// **The boss's wall and the hole's meet at the touch alone**, by the body's
+/// own carriers and corners and none of the kernel's readings of a pair: the
+/// two cylinders lean one way with their axes the sum of their radii apart, so
+/// they touch along one ruling, which crosses `z = 0` at the touch and nowhere
+/// else; and every edge of the one's walls ends on or over that plane, every
+/// edge of the other's on or under it. The edges there are rulings and plane
+/// sections of constant `z`, so an edge's ends hold its heights.
+fn assert_walls_meet_at_the_touch_alone(pose: &str, body: &AtRestBody<f64>) {
+    let mut walls = [(0.3, 1.0, Vec::new()), (0.1, -1.0, Vec::new())];
+    for (key, f) in body.faces() {
+        let Ok(Surface::Cylinder { frame, radius }) = body.get_surface(f.surface) else {
+            continue;
+        };
+        let (_, side, frames) = walls
+            .iter_mut()
+            .find(|(r, ..)| (radius.get() - r).abs() < 1e-12)
+            .unwrap();
+        frames.push(*frame);
+        for (_, e) in body.edges() {
+            let faces = [e.he_plus, e.he_minus].map(|h| body.face_of_half_edge(h));
+            if !faces.contains(&Some(key)) {
+                continue;
+            }
+            let c = body
+                .get_curve_geom(e.curve)
+                .and_then(topo::CurveGeom::certified)
+                .unwrap();
+            let (a, b) = c.params();
+            for z in [a, b].map(|t| c.carrier().eval(t).z) {
+                assert!(z * *side >= -1e-12, "{pose}: a wall's edge ends at {z}");
+            }
+        }
+    }
+    let [(_, _, over), (_, _, under)] = &walls;
+    assert!(!over.is_empty() && !under.is_empty(), "{pose}: both walls");
+    for a in over {
+        for b in under {
+            assert!(a.axis().cross(b.axis()).norm() < 1e-12, "{pose}: parallel");
+            let apart = (b.origin() - a.origin()).cross(a.axis()).norm();
+            assert!((apart - 0.4).abs() < 1e-12, "{pose}: axes {apart} apart");
+        }
+    }
 }
 
 /// **Each pose of the two rims' vertices is `Embedded`**, as built and
@@ -103,23 +165,29 @@ fn boss_beside_a_hole(hole_az: f64, boss_az: f64) -> AtRestBody<f64> {
 /// alone, each rim one segment. Red if a pair of walls each read past the
 /// vertex is refused before its tie is asked.
 ///
-/// Each rim as two arcs with a vertex at the touch is still refused there:
-/// its walls are read by a corner whose straight sides are not the rims
-/// (`work/embedgate/fourteen-bodies-refused-where-two-faces-meet-at-one-vertex.md`
-/// on `embedgate/tangent-at-a-vertex`, cause 7).
+/// A rim in two or three arcs with a vertex at the touch, beside one that is
+/// too or one of a single segment there, is the same: each wall is then a
+/// corner of its arc and a ruling. Red if such a corner is read by its ruling
+/// alone (`injective::tied_rims`).
 #[test]
 fn a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded() {
     let mut refused = Vec::new();
     let turn =
         Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.7), Vec3::new(1.0, 2.0, 3.0), 0.7);
     let turn = geom_core::test_support::rigid(&turn, tol());
-    for (pose, hole_az, boss_az, turned) in [
-        ("a vertex of each there", PI, 0.0, false),
-        ("the boss's alone", 0.0, 0.0, false),
-        ("the hole's alone", PI, PI, false),
-        ("a vertex of each there, turned", PI, 0.0, true),
+    for (pose, hole, boss, turned) in [
+        ("a vertex of each there", (1, PI), (1, 0.0), false),
+        ("the boss's alone", (1, 0.0), (1, 0.0), false),
+        ("the hole's alone", (1, PI), (1, PI), false),
+        ("a vertex of each there, turned", (1, PI), (1, 0.0), true),
+        ("two arcs of each", (2, PI), (2, 0.0), false),
+        ("two arcs of each, turned", (2, PI), (2, 0.0), true),
+        ("two arcs of the boss's", (1, PI), (2, 0.0), false),
+        ("three arcs of the hole's", (3, PI), (1, 0.0), false),
+        ("three arcs of each", (3, PI), (3, 0.0), false),
     ] {
-        let built = boss_beside_a_hole(hole_az, boss_az);
+        let built = boss_beside_a_hole(hole, boss);
+        assert_walls_meet_at_the_touch_alone(pose, &built);
         let body = if turned {
             finished(pose, topo::transform_rigid(&built, &turn).unwrap(), tol())
         } else {
@@ -156,15 +224,21 @@ type Lean = (f64, f64);
 /// The rod of radius `0.3` leaning by `(lx, ly)`, its rim in `z = 0` tangent
 /// to the `y` axis at the origin, where its one vertex is, and standing on
 /// the `side` of it (`−1` or `1`) along `x`.
-fn rod(side: f64, (lx, ly): Lean) -> AtRestBody<f64> {
+fn rod(side: f64, lean: Lean) -> AtRestBody<f64> {
+    rod_from(side, lean, 3.0)
+}
+
+/// [`rod`], from `below` under the rim's plane, as [`turned_from`] has it.
+fn rod_from(side: f64, (lx, ly): Lean, below: f64) -> AtRestBody<f64> {
     let about_y = lx.atan();
     let across = Vec3::new(about_y.cos(), 0.0, -about_y.sin());
     let back = -(ly / (1.0 + lx * lx + ly * ly).sqrt()).asin();
     let az = if side < 0.0 { 0.0 } else { PI };
-    turned(
+    turned_from(
         "a rod",
         rim(side * 0.3, 0.3, az),
         &[(Vec3::unit_y(), about_y), (across, back)],
+        below,
     )
 }
 
@@ -214,24 +288,24 @@ fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
     }
 }
 
-/// **Two rods that also lean along the rims' common tangent are refused
-/// without a split.** The bodies are valid. The arm reads a pair on one side
-/// of the plate only where neither wall leans along the tangent over the
-/// cell's reach, which no cell the walk reaches meets here, so asking
-/// it would spend thousands of splits on the same refusal. Red (the pair
-/// budget runs out) if the pair is admitted for its tie alone.
+/// **Two rods that also lean along the rims' common tangent are `Embedded`**,
+/// at a lean along it of a ten-thousandth, a twentieth and a fifth, within
+/// 256 pairs of cells: the walls open by the excess of one over the other
+/// across the tangent, and no length is asked of what they lean along it
+/// (`injective::opening`).
+/// [`two_bosses_crossing_from_a_common_vertex_are_not_embedded`] is the
+/// neighbour whose walls lean into each other.
 #[test]
-fn two_rods_leaning_along_the_rims_tangent_are_refused_at_once() {
+fn two_rods_leaning_along_the_rims_tangent_are_embedded() {
     for (rods, lean) in [(Rods::Bosses, -0.05), (Rods::Holes, 0.05)] {
-        let built = two_on_a_plate(rods, (lean, 0.2), (-lean, 0.2));
-        let verdict = asked(&built, 256);
-        assert!(
-            matches!(
-                verdict,
-                Embedding::Refused(EngineRefusal::Uncertified { .. })
-            ),
-            "{rods:?}: {verdict:?}"
-        );
+        for along in [1e-4, 0.05, 0.2] {
+            let built = two_on_a_plate(rods, (lean, along), (-lean, along));
+            let verdict = asked(&built, 256);
+            assert!(
+                matches!(verdict, Embedding::Embedded),
+                "{rods:?}, {along} along: {verdict:?}"
+            );
+        }
     }
 }
 
@@ -267,11 +341,11 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
             continue;
         }
         let mut spec = curve.restated_spec();
-        spec.carrier = if matches!(spec.carrier, Curve3::Line(_)) {
+        spec.carrier = if matches!(*spec.carrier, Curve3::Line(_)) {
             // The ruling, `a` still its parameter at its start.
             let (p, q) = (slid(from), slid(curve.carrier().eval(b)));
             let line = EdgeCurveSpec::line_between(p, q).carrier;
-            line.translated((p - q) * (a / (q - p).norm())).unwrap()
+            geom_brep::StatedCurve::new(line.translated((p - q) * (a / (q - p).norm())).unwrap())
         } else {
             // The cap's rim, a whole turn from its vertex.
             let top = slid(from);
@@ -280,7 +354,7 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
                 vec![from.x, from.y, from.z],
                 vec![top.x, top.y, top.z],
             ));
-            spec.carrier.translated(top - from).unwrap()
+            geom_brep::StatedCurve::new(spec.carrier.translated(top - from).unwrap())
         };
         runs.push((
             Stored::Curve,
@@ -356,4 +430,97 @@ fn two_bosses_crossing_from_a_common_vertex_are_not_embedded() {
     let body = bosses_leaning_across((0.05, -0.25));
     let verdict = asked(&body, 1 << 12);
     assert!(!matches!(verdict, Embedding::Embedded), "{verdict:?}");
+}
+
+/// **Two bosses tangent at a common vertex are built on the plate wherever
+/// their foot rims start**: the plate of [`two_bosses_crossing_from_a_common_vertex_are_not_embedded`]
+/// with its two leaning bosses, each cut by the slab `|x|, |y| ≤ w`, `w` `0.7`
+/// or `3`, from a rod reaching `0.5`, `1` or `3` under the plate's top,
+/// united with the plate in both orders, as built and turned `0.7` about
+/// `(1, 2, 3)`. Each boss's foot rim is a closed ellipse with its one vertex
+/// at the touch, where the other boss's wall is tangent to it, so the second
+/// union reads a whole turn whose seam touches a face. How far the rod
+/// reaches, and the slab's width, move the region the slab's bottom face and
+/// the rod's wall can share (C3), and with it where the rim's parameter
+/// starts: the unturned rims start at `−9.0867` and `−3.5487` (measured), and
+/// the row asserts that one starts at the second, the start whose seam the
+/// face reading refused before PR 12113 (`CurvedPierceUnsupported`), and at
+/// one more. Red if the end the boundary pass does not name has no piece of
+/// its own on a whole turn (`topo` `stretch_reading::at_both_ends`), or if
+/// plane × cylinder is read over the operation's region again (every rim then
+/// starts at `−9.0867`). Both sides of these seams read off the face, so
+/// reading the seam's touch on one side alone builds here too: `topo`'s
+/// `a_whole_turns_seam_touch_is_read_on_both_sides` parts the sides.
+#[test]
+fn bosses_tangent_at_a_vertex_build_wherever_their_rims_start() {
+    let turn =
+        Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.7), Vec3::new(1.0, 2.0, 3.0), 0.7);
+    let turn = geom_core::test_support::rigid(&turn, tol());
+    let mut starts: Vec<f64> = Vec::new();
+    let mut refused = Vec::new();
+    for (w, below) in [0.7, 3.0]
+        .into_iter()
+        .flat_map(|w| [0.5, 1.0, 3.0].map(|b| (w, b)))
+    {
+        for turned in [false, true] {
+            let placed = |what: &str, b: AtRestBody<f64>| {
+                if turned {
+                    finished(what, topo::transform_rigid(&b, &turn).unwrap(), tol())
+                } else {
+                    b
+                }
+            };
+            for boss_first in [false, true] {
+                let pose =
+                    format!("w {w}, below {below}, turned {turned}, boss first {boss_first}");
+                let mut plate = placed("the plate", slab("the plate", 1.0, (-0.5, 0.0)));
+                for (side, lean) in [(-1.0, (-0.05, 0.25)), (1.0, (0.05, -0.25))] {
+                    let rod = placed("a rod", rod_from(side, lean, below));
+                    let cut = placed("the slab", slab("the slab", w, (0.0, 1.0)));
+                    let boss = match topo::intersect(&rod, &cut, tol()) {
+                        Ok(r) => r.body().unwrap().body.clone(),
+                        Err(e) => {
+                            refused.push(format!("{pose}, boss at {side}: {e:?}"));
+                            break;
+                        }
+                    };
+                    if !turned {
+                        for (_, e) in boss.edges() {
+                            let c = boss
+                                .get_curve_geom(e.curve)
+                                .and_then(topo::CurveGeom::certified)
+                                .unwrap();
+                            let (t0, _) = c.params();
+                            if matches!(c.carrier(), Curve3::Ellipse(_))
+                                && c.carrier().eval(t0).z.abs() < 1e-9
+                            {
+                                starts.push(t0);
+                            }
+                        }
+                    }
+                    let united = if boss_first {
+                        topo::union(&boss, &plate, tol())
+                    } else {
+                        topo::union(&plate, &boss, tol())
+                    };
+                    match united {
+                        Ok(r) => plate = r.body().unwrap().body.clone(),
+                        Err(e) => {
+                            refused.push(format!("{pose}, boss at {side}: {e:?}"));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
+    starts.sort_by(f64::total_cmp);
+    starts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    // The start whose seam refused before the face reading read both its sides.
+    let refused_at = -3.5487;
+    assert!(
+        starts.len() > 1 && starts.iter().any(|s| (s - refused_at).abs() < 1e-3),
+        "the foot rims start at {refused_at} and at another parameter: {starts:?}"
+    );
 }

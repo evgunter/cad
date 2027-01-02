@@ -56,7 +56,7 @@ fn conic(
 }
 
 fn straight(from: Point3<f64>, along: Vec3<f64>, length: f64, back: bool) -> Edge {
-    let dir = geom_core::UnitVec3::squared(if back { -along } else { along });
+    let dir = geom_core::UnitVec3::along(if back { -along } else { along });
     let carrier = Curve3::line(from, dir);
     if back {
         EdgeRun {
@@ -214,10 +214,10 @@ fn pose(fuzz: &mut fuzz::Rng, zero: f64) -> Option<Pose> {
             };
             Some(Pose {
                 kind: if ruling { "cone ruling" } else { "cone rim" },
-                surface: Surface::Cone {
-                    frame: geom::Frame::new(o, up, Vec3::unit_x()),
-                    half_angle: geom::HalfAngle::fixture(alpha),
-                },
+                surface: Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, up, Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 normal: Box::new(move |q| {
                     Vec3::new(q.x, q.y, 0.0).normalize() * c - Vec3::unit_z() * s
                 }),
@@ -706,10 +706,10 @@ fn an_edge_stated_twice_runs_together_on_every_face() {
     let (o, up, out) = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let (side, p) = (Vec3::unit_y(), Point3::new(1.0, 0.0, 0.0));
     let floor = |at| plane(at, up);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(o, up, out),
-        half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(o, up, out),
+        geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+    ));
     let on_cone = Point3::new(1.0, 0.0, 1.0);
     let cone_out = (out - up).normalize();
     let torus = Surface::Torus {

@@ -46,10 +46,10 @@ use geom_brep::{OffsetError, offset_surface};
 use geom_core::{Point3, Tol, Vec3};
 
 fn zcone(alpha: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ))
 }
 
 /// Meridian signed distance to a cone (extended generator line — the
@@ -78,14 +78,10 @@ fn cone_apex_band_pushforward_crosses_nappes() {
     let v = 0.8; // v′ = v + d·cot α ≈ −0.759 < 0: crossed the apex
     let base = zcone(alpha);
     let minted = offset_surface(&base, d, band()).unwrap();
-    let Surface::Cone {
-        frame: carrier_frame,
-        ..
-    } = minted
-    else {
+    let Surface::Cone(cone) = minted else {
         panic!("cone offset must stay a cone");
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let (apex, axis) = (cone.apex(), cone.axis());
     let u = 0.9;
     let p = base.eval(u, v);
     let n = base.normal(u, v); // v > 0: the chart normal IS the extended field here
@@ -165,7 +161,7 @@ fn ring_meters_the_realized_minor_at_scale() {
 }
 
 /// Half-angle near both validity edges: the mint stays a cone with
-/// `α` carried bit-verbatim, and the defining equation (mint sample at
+/// its slope carried bit-verbatim, and the defining equation (mint sample at
 /// signed distance `d` from the base, meridian spelling) holds with a
 /// bound scaled to the slide's magnitude (`~1e4·|d|` at `α = 1e-4`).
 #[test]
@@ -174,22 +170,15 @@ fn cone_alpha_near_edges_defining_equation() {
         let base = zcone(alpha);
         for d in [0.25, -0.25] {
             let minted = offset_surface(&base, d, band()).unwrap();
-            let Surface::Cone {
-                frame: carrier_frame,
-                ..
-            } = base
-            else {
+            let Surface::Cone(cone) = base else {
                 unreachable!()
             };
-            let base_apex = carrier_frame.origin();
-            let Surface::Cone {
-                frame, half_angle, ..
-            } = minted
-            else {
+            let base_apex = cone.apex();
+            let Surface::Cone(cone) = minted else {
                 panic!("cone offset must stay a cone");
             };
-            let apex = frame.origin();
-            assert_eq!(half_angle.get().to_bits(), alpha.to_bits());
+            let apex = cone.apex();
+            assert_eq!(cone.slope().get().to_bits(), alpha.tan().to_bits());
             let slide = d / alpha.sin();
             let tol = 64.0 * f64::EPSILON * slide.abs().max(1.0);
             assert!(
@@ -264,7 +253,7 @@ fn band_edges_track_run_tolerance() {
     let in_band = eps * k.sqrt();
     match offset_surface(&zcyl(1.0), -(1.0 - in_band), band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.erased()));
+            assert_eq!(source.predicate, geom::RadiusMint::Offset.erased());
         }
         other => panic!("eps={eps}: in-band realized {in_band} must escalate, got {other:?}"),
     }
@@ -343,8 +332,8 @@ mod interval {
             core::f64::consts::FRAC_PI_6 - 1.0e-3,
             core::f64::consts::FRAC_PI_6 + 1.0e-3,
         );
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(
                     Interval::from_f64(0.0),
                     Interval::from_f64(0.0),
@@ -361,18 +350,14 @@ mod interval {
                     Interval::from_f64(0.0),
                 ),
             ),
-            half_angle: geom::HalfAngle::fixture(Interval::from_bounds(lo, hi)),
-        };
+            geom::ConeSlope::fixture_half_angle(Interval::from_bounds(lo, hi)),
+        ));
         let d = 0.5;
         let minted = offset_surface(&cone, Interval::from_f64(d), band()).unwrap();
-        let Surface::Cone {
-            frame: carrier_frame,
-            ..
-        } = minted
-        else {
+        let Surface::Cone(cone) = minted else {
             panic!("cone offset must stay a cone");
         };
-        let apex = carrier_frame.origin();
+        let apex = cone.apex();
         for a in [lo, hi] {
             let z = 2.0 - d / a.sin();
             assert!(
@@ -415,7 +400,7 @@ mod interval {
         };
         match offset_surface(&torus, Interval::from_bounds(0.99, 1.01), band()) {
             Err(OffsetError::Escalated { source }) => {
-                assert_eq!(source.predicate, Some(geom::RingConvention::Ring.erased()));
+                assert_eq!(source.predicate, geom::RingConvention::Ring.erased());
             }
             other => panic!("straddling ring must escalate, got {other:?}"),
         }

@@ -237,7 +237,7 @@ pub fn denotation<T: topo::AtRestPolicy + Decide>(
     at: impl Into<crate::At>,
     name: &StableName,
 ) -> Result<Denotation, InterrogateError> {
-    match table_at(ev, at)?.1.lookup(name) {
+    match table_at(ev, at)?.1.denotes(name) {
         None => Err(InterrogateError::NoSuchName),
         Some(Entry::Unique(_)) => Ok(Denotation::Unique),
         Some(Entry::Tied(candidates)) => Ok(Denotation::Tied {
@@ -339,6 +339,81 @@ pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     Ok(crate::eval::entity_pose(body, ent.key, kind, tol))
 }
 
+/// **Which flag or pivot does the flat face I selected give with the
+/// entity beside it?** — what a pose definition reading the two evaluates
+/// to, by the evaluator's own read, in the first one's space: a flag off a
+/// face and its edge ([`crate::pose::PoseDef::Flag`]) or off two faces, the
+/// first cut by the second ([`crate::pose::PoseDef::Cut`]), and a pivot off
+/// a face and its vertex ([`crate::pose::PoseDef::PivotAt`]). `Ok(None)`
+/// where no definition of `kind` reads two such entities.
+///
+/// As [`entity_pose`], what an authoring surface shows of a pick before it
+/// is written. The two are entities of one space, as for
+/// [`entity_measure`].
+///
+/// # Errors
+///
+/// The outer refusal is a name's, as [`entity_pose`]'s, the first's before
+/// the second's. The inner one is what the definition would fail with: a
+/// curved face ([`crate::pose::PoseReadFault::NotPlanar`]), an edge or a
+/// vertex that is none of the face's
+/// ([`crate::pose::PoseReadFault::NotOfTheFace`]), or two parallel planes
+/// ([`crate::NodeErrorKind::PoseDegenerate`]).
+#[allow(clippy::type_complexity)]
+pub fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    ev: &Evaluation<T>,
+    [(face, face_name), (beside, beside_name)]: [(crate::At, &StableName); 2],
+    kind: crate::VarKind,
+    tol: geom_core::Tol,
+) -> Result<Result<Option<crate::pose::PoseValue<T>>, crate::NodeErrorKind>, InterrogateError> {
+    let (framed, face_in) = entity_in(ev, face, face_name)?;
+    let (other, cell_in) = entity_in(ev, beside, beside_name)?;
+    // One variable's one body, as the evaluator holds it: two copies of a
+    // body share its cells, and an edge of one bounds no face of the other.
+    let read = |at, body| Ok::<_, InterrogateError>((table_at(ev, at)?.0, body));
+    let one_body = read(face, face_in.body)? == read(beside, cell_in.body)?;
+    let cells = [(framed, face_in.key), (other, cell_in.key)];
+    Ok(crate::eval::entity_pose_beside(cells, one_body, kind, tol))
+}
+
+/// **Which way does the flat face this edge bounds face?** — its outward
+/// normal, in the variable's space, beside the edge's own axis
+/// ([`edge_frame`]), where exactly one of the two faces the edge bounds is
+/// flat; `None` where neither is, or both are.
+///
+/// What an authoring surface sets two rims against each other by.
+///
+/// # Errors
+///
+/// As [`edge_frame`]'s.
+pub fn edge_facing<T: topo::AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    at: impl Into<crate::At>,
+    name: &StableName,
+) -> Result<Option<geom_core::Vec3<T>>, InterrogateError> {
+    let (framed, edge) = entity_in(ev, at, name)?;
+    let Some(edge) = EntityKey::edge(edge.key) else {
+        return Ok(None);
+    };
+    let body = framed.body();
+    let (a, b) = readback::edge_sides(body, edge)?.faces();
+    let mut flat = Vec::new();
+    for face in [a, b] {
+        if readback::face_carrier_kind(body, face)? == geom::SurfaceKind::Plane {
+            flat.push(face);
+        }
+    }
+    let [face] = flat[..] else {
+        return Ok(None);
+    };
+    let at = readback::face_pose(body, face)?;
+    let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
+    Ok(Some(match framed.frame().map() {
+        None => normal,
+        Some(map) => map.transform_vec(normal),
+    }))
+}
+
 /// **What does `measure` read between the two entities I selected?** —
 /// the number a [`crate::Node::Measure`] over them evaluates to, by the
 /// evaluator's own read at the same tolerance, in the order given.
@@ -366,6 +441,63 @@ pub fn entity_measure<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 ) -> Result<Result<T, crate::NodeErrorKind>, InterrogateError> {
     let cells = [entity_in(ev, a, a_name)?, entity_in(ev, b, b_name)?];
     Ok(crate::eval::measure_between(measure, cells, tol))
+}
+
+/// **Whether two faces I selected would share area, once the body of the
+/// first is moved by `motion`**: asked of two that then lie on one carrier,
+/// whether they face one way, as two sides brought level do, or each other,
+/// as a foot and what it rests on. Each body lies behind its own face, so two
+/// that face one way and share area put one body in the other.
+///
+/// Holes and curved edges are read as they are ([`topo::region_meeting`]).
+/// `motion` moves `a`'s body in the space that it is read in, which is `b`'s
+/// too. `None` where the two do not lie on one carrier, or the tolerance or a
+/// reading decides neither.
+///
+/// # Errors
+///
+/// As [`face_frame`]'s, for either name.
+pub fn faces_share_area(
+    ev: &Evaluation<f64>,
+    (a, a_name): (impl Into<crate::At>, &StableName),
+    (b, b_name): (impl Into<crate::At>, &StableName),
+    motion: &geom_core::RigidMotion<f64>,
+    tol: geom_core::Tol,
+) -> Result<Option<bool>, InterrogateError> {
+    let face = |entity: crate::names::EntityRef, name: &StableName| match entity.key {
+        EntityKey::Face(face) => Ok(face),
+        _ => Err(InterrogateError::WrongKind {
+            wanted: EntityKind::Face,
+            found: name.kind,
+        }),
+    };
+    let (own, entity) = entity_in(ev, a, a_name)?;
+    let own_face = face(entity, a_name)?;
+    let (met, entity) = entity_in(ev, b, b_name)?;
+    let met_face = face(entity, b_name)?;
+    let read = || {
+        let band = geom_core::Band::linear(tol).ok()?;
+        let into = met.relative(&own.moved(motion).ok()?).ok()?;
+        let held = match into {
+            Some(into) => own.holding().moved(&into, tol).ok()?,
+            None => own.holding().clone(),
+        };
+        let lie = topo::boolean::rest_pair_verdict(&held, own_face, met.body(), met_face, band);
+        let opposed = match lie.ok()? {
+            topo::RestVerdict::Rest(_) => true,
+            topo::RestVerdict::Ruled(by) if by.row == topo::RestRow::SensesAligned => false,
+            topo::RestVerdict::Ruled(_) => return None,
+        };
+        topo::region_meeting(
+            topo::CarrierRegion::new(&held, topo::RegionCell::Face(own_face), opposed),
+            topo::CarrierRegion::face(met.body(), met_face),
+            band,
+        )
+        .ok()?
+        .at_least(topo::RegionMeets::Area)
+        .ok()
+    };
+    Ok(read())
 }
 
 /// The face, edge or vertex `name` names in the table `at` names, and
@@ -709,7 +841,7 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Option<(Vec<u32>, StableName)> {
     let (var, table) = table_at(ev, at).ok()?;
-    let Some(Entry::Unique(ent)) = table.lookup(name) else {
+    let Some(Entry::Unique(ent)) = table.denotes(name) else {
         return None;
     };
     let (node, port) = ev.read_port(var)?;
@@ -742,7 +874,7 @@ pub fn family_entity<T: topo::AtRestPolicy + Decide>(
     own: &StableName,
 ) -> Option<StableName> {
     let (var, place, table) = member_table(ev, at, member)?;
-    let Some(Entry::Unique(ent)) = table.lookup(own) else {
+    let Some(Entry::Unique(ent)) = table.denotes(own) else {
         return None;
     };
     ev.table(var)?
@@ -759,7 +891,8 @@ pub fn family_entity<T: topo::AtRestPolicy + Decide>(
 /// so it is handed in ([`TableRefusal::at`]) rather than stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TableRefusal {
-    /// The table has no row for the name.
+    /// The name denotes nothing in the table
+    /// ([`NameTable::denotes`](crate::names::NameTable::denotes)).
     NoSuchName,
     /// The name, or the row's key, is of another kind than the door
     /// reads.
@@ -812,7 +945,7 @@ pub(crate) fn key_in<K: Denoted>(
     table: &crate::names::NameTable,
     name: &StableName,
 ) -> Result<(u32, K), TableRefusal> {
-    let Some(entry) = table.lookup(name) else {
+    let Some(entry) = table.denotes(name) else {
         return Err(TableRefusal::NoSuchName);
     };
     if name.kind != K::KIND {
@@ -930,35 +1063,32 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **A family's output body at `index`**: the body at place `index` of
-/// the family of bodies its read gathers through the one door
-/// ([`crate::eval::FamilyResult::bodies`], port 0) — a family's members
-/// by member index, as [`output_body`] orders a value's bodies. A family
-/// that is not a family of bodies carries none an index reads: a
-/// measure's members hold none, and a split's two halves are two ports,
-/// which one `(node, index)` address does not tell apart. An empty
-/// member holds no body at its place, as an empty half holds none at
-/// its port.
+/// **A family's output body at `index`**: the body at the place and the
+/// port that index is at ([`crate::eval::FamilyResult::read_at`]), of the
+/// family of bodies that port yields through the one door
+/// ([`crate::eval::FamilyResult::bodies`]) — a family of bodies' members
+/// by member index, a family of splits' halves member by member, as
+/// [`output_body`] orders a value's bodies. A measure's members hold no
+/// body, so its family carries none an index reads. An empty member holds
+/// no body at its place, as an empty half holds none at its port.
 pub(crate) fn family_output_body<T: topo::AtRestPolicy + Decide>(
     family: &crate::eval::FamilyResult<T>,
     index: u32,
 ) -> Result<&crate::eval::Framed<T>, InterrogateError> {
-    // Not a family of bodies: a family of splits' halves are two ports,
-    // which one `(node, index)` address does not tell apart, and a
-    // measure's family holds no body.
-    let bodies = family
-        .bodies_of_family()
-        .map_err(|_| InterrogateError::NoBodies {
-            payload: family.kind_name(),
-        })?;
-    bodies
-        .body_at(index)
+    let none = || InterrogateError::NoBodies {
+        payload: family.kind_name(),
+    };
+    let (port, place) = family.read_at(index).ok_or_else(none)?;
+    family
+        .bodies(port)
+        .map_err(|_| none())?
+        .body_at(place)
         .ok_or(InterrogateError::NoSuchBody { index })
 }
 
 /// The node's output body at `index` — the same body ordering the
 /// naming emission used (single-body ops: 0; a split's halves by
-/// [`SplitHalf::output_body`]; a family's members by member index).
+/// [`SplitHalf::output_body`]; a family's by [`family_output_body`]).
 pub(crate) fn output_body<T: topo::AtRestPolicy + Decide>(
     payload: &ValuePayload<T>,
     index: u32,

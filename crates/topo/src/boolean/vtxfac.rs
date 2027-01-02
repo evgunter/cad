@@ -91,8 +91,8 @@
 //! while a crossing of a wall mints a strut run against each face's ring.
 
 use crate::boolean::reduce::VertexFaceRead;
-use crate::contain::ContainRead;
 use geom_brep::{OutwardNormal, SectionPick};
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
 use geom_core::ladder::{Answering, Differing, Evidence, Rung, climb_differing, climb_evidence};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -134,25 +134,40 @@ geom_core::decisions! {
         PierceGermLine,
         /// A curved face crosses at the pierce point.
         HeldPierceCurved,
+        /// The pierced vertex is on a curved face of the piercing solid.
+        HeldOnCurved,
     }
 }
 
 geom_core::decisions! {
-    /// The pierce's readings that no site raises: an undecided one is
-    /// taken as an answer or refused as the kernel's fault, so the family
-    /// has no question.
+    /// Where a paired vertex's link lies to a pierced face, asked of its
+    /// bounds together ([`partner_side`]).
+    pub enum PartnerSideRead {
+        /// The side it is on: Positive outside the face, Negative inside,
+        /// Zero neither.
+        Side,
+        /// Whether it runs along the face: Negative nowhere, Zero at a
+        /// bound, Positive so that its side is not read.
+        Along,
+        /// How it runs along where that is why its side is not read:
+        /// Positive a curved face, Negative a face on the face, Zero a face
+        /// of the touching vertex on it, or no such run.
+        AlongHow,
+    }
+}
+
+geom_core::decisions! {
+    /// The pierce's reading that no site raises: undecided, it is refused
+    /// as the kernel's fault, so the family has no question.
     pub enum VertexGlueUnraisedRead {
-        /// A face is on the carrier of the pierced face: undecided, it is
-        /// not, and the face is read.
-        HeldCarrierDatum,
-        /// The pierced face's normal is a direction: undecided, a broken
-        /// invariant.
+        /// The pierced face's normal is a direction.
         PierceApexPlane,
     }
 }
 
 /// Each reading asks one question: how the sectors at the point coincide,
-/// or whether the pierce's crossing stands past the face's bend.
+/// whether the pierce's crossing stands past the face's bend, or whether
+/// the vertex is on a face.
 impl super::refusal_routes::OneQuestion for VertexGlueRead {
     fn question(self) -> super::BooleanDecision {
         match self {
@@ -165,6 +180,9 @@ impl super::refusal_routes::OneQuestion for VertexGlueRead {
                 super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
+            Self::HeldOnCurved => {
+                super::BooleanDecision::Coincidence(Coincide::VertexOnFace, DeclarationRead::Moot)
+            }
         }
     }
 }
@@ -343,7 +361,7 @@ fn debug_assert_unwritten<T: geom_core::Real>(
 /// normal, its shape, and the lever its side verdicts charge
 /// ([`super::sectors::pierce_side`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct PierceDatum<T: geom_core::Real> {
+pub(in crate::boolean) struct PierceDatum<T: geom_core::Real> {
     pub normal: OutwardNormal<T>,
     pub bend: super::sectors::FaceBend<T>,
     pub lever: PierceLever<T>,
@@ -375,7 +393,9 @@ impl<V: Decide> PierceDatum<V> {
     /// ([`super::sectors::given_side`]): a held face at an edge-edge
     /// site, over the distance its line cone gives it
     /// ([`crate::link::Cone::given_reading`]), a bound unparted from it on
-    /// it.
+    /// it. Such a face holds the line, so it is a plane
+    /// (`recl::HeldFace::holds`), and no charge of it is at a bound: handed
+    /// nothing where one escalated, the cone would read the side uncharged.
     pub(super) fn given<T: geom_core::Real<Value = V>>(
         self,
         dir: Vec3<T>,
@@ -457,6 +477,45 @@ pub(super) enum PartnerRead {
     Along(AlongFace),
 }
 
+/// [`PartnerRead`], with the side its bounds read: on the record, so that
+/// a link that changes sides is a turn, and in no caller's hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PartnerSaid {
+    read: PartnerRead,
+    /// Positive outside the face, Negative inside, Zero neither.
+    side: Sign,
+}
+
+/// Every answer states all three names, so any change is a turn.
+impl geom_core::k_stats::Answer for PartnerSaid {
+    fn says(self) -> geom_core::k_stats::Says {
+        let (along, how) = match self.read {
+            PartnerRead::Side { along: false } | PartnerRead::Across => {
+                (Sign::Negative, Sign::Zero)
+            }
+            PartnerRead::Side { along: true } => (Sign::Zero, Sign::Zero),
+            PartnerRead::Along(how) => (
+                Sign::Positive,
+                match how {
+                    AlongFace::Curved => Sign::Positive,
+                    AlongFace::FaceOnFace => Sign::Negative,
+                    AlongFace::Flush => Sign::Zero,
+                    AlongFace::FacesInOnePlane => {
+                        unreachable!("two faces in one plane are the caller's reading")
+                    }
+                },
+            ),
+        };
+        geom_core::k_stats::Says {
+            sign: self.side,
+            beside: [
+                Some((PartnerSideRead::Along.erased(), along)),
+                Some((PartnerSideRead::AlongHow.erased(), how)),
+            ],
+        }
+    }
+}
+
 /// **The side of a pierced face a paired vertex's link lies on**, where
 /// the piercing vertex only touches the face, read by the reading the
 /// touch itself was decided by: the side every bound of `partner`'s
@@ -493,6 +552,24 @@ pub(super) fn partner_side<T: Decide>(
     flush: bool,
     band: Band,
 ) -> Result<PartnerRead, BooleanError> {
+    geom_core::k_stats::asked_bare(PartnerSideRead::Side, || {
+        read_partner_side(partner, own_at, datum, flush, band)
+    })
+    .map(|said| said.read)
+}
+
+/// [`partner_side`]'s reading.
+fn read_partner_side<T: Decide>(
+    partner: &Partner<T>,
+    own_at: Point3<T>,
+    datum: PierceDatum<T::Value>,
+    flush: bool,
+    band: Band,
+) -> Result<PartnerSaid, BooleanError> {
+    let across = PartnerSaid {
+        read: PartnerRead::Across,
+        side: Sign::Zero,
+    };
     let rd = crate::link::metric::Reading::apart(band, (partner.at - own_at).norm());
     // Two decided bounds on opposite sides answer `Across`, a theorem
     // whatever the other bounds read, so they answer past a bound kept
@@ -507,10 +584,15 @@ pub(super) fn partner_side<T: Decide>(
         Ok(code) => Rung::Answers(Ok(code)),
         Err(e) => Rung::refused(e, BooleanError::refusal, Err),
     };
-    let across = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| matches!((a, b), (Ok(x), Ok(y)) if *x != SideCode::On && *y != SideCode::On && x != y);
+    let differ = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| {
+        matches!(
+            (a, b),
+            (Ok(SideCode::In), Ok(SideCode::Out)) | (Ok(SideCode::Out), Ok(SideCode::In))
+        )
+    };
     // any-climb: pin — a_partners_side_of_a_face_is_read_off_its_bounds
-    let codes: Vec<SideCode> = match climb_differing(bounds, read, across) {
-        Differing::Differ(_) => return Ok(PartnerRead::Across),
+    let codes: Vec<SideCode> = match climb_differing(bounds, read, differ) {
+        Differing::Differ(_) => return Ok(across),
         Differing::Undecided(e) => return Err(e),
         // An abort's answer is its refusal (`Rung::refused`'s `Err`),
         // read through the one `Result` channel the agreement's are.
@@ -531,17 +613,23 @@ pub(super) fn partner_side<T: Decide>(
             (along && flush).then_some(AlongFace::Flush)
         }
     });
-    Ok(match (refused, side) {
+    let read = match (refused, side) {
         (Some(how), _) => PartnerRead::Along(how),
         (None, Some(_)) => PartnerRead::Side { along },
-        (None, None) => PartnerRead::Across,
-    })
+        (None, None) => return Ok(across),
+    };
+    let side = match side {
+        Some(SideCode::Out) => Sign::Positive,
+        Some(SideCode::In) => Sign::Negative,
+        Some(SideCode::On) | None => Sign::Zero,
+    };
+    Ok(PartnerSaid { read, side })
 }
 
 /// **One partner of a vertex**: the other operand's vertex at its point,
 /// where that vertex stands, and its sectors.
 #[derive(Debug, Clone)]
-pub(crate) struct Partner<T: geom_core::Real> {
+pub(in crate::boolean) struct Partner<T: geom_core::Real> {
     pub vertex: VertexKey,
     pub at: Point3<T>,
     pub sectors: Vec<BoolSector<T>>,
@@ -550,7 +638,7 @@ pub(crate) struct Partner<T: geom_core::Real> {
 /// The face a vertex touches, as [`cone_classes`] reads it: the face, its
 /// outward normal at the point, and each edge with the datum its pierce
 /// read its side against ([`VtxFacOut::read_against`]).
-pub(crate) type Touched<'a, T> = (
+pub(in crate::boolean) type Touched<'a, T> = (
     FaceKey,
     OutwardNormal<<T as geom_core::Real>::Value>,
     &'a [(HalfEdgeKey, PierceDatum<<T as geom_core::Real>::Value>)],
@@ -579,7 +667,7 @@ pub(crate) type Touched<'a, T> = (
 /// ([`EdgeInBand`]). Refuses as an invariant where an
 /// edge of `edges` is no edge of the vertex's own sectors (`own`), or a
 /// touched face carries no datum for one.
-pub(crate) fn cone_classes<T: Decide>(
+pub(in crate::boolean) fn cone_classes<T: Decide>(
     p: Point3<T>,
     own: &[BoolSector<T>],
     edges: &[HalfEdgeKey],
@@ -746,7 +834,10 @@ enum EntryTie {
     /// Its first-order tie.
     Tie(super::sectors::OnReading),
     /// A conic bound whose bend read no side: the bend's escalation.
-    Bend(geom_core::Indeterminate),
+    Bend(super::AskedReading),
+    /// The glue's record that the bound lies in the pierced face's
+    /// surface, with nothing measured.
+    Recorded,
 }
 
 impl EntryTie {
@@ -757,7 +848,7 @@ impl EntryTie {
     fn at_first_order(self) -> Option<Self> {
         match self {
             Self::Tie(on) if !on.by.at_first_order() => None,
-            Self::Tie(_) | Self::Bend(_) => Some(self),
+            Self::Tie(_) | Self::Bend(_) | Self::Recorded => Some(self),
         }
     }
 }
@@ -928,7 +1019,20 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         .map(|n| crate::star::Datum::Plane(n.vec()))
         .into_iter()
         .collect();
-    let sectors = build_sectors(orbit_body, piercing, vertex, tips, &datum, band)?;
+    let glued = |own| declared.bounded_on(piercing, [own], contact.face);
+    let partners = |own| {
+        let face = glued(own).then_some(contact.face);
+        super::sectors::PartnerGlue::of_one_carrier(face.into_iter().collect())
+    };
+    let sectors = build_sectors(
+        orbit_body,
+        piercing,
+        vertex,
+        tips,
+        (&crate::star::Around::plane(n_pierced.vec()), &datum),
+        Some(&partners),
+        band,
+    )?;
     let n = sectors.len();
     // At a cone's apex the corner is subdivided by the pierced face's
     // tangent plane, and each germ is the face pair's section node's
@@ -985,6 +1089,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let pierced_lever = match pierced_values.spline_chart() {
         None => PierceLever::of(&pierced_values, p_value),
         Some(chart) => {
+            let screw = pierced_values.approx().and_then(|a| a.screw_net());
             let reach = sectors
                 .iter()
                 .map(BoolSector::span)
@@ -992,13 +1097,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm =
-                T::chart_arm(chart, p_value, reach.projected().length()).map_err(|cause| {
-                    BooleanError::PierceLeverUnread {
-                        operand: pierced_op,
-                        face: contact.face,
-                        cause,
-                    }
+            let arm = T::chart_arm(chart, screw.as_deref(), p_value, reach.projected().length())
+                .map_err(|cause| BooleanError::PierceLeverUnread {
+                    operand: pierced_op,
+                    face: contact.face,
+                    cause,
                 })?;
             PierceLever::Within(arm)
         }
@@ -1076,10 +1179,35 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         if s.end_edge() {
             read_against.push((s.he, datum));
         }
+        // A bound of a face glued one carrier with the pierced one is on
+        // it by the glue's record, at this end as at one where the two
+        // solids share a vertex, and nothing of it is measured: an edge
+        // that bounds such a face, and a divider, which lies inside its
+        // sector's.
+        let on_glued = if s.end_edge() {
+            super::sectors::recorded_on_face(
+                s,
+                super::sectors::Which::End,
+                &(pierced_op, contact.face),
+            )
+        } else {
+            glued(s.face)
+        };
+        if on_glued {
+            entries.push(Entry {
+                he: s.he,
+                is_edge: s.end_edge(),
+                class: SideCode::On,
+                tie: Some(EntryTie::Recorded),
+                lumped: false,
+            });
+            continue;
+        }
         // An edge, or a divider's section of its face, leaving the vertex
         // reads its side by where it goes past it
         // ([`super::sectors::departure_code`]); a bound with no departure
-        // by its direction, charged, refusing where the charge ties it.
+        // by its direction, charged, refusing where the charge ties it (at
+        // a lever that is read) or leaves it undecided.
         let departs = match (
             on_wall[k].or(on_wall[(k + n - 1) % n]),
             s.carried.as_deref(),
@@ -1123,10 +1251,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
-            Err(BooleanError::Escalated {
-                decision: super::BooleanDecision::ConicBend,
-                diag,
-            }) => (SideCode::On, Some(EntryTie::Bend(diag))),
+            Err(BooleanError::Escalated(asked))
+                if matches!(asked.decision(), super::BooleanDecision::ConicBend) =>
+            {
+                (SideCode::On, Some(EntryTie::Bend(asked)))
+            }
             Err(e) => return Err(e),
         };
         entries.push(Entry {
@@ -1209,13 +1338,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // place, lumped on its certificate
         // ([`super::sectors::junction_lump`]).
         if class == Some(crate::contact::GlueClass::Junction) {
-            let read = declared.read(
-                &[(piercing, s.face, pierced_op, contact.face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(piercing, s.face, pierced_op, contact.face)]);
             let lump = super::sectors::junction_lump(
-                declared.junction_at(piercing, s.face, pierced_op, contact.face),
+                declared
+                    .junction(piercing, s.face, pierced_op, contact.face)
+                    .and_then(super::JunctionCert::rim),
                 p,
                 (pierced_body, contact.face),
                 piercing,
@@ -1234,11 +1361,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .proven_face(contact.face)
                 .expect_described()
                 .clone();
-            let read = declared.read(
-                &[(piercing, s.face, pierced_op, contact.face)],
-                Coincide::TangentSide,
-                &[],
-            );
+            let read = declared.declared_read(&[(piercing, s.face, pierced_op, contact.face)]);
             let reach = declared.reach_of(piercing, s.face, pierced_op, contact.face)?;
             let second = super::sectors::SecondArm::of(
                 declared.shared_run(piercing, s.face, pierced_op, contact.face),
@@ -1266,6 +1389,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 declared
                     .tangent_locus(piercing, s.face, pierced_op, contact.face)
                     .map(|c| geom_core::scalar_map::MapScalar::projected(&c)),
+                declared.cover(piercing, s.face, pierced_op, contact.face),
                 read,
                 band,
             )?;
@@ -1304,7 +1428,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             } else {
-                let inside = super::fate::bisector(s, band)?;
+                let inside = super::fate::inside(s, None, band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: pierced_op,
                     dropped: super::fate::SectorAt {
@@ -1341,15 +1465,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             entries[e].class = read[e];
         }
     }
-    if let Some(diag) = entries
+    if let Some(asked) = entries
         .iter()
         .filter(|e| !e.lumped)
         .find_map(|e| match e.tie {
-            Some(EntryTie::Bend(diag)) => Some(diag),
+            Some(EntryTie::Bend(asked)) => Some(asked),
             _ => None,
         })
     {
-        return Err(bend_refusal(diag));
+        return Err(asked.raise());
     }
 
     // On-edge resolution (module docs; the deliberate divergence).
@@ -1534,7 +1658,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 (orbit_body, pierced_body),
                 piercing,
                 cells,
-                p,
+                (p, dir.dir),
                 band,
             )?;
             (dir, branch)
@@ -1552,7 +1676,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier() {
+                let in_plane = match section.components()[k].carrier().curve() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -1651,31 +1775,16 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 format!("the run {run:?}")
             })
         });
-        // The star names the strut's facing by the orbit (`site.tip()`),
-        // and the pierce mints by it alone (`facing_at` below). The one
-        // pose the edges cannot name a half at is a closed edge's lone
-        // vertex with a germ along it (`insert::strut_at_closed_edge`). No
-        // row reaches it (a section along a closed piercing edge puts the
-        // whole edge on the pierced face), so no answer there is checked:
-        // refused. An answer needs a row that reaches it, with an oracle
-        // independent of the tip.
+        // The star names the strut's facing by the orbit (`site.tip()`), and
+        // the pierce mints by it alone: at a closed edge's lone vertex, with
+        // a germ along that edge, the edge's key names no half and the orbit
+        // still does. A cap of a ball combined with the ball reaches that
+        // pose where the cap's rim is one closed edge inside the ball's face
+        // (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`). No row
+        // holds the facing at that pose: turned, every answer is the same,
+        // the chord's sense being the loop's
+        // (`chord_join::closed_chord_runs_forward`).
         let strut = site.and_then(|site| strut_at(piercing_body, site));
-        if let Some((corner, arrival)) = strut {
-            let corner_half = proven(&piercing_body.half_edges, corner, EntityId::HalfEdge);
-            if super::insert::strut_at_closed_edge(
-                (orbit_body, vertex),
-                piercing,
-                (arrival, corner_half.edge),
-                start_germ.0,
-                end_germ.0,
-            )? {
-                return Err(BooleanError::CurvedBooleanUnsupported {
-                    operand: pierced_op,
-                    face: contact.face,
-                    kind: pierced_kind,
-                });
-            }
-        }
         read_pierce.runs.push(ReadRun {
             run,
             facing_at: site.map(|site| (strut, site.tip())),
@@ -1688,9 +1797,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     Ok(read_pierce)
 }
 
-/// A strut site's corner and the edge arriving at it, where the pierce
-/// asks whether its corner is a closed edge's lone vertex
-/// ([`super::insert::strut_at_closed_edge`]).
+/// A strut site's corner and the edge arriving at it, which no earlier
+/// run's mint may move ([`mint_pierce`]).
 fn strut_at<T: geom_core::Real>(
     body: &Body<T>,
     site: crate::star::Site,
@@ -1879,7 +1987,7 @@ pub(super) fn ring_groups<T: Decide>(
     plans: &[&RingPlan<T>],
     band: Band,
 ) -> Result<(Vec<Vec<usize>>, Vec<(usize, usize, geom_core::MarginDiag)>), BooleanError> {
-    let mut roots = super::zip::Roots::new();
+    let mut roots = crate::union_find::Roots::new();
     let mut ties = Vec::new();
     for (i, a) in plans.iter().enumerate() {
         for (j, b) in plans.iter().enumerate().skip(i + 1) {
@@ -1889,7 +1997,7 @@ pub(super) fn ring_groups<T: Decide>(
             let at =
                 super::one_vertex_at(super::BooleanOpsRead::OneVertex, a.point, b.point, band)?;
             if let Some(margin) = at
-                && roots.union(i, j)
+                && roots.join(i, j)
             {
                 ties.push((i, j, margin));
             }
@@ -2106,11 +2214,11 @@ fn ring_struts<T: Decide>(
                     kind: at.kind,
                 })
             }
-            Err(geom_brep::TiedGermsError::Lever(escalation)) => Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
-                escalation.diag(),
-            )),
+            Err(why @ geom_brep::TiedGermsError::Lever(_)) => {
+                Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_tied_germs(&why),
+                ))
+            }
         }
     };
     let (order, ties) = germ_order(&germs, &member, normal, site, curving, band)?;
@@ -2194,7 +2302,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
         &dyn Fn(
             (crate::entity::FaceKey, crate::entity::FaceKey),
             (super::Locus, super::Locus),
-            Point3<T>,
+            (Point3<T>, Vec3<T::Value>),
         ) -> Result<SectionPick, BooleanError>,
         (&super::reduce::LineSides, &super::Mints),
     ),
@@ -2454,7 +2562,7 @@ pub(super) fn mint_node<T: Decide + crate::props::AtRestPolicy>(
                 (
                     cells(faces),
                     Leaned::upright(dir),
-                    trace(faces, (la, lb), point)?,
+                    trace(faces, (la, lb), (point, dir))?,
                 )
             }
             NodeGerm::CapLine => {
@@ -3462,7 +3570,12 @@ fn node_run_sectors<T: geom_core::Real>(
     node: &geom_brep::SectionNode<T>,
     a_along: bool,
 ) -> [usize; 2] {
-    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
+    // An apex is the pierce's and never the node pass's (`NodePair::mints`).
+    let above = |i: usize| {
+        node.above_in(i)
+            .unwrap_or_else(|| unreachable!("a node with runs is no cone's apex"))
+    };
+    let inside = |i: usize| (above(i) == geom_brep::PairSide::First) == a_along;
     let first = if inside(0) { 0 } else { 1 };
     [first, first + 2]
 }
@@ -3514,10 +3627,13 @@ pub(super) struct HeldPierce<T: geom_core::Real> {
 /// Mints each such ring vertex and its run's strut in `piercing_body`
 /// and returns them with the pierce's half of its ring. A plane face is
 /// read where the point is on its plane or in band of it, a curved face
-/// whose box `box_holds` says holds the point, on a carrier none of the
-/// piercing vertex's own faces lies on (their siblings on one carrier,
-/// which a valid body never lets overlap them), and where the point is
-/// not definitely off that carrier.
+/// whose box `box_holds` says holds the point, where the point is not
+/// definitely off its carrier. A curved face on the carrier of one of the
+/// piercing vertex's own faces is passed over unread where that carrier
+/// has one sheet at every point ([`one_sheeted`]): the two faces share the
+/// sheet, on which a valid body never lets them overlap. On a carrier
+/// that meets itself the face may hold the point on another sheet, so it
+/// is read.
 ///
 /// **Every pierce of `plans` is read ([`held_reads`]) before any is
 /// minted ([`mint_held`])**. A minted ring vertex's strut stands in its
@@ -3567,27 +3683,27 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     // and each read is needed: a ladder no read answers, where a refusal
     // of the whole query (`BooleanError::refusal`'s `Aborts`) stops it
     // and every other refusal is kept until every later read is taken.
-    let mut reads: Vec<HeldRead<T>> = Vec::new();
+    let mut reads: Vec<HeldAt<T>> = Vec::new();
     let mut kept = Evidence::default();
-    for plan in plans {
+    for (nth, plan) in plans.iter().copied().enumerate() {
         let held = held_reads(
             sections,
             &*piercing_body,
             pierced_body,
             box_holds,
-            plan,
+            (nth, plan),
             band,
         )?;
         let climbed = climb_evidence(Answering::First, held, |read| {
-            let read = match read {
+            let (read, on) = match read {
                 Ok(read) => read,
                 Err(e) => return Rung::refused(e, BooleanError::refusal, core::convert::identity),
             };
             // Two pierces of one face at one point would mint two ring
             // vertices there. No row reaches the pose, so no answer here
             // is checked: it refuses, before anything is written.
-            let earlier = reads.iter().filter(|r| r.face == read.face);
-            let rung = match climb_evidence(Answering::First, earlier, |earlier| {
+            let earlier = reads.iter().filter(|(r, _)| r.face == read.face);
+            let rung = match climb_evidence(Answering::First, earlier, |(earlier, _)| {
                 Rung::of_asked(super::one_vertex_at(
                     super::BooleanOpsRead::OneVertex,
                     earlier.point,
@@ -3610,7 +3726,7 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
                 }
                 Err(kept) => kept.into_rung().map_kept(BooleanError::from),
             };
-            reads.push(read);
+            reads.push((read, on));
             rung
         });
         match climbed {
@@ -3623,7 +3739,16 @@ pub(super) fn faces_holding_pierce<T: Decide + crate::props::AtRestPolicy>(
     }
     reads
         .into_iter()
-        .map(|read| mint_held(piercing_body, read, tol))
+        .map(|(read, on)| {
+            let face = read.face;
+            let (strut, plan) = mint_held(piercing_body, read, tol)?;
+            Ok(HeldPierce {
+                face,
+                strut,
+                plan,
+                on,
+            })
+        })
         .collect()
 }
 
@@ -3637,28 +3762,39 @@ struct HeldRead<T: geom_core::Real> {
     /// The pierced face's outward normal at the point, on the value
     /// channel.
     normal: Vec3<T::Value>,
-    /// The run's start germ, the line `n × n_pierced` ([`Leaned`]).
+    /// The run's start germ, the line `n × n_pierced` ([`Leaned`]); its
+    /// end germ is that line reversed.
     dir: Leaned<T::Value>,
     arm: geom_core::Lever<T::Value>,
     cells: (
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    branch: SectionPick,
-    on: geom_core::MarginDiag,
+    /// The arcs the start germ and the end germ ride.
+    branches: [SectionPick; 2],
 }
+
+/// A [`HeldRead`] and the reading that put the point in its face.
+type HeldAt<T> = (HeldRead<T>, geom_core::MarginDiag);
+
+/// [`held_reads`]' search.
+const HELD_PIERCES: SearchSite = SearchSite::new(
+    "bool_held_pierces",
+    "the faces of the piercing body that hold a pierce point",
+);
 
 /// [`faces_holding_pierce`]'s reading of `plan`'s point against every
 /// face of `piercing_body`, writing nothing: each face that holds the
-/// point, or that refuses. The outer error is the plan's own.
+/// point, with the reading that put it there, or that refuses. The outer
+/// error is the plan's own.
 fn held_reads<T: Decide + crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     piercing_body: &Body<T>,
     pierced_body: &Body<T>,
     box_holds: &dyn Fn(crate::entity::FaceKey, geom_core::Point3<T>) -> bool,
-    plan: &RingPlan<T>,
+    (nth, plan): (usize, &RingPlan<T>),
     band: Band,
-) -> Result<Vec<Result<HeldRead<T>, BooleanError>>, BooleanError> {
+) -> Result<Vec<Result<HeldAt<T>, BooleanError>>, BooleanError> {
     let (p, piercing, pierced) = (plan.point, plan.piercing, plan.contact.face);
     // The pierce's own neighbourhood meters each reading: the shortest
     // arm its runs were ordered at, on the value channel, where the
@@ -3689,7 +3825,7 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|he| piercing_body.face_of_linked(he))
         .collect();
-    let read_face = |face| -> Result<Option<HeldRead<T>>, BooleanError> {
+    let read_face = |face| -> Result<Option<HeldAt<T>>, BooleanError> {
         // The face's outward normal at the point, its bend there (`None`
         // on a plane), and the reading that puts the point on it.
         let (held_normal, held_lever, on) = match face_plane(piercing_body, face) {
@@ -3709,29 +3845,24 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 ))
                 .then(|| {
                     geom_core::k_stats::decide_reported(
-                        ContainRead::CurvedCarrier,
+                        VertexGlueRead::HeldOnCurved,
                         Margin::of(geom_brep::implicit_residual(surface, p)),
                         band,
                     )
-                    .map_err(|undecided| {
-                        BooleanError::coincidence(
-                            Coincide::VertexOnFace,
-                            DeclarationRead::Moot,
-                            undecided.erased(),
-                        )
-                    })
+                    .map_err(BooleanError::from)
                 });
                 if matches!(side, Some(Ok(ref d)) if d.sign != Sign::Zero) {
                     return Ok(None);
                 }
                 let held_lever =
                     PierceLever::of(&surface.value_view(), p_value).within(arm.length());
-                // A face on one of their carriers is their sibling there,
-                // which a valid body never lets overlap them: it holds
-                // the point outside.
-                if own
-                    .iter()
-                    .any(|&o| one_carrier(piercing_body, o, face, band))
+                // A face on one of their carriers, of a kind with one sheet
+                // at a point, is their sibling on that sheet, which a valid
+                // body never lets overlap them: it holds the point outside.
+                if one_sheeted(surface.kind())
+                    && own
+                        .iter()
+                        .any(|&o| one_carrier(piercing_body, o, face, band))
                 {
                     return Ok(None);
                 }
@@ -3871,11 +4002,12 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         if let Some(lever) = lever {
             let decided = crate::validate::decide_reported(
                 VertexGlueRead::HeldPierceCurved,
-                Margin::of(super::sectors::sagitta_charge(
+                Margin::held(super::sectors::sagitta_charge(
                     int.norm(),
                     lever,
                     arm.length(),
-                )),
+                ))
+                .lower_bound(),
                 band,
             )?;
             if let Some(refused) = geom_brep::recourse::Refused::of(decided, band) {
@@ -3895,7 +4027,15 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 (super::Locus::InFace(pierced), super::Locus::InFace(face)),
             ),
         };
-        Ok(Some(HeldRead {
+        let branch = germ_branch(
+            sections,
+            (piercing_body, pierced_body),
+            piercing,
+            cells,
+            (p, int),
+            band,
+        )?;
+        let read = HeldRead {
             face,
             piercing,
             pierced,
@@ -3904,22 +4044,95 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
             dir: Leaned::of_line(int),
             arm,
             cells,
-            branch: germ_branch(
-                sections,
-                (piercing_body, pierced_body),
-                piercing,
-                cells,
-                p,
-                band,
-            )?,
-            on,
-        }))
+            branches: [branch; 2],
+        };
+        Ok(Some((read, on)))
     };
+    mark_search(HELD_PIERCES);
     Ok(faces
         .into_iter()
-        .filter(|face| !own.contains(face))
-        .filter_map(|face| read_face(face).transpose())
+        .enumerate()
+        .filter(|(_, face)| !own.contains(face))
+        .filter_map(|(at, face)| {
+            read_candidate(HELD_PIERCES, [nth, at], || {
+                let read = read_face(face).transpose();
+                let named = match &read {
+                    None => CandidateRead::Clear,
+                    Some(Ok(_)) => CandidateRead::Stands,
+                    Some(Err(_)) => CandidateRead::Unread,
+                };
+                (named, read)
+            })
+        })
         .collect())
+}
+
+/// **Mints a joint of two faces' section** ([`geom_brep::SectionJoint`])
+/// that lies inside both, where their outward normals are `normals`: a
+/// ring vertex in each, as a node's is
+/// ([`mint_node`]), with one run, its germs leaving the joint along the
+/// section's two arc ends there, `ends`. The faces cross at the joint, so
+/// the section leaves it along the cross of their outward normals and
+/// against it, and B's face lies in A's material on one side: the run is
+/// B's face's half there, from the germ along `n_a × n_b` round to its
+/// opposite.
+///
+/// # Errors
+///
+/// An escalation where the section's direction is not decided along the
+/// normals' cross; a desync where it is decided across.
+pub(super) fn mint_joint<T: Decide + crate::props::AtRestPolicy>(
+    (a, b): (&mut Body<T>, &mut Body<T>),
+    (fa, fb): (crate::entity::FaceKey, crate::entity::FaceKey),
+    (point, ends): (Point3<T>, &geom_brep::JoinedEnds<T>),
+    [n_a, normal]: [Vec3<T::Value>; 2],
+    arm: geom_core::Lever<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<NodeOut<T>, BooleanError> {
+    let line = n_a.cross(normal);
+    let arm = arm.projected();
+    let along = Margin::levered(
+        line.dot(ends.dir.map(geom_core::Real::without_tangent)),
+        arm,
+    );
+    let [first, second] = ends.ends.map(|(k, _)| SectionPick::Component(k));
+    let branches = match decide(VertexGlueRead::GermLine, along, band)? {
+        Sign::Positive => [first, second],
+        Sign::Negative => [second, first],
+        Sign::Zero => {
+            return Err(BooleanError::ClassificationInvariant {
+                what: "a section leaves a joint across its two faces' line",
+            });
+        }
+    };
+    let (strut, plan) = mint_held(
+        a,
+        HeldRead {
+            face: fa,
+            piercing: Operand::A,
+            pierced: fb,
+            point,
+            normal,
+            dir: Leaned::of_line(line),
+            arm,
+            cells: (
+                (fa, fb),
+                (super::Locus::InFace(fa), super::Locus::InFace(fb)),
+            ),
+            branches,
+        },
+        tol,
+    )?;
+    let ring = mint_ring(b, &[&plan], band, tol)?;
+    let mut edges = vec![strut];
+    edges.extend(ring.edges);
+    Ok(NodeOut {
+        edges,
+        pairs: ring.pairs,
+        ring: Some(ring.ring),
+        classes: Vec::new(),
+    })
 }
 
 /// Mints [`HeldRead`]'s ring vertex in its face and its run's strut,
@@ -3928,7 +4141,7 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
     piercing_body: &mut Body<T>,
     read: HeldRead<T>,
     tol: Tol,
-) -> Result<HeldPierce<T>, BooleanError> {
+) -> Result<(BoolNullEdgeRecord<T>, RingPlan<T>), BooleanError> {
     let HeldRead {
         face,
         piercing,
@@ -3938,11 +4151,10 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
         dir: line,
         arm,
         cells,
-        branch,
-        on,
+        branches: [start, end],
     } = read;
     let (w, ring_loop) = ring_vertex_in(piercing_body, face, point, tol)?;
-    let germs: (Germ<T>, Germ<T>) = ((cells, line, branch), (cells, line.reversed(), branch));
+    let germs: (Germ<T>, Germ<T>) = ((cells, line, start), (cells, line.reversed(), end));
     // One run, its strut the ring vertex's lone one, `he_plus` facing
     // its start.
     let lone = [crate::star::RingStrut {
@@ -3973,71 +4185,59 @@ fn mint_held<T: Decide + crate::props::AtRestPolicy>(
         dangling: true,
         germs: [half_germ(start_he, germs.0), half_germ(end_he, germs.1)],
     };
-    Ok(HeldPierce {
-        face,
-        strut: rec,
-        on,
-        plan: RingPlan {
-            contact: VfContact {
-                vertex: w,
-                face: pierced,
-            },
-            piercing,
-            point,
-            normal,
-            strut_side: NewVertexSide::Below,
-            runs: vec![PlannedRun {
-                edge: created.edge,
-                germs,
-                order: [(line, arm), (line.reversed(), arm)],
-                bends: [None, None],
-            }],
+    let plan = RingPlan {
+        contact: VfContact {
+            vertex: w,
+            face: pierced,
         },
-    })
+        piercing,
+        point,
+        normal,
+        strut_side: NewVertexSide::Below,
+        runs: vec![PlannedRun {
+            edge: created.edge,
+            germs,
+            order: [(line, arm), (line.reversed(), arm)],
+            bends: [None, None],
+        }],
+    };
+    Ok((rec, plan))
 }
 
-/// Whether faces `a` and `b` of `body` lie on one carrier, decided: by
-/// the carrier ladder ([`geom_brep::carrier_eq`](mod@geom_brep::carrier_eq)) over the ball enclosing
-/// both faces ([`super::carrier_pair::pair_extent`]) where it has an arm
-/// for both, else datum by datum on their stored descriptions, each
-/// within the band (`VertexGlueUnraisedRead::HeldCarrierDatum`). Anything undecided, an
-/// extent that does not read included, is `false`, which reads the face
-/// rather than passing it over.
+/// Whether every carrier of `kind` has one sheet at each of its points, so
+/// that two faces on one carrier which both hold a point overlap there.
+const fn one_sheeted(kind: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind as K;
+    match kind {
+        // Each is embedded; a torus of this kind is a ring's, whose tube
+        // stays off the axis.
+        K::Plane | K::Cylinder | K::EllipticCylinder | K::Sphere | K::Spheroid | K::Torus => true,
+        // The double cone, whose two nappes meet at the apex.
+        K::Cone => false,
+        // A horn's two ends meet at its one apex, and the kind does not say
+        // which of its sheets are horns.
+        K::Spindle => false,
+        // A net may cross itself anywhere, and nothing reads whether one
+        // does.
+        K::Nurbs | K::Approx => false,
+    }
+}
+
+/// Whether faces `a` and `b` of `body` lie on one carrier, as the
+/// face-pair door decides it ([`super::carrier_pair::carrier_pair_decided`]).
+/// Anything it does not decide one (undecided, a kind it has no
+/// description of, an extent that does not read) is `false`, which reads
+/// the face rather than passing it over.
 fn one_carrier<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     a: crate::entity::FaceKey,
     b: crate::entity::FaceKey,
     band: Band,
 ) -> bool {
-    use geom_brep::{CarrierRelation, carrier_eq};
-    if let (Some(x), Some(y)) = (
-        crate::face_normal::face_carrier_desc(body, a),
-        crate::face_normal::face_carrier_desc(body, b),
-    ) {
-        let Ok(extent) = super::carrier_pair::pair_extent(body, a, body, b, band) else {
-            return false;
-        };
-        return matches!(
-            carrier_eq(&x, &y, &extent.consumed(), band),
-            Ok(CarrierRelation::SameOriented | CarrierRelation::SameOpposite)
-        );
-    }
-    let surface = |f| body.proven_face(f).expect_described();
-    match surface(a).paired_with(surface(b)) {
-        geom::SurfacePairing::Analytic(data) => data.pairs().all(|(_, x, y)| {
-            x.scalars().zip(y.scalars()).all(|(p, q)| {
-                matches!(
-                    decide(
-                        VertexGlueUnraisedRead::HeldCarrierDatum,
-                        Margin::of(p - q),
-                        band
-                    ),
-                    Ok(Sign::Zero)
-                )
-            })
-        }),
-        _ => false,
-    }
+    matches!(
+        super::carrier_pair::carrier_pair_decided(body, a, body, b, band),
+        Ok(Ok(super::carrier_pair::PairVerdict::One(_)))
+    )
 }
 
 /// **The germs' order round the ring vertex**: indices into `germs`
@@ -4193,27 +4393,23 @@ fn unglued_flat_sector<T: Decide>(
             kind: pierced_kind,
         };
     }
-    let tie = match ties {
+    let on = match ties {
+        // Not the measured one of the two, whose margin a tolerance would
+        // move: the recorded bound is on the face at any tolerance.
+        [EntryTie::Recorded, _] | [_, EntryTie::Recorded] => super::CornerOn::Recorded,
         [EntryTie::Tie(a), EntryTie::Tie(b)] => {
-            if a.decided.margin.binds_before(b.decided.margin) {
+            super::CornerOn::Tie(if a.decided.margin.binds_before(b.decided.margin) {
                 b
             } else {
                 a
-            }
+            })
         }
-        [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
-        [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
+        [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => {
+            super::CornerOn::Tie(tie)
+        }
+        [EntryTie::Bend(asked), EntryTie::Bend(_)] => return asked.raise(),
     };
-    super::unglued_corner(super::CornerOn::Tie(tie), (piercing, s.face, pierced), band)
-}
-
-/// The refusal of a conic bound whose bend read no side
-/// ([`EntryTie::Bend`]), as the entry loop held it.
-const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: super::BooleanDecision::ConicBend,
-        diag,
-    }
+    super::unglued_corner(on, (piercing, s.face, pierced), band)
 }
 
 /// On-edge resolution (module docs; the deliberate divergence), after
@@ -4271,6 +4467,8 @@ fn resolve_on_entries(entries: &mut [Entry], band: Band) -> Result<(), BooleanEr
             && after.tie.and_then(EntryTie::at_first_order).is_none()
             && prev == next
         {
+            // A divider on by the glue's record stands between two sectors
+            // of the glued face, which the lump takes.
             let Some(EntryTie::Tie(on)) = entries[k].tie else {
                 unreachable!(
                     "a bisector classed On with no Zero of its own: a bisector reads On only at \
@@ -4346,7 +4544,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] where the reading escalates;
+/// [`BooleanError::Escalated`] where the reading escalates;
 /// [`BooleanError::ApexSection`] where the table and the walk disagree
 /// on the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).
@@ -4357,8 +4555,6 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
     use crate::chord_join::ApexRulingFault;
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // The outward normal is a pure number: its length is levered by the
     // sector's arm, the reach its plane is read over.
     let normal = geom_core::UnitVec3::levered(
@@ -4380,7 +4576,9 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         s.arm,
     )
     .map_err(|fault| match fault {
-        ApexRulingFault::Escalated(diag) => escalated(diag),
+        ApexRulingFault::Escalated(_) => super::refusal_routes::AskedReading::held(
+            super::refusal_routes::AskedReading::of_apex_ruling(&fault),
+        ),
         ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
             operand,
             face: s.face,
@@ -4392,7 +4590,11 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
 /// **Whether the face pair `(a, b)`'s held section is the two
 /// generators a plane through a cone's apex cuts**
 /// ([`geom_brep::PlaneConeSection::ApexLinePair`]), the one plane × cone
-/// pose whose apex is a node.
+/// pose that may list its apex as a node: it does where the region the
+/// pair is read over holds the apex, and lists the two generators cut
+/// with no node where that region stands clear of it (a frustum's virtual
+/// apex). Its callers read which from the section's nodes
+/// ([`super::node::apex_node`]).
 pub(super) fn apex_line_pair<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (a, b): super::node::FacePair<'_, T>,
@@ -4426,7 +4628,8 @@ type Germ<T> = (
 );
 
 /// A pierce germ's branch ([`super::join::germ_branch`]), read at the
-/// pierce point `p`, with the piercing and pierced bodies in that order.
+/// pierce point and the direction the germ leaves it in, `at`, with the
+/// piercing and pierced bodies in that order.
 fn germ_branch<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     (piercing_body, pierced_body): (&Body<T>, &Body<T>),
@@ -4435,14 +4638,14 @@ fn germ_branch<T: crate::props::AtRestPolicy>(
         (crate::entity::FaceKey, crate::entity::FaceKey),
         (super::Locus, super::Locus),
     ),
-    p: geom_core::Point3<T>,
+    at: (geom_core::Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let (a, b) = match piercing {
         Operand::A => (piercing_body, pierced_body),
         Operand::B => (pierced_body, piercing_body),
     };
-    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, p, band)
+    super::join::germ_branch(sections, (a, faces.0), (b, faces.1), loci, at, band)
 }
 
 /// A germ as the join reads it: its unit direction alone. Its lean
@@ -4483,6 +4686,31 @@ impl crate::star::Member for Entry {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **A partner's answer that changes turns a verdict**, whichever two
+    /// it changes between: no name comes or goes.
+    #[test]
+    fn a_partners_answer_that_changes_is_a_turn() {
+        use super::{AlongFace, PartnerRead, PartnerSaid, Sign};
+        let mut all = vec![PartnerSaid {
+            read: PartnerRead::Across,
+            side: Sign::Zero,
+        }];
+        for side in [Sign::Positive, Sign::Negative] {
+            all.extend([false, true].map(|along| PartnerSaid {
+                read: PartnerRead::Side { along },
+                side,
+            }));
+        }
+        for side in [Sign::Positive, Sign::Negative, Sign::Zero] {
+            let hows = [AlongFace::Curved, AlongFace::FaceOnFace, AlongFace::Flush];
+            all.extend(hows.map(|how| PartnerSaid {
+                read: PartnerRead::Along(how),
+                side,
+            }));
+        }
+        assert_eq!(geom_core::test_support::first_parting(&all), None);
+    }
+
     use super::*;
     use crate::bound_side::BoundSideRead;
     use crate::link::LinkRead;
@@ -4551,10 +4779,7 @@ mod tests {
         assert!(
             matches!(
                 ring_groups(&refs, band),
-                Err(BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::VertexOnVertex,
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::VertexOnVertex)
             ),
             "two pierces a band apart escalate"
         );
@@ -4669,6 +4894,7 @@ mod tests {
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
+                        predicate: geom_brep::EntersRead::Enters.erased(),
                     },
                     by: crate::bound_side::TiedBy::Band,
                 })
@@ -4695,6 +4921,7 @@ mod tests {
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
+                    predicate: BoundSideRead::SectorSideCurved.erased(),
                 },
                 by,
             })
@@ -4727,7 +4954,7 @@ mod tests {
                 "a neighbour tied {:?}",
                 neighbour.map(|t| match t {
                     EntryTie::Tie(on) => Some(on.by),
-                    EntryTie::Bend(_) => None,
+                    EntryTie::Bend(_) | EntryTie::Recorded => None,
                 })
             );
         }
@@ -4759,7 +4986,7 @@ mod tests {
                 BoundSupport::straight_bisector(geom_core::test_support::fixture_lever(1.0)),
                 up,
                 crate::bound_side::FaceBend::Plane,
-                NO_CURVATURE(),
+                crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
                 crate::link::metric::Reading::plain(band),
             )
             .unwrap();
@@ -4774,16 +5001,14 @@ mod tests {
                 let bracket = geom_core::k_stats::Bracket::open();
                 let got = resolve_on_entries(&mut one_sided, band);
                 let log = bracket.finish();
-                let Err(BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::BisectorSide,
-                    diag,
-                }) = got
+                let Some((super::super::BooleanDecision::BisectorSide, diag)) =
+                    got.as_ref().err().and_then(BooleanError::escalated)
                 else {
                     panic!("{what}: the bisector's Zero refuses as its own decision: {got:?}");
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.erased()),
+                    geom_brep::EntersRead::Enters.erased(),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(
@@ -4885,7 +5110,7 @@ mod tests {
                 partner[0].end_reach,
                 datum.normal,
                 datum.bend,
-                radius,
+                crate::bound_side::ChargeLever::Read(radius),
                 rd,
             )
             .map(|(code, on)| (code, on.is_some()))
@@ -5043,13 +5268,10 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::Coincidence(
+                BooleanError::Escalated(asked) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(
                         Coincide::Sectors,
                         DeclarationRead::Moot
-                    ),
-                    ..
-                }
+                    ))
             ),
             "{err:?}"
         );
@@ -5568,6 +5790,7 @@ mod tests {
             arm: geom_core::test_support::fixture_lever(40.0),
             reach: DividerReach::Without(NoReach::CutWithoutFarSide),
             bend: Some(Vec3::new(0.0, 0.0, 0.0)),
+            run: None,
         };
         let got = octant_reads(
             [
@@ -6061,8 +6284,8 @@ mod tests {
             let rays = [[1.0, 0.0, lift], [0.0, 1.0, 1.0], [0.0, -1.0, 1.0]];
             match (read(&rays, plane, false), want) {
                 (Ok(got), Some(want)) => assert_eq!(got, want, "lifted {lift}"),
-                (Err(BooleanError::Escalated { decision, .. }), None) => assert_eq!(
-                    decision,
+                (Err(BooleanError::Escalated(asked)), None) => assert_eq!(
+                    asked.decision(),
                     super::super::BooleanDecision::Coincidence(
                         Coincide::SectorSide,
                         DeclarationRead::Moot
@@ -6238,7 +6461,8 @@ mod tests {
             Operand::A,
             vertex,
             &crate::sector_shape::SlitTips::default(),
-            &[],
+            (&crate::star::Around::plane(Vec3::<f64>::unit_z()), &[]),
+            None,
             band,
         )
         .unwrap();
@@ -6352,10 +6576,7 @@ mod tests {
     fn sectors_coincide(r: &Result<Vec<usize>, BooleanError>) -> bool {
         matches!(
             r,
-            Err(BooleanError::Escalated {
-                decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                ..
-            })
+            Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
         )
     }
 
@@ -7003,3 +7224,7 @@ mod vtxfac_review_rows;
 #[cfg(test)]
 #[path = "vtxfac_held_carrier_rows.rs"]
 mod vtxfac_held_carrier_rows;
+
+#[cfg(test)]
+#[path = "vtxfac_tied_solids_rows.rs"]
+mod vtxfac_tied_solids_rows;

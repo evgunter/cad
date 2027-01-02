@@ -529,8 +529,8 @@ fn the_refusal_names_the_class_it_needs() {
     }
     .render(geom_brep::recourse::Reading::Build);
     for want in [
-        "sphere face",
-        "Recourse: bound the sphere face only with edges that lie on the sphere",
+        "one of its sphere or spheroid faces",
+        "Recourse: bound the face only with edges that lie on its surface",
     ] {
         assert!(msg.contains(want), "missing {want:?}: {msg}");
     }
@@ -610,7 +610,7 @@ fn a_meridian_edge_through_a_pole_is_read_at_the_face_door() {
                     pair: geom_brep::SurfacePair::new(base.get_face(f).unwrap().surface, plane_key),
                     selector: geom_brep::CurveSelector::Witness(long.eval(width * 0.5)),
                 },
-                carrier: long,
+                carrier: geom_brep::StatedCurve::new(long),
                 param_start: 0.0,
                 param_end: width,
             },
@@ -714,7 +714,7 @@ fn a_boundary_circle_tilted_against_the_chart_is_read_at_the_face_door() {
                         pair: geom_brep::SurfacePair::new(sph_key, plane_key),
                         selector: geom_brep::CurveSelector::Witness(tilted.eval(t1 * 0.5)),
                     },
-                    carrier: tilted,
+                    carrier: geom_brep::StatedCurve::new(tilted),
                     param_start: 0.0,
                     param_end: t1,
                 },
@@ -856,7 +856,7 @@ fn a_sphere_face_with_a_straight_edge_refuses_at_both_doors() {
     );
     assert!(
         err.render(geom_brep::recourse::Reading::Build)
-            .contains("edges that lie on the sphere"),
+            .contains("edges that lie on its surface"),
         "{err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );

@@ -169,10 +169,7 @@ fn extruded_l_profile_passes_all_tiers() {
     // (a) The L-prism: 8 faces, genus 0, every join a corner.
     let t = extrude(
         &validated(vec![l_loop()]),
-        Extrusion::Distance {
-            depth: 1.5,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.5, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -212,8 +209,8 @@ fn extruded_l_profile_passes_all_tiers() {
         .count();
     assert_eq!(intersections, 18);
     // Orientation: top cap outward along +z, bottom along −z.
-    assert!(outward_normal(&t.body, t.top).z > 0.99);
-    assert!(outward_normal(&t.body, t.bottom).z < -0.99);
+    assert!(outward_normal(&t.body, t.regions[0].top).z > 0.99);
+    assert!(outward_normal(&t.body, t.regions[0].bottom).z < -0.99);
 }
 
 #[test]
@@ -231,10 +228,7 @@ fn extruded_profile_with_hole_builds_the_ring_path() {
     let hole = circle_loop(0.5, 0.5, 0.1);
     let t = extrude(
         &validated(vec![outer, hole]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -243,8 +237,8 @@ fn extruded_profile_with_hole_builds_the_ring_path() {
     assert_eq!((v, e, f, r), (12, 18, 8, 2));
     assert_eq!(v - e + f - r, 0); // g = 1
     // Both caps carry exactly one ring.
-    assert_eq!(t.body.get_face(t.top).unwrap().rings.len(), 1);
-    assert_eq!(t.body.get_face(t.bottom).unwrap().rings.len(), 1);
+    assert_eq!(t.body.get_face(t.regions[0].top).unwrap().rings.len(), 1);
+    assert_eq!(t.body.get_face(t.regions[0].bottom).unwrap().rings.len(), 1);
     // The hole wall is TWO faces (the carrier is split at the profile's
     // seam vertices) on ONE shared cylinder surface.
     assert_eq!(t.side_faces()[1].len(), 2);
@@ -278,7 +272,7 @@ fn extruded_profile_with_hole_builds_the_ring_path() {
     // Ring orientation: rings run clockwise viewed from outside, so
     // their next-order Newell normal points INTO the solid — opposite
     // the cap's outward normal.
-    for cap in [t.top, t.bottom] {
+    for cap in [t.regions[0].top, t.regions[0].bottom] {
         let outward = outward_normal(&t.body, cap);
         let ring = t.body.get_face(cap).unwrap().rings[0];
         let pts = loop_probe_points(&t.body, ring);
@@ -314,10 +308,7 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
     ]);
     let t = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.5, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -333,21 +324,21 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
         .filter(|(_, s)| matches!(s, Surface::Cylinder { .. }))
         .count();
     assert_eq!(cylinders, 4);
-    // All eight joins are smooth at first order — and since M5 PR 9
-    // the upgrade pass descends one order (OQ7's must-carry at
-    // construction): a line–arc tangency is JET-DETERMINATE (the
-    // plane and cylinder DETERMINE the ruling; κ_rel = 1/r definite),
-    // so the eight struts now carry the intrinsic TangentIntersection
-    // description — the fillet-grade class, upgraded exactly as
-    // transverse joins upgrade to Intersection.
+    // All eight joins are smooth, and each states the ruling its two walls
+    // share, which tier 3 marks a tangency that determines its locus.
+    let marks = topo::contact_marks(&t.body, Tol::witness()).unwrap();
     for edge in t.strut_edges()[0].iter().map(|e| e.unwrap()) {
         assert!(matches!(
             description(&t.body, edge),
-            EdgeDescription::TangentIntersection { .. }
+            EdgeDescription::Intersection {
+                selector: geom_brep::CurveSelector::Structural(_),
+                ..
+            }
         ));
+        assert_eq!(marks.get(edge), Some(&topo::ContactMark::Tangent));
     }
-    // The sixteen cap-wall rims are all transverse and upgrade to
-    // Intersection (the ratified rim decision, M2 PR 4 fix pass).
+    // The sixteen cap-wall rims are transverse, and every edge states its
+    // two surfaces' intersection.
     let intersections = t
         .body
         .curves()
@@ -358,7 +349,7 @@ fn rounded_square_exercises_tangent_line_arc_joins() {
             )
         })
         .count();
-    assert_eq!(intersections, 16);
+    assert_eq!(intersections, 24);
     // Adjacent walls at each tangent join really are distinct surfaces.
     for j in 0..8 {
         let a = t.body.get_face(t.side_faces()[0][j]).unwrap().surface;
@@ -383,10 +374,7 @@ fn an_extruded_arcs_wall_mints_its_radius_under_the_conventions_row() {
     let log = geom_core::k_stats::Bracket::open();
     let t = extrude(
         &validated(vec![circle_loop(0.0, 0.0, 0.5)]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -420,10 +408,7 @@ fn disc_extrudes_to_a_shared_carrier_cylinder() {
     // same-carrier smooth-join class).
     let t = extrude(
         &validated(vec![circle_loop(0.0, 0.0, 0.5)]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -461,10 +446,7 @@ fn d_profile_mixes_plane_and_cylinder_corners() {
     ]);
     let t = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -488,32 +470,29 @@ fn both_extrusion_directions_build_outward_solids() {
     let vp = validated(vec![l_loop()]);
     let up = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
     assert_all_tiers(&up.body);
-    assert!(outward_normal(&up.body, up.top).z > 0.99);
-    assert!(outward_normal(&up.body, up.bottom).z < -0.99);
+    assert!(outward_normal(&up.body, up.regions[0].top).z > 0.99);
+    assert!(outward_normal(&up.body, up.regions[0].bottom).z < -0.99);
 
     let down = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Against,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Against),
         Tol::witness(),
     )
     .unwrap();
     assert_all_tiers(&down.body);
     // Downward: the swept (top) cap sits at z = −1, outward −z; the
     // bottom cap keeps the sketch plane, outward +z.
-    assert!(outward_normal(&down.body, down.top).z < -0.99);
-    assert!(outward_normal(&down.body, down.bottom).z > 0.99);
-    let top_pts = loop_points(&down.body, down.body.get_face(down.top).unwrap().outer);
+    assert!(outward_normal(&down.body, down.regions[0].top).z < -0.99);
+    assert!(outward_normal(&down.body, down.regions[0].bottom).z > 0.99);
+    let top_pts = loop_points(
+        &down.body,
+        down.body.get_face(down.regions[0].top).unwrap().outer,
+    );
     assert!(top_pts.iter().all(|p| (p.z + 1.0).abs() < 1e-12));
 
     // The vector form agrees with the distance form structurally.
@@ -525,7 +504,7 @@ fn both_extrusion_directions_build_outward_solids() {
     .unwrap();
     assert_all_tiers(&vec_down.body);
     assert_eq!(counts(&vec_down.body), counts(&down.body));
-    assert!(outward_normal(&vec_down.body, vec_down.top).z < -0.99);
+    assert!(outward_normal(&vec_down.body, vec_down.regions[0].top).z < -0.99);
 
     // A holed profile extruded downward keeps its ring/genus structure.
     let outer = ProfileLoop::polygon([
@@ -536,17 +515,14 @@ fn both_extrusion_directions_build_outward_solids() {
     ]);
     let holed = extrude(
         &validated(vec![outer, circle_loop(0.5, 0.5, 0.1)]),
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Against,
-        },
+        Extrusion::straight(0.5, ExtrudeSide::Against),
         Tol::witness(),
     )
     .unwrap();
     assert_all_tiers(&holed.body);
     let (v, e, f, r) = counts(&holed.body);
     assert_eq!(v - e + f - r, 0); // g = 1
-    assert!(outward_normal(&holed.body, holed.top).z < -0.99);
+    assert!(outward_normal(&holed.body, holed.regions[0].top).z < -0.99);
 }
 
 #[test]
@@ -559,16 +535,13 @@ fn placed_profile_extrudes_along_its_own_normal() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
     assert_all_tiers(&t.body);
-    assert!(outward_normal(&t.body, t.top).y > 0.99);
-    assert!(outward_normal(&t.body, t.bottom).y < -0.99);
+    assert!(outward_normal(&t.body, t.regions[0].top).y > 0.99);
+    assert!(outward_normal(&t.body, t.regions[0].bottom).y < -0.99);
 }
 
 /// **A depth is a size.** A definitely negative one refuses
@@ -584,12 +557,7 @@ fn a_negative_depth_refuses_naming_the_other_side() {
     let vp = validated(vec![l_loop()]);
     let normal = vp.plane().normal().get();
     for side in ExtrudeSide::ALL {
-        let err = extrude(
-            &vp,
-            Extrusion::Distance { depth: -1.0, side },
-            Tol::witness(),
-        )
-        .unwrap_err();
+        let err = extrude(&vp, Extrusion::straight(-1.0, side), Tol::witness()).unwrap_err();
         assert!(
             matches!(err, ExtrudeError::NegativeDepth { side: s, .. } if s == side),
             "{side:?}: {err:?}"
@@ -607,10 +575,7 @@ fn a_negative_depth_refuses_naming_the_other_side() {
         );
         let mended = extrude(
             &vp,
-            Extrusion::Distance {
-                depth: 1.0,
-                side: side.flipped(),
-            },
+            Extrusion::straight(1.0, side.flipped()),
             Tol::witness(),
         )
         .unwrap_or_else(|e| {
@@ -636,10 +601,7 @@ fn a_negative_depth_refuses_naming_the_other_side() {
         assert_eq!(
             extrude(
                 &vp,
-                Extrusion::Distance {
-                    depth,
-                    side: ExtrudeSide::Along
-                },
+                Extrusion::straight(depth, ExtrudeSide::Along),
                 Tol::witness()
             )
             .unwrap_err(),
@@ -666,10 +628,7 @@ fn error_paths_are_typed_and_leave_no_body() {
     assert_eq!(
         extrude(
             &vp,
-            Extrusion::Distance {
-                depth: 0.0,
-                side: ExtrudeSide::Along
-            },
+            Extrusion::straight(0.0, ExtrudeSide::Along),
             Tol::witness()
         )
         .unwrap_err(),
@@ -678,16 +637,13 @@ fn error_paths_are_typed_and_leave_no_body() {
     // Sliver distance: strictly inside the band (ε, K·ε) escalates.
     let err = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 3.0 * eps(),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(3.0 * eps(), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap_err();
     assert!(
         matches!(err, ExtrudeError::ExtrusionEscalated { ref source }
-            if source.predicate == Some(sweep::ExtrusionRead::NormalComponent.erased())),
+            if source.predicate == sweep::ExtrusionRead::NormalComponent.erased()),
         "{err:?}"
     );
 }
@@ -710,10 +666,7 @@ fn a_definite_profile_corner_extruded_short_is_a_corner_at_rest() {
     ]);
     let body = extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: 1.0e-3,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0e-3, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the short corner extrudes")
@@ -741,10 +694,7 @@ fn certification_failures_surface_the_report() {
     // sweep API only as the absence case: a clean build has none).
     let ok = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     );
     assert!(ok.is_ok());
@@ -792,10 +742,7 @@ fn rebuild_is_byte_identical() {
     let build = || {
         extrude(
             &validated(vec![outer.clone(), circle_loop(0.5, 0.5, 0.1)]),
-            Extrusion::Distance {
-                depth: 1.0,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(1.0, ExtrudeSide::Along),
             Tol::witness(),
         )
         .unwrap()
@@ -821,10 +768,7 @@ fn dual_lane_value_channel_matches_f64_bitwise() {
     use geom_core::{Dual, Dual64};
     let f = extrude(
         &validated(vec![l_loop()]),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -836,10 +780,7 @@ fn dual_lane_value_channel_matches_f64_bitwise() {
     .unwrap();
     let d = extrude(
         &dp,
-        Extrusion::Distance {
-            depth: Dual::constant(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Dual::constant(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -942,15 +883,7 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     let empty = Profile::<f64>::new(at(0.0), vec![])
         .validate(tol)
         .expect("no loops validates");
-    let extruded = extrude(
-        &empty,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .map(|_| ());
+    let extruded = extrude(&empty, Extrusion::straight(1.0, ExtrudeSide::Along), tol).map(|_| ());
     assert_eq!(extruded, Err(ExtrudeError::EmptyProfile), "extrude");
     assert_eq!(
         ExtrudeError::EmptyProfile.render(geom_brep::recourse::Reading::Build),
@@ -981,14 +914,25 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
     let square = Profile::new(at(1.0), vec![l_loop()])
         .validate(tol)
         .expect("the L validates");
-    let lofted = sweep::loft_profiles(&[square, empty.clone().on_plane(at(2.0))], 1, tol);
+    let lofted = sweep::loft_profiles(
+        &[square, empty.clone().on_plane(at(2.0))],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    );
     assert!(
         matches!(&lofted, Err(LoftError::Skin(e)) if *e == in_section_1),
         "loft_profiles names the empty section: {:?}",
         lofted.map(|_| ())
     );
     let sections: Vec<sweep::Section> = vec![vec![l_loop()], vec![]];
-    let lofted = sweep::loft_body(&sections, &[at(0.0), at(1.0)], 1, tol);
+    let lofted = sweep::loft_body(
+        &sections,
+        &[at(0.0), at(1.0)],
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol,
+    );
     assert!(
         matches!(&lofted, Err(LoftError::Skin(e)) if *e == in_section_1),
         "loft_body names the empty section: {:?}",

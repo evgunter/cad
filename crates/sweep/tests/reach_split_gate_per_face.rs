@@ -578,7 +578,9 @@ impl Rim {
                 pair: geom_brep::SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(self.mid),
             },
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(spline.clone())),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
+                spline.clone(),
+            ))),
             param_start: domain.0,
             param_end: domain.1,
         };
@@ -597,9 +599,8 @@ fn cylinder_with_a_spline_rim() -> (Body<f64>, topo::EdgeKey) {
 }
 
 /// A spline edge between two armed faces, its ends on one side of the
-/// plane and its belly across it, refuses at the gate. Nothing else
-/// reads it: no crossing lane serves a spline, so passing it would
-/// leave the edge uncut while the plane crosses the faces beside it.
+/// plane and its belly across it, is cut at both crossings of its belly,
+/// though its ends say nothing of them.
 ///
 /// The re-description moves the rim's carrier, so it re-mints the
 /// faces the rim bounds. The spline's image on the cylinder is its
@@ -612,9 +613,9 @@ fn cylinder_with_a_spline_rim() -> (Body<f64>, topo::EdgeKey) {
 /// a crease tier 3 refuses in an edge carrier (`CreasedCurve`). Those
 /// two are all the finish refuses: the rows the face owes are completed.
 /// The body is not a finished body and no split door takes it, so the
-/// row reads the carrier gate past the door.
+/// row reads the reduction past the door.
 #[test]
-fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
+fn a_spline_edge_whose_belly_crosses_the_plane_is_cut_there() {
     let (body, edge) = cylinder_with_a_spline_rim();
     for part in [validate(&body), validate_closed(&body)] {
         assert_eq!(part, Ok(()), "the re-described body is well formed");
@@ -641,12 +642,20 @@ fn a_spline_edge_whose_belly_crosses_the_plane_refuses() {
         .filter_map(|h| finished.pcurve(h))
         .any(|c| matches!(c.pcurve(), geom_brep::Pcurve::Projected(_)));
     assert!(projected, "the finish stores the spline's projected row");
-    match topo::test_support::split_carrier_gate(&body, &plane(0.0, 0.4), Tol::witness()) {
-        Err(SplitReduceError::CurvedEdgeUnsupported { edge: e }) => {
-            assert_eq!(e, edge, "the refusal names the spline edge");
-        }
-        other => panic!("the plane through the spline's belly refuses, got {other:?}"),
-    }
+    let cut = plane(0.0, 0.4);
+    let reduced = topo::test_support::split_reduce_unfinished(&body, &cut, Tol::witness())
+        .expect("the reduction cuts the spline where the plane meets it");
+    let splines = |body: &Body<f64>| {
+        body.edges()
+            .filter_map(|(_, e)| body.get_curve_geom(e.curve)?.certified())
+            .filter(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+            .count()
+    };
+    assert_eq!(
+        (splines(&body), splines(&reduced.body)),
+        (1, 3),
+        "the plane crosses the belly twice"
+    );
 }
 
 /// **A spline carrier on the rim's own locus and interval, moved only
@@ -766,5 +775,76 @@ fn a_sphere_face_whose_side_is_not_certified_keeps_the_ball() {
             kind: SurfaceKind::Sphere,
         }) => assert_eq!(face, zone, "the refusal names the zone"),
         other => panic!("an uncertified side keeps the ball, got {other:?}"),
+    }
+}
+
+/// **A plane past a sphere or a torus face splits from a band and the face's
+/// own error, 2ε, square to the axes and oblique** (`docs/DESIGN.md`
+/// `[verdicts.apart]`): the plane adds nothing. The plane stands `gap` over the
+/// face's highest point along its normal, and cuts a block that stands beside
+/// the face's own solid, so both halves carry material and the finish holds the
+/// face on its side. Red at 13ε where the sweep's pad is taken off, and at 11ε
+/// where nothing is.
+#[test]
+fn a_plane_splits_from_a_band_and_the_faces_own_error() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let beside = sweep::test_support::brick((3.0, 4.0), (0.0, 3.0), (0.0, 1.0), Tol::witness());
+    // The highest point's height along the normal, from the arc's centre.
+    let cap = |phi: f64| 0.25 * phi.cos() + 1.25;
+    let rounding = |phi: f64| 0.75 * phi.sin() + phi.cos() + 0.25;
+    type Face<'a> = (
+        &'a str,
+        AtRestBody<f64>,
+        f64,
+        SurfaceKind,
+        &'a dyn Fn(f64) -> f64,
+    );
+    let faces: [Face<'_>; 2] = [
+        (
+            "sphere",
+            capped_cylinder(),
+            CAP_VOLUME,
+            SurfaceKind::Sphere,
+            &cap,
+        ),
+        (
+            "torus",
+            rounded_cylinder(),
+            rounding_volume(),
+            SurfaceKind::Torus,
+            &rounding,
+        ),
+    ];
+    for (name, body, top, kind, height) in faces {
+        let mut both = topo::Body::clone(&body);
+        topo::graft_disjoint(&mut both, &beside).expect("the block grafts");
+        let both = finished("the solid and the block", both, Tol::witness());
+        for phi in [0.0_f64, 0.3] {
+            for (over, clears) in [(1.0, false), (3.0, true)] {
+                let gap = band.escalate() + over * band.zero();
+                let what = format!("{name}, phi {phi}, {gap:e} clear");
+                let at = (height(phi) + gap) / phi.cos();
+                let got = split(&both, &plane(phi, at), Tol::witness());
+                if !clears {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(SplitError::Reduce(
+                                SplitReduceError::CurvedBooleanUnsupported { kind: of, .. }
+                            )) if of == kind
+                        ),
+                        "{what}: {:?}",
+                        got.err()
+                    );
+                    continue;
+                }
+                let result = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let (above, below) = halves(&result, &what);
+                // The block under the plane: its height at the block's middle.
+                let under = at - 3.5 * phi.tan();
+                assert_volume(&below, PI + top + under, &format!("{what}: below"));
+                assert_volume(&above, 3.0 - under, &format!("{what}: above"));
+            }
+        }
     }
 }

@@ -14,11 +14,11 @@
 
 use crate::common;
 use pncad::document::{
-    AuthoredNode, Bodies, BodyRead, Doc, Frame, Maintenance, Node, Operand, ProfileProgram,
-    RecipeNodeId, SolvedPoses, VarId, stand,
+    AuthoredNode, Bodies, BodyRead, Doc, Maintenance, Node, Operand, ProfileProgram, RecipeNodeId,
+    SolvedPoses, VarId, stand,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::nodes::RowStatus;
 use viewer::placement::PlacementEditor;
 use viewer::session::{BooleanSpec, DocSession, PlaceTarget, Refusal, SessionOp};
@@ -29,11 +29,16 @@ const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
 const PLATE: [f64; 3] = [0.04, 0.04, 0.005];
 
 /// `body`'s cap face at `end`, by the name the extrude gives it.
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            body,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
@@ -62,13 +67,15 @@ fn mated_bolts(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, 
     session.pump();
     let c1 = placed(&mut session, bolt);
     let c2 = placed(&mut session, bolt);
+    let [start, end] =
+        [CapEnd::Start, CapEnd::End].map(|end| cap(session.committed_doc(), bolt, end));
     common::commit_mate(
         &mut session,
         SessionOp::AddMate {
             placement: c2,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
-                Operand::select(Operand::Node(c1), vec![cap(bolt, CapEnd::End)]),
+                Operand::select(Operand::Node(bolt), vec![start]),
+                Operand::select(Operand::Node(c1), vec![end]),
             )),
             values: Vec::new(),
         },
@@ -85,18 +92,28 @@ fn offered(session: &DocSession, tool: &mut PlacementEditor) -> Option<SessionOp
 }
 
 /// Where `placement`'s copy stands in its space.
-fn stands(session: &DocSession, placement: RecipeNodeId) -> Option<Frame> {
+fn stands(
+    session: &DocSession,
+    placement: RecipeNodeId,
+) -> Option<pncad::geom_core::RigidMotion<f64>> {
     let (doc, ev) = session.landed_pair().expect("landed");
     SolvedPoses::of(doc, ev).relative(placement)
 }
 
 /// Whether two frames agree to well inside the witness tolerance.
-fn near(a: &Frame, b: &Frame) -> bool {
-    a.columns
+fn near(a: &pncad::geom_core::RigidMotion<f64>, b: &pncad::geom_core::RigidMotion<f64>) -> bool {
+    a.linear()
+        .to_cols_array()
         .iter()
         .flatten()
-        .chain(&a.translation)
-        .zip(b.columns.iter().flatten().chain(&b.translation))
+        .chain(&a.origin().to_array())
+        .zip(
+            b.linear()
+                .to_cols_array()
+                .iter()
+                .flatten()
+                .chain(&b.origin().to_array()),
+        )
         .all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
@@ -181,7 +198,7 @@ fn the_target_row_re_targets_a_placement_in_one_step() {
     let picked = tool.pick(
         with_plate,
         viewer::session::FaceSelection {
-            name: cap(plate, CapEnd::End),
+            name: cap(session.committed_doc(), plate, CapEnd::End),
             node: plate,
             body: 0,
         },
@@ -525,8 +542,14 @@ fn mated_away(
         SessionOp::AddMate {
             placement: copy,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
-                Operand::select(Operand::Node(on), vec![cap(bolt, CapEnd::End)]),
+                Operand::select(
+                    Operand::Node(bolt),
+                    vec![cap(session.committed_doc(), bolt, CapEnd::Start)],
+                ),
+                Operand::select(
+                    Operand::Node(on),
+                    vec![cap(session.committed_doc(), bolt, CapEnd::End)],
+                ),
             )),
             values: Vec::new(),
         },
@@ -563,10 +586,10 @@ fn mated_outside_the_world(
 /// no fault; undone, the document is as it was. The labels, in order.
 fn every_offer_lands(session: &mut DocSession) -> Vec<String> {
     let offers =
-        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
+        session.tried_out(|session| viewer::test_support::product_commits(session.whole_run()));
     offers
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op }| {
+        .map(|viewer::recourse::Commit { label, op, .. }| {
             let before = session.committed_doc().clone();
             let steps = session.history().len();
             let pressed = session.perform(op);
@@ -625,11 +648,11 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     let kept = [c1, c2].map(|copy| bundle(session.committed_doc(), copy));
     let stood = stands(&session, c2).expect("copy 2 stands");
     assert!(
-        (stood.translation[2] - BOLT[2]).abs() < 1e-9,
+        (stood.origin().to_array()[2] - BOLT[2]).abs() < 1e-9,
         "the premise: the mate stands copy 2 on copy 1: {stood:?}"
     );
-    let [press] =
-        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
+    let [press] = &session
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))[..]
     else {
         panic!("one offer")
     };
@@ -645,7 +668,7 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     assert_eq!(doc.node_space(group), Some(VarId::WORLD));
     let identity = stands(&session, group).expect("the group stands");
     assert!(
-        near(&identity, &Frame::IDENTITY),
+        near(&identity, &pncad::geom_core::RigidMotion::identity()),
         "by the identity: {identity:?}"
     );
     assert!(doc.placements_of(bolt).len() == 2, "no further bolt");
@@ -703,8 +726,8 @@ fn the_faults_offer_keeps_what_the_product_reads_in_the_world() {
     let in_world = viewer::world::product_reads(session.committed_doc())[1];
     mated_away(&mut session, bolt, [c2, c1], home);
     outside_the_world(&session);
-    let [press] =
-        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
+    let [press] = &session
+        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))[..]
     else {
         panic!("one offer")
     };
@@ -788,7 +811,7 @@ fn an_unused_mated_copys_offer_lands() {
     let (mut session, _, _, c2) = mated_bolts("target-unused", tol);
     let kept = bundle(session.committed_doc(), c2);
     let offers = session
-        .tried_out(|session| viewer::test_support::finding_offers(session.current()))
+        .tried_out(|session| viewer::test_support::finding_offers(session.whole_run()))
         .expect("a current run");
     let commits: Vec<_> = session
         .checks()
@@ -836,7 +859,10 @@ fn valued_off_the_bolts_space(seed: &str, tol: Tol) -> (DocSession, RecipeNodeId
     let space = session.committed_doc().node_space(c1).expect("placed");
     let along = RoleRead::through(
         Operand::Pose(Box::new(PoseDef::Plane {
-            face: Operand::select(Operand::Node(c1), vec![cap(bolt, CapEnd::End)]),
+            face: Operand::select(
+                Operand::Node(c1),
+                vec![cap(session.committed_doc(), bolt, CapEnd::End)],
+            ),
         })),
         PoseRole::Normal,
     );
@@ -955,10 +981,11 @@ fn a_retarget_and_a_struck_value_each_derive_a_fresh_proposal() {
 /// (PLACING's probe, filed as
 /// `work/placing/a-combine-re-targets-a-copy-another-copy-is-mated-to.md`):
 /// a plate copy in a space of its own, and copy 1 of the bolt, which
-/// copy 2 rests on. Their union refuses with no relation named, naming
-/// copy 1, and with the move named, naming copy 2 and pointing at copy
-/// 1's "into" row; nothing is recorded, so copy 2 is not stranded. A
-/// body nothing places is placed into the first operand's space.
+/// copy 2 rests on. Copy 1 taken from the plate refuses with no relation
+/// named, naming copy 1, and with the move named, naming copy 2 and pointing
+/// at copy 1's "into" row; nothing is recorded, so copy 2 is not stranded.
+/// (A cut, since a union of the two would stand in copy 1's space, the plate
+/// brought there.) A body nothing places is placed where the combine stands.
 #[test]
 fn the_combine_moves_no_copy_another_reads() {
     let tol = Tol::witness();
@@ -978,7 +1005,10 @@ fn the_combine_moves_no_copy_another_reads() {
     );
     let before = session.committed_doc().clone();
     let refused = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
+        spec: BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![c1.into()],
+        },
         relates: Vec::new(),
     });
     assert!(
@@ -988,7 +1018,10 @@ fn the_combine_moves_no_copy_another_reads() {
         refused.refusal
     );
     let refused = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
+        spec: BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![c1.into()],
+        },
         relates: vec![viewer::session::Relation::Move {
             placement: c1,
             into: room,
@@ -1033,7 +1066,7 @@ fn the_combine_moves_no_copy_another_reads() {
             .map(|s| doc.through_sources(s).read)
             == doc.read_of_node(loose)
             && doc.node_space(p) == Some(room)),
-        "the body nothing placed is placed into the first operand's space"
+        "the body nothing placed is placed into the union's space"
     );
 }
 
@@ -1056,9 +1089,13 @@ fn bolts_and_plate(
 }
 
 /// `bolt`'s underside resting on `to`.
-fn rest_on(bolt: RecipeNodeId, to: Operand) -> pncad::document::Mate<pncad::document::Formula> {
+fn rest_on(
+    doc: &editor_core::ProfileDoc,
+    bolt: RecipeNodeId,
+    to: Operand,
+) -> pncad::document::Mate<pncad::document::Formula> {
     crate::fixture::rest(
-        Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
+        Operand::select(Operand::Node(bolt), vec![cap(doc, bolt, CapEnd::Start)]),
         to,
     )
 }
@@ -1128,8 +1165,12 @@ fn into_writes_the_target_and_the_whole_draft_at_once() {
     tool.add_written(
         session.committed_doc(),
         &rest_on(
+            session.committed_doc(),
             bolt,
-            Operand::select(Operand::Node(plate), vec![cap(plate, CapEnd::End)]),
+            Operand::select(
+                Operand::Node(plate),
+                vec![cap(session.committed_doc(), plate, CapEnd::End)],
+            ),
         ),
     );
     let (x, by) = common::slides([0.003, 0.0, 0.0]).remove(0);
@@ -1183,8 +1224,12 @@ fn an_undo_of_into_reloads_the_editor() {
     tool.add_written(
         session.committed_doc(),
         &rest_on(
+            session.committed_doc(),
             bolt,
-            Operand::select(Operand::Node(plate), vec![cap(plate, CapEnd::End)]),
+            Operand::select(
+                Operand::Node(plate),
+                vec![cap(session.committed_doc(), plate, CapEnd::End)],
+            ),
         ),
     );
     assert_eq!(offered(&session, &mut tool), None, "held");
@@ -1324,8 +1369,7 @@ fn the_combine_moves_no_copy_the_product_reads_through() {
     let tol = Tol::witness();
     let (mut session, bolt, plate, _, _) = bolts_and_plate("target-combine-product", tol);
     let c3 = placed(&mut session, bolt);
-    let shell_of =
-        |node: RecipeNodeId| Node::shell(Operand::Node(node), common::len(0.001), Vec::new());
+    let shell_of = |node: RecipeNodeId| Node::shell(Operand::Node(node), common::len(0.001), None);
     let to_product = |session: &mut DocSession, node| {
         let out = session.perform(SessionOp::AddToProduct { node, body: None });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -1369,7 +1413,7 @@ fn the_combine_places_no_body_its_move_brings_along() {
     let c3 = placed(&mut session, bolt);
     let (mut session, shell) = with(
         &session,
-        Node::shell(Operand::Node(c3), common::len(0.001), Vec::new()),
+        Node::shell(Operand::Node(c3), common::len(0.001), None),
         tol,
     );
     let before = session.committed_doc().clone();

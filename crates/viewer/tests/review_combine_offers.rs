@@ -8,7 +8,7 @@
 use crate::common;
 use pncad::document::{Doc, Node, Operand, ProfileProgram, RecipeNodeId, TargetAxis, VarId};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use pncad::topo::BooleanOp;
 use std::collections::BTreeMap;
 use viewer::combine::{
@@ -85,17 +85,22 @@ fn base(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<RecipeNodeId> {
     None
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &Doc<ProfileProgram>, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            doc,
+            node,
+            end,
+            geom_core::Tol::witness(),
+        )],
     }
 }
 
 fn face_on(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Option<FaceSelection> {
     Some(FaceSelection {
-        name: cap(base(doc, node)?, CapEnd::End),
+        name: cap(doc, base(doc, node)?, CapEnd::End),
         node,
         body,
     })
@@ -175,7 +180,7 @@ fn grown(seed: u64, tol: Tol) -> (DocSession, Vec<String>) {
                 SessionOp::AddShell {
                     target: b,
                     thickness: common::len([0.001, 0.5][dice.roll(2)]),
-                    open: Vec::new(),
+                    open: None,
                 },
             ),
             8 => tried(s, SessionOp::AddDatum { space, seat: None }),
@@ -203,8 +208,14 @@ fn grown(seed: u64, tol: Tol) -> (DocSession, Vec<String>) {
                         SessionOp::AddMate {
                             placement: on,
                             mate: Box::new(crate::fixture::rest(
-                                Operand::select(Operand::Var(source), vec![cap(ob, CapEnd::Start)]),
-                                Operand::select(Operand::Node(to), vec![cap(tb, CapEnd::End)]),
+                                Operand::select(
+                                    Operand::Var(source),
+                                    vec![cap(&doc, ob, CapEnd::Start)],
+                                ),
+                                Operand::select(
+                                    Operand::Node(to),
+                                    vec![cap(&doc, tb, CapEnd::End)],
+                                ),
                             )),
                             values: Vec::new(),
                         },
@@ -274,8 +285,8 @@ fn tense(seed: u64, tol: Tol) -> DocSession {
             SessionOp::AddMate {
                 placement: on,
                 mate: Box::new(crate::fixture::rest(
-                    Operand::select(Operand::Var(source), vec![cap(ob, CapEnd::Start)]),
-                    Operand::select(Operand::Node(to), vec![cap(tb, CapEnd::End)]),
+                    Operand::select(Operand::Var(source), vec![cap(&doc, ob, CapEnd::Start)]),
+                    Operand::select(Operand::Node(to), vec![cap(&doc, tb, CapEnd::End)]),
                 )),
                 values: Vec::new(),
             },
@@ -469,6 +480,16 @@ fn swept(session: &mut DocSession, dice: &mut Dice, rounds: usize, tally: &mut T
     }
 }
 
+/// A union or an intersection with its picks in reverse; `None` for a cut.
+fn reversed(spec: &BooleanSpec) -> Option<BooleanSpec> {
+    let turned = |members: &[pncad::document::BodyRead<_>]| members.iter().rev().cloned().collect();
+    match spec {
+        BooleanSpec::Union(members) => Some(BooleanSpec::Union(turned(members))),
+        BooleanSpec::Intersect(members) => Some(BooleanSpec::Intersect(turned(members))),
+        BooleanSpec::Subtract { .. } => None,
+    }
+}
+
 /// Combines of two and three random picks, each space asked of the press
 /// itself.
 fn combined(session: &mut DocSession, dice: &mut Dice, rounds: usize, tally: &mut Tally) {
@@ -522,13 +543,36 @@ fn combined(session: &mut DocSession, dice: &mut Dice, rounds: usize, tally: &mu
                 };
                 let press = pressed(session, op);
                 tally.judged("combine", &format!("{spec:?}"), None, press);
-                let first = landed.first().copied();
+                let turned = reversed(&spec);
+                let first = match turned {
+                    // A cut stands in the first space that lands. So does a
+                    // body made of one body alone, which has no other.
+                    None => landed.first().copied(),
+                    // A union's or an intersection's does not turn on the
+                    // picks, and is one that lands.
+                    Some(_) => into.filter(|space| landed.contains(space)),
+                };
                 tally.later += usize::from(first.is_some() && first != homes.first().copied());
                 if into.is_some() && into != first {
                     tally.passed_over += 1;
                     tally.faults.push(format!(
                         "combine {spec:?} into {into:?}, first that lands {first:?} of {landed:?}"
                     ));
+                }
+                if let Some(turned) = turned {
+                    let other = session.combine_offer(&turned).op.ok();
+                    let other = other.map(|op| match op {
+                        SessionOp::AddBoolean { relates, .. } => {
+                            relates.first().map(Relation::into_space)
+                        }
+                        _ => None,
+                    });
+                    if other != Some(into) {
+                        tally.passed_over += 1;
+                        tally.faults.push(format!(
+                            "combine {spec:?} into {into:?}, picked in reverse {other:?}"
+                        ));
+                    }
                 }
             }
             Err(why) => {
@@ -637,7 +681,7 @@ fn a_rows_step_waits_for_the_run_pending_or_cancelled() {
     let measured = session.step_clear_of(&read).expect("landed");
     let waits = |session: &DocSession| {
         let refused = session.step_clear_of(&read).expect_err("no run");
-        assert_eq!(refused.to_string(), viewer::generation::Waits::Run.words());
+        assert_eq!(refused.to_string(), viewer::nodes::Waits::RUN);
     };
     common::xy_box_in(&mut session, BOX);
     waits(&session);
@@ -751,7 +795,7 @@ fn a_unit_picked_over_components_that_differ_is_one_step() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+            loops: vec![common::circle_at([0.02, 0.0], 0.005).into()],
         },
     );
     let node = common::session_insert(
@@ -838,7 +882,7 @@ mod driven {
             SessionOp::AddShell {
                 target: one,
                 thickness: common::len(0.002),
-                open: Vec::new(),
+                open: None,
             },
         )
         .expect("a shell");
@@ -917,7 +961,9 @@ mod driven {
                     &["Body 1", "Near 1"],
                     &["Body 1", "Far 1"],
                 ),
-                ("Pattern tool…", "Commit pattern", &["Body 1"], &["Row 1"]),
+                ("Pattern tool…", "Commit pattern", &["Body 1"], &[]),
+                // The tool says more over a pattern, under the commit.
+                ("Pattern tool…", "Commit pattern", &["Row 1"], &[]),
                 (
                     "Projection tool…",
                     "Commit projection",

@@ -121,6 +121,7 @@ fn operand_doc(outline: &[(f64, f64)], solid: Solid) -> (ProfileDoc, RecipeNodeI
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -605,6 +606,7 @@ fn a_lower_half_on_the_plane_takes_a_box_hole() {
             Solid::Prism | Solid::PrismAlongZ => Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
             Solid::Turned => Node::Revolve {
                 profile: p.into(),
@@ -639,6 +641,7 @@ fn a_lower_half_on_the_plane_takes_a_box_hole() {
             Node::Extrude {
                 profile: q.into(),
                 distance: len(dz),
+                slide: editor_core::straight(),
             },
         );
         let (doc, hole) = crate::fixture::slid(doc, body, hole, [0.0, 0.0, z0]);
@@ -956,6 +959,7 @@ fn a_sections_hole_with_no_island_cites_nothing_of_the_hole() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     // A bore along +y: drawn on its own xy, its copy placed against the
@@ -974,6 +978,7 @@ fn a_sections_hole_with_no_island_cites_nothing_of_the_hole() {
         Node::Extrude {
             profile: q.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, bore) = against(
@@ -1046,6 +1051,7 @@ fn a_ring_holding_an_island_cites_the_ring_and_the_island() {
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     // The groove along +y from y = 0.5: drawn on its own xy, its copy
@@ -1059,6 +1065,7 @@ fn a_ring_holding_an_island_cites_the_ring_and_the_island() {
         Node::Extrude {
             profile: q.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, groove) = against(
@@ -1228,6 +1235,7 @@ fn moat_cut(
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     // A tool along +y from `y = floor`, round the pin.
@@ -1238,6 +1246,7 @@ fn moat_cut(
             Node::Extrude {
                 profile: q.into(),
                 distance: len(4.0),
+                slide: editor_core::straight(),
             },
         );
         against(
@@ -1646,15 +1655,24 @@ fn every_moat_round_a_diamond_pocket_touching_the_block_walls_splits_along_its_f
 ///
 /// *Breaks if* the names are minted against the operands as held, in
 /// their own frames: the moat's edges then read as merged seams.
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     let (ev, _, _) = moat_split(
         square(1.5, 2.5),
         vec![(2.0, 0.8), (3.2, 2.0), (2.0, 3.5), (0.8, 2.0)],
     );
+    // Re-cut for ONEROUND PR 11713 (a stored direction is a unit vector):
+    // one straight section edge's direction moved by one unit in the last
+    // place in each of its two parts that are not zero, and is now nearer
+    // length one. Nothing else the digest reads moved, no name among it.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x5533_9c14_5231_454e,
+        0xa18a_10bf_2011_449f,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

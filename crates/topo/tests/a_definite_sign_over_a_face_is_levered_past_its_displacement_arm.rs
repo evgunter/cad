@@ -1,6 +1,6 @@
-//! **A face within the band of a plane over the whole of it is refused,
-//! because a definite sign over a face is levered past its displacement
-//! arm** (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! **A face within the band of another over the whole of it is read apart
+//! from it, because a definite sign over a face is levered past its
+//! displacement arm** (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! Both whole-face mints lever a tilt at a far distance from a point: the
 //! split's at the face's reach from a vertex, the boolean's over a ball
@@ -10,17 +10,19 @@
 //! displacement from above, so a Zero levered at it is sound; it does not
 //! bound it from below, so the definite sign levered at it is not.
 //!
-//! The rows read a strip 100 along its hinge and 1 deep. The split reads
-//! a face against its plane by the claims over the face's region, so it
-//! answers them; the boolean's door reads each face's every point against
-//! the other's carrier over the face's own region, and answers.
+//! The rows read a strip 100 along its hinge and 1 deep. The split answers
+//! the strip before it reads the tilt, since the strip is nowhere past its
+//! plane; its faces' claims have their rows in
+//! `splitting/parallel_face_rows.rs`. The boolean's door reads each face's
+//! every point against the other's carrier over the face's own region, and
+//! answers.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point3, Tol, Vec3};
 use topo::AtRestBody;
 use topo::boolean::{PairVerdict, carrier_pair_decided};
-use topo::splitting::{SplitError, SplitPart, SplitReduceError, split};
+use topo::splitting::{SplitError, SplitPart, SplitReduceError, SplitResult, split};
 use topo::test_support::{face_facing, finished, mapped_cube, prism, split_plane};
 
 /// How far the slab's side is bent in at its middle vertex. The same
@@ -51,7 +53,7 @@ fn hinged_split(
     len: f64,
     theta: f64,
     tol: Tol,
-) -> Result<topo::splitting::SplitResult<f64>, SplitError> {
+) -> Result<SplitResult<f64>, SplitError> {
     let plane = split_plane(
         Point3::new(len / 2.0, BEND, 1.0),
         Vec3::new(0.0, -theta, 1.0).normalize(),
@@ -61,61 +63,50 @@ fn hinged_split(
 }
 
 /// **The split.** The strip's top lies within `k·ε` of the hinged plane
-/// at every point. Level, and turned `0.05ε` or `0.5ε` per unit either
-/// way, the split reads the top in the plane, every point of it within the
-/// band (an `AllZero` of its region), and the body is whole below. The
-/// divider the star cuts the top's wide corner at goes by that claim: at
-/// `0.05ε` its own side, read at the corner's arm (`0.05ε × 50`) where the
-/// top runs 1 along it, is in the band.
+/// at every point, so it is whole below, level or turned either way.
 ///
-/// The slab 2 along its side and 100 deep refuses at `0.5ε` per unit on
-/// consecutive On sectors. There the face does stand `50ε` off the plane,
-/// clear at its far corners, and the body is whole below the plane,
-/// touching it along the side: the split has that answer at tilt 0 and
-/// refuses it here
+/// The slab 2 along its side and 100 deep is below the plane too where the
+/// plane rises off it. Turned the other way its top stands `50ε` past the
+/// plane at its far end, and the split refuses on consecutive On sectors:
+/// rule (a) reads the face oblique while every bound of its corner reads On
 /// (`work/splitdoor/a-face-hinged-on-the-plane-along-a-side-refuses-on-consecutive-on-sectors.md`).
 ///
 /// Red where a definite sign is read off the tilt at the face's far
 /// distance (the strip at `0.5ε` reads clear and refuses), and where the
 /// divider is read ahead of the face's claim (`0.05ε` refuses).
 #[test]
-fn a_strip_within_the_band_of_the_plane_over_its_whole_top_splits_in_the_plane() {
+fn a_strip_within_the_band_of_the_plane_over_its_whole_top_is_whole() {
     let tol = Tol::witness();
     let eps = Band::linear(tol).expect("the witness band").zero();
-    let whole_below = |got: &Result<topo::splitting::SplitResult<f64>, SplitError>| {
-        matches!(
+    let whole_below = |what: &str, got: &Result<_, SplitError>| {
+        let whole = matches!(
             got,
-            Ok(r) if matches!((&r.above, &r.below), (SplitPart::Empty, SplitPart::Body(_)))
-        )
+            Ok(SplitResult {
+                above: SplitPart::Empty,
+                below: SplitPart::Body(_),
+                ..
+            })
+        );
+        assert!(whole, "{what}: whole below: {got:?}");
     };
     let strip = slab(100.0, 1.0, tol);
     for k in [0.0, 0.05, -0.05, 0.5, -0.5] {
         let got = hinged_split(&strip, 100.0, k * eps, tol);
-        assert!(
-            whole_below(&got),
-            "the strip, {k}·ε per unit, every point within {}·ε of the plane: whole below: \
-             {got:?}",
-            f64::abs(k)
-        );
+        whole_below(&format!("strip 100 × 1, {k}·ε per unit"), &got);
     }
     let deep = slab(2.0, 100.0, tol);
-    let level = hinged_split(&deep, 2.0, 0.0, tol);
-    assert!(
-        whole_below(&level),
-        "the slab, level: whole below: {level:?}"
-    );
-    for k in [0.5, -0.5] {
+    for k in [0.0, 0.5] {
         let got = hinged_split(&deep, 2.0, k * eps, tol);
-        assert!(
-            matches!(
-                got,
-                Err(SplitError::Reduce(
-                    SplitReduceError::ConsecutiveOnSectors { .. }
-                ))
-            ),
-            "the slab, {k}·ε per unit: {got:?}"
-        );
+        whole_below(&format!("slab 2 × 100, {k}·ε per unit"), &got);
     }
+    let got = hinged_split(&deep, 2.0, -0.5 * eps, tol);
+    let refused = matches!(
+        got,
+        Err(SplitError::Reduce(
+            SplitReduceError::ConsecutiveOnSectors { .. }
+        ))
+    );
+    assert!(refused, "slab 2 × 100, past the plane: {got:?}");
 }
 
 /// **The boolean.** A tool 80 × 0.6 rests on the strip's top, its bottom

@@ -2,8 +2,9 @@
 id: a-turned-seamless-drum-refuses-its-tangent-split-at-interval
 kind: issue
 title: A seamless drum split by a plane touching its top rim at one point refuses at Interval once the drum is turned or mirrored, the ring path's turn length undecided, though it splits as built and at f64 in every pose
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -40,3 +41,48 @@ which may have none), or the refusal is the right answer and the as-built
 `Interval` split is deciding a length it cannot see; one of the two poses'
 answers is wrong. The body row pins the refusal at this exit and cites
 this file; when it moves, the suite's `sliver` loses its `None` arm.
+
+## Two pocketed drums that refuse in the same reader (PR 10929)
+
+The seamless drum of radius 1 and height 2, split level at `Interval`.
+`topo::split` refuses `Join(Escalated(..))` in the ring path, where `f64`
+splits:
+
+- a pocket `x ∈ [−3, −0.5]`, `y ∈ [−0.2, 0.2]`, `z ∈ [0.7, 1.3]`, cut at its
+  roof `z = 1.3`, facing either way: `RingPathRead::LineAcross`, read
+  `[−1, 1]`. Cut at its floor it splits.
+- two pockets, `x ∈ [−0.2, 0.2]`, `y ∈ [−3, −0.5]`, `z ∈ [0.7, 1.3]` and
+  `x ∈ [−0.2, 0.2]`, `y ∈ [0.5, 3]`, `z ∈ [0.7, 1.1]`, cut at `z = 0.7`
+  facing down: `RingPathRead::Turn`, read `[0, π]`. Facing up it splits.
+
+A third such pose is pinned:
+`an_undecided_side_of_a_divided_ring_escalates_at_interval`
+(`crates/topo/tests/a_band_cut_at_its_hole_alone.rs`).
+
+**Since PR 11053** (GREEN, lane A, 2026-12-26): the drum as built and a
+hundred units out refuse the same split at `Interval` too, at every ε, at
+the ring path's turn (margin `[0, 1.665]`, no terminal sliver), which an
+agreeing ladder no longer passes over a box. So no pose splits at
+`Interval` on main now; the row's second answer ("the as-built split is
+deciding a length it cannot see") is where main stands.
+
+## Closed (2026-12-29): each of these splits builds
+
+Since PR 12090 this tangent split builds at `Interval`, as
+built and a hundred units out at every ε, and turned and mirrored where the
+section's enclosure is inside ε
+(`work/curve/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`
+has the widths). The ring path still leaves the chord's middle open, and the
+arrivals after it read the side. The three pocketed drums above split too, facing
+either way, at rest and at their closed forms, at ε 1e-9 and 1.37e-12. So the
+section "Since PR 11053" no longer holds.
+
+Held by `a_band_cut_at_its_hole_alone` (`a_divided_rings_side_is_read_at_interval`,
+`a_cut_level_with_a_pocket_splits_at_interval`), by
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex` and by
+`splitting::lens_rest_rows`; `lens_fixture::sliver` has lost its `None` arm. The
+turned and mirrored slivers' section width at the least ε is the CURVE row's.
+
+With the drum's touch moved by ±1e-7, 20 of 100 splits refuse
+`UnpairedCrossings` at both scalars alike (traced for SECTARMS): a refusal in
+the band, which no test pins for this drum.

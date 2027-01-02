@@ -4,9 +4,10 @@
 use crate::splitting::parallel_face::SplitFaceRead;
 use geom_core::{Band, Point3, Tol, Vec3};
 
+use super::SplitPlane;
 use super::parallel_face::{FaceClaims, OffSide, ParallelFace, SectorReach};
 use super::rules::apply_rule_a;
-use super::{PlaneSide, SplitPlane};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
@@ -171,7 +172,7 @@ fn a_curved_wall_is_on_a_side_by_its_own_points_range() {
     let banded = read(5.0 * eps).on_side(PlaneSide::Below);
     assert!(
         matches!(&banded, Err(OffSide::InBand(diag))
-            if diag.predicate == Some(SplitFaceRead::OnSide.erased())),
+            if diag.predicate == SplitFaceRead::OnSide.erased()),
         "a crest of 5ε: {banded:?}"
     );
     let past = read(100.0 * eps).on_side(PlaneSide::Below);
@@ -290,10 +291,10 @@ fn stepped_cone_sector(sense: geom_brep::FaceSense, tol: Tol) -> (Body<f64>, Ver
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: geom::Surface::Cone {
-                frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-            },
+            surface: geom::Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+            )),
             sense,
         },
     )
@@ -318,12 +319,18 @@ fn stepped_cone_sector(sense: geom_brep::FaceSense, tol: Tol) -> (Body<f64>, Ver
     for (to, curve) in [
         (
             a1,
-            EdgeCurveSpec::arc_of_circle(rim(1.0), 0.0, FRAC_PI_6).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim(1.0)), 0.0, FRAC_PI_6)
+                .unwrap(),
         ),
         (b1, EdgeCurveSpec::line_between(a1, b1)),
         (
             b,
-            EdgeCurveSpec::arc_of_circle(rim(100.0), FRAC_PI_6, FRAC_PI_3).unwrap(),
+            EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(rim(100.0)),
+                FRAC_PI_6,
+                FRAC_PI_3,
+            )
+            .unwrap(),
         ),
     ] {
         let site = MevSite::Fan {
@@ -407,7 +414,7 @@ fn a_knife_edge_at_a_cones_apex_is_read_along_its_ruling() {
                     matches!(&got, Err(SplitReduceError::SliverSector {
                         reading: SectorReading::Escalated(diag),
                         ..
-                    }) if diag.predicate == Some(crate::splitting::SplitKnifeRead::Straddle.erased())),
+                    }) if diag.predicate == crate::splitting::SplitKnifeRead::Straddle.erased()),
                     "{label}: {got:?}"
                 );
             }
@@ -456,7 +463,7 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are() {
     assert!(matches!(flat, Ok(Some(_))), "0.5ε: in the plane: {flat:?}");
     let banded = read(0.7 * kk * eps);
     assert!(
-        matches!(&banded, Err(diag) if diag.predicate == Some(SplitFaceRead::Coplanar.erased())),
+        matches!(&banded, Err(diag) if diag.predicate == SplitFaceRead::Coplanar.erased()),
         "0.7Kε: in the band: {banded:?}"
     );
     let bulged = read(3.0 * kk * eps);
@@ -509,7 +516,7 @@ fn a_plane_face_is_in_the_plane_only_where_its_arcs_are_between_its_known_points
         );
         let got = aligned(&body, &star, k, &plane, band);
         assert!(
-            matches!(&got, Err(diag) if diag.predicate == Some(predicate)),
+            matches!(&got, Err(diag) if diag.predicate == predicate),
             "crests {:e}ε off, known points {:e}ε off: refused under {predicate:?}: {got:?}",
             theta / eps,
             theta / eps * phi.cos()
@@ -584,7 +591,7 @@ fn a_curved_wall_oblique_at_its_reach_is_in_the_plane_only_by_its_points() {
     let w = 3.42 * eps.sqrt();
     for got in &read(w, [0.4155 * w; 2])[0] {
         assert!(
-            matches!(got, Err(diag) if diag.predicate == Some(SplitFaceRead::Coplanar.erased())),
+            matches!(got, Err(diag) if diag.predicate == SplitFaceRead::Coplanar.erased()),
             "no point of the wall is known past the band: {got:?}"
         );
     }

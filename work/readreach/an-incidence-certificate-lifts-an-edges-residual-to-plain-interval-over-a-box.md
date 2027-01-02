@@ -2,11 +2,10 @@
 id: an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box
 kind: issue
 title: An incidence certificate lifts an edge's residual on its face to plain Interval, so over a box an identity that is zero at every member is read as wide as the box
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: H
-blocked_on: [bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand]
 ---
 
 
@@ -52,10 +51,17 @@ So the urgency question above is answered for these populations: nothing is refu
 
 Signed: (BOXFINISH orchestrator)
 
-**`line_plane_ends`, since PR 10346:** the within-band reader first asks a line's two ends against a plane at the pair (`within_band.rs`, `line_ends_lie`), each end's height read with its expression. The lifted pair is read after it, only where an end does not pass. It is still computed, and thrown away, where the enclosure passes. The counts above predate this.
+**`line_plane_ends` is gone.** The within-band reader asks a line's two ends against a plane and nothing else (`within_band.rs`, `line_on_plane`), each end's height read at the pair with its expression at an enclosure scalar, so no lifted pair is read there. The counts above predate this.
 
 ## Decided (2026-12-06, Ev on `[ev]` PR 8421)
 
 Ev approved the three clauses ("the concept is good"), so the design question here is closed: the incidence certificate's residual is a quantity inside a lane that is zero at every member, and it is read at the pair, through the door. Until the lanes are generic its lift reads the door's bracket, which the bracket unit this row is parked on provides.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH now that PR 9104 (the two doors) has landed (READREACH plan, "stays on BOXFINISH while PR 9104 edits that row").
+
+## 2026-12-23: the bracket unit landed; open
+
+Every lift at the four sites hands on the door's bracket
+(`readreach/one-view-of-ends`). The residual is still formed from lifted
+operands, so an identity among them still reads as wide as those brackets
+make it. The recount at the four sites is this unit's first step.

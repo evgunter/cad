@@ -44,7 +44,7 @@ fn a_plane_tilted_two_eps_about_a_faces_middle_lies_on_it() {
     for (what, body) in [("the block", &block), ("the rod", &rod)] {
         let plane = SplitPlane {
             origin: Point3::new(0.5, 0.5, 1.0),
-            normal: UnitVec3::checked(Vec3::new(rise, 0.0, 1.0).normalize()),
+            normal: UnitVec3::along(Vec3::new(rise, 0.0, 1.0).normalize()),
         };
         let cut = split(body, &plane, tol());
         assert!(cut.is_ok(), "{what}: {cut:?}");
@@ -69,6 +69,7 @@ fn a_wedge_past_the_band_at_its_far_end_is_a_body() {
         let depth = Extrusion::Distance {
             depth: 1.0,
             side: ExtrudeSide::Along,
+            slide: None,
         };
         let built = extrude(&profile, depth, tol()).unwrap().body.into_body();
         let kept = topo::finish(topo::Built::of(built), tol());

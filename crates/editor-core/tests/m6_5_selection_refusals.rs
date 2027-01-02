@@ -50,7 +50,7 @@ fn planted(selection: impl FnOnce(&ProfileDoc) -> Vec<StableName>) -> (ProfileDo
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -60,6 +60,7 @@ fn planted(selection: impl FnOnce(&ProfileDoc) -> Vec<StableName>) -> (ProfileDo
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let applied = apply(
@@ -108,6 +109,7 @@ fn symmetric_u() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: bp.into(),
             distance: len(4.0),
+            slide: editor_core::straight(),
         },
     );
     let (d, up) = on_frame(
@@ -131,6 +133,7 @@ fn symmetric_u() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: up.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (d, ub) = crate::fixture::slid(d, ua, ub, [0.0, 0.0, 1.0]);
@@ -215,6 +218,7 @@ fn a_selection_naming_a_deleted_node_is_node_gone() {
             node: Box::new(Node::Extrude {
                 profile: doc.ids()[0].into(),
                 distance: len(2.0),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -322,7 +326,11 @@ fn a_tied_selection_name_refuses_ambiguous_with_its_witness() {
     let applied = editor_core::apply(
         &doc,
         &editor_core::DocEdit::InsertNode {
-            node: Box::new(Node::shell(us, len(0.125), vec![tied.clone()])),
+            node: Box::new(Node::shell(
+                us,
+                len(0.125),
+                crate::fixture::flat(vec![tied.clone()]),
+            )),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -360,7 +368,12 @@ fn a_selection_naming_a_face_refuses_on_kind_at_the_insert() {
     let face = StableName {
         kind: EntityKind::Face,
         node: body(&doc),
-        path: vec![RoleSeg::Cap(editor_core::CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            body(&doc),
+            editor_core::CapEnd::End,
+            geom_core::Tol::witness(),
+        )],
     };
     let err = fixture::insert_refused(&doc, Node::fillet(body(&doc), len(0.125), vec![face]));
     assert!(

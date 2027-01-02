@@ -29,9 +29,9 @@
 //!   of the wall. The pose is the evaluator's own read
 //!   ([`pncad::select::entity_pose`]), so what is drawn is what the mate
 //!   would equate;
-//! - [`plane_across`] — **the plane a split or a mirror takes**, in the
-//!   same look and sized to the body it is taken for, since it cuts or
-//!   reflects the body and not the face it was read off;
+//! - [`plane_across`] — **the plane a split, a mirror or a draft takes**, in
+//!   the same look and sized to the body it is taken for, since it cuts,
+//!   reflects or leans the body and not the face it was read off;
 //! - [`stand_in_said`] — what a hover over a stand-in says: the node
 //!   with no value it stands in for. The stand-in's own tint is the
 //!   scene's (`SceneMesh::FLAG_STAND_IN`, read off
@@ -88,17 +88,16 @@
 //! Module kind: **vocabulary** (`crates/viewer/README.md`, Module
 //! boundaries). It names no driver type and no `app`-only crate.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use editor_core::At;
 use editor_core::names::{CarriedAs, SegOrigin, origin};
 use pncad::document::pose::{PoseRole, PoseValue};
 use pncad::document::{
-    Doc, Evaluation, Node, PassedOn, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
+    Doc, Evaluation, Node, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
-use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
+use pncad::geom_core::{Point3, Real, Tol, Vec3};
 use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
-use pncad::select::Whose;
 
 use crate::display::DisplayView;
 use crate::narrowing::Narrow;
@@ -501,11 +500,11 @@ pub fn site_said(
 ) -> Option<String> {
     let hover = hover?;
     // A failed profile's outline is its own stand-in, lit where it failed.
-    if let Hovered::Profile(profile) = hover
+    if let Hovered::Outline(profile) = hover
         && mark.stand_ins.contains(profile)
     {
         return Some(format!(
-            "where {} failed: drawn as the loops it wrote",
+            "where {} failed: drawn as far as it was written",
             crate::nodes::name_of(doc, *profile)
         ));
     }
@@ -703,8 +702,19 @@ pub struct Paired {
     pub gives: Option<Gives>,
 }
 
+impl Paired {
+    /// **Drawn as the pose of `kind` it makes beside `first`**, the flat
+    /// face the same side reads first: a flag's line, a pivot's axis. A
+    /// frame's two are each what they give alone.
+    pub fn beside(&mut self, kind: VarKind, first: &Self) {
+        if matches!(kind, VarKind::Flag | VarKind::Pivot) && first.gives.is_some() {
+            self.gives = Some(Gives::Beside(kind, Box::new(first.what.clone())));
+        }
+    }
+}
+
 /// **What a seat takes of the entity it reads.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Gives {
     /// A flat face's plane.
     Plane,
@@ -718,6 +728,12 @@ pub enum Gives {
     /// This role of a datum's frame: one of its axes or planes, or its
     /// origin.
     Role(PoseRole),
+    /// A rim's, a cone's or a ring's axis with the point on it.
+    Pivot,
+    /// The pose of this kind it makes beside this flat face
+    /// ([`pncad::select::entity_pose_beside`]): a flag, whose line is
+    /// drawn the way it runs, or a pivot.
+    Beside(VarKind, Box<Referent>),
 }
 
 /// **The picks a form or a tool HOLDS**: the second source of marks
@@ -918,6 +934,10 @@ const ARROWHEAD: f64 = 0.35;
 /// what the plane is drawn for, and half as wide.
 const NORMAL_HEAD: f64 = 0.15;
 
+/// How long an arm of the cross at a short face's point is ([`undercut`]),
+/// as a share of how far the body reaches from it.
+const SHORT_ARM: f64 = 0.03;
+
 /// How long the normal of a plane drawn across a body is
 /// ([`plane_across`]), as a share of the body's reach over it. A face's own
 /// is as long as the face's reach, which is the shorter.
@@ -930,7 +950,9 @@ const ACROSS_NORMAL: f64 = 0.5;
 pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<At> {
     match eval.named_outputs(on.node()).as_slice() {
         [_] | [] => Some(At::Node(on.node())),
-        several => several.get(on.body() as usize).map(|&var| At::Read(var)),
+        _ => eval
+            .body_read_of(on.node(), on.body())
+            .map(|(var, _)| At::Read(var)),
     }
 }
 
@@ -939,7 +961,8 @@ pub fn named_at(eval: &Evaluation<f64>, on: crate::nodes::DrawnBody) -> Option<A
 /// plane as a circle on the face with its normal standing off it, an axis
 /// as a line past both ends of the body with an arrowhead at the end it
 /// points to and a dot at each, a point as a dot, a direction as the
-/// normal or the axis it runs along. Empty where the picture does not draw
+/// normal or the axis it runs along, a flag's line as an axis is, the way
+/// the line runs, and a pivot as its axis and its point. Empty where the picture does not draw
 /// `what`, and where it gives none.
 ///
 /// A pose that does not read draws nothing here: a mate that reads it is
@@ -953,11 +976,11 @@ pub fn given(
     eval: &Evaluation<f64>,
     tol: Tol,
     what: &Referent,
-    gives: Gives,
+    gives: &Gives,
 ) -> Vec<[f32; 3]> {
     let (name, on) = match (what, gives) {
         (Referent::Datum(node), Gives::Role(role)) => {
-            return datum_given(&index.drawn_outline(*node, display), role);
+            return datum_given(&index.drawn_outline(*node, display), *role);
         }
         (Referent::Datum(_), _) | (Referent::Entity(..), Gives::Role(_)) => return Vec::new(),
         (Referent::Entity(name, on), _) => (name, *on),
@@ -989,12 +1012,33 @@ pub fn given(
         }
         _ => None,
     };
-    let axis = || match pose(VarKind::Axis)? {
-        PoseValue::Axis(line) => Some(axis_legs(
-            point(line.foot()),
-            turn(line.dir().get()),
+    let along = |foot, dir: Vec3<f64>| {
+        axis_legs(
+            point(foot),
+            turn(dir),
             &index.body_points(node, body, display),
-        )),
+        )
+    };
+    let axis = || match pose(VarKind::Axis)? {
+        PoseValue::Axis(line) => Some(along(line.foot(), line.dir().get())),
+        _ => None,
+    };
+    let beside = |kind, face: &Referent| {
+        let Referent::Entity(face, of) = face else {
+            return None;
+        };
+        let read = [(named_at(eval, *of)?, face), (named_at(eval, on)?, name)];
+        pncad::select::entity_pose_beside(eval, read, kind, tol)
+            .ok()?
+            .ok()?
+    };
+    let two_part = |pose: PoseValue<f64>| match pose {
+        PoseValue::Flag(flag) => Some(along(flag.line().foot(), flag.line().dir().get())),
+        PoseValue::Pivot { point: at, dir } => {
+            let mut legs = along(at, dir.get());
+            legs.extend(dot(point(at)));
+            Some(legs)
+        }
         _ => None,
     };
     match gives {
@@ -1005,13 +1049,15 @@ pub fn given(
             _ => None,
         },
         Gives::Direction => plane(false).or_else(axis),
+        Gives::Pivot => pose(VarKind::Pivot).and_then(two_part),
+        Gives::Beside(kind, face) => beside(*kind, face).and_then(two_part),
         Gives::Role(_) => None,
     }
     .unwrap_or_default()
 }
 
-/// **The plane a split or a mirror takes, drawn across the body it is
-/// taken for** (`body`: its node, and its read): the circle and the normal
+/// **The plane a split, a mirror or a draft takes, drawn across the body it
+/// is taken for** (`body`: its node, and its read): the circle and the normal
 /// a mate's plane is drawn as ([`given`]), about the middle of the body as
 /// it stands over the plane and [`PLANE_OVERSHOOT`] past its reach there,
 /// wherever the plane lies along the normal. So it runs past the face it
@@ -1066,11 +1112,79 @@ pub fn plane_across(
     legs
 }
 
+/// **The line a leaning extrude runs along**, through the middle of its
+/// profile and past both ends of the body, an arrow towards its far end:
+/// drawn while the extrude is the selection. It is drawn where the picture
+/// draws the body, by [`plane_across`]'s rule: across the body itself or
+/// each drawn copy of it, and a body drawn as neither (it went into
+/// another) across what is drawn of its space. Empty for a straight
+/// extrude, whose profile already shows the way it runs, and for any other
+/// node.
+///
+/// `landed` is the pair `index` was built from.
+#[must_use]
+pub fn slant_line(
+    index: &PickIndex,
+    display: &DisplayView,
+    landed: (&Doc<ProfileProgram>, &Evaluation<f64>),
+    node: RecipeNodeId,
+) -> Vec<[f32; 3]> {
+    let Some((foot, dir)) = slant(landed, node) else {
+        return Vec::new();
+    };
+    let (doc, eval) = landed;
+    let space = doc.node_space(node);
+    let shown =
+        |of: &dyn Fn(RecipeNodeId, u32) -> bool| drawings(index, display, landed, space, of);
+    let mut along = shown(&|at, body| output_of(eval, at, body) == Some((node, 0)));
+    if along.is_empty() {
+        along = shown(&|at, _| doc.node_space(at) == space);
+    }
+    along
+        .into_iter()
+        .flat_map(|Drawing { map, points }| {
+            let foot = map.map_or(foot, |map| map.transform_point(foot));
+            let dir = map.map_or(dir, |map| map.transform_vec(dir));
+            axis_legs(foot, dir, &points)
+        })
+        .collect()
+}
+
+/// The middle of a leaning extrude's profile and the unit direction the
+/// extrude runs in, in its space's coordinates; `None` where `node` is no
+/// extrude or runs along its profile's normal, and where its profile has
+/// no value to stand on.
+fn slant(
+    (doc, eval): (&Doc<ProfileProgram>, &Evaluation<f64>),
+    node: RecipeNodeId,
+) -> Option<(Point3<f64>, Vec3<f64>)> {
+    let held = doc.node(node)?;
+    let Node::Extrude { profile, .. } = held else {
+        return None;
+    };
+    let by = pncad::document::extrude_translation(held, doc.nominal_env())?;
+    if by.x == 0.0 && by.y == 0.0 {
+        return None;
+    }
+    let (drawn, _) = eval.read_port(*profile)?;
+    let pncad::document::ValuePayload::Profile(drawn) = &eval.value(drawn)?.payload else {
+        return None;
+    };
+    let [lo, hi] = crate::sketch::extent(&drawn.validated)?;
+    let mid = |k: usize| pncad::geom::mid_param(lo[k], hi[k]);
+    let middle = Point3::new(mid(0), mid(1), 0.0);
+    let dir = by.direction_and_length().0;
+    Some(match drawn.drawn_frame() {
+        Some(frame) => (frame.transform_point(middle), frame.transform_vec(dir)),
+        None => (middle, dir),
+    })
+}
+
 /// **Bodies drawn together**, and the map that takes the coordinates of the
 /// space they are written in to where they are drawn; `None` where that is
 /// no map.
 struct Drawing {
-    map: Option<Affine3<f64>>,
+    map: Option<pncad::geom_core::RigidMotion<f64>>,
     points: Vec<Point3<f64>>,
 }
 
@@ -1165,7 +1279,12 @@ fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
         PoseRole::Yz => plane_legs(origin, unit(x), half, Some(half * PLANE_INSET)),
         PoseRole::Zx => plane_legs(origin, unit(y), half, Some(half * PLANE_INSET)),
         PoseRole::Origin => dot(origin),
-        PoseRole::Normal | PoseRole::Direction => Vec::new(),
+        PoseRole::Normal
+        | PoseRole::Direction
+        | PoseRole::Axis
+        | PoseRole::Point
+        | PoseRole::Plane
+        | PoseRole::Line => Vec::new(),
     }
 }
 
@@ -1525,24 +1644,114 @@ pub fn witness(
     );
     let mut leg = LegLane::default();
     leg.leg(from, to);
-    let (first, second, lane, probed) = match lit {
-        WitnessLit::Selected => (
-            &mut highlight.selected,
-            &mut highlight.selected_second,
-            &mut edges.selected,
-            &mut edges.selected_probed,
-        ),
-        WitnessLit::Hovered => (
-            &mut highlight.hovered,
-            &mut highlight.hovered_second,
-            &mut edges.hovered,
-            &mut edges.hovered_probed,
-        ),
-    };
+    let (first, second, lane, probed) = lit.lanes(highlight, edges);
     *first = a;
     *second = b;
     lane.extend(leg.into_segments());
     *probed |= moved(display, face_a.node) || moved(display, face_b.node);
+}
+
+/// **What a claim about a mould fails on, marked** over what a frame already
+/// marks, as a clearance row's witness is ([`witness`]): its faces lit, and
+/// the undercut's line drawn from the point where it leaves the body to the
+/// one where it enters again, or a cross at the point where the short face
+/// leans the least.
+///
+/// It is drawn where the picture draws the body, by [`plane_across`]'s
+/// rule: on the body itself or on each drawn copy of it, and for a body
+/// drawn as neither, over what is drawn of its space.
+///
+/// `landed` is the pair `index` was built from.
+pub fn undercut(
+    index: &PickIndex,
+    display: &DisplayView,
+    landed: (&Doc<ProfileProgram>, &Evaluation<f64>),
+    failure: &crate::nodes::MouldFailure,
+    lit: WitnessLit,
+    (highlight, edges): (&mut Highlight, &mut EdgeOverlay),
+) {
+    let (doc, eval) = landed;
+    let output = Some(failure.output);
+    let shown = |of: &dyn Fn(RecipeNodeId, u32) -> bool| {
+        drawings(index, display, landed, failure.space, of)
+    };
+    let mut on = shown(&|node, body| output_of(eval, node, body) == output);
+    if on.is_empty() {
+        on = shown(&|node, _| doc.node_space(node) == failure.space);
+    }
+    let mut lane = LegLane::default();
+    for Drawing { map, points } in on {
+        let ends: Vec<Point3<f64>> = (failure.points.iter())
+            .map(|&at| map.map_or(at, |map| map.transform_point(at)))
+            .collect();
+        match ends[..] {
+            [from, to] => lane.leg(from, to),
+            [at] => {
+                let far = (points.iter()).fold(0.0_f64, |far, &p| far.max((p - at).norm()));
+                let arm = far * SHORT_ARM;
+                lane.leg(at, at);
+                for leg in [
+                    Vec3::new(arm, 0.0, 0.0),
+                    Vec3::new(0.0, arm, 0.0),
+                    Vec3::new(0.0, 0.0, arm),
+                ] {
+                    lane.leg(at - leg, at + leg);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut parts = carrying(index, eval, output);
+    parts.extend(copying(index, doc, output));
+    let patch = |name: &StableName| {
+        parts.iter().find_map(|&(node, body)| {
+            let face = FaceSelection {
+                name: name.clone(),
+                node,
+                body,
+            };
+            drawn_patch(index, display, &face)
+        })
+    };
+    let face = |at: usize| {
+        (failure.faces.get(at))
+            .and_then(patch)
+            .unwrap_or(IdMap::NOTHING)
+    };
+    let (first, second, drawn, probed) = lit.lanes(highlight, edges);
+    *first = face(0);
+    *second = face(1);
+    drawn.extend(lane.into_segments());
+    *probed |= parts.iter().any(|&(node, _)| moved(display, node));
+}
+
+impl WitnessLit {
+    /// The two faces' lanes, the legs' lane and its probe flag.
+    fn lanes<'a>(
+        self,
+        highlight: &'a mut Highlight,
+        edges: &'a mut EdgeOverlay,
+    ) -> (
+        &'a mut u32,
+        &'a mut u32,
+        &'a mut Vec<[f32; 3]>,
+        &'a mut bool,
+    ) {
+        match self {
+            Self::Selected => (
+                &mut highlight.selected,
+                &mut highlight.selected_second,
+                &mut edges.selected,
+                &mut edges.selected_probed,
+            ),
+            Self::Hovered => (
+                &mut highlight.hovered,
+                &mut highlight.hovered_second,
+                &mut edges.hovered,
+                &mut edges.hovered_probed,
+            ),
+        }
+    }
 }
 
 /// Whether `node` is drawn in a space under a display frame
@@ -1577,8 +1786,8 @@ pub struct EdgeOverlay {
     /// the opposite of [`Highlight`]'s convention. [`edge_overlay`]
     /// states why it is decided at this end.
     pub hovered: Vec<[f32; 3]>,
-    /// The selected profile's or datum's outline, two positions per
-    /// segment.
+    /// The selected profile's or datum's outline, or the line a selected
+    /// extrude leans along ([`slant_line`]), two positions per segment.
     pub selected_outline: Vec<[f32; 3]>,
     /// The hovered profile's or datum's outline, empty where it is the
     /// selected one.
@@ -1628,7 +1837,8 @@ pub struct EdgeOverlay {
     pub candidates: Vec<[f32; 3]>,
     /// **What each role takes of the entities lit in it** ([`given`]), a
     /// lane per role in [`PairRole::ALL`]'s order.
-    /// A split's or a mirror's plane ([`plane_across`]) is in the first's.
+    /// A split's, a mirror's or a draft's plane ([`plane_across`]) is in the
+    /// first's.
     pub given: [Vec<[f32; 3]>; PairRole::ALL.len()],
     /// **What a click where the pointer is would give each role**
     /// (`crate::placement::PlacementEditor::offered`,
@@ -2214,26 +2424,16 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     }
     // One walk of the names per call, not one per selected node: a
     // variable selection asks the same question of every node it
-    // drives. What a drawn node passes on is asked once for the node, and
-    // every name an instance's copy holds is then the instance's.
-    let mut passed: BTreeMap<RecipeNodeId, PassedOn> = BTreeMap::new();
+    // drives.
     let made: Vec<Made> = index
         .ids()
         .ids()
         .filter_map(|id| {
             let name = index.name_of(id).ok()?;
             let on = index.ids().key_of(id)?.node;
-            let passed = passed.entry(on).or_insert_with(|| doc.passed_on(on));
-            if let Some(instance) = passed.entered(name.node) {
-                return Some(Made {
-                    id,
-                    spelled: BTreeSet::new(),
-                    feature: Some(instance),
-                });
-            }
             Some(Made {
                 id,
-                spelled: spelled_here(doc, on, name),
+                spelled: spelled_here(name),
                 feature: crate::nodes::feature_of(name, on, doc),
             })
         })
@@ -2255,37 +2455,23 @@ struct Made {
     feature: Option<RecipeNodeId>,
 }
 
-/// **The nodes of `doc` the name `level`, read at the node `site`,
-/// passes through**: the node each of its carried levels is spelled at,
-/// down to the first that is not `doc`'s own.
-fn spelled_here(
-    doc: &Doc<ProfileProgram>,
-    mut site: RecipeNodeId,
-    mut level: &StableName,
-) -> BTreeSet<RecipeNodeId> {
-    let mut nodes = BTreeSet::new();
-    while doc.read_at(site).whose(level) == Whose::Here {
-        nodes.insert(level.node);
-        let Some((Some(next), inner)) = carried_level(doc, level) else {
-            break;
-        };
-        site = next;
-        level = inner;
-    }
-    nodes
+/// **The nodes that the name `level` passes through**: the node each of
+/// its carried levels is spelled at, an instance's among them and nothing
+/// that stands under its mark.
+fn spelled_here(level: &StableName) -> BTreeSet<RecipeNodeId> {
+    core::iter::successors(Some(level), |level| carried_level(level))
+        .map(|level| level.node)
+        .collect()
 }
 
-/// The level `level` carries, and the node it is read at (see
-/// [`swept_by`]): `None` within where `doc` holds no such read, and
-/// `None` where it carries none. The carry classification is
-/// `names::origin`'s, the one the attribution walk reads.
-fn carried_level<'n>(
-    doc: &Doc<ProfileProgram>,
-    level: &'n StableName,
-) -> Option<(Option<RecipeNodeId>, &'n StableName)> {
+/// The level of this document's that `level` carries: `None` where it
+/// carries none, or carries what an instance marked, which is spelled in
+/// the part's ids. The carry classification is `names::origin`'s, the one
+/// the attribution walk reads.
+fn carried_level(level: &StableName) -> Option<&StableName> {
     match level.path.first().map(origin)? {
-        SegOrigin::Carried(inner, CarriedAs::From(read)) => Some((doc.read_operation(read), inner)),
-        SegOrigin::Carried(inner, _) => Some((Some(level.node), inner)),
+        SegOrigin::Carried(_, CarriedAs::OfPart) => None,
+        SegOrigin::Carried(inner, _) => Some(inner),
         SegOrigin::Minted | SegOrigin::Unclassified => None,
     }
 }
@@ -2355,9 +2541,8 @@ pub struct StepWalls {
 
 /// **Why [`step_focus`] lights nothing**: drawn faces built from the
 /// profile carry names the walk cannot read — the naming layer named
-/// no entity there, the role path is one the attribution walk cannot
-/// classify, or a carried level's site does not reach the node that
-/// spelled it — so whether any of them is the step's wall is not known.
+/// no entity there, or the role path is one the attribution walk cannot
+/// classify — so whether any of them is the step's wall is not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StepFocusUnread {
     /// How many faces built from the profile have such a name.
@@ -2387,7 +2572,7 @@ impl core::error::Error for StepFocusUnread {}
 /// **The walls one profile step swept**: the drawn faces built from
 /// `edited.profile` whose name, read down its carried levels to the
 /// level that made the face, is a wall over a piece of `edited.step` —
-/// an extrude's side wall, a revolve's band, a loft's wall — or a
+/// an extrude's or a sweep's side wall, a revolve's band, a loft's wall — or a
 /// merged face one of whose retired faces is.
 ///
 /// A name spells a profile piece by the minted id of the step that drew
@@ -2430,9 +2615,9 @@ pub fn step_focus(
     let mut unread = 0;
     for &id in &built {
         let read = index.name_of(id).ok().zip(index.ids().key_of(id));
-        match read.and_then(|(name, patch)| {
+        match read.and_then(|(name, _)| {
             attribute(name).minted_by()?;
-            swept_by(doc, patch.node, name, edited.step)
+            swept_by(name, edited.step)
         }) {
             Some(Swept::Wall) => {
                 walls.lit.insert(id);
@@ -2466,44 +2651,20 @@ enum Swept {
     Merged,
 }
 
-/// **What the face `name`, read at the node `site`, is to `step`** (see
-/// [`step_focus`]), or `None` where that cannot be read: a carried
-/// level whose site does not reach the node that spelled it, or a
-/// merged face retiring such a face.
-///
-/// The name is walked down its carried levels, each read at its own
-/// site: a `From`'s at the operation its read depends on
-/// (`Doc::read_operation`, which takes a selection to its body's), any other carry's at
-/// the node that spelled the level carrying it. A level whose site
-/// reaches an instance before the node that spelled it is the part's,
-/// spelled in the part's ids (`ReadIn::whose`), and is no wall of this
-/// document's step whatever its ids say: a mint chain starts empty in
-/// every document, so a part and a host whose first edits are alike
-/// mint the same ids, and the ids alone cannot tell a part's wall from
-/// the host's.
-fn swept_by(
-    doc: &Doc<ProfileProgram>,
-    mut site: RecipeNodeId,
-    mut level: &StableName,
-    step: StepId,
-) -> Option<Swept> {
-    loop {
-        match doc.read_at(site).whose(level) {
-            Whose::Here => {}
-            Whose::Part(_) => return Some(Swept::No),
-            Whose::Unknown => return None,
-        }
-        let Some((next, inner)) = carried_level(doc, level) else {
-            break;
-        };
-        site = next?;
+/// **What the face `name` is to `step`** (see [`step_focus`]): read at the
+/// level that made the face, down its carried levels. `None` for a name with
+/// no role. What stands under an instance's mark is its part's, and no wall
+/// of this document's step whatever ids it is spelled in.
+fn swept_by(name: &StableName, step: StepId) -> Option<Swept> {
+    let mut level = name;
+    while let Some(inner) = carried_level(level) {
         level = inner;
     }
     match level.path.first()? {
         RoleSeg::Merged(retired) => {
             let mut any = false;
             for face in retired {
-                any |= swept_by(doc, level.node, face, step)? != Swept::No;
+                any |= swept_by(face, step)? != Swept::No;
             }
             Some(if any { Swept::Merged } else { Swept::No })
         }
@@ -2639,7 +2800,7 @@ mod tests {
 
     use std::collections::{BTreeMap, BTreeSet};
 
-    use pncad::document::{Frame, RecipeNodeId};
+    use pncad::document::RecipeNodeId;
     use pncad::geom_core::{Point3, Tol, Vec3};
     use pncad::prelude::StableName;
 
@@ -2762,7 +2923,10 @@ mod tests {
     /// The view that puts `node`'s drawn geometry `shift` metres out.
     fn moved(node: RecipeNodeId, shift: f64) -> DisplayView {
         DisplayView {
-            moved_nodes: BTreeMap::from([(node, Frame::translation([shift, 0.0, 0.0]))]),
+            moved_nodes: BTreeMap::from([(
+                node,
+                editor_core::test_support::shift([shift, 0.0, 0.0]),
+            )]),
             ..DisplayView::none()
         }
     }

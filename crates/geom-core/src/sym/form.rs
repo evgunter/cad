@@ -470,6 +470,7 @@ impl Poly {
 
 /// The term pairs past which [`Poly::mul`] sorts its products once
 /// rather than inserting each.
+// work-bound: unspendable — no loop: a larger product is sorted once, to the same form
 const SORTED_PRODUCT_PAIRS: usize = 1024;
 
 /// A monomial ordered by [`grlex`] — the remainder map's key in
@@ -781,7 +782,11 @@ impl<'a> Cx<'a> {
 ///   every real `X`, and each `c₂` is `cos(φ/2ʲ)` for `φ = atan X ∈
 ///   (−π/2, π/2)` and `j ≥ 1`, so `c₂ > cos(π/4)`: facts about the
 ///   FUNCTIONS, not about any value, and `trig::fold` never runs a
-///   zeroth halving.
+///   zeroth halving. An arcsine's `sqrt(1 − X²)`, which is zero at
+///   `X = ±1`, stands in numerators alone, and its halves are
+///   `cos(φ/2ʲ) ≥ cos(π/4)`, ends included. A direction's
+///   `sqrt(X² + Y²)` is minted only where its argument is positive by
+///   its form, and no fraction of its angle is folded.
 /// - **(iii) the root relation's denominators.** `sqrt(X)² → X` puts
 ///   `X`'s denominator under the result, and a root key `s` below the
 ///   line squared is `X` turned over: a denominator already in the DAG
@@ -890,9 +895,15 @@ fn divide_out(num: &Poly, k: &Poly, cx: Cx) -> Option<Poly> {
 
 impl Form {
     /// The one place a form with a value is assembled: `den` is the
-    /// expansion of `keys`.
+    /// expansion of `keys`. Every key is a monic, non-constant
+    /// polynomial ([`Key`]) to a positive power ([`Keys`]), so a constant
+    /// `den` is the empty product, one.
     fn held(num: Poly, keys: Keys, budget: SymBudget) -> Option<Self> {
         let den = expand(&keys, budget)?;
+        debug_assert!(
+            den.as_constant().is_none_or(|c| c == Rat::one()),
+            "a constant stands below the line"
+        );
         Some(Self {
             num,
             den,
@@ -1371,13 +1382,14 @@ fn rationalize_constants(mut num: Poly, keys: Keys, cx: Cx) -> Option<(Poly, Key
 type GcdKey = (u128, u128, usize, u64);
 
 std::thread_local! {
-    /// [`settle_gcd`]'s answers on this thread, each with whether the
-    /// work ran out computing it.
-    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, (Option<Poly>, bool)>> =
+    /// [`settle_gcd`]'s answers on this thread: the gcd, or that none was
+    /// found.
+    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, Held<Option<Poly>>>> =
         core::cell::RefCell::default();
 }
 
 /// The entries [`SETTLE_GCDS`] holds before it is emptied.
+// work-bound: unspendable — no loop: the size of a memo, past which the same gcd is taken again
 const SETTLE_GCDS_CAP: usize = 1 << 14;
 
 /// **[`gcd::gcd`] of a numerator and a key, remembered.** The gcd reads
@@ -1391,8 +1403,7 @@ const SETTLE_GCDS_CAP: usize = 1 << 14;
 /// door's profile). The digests are the canonical ones an atom is keyed
 /// by. It is kept on the thread, where it was measured; on the session
 /// it would need the same key, since a retry attempt runs inside one
-/// session at its own ring. An entry keeps whether its gcd ran out of
-/// work, and a hit reports that again ([`fell_short`]).
+/// session at its own ring.
 fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
     let key = (
         num.digest(),
@@ -1400,26 +1411,25 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         budget.max_work(),
         super::rational::coeff_bound(),
     );
-    let (g, short) = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
-        Some(hit) => hit,
-        None => {
-            let mut work = gcd_work(budget);
-            let g = gcd::gcd(num, k, &mut work);
-            let entry = (g, work.exhausted());
-            SETTLE_GCDS.with(|m| {
-                let mut m = m.borrow_mut();
-                if m.len() >= SETTLE_GCDS_CAP {
-                    m.clear();
-                }
-                m.insert(key, entry.clone());
-            });
-            entry
-        }
-    };
-    if short {
-        fell_short();
+    if let Some(held) = SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+        return held.take();
     }
-    g
+    let mut work = gcd_work(budget);
+    let mut held = Held::of(|| gcd::gcd(num, k, &mut work))?;
+    // A gcd found is the gcd at every bound: what the bound stopped on the
+    // way to it cost nothing.
+    held.since.lost = Lost {
+        short: work.exhausted(),
+        stopped: held.answer.is_none() && held.since.lost.stopped,
+    };
+    SETTLE_GCDS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= SETTLE_GCDS_CAP {
+            m.clear();
+        }
+        m.insert(key, held.clone());
+    });
+    held.take()
 }
 
 /// The indeterminates `p` carries, sorted and distinct.
@@ -1602,21 +1612,185 @@ pub(super) fn take_refusal() -> Option<Refusal> {
     REFUSED.take()
 }
 
+/// **What a stretch of the algebra gave up on its way**, without the form
+/// it answered saying so. Counted on the thread as it happens
+/// ([`fell_short`], [`ring_stopped`]) and read over a stretch by [`Mark`]. A
+/// memo keeps it beside its answer ([`Held`]), and the walk carries it to
+/// every node built over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Lost {
+    /// The session's budget cost a form something ([`fell_short`]): a
+    /// larger budget might prove more.
+    pub(super) short: bool,
+    /// The ring's coefficient bound stopped an operation
+    /// ([`ring_stopped`]): work without it is the same work at every wider
+    /// bound under the same budget.
+    pub(super) stopped: bool,
+}
+
+impl Lost {
+    /// What either gave up.
+    pub(super) fn or(self, other: Self) -> Self {
+        Self {
+            short: self.short || other.short,
+            stopped: self.stopped || other.stopped,
+        }
+    }
+}
+
+/// **What a stretch came to**: what it gave up, and what it cost at a wider
+/// ring ([`spend`]). A memo's answer comes to what the work it stands for
+/// came to, so neither turns on whether some earlier ask, on this thread or
+/// in this session, has filled the memo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Since {
+    pub(super) lost: Lost,
+    pub(super) spent: u64,
+}
+
+impl Since {
+    /// Notes it, as the work it was read over noted it.
+    fn note(self) {
+        if self.lost.short {
+            fell_short();
+        }
+        if self.lost.stopped {
+            ring_stopped();
+        }
+        spend(self.spent);
+    }
+}
+
+/// **An answer that a memo holds, with what the work behind it came to.** The
+/// one way to it is [`Self::take`], which notes that work, for the ask that
+/// built it and for each later one alike.
+#[derive(Clone, Debug)]
+pub(super) struct Held<A> {
+    answer: A,
+    since: Since,
+}
+
+impl<A: Clone> Held<A> {
+    /// `work`'s answer, not yet noted. `None` where the open [`Allowance`] ran
+    /// out in it: such an answer is half done, no memo keeps it, and the count
+    /// stands where the work left it.
+    pub(super) fn of(work: impl FnOnce() -> A) -> Option<Self> {
+        let before = Mark::now();
+        let answer = work();
+        if spent_out() {
+            return None;
+        }
+        let since = before.since();
+        NOTED.set(before);
+        Some(Self { answer, since })
+    }
+
+    /// The answer, its work noted.
+    pub(super) fn take(&self) -> A {
+        self.since.note();
+        self.answer.clone()
+    }
+}
+
+/// What was noted on this thread up to a moment: the start of a stretch that
+/// [`Mark::since`] reads the end of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Mark {
+    short: u64,
+    stopped: u64,
+    spent: u64,
+}
+
 std::thread_local! {
-    static SHORT: Cell<bool> = const { Cell::new(false) };
+    static NOTED: Cell<Mark> = const {
+        Cell::new(Mark {
+            short: 0,
+            stopped: 0,
+            spent: 0,
+        })
+    };
+}
+
+impl Mark {
+    pub(super) fn now() -> Self {
+        NOTED.get()
+    }
+
+    /// What the stretch since came to.
+    pub(super) fn since(self) -> Since {
+        let now = Self::now();
+        Since {
+            lost: Lost {
+                short: now.short != self.short,
+                stopped: now.stopped != self.stopped,
+            },
+            spent: now.spent.wrapping_sub(self.spent),
+        }
+    }
+
+    /// What was given up since.
+    pub(super) fn lost(self) -> Lost {
+        self.since().lost
+    }
+}
+
+std::thread_local! {
+    /// The count of [`Mark::spent`] past which the open [`Allowance`] is out.
+    static ALLOWED: Cell<u64> = const { Cell::new(u64::MAX) };
+}
+
+/// **The work one ask may come to at a wider ring**, open while this lives.
+/// Past it no coefficient that costs is made ([`spent_out`]), so whatever was
+/// being built is half done: its caller answers nothing with it, and no memo
+/// keeps it.
+pub(super) struct Allowance(u64);
+
+impl Allowance {
+    /// Allows `units` more from now.
+    pub(super) fn of(units: u64) -> Self {
+        Self(ALLOWED.replace(Mark::now().spent.saturating_add(units)))
+    }
+}
+
+impl Drop for Allowance {
+    fn drop(&mut self) {
+        ALLOWED.set(self.0);
+    }
+}
+
+/// Whether the open [`Allowance`] is out. `false` where none is open.
+pub(super) fn spent_out() -> bool {
+    NOTED.get().spent > ALLOWED.get()
+}
+
+/// Counts `units` of coefficient work done at a wider ring: steps of a word
+/// of the gcd that brings a coefficient to lowest terms, which is where the
+/// time goes.
+pub(super) fn spend(units: u64) {
+    if units > 0 {
+        let mut noted = NOTED.get();
+        noted.spent = noted.spent.saturating_add(units);
+        NOTED.set(noted);
+    }
+}
+
+/// **Notes that the ring's coefficient bound stopped an operation**
+/// ([`Rat::from_parts`](super::rational::Rat), an alignment in its `add`).
+/// Every reader of the bound notes here.
+pub(super) fn ring_stopped() {
+    let mut noted = NOTED.get();
+    noted.stopped = noted.stopped.wrapping_add(1);
+    NOTED.set(noted);
 }
 
 /// Notes that the budget cost a form something without refusing it: a
 /// gcd or a division that ran out of work (a cancellation not made), or
-/// a root square held past the budget (module docs). The walk reads it
-/// per node ([`take_fell_short`]) and reports the decision `Budget`.
+/// a root square held past the budget (module docs). A decision that such a
+/// form leaves unproven is reported `Budget`.
 pub(super) fn fell_short() {
-    SHORT.set(true);
-}
-
-/// Whether [`fell_short`] was noted since the last read, cleared.
-pub(super) fn take_fell_short() -> bool {
-    SHORT.take()
+    let mut noted = NOTED.get();
+    noted.short = noted.short.wrapping_add(1);
+    NOTED.set(noted);
 }
 
 /// Whether a form is inside the session's freezing budget — both halves
@@ -2023,6 +2197,36 @@ mod lowest_terms {
         g.as_ref().is_some_and(|g| g.as_constant().is_none())
     }
 
+    /// Whether the budget cost anything since `mark`, which moves to now.
+    fn short_since(mark: &mut Mark) -> bool {
+        let short = mark.lost().short;
+        *mark = Mark::now();
+        short
+    }
+
+    /// **A gcd's hit comes to what the gcd came to at a wider ring**, and one
+    /// that ran out of its allowance is not kept: it may be half done. Red
+    /// with a hit that notes no work, and with the entry kept.
+    #[test]
+    fn a_gcds_work_is_noted_on_a_hit_and_half_a_one_is_not_kept() {
+        let (num, key) = shared_pair();
+        clear_memo();
+        with_coeff_bound(1024, || {
+            let work = || {
+                let before = Mark::now();
+                let g = settle_gcd(&num, &key, big());
+                (g, before.since().spent)
+            };
+            {
+                let _none = Allowance::of(0);
+                assert_eq!(work().0, None);
+            }
+            let (g, first) = work();
+            assert!(found(&g) && first > 0, "{g:?}, {first}");
+            assert_eq!(work(), (g, first));
+        });
+    }
+
     /// **The gcd memo keys the ring's coefficient bound**: the pair's
     /// gcd is found at the default ring and declined at 32 bits, and an
     /// answer at one bound is never the answer at the other, in either
@@ -2041,6 +2245,19 @@ mod lowest_terms {
             settle_gcd(&num, &key, big()),
             wide,
             "a narrow ring's decline answered the default ring's ask"
+        );
+        // The bound's stop is noted by the memo's answer as by the gcd,
+        // and a gcd that was found notes none.
+        for (bits, ask) in [(32, "from the memo"), (32, "again")] {
+            let before = Mark::now();
+            assert!(with_coeff_bound(bits, || settle_gcd(&num, &key, big())).is_none());
+            assert!(before.lost().stopped, "{ask}: the bound's decline is noted");
+        }
+        let before = Mark::now();
+        assert_eq!(settle_gcd(&num, &key, big()), wide);
+        assert!(
+            !before.lost().stopped,
+            "a gcd that is found was not stopped"
         );
         assert_eq!(
             Form::quotient(num.clone(), key.clone(), Cx::plain(big())).unwrap(),
@@ -2184,13 +2401,13 @@ mod lowest_terms {
         let cx = rooted(&atoms, budget(1));
         let a = Form::poly(mul(&x(S), &x(1)));
         let b = Form::poly(x(S));
-        take_fell_short();
+        let mut mark = Mark::now();
         let p = a.mul(&b, cx).expect("held, not refused");
         assert!(squares(&p, S), "the square is held: {p:?}");
-        assert!(take_fell_short(), "and noted as the budget's");
+        assert!(short_since(&mut mark), "and noted as the budget's");
         let roomy = a.mul(&b, rooted(&atoms, big())).unwrap();
         assert!(!squares(&roomy, S), "reduced with room");
-        assert!(!take_fell_short(), "and not noted");
+        assert!(!short_since(&mut mark), "and not noted");
     }
 
     /// **A gcd out of work is the budget's**: the shared pair at a
@@ -2201,13 +2418,13 @@ mod lowest_terms {
     fn a_gcd_out_of_work_is_noted_as_the_budgets() {
         let (num, key) = shared_pair();
         clear_memo();
-        take_fell_short();
+        let mut mark = Mark::now();
         assert!(settle_gcd(&num, &key, budget(1)).is_none());
-        assert!(take_fell_short(), "the decline is the budget's");
+        assert!(short_since(&mut mark), "the decline is the budget's");
         assert!(settle_gcd(&num, &key, budget(1)).is_none());
-        assert!(take_fell_short(), "and so is the memo's answer");
+        assert!(short_since(&mut mark), "and so is the memo's answer");
         assert!(found(&settle_gcd(&num, &key, big())));
-        assert!(!take_fell_short(), "a gcd with room notes nothing");
+        assert!(!short_since(&mut mark), "a gcd with room notes nothing");
         clear_memo();
     }
 
@@ -2220,13 +2437,16 @@ mod lowest_terms {
         let pow = |n: u32| add(&Poly::term(vec![(1, n)], Rat::one()), &c(-1));
         let d = add(&x(1), &c(-1));
         let small = Cx::plain(budget(1));
-        take_fell_short();
+        let mut mark = Mark::now();
         assert!(divide_out(&pow(200), &d, small).is_none());
-        assert!(take_fell_short(), "the cap is the budget's");
+        assert!(short_since(&mut mark), "the cap is the budget's");
         assert!(divide_out(&pow(100), &d, small).is_some());
-        assert!(!take_fell_short(), "a division inside it notes nothing");
+        assert!(
+            !short_since(&mut mark),
+            "a division inside it notes nothing"
+        );
         assert!(divide_out(&pow(200), &d, Cx::plain(budget(2))).is_some());
-        assert!(!take_fell_short(), "and the cap moves with the budget");
+        assert!(!short_since(&mut mark), "and the cap moves with the budget");
     }
 
     /// `2⁶⁴ − 1`, `2` and `−(2⁶⁴ − 1)` — three products landing on one

@@ -13,7 +13,7 @@ use core::f64::consts::PI;
 use crate::band_open_mixed_chain::chamfer_row;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
-use profile::{SketchPlane, test_support::bulge_loop};
+use profile::{End, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, BlendRefusal, Filleted, chamfer_edges, fillet_edges};
 use sweep::test_support::{at_rest, extruded};
 use topo::{Body, EdgeKey, FinishedBody as _, LeafBody as _, validate_geometric};
@@ -311,8 +311,9 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
         topo::test_support::pinned_resolution(tol()),
     )
     .expect("certified props");
-    let (lo, hi) = (p.enclosure.volume.lo(), p.enclosure.volume.hi());
-    (0.5 * (lo + hi), 0.5 * (hi - lo) + p.enclosure.volume_pad)
+    let held = p.enclosure.volume_bracket();
+    let (lo, hi) = (held.lo(), held.hi());
+    (0.5 * (lo + hi), 0.5 * (hi - lo))
 }
 
 fn counts<T: Decide>(body: &Body<T>) -> (usize, usize, usize) {
@@ -463,62 +464,6 @@ pub(crate) fn built_or_pinned<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// The rims whose fillet stops at `Interval` at ε = 1e-12 on a contact
-/// edge's touch, each with its enclosure's upper end
-/// ([`touch_encloses`]): read over the whole edge, the touch encloses
-/// `[0, hi]`, thousands of times its band's width, and neither touches
-/// nor crosses
-/// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, f64)] = &[("barrel at Interval", 5.8e-6)];
-
-/// Whether `text`, a refusal's `Debug`, stops on a contact edge's touch
-/// enclosing `[0, hi]`, its upper end within a factor of two of `hi`.
-/// The end is not held closer: its digits move with the machine's own
-/// rounding (the barrel's reads 5.96e-6 on one and 5.69e-6 on another),
-/// and a reader that tightens the touch moves it by orders.
-fn touch_encloses(text: &str, hi: f64) -> bool {
-    let end = text
-        .split_once("Enclosure { lo: 0.0, hi: ")
-        .and_then(|(_, rest)| rest.split_once(','))
-        .and_then(|(end, _)| end.parse::<f64>().ok());
-    text.contains("predicate: Some(\"geom_brep::ContactRead::Touch\")")
-        && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
-}
-
-/// What the row `what` does at the tightest `Interval`: the stop
-/// [`TOUCH_UNREAD_AT_THE_TIGHTEST`] lists it with, or it builds.
-fn at_the_tightest(what: &str) -> Tightest {
-    if TOUCH_UNREAD_AT_THE_TIGHTEST.iter().any(|(w, _)| *w == what) {
-        Tightest::Refuses(|what, e| {
-            let (_, hi) = TOUCH_UNREAD_AT_THE_TIGHTEST
-                .iter()
-                .find(|(w, _)| *w == what)
-                .expect("a listed rim");
-            assert_contact_touch_escalates(what, e, *hi);
-        })
-    } else {
-        Tightest::Builds
-    }
-}
-
-/// A fillet's stop at the tightest ε on a contact edge's touch, its
-/// enclosure's upper end at `hi` ([`touch_encloses`]).
-pub(crate) fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
-    let text = format!("{e:?}");
-    let band = format!("{:?}", Band::linear(tol()).expect("a linear band"));
-    for piece in [
-        "surgery contact edge",
-        "Escalated { check: Transversality",
-        &band,
-    ] {
-        assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
-    }
-    assert!(
-        touch_encloses(&text, hi),
-        "{what}: pinned on a touch enclosing [0, {hi:e}], got {e:?}"
-    );
-}
-
 /// A plate of outline `o`, `z ∈ [0, h]`, every edge filleted at `r`, at
 /// any scalar: tier 3, one band face per link of each rim, Euler, and
 /// the volume removed at Pappus's closed form within a tight enclosure.
@@ -527,18 +472,15 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     o: &Outline,
     h: f64,
     r: f64,
-) -> Option<Body<T>> {
+) -> Body<T> {
     let body = prism::<T>(o, 0.0, h);
-    let out = built_or_pinned(
-        what,
-        fillet_edges(
-            &at_rest(&body, tol()),
-            &every_edge(&body),
-            T::from_f64(r),
-            tol(),
-        ),
-        at_the_tightest(what),
-    )?;
+    let out = fillet_edges(
+        &at_rest(&body, tol()),
+        &every_edge(&body),
+        T::from_f64(r),
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("{what}: fillets whole, got {:?}", e.error));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let (f0, _, _) = counts(&body);
     let (f1, e1, v1) = counts(&out.body);
@@ -567,12 +509,12 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
         "{what}: the enclosure is a claim: ±{}",
         wa + wb
     );
-    Some(Body::clone(&out.body))
+    Body::clone(&out.body)
 }
 
 /// [`plate_row`] at `f64`, with membership near the rims.
 fn plate_check(what: &str, o: &Outline, h: f64, r: f64) {
-    let out = plate_row::<f64>(what, o, h, r).expect("f64 never skips");
+    let out = plate_row::<f64>(what, o, h, r);
     let (lo, hi) = o.bbox();
     membership(
         what,
@@ -733,12 +675,13 @@ fn a_hole_beside_the_rim_builds_where_it_clears_the_strips() {
 }
 
 /// **A crease at one corner**: the arc between the same feet sweeps `δ`
-/// short of the turn. A definite crease refuses at predicate 4; one well
-/// below the run's band (a hundredth of its ε, at every eps row) is the
-/// input's tolerance, and builds.
+/// short of the turn, well below the run's band (a hundredth of its ε, at
+/// every eps row): the input's tolerance, and the rim builds as one chain.
+/// A definite crease is a corner of its own
+/// (`band_round_turn::an_arc_off_tangent_meets_its_sides_at_two_corners`).
 #[test]
-fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
-    for delta in [0.2, tol().eps() * 1e-2, tol().eps() * 1e-4] {
+fn a_corner_creased_below_the_band_builds() {
+    for delta in [tol().eps() * 1e-2, tol().eps() * 1e-4] {
         let o = rounded(
             &[(-1.0, -0.6), (1.0, -0.6), (1.0, 0.6), (-1.0, 0.6)],
             &[0.3; 4],
@@ -747,17 +690,9 @@ fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
         let body = prism::<f64>(&o, 0.0, 0.5);
         let rim = rim_where(&body, 0.5, |_| true);
         let got = fillet_edges(&at_rest(&body, tol()), &rim, 0.1, tol());
-        if delta > 1e-3 {
-            assert!(
-                matches!(&got, Err(e) if matches!(e.error, BlendError::ChainNotG1 { .. })),
-                "δ = {delta}: a definite crease refuses at predicate 4, got {:?}",
-                got.as_ref().map(|_| ()).map_err(|e| &e.error)
-            );
-        } else {
-            let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
-            validate_geometric(&out.body, tol())
-                .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
-        }
+        let out = got.unwrap_or_else(|e| panic!("δ = {delta}: builds, got {:?}", e.error));
+        validate_geometric(&out.body, tol())
+            .unwrap_or_else(|e| panic!("δ = {delta}: tier 3, got {e:?}"));
     }
 }
 
@@ -766,32 +701,42 @@ fn a_creased_corner_refuses_where_definite_and_builds_below_the_band() {
 /// closing on the start's tangent, about `(x0, y0)`. The lattice puts
 /// some vertices a few ulps off the bulge table's.
 fn lattice_rect(x0: f64, y0: f64) -> profile::ConstructedLoop<f64> {
-    use profile::{Open, Start};
+    use profile::{Start, start};
     let (hx, hy, r) = (1.0, 0.6, 0.3);
     let p = |x: f64, y: f64| Point2::new(x0 + x, y0 + y);
-    Open.at(p(-(hx - r), -hy))
+    start(p(-(hx - r), -hy))
         .line_to(p(hx - r, -hy), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx, -(hy - r)), tol())
+        .arc_to(
+            End {
+                p: p(hx, -(hy - r)),
+            },
+            tol(),
+        )
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(hx - r, hy), tol())
+        .arc_to(End { p: p(hx - r, hy) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hx - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(p(-hx, hy - r), tol())
+        .arc_to(End { p: p(-hx, hy - r) }, tol())
         .unwrap()
         .tangent()
         .line(2.0 * (hy - r), tol())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), tol())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            tol(),
+        )
         .unwrap()
         .into()
 }
@@ -819,10 +764,7 @@ fn lattice_slab<T: Decide + topo::AtRestPolicy + geom_core::PlaneUnitTarget>(
     .expect("the lattice outline lifts onto the scalar");
     sweep::extrude(
         &pf,
-        sweep::Extrusion::Distance {
-            depth: T::from_f64(h),
-            side: sweep::ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(T::from_f64(h), sweep::ExtrudeSide::Along),
         tol(),
     )
     .expect("the lattice outline extrudes")
@@ -1396,6 +1338,34 @@ fn a_hole_at_a_junctions_section_clears_its_trims_until_its_margin_turns() {
             "a hole {dy} into the junction's trims refuses reading its margin, got {got:?}"
         );
     }
+}
+
+/// **Two cone faces a hair apart are parted by their windows.** The first
+/// outline of [`rounded_outlines_at_their_limits_chamfer_whole`], chamfered:
+/// two quarter cones that end on parallel rulings `200 ε` apart, a flat strip
+/// between them. It is embedded, for a small share of the budget. Red if a
+/// cone face's window is its whole turn: cells past the two rulings, off both
+/// faces, then overlap at every size, and the budget runs out.
+#[test]
+fn two_quarter_cones_a_thin_strip_apart_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let line = 2e-7_f64.max(200.0 * tol().eps());
+    let o = rect(0.3 + line / 2.0, 0.6, [0.3; 4]);
+    let body = prism::<f64>(&o, 0.0, 0.5);
+    let done = chamfer_edges(&at_rest(&body, tol()), &every_edge(&body), 0.1, tol())
+        .map_err(|e| e.error)
+        .expect("the outline chamfers");
+    let report = embedded(
+        &done.body.geometric(),
+        done.body.faces().map(|(k, _)| k).collect(),
+        Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
 }
 
 /// **Rounded outlines at their limits.** A rectangle whose short sides'

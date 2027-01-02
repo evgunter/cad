@@ -1,9 +1,9 @@
-//! **The cut-off** — how a straight band ENDS at a vertex where the
+//! **The cut-off** — how a band ENDS at a vertex where the
 //! request names its edge alone: in the end face's plane section of it
 //! (the battery's `BandEnd::CutOff`). Both open
-//! bands end this way, the ruled band at each of its caps and the
+//! bands end this way, the ruled band at each of its caps, and the
 //! planar band at each end the request does not close with a corner
-//! patch, so the end's plan, its two carve steps and the region it takes
+//! patch, whether its last link is straight or about a circular rim, so the end's plan, its two carve steps and the region it takes
 //! from the end face live here once.
 //!
 //! At the old vertex `V` the two edges other than the band's own are the
@@ -14,7 +14,10 @@
 //! plane–plane fillet, the ruled band) an arc about the spine's
 //! crossing, of a circle of the band's radius where the spine is
 //! perpendicular to `C` and of an ellipse where it is oblique — the
-//! kind `BlendDecision::CapTransverse` picked ([`EndSection`]).
+//! kind `BlendDecision::CapTransverse` picked ([`EndSection`]). A band
+//! about a circular rim ends in a face that holds the rim's axis: a
+//! torus in the ball's circle there, a frustum in the chord along its
+//! generator.
 //!
 //! The carve, per end:
 //!
@@ -29,10 +32,11 @@
 //!    `face_a`-side rim remnant, and `kev` the `face_b`-side remnant —
 //!    now a spur — together with `V`.
 //!
-//! **What the cut-off takes from `C`, metered first.** On either side
-//! `C` loses the sliver: on the convex side it is cut away with the
-//! material beyond the band, on the concave side the band's fill covers
-//! it. Every other edge of `C` stays where it was, so each is metered
+//! **What the cut-off changes on `C`, metered first.** Where `C`'s corner
+//! at `V` points out, `C` loses the sliver: a convex edge's band cuts it
+//! away, and a concave one's fill covers it. Where the corner points in,
+//! the sliver lies beyond `C`, which gains it: the top that a fill ends
+//! in, and the wall that a cut lays bare ([`end_takes`]). Every other edge of `C` stays where it was, so each is metered
 //! before any mutation against a region that encloses the sliver
 //! ([`CapSliver`]), whichever the band's convexity, and a cycle not
 //! clear of it is read against the sliver itself: wholly inside it,
@@ -40,18 +44,18 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::EdgeCurveSpec;
+use geom_brep::{Convexity, EdgeCurveSpec};
 use geom_core::UnitVec3;
 use geom_core::k_stats::TestSite;
 use geom_core::scalar_map::resting_on;
-use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Size, Tol, Vec3};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
 use crate::blend::arms::frame_along;
 use crate::blend::band_end::EndSection;
-use crate::blend::battery::cap_incidence;
+use crate::blend::battery::{cap_incidence, outward};
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
@@ -60,17 +64,49 @@ use crate::blend::surgery::{
     split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{
-    BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
-    classify_reported,
+    BlendDecision, BlendError, BlendSite, ClassifiedMargin, Link, UnbuiltEnd,
+    carrier_frame_refused, classify_reported,
 };
+
+/// **What a round section is placed about**: a point of the band's
+/// spine, the ball's radius, and the direction from the spine to
+/// `face_a`'s foot, which seams the section.
+pub(in crate::blend) struct SpineAt<T: Real> {
+    pub(in crate::blend) point: Point3<T>,
+    pub(in crate::blend) radius: Size<T>,
+    pub(in crate::blend) toward_a: Vec3<T>,
+    /// The normal of the plane the section lies in, where that is the
+    /// band's own and not the end face's: a band about a circular rim is
+    /// cut in the plane through its axis, which the end face was decided
+    /// to be over the section's own reach. The torus is read against that
+    /// plane at the whole distance from its axis, where a tilt the
+    /// section does not feel would be a distance.
+    pub(in crate::blend) across: Option<UnitVec3<T>>,
+}
+
+impl<T: Real> SpineAt<T> {
+    /// A cylinder band's, whose seam reference points at `face_a`'s
+    /// trimline (`arms`); `None` for any other band.
+    pub(in crate::blend) fn of_cylinder(band: &Surface<T>) -> Option<Self> {
+        let Surface::Cylinder { frame, radius, .. } = band else {
+            return None;
+        };
+        Some(Self {
+            point: frame.origin(),
+            radius: radius.size(),
+            toward_a: frame.u_ref(),
+            across: None,
+        })
+    }
+}
 
 /// The band's section by the end face, between the two feet.
 #[derive(Clone)]
 pub(in crate::blend) enum EndCurve<T: Real> {
     /// A plane band's: the straight chord.
     Chord,
-    /// A cylinder band's: the circle or ellipse the end face cuts from
-    /// it ([`EndSection`]), about the spine's crossing of the end
+    /// A rolling-ball band's: the circle or ellipse the end face cuts
+    /// from it ([`EndSection`]), about the spine's crossing of the end
     /// plane, its axis turned so the arc from `face_a`'s foot to
     /// `face_b`'s runs forward, the short way.
     Round(Curve3<T>),
@@ -103,15 +139,17 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// **Plan one cut-off end** of the band over `crease` between
     /// `face_a` and `face_b`, whose trimlines on those faces pass
     /// through `q_a` and `q_b` along `along`; `section` is what the
-    /// battery read the band's section to be, and `band` the band's
-    /// surface, whose spine a round section is placed about.
+    /// battery read the band's section to be, and `spine` what a round
+    /// section is placed about. A trim circle passes through its point at
+    /// the rim's end along the rim's tangent there, which is how a band
+    /// about a circular rim is carried.
     ///
     /// Every point is a stored trimline or spine point carried along
     /// `along` to the stored end plane; nothing is sampled. `along` is
     /// transverse to the plane by the battery's classification of this
     /// end (independent face normals at the vertex, read by
     /// `BlendDecision::CornerIndependence` on a planar band's corner and on a
-    /// ruled band's tilted cap, or a cap perpendicular to a cylinder
+    /// ruled band's tilted cap, or an end face perpendicular to the
     /// band's spine), so the quotient is total.
     ///
     /// # Errors
@@ -120,7 +158,7 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// inside its rim's span ([`UnbuiltEnd::FootInsideAFace`]);
     /// [`BlendError::UnsupportedGeometry`] when a rim carries no
     /// certified line, circle or ellipse, or a round section has no
-    /// cylinder band;
+    /// spine;
     /// [`BlendError::BodyNotIntact`] when the end is not the incidence
     /// the verdict classified or the end face is not a plane.
     #[allow(clippy::too_many_arguments)] // the band's own reads, one per argument.
@@ -132,7 +170,7 @@ impl<T: Decide + Bounds> EndCut<T> {
         (q_a, q_b): (Point3<T>, Point3<T>),
         along: Vec3<T>,
         section: EndSection<T>,
-        (band, tolerance): (&Surface<T>, Band),
+        (spine, tolerance): (Option<SpineAt<T>>, Band),
     ) -> Result<Self, BlendError> {
         let (rim_a, rim_b, face) = end_rims(body, vertex, crease, face_a, face_b)?;
         // The end plane, from the STORED surface — the battery's
@@ -176,21 +214,14 @@ impl<T: Decide + Bounds> EndCut<T> {
                 placed
             }))
         };
-        let spine = match *band {
-            Surface::Cylinder { frame, radius, .. } => {
-                let (origin, u_ref) = (frame.origin(), frame.u_ref());
-                Some((origin, radius, u_ref))
-            }
-            _ => None,
-        };
         let curve = match (section, spine) {
             (EndSection::Chord, _) => EndCurve::Chord,
-            (EndSection::Circle(square), Some((spine, radius, u_ref))) => {
-                let center = carry(spine);
-                // The band's own seam reference points at `face_a`'s
-                // trimline (`arms`), so laid into the cap it points at
-                // `foot_a`.
-                let frame = frame_along(center, n, u_ref, tolerance).map_err(
+            (EndSection::Circle(square), Some(spine)) => {
+                let (center, n) = match spine.across {
+                    Some(across) => (spine.point, across.get()),
+                    None => (carry(spine.point), n),
+                };
+                let frame = frame_along(center, n, spine.toward_a, tolerance).map_err(
                     carrier_frame_refused(BlendSite::Joint { vertex }, EntityId::Vertex(vertex)),
                 )?;
                 debug_assert!(
@@ -200,18 +231,18 @@ impl<T: Decide + Bounds> EndCut<T> {
                         .is_none_or(|x| x.lo() > 0.0),
                     "the band's seam reference points at face_a's foot"
                 );
-                let circle = Curve3::Circle(geom::Circle::new(frame, radius.size()));
+                let circle = Curve3::Circle(geom::Circle::new(frame, spine.radius));
                 round(Some(resting_on(&circle, square)), center)?
             }
-            (EndSection::Ellipse(ellipse), Some((spine, ..))) => {
-                let center = carry(spine);
+            (EndSection::Ellipse(ellipse), Some(spine)) => {
+                let center = carry(spine.point);
                 let origin = Point3::new(T::zero(), T::zero(), T::zero());
                 round(ellipse.translated(center - origin), center)?
             }
             (_, None) => {
                 return Err(unbuilt_geometry(
                     EntityId::Vertex(vertex),
-                    "a round cut-off's band is not a cylinder about its spine",
+                    "a round cut-off's band has no spine",
                 ));
             }
         };
@@ -716,7 +747,7 @@ fn conic_off_segment<T: Bounds>(
 // cut-off, reading brackets only through the piece meters and seam_split_param's window test
 #[expect(
     clippy::disallowed_methods,
-    reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
+    reason = "two conics compared through one's centre: owed one's level along the other's position (work/curve/two-conics-are-compared-through-three-doors.md)"
 )]
 fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
@@ -1168,7 +1199,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
             edge,
-            margin: ClassifiedMargin::of(decision.predicate(), decided, band),
+            margin: ClassifiedMargin::of(decided, band),
         })),
     }
 }
@@ -1279,6 +1310,54 @@ pub(in crate::blend) struct CutRims {
     pub(in crate::blend) b: SplitFragments,
 }
 
+/// **Whether a band's end takes from the end face `face` at `v`, or gives to
+/// it.** The face's corner there is the blended edge's wedge where that edge
+/// runs into the solid behind the face, and what the wedge leaves where it runs
+/// out in front. At a corner that points out the end curve crosses the face, so
+/// the band cuts a part of it off or covers it; at one that points in, it runs
+/// beyond the face. So an edge's convexity alone does not say: a fill gives to
+/// the top it ends in, and covers a part of the wall or floor it ends at.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] when a cell does not resolve;
+/// [`BlendError::UnsupportedGeometry`] where the side does not read, which the
+/// battery's classification of the end as transverse leaves no route to.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
+fn end_takes<T: Decide + Bounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    v: VertexKey,
+    link: &Link<T>,
+) -> Result<bool, BlendError> {
+    let crease = link.edge();
+    let at = point_of(body, v).ok_or_else(|| unresolved(EntityId::Vertex(v), "a band's end"))?;
+    let out = outward(body, face, at)
+        .map_err(|miss| surface_missed(face, "a cut-off's end face's stored surface", miss))?;
+    let (start, _) = body
+        .edge_vertices(crease)
+        .ok_or_else(|| unresolved(EntityId::Edge(crease), "a blended edge"))?;
+    let (carrier, (t0, t1)) = stored_piece(body, crease)?;
+    let leaves = if start == v {
+        carrier.deriv(t0)
+    } else {
+        -carrier.deriv(t1)
+    };
+    let ahead = leaves.dot(out).ends();
+    let into = match ahead.map(|x| (x.lo() > 0.0, x.hi() < 0.0)) {
+        Some((true, _)) => false,
+        Some((_, true)) => true,
+        _ => {
+            return Err(unbuilt_geometry(
+                EntityId::Edge(crease),
+                "the side of its end face that a blended edge leaves on",
+            ));
+        }
+    };
+    Ok(into == (link.convexity == Convexity::Convex))
+}
+
 /// **Carve step 1 at one end**: split both rims at their feet, then
 /// `mef` the end curve across the end face between them, in the end
 /// face's cycle that carries the old vertex. Returns the split rims and
@@ -1298,12 +1377,12 @@ pub(in crate::blend) struct CutRims {
 pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     end: &EndCut<T>,
-    crease: EdgeKey,
-    (face_a, face_b): (FaceKey, FaceKey),
+    link: &Link<T>,
     rec: &mut BlendNaming,
     tol: Tol,
 ) -> Result<(CutRims, DescribedEdge<T>), BlendError> {
     let v = end.vertex;
+    let (crease, face_a, face_b) = (link.edge(), link.face_a, link.face_b);
     // Live, not planned: an earlier carve on the same end face may have
     // split the rim this end shares with it.
     let (rim_a, rim_b, face) = end_rims(body, v, crease, face_a, face_b)?;
@@ -1339,6 +1418,13 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("end cut-off mef", e))?;
     rec.arcs.push((created.edge, v, crease));
+    // What the cut runs round is the end face's own, or it lies beyond the
+    // face's old corner, which the face then reaches.
+    if end_takes(body, end.face, v, link)? {
+        rec.cut_part(body, &created, (crease, link.convexity));
+    } else {
+        rec.grown.push(end.face);
+    }
     Ok((
         CutRims { a, b },
         (
@@ -1807,7 +1893,7 @@ mod tests {
             (
                 Curve3::Line(geom::Line {
                     origin: o,
-                    dir: geom_core::UnitVec3::squared(d),
+                    dir: geom_core::UnitVec3::along(d),
                 }),
                 (0.0, d.norm()),
             )

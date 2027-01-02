@@ -2,12 +2,13 @@
 id: no-door-takes-twelve-numbers-as-a-rigid-motion
 kind: unit
 title: No door takes twelve numbers as a rigid motion: STEP, the editor's frames and a saved layout hold a construction
-status: parked
+status: closed
 opened: 2026-12-23
+closed: 2026-12-26
 priority: P1
 cost: M
-blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
 parent: site-rounding-charges-owed-a-re-posing
+branch: oneround/twelve-numbers
 ---
 
 
@@ -46,3 +47,11 @@ construction, so a mirror, a scale and a shear cannot be spelled.
 
 **Tier:** single FULL review (M: a public door goes, and a saved file
 changes its form).
+
+## Closed
+
+Built as above, with two things that its review added: every decided mint
+asks its origin finite, and
+`a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding`
+lands in the same PR, since the report that hid it goes here. The suites'
+door steps what it admits until a step brings it no nearer square.

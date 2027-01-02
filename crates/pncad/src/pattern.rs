@@ -302,9 +302,15 @@ fn step_of(doc: &ProfileDoc, formula: &Formula, index: VarId) -> Option<Formula>
         step.var_reads(&mut reads);
         let free = reads
             .iter()
-            .all(|&(var, _)| doc.var(var).and_then(|v| v.def().index()).is_none());
-        (factor.bit_eq(&k) && free && Formula::mul(k.clone(), step.clone()).ok()?.bit_eq(formula))
-            .then(|| step.clone())
+            .all(|read| doc.var(read.var).and_then(|v| v.def().index()).is_none());
+        // Rebuilt in the order `formula` writes it: a product compares
+        // equal only to one with its factors in the same order.
+        let product = if a == 0 {
+            Formula::mul(factor.clone(), step.clone())
+        } else {
+            Formula::mul(step.clone(), factor.clone())
+        };
+        (factor.bit_eq(&k) && free && product.ok()?.bit_eq(formula)).then(|| step.clone())
     })
 }
 

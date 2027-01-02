@@ -8,9 +8,11 @@ use std::sync::Arc;
 
 use geom_brep::{ExtentBall, Reach, ScalarLanes};
 use geom_core::Band;
+use geom_core::k_stats::{Got, Replayable, replay_or_derive};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
+use crate::face_boxes::Subject;
 pub(crate) use crate::face_reach::FaceRegionUnread;
 
 /// **A face's consumed extent**: a ball enclosing every point of it, the
@@ -34,30 +36,53 @@ pub(crate) fn face_ball<T: ScalarLanes>(
 
 /// **A body's face regions ([`crate::face_reach::face_region`]) at one
 /// band, each read, and what its reading decides logged, once**, when it is
-/// first needed, for a sweep that meets a face in many pairs. `pub` for the
-/// engine doors that take it ([`crate::boolean::held_pair_decided`];
-/// `[topo.homes]`), and made only in this crate.
+/// first needed, for a sweep that meets a face in many pairs. A search, whose
+/// pairs come and go with their boxes, takes them with every asker's log whole
+/// ([`Self::of_a_search`]). `pub` for the engine doors that take it
+/// ([`crate::carrier_pair::held_pair_decided`]; `[topo.homes]`), and made only
+/// in this crate.
 #[derive(Debug)]
 pub struct FaceRegions<'b, T: ScalarLanes> {
-    body: &'b Body<T>,
+    of: Subject<'b, T>,
     band: Band,
     read: BTreeMap<FaceKey, Result<Arc<Reach<T>>, FaceRegionUnread>>,
+    /// Each region's record, where every asker replays it.
+    replayed: Option<BTreeMap<FaceKey, Replayable>>,
 }
 
 impl<'b, T: ScalarLanes> FaceRegions<'b, T> {
-    /// The regions of `body`'s faces at `band`, none read yet.
+    /// The regions of `body`'s faces at `band`, none read yet, each logged at
+    /// its first asker alone. That is whole for a sweep over the body's own
+    /// structure, as check 12's and the merge scan's over its edges: they
+    /// ask in one order in every run, and no pair's record is dropped. A
+    /// body being finished has them off its finish's covers.
     #[must_use]
-    pub(crate) fn of(body: &'b Body<T>, band: Band) -> Self {
+    pub(crate) fn of(body: impl Into<Subject<'b, T>>, band: Band) -> Self {
         Self {
-            body,
+            of: body.into(),
             band,
             read: BTreeMap::new(),
+            replayed: None,
+        }
+    }
+
+    /// [`Self::of`] for a search ([`geom_core::k_stats::read_candidate`]):
+    /// each region is read once, and every pair that asks for it leaves on the
+    /// log what reading it afresh would. A clear pair takes its record with
+    /// it, so a region logged at its first asker alone would be missing from
+    /// the next pair's wherever that asker was clear, and which pair asks
+    /// first depends on the boxes.
+    #[must_use]
+    pub(crate) fn of_a_search(body: &'b Body<T>, band: Band) -> Self {
+        Self {
+            replayed: Some(BTreeMap::new()),
+            ..Self::of(body, band)
         }
     }
 
     /// The body whose faces' regions these are.
     pub(crate) fn body(&self) -> &'b Body<T> {
-        self.body
+        self.of.body()
     }
 
     /// The band they are read at.
@@ -71,10 +96,31 @@ impl<'b, T: ScalarLanes> FaceRegions<'b, T> {
     ///
     /// As [`crate::face_reach::face_region`].
     pub(crate) fn region(&mut self, face: FaceKey) -> Result<Arc<Reach<T>>, FaceRegionUnread> {
-        self.read
-            .entry(face)
-            .or_insert_with(|| crate::face_reach::face_region(self.body, face, self.band))
-            .clone()
+        use crate::face_reach::face_region;
+        let (body, band) = (self.of.body(), self.band);
+        let Some(records) = &mut self.replayed else {
+            return self
+                .read
+                .entry(face)
+                .or_insert_with(|| match self.of.finishing() {
+                    Some(finishing) => finishing.region(face, band),
+                    None => face_region(body, face, band),
+                })
+                .clone();
+        };
+        // A region whose record does not stand here is read again, and that
+        // reading is the one kept.
+        let held = (self.read.get(&face).cloned())
+            .zip(records.get(&face))
+            .filter(|(_, record)| record.stands_here());
+        match replay_or_derive(held, || face_region(body, face, band)) {
+            Got::Held(region) => region,
+            Got::Derived(region, record) => {
+                self.read.insert(face, region.clone());
+                records.insert(face, record);
+                region
+            }
+        }
     }
 }
 
@@ -112,6 +158,29 @@ mod tests {
         let scan = decided(|| body.merge_coplanar_faces_unjoined(tol).unwrap());
         for (what, sweep) in [("check 12", check), ("the merge scan", scan)] {
             assert_eq!(count(&sweep), count(&region), "{what}");
+        }
+    }
+
+    /// **A search's askers each leave what reading a region afresh does**, so
+    /// a pair read clear, whose record goes with it, takes nothing from the
+    /// next pair's. Red with a search's regions logged at the first asker
+    /// alone.
+    #[test]
+    fn a_search_logs_a_region_at_every_asker() {
+        use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
+        const SEARCH: SearchSite = SearchSite::new("a_region_search", "a cap, twice");
+        let tol = Tol::witness();
+        let (body, cap) = cone_cap(0.5, 1.0, tol);
+        let band = Band::linear(tol).unwrap();
+        let afresh = decided(|| crate::face_reach::face_region(&body, cap, band));
+        assert!(!afresh.is_empty(), "the premise: a reading shows");
+        for first in [CandidateRead::Clear, CandidateRead::Stands] {
+            let mut regions = FaceRegions::of_a_search(&body, band);
+            let mut ask = |j, read| {
+                decided(|| read_candidate(SEARCH, [0, j], || (read, _ = regions.region(cap))))
+            };
+            ask(1, first);
+            assert_eq!(ask(2, CandidateRead::Stands), afresh, "after {first:?}");
         }
     }
 }

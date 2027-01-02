@@ -12,7 +12,7 @@ use profile::LoopRole;
 fn roles(loops: Vec<profile::ProfileLoop<f64>>) -> Result<Vec<LoopRole>, String> {
     profile(loops)
         .validate(tol())
-        .map(|vp| vp.loops().iter().map(|l| l.role()).collect())
+        .map(|vp| profile::test_support::loop_roles(&vp))
         .map_err(|e| format!("{e:?}"))
 }
 
@@ -27,9 +27,9 @@ fn a_hole_with_a_chord_is_read_by_parity() {
     assert_eq!(got, Ok(vec![LoopRole::Outer, LoopRole::Hole]));
 }
 
-/// A circle hole nested in a circle hole of the same centre: an
-/// annulus whose inner is the outer's hole and whose outer is the
-/// square's.
+/// A circle inside a circle inside a square is nested two deep: the
+/// inner disc lies in the outer disc and in the square, so it is the
+/// outer of a region of its own, an island in the hole.
 #[test]
 fn concentric_circles_nest_by_their_discs() {
     let got = roles(vec![
@@ -37,6 +37,8 @@ fn concentric_circles_nest_by_their_discs() {
         circle_h(1.0, 1.0, 0.75),
         circle_h(1.0, 1.0, 0.25),
     ]);
-    println!("concentric: {got:?}");
-    assert!(got.is_err() || got.as_ref().unwrap().len() == 3, "{got:?}");
+    assert_eq!(
+        got,
+        Ok(vec![LoopRole::Outer, LoopRole::Hole, LoopRole::Outer])
+    );
 }

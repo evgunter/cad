@@ -154,11 +154,8 @@ fn measure<T: Scalar>(body: &AtRestBody<T>) -> ((f64, f64), (f64, f64)) {
     let p = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
         .expect("certified props");
     let e = p.enclosure;
-    let half = |x: T| 0.5 * (x.hi() - x.lo());
-    (
-        (mid(e.volume), half(e.volume) + e.volume_pad),
-        (mid(e.surface_area), half(e.surface_area) + e.area_pad),
-    )
+    let read = |x: Interval| (mid(x), 0.5 * (x.hi() - x.lo()));
+    (read(e.volume_bracket()), read(e.area_bracket()))
 }
 
 /// The poses a row runs in: as built, moved off the grid, and turned
@@ -502,15 +499,16 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             matches!(
                 (verb, surface),
                 (Verb::Fillet, geom::Surface::Torus { .. })
-                    | (Verb::Chamfer, geom::Surface::Cone { .. })
+                    | (Verb::Chamfer, geom::Surface::Cone(_))
             ),
             "{what}: the band over the arcs is a torus or a frustum, got {surface:?}"
         );
         let frame = match surface {
-            geom::Surface::Torus { frame, .. } | geom::Surface::Cone { frame, .. } => frame,
+            geom::Surface::Torus { frame, .. } => *frame,
+            geom::Surface::Cone(cone) => cone.held_frame(),
             _ => unreachable!("matched a torus or a cone above"),
         };
-        let seam = seam_margin(&out.body, *band, frame);
+        let seam = seam_margin(&out.body, *band, &frame);
         assert!(
             seam > 1e-6,
             "{what}: the band's chart seam lies outside the face's turn, got a margin of {seam}"

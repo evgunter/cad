@@ -313,7 +313,7 @@ fn the_cavity_is_a_two_wall_torus_at_the_inner_bits() {
         let t = hollow(major, outer, wall, window);
         assert_eq!(t.body.shells().count(), 2);
         assert_eq!(t.cavities.len(), 1);
-        assert_ne!(t.cavities[0].shell, t.shell);
+        assert_ne!(t.cavities[0].shell, t.regions[0].shell);
         let cavity = t.body.get_shell(t.cavities[0].shell).unwrap();
         assert_eq!(cavity.faces.len(), 2);
         let inner = outer - wall;
@@ -393,9 +393,10 @@ mod certified {
                 None => 2.0 * PI * PI * major * ring,
             };
             let what = format!("R={major} ro={outer} w={wall} win={window:?}");
+            let held = m.enclosure.volume_bracket();
             let (lo, hi) = (
-                geom_core::test_support::RawEnds::lo(m.enclosure.volume) - m.enclosure.volume_pad,
-                geom_core::test_support::RawEnds::hi(m.enclosure.volume) + m.enclosure.volume_pad,
+                geom_core::interval::certified_lo(held),
+                geom_core::interval::certified_hi(held),
             );
             assert!(lo <= v && v <= hi, "{what}: volume {v} ∉ [{lo}, {hi}]");
             // Tightness: the pad and the interval width both small
@@ -406,9 +407,7 @@ mod certified {
                 m.enclosure.volume_pad
             );
             assert!(
-                (geom_core::test_support::RawEnds::hi(m.enclosure.volume)
-                    - geom_core::test_support::RawEnds::lo(m.enclosure.volume))
-                    <= 1e-6 * v.abs(),
+                hi - lo <= 1e-6 * v.abs(),
                 "{what}: volume interval width degraded past 1e-6 relative"
             );
         }

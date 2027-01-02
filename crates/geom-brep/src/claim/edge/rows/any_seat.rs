@@ -87,10 +87,10 @@ fn a_cut_past_the_zero_down_a_cone_is_not_together_with_its_rim() {
     );
     let n = Vec3::new(1.0, 0.0, 1.0).normalize();
     let most = farthest(&cut, (0.0, 1.4), &rim);
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), -up, Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), -up, Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+    ));
     let answer = read_on(&cone, n, &cut, &rim);
     assert!(
         !matches!(answer, Ok(EdgeSide::Together(_))),
@@ -128,10 +128,10 @@ fn a_curve_under_a_cones_rim_first_is_not_above_it() {
         Curve3::circle(Point3::origin(), up, Size::fixture(1.0), out),
         1.0,
     );
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), -up, out),
-        half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(0.0, 0.0, 1.0), -up, out),
+        geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+    ));
     // `(1 − h, 0.03·t)` in radius and azimuth, at the height
     // `h = c·t⁴·(t − 0.6)`, lowest at 0.48.
     let read_under = |deep: f64| {
@@ -323,7 +323,7 @@ fn a_known_point_is_no_further_than_the_wall_is_square() {
     let frame = geom::Frame::new(Point3::origin(), out.cross(along), out);
     let conic = geom::Ellipse::new(frame, Size::fixture(1.0), Size::fixture(5.0f64.sqrt()));
     let cut = edge(Curve3::Ellipse(conic), 1.3);
-    let up = geom_core::UnitVec3::squared(up);
+    let up = geom_core::UnitVec3::along(up);
     let ruling = edge(Curve3::line(Point3::new(1.0, 0.0, 0.0), up), 5.0);
     for (a, b, right) in [(&cut, &ruling, true), (&ruling, &cut, false)] {
         let Ok(EdgeSide::Clear(clear)) = read_on(&unit_cylinder(), out, a, b) else {
@@ -420,7 +420,7 @@ fn random_edge(
     match fuzz.below(6) {
         0 => {
             let dir = if back { -seat.x } else { seat.x };
-            let line = Curve3::line(seat.at, geom_core::UnitVec3::squared(dir));
+            let line = Curve3::line(seat.at, geom_core::UnitVec3::along(dir));
             let params = if back { (-length, 0.0) } else { (0.0, length) };
             EdgeRun {
                 carrier: line,
@@ -748,10 +748,10 @@ fn a_departure_answers_the_side_first_stood_clear_on() {
                 let own = axis * half.cos() - n * half.sin();
                 (
                     "cone",
-                    Surface::Cone {
-                        frame: frame(apex, own),
-                        half_angle: geom::HalfAngle::fixture(half),
-                    },
+                    Surface::Cone(geom::Cone::at_apex(
+                        frame(apex, own),
+                        geom::ConeSlope::fixture_half_angle(half),
+                    )),
                 )
             }
         };

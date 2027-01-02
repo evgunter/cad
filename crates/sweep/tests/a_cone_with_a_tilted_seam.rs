@@ -1,7 +1,7 @@
 //! **A cone whose stored seam leans along its axis, through the
 //! booleans.** Nothing margins a cone's frame at rest, so a cone face
-//! may carry a `u_ref` tilted `τ` off square to its axis. The section arms square
-//! the seam (`geom::Frame::square`), so their circles and lines lie on
+//! may carry a `u_ref` tilted `τ` off square to its axis. The section arms read
+//! the frame as the rotation it holds, so their circles and lines lie on
 //! the implicit cone and its partner; the face's own chart
 //! (`Surface::eval`) reads the seam as stored and stands up to `R·τ`
 //! off both. Each pose either builds the true body (tier 3 and the
@@ -59,28 +59,21 @@ fn tilted_cone(tilt: f64) -> (Result<AtRestBody<f64>, String>, String) {
     let mut cones: Vec<_> = body
         .faces()
         .map(|(_, f)| f.surface)
-        .filter(|&k| matches!(body.get_surface(k), Ok(Surface::Cone { .. })))
+        .filter(|&k| matches!(body.get_surface(k), Ok(Surface::Cone(_))))
         .collect();
     cones.dedup();
     assert_eq!(cones.len(), 1, "one cone carrier: {cones:?}");
-    let Ok(&Surface::Cone {
-        frame: carrier_frame,
-        half_angle,
-    }) = body.get_surface(cones[0])
-    else {
+    let Ok(&Surface::Cone(cone)) = body.get_surface(cones[0]) else {
         unreachable!()
     };
-    let (apex, axis, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis(),
-        carrier_frame.u_ref(),
-    );
+    let slope = cone.slope();
+    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
     let leaning = u_ref * (1.0 - tilt * tilt).sqrt() + axis * tilt;
     let frame = geom::Frame::new(apex, axis, leaning);
     assert!(topo::test_support::restate_surface(
         &mut body,
         cones[0],
-        Surface::Cone { frame, half_angle },
+        Surface::Cone(geom::Cone::at_apex(frame, slope)),
     ));
     (
         topo::finish(topo::Built::of(body), Tol::witness()).map_err(|e| format!("{e:?}")),

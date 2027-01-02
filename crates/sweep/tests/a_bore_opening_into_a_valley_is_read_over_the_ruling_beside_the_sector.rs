@@ -42,6 +42,7 @@ fn bored(tol: Tol) -> topo::AtRestBody<f64> {
     let along = Extrusion::Distance {
         depth: 2.0 * WIDE,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let bar = extrude(&profile.validate(tol).unwrap(), along, tol).unwrap();
     let bar = sweep::test_support::finished("the bar", bar.body, tol);

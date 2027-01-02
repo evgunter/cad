@@ -20,9 +20,8 @@ EVERY DOOR TAKES A PIECE. A profile's segments are named by the
 pieces that draw them — the step that authored the segment, by the id
 the document minted for it, and its role in that step — and a piece is
 spelled from the handle the step's verb returned:
-`doc.piece(profile, loop, h.leg)`, with `loop` the loop the author
-states (0 the outer one, then the holes in the order the profile
-describes them). A rim or meridian vertex is spelled by the piece that
+`doc.piece(profile, loop, h.leg)`, with `loop` the loop's place
+in the list the author wrote. A rim or meridian vertex is spelled by the piece that
 starts at it. No loop is privileged, which is why the third scene
 below has a hole and names its bands the same way the first scene
 names the outer ones.
@@ -43,6 +42,8 @@ import sys
 import unittest
 
 from pncad import (
+    Opening,
+    OpeningMode,
     Doc,
     EntityKind,
     Formula,
@@ -50,7 +51,7 @@ from pncad import (
     MeridianEnd,
     NamePat,
     Node,
-    Open,
+    start,
     Pose2Def,
     SegPat,
     SegTag,
@@ -127,7 +128,7 @@ def polygon(corners):
     """A closed chain through `corners` (in metres), and the handle of
     each leg in authored order: leg `k` runs from corner `k` to corner
     `k + 1`, the last one back to the start."""
-    path = Open.at((corners[0][0] * m, corners[0][1] * m))
+    path = start((corners[0][0] * m, corners[0][1] * m))
     legs = []
     for x, y in corners[1:]:
         path = path.line_to((x * m, y * m))
@@ -281,28 +282,37 @@ class TestTheDoorAnswersTheKernelsOwnText(unittest.TestCase):
             pinned(body).volume, want, delta=1e-12 * want
         )
 
-    def test_carried_is_the_name_a_survivor_of_the_next_op_wears(self):
+    def test_what_a_shell_keeps_wears_the_name_it_had(self):
         doc = Doc()
         scene, node = ring(doc)
         # The top annulus opened: the other three bands survive the
-        # hollowing, and each wears its own name under the shell, keyed
-        # by the target read the shell takes them in through.
-        target = doc.output(node, 0)
-        hollow = doc.insert(Node.shell(target, Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        # hollowing, each under its own name.
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), Opening([band(node, scene.piece(0, 2))], OpeningMode.Flat)))
         ev = evaluate(doc)
-        survivors = ev.select(
-            hollow,
+        kept = {band(node, scene.piece(0, seg)) for seg in (0, 1, 3)}
+        self.assertEqual(set(ev.all_faces(hollow)) & set(ev.all_faces(node)), kept)
+        for name in kept:
+            self.assertEqual(ev.resolve(hollow, name).status, "resolved")
+
+    def test_carried_is_the_name_a_gathered_face_wears(self):
+        doc = Doc()
+        _scene, node = ring(doc)
+        read = doc.output(node, 0)
+        union = doc.insert(Node.union([read]))
+        ev = evaluate(doc)
+        gathered = ev.select(
+            union,
             Selector.of(
                 NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.From))
             ),
         )
         self.assertEqual(
-            sorted(survivors),
-            sorted(carried(hollow, target, band(node, scene.piece(0, seg))) for seg in (0, 1, 3)),
+            sorted(gathered),
+            sorted(carried(union, read, face) for face in ev.all_faces(node)),
         )
         # The kind is the inner name's, never re-decided: a carried
         # face resolves as a face.
-        self.assertEqual(ev.resolve(hollow, carried(hollow, target, band(node, scene.piece(0, 0)))).status, "resolved")
+        self.assertEqual(ev.resolve(union, gathered[0]).status, "resolved")
 
     def test_text_that_is_not_a_name_refuses_at_the_boundary(self):
         doc = Doc()
@@ -322,7 +332,7 @@ class TestASelectionAuthoredBeforeAnyEvaluation(unittest.TestCase):
         scene, node = ring(doc)
         # Authored against the recipe alone — nothing is evaluated
         # until the assertion below.
-        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), [band(node, scene.piece(0, 2))]))
+        hollow = doc.insert(Node.shell(doc.output(node, 0), Formula.length_in(T, m), Opening([band(node, scene.piece(0, 2))], OpeningMode.Flat)))
         ev = evaluate(doc)
         body = ev.value(hollow).body()
         body.validate()

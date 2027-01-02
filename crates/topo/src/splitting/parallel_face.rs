@@ -31,11 +31,13 @@ use std::sync::Arc;
 use geom_brep::claim::{All, AllOnSideOrZero, AllRefused, AllZero, OnSideRefused, SomeNonzero};
 use geom_brep::{OutwardNormal, ParallelSense, Reach};
 use geom_core::{
-    Band, Decide, Indeterminate, Lever, MarginDiag, NonzeroSign, Point3, Real, UnitVec3, Vec3,
+    Band, Decide, Indeterminate, Lever, Margin, MarginDiag, NonzeroSign, Point3, Real, UnitVec3,
+    Vec3,
 };
 use slotmap::SecondaryMap;
 
-use super::{PlaneSide, SplitPlane};
+use super::SplitPlane;
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::face_reach::{FaceRegionUnread, UncoveredFace, face_extent, face_region};
@@ -55,6 +57,10 @@ geom_core::decisions! {
         /// Every point of the face is on one side of the plane or on it:
         /// how far its range reaches off that side.
         OnSide,
+        /// A spline wall's tangent plane at the vertex is the split plane:
+        /// the sine between the two normals, over the face's reach from
+        /// above.
+        SplineTangent,
     }
 }
 
@@ -338,6 +344,33 @@ impl<T: Decide> SectorReach<T> {
             Err(in_band) if self.claimed.known_off().next().is_none() => Err(*in_band),
             Err(_) => Ok(None),
         }
+    }
+
+    /// **Whether the face's tangent plane at the vertex is the split
+    /// plane**, over the farthest the face reaches from there: what is asked
+    /// of a spline wall alone, whose contact with the plane is refused. A
+    /// reading past the band is no claim of the face, and nothing acts on it
+    /// but the refusal it does not make.
+    ///
+    /// # Errors
+    ///
+    /// The sine's own refusal, in band.
+    pub(super) fn tangent_at_the_vertex(
+        &self,
+        plane: &SplitPlane<T>,
+        band: Band,
+    ) -> Result<bool, Indeterminate> {
+        let StarFace::Tangent(outward) = &self.at else {
+            return Ok(false);
+        };
+        let sine = plane.normal.get().cross(outward.vec()).norm();
+        geom_core::k_stats::decide_magnitude(
+            SplitFaceRead::SplineTangent,
+            Margin::levered(sine, self.above),
+            band,
+        )
+        .map(|read| read == geom_core::k_stats::Magnitude::Zero)
+        .map_err(geom_core::Escalation::erased)
     }
 
     /// **The face on `side` of the plane or on it, over its region**.

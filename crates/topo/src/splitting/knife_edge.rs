@@ -5,9 +5,11 @@
 //! It is the reading tier 3 makes of an edge
 //! ([`geom_brep::classify_dihedral`]), taken across the edge the cut would
 //! leave: at a vertex with a tangent plane, the line the two planes meet
-//! in; at a cone's apex, a ruling on the plane. Only a cylinder or a cone
-//! with its material outside is asked, the one kind of face the split cuts
-//! that bends away from its material.
+//! in; at a cone's apex, a ruling on the plane. Only a cylinder, circular
+//! or elliptic, or a cone with its material outside is asked: of the faces
+//! the split cuts, they are the ones that bend away from their material and
+//! whose tangent plane it reads (a spline wall's contact it refuses, in
+//! `rules`).
 //!
 //! **Which edge.** The ruling through the vertex, each way it runs in the
 //! sector: where the plane does not lean off it by the band over its own
@@ -54,10 +56,13 @@ use geom_core::k_stats::{
     AttemptEnd, Ended, Magnitude, decide_magnitude_reported, decide_reported, read_in_turn,
     straddle,
 };
-use geom_core::{Band, Decided, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, UnitVec3};
+use geom_core::{
+    Band, Indeterminate, Lever, Margin, MarginDiag, Point3, SettledSign, Sign, UnitVec3,
+};
 
 use super::parallel_face::SectorReach;
-use super::{PlaneSide, SectorReading, SplitPlane};
+use super::{SectorReading, SplitPlane};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey};
 use crate::face_reach::OnRuling;
@@ -116,7 +121,9 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
     let wall = face.expect_described();
     let bends = matches!(
         wall,
-        geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
+        geom::Surface::Cylinder { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Cone(_)
     );
     if !bends || face.sense().same_sense() {
         return Ok(false);
@@ -250,18 +257,22 @@ fn runs_in<T: geom_brep::ScalarLanes>(
     })
 }
 
-/// The ruling of `wall`, a cylinder or a cone, through a point where its
-/// outward normal is `normal`: the ruling lies in the plane of the axis
+/// The ruling of `wall`, a cylinder of either kind or a cone, through a
+/// point where its outward normal is `normal`: the ruling lies in the plane of the axis
 /// and the normal, square to the normal.
 fn ruling_through<T: geom_brep::ScalarLanes>(
     wall: &geom::Surface<T>,
     normal: OutwardNormal<T>,
 ) -> UnitVec3<T> {
-    let (geom::Surface::Cylinder { frame, .. } | geom::Surface::Cone { frame, .. }) = wall else {
-        unreachable!("only a cylinder's or a cone's face is asked for a knife edge");
+    let axis = match wall {
+        geom::Surface::Cylinder { frame, .. } | geom::Surface::EllipticCylinder { frame, .. } => {
+            frame.axis()
+        }
+        geom::Surface::Cone(cone) => cone.axis(),
+        _ => unreachable!("only a cylinder's or a cone's face is asked for a knife edge"),
     };
-    let (axis, n) = (frame.axis(), normal.vec());
-    UnitVec3::squared(axis - n * axis.dot(n))
+    let n = normal.vec();
+    UnitVec3::along(axis - n * axis.dot(n))
 }
 
 /// The split plane at one sector's face.
@@ -334,7 +345,7 @@ impl<'a, T: geom_brep::ScalarLanes> Cut<'a, T> {
         if first == second && first != PlaneSide::On {
             return Ok(false);
         }
-        let line = UnitVec3::squared(self.plane.normal.get().cross(normal.vec()));
+        let line = UnitVec3::along(self.plane.normal.get().cross(normal.vec()));
         wedge.corners(Some((vertex, line)), above).map(|()| false)
     }
 
@@ -378,7 +389,7 @@ impl<'a, T: geom_brep::ScalarLanes> Wedge<'a, T> {
     /// The wedge across an edge along `dir`.
     fn about(cut: &'a Cut<'a, T>, normal: OutwardNormal<T>, dir: UnitVec3<T>) -> Self {
         let up = cut.plane.normal.get();
-        let up = UnitVec3::squared(up - dir.get() * up.dot(dir.get()));
+        let up = UnitVec3::along(up - dir.get() * up.dot(dir.get()));
         Self::of(cut, normal, up)
     }
 
@@ -466,7 +477,7 @@ impl<'a, T: geom_brep::ScalarLanes> Wedge<'a, T> {
                 }
                 (Some(Kept::InBand(diag)), _) | (_, Err(diag)) => SectorReading::Escalated(diag),
                 (Some(Kept::Tangent(below)), Ok(above)) => {
-                    let read = |sign, margin| Decided { sign, margin };
+                    let read = |sign, margin| SettledSign { sign, margin };
                     let Some(above) = above else {
                         unreachable!("a tangency from above is acted on before a side is read")
                     };
@@ -540,7 +551,7 @@ impl<'a, T: geom_brep::ScalarLanes> Wedge<'a, T> {
                     .into_iter()
                     .filter_map(|(ending, report)| match ending {
                         AttemptEnd::Undecided(diag) => Some(Kept::InBand(diag)),
-                        AttemptEnd::Unsettled | AttemptEnd::Unread => report,
+                        AttemptEnd::Unsettled | AttemptEnd::Unread | AttemptEnd::Decided => report,
                     })
                     .collect();
                 let on_side = |kept: &&Kept| !matches!(kept, Kept::OffSide(_));

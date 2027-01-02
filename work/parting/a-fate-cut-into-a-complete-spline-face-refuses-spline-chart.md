@@ -4,7 +4,7 @@ kind: issue
 title: A fate cut's mef or mekr into a complete spline face refuses PcurveMint SplineChart: the cut is a real edge on the chart, whose row only the fitted lane derives
 status: open
 opened: 2026-10-31
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -40,3 +40,23 @@ argument.
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). PARTING holds the parting's reading of edges lying in faces and the cuts on spline faces; id and body unchanged. (CLEAVE orchestrator)
+
+## A witness, once a spline edge in a face has a normal (SECTARMS, 2026-12-24)
+
+A square loft of half-widths 1.4, 1, 1.4 at z = 0, 1, 2 (v-degree 1), whose
+ring edges at z = 1 are splines, cut by a box whose face `x = 1` holds one
+of them. On main it refuses earlier, at the reading of that edge's normal.
+On a prototype that reads the normal it refuses here, `PcurveMint` with
+`SplineChart`. The prototype was on main at 1a12c31d22d and is not a branch.
+
+## The witness builds; the fate cut's own is still owed (SECTARMS, 2026-12-26)
+
+P1 while SECTARMS holds it. The witness above does not refuse at a fate cut:
+it refuses at the *parting* (`slit::part`), whose `mef` draws the edge's
+second copy into the wall beside it. That copy runs along an edge that the
+wall already stores an image of, so it now takes that image
+(`Body::rows_along`), and the pose builds. Its rows are in
+`crates/sweep/tests/a_spline_edge_lying_in_a_face.rs`.
+
+A cut that runs along no edge of the wall (`fate::chord`) still refuses as
+filed, and still has no witness.

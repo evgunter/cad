@@ -24,7 +24,8 @@
 //!   the band on it is a box definitely within the band of the surface.
 //!   On the torus the divisor's lower bound is `(ρ + R)² − r²`, positive
 //!   only where `R > r`, which [`ImplicitForm::of`] decides of the operand
-//!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
+//!   before anything reads it. On the cone it is `ρ cos α + |w|`, `w` the
+//!   axial part ([`cone_axial`](geom_core::canonical_form::cone_axial)),
 //!   zero at the apex alone, so the ceiling there is the lesser of that
 //!   quotient and `√|f|` ([`Meters::certified`]).
 //!
@@ -59,8 +60,8 @@ use crate::pcurve_cache::projected::{Locus, Meters, WholeMeters};
 #[derive(Clone, Debug)]
 pub(crate) struct ImplicitForm {
     surface: Surface<f64>,
-    /// The frame's origin: the plane's origin, the axis point, the
-    /// apex, or the centre.
+    /// The frame's origin: the plane's origin, the axis point, the point
+    /// that a cone is held at, or the centre.
     origin: Vec3<Interval>,
     /// The frame, enclosing an exactly orthonormal one: the polar factor
     /// of the stored columns ([`certified_frame`]), `e₀` the reference
@@ -88,13 +89,15 @@ geom_core::decisions! {
     }
 }
 
-/// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
+/// What of a partner turns with it ([`ImplicitForm::turns_with`],
+/// [`ImplicitForm::plane_turns`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Turns {
-    /// The partner's origin: a sphere's or a torus's centre, a cone's
-    /// apex, a point of a cylinder's axis.
+    /// The partner's origin: a sphere's or a torus's centre, a point of a
+    /// cylinder's or a cone's axis or of a plane.
     pub(crate) centre: [Interval; 3],
-    /// Its axis, a unit vector; `None` for a sphere, which has none.
+    /// Its axis, a plane's its normal, a unit vector; `None` for a sphere,
+    /// which has none.
     pub(crate) axis: Option<[Interval; 3]>,
 }
 
@@ -155,8 +158,18 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
     let o = motion.origin();
     (
         Vec3::new(o.x, o.y, o.z),
-        [motion.u().get(), motion.v().get(), motion.w().get()],
+        [motion.linear().c0, motion.linear().c1, motion.linear().c2],
     )
+}
+
+/// **`foot`'s certified height over a stored plane**, the plane read as
+/// every certified partner read takes a stored frame: its polar
+/// enclosure ([`certified_frame`]), whose normal is
+/// a unit, so the height is the dot along it.
+pub(crate) fn stored_height(plane: &geom::Frame<f64>, foot: geom_core::Point3<f64>) -> Interval {
+    let (o, [_, _, m]) = certified_frame(plane);
+    let a = foot.map(Interval::from_certified);
+    (a.x - o.x) * m.x + (a.y - o.y) * m.y + (a.z - o.z) * m.z
 }
 
 /// The coordinate axes, as a frame's columns.
@@ -167,7 +180,7 @@ fn coordinate_axes() -> [Vec3<Interval>; 3] {
 
 impl ImplicitForm {
     /// **The name of a kind an implicit form is minted from**: the one test of the partner kinds (`implicit_partners!`
-    /// names them), for a refusal's text; `None` for a spindle or a
+    /// names them), for a refusal's text; `None` for a spheroid, a spindle or a
     /// spline.
     pub(crate) fn kind(kind: SurfaceKind) -> Option<&'static str> {
         match kind {
@@ -176,16 +189,20 @@ impl ImplicitForm {
             SurfaceKind::Cone => Some("cone"),
             SurfaceKind::Sphere => Some("sphere"),
             SurfaceKind::Torus => Some("torus"),
-            SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => None,
+            SurfaceKind::EllipticCylinder
+            | SurfaceKind::Spheroid
+            | SurfaceKind::Spindle
+            | SurfaceKind::Nurbs
+            | SurfaceKind::Approx => None,
         }
     }
 
     /// The partner `surface`, or why it is none: a surface of no partner
     /// kind ([`Self::kind`]) is none; a frame that does not certify
     /// refuses. A cylinder's or a sphere's radius is its witness
-    /// ([`geom::Radius`]), a cone's half-angle its own
-    /// ([`geom::HalfAngle`]), its sine and cosine enclosed about the
-    /// stored angle's, and a torus's radii its ring
+    /// ([`geom::Radius`]), a cone's slope its own
+    /// ([`geom::ConeSlope`]), its sine and cosine enclosed about the
+    /// stored slope's, and a torus's radii its ring
     /// ([`geom::RingTorus`]), and none is read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
         if Self::kind(surface.kind()).is_none() {
@@ -268,17 +285,37 @@ impl ImplicitForm {
     /// read against it in stands on ([`super::enclose::Seat`]): a
     /// cylinder's, a cone's or a torus's axis, and of a sphere its centre
     /// alone: its three stored axes are a choice, as the others' reference
-    /// direction is. `None` for a plane, whose readings are the world's.
+    /// direction is.
+    ///
+    /// `None` for a plane, whose readings but one are the world's: the
+    /// slope of a wall across it is read in its own frame
+    /// ([`Self::plane_turns`]). *Not yet* the rest
+    /// (`work/sectarms/a-chart-constant-across-a-plane-loses-its-refusals-name-in-the-planes-frame.md`):
+    /// a wall's derivative that is exactly zero in the world's axes is a
+    /// rounding wide in another frame, and the tube's probe then no longer
+    /// names the chart as constant across the locus.
     pub(crate) fn turns_with(&self) -> Option<Turns> {
         let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
         let axis = match self.whole() {
             Meters::Plane => return None,
             Meters::Sphere { .. } => None,
-            Meters::Cylinder { .. } | Meters::Cone { .. } | Meters::Torus { .. } => Some(axis),
+            Meters::Cylinder { .. }
+            | Meters::Cone { .. }
+            | Meters::Spheroid { .. }
+            | Meters::Torus { .. } => Some(axis),
         };
         Some(Turns {
             centre: [self.origin.x, self.origin.y, self.origin.z],
             axis,
+        })
+    }
+
+    /// **What of a plane turns with it**: its origin and its normal. `None`
+    /// for a curved partner ([`Self::turns_with`]).
+    pub(crate) fn plane_turns(&self) -> Option<Turns> {
+        self.constant_gradient().map(|n| Turns {
+            centre: [self.origin.x, self.origin.y, self.origin.z],
+            axis: Some([n.x, n.y, n.z]),
         })
     }
 
@@ -327,6 +364,7 @@ impl ImplicitForm {
             Meters::Cylinder { .. } => "cylinder",
             Meters::Cone { .. } => "cone",
             Meters::Sphere { .. } => "sphere",
+            Meters::Spheroid { .. } => "spheroid",
             Meters::Torus { .. } => "torus",
         }
     }
@@ -402,17 +440,27 @@ impl ImplicitForm {
         let [x, y, z] = frame.each_ref().map(|e| compensated::dot(&g, e));
         let within2 = |c: Interval| within(c).squared();
         let radial = || x.squared().plus(&y.squared());
-        // The coefficients are squared here and not taken from
-        // `Meters::form`, whose cone has them squared in `f64` ends.
         let f = match self.whole() {
             Meters::Plane => z,
             Meters::Cylinder { radius } => round(within2(radius), &radial(), &Unweighted),
-            Meters::Cone { sin, cos, .. } => {
-                cone((within2(cos), within2(sin)), &radial(), &z.squared())
+            Meters::Cone {
+                radius, sin, cos, ..
+            } => {
+                // The axial part (`canonical_form::cone_axial`), error-bounded.
+                let rim = within(radius).mul(within(cos));
+                cone(
+                    within2(cos),
+                    &radial(),
+                    &z.scaled(within(sin)).raised(rim).squared(),
+                )
             }
             // The frame is orthonormal: the distance needs no turn.
             Meters::Sphere { radius } => {
                 round(within2(radius), &compensated::dot(&g, &g), &Unweighted)
+            }
+            Meters::Spheroid { equatorial, polar } => {
+                let squashed = z.squared().scaled(within2(equatorial / polar));
+                round(within2(equatorial), &radial().plus(&squashed), &Unweighted)
             }
             Meters::Torus { major, minor } => {
                 let (major2, radial) = (within2(major), radial());
@@ -455,6 +503,10 @@ impl ImplicitForm {
                 [[across, o, o], [o, across, o], [o, o, along]]
             }
             Meters::Sphere { .. } => [[two, o, o], [o, two, o], [o, o, two]],
+            Meters::Spheroid { equatorial, polar } => {
+                let along = two * (equatorial / polar).sqr();
+                [[two, o, o], [o, two, o], [o, o, along]]
+            }
             Meters::Torus { major, minor } => {
                 // f = s² − 4R²(x² + y²), s = |q|² + R² − r²: ∇²f is
                 // 4s·I + 8·q qᵀ − 8R²·diag(1, 1, 0).
@@ -491,6 +543,7 @@ impl ImplicitForm {
             Meters::Cylinder { .. }
             | Meters::Cone { .. }
             | Meters::Sphere { .. }
+            | Meters::Spheroid { .. }
             | Meters::Torus { .. } => None,
         }
     }
@@ -520,10 +573,10 @@ impl ImplicitForm {
         q: Vec3<Interval>,
         band: Band,
     ) -> Result<Magnitude, Indeterminate> {
-        let Meters::Cone { .. } = self.whole else {
+        let Some(above) = self.whole.meters().above_apex(q.z) else {
             return Ok(Magnitude::Positive);
         };
-        let distance = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
+        let distance = (q.x.sqr() + q.y.sqr() + above.sqr()).sqrt();
         decide_magnitude(SingularPointRead::AtApex, Margin::of(distance), band)
             .map_err(geom_core::Escalation::erased)
     }
@@ -574,28 +627,18 @@ impl ImplicitForm {
             .map_or(f64::INFINITY, |d| d.max(0.0))
     }
 
-    /// The partner's residual at `p` in metres
-    /// ([`crate::implicit_residual`], the kernel's linearized form), the
-    /// value a settled point is held to.
-    pub(crate) fn residual(&self, p: Point3<f64>) -> f64 {
-        crate::implicit_residual(&self.surface, p)
-    }
-
-    /// The residual's rate along `d` at `p`.
-    pub(crate) fn residual_rate(&self, p: Point3<f64>, d: Vec3<f64>) -> f64 {
-        crate::implicit_gradient(&self.surface, p).dot(d)
+    /// The stored partner surface.
+    pub(crate) fn surface(&self) -> &Surface<f64> {
+        &self.surface
     }
 }
 
 /// **A wall read against an implicit partner before any march**: its
 /// chart speeds, its accounting floor over its knot rectangle and the
-/// settling tolerance of its boundary pass and march, minted once, as
-/// the NURBS × NURBS lane mints its own ([`super::Section`]), with no
-/// plane chart and no ℝ⁴ system: a crossing is settled on the wall
-/// alone. The residual a state settles to is read at the wall's point
-/// written in the partner's frame (about the plane's origin, or a curved
-/// partner's centre or axis), so the tolerance reads
-/// the louder of the wall's coordinates and those.
+/// run's tolerance its boundary pass and march keep states within,
+/// minted once, as the NURBS × NURBS lane mints its own
+/// ([`super::Section`]), with no plane chart and no ℝ⁴ system: a crossing
+/// is settled on the wall alone.
 pub(crate) struct ImplicitWall<'a> {
     charted: super::ChartedNurbs<'a, f64>,
     floor: super::exhaust::SweepFloor<super::exhaust::UvRect>,
@@ -612,8 +655,7 @@ impl<'a> ImplicitWall<'a> {
     /// [`super::SsiError::OperandNotFinite`] for a wall that is not
     /// finite, [`super::SsiError::DomainUnusable`],
     /// [`super::SsiError::ChartSpeed`], the floor's refusal
-    /// ([`super::SsiError::FloorUnresolvable`]) and the boundary pass's
-    /// settling tolerance's.
+    /// ([`super::SsiError::FloorUnresolvable`]).
     pub(crate) fn of(
         wall: &'a geom::NurbsSurface<f64>,
         domain: super::SsiDomain,
@@ -657,11 +699,11 @@ impl<'a> ImplicitWall<'a> {
         let speed = charted.speeds().max();
         let floor = super::exhaust::SweepFloor::chart(
             root,
-            domain.floor(band),
+            domain.scale().floor(band),
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
-        let tol = super::march::MarchTol::from_band(band, Self::readout(wall, root, speed)?)?;
+        let tol = super::march::MarchTol::of(band);
         Ok(Self {
             charted,
             floor,
@@ -671,66 +713,9 @@ impl<'a> ImplicitWall<'a> {
         })
     }
 
-    /// The wall's control hull, which holds every point of it.
-    fn hull(wall: &geom::NurbsSurface<f64>) -> Result<Box3, super::SsiError> {
-        wall.control()
-            .iter()
-            .map(|&p| Box3::between(p, p))
-            .reduce(Box3::hull)
-            .ok_or(super::SsiError::UnsupportedCertificate {
-                what: "a NURBS wall with no control point",
-            })
-    }
-
-    /// The wall's own readout: its coordinates, which bound the states
-    /// (they are the wall's points), and its chart's.
-    fn readout(
-        wall: &geom::NurbsSurface<f64>,
-        root: super::exhaust::UvRect,
-        speed: geom_core::SupSpeed<f64>,
-    ) -> Result<super::march::Readout, super::SsiError> {
-        Ok(
-            super::march::Readout::on_operands(Self::hull(wall)?, super::SSI_SPLINE_NOISE_ULPS)
-                .or_chart(root, speed, super::SSI_SPLINE_NOISE_ULPS),
-        )
-    }
-
-    /// **The tolerance a march against `curved` settles to**: the louder
-    /// of the wall's own readout and the wall written about the partner's
-    /// centre or axis, where the residual a state settles to is read.
-    /// Minted only where a march runs, so a pose the classification
-    /// decides without one never meets it.
-    ///
-    /// # Errors
-    ///
-    /// The tolerance's refusal ([`super::SsiError::SettlingUnresolvable`],
-    /// naming the partner's reach where that binds).
-    pub(crate) fn march_tol(
-        &self,
-        form: &ImplicitForm,
-    ) -> Result<super::march::MarchTol, super::SsiError> {
-        super::march::MarchTol::from_band(self.band, self.march_readout(form)?)
-    }
-
-    /// The readout a march against `curved` settles by: the louder of
-    /// the wall's own and the wall written about the partner's centre or
-    /// axis.
-    pub(crate) fn march_readout(
-        &self,
-        form: &ImplicitForm,
-    ) -> Result<super::march::Readout, super::SsiError> {
-        let wall = self.charted.surface();
-        let root = self.floor.root();
-        let framed = form.framed(Self::hull(wall)?);
-        let about = super::march::Readout::about_partner(
-            Box3 {
-                x: framed.x,
-                y: framed.y,
-                z: framed.z,
-            },
-            super::SSI_QUADRIC_NOISE_ULPS,
-        );
-        Ok(Self::readout(wall, root, self.charted.speeds().max())?.louder(about))
+    /// **The tolerance a march on this wall settles to**: the run's.
+    pub(crate) fn march_tol(&self) -> super::march::MarchTol {
+        self.tol
     }
 
     /// The wall's chart enclosures over its own cells.
@@ -774,7 +759,7 @@ impl<'a> ImplicitWall<'a> {
             speeds: self.charted.speeds(),
             partner: form,
             tol: self.tol,
-            floor: self.domain.floor(self.band),
+            floor: self.domain.scale().floor(self.band),
             extent: self.domain.extent,
             band: self.band,
         }
@@ -796,7 +781,7 @@ pub(crate) mod polar_truth {
     /// The stored motion's columns `u`, `v`, `w`.
     fn columns(frame: &geom::Frame<f64>) -> [[f64; 3]; 3] {
         let m = frame.motion();
-        [m.u().get(), m.v().get(), m.w().get()].map(|c| [c.x, c.y, c.z])
+        [m.linear().c0, m.linear().c1, m.linear().c2].map(|c| [c.x, c.y, c.z])
     }
 
     /// The polar factor's column `j`, in double-double.
@@ -1037,10 +1022,10 @@ mod tests {
                     round(tube, h),
                 ),
                 (
-                    Surface::Cone {
+                    Surface::Cone(geom::Cone::at_apex(
                         frame,
-                        half_angle: geom::HalfAngle::fixture(half),
-                    },
+                        geom::ConeSlope::fixture_half_angle(half),
+                    )),
                     round(tube, small / half.tan()),
                 ),
                 (
@@ -1163,10 +1148,10 @@ mod tests {
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         );
-        let cone = ImplicitForm::of(&Surface::Cone {
+        let cone = ImplicitForm::of(&Surface::Cone(geom::Cone::at_apex(
             frame,
-            half_angle: geom::HalfAngle::fixture(0.15),
-        })
+            geom::ConeSlope::fixture_half_angle(0.15),
+        )))
         .expect("a cone");
         let rod = ImplicitForm::of(&Surface::Cylinder {
             frame,
@@ -1224,14 +1209,14 @@ mod tests {
         };
         let mut at_apex = 0;
         for half in [0.1f64, 0.7, 1.4] {
-            let cone = Surface::Cone {
-                frame: geom::Frame::new(
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(
                     Point3::new(0.0, 0.0, 0.0),
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(half),
-            };
+                geom::ConeSlope::fixture_half_angle(half),
+            ));
             let form = ImplicitForm::of(&cone).expect("a cone is a partner");
             let (sin, cos) = half.sin_cos();
             for case in 0..600 {

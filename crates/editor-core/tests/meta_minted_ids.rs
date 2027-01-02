@@ -35,6 +35,7 @@ fn minted_high() -> (ProfileDoc, RecipeNodeId) {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(f64::from(d)),
+                    slide: editor_core::straight(),
                 },
             )
         })
@@ -47,7 +48,7 @@ fn cap(node: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     }
 }
 

@@ -23,16 +23,13 @@ or which pole or apex of its chart it holds, by its own reading:
   chart's singular set;
 - `geom_brep::props::curved`'s `sphere_loop_side` and `pole_side`: the side
   the mass properties integrate over.
-- `topo::spline_trim`'s `chart_side`, off `area_terms`: a spline face's
-  signed chart area as chords, each curved piece bounded by its control
-  box, cut until the ladder decides, with a strip form
-  (`AreaForm::Strip`) for loops that wind. It is `area_sense`'s
-  construction on another record, with a bound, a budget and a strip form
-  of its own;
+- `topo::spline_trim`'s `chart_side`: a spline face's side, as the sign of
+  its loops' winding in the chart round a point clear of every edge
+  (`topo::spline_trim::side`);
 - `topo::chart_region`'s `loop_measures`, read by `ScaledFace::build`'s
   `orient`: a chart polygon's shoelace over its perimeter, at the band;
-- `topo::loop_winding`: a planar loop's area over its perimeter, at the
-  band, and the ladder `chart_side` decides by.
+- `topo::loop_winding`: a planar loop's turn at a point clear of its
+  edges, or by its area.
 
 They read different records (the stored lift, a lift decided at the band,
 the 3D edges, a chart polygon, a net) at different layers, so they may not all be one question.

@@ -102,7 +102,8 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
                 (4.0e-3, 2.0e-3),
                 (-4.0e-3, 2.0e-3),
             ])
-            .expect("finite plate corners"),
+            .expect("finite plate corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -110,20 +111,25 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
 
     let hole = |r: &mut Recorder, centre: Formula, radius: &'static str| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [centre, len(0.0)],
-                radius: param(radius),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [centre, len(0.0)],
+                    radius: param(radius),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0e-3),
+            slide: editor_core::straight(),
         })
     };
     let hole_a = hole(
@@ -133,8 +139,8 @@ pub(crate) fn plate_with_holes(spacing_half_width: f64, radius_sigma: f64, tol: 
     );
     let hole_b = hole(&mut r, param("half_spacing"), "hole_b_r");
     // Each hole joins the plate's space where it is drawn.
-    let hole_a = r.against(plate, hole_a, &editor_core::Frame::IDENTITY);
-    let hole_b = r.against(plate, hole_b, &editor_core::Frame::IDENTITY);
+    let hole_a = r.against(plate, hole_a, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(plate, hole_b, &geom_core::RigidMotion::identity());
 
     // The wall of each hole, through the selection door the tour uses.
     let refs = {

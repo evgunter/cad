@@ -148,10 +148,7 @@ fn prism(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates");
-    let extrusion = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(h, ExtrudeSide::Along);
     extrude(&profile, extrusion, tol())
         .expect("the profile extrudes")
         .body
@@ -607,7 +604,7 @@ fn a_coins_tilted_cap_is_read_over_its_rim() {
         let by = 4e-3;
         match tilted(by) {
             Err(StepImportError::Interpretation {
-                refusal: InterpretationRefusal::EvidenceMiss { reading, miss },
+                refusal: InterpretationRefusal::EvidenceMiss { reading, miss, .. },
                 ..
             }) => {
                 assert_eq!(
@@ -926,6 +923,8 @@ fn a_fillets_offset_is_read_at_its_faces() {
 /// (`d` ≈ 2 mm). This is the file's inconsistency under D7's O(ε_in)
 /// bound
 /// (`work/importgate/a-tangent-edge-printed-as-a-crossing-line-refuses-at-the-build.md`).
+/// A bite well inside the run's ε leaves the printed line on both walls to
+/// the run, and it is their edge as it stands.
 #[test]
 fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
     let text = filleted();
@@ -972,11 +971,12 @@ fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
                 nudge_point(&t, p, 1, d)
             });
         match import(&file) {
+            Ok(_) if g < 0.1 * tol().eps() => {}
             Err(StepImportError::Interpretation {
                 id,
                 refusal:
-                    refusal @ (InterpretationRefusal::MissInBand { reading, miss }
-                    | InterpretationRefusal::EvidenceMiss { reading, miss }),
+                    refusal @ (InterpretationRefusal::MissInBand { reading, miss, .. }
+                    | InterpretationRefusal::EvidenceMiss { reading, miss, .. }),
                 ..
             }) => {
                 assert_eq!(
@@ -995,7 +995,8 @@ fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
                      axis's move: {miss:e}"
                 );
             }
-            other => panic!("g {g:e}: the printed line read off its ruling, got {other:?}"),
+            Ok(_) => panic!("g {g:e}: imports, its printed line {d:e} off the ruling"),
+            Err(other) => panic!("g {g:e}: the printed line read off its ruling, got {other:?}"),
         }
     }
 }

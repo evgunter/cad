@@ -59,8 +59,14 @@ fn build(
     v_degree: usize,
 ) -> Lofted<f64> {
     let tol = Tol::witness();
-    loft_body::<f64>(sections, &places(ms, tol), v_degree, tol)
-        .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
+    loft_body::<f64>(
+        sections,
+        &places(ms, tol),
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
 }
 
 /// `(V, E, F)` of the body.
@@ -249,8 +255,8 @@ fn the_two_section_wedge_builds_as_its_prism() {
         "wedge: no wall on the hinge"
     );
     assert_eq!(
-        (l.seam_edges[0][0][0], l.seam_edges[0][3][0]),
-        (None, None),
+        (&l.seam_edges[0][0][0], &l.seam_edges[0][3][0]),
+        (&sweep::Seam::Pinned, &sweep::Seam::Pinned),
         "wedge: no strut at the hinge's ends"
     );
     assert_eq!(
@@ -482,7 +488,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
         q,
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::iso(chart, 0.0, 0.0, 1.0, 0.0, 1.0),
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(side)),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(side))),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -498,56 +504,79 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
 /// **Tier 3 reads a spline face's collapsed side as it reads a pole**: a
 /// side's point in the face's closure is a vertex of it. The wedge's
 /// wall 0, a triangle collapsed at corner 0, has its collapsed column
-/// moved to the midpoint of its bottom rim, inside that edge: tier 3
-/// refuses the face `ChartSingularityNotAVertex` inside the rim, where
-/// the wedge as built passes.
+/// moved to the middle of its bottom rim, inside that edge, and then off
+/// it up the wall by half a band and by a hundred ε. The wedge as built
+/// passes, and each of these is refused.
+///
+/// At a hundred ε no edge is near the point, but the wall's loop still
+/// steps along the whole side at corner 0, where its edges meet no more, so
+/// it has no image to place the point by. *Breaks if* a point that no edge is near is taken to be outside.
 #[test]
 fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
+    use geom_brep::chart_singularity::{SplineSideUnread, Undecided};
+    use topo::ValidationError as E;
     use topo::construction::{Construct, FaceSurface};
     let tol = Tol::witness();
+    let eps = tol.get().eps;
     let ms = [Affine3::identity(), hinge(0.5)];
-    let mut lofted = sweep::test_support::loft_body_construction::<f64>(
-        &vec![square(); 2],
-        &places(&ms, tol),
-        1,
-        tol,
-    )
-    .unwrap();
-    assert_eq!(
-        topo::validate_geometric(&lofted.body, tol),
-        Ok(()),
-        "the wedge as built"
-    );
-    let wall = lofted.side_faces[0][0][0][0].unwrap();
-    let Ok(geom::Surface::Nurbs(net)) = lofted.body.face_surface(wall).cloned() else {
-        panic!("wall 0 is a spline wall")
-    };
-    let (_, nv) = net.control_counts();
-    let (p0, a) = (net.control()[0], net.control()[nv]);
-    let mid = p0 + (a - p0) * 0.5;
-    let moved = net.map_points_indexed(|i, p| if i < nv { mid } else { p });
-    lofted
-        .body
-        .set_face_surface_unvouched_for_tests(
-            wall,
-            FaceSurface::New {
-                surface: geom::Surface::Nurbs(std::sync::Arc::new(moved)),
-                sense: geom_brep::FaceSense::ALONG,
-            },
+    for off in [0.0, 5.0, 100.0] {
+        let mut lofted = sweep::test_support::loft_body_construction::<f64>(
+            &vec![square(); 2],
+            &places(&ms, tol),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol,
         )
         .unwrap();
-    let findings = topo::validate_geometric(&lofted.body, tol).unwrap_err();
-    assert!(
-        findings.iter().any(|e| matches!(
-            e,
-            topo::ValidationError::ChartSingularityNotAVertex {
+        assert_eq!(
+            topo::validate_geometric(&lofted.body, tol),
+            Ok(()),
+            "the wedge as built"
+        );
+        let wall = lofted.side_faces[0][0][0][0].unwrap();
+        let Ok(geom::Surface::Nurbs(net)) = lofted.body.face_surface(wall).cloned() else {
+            panic!("wall 0 is a spline wall")
+        };
+        let (_, nv) = net.control_counts();
+        let (p0, a, b) = (net.control()[0], net.control()[nv], net.control()[nv + 1]);
+        let mid = p0 + (a - p0) * 0.5 + (b - a).normalize() * (off * eps);
+        let moved = net.map_points_indexed(|i, p| if i < nv { mid } else { p });
+        lofted
+            .body
+            .set_face_surface_unvouched_for_tests(
+                wall,
+                FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(moved)),
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
+            .unwrap();
+        let findings = topo::validate_geometric(&lofted.body, tol).unwrap_err();
+        let refused = |e: &E| match e {
+            E::ChartSingularityNotAVertex {
                 face,
                 point: Singularity::Side(_),
                 lies: topo::SingularityLies::InsideEdge { .. },
-            } if *face == wall
-        )),
-        "the side's point inside the rim is refused, read {findings:?}"
-    );
+            } => *face == wall && off == 0.0,
+            E::ChartSingularityUndecided {
+                face,
+                point: Singularity::Side(_),
+                reading,
+            } => {
+                let read = match reading {
+                    Undecided::Boundary(_) => 5.0,
+                    Undecided::SplineSide(SplineSideUnread::NoImage) => 100.0,
+                    _ => return false,
+                };
+                *face == wall && off == read
+            }
+            _ => false,
+        };
+        assert!(
+            findings.iter().any(refused),
+            "the side's point {off} ε off the rim is refused, read {findings:?}"
+        );
+    }
 }
 
 /// **A pinned corner stays one point through the skin's solve**: a
@@ -683,14 +712,12 @@ fn a_pinned_sub_arc_joint_builds_as_a_pinned_corner() {
             2,
             "{what}: the two quarter walls' collapsed sides at the joint"
         );
-        let joints: Vec<Option<topo::EdgeKey>> = l.joint_edges[0]
-            .iter()
-            .flatten()
-            .flatten()
-            .copied()
-            .collect();
+        let joints: Vec<&sweep::Seam> = l.joint_edges[0].iter().flatten().flatten().collect();
         assert_eq!(
-            joints.iter().filter(|e| e.is_none()).count(),
+            joints
+                .iter()
+                .filter(|e| **e == &sweep::Seam::Pinned)
+                .count(),
             1,
             "{what}: no strut at the pinned joint, one at every other: {joints:?}"
         );
@@ -731,10 +758,13 @@ fn a_foreign_joint_on_a_hinge_builds_pinned_with_it() {
     }
     assert_eq!(
         l.joint_edges[0][2],
-        [vec![None, l.joint_edges[0][2][0][1]]],
+        [vec![sweep::Seam::Pinned, l.joint_edges[0][2][0][1].clone()]],
         "the joint has no strut in the hinge's slab"
     );
-    assert!(l.joint_edges[0][2][0][1].is_some(), "and a strut above it");
+    assert!(
+        l.joint_edges[0][2][0][1].own().is_some(),
+        "and a strut above it"
+    );
     // The hinge stack's (10, 17, 9), and the joint: its vertex in the
     // hinge's slab and in the bulged section, its strut above, the hinge
     // and the top rim each cut in two, and the wall above in two.

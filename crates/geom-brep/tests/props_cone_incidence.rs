@@ -95,10 +95,10 @@ impl Cone {
     }
 
     fn surface<T: Real>(&self) -> Surface<T> {
-        Surface::Cone {
-            frame: geom::Frame::new(pt(self.apex), vt(self.a), vt(self.e1)),
-            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(pt(self.apex), vt(self.a), vt(self.e1)),
+            geom::ConeSlope::fixture_half_angle(T::from_f64(self.alpha)),
+        ))
     }
 
     /// The generator's unit direction at azimuth `u`.
@@ -555,7 +555,7 @@ fn an_ellipse_arc_past_a_period_refuses_by_name() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
+                    what: geom_brep::FaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}"
             );
@@ -593,7 +593,7 @@ fn an_ellipse_span_is_metered_at_its_smaller_semi_axis() {
             assert_eq!(
                 got,
                 Err(PropsError::ConeLoop {
-                    what: geom_brep::ConeFaceRead::EllipseSpanWinding.key()
+                    what: geom_brep::FaceRead::EllipseSpanWinding.key()
                 }),
                 "{c:?} {lane}: an overrun past the bound"
             );
@@ -775,10 +775,10 @@ mod between_samples {
 
     fn verdict_at<T: Decide>(alpha: f64, e: &El, t0: f64, t1: f64) -> Result<(), PropsError> {
         let edges: Vec<LoopEdge<T>> = vec![topo::edge(e.curve::<T>(), t0, t1, 0, 0)];
-        let s: Surface<T> = Surface::Cone {
-            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
-        };
+        let s: Surface<T> = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+        ));
         curved_face_loops(&s, &[&edges], geom_brep::FaceSense::ALONG, band()).map(|_| ())
     }
 

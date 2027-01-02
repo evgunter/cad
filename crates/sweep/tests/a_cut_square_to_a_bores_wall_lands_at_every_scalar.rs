@@ -43,6 +43,7 @@ fn a_cut_square_to_a_bores_wall_lands_at_f64() {
     let along = Extrusion::Distance {
         depth: 1.0,
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let body = extrude(&profile, along, tol).unwrap().body;
     let body = sweep::test_support::finished("the plate", body, tol);
@@ -72,6 +73,7 @@ fn a_cut_square_to_a_bores_wall_lands_at_interval() {
     let along = Extrusion::Distance {
         depth: iv(1.0),
         side: ExtrudeSide::Along,
+        slide: None,
     };
     let body = extrude(&profile, along, tol).unwrap().body;
     let body = sweep::test_support::finished("the plate", body, tol);

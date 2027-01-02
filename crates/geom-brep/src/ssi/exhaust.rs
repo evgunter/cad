@@ -88,23 +88,24 @@ use crate::recourse::{RefusedArm, RefusedSide, SizedDecision};
 pub const SSI_FLOOR: f64 = 1.0;
 
 /// The seed-generation floor, as a fraction of the caller's named
-/// **extent** (not of ε — see `SsiDomain::seed_floor`): a seed only has
+/// **extent** (not of ε — see `SsiScale::seed_floor`): a seed only has
 /// to land in Newton's basin, whose size is a property of the geometry.
 pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 
 /// The cell budget. Exceeding it is a typed refusal, never a silent
 /// truncation of the search.
+// work-bound: cap — the section refuses as `SsiError::CellBudget`
 pub const SSI_MAX_CELLS: usize = 200_000;
 
 /// The cells that the regularity sweep of a spline wall against an implicit
 /// surface reads of one piece ([`sweep_chart_regular`]), and the pieces it
 /// reads of one crease line.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a sweep that spends it hands the pair to the whole reading, which counts
+/// A sweep that spends it hands the pair to the whole reading, which counts
 /// and marches every component where the sweep would have shown that each
 /// reaches a side. So it is a number of its own, and [`SSI_MAX_CELLS`],
 /// which refuses, can move without it.
+// work-bound: construction — the whole reading marches every component in the sweep's place
 pub(crate) const REGULARITY_CELLS: usize = 200_000;
 
 /// **Which lane a receipt came from**, and the rate that lane's
@@ -141,7 +142,7 @@ pub(crate) const REGULARITY_CELLS: usize = 200_000;
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build and not which error it is, which is what the twin is for: a
 /// typo shared by both would redden it. The code was read off `rustc`
-/// at the pinned toolchain (1.97.0).
+/// at `rustc` 1.97.0.
 ///
 /// No `PartialEq`: [`SupSpeed`] has none, by the `Real` surface's rule
 /// that a tagged rate is never compared without `get()`.
@@ -411,9 +412,9 @@ pub enum FloorFault {
     /// parameters that the floor spans no finite parameter width.
     Overflows,
     /// The domain's largest coordinate is not a finite number, so it
-    /// has no resolution to compare the floor with. Every SSI door
-    /// checks the caller's domain first, and the chart lane's root is a
-    /// validated knot domain, so nothing a caller holds reaches it.
+    /// has no resolution to compare the floor with. A chart lane's
+    /// root is a validated knot domain, and a lane in space's is the
+    /// cube of its pair's own ball.
     DomainUnreadable,
     /// The floor is narrower than the finest cell bisection can cut
     /// where the domain reaches furthest from zero, so the subdivision
@@ -443,7 +444,7 @@ pub struct FloorRefusal {
     pub lane: ExhaustLane,
     /// Which floor.
     pub floor: FloorKind,
-    /// The floor in metres, as the caller's domain named it.
+    /// The floor in metres, as the caller's scale named it.
     pub meters: f64,
     /// The floor in [`lane`](Self::lane)'s own units: `meters` itself on
     /// ℝ³, `meters` divided by the chart speed on the chart lane.
@@ -487,7 +488,7 @@ impl FloorRefusal {
     }
 }
 
-/// The ℝ³ lane's floor is finer than the slab's coordinates resolve:
+/// The ℝ³ lane's floor is finer than the pair's coordinates resolve:
 /// the geometry sits too far from the origin for ε.
 pub(super) const R3_SCALE: SizedDecision = SizedDecision {
     lever: "move the geometry nearer the origin, within the model's size range, where its \
@@ -694,18 +695,6 @@ impl<C: SweepCell> SweepFloor<C> {
     pub(crate) fn width(self) -> f64 {
         self.width
     }
-}
-
-/// The spacing of adjacent floats where `root` reaches furthest from
-/// zero, in the lane's units, with that reach: the width of the finest
-/// cell bisection can cut there, which the floors are held to. The gap
-/// is `NaN` where the reach is not finite.
-pub(super) fn coordinate_gap<C: SweepCell>(root: C) -> (f64, f64) {
-    let reach = root.reach();
-    if !reach.is_finite() {
-        return (reach, f64::NAN);
-    }
-    (reach, C::finest_at(reach).width())
 }
 
 /// **Which of the subdivision's two duties the caller is asking for.**
@@ -1362,7 +1351,8 @@ impl SweepCell for PairCell {
     /// pointwise.
     fn covered_by(self, regions: &[Self]) -> bool {
         let boxes: Vec<Box4> = regions.iter().map(|r| r.b).collect();
-        super::four::covered(self.b, &boxes)
+        let most = geom_core::work::Allowed::fixed(super::four::ACCOUNT_CUTS).limit();
+        super::four::covered(self.b, &boxes, most)
     }
     fn reach(self) -> f64 {
         self.b
@@ -1436,24 +1426,19 @@ pub(crate) fn account_pair(
 }
 
 /// The pair lane's exclusion rule, over the one shared [`sweep`]: a cell
-/// is solution-free when a component of `S₁ − S₂`, enclosed by the two
-/// charts' boxes over it ([`PairBoxes::residual_unless`]), excludes
-/// zero.
+/// is solution-free when the two walls stand apart over it
+/// ([`PairBoxes::apart`]).
 fn sweep_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,
     duty: SweepDuty<'_, PairCell>,
 ) -> Result<(SweepTally, Vec<[f64; 4]>), SsiError> {
     sweep(floor, duty, |cell| {
-        let f = pair.residual_unless(cell.b, |f| f.iter().copied().any(excludes_zero));
-        if f.iter().any(|c| !c.is_certified()) {
-            return Err(SsiError::UnsupportedCertificate {
-                what: "the NURBS control-net enclosure refused over a cell — \
+        pair.apart(cell.b).ok_or(SsiError::UnsupportedCertificate {
+            what: "the NURBS control-net enclosure refused over a cell — \
                        a weight so small that the rational's own denominator \
                        underflows to zero",
-            });
-        }
-        Ok(f.into_iter().any(excludes_zero))
+        })
     })
 }
 

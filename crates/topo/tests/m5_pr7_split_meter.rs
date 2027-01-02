@@ -22,7 +22,7 @@
 
 use geom::Surface;
 use geom::{Curve3, NurbsCurve3};
-use geom_brep::ssi::{self, SsiDomain};
+use geom_brep::ssi::{self, SsiScale};
 use geom_brep::{EdgeCurve, EdgeCurveSpec};
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
@@ -54,7 +54,7 @@ fn a_nurbs_carrier_under_a_conventional_description_still_refuses() {
     let chord = EdgeCurveSpec::line_between(p0, p1);
     let spec = EdgeCurveSpec {
         description: chord.description,
-        carrier: Curve3::Nurbs(std::sync::Arc::new(n)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(n))),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -94,13 +94,11 @@ fn ssi_branch() -> ssi::SsiBranch {
         ),
         radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
     };
-    let slab = SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 1.5,
+    let scale = SsiScale {
         extent: 2.0,
         floor_scale: 1.0,
     };
-    match ssi::cylinder_sphere_ssi(&cyl, &sph, slab, Band::linear(Tol::witness()).unwrap()) {
+    match ssi::cylinder_sphere_ssi(&cyl, &sph, scale, Band::linear(Tol::witness()).unwrap()) {
         Ok(out) => out.branches.into_iter().next().expect("two loops"),
         Err(e) => panic!("the planted fixture: {e}"),
     }
@@ -189,7 +187,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
                     // certification schedule's middle sample.
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: Curve3::Nurbs(carrier.clone()),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(carrier.clone())),
                 param_start: h0,
                 param_end: h1,
             },
@@ -379,7 +377,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                     pair: geom_brep::SurfacePair::new(sph, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: Curve3::Nurbs(carrier.clone()),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(carrier.clone())),
                 param_start: h0,
                 param_end: h1,
             },
@@ -485,7 +483,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                     pair: geom_brep::SurfacePair::new(sph2, plane2),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: Curve3::Nurbs(carrier.clone()),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(carrier.clone())),
                 param_start: h0,
                 param_end: h1,
             },

@@ -105,6 +105,7 @@ fn known(tol: Tol) -> Vec<Known> {
     let lofted = sweep::loft_body::<f64>(
         &[vec![circle(r)], vec![circle(r)]],
         &stacked_at(&[0.0, h * e]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

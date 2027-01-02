@@ -45,17 +45,10 @@ fn extrude_on(
     h: f64,
 ) -> AtRestBody<f64> {
     let profile = Profile::new(plane, loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body
-    .into_body();
+    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body
+        .into_body();
     finished(what, body, tol())
 }
 
@@ -152,7 +145,7 @@ const TILTS: [f64; 6] = [1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6];
 /// it lies within the band of the edge's line, which the result gate
 /// refuses as two edges on one line bounding overlapping material.
 const SHALLOW_REFUSALS: &[(f64, f64, &str)] =
-    &[(1e-6, 1e-5, "Escalated"), (1e-6, 1e-6, "LineWedges")];
+    &[(1e-6, 1e-5, "Escalated"), (1e-6, 1e-6, "CoincidentWedges")];
 
 /// **A crossing at a shallow angle builds sound or refuses typed** at
 /// every tilt (module docs).

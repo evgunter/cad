@@ -42,6 +42,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -66,7 +67,7 @@ fn a_gather_over_mapped_sources_finishes_once() {
         let (next, _) = editor_core::test_support::in_world(
             doc,
             source,
-            &editor_core::Frame::translation(at),
+            &editor_core::test_support::shift(at),
             tol,
         );
         doc = next;
@@ -175,13 +176,13 @@ fn two_copies() -> (ProfileDoc, [RecipeNodeId; 2]) {
     let (doc, a) = editor_core::test_support::in_world(
         doc,
         whole,
-        &editor_core::Frame::translation([0.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 0.0]),
         tol,
     );
     let (doc, b) = editor_core::test_support::in_world(
         doc,
         whole,
-        &editor_core::Frame::translation([0.5, 0.25, 0.5]),
+        &editor_core::test_support::shift([0.5, 0.25, 0.5]),
         tol,
     );
     (doc, [a, b])
@@ -212,7 +213,7 @@ fn finished_value(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         doc,
         a,
         b,
-        &editor_core::Frame::translation([0.5, 0.25, 0.0]),
+        &editor_core::test_support::shift([0.5, 0.25, 0.0]),
     );
     fixture::union_over(doc, &[a, b])
 }
@@ -306,13 +307,13 @@ fn a_copy_moved_past_the_box_refuses_at_the_box() {
     let (doc, _near) = editor_core::test_support::in_world(
         doc,
         source,
-        &editor_core::Frame::translation([0.0; 3]),
+        &editor_core::test_support::shift([0.0; 3]),
         tol,
     );
     let (doc, far) = editor_core::test_support::in_world(
         doc,
         source,
-        &editor_core::Frame::translation([2000.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2000.0, 0.0, 0.0]),
         tol,
     );
     let doc = fixture::assemble_world_copies(doc);
@@ -367,7 +368,7 @@ fn product_of_family(doc: ProfileDoc, row: RecipeNodeId) -> ProfileDoc {
 /// that copy along `x`, `spacing` apart: the document and the row.
 fn row_in_world(
     name: &str,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
     spacing: f64,
     count: i64,
 ) -> (ProfileDoc, RecipeNodeId) {
@@ -390,7 +391,7 @@ fn a_member_past_the_box_refuses_at_its_placement_before_the_product() {
     let tol = Tol::witness();
     let (doc, row) = row_in_world(
         "a-member-past-the-box",
-        &editor_core::Frame::translation([0.0; 3]),
+        &editor_core::test_support::shift([0.0; 3]),
         2000.0,
         2,
     );
@@ -444,7 +445,7 @@ enum OverCopies {
 fn copies_under(
     name: &str,
     op: OverCopies,
-    at: [&editor_core::Frame; 2],
+    at: [&geom_core::RigidMotion<f64>; 2],
 ) -> (ProfileDoc, [RecipeNodeId; 2], RecipeNodeId) {
     use editor_core::Bodies;
     let tol = Tol::witness();
@@ -502,8 +503,8 @@ fn copies_either_side_of_the_origin_refuse(op: OverCopies) {
         &format!("copies-either-side-{op:?}"),
         op,
         [
-            &editor_core::Frame::translation([900.0, 0.0, 0.0]),
-            &editor_core::Frame::translation([-900.0, 0.0, 0.0]),
+            &editor_core::test_support::shift([900.0, 0.0, 0.0]),
+            &editor_core::test_support::shift([-900.0, 0.0, 0.0]),
         ],
     );
     let ev = evaluated(&doc);
@@ -559,8 +560,8 @@ fn copies_either_side_of_the_origin_refuse_to_subtract() {
 /// coordinate moves 400 m.
 #[test]
 fn an_operation_over_copies_computes_in_its_first_operands_frame_bit_for_bit() {
-    let near = editor_core::Frame::translation([400.0, 0.0, 0.0]);
-    let next = editor_core::Frame::translation([402.0, 0.0, 0.0]);
+    let near = editor_core::test_support::shift([400.0, 0.0, 0.0]);
+    let next = editor_core::test_support::shift([402.0, 0.0, 0.0]);
     for op in [
         OverCopies::Assemble,
         OverCopies::Union,
@@ -617,7 +618,7 @@ fn a_product_over_copies_past_the_box_apart_refuses_as_its_aggregate() {
     let tol = Tol::witness();
     let (doc, row) = row_in_world(
         "a-product-past-the-box-apart",
-        &editor_core::Frame::translation([-900.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([-900.0, 0.0, 0.0]),
         1800.0,
         2,
     );
@@ -652,13 +653,13 @@ fn a_sub_assembly_placed_at(
     let (part, _) = editor_core::test_support::in_world(
         part,
         source,
-        &editor_core::Frame::translation([0.0; 3]),
+        &editor_core::test_support::shift([0.0; 3]),
         tol,
     );
     let (part, _) = editor_core::test_support::in_world(
         part,
         source,
-        &editor_core::Frame::translation([2.0, 0.0, 0.0]),
+        &editor_core::test_support::shift([2.0, 0.0, 0.0]),
         tol,
     );
     let part = fixture::assemble_world_copies(part);
@@ -667,7 +668,7 @@ fn a_sub_assembly_placed_at(
     let opts = with_resolver(store);
     let doc = ProfileDoc::empty(DocumentId::derive(label), tol);
     let (doc, instance) = fixture::insert(doc, fixture::mated_instance(part));
-    let doc = fixture::pin(doc, instance, &editor_core::Frame::translation(at), &opts);
+    let doc = fixture::pin(doc, instance, &editor_core::test_support::shift(at), &opts);
     (fixture::assemble_world_copies(doc), instance, opts)
 }
 
@@ -720,11 +721,8 @@ fn a_sub_assembly_placed_far_out_is_asked_once_where_it_stands() {
 }
 
 /// A quarter turn about `z`, then `by`.
-fn turned(by: [f64; 3]) -> editor_core::Frame {
-    editor_core::Frame {
-        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        translation: by,
-    }
+fn turned(by: [f64; 3]) -> geom_core::RigidMotion<f64> {
+    editor_core::test_support::pose([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]], by)
 }
 
 /// A block placed in the world under a turned frame, and its mirrors
@@ -830,9 +828,11 @@ fn a_product_in_one_shared_frame_localizes_in_it_moving_no_copy() {
 /// finished in its own frame and placed in the product's frame, once
 /// (`checks::at_rest::Operands`), and each pair hands its two to the placed
 /// door (`topo::boolean_placed`), which moves each one not in that frame,
-/// carrying its verdict, and finishes nothing. The checks run 26 finishes
-/// and make 7 placements (`EvalCounters::rigid_maps`), measured. *Breaks
-/// if* a copy is taken per pair: 15 placements. That the move itself is
+/// carrying its verdict, and finishes nothing. The checks run 25 finishes
+/// and make 5 placements (`EvalCounters::rigid_maps`), measured. They read
+/// the product that the premise gathered, which its value keeps: gathering
+/// it again would be one finish and two placements more. *Breaks if* a
+/// copy is taken per pair: eight placements more. That the move itself is
 /// made per pair is
 /// `work/partframes/the-at-rest-localization-moves-each-copy-once-per-pair.md`.
 #[cfg(debug_assertions)]
@@ -879,7 +879,7 @@ fn localizing_takes_each_copy_once() {
     );
     assert_eq!(
         (finishes, placed),
-        (26, 7),
+        (25, 5),
         "the checks' finishes, and the copies placed in the product's frame"
     );
 }

@@ -273,18 +273,21 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                 slot: SlotId::Distance,
                 expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
                 found: Dimension::Angle,
+                read: pncad::profile::ReadAs::Loops,
             },
         ),
         (
             "StructuralSlotNeedsStructuralEdit",
             EditError::StructuralSlotNeedsStructuralEdit {
                 slot: SlotId::VDegree,
+                read: pncad::profile::ReadAs::Loops,
             },
         ),
         (
             "NotStructuralSlot",
             EditError::NotStructuralSlot {
                 slot: SlotId::Distance,
+                read: pncad::profile::ReadAs::Loops,
             },
         ),
         (
@@ -329,7 +332,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                 var: spoken_var(),
                 node: s(5, "Measure"),
                 declared: pncad::document::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
         ),
         (
@@ -410,6 +413,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             "NotAFreeVar",
             EditError::NotAFreeVar {
                 var: spoken_var(),
+                kind: pncad::document::VarKind::Length,
                 door: editor_core::CarryForwardDoor::Value,
             },
         ),
@@ -459,7 +463,7 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
                     Some(VarName::from_static("height")),
                 ),
                 declared: pncad::document::VarKind::Angle,
-                referenced: Dimension::Length,
+                referenced: Dimension::Length.into(),
             },
         ),
         (
@@ -846,7 +850,6 @@ fn long_path_refusals() -> Vec<(&'static str, profile::PathError<f64>)> {
                 turn: a(0.5),
                 radius: gl(1e-9),
                 scale: l(10.0),
-                resolution: l(1e-8),
                 gate: profile::Gate::PathJunctionTurn,
                 margin: l(1e-12),
             },
@@ -900,6 +903,7 @@ fn mate_faults() -> Vec<(&'static str, MateFault)> {
             MateFault::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),

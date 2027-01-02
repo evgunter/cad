@@ -61,6 +61,7 @@ fn lofted(profiles: &[RecipeNodeId], v_degree: Formula) -> editor_core::Authored
                 }],
             })
             .collect(),
+        matching: editor_core::LoftMatch::InOrder,
         v_degree,
         first_id: None,
     }
@@ -139,9 +140,11 @@ fn sweep_inputs_are_profile_then_path_and_it_carries_its_heading() {
 /// A sweep of `profile` along `path`, bending toward a quarter turn.
 fn swept(profile: RecipeNodeId, path: RecipeNodeId) -> editor_core::AuthoredNode {
     Node::Sweep {
-        profile: profile.into(),
-        path: path.into(),
-        heading: fixture::ang(core::f64::consts::FRAC_PI_2),
+        section: profile.into(),
+        motion: editor_core::SweepMotion::Path {
+            path: path.into(),
+            heading: fixture::ang(core::f64::consts::FRAC_PI_2),
+        },
     }
 }
 
@@ -319,7 +322,7 @@ fn mismatched_sections_refuse_before_the_frontier() {
             assert!(
                 matches!(
                     **error,
-                    sweep::SkinError::SectionShapeMismatch { section: 1, .. }
+                    sweep::SkinError::Match(sweep::MatchError::VertexCounts { .. })
                 ),
                 "{error}"
             );
@@ -386,6 +389,7 @@ fn a_non_profile_input_refuses_typed() {
         Node::Extrude {
             profile: profiles[0].into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let refusal = fixture::insert_refused(&doc, lofted(&[profiles[0], body], count(1)));

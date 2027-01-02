@@ -84,6 +84,17 @@ fn through(kind: &str, p: Point3<f64>, n: Vec3<f64>, size: (f64, f64)) -> Surfac
             frame: geom::Frame::new(p - n * (size.0 + size.1), a, n),
             ring: geom::RingTorus::fixture(size.0, size.1, tol),
         },
+        // Held at the circle through `p`, a wall that grows by a quarter.
+        "cone" => {
+            let slope = geom::ConeSlope::fixture(0.25);
+            let (sin, cos) = slope.sin_cos();
+            let (radial, axis) = (n * cos + a * sin, a * cos - n * sin);
+            Surface::Cone(geom::Cone::at_circle(
+                geom::Frame::new(p - radial * size.0, axis, radial),
+                geom::Radius::fixture(size.0, tol),
+                slope,
+            ))
+        }
         _ => panic!("kind"),
     }
 }
@@ -206,6 +217,8 @@ fn fixtures() -> Vec<Fx> {
         ("cylinder", (1000.0, 0.0), 1e-2),
         ("cylinder", (1000.0, 0.0), 0.8),
         ("sphere", (500.0, 0.0), 1e-2),
+        ("cone", (500.0, 0.0), 1e-2),
+        ("cone", (500.0, 0.0), 0.8),
     ] {
         let control = [
             (0.0, 0.0, 0.0),
@@ -353,6 +366,36 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
     true
 }
 
+/// **A cone's held radius is one of the numbers a crossing is read at**: a
+/// wall whose radius alone is past the session's box refuses the pose, as a
+/// cylinder's would, where its axis and the carrier stand inside it.
+#[test]
+fn a_cone_held_past_the_box_is_refused_by_its_radius() {
+    let radius = 1100.0;
+    let d = unit(Vec3::new(0.61, 0.33, -0.2));
+    let carrier = segment(3, Point3::origin() - d * 0.41, Point3::origin() + d * 0.59);
+    let fx = crossing_at(
+        "a cone past the box",
+        "cone",
+        (radius, 0.0),
+        0.7,
+        carrier,
+        0.41,
+    );
+    let chart = super::chart(&fx.surface, |v| v, f64::is_finite).unwrap();
+    let length = super::walk::lever_length(
+        &geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone())),
+        fx.span,
+        chart.origin,
+        chart.meters,
+    );
+    assert_eq!(length, radius, "the radius is the longest of its lengths");
+    assert!(
+        long_band_bracket_refuses_reach(&fx),
+        "a crossing read at {length} m is refused"
+    );
+}
+
 /// **Whether a fixture's numbers pass the session box**, per coordinate:
 /// a control point's coordinate (the net's hull holds the span) plus the
 /// surface's chart origin's, or the form's radius, past
@@ -373,6 +416,7 @@ fn past_the_box(fx: &Fx) -> bool {
     let radius = match &fx.surface {
         Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
         Surface::Torus { .. } => fx.surface.revolved_radii().0,
+        Surface::Cone(cone) => cone.radius(),
         _ => 0.0,
     };
     most(|p| p.x)
@@ -400,11 +444,13 @@ fn outer<T: geom_core::Real>(
 ///
 /// - At `Interval`, on the model's own data as point intervals, the
 ///   exact residual at each bracket's two outer ends has opposite signs
-///   (or is zero at one): the bracket holds an exact root. It is under
-///   ten nanometres long along the carrier on every fixture (the form's
-///   sign change held it to twelve micrometres on the thin ring). The
-///   door admits the walk's proposal: it reads each end's side where the
-///   walk proved it.
+///   (or is zero at one): the bracket holds an exact root. One posed
+///   steep is under ten nanometres long along the carrier (the form's
+///   sign change held it to twelve micrometres on the thin ring); one
+///   posed shallow is closed by the band, as at `f64`. The door admits
+///   the walk's proposal: it reads each end's side where the walk proved
+///   it. A fixture that `f64` refuses, by its reach or by numbers past the
+///   session's box, is refused here too.
 /// - At `f64`, whose arithmetic is real numbers by DESIGN
 ///   `[simple.conditioned]`, a crossing the walk posed steep has a
 ///   bracket of two adjacent scalars about the residual's `f64` sign
@@ -429,6 +475,14 @@ fn a_crossings_bracket_encloses_the_models_root() {
         let speed_at = |t: f64| (fx.net.eval(t + 1e-9) - fx.net.eval(t - 1e-9)).norm() / 2e-9;
 
         let point = |x: f64| Interval::from_bounds(x, x);
+        // What `f64` refuses, `Interval` does: it is asked the same pose.
+        if long_band_bracket_refuses_reach(&fx) {
+            let (carrier, surface) = at(&fx, &point);
+            let span = Span::new(&carrier, (point(fx.span.0), point(fx.span.1)));
+            let answer = crate::curve_face::cross(&span, &surface, band());
+            assert!(answer.is_err(), "{label}: at Interval: {answer:?}");
+            continue;
+        }
         let (places, carrier, surface) = proposed(&fx, &point);
         let span = Span::new(&carrier, (point(fx.span.0), point(fx.span.1)));
         for place in &places {
@@ -440,8 +494,15 @@ fn a_crossings_bracket_encloses_the_models_root() {
                 side(lo),
                 side(hi)
             );
+            let Place::Proposed(found) = place else {
+                unreachable!("outer reads a proposal")
+            };
+            let shallow = matches!(
+                found.held(),
+                Held::Composite(super::Bracket::Crossing(_, super::Closing::Band))
+            );
             assert!(
-                (hi - lo) * speed_at(lo) < 1e-8,
+                shallow || (hi - lo) * speed_at(lo) < 1e-8,
                 "{label}: at Interval the bracket is {:e} m long",
                 (hi - lo) * speed_at(lo)
             );
@@ -452,9 +513,6 @@ fn a_crossings_bracket_encloses_the_models_root() {
             );
         }
 
-        if long_band_bracket_refuses_reach(&fx) {
-            continue;
-        }
         let (places, carrier, surface) = proposed(&fx, &|x| x);
         let span = Span::new(&carrier, fx.span);
         // The production `L` the pose reads (`walk::lever_length`).
@@ -530,16 +588,18 @@ fn a_crossings_bracket_encloses_the_models_root() {
                 panic!("{label}: a searched crossing states its reach");
             };
             assert!(
-                reach.along() <= (hi - lo) * speed_at(lo) * 100.0 + f64::MIN_POSITIVE,
+                geom_core::test_support::metres_of(reach.along())
+                    <= (hi - lo) * speed_at(lo) * 100.0 + f64::MIN_POSITIVE,
                 "{label}: the reach is the bracket's length at a bound on the carrier's speed: {:e}",
-                reach.along()
+                geom_core::test_support::metres_of(reach.along())
             );
             // From below: the reach covers the bracket, at half the
             // carrier's least speed at its ends (a zero reach is red).
             assert!(
-                reach.along() >= 0.5 * (hi - lo) * speed_at(lo).min(speed_at(hi)),
+                geom_core::test_support::metres_of(reach.along())
+                    >= 0.5 * (hi - lo) * speed_at(lo).min(speed_at(hi)),
                 "{label}: the reach covers the bracket: {:e} for ({lo:e}, {hi:e})",
-                reach.along()
+                geom_core::test_support::metres_of(reach.along())
             );
         }
     }
@@ -836,16 +896,16 @@ fn offset_circle(radius: f64, d: f64, (from, to): (f64, f64)) -> (Surface<f64>, 
 }
 
 /// **The slope's verdict is read only where its own pose holds**
-/// (`walk::slope_lever`). A circle crossing a cylinder of 800 m at
+/// (`walk::slope_levers`). A circle crossing a cylinder of 800 m at
 /// the shallow sine `d ÷ R`, read with a zero of `2·10⁻¹³` m: the slope
 /// row's terms stand at `R²`, its least coefficient at `R · d`. Where
 /// `d` keeps the lever within the box, the crossing is placed, its
 /// bracket holding the exact root. Where the lever is past the box, the
 /// monotone verdict is not read: the span is a window, its fault the
 /// pose's meter ([`crate::roots::Unsettled::Meter`]), and the same holds
-/// of the circle carried round to cross twice. `Interval` reads its
-/// proved signs with no pose (an enclosure holds its own rounding):
-/// where it answers, its bracket holds the exact root.
+/// of the circle carried round to cross twice. `Interval` is
+/// asked the same pose: where it answers, its bracket holds the exact
+/// root.
 #[test]
 fn a_slope_verdict_past_its_lever_is_a_window() {
     use std::f64::consts::PI;
@@ -875,8 +935,8 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
             let (lo, hi) = outer(&meeting.place, |lo, hi| (lo, hi));
             holds(label, lo, hi);
         });
-        // `Interval` reads its proved signs with no pose: where it
-        // answers, its bracket holds the root.
+        // `Interval` is asked the same pose: where it answers, its bracket
+        // holds the root.
         if let Ok(found) = &at_interval {
             let [meeting] = &found.meetings[..] else {
                 panic!("{label}: one meeting at Interval: {:?}", found.meetings);
@@ -919,9 +979,8 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
 /// that round past the headroom: one review found band brackets there
 /// whose two ends read the same exact side, the root up to `6·10⁵` bands
 /// outside. At `f64` each refuses the pose's meter
-/// (`CompositeRead::Posed`) over the span; at `Interval` the proved
-/// signs decide or refuse, and where they answer, the bracket holds the
-/// exact root.
+/// (`CompositeRead::Posed`) over the span, and `Interval`, asked the same
+/// pose, refuses with it.
 #[test]
 fn numbers_past_the_box_read_no_pose() {
     let q = Point3::new(0.13, -0.27, 0.41);
@@ -953,17 +1012,8 @@ fn numbers_past_the_box_read_no_pose() {
             let wide = carrier.fixture_at(geom_core::lift::Stated(&lift));
             let wide_surface = surface.fixture_at(geom_core::lift::Stated(&lift));
             let wide_span = Span::new(&wide, (lift(0.0), lift(1.0)));
-            if let Ok(found) = crate::curve_face::cross(&wide_span, &wide_surface, band) {
-                for meeting in &found.meetings {
-                    let (lo, hi) = outer(&meeting.place, |lo: Interval, hi: Interval| {
-                        (lo.lo(), hi.hi())
-                    });
-                    assert!(
-                        exact_side(&net, &surface, lo) * exact_side(&net, &surface, hi) <= 0,
-                        "{kind}, ε {zero:e}: at Interval the bracket holds the exact root"
-                    );
-                }
-            }
+            let answer = crate::curve_face::cross(&wide_span, &wide_surface, band);
+            assert!(answer.is_err(), "{kind}, ε {zero:e}: {answer:?}");
         }
     }
 }
@@ -1028,18 +1078,17 @@ fn a_knot_arm_that_refuses_windows_both_pieces() {
 /// - The curved rational cubic against a kilometre's cylinder at a sine
 ///   of `10⁻⁵`, at a zero of `10⁻⁹`, crosses it twice `3·10⁻⁵` apart
 ///   near `t = 0.41` (the cylinder bends back over the carrier): within
-///   the band's reach of each other, the form cannot part them, and the
-///   walk windows the two as a touch (`CompositeRead::PastTheBand`).
-///   The window holds both crossings, which a zero of `10⁻¹²` places.
+///   the band's reach of each other, the two are one touch, its arc
+///   holding both, which a zero of `10⁻¹²` places.
 /// - A ring of 100 m by 0.1 m crossed at a sine of `10⁻⁵`: the slope's
-///   verdict is past its own lever (`walk::slope_lever`), and the span
+///   verdict is past its own lever (`walk::slope_levers`), and the span
 ///   is the pose's meter (`CompositeRead::Posed`) at both zeros.
 ///
 /// Numbers past the box are [`numbers_past_the_box_read_no_pose`]'s, and
 /// a long band bracket's reach [`long_band_bracket_refuses_reach`]'s.
 #[test]
 fn the_composites_remaining_refusals_hold_what_they_refuse() {
-    use crate::curve_face::CrossWhy;
+    use crate::curve_face::{CrossWhy, MeetingKind};
     use crate::curve_pair::MeetFault;
     let control: Vec<Point3<f64>> = [
         (0.0, 0.0, 0.0),
@@ -1077,11 +1126,11 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
     assert_eq!(twins.len(), 2, "two crossings by 0.41: {twins:?}");
     let coarse = crate::curve_face::cross(&span, &fx.surface, Band::new(1e-9, 1e-8).unwrap());
     assert!(
-        matches!(&coarse, Err(refusal) if refusal.windows.iter().any(|w| matches!(
-            w.why,
-            CrossWhy::Method { fault: MeetFault::Touch(_), .. }
-        ) && twins.iter().all(|&t| w.window.0 <= t && t <= w.window.1))),
-        "at 1e-9 a touch window holds both crossings {twins:?}: {coarse:?}"
+        matches!(&coarse, Ok(found) if found.meetings.iter().any(|m| matches!(
+            m.kind,
+            MeetingKind::Touch { arc: (lo, hi) } if twins.iter().all(|&t| lo <= t && t <= hi)
+        ))),
+        "at 1e-9 one touch's arc holds both crossings {twins:?}: {coarse:?}"
     );
     let ring = |major: f64, minor: f64, sin: f64| {
         let n = unit(Vec3::new(0.3, 0.5, 0.81));
@@ -1099,22 +1148,28 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
             segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
         )
     };
+    // Nowhere on this segment is the slope posed. At 1e-9 every share of it
+    // stands within the band, and the refusal says so.
     for zero in [1e-9, 1e-12] {
         let (surface, net) = ring(100.0, 0.1, 1e-5);
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let span = Span::new(&carrier, (0.0, 1.0));
         let answer =
             crate::curve_face::cross(&span, &surface, Band::new(zero, 10.0 * zero).unwrap());
+        let named = |why: &CrossWhy| match why {
+            CrossWhy::Method {
+                fault: MeetFault::Touch(_),
+                ..
+            } => zero == 1e-9,
+            CrossWhy::Method {
+                fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
+                ..
+            } => zero == 1e-12 && *row == CompositeRead::Posed.erased(),
+            _ => false,
+        };
         assert!(
-            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| matches!(
-                w.why,
-                CrossWhy::Method {
-                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                        row
-                    }),
-                    ..
-                } if row == CompositeRead::Posed.erased()))),
-            "zero {zero:e}: the slope's pose refuses: {answer:?}"
+            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| named(&w.why))),
+            "zero {zero:e}: the band's gap or the slope's pose refuses: {answer:?}"
         );
     }
 }

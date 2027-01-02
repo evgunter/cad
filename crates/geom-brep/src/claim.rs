@@ -159,8 +159,8 @@ fn within<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
 /// its own ruling is `|(apex₁ − apex₂) × r̂| ≤ width`, so the line from
 /// the second apex to `q` turns off that ruling by an angle whose sine,
 /// times `|q − apex₂|`, is at most the width; the ruling turns off the
-/// second cone by at most the axes' tilt and the half-angles'
-/// difference, and the sines add. Either way the stand-off is within
+/// second cone by at most the axes' tilt and the sine of the
+/// half-angles' difference, and the sines add. Either way the stand-off is within
 /// `width + rate·|q − site|`.
 ///
 /// The site, per pair of kinds: two spheres' and two tori's at the second
@@ -179,7 +179,7 @@ pub struct Tilt<T: Real> {
     /// first at the site, the apexes' separation, the tori's displacement.
     width: T,
     /// The rate the stand-off moves at per unit of distance from the
-    /// site: the axes' tilt (and the half-angles' difference, for cones);
+    /// site: the axes' tilt (and the sine of the half-angles' difference, for cones);
     /// zero where the datum holds at every point.
     rate: T,
     /// The site the far distance is read from (above, why it alone).
@@ -231,21 +231,12 @@ impl<T: Decide> Tilt<T> {
                 crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get()),
                 [line(f1), line(f2)],
             )),
-            (
-                Surface::Cone {
-                    frame: f1,
-                    half_angle: t1,
-                },
-                Surface::Cone {
-                    frame: f2,
-                    half_angle: t2,
-                },
-            ) => Ok(Self {
+            (Surface::Cone(c1), Surface::Cone(c2)) => Ok(Self {
                 datum: zero,
-                width: (f1.origin() - f2.origin()).norm(),
-                rate: crate::line_tilt(f1.axis_unit().get(), f2.axis_unit().get())
-                    + (t1.get() - t2.get()).abs(),
-                site: f2.origin(),
+                width: (c1.apex() - c2.apex()).norm(),
+                rate: crate::line_tilt(c1.axis(), c2.axis())
+                    + c1.slope().sine_from(c2.slope()).abs(),
+                site: c2.apex(),
             }),
             (
                 Surface::Torus {

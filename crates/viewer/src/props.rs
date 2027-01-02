@@ -140,7 +140,7 @@ use pncad::document::{
     RecipeNodeId, SlotId, SpokenVar, UnitSym, VarEnv, VarId, VarName, eval, eval_count, spoken_by,
 };
 use pncad::quantity::{
-    Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
+    AngleUnit, Decimal, LengthUnit, ONE, UnitDef, UnitQuantity, WrittenAngle, WrittenLength,
 };
 
 /// **Which way [`one_figure_length`] rounds**: the unit door's own
@@ -150,8 +150,8 @@ pub use pncad::quantity::Rounding;
 /// **`metres` written in `unit` at one significant figure**, rounded
 /// as `rounding` says, so a default a form inserts reads as a round
 /// number in the unit the person works in (`1 mm`, `0.04 in`). The one
-/// home of that rounding: a blend's size and a pattern row's spacing
-/// are written through it.
+/// home of that rounding, with [`one_figure_angle`] beside it: a blend's
+/// size and a pattern row's spacing are written through it.
 ///
 /// The figure is the exact number of the unit that `metres` is, rounded
 /// at one figure ([`UnitDef::decimal`]). [`Rounding::Up`]
@@ -177,32 +177,53 @@ pub fn one_figure_length(
 /// The length, in metres, [`one_figure_length`] writes; `metres` itself
 /// where that is not finite.
 pub fn one_figure(metres: f64, unit: LengthUnit, rounding: Rounding) -> f64 {
-    let row = unit.def();
-    if !metres.is_finite() {
-        return metres;
+    figure_in(metres, unit.def(), rounding)
+}
+
+/// **`radians` written in `unit` at one significant figure**, as
+/// [`one_figure_length`] writes a length: `2 deg`, `0.01 pi rad`.
+///
+/// # Errors
+///
+/// A value whose figure is not finite (the literal door's refusal).
+pub fn one_figure_angle(
+    radians: f64,
+    unit: AngleUnit,
+    rounding: Rounding,
+) -> Result<Formula, DimensionError> {
+    Formula::written_angle(WrittenAngle::canonical_in(
+        figure_in(radians, unit.def(), rounding),
+        unit,
+    ))
+}
+
+/// The canonical value of `value` at one figure of the unit `row`.
+fn figure_in(value: f64, row: UnitDef, rounding: Rounding) -> f64 {
+    if !value.is_finite() {
+        return value;
     }
     let figure = match rounding {
-        // The least figure whose length is at least `metres`: the one
+        // The least figure whose value is at least `value`: the one
         // below the exact number where that already reads back so.
         Rounding::Up => {
-            let below = row.decimal(metres, 1, Rounding::Down);
-            if row.canonical(&below) >= metres {
+            let below = row.decimal(value, 1, Rounding::Down);
+            if row.canonical(&below) >= value {
                 below
             } else {
-                row.decimal(metres, 1, Rounding::Up)
+                row.decimal(value, 1, Rounding::Up)
             }
         }
-        // The greatest figure whose length is at most `metres`: the one
+        // The greatest figure whose value is at most `value`: the one
         // above the exact number where that already reads back so.
         Rounding::Down => {
-            let above = row.decimal(metres, 1, Rounding::Up);
-            if row.canonical(&above) <= metres {
+            let above = row.decimal(value, 1, Rounding::Up);
+            if row.canonical(&above) <= value {
                 above
             } else {
-                row.decimal(metres, 1, Rounding::Down)
+                row.decimal(value, 1, Rounding::Down)
             }
         }
-        Rounding::Nearest => row.decimal(metres, 1, rounding),
+        Rounding::Nearest => row.decimal(value, 1, rounding),
     };
     row.canonical(&figure)
 }
@@ -896,9 +917,9 @@ impl SlotDriver {
             return Self::Literal;
         }
         let mut read: Vec<VarId> = Vec::new();
-        for (var, _) in refs {
-            if !read.contains(&var) {
-                read.push(var);
+        for held in refs {
+            if !read.contains(&held.var) {
+                read.push(held.var);
             }
         }
         Self::Expression {
@@ -1748,7 +1769,7 @@ pub fn shown_formula(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -
     let mut formula = doc.unparse(expr);
     let mut refs = Vec::new();
     expr.var_reads(&mut refs);
-    for (var, _) in refs {
+    for var in refs.into_iter().map(|read| read.var) {
         if doc.var_name(var).is_some() {
             continue;
         }
@@ -2014,8 +2035,9 @@ pub struct VariableRow {
 /// reads it (`Doc::written` replaces it by what it holds), so no door
 /// names it and a row for it would repeat every literal in the
 /// document. An anonymous index is not written away — a placement
-/// reads it as itself — so it has a row, spelled by its tag, for its
-/// doors to land on (`pane::properties::edit_doors`).
+/// reads it as itself — so it has a row, spelled as
+/// [`crate::nodes::UNNAMED_VARIABLE`], for its doors to land on
+/// (`pane::properties::edit_doors`).
 pub fn listed(doc: &Doc<ProfileProgram>, var: VarId) -> bool {
     let Some(held) = doc.var(var) else {
         return false;
@@ -2080,6 +2102,84 @@ pub struct SourceRow {
     pub body: String,
     /// The placements reading it.
     pub copies: usize,
+}
+
+/// **A table of threads or a thread's size**, as the variables pane lists
+/// it: what it is, in words. The pane shows it and edits neither.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThreadsRow {
+    /// The variable.
+    pub var: VarId,
+    /// Its name.
+    pub label: SpokenVar,
+    /// What it is: `23 threads, M1.6 to M24`; `M6 of threads: diameter
+    /// 6 mm, pitch 1 mm`, or in place of the lengths why it has none.
+    pub said: String,
+}
+
+/// Every table of threads and every thread's size, declaration order.
+pub fn threads_rows(doc: &Doc<ProfileProgram>) -> Vec<ThreadsRow> {
+    doc.var_ids()
+        .iter()
+        .filter_map(|&var| {
+            let def = doc.var(var)?.def();
+            let said = match (def.threads(), def.size()) {
+                (Some(table), _) => table_said(table),
+                (None, Some(def)) => size_said(doc, var, def),
+                (None, None) => return None,
+            };
+            Some(ThreadsRow {
+                var,
+                label: doc.spoken_var(var),
+                said,
+            })
+        })
+        .collect()
+}
+
+/// A table of threads in words.
+fn table_said(table: &pncad::document::ThreadTable) -> String {
+    match table.rows() {
+        [] => "no threads".to_owned(),
+        [one] => format!("1 thread, {}", one.name),
+        [first, .., last] => {
+            format!(
+                "{} threads, {} to {}",
+                table.rows().len(),
+                first.name,
+                last.name
+            )
+        }
+    }
+}
+
+/// The size `var`, defined by `def`, in words.
+fn size_said(doc: &Doc<ProfileProgram>, var: VarId, def: &pncad::document::SizeDef) -> String {
+    use pncad::document::{ThreadLength, ThreadSize};
+    let table = variable_label(doc, def.table());
+    let row = match def.size() {
+        ThreadSize::Row(name) => name,
+        ThreadSize::Written { diameter, pitch } => {
+            let (diameter, pitch) = (shown_formula(doc, diameter), shown_formula(doc, pitch));
+            return format!("diameter {diameter}, pitch {pitch}, of {table}");
+        }
+    };
+    let read = Expr::size_length(var, ThreadLength::Pitch);
+    let held = doc.var(def.table()).and_then(|held| held.def().threads());
+    let lengths = match evaluated(&read, Dimension::Length, doc.nominal_env()) {
+        Err(fault) => {
+            let speaker = pncad::document::Speaker::of(doc);
+            crate::nodes::said_in(doc, &pncad::document::Said(&fault, speaker).sentence())
+        }
+        Ok(_) => held
+            .and_then(|table| table.row(row))
+            .map_or_else(String::new, |row| {
+                let [diameter, pitch] = [row.diameter, row.pitch]
+                    .map(|length| shown_text(Some(length.unit().def()), length.meters()));
+                format!("diameter {diameter}, pitch {pitch}")
+            }),
+    };
+    format!("{row} of {table}: {lengths}")
 }
 
 /// Every NAMED source, declaration order: an anonymous one is its
@@ -2344,9 +2444,7 @@ pub fn slot_formula_edit(
 pub struct Offered {
     /// The variable accepting the offer makes the slot read.
     pub var: VarId,
-    /// How the offer names it: its name, or for an anonymous variable
-    /// the slot that reads it (`the depth of "base" (3fa9c1d2a0b1)`), as VR2
-    /// says an unnamed variable reads; its tag where no slot reads it.
+    /// How the offer names it ([`variable_label`]).
     pub label: String,
 }
 
@@ -2636,7 +2734,7 @@ pub fn slot_literal(
         .slot_expansion(node, slot)
         .ok_or_else(|| SlotUnitFault::NoExpression {
             node: crate::nodes::Named::of(doc, node),
-            slot,
+            called: slot_called(doc, node, slot),
         })?;
     // A display unit belongs to a LITERAL. An expression's value is
     // computed, so there is no authored notation to change — refused
@@ -2652,9 +2750,11 @@ pub fn slot_literal(
 }
 
 /// What `node`'s row of `slot` is called ([`Node::slot_label`]).
-fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
-    doc.node(node)
-        .map_or_else(|| slot.label(), |held| held.slot_label(slot))
+pub(crate) fn slot_called(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> String {
+    doc.node(node).map_or_else(
+        || slot.label(crate::sketch::ReadAs::Loops),
+        |held| held.slot_label(slot),
+    )
 }
 
 /// Why a display-unit change was refused.
@@ -2664,8 +2764,8 @@ pub enum SlotUnitFault {
     NoExpression {
         /// The node named, as the document held it.
         node: crate::nodes::Named,
-        /// The slot named.
-        slot: SlotId,
+        /// What its row calls the slot.
+        called: String,
     },
     /// The slot's expression is computed, so it has no authored
     /// notation to rewrite.
@@ -2687,12 +2787,8 @@ pub enum SlotUnitFault {
 impl core::fmt::Display for SlotUnitFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::NoExpression { node, slot } => {
-                write!(
-                    f,
-                    "{node} carries no expression in its {} slot",
-                    slot.label()
-                )
+            Self::NoExpression { node, called } => {
+                write!(f, "{node} carries no expression in its {called} slot")
             }
             Self::NotALiteral { node, called } => write!(
                 f,
@@ -2718,9 +2814,9 @@ impl SlotUnitFault {
     #[must_use]
     pub fn respoken(self, doc: &Doc<ProfileProgram>) -> Self {
         match self {
-            Self::NoExpression { node, slot } => Self::NoExpression {
+            Self::NoExpression { node, called } => Self::NoExpression {
                 node: node.respoken(doc),
-                slot,
+                called,
             },
             Self::NotALiteral { node, called } => Self::NotALiteral {
                 node: node.respoken(doc),

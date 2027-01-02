@@ -134,7 +134,7 @@ fn across<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<(LoopKey, FaceKe
 /// take; [`BlendError::BodyNotIntact`] for a body the walk cannot read.
 pub(super) fn plan<T: Decide>(
     body: &Body<T>,
-    consumed: &Consumed<T>,
+    consumed: &Consumed,
 ) -> Result<Vec<Feature>, BlendError> {
     let refuse = || consumed.refusal.clone();
     let mut faces: Vec<FaceKey> = consumed.read.iter().map(|(f, _)| *f).collect();
@@ -409,6 +409,9 @@ pub(super) fn consume<T: Decide + topo::AtRestPolicy>(
             "a consumed feature's cap has no outer cycle",
         ));
     };
+    // The merge takes a lone ring out in one step (`topo`'s
+    // `delete_lone_ring`), which is not public. The bridge does as well
+    // here: the cap is always a plane, and holds the line.
     let strut = body
         .mekr_chord(MekrSite::EmptyRing { target, ring }, tol)
         .map_err(|e| op("consumed feature strut mekr", e))?;
