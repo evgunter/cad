@@ -1836,8 +1836,8 @@ one's outside just touches the other's inside, since something there is exactly
   (`MovedFacesMeet`, `topo/src/faces_moved_apart.rs`). Two that are not read,
   one of them a spline or the pair not decided, refuse too where a rim of one
   passed the other's on the way, or is not shown not to have
-  (`MovedFacesUnread`): each rim is read on the way in the mean of its old place
-  and its new one, which is where a wall that is ruled along the move is cut.
+  (`MovedFacesUnread`): each rim is followed on its face and on the moved wall,
+  as both are at each time of the move.
   *Not yet*: two that are not read and have no rim on one moved wall are served
   (`work/newverbs/an-offset-passes-by-the-faces-it-cannot-show-apart.md`).
 

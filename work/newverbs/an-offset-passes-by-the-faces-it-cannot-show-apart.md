@@ -12,9 +12,9 @@ The public offset doors read the faces of what they made against each other
 (`crates/topo/src/faces_moved_apart.rs`), as a draft does. A draft refuses
 unless every pair is shown to meet only where it is joined. An offset
 refuses only a pair that is shown to cross
-(`ReplaceFaceError::MovedFacesMeet`), and passes the others by, unless they
-share no edge and a rim of one passed the other's on the wall that moved, or is
-not shown not to have (`MovedFacesUnread`):
+(`ReplaceFaceError::MovedFacesMeet`), and passes the others by, unless a
+rim of one passed the other's on the wall that moved, or is not shown not to
+have (`MovedFacesUnread`):
 
 - a pair with a spline or fitted face, which is not asked. One such pair
   costs the engine up to 17 s, and none of the suite's answered that it
