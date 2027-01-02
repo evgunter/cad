@@ -27,6 +27,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::cap_rims::{chart_counts, description, face_across, face_edges};
+use crate::common::k_rows::eps_at_k;
 use geom_brep::{
     DihedralClass, EdgeDescription, MustCarryVerdict, classify_dihedral, must_carry_over_edge,
 };
@@ -118,7 +119,7 @@ fn rule_verdict(body: &Body<f64>, cap: FaceKey, edge: EdgeKey) -> MustCarryVerdi
 fn assert_every_cap_rim_transverse(name: &str, built: &Extruded<f64>) {
     let body = &built.body;
     let mut rims = 0usize;
-    for cap in [built.bottom, built.top] {
+    for cap in [built.regions[0].bottom, built.regions[0].top] {
         for edge in face_edges(body, cap) {
             rims += 1;
             let desc = description(body, edge);
@@ -434,7 +435,7 @@ fn every_wall_is_ruled_in_the_vector() {
 fn print_the_arm_at_a_small_k() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
-    println!("KPROBE k={k}");
+    println!("KPROBE k={k} eps={eps:e}");
     let w = Vec3::new(eps, 0.0, k * eps);
     // The short rim's arm, in units of the smallest the profile door
     // admits.
@@ -467,7 +468,7 @@ fn print_the_arm_at_a_small_k() {
             // the premise the smooth arm's comment states. This pins
             // the rule's answer on them, not that the arm asks it.
             let mut under_determined = 0usize;
-            for cap in [built.bottom, built.top] {
+            for cap in [built.regions[0].bottom, built.regions[0].top] {
                 for edge in face_edges(&built.body, cap) {
                     if matches!(
                         description(&built.body, edge),
@@ -508,16 +509,18 @@ fn at_k(k: &str, arm_factor: &str) -> String {
         Some((_, m)) => format!("{m}::print_the_arm_at_a_small_k"),
         None => "print_the_arm_at_a_small_k".to_string(),
     };
+    let eps = eps_at_k(k);
     let out = std::process::Command::new(&exe)
         .args([probe.as_str(), "--ignored", "--exact", "--nocapture"])
         .env("CAD_AMBIGUITY_K", k)
+        .env("CAD_TOLERANCE_EPS", &eps)
         .env("H6_ARM_FACTOR", arm_factor)
         .output()
         .expect("the re-exec runs");
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
-        text.contains(&format!("KPROBE k={k}")),
-        "K = {k} did not reach the child process:\n{text}",
+        text.contains(&format!("KPROBE k={k} eps={eps}\n")),
+        "K = {k} at ε = {eps} did not reach the child process:\n{text}",
     );
     text
 }
@@ -531,8 +534,7 @@ fn at_k(k: &str, arm_factor: &str) -> String {
 /// extrusion's height, which the gate decides past `K·ε`: at K = 2.1 and
 /// at K = 3 this body — that tilt at the least height, on the shortest
 /// admitted arm — builds with every cap rim `Intersection` and is valid
-/// at rest. (At the least ε the K = 2.1 child lacks the headroom and runs
-/// at the default ε.)
+/// at rest. (Each child runs at an ε its own K admits: [`eps_at_k`].)
 #[test]
 fn every_cap_rim_is_transverse_near_ks_floor() {
     for k in ["2.1", "3"] {

@@ -130,3 +130,18 @@ Rows: `ladder::agreeing_rows::a_poisoned_reading_in_a_kept_rung_keeps_no_other_f
 in the fast set, red without the cure. `agreeing_ladder_members_fuzz::poisoned`
 holds each box to its members and its own `f64` witness. The rods themselves, in `sweep`'s
 `two_round_rods_that_cross`, take 5.6 s a union and are in the slow set.
+
+## The table's poses at the least ε and near it (2026-12-29)
+
+Through Python, on main of 2026-12-26 with the cure, the document and the process
+both at the ε named: the six Booleans of the first pose, the 25 rolls, ten rolls of
+one rod by 0.001° to 5°, the second radius from 0.30 to 0.59 and 0.599, the 31
+heights, and the 60 random pairs at roll 0. That is 160 poses.
+
+| ε | Build | Volumes off the closed form |
+|---|---|---|
+| 1e-10 | 160 of 160 | none by more than the 1e-6 that is printed |
+| 2e-12 | 160 of 160 | the same |
+
+The table's other rows were not run again here: the radii from 0.02 to 0.29, 0.6 with
+0.6, the 100 turned pairs, and the ε of 1e-6 to 1e-8 through Python.

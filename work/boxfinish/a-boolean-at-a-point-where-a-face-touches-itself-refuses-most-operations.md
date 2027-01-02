@@ -2,8 +2,10 @@
 id: a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations
 kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2027-01-02
+pr: 11904
 priority: P1
 cost: H
 branch: boxfinish/the-arcs-of-a-face-at-a-point
@@ -123,8 +125,20 @@ the same to the byte. What still refuses:
 The counts can be taken again from the branch `probe/self-touching-faces`
 (`probe/self-touch/README.md`: family `six`, seeds 0 to 4000).
 
-**Left here**: `vtxfac::cone_classes`, which classes an edge by the whole
-corner.
+## Closed (2027-01-02): no boolean leaves such a face any more
 
-**Done when** `cone_classes` reads the arcs too, and the count of edges read
-`On` that are `In` is none.
+PR 12180 divides a plane's face that its boundary cuts apart at a point
+(`crates/topo/src/boolean/cut_apart.rs`). Each corner there is then one face's
+own, and `vtxfac::cone_classes` classes an edge by what the face holds.
+
+Every edge classed on main at f563aab9b16, against where the other solid holds a
+point just along it: none wrong in the families `cone`, `spin`, `shear`, `three`,
+`pair`, `fan3`, `horn`, `along` and `thrice`, about 300,000 classes. In `through` 9
+read `On` that are inside, and in `rod` 36 that are outside: edges that part from a
+face only by their bend, and a row of their own
+([row](../pointlink/an-edge-that-parts-from-a-face-one-order-down-can-be-classed-on-it.md)).
+
+PR 11904 had built the other cure, corners cut where the face's arcs end. On that
+main it cuts no corner in 17 drawn families and the 3,782 documents above, so it did
+not land. What no boolean has divided is left to
+[a row of its own](../pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md).

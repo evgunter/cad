@@ -831,6 +831,43 @@ fn a_path_in_band_hands_the_side_to_the_width() {
     );
 }
 
+/// **A ring a cut leaves on neither side refuses**
+/// ([`ChordJoiner::home_after_cut`]): the wall cut beside its own side, along
+/// that ruling, with a strut standing on it. One clear of the cut stays.
+/// *Breaks if* a ring no reading places is left where it was.
+#[test]
+fn a_ring_on_the_line_of_a_cut_refuses() {
+    for (u, on) in [(0.5, false), (1.2, true)] {
+        let mut body = Body::<f64>::new();
+        let frame = CylFrame::canonical(1.0);
+        let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+        let ring = ring_at(&mut body, face, at(u, 0.3), &[at(u, 0.7)]);
+        let outer = body.get_face(face).unwrap().outer;
+        let from = |p| {
+            let corner = vertex_at(&body, p);
+            let starts = |&he: &HalfEdgeKey| body.get_half_edge(he).unwrap().start == corner;
+            let halves = body.loop_halves(outer).unwrap();
+            halves.into_iter().find(starts).unwrap()
+        };
+        let site = MefSite::Chords {
+            he1: from(at(1.2, 0.0)),
+            he2: from(at(1.2, 1.0)),
+        };
+        let cut = body.mef_chord(site, tol()).unwrap();
+        let minted = (cut.face, cut.edge);
+        let homed = ChordJoiner::home_after_cut(&mut body, face, minted, band(), tol());
+        if on {
+            assert!(
+                matches!(homed, Err(JoinError::RingHomingAmbiguous { ring: named }) if named == ring),
+                "{homed:?}"
+            );
+        } else {
+            assert_eq!(homed.unwrap(), cut.face);
+            assert_eq!(body.get_loop(ring).unwrap().face, face);
+        }
+    }
+}
+
 /// **An island bounded by spline edges re-homes its bystanders as
 /// membership in the ball says** (a counterexample search: every sampled
 /// bystander, the side the ball gives or a typed refusal). The wall of
@@ -996,6 +1033,7 @@ fn node_chord(
         // The unit wall's radius, the scale its sections turn on.
         lever: geom_core::Lever::curvature_radius(1.0),
         nodes,
+        joints: geom_brep::EndJoints::none(),
     };
     let leave = Departure {
         dir,
@@ -1480,14 +1518,93 @@ fn a_rings_side_is_all_that_its_record_holds() {
         let open = boxed(0.0, 0.2, thin);
         assert!(open.2 > 0, "{thin}: {open:?}");
     }
-    let says = [
+}
+
+/// **Each answer on a ring's side is said apart from the others, and each
+/// decision it is said by has words** ([`crate::decision_words`]), for a side
+/// that turns between a leaf and its witness.
+#[test]
+fn each_answer_on_a_rings_side_is_said_apart_and_in_words() {
+    let answers = [
         RingSide::In,
         RingSide::Out,
         RingSide::Unsaid,
         RingSide::Tied,
-    ]
-    .map(Answer::says);
+    ];
+    let says = answers.map(Answer::says);
     for (at, one) in says.iter().enumerate() {
         assert!(!says[..at].contains(one), "{one:?} is said twice");
+    }
+    for read in [RingPathRead::RingSide, RingPathRead::RingTied] {
+        assert!(crate::decision_words(read.erased()).is_some(), "{read:?}");
+    }
+}
+
+/// **A periodic spline bounds a region of a round wall wherever its span
+/// starts**: a loop on the unit cylinder run once round from the carrier's seam, and
+/// past it from elsewhere. Every path that answers, from points inside the loop and
+/// out of it, says which they are, and one answers for each point.
+/// *Breaks if* a wall's reader takes clamped splines alone, or reads the carrier's own
+/// domain for the edge's span.
+#[test]
+fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
+    let (half_turn, half_height) = (0.5, 0.35);
+    let ring: Vec<_> = (0..512)
+        .map(|i| {
+            let (sin, cos) = (core::f64::consts::TAU * f64::from(i) / 512.0).sin_cos();
+            at(half_turn * cos, half_height * sin)
+        })
+        .collect();
+    let round = geom::PeriodicNurbs3::interpolate(&ring).unwrap();
+    let turn = round.period();
+    let carrier = geom::Curve3::Periodic(std::sync::Arc::new(round));
+    // An arc is read on a wall that it lies on to within the band, whatever ε the
+    // run is at, and an interpolated loop stands this far off.
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    for i in 0..2048 {
+        let p = carrier.eval(turn * f64::from(i) / 2048.0);
+        assert!(
+            (p.x.hypot(p.y) - 1.0).abs() < 1e-10,
+            "the loop is on the wall"
+        );
+    }
+    let surface = geom::Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture_at(1.0, tol()),
+    };
+    for from in [0.0, 0.37 * turn] {
+        let (t0, t1) = (from, from + turn);
+        let wall = RingWall::of(&surface).unwrap().into_owned();
+        let arc = wall.certified_arc(CertifiedArc::unproven(&carrier, (t0, t1)), band);
+        let arcs: std::sync::Arc<[_]> = [arc.unwrap()].into();
+        let arriving = |share: f64| IslandReading {
+            wall: wall.clone(),
+            arcs: arcs.clone(),
+            arrives_on: 0,
+            q: carrier.eval(from + share * turn),
+            sense: geom_brep::FaceSense::ALONG,
+            travel: carrier.deriv(from + share * turn) * turn,
+        };
+        for (u, v) in [(0.1, 0.05), (0.3, -0.1), (0.9, 0.2), (-0.3, 0.6)] {
+            let inside = (u / half_turn).powi(2) + (v / half_height).powi(2) < 1.0;
+            // The first place that a path to answers from, as the join asks them.
+            let said = [0.5, 0.23, 0.77]
+                .into_iter()
+                .map(|share| {
+                    let island = arriving(share);
+                    let paths = island.wall.carrier.paths((at(u, v), island.q), band);
+                    let read = |path| island.read(path, band).ok().flatten();
+                    paths.unwrap().into_iter().filter_map(read).collect()
+                })
+                .find(|said: &Vec<Sign>| !said.is_empty())
+                .unwrap_or_default();
+            // The loop runs counterclockwise about the wall's outward normal, so
+            // its inside is on its left.
+            assert!(!said.is_empty(), "from {from}, ({u}, {v}): a path answers");
+            assert!(
+                said.iter().all(|s| (*s == Sign::Negative) == inside),
+                "from {from}, ({u}, {v}): inside {inside}, said {said:?}"
+            );
+        }
     }
 }

@@ -9,6 +9,11 @@ DL3 follow from two facts: its value channel **is** the plain `T` run,
 bit for bit; and a derivative is no evidence about a body. DL4 to DL6
 are rules of the certified lanes that a dual is kept out of.
 
+*Not yet:* the area of a spheroid's face cut aslant is the certified
+quadrature's at the base scalar and another rule's at a dual, so the two agree
+and not bit for bit
+(`work/ovoid/a-dual-reads-a-spheroid-face-cut-aslant-by-another-rule-than-its-base.md`).
+
 ## DL1 — A dual never certifies
 
 Permanently, not until someone needs it. It transports tangents, in a
@@ -18,6 +23,14 @@ derivatives (`Dual<Interval>`, E5's bounds and E7's pruning). Neither
 asks it to prove anything, so `CertifiedEnclosure` has no `Dual` impl.
 What is certified in a dual build is the base body each finish copies
 out (DL3), by the base scalar's own gate.
+
+*Not yet:* an enclosure of a derivative leaves out what the rule over a
+spheroid face's edges misses
+(`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`),
+what an edge off its sphere moves a sphere face's rates by
+(`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`),
+and what corners that part move either's by
+(`work/nearpoint/a-loop-whose-corners-part-has-a-rate-that-its-enclosure-misses.md`).
 
 ## DL2 — A content key feeds both channels
 

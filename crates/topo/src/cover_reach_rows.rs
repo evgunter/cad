@@ -1,7 +1,7 @@
 //! **The face reaches read the face's cover**: rows a reading of the
 //! boundary alone fails ([`super::face_reach_from`],
 //! [`super::face_range_along`], [`super::axial_range`],
-//! [`super::cone_face_reach`]), and a ruled face with no bounding loop.
+//! [`super::cone_region_reach`]), and a ruled face with no bounding loop.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -109,8 +109,10 @@ fn a_cone_cap_holding_its_apex_reaches_it_along_the_axis() {
         "the cap's window from its apex is [{lo}, {hi}], not [0, 1]"
     );
     let rim = Point3::new(0.5_f64.tan(), 0.0, 1.0);
+    let cover = super::face_cover(&body, face, band()).unwrap();
+    let lever = geom_brep::ExtentBall::of_cover_from(Some(&cover), rim).lever();
     let geom_brep::Reach::Face { below, .. } =
-        super::cone_face_reach(&body, face, rim, (&cone, None), band()).unwrap()
+        super::cone_region_reach(&cover, rim, (&cone, None), lever)
     else {
         panic!("a cone face's reach is a face's")
     };
@@ -394,6 +396,44 @@ fn a_vertex_past_a_cones_apex_is_in_the_cover_built_over_it() {
         let (near, _) = (built.cover).distance_range(&geom::cover::Site::Point(across));
         assert!(near <= band().zero(), "{part}: {near:e} off its own cover");
     }
+}
+
+/// **A cone face with a vertex at its apex is read without its loop's lift**:
+/// the vertex alone says the apex may lie outside the hull, and a lift decides
+/// every joint of a loop, at the cost of its pcurves. The cap's rim vertex is
+/// put at the apex, and all that is asked is whether the vertex is there. Off
+/// the apex the lift is read: the rim winds round the apex once, and no hull of
+/// it holds the apex either. Red where the lift is read first; the face has one
+/// loop, so the row does not say in which order several are read.
+#[test]
+fn a_cone_face_with_its_vertex_at_the_apex_reads_no_lift() {
+    let (mut body, cap) = crate::test_support_fixtures::cone_cap(0.5, 1.0, Tol::witness());
+    let cone = body.proven_face(cap).surface().unwrap().clone();
+    let read = |body: &crate::Body<f64>| {
+        let (may_miss, log) = geom_core::k_stats::detached(|| {
+            super::cone_hull_may_miss_apex(body, cap, &cone, band())
+        });
+        (may_miss, log.recorded().clone())
+    };
+    let at_the_apex = geom_brep::chart_singularity::ChartSingularityRead::AtVertex.erased();
+
+    let (may_miss, off) = read(&body);
+    assert!(may_miss, "the cap's rim winds round its apex once");
+    assert!(
+        off.verdicts.iter().any(|v| v.predicate != at_the_apex),
+        "the fixture: a vertex off the apex leaves the answer to the lift"
+    );
+
+    let key = body.vertices.keys().next().unwrap();
+    body.vertices[key].point = body.points.insert(Point3::origin());
+    let (may_miss, on) = read(&body);
+    assert!(may_miss, "a loop through the apex");
+    assert!(on.escalations.is_empty());
+    assert!(
+        on.verdicts.len() == 1 && on.verdicts[0].predicate == at_the_apex,
+        "asked of a vertex at the apex: {:?}",
+        on.verdicts
+    );
 }
 
 /// **A point that may stand off a minted face's surface leaves its question

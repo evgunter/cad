@@ -23,6 +23,10 @@
 //!   all along, what is still to be joined to it says its side
 //!   ([`side_of_what_is_to_come`]).
 //!
+//! A third reader asks a construction site's question with no placement to read:
+//! on a curved face the side of a run is read by paths to its edges
+//! (`chord_join`'s `path_ring_side`, under `RingPathRead::RingSide`).
+//!
 //! Ordering two loops already known nested (the inner of a concentric
 //! pair, a hole whose outline is disjoint from it by proof) is not
 //! containment and is not read here: one point settles it at its site.

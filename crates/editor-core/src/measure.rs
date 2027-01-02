@@ -570,17 +570,20 @@ impl From<AssertionRelation> for BoundShape {
 }
 
 /// **What an [`Assertion`](crate::Node::Assertion) claims** (E10, E3's
-/// clearance amendment): a relation between a scalar variable and a
-/// bound, or a clearance between two seats bounded below, above or both.
+/// clearance amendment, DRAFT-DESIGN DR6): a relation between a scalar
+/// variable and a bound, a clearance between two seats bounded below,
+/// above or both, that a body releases along a pull, or that faces have
+/// a least draft.
 ///
-/// The two are one node kind because they are one thing to every
+/// They are one node kind because they are one thing to every
 /// reader but the evaluator: a report-only verdict that checks and
 /// never places. A band is a clearance's alone, so the type admits it
 /// nowhere else.
 ///
 /// **On the wire a claim's fields are the node's** (`ClaimWire`): a
-/// value claim reads `{value, bound, relation}` and a clearance `{a, b,
-/// bounds}`, read in one pass with no variant tried and abandoned.
+/// value claim reads `{value, bound, relation}`, a clearance `{a, b,
+/// bounds}`, a release `{body, pull}` and a least draft `{faces, pull,
+/// angle}`, read in one pass with no variant tried and abandoned.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "ClaimWire<S>", into = "ClaimWire<S>")]
 #[serde(bound(serialize = "", deserialize = ""))]
@@ -612,14 +615,41 @@ pub enum Claim<S: crate::expr::Slot = crate::VarId> {
         /// The bounds, each a length.
         bounds: ClearanceBounds<S>,
     },
+    /// **`body` releases along `pull`** (DRAFT-DESIGN DR6): some mould in
+    /// two parts, opening along it, lets the body go. It has no bound: it
+    /// holds where no part of the body overhangs another by more than ε
+    /// ([`topo::releases_along`]).
+    Releases {
+        /// The body: a `Body` read.
+        body: S::Read,
+        /// The direction it is pulled in, read as a draft's own is
+        /// ([`crate::Node::Draft`]). Which way along it does not change
+        /// whether the body releases, and can change whether that is
+        /// decided.
+        pull: crate::pose::RoleRead<S::Read>,
+    },
+    /// **`faces` lean from `pull` by at least `angle` at every point**
+    /// (DRAFT-DESIGN DR6, [`topo::least_draft`]).
+    LeastDraft {
+        /// The faces ([`crate::OperandSlot::Leaning`]): a `Faces` read, or
+        /// a `Body` for all of its faces.
+        faces: S::Read,
+        /// The direction they are pulled in, as [`Self::Releases`]'s.
+        pull: crate::pose::RoleRead<S::Read>,
+        /// The angle asked ([`crate::SlotId::LeastDraft`], Angle), the
+        /// quantity a draft's angle is.
+        angle: S,
+    },
 }
 
 impl<S: crate::expr::Slot> Claim<S> {
-    /// **How the claim bounds what it checks** ([`BoundShape`]).
-    pub fn shape(&self) -> BoundShape {
+    /// **How the claim bounds what it checks** ([`BoundShape`]); `None`
+    /// for one that has no choice of bound.
+    pub fn shape(&self) -> Option<BoundShape> {
         match self {
-            Self::Value { relation, .. } => (*relation).into(),
-            Self::Clearance { bounds, .. } => bounds.shape(),
+            Self::Value { relation, .. } => Some((*relation).into()),
+            Self::Clearance { bounds, .. } => Some(bounds.shape()),
+            Self::Releases { .. } | Self::LeastDraft { .. } => None,
         }
     }
 
@@ -628,16 +658,18 @@ impl<S: crate::expr::Slot> Claim<S> {
     pub(crate) fn payload(&self) -> Option<&S> {
         match self {
             Self::Value { value, .. } => Some(value),
-            Self::Clearance { .. } => None,
+            Self::Clearance { .. } | Self::Releases { .. } | Self::LeastDraft { .. } => None,
         }
     }
 
     /// The claim's expressions in their one order: a value claim's value
-    /// then bound, a clearance's bounds low to high.
+    /// then bound, a clearance's bounds low to high, a least draft's angle.
     pub fn exprs(&self) -> Vec<&S> {
         match self {
             Self::Value { value, bound, .. } => vec![value, bound],
             Self::Clearance { bounds, .. } => bounds.exprs(),
+            Self::Releases { .. } => Vec::new(),
+            Self::LeastDraft { angle, .. } => vec![angle],
         }
     }
 
@@ -646,6 +678,8 @@ impl<S: crate::expr::Slot> Claim<S> {
         match self {
             Self::Value { value, bound, .. } => vec![value, bound],
             Self::Clearance { bounds, .. } => bounds.exprs_mut(),
+            Self::Releases { .. } => Vec::new(),
+            Self::LeastDraft { angle, .. } => vec![angle],
         }
     }
 
@@ -675,13 +709,22 @@ impl<S: crate::expr::Slot> Claim<S> {
                 b: read(crate::OperandSlot::Cleared(1), b)?,
                 bounds: bounds.try_map(&mut f)?,
             },
+            Self::Releases { body, pull } => Claim::Releases {
+                body: read(crate::OperandSlot::Released, body)?,
+                pull: pull.try_map(|r| read(crate::OperandSlot::Pull, r))?,
+            },
+            Self::LeastDraft { faces, pull, angle } => Claim::LeastDraft {
+                faces: read(crate::OperandSlot::Leaning, faces)?,
+                pull: pull.try_map(|r| read(crate::OperandSlot::Pull, r))?,
+                angle: f(angle)?,
+            },
         })
     }
 }
 
-/// **A [`Claim`] as the wire spells it**: every field either claim
-/// carries, each present for its own claim and absent for the other, so
-/// one pass reads either and a mix refuses by name.
+/// **A [`Claim`] as the wire spells it**: every field any claim
+/// carries, each present for its own claim and absent for the others, so
+/// one pass reads each and a mix refuses by name.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(bound(serialize = "", deserialize = ""))]
@@ -698,6 +741,32 @@ pub(crate) struct ClaimWire<S: crate::expr::Slot> {
     b: Option<S::Read>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bounds: Option<ClearanceBounds<S>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    body: Option<S::Read>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    faces: Option<S::Read>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pull: Option<crate::pose::RoleRead<S::Read>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    angle: Option<S>,
+}
+
+impl<S: crate::expr::Slot> ClaimWire<S> {
+    /// No field present: what each claim's own fields are written over.
+    fn blank() -> Self {
+        Self {
+            value: None,
+            bound: None,
+            relation: None,
+            a: None,
+            b: None,
+            bounds: None,
+            body: None,
+            faces: None,
+            pull: None,
+            angle: None,
+        }
+    }
 }
 
 impl<S: crate::expr::Slot> From<Claim<S>> for ClaimWire<S> {
@@ -711,17 +780,24 @@ impl<S: crate::expr::Slot> From<Claim<S>> for ClaimWire<S> {
                 value: Some(value),
                 bound: Some(bound),
                 relation: Some(relation),
-                a: None,
-                b: None,
-                bounds: None,
+                ..Self::blank()
             },
             Claim::Clearance { a, b, bounds } => Self {
-                value: None,
-                bound: None,
-                relation: None,
                 a: Some(a),
                 b: Some(b),
                 bounds: Some(bounds),
+                ..Self::blank()
+            },
+            Claim::Releases { body, pull } => Self {
+                body: Some(body),
+                pull: Some(pull),
+                ..Self::blank()
+            },
+            Claim::LeastDraft { faces, pull, angle } => Self {
+                faces: Some(faces),
+                pull: Some(pull),
+                angle: Some(angle),
+                ..Self::blank()
             },
         }
     }
@@ -739,6 +815,10 @@ impl<S: crate::expr::Slot> TryFrom<ClaimWire<S>> for Claim<S> {
                 a: None,
                 b: None,
                 bounds: None,
+                body: None,
+                faces: None,
+                pull: None,
+                angle: None,
             } => Ok(Claim::Value {
                 value,
                 bound,
@@ -751,10 +831,39 @@ impl<S: crate::expr::Slot> TryFrom<ClaimWire<S>> for Claim<S> {
                 a: Some(a),
                 b: Some(b),
                 bounds: Some(bounds),
+                body: None,
+                faces: None,
+                pull: None,
+                angle: None,
             } => Ok(Claim::Clearance { a, b, bounds }),
+            ClaimWire {
+                value: None,
+                bound: None,
+                relation: None,
+                a: None,
+                b: None,
+                bounds: None,
+                body: Some(body),
+                faces: None,
+                pull: Some(pull),
+                angle: None,
+            } => Ok(Claim::Releases { body, pull }),
+            ClaimWire {
+                value: None,
+                bound: None,
+                relation: None,
+                a: None,
+                b: None,
+                bounds: None,
+                body: None,
+                faces: Some(faces),
+                pull: Some(pull),
+                angle: Some(angle),
+            } => Ok(Claim::LeastDraft { faces, pull, angle }),
             _ => Err(
-                "an assertion carries `value`, `bound` and `relation`, or a clearance's \
-                      `a`, `b` and `bounds`, and nothing of the other"
+                "an assertion carries `value`, `bound` and `relation`, a clearance's `a`, `b` \
+                 and `bounds`, a release's `body` and `pull`, or a least draft's `faces`, `pull` \
+                 and `angle`, and nothing of another"
                     .to_owned(),
             ),
         }
@@ -1032,6 +1141,12 @@ pub enum AssertionVerdict<T> {
     /// certify, that third state names the lane that can
     /// ([`crate::clearance::ClearanceRefusal::NeedsCertifyingLane`]).
     Clearance(Box<crate::clearance::ClearanceReport>),
+    /// **Whether the body releases** ([`Claim::Releases`]), as the kernel
+    /// answers it.
+    Releases(Box<crate::mould::ReleaseVerdict>),
+    /// **Whether the faces have the draft** ([`Claim::LeastDraft`]), as
+    /// the kernel answers it.
+    LeastDraft(Box<crate::mould::DraftVerdict>),
 }
 
 impl<T> AssertionVerdict<T> {
@@ -1050,6 +1165,8 @@ impl<T> AssertionVerdict<T> {
             },
             Self::Unevaluated { reason } => AssertionVerdict::Unevaluated { reason },
             Self::Clearance(report) => AssertionVerdict::Clearance(report),
+            Self::Releases(verdict) => AssertionVerdict::Releases(verdict),
+            Self::LeastDraft(verdict) => AssertionVerdict::LeastDraft(verdict),
         }
     }
 }
@@ -1108,6 +1225,17 @@ impl UnevaluatedReason {
 
 geom_brep::ended_by_write!(UnevaluatedReason);
 
+/// **The word for a verdict's state**, whatever it is a verdict on: what a
+/// claim that holds and one that fails are called, and `open`, each claim's
+/// own word for having no verdict.
+pub(crate) fn state_label(holds: Option<bool>, open: &'static str) -> &'static str {
+    match holds {
+        Some(true) => "Holds",
+        Some(false) => "Violated",
+        None => open,
+    }
+}
+
 impl<T> AssertionVerdict<T> {
     /// Does the assertion hold? `None` when there is no verdict — the
     /// three states stay three at every reader, so nothing collapses
@@ -1118,16 +1246,20 @@ impl<T> AssertionVerdict<T> {
             Self::Violated { .. } => Some(false),
             Self::Unevaluated { .. } => None,
             Self::Clearance(report) => report.verdict().holds(),
+            Self::Releases(verdict) => verdict.holds(),
+            Self::LeastDraft(verdict) => verdict.holds(),
         }
     }
 
     /// The verdict's state as a word, for reports.
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Holds { .. } => "Holds",
-            Self::Violated { .. } => "Violated",
-            Self::Unevaluated { .. } => "Unevaluated",
+            Self::Holds { .. } | Self::Violated { .. } | Self::Unevaluated { .. } => {
+                state_label(self.holds(), "Unevaluated")
+            }
             Self::Clearance(report) => report.verdict().label(),
+            Self::Releases(verdict) => verdict.label(),
+            Self::LeastDraft(verdict) => verdict.label(),
         }
     }
 }

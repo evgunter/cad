@@ -19,8 +19,7 @@ use crate::common;
 
 use geom_core::{Tol, Vec2, WorkAllowance};
 use topo::{
-    AtRestBody, Body, FaceKey, ShellDoor, ShellError, Shelled, ValidationError, mass_properties,
-    shell,
+    AtRestBody, Body, ShellDoor, ShellError, Shelled, ValidationError, mass_properties, shell,
 };
 
 /// What every shell door answers at `f64`.
@@ -28,11 +27,11 @@ type Answer = Result<Shelled<f64>, ShellError<f64>>;
 /// The sealed door's operand type at a certifying scalar.
 const _: fn(&AtRestBody<f64>, f64, Tol, WorkAllowance) -> Answer = shell::<AtRestBody<f64>>;
 /// The opened door's.
-const _: fn(&AtRestBody<f64>, f64, &[FaceKey], Tol, WorkAllowance) -> Answer =
+const _: fn(&AtRestBody<f64>, f64, &topo::Opening, Tol, WorkAllowance) -> Answer =
     topo::shell_open::<AtRestBody<f64>>;
 /// The seat's door, which hands its operand to `shell_open`.
 type Door = ShellDoor<f64>;
-type Open = fn(Door, &AtRestBody<f64>, f64, &[FaceKey], Tol, WorkAllowance) -> Answer;
+type Open = fn(Door, &AtRestBody<f64>, f64, Option<&topo::Opening>, Tol, WorkAllowance) -> Answer;
 const _: Open = <Door as topo::ShellDoorOf<f64>>::open;
 
 /// The triangle (0,0), 80°, 190° on the unit circle, counterclockwise

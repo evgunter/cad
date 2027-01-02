@@ -2,10 +2,12 @@
 id: limb-three-reads-no-margin-on-a-long-near-parallel-cylinder-arc
 kind: issue
 title: Limb 3's one-arc walk reads no margin on a 2 m, nearly parallel cylinder arc, so two 1 mm rods 3e-7 rad apart over a 1 m region refuse TubeNotOneArc after the ruling sweep counts them
-status: open
+status: closed
 opened: 2026-11-02
 priority: P2
 cost: H
+closed: 2026-12-25
+pr: 11224
 ---
 
 
@@ -15,7 +17,7 @@ Filed by the SECTARMS cylinder × cylinder ruling-sweep lane (branch
 ## What
 
 `crates/geom-brep/tests/cylinder_pair_section.rs`
-`thin_rods_read_crossing_at_the_region_and_refuse_typed`: two 1 mm rods,
+`thin_rods_read_crossing_at_the_region_and_carry` (then `…_and_refuse_typed`): two 1 mm rods,
 axes `5e-4` apart, tilted `0.3·ε/r` (3e-7 rad at ε 1e-9), over a region
 of radius 1 m about the origin. Since the ruling sweep
 (`geom_brep::pair_section::ruling`) the section is counted without any
@@ -47,3 +49,4 @@ that shape (the chain's length over its tube radius) rather than an
 unreadable margin. The row re-pins at a carry when it lands.
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
+- 2026-12-25 — closed by PR 11224. Limb 3 boxed each span by its B-spline window, which holds control points of the spans beside it, so on spans this long its boxes were long against the tube. It boxes a span by its own Bézier points now, both arcs prove one arc at 1e-6 and 1e-9, and the row asks for the carry.

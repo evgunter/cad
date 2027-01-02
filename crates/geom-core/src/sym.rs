@@ -977,7 +977,7 @@ mod question;
 /// coefficients are, the integer under it, and the bound they are
 /// frozen at.
 #[path = "sym/rational.rs"]
-mod rational;
+pub(crate) mod rational;
 /// The shape report — the instrument that says, per decide site that
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
@@ -3807,8 +3807,8 @@ pub fn table() -> Option<u64> {
 /// it proves nothing, and nothing built over it is shared), so
 /// whatever keeps a `Sym` value across calls reads this
 /// before it serves one: [`decisions_are_thread_portable`] does, and so
-/// does the NURBS speed meter's memo, which serves and fills only while
-/// it is false.
+/// do `geom`'s memos of a spline's readings and of a cover's, which serve
+/// and fill only while it is false.
 #[must_use]
 pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())
@@ -6217,6 +6217,10 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_cross_of_units(u, v)
     }
 
+    fn meet_of_planes(normals: [[Self; 3]; 3], sides: [Self; 3]) -> [Self; 3] {
+        Self::posed_meet_of_planes(normals, sides)
+    }
+
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2] {
         Self::posed_quartic(p, q_hat, s)
     }
@@ -6299,8 +6303,10 @@ impl<T: Real> Real for Sym<T> {
     /// Opaque: a remainder is no function of its bound. So the read door
     /// cannot narrow it afterwards, and the bound is read through the door
     /// here ([`Sym::door_ends`]): the greatest size of its ends, and its own
-    /// number where that is its read.
-    fn left_out(self) -> Self {
+    /// number where that is its read. What it rests on is read as numbers,
+    /// since a rate is a number's here.
+    fn left_out(self, rests: impl FnOnce() -> crate::RestsOn<Self>) -> Self {
+        let rests = || rests().map(|x| x.own_number());
         let most = self
             .door_ends()
             .and_then(Bounds::ends)
@@ -6309,8 +6315,8 @@ impl<T: Real> Real for Sym<T> {
         Self::opaque(match most {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a bound on the
             // value at every member, read off its ends and held in the opaque remainder's number
-            Some(most) => T::from_f64(most).left_out(),
-            None => self.own_number().left_out(),
+            Some(most) => T::from_f64(most).left_out(rests),
+            None => self.own_number().left_out(rests),
         })
     }
 
@@ -10236,6 +10242,13 @@ mod reading_rows {
                     Sym::cross_of_units(turn[0], turn[1])
                         .into_iter()
                         .zip(crate::real::plain_cross(turn[0], turn[1]))
+                        .all(|(r, m)| proven_zero(r - m)),
+                ),
+                (
+                    "meet_of_planes",
+                    Sym::meet_of_planes(turn, q)
+                        .into_iter()
+                        .zip(crate::real::plain_meet_of_planes(turn, q))
                         .all(|(r, m)| proven_zero(r - m)),
                 ),
                 (

@@ -550,6 +550,25 @@ impl<T: Decide> OpenConicSection<T> {
             Sign::Zero => Err(ConicArcError::SeedBetweenBranches),
         }
     }
+
+    /// **The section's arc from `from` to `to`, on the branch `seed`
+    /// stands beside** ([`Self::branch_at`], [`ConicBranch::arc`]), and the
+    /// parameters it runs over. An open curve has one arc between two of
+    /// its points, so the seed names a branch and nothing else.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::branch_at`]'s and [`ConicBranch::arc`]'s.
+    pub fn arc_beside(
+        &self,
+        seed: Point3<T>,
+        (from, to): (Point3<T>, Point3<T>),
+        band: Band,
+    ) -> Result<(Curve3<T>, (T, T)), ConicArcError> {
+        let arc = self.branch_at(seed, band)?.arc_spline(from, to, band)?;
+        let ends = arc.knot_values().domain();
+        Ok((Curve3::Nurbs(std::sync::Arc::new(arc)), ends))
+    }
 }
 
 impl<T: Real> ConicBranch<T> {
@@ -802,12 +821,8 @@ impl<T: Decide> ConicBranch<T> {
         Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
     }
 
-    /// [`Self::arc`] as the spline it is, for a reader of its domain.
-    ///
-    /// # Errors
-    ///
-    /// [`Self::arc`]'s.
-    pub fn arc_spline(
+    /// [`Self::arc`] as the spline it is.
+    fn arc_spline(
         &self,
         from: Point3<T>,
         to: Point3<T>,

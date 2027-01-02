@@ -282,6 +282,68 @@ fn cap(body: &Body<f64>, face: FaceKey, turn: &Turn) -> Option<bool> {
     (all(0.0) || all(1.0)).then(|| all(1.0))
 }
 
+/// **A finished face that a face of each operand holds is held by both**: a
+/// plug whose top is on the plane of a plate's top, met with the plate, either
+/// first. The plug's top is a face of the result, and every edge of it runs
+/// along the plug's own, so no piece of either outline lies inside the other's
+/// face and only the runs say that the plug's top holds it. No side of a plug is
+/// along an axis, so the copies of a side are a rounding apart on a body that is
+/// not turned. Red where the carriers are asked, and where a run says "no area"
+/// by itself.
+#[test]
+fn a_flush_plugs_top_is_held_by_both_tops() {
+    let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 1.0), (-2.0, 1.0)];
+    let turn = pose(0);
+    for outline in [
+        [(0.42, -0.27), (0.02, 0.7), (-0.62, -0.23)],
+        [(0.59, 0.27), (-0.8, 0.23), (0.02, -0.9)],
+    ] {
+        let plate = bar(&turn, &square, (-1.0, 1.0));
+        let plug = bar(&turn, &outline, (0.0, 1.0));
+        let top = |b: &AtRestBody<f64>| {
+            let mut tops = (b.faces().map(|(f, _)| f)).filter(|&f| cap(b, f, &turn) == Some(true));
+            let top = tops.next().unwrap();
+            assert!(tops.next().is_none(), "one top");
+            top
+        };
+        for (what, [a, b]) in [
+            ("plate first", [&plate, &plug]),
+            ("plug first", [&plug, &plate]),
+        ] {
+            let out = built(BooleanOp::Intersect, a, b);
+            let held = out.holdings.of(top(&out.body)).unwrap();
+            let both: [MemberFace; 2] = [(0, top(a)), (1, top(b))];
+            assert_eq!(
+                held.faces(),
+                Some(&both.into_iter().collect()),
+                "{outline:?}, {what}: {held:?}"
+            );
+        }
+    }
+}
+
+/// **An outline a few ε inside another is unread, and never "no area"**: the
+/// flush plug's neighbour. No side of the one is decided to run along the
+/// other's, or to lie inside it. At 20 ε each lies inside.
+#[test]
+fn an_outline_a_few_eps_inside_another_is_unread() {
+    let eps = tol().eps();
+    let square = |(lo, hi)| [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
+    for k in 0..4 {
+        let turn = pose(k);
+        let outer = prism(&turn, &square((0.0, 1.0)), (0.0, 1.0), 1.0);
+        for (w, want) in [(3.0, None), (20.0, Some(true))] {
+            let inner = square((w * eps, 1.0 - w * eps));
+            let read = share(&outer, &prism(&turn, &inner, (0.0, 1.0), 1.0));
+            assert_eq!(
+                read.as_ref().ok().copied(),
+                want,
+                "{w} ε, pose {k}: {read:?}"
+            );
+        }
+    }
+}
+
 /// **Over a box a run answers as each of its members does**: two faces that
 /// meet along a line, one of them of a length over a tenth of `√ε` each way,
 /// side by side and with a strip past the band between them. Red where the

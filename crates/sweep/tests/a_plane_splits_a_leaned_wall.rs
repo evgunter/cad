@@ -196,8 +196,10 @@ fn beside(y: f64, r: f64, a: f64, d: f64) -> HalfSpace {
 }
 
 /// **A plane that touches the wall along a ruling leaves the post whole**,
-/// to within ε of it; one in the band refuses typed; and one cut in past it
-/// builds.
+/// to within ε of it, and so does one clear of it by a few, but where its
+/// nearest point is a vertex
+/// (`work/sectarms/a-plane-a-few-eps-clear-of-a-bodys-nearest-vertex-refuses.md`);
+/// one cut in by a few refuses typed; and one cut in past the band builds.
 #[test]
 fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
     let eps = tol().eps();
@@ -211,16 +213,29 @@ fn a_plane_beside_a_leaned_wall_is_read_by_the_wall() {
             assert!(got.above.body().is_none(), "{what}: material past the wall");
             same(&what, halves(&what, &got)[1], whole);
         }
-        for d in [3.0 * eps, -3.0 * eps] {
-            let what = format!("in band at {a}, off by {d:e}");
-            match cut(d) {
+        match cut(3.0 * eps) {
+            Ok(got) => {
+                let what = format!("clear at {a}");
+                assert!(got.above.body().is_none(), "{what}: material past the wall");
+                same(&what, halves(&what, &got)[1], whole);
+            }
+            Err(e) => assert!(
+                a == FRAC_PI_2
+                    && matches!(e, SplitError::Reduce(SplitReduceError::SliverVertex { .. })),
+                "clear at {a}: {e:?}"
+            ),
+        }
+        let got = cut(-3.0 * eps);
+        assert!(
+            matches!(
+                got,
                 Err(SplitError::Reduce(
                     SplitReduceError::CrossingEscalated { .. }
-                    | SplitReduceError::SliverVertex { .. },
-                )) => {}
-                other => panic!("{what}: {other:?}"),
-            }
-        }
+                        | SplitReduceError::SliverVertex { .. },
+                ))
+            ),
+            "in band at {a}: {got:?}"
+        );
         let what = format!("cut in at {a}");
         let got = halves(&what, &cut(-0.05).unwrap_or_else(|e| panic!("{what}: {e}")));
         assert!(got[0].0 > 0.0, "{what}: nothing cut off");
@@ -337,40 +352,63 @@ fn a_vertex_beside_a_grazing_plane_is_read_against_the_walls_section() {
     }
 }
 
-/// **The split of a leaned disc builds at `Interval`**, each half's volume
-/// enclosing the `f64` half's. *Not yet*: a leaned profile with lines cut level,
-/// which refuses its join order
+/// The split of `loops` along `lean` through its middle by a plane of normal
+/// `n` builds at `Interval`, each half's volume enclosing the `f64` half's.
+fn splits_at_the_enclosure_scalar(what: &str, (loops, lean): (&[Bulges], [f64; 3]), n: [f64; 3]) {
+    let [boxed, _] = both::<Interval>(loops, lean);
+    let [post, _] = both::<f64>(loops, lean);
+    let h = HalfSpace::new(lean.map(|c| 0.5 * c), n);
+    let wide = split(&*boxed, &h.split_plane(tol()), tol());
+    let wide = wide.unwrap_or_else(|e| panic!("{what}: {e}"));
+    let at = halves(what, &split(&*post, &h.split_plane(tol()), tol()).unwrap());
+    for (side, (volume, pad)) in [&wide.above, &wide.below].into_iter().zip(at) {
+        let body = side
+            .body()
+            .unwrap_or_else(|| panic!("{what}: a side is empty"));
+        let got = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+            .unwrap_or_else(|e| panic!("{what}: {e}"))
+            .enclosure;
+        let (lo, hi) = (got.volume.lo(), got.volume.hi());
+        let slack = pad + got.volume_pad.hi() + 1e-12;
+        assert!(
+            lo - slack <= volume && volume <= hi + slack && hi - lo <= 1e-3,
+            "{what}: {volume} in [{lo}, {hi}]"
+        );
+    }
+}
+
+/// **The split of a leaned disc builds at `Interval`**
+/// ([`splits_at_the_enclosure_scalar`]). *Not yet*: a leaned profile with lines
+/// cut level, which refuses its join order
 /// (`work/bypiece/a-split-of-two-solids-by-a-turned-plane-refuses-its-join-order-at-interval.md`).
 #[test]
 fn a_leaned_post_is_cut_at_the_enclosure_scalar() {
-    let [boxed, _] = both::<Interval>(&[DISC], LEAN);
-    let [post, _] = both::<f64>(&[DISC], LEAN);
-    let mid = LEAN.map(|c| 0.5 * c);
     for (what, n) in [
         ("level", [0.0, 0.0, 1.0]),
         ("leaning", [0.1, 0.05, 1.0]),
         ("along the wall", axial(LEAN, 1.0)),
     ] {
-        let h = HalfSpace::new(mid, n);
-        let wide = split(&*boxed, &h.split_plane(tol()), tol());
-        let wide = wide.unwrap_or_else(|e| panic!("{what}: {e}"));
-        let at = halves(what, &split(&*post, &h.split_plane(tol()), tol()).unwrap());
-        for (side, (volume, pad)) in [&wide.above, &wide.below].into_iter().zip(at) {
-            let body = side
-                .body()
-                .unwrap_or_else(|| panic!("{what}: a side is empty"));
-            let got =
-                topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
-                    .unwrap_or_else(|e| panic!("{what}: {e}"))
-                    .enclosure;
-            let (lo, hi) = (got.volume.lo(), got.volume.hi());
-            let slack = pad + got.volume_pad.hi() + 1e-12;
-            assert!(
-                lo - slack <= volume && volume <= hi + slack && hi - lo <= 1e-3,
-                "{what}: {volume} in [{lo}, {hi}]"
-            );
-        }
+        splits_at_the_enclosure_scalar(what, (&[DISC], LEAN), n);
     }
+}
+
+/// **So does an obround leaned to a third of its width, cut aslant.** Its
+/// edges' ends are enclosures, so over an edge alone the points sampled on the
+/// wall are enclosed wider than over the whole conic.
+///
+/// Mutant: the edge's points asked to be on the wall before its bound is
+/// (`section_arc`), red at the least ε.
+#[test]
+fn a_leaned_obround_is_cut_aslant_at_the_enclosure_scalar() {
+    let (s, c) = 2.7_f64.sin_cos();
+    let lean = [3.0 * c, 3.0 * s, 1.0];
+    let long = 10.0_f64.sqrt();
+    let n = [
+        lean[0] / long - 0.7 * s,
+        lean[1] / long + 0.7 * c,
+        lean[2] / long,
+    ];
+    splits_at_the_enclosure_scalar("aslant", (&[OBROUND], lean), n);
 }
 
 /// **The oracle's own premise**: a wedge bounded by planes keeps its volume

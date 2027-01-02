@@ -8,8 +8,10 @@
 
 use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::sym::with_session;
-use geom_core::{Bounds, Decide, Interval, ParamSymbol, Point2, Sym, SymBudget, Tol, Vec3};
-use sweep::test_support::prism_at;
+use geom_core::{
+    Band, Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Sign, Sym, SymBudget, Tol, Vec3,
+};
+use sweep::test_support::{ball_poled_y, extruded, prism_at, sketch_from_axes};
 use topo::test_support::finished;
 
 type Exact = Sym<Interval>;
@@ -53,7 +55,7 @@ fn block_less_a_ball<T: topo::AtRestPolicy + Decide + Bounds>(by: T) -> Recorded
     let (k, tol) = (T::from_f64, Tol::witness());
     let block = block::<T>([1.0, 2.0], [0.0, 2.0], (k(0.0), 2.0));
     let centre = Vec3::new(k(0.5), k(2.0), k(0.5) + by);
-    let ball = sweep::test_support::ball_poled_y(k(1.0), centre, tol);
+    let ball = ball_poled_y(k(1.0), centre, tol);
     let ball = finished("the ball", ball, tol);
     let bracket = Bracket::open();
     let built = topo::subtract(&block, &ball, tol);
@@ -151,4 +153,64 @@ fn a_ring_the_cut_reaches_at_some_members_is_never_sided_whole() {
             );
         }
     }
+}
+
+/// The record of a ball with a flat cap's rim beside its seam, less the half
+/// space up to `off` short of the seam's plane. The cap has radius `r` about the
+/// direction `(1, y, z)`; the seam lies in `z = 0`.
+fn a_capped_ball_cut_by_its_seam([y, z, r]: [f64; 3], off: f64) -> Recorded {
+    let tol = Tol::witness();
+    let ball = ball_poled_y(1.0, Vec3::new(0.0, 0.0, 0.0), tol);
+    let ball = finished("the ball", ball, tol);
+    let out = Vec3::new(1.0, y, z);
+    let out = out * (1.0 / out.norm());
+    let across = Vec3::new(-out.y, out.x, 0.0);
+    let across = across * (1.0 / across.norm());
+    let at = Point3::origin() + out * (1.0 - r * r).sqrt();
+    let plane = sketch_from_axes(at, across, out.cross(across), tol);
+    let corners = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let corners = corners.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let outline = profile::test_support::bulge_loop(corners);
+    let past = finished("the cap", extruded(plane, vec![outline], 2.0, tol), tol);
+    let topo::BooleanResult::Body(capped) = topo::subtract(&ball, &past, tol).unwrap() else {
+        panic!("the capped ball holds material");
+    };
+    let half = block::<f64>([-4.0, 4.0], [-4.0, 4.0], (-4.0 - off, 4.0));
+    let bracket = Bracket::open();
+    let built = topo::subtract(&capped.body, &half, tol);
+    let log = bracket.finish();
+    assert!(built.is_ok(), "{:?}", built.map(|_| ()));
+    log
+}
+
+/// **No path says a side between two pieces of no width, however aslant it
+/// comes**: a cut along a ball's seam leaves two, and a ring beside the seam is
+/// tied between them at every member. Its paths cross the edge beside the one
+/// they end on up to a thousand times farther back than the two lie apart.
+///
+/// What those paths left undecided stays beside the tie. *Breaks if* an
+/// answer's undecided readings are dropped.
+#[test]
+fn a_ring_beside_a_seam_is_tied_and_keeps_what_its_paths_left_open() {
+    let zero = Band::linear(Tol::witness()).unwrap().zero();
+    let tied = topo::RingPathRead::RingTied.erased();
+    let aslant = [0.95, 0.07, 0.03];
+    for ring in [aslant, [0.2, 0.0006, 0.0003]] {
+        for share in [-0.9, -0.45, 0.0, 0.05, 0.45, 0.9] {
+            let log = a_capped_ball_cut_by_its_seam(ring, share * zero);
+            let said = log.verdicts.iter().find(|v| v.predicate == tied);
+            assert_eq!(
+                said.map(|v| v.sign),
+                Some(Sign::Positive),
+                "{ring:?}, {share} of the zero off the seam"
+            );
+        }
+    }
+    let log = a_capped_ball_cut_by_its_seam(aslant, 0.45 * zero);
+    let chord = geom_brep::SpanRead::EndChord.erased();
+    let open = log
+        .escalations
+        .iter()
+        .filter(|e| e.source.predicate == chord);
+    assert!(open.count() > 0, "the paths' ends stay open");
 }
