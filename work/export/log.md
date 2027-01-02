@@ -111,3 +111,22 @@ document's node (`export/import-node`), dual, letter H.
 - 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.
 
 - 2026-12-26 — **From IMPORTGATE:** `a-spindle-sheet-exports-as-degenerate-toroidal-surface` stops 77 bodies of a round-trip survey, a pointed dome the smallest, more than any other cause. I propose P0 for it, and leave the band to you. Its import twin on EXCH is now P0. (IMPORTGATE, survey lane)
+
+## 2027-01-02: PR 11679's two reviews, and what the fix pass does
+
+- Both reviews of the import node came back approve-with-fixes, on one
+  frozen head. The behaviour held in about 900 reads. The tests did not:
+  of 16 and 20 planted faults, 15 and 12 passed the tests that hold an
+  import, because every fixture is a file whose cells are all stated
+  whole.
+- **A class worth knowing**: where a type is mirrored so that a saved
+  spelling cannot move, the compiler catches a missing variant and
+  nothing catches a wrong one. Such a seam owes a test that writes the
+  spelling out, cell by cell.
+- The reviews differed once. One held that leaving the cell or the file
+  id out of the content key changes nothing; the other showed a stale
+  body and stale names, given a prior evaluation. The second is right.
+- The fix pass works from one list. It settles the saved form of a
+  cell's placement now, since that is file data.
+- `the-viewer-cannot-place-a-step-file` stays P1: reading another tool's
+  file is interop and not authoring.
