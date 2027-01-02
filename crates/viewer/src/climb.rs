@@ -45,15 +45,19 @@ impl Start {
     /// a turn`.
     #[must_use]
     pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
-        let climb = doc.unparse(&self.climb);
+        let climb = crate::props::shown_formula(doc, &self.climb);
         match &self.extent {
             ScrewExtent::Turns(turns) => {
-                let turns = doc.unparse(turns);
+                let turns = crate::props::shown_formula(doc, turns);
+                let turns = turns.strip_suffix(".0").unwrap_or(&turns);
                 let noun = if turns == "1" { "turn" } else { "turns" };
                 format!("{turns} {noun}, {climb} a turn")
             }
             ScrewExtent::Length(length) => {
-                format!("{} long, {climb} a turn", doc.unparse(length))
+                format!(
+                    "{} long, {climb} a turn",
+                    crate::props::shown_formula(doc, length)
+                )
             }
         }
     }

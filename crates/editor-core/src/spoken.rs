@@ -2503,6 +2503,10 @@ pub fn node_kind_noun<P, S: crate::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Tube { .. } => "Tube",
         Node::HollowTube { .. } => "Hollow tube",
         Node::Loft { .. } => "Loft",
+        Node::Sweep {
+            motion: crate::SweepMotion::Screw { .. },
+            ..
+        } => "Screw",
         Node::Sweep { .. } => "Sweep",
         Node::InstantiatePart { .. } => "Instance",
         Node::Measure { .. } => "Measure",

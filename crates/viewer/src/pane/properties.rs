@@ -837,7 +837,7 @@ impl ViewerBehavior<'_> {
             flip = (ui.small_button(FLIP)).on_hover_text(flip_hover).clicked();
         });
         if pick && let Some(tool) = tool {
-            self.tools.open_axis(tool);
+            self.open_axis_pick(tool);
         }
         flip.then_some(SessionOp::NegateSlot { node, slot })
     }

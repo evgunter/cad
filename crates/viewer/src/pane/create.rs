@@ -3721,7 +3721,7 @@ impl ViewerBehavior<'_> {
         if crate::widgets::gated_button(ui, revolve, waits, goes.as_deref())
             && let Ok(profile) = admitted
         {
-            self.tools.open_axis(crate::axispick::AxisTool::revolving(
+            self.open_axis_pick(crate::axispick::AxisTool::revolving(
                 self.session.committed_doc(),
                 profile,
             ));
@@ -3760,7 +3760,7 @@ impl ViewerBehavior<'_> {
         if crate::widgets::gated_button(ui, egui::Button::new(SCREW), waits, Some(&hover))
             && let Ok(section) = admitted
         {
-            self.tools.open_axis(crate::axispick::AxisTool::making(
+            self.open_axis_pick(crate::axispick::AxisTool::making(
                 self.session.committed_doc(),
                 crate::axispick::By::Screw,
                 section,
@@ -4411,6 +4411,32 @@ impl ViewerBehavior<'_> {
                 "the profile does not evaluate, so there is no extent to place a line by".to_owned()
             }
         })
+    }
+
+    /// **Opens the axis pick `tool` with what it can be picked from in the
+    /// picture**: the view is drawn back where an axis on offer is outside
+    /// it, as the axis of a spring is beside a fitted view of its wire.
+    /// With no line on offer, either axis, whose hover says why.
+    pub(super) fn open_axis_pick(&mut self, tool: crate::axispick::AxisTool) {
+        if let (Ok(lines), Some((doc, evaluation))) = (
+            self.session.axis_lines_of(&tool),
+            self.session.landed_pair(),
+        ) {
+            let display = self.session.display_view();
+            let chord = self.delta.get();
+            let none = lines.iter().all(|line| line.refused.is_some());
+            let places =
+                crate::sketch::profile_lines(doc, evaluation, tool.profile(), &display, chord);
+            for drawn in &places {
+                let axes = (drawn.iter().zip(lines.iter()).enumerate())
+                    .filter(|&(at, _)| crate::axispick::is_axis(at, drawn.len()))
+                    .filter(|(_, (_, line))| none || line.refused.is_none());
+                for (_, (ends, _)) in axes {
+                    self.pending_added.extend(ends);
+                }
+            }
+        }
+        self.tools.open_axis(tool);
     }
 
     /// **The line [`NEW_AXIS_LINE`] turns `tool`'s profile about**: the
@@ -6058,12 +6084,17 @@ mod extrude_default_depth {
             (-0.05, -0.0373, -0.07),
             (120.0, 470.0, -300.0),
         ] {
-            let x = super::new_axis_x(lo, hi).expect("a finite extent");
+            let x = super::new_axis_x(lo, hi, super::RING_CLEAR).expect("a finite extent");
             assert_eq!(x, want, "{lo}..{hi}");
             assert!(x <= lo - (hi - lo), "{lo}..{hi}: {x} is a width clear");
             assert_eq!(format!("{x}"), format!("{want}"), "reads as typed");
         }
-        assert_eq!(super::new_axis_x(0.0, f64::INFINITY), None);
+        // A spring's, further off: three widths from a wire of 1 at 0.
+        assert_eq!(super::new_axis_x(0.0, 1.0, super::SPRING_CLEAR), Some(-3.0));
+        assert_eq!(
+            super::new_axis_x(0.0, f64::INFINITY, super::RING_CLEAR),
+            None
+        );
     }
 }
 
