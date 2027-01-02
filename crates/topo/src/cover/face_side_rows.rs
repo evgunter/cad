@@ -4,7 +4,9 @@
 //! they were built.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{RowAllowance, WindowLoop, bounded_chart_window, face_window_steps, is_enclosed};
+use super::{
+    RowAllowance, WindowLoop, bounded_chart_window, by_area, face_window_steps, is_enclosed,
+};
 use crate::body::Body;
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
@@ -17,6 +19,7 @@ use test_utils::fuzz::{self, Rng};
 // Gated to the reading, the window that asks it, and the lift both read.
 test_utils::gated_to![
     "crates/topo/src/cover.rs",
+    "crates/topo/src/cover/stretches.rs",
     "crates/topo/src/spline_trim.rs",
     "crates/topo/src/spline_trim/side.rs",
     "crates/topo/src/spline_trim/side/revolved.rs",
@@ -276,6 +279,51 @@ fn a_patch_is_enclosed_and_the_rest_of_its_surface_is_not() {
                     let outer = core::mem::replace(&mut record.outer, ring);
                     record.rings.push(outer);
                 }
+            }
+        }
+    }
+}
+
+/// **The loops' area, where it says a face's region, says what the point
+/// does, and says none of a strip narrower than the tolerance**: patches of a
+/// random torus or sphere from a quarter of the tolerance across up to a tenth of
+/// the surface, in either direction, and their rest (a counterexample search: the
+/// seed varies and is logged, the count rides `CAD_FUZZ_EFFORT`).
+///
+/// *Breaks if* the area's bare sign is taken, which a strip thinner than the
+/// tolerance has and no point clear of its edges does, or if the area says
+/// nothing and every face costs the search for a point.
+#[test]
+fn the_area_says_what_the_point_does_or_nothing() {
+    let mut rng = fuzz::start("cover::face_side_rows area");
+    let eps = Tol::witness().get().eps;
+    for case in 0..fuzz::scaled(48) {
+        let on = Round::drawn(&mut rng, case % 2);
+        // Across in space, so that no corner is within the tolerance of
+        // another along the strip.
+        let (thin, long) = (rng.log_uniform(0.25 * eps, 0.1 * on.minor), 0.9);
+        let (u0, v0) = (rng.range(-3.0, 3.0), rng.range(-0.6, -0.4));
+        let round = on.major + on.minor * v0.cos();
+        let of = if case / 2 % 2 == 0 {
+            [(u0, u0 + long), (v0, v0 + thin / on.minor)]
+        } else {
+            [(u0, u0 + thin / round), (v0, v0 + long)]
+        };
+        let what = format!("{on:?} {of:?}, {thin:e} across, {}", fuzz::replay());
+        let (body, faces) = on.cut(of, None);
+        let enclosed = [FaceRegion::Enclosed, FaceRegion::Rest];
+        for (&face, want) in faces.iter().zip(enclosed) {
+            let area = by_area(&body, face, band());
+            if thin < 2.0 * eps {
+                assert_eq!(area, None, "{what}");
+            }
+            // Wide enough that the area alone must do.
+            if thin > 1e5 * eps {
+                assert_eq!(area, Some(want), "{what}");
+            }
+            if let Some(area) = area {
+                assert_eq!(area, want, "{what}");
+                assert_eq!(face_region(&body, face, band()), Ok(want), "{what}");
             }
         }
     }

@@ -931,8 +931,8 @@ tiers".
   is closed (a sphere, a torus), since there the other side of a loop is a
   region too. On a surface with an open end the other side runs off that
   end and is no face, so a face whose loops are all read to close is the
-  region that they enclose. *Not yet:* the embedding walk's window and
-  the quadrature read a side by rules of their own
+  region that they enclose. *Not yet:* tier 3's side check and the
+  quadrature read a side by rules of their own
   (`work/quad/the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign.md`),
   and the quadrature and the closed forms place a loop again
   (`work/quad/props-and-tier-3-each-derive-a-loops-chart-position-again.md`).

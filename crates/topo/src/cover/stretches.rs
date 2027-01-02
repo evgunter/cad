@@ -8,7 +8,8 @@
 //! pole states no rate. A net's image states one, and a face's cover is
 //! read too often for it: every pass over the image restricts the net to
 //! each of its knot spans. Those two kinds are read by their boxes
-//! ([`Pcurve::chart_box`]), which place them and decide no side.
+//! ([`Pcurve::chart_box`]), which place them; their side is read at a point
+//! ([`crate::spline_trim::chart_side`]).
 
 use geom_brep::{ChartWindow, FaceSense, FramedCarrier, Pcurve, Period};
 use geom_core::spline::SpanLocate;
@@ -190,9 +191,7 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
     /// read by rate ([`is_rated`]) is boxed in [`PIECES`] equal pieces. Any
     /// other's is the hull of its stretches' windows ([`Stretch::window`]),
     /// those that reach more than [`TURN_ROOM`] past every stretch's ends
-    /// halved first, at most [`TURN_HALVINGS`] times over. It starts from
-    /// the stretches the step holds, so one that [`area_sense`] has cut
-    /// reads no looser and costs less.
+    /// halved first, at most [`TURN_HALVINGS`] times over.
     pub(super) fn spanned(self) -> ChartWindow<T> {
         let image = self.image;
         // The hull of the places read, and the stretches' windows.
@@ -311,16 +310,106 @@ impl<'a, T: SpanLocate> LoopRead<'a, T> {
 /// `v`, and its terms then scale with the loops, not with their distance
 /// from the chart's origin.
 ///
-/// The loops come back as they were cut, for [`StepRead::spanned`] to read.
+///
+/// The sign stands only where the area is more than `tube` can hold
+/// ([`Tube`]). It is then the side that the loops wind round some point clear
+/// of them, and so what [`crate::spline_trim::chart_side`] reads, without the
+/// point being found.
 pub(super) fn area_sense<T: Decide>(
     mut loops: Vec<LoopRead<'_, T>>,
-) -> (Option<FaceSense>, Vec<LoopRead<'_, T>>) {
-    let sense = cut_to_sense(&mut loops);
-    (sense, loops)
+    tube: &Tube<T>,
+) -> Option<FaceSense> {
+    cut_to_sense(&mut loops, |loops| tube.twice_area(loops))
 }
 
-/// [`area_sense`], cutting `loops` in place.
-fn cut_to_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
+/// **The places of a sphere or a ring torus that lie within `near` of a
+/// loop's images**, by how much area of the chart they can take.
+pub(super) struct Tube<T: Real> {
+    /// A ring torus's larger radius; `None` on a sphere.
+    major: Option<T>,
+    /// A sphere's radius, or the radius of a ring torus's tube.
+    minor: T,
+    near: T,
+}
+
+impl<T: SpanLocate> Tube<T> {
+    /// `None` on another surface, and where `near` is not small beside the
+    /// surface's own bends, for which [`Self::twice_area`] does not hold.
+    pub(super) fn of(surface: &geom::Surface<T>, near: f64) -> Option<Self> {
+        let near = T::from_f64(near);
+        let (major, minor, bend) = match surface {
+            geom::Surface::Sphere { radius, .. } => (None, radius.get(), radius.get()),
+            geom::Surface::Torus { ring, .. } => {
+                let (major, minor) = (ring.major_radius(), ring.minor_radius());
+                (Some(major), minor, minor.min(major - minor))
+            }
+            _ => return None,
+        };
+        (bend - near * T::integer(4))
+            .structure_positive()
+            .then_some(Self { major, minor, near })
+    }
+
+    /// **Twice the chart area within `near` of `loops`**, from above; `None`
+    /// where it has no bound, as for loops that reach a pole.
+    ///
+    /// A curve `L` long has `L/near + 1` places that every place of it is
+    /// within `near/2` of, so balls `3/2·near` about them hold what lies within
+    /// `near` of it. The surface in such a ball, its bends being longer than
+    /// `4·near`, has an area of at most `2π(3/2·near)²`, so all of them hold
+    /// less than `15·near·(L + near)`. In the chart that is divided by the least
+    /// that a unit of the chart's area takes of the surface there: the tube's
+    /// radius times the distance from the axis, which changes by no more than
+    /// the distance moved.
+    fn twice_area(&self, loops: &[LoopRead<'_, T>]) -> Option<T> {
+        let Self { major, minor, near } = *self;
+        let stretches = || {
+            let steps = loops.iter().flat_map(|lp| &lp.steps);
+            steps.flat_map(|step| &step.stretches)
+        };
+        let (mut along, mut across) = (T::zero(), T::zero());
+        let mut least: Option<T> = None;
+        for stretch in stretches() {
+            let rate = stretch.rate?;
+            let dt = (stretch.span.1 - stretch.span.0).abs();
+            let (du, dv) = (
+                rate.u_min.abs().max(rate.u_max.abs()) * dt,
+                rate.v_min.abs().max(rate.v_max.abs()) * dt,
+            );
+            along = along + du;
+            across = across + dv;
+            let off_axis = match major {
+                Some(major) => major - minor,
+                // The cosine is least at an end of the latitudes, which lie
+                // within `dv` of both of the stretch's.
+                None => {
+                    let quarter = T::pi() * T::from_f64(0.5);
+                    let (p, q) = stretch.ends;
+                    let (lo, hi) = (q.y.max(p.y) - dv, q.y.min(p.y) + dv);
+                    if !(lo + quarter).structure_positive() || !(quarter - hi).structure_positive()
+                    {
+                        return None;
+                    }
+                    minor * lo.cos().min(hi.cos())
+                }
+            };
+            least = Some(least.map_or(off_axis, |held| held.min(off_axis)));
+        }
+        let length = along * major.map_or(minor, |major| major + minor) + across * minor;
+        let count = T::integer(i64::try_from(loops.len()).ok()?);
+        let least = least? - near * T::integer(2);
+        least
+            .structure_positive()
+            .then(|| T::integer(30) * near * (length + near * count) / (least * minor))
+    }
+}
+
+/// [`area_sense`], cutting `loops` in place, the area having to be more than
+/// half of `over`.
+fn cut_to_sense<T: Decide>(
+    loops: &mut [LoopRead<'_, T>],
+    over: impl Fn(&[LoopRead<'_, T>]) -> Option<T>,
+) -> Option<FaceSense> {
     let mut steps = loops.iter().flat_map(|lp| &lp.steps);
     if steps.any(|step| step.stretches.is_empty()) {
         return None;
@@ -369,11 +458,13 @@ fn cut_to_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
                     }
                 })
             });
-            if (twice - slack).structure_positive() {
-                return Some(FaceSense::ALONG);
-            }
-            if (T::zero() - twice - slack).structure_positive() {
-                return Some(FaceSense::AGAINST);
+            for (least, sense) in [
+                (twice - slack, FaceSense::ALONG),
+                (T::zero() - twice - slack, FaceSense::AGAINST),
+            ] {
+                if least.structure_positive() {
+                    return (least - over(loops)?).structure_positive().then_some(sense);
+                }
             }
             let short = (upper(slack) / upper(twice.abs())).sqrt();
             cuts = (2..MOST_CUTS)
@@ -404,18 +495,11 @@ fn cut_to_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
 const MOST_CUTS: u32 = 8;
 
 /// How many stretches [`area_sense`] cuts its loops into, at most, before
-/// it leaves their side undecided.
-///
-/// The slack left falls as the square of the count, so a face `w` wide
-/// asks for a count that grows as `1/√w`. This many reads the side of a
-/// crescent or a slab `1e-3` wide on a unit ball, and stops at one a few
-/// times thinner, which keeps its carrier's cover
-/// (`work/boxes/a-face-a-few-ten-thousandths-wide-covers-its-ball.md`). A
-/// face that stops there pays for every one of them. Its floor is a stretch
-/// with no width left to cut. Either stop keeps the looser cover, which holds
-/// the face all the same, and no refusal says which it was.
-// work-bound: unsettled — the face keeps its carrier's cover, which holds it all the same, and the one-carrier reading levers a tilt at it, as at `TURN_HALVINGS` (work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm)
-const STRETCHES: usize = 512;
+/// it leaves their side to [`crate::spline_trim::chart_side`], which costs
+/// more and reads a thinner face. It is a cost and decides nothing: where both
+/// read a side they read the same one.
+// work-bound: unspendable — what it leaves unread is read at a point
+const STRETCHES: usize = 64;
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
@@ -427,7 +511,7 @@ mod rows {
     use geom_brep::{ChartWindow, FaceSense};
 
     use super::super::{WindowLoop, WindowStep};
-    use super::{LoopRead, StepRead, Stretch, area_sense};
+    use super::{LoopRead, StepRead, Stretch, cut_to_sense};
 
     /// The slack of a stretch of `image` over `span`.
     fn slack<T: geom_core::Decide>(image: &Pcurve<T>, span: (T, T)) -> Option<T> {
@@ -440,7 +524,10 @@ mod rows {
             steps,
             turns: Some(0),
         };
-        area_sense(vec![LoopRead::of(&lp).expect("every step has an image")]).0
+        cut_to_sense(
+            &mut [LoopRead::of(&lp).expect("every step has an image")],
+            |_| Some(0.0),
+        )
     }
 
     /// Twice the area the image and its chord close over the span: a
@@ -684,7 +771,7 @@ mod rows {
             if !rated {
                 lp.steps[0].stretches[0].rate = None;
             }
-            area_sense(vec![lp]).0
+            cut_to_sense(&mut [lp], |_| Some(0.0))
         };
         let (chord, mean) = (1.0_f64.cos(), 1.0_f64.sin());
         for rated in [true, false] {

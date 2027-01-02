@@ -34,7 +34,7 @@ pub(crate) use row_allowance::RowAllowance;
 
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
 use crate::spline_trim::FaceRegion;
-use stretches::{LoopRead, StepRead, area_sense};
+use stretches::{LoopRead, StepRead, Tube, area_sense};
 
 geom_core::decisions! {
     /// What a face's cover is built on.
@@ -2424,9 +2424,34 @@ fn is_enclosed<T: Decide>(
 }
 
 /// Whether the loops of `face` run round it as its sense says, by the one
-/// reading of it; `false` where that does not read.
+/// reading of it ([`crate::spline_trim::face_region`]); `false` where that does
+/// not read.
+///
+/// The loops' area is a first stage, which costs less: it is asked at every
+/// reading of a cover, and where it is enough to say the side
+/// ([`area_sense`]) the reading says the same.
 fn turns_to_enclose<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> bool {
-    crate::spline_trim::face_region(body, face, band) == Ok(FaceRegion::Enclosed)
+    by_area(body, face, band).or_else(|| crate::spline_trim::face_region(body, face, band).ok())
+        == Some(FaceRegion::Enclosed)
+}
+
+/// [`turns_to_enclose`]'s first stage: which region `face` is by its loops'
+/// area, `None` where that does not say.
+///
+/// Loops through both poles turn there by the face's own bit, so their area
+/// says nothing of it. One through either is left out with them, since a pole's
+/// surroundings take any area of the chart.
+fn by_area<T: Decide>(body: &Body<T>, face: FaceKey, band: Band) -> Option<FaceRegion> {
+    let view = body.proven_face(face);
+    let tube = Tube::of(view.surface().ok()?, band.escalate())?;
+    let loops = face_window_steps(body, face);
+    let loops = loops.iter().filter(|lp| !lp.steps.is_empty());
+    let read = area_sense(loops.map(LoopRead::of).collect::<Option<_>>()?, &tube)?;
+    Some(if read == view.sense() {
+        FaceRegion::Enclosed
+    } else {
+        FaceRegion::Rest
+    })
 }
 
 /// The `k`th of `n` equal cuts of the span `(t0, t1)`, its ends the span's
