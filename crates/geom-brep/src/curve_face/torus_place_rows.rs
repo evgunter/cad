@@ -262,7 +262,8 @@ fn a_boxs_root_holds_the_crossings_of_each_part_that_moves() {
 /// under the tube's top, through the ring's axis: over the core circle the
 /// distance's rate is exactly zero, so Newton's step there is no number and
 /// the reading is unlike itself. Runs on for ever where the search waits for
-/// a reading to come round again.
+/// a reading to come round again. The step from there is no place in the
+/// window, and is refused: red where a point's step is answered unlooked at.
 #[test]
 fn a_search_ends_where_the_rate_is_no_number() {
     let on = super::torus_place::LineOnTorus::new(
@@ -280,7 +281,11 @@ fn a_search_ends_where_the_rate_is_no_number() {
     let Some(Roots::<f64, 4>::Certified(near)) = Roots::of(&near) else {
         unreachable!("three places")
     };
-    let _ = on.crossings(&near);
+    let got = on.crossings(&near);
+    assert!(
+        matches!(got, Err(RootRefusal::Unsettled(Unsettled::Reach))),
+        "{got:?}"
+    );
 }
 
 /// **A root's tangent is its crossing's**: as the minor radius grows, the
