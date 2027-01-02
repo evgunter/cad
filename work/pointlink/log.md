@@ -58,3 +58,8 @@ Decided:
 - A cusp is answered by one function, which the divided-face lane writes with its horn PR and the pierce calls.
 
 Not established yet, and run first once it compiles: whole records compared over a box, and each operation's outcome old against new. The readings compared sides and not germs.
+
+## 2027-01-02 21:55Z — the edge's least is in review; the base of the P0 moves
+
+- **PR 12523** (the least is an edge's link's alone) is read by me and is with one reviewer, full, letter M, at ccd37a186f9. What its review is asked to settle first: why more slopes over a box leave out a one-sided slope than on main (82 against 58), which its lane puts on `a-links-offset-on-its-boundary-is-no-enclosure-of-the-signed-offset` (ATREST) without having traced a box. The PR closes ATREST's saddle row, and adds to that row and to one of CENSUSREAD's.
+- **PR 11970's second review** found a MAJOR in how a curved wall's corner with a held edge is read, and a panic in `strut_before_next_real` (BOXFINISH's orchestrator, 21:42Z). Flat faces stay as at 6d03ca24288. The pierce reads curved walls by the same code, so its lane goes on with flat faces, keeps the curved reading apart, and draws a family of curved walls of its own. The failing pose is asked for.
