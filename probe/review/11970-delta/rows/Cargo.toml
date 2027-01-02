@@ -11,6 +11,7 @@ topo = { path = "/home/user/rv-11970/crates/topo", features = ["test-support","s
 profile = { path = "/home/user/rv-11970/crates/profile", features = ["test-support"] }
 sweep = { path = "/home/user/rv-11970/crates/sweep", features = ["test-support"] }
 slotmap = "1"
+test-utils = { path = "/home/user/rv-11970/crates/test-utils" }
 [profile.dev]
 opt-level = 1
 debug = false
