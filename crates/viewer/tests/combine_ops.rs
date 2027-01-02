@@ -3940,12 +3940,20 @@ fn a_tool_closes_on_its_own_committed_edit() {
     );
     let mut tools = Tools::new();
     for (author, op) in edits.iter().chain(&labelled) {
+        // One op re-points an axis, whichever tool picked the line.
+        let shared = matches!(
+            op,
+            SessionOp::Repick {
+                slot: OperandSlot::AxisLine,
+                ..
+            }
+        );
         for open in ToolKind::ALL {
             open_kind(&mut tools, open, &aimed);
             assert_eq!(tools.open_kind(), Some(open), "{open:?} is open");
             assert_eq!(
                 tools.commits_open_tool(op),
-                open == *author,
+                open == *author || shared && open == ToolKind::ScrewAxis,
                 "{op:?} closes {author:?} and nothing else"
             );
         }
