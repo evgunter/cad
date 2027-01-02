@@ -30,6 +30,7 @@ topology.
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
 | Where a plane or a line is stored | `stored_point.rs` |
 | Linear algebra | `linalg.rs`, `linalg/` |
+| Equations followed from a witness, with a proof | `homotopy.rs`, `homotopy/`: how a system is stated, what is eliminated, and what each answer and refusal says |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
 

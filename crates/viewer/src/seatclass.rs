@@ -76,6 +76,7 @@ pub const fn class(seat: OperandSlot) -> SeatClass {
         | OperandSlot::Frame
         | OperandSlot::Face
         | OperandSlot::Traced(_)
+        | OperandSlot::HoleEdge(_)
         | OperandSlot::Side { .. }
         | OperandSlot::Along { .. }
         | OperandSlot::About { .. }

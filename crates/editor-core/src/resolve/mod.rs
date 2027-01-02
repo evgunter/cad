@@ -96,7 +96,7 @@ use crate::doc::Doc;
 use crate::eval::{Evaluation, NodeStanding, Owed, Underway};
 use crate::names::{
     EntityKey, EntityKind, EntityRef, Entry, Qualifier, RoleSeg, Sense, StableName,
-    fragment_tail_start, name_free_seg,
+    fragment_tail_start, locator_seg, name_free_seg,
 };
 use crate::node::{RecipeNodeId, SlotId};
 use crate::program::{ProfileProgram, SlotPayload};
@@ -2866,6 +2866,10 @@ fn lookup_in<'a, T: topo::AtRestPolicy + Decide>(
 ///   joined into a run is offered the run wall that covers it, and a
 ///   run wall an edit broke is offered the live walls that cover its
 ///   pieces.
+/// - **A side of a face's own loop, divided.** Its wall is said by its
+///   edge's line until the face holds two parts of that edge, and then
+///   each by its part's ends: either way the walls over the parts of one
+///   line are offered for each other.
 ///
 /// [`rebind_suggestions`] answers a different question — every
 /// derivation WRAPPING a name, so a paint can follow the entity
@@ -3268,6 +3272,12 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
                     }
                 }
             },
+            // A side of a face's own loop, cited as a line as a crossing
+            // cites the edge it is on: what is swept from it derives from
+            // it.
+            locator_seg!() => {
+                seg.each_locator(&mut |at| at.each_name(&mut |n| visit(n, partners, f)));
+            }
             // What stands under an instance's mark is its part's, spelled in
             // the part's ids: no name of this document's, whose tables would
             // answer for another entity.

@@ -18,6 +18,15 @@ intersect it refuses, and what is left is offered (`NameTable::offer_left`,
 front edge selected at the union. A fillet of the upright at the edge's end,
 put in below the hole, shortens the edge, and the selection refuses.
 
+**A profile that holds a hole of a face meets it too** (FACELOOP's U2, PR
+11597): cut a notch into a plate's hole, unite the plate with a lug that
+touches nothing near it, and draw on the plate's top the hole that the
+notched edge picks out. It refuses as `FaceLoopFault::Unfollowed`, so any
+union after a cut takes the hole's old edge from every such profile. The
+hole is found by an edge that it has now. The row that holds it is
+`a_shortened_edge_refuses_past_a_union`
+(`tests/a_faces_loop_on_any_body.rs`).
+
 **Why it is not carried.** The descent of a member's edge through the fold is
 not on record:
 

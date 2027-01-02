@@ -163,6 +163,8 @@ mod a_plug_flush_with_a_plate_is_named_for_both;
 mod a_post_across_a_balls_rims_names_in_every_order;
 #[path = "a_post_as_wide_as_the_bore_it_crosses.rs"]
 mod a_post_as_wide_as_the_bore_it_crosses;
+#[path = "a_profile_holds_its_faces_own_loop.rs"]
+mod a_profile_holds_its_faces_own_loop;
 #[path = "a_profile_of_several_regions.rs"]
 mod a_profile_of_several_regions;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
@@ -177,6 +179,8 @@ mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
 mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
+#[path = "a_selection_by_offset_reads_every_point.rs"]
+mod a_selection_by_offset_reads_every_point;
 #[path = "a_shell_certifies_over_a_box.rs"]
 mod a_shell_certifies_over_a_box;
 #[path = "a_shell_says_how_its_walls_end.rs"]
@@ -211,6 +215,8 @@ mod a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval;
 mod aligned_overlap_quiets;
 #[path = "an_evaluation_reports_the_factor_it_needed.rs"]
 mod an_evaluation_reports_the_factor_it_needed;
+#[path = "an_offset_agrees_with_points_of_the_entity.rs"]
+mod an_offset_agrees_with_points_of_the_entity;
 #[path = "an_operation_belongs_to_what_it_reads.rs"]
 mod an_operation_belongs_to_what_it_reads;
 #[path = "asm1_identity_pins.rs"]
@@ -1074,6 +1080,8 @@ mod a_face_leans_against_a_pull;
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 #[path = "a_faces_loop_as_a_reader_meets_it.rs"]
 mod a_faces_loop_as_a_reader_meets_it;
+#[path = "a_faces_loop_on_any_body.rs"]
+mod a_faces_loop_on_any_body;
 #[path = "a_faces_loop_reads_each_joint_off_the_body.rs"]
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
@@ -1341,6 +1349,8 @@ mod a_corpus_variable_moved_alone_certifies_interval;
 mod a_document_holds_texts_and_fonts;
 #[path = "a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into.rs"]
 mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
+#[path = "a_refactor_carries_every_pick.rs"]
+mod a_refactor_carries_every_pick;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
 #[path = "a_webbed_bore_splits_on_a_slant.rs"]

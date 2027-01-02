@@ -252,17 +252,6 @@ impl<S: crate::expr::Slot> LoopProgram<S> {
     }
 }
 
-impl<S: crate::expr::Slot> LoopEntry<S> {
-    /// **The entry's steps, values erased** ([`LoopProgram::shape`]).
-    #[must_use]
-    pub fn shape(&self) -> Vec<StepShape> {
-        match self {
-            LoopEntry::Drawn(drawn) => drawn.shape(),
-            LoopEntry::Each { body, .. } => body.shape(),
-        }
-    }
-}
-
 /// **An authored step's address**: its index in its loop, and the
 /// loop's shape up to and including it, values erased.
 ///
@@ -499,7 +488,9 @@ impl ProfileProgram {
 /// The grid is what `DocEdit::SetProgram` stores; this lowers to it.
 /// An old id listed twice lowers to a grid the door refuses
 /// ([`StepIdFault::Repeated`]), and a keep map with a different number
-/// of loops to one it refuses ([`StepIdFault::LoopCount`]).
+/// of loops to one it refuses ([`StepIdFault::LoopCount`]). A face's loop
+/// ([`LoopEntry::OfFace`]) has one row entry and no address, its step
+/// having no verb: a caller that keeps its id writes the entry itself.
 ///
 /// # Errors
 ///

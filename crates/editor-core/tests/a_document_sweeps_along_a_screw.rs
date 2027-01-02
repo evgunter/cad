@@ -924,7 +924,7 @@ fn the_climbs_sign_is_the_hand() {
     rebuilt("the hand", &prior, &left, s.screw);
     // A quarter turn about +y carries +x to -z right-handed, +z left.
     let end = |ev: &Evaluation<f64>| {
-        let corner = piece(&s, 2).start();
+        let corner = piece(&s, 2).start().unwrap();
         let name = fixture::vname(s.screw, RoleSeg::CapVertex(CapEnd::End, corner));
         let v = fixture::vertex_of(fixture::table(ev, s.screw), "the corner", &name);
         topo::readback::vertex_point(&body(ev, s.screw), v).expect("live")
@@ -1224,7 +1224,7 @@ fn a_rods_corners_are_its_outlines_wound_onto_its_caps() {
     let body = body(&ev, s.screw);
     for (end, up) in [(CapEnd::Start, 0.0), (CapEnd::End, turns)] {
         for (k, (r, y)) in m6()[..4].iter().enumerate() {
-            let seg = RoleSeg::CapVertex(end, piece(&s, k + 1).start());
+            let seg = RoleSeg::CapVertex(end, piece(&s, k + 1).start().unwrap());
             let name = fixture::vname(s.screw, seg);
             let v = fixture::vertex_of(fixture::table(&ev, s.screw), "a corner", &name);
             let p = topo::readback::vertex_point(&body, v).expect("live");
@@ -1280,7 +1280,7 @@ fn a_round_wires_halves_are_walls_of_their_own() {
     assert_eq!(walls, want);
     for (end, height) in [(CapEnd::Start, 0), (CapEnd::End, 500)] {
         for (k, far) in [(0, 5_500), (1, 4_500)] {
-            let corner = fixture::vname(at, RoleSeg::CapVertex(end, half(k).start()));
+            let corner = fixture::vname(at, RoleSeg::CapVertex(end, half(k).start().unwrap()));
             let found = stands(&ev, at, &corner);
             assert_eq!(found, BTreeSet::from([(far, height)]), "{end:?}, half {k}");
         }
@@ -1404,7 +1404,7 @@ fn the_coincidence_walk_proves_a_screws_caps_and_nothing_of_its_walls() {
         name,
     };
     let corner = |end, at: usize| {
-        let seg = RoleSeg::CapVertex(end, piece(&s, at).start());
+        let seg = RoleSeg::CapVertex(end, piece(&s, at).start().unwrap());
         cell(s.screw, fixture::vname(s.screw, seg))
     };
     let wall = |node, at| {
@@ -1497,7 +1497,7 @@ fn traced_on_a_rod(
         s.screw,
         RoleSeg::Lateral(piece(s, 1).into()),
     ));
-    let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start());
+    let corner = RoleSeg::CapVertex(CapEnd::Start, piece(s, 1).start().unwrap());
     let corner = seen(fixture::vname(s.screw, corner));
     let axis = pose(PoseDef::Axis {
         of: pick(wall.clone()),

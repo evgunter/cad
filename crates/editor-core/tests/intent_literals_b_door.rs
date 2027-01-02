@@ -395,8 +395,9 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
                     let f = core::cell::RefCell::new(f);
                     loops
                         .iter()
-                        .map(|lp| {
-                            lp.try_map_slots(&mut |e| (f.borrow_mut())(e), &mut |_, _, read| {
+                        .enumerate()
+                        .map(|(li, lp)| {
+                            lp.try_map_slots(li, &mut |e| (f.borrow_mut())(e), &mut |_, read| {
                                 in_points(read, *f.borrow_mut())
                             })
                         })

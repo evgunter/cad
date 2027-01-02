@@ -421,3 +421,63 @@ proved to be that branch. Dispatched. Tier: single, full.
 - **12431**: F1 of its review mended, being read again.
 - **Next**: 11562, then 11743, then the closed-form rule, and the grading
   beside a cone's apex as a PR of its own.
+
+## 2027-01-02, 14:30Z — marched results are on main
+
+- **11562** merged (b1354fb3ccb), after a third look: 3,672 readings and 1,845
+  cone tips, nothing of main's lost, no wrong body. The P0
+  `a-result-with-a-marched-edge-…` is closed; what still refuses has rows.
+- **12431** (which bound of a cone is outer) and **12439** (12424's pins at 1e-6)
+  merged before it.
+- **11743** holds 11562 and is in its fifth look. Its join lost 17 narrow cones
+  and two drilled walls at first, all mended on the branch.
+- **A regression of main that is not ours**: PR 11224 (fitted spans) made a rod
+  cut by a ball refuse its volume from 1e-7 to 2e-6, and some bored balls their
+  import at 1e-9. Found by 11562's third look and bisected; a row follows.
+- **The slotted cone** that waited on 11562 reads at 1e-9 and 1.37e-12 now, and
+  still refuses its winding at 1e-6; to be asked again once 11743 is in.
+- **Topo and sweep whole at 1e-6 on main**: 39 red of 15,984, each named in an
+  open row. Which of them 12424 made red is being read.
+
+## 2027-01-02, 16:20Z — holes in spline walls are on main
+
+- **11743** merged (3aebeb8233d). Its last looks cost it three cures: narrow
+  cones' bounds as seen along the axis, a touch beside a crossing, and a whole
+  loop cut at a knot. Its gate was red on rows of main's and on two timings, as
+  its comment says.
+- **No P0 row is open.** In hand: the closed-form rule for a flat spline wall's
+  section (the author of 11743), then the two closed-wall P1 rows and the sliver
+  beside a fitted knot; **PR 12458**, short steps beside every cone's apex, in
+  review.
+- **The reds of topo and sweep at 1e-6**: the same 39 on the main before 12424,
+  so none is that PR's. The rows that name them are being brought up to date.
+
+## 2027-01-02, 20:40Z — what a rounded file states; five P1 rows closed or in review
+
+- **Merged**: 12472 (the slotted cone), **12479** (a flat spline wall's section,
+  the closed-form rule), **12458** (short steps beside every cone's apex).
+- **In review or fixes**: **12527** (a vertex on two passes of its spline; the two
+  rows on rods of one or nearly one radius), **12540** (upright cuts of a closed
+  spline wall, a level edge that ends on its seam, a vertex beside a fitted knot).
+  Then a rim run there and back.
+- **The design question on rounded files is weighed** and goes to Ev as an `[ev]`
+  PR. Three designers, two rounds; the reports and scripts are on
+  `analysis/design-fork/what-a-rounded-file-states` (it names models, so Ev is not
+  pointed there before answering). What it rests on:
+  - *Prints at small angles.* 26 of 48 files of a flat loft wall drilled at 0.12 to
+    0.3 rad, cut to 7 to 10 digits, refuse at a vertex whose built corner stands
+    1.05 to 4.5 ε_in from its print. Drawn on three surfaces, two of them crossing
+    at θ, prints spread over all the points within ε_in of the three: the corner is
+    past 10 ε_in in 1% at 0.24 rad, 23% at 0.12, 58% at 0.05.
+  - *Corners of four planes.* Wedges stacked on one line, printed to 8 and 7
+    digits: none of ten reads at ε 1e-9. Moved together and least, the planes move
+    at most 2.4e-8 m (ε_in 1e-6) and 3.3e-7 m (1e-5). With the earlier records
+    kept, a plane moves up to 13 m there, and on a cuboctahedron 622 of 1000 file
+    orders ask one plane through four fixed points.
+  - *Pairs.* Of three coaxial records linked in a chain, 4 of 6 file orders refuse
+    by the catalogue's stated rule (by the rule as written, not run in the kernel).
+  - *The cost.* A level face whose corners also hold leaning planes tilts, 2.5 to
+    5 nm in the two drawn at 8 digits. One between upright walls does not.
+- **The brief was wrong in one fact**: it gave the cones' holes as a corner of four.
+  The probable cause is a defect that needs no ruling: a whole loop is cut at the
+  *printed* vertex before its vertex is built (`opened`). It is being traced.

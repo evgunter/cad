@@ -2,10 +2,12 @@
 id: ssi-boundary-texts-say-within-the-tolerance-of-a-side-read-in-the-band
 kind: issue
 title: ssi: the boundary pass's texts say a side lies within the tolerance of the plane, but it is read within the band
-status: open
+status: closed
 opened: 2026-10-11
 priority: P3
 cost: E
+closed: 2026-12-26
+pr: 11490
 ---
 
 
@@ -38,3 +40,9 @@ band …", branch `cleave/band-on-pinch-residue`).
 
 Found by the CLEAVE lane sweeping "within tolerance" refusal texts for
 the split's `SliverVertex` fix (2026-10-11).
+
+## Closed (PR 11490, 2026-12-26)
+
+The texts say that the side does not stand clear of the plane at this
+tolerance, which holds of a side decided on it and of one in the band.
+Taken from `BoundarySection::On`'s definition; no wall was measured.

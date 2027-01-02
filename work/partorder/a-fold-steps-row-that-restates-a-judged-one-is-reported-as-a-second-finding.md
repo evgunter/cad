@@ -2,10 +2,11 @@
 id: a-fold-steps-row-that-restates-a-judged-one-is-reported-as-a-second-finding
 kind: issue
 title: A coincidence that a pair's judgement decided is reported again, in the same words, for the fold step that met it too
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P2
 cost: M
+branch: partorder/the-cell-that-is-meant
 ---
 
 

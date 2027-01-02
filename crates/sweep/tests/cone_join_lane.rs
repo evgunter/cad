@@ -24,7 +24,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::approx::band;
-use crate::common::differential::outcome_of;
+use crate::common::differential::{measured_within, outcome_of};
 use crate::common::oracles::simpson;
 use crate::revolve_common::{axis_y, validated};
 use geom::{Curve3, Surface};
@@ -1061,33 +1061,50 @@ fn a_hex_nuts_chamfer_builds_on_six_hyperbolas() {
 /// The cone of radius and height 1 on the plane `y = 0`, its apex at
 /// `(0, 1, 0)`.
 fn unit_cone() -> AtRestBody<f64> {
+    cone_of_height(1.0)
+}
+
+/// [`unit_cone`], `size` times as large.
+fn cone_of_height(size: f64) -> AtRestBody<f64> {
     let tol = Tol::witness();
-    let lp =
-        ProfileLoop::polygon([(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)].map(|(x, y)| Point2::new(x, y)));
+    let corners = [(0.0, 0.0), (size, 0.0), (0.0, size)];
+    let lp = ProfileLoop::polygon(corners.map(|(x, y)| Point2::new(x, y)));
     let body = revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol)
         .unwrap()
         .body;
     finished("the cone", body, tol)
 }
 
-/// [`unit_cone`] against the half-space brick whose face stands `d` off
-/// its axis: past it, the integral of the section
-/// `√(1 − t²) − t²·acosh(1/t)` over `t ∈ [d, 1]`.
+/// [`near_axis_of`] the metre cone.
 fn near_axis(d: f64) -> Pose {
+    near_axis_of(1.0, d)
+}
+
+/// [`cone_of_height`] `size` against the half-space brick whose face stands
+/// `off` its axis: past it, at `size` 1 and `d = off`, the integral of the
+/// section `√(1 − t²) − t²·acosh(1/t)` over `t ∈ [d, 1]`.
+fn near_axis_of(size: f64, off: f64) -> Pose {
+    let d = off / size;
     let whole = std::f64::consts::FRAC_PI_3;
     let chord = d * (1.0 - d * d).sqrt();
     let past = whole / 2.0 - (chord + d.asin()) / 2.0
         + d.powi(3) / 3.0 * (1.0 / d).acosh()
         + (d.asin() - chord) / 6.0;
+    let cube = size.powi(3);
+    let at = |x: f64, y: f64| Point3::new(x * size, y * size, 0.0);
     Pose {
         name: "near the axis",
-        cone: unit_cone(),
-        other: brick_at((d, 2.0), (-0.5, 1.5), (-2.0, 2.0)),
-        volumes: (whole, (2.0 - d) * 8.0, past),
+        cone: cone_of_height(size),
+        other: brick_at(
+            (off, 2.0 * size),
+            (-0.5 * size, 1.5 * size),
+            (-2.0 * size, 2.0 * size),
+        ),
+        volumes: (whole * cube, (2.0 - d) * 8.0 * cube, past * cube),
         points: vec![
-            ("past the cut", Point3::new(0.3, 0.3, 0.0), (true, true)),
-            ("before the cut", Point3::new(-0.3, 0.3, 0.0), (true, false)),
-            ("off the wall", Point3::new(0.9, 0.5, 0.0), (false, true)),
+            ("past the cut", at(0.3, 0.3), (true, true)),
+            ("before the cut", at(-0.3, 0.3), (true, false)),
+            ("off the wall", at(0.9, 0.5), (false, true)),
         ],
     }
 }
@@ -1133,28 +1150,129 @@ fn near_apex_parabola(w: f64) -> Pose {
 /// ([`near_axis`]), down to a tenth of a millimetre: the hyperbola turns
 /// within `d` of the apex and runs a metre down either side, its speed
 /// ranging over eight orders, and stays one smooth edge that every tier
-/// reads. A pose within a thousand times the run's ε of the apex is not
-/// asked: the band reads it. Nor is one whose distance times ε is under
-/// 1e-15 m²: once moved, its pcurve is not read to that ε
-/// (`work/pcert/a-moved-arc-beside-a-cones-axis-escalates-its-pcurve-at-a-fine-epsilon.md`).
-/// Red where the meeting walk reads a piece of
-/// the arc at the whole carrier's bounds.
+/// reads, at rest and moved. The nearest cut is not asked at the least ε,
+/// where the moved body's pcurve is not read
+/// (`work/pcert/a-moved-arc-beside-a-cones-axis-escalates-its-pcurve-at-a-fine-epsilon.md`);
+/// [`a_metre_cone_cut_beside_its_axis_is_read`] asks a nearer one there, of
+/// tier 3′ alone. Red where the meeting walk reads a piece of the arc at the
+/// whole carrier's bounds.
 #[test]
 fn a_cut_near_a_cones_axis_builds_as_one_far_from_it_does() {
-    for (d, meshes) in [
-        (3e-2, Meshes::Yes),
-        (1e-2, Meshes::NotAsked),
-        (1e-4, Meshes::NotAsked),
-    ] {
-        if d < 1e3 * Tol::witness().eps() {
-            println!("SKIPPED d {d:e}: in reach of the band");
-            continue;
-        }
-        if d * Tol::witness().eps() < 1e-15 {
-            println!("SKIPPED d {d:e}: its pcurve is not read to this ε once moved");
-            continue;
-        }
-        builds_its_closed_form(&near_axis(d), meshes);
+    builds_its_closed_form(&near_axis(3e-2), Meshes::Yes);
+    builds_its_closed_form(&near_axis(1e-2), Meshes::NotAsked);
+    match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" | "1e-9" => builds_its_closed_form(&near_axis(1e-4), Meshes::NotAsked),
+        "least" => test_utils::vacuity::clause_not_asked(
+            "a_cut_near_a_cones_axis_builds_as_one_far_from_it_does",
+            "the cut 1e-4 off",
+            "once moved, its pcurve is not read at the least ε",
+        ),
+        other => panic!("no cut is tabled at ε {other}"),
+    }
+}
+
+/// Every op of `pose` in both orders builds a body that tier 3′ reads, its
+/// volume within `2ε` times its area of its closed form, pad and all.
+/// [`builds_its_closed_form`]'s budget is a metre body's, which a body a
+/// tenth of a millimetre long passes whatever its shape.
+fn reads_in_every_op(name: &str, pose: &Pose) {
+    let tol = Tol::witness();
+    let (vc, vo, vab) = pose.volumes;
+    for (op, cone_first) in OPS {
+        let label = format!("{name}, {op:?}, cone first: {cone_first}");
+        let (a, b, va, vb) = if cone_first {
+            (&pose.cone, &pose.other, vc, vo)
+        } else {
+            (&pose.other, &pose.cone, vo, vc)
+        };
+        let want = match op {
+            BooleanOp::Union => va + vb - vab,
+            BooleanOp::Intersect => vab,
+            BooleanOp::Subtract => va - vab,
+        };
+        let built =
+            front_door(op, a, b, tol).unwrap_or_else(|e| panic!("{label}: the op refused {e:?}"));
+        let out = (built.body()).unwrap_or_else(|| panic!("{label}: an empty result"));
+        assert_eq!(
+            topo::validate_pseudomanifold(&out.body, out.contacts(), tol),
+            Ok(()),
+            "{label}"
+        );
+        // Measured to the width that the claim asks.
+        let most =
+            tol.eps() * topo::test_support::pinned_volume(&label, &out.body, tol).surface_area;
+        let read = measured_within(&out.body, tol, most)
+            .unwrap_or_else(|e| panic!("{label}: {e:?}"))
+            .enclosure;
+        let off = (read.volume - want).abs() + read.volume_pad;
+        assert!(
+            off <= 2.0 * most,
+            "{label}: volume {:e}, as far as {off:e} from its closed form, past {most:e} twice",
+            read.volume
+        );
+    }
+}
+
+/// How far off its axis a metre cone is cut, by the run's ε, down to the
+/// nearest that is known to read both as built and turned and moved. An ε of
+/// no row here fails.
+fn metre_cone_cuts() -> &'static [f64] {
+    match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" => &[1e-3, 1e-4],
+        "1e-9" => &[1e-6],
+        "least" => &[1e-5],
+        other => panic!("no cut is tabled at ε {other}"),
+    }
+}
+
+/// **A metre cone cut close beside its axis is read by tier 3′**
+/// ([`near_axis`], [`metre_cone_cuts`]). Red where the meeting walk spends
+/// its piece budget on the edges of the arc, which turns within `d` of the
+/// apex.
+#[test]
+fn a_metre_cone_cut_beside_its_axis_is_read() {
+    for &d in metre_cone_cuts() {
+        reads_in_every_op(&format!("a metre cone cut {d:e} off"), &near_axis(d));
+    }
+}
+
+/// [`a_metre_cone_cut_beside_its_axis_is_read`], turned and moved.
+#[test]
+fn a_moved_metre_cone_cut_beside_its_axis_is_read() {
+    for &d in metre_cone_cuts() {
+        let pose = near_axis(d).moved(askew());
+        reads_in_every_op(&format!("a moved metre cone cut {d:e} off"), &pose);
+    }
+}
+
+/// The cone a tenth of a millimetre high, cut a micron off its axis.
+fn small_cone_cut() -> Pose {
+    near_axis_of(1e-4, 1e-6)
+}
+
+/// At ε 1e-6 the cut's micron is the band's zero, and nothing is asked of it.
+fn the_microns_are_the_band(row: &str) -> bool {
+    let down = Tol::witness().eps() >= 1e-6;
+    if down {
+        test_utils::vacuity::stood_down(row, "the small cone: its cut is within ε of its axis");
+    }
+    down
+}
+
+/// **A cone a tenth of a millimetre high, cut a micron off its axis, is read
+/// by tier 3′**, as [`a_metre_cone_cut_beside_its_axis_is_read`].
+#[test]
+fn a_small_cone_cut_beside_its_axis_is_read() {
+    if !the_microns_are_the_band("a_small_cone_cut_beside_its_axis_is_read") {
+        reads_in_every_op("the small cone", &small_cone_cut());
+    }
+}
+
+/// [`a_small_cone_cut_beside_its_axis_is_read`], turned and moved.
+#[test]
+fn a_moved_small_cone_cut_beside_its_axis_is_read() {
+    if !the_microns_are_the_band("a_moved_small_cone_cut_beside_its_axis_is_read") {
+        reads_in_every_op("the moved small cone", &small_cone_cut().moved(askew()));
     }
 }
 

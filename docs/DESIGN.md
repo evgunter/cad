@@ -335,7 +335,7 @@ part of a link is a set of arcs, each from one of the face's edges to the
 next. *Not yet everywhere in the operations*. A Boolean pairs two solids'
 corners by a face's arcs, but classes an edge there by the face's corner at
 one vertex
-(`work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md`),
+(`work/pointlink/an-edge-beside-a-face-that-no-boolean-divided-is-classed-by-whole-corners.md`),
 and refuses a crossing that runs between two vertices
 (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`).
 Both the Boolean and the split cut a corner of half a turn or more
@@ -485,10 +485,12 @@ topology never branches on `T`.
   each lane and `max` the greater, `abs` is `max(x, −x)`, a jump is
   non-finite on the side it jumps, and a slope that rests on an unknown
   one is unknown. At an `Interval` the tangent encloses the
-  subdifferential. *Not yet* where a rule charges a bound that moves
-  (`work/scalar/a-bound-left-out-has-no-rate-in-a-duals-enclosure.md`)
-  or reads a spheroid face's edges
-  (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`).
+  subdifferential. *Not yet* where a rule reads a spheroid face's edges
+  (`work/ovoid/a-dual-enclosure-leaves-out-what-the-spheroids-edge-rule-misses.md`),
+  on a sphere face whose edge stands off it
+  (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`),
+  or on either where the loop's corners part
+  (`work/nearpoint/a-loop-whose-corners-part-has-a-rate-that-its-enclosure-misses.md`).
 - **What a lane scalar takes from `f64` is a choice, never a claim, and
   the same across the box.** This holds of every scalar that is not
   `f64`; at a `Dual` the box is the neighbourhood its tangent speaks
@@ -646,6 +648,21 @@ become.
 shared by all bodies because any two must be combinable, and never
 loosened mid-run. ε ≈ 1e-9 m covers microns to kilometres with about
 four orders of `f64` headroom at the kilometre.
+
+A tolerance that the kernel refuses stops the run, and is never replaced
+by another ([loud-failure]): a run at an ε nobody asked for answers a
+question nobody asked. Today's means is `Tol::try_witness`, the door a
+program takes its tolerance at, which answers an environment that holds a
+refused ε or K with a typed error and commits nothing. The error names
+the variable and what the kernel admits there, and the program ends with
+it: a binary prints it and exits nonzero, and Python raises it. A
+variable that is unset is not a refused one, and runs at the default. Nor
+is one that goes unread, since a value stated outright comes before the
+environment's and is not checked against it. `Tolerance::init` states ε
+and K, so neither variable is read after it. A document whose ε is
+committed first states ε alone: the environment's ε goes unread, and its
+K is still read, and refuses the run where it is no K or leaves that ε
+too little headroom.
 
 **There is no angular tolerance.** An angle means something only through
 the displacement it causes at a length (d = r·θ), so a fixed one would
@@ -1213,7 +1230,9 @@ changes their cells, never re-derived at the gate.
   structure, and at a chart singularity no authored edge reaches, which
   gets one wrap edge ending there, at a conventional place round the
   axis. That wrap edge is the face's seam. The join never removes a cut
-  the kernel added for either reason.
+  the kernel added for either reason. Where the kernel chooses how a
+  surface is written, it writes it with no such break if the surface can
+  be written so. So its choice never decides which faces a body has.
 
 **The frontier is typed and named.** Every unbuilt case refuses with a
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
@@ -1255,6 +1274,17 @@ The type is `EdgeDescription<T>`
   found numerically the selector is a **witness**: the branch through a
   point, which also seeds the marching. A curve no lane can yet select
   refuses typed, naming the lane.
+- **A description says where its edge is, and the two surfaces alone do
+  not.** Where two surfaces barely part, they are within ε of each other
+  over a strip that can be far wider than ε. Every curve in it lies on both
+  to within ε, so the pair and a point name no one of them. So a curve that
+  has a closed form in both charts is stated in them, at whatever angle the
+  surfaces meet. The statement is where this body trims its two faces, and
+  every step of the kernel takes the edge to be there. It is no claim that
+  the part fixes the place: within ε the kernel may have had to choose it.
+  Today's form is one image in each chart. *Not yet* for a line between two
+  planes
+  (`work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md`).
 - **What is measured needs its margin; what is true by construction is
   not measured.** A structural selector's curve is known, so it owes no
   transversality margin, and a construction never classifies its own
@@ -2359,10 +2389,10 @@ ERROR-DESIGN E3:
 
 | Finding | A holding assertion that says it |
 |---|---|
-| contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` where one is round, or an edge or a vertex (`max`, where the far side is what touches, as between two rods nested) |
+| contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` from a face where the other is an edge or a vertex, or where one of two faces is round (`max`, where the far side is what touches, as between two rods nested). Where neither cell is a face, `min distance = 0` (between two vertices, `distance = 0`) |
 | flush pair | `offset = 0` over the two faces, read on their sides |
 | interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap (for a round one, the `min` or `max` that its contact is said by), where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, a vertex on a split's plane) | `offset = 0` between them |
+| poses that coincide (a centre on an axis, a vertex on a split's plane) | `offset = 0` between them, or `distance = 0` between two points |
 | two axes that are one | `offset = 0` of either face's stretch of its own axis from the other axis |
 | two axes that meet | `min distance = 0` between the axes |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
@@ -2370,8 +2400,10 @@ ERROR-DESIGN E3:
 - An assertion about two bodies meeting reads the offset's output
   directly and admits only values of the finding's sign. A contact, a
   flush pair, coinciding poses and meeting axes are quieted by `= 0`
-  alone: a bound there is a tolerance, not the statement. A distance between
-  parts has no sign, so it quiets no contact.
+  alone: a bound there is a tolerance, not the statement.
+- A distance has no sign, so it quiets no contact of a face, and no overlap.
+  Where neither cell is a face, the finding says only that the two meet, and
+  so does their distance. An overlap beside them is a finding of its own.
 - Over two flat faces only the bare offset says a finding. A face that
   leans can have a `min offset` below 0 beside the other, where nothing
   overlaps.

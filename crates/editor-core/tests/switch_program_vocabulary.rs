@@ -120,7 +120,7 @@ use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Formula, LoopEntry, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData,
+    FaceLoop, Formula, LoopEntry, LoopProgram, ProfileDoc, ProfileProgram, ProgramArcData,
     ProgramDirectedTarget, ProgramDirection, ProgramResolveFault, ProgramStep, ProgramTarget,
     SlotId, StepArg,
 };
@@ -424,11 +424,19 @@ fn corpus_whole() -> (ProfileProgram, ProfileDoc) {
         ids: Vec::new(),
         on: None,
     });
+    // The loops of a face, which read an edge and draw nothing.
+    program.loops.extend(face_loops().map(LoopEntry::OfFace));
     program.on = Some(editor_core::DrawnOn {
         frame: editor_core::VarId::new(0, 9_001),
         faces: vec![editor_core::VarId::new(0, 9_002)],
     });
     (program, doc)
+}
+
+/// One of each loop of a face a program holds.
+fn face_loops() -> [FaceLoop; 2] {
+    let edge = editor_core::VarId::new(0, 9_003);
+    [FaceLoop::Outline, FaceLoop::Hole { edge }]
 }
 
 /// A program lowered as the door lowers it, and the document its
@@ -461,15 +469,15 @@ fn addressed(program: &ProfileProgram, doc: &ProfileDoc) -> Vec<(SlotId, editor_
         .collect()
 }
 
-/// The corpus lowered, less the loops that read a trace (which
-/// resolve only against an evaluation), and the document its variables
-/// are in. The corpus is resolved and serialized directly, never
-/// inserted.
+/// The corpus lowered, less the loops that read a trace or are a face's
+/// (which resolve only against an evaluation), and the document its
+/// variables are in. The corpus is resolved and serialized directly,
+/// never inserted.
 fn corpus_lowered() -> (ProfileProgram, ProfileDoc) {
     let (mut program, doc) = corpus_whole();
     program
         .loops
-        .retain(|lp| !lp.reads_a_trace() && !matches!(lp, LoopEntry::Each { .. }));
+        .retain(|lp| !lp.reads_a_trace() && matches!(lp, LoopEntry::Drawn(_)));
     program.on = None;
     (program, doc)
 }
@@ -620,10 +628,11 @@ fn position_label<S: editor_core::Slot + std::fmt::Debug>(
 }
 
 /// An entry's own label: the loop it draws, and whether it repeats it.
-fn entry_label<S: editor_core::Slot + std::fmt::Debug>(entry: &LoopEntry<S>) -> String {
+fn entry_label(entry: &LoopEntry) -> String {
     match entry {
         LoopEntry::Drawn(drawn) => loop_label(drawn),
         LoopEntry::Each { body, .. } => format!("Each of {}", loop_label(body)),
+        LoopEntry::OfFace(of) => format!("{of:?} of the face"),
     }
 }
 
@@ -703,12 +712,16 @@ fn every_table_verb_is_a_document_program() {
         .iter()
         .flat_map(|loop_| loop_.iter().map(profile::Step::verb))
         .collect();
-    let missing: Vec<&Verb> = Verb::ALL.iter().filter(|v| !seen.contains(v)).collect();
+    // `Verb::is_offered` leaves out the one verb no document writes yet; it
+    // goes with that verb's working name.
+    let missing: Vec<&Verb> = Verb::ALL
+        .iter()
+        .filter(|v| seen.contains(v) != v.is_offered())
+        .collect();
     assert!(
         missing.is_empty(),
-        "the document step vocabulary is short of the transition table: {missing:?} — \
-         spell them in `ProgramStep`. There is no exception list: an empty \
-         escape hatch is a hatch that will be used"
+        "the document step vocabulary is not the transition table's: {missing:?} — \
+         spell them in `ProgramStep`"
     );
 }
 
@@ -845,6 +858,7 @@ fn every_target_form_is_a_document_program() {
         | profile::Step::Line(_)
         | profile::Step::LineToCoordinate { .. }
         | profile::Step::Fillet { .. }
+        | profile::Step::FilletOne(_)
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
         | profile::Step::Circle { .. }
@@ -940,6 +954,7 @@ fn every_arc_mode_is_a_document_program() {
         | profile::Step::EllipseTo { .. }
         | profile::Step::ArcOnto(_)
         | profile::Step::Fillet { .. }
+        | profile::Step::FilletOne(_)
         | profile::Step::FarEndTo(_)
         | profile::Step::CloseTo
         | profile::Step::Circle { .. }
@@ -1052,7 +1067,13 @@ fn corpus_vocabulary() -> CorpusVocabulary {
         // An entry's own forms are lowered by `resolve_loops`, which
         // reads each member of a block out of the loop it repeats.
         seen.entries.push(variant_name(&format!("{entry:?}")));
-        let (LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. }) = entry;
+        let loop_ = match entry {
+            LoopEntry::Drawn(loop_) | LoopEntry::Each { body: loop_, .. } => loop_,
+            LoopEntry::OfFace(of) => {
+                seen.of_face.push(variant_name(&format!("{of:?}")));
+                continue;
+            }
+        };
         // The loop forms are a vocabulary in their own right, and
         // `LoopProgram::resolve` is their construct hop: it matches
         // this enum and builds `Step::Circle` / `Step::CircleSplit`, so
@@ -1087,6 +1108,8 @@ fn corpus_vocabulary() -> CorpusVocabulary {
 struct CorpusVocabulary {
     /// [`LoopEntry`] variant names.
     entries: Vec<String>,
+    /// [`FaceLoop`] variant names.
+    of_face: Vec<String>,
     /// [`LoopProgram`] variant names.
     loops: Vec<String>,
     /// [`ProgramStep`] variant names.
@@ -1174,6 +1197,7 @@ fn every_document_vocabulary_member_is_witnessed() {
     let witnesses: Vec<(&str, &Vec<String>)> = vec![
         ("LoopProgram", &seen.loops),
         ("LoopEntry", &seen.entries),
+        ("FaceLoop", &seen.of_face),
         ("ProgramStep", &seen.verbs),
         ("ProgramArcData", &seen.specs),
         ("ProgramTarget", &seen.targets),
@@ -1267,8 +1291,8 @@ fn literal_count(program: &ProfileProgram) -> usize {
                 for (key, value) in map {
                     // A split circle's piece count and a trace target's
                     // face and crossing count are structural fields, not
-                    // slots.
-                    if !matches!(key.as_str(), "n" | "face" | "nth") {
+                    // slots, and the edge of a face's hole is a read.
+                    if !matches!(key.as_str(), "n" | "face" | "nth" | "edge") {
                         walk(value, out);
                     }
                 }
@@ -1335,7 +1359,8 @@ fn positions_whose_slot_count_disagrees(program: &ProfileProgram) -> Vec<String>
                 | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. },
             )
-            | LoopEntry::Each { .. } => {
+            | LoopEntry::Each { .. }
+            | LoopEntry::OfFace(_) => {
                 vec![(format!("loop {l} ({})", entry_label(loop_)), loop_.clone())]
             }
         };
@@ -1444,6 +1469,10 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
                 "{} refuses at {}",
                 slot.label(profile::ReadAs::Loops),
                 reported.label(profile::ReadAs::Loops)
+            )),
+            Err(ProgramResolveFault::FaceLoop(refusal)) => misplaced.push(format!(
+                "{} refuses at a face's loop: {refusal}",
+                slot.label(profile::ReadAs::Loops)
             )),
             Err(ProgramResolveFault::Trace(refusal)) => misplaced.push(format!(
                 "{} refuses at a trace: {refusal}",
@@ -1785,6 +1814,11 @@ const PERSISTED_SPELLING: &[&str] = &[
     "CircleSplit",
     "Drawn",
     "Each",
+    // A loop of the face that the profile is drawn on.
+    "OfFace",
+    "Outline",
+    "Hole",
+    "edge",
     "Ellipse",
     "Rectangle",
     "a",
@@ -1923,6 +1957,28 @@ fn lifting_then_erasing_is_erasing_the_recording() {
             "loop {l}: the authored program erases to its recording's shape"
         );
     }
+}
+
+/// **A recording that holds a verb no document step holds does not lift**,
+/// and is refused by the verb's name.
+#[test]
+fn a_recorded_round_corner_has_no_document_step() {
+    let steps = [
+        profile::Step::Start(geom_core::Point2::new(0.0, 0.0)),
+        profile::Step::Angle(0.0),
+        profile::Step::FilletOne(profile::Rounding::Lines {
+            r: 0.5,
+            to: profile::LineArrival::EndsAt(profile::DirectedTarget::StartArriving),
+        }),
+    ];
+    let refused = LoopProgram::from_recorded(&steps).expect_err("no step holds it");
+    assert!(
+        matches!(
+            refused,
+            editor_core::RecordedProgramError::NoStepForVerb(profile::Verb::FilletOne)
+        ),
+        "{refused}"
+    );
 }
 
 /// **The lift writes an `arc_onto`'s direction as it was recorded**, each

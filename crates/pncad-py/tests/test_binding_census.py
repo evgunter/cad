@@ -776,7 +776,7 @@ BOUND_AS = {
     "AuthoredNode": "Node",
     # A name a formula reads that the document does not answer: Python
     # meets it as the `EvalError` the lowering raises (`Doc.eval`,
-    # `Doc.eval_count`, `GeomPred.plane_distance`), `unlowered_name`
+    # `Doc.eval_count`, `GeomPred.offset`), `unlowered_name`
     # or `var_kind_mismatch`.
     "NameFault": "EvalError.variant",
     # The lowering's refusal outside an edit (`Doc::lowered`): a name,
@@ -1175,9 +1175,14 @@ BOUND_AS = {
     "TraceSense": "Chain.along_trace",
     "TraceRefusal": "EvaluationError.inner_kind",
     "TraceStepFault": "EvaluationError.inner_kind",
+    # A loop of the face that a profile is drawn on: Python writes none,
+    # and reads why one refused as the `face_loop` class, its fault at the
+    # inner kind.
+    "FaceLoopRefusal": "EvaluationError.inner_kind",
+    "FaceLoopFault": "EvaluationError.inner_kind",
     # Resolving a program refuses where its evaluation does: Python
     # resolves no program apart from a document's evaluation, and its
-    # two arms cross there as `expr` and `trace`.
+    # arms cross there as `expr`, `trace` and `face_loop`.
     "ProgramResolveFault": "EvaluationError.kind",
     # `StepIdFault` is what `EditError::StepIdsRefused` carries, and
     # its arms cross at the carrier's second word.
@@ -1913,6 +1918,12 @@ FAMILIES: dict[str, str] = {
     # which the table keeps unique, so every door answers; what Python
     # cannot hold is the IDENTITY a rename will keep, and that is the
     # unit's PR 3 (readers read ids, the `Var` handle of spec row 13).
+    "B-FACE-LOOP": (
+        "a profile drawn on a face may hold that face's outline or one of its "
+        "holes, and no Python door writes such a loop "
+        "(work/pydoor/a-faces-loop-has-no-python-spelling.md). Its refusals "
+        "cross, as `inner_kind`."
+    ),
     "B-VAR-ID": (
         "a variable's minted identity in Python — `VarId`, its `VarKind`, "
         "its `VarDef`, the `Var` entry and the `VarRef` a door takes. "
@@ -2476,7 +2487,7 @@ FAMILIES: dict[str, str] = {
 #: unchanged in what it measures: "a profile step whose argument is
 #: an EXPRESSION rather than a literal" — the door still blocking
 #: `plate_param` from scratch, and the one
-#: `GeomPred.plane_distance`'s comparand waits on. What changed is
+#: `GeomPred.offset`'s comparand waits on. What changed is
 #: that THAT residue is now a SIGNATURE rather than a missing name,
 #: so this census cannot see it and does not pretend to;
 #: `tests/test_north_star.py` executes a `Formula` against the arc and
@@ -2936,6 +2947,8 @@ NOT_BOUND = {
     "InterrogateError": SHAPE,
     "LeanSet": SHAPE,
     "LeanUnread": SHAPE,
+    "OffsetIs": SHAPE,
+    "OffsetUnread": SHAPE,
     "LineTarget": SHAPE,
     # The fourth arena key, joining the three above it in the same
     # bullet and for their reason: a validation refusal names a ring
@@ -3393,6 +3406,11 @@ NOT_BOUND = {
     # addresses an argument by its slot's word and never holds a program.
     "ArgRow": INTERIOR,
     "SlotPayload": INTERIOR,
+    # A loop of the face a profile is drawn on, and which one a refusal
+    # says it is. No Python door writes one yet
+    # (`work/pydoor/a-faces-loop-has-no-python-spelling.md`).
+    "FaceLoop": f"{GAP}: B-FACE-LOOP the outline or a hole of the face a profile is drawn on",
+    "FaceLoopKind": f"{GAP}: B-FACE-LOOP which of the two a refusal is about",
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
@@ -4315,6 +4333,7 @@ MEMBERS_BOUND_AS = {
     "SelectRefusal::InBand": "SelectRefusal.reason",
     "SelectRefusal::TiedDisagrees": "SelectRefusal.reason",
     "SelectRefusal::Unreadable": "SelectRefusal.reason",
+    "SelectRefusal::OffsetUnread": "SelectRefusal.reason",
     "SelectRefusal::LeanUnread": "SelectRefusal.reason",
     "SelectRefusal::TurnUnread": "SelectRefusal.reason",
     "SelectRefusal::NoTurnAsked": "SelectRefusal.reason",

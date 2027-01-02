@@ -42,16 +42,10 @@
 //!   ([`crate::FinishedBody`]). It decides nothing and has no margin, and
 //!   it refuses ([`TurnUnread`]) where the body keeps no answer: silence
 //!   either way would be a claim about the edge.
-//! - **The decided position predicate is the document layer's.** A
-//!   selector measuring an entity against a pose decides through
-//!   `editor-core`'s pose module, because the pose value is a value
-//!   that layer owns. The entity → point convention it reads is
-//!   [`crate::readback`]'s: a vertex's stored position
-//!   ([`readback::vertex_point`](crate::readback::vertex_point)), an
-//!   edge's certified carrier frame origin
-//!   ([`readback::edge_pose`](crate::readback::edge_pose)), a face's
-//!   carrier frame origin
-//!   ([`readback::face_pose`](crate::readback::face_pose)).
+//! - **The decided predicates are the document layer's**, which owns the
+//!   values that they compare against. What they decide is measured here
+//!   and not decided: [`offsets`], how far an entity's points are from a
+//!   plane, and [`face_lean`].
 //!
 //!   **This module names one decision that is not a selector site.**
 //!   A pose direction is decided by [`UnitVec3::new`](geom_core::UnitVec3::new) under
@@ -85,6 +79,9 @@ pub use crate::EdgeTurn;
 
 /// How a face leans against a pull direction, measured and not decided.
 pub use crate::lean::{Bracket, FaceLean, LeanRun, LeanUnread, face_lean};
+/// How far an entity's points are offset from a plane, measured and not
+/// decided.
+pub use crate::plane_offsets::{OffsetEnd, OffsetOf, OffsetUnread, Offsets, offsets};
 geom_core::decisions! {
     /// What a query of a placed body reads of its datum.
     pub enum PoseQueryRead {

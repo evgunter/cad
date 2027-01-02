@@ -12,7 +12,7 @@ use crate::curve_face::conic_quadric::ConicQuadricRead;
 use core::f64::consts::{PI, TAU};
 
 use super::*;
-use crate::curve_face::conic_oracle::{crossings, ellipse, extremes, unit};
+use crate::curve_face::conic_oracle::{crossings, ellipse, extremes, held_up, unit};
 use geom_core::{Point3, Tol, Vec3};
 use test_utils::fuzz;
 
@@ -234,29 +234,44 @@ fn assert_holds(
 /// a meridian plane, which meets each nappe twice — two of its roots are
 /// on the nappe a face below the apex does not hold, and the door
 /// certifies all four: which nappe a face holds is its caller's question.
+/// Each cone is read held at its apex and at two circles.
 #[test]
 fn crossings_match_the_quadric_form() {
     let wide = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.6);
     let narrow = cone([0.3, -0.2, 0.1], [0.2, 0.1, 1.0], 0.25);
-    for t0 in [0.0, 1.7, -2.9] {
+    let holds = [
+        (wide.clone(), narrow.clone()),
+        (
+            held_up(&wide, 0.8, geom_core::Tol::witness()),
+            held_up(&narrow, 0.8, geom_core::Tol::witness()),
+        ),
+        (
+            held_up(&wide, 25.0, geom_core::Tol::witness()),
+            held_up(&narrow, 25.0, geom_core::Tol::witness()),
+        ),
+    ];
+    for (t0, (wide, narrow)) in [0.0, 1.7, -2.9]
+        .into_iter()
+        .flat_map(|t0| holds.iter().map(move |cones| (t0, cones)))
+    {
         assert_matches_oracle(
             "a tilted circle across a wide cone",
             &circle([0.6, 0.0, 1.0], [0.4, 0.1, 1.0], 0.3),
-            &wide,
+            wide,
             t0,
             2,
         );
         assert_matches_oracle(
             "an ellipse across both generators",
             &ellipse([0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 1.2, 0.4),
-            &wide,
+            wide,
             t0,
             4,
         );
         let about_apex = circle([0.0, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5);
-        let roots = assert_matches_oracle("a circle about the apex", &about_apex, &wide, t0, 4);
+        let roots = assert_matches_oracle("a circle about the apex", &about_apex, wide, t0, 4);
         assert_eq!(
-            on_the_opening_nappe(&about_apex, &wide, &roots),
+            on_the_opening_nappe(&about_apex, wide, &roots),
             2,
             "two roots on each nappe"
         );
@@ -269,7 +284,7 @@ fn crossings_match_the_quadric_form() {
                 0.6,
                 0.35,
             ),
-            &narrow,
+            narrow,
             t0,
             4,
         );
@@ -340,14 +355,19 @@ fn a_narrow_cones_near_coaxial_circle_is_not_on_it() {
 /// subdivision cannot read a definite side beside the apex, or the slack
 /// meter refuses the root it isolates there, before the apex rung reads
 /// it, or the subdivision reads that side in the band's gap and the door
-/// escalates ([`off_the_apex`]'s docs; the rung's own row is below).
+/// escalates ([`off_the_apex`]'s docs; the rung's own row is below). The
+/// same held at a circle, whose apex is derived.
 #[test]
 fn a_root_at_the_apex_is_the_carrier_through_it_and_beside_it_refuses() {
-    let s = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.6);
-    for eps in [1e-6, 1e-9, 1e-12] {
+    let apex = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.6);
+    let holds = [apex.clone(), held_up(&apex, 0.7, geom_core::Tol::witness())];
+    for (s, eps) in holds
+        .iter()
+        .flat_map(|s| [1e-6, 1e-9, 1e-12].map(|eps| (s, eps)))
+    {
         let band = Band::new(eps, 10.0 * eps).unwrap();
         let through = circle([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5);
-        let got = conic_quadric_roots(&through, 0.0, TAU, &s, band);
+        let got = conic_quadric_roots(&through, 0.0, TAU, s, band);
         let Ok(Ok(CircleRoots::Certified(found))) = &got else {
             panic!("ε {eps}, through the apex: got {got:?}");
         };
@@ -358,11 +378,11 @@ fn a_root_at_the_apex_is_the_carrier_through_it_and_beside_it_refuses() {
         // The other two are the circle's crossings of the generators
         // through the apex's meridian, each the oracle's, in its place.
         assert_eq!(found.count(), 4, "{label}: {found:?}");
-        assert_holds(&label, &through, &s, found.roots(), (0.0, TAU), eps);
+        assert_holds(&label, &through, s, found.roots(), (0.0, TAU), eps);
         // Its centre moved out along `x`, so the circle passes `3ε` from
         // the apex (along the axis it would pass `9ε²` from it: through).
         let near = circle([0.5 + 3.0 * eps, 0.0, 0.0], [0.0, 1.0, 0.0], 0.5);
-        let got = conic_quadric_roots(&near, 0.0, TAU, &s, band);
+        let got = conic_quadric_roots(&near, 0.0, TAU, s, band);
         // The apex `3ε` off the carrier reads in the band's gap, so the
         // carrier is neither read whole through it nor handed to the arms.
         assert!(
@@ -429,8 +449,8 @@ fn the_apex_rung_refuses_a_root_at_the_apex() {
 /// charge, so the row pins that against a closed form.
 ///
 /// The charge is `speed·reach/lever`. The lever is at most `F`'s slope
-/// at the root, `|Q′(θ)|/R` with `R` at least the carrier's farthest
-/// reach from the apex `|c| + ρ`; at `θ = 0`, where `C′ = −ρ·x̂` and
+/// at the root, `|Q′(θ)|/L` with `L` at least `ρ cos α + |h| sin α` at any
+/// point of the carrier, its top among them; at `θ = 0`, where `C′ = −ρ·x̂` and
 /// `⊥q = d sin α·x̂`, `|Q′| = 2 cos²α · d sin α · ρ`. The reach is at
 /// least the residual's charged rounding, which holds the `cos θ` ulp
 /// carried along `û = −ẑ` into the height, `2u·ρ·sin α`
@@ -458,11 +478,11 @@ fn a_root_the_slack_meter_cannot_place_refuses() {
             unreachable!("a circle")
         };
         let frame = the_circle.frame();
-        let center = frame.origin();
-        let farthest = (center - Point3::origin()).norm() + rho;
+        let top = frame.origin() + Vec3::new(0.0, 0.0, rho);
+        let length = top.x * alpha.cos() + top.z * alpha.sin();
         let slope = 2.0 * alpha.cos().powi(2) * d * alpha.sin() * rho;
         let reach = 2.0 * geom_core::UNIT_ROUNDOFF * rho * alpha.sin();
-        let charge = rho * reach * farthest / slope;
+        let charge = rho * reach * length / slope;
         assert!(
             charge > band.escalate(),
             "the pose: the meter charges at least {charge:e} at d = {d:e}"
@@ -887,6 +907,68 @@ fn a_small_carrier_through_the_apex_refuses_at_the_rung_that_cannot_read_it() {
             matches!(&got, Ok(Err(u)) if *u == want),
             "{label}: {want:?}, got {got:?}"
         );
+    }
+}
+
+/// **The apex's spread charges where the cone is held**
+/// ([`apex_spread`]): a circle whose point at `θ_a` is the apex, read a
+/// zero offset from it, still spreads, and by as many times more as the
+/// held circle stands farther off. Red with the offset's rounding
+/// uncharged, whose spread is zero.
+#[test]
+fn the_apexs_spread_grows_with_the_held_circles_distance() {
+    let apex = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.5);
+    let through = geom::Curve3::circle(
+        Point3::new(-1.0, 0.0, 0.0),
+        Vec3::unit_y(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let conic = through.conic().unwrap();
+    assert_eq!((conic.point_at(0.0) - Point3::origin()).norm(), 0.0);
+    let spread = |up: f64| {
+        let geom::Surface::Cone(held) = held_up(&apex, up, geom_core::Tol::witness()) else {
+            unreachable!("a cone")
+        };
+        let h = crate::conic_cone_form(conic, &held);
+        apex_spread(conic, &held, &h, 0.0)
+    };
+    let (near, far) = (spread(1.0), spread(1024.0));
+    assert!(near > 0.0 && near < 1e-13, "{near:e}");
+    assert!(far > 100.0 * near && far < 1e-10, "{far:e} beside {near:e}");
+}
+
+/// **The apex's spread does not follow the distance from the world's
+/// origin** ([`apex_spread`]): a cone and a conic through its apex, moved
+/// together by a step that their stored numbers hold exactly, spread by the
+/// same bits. Red with the offset formed off the conic's point, which
+/// rounds by that distance and is charged by the conic's reach.
+#[test]
+fn the_apexs_spread_is_the_same_wherever_the_pair_stands() {
+    let (axis, n) = (
+        Vec3::new(0.3, -0.5, 0.8).normalize(),
+        Vec3::new(0.6, 0.7, -0.2).normalize(),
+    );
+    let (u, v) = n.orthonormal_basis();
+    for theta in [0.3_f64, 1.1, 2.6] {
+        let spread = |at: f64| {
+            let apex = Point3::new(0.25 + at, -0.5 - at, 0.125 + at);
+            let back = u * theta.cos() + v * theta.sin();
+            // A centre on a grid that the step keeps, the apex a little off
+            // the circle.
+            let grid = |x: f64| (x * 1_048_576.0).round() / 1_048_576.0;
+            let centre = apex - Vec3::new(grid(back.x), grid(back.y), grid(back.z));
+            let circle = geom::Curve3::circle(centre, n, geom_core::Size::fixture(1.0), u);
+            let conic = circle.conic().unwrap();
+            let held = geom::Cone::at_apex(
+                geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
+                geom::ConeSlope::fixture(0.7),
+            );
+            let h = crate::conic_cone_form(conic, &held);
+            apex_spread(conic, &held, &h, theta)
+        };
+        let (near, far) = (spread(0.0), spread(4096.0));
+        assert_eq!(near.to_bits(), far.to_bits(), "{near:e} beside {far:e}");
     }
 }
 

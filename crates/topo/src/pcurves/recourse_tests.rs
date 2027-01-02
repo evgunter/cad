@@ -159,8 +159,9 @@ fn a_fitted_hull_escalation_renders_its_own_recourse_through_the_mint() {
     assert_eq!(
         finding.render(geom_brep::recourse::Reading::Build),
         "the pcurve of half-edge 4294967295v1 failed certification: pcurve \
-             certification: the fitted lane's certificate escalated — whether the fitted carrier \
-             passes limb 2 (control-hull sup-norm bound through its pcurve) is undecided: \
+             certification: the fitted lane's certificate escalated — whether the bound on \
+             the fitted carrier's distance from its surface, read through its pcurve, is within \
+             the tolerance is undecided: \
              margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8). Recourse: loosen the tolerance, as a last resort; this refusal may indicate a \
              kernel bug worth reporting"
     );

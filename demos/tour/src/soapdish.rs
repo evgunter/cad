@@ -427,7 +427,7 @@ fn stop(tol: Tol) -> Result<TourStop, Box<dyn Error>> {
             up: 'z',
         },
         bodies: vec![
-            SceneBody::plain("soapdish", [0.45, 0.68, 0.62], body.into_body())
+            SceneBody::finished("soapdish", [0.45, 0.68, 0.62], body)
                 .named(&ev, first.dish)
                 .of_node(&ev, first.dish, tol),
         ],
