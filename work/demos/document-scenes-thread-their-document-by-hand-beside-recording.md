@@ -4,7 +4,7 @@ kind: unit
 title: Each document scene writes its own insert and declare helpers and threads the document, where Recording does both
 status: open
 opened: 2026-12-26
-priority: P1
+priority: P3
 cost: M
 ---
 
@@ -59,3 +59,4 @@ Left: `assembly` and `teapot`. The helpers of `world.rs` that answer a new docum
 
 - 2026-12-26: `clevis.rs` is written in one `Recording`, and reads better for it: its `insert` and `eval` helpers are gone, and a sketch on a face is `rec.draw_on_face(..)` in line, where the free `draw_on_face` handed back a document to take up. It evaluates part-way twice, through `Recording::doc`. Its foot, bore and pin are `world::prism`, and the last two are seated by `world::seat`. The ear and the hub are sketched on a frame or a face, which `prism` does not take, so a local `extrude` is left for them. Its product is two bodies, which `product_in_world` does not take either, so the gallery's copy goes through `place_in_world` and `set_product`.
 - 2026-12-26: a scene that edits one number of a finished document spells it out each time: `DocEdit::SetVarValue { var: VarName::from_static(name).into(), value }`, `apply`, and `.doc`. `clevis.rs` (`with_length`) and `soapdish.rs` (`with_count`) each have a helper for it. One that sets a named variable to a `FreeValue` belongs in `world.rs`.
+- 2027-01-02: P3 from here. What is left is two scenes that read well enough as they are, and the document scenes that a reader copies from are done.
