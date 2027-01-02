@@ -573,17 +573,12 @@ impl<T: Real> Bern<T> {
         Self::of(self.0.iter().map(|&c| c * k))
     }
 
-    /// The product, of degree the sum of the two
-    /// ([`geom_core::spline::derivative::row_product_terms`]). `None` past
-    /// degree 56, a limit that no bound needs. What a longer product is for
-    /// is a cover's crossing, whose sine is then not formed. *Not yet* read
-    /// without it: a wall of degree 16 along its row on a plane is left
-    /// unread, and a body at rest stands on that edge
-    /// (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
+    /// The product, of degree the sum of the two, an enclosure of it at an
+    /// enclosure scalar at every degree
+    /// ([`geom_core::spline::derivative::row_product_terms`]). Past degree
+    /// 1029 no scalar holds the binomials and every coefficient is poison,
+    /// which decides nothing. `None` for a form of no coefficients alone.
     pub(crate) fn times(&self, o: &Self) -> Option<Self> {
-        if self.degree() + o.degree() > geom_core::spline::pieces::BINOMIAL_EXACT_MAX {
-            return None;
-        }
         geom_core::spline::derivative::row_product_terms(&self.0, &o.0).map(Self::of)
     }
 
@@ -2416,8 +2411,7 @@ struct Homogeneous<T> {
 }
 
 impl<T: Real> Homogeneous<T> {
-    /// A spline's row over a whole knot span. `None` past the degree a
-    /// product is exact at.
+    /// A spline's row over a whole knot span. `None` as [`Bern::times`].
     fn of(row: (BVec<T>, Bern<T>)) -> Option<Self> {
         Self::over(row, SpanPart::WHOLE)
     }
@@ -3569,8 +3563,8 @@ struct PosedRow<T: Real> {
 
 impl<T: Decide> PosedRow<T> {
     /// `chart` along `image`, or `None` where the image is no iso line or
-    /// arc rim along a domain side of it, or a product is past the degree it
-    /// is exact at.
+    /// arc rim along a domain side of it, or a product is not formed
+    /// ([`Bern::times`]).
     ///
     /// # Errors
     ///
@@ -4624,7 +4618,7 @@ fn net_pieces<T: Decide>(
             let about = bvec_cross(along, &way)?;
             Some((normal, way, about))
         };
-        // `None` past the degree a product is exact at.
+        // `None` as [`Bern::times`].
         let formed = || -> Option<Forms<T>> {
             let (n_plus, way_plus, about_plus) = wall(0)?;
             let tangent = bvec_dot(along, along)?;
@@ -5158,8 +5152,8 @@ impl<T: Decide> Sides<T> {
     }
 
     /// The least that a chart's next row lies from the edge over the piece, and the
-    /// cosine's bounds from below, as it is and negated. `None` past the degree
-    /// a product is exact at.
+    /// cosine's bounds from below, as it is and negated. `None` as
+    /// [`Bern::times`].
     fn bounds(&self) -> Option<SideBounds<T>> {
         let [plus, minus] = &self.normals;
         let dot = bvec_dot(&plus.0, &minus.0)?.hull();
@@ -6465,17 +6459,24 @@ mod tests {
     /// Two faces along the `x` axis from `0` to `1`, each a spline wall's
     /// `v`-start row or a plane.
     fn read_row<T: Decide>(faces: [&Surface<T>; 2]) -> Result<Contact<T>, Indeterminate> {
+        read_row_on(faces, &line([0.0; 3], [1.0, 0.0, 0.0]))
+    }
+
+    /// [`read_row`] with the edge's curve `axis`, which runs the same way.
+    fn read_row_on<T: Decide>(
+        faces: [&Surface<T>; 2],
+        axis: &Curve3<T>,
+    ) -> Result<Contact<T>, Indeterminate> {
         let arm = geom_core::test_support::fixture_lever(T::one());
         let arms = ContactArms {
             crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
         };
         let row = crate::Pcurve::iso_row(T::zero(), (T::zero(), T::one()), (T::zero(), T::one()));
-        let axis = line([0.0; 3], [1.0, 0.0, 0.0]);
-        let rows = faces.map(|f| f.spline_chart().map(|_| held(f, &axis, row.clone())));
+        let rows = faces.map(|f| f.spline_chart().map(|_| held(f, axis, row.clone())));
         contact_over(
             [(faces[0], rows[0].as_ref()), (faces[1], rows[1].as_ref())],
-            &axis,
+            axis,
             (T::zero(), T::one()),
             arms,
             band(),
@@ -6489,6 +6490,55 @@ mod tests {
     }
 
     const AXIS: [[f64; 3]; 2] = [[0.0; 3], [1.0, 0.0, 0.0]];
+
+    /// **A row reads its class whatever degree its wall is written at**: a wall
+    /// beside the floor that leans off it along the whole edge, one that lies on
+    /// it, and one that leans through it, along a line and along the row's own
+    /// curve. A norm of the sine is of four times the wall's degree on a line, and
+    /// of eight on the curve, so at 15 and at 8 it is the first past the last exact
+    /// binomials' (56).
+    #[test]
+    fn a_row_reads_its_class_at_every_degree() {
+        fn cases<T: Decide + Debug>(written: &[(u32, bool)]) {
+            for &(n, own) in written {
+                let along = (0..=n).map(|k| f64::from(k) / f64::from(n));
+                let row: Vec<_> = along.clone().map(|x| [x, 0.0, 0.0]).collect();
+                let axis = if own {
+                    let (control, ones) = (row.iter().map(|&q| p(q)), row.iter().map(|_| T::one()));
+                    let curve = geom::NurbsCurve3::new(
+                        bezier(row.len()),
+                        control.collect(),
+                        ones.collect(),
+                    );
+                    Curve3::Nurbs(std::sync::Arc::new(curve.unwrap()))
+                } else {
+                    line([0.0; 3], [1.0, 0.0, 0.0])
+                };
+                let read = |from: f64, to: f64| {
+                    let next: Vec<_> = along
+                        .clone()
+                        .map(|x| [x, 1.0, from + (to - from) * x])
+                        .collect();
+                    read_row_on([&wall_of(&[&row, &next]), &floor()], &axis)
+                };
+                let what = format!("{}, degree {n}, own curve {own}", T::NAME);
+                let leans = read(0.1, 0.7);
+                assert!(crossing(&leans), "{what}: {leans:?}");
+                let lies = read(0.0, 0.0);
+                assert!(touching(&lies), "{what}: {lies:?}");
+                let turns = read(-0.4, 0.6);
+                assert!(
+                    matches!(turns, Ok(Contact::Mixed { .. })),
+                    "{what}: {turns:?}"
+                );
+            }
+        }
+        let first = [(15, false), (8, true)];
+        cases::<f64>(&first);
+        cases::<f64>(&[(30, false), (15, true)]);
+        cases::<Interval>(&first);
+        cases::<geom_core::Dual64>(&first);
+    }
 
     /// **A row whose chart normal vanishes along all of it is no touch.**
     /// The upright wall `(u, 0, v²)`, its first two net rows equal, stands

@@ -2,7 +2,7 @@
 id: a-body-stands-whose-edge-check-4-ran-out-of-work-on
 kind: issue
 title: A body stands whose edge check 4 ran out of work on, and the check says nothing
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
@@ -46,10 +46,11 @@ of a bound that ran out:
 | (18, 18), 1 span | crease | crease |
 | (19, 19), 1 span | unread, at `Span` | crease |
 
-**A limit that is no work does it too, and at a lower degree**: `contact.rs`
-`Coeffs::times` forms no product past degree 56 (`BINOMIAL_EXACT_MAX`), so a wall
-of degree 16 along its row on a plane is unread. The same floor against an
-upright plane reads a crease at degree (1, 14) and is at `Span` at (1, 16).
+**A limit that is no work did it too, and at a lower degree** (gone: the section
+of 2027-01-02): `contact.rs` `Coeffs::times` formed no product past degree 56
+(`BINOMIAL_EXACT_MAX`), so a wall of degree 16 along its row on a plane was
+unread. The same floor against an upright plane read a crease at degree (1, 14)
+and was at `Span` at (1, 16).
 
 ## Why P0
 
@@ -177,3 +178,30 @@ refusal.
 Refusing every unread edge at rest was counted on today's main: one tour
 scene breaks, and the lofts pinned at a corner. The tables are on
 `work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`.
+
+## 2027-01-02: measured again, and the degree limit gone
+
+At main `177ebe2a0dc`, `validate_geometric` at ε 1e-9, 1e-6 and 1.37e-12, the same
+at each but where the table says. "Scratch" is main with PRs 12340 and 12385
+merged, which changes no answer here. The last column is this row's branch.
+
+| Body | Main, and scratch | With the product formed past degree 56 |
+|---|---|---|
+| The slab's fold along a line, dip 0.02 and 0.3, degrees 3, 8, 14 | `MixedDihedral` | the same |
+| The same at degrees 15, 16, 18, 20, 25, 30 | `Ok(())`, edge unmarked | `MixedDihedral` |
+| The honest slab (dip −0.5), degrees 15 to 30 | `Ok(())`, edge unmarked | `Ok(())`, edge read as a touch |
+| The slab's fold along a NURBS edge of its chart's degree, 8 to 20 | refused, and not for the fold: the area of the flat neighbour is not computed past degree 5 (`VolumeUncomputable`) | `MixedDihedral` |
+| A chart beside a quarter cylinder, dip 0.004, degrees 3 and 15 | `Ok(())`, edge unmarked, as the honest one | not touched |
+| The same, dips 0.02 and 0.3 | `MixedDihedral`, by the stations | not touched |
+| A quadratic chart, a fold in every other span, 50 and 64 spans | `Ok(())` at a dip of 0.001 (from 64 at ε 1e-6), and at 64 of 0.005 | not touched |
+| The same, 80 to 200 spans | `Ok(())` up to a dip of 0.02 (not at 0.001, 100 spans and ε 1e-6), and at 200 spans up to 0.3, an overlap of 0.02 | not touched |
+| A cubic chart, dip 4e-6 at 451/1024, degree 2, 6 and 12 across | `Ok(())` | not touched |
+
+So neither PR cures any of them. 12340's reader says where a crease changes sign,
+and a fold along a flush edge is a touch throughout.
+
+**What still stands by its degree.** A binomial past row 1029 is above the
+greatest `f64`, so a product past that degree is poison and the edge is unread,
+as before: a wall of degree 258 or more along a line, or 129 along a spline edge.
+On a line a crease, a touch and a change of sign were each read through degree
+257. No bound on a chart's degree was found in the kernel.

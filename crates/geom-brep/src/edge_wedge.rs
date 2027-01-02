@@ -3004,9 +3004,8 @@ mod tests {
         let mut across = vec![0.0; p + 1];
         across.push(h);
         across.extend(vec![1.0; p + 1]);
-        let greville: Vec<f64> = (1..=p + 2)
-            .map(|j| across[j..j + p].iter().sum::<f64>() / p as f64)
-            .collect();
+        let across = geom_core::spline::KnotVector::clamped(across, p).unwrap();
+        let greville: Vec<f64> = across.greville_abscissae().collect();
         let control = (0..n)
             .flat_map(|i| {
                 let x = -1.0 + 2.0 * i as f64 / (n - 1) as f64;
@@ -3019,7 +3018,6 @@ mod tests {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let across = geom_core::spline::KnotVector::clamped(across, p).unwrap();
         let count = n * greville.len();
         let chart = geom::NurbsSurface::new(along, across, control, vec![1.0; count]).unwrap();
         Surface::Nurbs(std::sync::Arc::new(chart))
@@ -3535,20 +3533,21 @@ mod tests {
         let spans = 600;
         let at = |i: usize| (i as f64 - 2.0).clamp(0.0, spans as f64) / spans as f64;
         let knots: Vec<f64> = (0..spans + 5).map(at).collect();
+        let along = KnotVector::clamped(knots, 2).unwrap();
+        let places: Vec<f64> = along.greville_abscissae().collect();
         // The one low control value reads `(1 + 3·low)/4` in the middle of its
         // span, 0.44 of the way along.
         for (low, folds) in [(-0.2, false), (-0.4, true)] {
             let control = (0..spans + 2)
                 .flat_map(|i| {
-                    let x = 0.5 * (knots[i + 1] + knots[i + 2]);
+                    let x = places[i];
                     let y = if i == 265 { low } else { 1.0 };
                     [Point3::new(x, 0.0, 0.0), Point3::new(x + 1.0, y, 0.0)]
                 })
                 .collect();
-            let along = KnotVector::clamped(knots.clone(), 2).unwrap();
             let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let weights = vec![1.0; 2 * (spans + 2)];
-            let chart = geom::NurbsSurface::new(along, across, control, weights).unwrap();
+            let chart = geom::NurbsSurface::new(along.clone(), across, control, weights).unwrap();
             let wall = Surface::Nurbs(std::sync::Arc::new(chart));
             let got = beside(&wall, &floor, crate::FaceSense::ALONG, true);
             let right = match got {
@@ -4434,12 +4433,12 @@ mod tests {
                 k.extend([len; 4]);
                 let amp = 0.45 * e;
                 let turn = std::f64::consts::TAU * f64::from(waves) / len;
-                let row: Vec<_> = (0..k.len() - 4)
-                    .map(|i| (k[i + 1] + k[i + 2] + k[i + 3]) / 3.0)
+                let knots = geom_core::spline::KnotVector::clamped(k, 3).unwrap();
+                let row: Vec<_> = knots
+                    .greville_abscissae()
                     .map(|x| Point3::new(x, 0.0, amp * (turn * x).sin()))
                     .collect();
                 let count = row.len();
-                let knots = geom_core::spline::KnotVector::clamped(k, 3).unwrap();
                 let edge = geom::NurbsCurve3::new(knots, row, vec![1.0; count]).unwrap();
                 let edge = geom::Curve3::Nurbs(std::sync::Arc::new(edge));
                 let climb = amp * turn;
@@ -5223,8 +5222,8 @@ mod tests {
         let mut ku = vec![0.0; 3];
         ku.extend((1..8).map(|i| f64::from(i) / 8.0));
         ku.extend([1.0; 3]);
-        let greville: Vec<f64> = (0..10).map(|i| (ku[i + 1] + ku[i + 2]) / 2.0).collect();
         let ku = geom_core::spline::KnotVector::clamped(ku, 2).unwrap();
+        let greville: Vec<f64> = ku.greville_abscissae().collect();
         let kv =
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
         let f: Vec<f64> = (0..10)
@@ -5370,8 +5369,8 @@ mod tests {
         let mut ku = vec![0.0; 3];
         ku.extend((1..8).map(|i| f64::from(i) / 8.0));
         ku.extend([1.0; 3]);
-        let greville: Vec<f64> = (0..10).map(|i| (ku[i + 1] + ku[i + 2]) / 2.0).collect();
         let ku = geom_core::spline::KnotVector::clamped(ku, 2).unwrap();
+        let greville: Vec<f64> = ku.greville_abscissae().collect();
         let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let control = greville
             .iter()
