@@ -4,7 +4,7 @@ kind: issue
 title: The offset doors read no change of global topology beyond the axial door's caps' meeting line
 status: open
 opened: 2026-12-06
-priority: P2
+priority: P0
 cost: H
 ---
 
@@ -19,9 +19,9 @@ another region of a coaxial cylinder, sphere or torus. It reads the
 region by the wall's boundary radii, so it also catches a line that
 crosses a torus's whole tube in one offset. It refuses that as
 `ReplaceFaceError::TogetherAxialMeetingLine`. Every other change of the
-same kind still goes unread. As of this filing, no fixture has been
-built for the cases below, so none is known to build a wrong body.
-This row records where the detector does not look.
+same kind still goes unread. `offset_surfaces_together`
+builds wrong bodies so ("Wrong bodies", below). For the axial cases no
+fixture has been built. This row records where the detector does not look.
 
 **Not read by the axial detector** (its doc lists the same cases):
 
@@ -48,10 +48,10 @@ This row records where the detector does not look.
 (`crates/topo/src/offset_together.rs`) and `offset_surfaces_together`
 (`crates/topo/src/offset_general.rs`) solve corners and edges locally,
 the same way the axial door did. Neither one names a check for an
-offset that creates an edge, splits a face, or removes one. Nothing
-has been measured to show either door returns a strict subset. The
-next step is to look for a fixture: a non-convex prism grown past a
-slot's half-width, or a polyhedron with an edge shrunk past zero.
+offset that creates an edge, splits a face, or removes one. The
+second builds wrong bodies. The first is not measured: a fixture to try
+is a non-convex prism grown past a slot's half-width, or a polyhedron
+with an edge shrunk past zero.
 
 ## Owed
 
@@ -78,3 +78,43 @@ the one this row already holds. No fixture in the workspace has three
 axis-parallel planes and a torus or sphere face, so no end-to-end row
 exercises the skip on a curved scope. `supports_scope` is pinned only
 at unit level (`offset_axial::support_rows`, on a sphere cap).
+
+## Wrong bodies: a moved wall breaks through an edge at a new place (2027-01-02)
+
+A rod (radius 1, from z = -4 to 0) less a second rod, the tool, whose wall meets the top rim along one
+stretch. The faces are offset together by `offset_surfaces_together`. In the moved place the tool's wall
+meets the rim along two stretches. Each old corner finds its own crossing, and nobody claims the two
+new ones, so the move keeps the old vertices, edges and faces with a bite left out.
+`topo::finish` and `validate_pseudomanifold` both pass the body.
+
+At ε 1e-9. "Moves" are the top cap, the rod's wall and the tool's radius, in that order; the
+volume "afresh" is of the same rod and tool drawn in their moved places:
+
+| tool: a point of its axis; the axis | radius | moves | volume, moved | afresh | vertices, edges, faces: moved / afresh |
+|---|---|---|---|---|---|
+| (0.006466365868656565, 0.4763679296411705, 0.48212691345970304); (-0.6394574785088446, -0.71486506349479, 0.2829524238696334) | 0.9214766375667867 | 0, 0.1694665492613568, 0 | 16.352865 ± 4e-6 | 16.340921 ± 5e-6 | 6, 9, 5 / 8, 12, 6 |
+| (-0.31517963353128353, 1.3987246934218271, 0.8583546924811869); (0.016529676404707132, -0.9935406928105397, 0.11226603015831783) | 1.2650834330094642 | -0.036536157222001375, 0.1791209703210285, -0.03000450543770829 | 16.947095 ± 9e-7 | 16.929385 ± 1e-6 | 6, 9, 5 / 8, 12, 6 |
+| (-0.21602128160323741, -0.5195450746534593, 0.06446749794245155); (-0.15860339666514936, -0.77087613444875, -0.6169237780339076) | 1.1157610208620414 | 0.02529765147074913, 0.24573314830602705, 0.033455911935879656 | 16.071125 ± 2e-5 | 16.061910 ± 2e-5 | 6, 9, 5 / 8, 12, 6 |
+
+The first moves the rod's wall alone.
+
+**How many.** The draw is `probe/rim/src/bin/merge.rs` on `boxfinish/probe-round-edge-bodies`
+(81cbef38e32), run as `merge <seed> 1200` with seeds 1, 2 and 3; it draws tools at random, a third of them
+united with the rod and not cut from it, and keeps the moves that change how many stretches there are.
+Of 274 moves from one stretch to two, 57 were built and 217 refused. None of the 57 is right: the volume
+shows 51 of them wrong (by 4e-7 to 0.018), five have the old vertices, edges and faces and a volume too
+near to tell, and one could not be drawn afresh. Main at 5348f497054 builds the same 57. Of 228 moves
+from two stretches to one, none was built.
+
+**Why nothing refuses it.** The body's vertices, edges and faces are consistent with each other, and
+each vertex is on its faces. What is wrong is that two faces cross away from their edges. That is global
+self-intersection, which tier 3 does not ask (`crates/topo/src/validate.rs`, "Global
+self-intersection / minimum clearance"); asking it of every finished body is
+`work/embedgate/the-at-rest-gate-certifies-embedding.md`.
+
+**A criterion.** On every moved edge, the crossings with each moved wall that borders a face beside it
+are the edge's own corners, and no more. A crossing left over is a stretch that the move would have to
+add, and the door refuses it. It is asked of the edge as it stands after the move, and needs nothing of
+the way there. The crossing table that a moved corner is kept by (`offset_derive::kept_root`) already
+finds the crossings of a line, a circle or an ellipse. A wall that reaches a face inside all of its
+edges is not seen by it.
