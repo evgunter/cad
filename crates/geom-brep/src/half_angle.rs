@@ -21,8 +21,7 @@
 //! (at most [`MAX_DEGREE`]) has at most `2N` roots, and its Taylor
 //! bounds read every degree up to `N`. An ellipse against a
 //! torus's implicit is of degree four, an octic in the half-angle with no
-//! ladder, and it goes to the subdivision alone with a root-slack meter
-//! ([`RootSlack`]).
+//! ladder, and it goes to the subdivision alone.
 //!
 //! **The ladder runs first, for its escalations only.** Under the
 //! tangent half-angle `t = tan(φ/2)`, `F·(1 + t²)²` is a quartic in `t`,
@@ -98,8 +97,6 @@ use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 geom_core::decisions! {
     /// What the half-angle ladder reads of its own bisections and roots.
     pub enum HalfAngleRead {
-        /// A root's own slope has room to place it by.
-        SlopeRoom,
         /// The residual's side at a halving of a root's bracket.
         BisectedSide,
         /// The slope's side at a halving towards a touch's turn.
@@ -217,43 +214,9 @@ pub enum LocalJet<'a, T> {
     Charged(&'a Jet<'a, T>),
     /// Each term's value as read, with no claim about its rounding: the
     /// walk reads the values alone (`crates/geom-core/README.md` DL5.2).
-    /// A walk with a root-slack meter or a touch reader charges a jet's
-    /// rounding, and refuses this one as [`RootFault::UnchargedJet`].
+    /// A walk with a touch reader charges a jet's rounding, and refuses this
+    /// one as [`RootFault::UnchargedJet`].
     Read(&'a dyn Fn(T) -> [T; 4]),
-}
-
-/// **The root-slack meter** a caller of [`certified_subdivision`] may
-/// hand it: `residual`, the surface's residual (metres) at a carrier
-/// parameter carried with a running bound on its own rounding, and
-/// `f_per_metre_hi`, a CEILING on `|F| / |residual|` near the surface
-/// (where a root the band reads ON it lies). A caller may instead read
-/// `F` itself (in `F`'s units, the circle × torus door's quartic in m⁴)
-/// and pass a ceiling of `1`: the reading then bounds the true `|F|` at
-/// the root directly, and every "metres of residual" below reads as
-/// `F`'s units.
-///
-/// A root located on its monotone piece is off the true one by at most
-/// `|residual(θ)| + error` metres of residual — the reading's own
-/// magnitude plus the bound on its rounding — over the residual's least
-/// slope where the true root can be, which is at least `F`'s least slope
-/// there over `f_per_metre_hi`. That slope is read on a window about the
-/// root twice the slack it gives (Taylor about the root; the window is
-/// used only when the root's own slope clears its bound and that slack
-/// fits inside it), else on the whole piece, which holds the true root:
-/// a piece can pass the monotone test with a least slope barely above
-/// zero. At the carrier's top speed that is an
-/// arc length,
-/// and it must be definitely inside the band under `row`, or the span
-/// and trim decisions the caller makes on the root are made on the wrong
-/// point; an unreadable reading refuses too. A first-order bound, as the
-/// running bound is.
-pub struct RootSlack<'a, N, T> {
-    /// The row the slack is decided under.
-    pub row: N,
-    /// The surface's residual, with a running bound on its rounding.
-    pub residual: &'a dyn Fn(T) -> Rounded<T>,
-    /// The ceiling on `|F| / |residual|` near the surface.
-    pub f_per_metre_hi: T,
 }
 
 /// The roots and touches [`certified_subdivision_touching`] certifies:
@@ -401,8 +364,7 @@ fn ladder_roots<N: geom_core::decision::Names, T: Decide>(
     let amplitude = f.sup();
     let mid = (t0 + t1) / two;
     // An arc length that must be a LOWER bound (the root variable, the
-    // conditioning margin) is metered at `speed_lo`; one that must be an
-    // UPPER bound (a root's slack) at `speed_hi`.
+    // conditioning margin) is metered at `speed_lo`.
     let scale = two * speed_lo;
     // The candidate anchors: the arc's midpoint first (its pole is the
     // antipode), then every `τ/32` step either side of it, nearest
@@ -565,9 +527,7 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
 ///   scalar's resolution and must then read ON the surface (`side`,
 ///   `Zero`): in the gap it is a touch, and definitely off it refuses
 ///   [`Unsettled::Meter`], the residual's step between two adjacent
-///   scalars being past the band — and, where the caller hands
-///   a [`RootSlack`] meter, its slack must be definitely inside the band
-///   too, or it refuses [`Unsettled::Meter`]. The bisection closes on two adjacent scalars
+///   scalars being past the band. The bisection closes on two adjacent scalars
 ///   ([`Bisected`]), and the root is the one whose residual is nearer zero;
 /// - otherwise the piece is split, until its arc length is inside the
 ///   band (`width`): a piece that small, neither clear nor monotone,
@@ -603,32 +563,26 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
 /// and `M₄` bounded by its harmonics, or locally, from the door's jet
 /// and its own `M₄`.
 ///
-/// **Without a meter** (`slack` `None`) a root is only a scalar whose
-/// residual, as evaluated, reads ON beside a sign change of it: within
-/// one scalar step of a true root of that evaluation, not within the
-/// band of the true root, and a pair inside the band of a true graze
-/// can stand for none. No answer rests on such roots: every door that
-/// answers meters its walk ([`half_angle_roots_past`] takes its meter by
-/// type; `ellipse_torus`'s `torus_walk` takes an `Option` that only its
-/// own rows pass as `None`), and the meterless walks are the ruling
-/// charts' uncharged reading, which only chooses a refusal's row, and
-/// the rows.
+/// **What a root says.** It is the one root on its piece, within one scalar
+/// step of a sign change of the residual as evaluated, and the conic's point
+/// there is on the surface. It is not said to lie within the band of the true
+/// root along the carrier, and where the two cross at a shallow angle it may
+/// not (`crates/geom-core/README.md` DL5.2: it says which root it is, and not
+/// how near it lies along the arc).
 pub fn certified_subdivision<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
     rows: &SubdivisionRows<N>,
-    slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, false, band)
-        .map(|walk| walk.held().roots)
+    subdivision(terms, residual, frame, rows, None, false, band).map(|walk| walk.held().roots)
 }
 
 /// **[`certified_subdivision`] read past what it refuses**: a refused
 /// piece is recorded with its window and the walk goes on, so the roots it
 /// answers are every root outside the windows. A window is where its
-/// meetings lie, the refused piece or a refused root's slack about it,
+/// meetings lie, the refused piece or a refused root's open bracket,
 /// its middle within `π` of the arc's midpoint (it may run past `±π`
 /// from it); how much wider a reader holds it, and where it meets the
 /// caller's arc at each turn, are the reader's to read (`curve_face`'s W2,
@@ -644,10 +598,9 @@ pub fn certified_subdivision_past<N: geom_core::decision::Names, T: Decide>(
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
     rows: &SubdivisionRows<N>,
-    slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
-    subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
+    subdivision(terms, residual, frame, rows, None, true, band).map(|walk| ReadPast {
         roots: walk.roots,
         brackets: walk.brackets,
         touched: walk.touched,
@@ -662,9 +615,6 @@ pub fn certified_subdivision_past<N: geom_core::decision::Names, T: Decide>(
 /// refuses; the half-angle ladder runs first and only its escalations
 /// are kept, its in-band sign refusing the turn whole.
 ///
-/// `slack` is the subdivision's root-slack meter: an answer rests on
-/// the roots it reports.
-///
 /// # Errors
 ///
 /// [`RootRefusal::Escalated`], the ladder's in-band sign, and what
@@ -674,19 +624,11 @@ pub fn half_angle_roots_past<N: geom_core::decision::Names, T: Decide>(
     residual: impl Fn(T) -> T,
     frame: HalfAngleFrame<'_, T>,
     rows: &HalfAngleRows<N>,
-    slack: &RootSlack<'_, N, T>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     ladder_roots(f, &residual, &frame, rows, band)?;
     let terms = frame.jet.map_or(Terms::Poly(f), Terms::Local);
-    certified_subdivision_past(
-        terms,
-        &residual,
-        &frame.walk,
-        rows.verify(),
-        Some(slack),
-        band,
-    )
+    certified_subdivision_past(terms, &residual, &frame.walk, rows.verify(), band)
 }
 
 /// **The bracket a root was bisected to** ([`ReadPast::brackets`], and
@@ -846,7 +788,6 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
                         hi: lo.max(hi),
                         speed_hi,
                     },
-                    bracket: true,
                 }),
             })
         }
@@ -875,7 +816,7 @@ pub struct ReadPast<T> {
     /// bracket's ends read off the surface, on either side.
     pub touched: bool,
     /// The windows, each with what refused it and, where it is one
-    /// root's slack or bracket, that root ([`Located`]).
+    /// root's open bracket, that root ([`Located`]).
     pub refused: Vec<UnsettledPiece<T>>,
 }
 
@@ -968,7 +909,7 @@ impl Left {
     /// of the surface at every member, on a stretch that holds one root. So each
     /// member's root is in the window, and what is so of the whole window is so
     /// of each. A closed one, `f64`'s, does not enclose its root, and is none.
-    /// Nor is a window made any other way: a root's slack, two windows joined
+    /// Nor is a window made any other way: two windows joined
     /// of which one is no bracket, or one that took a meeting in. A bracket
     /// between two extremes that the pose read (`Walked::between`) leaves its
     /// readings on the record as it is made, and comes here as none.
@@ -996,7 +937,7 @@ impl Left {
 
 /// **A piece that the walk could not settle, as a window of [`ReadPast`]**:
 /// where its meetings lie, why the walk refused it, the root it holds where it
-/// is that root's slack, and what else it says ([`Left`]).
+/// is that root's open bracket, and what else it says ([`Left`]).
 #[derive(Clone, Debug)]
 #[must_use = "an unsettled piece holds what the walk left undecided"]
 pub struct UnsettledPiece<T> {
@@ -1046,34 +987,25 @@ struct Walk<T> {
 /// residual is claimed at either, so the two are no bracket for a store to
 /// read again, though they are held as one's two scalars.
 ///
-/// Two readings make one:
-/// - a walk's slack meter refused the root ([`RootSlack`]): the two are its
-///   slack away each side. They are not clipped to the walk's piece, so
-///   past the piece's ends they may hold roots of `F` that other pieces
-///   read too;
-/// - the residual at the root reads in the band's gap beside an open
-///   bracket ([`placed_between`], for a walk or for a pose that decided the
-///   conic's two extremes): the two are that bracket's ends.
-///
-/// Only those make one: that the root lies there is their own proof, which
-/// a reader of the two scalars cannot make again. Which of them it was is kept
-/// for the window over it alone ([`Left::bracketed`]).
+/// One reading makes one: the residual at the root reads in the band's gap
+/// beside an open bracket ([`placed_between`], for a walk or for a pose that
+/// decided the conic's two extremes), and the two are that bracket's ends.
+/// That the root lies there is that reading's own proof, which a reader of the
+/// two scalars cannot make again.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Located<T> {
     root: T,
     within: Bisected<T>,
-    /// Whether the two are an open bracket's ends.
-    bracket: bool,
 }
 
 #[cfg(test)]
 impl Located<f64> {
-    /// A root located at `root` to within `slack` on a curve of unit speed.
-    pub(crate) const fn stated(root: f64, slack: f64) -> Self {
+    /// A root located at `root`, `off` from each end of its bracket, on a
+    /// curve of unit speed.
+    pub(crate) const fn stated(root: f64, off: f64) -> Self {
         Self {
             root,
-            within: Bisected::stated(root - slack, root + slack, 1.0),
-            bracket: false,
+            within: Bisected::stated(root - off, root + off, 1.0),
         }
     }
 }
@@ -1172,7 +1104,7 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     touch: &TouchRows<N>,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
-    let walk = |past| subdivision(terms, residual, frame, rows, None, Some(touch), past, band);
+    let walk = |past| subdivision(terms, residual, frame, rows, Some(touch), past, band);
     let (first, open) = Wanting::reading(
         "a refusal that the walk is read past is no part of the answer",
         || walk(false),
@@ -1239,14 +1171,13 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
     rows: &SubdivisionRows<N>,
-    slack: Option<&RootSlack<'_, N, T>>,
     touch: Option<&TouchRows<N>>,
     past: bool,
     band: Band,
 ) -> Result<Walk<T>, RootRefusal> {
     // What a refusal rests on is taken in the walk's own frames.
     let (walk, _route) = Wanting::reading(ROUTE, || {
-        walk_the_turn(terms, residual, frame, rows, slack, touch, past, band)
+        walk_the_turn(terms, residual, frame, rows, touch, past, band)
     });
     walk.map_err(|refused| {
         let (why, left) = *refused;
@@ -1262,7 +1193,6 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
     rows: &SubdivisionRows<N>,
-    slack: Option<&RootSlack<'_, N, T>>,
     touch: Option<&TouchRows<N>>,
     past: bool,
     band: Band,
@@ -1298,7 +1228,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             at: LocalJet::Read(read),
             ..
         }) => {
-            if slack.is_some() || touch.is_some() {
+            if touch.is_some() {
                 return Err(Box::new((
                     RootFault::UnchargedJet.into(),
                     Left::on_the_record(),
@@ -1308,8 +1238,8 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         }
         _ => None,
     };
-    // A charged jet, which every reader of a term's bound reads: the slack
-    // meter and the touch reader, which a `Read` jet never reaches (above).
+    // A charged jet, which the touch reader reads each term's bound of, and
+    // which a `Read` jet never reaches (above).
     let taylor = |t: T| -> [Rounded<T>; 4] {
         match terms {
             Terms::Local(Local {
@@ -1539,48 +1469,6 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     Ok(placed) => placed,
                     Err(unplaced) => return Step::Stop((unplaced.located, unplaced.why)),
                 };
-            if let Some(meter) = slack {
-                // `|F|` at the root, true to within `reach`: the true root
-                // lies within `reach / L` of it wherever `|F′| ≥ L` holds
-                // that far ([`RootSlack`]).
-                let reach = meter.f_per_metre_hi * (meter.residual)(root).magnitude();
-                let at_root = taylor(root);
-                let lever =
-                    at_root[1]
-                        .divisor(HalfAngleRead::SlopeRoom)
-                        .map_or(least_slope, |_| {
-                            // Any width will do: `reach ≤ window · w` below is
-                            // what admits the window's slope. The room is the one
-                            // the divisor just read positive.
-                            let w = (two * reach / at_root[1].room()).min(half);
-                            let window = Taylor::over(at_root, fourth_hi, w).least_slope;
-                            (reach - window * w)
-                                .select_le_zero(window.max(least_slope), least_slope)
-                        });
-                let arc = speed_hi * reach / lever;
-                match decide(meter.row, Margin::of(arc), band) {
-                    Ok(Sign::Zero | Sign::Negative) => {}
-                    Ok(Sign::Positive) | Err(_) => {
-                        // The true root lies within the slack of it.
-                        let slack = reach / lever;
-                        return Step::Stop((
-                            Some(Located {
-                                root,
-                                within: Bisected {
-                                    lo: root - slack,
-                                    hi: root + slack,
-                                    speed_hi,
-                                },
-                                bracket: false,
-                            }),
-                            Unsettled::Meter {
-                                row: meter.row.predicate(),
-                            }
-                            .into(),
-                        ));
-                    }
-                }
-            }
             roots.push(root);
             brackets.push(bracket);
             return Step::Settled;
@@ -1674,7 +1562,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         cut_piece(l, sl, r, sr)
     };
     // Read past: a refused piece is recorded and the walk goes on. Each
-    // window is the piece, or a root's slack, where its meetings lie, its
+    // window is the piece, or a root's open bracket, where its meetings lie, its
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
     let mut refused: Vec<UnsettledPiece<T>> = Vec::new();
@@ -1692,7 +1580,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             (Step::Stop((located, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                // A root's slack is about a crossing, and keeps to no side. A side
+                // A root's bracket is about a crossing, and keeps to no side. A side
                 // left undecided leaves nothing: where nothing on the way to the
                 // piece is open, every member cut in the same places and refused
                 // the same piece, and steps over it to the same side.
@@ -1707,7 +1595,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     left: Left {
                         open,
                         side,
-                        brackets: located.is_some_and(|root| root.bracket),
+                        brackets: located.is_some(),
                     },
                 });
                 Step::Settled
@@ -1794,7 +1682,6 @@ mod subdivision_guard_rows {
                 residual,
                 &frame,
                 &ROWS,
-                None,
                 Band::new(eps, 10.0 * eps).unwrap(),
             )
         })
@@ -1844,7 +1731,7 @@ mod subdivision_guard_rows {
         };
         let residual = |t: f64| crate::implicit_residual(&sphere, conic.point_at(t));
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let got = certified_subdivision(Terms::Poly(&form.f), &residual, &frame, &ROWS, None, band);
+        let got = certified_subdivision(Terms::Poly(&form.f), &residual, &frame, &ROWS, band);
         let Ok(Roots::Certified(found)) = got else {
             panic!("the walk did not certify the two crossings: {got:?}")
         };
@@ -1973,7 +1860,7 @@ mod subdivision_guard_rows {
         };
         let band = Band::new(1e-9, 1e-8).unwrap();
         match f.read(0.0, |terms| {
-            certified_subdivision(terms, &value, &frame, &ROWS, None, band)
+            certified_subdivision(terms, &value, &frame, &ROWS, band)
         }) {
             Ok(Roots::Certified(found)) => {
                 let count = found.count();
@@ -2092,23 +1979,12 @@ mod subdivision_guard_rows {
         );
     }
 
-    /// **A root whose own slope has no room is metered on its piece.**
-    /// `F = sin(θ − 0.3)` read locally, its jet exact but for `F′` within
-    /// `10⁻⁶` of a root, where the bound is `2` against a slope of `1`:
-    /// the root's reading does not hold `F′` off zero, though each piece's
-    /// midpoint reads it monotone. The slack is then the residual's bound
-    /// over the piece's least slope (about `0.9`): `10⁻¹²` is inside the
-    /// band and the roots are certified; `10⁻⁷`, ten bands, refuses the
-    /// meter. Read on the root's own negative room, the second's arc is
-    /// negative and it is certified.
-    /// **A jet read with no claim on its rounding is refused by a walk
-    /// that charges it** ([`LocalJet::Read`], [`RootFault::UnchargedJet`]):
-    /// the same `sin (θ − a)` handed as a `Read` jet to a walk with a
-    /// root-slack meter is a kernel fault, not an answer; with no meter it
-    /// answers its two roots.
+    /// **A jet read with no claim on its rounding is refused by a walk that
+    /// charges it** ([`LocalJet::Read`], [`RootFault::UnchargedJet`]): the same
+    /// `sin(θ − a)` handed as a `Read` jet to the walk that places touches is a
+    /// kernel fault, and the plain walk answers its two roots.
     #[test]
-    fn a_read_jet_handed_to_a_metered_walk_is_a_fault() {
-        let eps = 1e-9;
+    fn a_read_jet_handed_to_a_walk_that_charges_it_is_a_fault() {
         let a = 0.3;
         let read = |t: f64| {
             let (s, c) = (t - a).sin_cos();
@@ -2122,232 +1998,34 @@ mod subdivision_guard_rows {
             f_per_metre_hi: 1.0,
             residual_reach: None,
         };
-        let residual = |t: f64| Rounded::exact((t - a).sin());
-        let walk = |slack: Option<&RootSlack<'_, _, f64>>| {
-            certified_subdivision(
-                Terms::Local(Local {
-                    at: LocalJet::Read(&read),
-                    fourth: Fourth::Everywhere {
-                        bound: 1.0,
-                        per_metre: None,
-                    },
-                    degree: 1,
-                }),
-                &|t: f64| (t - a).sin(),
-                &frame,
-                &ROWS,
-                slack,
-                Band::new(eps, 10.0 * eps).unwrap(),
-            )
-        };
-        let meter = RootSlack {
-            row: crate::ConicQuadricRead::ConeRootSlack,
-            residual: &residual,
-            f_per_metre_hi: 1.0,
-        };
-        assert!(
-            matches!(
-                walk(Some(&meter)),
-                Err(RootRefusal::Fault(RootFault::UnchargedJet))
-            ),
-            "a metered walk on a read jet answered"
-        );
-        match walk(None) {
-            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
-            other => panic!("{other:?} for the read jet with no meter"),
-        }
-    }
-
-    #[test]
-    fn a_root_slope_inside_its_bound_is_metered_on_the_piece() {
-        let eps = 1e-9;
-        let a = 0.3;
-        let jet = |t: f64| {
-            let (s, c) = (t - a).sin_cos();
-            let mut terms = [s, c, -s, -c].map(Rounded::exact);
-            terms[1].error = if s.abs() < 1e-6 { 2.0 } else { 0.0 };
-            terms
-        };
-        let metered = |bound: f64| {
-            let frame = SubdivisionFrame {
-                t0: -0.5,
-                t1: 0.5,
-                speed_hi: 1.0,
-                f_per_metre: 1.0,
-                f_per_metre_hi: 1.0,
-                residual_reach: None,
-            };
-            let residual = |t: f64| Rounded {
-                value: (t - a).sin(),
-                error: bound,
-            };
-            certified_subdivision(
-                Terms::Local(Local {
-                    at: LocalJet::Charged(&jet),
-                    fourth: crate::half_angle::Fourth::Everywhere {
-                        bound: 1.0,
-                        per_metre: None,
-                    },
-                    degree: 1,
-                }),
-                &|t: f64| (t - a).sin(),
-                &frame,
-                &ROWS,
-                Some(&RootSlack {
-                    row: crate::ConicQuadricRead::ConeRootSlack,
-                    residual: &residual,
-                    f_per_metre_hi: 1.0,
-                }),
-                Band::new(eps, 10.0 * eps).unwrap(),
-            )
-        };
-        match metered(1e-12) {
-            Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
-            other => panic!("{other:?} for a slack inside the band on the piece's slope"),
-        }
-        assert!(
-            matches!(
-                metered(1e-7),
-                Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row
-                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
-            "a slack of ten bands on the piece's slope is certified"
-        );
-    }
-
-    /// **The piece's slope is the lever, not the root's unbounded one.**
-    /// `F = sin(θ − 0.3)` read locally; within `10⁻⁶` of a root the jet
-    /// reads `F′` as `2.9 cos` under a bound of `3`, which holds the
-    /// true slope of `±1` and does not hold `F′` off zero. A residual bound
-    /// of `2·10⁻⁹` over the piece's least slope (about `0.96`) is an arc
-    /// of two zero bands, which is not inside the band, so the meter
-    /// refuses. Read on the root's own value (`2.9`) or its magnitude
-    /// (`5.9`), the arc is under one band and the roots are certified on
-    /// a slope the reading does not hold.
-    #[test]
-    fn a_root_slope_inside_its_bound_is_not_read_as_the_lever() {
-        let eps = 1e-9;
-        let a = 0.3;
-        let jet = |t: f64| {
-            let (s, c) = (t - a).sin_cos();
-            let (off, wide) = if s.abs() < 1e-6 {
-                (1.9 * c.signum(), 3.0)
-            } else {
-                (0.0, 0.0)
-            };
-            [(s, 0.0), (c + off, wide), (-s, 0.0), (-c, 0.0)]
-                .map(|(value, error)| Rounded { value, error })
-        };
-        let frame = SubdivisionFrame {
-            t0: -0.5,
-            t1: 0.5,
-            speed_hi: 1.0,
-            f_per_metre: 1.0,
-            f_per_metre_hi: 1.0,
-            residual_reach: None,
-        };
-        let residual = |t: f64| Rounded {
-            value: (t - a).sin(),
-            error: 2e-9,
-        };
-        let got = certified_subdivision(
+        let terms = || {
             Terms::Local(Local {
-                at: LocalJet::Charged(&jet),
-                fourth: crate::half_angle::Fourth::Everywhere {
+                at: LocalJet::Read(&read),
+                fourth: Fourth::Everywhere {
                     bound: 1.0,
                     per_metre: None,
                 },
                 degree: 1,
-            }),
-            &|t: f64| (t - a).sin(),
+            })
+        };
+        let residual = |t: f64| (t - a).sin();
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let touching = certified_subdivision_touching(
+            terms(),
+            &residual,
             &frame,
-            &ROWS,
-            Some(&RootSlack {
-                row: crate::ConicQuadricRead::ConeRootSlack,
-                residual: &residual,
-                f_per_metre_hi: 1.0,
-            }),
-            Band::new(eps, 10.0 * eps).unwrap(),
+            &crate::rows::COPLANAR,
+            &crate::rows::COPLANAR_TOUCH,
+            band,
         );
         assert!(
-            matches!(
-                got,
-                Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row
-                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
-            "{got:?}: a slack of two bands on the piece's slope is certified"
+            matches!(touching, Err(RootRefusal::Fault(RootFault::UnchargedJet))),
+            "a walk that charges its jet answered a read one"
         );
-    }
-
-    /// **At `Interval`, a root slope whose enclosure holds zero is
-    /// metered on the piece too.** `F = sin(θ − 0.3)` read locally, the
-    /// jet's `F′` an enclosure `cos ± 2` within `10⁻⁶` of a root: it holds
-    /// zero, so it is no divisor, though each piece's midpoint reads `F`
-    /// monotone. The slack is the residual's bound over the piece's least
-    /// slope: `10⁻¹²` is inside the band and the roots are certified;
-    /// `10⁻⁷` refuses the meter. Divided by that enclosure, the window's
-    /// width is the whole line and the first refuses too.
-    #[test]
-    fn at_interval_a_root_slope_holding_zero_is_metered_on_the_piece() {
-        use geom_core::test_support::RawEnds as _;
-        use geom_core::{Interval, Real};
-        let eps = 1e-9;
-        let a = Interval::from_f64(0.3);
-        let zero = Interval::zero();
-        let jet = |t: Interval| {
-            let (s, c) = (t - a).sin_cos();
-            let c = if s.abs().hi() < 1e-6 {
-                c + Interval::from_bounds(-2.0, 2.0)
-            } else {
-                c
-            };
-            [s, c, zero - s, zero - c].map(|value| Rounded { value, error: zero })
-        };
-        let metered = |bound: f64| {
-            let frame = SubdivisionFrame {
-                t0: Interval::from_f64(-0.5),
-                t1: Interval::from_f64(0.5),
-                speed_hi: Interval::one(),
-                f_per_metre: Interval::one(),
-                f_per_metre_hi: Interval::one(),
-                residual_reach: None,
-            };
-            let residual = |t: Interval| Rounded {
-                value: (t - a).sin_cos().0,
-                error: Interval::from_f64(bound),
-            };
-            certified_subdivision(
-                Terms::Local(Local {
-                    at: LocalJet::Charged(&jet),
-                    fourth: crate::half_angle::Fourth::Everywhere {
-                        bound: Interval::one(),
-                        per_metre: None,
-                    },
-                    degree: 1,
-                }),
-                &|t: Interval| (t - a).sin_cos().0,
-                &frame,
-                &ROWS,
-                Some(&RootSlack {
-                    row: crate::ConicQuadricRead::ConeRootSlack,
-                    residual: &residual,
-                    f_per_metre_hi: Interval::one(),
-                }),
-                Band::new(eps, 10.0 * eps).unwrap(),
-            )
-        };
-        match metered(1e-12) {
+        match certified_subdivision(terms(), &residual, &frame, &ROWS, band) {
             Ok(Roots::Certified(found)) => assert_eq!(found.count(), 2, "{:?}", found.roots()),
-            other => panic!("{other:?} for a slack inside the band on the piece's slope"),
+            other => panic!("{other:?} for the read jet on the plain walk"),
         }
-        assert!(
-            matches!(
-                metered(1e-7),
-                Err(RootRefusal::Unsettled(Unsettled::Meter {
-                    row
-                })) if row == crate::ConicQuadricRead::ConeRootSlack.erased()),
-            "a slack of ten bands on the piece's slope is certified"
-        );
     }
 
     /// **An odd count is not certified.** The harmonics read `sin θ`; the
@@ -2475,7 +2153,6 @@ mod review_5993_recut_rows {
                 &value,
                 &frame,
                 &ROWS,
-                None,
                 Band::new(eps, 10.0 * eps).unwrap(),
             )
         })
@@ -2714,7 +2391,7 @@ mod review3_fault_rows {
                 };
                 let noise = 16.0 * f64::EPSILON * sum;
                 let got = f.read(noise, |terms| {
-                    certified_subdivision(terms, &residual, &frame, &ROWS, None, band)
+                    certified_subdivision(terms, &residual, &frame, &ROWS, band)
                 });
                 let key = match &got {
                     Ok(Roots::Certified(found)) => format!("certified {}", found.count()),

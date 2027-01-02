@@ -84,12 +84,11 @@
 //!
 //! - **`|F| ≤ |res|`, with the same sign** (`Q = res·g`, and `g` is at
 //!   most `L`).
-//!   So a definite sign of `F` is the residual's, a clear margin read
-//!   through the ceiling `1` is a lower bound on `|res|`, and a ladder root's
-//!   slack is charged its own residual reading
-//!   ([`crate::conic_cone_residual`]) under
-//!   `ConicQuadricRead::ConeRootSlack`. Near the apex `F′` vanishes with the
-//!   gradient, and the slack with it refuses.
+//!   So a definite sign of `F` is the residual's, and a clear margin read
+//!   through the ceiling `1` is a lower bound on `|res|`. A ladder root is
+//!   bisected on the residual and admitted on its monotone piece, as on every
+//!   other surface ([`crate::conic_distance`], "A root's admission"): how near
+//!   it lies to the true root along the conic is not asked.
 //! - **`|res| ≤ |F| / floor`**, the floor a lower bound on `g/L` along
 //!   the carrier, zero where it may reach the apex. An
 //!   `Roots::On` from the first-harmonic arm certifies only that `F` is
@@ -157,7 +156,8 @@
 //!   carrier's only one. In the band, a tangency. Negative: two, in
 //!   closed form, each clear of the apex's spread and of each other
 //!   (`ConicQuadricRead::ConeDeflatedClear`), bracketed by a definite change
-//!   of the cone's residual (`ConicQuadricRead::ConeDeflatedSide`), and metered
+//!   of the cone's residual (`ConicQuadricRead::ConeDeflatedSide`), and placed
+//!   within the band along the carrier
 //!   (`ConicQuadricRead::ConeRootSlack`): `|F|` at the root over a lower bound
 //!   on `|F′|` across the whole bracket, `|F′(θ)|` less its bound and
 //!   `w·sup|F″|` over the bracket, at the carrier's top speed: its slope
@@ -176,7 +176,7 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use super::cross::Walked;
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
-use crate::half_angle::{HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
+use crate::half_angle::{HalfAngleFrame, HalfAngleRows, SubdivisionFrame};
 #[cfg(test)]
 use crate::roots::OnCarrier;
 use crate::roots::{Roots, Unsettled};
@@ -187,7 +187,7 @@ geom_core::decisions! {
     /// What a conic's crossings of a quadric read: the pole, the half-
     /// angle ladder, its subdivision, and a cone's apex.
     pub enum ConicQuadricRead {
-        /// A root on a cone is placed within the band.
+        /// A root of a conic through the apex is placed within the band.
         ConeRootSlack,
         /// A root on a cone stands off the apex.
         ConeApex,
@@ -513,8 +513,7 @@ pub(super) fn cone_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
 }
 
 /// The ladder against a CONE (module docs, "Against a cone"): the
-/// wall's ladder on `F = Q/L`, every root's slack metered on the cone's
-/// residual.
+/// half-angle ladder on `F = Q/L`, every root bisected on the cone's residual.
 fn cone_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
     cone: &geom::Cone<T>,
@@ -524,7 +523,6 @@ fn cone_ladder<T: Decide>(
 ) -> Result<Walked<T>, &'static str> {
     let h = crate::conic_cone_form(conic, cone);
     let noise = cone_noise(&h);
-    let placed = |theta: T| crate::conic_cone_residual(conic, cone, theta);
     Walked::of_walk(
         (t0, t1),
         half_angle_roots_past(
@@ -532,11 +530,6 @@ fn cone_ladder<T: Decide>(
             |theta| crate::implicit_residual(surface, conic.point_at(theta)),
             ladder_frame(conic, (t0, t1), noise, h.floor),
             &LADDER_ROWS,
-            &RootSlack {
-                row: ConicQuadricRead::ConeRootSlack,
-                residual: &placed,
-                f_per_metre_hi: T::one(),
-            },
             band,
         ),
     )
@@ -672,8 +665,7 @@ fn deflated_roots<T: Decide>(
     // bracket ([`geom::ConicPoly::derivative_over`]), so it lies within
     // `(|F| + its bound)/that` of the root,
     // at the carrier's top speed an arc that must be definitely in the
-    // band (`ConicQuadricRead::ConeRootSlack`, the arms' quantity with a
-    // whole-bracket slope bound in place of their window's). A shallow
+    // band (`ConicQuadricRead::ConeRootSlack`). A shallow
     // crossing reads neither, and refuses as the tangency it is near.
     let width = T::from_f64(64.0) * band.escalate_width().at::<T>() / conic.speed_lo();
     let residual = |theta: T| crate::conic_cone_residual(conic, cone, theta);
@@ -776,11 +768,10 @@ fn apex_spread_bound<T: Decide>((e0, e1): (T, T), g0: T, r: T) -> T {
 /// every certified root is definitely off the apex, and refuse
 /// [`Unsettled::AtApex`] otherwise.
 ///
-/// Through the door it is a second line: a root the subdivision isolates
-/// within the escalation band of the apex is refused first by the slack
-/// meter, whose lever there is `F`'s slope, at most `2|q|` per unit of
-/// speed over `R` — so the rung decides only a root that meter let
-/// through, and its row hands it one directly.
+/// It reads each root the walk admits, and the walk asks nothing of a root's
+/// steepness. Beside the apex the walk itself mostly refuses first: the form
+/// falls off as the square of the distance from the apex, so it reads in the
+/// band there where the conic is long, and a cut's sign does where it is short.
 fn off_the_apex<T: Decide>(
     conic: &dyn geom::Conic<T>,
     apex: geom_core::Point3<T>,

@@ -32,7 +32,7 @@ pub(super) fn cone(apex: Point3<f64>, axis: Vec3<f64>, half_angle: f64) -> Surfa
 }
 
 /// The circle or ellipse of semi-axes `a` along `u` and `b`.
-fn conic(centre: [f64; 3], u: [f64; 3], v: [f64; 3], (a, b): (f64, f64)) -> Curve3<f64> {
+pub(super) fn conic(centre: [f64; 3], u: [f64; 3], v: [f64; 3], (a, b): (f64, f64)) -> Curve3<f64> {
     let (u, v) = (Vec3::from_array(u), Vec3::from_array(v));
     let frame = geom::Frame::new(Point3::from_array(centre), u.cross(v).normalize(), u);
     if a.to_bits() == b.to_bits() {
@@ -48,7 +48,7 @@ fn conic(centre: [f64; 3], u: [f64; 3], v: [f64; 3], (a, b): (f64, f64)) -> Curv
 /// Whether what `cross` answers on `arc` holds against the oracle: `Ok(true)`
 /// answered, `Ok(false)` refused. An end within a five hundredth of the
 /// band's zero reads either side.
-fn judged(
+pub(super) fn judged(
     read: &Result<Crossings<f64>, CrossRefusal<f64>>,
     (carrier, surface): (&Curve3<f64>, &Surface<f64>),
     arc: (f64, f64),

@@ -201,11 +201,16 @@ impl<T: Real> Held<T> {
         }
     }
 
-    /// How far along the carrier the **crossing** could stand from the
-    /// proposed parameter: the bracket's length, or a span end's arc. A
-    /// reader that places what stands on the curve there asks this
-    /// ([`Place::reach`]). Not the bound on what may be stored, for which an
+    /// How far along the carrier the **computed residual's** sign change
+    /// stands from the proposed parameter, at most: the bracket's length, or
+    /// a span end's arc. Not the bound on what may be stored, for which an
     /// end has no other candidate ([`Self::along`]).
+    ///
+    /// The model's crossing may stand farther at a shallow one, by the
+    /// residual's rounding over the slope, and no reader is told that
+    /// (`crates/geom-core/README.md`, "Re-posing, never charging"). Over that
+    /// stretch the curve is within the rounding of the surface, so each point
+    /// of it is the crossing of a curve that far off.
     pub(crate) fn reach(&self) -> T {
         match self {
             Self::Composite(bracket) => bracket.reach(),
@@ -765,8 +770,8 @@ impl<T: Real> Place<T> {
         }
     }
 
-    /// How far along the carrier another candidate could stand from this
-    /// place, in metres at `T`: a searched root's bracket's arc
+    /// How far along the carrier another of the search's candidates could
+    /// stand from this place, in metres at `T`: a searched root's bracket's arc
     /// ([`Along`]), or a span end's arc; `None` for a root in closed
     /// form.
     #[must_use]

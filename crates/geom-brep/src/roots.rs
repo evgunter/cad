@@ -278,8 +278,8 @@ pub enum RootFault {
     /// `N`. A sign change on a piece read clear, the residual and its
     /// harmonics disagreeing by more than the noise the walk charges.
     ImpossibleCount,
-    /// A walk that charges its jet's rounding (a root-slack meter, a
-    /// touch reader) was handed a jet read with no claim about it.
+    /// A walk that charges its jet's rounding (one that
+    /// reads touches) was handed a jet read with no claim about it.
     UnchargedJet,
 }
 

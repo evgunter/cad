@@ -79,8 +79,8 @@
 //! A root is admitted by the walk alone: a sign change of the stepped
 //! function on a piece the subdivision decided monotone, bisected there
 //! (`crates/geom-core/README.md` DL5.2: at `f64` a search proves which
-//! root a number stands for, not how near it lies). No pose, lever,
-//! window or slack is read at the root, and nothing tests the crossing's
+//! root a number stands for, not how near it lies). No pose, lever
+//! or window is read at the root, and nothing tests the crossing's
 //! steepness.
 //!
 //! # The session box
@@ -692,8 +692,8 @@ impl<T: geom_core::Real> Surface<T> {
 /// at the conic's point (`crate::implicit_residual`), which shares `δ`'s
 /// sign and zero set: the store reads a bisected bracket's two ends again
 /// with that residual, so the walk bisects on it. A root is admitted on
-/// its monotone piece alone (module docs, "A root's admission"): no slack
-/// meter, no test of its steepness.
+/// its monotone piece alone (module docs, "A root's admission"), with no test
+/// of its steepness.
 ///
 /// # Errors
 ///
@@ -747,7 +747,6 @@ pub(crate) fn walk<N: geom_core::decision::Names, T: Decide>(
             residual_reach: None,
         },
         rows,
-        None,
         band,
     )
 }

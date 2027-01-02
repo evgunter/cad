@@ -18,7 +18,7 @@ use crate::curve_face::WindowRead;
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 
 use geom::{Curve3, Frame, Surface};
-use geom_core::{Band, Point3, Rounded, Vec3};
+use geom_core::{Band, Point3, Vec3};
 
 use super::conic_oracle::{distance, graze, torus};
 use super::{CrossWhy, Pose, PoseRefusal, PoseRung, cross, pose};
@@ -465,7 +465,6 @@ fn a_walk_with_a_window_skips_its_parity_check() {
                 &residual,
                 &turn_frame(),
                 &WALK_ROWS,
-                None,
                 b,
             )
         })
@@ -481,71 +480,9 @@ fn a_walk_with_a_window_skips_its_parity_check() {
     );
     // The legacy entry stops at the refusal, as before.
     let legacy = f.read(0.0, |terms| {
-        crate::half_angle::certified_subdivision(
-            terms,
-            &residual,
-            &turn_frame(),
-            &WALK_ROWS,
-            None,
-            b,
-        )
+        crate::half_angle::certified_subdivision(terms, &residual, &turn_frame(), &WALK_ROWS, b)
     });
     assert!(legacy.is_err(), "the legacy walk refuses: {legacy:?}");
-}
-
-/// **A root whose slack the meter refuses is a window over the root ±
-/// its slack**: `F = cos θ − ½` read through a meter whose residual
-/// carries a rounding bound of `1e-6`, so each root's slack is about
-/// `1.2e-6` rad, past the zero band. Each root's window holds it and is
-/// a few slacks wide, far inside its piece (`π/8`). Red where the slack
-/// window is widened to the piece or the span, and where a slack, which is
-/// measured at a root and encloses none, is taken for a bracket.
-#[test]
-fn a_refused_root_slack_is_a_window_over_the_slack() {
-    let eps = 1e-9;
-    let b = band(eps);
-    let f = half_cosine();
-    let residual = |t: f64| t.cos() - 0.5;
-    let rounded = |t: f64| Rounded {
-        value: t.cos() - 0.5,
-        error: 1e-6,
-    };
-    let meter = crate::half_angle::RootSlack {
-        row: crate::ConicQuadricRead::ConeRootSlack,
-        residual: &rounded,
-        f_per_metre_hi: 1.0,
-    };
-    let got = f
-        .read(0.0, |terms| {
-            crate::half_angle::certified_subdivision_past(
-                terms,
-                &residual,
-                &turn_frame(),
-                &WALK_ROWS,
-                Some(&meter),
-                b,
-            )
-        })
-        .unwrap_or_else(|r| panic!("the walk read past its refusals: {r:?}"));
-    assert!(got.roots.is_empty(), "no root certified: {:?}", got.roots);
-    assert_eq!(got.refused.len(), 2, "two windows: {:?}", got.refused);
-    for (want, refused) in [-FRAC_PI_3, FRAC_PI_3].iter().zip(&got.refused) {
-        let (lo, hi) = refused.window;
-        assert!(
-            lo <= *want - 1e-6 && *want + 1e-6 <= hi,
-            "the window {:?} holds {want} and its slack",
-            (lo, hi)
-        );
-        assert!(
-            hi - lo < 1e-5,
-            "the window {:?} is the slack's, not the piece's",
-            (lo, hi)
-        );
-        assert!(
-            refused.clone().left().bracketed().is_err(),
-            "the slack about {want} is no bracket"
-        );
-    }
 }
 
 /// **A graze-window fuzz across the gap** (W1–W4 through `cross`): circles

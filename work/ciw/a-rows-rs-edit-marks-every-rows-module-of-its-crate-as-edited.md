@@ -33,3 +33,9 @@ path. A file included by `#[path]` stands under its includer
 stem, in order. The README case beside this
 (`a-readme-edit-marks-every-test-file-that-spells-readme-md-as-edited`) is
 the same kind of fault, by basename, in the other branch of the function.
+
+## The same of a module's own file (2027-01-02, ONEROUND)
+
+`is_edited` asks whether an edited file's name is **any** module on a test's path, so an edit of a parent's file marks every test below it, whichever file holds it. PR 12473 added one `mod` line to `crates/geom-brep/src/curve_face.rs`. Every `curve_face::` test was then held to 0.25 s, and the job went red on `curve_face::torus_place_rows::a_boxs_root_holds_the_crossings_of_each_part_that_moves` (0.262 s), a file of PR 12435 that reached the run through the merge ref alone.
+
+Every test file of geom-brep's crossings is declared in `curve_face.rs`, so each PR that adds one meets this. The repair above, with one more thing: a test is edited where the file that **holds** it is, and not where a file above it is. `work/sectcone/three-cone-pair-rows-sit-on-the-quarter-second-bar-for-prs-that-edit-above-them.md` is three rows that meet it too.

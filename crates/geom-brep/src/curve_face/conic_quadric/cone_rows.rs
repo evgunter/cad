@@ -352,10 +352,8 @@ fn a_narrow_cones_near_coaxial_circle_is_not_on_it() {
 /// other two crossings, each the oracle's in its place
 /// (`through_the_apex`, [`assert_holds`]). A circle crossing a nappe a few
 /// zero bands from the apex answers neither a root nor a miss: the
-/// subdivision cannot read a definite side beside the apex, or the slack
-/// meter refuses the root it isolates there, before the apex rung reads
-/// it, or the subdivision reads that side in the band's gap and the door
-/// escalates ([`off_the_apex`]'s docs; the rung's own row is below). The
+/// subdivision cannot read a definite side beside the apex, or it reads that
+/// side in the band's gap and the door escalates ([`off_the_apex`]'s docs; the rung's own row is below). The
 /// same held at a circle, whose apex is derived.
 #[test]
 fn a_root_at_the_apex_is_the_carrier_through_it_and_beside_it_refuses() {
@@ -395,7 +393,7 @@ fn a_root_at_the_apex_is_the_carrier_through_it_and_beside_it_refuses() {
 /// **The apex rung refuses `AtApex` for a root at the apex**, and for
 /// one in the escalation band of it, and leaves roots definitely off it
 /// standing: the rung read directly, on certified roots the door would
-/// hand it (the door's own meters refuse such a root first, above).
+/// hand it (the walk mostly refuses such a root first, above).
 #[test]
 fn the_apex_rung_refuses_a_root_at_the_apex() {
     let b = band();
@@ -440,25 +438,20 @@ fn the_apex_rung_refuses_a_root_at_the_apex() {
     }
 }
 
-/// **A root the slack meter cannot place refuses** (the meter's row,
-/// `ConicQuadricRead::ConeRootSlack`). A circle of radius 1 crosses a right
-/// cone transversally `d` from its apex, at ε 1e-12. The root is
-/// bisected on the residual itself, so its true error is that
-/// residual's rounding over its slope (about `1e-16` m here), which no
-/// `f64` oracle resolves; what the meter is answerable for is its own
-/// charge, so the row pins that against a closed form.
+/// **A shallow crossing beside the apex is answered** (module docs of
+/// [`super`], "Against a cone"). A circle of radius 1 crosses a right cone
+/// twice, `d` from its apex, at ε 1e-12, and the form's slope at each is of
+/// `d`'s order. At `d = 1e-5` a root's rounding over that slope is past the
+/// band, which is how near the root lies along the circle and is not asked
+/// (`crates/geom-core/README.md`, "Re-posing, never charging"): the roots are
+/// the oracle's in their order, and each stands on the cone. No nearer: at
+/// `d = 1e-6` the form between the two, `d²` over the carrier's reach, is
+/// inside the band, and the pair is the tangency it reads.
 ///
-/// The charge is `speed·reach/lever`. The lever is at most `F`'s slope
-/// at the root, `|Q′(θ)|/L` with `L` at least `ρ cos α + |h| sin α` at any
-/// point of the carrier, its top among them; at `θ = 0`, where `C′ = −ρ·x̂` and
-/// `⊥q = d sin α·x̂`, `|Q′| = 2 cos²α · d sin α · ρ`. The reach is at
-/// least the residual's charged rounding, which holds the `cos θ` ulp
-/// carried along `û = −ẑ` into the height, `2u·ρ·sin α`
-/// ([`crate::conic_cone_residual`]). Where that bound is past the
-/// escalation threshold the door must refuse; far from the apex the same
-/// circle's roots are certified and placed.
+/// Mutant: a root refused where its residual over its slope passes the band,
+/// red at `1e-5`.
 #[test]
-fn a_root_the_slack_meter_cannot_place_refuses() {
+fn a_shallow_crossing_beside_the_apex_is_answered() {
     let alpha = core::f64::consts::FRAC_PI_4;
     let s = cone([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], alpha);
     let band = Band::new(1e-12, 1e-11).unwrap();
@@ -472,27 +465,14 @@ fn a_root_the_slack_meter_cannot_place_refuses() {
             Vec3::new(0.0, 0.0, -1.0),
         )
     };
-    for d in [1e-6, 1e-5] {
-        let e = crossing(d);
-        let geom::Curve3::Circle(the_circle @ geom::Circle { .. }) = e else {
-            unreachable!("a circle")
-        };
-        let frame = the_circle.frame();
-        let top = frame.origin() + Vec3::new(0.0, 0.0, rho);
-        let length = top.x * alpha.cos() + top.z * alpha.sin();
-        let slope = 2.0 * alpha.cos().powi(2) * d * alpha.sin() * rho;
-        let reach = 2.0 * geom_core::UNIT_ROUNDOFF * rho * alpha.sin();
-        let charge = rho * reach * length / slope;
-        assert!(
-            charge > band.escalate(),
-            "the pose: the meter charges at least {charge:e} at d = {d:e}"
-        );
-        let got = conic_quadric_roots(&e, -0.5, 0.5, &s, band);
-        assert!(
-            matches!(got, Ok(Err(_))),
-            "d = {d:e}: a root charged {charge:e} is refused, got {got:?}"
-        );
-    }
+    let e = crossing(1e-5);
+    let got = conic_quadric_roots(&e, -0.5, 0.5, &s, band);
+    let Ok(Ok(CircleRoots::Certified(found))) = &got else {
+        panic!("{got:?}");
+    };
+    // Two beside the apex, and the circle's two at its own height.
+    assert_eq!(found.count(), 4, "{got:?}");
+    assert_holds("d = 1e-5", &e, &s, found.roots(), (-0.5, 0.5), 1e-12);
     let e = crossing(0.3);
     let Ok(Ok(CircleRoots::Certified(found))) = conic_quadric_roots(&e, -0.5, 0.5, &s, band) else {
         panic!("far from the apex the roots are certified")

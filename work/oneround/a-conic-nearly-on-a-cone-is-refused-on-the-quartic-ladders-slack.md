@@ -2,10 +2,11 @@
 id: a-conic-nearly-on-a-cone-is-refused-on-the-quartic-ladders-slack
 kind: issue
 title: A conic that nearly lies on a cone is refused on the quartic ladder's slack
-status: open
+status: closed
 opened: 2027-01-02
 priority: P1
 cost: M
+closed: 2027-01-02
 ---
 
 **A conic that all but lies on a cone is refused on the quartic ladder's slack** (`ConicQuadricRead::ConeRootSlack`). Its second harmonic is tiny and definite, so the pose sends it to the ladder, whose slack is charged over the form and is past the band.
@@ -38,3 +39,9 @@ The table runs again as `CAD_FUZZ_SEED=0xda08e45a476e735b` on `zz_level`, on `on
 **Where to start**: whether the roots can be solved as the first harmonic's, moved by the small second one, and each read at its own place, as the torus and the line against a cone are. The slack would then be a root's own residual and not a charge over the form.
 
 **Done when** the table loses nothing to the slack at slopes 2 to 60, the poses above are rows, and the three are explained.
+
+## Closed
+
+The ladder asks nothing of how near a root lies along the conic. The table's refusals of 1,200 at slopes 6 and 20 fall from 531 and 442 to 416 and 339 at 1e-9, and from 649 and 643 to 108 and 116 at the least ε, with nothing lost and no answer wrong. Both poses above are rows (`curve_face::cone_root_rows::a_conic_all_but_on_a_cone_is_answered_at_its_crossings`).
+
+The three poses on `Odd` are another cause, and have their own row: `three-conics-with-two-crossings-of-a-cone-are-refused-on-the-quartics-odd-part`.

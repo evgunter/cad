@@ -296,7 +296,6 @@ fn touching_at(
         &residual,
         &frame,
         crate::rows::CONIC_QUADRIC_LADDER.verify(),
-        None,
         band,
     );
     let log = log.finish();

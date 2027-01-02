@@ -948,8 +948,11 @@ pub mod stretch;
 mod clear_run_rows;
 #[cfg(test)]
 mod cone_band_rows;
+
 #[cfg(test)]
 mod cone_end_rows;
+#[cfg(test)]
+mod cone_root_rows;
 #[cfg(test)]
 mod cone_run_rows;
 pub mod conic_elliptic;
