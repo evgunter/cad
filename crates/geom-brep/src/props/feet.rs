@@ -96,12 +96,6 @@ impl<T: Real> RimFeet<T> {
         self.own - self.moment / self.radius.powi(2)
     }
 
-    /// **`∫p·ê du`**, `p` its centre's offset and `ê` the direction from its
-    /// centre: how far its offset carries it out from the axis over its turn.
-    pub(super) fn swung(&self) -> T {
-        self.moment / self.radius
-    }
-
     /// **`∫(z − z_c) du`**, `z_c` its centre's level: what its tip lifts it
     /// over its turn, `chord·(m × k)`.
     pub(super) fn lifted(&self) -> T {

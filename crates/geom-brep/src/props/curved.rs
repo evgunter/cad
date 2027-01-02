@@ -8270,18 +8270,22 @@ fn torus_loop<T: Decide>(
 
                 let w = circle.centre - center;
                 let normal = pick(-circle.normal.dot(axis), circle.normal, -circle.normal);
+                let aside = w - axis * w.dot(axis);
+                // `∫p·ê du`: how far its centre's offset `p` carries it out
+                // from the axis, along its own `ê`, over its turn.
+                let swung = axis.dot(aside.cross(circle.arms.1 - circle.arms.0));
                 let feet = RimFeet::of(
                     axis,
                     normal,
                     (circle.radius, rim.du),
-                    w - axis * w.dot(axis),
+                    aside,
                     [circle.arms.0 * circle.radius, circle.arms.1 * circle.radius],
                 );
                 let (x1, y1) = (x + *reach, y + *rise);
                 let wide = (x1.powi(2) + y1.powi(2)).sqrt();
                 let (cos_v, sin_v) = (x1 / wide, y1 / wide);
                 let off = stand + (*reach * (x + x1) + *rise * (y + y1)) / (wide + tube);
-                let (swung, lifted) = (feet.swung(), feet.lifted());
+                let lifted = feet.lifted();
                 let outward = swung + off * cos_v * du;
                 let upward = lifted + off * sin_v * du;
                 let swept = lifted - feet.lifted_cos(axis, e) + off * sin_v * versine;
