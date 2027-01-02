@@ -192,11 +192,11 @@
 //!   on a cone (a distance less a radius, metres).
 //! - **`SolidPointRead::Vertex`**: a ray's distance from a vertex of
 //!   an edge it is read against (metres); in band ⇒ a corner, Zero ⇒ a
-//!   graze. **`SolidPointRead::Edge`**: the enclosed gap
-//!   between the ray and a line edge's line, read by the census's
-//!   closest read (`census::line_passes`), its two ends one decision
-//!   (`edge_gap::Reach::of_line`). The ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
-//!   the closest point definitely inside the edge.
+//!   graze. **`SolidPointRead::Edge`**: the gap between the ray and a line
+//!   edge's line (`census::line_passes`, `edge_gap::Reach::of_gap`). The ray
+//!   meets the edge where **`SolidPointRead::EdgeSpan`**, how far each end of
+//!   the edge stands off the ray's line, puts the closest point definitely
+//!   inside the edge.
 //!   **`SolidPointRead::Winding`**: the turn of a face's loops about
 //!   the ray's hit (a planar face's, or a cylinder face's on an image of
 //!   its wall), less `π`, levered by the reach; Positive ⇒ the hit is
@@ -3733,11 +3733,21 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// one that the count turns before is never asked, so an undecided
 /// reading of it is on no record.
 ///
-/// **At an edge's end it waits at the near bound of where the ray passes**,
-/// where an edge met stands over its whole passage. That is the earliest the
-/// end can lie, so a count that turns before it turns before the place at
-/// every member whose place is an end too; and one reached early can only
-/// refuse, since a place that waits answers nothing.
+/// **At an edge's end it waits where the two lines come closest**, a place
+/// good to a rounding over their sine, and that is enough. Only a line edge
+/// between two planar faces waits so ([`edge_meets`]). Both hold its line, and
+/// the ray makes no wider an angle with either than with the line, so across
+/// each of them the place is good to a distance's rounding:
+/// - **a crossing of one of the two** is ordered by how far the place stands off
+///   that face ([`OnSurfaces`]), so one shown before the end is before it. Where
+///   the end is a mark the ray is in band of the line there, and so of the face.
+///   So none is shown, but by what the line may stand off its face, within the
+///   band's zero, and a count that holds one comes to the end with it;
+/// - **a third face's** may be shown before the end where it comes after, since
+///   the place may be far off across it. It is still ordered against the edge's
+///   two faces as they are crossed. So where one of them is crossed first, the
+///   count comes to the end as above; and where neither is, the third is the
+///   first thing that the ray crosses.
 ///
 /// **A member may be shown inside the end where its box is not**, and then
 /// it meets the edge. A met edge stands for its two faces' crossings, wherever
@@ -3776,9 +3786,8 @@ enum Place<T> {
         /// The readings that do not show it inside that end, nor past it
         /// ([`edge_meets`]).
         short: Box<[geom_core::k_stats::OneSided; 2]>,
-        /// The two lines' distance, by its enclosure
-        /// ([`Reach::of_line`]).
-        gap: [T; 2],
+        /// The two lines' distance ([`Reach::of_gap`]).
+        gap: T,
     },
 }
 
@@ -3813,7 +3822,7 @@ impl<T: Decide> Waiting<T> {
                 }
             }
             Place::End { short, gap } => {
-                if matches!(Reach::of_line(gap, rows, band), Reach::Past) {
+                if matches!(Reach::of_gap(gap, rows, band), Reach::Past) {
                     return Ok(None);
                 }
                 let mut wanting = Wanting::default();
@@ -4005,6 +4014,8 @@ fn edges_between<T: geom_core::Real>(
 ///   it ([`Waiting`]), and is read where the count reaches it.
 /// - **An edge** passed behind the ray's start, or past one of its ends,
 ///   where its vertex is nearer, reads nothing, and is not asked its gap.
+///   Both are read as distances from the lines, and not along them
+///   ([`crate::census::RayPass`]).
 ///   One whose lines' gap is within the band ([`edge_gap`]) and
 ///   whose closest point lies definitely inside it is met; one whose
 ///   gap nothing read sets the ray aside there. One whose
@@ -4029,15 +4040,14 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
     band: Band,
     rows: RayRows<N>,
 ) -> Result<EdgeMeets<T>, RayFault<PointInSolidError>> {
-    let geom::Line { origin: q, dir: d } = ray.line();
-    let crossed: std::collections::BTreeSet<FaceKey> = planes.iter().map(|c| c.face).collect();
     let top = reach * T::from_f64(2.0);
+    let crossed: std::collections::BTreeSet<FaceKey> = planes.iter().map(|c| c.face).collect();
     // The face walk answers a loop that does not close, or a record that
     // does not resolve, with a panic. No such body gets here: tier 1 is
     // swept at every public door, and each of these faces' loops was
     // walked by its own boundary reading before the ray was cast.
     let edges = edges_between(body, &crossed);
-    let passes = crate::census::line_passes(body, (q, d, top), edges);
+    let passes = crate::census::line_passes(body, (ray, top), edges);
     let mut meets = EdgeMeets {
         met: Vec::new(),
         whole: std::collections::BTreeSet::new(),
@@ -4064,57 +4074,52 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
         let faces = [pass.faces.0, pass.faces.1];
-        let [lo, hi] = pass.along;
-        let start = match edge_gap::start(ray, (lo, hi), rows, band) {
-            edge_gap::Start::Behind => continue,
-            edge_gap::Start::Straddles => None,
-            edge_gap::Start::Ahead(near) => Some(near),
-        };
+        let crate::census::RayPass {
+            gap,
+            ahead,
+            inside,
+            along,
+            ..
+        } = pass.read;
+        let start = edge_gap::off_start(ahead, rows, band);
+        if start.prunes(SizedPass::Negative).is_some() {
+            continue;
+        }
         // Where the lines come closest, against each end of the edge: past
         // one it is no place of the edge's, and the edge is met only where
         // it is inside both.
-        let short = pass.reach.into_iter().find_map(|[lo, hi]| {
-            let read = |m, why| one_sided(rows.edge_span(), Margin::of(m), band, why);
+        let short = inside.into_iter().find_map(|m| {
+            let read = |why| one_sided(rows.edge_span(), Margin::of(m), band, why);
             let waits = "not shown, the edge waits, and refuses or lies past the count's turn; what \
                          a member meets is argued at `Waiting`, and drawn in `waiting_rows`";
-            let inside = read(lo, waits);
+            let inside = read(waits);
             if inside.prunes(SizedPass::Positive).is_some() {
                 return None;
             }
             let vertex = "a proof: past an end the ray is nearer the end's vertex, which is read, \
                           and an edge not shown so waits there";
-            let past = read(hi, vertex);
-            Some([inside, past])
+            Some([inside, read(vertex)])
         });
-        if short
-            .as_ref()
-            .is_some_and(|[_, past]| past.prunes(SizedPass::Negative).is_some())
-        {
+        if let Some(short) = short {
+            if short[1].prunes(SizedPass::Negative).is_none() {
+                let what = Place::End {
+                    short: Box::new(short),
+                    gap: value(gap),
+                };
+                meets.wait((faces, along), start, what);
+            }
             continue;
         }
-        let start = match (short, start) {
-            (Some(short), Some(near)) => {
-                let gap = pass.gap.map(value);
-                let short = Box::new(short);
-                meets.wait((faces, lo), near, Place::End { short, gap });
-                continue;
-            }
-            (_, start) => start,
-        };
-        let gap = match Reach::of_line(pass.gap, rows, band) {
+        let gap = match Reach::of_gap(gap, rows, band) {
             Reach::Past => continue,
-            Reach::Within(gap) => Ok(gap),
-            Reach::Unplaced(diag) => Err(diag),
+            Reach::Within(gap) => gap,
+            Reach::Unplaced(diag) => return Err(edge_gap::set_aside(pass.faces.0, diag)),
         };
-        if start.is_none() {
-            return Err(RayFault::Unsettled);
-        }
-        let gap = gap.map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
         meets.meet(Met {
             edge: pass.edge,
             faces,
-            at: geom::mid_param(lo, hi),
-            span: (lo, hi),
+            at: along,
+            span: (along, along),
             cross: [Cross::Plane; 2],
             gap,
         });

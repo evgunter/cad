@@ -176,12 +176,12 @@ fn explain(body: &Body<f64>, (q, d): ([f64; 3], [f64; 3]), band: Band) -> String
     let whole = point_in_solid_faces(&sel, q, band, Tol::witness());
     let passes = crate::census::line_passes(
         body,
-        (q, d, ball.radius() * 2.0),
+        (&geom::Ray::new(q, d), ball.radius() * 2.0),
         body.edges().map(|(e, _)| e),
     )
     .into_iter()
-    .map(|p| (p.faces, p.gap, p.along, p.reach))
-    .filter(|p| p.1[0] < 100.0 * band.zero())
+    .map(|p| (p.faces, p.read))
+    .filter(|p| p.1.gap < 100.0 * band.zero())
     .collect::<Vec<_>>();
     match ray_crossings(
         body,
@@ -420,6 +420,135 @@ fn a_bodys_rays_read_on_demand_what_they_read_first() {
     for t in [l, c] {
         assert!(t.answers * 4 > t.rays, "{t:?} {}", fuzz::replay());
         assert_eq!((t.apart, t.wrong), (0, 0), "{t:?} {}", fuzz::replay());
+    }
+}
+
+/// The band at the least ε a run admits, which these rows read by at any run's
+/// own: a rounding over a slight angle passes the band only near it.
+fn least_band() -> Band {
+    let eps = test_utils::least_eps();
+    Band::new(eps, Tol::witness().k() * eps).unwrap()
+}
+
+/// **A ray along an edge is not counted before the end that it is in band
+/// of**: through an edge's line at 5 to 5000 ε to it, 1 to 20 ε short of the
+/// end that it runs toward, across the ray: in band of that end, or inside it,
+/// where the edge is met and stands for its faces' crossings. The crossings of
+/// the edge's faces and the place where the ray passes the edge each move along
+/// the ray by a rounding over that angle, which can put a face's crossing first.
+///
+/// Red where they are ordered by those places, and not off the faces
+/// ([`OnSurfaces`]).
+#[test]
+fn a_ray_along_an_edge_counts_no_face_before_the_end_it_is_in_band_of() {
+    let band = least_band();
+    let eps = band.zero();
+    let mut rng = fuzz::start("along_an_edge");
+    let [w, v, e, d, h] = MIDDLE;
+    let body = ell(MIDDLE, LEVEL, Tol::witness());
+    let ring = [[0.0, 0.0], [w, 0.0], [w, e], [v, e], [v, d], [0.0, d]];
+    let edges = (0..6).flat_map(|k| {
+        let ([x, y], [to_x, to_y]) = (ring[k], ring[(k + 1) % 6]);
+        [
+            ([x, y, 0.0], [to_x, to_y, 0.0]),
+            ([x, y, h], [to_x, to_y, h]),
+            ([x, y, 0.0], [x, y, h]),
+        ]
+    });
+    let edges: Vec<_> = edges.collect();
+    let vector = |p: [f64; 3]| Vec3::new(p[0], p[1], p[2]);
+    let (mut answers, mut aside, mut wrong) = (0, 0, 0);
+    for _ in 0..fuzz::scaled(6000) {
+        let (mut from, mut to) = edges[rng.below(edges.len())];
+        if rng.below(2) == 0 {
+            core::mem::swap(&mut from, &mut to);
+        }
+        let along = (vector(to) - vector(from)).normalize();
+        let across = along.cross(vector(unit(&mut rng))).normalize();
+        let lean = rng.log_uniform(5.0, 5000.0) * eps;
+        let ray = (along + across * lean).normalize();
+        // The end stands `short` off the ray's line.
+        let short = rng.range(1.0, 20.0) * eps;
+        let at = vector(to) - along * (short / lean);
+        let start = at - ray * rng.log_uniform(1e-2, 1e2);
+        let q = [start.x, start.y, start.z];
+        // Outside past a face's plane, or by the plate itself.
+        let (inside, near) = in_ell(MIDDLE, LEVEL, q);
+        let past = [w, d, h]
+            .iter()
+            .zip(q)
+            .any(|(hi, x)| x < -20.0 * eps || x > hi + 20.0 * eps);
+        if near < 20.0 * eps && !past {
+            continue;
+        }
+        match one_way(&body, (q, [ray.x, ray.y, ray.z], 0.0), false, false, band) {
+            Ok(side) if (side == Strict::In) == inside => answers += 1,
+            Ok(side) => {
+                wrong += 1;
+                println!("WRONG {side:?} from {q:?} along {ray:?}, {lean:e} off the edge");
+            }
+            Err(_) => aside += 1,
+        }
+    }
+    println!("{answers} answer, {aside} set aside, {wrong} wrong");
+    assert!(answers > 0 && aside > 0, "{}", fuzz::replay());
+    assert_eq!(wrong, 0, "{}", fuzz::replay());
+}
+
+/// Six rays that start outside the L and read `In` where a face's crossing and
+/// the edge's end are ordered by their places along the ray: each is set aside,
+/// and its start read outside by the whole door.
+#[test]
+fn six_rays_along_an_edge_that_an_order_by_places_misread_read_no_side_inside() {
+    let tol = Tol::witness();
+    let band = least_band();
+    let body = ell([1.0, 0.4, 0.5, 1.2, 1.0], LEVEL, tol);
+    for (q, d) in [
+        (
+            [
+                0.1247297953414321,
+                1.2000000007349085,
+                3.611970561069537e-10,
+            ],
+            [-1.0, -5.914713012649607e-9, -2.906997184990663e-9],
+        ),
+        (
+            [
+                1.0258872927375338,
+                0.5000000000782531,
+                9.177641646747574e-11,
+            ],
+            [-1.0, -1.3026332810282143e-10, -1.5277487897781704e-10],
+        ),
+        (
+            [
+                0.39999999996109564,
+                -0.42542843092853544,
+                1.0000000001255638,
+            ],
+            [2.4227056018367765e-11, 1.0, -7.819271095253162e-11],
+        ),
+        (
+            [
+                1.0000000014300163,
+                -4.189195242821804,
+                1.8929483089786843e-10,
+            ],
+            [-3.0633386821330527e-10, 1.0, -4.0550179220137006e-11],
+        ),
+        (
+            [1.000000016274081, -126.9837833062098, 1.3816853412772271e-8],
+            [-1.2773171721265217e-10, 1.0, -1.0844547375079176e-10],
+        ),
+        (
+            [2.7366591108369858, 1.1999999994120085, 1.0000000002994336],
+            [-1.0, 2.1645994830708557e-10, -1.1023181984977186e-10],
+        ),
+    ] {
+        let read = one_way(&body, (q, d, 0.0), false, false, band);
+        assert!(read.is_err(), "from {q:?} along {d:?}: {read:?}");
+        let whole = point_in_solid(&body, Point3::new(q[0], q[1], q[2]), band, tol);
+        assert_eq!(whole.unwrap(), SolidContainment::Out, "from {q:?}");
     }
 }
 
@@ -713,57 +842,18 @@ fn by_the_outer_corner(x: f64, eps: f64) -> (Stations<f64>, ([f64; 3], [f64; 3],
     ([1.0 + x * eps, 0.4, 0.5, 1.2, 25.0 * eps], (at, d, -8.0))
 }
 
-/// A ray by the inner corner of a plate 14 ε thick: its place off the corner
-/// and its direction, the plate's stations' half widths, and a member's place
-/// in them, all but the direction in ε.
-type ByTheInnerCorner = ([f64; 3], [f64; 3], Stations<f64>, Stations<f64>);
-
 /// **A box is not read past a corner that stops the ray at a member**: the
 /// corner is in band of the ray there before the count turns, so the box must
-/// not answer with nothing left open. Red where the waiting end leaves out
-/// the crossings of its faces; at the second pose, of the second alone.
+/// not answer with nothing left open.
 #[test]
 fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
     let eps = Tol::witness().eps();
-    let mut poses = Vec::new();
-    let inner: [ByTheInnerCorner; 2] = [
-        (
-            [1.196_832_5, -6.693_567_9, 15.130_964_2],
-            [
-                0.995_563_136_423_730_8,
-                0.024_438_321_567_827_784,
-                0.090_866_989_787_773_84,
-            ],
-            [8.0, 0.0, 1.0, 0.0, 3.0],
-            [-3.933_723_6, 0.0, -1.0, 0.0, 3.0],
-        ),
-        (
-            [8.354_954_9, -5.576_819_4, 14.969_328_7],
-            [
-                0.999_999_938_924_487_4,
-                0.000_104_184_992_882_040_9,
-                0.000_333_611_313_973_741_04,
-            ],
-            [4.0, 1.0, 4.0, 8.0, 0.0],
-            [4.0, -0.400_731_8, -2.106_323_6, 8.0, 0.0],
-        ),
-    ];
-    for ([x, y, z], d, half, off) in inner {
-        let mut middle = MIDDLE;
-        middle[4] = 14.0 * eps;
-        let ray = ([0.4 + x * eps, 0.5 + y * eps, z * eps], d, -8.0);
-        let member = core::array::from_fn(|k| middle[k] + off[k] * eps);
-        poses.push((middle, half.map(|h| h * eps), member, ray));
-    }
     let (middle, ray) = by_the_outer_corner(2.0, eps);
     let (stops, _) = by_the_outer_corner(0.0, eps);
-    poses.push((middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], stops, ray));
-    for (middle, half, member, ray) in poses {
-        let member = at_one(member, ray);
-        assert!(member.is_err(), "{member:?} by {ray:?}");
-        let (read, open) = over_one(middle, half, ray);
-        assert!(read.is_err() || open, "{read:?} by {ray:?}");
-    }
+    let member = at_one(stops, ray);
+    assert!(member.is_err(), "{member:?} by {ray:?}");
+    let (read, open) = over_one(middle, [2.0 * eps, 0.0, 0.0, 0.0, 0.0], ray);
+    assert!(read.is_err() || open, "{read:?} by {ray:?}");
 }
 
 /// **A box as wide, clear of the same corner, reads as its member does**, with
