@@ -640,9 +640,5 @@ fn a_cone_that_slides_past_a_lines_box_leaves_its_side_as_it_was() {
     for share in [-1.0, 1.0] {
         assert_eq!(over, stands::<f64>(share * half), "at {share}");
     }
-    assert!(over.iter().all(|(_, built, _)| *built), "{over:?}");
-    assert!(
-        over.iter().all(|(.., read)| !read.is_empty()),
-        "the premise"
-    );
+    assert!(over.iter().all(|(_, read)| !read.is_empty()), "the premise");
 }
