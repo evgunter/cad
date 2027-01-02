@@ -117,7 +117,7 @@
 
 use geom::{Conic, Surface};
 use geom_core::canonical_form::{self, FormTerm, Unweighted};
-use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
+use geom_core::{Band, Decide, Margin, Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
 
@@ -182,6 +182,52 @@ pub fn cone_elevation<T: Real>(
     elevation(cone.axis_line(), radius_at, cone.slope(), nappe, p)
 }
 
+/// **A cone's apex not shown within the rounding reach of the place it is read
+/// beside** ([`apex_within_reach`]): a limit of the kernel at this tolerance,
+/// which each reader refuses as an error of its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ApexPastReach {
+    /// The reach, metres.
+    pub(crate) reach: f64,
+}
+
+/// **Whether a reading beside `place` may use a cone's apex**: it stands within
+/// the run's rounding reach of it ([`geom_core::tolerance::rounding_reach`]),
+/// inside which a length read across the two rounds within the run's headroom.
+/// The apex of a wall nearly parallel to its axis stands far off however small
+/// the piece, so a cone's stored extent does not ask it
+/// ([`crate::session_box::stored_past_reach`]), and each reading that uses it
+/// asks here. The reach is the diagonal of the box that a stored extent is asked
+/// against, whose half-extent is one coordinate's: this is a length between two
+/// points.
+///
+/// The question is off the record where the apex is shown within the reach, and
+/// on it where a refusal rests on it.
+///
+/// # Errors
+///
+/// [`ApexPastReach`] where the apex is not shown within the reach, past it and
+/// undecided alike.
+pub(crate) fn apex_within_reach<T: Decide>(
+    cone: &geom::Cone<T>,
+    place: Point3<T>,
+    band: Band,
+) -> Result<(), ApexPastReach> {
+    let reach = band.rounding_reach();
+    let within = geom_core::k_stats::one_sided(
+        crate::SessionBoxRead::ApexReach,
+        Margin::of(reach.at::<T>() - (cone.apex() - place).norm()),
+        band,
+        "a proof: an apex shown within the reach at a box is within it at every member, and \
+         nothing but a refusal is read where it is not shown",
+    );
+    if within.prunes(geom_core::SizedPass::Positive).is_some() {
+        return Ok(());
+    }
+    let _ = within.rests();
+    Err(ApexPastReach { reach: reach.get() })
+}
+
 /// The elevation over the cone of `slope` about `axis` whose signed radius
 /// at the height `h` from the line's origin is `radius_at(h)`.
 fn elevation<T: Real>(
@@ -209,6 +255,18 @@ pub fn elevation_from_apex<T: Real>(
     p: Point3<T>,
 ) -> T {
     elevation(axis, |h| h * slope.get(), slope, nappe, p)
+}
+
+/// [`cone_elevation`] off the nearer nappe for a reader that holds a cone as
+/// the line of its axis **from a point where its signed radius is `rho`**, and
+/// its slope.
+pub(crate) fn elevation_from_circle<T: Real>(
+    axis: geom::Line<T>,
+    rho: T,
+    slope: geom::ConeSlope<T>,
+    p: Point3<T>,
+) -> T {
+    elevation(axis, |h| rho + h * slope.get(), slope, None, p)
 }
 
 /// **The gradient of [`cone_elevation`] at a point, unit off the axis**:

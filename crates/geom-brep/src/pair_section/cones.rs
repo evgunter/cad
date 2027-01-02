@@ -258,6 +258,7 @@ pub const CONES_PARALLEL: &str = "two cones of one aperture on parallel axes mee
 /// A cone's carrier read once: apex, unit axis, slope, `(sin α, cos α)`.
 #[derive(Clone, Copy)]
 struct Carrier<T: Real> {
+    cone: geom::Cone<T>,
     apex: Point3<T>,
     axis: Vec3<T>,
     /// The axis as the frame holds it, a witness.
@@ -316,6 +317,7 @@ fn carrier<T: Decide>(
         band,
     )?;
     Ok(Some(Carrier {
+        cone,
         apex,
         axis: cone.axis(),
         axis_unit: cone.axis_unit(),
@@ -387,17 +389,135 @@ pub(super) fn whole_ball<T: Decide>(
     Some(ExtentBall::of_rulings_apart(apex, beside, apart.sin()))
 }
 
-/// The cone's rulings against `partner`, the ruling angle from the
-/// cone's own seam.
-fn ruled<T: Real>(cone: Carrier<T>, partner: Form<T>, region: ExtentBall<T>) -> RuledCone<T> {
-    RuledCone {
-        apex: cone.apex,
-        axis: cone.axis,
-        n: cone.seam,
-        m: cone.axis.cross(cone.seam),
-        sc: cone.sc,
-        partner,
-        lever: region.lever_from(cone.apex),
+/// **A place along an axis beside a point**: a choice, which nothing read from
+/// it depends on, so over an enclosure it is one number.
+fn beside_step<T: Decide>(x: T) -> T {
+    x.middle().map_or(x, |m| T::from_place(m))
+}
+
+/// **How many times the circle's length an apex's may be and still be the
+/// start** ([`Carrier::ruled_beside`]). The reading from the apex rounds as
+/// that many times the circle's does at most, and the part of a section about
+/// the apex is read to its own size.
+const APEX_LEAN: f64 = 4.0;
+
+impl<T: Decide> Carrier<T> {
+    /// **The cone's circle beside `p`**, its centre and its signed radius: the
+    /// one through the foot of `p` on the ruling nearest it, so that it is as
+    /// near `p` as the cone comes at any half-angle. It is read from where the
+    /// cone is held.
+    fn circle_beside(&self, p: Point3<T>) -> (Point3<T>, T) {
+        let held = self.cone.held_point();
+        let (sin, cos) = self.sc;
+        let w = p - held;
+        let h = w.dot(self.axis);
+        let out = (w - self.axis * h).norm();
+        let radius = self.cone.radius_at(h);
+        // The ruling on `p`'s own side of the axis: the opening nappe's where
+        // the radius at `p`'s height is positive, and else the mirror's.
+        let up = h + (out - radius) * (sin * cos);
+        let down = h - (out + radius) * (sin * cos);
+        let h = beside_step(radius.select_le_zero(down, up));
+        (held + self.axis * h, self.cone.radius_at(h))
+    }
+
+    /// **The apex within the run's rounding reach of every place the section is
+    /// listed over**: past it the circle beside the region stands no nearer its place
+    /// than the apex's own rounding. It is asked of the distance of the farthest
+    /// place, since a ball can be centred on the apex itself
+    /// ([`whole_ball`]). It goes with the apex, once a cone is held at a circle
+    /// of the piece it serves.
+    ///
+    /// # Errors
+    ///
+    /// [`SectionError::ApexPastReach`] where it is not shown within.
+    fn within_reach(&self, domain: SectionDomain<T>, band: Band) -> Result<(), SectionError> {
+        let farthest = (domain.center() - self.apex).norm() + domain.radius();
+        crate::implicit::apex_within_reach(&self.cone, self.apex + self.axis * farthest, band)
+            .map_err(|past| SectionError::ApexPastReach { reach: past.reach })
+    }
+
+    /// The cone as a partner's form, about its circle beside `p`.
+    fn form_beside(&self, p: Point3<T>) -> Form<T> {
+        let (centre, rho) = self.circle_beside(p);
+        let axis = geom::Line {
+            origin: centre,
+            // The cone's frame axis, its witness.
+            dir: self.axis_unit,
+        };
+        Form::cone(axis, rho, self.slope, self.apex)
+    }
+
+    /// The cone's rulings against `partner`, measured from `circle`, the
+    /// ruling angle from the cone's own seam.
+    fn ruled(
+        &self,
+        circle: (Point3<T>, T),
+        partner: Form<T>,
+        region: ExtentBall<T>,
+    ) -> RuledCone<T> {
+        RuledCone {
+            apex: self.apex,
+            axis: self.axis,
+            n: self.seam,
+            m: self.axis.cross(self.seam),
+            sc: self.sc,
+            circle,
+            partner,
+            lever: region.lever_from(self.apex),
+        }
+    }
+
+    /// **The cone's rulings against `partner` from the better of two starts**:
+    /// the apex and the circle beside the region. Every reading is formed of the
+    /// start's [`RuledCone::size`], in its rounding and in its width over a cell,
+    /// so the start is the one whose size is the lesser, leaning to the apex by
+    /// [`APEX_LEAN`].
+    ///
+    /// A slender cone's apex is far from the region and from the partner, and
+    /// the circle is the better. An apex beside the partner, or beside the
+    /// partner's own apex, has a part of the section about it that is as small as
+    /// their gap, and a circle off the apex reads that part only to its own
+    /// length: that is what the lean is for. Either start gives one section, so
+    /// the choice is a place's and not a verdict.
+    fn ruled_beside(
+        &self,
+        partner: impl Fn(Point3<T>) -> Form<T>,
+        region: ExtentBall<T>,
+    ) -> RuledCone<T> {
+        let from = |place: Point3<T>| self.ruled(self.circle_beside(place), partner(place), region);
+        let c = region.center();
+        let past = beside_step(from(self.apex).size() - T::from_f64(APEX_LEAN) * from(c).size());
+        let pick = |apex: T, centre: T| past.select_le_zero(apex, centre);
+        from(Point3::new(
+            pick(self.apex.x, c.x),
+            pick(self.apex.y, c.y),
+            pick(self.apex.z, c.z),
+        ))
+    }
+
+    /// **The cone's rulings against a partner**, `partner` giving its form
+    /// about a point of its axis beside the one handed: measured from the better
+    /// start ([`Self::ruled_beside`]), or, where the apex is decided on the
+    /// partner and is divided out of every ruling, from the apex.
+    fn against(
+        &self,
+        partner: impl Fn(Point3<T>) -> Form<T>,
+        region: ExtentBall<T>,
+        band: Band,
+    ) -> Result<(RuledCone<T>, Decided), SectionError> {
+        let ruled = self.ruled_beside(&partner, region);
+        let apex = read(
+            ConeDecision::ApexOnPartner,
+            Margin::of(ruled.partner_residual(ruled.apex)),
+            band,
+        )?;
+        Ok(if apex.sign == Sign::Zero {
+            let at_apex = (self.apex, T::zero());
+            (self.ruled(at_apex, partner(self.apex), region), apex)
+        } else {
+            (ruled, apex)
+        })
     }
 }
 
@@ -405,13 +525,10 @@ fn ruled<T: Real>(cone: Carrier<T>, partner: Form<T>, region: ExtentBall<T>) -> 
 /// the cylinder's axis, or away from the partner cone's solid (the
 /// gradient of `−q`, `q` the partner's form).
 fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
-    let Form { at, d, .. } = ruled.partner;
-    let w = ruled.apex - at;
+    let outward = ruled.partner.half_gradient(ruled.apex - ruled.partner.at);
     match ruled.partner.kind {
-        FormKind::Sphere(_) => w.normalize(),
-        FormKind::Cylinder(_) => (w - d * w.dot(d)).normalize(),
-        FormKind::Cone(slope) => (w * slope.squares().1 - d * d.dot(w)).normalize(),
-        FormKind::Elliptic(oval) => oval.half_gradient(w).normalize(),
+        FormKind::Sphere(_) | FormKind::Cylinder(_) | FormKind::Elliptic(_) => outward.normalize(),
+        FormKind::Cone { .. } => (-outward).normalize(),
     }
 }
 
@@ -629,6 +746,12 @@ impl<T: Decide> ConeRuledPose<T> {
             },
             (None, None) => unreachable!("`decide` admits only pairs with a cone"),
         };
+        // The circles a closed form lists are read from no apex's rounding.
+        if circles.is_none() {
+            for cone in [one, two].iter().flatten() {
+                cone.within_reach(domain, band)?;
+            }
+        }
         let stance = match apex.sign {
             Sign::Positive | Sign::Negative => ConeStance::Sheets,
             Sign::Zero => Self::apex_stance(&ruled, region, band)?,
@@ -708,12 +831,8 @@ impl<T: Decide> ConeRuledPose<T> {
         if read(ConeDecision::SphereOnAxis, Margin::of(rho), band)?.sign == Sign::Zero {
             return Ok(None);
         }
-        let ruled = ruled(cone, Form::sphere(c, cone.axis, radius.get()), region);
-        let apex = read(
-            ConeDecision::ApexOnPartner,
-            Margin::of(ruled.partner_residual(ruled.apex)),
-            band,
-        )?;
+        let (ruled, apex) =
+            cone.against(|_| Form::sphere(c, cone.axis, radius.get()), region, band)?;
         if apex.sign == Sign::Zero {
             return Ok(Some((ruled, apex, None)));
         }
@@ -766,12 +885,9 @@ impl<T: Decide> ConeRuledPose<T> {
     }
 
     /// **The cone's rulings against the cylinder `wall`**, and the apex
-    /// margin. The wall's axis is read from the apex's foot on it, a point
-    /// the geometry fixes, so the read does not move with where the wall's
-    /// frame stands along its axis. The foot itself is computed from the
-    /// frame's origin, and carries that origin's rounding off an oblique
-    /// axis, of the size of its distance from the apex: that slack is
-    /// charged wherever `u` enters ([`Form::with_slack`]).
+    /// margin. The wall's axis is read from a point of it beside the region,
+    /// so the read does not turn on where the wall's frame stands along its
+    /// axis.
     fn against_wall(
         cone: Carrier<T>,
         wall: &Surface<T>,
@@ -798,27 +914,23 @@ impl<T: Decide> ConeRuledPose<T> {
             });
         }
         let o = frame.origin();
-        let axis = geom::Line {
-            origin: o + d * d.dot(cone.apex - o),
-            dir: frame.axis_unit(),
-        };
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        let slack =
-            geom_core::rounding_charge((o - Point3::origin()).norm() + (cone.apex - o).norm());
-        let form = match *wall {
-            Surface::EllipticCylinder { section, .. } => {
-                Form::elliptic(axis.origin, &frame, section)
-            }
-            Surface::Cylinder { radius, .. } => Form::cylinder(axis, radius.get()),
-            _ => unreachable!("read as a cylinder of either kind above"),
-        };
-        let ruled = ruled(cone, form.with_slack(slack), region);
-        let apex = read(
-            ConeDecision::ApexOnPartner,
-            Margin::of(ruled.partner_residual(ruled.apex)),
+        cone.against(
+            |p| {
+                let axis = geom::Line {
+                    origin: o + d * beside_step(d.dot(p - o)),
+                    dir: frame.axis_unit(),
+                };
+                match *wall {
+                    Surface::EllipticCylinder { section, .. } => {
+                        Form::elliptic(axis.origin, &frame, section)
+                    }
+                    Surface::Cylinder { radius, .. } => Form::cylinder(axis, radius.get()),
+                    _ => unreachable!("read as a cylinder of either kind above"),
+                }
+            },
+            region,
             band,
-        )?;
-        Ok((ruled, apex))
+        )
     }
 
     /// **Two cones' ruled side**: the door where the value does not
@@ -866,25 +978,10 @@ impl<T: Decide> ConeRuledPose<T> {
             circles = coaxial_cone_circles((one, two), tilt, region, band)?
                 .map(|listed| listed.into_iter().map(geom::Curve3::Circle).collect());
         }
-        let form = |c: Carrier<T>| {
-            Form::cone(
-                geom::Line {
-                    origin: c.apex,
-                    // The cone's frame axis, its witness.
-                    dir: c.axis_unit,
-                },
-                c.slope,
-            )
-        };
-        let (on_two, on_one) = (ruled(one, form(two), region), ruled(two, form(one), region));
-        let first_on = read(
-            ConeDecision::ApexOnPartner,
-            Margin::of(on_two.partner_residual(one.apex)),
-            band,
-        )?;
+        let (on_two, first_on) = one.against(|p| two.form_beside(p), region, band)?;
         let second_on = read(
             ConeDecision::PartnerApexOnCone,
-            Margin::of(on_one.partner_residual(two.apex)),
+            Margin::of(ruling::residual(&one.form_beside(two.apex), two.apex)),
             band,
         )?;
         let side = match (first_on.sign, second_on.sign) {
@@ -893,7 +990,10 @@ impl<T: Decide> ConeRuledPose<T> {
                     predicate: ConeDecision::PartnerApexOnCone.erased(),
                 });
             }
-            (_, Sign::Zero) => (false, on_one, second_on),
+            (_, Sign::Zero) => {
+                let on_one = two.ruled((two.apex, T::zero()), one.form_beside(two.apex), region);
+                (false, on_one, second_on)
+            }
             _ => (true, on_two, first_on),
         };
         Ok(Ok(ConeSide {
@@ -1053,33 +1153,9 @@ impl<T: Decide> ConeRuledPose<T> {
 }
 
 impl<T: Real> RuledCone<T> {
-    /// **The partner's residual at `p`, in metres**: its distance from
-    /// the cylinder's axis less the radius, its signed distance from
-    /// the partner's double cone ([`crate::cone_elevation`]), or an elliptic
-    /// wall's floor on it.
+    /// **The partner's residual at `p`, in metres** ([`ruling::residual`]).
     pub(crate) fn partner_residual(&self, p: Point3<T>) -> T {
-        let Form { at, d, .. } = self.partner;
-        match self.partner.kind {
-            FormKind::Sphere(r) => (p - at).norm() - r,
-            // `d` is the partner line's own unit direction, as `Form`
-            // took it ([`Form::cylinder`]).
-            FormKind::Cylinder(r) => {
-                geom::Line {
-                    origin: at,
-                    dir: geom_core::UnitVec3::along(d),
-                }
-                .distance(p)
-                    - r
-            }
-            FormKind::Cone(slope) => {
-                let axis = geom::Line {
-                    origin: at,
-                    dir: geom_core::UnitVec3::along(d),
-                };
-                crate::implicit::elevation_from_apex(axis, slope, None, p)
-            }
-            FormKind::Elliptic(oval) => oval.residual(p - at),
-        }
+        ruling::residual(&self.partner, p)
     }
 }
 
@@ -1372,7 +1448,7 @@ pub(crate) fn cone_ruled<T: Decide>(
     let partner_arm = match partner {
         Surface::Cylinder { .. } | Surface::Sphere { .. } => crate::uniform_curvature_arm(partner),
         Surface::EllipticCylinder { section, .. } => crate::curvature_arm::section_arm(*section),
-        _ => region.lever_from(pose.ruled.partner.at),
+        _ => region.lever_from(pose.ruled.partner.centre()),
     };
     let lever = pose.ruled.lever.min(partner_arm);
     let nodes = Nodes::read(&pose, arcs.iter(), found, lever, band)?;
@@ -1961,13 +2037,15 @@ mod wall_rows {
     use super::ConeRuledPose;
     use crate::ExtentBall;
 
-    /// **A wall framed far along its axis is charged its foot's rounding**, an
-    /// elliptic one as a round one is.
+    /// **A wall framed far along its axis is read beside the region**, an
+    /// elliptic one as a round one is: the point its form is about stands in
+    /// the region, and off the axis by no more than the admission floor of the
+    /// frame's own distance.
     ///
-    /// Mutant, red: the elliptic wall's form left with no slack.
+    /// Mutant, red: the form about the wall's frame origin.
     #[test]
     #[allow(clippy::unwrap_used)]
-    fn a_far_frame_is_charged_on_either_wall() {
+    fn a_far_framed_wall_is_read_beside_the_region() {
         let tol = Tol::witness();
         let axis = Vec3::new(0.3, 0.1, 1.0).normalize();
         let far = Point3::origin() + axis * 1e6;
@@ -1990,9 +2068,84 @@ mod wall_rows {
             },
         ] {
             let (ruled, _) = ConeRuledPose::against_wall(cone, &wall, region, band).unwrap();
-            let charged = ruled.partner.slack;
-            assert!(charged > 1e-10, "{wall:?}: {charged:e}");
+            let w = ruled.partner.at - Point3::origin();
+            assert!(w.norm() < 2.5, "{wall:?}: {w:?}");
+            let off = w.cross(axis).norm();
+            assert!(off <= 32.0 * 0.5 * f64::EPSILON * 1e6, "{wall:?}: {off:e}");
         }
+    }
+
+    /// **A cone whose apex is past the run's rounding reach is refused by its
+    /// section's sweep**, as a limit naming the apex, and one within it is
+    /// read: an upright cone of radius 1 m at the region, leant on by a rod of
+    /// half its radius through its axis, at the run's ε. A pair on one axis is
+    /// listed in circles whatever the apex's distance.
+    ///
+    /// Mutants, red: `Carrier::within_reach` unasked, asked of the pair on one
+    /// axis, or asked of the region's centre alone.
+    #[test]
+    #[allow(clippy::unwrap_used, clippy::panic)]
+    fn a_cone_past_the_rounding_reach_is_refused_by_its_sweep() {
+        use geom_core::ladder::Refusal;
+
+        use crate::intersect::APEX_PAST_REACH_RECOURSE;
+        use crate::{SectionError, SectionRead};
+
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let bound = band.rounding_reach().get();
+        let region = ExtentBall::fixture(Point3::origin(), 2.5);
+        let read = |apex: f64, axis: Vec3<f64>| {
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(Point3::new(0.0, 0.0, -apex), Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle((1.0 / apex).atan()),
+            ));
+            let rod = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_y()),
+                radius: geom::Radius::fixture(0.5, tol),
+            };
+            crate::pair_section(&cone, &rod, Some(region), None::<geom_core::NoLane>, band)
+        };
+        let level = Vec3::unit_x();
+        match read(0.9 * bound, level) {
+            Ok(SectionRead::Built(_)) | Err(SectionError::Escalated(_)) => {}
+            other => panic!("within the reach: {other:?}"),
+        }
+        match read(1.1 * bound, level) {
+            Err(e @ SectionError::ApexPastReach { reach }) => {
+                assert!((reach - bound).abs() <= 0.0, "{reach}");
+                assert_eq!(e.refusal(), Ok(Refusal::Limit));
+                assert!(e.to_string().ends_with(APEX_PAST_REACH_RECOURSE), "{e}");
+            }
+            other => panic!("past the reach: {other:?}"),
+        }
+        // A region centred on the apex holds places as far from it as its rim.
+        let [near, far] = [0.9, 1.1].map(|share| {
+            let apex = Point3::new(0.0, 0.0, -1.0);
+            let cone = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+                geom::ConeSlope::fixture_half_angle(0.7),
+            ));
+            let rod = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), level, Vec3::unit_y()),
+                radius: geom::Radius::fixture(0.5, tol),
+            };
+            let whole = ExtentBall::fixture(apex, share * bound);
+            crate::pair_section(&cone, &rod, Some(whole), None::<geom_core::NoLane>, band)
+        });
+        assert!(
+            !matches!(near, Err(SectionError::ApexPastReach { .. })),
+            "{near:?}"
+        );
+        assert!(
+            matches!(far, Err(SectionError::ApexPastReach { .. })),
+            "{far:?}"
+        );
+        let coaxial = read(1.1 * bound, Vec3::unit_z());
+        assert!(
+            !matches!(coaxial, Err(SectionError::ApexPastReach { .. })),
+            "{coaxial:?}"
+        );
     }
 }
 

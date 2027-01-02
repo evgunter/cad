@@ -3100,6 +3100,7 @@ fn rim_section_refused<T: Decide>(
         | geom_brep::SectionError::Pinched { .. }
         | geom_brep::SectionError::Unordered { .. }
         | geom_brep::SectionError::NoMarch { .. }
+        | geom_brep::SectionError::ApexPastReach { .. }
         | geom_brep::SectionError::Unaccounted { .. } => refuse(
             "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
              against",
@@ -3714,6 +3715,7 @@ fn cone_cap_section<T: Decide>(
             | geom_brep::SectionError::Pinched { .. }
             | geom_brep::SectionError::Unordered { .. }
             | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::ApexPastReach { .. }
             | geom_brep::SectionError::Unaccounted { .. } => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \

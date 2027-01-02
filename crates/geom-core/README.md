@@ -378,8 +378,12 @@ is asked to lie in the session box scaled by `R/D`, the box whose
 diagonal is the reach. At the least admitted ε that is the session box
 itself. A carrier held about a point of the piece it serves is asked
 that point alone. A carrier past the scaled box is refused as a limit of
-the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). *Not
-yet*: a cone's apex is not asked (Where a carrier is held, below).
+the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). A
+cone's apex is not asked there. A reading that uses one asks that it
+stand within `R` of the place read, and is refused alone where it does
+not, as a cone's section read along its rulings is
+(`geom_brep::implicit`'s `apex_within_reach`). *Not yet*: every other
+reading from an apex (Where a carrier is held, below).
 
 ### Re-posing, never charging
 
@@ -693,7 +697,8 @@ only by a reading over a region that reaches it.
 
 - a cone is stored at its apex, which stands far off wherever a wall is
   nearly parallel to its axis. So no apex is asked its stored extent,
-  and a reading from a far one is outside what "Stored lengths" promises
+  and a reading from a far one that does not ask for it itself is
+  outside what "Stored lengths" promises
   (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
 - the plane of a split drawn in the editor is held at its point nearest
   the world's origin, which can be outside the box

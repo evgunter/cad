@@ -521,6 +521,8 @@ mod a_swept_cusp_is_legal_at_rest;
 mod a_tangent_arc_at_other_boolean_vertices;
 #[path = "a_tangent_joint_on_near_concentric_carriers.rs"]
 mod a_tangent_joint_on_near_concentric_carriers;
+#[path = "a_tapered_hole_leaning_through_a_drafted_boss_builds.rs"]
+mod a_tapered_hole_leaning_through_a_drafted_boss_builds;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
 #[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]

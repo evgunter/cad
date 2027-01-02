@@ -32,3 +32,32 @@ Re-poses the cone's quadratic, deletes `ConeCharge` and the cone slack, counts w
 **Order, 2027-01-02 (orchestrator): it no longer waits for the cone's storage.** The lane of `oneround/cone-rulings-beside-the-region` measured a cone from a circle beside the region, read from today's stored apex. With the apex inside the rounding reach (2,533 km at 1e-9, 5 km at 2e-12), 2,520 near-touching rods and cones gave no wrong answer. Past the reach two were wrong, and there the reader refuses by the stored extent's question. The same holds for a line, so the point beside the run is good wherever the apex is inside the reach.
 
 **P0**, since bodies meet it. Of 72 subtracts of a rod from a tapered boss on main at 1e-9, 8 refuse `CurvedPierceUnsupported` by `LineQuadricRead::ConeRootSlack`, all with the rod's side 1 cm inside the boss's wall at drafts of 0.2° and 0.1°. Of 75 lines across cones of 1° of draft or less, 13 refuse at 1e-9 and all 75 at 2e-12.
+
+## 2027-01-02, subtracts that it refuses
+
+On main `7be8f2974de`, at ε 1e-9, `topo::subtract` of a round rod of radius
+0.3 m from a frustum of radius 1 m at its mid-height refuses
+`CurvedPierceUnsupported` in 8 poses of 72. In all 8 the rod's axis passes
+0.69 m from the frustum's, so that the rod's side is 1 cm inside the wall:
+
+| draft | height | rod's angle to the axis |
+|---|---|---|
+| 0.2° | 1 m, 4 m | 25° |
+| 0.1° | 1 m, 4 m | 75°, 45°, 25° |
+
+The edge refused is the rod's seam, which crosses the wall twice at that
+depth. Read alone through `curve_face::cross`, lines in those poses refuse
+`LineQuadricRead::ConeRootSlack`: the slack that `ConeCharge::slack_at` charges
+grows with the apex's distance, 573 m at 0.1°, and with the root's nearness to
+a tangency.
+
+Lines over five drafts, at 75°, 45° and 25° to the axis and 0.35 m to 0.999 m
+off it, 15 to a draft, each crossing the cone twice, and how many refuse:
+
+| draft | ε 1e-9 | ε 2e-12 |
+|---|---|---|
+| 1° | 0 | 15 |
+| 0.5° | 0 | 15 |
+| 0.3° | 2 | 15 |
+| 0.2° | 4 | 15 |
+| 0.1° | 7 | 15 |

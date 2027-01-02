@@ -181,6 +181,7 @@ fn cone_sphere<T: Real>(d: &Draw) -> Vec<T> {
         n: axis,
         m: axis,
         sc,
+        circle: (apex, T::zero()),
         partner: Form::sphere(centre, axis, radius),
         lever: geom_core::Lever::<T>::session_box(),
     }
@@ -273,6 +274,7 @@ fn ruled_discriminant<T: Real>(d: &Draw) -> Vec<Iv<T>> {
         cos: Iv::point(at(d.cs.0)),
         sin: Iv::point(at(d.cs.1)),
         half_width: T::zero(),
+        middle: (at(d.cs.0), at(d.cs.1)),
     };
     vec![ruled.discriminant(&cell), ruled.discriminant_slope(&cell)]
 }
@@ -509,6 +511,7 @@ fn each_site_reads_its_exact_pose() {
             cos: Iv::point(at(0.5)),
             sin: Iv::point(at(0.75)),
             half_width: at(0.0),
+            middle: (at(0.5), at(0.75)),
         };
         let (disc, slope) = (ruled.discriminant(&cell), ruled.discriminant_slope(&cell));
         for (what, v, want) in [("discriminant", disc, 4.5), ("its slope", slope, 1.125)] {

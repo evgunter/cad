@@ -1244,6 +1244,752 @@ fn a_narrow_cone_through_the_side_cuts_two_loops() {
     assert!(general(&section));
 }
 
+/// **Two slender cones that lean across each other read each piece once**, their
+/// apexes up to 573 m from the region: a boss of half-angle `draft` and radius 1
+/// at the origin, and a partner whose axis leans from the boss's and passes it
+/// `off` away. The region's own lengths are all that the sweep's readings are
+/// of, so at no ε is a pose short of its cells or in band.
+///
+/// Mutant, red: the rulings measured from the cone's apex.
+#[test]
+fn slender_cones_leaning_across_each_other_read_each_piece_once() {
+    // The partner's radius where its axis passes the boss's, and its half-angle
+    // for the boss's.
+    let drafted = |draft: f64| (0.3, 0.7 * draft);
+    let needle = |_: f64| (0.301, 0.1);
+    type Partner = fn(f64) -> (f64, f64);
+    for (draft, partner, lean, off, reach, loops) in [
+        (1.0, drafted as Partner, 30.0, 0.6, 4.0, 2),
+        (0.5, drafted, 90.0, 0.6, 4.0, 2),
+        (0.1, drafted, 90.0, 0.37, 2.0, 2),
+        (0.1, needle, 60.0, 0.13, 2.0, 2),
+        (0.1, needle, 60.0, 0.81, 4.0, 1),
+    ] {
+        let (draft, lean) = (f64::to_radians(draft), f64::to_radians(lean));
+        let boss = cone_about(p(0.0, 0.0, -1.0 / draft.tan()), Vec3::unit_z(), draft);
+        let (radius, half_angle) = partner(draft);
+        let axis = Vec3::new(0.0, lean.sin(), lean.cos());
+        let leaning = cone_about(
+            p(off, 0.0, 0.0) - axis * (radius / half_angle.tan()),
+            axis,
+            half_angle,
+        );
+        let region = ExtentBall::fixture(Point3::origin(), reach);
+        let (shapes, section) = checked(&boss, &leaning, region, 0.05);
+        assert_eq!(
+            shapes,
+            Shapes {
+                loops,
+                ..Shapes::default()
+            },
+            "draft {draft}, lean {lean}, off {off}"
+        );
+        assert!(general(&section));
+    }
+}
+
+/// **A cone whose apex stands a hair off its partner reads the loop about that
+/// apex**: a cone of half-angle 0.4 about `z`, its apex at the origin, against a
+/// ball, a rod and a narrower cone whose surface passes the apex a thousand of
+/// the run's ε off, outside it and inside it. The cone enters each and leaves it
+/// again, in a loop about as small as that gap and a loop a metre across. A
+/// region about both lists the two; one whose boundary runs twenty gaps past
+/// the apex lists the small one alone, and one whose boundary runs twenty gaps
+/// short of it lists neither. A ball's section is bounded, and is listed whole
+/// whatever the region. The cones are read in one order: handed first, the
+/// narrow one has a ruling pass the other's apex, where `E` is the square of
+/// the gap between them, which stands in band.
+///
+/// Mutants, red: the rulings measured from a circle beside the region's centre
+/// wherever the apex is; and the clearance without its mean value.
+#[test]
+fn a_cone_a_hair_off_its_partner_reads_the_loop_about_its_apex() {
+    let cone = cone_about(Point3::origin(), Vec3::unit_z(), 0.4);
+    let toward = Vec3::new(0.6, 0.0, 0.8);
+    let along = Vec3::unit_y();
+    let (r, narrow) = (0.7, 0.2_f64);
+    let place = p(0.3, 0.2, 0.1);
+    let to_apex = (place - Point3::origin()).norm();
+    for gap in [1e3, -1e3].map(|k| k * band().zero()) {
+        let axis = Point3::origin() - toward * (r + gap);
+        for (name, partner) in [
+            ("ball", sphere(axis, r)),
+            ("rod", cylinder(axis, along, r)),
+            (
+                "cone",
+                cone_about(axis - along * (r / narrow.tan()), along, narrow),
+            ),
+        ] {
+            for (reach, loops) in [
+                (4.0, 2),
+                (to_apex + 20.0 * gap.abs(), 1),
+                (to_apex - 20.0 * gap.abs(), 0),
+            ] {
+                let region = ExtentBall::fixture(place, reach);
+                let loops = if name == "ball" { 2 } else { loops };
+                let orders = [(&cone, &partner), (&partner, &cone)];
+                let read = if name == "cone" { 1 } else { orders.len() };
+                for (a, b) in orders.into_iter().take(read) {
+                    let section = built(a, b, region);
+                    let listed = section.counted().expect("a cone pair's section is counted");
+                    let what = format!("{name}, gap {gap:e}, reach {reach}");
+                    assert_eq!(listed.len(), loops, "{what}: {listed:?}");
+                    for piece in listed {
+                        assert_eq!(piece.shape, ComponentShape::Loop, "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A witness stands on both surfaces to rounding where the two roots of its
+/// ruling part widely**: two cones as large as a building, whose apexes stand a
+/// hair off a wall. A ruling meets the wall once beside the apex and once across
+/// the wall, and one of the two sums that give them cancels.
+///
+/// Mutant, red: each root read as the meet of both its forms.
+#[test]
+fn a_witness_past_an_apex_beside_the_wall_stands_on_both_surfaces() {
+    // Each apex clear of the wall at the run's ε, or it is a node.
+    let clear = 50.0 * band().zero();
+    for (half_angle, lean, r, gap) in [
+        (1.13, 0.0, 273.0, clear.max(2e-5)),
+        (0.056, 0.9, 20.0, -clear.max(5e-7)),
+    ] {
+        let apex = p(148.0, 193.0, 129.0);
+        let axis = Vec3::new(0.79, 0.03, 0.62).normalize();
+        let (e, f) = axis.orthonormal_basis();
+        let cone = cone_about(apex, axis, half_angle);
+        let along = axis * f64::cos(lean) + f * f64::sin(lean);
+        let wall = cylinder(apex + e * (r + gap), along, r);
+        let size = 3.0 * r / f64::sin(half_angle);
+        for (a, b) in [(&cone, &wall), (&wall, &cone)] {
+            let section = built(a, b, ExtentBall::fixture(apex, size));
+            let listed = section.counted().expect("a cone pair's section is counted");
+            assert!(!listed.is_empty(), "half-angle {half_angle}");
+            for piece in listed {
+                let at = piece.witness.expect("a loop's witness");
+                for surface in [&cone, &wall] {
+                    let off = geom_brep::implicit_residual(surface, at);
+                    assert!(off.abs() < 1e-14 * size, "{at:?} is {off:e} off");
+                }
+            }
+        }
+    }
+}
+
+/// What a drawn cone is cut by: a rod's or a ball's radius, an oval rod's two,
+/// or a cone's half-angle.
+#[derive(Clone, Copy)]
+enum Partner {
+    Rod(f64),
+    Oval(f64, f64),
+    Ball(f64),
+    Cone(f64),
+}
+
+/// A cone and its partner as drawn, each on its own frame, in the region and at
+/// the ε they are read in.
+struct Drawn {
+    eps: f64,
+    /// Apex, axis and half-angle.
+    cone: ([f64; 3], [f64; 3], f64),
+    at: [f64; 3],
+    axis: [f64; 3],
+    seam: [f64; 3],
+    partner: Partner,
+    region: ([f64; 3], f64),
+    cone_first: bool,
+    pieces: usize,
+}
+
+/// Each pose's section is counted, and holds its pieces.
+fn counted_as_drawn(poses: &[Drawn]) {
+    let tol = Tol::witness();
+    let point = |[x, y, z]: [f64; 3]| p(x, y, z);
+    let along = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+    for (k, drawn) in poses.iter().enumerate() {
+        let (apex, axis, half_angle) = drawn.cone;
+        let axis = along(axis);
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(point(apex), axis, axis.orthonormal_basis().0),
+            geom::ConeSlope::fixture_half_angle(half_angle),
+        ));
+        let frame = geom::Frame::new(point(drawn.at), along(drawn.axis), along(drawn.seam));
+        let partner = match drawn.partner {
+            Partner::Rod(r) => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(r, tol),
+            },
+            Partner::Oval(u, v) => Surface::EllipticCylinder {
+                frame,
+                section: geom::SectionAxes::fixture(u, v, tol),
+            },
+            Partner::Ball(r) => Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(r, tol),
+            },
+            Partner::Cone(half_angle) => Surface::Cone(geom::Cone::at_apex(
+                frame,
+                geom::ConeSlope::fixture_half_angle(half_angle),
+            )),
+        };
+        let (a, b) = if drawn.cone_first {
+            (&cone, &partner)
+        } else {
+            (&partner, &cone)
+        };
+        let region = ExtentBall::fixture(point(drawn.region.0), drawn.region.1);
+        let band = Band::linear_at(tol, drawn.eps).expect("a drawn ε's linear band");
+        let read = geom_brep::pair_section(a, b, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("pose {k}: {read:?}");
+        };
+        let listed = section.counted().expect("a cone pair's section is counted");
+        assert_eq!(listed.len(), drawn.pieces, "pose {k}: {listed:?}");
+    }
+}
+
+/// **A section is read where the band is as wide as the cells**: seven poses, most
+/// with a stretch of the turn in the band of one of the sweep's readings wider
+/// than every cut it would try. A cut inside that stretch would hold the cells
+/// either side of it undecided to the floor, and the stretch itself, which no cut
+/// narrows, is read in parts. The pieces are as 60 digits count them, a ball's
+/// over its whole section; but the third's apex stands a tenth of its ε off the
+/// rod, a node, which parts two pieces into four.
+///
+/// Mutants, red: a cell of a sheet or of the clearance cut at its middle where
+/// the band holds every place tried; the stretch read whole; a part of it whose
+/// rulings miss the partner read as meetings; every ruling measured from the
+/// circle; the discriminant's terms met unfactored; and the turn of the
+/// partner's equation at the circle left out of its slope.
+#[test]
+#[allow(clippy::excessive_precision)]
+fn a_section_is_read_where_the_band_is_as_wide_as_the_cells() {
+    counted_as_drawn(&[
+        // A cut off the ball stands in band at every place tried.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    5.351402612193401e-5,
+                    6.416303923675857e-4,
+                    3.509513435554914e-4,
+                ],
+                [
+                    3.4128537756316746e-2,
+                    8.126237481148256e-1,
+                    -5.817885242168568e-1,
+                ],
+                1.4249119872442856e-1,
+            ),
+            at: [
+                5.074066731915746e-3,
+                2.4370211683094625e-2,
+                -1.890298770982122e-2,
+            ],
+            axis: [
+                2.068615382500511e-1,
+                8.288418185862639e-1,
+                -5.198360739266151e-1,
+            ],
+            seam: [
+                6.490792903590713e-1,
+                2.812975343898245e-1,
+                7.068010837379707e-1,
+            ],
+            partner: Partner::Rod(4.6814125829822335e-4),
+            region: (
+                [
+                    5.119643238418142e-3,
+                    2.432467288114997e-2,
+                    -1.8633054198614045e-2,
+                ],
+                7.565699269833819e-4,
+            ),
+            cone_first: false,
+            pieces: 2,
+        },
+        // The stretch in band holds rulings that miss the partner.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    -3.053370747129698e-4,
+                    1.1166050018179808e-4,
+                    4.114117616249726e-4,
+                ],
+                [
+                    -4.76712957458247e-1,
+                    5.131042224475729e-2,
+                    -8.77560252495791e-1,
+                ],
+                6.7933207171748e-2,
+            ),
+            at: [
+                1.4898309638556739e-2,
+                6.776218894874162e-4,
+                2.797232275914246e-2,
+            ],
+            axis: [
+                7.475558048144159e-1,
+                1.512537967481407e-1,
+                6.467477156183414e-1,
+            ],
+            seam: [
+                5.963551456965979e-1,
+                2.7587320236737006e-1,
+                -7.538265824556479e-1,
+            ],
+            partner: Partner::Ball(3.218569005143559e-4),
+            region: (
+                [
+                    1.4765588332965443e-2,
+                    9.276799088802169e-4,
+                    2.7319336619786243e-2,
+                ],
+                1.7023091159621584e-3,
+            ),
+            cone_first: true,
+            pieces: 1,
+        },
+        // A pass through the apex, its meetings read over the stretch.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    -8.450593743097727e-1,
+                    5.520809549680583e-1,
+                    2.6019882726688426e-2,
+                ],
+                [
+                    -8.515627048537637e-1,
+                    2.3515148577191858e-1,
+                    4.685560141983034e-1,
+                ],
+                9.360938912943855e-1,
+            ),
+            at: [
+                -9.311314144775723e-1,
+                1.6321136488924695e0,
+                -3.3391202287623956e-1,
+            ],
+            axis: [
+                -3.302331469125937e-1,
+                -4.6250748269408465e-1,
+                8.228200879488702e-1,
+            ],
+            seam: [
+                4.0150935508286645e-1,
+                -8.577572601187697e-1,
+                -3.210026798867601e-1,
+            ],
+            partner: Partner::Rod(8.45425617229447e-1),
+            region: (
+                [
+                    -2.5604824496688847e0,
+                    -7.519587961629544e-1,
+                    -8.051181001610376e-1,
+                ],
+                2.320213081796347e0,
+            ),
+            cone_first: false,
+            pieces: 4,
+        },
+        // A clearance that crosses its band slowly.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    -9.167602350858843e-1,
+                    -5.820050479678598e-1,
+                    -1.912607459762523e-1,
+                ],
+                [
+                    6.440315445479393e-2,
+                    -8.240887954085372e-1,
+                    5.62787607342573e-1,
+                ],
+                8.516605361563527e-1,
+            ),
+            at: [
+                -9.167929789497216e-1,
+                -5.819020515651586e-1,
+                -1.912423921755832e-1,
+            ],
+            axis: [
+                -6.120433691063013e-1,
+                -1.8022511891347448e-1,
+                -7.700141692499118e-1,
+            ],
+            seam: [
+                -1.5585943426724377e-1,
+                -9.270984599826203e-1,
+                3.4087575778830104e-1,
+            ],
+            partner: Partner::Cone(6.859688986599445e-1),
+            region: (
+                [
+                    -6.515635465634361e0,
+                    1.5123573668684658e0,
+                    1.4649295189520228e0,
+                ],
+                2.563405858558902e0,
+            ),
+            cone_first: true,
+            pieces: 0,
+        },
+        // A clearance's slope, read over the stretch.
+        Drawn {
+            eps: 1.37e-12,
+            cone: (
+                [
+                    -8.814549293120553e-1,
+                    8.664762028552735e-1,
+                    7.793812239623628e-1,
+                ],
+                [
+                    -1.5212317139032079e-2,
+                    -1.069861332220215e-1,
+                    9.941441307503964e-1,
+                ],
+                5.048865821325796e-1,
+            ),
+            at: [
+                -8.814549259203509e-1,
+                8.66476212338996e-1,
+                7.79381234653114e-1,
+            ],
+            axis: [
+                9.504503068827095e-1,
+                -1.675439331956293e-1,
+                -2.6186493578923803e-1,
+            ],
+            seam: [
+                -2.644721866538249e-1,
+                -8.785125077766859e-1,
+                -3.9783191949171565e-1,
+            ],
+            partner: Partner::Cone(6.616007839594839e-1),
+            region: (
+                [
+                    4.4444629412860035e0,
+                    1.3737205831736006e0,
+                    2.389883695093773e0,
+                ],
+                2.2935492260570216e0,
+            ),
+            cone_first: true,
+            pieces: 0,
+        },
+        // A rod small beside its distance, its discriminant's terms measured from it.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    -3.3714881810117237e-4,
+                    -6.864961972409311e-5,
+                    -5.752815679749157e-4,
+                ],
+                [
+                    -8.189317674787394e-2,
+                    2.3202331720693398e-1,
+                    9.692567708685e-1,
+                ],
+                1.1163210580918506e0,
+            ),
+            at: [
+                1.037625999740647e-3,
+                5.785706539926892e-3,
+                -5.048232138539484e-3,
+            ],
+            axis: [
+                6.375035836697772e-1,
+                7.473485592374045e-1,
+                -1.872413197292924e-1,
+            ],
+            seam: [
+                7.640349978069297e-1,
+                -6.445338006949088e-1,
+                2.8752424035907023e-2,
+            ],
+            partner: Partner::Oval(5.035527038519405e-4, 0.6 * 5.035527038519405e-4),
+            region: (
+                [
+                    1.705904023885575e-3,
+                    4.209929307885606e-3,
+                    -5.618714407782314e-3,
+                ],
+                1.9141112403819776e-3,
+            ),
+            cone_first: true,
+            pieces: 1,
+        },
+        // A partner whose equation at the circle turns with the ruling.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    2.884910182573035e-1,
+                    -6.371001505503999e-1,
+                    9.438397687749818e-1,
+                ],
+                [
+                    -3.4775552723907666e-1,
+                    -9.334499789216069e-1,
+                    8.796152639605309e-2,
+                ],
+                1.0736011148377707e0,
+            ),
+            at: [
+                5.667019307878995e-1,
+                -9.646331441797307e-1,
+                1.8236821764725306e0,
+            ],
+            axis: [
+                -2.841301038343821e-1,
+                3.3448101329921687e-1,
+                -8.985502411314531e-1,
+            ],
+            seam: [
+                -3.06583580426264e-1,
+                -9.196667201265586e-1,
+                -2.453968869090861e-1,
+            ],
+            partner: Partner::Cone(5.4946198090375264e-2),
+            region: (
+                [
+                    2.545544027308791e-1,
+                    -6.366497108364054e-1,
+                    9.481341872873492e-1,
+                ],
+                9.972107261313536e-1,
+            ),
+            cone_first: false,
+            pieces: 2,
+        },
+    ]);
+}
+
+/// **A cut is placed outside its band, and a turn is read where a ruling meets
+/// the partner**: four poses that a sweep cutting inside the band, or reading a
+/// branch point among rulings that miss, leaves undecided, the last also one
+/// measured from the cone's apex. The pieces are as 60 digits count them.
+///
+/// Mutants, red: a cell of a sheet, or of the discriminant, cut at its middle
+/// where the band holds every place tried; a part whose rulings miss the partner
+/// read as meetings; and every ruling measured from the apex.
+#[test]
+#[allow(clippy::excessive_precision)]
+fn a_cut_is_placed_outside_the_band_it_decides() {
+    counted_as_drawn(&[
+        // A cut off the rod, in band at every place tried.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    2.0007061440554996e-1,
+                    2.125542043950266e-1,
+                    -4.4399292682493186e-1,
+                ],
+                [
+                    -8.273656564521422e-1,
+                    -5.475410984647513e-1,
+                    -1.251591627310184e-1,
+                ],
+                8.358543397052438e-1,
+            ),
+            at: [
+                3.2416279299533e-1,
+                -3.1937591156346035e-3,
+                -1.1876989233529902e0,
+            ],
+            axis: [
+                -3.932974221772394e-2,
+                1.814700501024718e-1,
+                -9.826096846117962e-1,
+            ],
+            seam: [
+                -3.98974682847741e-1,
+                8.987291473869362e-1,
+                1.8194813020115097e-1,
+            ],
+            partner: Partner::Rod(3.790365811838397e-1),
+            region: (
+                [
+                    -1.1864975010852703e0,
+                    1.7761538711279974e0,
+                    7.332543583807138e-1,
+                ],
+                2.398502805046817e0,
+            ),
+            cone_first: true,
+            pieces: 2,
+        },
+        // A discriminant in band at every place tried.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    -2.008318039435819e-2,
+                    -9.114073631454627e-1,
+                    -4.141811401868756e-2,
+                ],
+                [
+                    1.2255388883987887e-2,
+                    -3.275359176224652e-1,
+                    -9.447592434639165e-1,
+                ],
+                8.143563238678319e-1,
+            ),
+            at: [
+                1.8665024361779298e-1,
+                -1.3417096628467817e0,
+                -4.905658167263771e-1,
+            ],
+            axis: [
+                -2.1834491135482856e-1,
+                4.2050706527723036e-1,
+                -8.806243851594067e-1,
+            ],
+            seam: [
+                -3.849300852368869e-1,
+                7.92118113804749e-1,
+                4.736852575940376e-1,
+            ],
+            partner: Partner::Rod(6.331827861797974e-1),
+            region: (
+                [
+                    -5.028842263407718e-1,
+                    -1.0900973501015103e0,
+                    -4.608874984683629e-2,
+                ],
+                2.472129322954234e0,
+            ),
+            cone_first: false,
+            pieces: 2,
+        },
+        // A turn of the discriminant where the rulings miss the partner.
+        Drawn {
+            eps: 1e-6,
+            cone: (
+                [
+                    -7.232303282395813e-1,
+                    -2.2186231955619884e-1,
+                    1.9816689871639848e-1,
+                ],
+                [
+                    -2.3504619364388585e-1,
+                    -9.440251725267613e-1,
+                    -2.3145142144592526e-1,
+                ],
+                6.791502777488552e-1,
+            ),
+            at: [
+                -1.3266549853657147e-1,
+                2.7634468254922623e-1,
+                8.821581286045316e-1,
+            ],
+            axis: [
+                -5.707233082864291e-1,
+                -4.830739730290899e-1,
+                -6.640138868732218e-1,
+            ],
+            seam: [
+                -7.978614602781281e-1,
+                1.3504458404076283e-1,
+                5.875202554160244e-1,
+            ],
+            partner: Partner::Cone(2.879438126647347e-1),
+            region: (
+                [
+                    -6.343198049278477e-1,
+                    -1.1308876132899979e0,
+                    5.924722662824131e-1,
+                ],
+                2.9785291023867217e0,
+            ),
+            cone_first: false,
+            pieces: 3,
+        },
+        // A ruling along the partner's asymptote, read from the circle.
+        Drawn {
+            eps: 1e-9,
+            cone: (
+                [
+                    5.879644255079597e-1,
+                    8.249956519908186e-2,
+                    -2.3051171203421839e-1,
+                ],
+                [
+                    -9.619049891798674e-2,
+                    -9.811030655393139e-1,
+                    1.6788139476210504e-1,
+                ],
+                2.2540238733393908e-1,
+            ),
+            at: [
+                6.225964990772599e0,
+                2.5761706021821013e1,
+                -1.0176144997516467e1,
+            ],
+            axis: [
+                -7.873643576961677e-1,
+                -4.581666649456462e-1,
+                -4.124811212192448e-1,
+            ],
+            seam: [
+                -4.842167406504781e-1,
+                8.737273370843777e-1,
+                -4.6202689372696226e-2,
+            ],
+            partner: Partner::Cone(1.1294899539135586e0),
+            region: (
+                [
+                    6.115530970221482e0,
+                    2.5803564368789214e1,
+                    -1.0202344478191888e1,
+                ],
+                6.53650478044836e-1,
+            ),
+            cone_first: true,
+            pieces: 2,
+        },
+    ]);
+}
+
+/// **An apex on its partner is divided out of every ruling, however far the
+/// region is from it**: a slender cone whose apex is on the unit cone, 4 m and
+/// 14 m from a region about the unit cone's own apex. A circle beside the region
+/// is the better start there, and the apex's root is divided out from the apex
+/// alone: from a circle the divided sheet reads no section at all.
+///
+/// Mutant, red: `Carrier::against`'s apex arm not taken.
+#[test]
+fn an_apex_on_its_partner_far_from_the_region_is_divided_out() {
+    for (far, half_angle, toward, pieces) in [
+        (3.0, 0.02, p(0.0, 1.0, 0.5), 1),
+        (3.0, 0.1, p(0.3, 0.2, 0.5), 2),
+        (10.0, 0.02, p(0.3, 0.2, 0.5), 2),
+    ] {
+        let apex = p(far, 0.0, far);
+        let slender = cone_about(apex, (toward - apex).normalize(), half_angle);
+        let region = ExtentBall::fixture(Point3::origin(), 1.5);
+        let lane = None::<geom_core::NoLane>;
+        let read = geom_brep::pair_section(&slender, &unit_cone(), Some(region), lane, band());
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("{far} m, {half_angle} rad: {read:?}");
+        };
+        let listed = section.counted().expect("a cone pair's section is counted");
+        assert_eq!(
+            listed.len(),
+            pieces,
+            "{far} m, {half_angle} rad: {listed:?}"
+        );
+    }
+}
+
 /// **A tilted cone sharing asymptotic directions cuts unbounded branches
 /// open at the region**: apex `(3, 0, 0)`, axis `z` turned `1` rad about
 /// `y`, `α = π/4`. Where a ruling runs along the partner's asymptotic
@@ -3003,18 +3749,31 @@ fn lobes_rod() -> (Point3<f64>, Vec3<f64>, f64) {
 /// `1e-9` every run refuses its seed (`SeedInNode`, a lever: a tighter
 /// band narrows the guard); at `1e-12` every run is carried, and the row
 /// runs the first motion alone ([`at_the_finest`]).
-/// Pinned red at the least ε since ONEROUND's PR 11605, the carry refused on a desync: `work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`.
+/// Pinned red since ONEROUND's PR 11605 (`work/oneround/a-settles-new-target-moves-seven-geom-brep-slow-rows-since-pr-11605.md`):
+/// at the least ε the carry is refused on a desync, and at the default ε an arc
+/// leaves its node off the node's ray, its witness standing clear of the guard.
+/// The arcs stand within 2e-11 of both surfaces, and off the exact curve by three
+/// ε at most, within 1e-7 of a node.
 #[test]
 fn a_turned_graze_carries_or_refuses_its_seed_in_a_node() {
+    let eps = Tol::witness().eps();
     test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[test_utils::least_eps()],
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
         "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
-        &[
-            "the graze under motion 0: Desync",
-            "a marched arc's end names another ray",
-        ],
-        a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
+        &["leaves its node along", "not its ray"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[test_utils::least_eps()],
+                "a_turned_graze_carries_or_refuses_its_seed_in_a_node",
+                &[
+                    "the graze under motion 0: Desync",
+                    "a marched arc's end names another ray",
+                ],
+                a_turned_graze_carries_or_refuses_its_seed_in_a_node_row,
+            );
+        },
     );
 }
 

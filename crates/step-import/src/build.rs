@@ -596,6 +596,7 @@ fn section_refused(
         | E::Pinched { .. }
         | E::Unordered { .. }
         | E::NoMarch { .. }
+        | E::ApexPastReach { .. }
         | E::Unaccounted { .. } => unbuilt(file, id, format!("{what}: {e}"), lane),
     }
 }
