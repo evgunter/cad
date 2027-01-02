@@ -63,12 +63,12 @@ first. Every receipt is the same in both.
 
 | sketch | over ±1e-3 | over ±0.1 |
 |---|---|---|
-| two half ellipses back to back | 4.1 s, 0.14 s | 62 s, 29 s (8 leaves) |
-| half ellipse on upright walls, its height moves | 0.42 s, 0.04 s | 2.9 s, 0.04 s |
-| the same, the floor moves | 0.30 s, 0.03 s | 1.7 s, 0.03 s |
-| straight sides, half ellipses for ends | 0.60 s, 0.07 s | 3.8 s, 0.07 s |
-| a half ellipse wider than its box | 0.27 s, 0.04 s | 0.38 s, 0.04 s |
-| a spike under an elliptic roof | 1.7 s, 1.6 s | 21 s, 22 s |
+| two half ellipses back to back | 4.3 s, 0.15 s | 59 s, 27 s (8 leaves) |
+| half ellipse on upright walls, its height moves | 0.37 s, 0.04 s | 3.0 s, 0.04 s |
+| the same, the floor moves | 0.29 s, 0.04 s | 1.3 s, 0.04 s |
+| straight sides, half ellipses for ends | 0.60 s, 0.07 s | 3.3 s, 0.07 s |
+| a half ellipse wider than its box | 0.33 s, 0.04 s | 0.46 s, 0.04 s |
+| a spike under an elliptic roof | 1.7 s, 1.6 s | 18 s, 22 s |
 
 The spike's time is not in its corners.
 
