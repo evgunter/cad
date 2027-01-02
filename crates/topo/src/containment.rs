@@ -496,7 +496,7 @@ pub enum OffPlaneCause {
         /// That edge.
         edge: EdgeKey,
     },
-    /// The query point does not lie in the loop's plane.
+    /// The query point does not lie in that plane.
     Query,
 }
 
@@ -506,9 +506,11 @@ impl core::fmt::Display for OffPlane {
             OffPlaneCause::Loop { .. } => write!(
                 f,
                 "the loop does not lie in the plane given for it: it is not planar, or the \
-                 normal is not its plane's"
+                 plane is another"
             ),
-            OffPlaneCause::Query => write!(f, "the point does not lie in the loop's plane"),
+            OffPlaneCause::Query => {
+                write!(f, "the point does not lie in the plane given for the loop")
+            }
         }
     }
 }
@@ -1928,7 +1930,10 @@ fn certify_plane<T: Decide>(
     let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Plane);
     let off_plane = |cause| PointInLoopError::OffPlane(OffPlane { r#loop, cause });
     let steps = cycle_steps(body, cycle.first());
-    steps.first().ok_or_else(corrupt)?;
+    // An empty loop would be read in any plane, with no datum off it.
+    if steps.is_empty() {
+        return Err(corrupt());
+    }
     let (origin, normal) = (plane.origin(), plane.axis());
     // One identity over every datum ([`read_identity`]): every point and
     // axis of the loop's carriers lies on the plane, and so does `q`. Any
@@ -2132,8 +2137,8 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 /// through `q` with `u_ref = d` and the caller's `normal`
 /// ([`Charted::held`](geom_brep::curve_pair::on_surface::Charted::held)),
 /// under `face`'s key. That it carries the loop's arcs is the premise
-/// that the loop and `q` lie in the plane through the loop of normal
-/// `normal`, and each way in holds it differently:
+/// that the loop and `q` lie in one plane of normal `normal`, each to the
+/// band's zero, and each way in holds it differently:
 /// - [`point_in_loop`] certifies it ([`certify_plane`]).
 /// - On the projected read it is that read's own premise, above.
 /// - [`contfp`](crate::contain::contfp), through

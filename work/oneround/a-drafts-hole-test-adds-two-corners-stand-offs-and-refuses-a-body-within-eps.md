@@ -73,15 +73,16 @@ one, and what puts the loop's corners on it:
 
 | caller | plane | what puts the corners on it |
 |---|---|---|
-| `draft.rs`, `rings_nest` and its check of the result | the face's own | a body's corners are on their faces to ε |
-| `chord_join.rs`, `side_of_run` | the face's own | the same |
+| `draft.rs`, `rings_nest`; `turned_over`, which names a wall in a refusal | the face's own | the body is finished: its corners are on their faces to ε |
 | `shell/outline.rs`, `holds` | the pair's face's own | the same |
-| `splitting/section_loops.rs`, `nest`; `splitting/finish.rs`, `nest_slit` | the split's | `classify_vertices` decides an old corner's offset zero before it is ON, and `insert` puts a new one at an edge's crossing |
+| `chord_join.rs`, `side_of_run` | the face's own | not shown: the body is in the middle of a boolean, and a corner made where two edges meet may be ε off one whose own ends are ε off the face. The furthest that the review measured is 0.991 ε, in 5,848 calls. One past the band's zero would be refused |
+| `splitting/section_loops.rs`, `nest`, for the split, for `finish.rs`'s `record_islands` and for `section.rs`'s `plane_section`; `finish.rs`, `nest_slit` | the split's | `classify_vertices` decides an old corner's offset zero before it is ON, and `insert` puts a new one at an edge's crossing |
 
-No caller outside the tests hands a plane that is off its face. Test rows that
+No caller outside the tests was seen to hand a plane that is off its loop. Test rows that
 handed an axis through another point now hand the plane itself.
 
-Done: the body above and the three plates draft on every wall at each ε
+Done: the body above and the three plates draft on every wall at each ε, and the
+plates shell through their top and split beside the hole, which were refused too
 (`sweep`'s `a_draft_reads_a_hole_on_its_face`), and a loop or a point that is off
 the plane past the band refuses
 (`a_loop_and_a_query_are_read_on_the_plane_that_is_handed`).
