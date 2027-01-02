@@ -136,7 +136,7 @@ impl SpanRow<'_> {
     ///
     /// **Its own body beside the plain one** ([`super::pieces::span_row`]),
     /// which `Interval` could run too: every step here is a certified
-    /// interpolation ([`crate::Certification::between`]), which meets the
+    /// interpolation ([`Certification::between`]), which meets the
     /// hull of its two operands, so a row stands about half as wide as the
     /// plain steps leave it and never outside its coefficients' hull.
     ///
