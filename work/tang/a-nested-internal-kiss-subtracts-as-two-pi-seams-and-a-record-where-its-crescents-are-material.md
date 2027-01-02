@@ -2,8 +2,9 @@
 id: a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material
 kind: issue
 title: A nested internal kiss with both rims' vertices on the line subtracts as each operand's own π seam plus an edge–edge record, though its crescents are material, and tiers 3 and 3′ pass it
-status: open
+status: closed
 opened: 2026-11-29
+closed: 2026-12-26
 priority: P2
 cost: M
 ---
@@ -117,3 +118,12 @@ heights, `CuspEdgesMissing` over the second. Pinned as it stands in `sweep`
 
 Tier 3′'s side of the gap is filed as CENSUSREAD's `tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint`.
 
+## Closed
+
+Tier 3′ reads the two seams' half planes overlapping, one order down
+(`census::sheet_beside`), and the result's gate, which asks the same reading,
+refuses every op listed here as `BooleanError::CoincidentWedges { fault:
+Overlap }`: `fat ∖ thin`, the aligned boss in common with the holed
+plate, and the disc in common with the bored plate. They build when
+`a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`
+does.

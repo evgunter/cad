@@ -717,7 +717,7 @@ material, and that says what the result has there:
 | Material in the result | What stands on the piece |
 |---|---|
 | on both sides, void wedges | a touch. Each solid keeps its cells, and the touch is recorded, at each end too. A cut returns its operand, an intersection is empty, and a union is two solids, or one that is pinched |
-| only in the wedges | two knife edges at one place, one for each wedge |
+| only in the wedges | two knife edges at one place, one for each wedge. *Not yet* built by any operation (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`) |
 | on one side of one sheet | nothing. That face runs through |
 | where both faces end and bound it | one edge: a seam at half a turn, a knife edge at zero |
 
@@ -1479,7 +1479,8 @@ escalates. A yes or no would lose the difference.
 **Who reads sides at a touch:**
 
 - **Along a line**, one reading of the two wedges, for two edges at one
-  place or an edge in a face. A face of a cylinder, round or elliptic, or
+  place or an edge in a face. Two edges' sheets that leave the line along
+  one ray are ordered by how they bend off it. A face of a cylinder, round or elliptic, or
   of a cone, beside its own ruling is read as its chord, no farther out
   than its verdict allows, because at the edge's length the arc may have
   bent back.
@@ -1706,5 +1707,6 @@ comes from structure is one record already.
 ## Open
 
 - A tangent line whose thin wedges are material, inside one result,
-  should be two knife edges. No operation builds them
+  should be two knife edges. Tier 3′ reads them, and no operation builds
+  them
   (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).

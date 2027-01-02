@@ -102,7 +102,7 @@ both tied edges lie in the cut plane. At `P`:
 - **P2.** 330 ties over the 90-test census:
   - the 42 that `tied_parted` certifies all have two analytic faces;
   - the 4 ties with a non-analytic face never reach it;
-  - 4 same-side ties, all in `a_nested_aligned_touch_answers_every_op`, are read by no arm.
+  - 4 same-side ties, all in `a_nested_aligned_touch_answers_every_op_but_its_crescent`, are read by no arm.
 - **P3.** The join plus the same-side case turns both witness rows `Embedded` at every vertex ask.
 - No near miss or `Crosses` check has run on either reading.
 

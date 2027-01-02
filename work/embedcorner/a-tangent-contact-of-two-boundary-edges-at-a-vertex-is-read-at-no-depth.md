@@ -62,7 +62,7 @@ taken from tier 3's fact buys no depth.
 `tang_circle_cylinder::parallel_cylinders_that_pierce_build_at_the_closed_form`
 holds no tie on this tree. Its corner at `9v1` opens about 17°, and it
 refuses `Departure` at edges. It is not this arm's witness.
-`wedge_end_doors::a_nested_aligned_touch_answers_every_op` is invalid: it is
+`wedge_end_doors::a_nested_aligned_touch_answers_every_op_but_its_crescent` is invalid: it is
 TANG's open row, and the door reads it `Crosses` at 8.9e-16.
 
 ## A witness the arm must recover

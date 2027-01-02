@@ -133,6 +133,73 @@ refusal: Unread }`, and builds for the bar less the box and for the union.
 The same with the face within 0.3 ε of 0.6. It is the common part of this
 row's *Owed* 1, with a plane and a cylinder wall.
 
+## 2026-12-26: tier 3′ reads the form
+
+`census::line_wedges` reads a cusp's and a slit's own two sheets, and a
+sheet of one edge along a bound of the other's, one order down
+(`census::sheet_beside`). So the two coincident knife edges pass tier 3′ on
+their edge–edge record, and the seam form (each wall its own edge on the
+line) is refused, at rest and at the Boolean's result gate: the poses of
+the 2026-12-07 section refuse `CoincidentWedges { fault: Overlap }` where they
+built it. `sweep/tests/two_knife_edges_on_a_tangent_line.rs` builds the
+form by hand, for a line that ends inside the plane face at both ends:
+the wall's edge on the line doubled (`mef`), the face between the two
+made the plane face's ring (`kfmrh_describing`).
+
+A spline wall is not ordered
+(`two-coincident-edges-beside-a-spline-wall-are-ordered-at-first-order-alone`).
+
+## For whoever builds it: the plan, and what it is held to
+
+Branch `tang/material-crescent-boolean` (no PR) holds the first step,
+**written and never compiled or run**: `boolean/slit.rs` `walls_inside`
+no longer refuses a wall that is tangent to a flat floor and bends into
+its material, so `part_riders` parts that edge as it parts a V-trench's
+keel; and `sweep/tests/a_cut_tangent_inside_a_face_leaves_two_knife_edges.rs`
+asks a plate less a rod with its own edge on the line, as a ring, a slit
+and a division of the plate's top, cut a second time, with the rod resting
+on the top from above beside it. The rows that pin `EdgeInFace { gap:
+Tangent }` there (`wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op`,
+`review_4831_probes` p5, `a_cylinder_through_a_hole_tangent_to_its_wall`)
+turn with it.
+
+The plan, one parting and no second surgery:
+
+1. The touch is decided at the glue door, and later stages read that
+   record. The one new reading is the crescent's side, one order down.
+2. `part_riders` makes the two edges: a ring of the plane face, a slit of
+   its loop, or a division of it, by how many of the line's ends reach the
+   face's boundary.
+3. Where no edge lies on the line (the vertex-free poses) the round wall
+   is cut along its ruling first. Read, not tried: the cut could be a
+   cut-in of the operand (`Pass::CutIn`, `CutRoots`), whose closing
+   already deletes a cut that the result keeps one face across, which is
+   the void crescent.
+4. The record left is one edge–edge record citing the glue's decision; the
+   face–face record goes.
+5. The seam poses, which refuse `CoincidentWedges`, are re-paired across the
+   line, in a PR of their own.
+6. A curved floor parts only where the parting divides it. A slit or a
+   ring there, and a wall the carry finds divided (`CarryRefused`), stay
+   refused by name.
+
+It is held to:
+
+- Step 2 is run on a tangent wall before step 3 is written. If the parting
+  does not hold there, the plan is reconsidered first.
+- Whether a crescent is material is read in one place, for each operation
+  and both orders, and the parting uses that reading. A wall tangent from
+  the other side, its crescent void, stands in the same tests and keeps its
+  one touch record.
+- The ruling is cut only over the length where the crescent is material. On
+  a mixed line each piece has its own answer, and the face–face record goes
+  for the parted pieces alone. A mixed line that is not built refuses by
+  name.
+- The ring and the slit pass tiers 3 and 3′, survive a second Boolean, mesh
+  watertight and hold their closed-form volume. A stage that reads the ring
+  as a hole with area is what gets fixed, not the ring.
+- Each refusal that is left has a *Not yet* in the README and a row.
+
 ## 2026-12-28 — a slab less a plate and a rod that rests on it (SECTARMS)
 
 Everyday operands reach this form: the slab that a plate and a rod against

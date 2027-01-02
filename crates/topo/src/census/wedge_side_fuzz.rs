@@ -73,7 +73,7 @@ impl Pose {
 
     /// What the reader says at `T`; `None` for two sheets along one ray, which
     /// [`wedge`] hands on to no one.
-    fn asked<T: Decide>(&self, band: Band) -> Option<Result<bool, WedgeRefusal>> {
+    fn asked<T: geom_brep::ScalarLanes>(&self, band: Band) -> Option<Result<bool, WedgeRefusal>> {
         if self.turn.cos() > 0.0 && self.turned().0 < 1.01 * band.escalate() {
             return None;
         }
@@ -89,25 +89,37 @@ impl Pose {
             }
         };
         let way = |t: f64| Vec3::new(T::from_f64(t.cos()), T::from_f64(t.sin()), T::zero());
+        // A ray is read by its direction and run alone, so no face is read.
+        let sheet = |dir, far, outward_ccw| Sheet {
+            ray: WedgeRay { dir, run: run(far) },
+            face: FaceKey::default(),
+            outward_ccw,
+        };
         let wedge = Wedge {
             axis: Vec3::new(T::zero(), T::zero(), T::one()),
-            own: way(self.turn),
-            next: way(0.0),
+            edge: EdgeKey::default(),
+            at: Point3::origin(),
+            own: sheet(way(self.turn), self.own, true),
+            next: sheet(way(0.0), self.next, false),
             inside: way(0.5 * self.turn),
-            own_run: run(self.own),
-            next_run: run(self.next),
+            tied: None,
         };
         let ray = WedgeRay {
             dir: way(self.angle),
             run: run(self.ray),
         };
-        Some(strictly_inside(&wedge, ray, band))
+        Some(strictly_inside(
+            &Body::new(),
+            &wedge,
+            WedgeProbe::Ray(ray),
+            band,
+        ))
     }
 
     /// Holds the reader to the exact answer at `T`: past K·ε is inside, no more
     /// than ε is not, and it refuses only where that depth or the turn of the
     /// sheets is between the two.
-    fn hold<T: Decide>(&self, lane: &str) {
+    fn hold<T: geom_brep::ScalarLanes>(&self, lane: &str) {
         let band = Band::linear(Tol::witness()).unwrap();
         let Some(said) = self.asked::<T>(band) else {
             return;

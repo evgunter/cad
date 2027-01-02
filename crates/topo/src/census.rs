@@ -384,8 +384,8 @@ use crate::link::{
 #[cfg(test)]
 use crate::link::{PieceAt, Sector, face_piece};
 use crate::validate::{
-    CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, StaleDeclaration,
-    Undecidable, ValidationError, decide, shown_apart, side_beside,
+    CensusContact, CensusSubject, CensusUnsupportedCause, CrossingSideVerdict, RayPair,
+    StaleDeclaration, Undecidable, ValidationError, decide, shown_apart, side_beside,
 };
 
 geom_core::decisions! {
@@ -4461,9 +4461,10 @@ pub(crate) enum WedgeRefusal {
     /// This edge's wedge has no reading, for one of three reasons:
     /// a face of it with no tangent plane where it meets the line, so
     /// no sheet there ([`crate::CurvedUnread::Unreadable`]); its two sheets
-    /// definitely meeting at a zero angle or a full turn, a cusp or a
-    /// knife slit, D1's wedge ends, which this reading has no interior
-    /// direction for ([`TouchUnread::Degenerate`]); or a length too long
+    /// leaving along one ray, which only their bends part, where those do
+    /// not read (a spline face's, or two sheets that bend alike), or where
+    /// the reader asks for a wedge with an interior direction
+    /// ([`TouchUnread::Degenerate`]); or a length too long
     /// or too short to scale its sheets by ([`TouchUnread::ChordScale`]).
     Unread(EdgeKey, TouchUnread),
 }
@@ -4496,17 +4497,34 @@ pub(crate) const WEDGE_UNREAD: [TouchUnread; 6] = [
     TouchUnread::Corrupt,
 ];
 
-/// One edge's material wedge on the line: its two face sheets (the
-/// unit directions square to the line into each face), the edge's
-/// direction it turns about, an interior direction, and how far each
-/// sheet runs, which a turn of it is levered at ([`sheet_reach`]).
+/// **One face's sheet at an edge's wedge**: the unit direction square to
+/// the edge into the face and how far the face runs that way
+/// ([`sheet_reach`]), the face, and whether its outward normal points
+/// counterclockwise of that direction about the edge's (it does on the
+/// plus half's sheet) or clockwise.
+#[derive(Clone, Copy)]
+struct Sheet<T: Real> {
+    ray: WedgeRay<T>,
+    face: FaceKey,
+    outward_ccw: bool,
+}
+
+/// One edge's material wedge on the line: counterclockwise about the
+/// edge's direction `axis` from the sheet `next` to the sheet `own`, read
+/// at the point `at` of it, with an interior direction. A turn of either
+/// sheet is levered at how far it runs.
 struct Wedge<T: Real> {
+    edge: EdgeKey,
     axis: Vec3<T>,
-    own: Vec3<T>,
-    next: Vec3<T>,
+    at: Point3<T>,
+    own: Sheet<T>,
+    next: Sheet<T>,
     inside: Vec3<T>,
-    own_run: geom_brep::LeverBounds<T>,
-    next_run: geom_brep::LeverBounds<T>,
+    /// Where the two sheets leave along one ray, which side of `next`
+    /// `own` bends to: counterclockwise for a cusp, whose material is the
+    /// horn between them, clockwise for a slit, whose material is all but
+    /// that horn.
+    tied: Option<Sign>,
 }
 
 /// A unit direction off a line, square to it, and how far what lies that way
@@ -4526,35 +4544,50 @@ impl<T: Real> WedgeRay<T> {
 }
 
 impl<T: Real> Wedge<T> {
-    /// The plus half's sheet.
-    fn own_ray(&self) -> WedgeRay<T> {
-        WedgeRay {
-            dir: self.own,
-            run: self.own_run,
-        }
-    }
-
-    /// The minus half's sheet.
-    fn next_ray(&self) -> WedgeRay<T> {
-        WedgeRay {
-            dir: self.next,
-            run: self.next_run,
-        }
-    }
-
     /// A direction that is no sheet's, read as far as the wedge's shorter
     /// sheet runs.
     fn bare(&self, dir: Vec3<T>) -> WedgeRay<T> {
         WedgeRay {
             dir,
-            run: self.own_run.min(self.next_run),
+            run: self.own.ray.run.min(self.next.ray.run),
         }
     }
 
-    /// The directions another wedge is asked about: the two sheets and the
-    /// interior one.
-    fn probes(&self) -> [WedgeRay<T>; 3] {
-        [self.own_ray(), self.next_ray(), self.bare(self.inside)]
+    /// What is read against another wedge to tell whether the two overlap
+    /// ([`wedges_overlap`]).
+    fn probes(&self) -> [WedgeProbe<T>; 3] {
+        let between = match self.tied {
+            Some(Sign::Positive) => WedgeProbe::Between(self.next, self.own),
+            _ => WedgeProbe::Ray(self.bare(self.inside)),
+        };
+        [
+            WedgeProbe::Sheet(self.own),
+            WedgeProbe::Sheet(self.next),
+            between,
+        ]
+    }
+}
+
+/// **What is read inside a wedge** ([`strictly_inside`]).
+#[derive(Clone, Copy)]
+enum WedgeProbe<T: Real> {
+    /// A direction that is no sheet's, read at first order.
+    Ray(WedgeRay<T>),
+    /// Another edge's sheet, read one order down where it leaves along a
+    /// bound's ray.
+    Sheet(Sheet<T>),
+    /// The middle of the horn from the first sheet counterclockwise to the
+    /// second.
+    Between(Sheet<T>, Sheet<T>),
+}
+
+impl<T: Real> WedgeProbe<T> {
+    /// The direction it leaves in, and how far it runs.
+    fn ray(self) -> WedgeRay<T> {
+        match self {
+            Self::Ray(ray) => ray,
+            Self::Sheet(sheet) | Self::Between(sheet, _) => sheet.ray,
+        }
     }
 }
 
@@ -4578,12 +4611,19 @@ pub(crate) type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 /// A wedge is the material between an edge's two face sheets, CCW
 /// about the edge's own direction from its minus half's sheet to its
 /// plus half's: an interior direction comes from the sector rungs
-/// ([`geom_brep::sector_shape::sector_shape`]), which refuse a spike, and
+/// ([`geom_brep::sector_shape::sector_shape`]), and
 /// whether a direction lies strictly inside it is the line's own reading
 /// ([`strictly_inside`]), over how far each sheet runs. Two wedges overlap
 /// where a sheet or the interior direction of one lies strictly inside
 /// the other: two arcs of a circle share an interior point exactly
 /// where one holds an end or a middle of the other.
+///
+/// Sheets that leave along one ray are ordered by how they bend off it
+/// ([`sheet_beside`]): a cusp's two, a slit's, and a sheet of one edge along a
+/// bound of the other's. So the two half planes that a pair of walls
+/// tangent along the line bound, each wall with an edge of its own there,
+/// are read disjoint where the thin wedges between the walls are void,
+/// and overlapping where they are material.
 ///
 /// The Boolean's result gate runs it over every line where coincident
 /// edges lie, and tier 3′ over every overlap pass 5 certifies
@@ -4599,7 +4639,7 @@ pub(crate) type WedgeTest = Result<Option<usize>, (usize, WedgeRefusal)>;
 /// at. A refusal of the whole query (`TouchUnread::Curved(_)`) stops
 /// the read where it is met. Where none refused and none overlaps, the
 /// first pair whose sheets are not proved apart.
-pub(crate) fn line_wedges<T: Decide>(
+pub(crate) fn line_wedges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[CollinearOverlap<T>],
     band: Band,
@@ -4636,7 +4676,7 @@ pub(crate) fn line_wedges<T: Decide>(
 /// side)` names one of a pair's two edges and the point its sheets are
 /// read at. The one wedge test of two coincident edges, lines'
 /// ([`line_wedges`]) and curves' ([`curved_overlap_sides`]) alike.
-fn wedges_overlap_at<P, T: Decide>(
+fn wedges_overlap_at<P, T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[P],
     band: Band,
@@ -4649,7 +4689,7 @@ fn wedges_overlap_at<P, T: Decide>(
             wedge(body, &e, q, band)
         },
         Wedge::probes,
-        |w, v| strictly_inside(w, v, band),
+        |w, v| strictly_inside(body, w, v, band),
     )
 }
 
@@ -4787,7 +4827,7 @@ fn spline_charts<T: Decide>(body: &Body<T>, edge: EdgeKey, t: T) -> [Option<(T, 
 
 /// `e`'s material wedge ([`line_wedges`]), its sheets read at `at`, a
 /// point of the edge.
-fn wedge<T: Decide>(
+fn wedge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeAt<T>,
     at: Point3<T>,
@@ -4846,31 +4886,159 @@ fn wedge<T: Decide>(
     } else {
         geom_brep::sector_shape::CornerArm::of_one(length)
     };
-    let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir, band).map_err(
-        |fault| match fault {
-            geom_brep::sector_shape::SectorFault::Rung {
-                rung: geom_brep::sector_shape::SectorRung::Straight { .. },
-                diag,
-            } if diag.margin.rejected_sign().is_some() => {
-                WedgeRefusal::Unread(e.key, TouchUnread::Degenerate)
-            }
-            fault => WedgeMargin::of_shape(fault).map_or(
+    let of = |own: Vec3<T>, next: Vec3<T>, inside: Vec3<T>, tied: Option<Sign>| {
+        let sheet = |dir, run, face, outward_ccw| Sheet {
+            ray: WedgeRay { dir, run },
+            face,
+            outward_ccw,
+        };
+        Wedge {
+            edge: e.key,
+            axis: e.dir,
+            at,
+            own: sheet(own, own_run, e.f_plus, true),
+            next: sheet(next, next_run, e.f_minus, false),
+            inside,
+            tied,
+        }
+    };
+    let shape = match geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir, band) {
+        Ok(shape) => shape,
+        // The two sheets leave along one ray.
+        Err(geom_brep::sector_shape::SectorFault::Rung {
+            rung: geom_brep::sector_shape::SectorRung::Straight { .. },
+            diag,
+        }) if diag.margin.rejected_sign().is_some() => {
+            let (own, next) = (own.get(), next.get());
+            let w = of(own, next, -(own + next).normalize(), None);
+            return match sheet_beside(body, &w, w.next, w.own, band)? {
+                RayPair::Ordered(sign) => Ok(Wedge {
+                    tied: Some(sign),
+                    ..w
+                }),
+                _ => Err(WedgeRefusal::Unread(e.key, TouchUnread::Degenerate)),
+            };
+        }
+        Err(fault) => {
+            return Err(WedgeMargin::of_shape(fault).map_or(
                 WedgeRefusal::Unread(e.key, TouchUnread::ChordScale),
                 WedgeRefusal::Undecided,
-            ),
-        },
-    )?;
+            ));
+        }
+    };
     let (own, next) = (shape.unit_own.get(), shape.unit_next.get());
-    Ok(Wedge {
-        axis: e.dir,
-        own,
-        next,
-        inside: shape
-            .bisector
-            .map_or_else(|| (own + next).normalize(), UnitVec3::get),
-        own_run,
-        next_run,
+    let inside = shape
+        .bisector
+        .map_or_else(|| (own + next).normalize(), UnitVec3::get);
+    Ok(of(own, next, inside, None))
+}
+
+/// [`wedge`] for a reader that holds a wedge against a direction with no
+/// bend of its own: a cusp and a slit are unread
+/// ([`TouchUnread::Degenerate`]).
+fn open_wedge<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    e: &EdgeAt<T>,
+    at: Point3<T>,
+    band: Band,
+) -> Result<Wedge<T>, WedgeRefusal> {
+    match wedge(body, e, at, band)? {
+        Wedge { tied: Some(_), .. } => Err(WedgeRefusal::Unread(e.key, TouchUnread::Degenerate)),
+        open => Ok(open),
+    }
+}
+
+/// [`sheet_beside`]'s two readings, every sign its own action.
+const LEAN_ROWS: geom_brep::ReachRows<LineWedgeRead, geom_brep::EverySign> = geom_brep::ReachRows {
+    name: LineWedgeRead::AfterLeaving,
+    straddle: LineWedgeRead::Straddle,
+    acts: geom_brep::EverySign,
+};
+const BEND_ROWS: geom_brep::ReachRows<LineWedgeRead, geom_brep::EverySign> = geom_brep::ReachRows {
+    name: LineWedgeRead::Bend,
+    straddle: LineWedgeRead::BendStraddle,
+    acts: geom_brep::EverySign,
+};
+
+/// **Which side of the sheet `x` the sheet `y` goes to**, two sheets that
+/// leave `w`'s edge less than a quarter turn apart: counterclockwise about
+/// the edge (Positive) or clockwise.
+///
+/// Read as tier 3 reads the wedge between two faces: by their lean over
+/// the two faces' reach ([`crate::wedge_reach()`]), a length that a short
+/// edge's own does not bound, and where that is Zero by the two surfaces'
+/// relative curvature across the edge ([`geom_brep::TangentJet`]), as a
+/// sagitta over that reach folded with the surfaces' radii. So with the
+/// lean `δ` inside the band's zero `z` over a reach `L`, a bend `κ`
+/// decided at `K·z` is outweighed by the lean only within `2δ/κ` of the
+/// edge, and there by no more than `z/(4K)`.
+///
+/// [`RayPair::Along`] where the two are one surface's or part nowhere as
+/// the band reads them, and [`RayPair::Unread`] beside a spline face,
+/// whose bend is not read here
+/// (`work/censusread/two-coincident-edges-beside-a-spline-wall-are-ordered-at-first-order-alone.md`).
+fn sheet_beside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    w: &Wedge<T>,
+    x: Sheet<T>,
+    y: Sheet<T>,
+    band: Band,
+) -> Result<RayPair, WedgeRefusal> {
+    let of = |sheet: Sheet<T>| {
+        let face = body.proven_face(sheet.face);
+        (face.record().surface, face.surface(), face.sense())
+    };
+    let ((kx, sx, sense), (ky, sy, _)) = (of(x), of(y));
+    if kx == ky {
+        return Ok(RayPair::Along);
+    }
+    let (Ok(sx), Ok(sy)) = (sx, sy) else {
+        return Ok(RayPair::Unread);
+    };
+    if sx.spline_chart().is_some() || sy.spline_chart().is_some() {
+        return Ok(RayPair::Unread);
+    }
+    let Some(curve) = body.edge(w.edge).and_then(|edge| edge.certified()) else {
+        return Err(WedgeRefusal::Unread(w.edge, TouchUnread::Corrupt));
+    };
+    let reach = crate::wedge_reach(
+        body,
+        [x.face, y.face],
+        curve.carrier(),
+        curve.params(),
+        band,
+    );
+    let lean = x.ray.dir.cross(y.ray.dir).dot(w.axis);
+    let lean = geom_brep::decide_at_reach(
+        LEAN_ROWS,
+        geom_brep::Levered::first(lean),
+        reach.bounds(),
+        band,
+    )
+    .map_err(WedgeRefusal::Inside)?
+    .sign;
+    if lean != Sign::Zero {
+        return Ok(RayPair::Ordered(lean));
+    }
+    // `κ_rel` is how far `y` stands past `x` along `x`'s chart normal
+    // ([`geom_brep::TangentJet::material_bend`]'s sign steps).
+    let past = geom_brep::tangent_jet(sx, sy, w.at, w.axis).kappa_rel;
+    let past = if sense.same_sense() == x.outward_ccw {
+        past
+    } else {
+        -past
+    };
+    geom_brep::decide_at_reach(
+        BEND_ROWS,
+        geom_brep::Levered::second(past),
+        geom_brep::folded_lever_arm(sx, sy, w.at, reach.bounds()),
+        band,
+    )
+    .map(|decided| match decided.sign {
+        Sign::Zero => RayPair::Along,
+        sign => RayPair::Ordered(sign),
     })
+    .map_err(WedgeRefusal::Inside)
 }
 
 /// **What a turn of the `sheet` of `e`'s wedge on `face`, read at `at`, is
@@ -4930,21 +5098,25 @@ fn sheet_reach<T: Decide>(
 ///   other it is weighed over that one's run. Square to the two, any `v` that
 ///   is longer than the band has both say the same.
 ///
-/// Two sheets along one ray are no wedge here: [`wedge`] refuses them.
+/// A sheet that leaves beside a bound is ordered by lean and then by bend
+/// ([`sheet_beside`]), where one of the two bends. A wedge whose own two sheets
+/// leave along one ray is read there alone: every direction away from that ray
+/// is outside a cusp and inside a slit.
 ///
 /// A corner's two readings (`validate::wedge_holds_tied` and
 /// [`crate::star::corner::corner_holds`]) are readers of their own, since the
 /// sides they order leave a point along edges that bend, and are read one
-/// order down where they leave as one, where a line's sheets are read by
-/// their first order alone. The first weighs a pair by one side's length,
+/// order down where they leave as one by the edges' bends, where a line's
+/// sheets are by their surfaces'. The first weighs a pair by one side's length,
 /// which is a defect of it
 /// (`work/honeone/pinch-corner-wedge-levers-a-pair-by-one-side.md`).
-fn strictly_inside<T: Decide>(
+fn strictly_inside<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
     w: &Wedge<T>,
-    v: WedgeRay<T>,
+    probe: WedgeProbe<T>,
     band: Band,
 ) -> Result<bool, WedgeRefusal> {
-    let (next, own) = (w.next_ray(), w.own_ray());
+    let (next, own, v) = (w.next.ray, w.own.ray, probe.ray());
     let straddle = LINE_WEDGE.straddle();
     let past = |name: LineWedgeRead, (turn, run): (T, geom_brep::LeverBounds<T>)| {
         geom_brep::extent::decide_bound_at_lever(
@@ -4966,35 +5138,112 @@ fn strictly_inside<T: Decide>(
         sign(LINE_WEDGE.straight(), cosine + below, bound.run.min(v.run))
     };
     let (square, half) = (T::zero(), T::from_f64(0.5));
-    let after = past(LINE_WEDGE.after_leaving(), next.turn_to(v, w.axis));
-    let before = past(LINE_WEDGE.before_arriving(), v.turn_to(own, w.axis));
+    // The probe against a bound that it leaves within 60 degrees of.
+    let along = |bound: Sheet<T>| -> Result<RayPair, WedgeRefusal> {
+        let (from, to) = match probe {
+            WedgeProbe::Ray(_) => return Ok(RayPair::TwoRays),
+            WedgeProbe::Sheet(sheet) => (sheet, sheet),
+            WedgeProbe::Between(from, to) => (from, to),
+        };
+        if beside(bound.ray, -half).map_err(WedgeRefusal::Inside)? != Sign::Positive {
+            return Ok(RayPair::TwoRays);
+        }
+        // Past the horn's first sheet where the bound is not past that one,
+        // and short of its second where the bound is not short of that.
+        match sheet_beside(body, w, bound, from, band)? {
+            RayPair::Along if matches!(probe, WedgeProbe::Between(..)) => {
+                Ok(RayPair::Ordered(Sign::Positive))
+            }
+            RayPair::Ordered(Sign::Negative) if matches!(probe, WedgeProbe::Between(..)) => {
+                Ok(match sheet_beside(body, w, bound, to, band)? {
+                    RayPair::Ordered(Sign::Positive) => RayPair::Along,
+                    RayPair::Ordered(_) | RayPair::Along => RayPair::Ordered(Sign::Negative),
+                    unread => unread,
+                })
+            }
+            read => Ok(read),
+        }
+    };
+    if let Some(tied) = w.tied {
+        let inside = match (along(w.next)?, along(w.own)?) {
+            (RayPair::TwoRays, _) | (_, RayPair::TwoRays) => tied == Sign::Negative,
+            (
+                after @ (RayPair::Ordered(_) | RayPair::Along),
+                before @ (RayPair::Ordered(_) | RayPair::Along),
+            ) => {
+                let after = after == RayPair::Ordered(Sign::Positive);
+                let before = before == RayPair::Ordered(Sign::Negative);
+                if tied == Sign::Positive {
+                    after && before
+                } else {
+                    after || before
+                }
+            }
+            _ => return Err(WedgeRefusal::Unread(w.edge, TouchUnread::Degenerate)),
+        };
+        return Ok(inside);
+    }
+    let bends = |s: Sheet<T>| {
+        body.proven_face(s.face)
+            .surface()
+            .is_ok_and(|on| on.kind() != geom::SurfaceKind::Plane)
+    };
+    let either_bends = |bound: Sheet<T>| match probe {
+        WedgeProbe::Ray(_) => false,
+        WedgeProbe::Sheet(sheet) => bends(bound) || bends(sheet),
+        WedgeProbe::Between(from, to) => bends(bound) || bends(from) || bends(to),
+    };
+    // Whether the probe stands past `bound` on its side `inward`, by its bend
+    // too where the two leave near each other and one of them bends.
+    let side = |bound: Sheet<T>, inward: Sign, name, claim| {
+        let order = if either_bends(bound) {
+            along(bound)?
+        } else {
+            RayPair::TwoRays
+        };
+        match order {
+            RayPair::Ordered(sign) => Ok(sign == inward),
+            RayPair::Along => Ok(false),
+            _ => past(name, claim).map_err(WedgeRefusal::Inside),
+        }
+    };
+    let after = side(
+        w.next,
+        Sign::Positive,
+        LINE_WEDGE.after_leaving(),
+        next.turn_to(v, w.axis),
+    );
+    let before = side(
+        w.own,
+        Sign::Negative,
+        LINE_WEDGE.before_arriving(),
+        v.turn_to(own, w.axis),
+    );
     let (turn, run) = next.turn_to(own, w.axis);
-    sign(LINE_WEDGE.turn(), turn, run)
-        .and_then(|turned| match turned {
-            Sign::Positive => match (after, before) {
-                (Ok(false), _) | (_, Ok(false)) => Ok(false),
-                (Ok(true), Ok(true)) => Ok(true),
-                (Err(e), _) | (_, Err(e)) => Err(e),
+    match sign(LINE_WEDGE.turn(), turn, run).map_err(WedgeRefusal::Inside)? {
+        Sign::Positive => match (after, before) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), Ok(true)) => Ok(true),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        },
+        Sign::Negative => match (after, before) {
+            (Ok(true), _) | (_, Ok(true)) => Ok(true),
+            (after, before) => match (beside(next, half), beside(own, half)) {
+                (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
+                (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
+                    // Past neither: undecided where one of them is.
+                    after.and(before)
+                }
+                (Err(e), _) | (_, Err(e)) => Err(WedgeRefusal::Inside(e)),
             },
-            Sign::Negative => match (after, before) {
-                (Ok(true), _) | (_, Ok(true)) => Ok(true),
-                (after, before) => match (beside(next, half), beside(own, half)) {
-                    (Ok(Sign::Negative), Ok(Sign::Negative)) => Ok(true),
-                    (Ok(Sign::Zero | Sign::Positive), _) | (_, Ok(Sign::Zero | Sign::Positive)) => {
-                        // Past neither: undecided where one of them is.
-                        after.and(before)
-                    }
-                    (Err(e), _) | (_, Err(e)) => Err(e),
-                },
-            },
-            Sign::Zero => match (beside(next, square), after, before) {
-                (Ok(Sign::Positive | Sign::Zero), after, _) => after,
-                (Ok(Sign::Negative), _, before) => before,
-                (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
-                (Err(e), ..) => Err(e),
-            },
-        })
-        .map_err(WedgeRefusal::Inside)
+        },
+        Sign::Zero => match (beside(next, square), after, before) {
+            (Ok(Sign::Positive | Sign::Zero), after, _) => after,
+            (Ok(Sign::Negative), _, before) => before,
+            (Err(_), Ok(after), Ok(before)) if after == before => Ok(after),
+            (Err(e), ..) => Err(WedgeRefusal::Inside(e)),
+        },
+    }
 }
 
 /// [`strictly_inside`]'s predicate names.
@@ -7045,7 +7294,7 @@ fn edge_in_face_finding<T: crate::props::AtRestPolicy>(
 
 /// `face`'s outward normal at `p` and the material wedge of line edge
 /// `e` there: what both wedge readings of an edge in a face start from.
-fn floor_and_wedge<T: Decide>(
+fn floor_and_wedge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
@@ -7066,7 +7315,7 @@ fn floor_and_wedge<T: Decide>(
             });
         }
     };
-    match wedge(body, &EdgeAt::line(e), p, band) {
+    match open_wedge(body, &EdgeAt::line(e), p, band) {
         Ok(w) => Ok((floor, w)),
         Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => Err(TouchUnread::InBand),
         Err(WedgeRefusal::Unread(_, why)) => Err(why),
@@ -7104,7 +7353,7 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
     // its run that the face runs beside: asked as a claim, as
     // `strictly_inside` asks its sides, since a wall that leaves the face by a
     // gap in band is not behind it.
-    let sides = [w.own_ray(), w.next_ray()].map(|sheet| {
+    let sides = [w.own.ray, w.next.ray].map(|sheet| {
         let slope = sheet.dir.dot(floor);
         let over = across(sheet.dir).map_or(sheet.run, |face| {
             geom_brep::extent::wall_run_over_face(sheet.run, face, slope)
@@ -7124,7 +7373,7 @@ fn edge_in_face_sides<T: geom_brep::ScalarLanes>(
         None => w.bare(dir),
     });
     for v in floors.into_iter().chain([w.bare(-floor)]) {
-        match strictly_inside(&w, v, band) {
+        match strictly_inside(body, &w, WedgeProbe::Ray(v), band) {
             Ok(true) => return TouchSides::Crossing,
             Ok(false) => {}
             Err(_) => in_band = true,
@@ -7197,13 +7446,13 @@ fn edge_in_curved_face_sides<T: crate::props::AtRestPolicy>(
         Ok(read) => read,
         Err(why) => return Ok(TouchSides::Unread(why)),
     };
-    let mut unread = match strictly_inside(&w, w.bare(-floor), band) {
+    let mut unread = match strictly_inside(body, &w, WedgeProbe::Ray(w.bare(-floor)), band) {
         Ok(true) => return Ok(TouchSides::Crossing),
         Ok(false) => None,
         Err(_) => Some(TouchUnread::InBand),
     };
     let mut refused = None;
-    for (wall, sheet) in [(e.f_plus, w.own), (e.f_minus, w.next)] {
+    for (wall, sheet) in [(e.f_plus, w.own.ray.dir), (e.f_minus, w.next.ray.dir)] {
         match wall_beside(body, e, (wall, sheet), (face, floor), (span, p), band) {
             Ok(Beside::Clear) => {}
             Ok(Beside::Behind) => return Ok(TouchSides::Crossing),
@@ -7939,8 +8188,8 @@ fn parted_by_a_wall<T: geom_brep::ScalarLanes>(
             return Ok(false);
         }
         let holds = |e, away| {
-            wedge(body, &EdgeAt::line(e), p, band)
-                .and_then(|w| strictly_inside(&w, w.bare(away), band))
+            open_wedge(body, &EdgeAt::line(e), p, band)
+                .and_then(|w| strictly_inside(body, &w, WedgeProbe::Ray(w.bare(away)), band))
                 .map_err(|_| AttemptEnd::Unread)
         };
         Ok::<_, AttemptEnd>(!holds(own, n)? && !holds(other, -n)?)
@@ -8012,10 +8261,10 @@ fn wedges_answer_alone<T: geom_brep::ScalarLanes>(
             return Ok(Ok(Sign::Negative));
         }
         for e in edges {
-            let sheets = match wedge(body, &EdgeAt::line(e), at, band) {
+            let sheets = match open_wedge(body, &EdgeAt::line(e), at, band) {
                 Ok(w) => [
-                    (planar_face(geo, e.f_plus), w.own),
-                    (planar_face(geo, e.f_minus), w.next),
+                    (planar_face(geo, e.f_plus), w.own.ray.dir),
+                    (planar_face(geo, e.f_minus), w.next.ray.dir),
                 ],
                 Err(WedgeRefusal::Inside(_) | WedgeRefusal::Undecided(_)) => {
                     return Ok(Err(ended(AttemptEnd::Unread)));
@@ -10490,7 +10739,7 @@ fn ee_collinear_lane<T: geom_brep::ScalarLanes>(
 /// pair, and a reading not taken refuses named, with the edge whose
 /// wedge did not read where one did not ([`WedgeRefusal`]). `None`
 /// where the wedges are disjoint.
-fn ee_overlap_sides<T: Decide>(
+fn ee_overlap_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
     (lo, hi): (T, T),
@@ -10503,7 +10752,7 @@ fn ee_overlap_sides<T: Decide>(
 /// **Two coincident line edges' wedges** ([`line_wedges`]), read at the
 /// middle of their shared span `[lo, hi]` on `ea`'s axis
 /// ([`span_mid`]): that point, and the reading.
-fn ee_wedges<T: Decide>(
+fn ee_wedges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (ea, eb): (&EdgeGeo<T>, &EdgeGeo<T>),
     span: (T, T),
@@ -10563,7 +10812,7 @@ fn sides_finding(
 /// the sides are not read where it is not. *Not yet* on analytic faces that
 /// turn about the curve
 /// (`work/censusread/no-gate-row-tells-a-curved-runs-meeting-from-its-ends.md`).
-fn curved_overlap_sides<T: geom::StoresFoot>(
+fn curved_overlap_sides<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
@@ -10587,7 +10836,7 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
 /// asked here: it is made on the enclosures of a spline face's image, and an
 /// image fitted to a cut has none, so every body with two such edges would
 /// refuse.
-pub(crate) fn curved_wedges<T: geom::StoresFoot>(
+pub(crate) fn curved_wedges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[CurvedOverlap<T>],
     band: Band,
@@ -10598,7 +10847,7 @@ pub(crate) fn curved_wedges<T: geom::StoresFoot>(
 
 /// [`curved_wedges`] over borrowed meetings: one ladder over every point of
 /// every pair's run ([`side_points`]).
-fn curved_wedges_of<T: geom::StoresFoot>(
+fn curved_wedges_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     pairs: &[([EdgeKey; 2], &curved::Interior<T>)],
     band: Band,
@@ -14273,8 +14522,8 @@ impl TouchUnread {
                 " for this shape"
             ),
             Self::Degenerate => concat!(
-                "an edge on the line is a cusp or a knife slit, whose side the check cannot \
-                 yet read. ",
+                "an edge on the line is a cusp or a knife slit, and the check cannot yet \
+                 read how its two faces bend apart. ",
                 geom_core::not_yet_ending!(),
                 " for this shape"
             ),
@@ -19675,7 +19924,7 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 /// for the overlap, never for its sides (D1). A crossing at a point has no
 /// sides of two cells alone: they are read from every face at the point
 /// ([`read_self_touches`], and arm 2's [`TouchSite`] between two solids).
-fn confirm_edge_edge<T: geom::StoresFoot>(
+fn confirm_edge_edge<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -33871,6 +34120,142 @@ mod split_wedge_tests {
             read > 0,
             "a split side kept the pinch's two edges on the line"
         );
+    }
+}
+
+/// Two coincident edges' wedges ([`wedge`], [`strictly_inside`]) whose
+/// sheets are all tangent along the line, against the arcs they cut on a
+/// small circle about it.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wedges_of_tangent_sheets {
+    use super::*;
+    use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, set_sheet_sense};
+    use core::f64::consts::{PI, TAU};
+    use geom_core::Tol;
+
+    /// A wall through the z-axis, and how it bends there.
+    #[derive(Clone, Copy)]
+    struct Wall {
+        face: FaceKey,
+        /// It stands at `y = bend·x²/2` beside the line.
+        bend: f64,
+        /// Its outward normal at the line is `+y`.
+        up: bool,
+    }
+
+    impl Wall {
+        /// The angle at which its sheet leaves the line on the side
+        /// `x > 0` or `x < 0`, as a small circle cuts it.
+        fn angle(self, right: bool) -> f64 {
+            let off = 0.05 * self.bend;
+            if right { off } else { PI - off }
+        }
+    }
+
+    /// The wedge's arc: where it starts, and its length counterclockwise.
+    fn arc(plus: Wall, minus: Wall) -> (f64, f64) {
+        // The plus half's sheet leaves along its normal crossed with +z.
+        let (from, to) = (minus.angle(!minus.up), plus.angle(plus.up));
+        (from, (to - from).rem_euclid(TAU))
+    }
+
+    /// Whether two arcs share more than their ends.
+    fn share(a: (f64, f64), b: (f64, f64)) -> bool {
+        let mut cuts: Vec<f64> = [a, b]
+            .into_iter()
+            .flat_map(|(from, long)| [from, from + long])
+            .map(|at| at.rem_euclid(TAU))
+            .collect();
+        cuts.sort_by(f64::total_cmp);
+        cuts.push(cuts[0] + TAU);
+        cuts.windows(2)
+            .filter(|w| w[1] - w[0] > 1e-9)
+            .map(|w| 0.5 * (w[0] + w[1]))
+            .any(|at| {
+                [a, b]
+                    .iter()
+                    .all(|&(from, long)| (at - from).rem_euclid(TAU) < long)
+            })
+    }
+
+    /// Every pair of wedges between walls of three bends, each facing
+    /// either way: half planes, cusps and slits, on both sides of the line.
+    /// Two walls that bend alike and close a wedge of no width are unread.
+    #[test]
+    fn wedges_overlap_where_their_arcs_do() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = Body::<f64>::new();
+        let mut walls = Vec::new();
+        for bend in [-0.5, 0.5, 1.0] {
+            for up in [true, false] {
+                let centre = 1.0 / bend;
+                let frame = CylFrame {
+                    origin: Point3::new(0.0, centre, 0.0),
+                    axis: Vec3::unit_z(),
+                    radius: centre.abs(),
+                    u_ref: Vec3::unit_y() * -bend.signum(),
+                };
+                let window = (-0.5, 0.5);
+                let (face, _) =
+                    cyl_wall_sheet_keyed(&mut body, frame, CylKey::Bare, window, (0.0, 1.0), tol);
+                // The cylinder's own normal leads off its axis.
+                let along = up == (bend < 0.0);
+                let sense = geom_brep::FaceSense::of_same_sense(along);
+                set_sheet_sense(&mut body, face, sense, tol);
+                walls.push(Wall { face, bend, up });
+            }
+        }
+        let (foot, top) = (Point3::origin(), Point3::new(0.0, 0.0, 1.0));
+        let born = body.mvfs(foot, geom_brep::FaceSense::ALONG).unwrap();
+        let site = crate::euler::MevSite::Lone {
+            r#loop: born.r#loop,
+        };
+        let key = body.mev_line(site, top, tol).unwrap().edge;
+        let wedges: Vec<[Wall; 2]> = walls
+            .iter()
+            .flat_map(|&plus| walls.iter().map(move |&minus| [plus, minus]))
+            .collect();
+        let read = |sides: [[Wall; 2]; 2]| {
+            wedges_overlap_at(&body, &[sides], band, |sides, k| {
+                let [plus, minus] = sides[k];
+                let edge = EdgeAt {
+                    key,
+                    f_plus: plus.face,
+                    f_minus: minus.face,
+                    dir: Vec3::unit_z(),
+                    from: foot,
+                    straight: true,
+                    charts: [None; 2],
+                };
+                Ok((edge, foot.mid(top)))
+            })
+        };
+        let width = |[plus, minus]: [Wall; 2]| arc(plus, minus).1;
+        let closed = |w| width(w) < 1e-9 || width(w) > TAU - 1e-9;
+        let mut seen = [0; 3];
+        for &a in &wedges {
+            for &b in &wedges {
+                let named = [a, b].map(|w| w.map(|wall| (wall.bend, wall.up)));
+                let got = read([a, b]);
+                if closed(a) || closed(b) {
+                    assert!(
+                        matches!(
+                            got,
+                            Err((0, WedgeRefusal::Unread(_, TouchUnread::Degenerate)))
+                        ),
+                        "{named:?}: {got:?}"
+                    );
+                    seen[2] += 1;
+                    continue;
+                }
+                let want = share(arc(a[0], a[1]), arc(b[0], b[1]));
+                assert_eq!(got, Ok(want.then_some(0)), "{named:?}");
+                seen[usize::from(want)] += 1;
+            }
+        }
+        assert!(seen.iter().all(|&n| n > 50), "each answer is met: {seen:?}");
     }
 }
 
