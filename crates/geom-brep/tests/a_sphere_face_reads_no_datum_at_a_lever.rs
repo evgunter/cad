@@ -415,13 +415,21 @@ fn read_in((surface, loops): &Record, sense: FaceSense, band: Band) -> (f64, f64
 }
 
 /// A face's interval reading, its record read by its brackets.
-fn interval_read((surface, loops): &Record, sense: FaceSense) -> FaceContribution<Interval> {
+fn interval_read(record: &Record, sense: FaceSense) -> FaceContribution<Interval> {
+    interval_read_in(record, sense, band())
+}
+
+fn interval_read_in(
+    (surface, loops): &Record,
+    sense: FaceSense,
+    band: Band,
+) -> FaceContribution<Interval> {
     use geom_core::scalar_map::Reads;
     let loops: Vec<Vec<LoopEdge<Interval>>> = loops
         .iter()
         .map(|lp| lp.iter().map(Reads::read_brackets).collect())
         .collect();
-    curved_face_loops(&surface.read_brackets(), &slices(&loops), sense, band()).unwrap()
+    curved_face_loops(&surface.read_brackets(), &slices(&loops), sense, band).unwrap()
 }
 
 /// One face's record at 50 digits: its flux about the world origin, its
@@ -659,6 +667,80 @@ fn a_boundary_moved_along_its_rays_moves_its_strip_alone() {
     }
 }
 
+/// **What a circle whose axis passes off the centre leaves out is enclosed,
+/// and not padded onto a value** (`[geom-brep.face-anchored.strip]`): the
+/// region between an arc whose circle is moved `p` across its axis, and the
+/// great arc that closes it along the same rays. `p` is large, so the second
+/// order in it shows. The arc's plane stands 0.516 of the radius off, where
+/// the bound is closest to what it bounds. The `f64` reading is the first
+/// order's, and misses by more than half the enclosure's half-width; the
+/// enclosure is about it, and holds the one real. Half the bound would not.
+///
+/// The references are `scripts/oracles/sphere_face_mpmath.py`'s.
+#[test]
+fn a_circle_moved_across_its_axis_is_enclosed_to_its_second_order() {
+    for (p, [flux, area]) in MOVED {
+        let record = moved_segment(p);
+        let (_, got_flux, got_area) = read_in(&record, FaceSense::ALONG, wide_band());
+        let i = interval_read_in(&record, FaceSense::ALONG, wide_band());
+        for (name, got, want, i) in [
+            ("flux", got_flux, flux, i.flux),
+            ("area", got_area, area, i.area),
+        ] {
+            let half = 0.5 * (i.hi() - i.lo());
+            let miss = (got - want).abs();
+            assert!(
+                i.lo() <= want && want <= i.hi() && 0.5 * half < miss && miss < half,
+                "p {p:e}: the {name} {got:e} misses {want:e} by {miss:e}, where it is enclosed in \
+                 [{:e}, {:e}], {half:e} either side",
+                i.lo(),
+                i.hi()
+            );
+        }
+    }
+}
+
+/// [`moved_segment`]'s flux about the world origin and its area, by `p`.
+const MOVED: [(f64, [f64; 2]); 2] = [
+    (2e-3, [0.03335330480125818, 0.03335330480125818]),
+    (-2e-3, [0.033697210185157256, 0.033697210185157256]),
+];
+
+/// The band that admits a circle moved by [`MOVED`]'s `p`.
+fn wide_band() -> Band {
+    Band::linear_at(Tol::witness(), 2.5e-3).expect("a linear band")
+}
+
+/// On the unit sphere about the world origin, the face between an arc of a
+/// radian and the great arc back: the arc's circle is at 0.516 along `z`,
+/// moved by `p` toward the arc's middle.
+fn moved_segment(p: f64) -> Record {
+    let ball = Ball {
+        c: p3(0.0, 0.0, 0.0),
+        r: 1.0,
+        x: v3(1.0, 0.0, 0.0),
+        y: v3(0.0, 1.0, 0.0),
+        d: v3(0.0, 0.0, 1.0),
+    };
+    let along: f64 = 0.516;
+    let radius = (1.0 - along * along).sqrt();
+    let circle = Curve3::circle(
+        p3(p, 0.0, along),
+        ball.d,
+        geom_core::Size::fixture(radius),
+        v3(0.5_f64.cos(), -(0.5_f64.sin()), 0.0),
+    );
+    let arc = edge(circle, 0.0, 1.0, 0, 1);
+    let [from, to] = [arc.traversal_start(), arc.traversal_ends().1];
+    let back = ball.arc(unit(to - ball.c), unit(from - ball.c), 0.0, (1, 0));
+    let loops = state_vertex_points(vec![arc, back], vec![from, to]).expect("a vertex per edge");
+    let surface = Surface::Sphere {
+        frame: geom::Frame::new(ball.c, ball.x, ball.y),
+        radius: geom::Radius::new(ball.r, wide_band()).expect("positive on the wide band"),
+    };
+    (surface, vec![loops])
+}
+
 /// **A vertex put on an edge of a boundary that stands off its sphere moves
 /// nothing** (`[geom-brep.face-anchored.strip]`): each edge cut in two on its
 /// own carrier, at a point that is its own stored one, to a millionth of what
@@ -845,10 +927,15 @@ fn dump_for_the_mpmath_oracle() {
     let v = |x: f64, y: f64, z: f64| format!("[{x:?},{y:?},{z:?}]");
     let p = |q: Point3<f64>| v(q.x, q.y, q.z);
     let w = |q: Vec3<f64>| v(q.x, q.y, q.z);
-    let both = |face| [(face, FaceSense::ALONG), (face, FaceSense::AGAINST)];
-    for (face, sense) in faces().into_iter().flat_map(both) {
+    let both = |face: (String, Record, Band)| {
+        [(face.clone(), FaceSense::ALONG), (face, FaceSense::AGAINST)]
+    };
+    let stated = faces().into_iter().map(|face| {
         let (shape, r, placed) = face;
-        let mut record = Ball::new(r, placed).record(shape);
+        (what(face), Ball::new(r, placed).record(shape), band())
+    });
+    let moved = MOVED.map(|(p, _)| (format!("moved {p:e}"), moved_segment(p), wide_band()));
+    for ((name, mut record, band), sense) in stated.chain(moved).flat_map(both) {
         if !sense.same_sense() {
             record.1 = backwards(&record.1);
         }
@@ -880,11 +967,11 @@ fn dump_for_the_mpmath_oracle() {
             })
             .collect();
         let anchor = loops_anchor(loops).unwrap();
-        let (s, flux, area) = read_as(&record, sense);
-        let i = interval_read(&record, sense);
+        let (s, flux, area) = read_in(&record, sense, band);
+        let i = interval_read_in(&record, sense, band);
         println!(
             "SPHDUMP {{\"name\":{:?},\"along\":{},\"c\":{},\"R\":{:?},\"loops\":{:?},\"arcs\":[{}],\"lever\":{},\"offset\":{},\"shape\":{s:?},\"flux\":{flux:?},\"area\":{area:?},\"iflux\":[{:?},{:?}],\"iarea\":[{:?},{:?}]}}",
-            what(face),
+            name,
             sense.same_sense(),
             p(frame.origin()),
             radius.size().get(),

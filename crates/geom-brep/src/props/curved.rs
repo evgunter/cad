@@ -5690,8 +5690,8 @@ struct SphereMissed<T> {
     gauss: T,
 }
 
-/// `(s/(r − 3s))²` for a length `s` and a radius `r`, the unit in which
-/// [`SphereMissed`] is bounded. The divisor holds the powers of `1 + 2s/r`
+/// `(s/(r − 3s))²` for a length `s` and a radius `r`, the unit in which a
+/// turning's [`SphereMissed`] is bounded. The divisor holds the powers of `1 + 2s/r`
 /// that a bound takes from the distances along an arc; where it reaches
 /// zero there is no bound.
 fn second_order<T: Real>(s: T, r: T) -> T {
@@ -5845,8 +5845,37 @@ impl<T: Real> ArcPlane<T> {
     /// length over the radius, and the thirds' chords sum to the arc's.
     fn carried(&self, third: T) -> T {
         let quarter = T::from_f64(0.25);
-        let bow = self.fit * (third * T::from_f64(0.5)).sin().powi(2);
+        let bow = self.bow(third);
         self.moment * bow / (T::one() - bow).max(quarter)
+    }
+
+    /// `|chord|²/4R′²` for the chord of a third of the arc: at most `¾`.
+    fn bow(&self, third: T) -> T {
+        self.fit * (third * T::from_f64(0.5)).sin().powi(2)
+    }
+
+    /// **What its readings leave out of a loop's**, a bound on each
+    /// ([`SphereMissed`]), the arc turning `third` three times over.
+    ///
+    /// - The segments' solid angle is `∫z/|x|³` over them, flat, `z` their
+    ///   plane's offset, whose second rate across the plane is at most
+    ///   `4.14/|x|⁴`. Half of it, over the segments' area at their nearest to
+    ///   the centre, the thirds' chords' middles, is left out of the fan.
+    /// - In radii the geodesic curvature is `d·r/(r² − (off·ê′)²)` a radian,
+    ///   with `r² = 1 + off² + 2·off·ê·ρ/R′` and `ê` the circle's own
+    ///   direction. That is off its first order by at most
+    ///   `|d|·(off/(1 − 3·off))²`.
+    fn missed(&self, third: T) -> SphereMissed<T> {
+        let three = T::from_f64(3.0);
+        let off = self.off.norm();
+        let reach = self.reach_sq.sqrt();
+        let area = self.fit * self.reach_sq * third.less_sin() * (three * T::from_f64(0.5));
+        let nearest = reach * (T::one() - self.bow(third)).max(T::from_f64(0.25)).sqrt();
+        let clear = (nearest - off).max(T::zero());
+        SphereMissed {
+            fan: T::from_f64(2.07) * off.powi(2) * area / clear.powi(4),
+            gauss: self.offset.abs() * second_order(off, reach) * three * third,
+        }
     }
 }
 
@@ -5903,17 +5932,10 @@ fn sphere_loops<T: Decide>(
 /// they leave out is of the second order in the axes' offsets and the
 /// junctions' gaps:
 ///
-/// - with `τ` the offset over `R′`, the arc's curvature is
-///   `d·r/(r² − (off·ê′)²)` a radian, `r² = 1 + τ² + 2ρ/R′·off·ê` in radii
-///   and `ê` the circle's own direction, which is off its first order by at
-///   most `3τ²/(1 − 3τ)²`;
-/// - the segment that a third of the arc cuts off is off its first order by
-///   at most `τ²/2` of its solid angle's second rate, `2·∮|dx|/|x|³` over the
-///   third and its chord, which stands no nearer than `R′/2`: together
-///   `9τ²·ρΔt/R′`, over `(1 − 2τ)³`;
-/// - at a junction whose path is `g` long, carrying the departing tangent
-///   along it turns it by at most `(g/R + τ)²` against its reading here, the
-///   path's own triangle included.
+/// - an arc's are bounded at [`ArcPlane::missed`];
+/// - at a junction whose path is `g` long, with the next axis `p` off, carrying the
+///   departing tangent along it turns it by at most `((g + p)/R)²` against its
+///   reading here, the path's own triangle included.
 ///
 /// Verified first: each edge is a circle ON the sphere — its centre
 /// offset parallel to its axis (`SphereFaceRead::CircleOn`) and its
@@ -6045,10 +6067,9 @@ fn sphere_loop_uncusped<T: Decide>(
         } else {
             curvature - k
         };
-        let reach = plane.reach_sq.sqrt();
-        let most = second_order(plane.off.norm(), reach) * span;
-        missed.fan = missed.fan + most * (r_c / reach) * T::from_f64(9.0);
-        missed.gauss = missed.gauss + most * T::from_f64(3.0);
+        let left = plane.missed(arc.third());
+        missed.fan = missed.fan + left.fan;
+        missed.gauss = missed.gauss + left.gauss;
         offs.push(plane.off.norm());
         arcs.push(arc);
     }
