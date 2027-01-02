@@ -87,5 +87,5 @@ The Boolean records such a circle where it glued one of the edge's own faces `Ta
 - an arc, which needs its span split into the runs the face holds, with each end backed;
 - an ellipse, and a circle on a torus or a spline that leaves the plane at an angle;
 - a circle neither of whose faces is glued to the plane, which the confirm reads and no Boolean records;
-- a closed edge in a curved face;
+- a closed edge in a curved face. Until it is recorded, the glue door leaves a touching circle unglued where a seam of one face rides it and the other face is curved (`glue::decided_glue`), so a ball in the hole of a ring whose parallel is on the circle refuses. Glued, its union builds at the right volume, with one vertex on record and tier 3 prime undecided;
 - the search, which finds no curved edge in a face.

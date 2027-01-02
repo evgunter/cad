@@ -131,6 +131,20 @@ fn at_tier_3(
     Some(r)
 }
 
+/// Whether tier 3′ finds one thing alone: a solid whose every corner lies
+/// on the other, which its corners do not place.
+fn only_unplaced<T>(found: &Result<T, Vec<ValidationError>>) -> bool {
+    matches!(
+        found.as_ref().map_err(|e| &e[..]),
+        Err([ValidationError::CensusUndecidable {
+            a: EntityId::Solid(_),
+            b: EntityId::Solid(_),
+            what,
+            ..
+        }]) if what.starts_with("every corner of one lies on")
+    )
+}
+
 fn turned_or_not() -> impl Iterator<Item = (bool, f64)> {
     [(false, 1.0), (true, 1.0), (false, 0.1), (true, 4.0)].into_iter()
 }
@@ -142,6 +156,9 @@ fn turned_or_not() -> impl Iterator<Item = (bool, f64)> {
 /// The ring of one face has one vertex, on the touch. Tier 3′ places a
 /// solid by its corners, and leaves that one unplaced
 /// (`work/censusread/a-solid-with-every-corner-on-another-is-not-placed-by-its-edges.md`).
+/// That is all it finds, so it confirms the touch and every other reading,
+/// and the body is right: the same two operands' common part is decided
+/// empty here, and the same ring with its vertex off the touch passes.
 #[test]
 fn a_donut_on_a_table_unions_with_its_touch_on_record() {
     for (turned, s) in turned_or_not() {
@@ -163,14 +180,7 @@ fn a_donut_on_a_table_unions_with_its_touch_on_record() {
                     };
                     if unplaced {
                         let found = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
-                        assert!(
-                            matches!(
-                                found.as_ref().map_err(|e| &e[..]),
-                                Err([ValidationError::CensusUndecidable { a: EntityId::Solid(_), b: EntityId::Solid(_), what, .. }])
-                                    if what.starts_with("every corner of one lies on")
-                            ),
-                            "{label}: 3′: {found:?}"
-                        );
+                        assert!(only_unplaced(&found), "{label}: 3′: {found:?}");
                     }
                     if !op.contains('∪') {
                         assert_eq!(r.kind, BooleanResultKind::OperandA, "{label}");
@@ -454,13 +464,15 @@ fn a_part_of_a_ring_stands_on_its_rim() {
     }
 }
 
-/// **On a curved face too, a touch along an edge answers as one beside
-/// it**: a ball with an edge on its equator in a bore and in a rod, and a
-/// ball resting in the hole of a ring whose parallel is on the circle.
-/// Each op builds the same volume and stands the same at tier 3 prime, or
-/// refuses, as the pose with that edge elsewhere.
+/// **On a curved face, a touch along an edge refuses, or answers as one
+/// beside it**: a ball with an edge on its equator in a bore and in a rod,
+/// and a ball resting in the hole of a ring whose parallel is on the
+/// circle. The glue door leaves such a circle unglued, since no edge in a
+/// curved face is recorded whole
+/// (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`):
+/// so no union is built here that tier 3′ leaves undecided.
 #[test]
-fn a_touch_on_a_curved_face_answers_as_one_beside_the_edge() {
+fn a_touch_along_an_edge_on_a_curved_face_refuses_typed() {
     type Read = Option<(BooleanResultKind, f64, bool)>;
     let read =
         |label: &str, got: Result<BooleanResult<f64>, BooleanError>| -> Result<Read, String> {
@@ -475,7 +487,8 @@ fn a_touch_on_a_curved_face_answers_as_one_beside_the_edge() {
                 "{label}: tier 3"
             );
             let v = topo::test_support::pinned_volume("the result", &r.body, tol()).volume;
-            let confirmed = topo::validate_pseudomanifold(&r.body, r.contacts(), tol()).is_ok();
+            let found = topo::validate_pseudomanifold(&r.body, r.contacts(), tol());
+            let confirmed = found.is_ok();
             Ok(Some((r.kind, v, confirmed)))
         };
     let belted = || {
@@ -502,6 +515,11 @@ fn a_touch_on_a_curved_face_answers_as_one_beside_the_edge() {
                 [ringed(&[on, on + PI]), ringed(&[on - 1.0, on + 2.0])],
                 ball(2.0, 1.5),
             ),
+            (
+                "resting on a ring of one face",
+                [ringed(&[on]), ringed(&[on - 1.0])],
+                ball(2.0, 1.5),
+            ),
         ] {
             let other = at_rest("the other", other, turned);
             let [edged, beside] = [edged, beside].map(|b| {
@@ -509,26 +527,28 @@ fn a_touch_on_a_curved_face_answers_as_one_beside_the_edge() {
             });
             for ((op, got, _), (_, want, _)) in edged.into_iter().zip(beside) {
                 let label = format!("a ball {name}, turned {turned}, {op}");
-                match (read(&label, got), read(&label, want)) {
-                    (Ok(None), Ok(None)) | (Err(_), Err(_)) => {}
-                    (Ok(Some((kind, v, at))), Ok(Some((kind_b, v_b, at_b)))) => {
-                        assert_eq!((kind, at), (kind_b, at_b), "{label}: the kind and tier 3′");
+                let got = match got {
+                    Err(why) => {
+                        let typed = matches!(
+                            why,
+                            BooleanError::CurvedPierceUnsupported { .. }
+                                | BooleanError::CurvedPierceEscalated { .. }
+                                | BooleanError::CurvedBooleanUnsupported { .. }
+                        );
+                        assert!(typed, "{label}: {why:?}");
+                        continue;
+                    }
+                    got => read(&label, got),
+                };
+                match (got, read(&label, want)) {
+                    (Ok(None), Ok(None)) => {}
+                    (Ok(Some((kind, v, true))), Ok(Some((kind_b, v_b, _)))) => {
+                        assert_eq!(kind, kind_b, "{label}: the kind");
                         assert!((v - v_b).abs() < 1e-9 * v_b, "{label}: {v}, want {v_b}");
                     }
                     (got, want) => panic!("{label}: {got:?}, but beside the edge {want:?}"),
                 }
             }
-        }
-        // The meridian of a ring of one face is a whole circle, and it
-        // touches the ball at its own vertex: no arm reads that
-        // (`work/tang/a-closed-edge-that-touches-a-curved-face-at-its-own-vertex-refuses.md`).
-        let a = at_rest("the ring", ringed(&[on]), turned);
-        let b = at_rest("the ball", ball(2.0, 1.5), turned);
-        for (op, got, _) in every_op_both_orders(&a, &b, (0.0, 0.0, 0.0), tol()) {
-            assert!(
-                matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                "a ball on a ring of one face, turned {turned}, {op}: {got:?}"
-            );
         }
     }
 }

@@ -879,15 +879,18 @@ fn a_band_pose_under_the_tubes_top_reaches_the_donuts_door() {
             // glue door glues the circle (`glue::decided_glue`), and every
             // torus builds through the glue, the donut too, which is
             // seamed on that circle. At the band's edge
-            // the door cannot certify the circle's sag and refuses the
-            // pair typed, every torus alike (`TangencyUnsupported`, C8),
-            // where main stopped at the on-carrier door.
+            // the door cannot certify the circle's sag, or reads the touch
+            // in band, and refuses the pair typed, every torus alike
+            // (`TangencyUnsupported`, C8, or the touch's escalation).
             let zero = band_zero();
             for ((op, door), (_, want)) in doors(t, &p).into_iter().zip(&want) {
                 if delta == zero {
                     assert!(
-                        matches!(&door, Err(e) if e.contains("TangencyUnsupported")),
-                        "δ = {delta}, {name}, {op}: refused at the band's edge, got {door:?}"
+                        &door == want
+                            && matches!(&door, Err(e) if e.contains("TangencyUnsupported")
+                                || e.contains("Escalated") && e.contains("ContactVerifyRead::Touch")),
+                        "δ = {delta}, {name}, {op}: refused at the band's edge, got {door:?}, \
+                         the donut {want:?}"
                     );
                     continue;
                 }
