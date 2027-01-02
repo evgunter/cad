@@ -806,7 +806,10 @@ fn segment<T: Decide>(
     };
     let (xi_p, xi_q) = (along(&p), along(&q));
 
-    let turned = k.dot(p.across.cross(step));
+    // Off the step's part across the axis: along it a needle's ruling runs
+    // many times its radius, which would lever `k`'s own rounding.
+    let rise = step.dot(k);
+    let turned = k.dot(p.across.cross(step - k * rise));
     // Each end's part across `m̂`, and what its distance from the axis is past
     // its part along it: `y²/(ρ + ξ)`, where a difference of the two would be
     // their rounding.
@@ -830,7 +833,7 @@ fn segment<T: Decide>(
     // Its stand at each end along `m̂`, where the distance from the axis
     // runs straight.
     let stands = p.stand + q.stand - bent * cos_a;
-    let climb = step.dot(k) * cos_a + (xi_q - xi_p) * sin_a;
+    let climb = rise * cos_a + (xi_q - xi_p) * sin_a;
     let lean = -frame.foot_radius * sine * stands * half * climb;
 
     let stand = p.stand.abs() + q.stand.abs() + bent * cos_a + path;
@@ -853,11 +856,14 @@ fn segment<T: Decide>(
         } else {
             T::zero()
         };
-    // What its azimuth's spread about its middle's moves the cosine by.
+    // What its azimuth's spread about its middle's moves the cosine by: at
+    // `ρ` from the axis no more than `s/ρ`, where `½ sin α·v² du` is
+    // `½ρ² du/sin α`, and no more than its turn anywhere.
+    let spread = s * swept * n(2.5) / sin_a;
     let swung = if holds_apex {
-        s * swept * n(2.5) / sin_a
+        spread
     } else {
-        most * (frame.radius + sin_a * most * half) * turn.powi(2)
+        spread.min(most * (frame.radius + sin_a * most * half) * turn.powi(2))
     };
     Sums {
         area,

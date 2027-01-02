@@ -30,8 +30,8 @@ the area:
 
 A wall between two rims is as wide since a cone face reads its strip: a
 ruling sweeps the area its stand turns it by, where it counted none before.
-At `k·(p × q)` its swing is read off the same foot: 1.2e-12 of the area with
-the apex at 100 m, 2.9e-10 at 100 km, and 4e-7 on a needle a metre long and a
+At `k·(p × q)` its swing is read off the same foot: 1.9e-12 of the area with
+the apex at 100 m, 1.7e-10 at 100 km, and 3e-9 on a needle a metre long and a
 millimetre across at its rim.
 
 The enclosures hold their references and the `f64` readings miss by under

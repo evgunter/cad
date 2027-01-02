@@ -933,16 +933,22 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
         let area = stored_wall_area(&surface, &edges);
         let nominal = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
         let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
+        // What the coordinates' rounding moves the area by, over it: an ulp at
+        // their reach turns a ruling by that over the wall's radius.
+        let moved = f64::EPSILON * (1.0 + reach / (k * alpha.sin()));
         assert!(
-            (area - nominal).abs() <= 4.0 * f64::EPSILON * nominal * (1.0 + reach / k),
+            (area - nominal).abs() <= 4.0 * moved * nominal,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: the record holds {area:e}, not {nominal:e}"
         );
         let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
             });
+        // A needle's ruling runs `1/sin α` of its radius, and its points' own
+        // ulps turn it by that many.
+        let slack = f64::EPSILON * 16.0_f64.max(2.0 / alpha.sin());
         assert!(
-            (got.area - area).abs() <= 16.0 * f64::EPSILON * area,
+            (got.area - area).abs() <= slack * area,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: area {:e} against {area:e}",
             got.area
         );
@@ -958,14 +964,13 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });
         // The slack is the reference's own rounding. Each ruling sweeps the
-        // area its stored points turn it by, and a millimetre wall a metre
-        // from the origin has its points to an ulp of that metre: 1.7e-12 of
-        // its area.
-        let slack = 16.0 * f64::EPSILON * area;
+        // area its stored points turn it by, so an enclosure of a wall a
+        // thousandth of its distance from the origin is that much wider.
+        let slack = slack * area;
         assert!(
             got.area.lo() <= area + slack
                 && area - slack <= got.area.hi()
-                && got.area.hi() - got.area.lo() <= 4e-12 * area,
+                && got.area.hi() - got.area.lo() <= 1e-12_f64.max(64.0 * moved) * area,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval area {:?} misses {area:e}",
             got.area
         );
