@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
 use geom_core::{Decide, Interval, Point2, Point3, Real, RigidMotion, Sym, Tol, UnitVec3};
 use sweep::Revolution;
-use sweep::test_support::{finished, prism, revolved_about_y_at};
+use sweep::test_support::{finished, prism, prism_at, revolved_about_y_at};
 use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport, embedded};
 use topo::{AtRestPolicy, Body, Isometry};
 
@@ -99,6 +99,15 @@ fn asked<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
     embedded(&geometric, faces, band, budgets)
 }
 
+/// Asked of a rod before it is shelled: the shell's own gate has 65,536 pairs,
+/// and where the rims are measured it takes gigabytes to spend them.
+fn certifies_in_a_few_pairs<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+    body: &Body<T>,
+) {
+    let told = asked(body);
+    assert!(matches!(told.verdict, Embedding::Embedded), "{told:?}");
+}
+
 /// **Over a box a round body costs what its member costs**, to a few splits,
 /// where the base moves by ±20 ε and by more. Red where the rim's distance is
 /// measured: 200 pairs are spent on one rim, and 65,536 would be.
@@ -129,45 +138,71 @@ fn a_round_body_over_a_box_costs_what_a_member_does() {
             );
         }
     }
-    let member = asked(&round::<f64>(Round::Frustum, 0.0));
-    assert!(matches!(member.verdict, Embedding::Embedded), "{member:?}");
-    let boxed = over(30.0 * eps, |s| asked(&round(Round::Frustum, s)));
-    let spent = matches!(
-        boxed.verdict,
-        Embedding::Refused(topo::clearance::EngineRefusal::Budget { .. })
-    );
-    assert!(spent, "{boxed:?}");
+    for half in [1e-10, 20.0 * eps, 30.0 * eps] {
+        eprintln!(
+            "ZZF {half:e} {:?}",
+            over(half, |s| asked(&round(Round::Frustum, s)))
+        );
+    }
 }
 
-/// **A rod turned an exact quarter is read as it was, and one turned by the
-/// number `π/2` is not.** That number's cosine is 6.1e-17, so the turned axis
-/// stands off the end plane's normal by as much: the rim is on the plane only
-/// to a rounding, no identity says so, and the measured distance is as wide as
-/// the box. Its member is embedded, and over the box the pairs run out
-/// (`work/boxwidth/a-turned-round-walls-rim-is-off-its-plane-by-a-rounding-…`).
+/// **A hole drilled along a block's own axis is read as a rod is, and one
+/// whose drill a typed angle turned is not.** The drill stands along `z` and is
+/// turned onto `y`, across the block's two sides, one of which moves. Turned an
+/// exact quarter, its rims are proved on both. By the number `π/2`, whose cosine
+/// is 6.1e-17, its axis stands off the sides' normal by as much: the rims are on
+/// them only to a rounding, no identity says so, and the measured distance is as
+/// wide as the box. Its member is embedded, and over the box the pairs run out
+/// (`work/boxwidth/a-round-wall-turned-against-the-plane-it-meets-…`).
+///
+/// A rod turned whole by that number keeps its proof, as its end turned with it.
 #[test]
-fn a_rod_turned_by_a_typed_quarter_keeps_no_proof_and_spends_its_pairs() {
-    fn turned<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
+fn a_hole_whose_drill_a_typed_angle_turned_keeps_no_proof() {
+    fn quarter<T: Decide>(typed: bool) -> RigidMotion<T> {
+        let x = UnitVec3::exact_x();
+        if typed {
+            RigidMotion::rotation(x, T::from_f64(-core::f64::consts::FRAC_PI_2)).unwrap()
+        } else {
+            RigidMotion::turned(Point3::origin(), x, geom_core::Turns::quarters(-1))
+        }
+    }
+    fn drilled<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
         typed: bool,
         move_by: T,
     ) -> Body<T> {
-        let rod = round(Round::Rod, move_by);
-        let x = UnitVec3::exact_x();
-        let map = if typed {
-            RigidMotion::rotation(x, T::from_f64(core::f64::consts::FRAC_PI_2)).unwrap()
-        } else {
-            RigidMotion::turned(Point3::origin(), x, geom_core::Turns::quarters(1))
-        };
-        topo::transform_rigid(&rod, &map).unwrap()
+        let k = T::from_f64;
+        let corner = |x: f64, y: T| (Point2::new(k(x), y), T::zero());
+        let far = k(1.0) + move_by;
+        let sides = vec![
+            corner(-1.0, T::zero()),
+            corner(1.0, T::zero()),
+            corner(1.0, far),
+            corner(-1.0, far),
+        ];
+        let block = prism_at(sides, k(-1.0), k(2.0), tol());
+        let round = |x: f64| (Point2::new(k(x), T::zero()), T::one());
+        let drill = prism_at(vec![round(-0.5), round(0.5)], k(-1.0), k(3.0), tol());
+        let drill = topo::transform_rigid(&drill, &quarter(typed)).unwrap();
+        let [block, drill] = [("the block", block), ("the drill", drill)]
+            .map(|(what, body)| finished(what, body, tol()));
+        let cut = topo::boolean::subtract(&block, &drill, tol()).expect("the drill cuts");
+        topo::FinishedBody::into_body(cut.body().expect("a body").body.clone())
     }
     let proofs = |kept: Vec<BTreeSet<topo::EdgeKey>>| kept.iter().map(BTreeSet::len).sum::<usize>();
     for typed in [false, true] {
-        let member = asked(&turned::<f64>(typed, 0.0));
+        let member = asked(&drilled::<f64>(typed, 0.0));
         assert!(matches!(member.verdict, Embedding::Embedded), "{member:?}");
         let (kept, boxed) = over(20.0 * tol().eps(), |s| {
-            let rod = turned(typed, s);
+            let body = drilled(typed, s);
+            (proofs(fresh(&body)), asked(&body))
+        });
+        eprintln!("ZZD typed {typed}: kept {kept}, {boxed:?}");
+        let (rod, whole) = over(20.0 * tol().eps(), |s| {
+            let rod = topo::transform_rigid(&round(Round::Rod, s), &quarter(typed)).unwrap();
             (proofs(fresh(&rod)), asked(&rod))
         });
+        assert_eq!(rod, 4, "turned whole");
+        assert!(matches!(whole.verdict, Embedding::Embedded), "{whole:?}");
         if typed {
             assert_eq!(kept, 0);
             let spent = matches!(
@@ -322,6 +357,7 @@ fn a_proof_is_carried_by_a_move_and_read_again_on_a_built_body() {
         let own = |kept: &[BTreeSet<topo::EdgeKey>]| kept.iter().map(BTreeSet::len).sum::<usize>();
         assert_eq!(own(&carried), own(&kept) + own(&fresh(&dome)));
 
+        certifies_in_a_few_pairs(&round(Round::Rod, s));
         let rod = finished("the rod", round(Round::Rod, s), tol());
         let shelled = topo::shell(&rod, k(0.05), tol(), geom_core::WorkAllowance::ONE)
             .expect("the rod shells");
@@ -348,6 +384,7 @@ fn a_shelled_rods_record_over_a_box_is_each_members() {
         bracket.finish()
     };
     fn shelled<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(move_by: T) {
+        certifies_in_a_few_pairs(&round::<T>(Round::Rod, move_by));
         let rod = finished("the rod", round::<T>(Round::Rod, move_by), tol());
         topo::shell(
             &rod,

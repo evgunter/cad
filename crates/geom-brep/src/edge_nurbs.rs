@@ -4588,9 +4588,10 @@ mod tests {
     /// against the plane that moves with it, is proved. The plane stood off by
     /// half of ε, by 3 ε, by 30 ε or by one part in 2⁶⁰ is not, whichever
     /// side of the band the distance is on, nor is the plane that stays while
-    /// the rim moves, though one member's rim is on it. Nor is a plane whose
-    /// height is the square of a root that some member has not, though the form
-    /// cancels. No other scalar proves any, and the asking leaves nothing on the record.
+    /// the rim moves, though one member's rim is on it. Nor is a plane that
+    /// it touches at the parameter asked, as the parameter is free. Nor is a
+    /// height that is a root or a quotient that some member has not, though the
+    /// form cancels. No other scalar proves any, and the asking leaves nothing on the record.
     #[test]
     fn an_image_is_proved_on_a_surface_only_where_it_is_on_it_at_every_member() {
         use geom_core::sym::{ParamSymbol, SymRules, with_session_rules};
@@ -4617,6 +4618,34 @@ mod tests {
             assert!(!asked(z, S::from_f64(0.75)), "the plane that stays");
             let rooted = S::from_f64(0.75) + s.sqrt().powi(2);
             assert!(!asked(z, rooted), "a plane that some member has not");
+            // Each form cancels, and neither height is a real number at every
+            // member. No such row can be minted, so it is written here.
+            for (what, height) in [("a root", s.sqrt()), ("a pole", S::one() / s)] {
+                let (wall, _) = rim_on_its_wall(z);
+                let o = S::zero();
+                let (c, a, b, l) = (height, o, o, o);
+                let (u, v) = (
+                    crate::Channel::Angle {
+                        phase: o,
+                        winding: 1,
+                    },
+                    crate::Channel::Free { c, a, b, l },
+                );
+                let row = crate::Pcurve::Harmonic { u, v };
+                let at = S::from_f64(0.25);
+                let told = image_is_on(&row, &wall, &level(height), at, band());
+                assert!(!told, "{what}");
+            }
+            // The rim touches this plane at the parameter asked, and there alone.
+            let (wall, row) = rim_on_its_wall(z);
+            let touched = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(S::from_f64(0.5), S::zero(), z),
+                    Vec3::unit_x(),
+                    Vec3::unit_y(),
+                ),
+            };
+            assert!(!image_is_on(&row, &wall, &touched, S::zero(), band()));
         });
         assert!(counts.symbolic > 0, "{counts:?}");
         assert!(!asked(0.75_f64, 0.75));

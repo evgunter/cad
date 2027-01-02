@@ -29842,22 +29842,28 @@ fn reaches(p: &Piece<'_>, end: Point2<Interval>) -> bool {
 ///
 /// `None` where an edge of the zero has no such proof, a distance that is
 /// bounded and not nothing among them, and for a zero that is
-/// no side or curve of the edges themselves: a corner, a side that may run on
-/// past them, or a curve read on past its vertex or along the next edge is
-/// read by its distance alone.
+/// no side of the edges themselves: a corner, a side that may run on past them
+/// ([`Along::on_edges`]), and a curve, whose [`Along`] may name one of the two
+/// arcs it is read over ([`OnShared::Both`]), are read by their distance alone.
 fn proved_on_its_surface(held: &BTreeMap<EdgeKey, f64>, p: &Presented<'_>) -> Option<Side> {
-    let (side, along) = match &p.zero {
-        Zero::Side(s, a) if a.on_edges => (*s, a),
-        Zero::Curve(s, c) if c.past.is_none() && c.run.is_none() => (*s, &c.along),
-        _ => return None,
+    let Zero::Side(side, along) = &p.zero else {
+        return None;
     };
-    (along.vertex.is_none()
+    (along.on_edges
+        && along.vertex.is_none()
         && !along.edges.is_empty()
         && along.edges.iter().all(|e| held.get(e) == Some(&0.0)))
-    .then_some(side)
+    .then_some(*side)
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
+///
+/// The carrier arm takes a piece's zero from the first of these that shows it:
+/// the separator's value read along it ([`sign_on`]), or a row's by its edge's
+/// bounded distance ([`edges_on_its_surface`]); a bound on a spline wall's row
+/// against a plane ([`wall_row`]); and tier 3's proof that the edge's image is
+/// on the separator ([`proved_on_its_surface`]). The rate across the zero is
+/// read in each alike.
 fn first_order(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -92692,10 +92698,10 @@ mod torus_carrier_rows {
     }
 
     /// **A proof speaks for the zero of its own edges, and only while the
-    /// zero is on them** ([`proved_on_its_surface`]): for a side or a curve
-    /// on them, and for none that lists another edge beside them, or one that is
-    /// held at a distance, that lies on their line past them, that runs on past them, or that is a corner of
-    /// them. Red if any of those is told zero: past an edge's end the face
+    /// zero is on them** ([`proved_on_its_surface`]): for a side on them, and
+    /// for none that lists another edge beside them, or one that is
+    /// held at a distance, that lies on their line past them, that runs on past them, that is a corner of them, or
+    /// that is a curve. Red if any of those is told zero: past an edge's end the face
     /// goes on along another curve, whose image nothing proved.
     #[test]
     fn a_proof_speaks_for_no_zero_that_leaves_its_own_edges() {
@@ -92737,22 +92743,12 @@ mod torus_carrier_rows {
         assert_eq!(told(Zero::Corner(corner.0, corner.1)), None);
         assert_eq!(told(Zero::None), None);
 
-        let curve = |past: Option<VertexKey>, run: Option<RunOn>, edges: &[EdgeKey]| {
-            let Zero::Curve(side, mut c) = meridian_curve(&meridian, 0.0, 1e-3).zero else {
-                unreachable!("the fixture's zero is a curve")
-            };
-            c.along = along(edges, false);
-            (c.past, c.run) = (past, run);
-            told(Zero::Curve(side, c))
+        // A curve may be read over a second shared arc that it does not name.
+        let Zero::Curve(side, mut c) = meridian_curve(&meridian, 0.0, 1e-3).zero else {
+            unreachable!("the fixture's zero is a curve")
         };
-        let on = Some(RunOn {
-            edge: next,
-            end: End::Start,
-        });
-        assert_eq!(curve(None, None, &[own]), Some(Side::XLo));
-        assert_eq!(curve(None, None, &[next]), None);
-        assert_eq!(curve(Some(vertex), None, &[own]), None);
-        assert_eq!(curve(None, on, &[own]), None);
+        c.along = along(&[own], true);
+        assert_eq!(told(Zero::Curve(side, c)), None);
     }
 
     /// **Item: a face whose zero curve lies off the torus by a few bands

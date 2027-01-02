@@ -3693,6 +3693,8 @@ Flagged, NOT fixed here (dispositions):
     nothing, and the reader of the fact measures the distance as before.
   - What is proved is true of every member, so the reader's answer is each
     member's own.
+  - Data that is no real number at some member proves nothing, though its form
+    cancels: the margin holds the residual's own value, which has no bound there.
   - Its K samples decide nothing, so they are `SampleOutcome::NotShown`
     (`k_stats::search_step`).
 

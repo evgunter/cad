@@ -1,7 +1,7 @@
 ---
-id: a-turned-round-walls-rim-is-off-its-plane-by-a-rounding-so-the-gate-measures-it-over-a-box
+id: a-round-wall-turned-against-the-plane-it-meets-has-its-rim-measured-over-a-box
 kind: issue
-title: Over a box a round wall turned by a typed angle keeps no proof at its rims, so the shell's gate splits them to its budget, past 7 GB
+title: "Over a box a round wall turned by a typed angle against the plane it meets keeps no proof at its rims, so the shell's gate splits them to its budget, past 7 GB"
 status: open
 opened: 2026-12-28
 priority: P1
@@ -23,12 +23,14 @@ the wall is presented by a side on the rim, and the zero of that side is what
 does not show: the case of the straight rod, which tier 3's proof settles
 (`topo::Tier3Facts::on_surface`).
 
-**Why these keep no proof.** The cosine of the number π/2 is 6.1e-17 and not
-zero. So the axis stands 6.1e-17 off the plane's normal, the rim is a circle that
-leaves the plane by up to 1.3e-17 m, and that is no identity:
-`geom_brep::image_is_on` answers `false`. A wall turned by any typed angle is
-alike. An exact quarter turn keeps the proof. Both are pinned as they stand by
-`sweep`'s `a_rod_turned_by_a_typed_quarter_keeps_no_proof_and_spends_its_pairs`.
+**Why these keep no proof.** The drill is turned and the block is not. The cosine
+of the number π/2 is 6.1e-17 and not zero. So the drill's axis stands 6.1e-17 off
+the plane's normal, the rim is a circle that leaves the plane by up to 1.3e-17 m,
+and that is no identity: `geom_brep::image_is_on` answers `false`. Any typed
+angle between a round wall and the plane it meets is alike. Turned by an exact
+quarter the drill's rims are proved, and so are those of a round body turned
+whole, by any angle, as its ends turn with it. All are pinned as they stand by
+`sweep`'s `a_hole_whose_drill_a_typed_angle_turned_keeps_no_proof`.
 
 **A lead, not tried.** What moves with the box still cancels: the distance is a
 rounding at every member, and the gate reads it 4e-7 wide because it takes the
