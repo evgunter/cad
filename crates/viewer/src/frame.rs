@@ -861,6 +861,8 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
+        | SessionOp::SetThreadSize { .. }
+        | SessionOp::DeclareThreadSize { .. }
         | SessionOp::DeclareVar { .. }
         | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }

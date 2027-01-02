@@ -402,6 +402,8 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
+        | SessionOp::SetThreadSize { .. }
+        | SessionOp::DeclareThreadSize { .. }
         | SessionOp::DeclareVar { .. }
         | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }

@@ -1420,7 +1420,7 @@ fn a_source_whose_body_was_deleted_says_so_on_its_row() {
 #[test]
 fn the_pane_says_what_a_threads_size_is() {
     use pncad::document::{ThreadName, ThreadSize, ThreadTable};
-    use viewer::props::threads_rows;
+    use viewer::sizes::threads_rows;
     let tol = Tol::witness();
     let row = |name: &str| ThreadSize::Row(ThreadName::new(name).expect("a name"));
     let mm =

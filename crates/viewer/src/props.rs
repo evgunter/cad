@@ -1405,7 +1405,7 @@ pub(crate) fn formula_row(
 /// over some members. The cost is the evaluator's own per member, paid
 /// only while such a node is selected; a frame that cannot afford it is
 /// a cache over the evaluation, not a cap here.
-fn reading(
+pub(crate) fn reading(
     doc: &Doc<ProfileProgram>,
     expr: &ExprTree<impl LeafSet>,
     dimension: Dimension,
@@ -2102,84 +2102,6 @@ pub struct SourceRow {
     pub body: String,
     /// The placements reading it.
     pub copies: usize,
-}
-
-/// **A table of threads or a thread's size**, as the variables pane lists
-/// it: what it is, in words. The pane shows it and edits neither.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ThreadsRow {
-    /// The variable.
-    pub var: VarId,
-    /// Its name.
-    pub label: SpokenVar,
-    /// What it is: `23 threads, M1.6 to M24`; `M6 of threads: diameter
-    /// 6 mm, pitch 1 mm`, or in place of the lengths why it has none.
-    pub said: String,
-}
-
-/// Every table of threads and every thread's size, declaration order.
-pub fn threads_rows(doc: &Doc<ProfileProgram>) -> Vec<ThreadsRow> {
-    doc.var_ids()
-        .iter()
-        .filter_map(|&var| {
-            let def = doc.var(var)?.def();
-            let said = match (def.threads(), def.size()) {
-                (Some(table), _) => table_said(table),
-                (None, Some(def)) => size_said(doc, var, def),
-                (None, None) => return None,
-            };
-            Some(ThreadsRow {
-                var,
-                label: doc.spoken_var(var),
-                said,
-            })
-        })
-        .collect()
-}
-
-/// A table of threads in words.
-fn table_said(table: &pncad::document::ThreadTable) -> String {
-    match table.rows() {
-        [] => "no threads".to_owned(),
-        [one] => format!("1 thread, {}", one.name),
-        [first, .., last] => {
-            format!(
-                "{} threads, {} to {}",
-                table.rows().len(),
-                first.name,
-                last.name
-            )
-        }
-    }
-}
-
-/// The size `var`, defined by `def`, in words.
-fn size_said(doc: &Doc<ProfileProgram>, var: VarId, def: &pncad::document::SizeDef) -> String {
-    use pncad::document::{ThreadLength, ThreadSize};
-    let table = variable_label(doc, def.table());
-    let row = match def.size() {
-        ThreadSize::Row(name) => name,
-        ThreadSize::Written { diameter, pitch } => {
-            let (diameter, pitch) = (shown_formula(doc, diameter), shown_formula(doc, pitch));
-            return format!("diameter {diameter}, pitch {pitch}, of {table}");
-        }
-    };
-    let read = Expr::size_length(var, ThreadLength::Pitch);
-    let held = doc.var(def.table()).and_then(|held| held.def().threads());
-    let lengths = match evaluated(&read, Dimension::Length, doc.nominal_env()) {
-        Err(fault) => {
-            let speaker = pncad::document::Speaker::of(doc);
-            crate::nodes::said_in(doc, &pncad::document::Said(&fault, speaker).sentence())
-        }
-        Ok(_) => held
-            .and_then(|table| table.row(row))
-            .map_or_else(String::new, |row| {
-                let [diameter, pitch] = [row.diameter, row.pitch]
-                    .map(|length| shown_text(Some(length.unit().def()), length.meters()));
-                format!("diameter {diameter}, pitch {pitch}")
-            }),
-    };
-    format!("{row} of {table}: {lengths}")
 }
 
 /// Every NAMED source, declaration order: an anonymous one is its

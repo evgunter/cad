@@ -56,6 +56,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use pncad::document::ThreadSize;
 use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
@@ -95,6 +96,7 @@ use crate::parts::{self, PartFiles};
 use crate::pickcache;
 use crate::platform::Folders;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue};
+use crate::sizes::{LengthEntry, SizeTo};
 use crate::sketch;
 use crate::spaces::Stands;
 
@@ -366,6 +368,68 @@ fn variable_definition(
             fresh: Vec::new(),
         })
     })
+}
+
+/// **The edit that makes the size `var` what `to` says**; `None` where it
+/// is that already.
+///
+/// A number over a number that the size holds is written into the variable
+/// that holds it, so its unit stays. Any other entry defines the size
+/// again, and the length that was not typed keeps its own variable.
+fn thread_size_edit(
+    doc: &Doc<ProfileProgram>,
+    notation: Notation,
+    var: VarId,
+    to: SizeTo,
+) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
+    let Some(def) = doc.var(var).and_then(|held| held.def().size()) else {
+        return Err(Refusal::NoSuchVariable(var));
+    };
+    let out = || {
+        crate::sizes::written_out(doc, var, def).map_err(|source| Refusal::ConstantRefused {
+            var: doc.spoken_var(var),
+            source,
+        })
+    };
+    let dimension = |fault| Refusal::Edit(Box::new(EditError::Dimension(fault)));
+    let size = match to {
+        SizeTo::Row(name) if matches!(def.size(), ThreadSize::Row(held) if *held == name) => {
+            return Ok(None);
+        }
+        SizeTo::Row(name) => ThreadSize::Row(name),
+        SizeTo::WrittenOut if matches!(def.size(), ThreadSize::Written { .. }) => return Ok(None),
+        SizeTo::WrittenOut => out()?,
+        SizeTo::Length {
+            which,
+            by: LengthEntry::Number(metres),
+        } => {
+            let held =
+                (def.size().written(which)).and_then(|expr| crate::sizes::held_number(doc, expr));
+            if let Some(held) = held {
+                return Ok(Some(props::variable_edit(
+                    held,
+                    SlotValue::Continuous(metres),
+                )));
+            }
+            let by = props::WorkingNotation::length_literal(notation, metres).map_err(dimension)?;
+            crate::sizes::with_length(out()?, which, by).map_err(dimension)?
+        }
+        SizeTo::Length {
+            which,
+            by: LengthEntry::Text(text),
+        } => {
+            if let Some(fault) = props::number_fault(Dimension::Length, &text) {
+                return Err(Refusal::Dimension(fault));
+            }
+            let by = parse_text(doc, &text)?;
+            crate::sizes::with_length(out()?, which, by).map_err(dimension)?
+        }
+    };
+    Ok(Some(DocEdit::DefineVar {
+        var: var.into(),
+        def: pncad::document::VarDecl::size(def.table(), size),
+        fresh: Vec::new(),
+    }))
 }
 
 /// **A profile editor's program with every unmoved argument of every
@@ -4490,6 +4554,20 @@ impl DocSession {
             SessionOp::Recount { recount } => self.recount(&recount),
             SessionOp::SetVariableUnit { var, unit } => self.set_variable_unit(var, unit),
             SessionOp::SetVariableText { var, text } => self.set_variable_text(var, &text),
+            SessionOp::SetThreadSize { var, to } => {
+                match thread_size_edit(self.committed_doc(), self.notation, var, to) {
+                    Ok(Some(edit)) => self.commit_written(edit),
+                    Ok(None) => OpOutcome::default(),
+                    Err(refusal) => OpOutcome::refused(refusal),
+                }
+            }
+            SessionOp::DeclareThreadSize { name, table, row } => {
+                let declared = crate::sizes::declared(self.committed_doc(), &name, table, &row);
+                let edits = (declared.into_iter())
+                    .map(|(name, def)| DocEdit::DeclareVar { name, def })
+                    .collect();
+                self.commit_action(edits)
+            }
             SessionOp::DeclareVar { name, value } => self.declare_var(name, value),
             SessionOp::DeclareInto { name, value, entry } => {
                 match self.stage_declared_into(&name, value, &entry) {
@@ -5379,6 +5457,24 @@ impl DocSession {
         }
     }
 
+    /// Why [`SessionOp::SetThreadSize`] would refuse `text` at the length
+    /// `which` of the size `var` now.
+    pub(crate) fn size_text_refusal(
+        &self,
+        var: VarId,
+        which: pncad::document::ThreadLength,
+        text: &str,
+    ) -> Option<Refusal> {
+        let by = LengthEntry::Text(text.to_owned());
+        let doc = self.committed_doc();
+        match thread_size_edit(doc, self.notation, var, SizeTo::Length { which, by }) {
+            Ok(edit) => apply(doc, &edit?, self.tol)
+                .err()
+                .map(|error| Refusal::Edit(Box::new(error))),
+            Err(refusal) => Some(refusal),
+        }
+    }
+
     /// Why [`SessionOp::SetVariableText`] would refuse `text` at `var`
     /// now: the op's own edits, judged and not recorded.
     pub(crate) fn variable_text_refusal(&self, var: VarId, text: &str) -> Option<Refusal> {
@@ -5534,6 +5630,15 @@ impl DocSession {
                 };
                 run.apply(edit).map_err(refused)?;
             }
+            NamingEntry::SizeLength { var, which, text } => {
+                let to = SizeTo::Length {
+                    which: *which,
+                    by: LengthEntry::Text(text.clone()),
+                };
+                if let Some(edit) = thread_size_edit(run.doc(), self.notation, *var, to)? {
+                    run.apply(edit).map_err(refused)?;
+                }
+            }
             NamingEntry::Bundle {
                 placement,
                 base,
@@ -5592,8 +5697,13 @@ impl DocSession {
             {
                 return Err(Refusal::Edit(Box::new(refusal)));
             }
-            let Some(dimension) = held.kind().dimension() else {
-                unreachable!("a free, defined or index variable reads at a dimension")
+            let dimension = match held.kind() {
+                // A drag over a length of it that is a formula, which the
+                // value door refuses.
+                pncad::document::VarKind::ThreadSize => Dimension::Length,
+                kind => kind.dimension().unwrap_or_else(|| {
+                    unreachable!("a free, defined or index variable reads at a dimension")
+                }),
             };
             Ok(GestureTarget::Variable { var, dimension })
         })

@@ -17,7 +17,7 @@ use std::sync::{Arc, Weak};
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopEntry, Node,
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
-    SweepMotion, VarId, VarName, slot_admits,
+    SweepMotion, ThreadLength, ThreadName, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
@@ -35,6 +35,7 @@ use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
+use crate::sizes::{LengthEntry, SizeTo};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
 use crate::tools::{Edited, ToolKind, Tools, Way};
 
@@ -125,7 +126,14 @@ pub(crate) struct Drafts {
     /// The text a variable's row refused, as [`Self::values`] is a
     /// slot's: it stands in the row's field until another entry there is
     /// taken or Escape puts back the variable's value.
-    pub(crate) variable_text: Refused<VarId>,
+    /// A thread's size has a field for each of its lengths, and no other.
+    pub(crate) variable_text: Refused<(VarId, Option<ThreadLength>)>,
+    /// Whether the form that declares a thread's size is open.
+    pub(crate) new_size_open: bool,
+    /// Its name field.
+    pub(crate) new_size_name: String,
+    /// The table and the row picked in it; `None` until one is.
+    pub(crate) new_size_row: Option<(Option<VarId>, ThreadName)>,
     /// What the placement editor's number fields hold beside its draft.
     pub(crate) placement_fields: PlacementFields,
     /// The placement whose editor they are typed in, as it was last
@@ -1468,7 +1476,7 @@ pub(crate) struct TypedFor {
     /// The value field holding refused text.
     refused: Vec<RefusedFor>,
     /// The variable whose row holds refused text.
-    variables: Vec<(VarId, String)>,
+    variables: Vec<((VarId, Option<ThreadLength>), String)>,
     /// The placement the editor is on, whose fields hold refused text.
     placed: Option<(RecipeNodeId, String)>,
     /// The node each count holding refused text is of.
@@ -1526,6 +1534,9 @@ impl Default for Drafts {
             new_variable_offer: None,
             reentry: None,
             variable_text: Refused::default(),
+            new_size_open: false,
+            new_size_name: String::new(),
+            new_size_row: None,
             placement_fields: PlacementFields::default(),
             counts: Refused::default(),
             placement_value_door: None,
@@ -1618,6 +1629,13 @@ pub(crate) enum EntryField {
     },
     /// A variable's own row.
     Variable(VarId),
+    /// A length of a thread's size.
+    SizeLength {
+        /// The size.
+        var: VarId,
+        /// Which length.
+        which: ThreadLength,
+    },
     /// A number field of the placement editor on `placement`.
     Placed {
         /// The placement edited.
@@ -1644,7 +1662,18 @@ impl EntryField {
         let slot = op
             .field_entry()
             .map(|(node, slot)| Self::Slot { node, slot });
+        let size = || match op {
+            SessionOp::SetThreadSize {
+                var,
+                to: SizeTo::Length { which, .. },
+            } => Some(Self::SizeLength {
+                var: *var,
+                which: *which,
+            }),
+            _ => None,
+        };
         slot.or_else(|| op.row_entry().map(Self::Variable))
+            .or_else(size)
     }
 }
 
@@ -1660,6 +1689,20 @@ impl Asked {
                 text,
             ),
             SessionOp::SetVariableText { var, text } => (EntryField::Variable(*var), text),
+            SessionOp::SetThreadSize {
+                var,
+                to:
+                    SizeTo::Length {
+                        which,
+                        by: LengthEntry::Text(text),
+                    },
+            } => (
+                EntryField::SizeLength {
+                    var: *var,
+                    which: *which,
+                },
+                text,
+            ),
             _ => return None,
         };
         Some(Self {
@@ -1750,6 +1793,13 @@ impl Drafts {
         self.new_variable_offer = None;
     }
 
+    /// The form that declares a thread's size closes, and its fields go.
+    pub(crate) fn close_new_size(&mut self) {
+        self.new_size_open = false;
+        self.new_size_name.clear();
+        self.new_size_row = None;
+    }
+
     /// **A form whose op the document ACCEPTED comes to rest** — called
     /// once per op a batch performed without a refusal.
     ///
@@ -1790,6 +1840,7 @@ impl Drafts {
         // naming the variable its field still says. Its row edits it
         // from here.
         match op {
+            SessionOp::DeclareThreadSize { .. } => self.close_new_size(),
             SessionOp::DeclareVar { name, .. } | SessionOp::DeclareInto { name, .. }
                 if self.new_variable_open && name.as_str() == self.new_variable_name.trim() =>
             {
@@ -1825,7 +1876,7 @@ impl Drafts {
                 })
                 .collect(),
             variables: (self.variable_text.0.iter())
-                .map(|(at, _)| (*at, var(*at)))
+                .map(|(at, _)| (*at, var(at.0)))
                 .collect(),
             placed: (self.placement_value_door.as_ref()).map(|at| (at.id(), node(at.id()))),
             counts: (self.counts.0.iter())
@@ -1888,9 +1939,14 @@ impl Drafts {
             }
         }
         self.values_moved(&moved);
-        let unlisted = (self.variable_text).take_gone(|at| crate::props::listed(doc, *at));
+        let unlisted = (self.variable_text).take_gone(|(var, length)| match length {
+            None => crate::props::listed(doc, *var),
+            Some(_) => doc
+                .var(*var)
+                .is_some_and(|held| held.def().size().is_some()),
+        });
         for (at, text) in unlisted {
-            if let Some((_, said)) = was.variables.iter().find(|(var, _)| *var == at) {
+            if let Some((_, said)) = was.variables.iter().find(|(of, _)| *of == at) {
                 gone(said.clone(), text, false);
             }
         }
@@ -2265,6 +2321,7 @@ impl Drafts {
             counts,
             new_variable_name,
             new_variable_offer,
+            new_size_name,
             creation_labels,
             new_doc_name,
             // The display δ: a way of looking, as the view's moves are.
@@ -2274,6 +2331,8 @@ impl Drafts {
             // Picks, and which forms are open.
             new_variable_open: _,
             new_variable_dimension: _,
+            new_size_open: _,
+            new_size_row: _,
             trace_gesture: _,
             trace_shown: _,
             pattern_kind: _,
@@ -2322,10 +2381,15 @@ impl Drafts {
                     proposed.as_ref().map_or("", Label::as_str),
                 )
             });
-        let kept = [variable, made, new_doc_name.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|_| goes == Goes::Everything);
+        let kept = [
+            variable,
+            made,
+            new_doc_name.as_deref(),
+            Some(new_size_name.as_str()).filter(|name| !name.is_empty()),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|_| goes == Goes::Everything);
         (values.texts())
             .chain(variable_text.texts())
             .chain([name, rename, label].into_iter().flatten())
@@ -2512,7 +2576,8 @@ impl Drafts {
     pub(crate) fn standing(&self, field: &EntryField) -> Option<&str> {
         match field {
             EntryField::Slot { node, slot } => self.values.text(&(*node, *slot)),
-            EntryField::Variable(var) => self.variable_text.text(var),
+            EntryField::Variable(var) => self.variable_text.text(&(*var, None)),
+            EntryField::SizeLength { var, which } => self.variable_text.text(&(*var, Some(*which))),
             EntryField::Placed { placement, field } => (self.placement_value_door.as_ref())
                 .filter(|edited| edited.id() == *placement)
                 .and_then(|_| self.placement_fields.refused.text(field)),
@@ -2528,7 +2593,10 @@ impl Drafts {
             EntryField::Slot { node, slot } => {
                 self.values.refuse((node, slot), text);
             }
-            EntryField::Variable(var) => self.variable_text.refuse(var, text),
+            EntryField::Variable(var) => self.variable_text.refuse((var, None), text),
+            EntryField::SizeLength { var, which } => {
+                self.variable_text.refuse((var, Some(which)), text);
+            }
             EntryField::Placed { field, .. } => self.placement_fields.refused.refuse(field, text),
         }
     }
@@ -2538,7 +2606,10 @@ impl Drafts {
         let text = self.standing(field)?.to_owned();
         match field {
             EntryField::Slot { node, slot } => self.values.settle(&(*node, *slot)),
-            EntryField::Variable(var) => self.variable_text.settle(var),
+            EntryField::Variable(var) => self.variable_text.settle(&(*var, None)),
+            EntryField::SizeLength { var, which } => {
+                self.variable_text.settle(&(*var, Some(*which)));
+            }
             EntryField::Placed { field, .. } => self.placement_fields.refused.settle(field),
         }
         Some(text)
@@ -2624,6 +2695,8 @@ impl Drafts {
             new_variable_open,
             new_variable_name,
             new_variable_dimension,
+            new_size_open,
+            new_size_name,
             new_doc_name,
             trace_gesture,
             pattern_kind,
@@ -2640,6 +2713,7 @@ impl Drafts {
             new_variable_offer: _,
             reentry: _,
             variable_text: _,
+            new_size_row: _,
             variable_focus: _,
             slot_focus: _,
             step_focus: _,
@@ -2657,6 +2731,8 @@ impl Drafts {
             new_variable_open,
             new_variable_name,
             new_variable_dimension,
+            new_size_open,
+            new_size_name,
             new_doc_name,
             trace_gesture,
             pattern_kind,
@@ -3538,7 +3614,7 @@ mod tests {
                 asked: None,
             }),
             reentry: Some(super::EntryField::Variable(VarId::new(0, 5))),
-            variable_text: super::Refused(vec![(VarId::new(0, 5), "zz".to_owned())]),
+            variable_text: super::Refused(vec![((VarId::new(0, 5), None), "zz".to_owned())]),
             variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
             placement_fields: super::PlacementFields {
                 refused: super::Refused(vec![(
@@ -4241,7 +4317,10 @@ mod tests {
                     drafts.values = super::Refused(vec![((*node, *slot), text)]);
                 }
                 EntryField::Variable(var) => {
-                    drafts.variable_text = super::Refused(vec![(*var, text)]);
+                    drafts.variable_text = super::Refused(vec![((*var, None), text)]);
+                }
+                EntryField::SizeLength { var, which } => {
+                    drafts.variable_text = super::Refused(vec![((*var, Some(*which)), text)]);
                 }
                 EntryField::Placed { placement, field } => {
                     let said = pncad::document::SpokenNode::absent(*placement).into();
@@ -4258,6 +4337,16 @@ mod tests {
             (
                 EntryField::Variable(VarId::new(0, 7)),
                 EntryField::Variable(VarId::new(0, 8)),
+            ),
+            (
+                EntryField::SizeLength {
+                    var: VarId::new(0, 7),
+                    which: pncad::document::ThreadLength::Pitch,
+                },
+                EntryField::SizeLength {
+                    var: VarId::new(0, 7),
+                    which: pncad::document::ThreadLength::Diameter,
+                },
             ),
             (placed(node, value.clone()), placed(other, value.clone())),
             (
