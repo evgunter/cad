@@ -30,6 +30,8 @@ enum SavedDef {
     Pick(Pick),
     Source(crate::BodyRead<VarId>),
     Index(crate::var::Index),
+    Threads(crate::ThreadTable),
+    Size(crate::SizeDef),
     Text(crate::Text),
     Font(SpelledFont),
 }
@@ -48,6 +50,8 @@ impl SavedVar {
             | SavedDef::Pick(_)
             | SavedDef::Source(_)
             | SavedDef::Index(_)
+            | SavedDef::Threads(_)
+            | SavedDef::Size(_)
             | SavedDef::Text(_) => None,
         }
     }
@@ -65,6 +69,8 @@ impl SavedVar {
             SavedDef::Pick(pick) => VarDef::Pick(pick),
             SavedDef::Source(body) => VarDef::Source(body),
             SavedDef::Index(index) => VarDef::Index(index),
+            SavedDef::Threads(table) => VarDef::Threads(table),
+            SavedDef::Size(size) => VarDef::Size(size),
             SavedDef::Text(text) => VarDef::Text(text),
             SavedDef::Font(SpelledFont { reader, file }) => VarDef::Font(Font {
                 reader: text_outlines::ReaderId(reader.0),
@@ -94,7 +100,7 @@ mod tests {
     }
 
     arms![
-        Free, Defined, Output, Select, Pose, Pose2, Pick, Source, Index, Text, Font,
+        Free, Defined, Output, Select, Pose, Pose2, Pick, Source, Index, Threads, Size, Text, Font,
     ];
 
     /// An arm that [`SavedDef`] lacks compiles, and every saved file that

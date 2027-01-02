@@ -49,6 +49,7 @@ pub mod mc;
 pub mod measure;
 pub mod meta;
 pub mod mint;
+pub mod mould;
 pub mod names;
 pub mod node;
 mod opening;
@@ -100,6 +101,7 @@ pub mod letters;
 #[doc(hidden)]
 pub mod test_support;
 mod text;
+pub mod threads;
 pub mod trace;
 mod tree;
 pub mod update;
@@ -179,8 +181,8 @@ pub use spoken::{
 
 pub use expr::{
     AuthoredLeaf, Dimension, DimensionError, EvalError, Expr, ExprPath, ExprTree, LeafSet,
-    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, eval, eval_count, eval_var,
-    eval_var_count, unparse,
+    Quantity, Ratio, Slot, StoredLeaf, UnitSym, Unlowered, VarEnv, VarRead, eval, eval_count,
+    eval_var, eval_var_count, unparse,
 };
 pub use formula::{Formula, FreshFault, LowerFault, NameFault};
 pub use ident::{ContentPin, DocRef, DocumentId, Mispaired};
@@ -281,6 +283,10 @@ pub use step_handle::{
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
 pub use text::{CharId, File, FileHash, Font, ReaderId, Text, TextDecl, TextIdFault};
+pub use threads::{
+    NoThread, SizeDef, ThreadLength, ThreadLengths, ThreadName, ThreadRow, ThreadSize, ThreadTable,
+    ThreadTableFault,
+};
 pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,
