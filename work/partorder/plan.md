@@ -1,7 +1,7 @@
 # PARTORDER: the plan
 
-No orchestrator holds the track. Live state is the tail of
-`work/partorder/log.md` and the item files beside this plan.
+Live state is the tail of `work/partorder/log.md` and the item files beside
+this plan.
 
 The branch prefix is **`partorder/`**. The away-channel tag is
 `(PARTORDER orchestrator)`.
@@ -15,19 +15,23 @@ The branch prefix is **`partorder/`**. The away-channel tag is
 
 ## Order
 
-**Start when PRs 11316, 11337 and 11252 are on main.** They change the records
-that most rows here are read from, and some shapes may build by then. So the
-first act on each row is to run its scene again, in every order of its parts.
+The first act on each row is to run its scene again on main, in every order of
+its parts, since PRs 11316 and 11337 changed the records that most rows are
+read from.
 
-1. Refusals and names that turn on the order, in a union or a cut of a few
-   blocks: `two-grooves-that-meet-end-to-end-refuse-their-corner`,
-   `a-groove-ending-at-a-slot-beside-a-resting-block-refuses-in-one-tool-order`,
-   `a-crossing-of-a-joined-edge-says-enters-or-leaves-by-the-order-of-its-parts`,
-   `a-faces-borders-follow-the-order-of-the-members-and-a-sketchs-first-corner`.
-2. `a-line-across-two-flat-faces-has-no-name-where-their-edge-is-gone`, which
-   refuses in every order.
-3. `a-cell-merged-of-several-is-named-whole-where-one-of-them-is-meant`: a
-   refusal that names the wrong place.
+One lane for each mechanism, all at once. The ids are of rows beside this plan.
+
+| Lane | Branch | Rows | Review |
+|---|---|---|---|
+| a corner held as several, on a plane | `partorder/corner-copies` | `two-grooves-that-meet-end-to-end-refuse-their-corner`, `a-groove-ending-at-a-slot-beside-a-resting-block-refuses-in-one-tool-order` | dual, M: the walls that a corner cites are in every boolean's names |
+| a flat face's walls where several edges run along one line | `partorder/one-line-walls` | `a-faces-borders-follow-the-order-of-the-members-and-a-sketchs-first-corner` | dual, M: as above, for faces |
+| a fold's vertices, read from the finished body | `partorder/vertices-of-the-finished-body` | `a-row-that-a-fold-step-tied-skips-the-reading-of-the-finished-body`, `an-intersects-corner-is-the-first-steps-edge-or-three-seams-by-member-order`, `a-crossing-of-a-joined-edge-says-enters-or-leaves-by-the-order-of-its-parts` | dual, M: renames vertices of unions and intersects |
+| a line across two flat faces | `partorder/line-across-two-faces` | `a-line-across-two-flat-faces-has-no-name-where-their-edge-is-gone` | single, full: it names what refuses |
+| which cell a refusal means | `partorder/the-cell-that-is-meant` | `a-cell-merged-of-several-is-named-whole-where-one-of-them-is-meant`, and the P2 `a-fold-steps-row-that-restates-a-judged-one-is-reported-as-a-second-finding` | single, full: reports, and no names |
+
+`a-balls-common-part-with-a-wedge-keeps-its-seam-at-either-pole-by-operand-order`
+waits for PR 11252, which gives walls of cylinders and cones the rule that a
+ball lacks, in the same code.
 
 ## The bar
 

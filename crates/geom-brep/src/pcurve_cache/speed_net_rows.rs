@@ -13,10 +13,10 @@ use std::sync::Arc;
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
-use super::projected::{FramedCarrier, ProjectedChart};
+use super::projected::{FramedCarrier, NetEnds, ProjectedChart};
 use super::speed_rows::{
-    conic_arc, dominates, projected, projected_charts, sampled, unit_sphere_and_cylinder,
-    unit_torus_and_meridian,
+    conic_arc, dominates, projected, projected_charts, projected_in_pieces, sampled,
+    unit_sphere_and_cylinder, unit_torus_and_meridian,
 };
 use super::*;
 
@@ -650,4 +650,111 @@ fn a_net_that_spends_its_budget_is_bounded_where_its_open_parts_are() {
     let moved = sampled(&image, (0.0, 1.0), 400_000, (true, true));
     assert!(moved.1 > 1e4, "the fast stretch was sampled: {moved:?}");
     dominates("across the core's radius", moved, bound);
+}
+
+/// `image` read as leaving its chart's singular set at its start.
+fn leaving_the_set(mut image: Pcurve<f64>, net: &geom::NurbsCurve3<f64>) -> Pcurve<f64> {
+    let Pcurve::Projected(projected) = &mut image else {
+        unreachable!("a projected image")
+    };
+    let stated = SingularEnds {
+        start: true,
+        end: false,
+    };
+    projected.ends = NetEnds::of(net, stated);
+    image
+}
+
+/// **A held image answers what one read afresh does**, to the bit, on every
+/// chart, and where its start is read on the singular set: over the whole domain, over spans that end inside a part, on a
+/// knot, on a break and at one point, whichever was asked first.
+#[test]
+fn a_held_image_answers_what_one_read_afresh_does() {
+    let net = flat_ring(24);
+    let knot = net.knot_values().values()[7];
+    let spans = [
+        (0.0, 1.0),
+        (0.0, 0.5),
+        (0.13, 0.131),
+        (0.21, 0.83),
+        (knot, 0.9),
+        (knot, knot),
+        (0.3, 0.3),
+        (0.0, 1.0),
+    ];
+    let charts = projected_charts().into_iter();
+    let images = charts.map(|(name, chart, _)| (name, image(chart, &net)));
+    let leaving = leaving_the_set(image(ProjectedChart::Sphere, &net), &net);
+    for (name, image) in images.chain([("leaving the pole", leaving)]) {
+        let Pcurve::Projected(projected) = &image else {
+            unreachable!("a projected image")
+        };
+        for (t0, t1) in spans {
+            assert_eq!(
+                image.speed_bound(t0, t1),
+                super::speed::net_speeds_unheld(projected, (t0, t1)),
+                "{name}, [{t0}, {t1}]"
+            );
+        }
+    }
+}
+
+/// **An image is read once for its numbers, and a span of it once**:
+/// another value of the same bits, on this thread or another, answers
+/// from what is held; a span not asked before is worked out off the held
+/// table; and an image that differs in a control, a weight, a knot, a break,
+/// its chart or an end on the singular set has a table of its own. Red where the table is held on the curve or on
+/// the thread, or where the key leaves a number out.
+#[test]
+fn an_image_is_read_once_for_its_numbers() {
+    // No other row's net, since the tables are the process's.
+    let numbered = |x: f64, weight: f64, knot: f64| {
+        let mut knots = vec![0.0; 4];
+        knots.extend([knot, 0.4, 0.6, 0.7, 0.9]);
+        knots.extend([1.0; 4]);
+        let controls = (0..9)
+            .map(|i| Point3::new(x, 0.1 * f64::from(i), 0.7 - 0.05 * f64::from(i)))
+            .collect();
+        let mut weights = vec![1.0; 9];
+        weights[4] = weight;
+        let kv = KnotVector::clamped(knots, 3).unwrap();
+        Arc::new(geom::NurbsCurve3::new(kv, controls, weights).unwrap())
+    };
+    let net = |x: f64| numbered(x, 0.8, 0.2);
+    let on = |x: f64, chart| image(chart, &net(x));
+    let formed = |image: &Pcurve<f64>, (t0, t1): (f64, f64)| {
+        let before = net_speeds_formed();
+        image.speed_bound(t0, t1).expect("clear of the axis");
+        let after = net_speeds_formed();
+        (after.0 - before.0, after.1 - before.1)
+    };
+    let (sphere, x) = (ProjectedChart::Sphere, 0.612_5);
+    assert_eq!(formed(&on(x, sphere), (0.0, 1.0)), (1, 1), "the first");
+    assert_eq!(formed(&on(x, sphere), (0.0, 1.0)), (0, 0), "an equal image");
+    assert_eq!(formed(&on(x, sphere), (0.1, 0.4)), (0, 1), "another span");
+    let there = std::thread::scope(|s| {
+        s.spawn(|| formed(&on(x, sphere), (0.1, 0.4)))
+            .join()
+            .expect("the thread ends")
+    });
+    assert_eq!(there, (0, 0), "another thread");
+    assert_eq!(formed(&on(0.612_6, sphere), (0.0, 1.0)), (1, 1), "moved");
+    for (what, other) in [
+        ("another weight", numbered(x, 0.81, 0.2)),
+        ("another knot", numbered(x, 0.8, 0.21)),
+    ] {
+        assert_eq!(formed(&image(sphere, &other), (0.0, 1.0)), (1, 1), "{what}");
+    }
+    for (what, chart) in [
+        ("another chart", ProjectedChart::Torus { major: 2.0 }),
+        ("another ring", ProjectedChart::Torus { major: 2.5 }),
+        ("a spheroid", ProjectedChart::Spheroid { unstretch: 2.0 }),
+        ("another", ProjectedChart::Spheroid { unstretch: 2.5 }),
+    ] {
+        assert_eq!(formed(&on(x, chart), (0.0, 1.0)), (1, 1), "{what}");
+    }
+    let leaving = leaving_the_set(on(x, sphere), &net(x));
+    assert_eq!(formed(&leaving, (0.0, 1.0)), (1, 1), "an end on the pole");
+    let halves = projected_in_pieces(sphere, FramedCarrier::Net(net(x)), &[0.0, 0.45, 1.0]);
+    assert_eq!(formed(&halves, (0.0, 1.0)), (1, 1), "another break");
 }

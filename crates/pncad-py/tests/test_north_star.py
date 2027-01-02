@@ -29,7 +29,6 @@ from pncad import (
     AssertionRelation,
     Bulge,
     Center,
-    Cmp,
     CurveKind,
     Doc,
     DocEdit,
@@ -2763,7 +2762,7 @@ class TestBudfillet(unittest.TestCase):
     them — BY DESCRIPTION. The Rust scene scans its own arena through
     two back-pointers because a directly revolved body has no
     selector; from Python the description IS the selector,
-    `select_where(adjacent_kinds(...))`, plus a `plane_distance`
+    `select_where(adjacent_kinds(...))`, plus an `offset`
     station where the description is ambiguous: `(Cylinder, Plane)`
     names the bore's base rim and its top rim both.
 
@@ -2852,7 +2851,7 @@ class TestBudfillet(unittest.TestCase):
             edges,
             [
                 GeomPred.adjacent_kinds(SurfaceKind.Cylinder, SurfaceKind.Plane),
-                GeomPred.plane_distance(floor, Cmp.Approx, Formula.length_in(0, m)),
+                GeomPred.offset(floor, Formula.length_in(0, m)),
             ],
         )
         self.assertEqual(len(base), 1)

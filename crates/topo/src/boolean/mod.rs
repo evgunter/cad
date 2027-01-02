@@ -535,6 +535,14 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a section across its face a hole lies on",
     ),
     (
+        crate::ring_path::RingPathRead::RingSide.erased(),
+        "which side of a cut across its curved face a hole lies on",
+    ),
+    (
+        crate::ring_path::RingPathRead::RingTied.erased(),
+        "whether a hole lies clear of two pieces of its face that have no width",
+    ),
+    (
         crate::rows::SplitFinishRead::ShellSide.erased(),
         "which side of the splitting plane a part lies on",
     ),

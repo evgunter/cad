@@ -88,9 +88,32 @@ the code does instead.
 - The mark on a stackup's row says that the parameter leans the parts, and
   at what lean the measure ends.
 
+- An offset from an edge or a vertex is rejected where it is written, with what
+  can be written in its place: the `min distance` of the two, `from axis of` the
+  edge for its endless line, or the face whose side is meant. The kind is known
+  there, so no geometry is read.
+- `min distance` of two edges, of an edge and a vertex, and `distance` of two
+  vertices: a value where E3 says so, and a clearance's seats take an edge and a
+  vertex elsewhere (`SlotKind::Cleared` takes a body or a face today). `= 0` holds by
+  one pair of points within ε, which the census has found, so it may not wait
+  for a certified sweep: a claim that refuses quiets nothing, and every clearance
+  refuses at `f64` today (`NeedsCertifyingLane`, asked in `eval/wire.rs` before any
+  bound is read; held by `two_picks_of_one_copy_are_two_bodies`). These forms then
+  say the `Meet` of two edges that run on into the material too, which no form
+  says today.
+- `link_reads` goes, and with it the only callers of `Link::lowest_on`
+  outside tests (`work/pointlink/a-links-least-is-asked-of-an-edge-alone.md`).
+- The viewer, from two picks: a face is what is measured from, whichever was
+  picked first. Two edges, or an edge and a vertex, offer `min distance`, and a
+  straight edge offers "from the edge's endless line" beside it, each with its
+  number.
+
 **Not covered**: two large faces that touch over a small overlap, and lean
 by more than ε over each whole face, are found as a contact that no form
-says. Main has this too.
+says. A long edge that leans over a small face is the same: 1 m long, 1 mm of it
+over the face and 2e-9 rad off, its `min offset` is about −2ε at ε 1e-9 (by
+arithmetic). Main has both. An edge or a vertex that touches a cone, a torus or a
+spline has no form either, since E3 carries on no such face.
 
 **Rows it has to carry**: a turned and an extruded disc, alike in verdict,
 number and rate; a chamfered corner; a turned 100 mm flange over a 1 mm

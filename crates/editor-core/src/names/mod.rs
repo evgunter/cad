@@ -79,7 +79,7 @@ pub(crate) use emit_union::{
 };
 pub use geompred::{
     Cmp, CurveKind, CurveKindSet, EdgeTurn, EdgeTurnSet, GeomPred, Lean, LeanSet, LeanUnread,
-    SelectRefusal, SelectionRead, SurfaceKindSet, TurnUnread,
+    OffsetIs, OffsetUnread, SelectRefusal, SelectionRead, SurfaceKindSet, TurnUnread,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{
@@ -106,7 +106,9 @@ pub(crate) use role::{
 };
 pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT};
 pub use role::{VerbatimEdge, verbatim_edge};
-pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
+pub(crate) use role::{
+    edge_line, fragment_tail_start, lines_of_side, name_free_seg, side_line, wrapped_edge,
+};
 pub use select::{
     NamePat, OpGroup, SegPat, SegTag, Selector, Side, TagPat, one_body, select, select_member,
     select_where, select_where_member,
