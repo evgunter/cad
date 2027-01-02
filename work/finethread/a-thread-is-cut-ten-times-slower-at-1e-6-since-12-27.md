@@ -4,7 +4,7 @@ kind: issue
 title: A cut thread is built ten times slower at 1e-6 than it was on 2026-12-27
 status: open
 opened: 2027-01-02
-priority: P2
+priority: P1
 cost: M
 ---
 
