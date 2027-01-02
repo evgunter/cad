@@ -965,3 +965,5 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - 2027-01-02: **PR 12445 (the slow cut at 1e-6)**: the M6 thread cut takes 0.4 s for 18 s. Tier: my own read, since the move of a statement is the describer's own, made earlier. A square cut of twenty turns still costs up to twice what it did on 12-27, filed on FINETHREAD. **Main's lint and a sweep row over the time bar are red since 01-02 10:00Z** (from PRs 12425 and 11883, not ours); `newverbs/main-lint-and-bar` mends both. PR 12418 merges over them.
 
 - 2027-01-02: **PR 12418 merged** (a document claims that a body releases, and that faces have a least draft), with the tour's spring. Its whole gate had ended; lint, `test (sweep)` and `demos (tour + wild)` were red by main's three known rows alone.
+
+- 2027-01-02: **PR 12432 (a thread's size from a table)**: its fix round read, nothing to change; the reviewer rereads how a row's length is known. It merges on that and its gate. **PR 12447** mends main's lint and the sweep row over the bar. **PR 12428 (crest)**: its mends are at f207d9305fb and R1 rereads four. **PR 11527**: its reviewer rereads the mend at 5f91998e9c3.
