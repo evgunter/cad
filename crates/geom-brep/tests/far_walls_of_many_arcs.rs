@@ -4,9 +4,11 @@
 //! the axis `(1, 1, 1)/√3`, each rim or parallel in 1 to 200 arcs.
 //!
 //! - Every wall measures its closed form above the least ε. At the
-//!   least ε (`.config/least-eps`) each that does not is pinned to the refusal it measures, typed by
-//!   its predicate and citing the row that holds it ([`PINS`]); the
-//!   200-arc walls are a row of their own, for their cost.
+//!   least ε (`.config/least-eps`) every one measures at `f64`, whatever
+//!   its arcs, and each that does not at the interval scalar is pinned to
+//!   the refusal it measures, typed by its predicate and citing the row
+//!   that holds it ([`PINS`]); the 200-arc walls are a row of their own,
+//!   for their cost.
 //! - A hand-built wall whose rim does not turn as its ends say refuses
 //!   before the whole-turn decision is asked, typed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -167,161 +169,73 @@ fn close(got: Result<f64, PropsError>, want: f64, what: &str) {
     );
 }
 
-/// The row that holds a carried arc's miss at the interval scalar.
-const CARRIED: &str = "work/nearpoint/a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar.md";
-/// The row that holds the junction and incidence reads beside it.
+/// The row that holds a far wall's junction and incidence reads.
 const BESIDE: &str =
     "work/nearpoint/a-far-walls-junctions-and-ruling-incidence-escalate-at-the-interval-scalar.md";
-/// The row that holds the `f64` rounding of many arcs, summed.
-const ROUNDING: &str = "work/nearpoint/a-legal-far-wall-of-many-arcs-refuses-its-whole-turn-at-f64-on-summed-rounding.md";
 
-/// What a wall answers at the least ε where it does not measure.
-#[derive(Clone, Copy, Debug)]
-enum Pin {
-    /// Escalates on the predicate, held by the row.
-    Escalates(geom_core::Predicate, &'static str),
-    /// Refuses `LoopsWindChart`, held by the row.
-    Winds(&'static str),
-}
-
-/// Every wall that does not measure at the least ε (re-measured there:
-/// five walls pinned at 1e-12 measure at 1.37e-12), by its label and the
-/// scalar, `"f64"` or `"interval"`.
-const PINS: &[(&str, &str, Pin)] = &[
-    (
-        "cylinder patch r 50, 40 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 50, 200 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 213, 6 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 213, 40 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 213, 200 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 410, 6 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 410, 40 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 410, 200 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "cylinder patch r 990, 1 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
+/// Every wall that does not measure at the least ε, by its label and the
+/// scalar, `"f64"` or `"interval"`, with the predicate it escalates on
+/// and the row that holds it.
+const PINS: &[(&str, &str, geom_core::Predicate, &str)] = &[
     (
         "cylinder patch r 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        geom_brep::ChartLoopRead::JunctionClosed.erased(),
+        BESIDE,
     ),
     (
         "cylinder patch r 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        geom_brep::ChartLoopRead::JunctionClosed.erased(),
+        BESIDE,
     ),
     (
         "cylinder patch r 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
-    ),
-    (
-        "torus patch major 100, 6 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 100, 40 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 100, 200 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 300, 1 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 300, 6 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 300, 40 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 300, 200 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
-        "torus patch major 600, 1 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
+        geom_brep::ChartLoopRead::JunctionClosed.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 600, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        geom_brep::ChartLoopRead::JunctionClosed.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 600, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        geom_brep::ChartLoopRead::JunctionClosed.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 600, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        geom_brep::ChartLoopRead::JunctionClosed.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 990, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        geom_brep::MeridianRead::Fit.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        geom_brep::MeridianRead::Fit.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        geom_brep::MeridianRead::Fit.erased(),
+        BESIDE,
     ),
     (
         "torus patch major 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::Fit.erased(), BESIDE),
+        geom_brep::MeridianRead::Fit.erased(),
+        BESIDE,
     ),
 ];
 
@@ -334,7 +248,7 @@ fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
     fn rows<T: Decide + Mid>(arcs: &[usize], bands: bool, scalar: &str, seen: &mut Vec<String>) {
         let mut check = |got: Result<f64, PropsError>, want: f64, what: String| {
             let pin = (eps() <= test_utils::least_eps())
-                .then(|| PINS.iter().find(|(w, s, _)| *w == what && *s == scalar))
+                .then(|| PINS.iter().find(|(w, s, ..)| *w == what && *s == scalar))
                 .flatten();
             seen.push(format!("{what} at {scalar}"));
             match (pin, got) {
@@ -343,12 +257,7 @@ fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
                     "{what} at {scalar}: area {a} against {want}"
                 ),
                 (None, Err(e)) => panic!("{what} at {scalar}: {e:?}"),
-                (Some((_, _, Pin::Winds(row))), got) => assert_eq!(
-                    got,
-                    Err(PropsError::LoopsWindChart),
-                    "{what} at {scalar}, pinned by {row}"
-                ),
-                (Some((_, _, Pin::Escalates(predicate, row))), got) => assert!(
+                (Some((_, _, predicate, row)), got) => assert!(
                     matches!(
                         &got,
                         Err(PropsError::Escalated { cause, .. })
@@ -397,7 +306,7 @@ fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
     let mut seen = Vec::new();
     rows::<f64>(arcs, bands, "f64", &mut seen);
     rows::<geom_core::Interval>(arcs, bands, "interval", &mut seen);
-    for (what, scalar, _) in PINS.iter().filter(|(what, _, _)| pinned(what)) {
+    for (what, scalar, ..) in PINS.iter().filter(|(what, ..)| pinned(what)) {
         assert!(
             seen.contains(&format!("{what} at {scalar}")),
             "the pin {what} at {scalar} names no wall"

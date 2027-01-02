@@ -393,7 +393,7 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
 /// join. A pose whose ends pin meets that rounding
 /// downstream instead refuses untyped
 /// (`an-unresolved-section-carrier-refuses-downstream-untyped-at-1e-12`).
-const AXIAL: [(f64, u8, f64, f64); 16] = [
+const AXIAL: [(f64, u8, f64, f64); 18] = [
     (0.3, 0, 1e-5, 0.5),
     (0.3, 4, 3e-5, 0.3),
     (0.7, 2, 3e-5, 0.3),
@@ -402,6 +402,8 @@ const AXIAL: [(f64, u8, f64, f64); 16] = [
     (0.95, 2, 1e-4, 0.5),
     (0.7, 3, 3e-4, 0.3),
     (0.95, 3, 3e-4, 0.5),
+    (0.95, 1, 6e-5, 0.5),
+    (0.95, 7, 6e-5, 0.5),
     (0.3, 0, 3e-6, 0.5),
     (0.3, 3, 1e-6, 0.5),
     (0.3, 7, 3e-6, 0.5),
@@ -421,11 +423,16 @@ const AXIAL: [(f64, u8, f64, f64); 16] = [
 const MAP_RESIDUAL: [PinnedMargin; 1] = [((0.7, 7, 1e-4, 0.5), (1.9e-12, 2.1e-12))];
 
 /// The [`AXIAL`] poses whose ends join at the least ε and whose result
-/// builds.
-const BUILDS: [(f64, u8, f64, f64); 3] = [
+/// builds. The two at `6e-5` cut a section running `1.7e4` radii along the
+/// axis, so its height at a junction is a small difference of terms whose
+/// ulps pass the junction's slack: each closes on its points' gap, read
+/// before it is enclosed (`geom_brep::ChartLoopRead::JunctionClosed`).
+const BUILDS: [(f64, u8, f64, f64); 5] = [
     (0.7, 3, 3e-4, 0.3),
     (0.95, 2, 1e-4, 0.5),
     (0.95, 3, 3e-4, 0.5),
+    (0.95, 1, 6e-5, 0.5),
+    (0.95, 7, 6e-5, 0.5),
 ];
 
 fn axial_split(
