@@ -127,7 +127,7 @@ type Census = (usize, usize, usize, usize);
 type Want = Option<(Census, [usize; 6])>;
 
 /// **The prism's edge on the wall builds every op undeclared**, but
-/// `t ∖ b` inside one face and on a seam ruling. Two
+/// `t ∖ b` off a seam ruling. Two
 /// poses off the seam rulings (`0.3` and `0.5` rad) and the two seam
 /// rulings themselves (`0` and `π`), each with the edge inside one wall
 /// face (`z ∈ [0.5, 1.5]`) and across the top rim (`z ∈ [1, 3]`).
@@ -142,13 +142,11 @@ type Want = Option<(Census, [usize; 6])>;
 /// Across the rim, the prism's part above `z = H` is `b ∖ t`, and
 /// `t ∖ b` is a notch whose edge runs down the wall from the rim: off a
 /// seam ruling two edges, a slit of the curved wall, which refuses
-/// `CurvedFace` as well. On a seam ruling `t ∖ b` refuses
-/// `CoincidentWedges`, inside and across: its result keeps the seam edge
-/// (180°) and the void's edge along it (270°) on one line, overlapping,
-/// which every tier passed; the material there is two 45° wedges, each
-/// between a void face and the wall. It returns, with the v-e and
-/// edge-edge records it pinned against the ruling, with the re-pairing
-/// (`work/topo/revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet.md`).
+/// `CurvedFace` as well. On a seam ruling `t ∖ b` builds, inside and
+/// across: the material there is two 45° wedges, each between a void face
+/// and the wall, so along the prism's edge the result has two edges, one a
+/// wedge, and the seam's own beyond it. The void's faces are joined to the
+/// wall's along them, one shell.
 #[test]
 fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
     let tol = Tol::witness();
@@ -160,7 +158,10 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
         let on_seam = turn == 0.0 || turn == PI;
         // `[∪, t ∖ b, b ∖ t, ∩]` inside one face, then across the rim. A
         // `t ∖ b` that refuses (below) holds nothing here.
-        let inside: [Want; 4] = [Some(((4, 6, 4, 1), nothing)), None, None, prism];
+        // The seam's edge is two inside the void's span, and one either side.
+        let along = [0, 0, 0, 1, 0, 0];
+        let void = on_seam.then_some(((10, 20, 12, 1), along));
+        let inside: [Want; 4] = [Some(((4, 6, 4, 1), nothing)), void, None, prism];
         // On a seam ruling the prism's edge meets the rim at the tube's
         // own rim vertex, one vertex fewer.
         let rim = if on_seam {
@@ -168,8 +169,9 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
         } else {
             (9, 19, 12, 1)
         };
-        // Off a seam ruling `t ∖ b` refuses (below) and holds nothing here.
-        let across: [Want; 4] = [Some((rim, nothing)), None, prism, prism];
+        // The notch's two wedges part at the rim, a vertex each.
+        let notch = on_seam.then_some(((9, 19, 12, 1), along));
+        let across: [Want; 4] = [Some((rim, nothing)), notch, prism, prism];
         for (extent, z0, h, census, [union, t_less_b, b_less_t, common]) in [
             ("inside", 0.5, 1.0, inside, [tube, tube - AREA, 0.0, AREA]),
             (
@@ -201,19 +203,6 @@ fn a_prism_edge_on_the_tubes_wall_builds_every_op_but_its_parting() {
                             })
                         ),
                         "{label}: {r:?}, not the curved face's refusal"
-                    );
-                    continue;
-                }
-                if on_seam && op == "t ∖ b" {
-                    assert!(
-                        matches!(
-                            r,
-                            Err(BooleanError::CoincidentWedges {
-                                fault: topo::WedgeFault::Overlap { .. },
-                                ..
-                            })
-                        ),
-                        "{label}: {r:?}, not the overlap's refusal"
                     );
                     continue;
                 }

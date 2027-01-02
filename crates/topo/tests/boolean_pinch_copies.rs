@@ -1,8 +1,8 @@
 //! Boolean results whose pieces pinch along one operand edge or at one
-//! operand vertex: on these poses the op's copies of that vertex do not
-//! reach rest as two touching vertices, and the result passes the
-//! pseudomanifold door with its own records (f64 and Interval). Along an
-//! edge, each piece keeps its own wedge: an edge lies between the two
+//! operand vertex: two vertices reach rest on one point key only where a
+//! record ties them, or the edges that end there, and the result passes
+//! the pseudomanifold door with its own records (f64 and Interval). Along
+//! an edge, each piece keeps its own wedge: an edge lies between the two
 //! sheets its piece's material begins and ends at.
 //!
 //! That is not universal: a pinch is one vertex per cone, so a two-run
@@ -178,9 +178,11 @@ fn assert_pinches_pass<
     }
 }
 
-/// At each pinch, one vertex per point: the copies were fused or
-/// killed, or (where two operands meet there) recorded, and then on one
-/// point key with the vertex their record ties them to.
+/// At each pinch, one vertex per cone of the material: the copies were
+/// fused or killed, or are the ends of two recorded edges, or (where two
+/// operands meet there) recorded, on one point key with the vertex their
+/// record ties them to. A pinch over the upper half closes at its foot,
+/// so its line's lower end is one vertex.
 #[test]
 fn pinch_copies_do_not_reach_rest() {
     assert_pinches_pass::<f64>();
@@ -196,7 +198,14 @@ fn pinch_copies_do_not_reach_rest() {
         let recorded: slotmap::SecondaryMap<topo::VertexKey, ()> = r
             .contacts()
             .vertex_vertex()
-            .flat_map(|(a, b)| [(a, ()), (b, ())])
+            .flat_map(|(a, b)| [a, b])
+            .chain(r.contacts().edge_edge().flat_map(|(a, b)| {
+                [a, b].into_iter().flat_map(|e| {
+                    let (from, to) = r.body.edge_vertices(e).unwrap();
+                    [from, to]
+                })
+            }))
+            .map(|v| (v, ()))
             .collect();
         let mut on_key: slotmap::SecondaryMap<topo::PointKey, Vec<_>> =
             slotmap::SecondaryMap::new();
@@ -218,14 +227,15 @@ fn pinch_copies_do_not_reach_rest() {
             Vec::<&topo::VertexKey>::new(),
             "{name}: no two vertices on one point key but those a record ties"
         );
-        // Cross-operand: the L's vertex and the cube's, declared.
-        let expected = 2;
-        assert_eq!(
-            at(&r.body, (1.0, 1.0, 1.0)),
-            expected,
-            "{name}: at (1, 1, 1)"
-        );
-        assert_eq!(at(&r.body, (1.0, 1.0, 0.0)), 1, "{name}: at (1, 1, 0)");
+        for (z, expected) in match name {
+            "reflex_edge_split" | "wedge_on_edge" => [(1.0, 2), (0.0, 2)],
+            "reflex_edge_split_upper" | "wedge_on_edge_upper" => [(1.0, 2), (0.5, 1)],
+            // The L's vertex and the cube's.
+            "reflex_vertex_kiss" => [(1.0, 2), (0.0, 1)],
+            other => panic!("{other}: no counts"),
+        } {
+            assert_eq!(at(&r.body, (1.0, 1.0, z)), expected, "{name}: at z = {z}");
+        }
     }
 }
 

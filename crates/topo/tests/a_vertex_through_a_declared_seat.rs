@@ -1123,8 +1123,7 @@ fn a_piece_touching_the_seats_plate_at_a_line_or_point_rides_its_record() {
         let what = format!("over − edge, {l}");
         let over = [(0.8, 1.2), (-0.2, 0.2), (0.1, 0.3)];
         let r = cut_by_boxes(&seat, &edge, over, |_| ContactRecords::default());
-        // Their edges on the line, and the two pairs of ends.
-        solids_of(&what, r, (2, 12), 0.016, 3);
+        solids_of(&what, r, (2, 12), 0.016, 1);
     }
 }
 

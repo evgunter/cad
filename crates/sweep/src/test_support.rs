@@ -277,12 +277,19 @@ pub fn rod_sliver(tol: Tol) -> Body<f64> {
 pub fn assert_legal_operand(what: &str, body: &Body<f64>, tol: Tol) {
     let body = topo::finish(topo::Built::of(body.clone()), tol)
         .unwrap_or_else(|e| panic!("{what}: the result is no finished body: {e:?}"));
+    assert_unites_with_a_far_brick(what, &body, tol);
+}
+
+/// [`assert_legal_operand`] of a body that touches itself: the finished
+/// body as the boolean left it, with the records of its touches, which a
+/// body finished again without them has none of.
+pub fn assert_unites_with_a_far_brick(what: &str, body: &topo::AtRestBody<f64>, tol: Tol) {
     let far = finished(
         "the far brick",
         brick::<f64>((50.0, 51.0), (50.0, 51.0), (50.0, 51.0), tol),
         tol,
     );
-    if let Err(e) = topo::union(&body, &far, tol) {
+    if let Err(e) = topo::union(body, &far, tol) {
         panic!("{what}: the result is no legal operand: {e:?}");
     }
 }

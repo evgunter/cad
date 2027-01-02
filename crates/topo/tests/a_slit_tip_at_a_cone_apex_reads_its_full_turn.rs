@@ -529,24 +529,24 @@ fn holds(
         Ok(()),
         "{what}: tier 3′"
     );
-    holds_at_tier_3(what, b, (want, region), (cone, slit));
-}
-
-/// [`holds`], without tier 3′.
-fn holds_at_tier_3(
-    what: &str,
-    b: &topo::BooleanBody<f64>,
-    (want, region): (f64, &dyn Fn(Point3<f64>) -> f64),
-    (cone, slit): (u32, bool),
-) {
-    let v = topo::test_support::pinned_volume(what, &b.body, tol()).volume;
-    assert!((v - want).abs() < 1e-9, "{what}: holds {v}, not {want}");
-    assert_eq!(validate_geometric(&b.body, tol()), Ok(()), "{what}: tier 3");
     assert_eq!(
         reads_the_slits_record(what, &b.body, b.contacts(), cone),
         slit,
         "{what}: holds the slit"
     );
+    holds_at_tier_3(what, b, (want, region));
+}
+
+/// Holds `b` to `want` and to `region` at a lattice about the cone, to
+/// tier 3.
+fn holds_at_tier_3(
+    what: &str,
+    b: &topo::BooleanBody<f64>,
+    (want, region): (f64, &dyn Fn(Point3<f64>) -> f64),
+) {
+    let v = topo::test_support::pinned_volume(what, &b.body, tol()).volume;
+    assert!((v - want).abs() < 1e-9, "{what}: holds {v}, not {want}");
+    assert_eq!(validate_geometric(&b.body, tol()), Ok(()), "{what}: tier 3");
     let band = geom_core::Band::linear(tol()).unwrap();
     let n = 8;
     let at = |t: usize, o: f64, lo: f64, w: f64| lo + w * (t as f64 + o) / (n as f64 - 1.0 + 0.37);
@@ -667,7 +667,13 @@ fn a_boolean_through_the_apex_at_the_slits_tip_builds() {
                             .all(|e| matches!(e, topo::ValidationError::CensusUndecidable { .. })),
                         "{what}: tier 3′: {undecided:?}"
                     );
-                    holds_at_tier_3(&what, &b, (want, &region), held);
+                    // The cavity's edge on the ruling lies in the hole's wall.
+                    let rows = b.contacts().rows();
+                    assert!(
+                        matches!(rows, [row] if matches!(row.record.kind(), topo::ContactKind::EdgeFace(..))),
+                        "{what}: {rows:?}"
+                    );
+                    holds_at_tier_3(&what, &b, (want, &region));
                 }
                 Ok(topo::BooleanResult::Body(b)) => holds(&what, &b, (want, &region), held),
                 Err(BooleanError::EdgeInFace {
