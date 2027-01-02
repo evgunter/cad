@@ -593,10 +593,19 @@ pub(crate) fn app_frame(
 }
 
 /// Whether the index attempt for the picture on screen is answered: an
-/// index held, or its refusal. One that is neither is one `sync` has
-/// not asked for yet.
+/// index held for that picture, or its refusal. One that is neither is one
+/// `sync` has not asked for yet. An index held for an earlier picture is
+/// not an answer: a step that changes the picture (a re-pick's preview,
+/// say) leaves the old index held until the worker answers for the new
+/// one, and a row that reads the index on screen in between finds none
+/// (`work/green/a-gated-placement-draft-row-flakes-on-an-unsettled-pick-index.md`).
 pub(crate) fn index_answered(app: &ViewerApp) -> bool {
-    app.picks.index().is_some() || app.picks.error().is_some()
+    let key = app.drawn.key();
+    app.picks.error().is_some()
+        || app
+            .picks
+            .index()
+            .is_some_and(|index| key.is_none() || index.current_for(key.clone()))
 }
 
 /// **Nothing the toolbar's progress read names can change before the
