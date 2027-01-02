@@ -622,7 +622,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
-    super::super::edge_join::singular_at(&sphere, p, band())
+    crate::edge_join::singular_at(&sphere, p, band())
         .map(|_| ())
         .map_err(|diag| {
             BooleanError::JoinUndecided(crate::JoinUndecided {
@@ -722,7 +722,7 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     };
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::squared(Vec3::new(drift, 0.0, 1.0)),
+        dir: geom_core::UnitVec3::along(Vec3::new(drift, 0.0, 1.0)),
     });
     crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
 }
@@ -1420,10 +1420,10 @@ fn seam_bend(sagitta: f64) -> Result<(), BooleanError> {
     )
     .map(|_| ())
     .map_err(|refusal| match refusal {
-        super::super::ops::SeamRefusal::Undecided(escalation) => {
+        crate::describe::SeamRefusal::Undecided(escalation) => {
             super::super::ops::seam_refusal(escalation)
         }
-        mixed @ super::super::ops::SeamRefusal::Mixed(_) => {
+        mixed @ crate::describe::SeamRefusal::Mixed(_) => {
             panic!("a resting cylinder reads smooth at every station, got {mixed:?}")
         }
     })
@@ -2158,6 +2158,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::NonFiniteSectorChord
         | BooleanErrorKind::UnderflowedSectorChord
         | BooleanErrorKind::TangencyUnsupported
+        | BooleanErrorKind::TouchEndsBesideEdge
         | BooleanErrorKind::RimCuspArmUnbuilt
         | BooleanErrorKind::RimOverlapArmUnbuilt
         | BooleanErrorKind::HeldPierceUnbuilt
@@ -2172,6 +2173,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::TouchesItself
         | BooleanErrorKind::SolidsOverlap
         | BooleanErrorKind::JoinedRestUnread
+        | BooleanErrorKind::JoinedTouchUnsettled
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant
@@ -2188,7 +2190,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::EdgeUndescribed
         | BooleanErrorKind::MixedSeam
         | BooleanErrorKind::SeamUnspanned
-        | BooleanErrorKind::SeamKindUnbuilt
         | BooleanErrorKind::JoinCarrierUnsupported
         | BooleanErrorKind::TornComponent
         | BooleanErrorKind::ShellWitnessExhausted
@@ -2199,6 +2200,8 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::PoisonedCarrierDatum
         | BooleanErrorKind::UnrepresentableResult
         | BooleanErrorKind::NonManifoldResult
+        | BooleanErrorKind::RunBetweenVertices
+        | BooleanErrorKind::SelfTouchUnread
         // Nest another module's refusal, whose offers are that module's
         // to execute: this census does not reach them.
         | BooleanErrorKind::CrossingInsertion
@@ -2218,7 +2221,8 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::RecordedEdgeUngluedFace
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
-        | BooleanErrorKind::LineWedges
+        | BooleanErrorKind::FaceCutApart
+        | BooleanErrorKind::CoincidentWedges
         // Its lever names no size: the class's gap is the input's.
         | BooleanErrorKind::ClassUnheld => Vec::new(),
     }

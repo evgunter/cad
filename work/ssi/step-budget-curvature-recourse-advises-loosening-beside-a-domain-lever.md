@@ -4,10 +4,10 @@ kind: issue
 title: STEP_BUDGET_CURVATURE_RECOURSE advises loosening the tolerance beside a geometry lever, against D4 ¶1 (i)
 status: closed
 opened: 2026-10-21
+closed: 2026-12-26
 priority: P3
 cost: E
-closed: 2026-12-26
-pr: 11490
+branch: ssi/region-bounds-the-search
 ---
 
 ## What
@@ -48,8 +48,8 @@ Found by the scan in PATHS'
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
 
-## Closed (PR 11490, 2026-12-26)
+## Closed, 2026-12-26
 
-The ending names the geometry alone: a branch that is shorter or bends
-less takes fewer steps. It names no domain, since a user of a Boolean has
-none.
+No door in space takes a domain any more, so the lever names the
+surfaces ("move the surfaces so the branch where they meet is shorter or
+bends less"), and the loosening arm is gone.

@@ -62,3 +62,11 @@ outline carries an arc, flush with a face that the op drops.
   `ArcsSeparate`;
   `folded_run_rows::a_walls_run_along_a_ruling_and_back_takes_the_ties_order`,
   `RingRun`). No scene through the public doors reaches either.
+
+## Two plain witnesses of `TipUnread` (BOXFINISH, 2026-12-25)
+
+`wlong/11121` and `wlong/11804`, lump ∖ slab, of the generator on
+`review/join-order` at f4306f3148: lumps of wedges, straight edges only.
+Main at 8cbdcbd95a builds both; with PR 11263's stack both refuse
+(`work/boxfinish/a-lump-less-a-slab-refuses-a-slit-tip-unread-by-how-its-unions-were-joined`).
+Main refuses 26 other operations of the same seeds by this name.

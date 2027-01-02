@@ -2,8 +2,9 @@
 id: a-planar-face-with-a-conic-trim-has-no-region-door
 kind: issue
 title: chart_region refuses a conic trim in a plane chart (NonPlanarTrim), so no region-confined census rung can back an event on an arc-bounded planar face
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-29
 priority: P2
 cost: H
 ---
@@ -59,3 +60,17 @@ chamfer of the same edge (a
 chord) and a fillet of a horizontal top edge (straight trimlines) carry
 the record. Witness:
 `crates/editor-core/tests/blend_carries_contacts.rs::a_fillet_trimming_a_census_face_record_with_an_arc_carries_it`.
+
+## Closed 2026-12-29
+
+The region door reads circle and ellipse arcs in the outline of a planar face
+(`crates/topo/src/chart_region.rs`, over `crates/geom-brep/src/outline.rs`):
+their part of the area and the perimeter in closed form, the crossings of two
+edges by `curve_pair`, and a point's place by the arc's own meetings with the
+ray. `NonPlanarTrim` stays for a spline trim in a plane chart, and for a trim
+of a curved chart that is not straight in it. Rows:
+`crates/topo/src/chart_region_arc_rows.rs`, random faces against a scan-line
+reference among them.
+
+One gap that polygons share is filed:
+`a-flat-face-standing-in-anothers-hole-is-refused-by-the-region-door`.
