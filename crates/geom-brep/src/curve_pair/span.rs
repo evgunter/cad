@@ -277,7 +277,8 @@ pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum OwnEnd {
     /// Within this many of the band's zeros, by a check that whoever named the point
-    /// holds: one where a body's endpoint certificate says so ([`Span::joined`]).
+    /// holds: one where a body's endpoint certificate says so ([`Span::joined`]), and
+    /// none at a cut of one curve ([`Span::ending_at_cut`]).
     Within(u8),
     /// What the numbers say, which over a box is as wide as the box.
     AsRead,
@@ -973,6 +974,25 @@ impl<'a, T: Decide> Span<'a, T> {
                 .is_none_or(|off| off <= band.escalate()),
             "{which:?} end named off its carrier's end"
         );
+        self.named(which, point, OwnEnd::Within(1))
+    }
+
+    /// **The same span with `which` end said to be a cut of its carrier**: a parameter
+    /// that the caller has cut one curve at, where the part on the other side ends too.
+    /// The two parts share that point because it is one point of one curve, so neither's
+    /// own end stands off it, at any member of a box. That the two name one parameter of
+    /// one carrier is the caller's to hold.
+    #[must_use]
+    pub fn ending_at_cut(self, which: SpanEnd) -> Self {
+        let (_, point) = self.end(which);
+        self.named(which, point, OwnEnd::Within(0))
+    }
+
+    /// The same span with `which` end said to be a vertex where it is drawn
+    /// ([`Self::joined`]), for the rows that draw a shared end to stand as they say.
+    #[cfg(test)]
+    pub(super) fn joined_where_drawn(self, which: SpanEnd) -> Self {
+        let (_, point) = self.end(which);
         self.named(which, point, OwnEnd::Within(1))
     }
 

@@ -4444,8 +4444,9 @@ pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
 ///
 /// From the line's point nearest the meeting the crossings are the roots of
 /// `level + 2·half·x + bend·x²` ([`along_line`]), and none is farther along it
-/// than `(|half| + √(half² + bend·|level|))/bend`. Where that far either way is short of
-/// the escalation from the meeting, so is all between. One past it is read as it is.
+/// than `(|half| + √(half² + bend·|level|))/bend`. That far either way is as far from the
+/// meeting as the other way, and where it is short of the escalation from it, so is all
+/// between. One past it is read as it is.
 ///
 /// A circle's level is stated in metres, `|w|² − r²` at the offset `w` from its centre: no
 /// term of it is over the radius, so over a box of radii a tangent's is zero as a form.
@@ -4468,16 +4469,14 @@ fn roots_at<T: Decide>(
         along_line(k, (at, u))
     };
     let reach = (half.abs() + (half.powi(2) + bend * level.abs()).sqrt()) / bend;
-    [reach, T::zero() - reach]
-        .into_iter()
-        .all(|x| match super::ring([found], at + u * x, band) {
-            super::Ring::In(_) => true,
-            super::Ring::Out => false,
-            super::Ring::Open(open) => {
-                open.passed("the roots as the carriers place them are read");
-                false
-            }
-        })
+    match super::ring([found], at + u * reach, band) {
+        super::Ring::In(_) => true,
+        super::Ring::Out => false,
+        super::Ring::Open(open) => {
+            open.passed("the roots as the carriers place them are read");
+            false
+        }
+    }
 }
 
 /// Two circles in one plane (module docs): `slant` how far they lie from

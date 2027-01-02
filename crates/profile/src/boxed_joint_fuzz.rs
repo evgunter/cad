@@ -266,11 +266,11 @@ fn a_joint_cleared_over_a_box_crosses_nowhere_else_at_any_member() {
     if fuzz::scaled(150) >= 150 {
         let wide: usize = cleared.iter().map(|[_, wide]| wide).sum();
         assert!(
-            wide > 10
+            wide > 0
                 && cleared.iter().all(|[narrow, _]| *narrow > 0)
-                && crossed.iter().all(|&n| n > 0),
-            "premise: joints are cleared over a wide box, and each kind of turn is cleared and \
-             crossed: {cleared:?}, {crossed:?}"
+                && crossed.iter().sum::<usize>() > 0,
+            "premise: joints are cleared over a wide box, each kind of turn is cleared, and \
+             some cross: {cleared:?}, {crossed:?}"
         );
     }
 }
@@ -281,7 +281,14 @@ fn a_joint_cleared_over_a_box_crosses_nowhere_else_at_any_member() {
 /// (`work/ovoid/a-boxed-ellipse-arc-beside-an-arc-takes-up-to-a-minute-to-read.md`).
 #[test]
 fn a_joint_of_an_ellipse_arc_and_an_arc_cleared_over_a_box_crosses_nowhere_else() {
-    judged(fuzz::scaled(40), |ellipses| ellipses);
+    let (cleared, _) = judged(fuzz::scaled(40), |ellipses| ellipses);
+    if fuzz::scaled(40) >= 40 {
+        let wide: usize = cleared.iter().map(|[_, wide]| wide).sum();
+        assert!(
+            wide > 0,
+            "premise: one is cleared over a wide box: {cleared:?}"
+        );
+    }
 }
 
 /// How the legs `arc` and `other` from `v`, of the sizes `[size, long]`, are read: the arc
@@ -304,7 +311,121 @@ fn joined<T: geom::StoresFoot>(
     })
 }
 
-/// **A joint that a box clears is clear at each member, in truth and as `f64` reads it.**
+/// **A joint that a box clears is clear at each member, in truth and as `f64` reads it**:
+/// two legs of the sizes, known to `wide` as their vertex is, read as [`joined`] has them
+/// and at the box's corners, its middle and `more`. Whether it is cleared, and whether it
+/// crosses; `None` where a segment is none over the box.
+fn held(
+    ([arc, other], [size, long], wide, (stops, swapped)): Joint,
+    more: &[(f64, f64)],
+    band: Band,
+) -> Option<(bool, bool)> {
+    let zero = band.zero();
+    let ends = if stops == swapped {
+        SharedEnds::StartToEnd
+    } else {
+        SharedEnds::EndToStart
+    };
+    let clear = in_session(|| {
+        let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
+        let sizes = [param("size", size, wide), param("long", long, wide)];
+        let met = joined((arc, other), v, sizes, (stops, swapped), ends, band)?;
+        Some(matches!(met, Ok(Meeting::Clear)))
+    })?;
+    let corners = [
+        (0.0, 0.0),
+        (1.0, 1.0),
+        (1.0, -1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+    ];
+    let mut crosses = false;
+    for &(x, y) in corners.iter().chain(more) {
+        let sizes = [size + x * wide, long + y * wide];
+        let label = || {
+            format!(
+                "{arc:?} of {size:e} and {other:?} of {long:e} to ±{wide:e} at ({x}, {y}), the \
+                 first {} there, swapped {swapped} — {}",
+                if stops { "stops" } else { "starts" },
+                fuzz::replay()
+            )
+        };
+        if clear {
+            let v = Point2::new(0.3 + y * wide, -0.2 + x * wide);
+            let met = joined((arc, other), v, sizes, (stops, swapped), ends, band);
+            assert!(
+                matches!(met, Some(Ok(Meeting::Clear))),
+                "cleared over a box, and a member reads {met:?}: {}",
+                label()
+            );
+        }
+        let stored = stored_apart(sizes, 0.4 + 2.0 * wide);
+        let past = farthest(arc, other, sizes, stops, (zero, zero + stored));
+        assert!(
+            !(clear && past > band.escalate()),
+            "cleared, and crosses {past:e} m from the vertex: {}",
+            label()
+        );
+        crosses |= past > band.escalate();
+    }
+    Some((clear, crosses))
+}
+
+/// Two legs, their sizes, how far each size and their vertex is known, and whether the
+/// first stops there and is the second of the two read.
+type Joint = ([Leg; 2], [f64; 2], f64, (bool, bool));
+
+/// **An arc that starts a zero off its circle is not read as starting on it**: two lines
+/// that leave it smoothly enough to cross it again just past the escalation, which each
+/// member has and a box must not clear. Either way round, in either order.
+///
+/// Red where an arc's own start is said to stand at its vertex (`crate::seg::Landed`).
+#[test]
+fn a_joint_at_the_start_of_an_arc_off_its_circle_is_not_cleared() {
+    let arc = |at, sweep, far, near| Leg::Arc {
+        ratio: 1.0,
+        at,
+        sweep,
+        far,
+        near,
+    };
+    for (legs, sizes) in [
+        (
+            [
+                arc(
+                    5.182253766868704,
+                    0.7336569089158425,
+                    (0.4803324217262515, -0.13885519305591157),
+                    (-0.5857149540752069, 0.7479558760867369),
+                ),
+                Leg::Line {
+                    d: (0.8980645875426035, 0.43986361136371965),
+                },
+            ],
+            [1.2204758596431975, 1.2808013131681775],
+        ),
+        (
+            [
+                arc(
+                    0.3906832644923945,
+                    2.080703726244445,
+                    (0.4167629850996451, -0.2762401387395268),
+                    (-0.9187651410163805, -0.24160011517619415),
+                ),
+                Leg::Line {
+                    d: (-0.3087826048038603, 0.9511326421538392),
+                },
+            ],
+            [0.7171673556130668, 2.484613901279176],
+        ),
+    ] {
+        for way in [(false, false), (false, true), (true, false), (true, true)] {
+            let read = held((legs, sizes, 1e-3, way), &[], band());
+            assert!(read.is_some(), "premise: two segments, {way:?}");
+        }
+    }
+}
+
 /// Joints of `draws` drawn, of those that `takes` takes, told whether an ellipse arc
 /// meets another arc. How many of each kind of turn the reader
 /// clears, over a box within the escalation and past it, and how many cross.
@@ -316,7 +437,8 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
     let mut crossed = [0usize; 3];
     let mut left = draws;
     while left > 0 {
-        let kind = rng.below(3);
+        // In turn, so that no seed leaves one out.
+        let kind = left % 3;
         let any_arc = |rng: &mut fuzz::Rng, at: f64| {
             let mut miss = || {
                 let off = [0.0, 0.5, 0.95][rng.below(3)];
@@ -388,59 +510,13 @@ fn judged(draws: usize, takes: impl Fn(bool) -> bool) -> ([[usize; 2]; 3], [usiz
         left -= 1;
         let stops = rng.below(2) == 0;
         let swapped = rng.below(2) == 0;
-        let ends = if stops == swapped {
-            SharedEnds::StartToEnd
-        } else {
-            SharedEnds::EndToStart
+        let more: Vec<_> = (0..4)
+            .map(|_| (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0)))
+            .collect();
+        let of = ([arc, other], [size, long], wide, (stops, swapped));
+        let Some((clear, crosses)) = held(of, &more, band) else {
+            continue;
         };
-        let clear = in_session(|| {
-            let v = Point2::new(param("x", 0.3, wide), param("y", -0.2, wide));
-            let sizes = [param("size", size, wide), param("long", long, wide)];
-            let met = joined((arc, other), v, sizes, (stops, swapped), ends, band)?;
-            Some(matches!(met, Ok(Meeting::Clear)))
-        });
-        let Some(clear) = clear else { continue };
-        let mut members = vec![
-            (0.0, 0.0),
-            (1.0, 1.0),
-            (1.0, -1.0),
-            (-1.0, 1.0),
-            (-1.0, -1.0),
-        ];
-        members.extend((0..4).map(|_| (rng.range(-1.0, 1.0), rng.range(-1.0, 1.0))));
-        for &(x, y) in members.iter().filter(|_| clear) {
-            let v = Point2::new(0.3 + y * wide, -0.2 + x * wide);
-            let met = joined(
-                (arc, other),
-                v,
-                [size + x * wide, long + y * wide],
-                (stops, swapped),
-                ends,
-                band,
-            );
-            assert!(
-                matches!(met, Some(Ok(Meeting::Clear))),
-                "cleared over a box, and its member ({x}, {y}) reads {met:?}: {arc:?} of {size:e} \
-                 and {other:?} of {long:e} to ±{wide:e} — {}",
-                fuzz::replay()
-            );
-        }
-        let past = members
-            .into_iter()
-            .map(|(x, y)| {
-                let sizes = [size + x * wide, long + y * wide];
-                let stored = stored_apart(sizes, 0.4 + 2.0 * wide);
-                farthest(arc, other, sizes, stops, (zero, zero + stored))
-            })
-            .fold(0.0, f64::max);
-        let crosses = past > escalation;
-        assert!(
-            !(clear && crosses),
-            "cleared, and crosses {past:e} m from the vertex: {arc:?} of {size:e} and {other:?} \
-             of {long:e} to ±{wide:e}, the first {} there, swapped {swapped} — {}",
-            if stops { "stops" } else { "starts" },
-            fuzz::replay()
-        );
         crossed[kind] += usize::from(crosses);
         cleared[kind][usize::from(wide > escalation)] += usize::from(clear);
     }

@@ -116,11 +116,13 @@ const SPARE: geom_core::Lit = geom_core::lit!(0.0625);
 /// only a direction that the slabs between their pieces stand along, any of
 /// which is sound.
 ///
-/// **Each shared end is one that a check has read within the zero of its vertex**, at
-/// every member of a box, and the caller holds it: a span's ends are so where
-/// [`Span::joined`] names them. Two carriers' own ends there overlap by no more than the
-/// two misses, and that is taken and not read. Of an end that stands farther off, two
-/// that cross beside it can be shown apart.
+/// **The caller says of each shared end how near it stands to the point shared**, on the
+/// two spans: a vertex ([`Span::joined`]), or a cut of one curve
+/// ([`Span::ending_at_cut`]). Two carriers' own ends there overlap by no more than what is
+/// said of the two, and that is taken and not read, however wide the box. Of an end that
+/// stands farther off than is said, two that cross beside it can be shown apart. In debug
+/// builds, panics at a shared end of which nothing is said: over a box it would be read as
+/// far off as the box is wide, and nothing would be shown.
 pub fn apart_past_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -128,6 +130,12 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
     plane: Option<Vec3<T>>,
     band: Band,
 ) -> bool {
+    debug_assert!(
+        ends.iter().all(|&(on_a, on_b)| {
+            a.own_within(on_a) != OwnEnd::AsRead && b.own_within(on_b) != OwnEnd::AsRead
+        }),
+        "a shared end that nobody has said is a vertex or a cut: {ends:?}"
+    );
     match ends {
         [] => stand_apart(a, b, plane, PAIR_VISITS, band),
         ends if parted_by_lines((a, b), ends, plane, PAIR_VISITS, band) => true,

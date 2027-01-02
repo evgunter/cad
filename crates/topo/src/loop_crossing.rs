@@ -275,10 +275,14 @@ impl<T: geom_core::Real> Read<'_, T> {
             if k == 0 {
                 span = span.joined(SpanEnd::Start, at[0], band);
                 ends[0] = self.ends[0];
+            } else {
+                span = span.ending_at_cut(SpanEnd::Start);
             }
             if k + 1 == last {
                 span = span.joined(SpanEnd::Stop, at[1], band);
                 ends[1] = self.ends[1];
+            } else {
+                span = span.ending_at_cut(SpanEnd::Stop);
             }
             let mut part = Self {
                 span,

@@ -110,10 +110,10 @@ impl Landed {
         (T::WITNESS == geom_core::Witness::Exact).then_some(Self::ARC)
     }
 
-    /// The circle's arc that [`crate::round_leg::circle_for`] has read against both of
-    /// its leg's vertices, either way round, by the landing it decided `within` ε.
-    pub(crate) fn round(within: Sign) -> Option<Self> {
-        (within == Sign::Zero).then_some(Self::ARC)
+    /// The circle's arc that [`crate::round_leg::circle_for`] has found within ε of both
+    /// of its leg's vertices, and its landing within ε of its end, either way round.
+    pub(crate) fn round() -> Self {
+        Self::ARC
     }
 }
 
@@ -1094,7 +1094,10 @@ fn check_carrier<T: Decide>(
 pub(crate) fn direction_of<T: Decide>(w: Vec2<T>) -> (UnitVec2<T>, T) {
     match axis_of(w) {
         Ok(Some(along)) => along,
-        Ok(None) | Err(_) => UnitVec2::chord(w),
+        // No axis to take. Which way along it is undecided only where the length's sign is
+        // too, and the quotient is then the same direction, read as wide as `w` is: what is
+        // left open by it is for its reader to say.
+        Ok(None) | Err(AxisUnsigned { .. }) => UnitVec2::chord(w),
     }
 }
 
@@ -5213,6 +5216,84 @@ mod ellipse_seg_tests {
             band(),
         )
         .unwrap_or_else(|e| panic!("({semi_u}, {semi_v}): {}", e.decision()))
+    }
+
+    /// **What is said of a segment's own ends is so, and no more than is so**
+    /// ([`Landed`]): of arcs that the checks admit, each vertex as far off as they let it
+    /// stand, no own end is farther from its vertex than is said, and of a circle's one is
+    /// more than a zero short of none. An ellipse arc's start is read nearer than is said.
+    ///
+    /// Red where either figure of an arc's is a zero less, which is a false clear
+    /// (`crate::boxed_joint_fuzz`), or a zero more.
+    #[test]
+    fn a_segments_own_ends_stand_where_they_are_said_to() {
+        let zero = band().zero();
+        let (mut said, mut most) = ([0; 2], [0.0_f64; 2]);
+        for off in [0.0, 0.95, -0.95] {
+            for miss in [0.0, 0.95, -0.95] {
+                for (ratio, sweep) in [(1.0, 1.2), (1.0, -2.5), (0.5, 1.2), (0.5, -2.5)] {
+                    // An ellipse's ends are both read from either end, and share the zero.
+                    let share = if ratio == 1.0 { 1.0 } else { 0.25 };
+                    let (off, miss) = (off * share, miss * share);
+                    // Both radially, so that the two add up at the stop.
+                    let (start, stop) = (UnitVec2::of_angle(0.0), UnitVec2::of_angle(sweep));
+                    let (arc, own) = if ratio == 1.0 {
+                        let arc = Arc2 {
+                            centre: Point2::new(0.0, 0.0),
+                            radius: 1.0,
+                            sweep,
+                        };
+                        let own = [start, stop].map(|u| arc.centre + u.get());
+                        (Segment::Arc(arc), own)
+                    } else {
+                        let ellipse = Ellipse2 {
+                            centre: Point2::new(0.0, 0.0),
+                            principal: UnitVec2::exact_x(),
+                            semi_u: 1.0,
+                            semi_v: ratio,
+                            sweep,
+                        };
+                        let own = [start, stop].map(|u| ellipse.on_phase(u));
+                        (Segment::Ellipse(ellipse), own)
+                    };
+                    let out = |p: Point2<f64>, by: f64| p + (p - Point2::new(0.0, 0.0)) * by;
+                    // The end is off the landing, which is off the circle as the start is.
+                    let a = out(own[0], off * zero);
+                    let b = if ratio == 1.0 {
+                        out(own[1], (off + miss) * zero)
+                    } else {
+                        out(own[1], miss * zero)
+                    };
+                    let seg = build_seg(a, b, arc, Consistency::Decide, band());
+                    let Ok(Seg {
+                        landed: Some(landed),
+                        ..
+                    }) = seg
+                    else {
+                        panic!("{off}, {miss}, {ratio}, {sweep}: none, or nothing said");
+                    };
+                    let stands = [own[0].distance(a), own[1].distance(b)].map(|d| d / zero);
+                    for end in 0..2 {
+                        assert!(
+                            stands[end] <= f64::from(landed.zeros()[end]),
+                            "{off}, {miss}, {ratio}, {sweep}: {stands:?} zeros, said {landed:?}"
+                        );
+                        if ratio == 1.0 {
+                            said[end] = landed.zeros()[end];
+                            most[end] = most[end].max(stands[end]);
+                        }
+                    }
+                }
+            }
+        }
+        for end in 0..2 {
+            assert!(
+                most[end] > f64::from(said[end]) - 1.0,
+                "{most:?} zeros at most, said {said:?}"
+            );
+        }
+        let straight = line(Point2::new(0.0, 0.0), Point2::new(1.0, 0.0));
+        assert_eq!(straight.landed.map(Landed::zeros), Some([0, 0]));
     }
 
     /// The straight segment from `a` to `b`.
