@@ -39,6 +39,35 @@ By stack samples, 45 on the cut and 50 on the brick:
 - **The volume** takes no more processor time than on four walls. One face runs
   on one thread.
 
+## The search is waste, and dividing the wall is the rest (2026-12-26)
+
+Timed with `standoff` answering the band's far edge at once, the bound that it
+already falls back to. The trial is the file
+`crates/step-import/tests/ovoid-standoff.patch` on `splinewall/ovoid-probe`.
+Seconds, two runs each, on a shared machine. "Of the cubic" is one wall of
+degree 3, read from STEP.
+
+| | today | search off | the same net in four walls | of the cubic, search off |
+|---|---|---|---|---|
+| cut through the axis | 28–36 | 20–22 | 10–13 | 11–13 (20 with it) |
+| a brick cut into the side | 40–49 | 37–41 | 16–19 | 33–40 |
+
+- **The search** works out how far off the wall a failed attempt stood, for the
+  refusal that carries the distance (`ImageRefusal::OffWall`). Every volume is
+  the same without it. Three callers ask it: where nobody reads the distance it
+  can be left out, and no caller's verdict changes. This is easy, and worth
+  about a third of the cut.
+- **The brick** gains nothing clear from that. 24 of its 50 samples read a plane's
+  section of the whole wall, or of what is left of it, for each of the brick's
+  planes. Four faces let a plane skip the ones whose boxes it does not meet. So
+  the reader should divide a wall at its knots for itself and leave out the
+  pieces that the pair's boxes do not meet. The faces do not change.
+- **Everything runs on one thread**, the volume too, where four faces run on
+  four.
+
+Ev asked on PR 11452 how far this gap closes, and may decide whether the kernel
+cuts such walls for speed by it.
+
 ## Done when
 
-The one wall costs about what the four do.
+One wall costs about what the same net in four walls does.
