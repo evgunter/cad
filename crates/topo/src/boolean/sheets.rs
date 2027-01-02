@@ -44,6 +44,9 @@ use crate::live::proven;
 pub(super) struct Paired {
     /// Each edge that took another face, once for each exchange.
     pub(super) edges: Vec<EdgeKey>,
+    /// Every edge of the run that each exchange was on. They pass one point,
+    /// so every two of them touch along it.
+    pub(super) runs: Vec<Vec<EdgeKey>>,
     /// Each vertex parted per cone, `(copy, vertex)`, with how many of
     /// [`Self::fused`] came before it.
     pub(super) copies: Vec<((VertexKey, VertexKey), usize)>,
@@ -70,6 +73,7 @@ where
 {
     let mut made = Paired {
         edges: Vec::new(),
+        runs: Vec::new(),
         copies: Vec::new(),
         fused: Fusions::new(LineageRows::Fusions),
     };
@@ -78,10 +82,11 @@ where
     // than there are edges, except where two stretches of one run ask an edge
     // for different sheets. That has no end, and its overlap is the gate's.
     for _ in 0..body.edges().count() {
-        let Some(halves) = runs.exchange(body, band) else {
+        let Some(asked) = runs.exchange(body, band) else {
             break;
         };
-        exchange(body, halves, &mut made, tol)?;
+        exchange(body, asked.halves, &mut made, tol)?;
+        made.runs.push(asked.run);
     }
     if !made.edges.is_empty() {
         let shells: Vec<_> = (body.solids())

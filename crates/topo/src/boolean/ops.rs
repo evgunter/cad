@@ -5361,6 +5361,9 @@ pub(super) struct Descendants {
     /// ([`super::sheets::pair_by_material`]), `(copy, vertex)`, result keys,
     /// on one point key each ([`parted_ends`]).
     parted: Vec<(VertexKey, VertexKey)>,
+    /// The edges of each run that it paired again, result keys
+    /// ([`along_runs`]).
+    runs: Vec<Vec<EdgeKey>>,
 }
 
 impl Default for Descendants {
@@ -5380,6 +5383,7 @@ impl Default for Descendants {
             }),
             cells: crate::lineage::Substitutions::new(crate::lineage::LineageRows::Substitutions),
             parted: Vec::new(),
+            runs: Vec::new(),
         }
     }
 }
@@ -5521,6 +5525,7 @@ impl Descendants {
             copies.push(row, before + after)?;
             self.parted.push(row);
         }
+        self.runs.extend_from_slice(&paired.runs);
         self.absorb_fusions(&paired.fused)
     }
 
@@ -6289,10 +6294,75 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
     for row in owned {
         records.push(row, CrossingOf::Edges);
     }
+    along_runs(body, desc, &mut records);
     parted_ends(body, desc, &mut records);
     let (cited, coincidences) = cite_rows(records.records, ledger, &pending)?;
     records.records = cited;
     Ok((records, coincidences))
+}
+
+/// **The touches along each run whose sheets were paired again**
+/// ([`super::sheets`]), added to `records`. Every edge of a run passes one
+/// point of it, so every two of the cells that hold them now touch there. A
+/// pairing leaves two edges on a run where the reduction read one of them
+/// against a third, so a touch can be implied by others and be no record of
+/// its own. It cites what the records on every shortest chain between the two
+/// cite, as a pair that a vertex group implies does ([`carry`]). Where no chain
+/// joins them nothing is said, and tier 3′ finds the touch.
+fn along_runs<T: Real>(body: &Body<T>, desc: &Descendants, records: &mut OpContacts) {
+    for run in &desc.runs {
+        let cells: BTreeSet<Cell> = (run.iter())
+            .filter_map(|&e| {
+                desc.cells
+                    .chase(Cell::Edge(e), |c| c.held_by(body))
+                    .ok()
+                    .filter(|c| !matches!(c, Cell::Vertex(_)))
+            })
+            .collect();
+        let links: Vec<([Cell; 2], Cites)> = (records.records().rows().iter())
+            .map(|r| (r.record.cells(), r.cites.clone()))
+            .filter(|(pair, _)| pair.iter().all(|c| cells.contains(c)))
+            .collect();
+        let steps = |from: Cell| {
+            let mut steps = BTreeMap::from([(from, 0_usize)]);
+            let mut reached = vec![from];
+            let mut next = 0;
+            while let Some(&at) = reached.get(next) {
+                next += 1;
+                for ([x, y], _) in &links {
+                    let to = match (*x == at, *y == at) {
+                        (true, false) => *y,
+                        (false, true) => *x,
+                        _ => continue,
+                    };
+                    if !steps.contains_key(&to) {
+                        steps.insert(to, steps[&at] + 1);
+                        reached.push(to);
+                    }
+                }
+            }
+            steps
+        };
+        let steps: BTreeMap<Cell, _> = cells.iter().map(|&c| (c, steps(c))).collect();
+        for (&x, from_x) in &steps {
+            for (&y, from_y) in steps.range(x..).skip(1) {
+                let Some(&length) = from_x.get(&y).filter(|&&n| n > 1) else {
+                    continue;
+                };
+                let between = |p: &Cell, q: &Cell| {
+                    (from_x.get(p).zip(from_y.get(q))).is_some_and(|(a, b)| a + 1 + b == length)
+                };
+                let cites = (links.iter())
+                    .filter(|([p, q], _)| between(p, q) || between(q, p))
+                    .map(|(_, cites)| cites.clone())
+                    .reduce(|a, b| a.union(&b));
+                if let Some(cites) = cites {
+                    // Either operand names the pair: both cells are the result's.
+                    records.record(body, (Operand::A, x), (Operand::A, y), cites);
+                }
+            }
+        }
+    }
 }
 
 /// **The touches of the vertices that a pairing of sheets parted**

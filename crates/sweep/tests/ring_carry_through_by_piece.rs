@@ -397,9 +397,9 @@ fn an_elliptical_ring_beside_a_hole_rim_refuses_unmetered() {
 /// `0.02 × 0.2`), valid at tiers 3 and 3′. The material along the ruling
 /// beside the pocket is two 45° wedges, each between a pocket face and the
 /// wall, with an edge each, recorded touching.
-/// Its top face's boundary then passes
-/// through the rim vertex twice, so the rim's ring carries the pocket's
-/// edges, and a fillet of the rim alone refuses on that chain.
+/// The pocket's outline on the top face then meets the rim at that point,
+/// a vertex of each, and a fillet of the rim alone refuses for want of
+/// clearance there.
 #[test]
 fn a_ring_pinched_to_a_rim_vertex_builds_and_its_rim_fillet_refuses() {
     let hole = bore(0.3, 0.5, 0.2, -0.2, 1.4);
@@ -473,9 +473,8 @@ fn a_ring_pinched_to_a_rim_vertex_builds_and_its_rim_fillet_refuses() {
                 .expect_err("refuses")
                 .error;
             assert!(
-                matches!(&err, BlendError::UnsupportedChain { detail, .. }
-                    if detail.contains("a rim ring carries edges outside the requested chain")),
-                "{what}, r = {r}: the rim's ring carries the pocket, got {err:?}"
+                matches!(&err, BlendError::FaceClearanceUncertified { .. }),
+                "{what}, r = {r}: the pocket's edges meet the rim, got {err:?}"
             );
         }
     }

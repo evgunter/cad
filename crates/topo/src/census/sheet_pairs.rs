@@ -42,6 +42,14 @@ pub(crate) struct Runs<T: geom_core::Real> {
     pairs: Vec<([EdgeKey; 2], Point3<T>)>,
 }
 
+/// An exchange that the material asks for ([`Runs::exchange`]).
+pub(crate) struct Exchange {
+    /// Two half-edges of two edges that run one way and end together.
+    pub(crate) halves: [HalfEdgeKey; 2],
+    /// Every edge that passes one point of their run.
+    pub(crate) run: Vec<EdgeKey>,
+}
+
 /// One edge at a point of the run, its material's turn read the way the first
 /// edge of the run goes.
 struct Side<T: geom_core::Real> {
@@ -78,10 +86,9 @@ impl<T: geom::StoresFoot + Bounds> Runs<T> {
         }
     }
 
-    /// **The next exchange that the material asks for** (module docs): two
-    /// half-edges of two edges that run one way and end together. `None` where
+    /// **The next exchange that the material asks for** (module docs). `None` where
     /// every run that is answered holds the edges that its sheets make.
-    pub(crate) fn exchange(&self, body: &Body<T>, band: Band) -> Option<[HalfEdgeKey; 2]> {
+    pub(crate) fn exchange(&self, body: &Body<T>, band: Band) -> Option<Exchange> {
         (self.pairs.iter()).find_map(|&(pair, at)| self.exchange_at(body, pair, at, band))
     }
 
@@ -91,7 +98,7 @@ impl<T: geom::StoresFoot + Bounds> Runs<T> {
         pair: [EdgeKey; 2],
         at: Point3<T>,
         band: Band,
-    ) -> Option<[HalfEdgeKey; 2]> {
+    ) -> Option<Exchange> {
         let first = edge_at(body, pair[0], at, band)?;
         let way = first.dir;
         let mut edges = vec![pair[0]];
@@ -133,7 +140,10 @@ impl<T: geom::StoresFoot + Bounds> Runs<T> {
         }
         (paired(&sides, way, at, band)?.into_iter().enumerate())
             .find(|&(i, j)| i != j && end_together(body, [edges[i], edges[j]], band))
-            .map(|(i, j)| [sides[i].ends_on, sides[j].ends_on])
+            .map(|(i, j)| Exchange {
+                halves: [sides[i].ends_on, sides[j].ends_on],
+                run: edges,
+            })
     }
 }
 

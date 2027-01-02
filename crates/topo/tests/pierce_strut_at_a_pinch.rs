@@ -214,7 +214,7 @@ fn the_staircase_and_the_plate_build_in_every_op() {
             false,
             [28, 74, 48],
             x_volume - both,
-            false,
+            true,
         ),
         (
             "X ∪ P",
