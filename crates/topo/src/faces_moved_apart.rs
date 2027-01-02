@@ -430,16 +430,23 @@ const ON_THE_WAY_STEPS: usize = 4;
 struct Rim<'a, T: Real> {
     was: RimEnd<'a, T>,
     now: RimEnd<'a, T>,
-    /// Past the rim's start and its end, the next face on the wall, which
-    /// crosses the rim there: the corner is on all three.
-    beyond: [Option<Beyond<'a, T>>; 2],
+    /// The shares of its run that it is from and to: a rim can be parted
+    /// where a cut of a round face ended on it, and is followed as one.
+    of_run: [T; 2],
+    /// The corners that its run starts and ends at.
+    corners: [Option<Corner<'a, T>>; 2],
 }
 
-/// The face past a rim's corner, by its surfaces.
-struct Beyond<'a, T: Real> {
+/// A corner of a run of rims: a place on its last rim there, and the next face on
+/// the wall, which crosses the rim. The corner is on all three.
+#[derive(Clone, Copy)]
+struct Corner<'a, T: Real> {
+    /// The rim as it was and as it is, and the share of it that the corner is at.
+    rim: [RimEnd<'a, T>; 2],
+    s: T,
     was: &'a Surface<T>,
     now: &'a Surface<T>,
-    /// The corner's old place and its new one in its chart, where it is a
+    /// Its old place and its new one in the next face's chart, where that is a
     /// spline.
     at: Option<[Vec3<T>; 2]>,
 }
@@ -534,95 +541,84 @@ impl<'a, T: Decide> Then<'a, T> {
     }
 }
 
-/// How a place on a rim is named, and a step between two: a point of space, or
-/// where the face is a spline, a point of its chart with a last coordinate of 0.
+/// How a place on a rim is named, and a step between two: by the chart of a face
+/// that keeps an image of its rims, its last coordinate 0, and else in space.
 type Place<T> = Vec3<T>;
 
-impl<T: Decide> Rim<'_, T> {
-    /// The wall a share `t` of the way, about a share `s` along the rim, and
-    /// what that is off by.
-    ///
-    /// A spline has no residual. It is read as flat between the two places, and
-    /// charged twice what an arc that turns as it does stands off there.
-    fn wall(&self, s: T, t: T) -> (Then<'_, T>, T) {
-        let (was, now) = (self.was.at(s), self.now.at(s));
-        let wall = &self.was.wall;
-        if !wall.is_spline() {
-            return (Then::level(wall.surface, now, t), T::zero());
-        }
-        let [from, to] = [&self.was, &self.now].map(|end| end.up(s));
-        let through = was + (now - was) * t;
-        let up = (from + to).normalize();
-        let turned = (to - from).norm() * (now - was).norm() * t * (T::one() - t);
-        (Then::Flat { through, up }, turned)
+/// The wall of a rim a share `t` of the way, about a share `s` along it, and what
+/// that is off by.
+///
+/// A spline has no residual. It is read as flat between the two places, and
+/// charged twice what an arc that turns as it does stands off there.
+fn wall_at<'a, T: Decide>([was, now]: [&RimEnd<'a, T>; 2], s: T, t: T) -> (Then<'a, T>, T) {
+    let (from, to) = (was.at(s), now.at(s));
+    if !was.wall.is_spline() {
+        return (Then::level(was.wall.surface, to, t), T::zero());
     }
+    let turn = [was.up(s), now.up(s)];
+    let up = (turn[0] + turn[1]).normalize();
+    let through = from + (to - from) * t;
+    let turned = (turn[1] - turn[0]).norm() * (to - from).norm() * t * (T::one() - t);
+    (Then::Flat { through, up }, turned)
+}
 
-    /// The rim's place in the face's chart a share `t` of the way, by the mean of
-    /// its two images. `None` where either has none.
-    fn in_chart(&self, s: T, t: T) -> Option<Vec3<T>> {
-        let (from, to) = (self.was.face.image?, self.now.face.image?);
-        let at = |s: T| [from.eval(self.was.along(s)), to.eval(self.now.along(s))];
-        let [was, now] = at(s);
-        // The two images can be a turn apart. The rim's middle says by how much.
-        let [half_was, half_now] = at(T::from_f64(0.5));
-        let (u, v) = self
-            .was
-            .face
-            .surface
-            .angle_periods()
-            .unwrap_or((None, None));
-        let by = |period: Option<geom_core::period::Period<T>>, now: T, was: T| {
-            period.map_or(T::zero(), |p| p.near(now, was) - now)
-        };
-        let by = (by(u, half_now.x, half_was.x), by(v, half_now.y, half_was.y));
-        let mean = |was: T, now: T| was + (now - was) * t;
-        Some(Vec3::new(
-            mean(was.x, now.x + by.0),
-            mean(was.y, now.y + by.1),
-            T::zero(),
-        ))
+/// Whether the rim is named in its face's chart ([`Place`]).
+fn is_charted<T: Decide>([was, now]: [&RimEnd<'_, T>; 2]) -> bool {
+    was.face.is_spline() || (was.face.image.is_some() && now.face.image.is_some())
+}
+
+/// Where a rim is sought a share `t` of the way: the mean of its two places. In
+/// a chart it goes round a round face. Not a number on a spline with no image.
+fn sought<T: Decide>([was, now]: [&RimEnd<'_, T>; 2], s: T, t: T) -> Place<T> {
+    if !is_charted([was, now]) {
+        let (from, to) = (was.at(s), now.at(s));
+        return from + (to - from) * t - Point3::origin();
     }
+    let (Some(from), Some(to)) = (was.face.image, now.face.image) else {
+        return Vec3::zero() / T::zero();
+    };
+    let at = |s: T| [from.eval(was.along(s)), to.eval(now.along(s))];
+    let [a, b] = at(s);
+    // The two images can be a turn apart. The rim's middle says by how much.
+    let [half_a, half_b] = at(T::from_f64(0.5));
+    let (u, v) = (was.face.surface.angle_periods()).unwrap_or((None, None));
+    let by = |period: Option<geom_core::period::Period<T>>, b: T, a: T| {
+        period.map_or(T::zero(), |p| p.near(b, a) - b)
+    };
+    let b = (
+        b.x + by(u, half_b.x, half_a.x),
+        b.y + by(v, half_b.y, half_a.y),
+    );
+    let mean = |a: T, b: T| a + (b - a) * t;
+    Vec3::new(mean(a.x, b.0), mean(a.y, b.1), T::zero())
+}
 
-    /// Where the rim is sought from: a spline's place in its chart, and the
-    /// point that any other's gives there, which goes round a round face. The
-    /// mean of the rim's two points where the face keeps no image.
-    fn sought(&self, s: T, t: T) -> Place<T> {
-        let face = &self.was.face;
-        match self.in_chart(s, t) {
-            Some(at) if face.is_spline() => at,
-            Some(at) => on_chart([face.surface, self.now.face.surface], at, t).0 - Point3::origin(),
-            None if face.is_spline() => Vec3::zero() / T::zero(),
-            None => {
-                let (was, now) = (self.was.at(s), self.now.at(s));
-                was + (now - was) * t - Point3::origin()
-            }
-        }
-    }
-
-    /// How far the corner at the rim's start, or at its end, is from where the
-    /// rim is sought.
-    fn corner(&self, end: usize, t: T) -> Place<T> {
-        let Some(beyond) = &self.beyond[end] else {
-            return Vec3::zero();
-        };
-        let s = T::from_f64(if end == 0 { 0.0 } else { 1.0 });
-        let now = self.now.at(s);
-        let wall = self.wall(s, t).0;
-        let face = Then::level(self.was.face.surface, now, t);
-        let past = Then::level(beyond.was, now, t);
-        let from = self.sought(s, t);
-        match (self.was.face.is_spline(), beyond.at) {
+impl<T: Decide> Corner<'_, T> {
+    /// How far the corner is, a share `t` of the way, from where its rim is
+    /// sought.
+    fn off(&self, t: T) -> Place<T> {
+        let [was, now] = &self.rim;
+        let to = now.at(self.s);
+        let wall = wall_at([was, now], self.s, t).0;
+        let face = Then::level(was.face.surface, to, t);
+        let past = Then::level(self.was, to, t);
+        let from = sought([was, now], self.s, t);
+        let on = [was.face.surface, now.face.surface];
+        // Where the next face is a spline, the corner is found in its chart.
+        let there = self.at.map(|[was, now]| {
+            let on = [self.was, self.now];
+            let at = corner_in_chart(on, was + (now - was) * t, t, [&wall, &face]);
+            on_chart(on, at, t).0
+        });
+        match (is_charted([was, now]), there) {
             // Two splines meet in an edge of both charts.
-            (true, Some(_)) => Vec3::zero(),
-            (true, None) => {
-                let on = [self.was.face.surface, self.now.face.surface];
-                corner_in_chart(on, from, t, [&wall, &past]) - from
+            (true, Some(_)) if was.face.is_spline() => Vec3::zero(),
+            (true, Some(through)) => {
+                let [u, v] = (on_chart(on, from, t).1).map(|up| Then::Flat { through, up });
+                corner_in_chart(on, from, t, [&u, &v]) - from
             }
-            (false, Some([was, to])) => {
-                let on = [beyond.was, beyond.now];
-                let at = corner_in_chart(on, was + (to - was) * t, t, [&wall, &face]);
-                on_chart(on, at, t).0 - Point3::origin() - from
-            }
+            (true, None) => corner_in_chart(on, from, t, [&wall, &past]) - from,
+            (false, Some(p)) => p - Point3::origin() - from,
             (false, None) => {
                 let mut at = from;
                 for _ in 0..ON_THE_WAY_STEPS {
@@ -635,18 +631,22 @@ impl<T: Decide> Rim<'_, T> {
             }
         }
     }
+}
 
+impl<T: Decide> Rim<'_, T> {
     /// **Where the rim is a share `t` of the way, a share `s` along it**: a
     /// point of the face, as it is then, on the wall as it is then, and how far
     /// it was left from there.
     ///
-    /// It is sought from [`Self::sought`], moved as the rim's two corners are
-    /// from theirs ([`Self::corner`]), so that two rims with one corner have it
-    /// all the way. A spline face has no residual and is followed in its chart.
+    /// It is sought from [`sought`], moved as its run's two corners are from
+    /// theirs ([`Corner::off`]), so that two rims with one corner have it all the
+    /// way.
     fn at(&self, s: T, t: T, corners: [Place<T>; 2]) -> (Point3<T>, T) {
-        let (wall, turned) = self.wall(s, t);
-        let mut at = self.sought(s, t) + corners[0] * (T::one() - s) + corners[1] * s;
-        if self.was.face.is_spline() {
+        let rim = [&self.was, &self.now];
+        let (wall, turned) = wall_at(rim, s, t);
+        let along = self.of_run[0] + (self.of_run[1] - self.of_run[0]) * s;
+        let mut at = sought(rim, s, t) + corners[0] * (T::one() - along) + corners[1] * along;
+        if is_charted(rim) {
             let on = [self.was.face.surface, self.now.face.surface];
             for _ in 0..ON_THE_WAY_STEPS {
                 let (p, [du, dv]) = on_chart(on, at, t);
@@ -675,7 +675,7 @@ impl<T: Decide> Rim<'_, T> {
         let half = T::from_f64(0.5);
         let over = |(from, to)| [from, geom::mid_param(from, to), to];
         let points = over(t).map(|t| {
-            let corners = [0, 1].map(|end| self.corner(end, t));
+            let corners = (self.corners).map(|c| c.map_or(Vec3::zero(), |c| c.off(t)));
             over(s).map(|s| self.at(s, t, corners))
         });
         let bend = |a: (usize, usize), m: (usize, usize), b: (usize, usize)| {
@@ -986,7 +986,7 @@ fn rims_on_moved_walls<'a, T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> BTreeMap<FaceKey, Vec<RimOn<'a, T>>> {
     let worn = |body: &Body<T>, f| proven(&body.faces, f, EntityId::Face).surface;
-    let mut pieces: Vec<Piece<'a, T>> = Vec::new();
+    let mut runs: Vec<Vec<Piece<'a, T>>> = Vec::new();
     for wall in staged.face_views().map(|f| f.key()) {
         let on = worn(staged, wall);
         if worn(before, cells.face(wall)) == on {
@@ -1006,27 +1006,42 @@ fn rims_on_moved_walls<'a, T: geom_brep::ScalarLanes>(
                         .find(|p| is_of(&p[0]))
                 });
             let wall = (wall, on);
-            match olds.and_then(|olds| matched(&olds, &part, wall)) {
-                Some(more) => pieces.extend(more),
-                None => pieces.extend(part.iter().map(|run| Piece {
-                    wall,
-                    face: run.face,
-                    ends: run.ends.map(Some),
-                    rim: None,
-                })),
-            }
+            let more = olds.and_then(|olds| matched(&olds, &part, wall));
+            runs.push(more.unwrap_or_else(|| {
+                (part.iter())
+                    .map(|run| Piece {
+                        wall,
+                        face: run.face,
+                        ends: run.ends.map(Some),
+                        rim: None,
+                        of_run: [T::zero(), T::one()],
+                    })
+                    .collect()
+            }));
         }
     }
-    let beyond: Vec<[Option<Beyond<'a, T>>; 2]> = (pieces.iter())
-        .map(|piece| [0, 1].map(|end| past_the_rim(piece, end, &pieces, band)))
-        .collect();
     let mut rims: BTreeMap<FaceKey, Vec<RimOn<'a, T>>> = BTreeMap::new();
-    for (piece, beyond) in pieces.into_iter().zip(beyond) {
-        rims.entry(piece.face).or_default().push(RimOn {
-            wall: piece.wall,
-            ends: piece.ends,
-            followed: (piece.rim).map(|[was, now]| Followed::new(Rim { was, now, beyond })),
-        });
+    for run in &runs {
+        let corners = match &run[..] {
+            [] => continue,
+            [first, .., last] => [(first, 0), (last, 1)],
+            [one] => [(one, 0), (one, 1)],
+        }
+        .map(|(piece, end)| corner_of(piece, end, &runs, band));
+        for piece in run {
+            rims.entry(piece.face).or_default().push(RimOn {
+                wall: piece.wall,
+                ends: piece.ends,
+                followed: (piece.rim).map(|[was, now]| {
+                    Followed::new(Rim {
+                        was,
+                        now,
+                        of_run: piece.of_run,
+                        corners,
+                    })
+                }),
+            });
+        }
     }
     rims
 }
@@ -1039,6 +1054,7 @@ struct Piece<'a, T: Real> {
     ends: [Option<crate::entity::VertexKey>; 2],
     /// `None` where either wears no certified curve.
     rim: Option<[RimEnd<'a, T>; 2]>,
+    of_run: [T; 2],
 }
 
 /// The run `was` and the run `now` by pieces, each of one edge of either.
@@ -1088,6 +1104,7 @@ fn matched<'a, T: geom_brep::ScalarLanes>(
                 part(was[i].rim?, [old[i], old[i + 1]], from, to),
                 part(now[k].rim?, [new[k], new[k + 1]], from, to),
             ]),
+            of_run: [from / old[was.len()], to / old[was.len()]],
         });
         (from, start) = (to, end);
         i += usize::from(first != Pick::Positive);
@@ -1096,42 +1113,44 @@ fn matched<'a, T: geom_brep::ScalarLanes>(
     Some(pieces)
 }
 
-/// The next face on the wall past the end `end` of `piece`, where it is shown
-/// to cross that rim.
-fn past_the_rim<'a, T: geom_brep::ScalarLanes>(
+/// The corner that `piece` ends at, at its end `end`, where the next face on the
+/// wall is shown to cross that rim.
+fn corner_of<'a, T: geom_brep::ScalarLanes>(
     piece: &Piece<'a, T>,
     end: usize,
-    pieces: &[Piece<'a, T>],
+    runs: &[Vec<Piece<'a, T>>],
     band: Band,
-) -> Option<Beyond<'a, T>> {
-    let (at, [_, now]) = (piece.ends[end]?, piece.rim?);
+) -> Option<Corner<'a, T>> {
+    let (at, rim) = (piece.ends[end]?, piece.rim?);
     let share = |end: usize| T::from_f64(if end == 0 { 0.0 } else { 1.0 });
-    let point = now.at(share(end));
-    let run = now.curve.deriv(now.along(share(end))) * (now.span.1 - now.span.0);
-    let other = 1 - end;
-    let next =
-        (pieces.iter()).find(|next| next.wall.0 == piece.wall.0 && next.ends[other] == Some(at))?;
-    let [was, now] = next.rim?;
-    let s = share(other);
+    let (s, next_s) = (share(end), share(1 - end));
+    let now = &rim[1];
+    let run = now.curve.deriv(now.along(s)) * (now.span.1 - now.span.0);
+    let next = (runs.iter().flatten())
+        .find(|next| next.wall.0 == piece.wall.0 && next.ends[1 - end] == Some(at))?;
+    let [next_was, next_now] = next.rim?;
+    let square = (next_now.face).square(now.at(s), next_now.along(next_s));
     // How far the rim's own length of its tangent goes off that face.
     geom_core::k_stats::one_sided(
         MovedRead::EndsAcross,
-        Margin::of(run.dot(now.face.square(point, now.along(s))).abs()),
+        Margin::of(run.dot(square).abs()),
         band,
         "a rim whose corner is on no third surface is followed from its two places alone",
     )
     .prunes(geom_core::SizedPass::Positive)?;
     let in_chart = |end: &RimEnd<'_, T>| {
-        let uv = end.face.image?.eval(end.along(s));
+        let uv = end.face.image?.eval(end.along(next_s));
         Some(Vec3::new(uv.x, uv.y, T::zero()))
     };
-    let at = match now.face.is_spline() {
-        true => Some([in_chart(&was)?, in_chart(&now)?]),
+    let at = match next_now.face.is_spline() {
+        true => Some([in_chart(&next_was)?, in_chart(&next_now)?]),
         false => None,
     };
-    Some(Beyond {
-        was: was.face.surface,
-        now: now.face.surface,
+    Some(Corner {
+        rim,
+        s,
+        was: next_was.face.surface,
+        now: next_now.face.surface,
         at,
     })
 }
@@ -1360,7 +1379,8 @@ mod rims_meet_rows {
             Followed::new(Rim {
                 was,
                 now,
-                beyond: [None, None],
+                of_run: [T::zero(), T::one()],
+                corners: [None, None],
             })
         }
         let band = Band::linear(Tol::witness()).unwrap();
