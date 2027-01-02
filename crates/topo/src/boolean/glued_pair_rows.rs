@@ -1224,3 +1224,51 @@ fn an_edge_off_a_glued_wall_at_anothers_vertex_is_unread() {
         "{here:?} among {named:?}"
     );
 }
+
+/// **A pair whose pieces touch and do not is one that touches**
+/// (`BooleanBody::respell_face_pairs`): the tool is a slab whose top is flush
+/// with a cube's and a bar that parts that top beside the cube, so one piece
+/// of the slab's top touches the cube's top and the other does not. Read back
+/// to the tool's own faces the two pieces are one face, on a row, and no pair
+/// shown apart.
+#[test]
+fn two_pieces_of_a_tools_face_read_back_to_one_pair_and_its_row() {
+    let square = |lo: f64, hi: f64| [(lo, lo), (hi, lo), (hi, hi), (lo, hi)];
+    let body = |sides: &[(f64, f64)], lo, hi| {
+        finished("a prism", prism_z::<f64>(sides, lo, hi, tol()).body, tol())
+    };
+    let cube = body(&square(0.0, 1.0), 0.0, 1.0);
+    let slab = body(&square(-0.5, 3.0), 0.5, 1.0);
+    let bar = [(-1.0, 3.4), (4.0, -1.6), (4.0, -1.2), (-1.0, 3.8)];
+    let bar = body(&bar, 0.7, 1.5);
+    let mut tool = crate::Assembled::<f64>::new();
+    for piece in [&slab, &bar] {
+        tool.graft_finished(piece, None, tol()).unwrap();
+    }
+    let tool = crate::finish_assembled(tool, tol()).unwrap().body;
+    let crate::BooleanResult::Body(cut) = crate::subtract(&cube, &tool, tol()).unwrap() else {
+        unreachable!("half the cube is left")
+    };
+    let rowed: Vec<_> = cut
+        .coincidences
+        .iter()
+        .filter_map(|r| r.face_pair())
+        .collect();
+    assert!(
+        !rowed.is_empty(),
+        "the premise: the flush tops are on a row"
+    );
+    for pair in &cut.parted {
+        assert!(
+            tool.get_face(pair.b()).is_some(),
+            "{pair:?} names no face of the tool"
+        );
+        assert!(
+            !rowed.contains(&(pair.a(), pair.b())),
+            "{pair:?} beside the rows {rowed:?}"
+        );
+    }
+    for v in &cut.verdicts {
+        assert!(rowed.contains(&(v.a(), v.b())), "a verdict beside its row");
+    }
+}
