@@ -32,7 +32,7 @@ Pinned by `two_long_tops_beside_a_wall::the_cut_floors_edge_stores_the_pair_of_t
 
 ## Which door minted it
 
-**`describe_edges` (`crates/topo/src/boolean/ops.rs`), called by `Body::merge_coplanar_faces` for the boundary of the faces that it kept.** Traced on 2026-12-26 on `a9d6ccf026`, at eps 1e-9, by printing each stored `Intersection` of two near-parallel planes with its backtrace, and what `describe_edges` read at the edge. The prints are not committed.
+**`describe_edges` (`crates/topo/src/describe.rs`), called by `Body::merge_coplanar_faces` for the boundary of the faces that it kept.** Traced on 2026-12-26 on `a9d6ccf026`, at eps 1e-9, by printing each stored `Intersection` of two near-parallel planes with its backtrace, and what `describe_edges` read at the edge. The prints are not committed.
 
 | Step of A minus B | What edge 3v5 stores |
 |---|---|
@@ -63,7 +63,7 @@ A union B and A intersect B build at 1, 2, 40, 50 and 200, and hold no such edge
 
 - `geom_brep::reask_pair`, whose crease answer is the pair's `Intersection` at the carrier's middle. The callers that store it are `Body::describe_at_rest`, `split.rs`, `edge_join.rs`, `shell.rs` and `offset_restate.rs`;
 - `boolean/slit.rs` `part`, which states the pair of the floor and the wall, with no reading of the angle either;
-- `Body::one_record` and the graft (`boolean/combine.rs`), which name a stored one by new keys and certify it again.
+- `Body::one_record` and the graft (`graft.rs`), which name a stored one by new keys and certify it again.
 
 **One reader took the pair for the line.** `edge_join.rs` joined two straight edges that both store the `Intersection` of the same two planes, with no reading of their carriers. It took real corners away, and PR 11488 mended it (`work/topo/a-join-of-two-edges-on-two-near-parallel-planes-takes-back-a-real-corner.md`).
 

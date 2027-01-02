@@ -1,5 +1,5 @@
 //! **The join of two edges between two planes, from both sides**
-//! (`boolean/edge_join.rs`, `off_the_planes_line`): what is one line is one
+//! (`edge_join.rs`, `off_the_planes_line`): what is one line is one
 //! edge whatever frame it is computed in and however shallow the planes
 //! cross, and what is a corner stays.
 
@@ -44,7 +44,7 @@ fn turn(k: u8) -> RigidMotion<f64> {
     let f = f64::from(k);
     RigidMotion::turned(
         Point3::new(0.0, 0.0, 0.0),
-        UnitVec3::squared(Vec3::new(
+        UnitVec3::along(Vec3::new(
             (f * 1.7).sin(),
             (f * 0.9).cos(),
             0.4 + (f * 2.3).sin(),

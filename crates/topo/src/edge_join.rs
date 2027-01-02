@@ -4966,7 +4966,13 @@ mod pair_carrier {
                 .find(|&v| point(&body, v).distance(at) < 1e-13)
                 .unwrap();
             // A run that refuses, or that leaves a vertex, stops.
-            match join_all(&mut body, band(), tol, &|v| v == w, &BTreeSet::new()) {
+            match join_all(
+                &mut body,
+                band(),
+                tol,
+                &|v| v == w,
+                &super::Freed::default(),
+            ) {
                 Ok((joins, ..)) if joins.len() == 1 => taken.push(at),
                 _ => break,
             }
