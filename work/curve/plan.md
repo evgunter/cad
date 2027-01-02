@@ -11,7 +11,6 @@ None of these waits on another, except where the table says so.
 |---|---|---|
 | `a-construction-whose-centre-runs-off-still-stores-a-centre` | H | the four mints |
 | `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent` | M | `geom-core/src/dual.rs` and five readers |
-| `greville-linear-precision-hull-has-five-homes` | M | `geom_core::spline` |
 | `a-spline-window-restriction-has-four-spellings` | M | `geom_core::spline`, after the Greville row, which adds to the same module |
 | `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre` | M | parked on ONEROUND's rounding-reach row; PR 9160 is held on it |
 
