@@ -2185,3 +2185,9 @@ mod rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod members_rows;
+
+/// Review probe's fixture (d8).
+#[cfg(test)]
+pub(super) fn d8_spiric() -> Curve3<f64> {
+    rows::spiric()
+}

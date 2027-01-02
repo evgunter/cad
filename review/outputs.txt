@@ -1,0 +1,384 @@
+== truth
+
+running 1 test
+test curves::one_foot::d8_probe::d8_truth ... truth beyond=false circle: asked 48000 held 42847 bad 0
+truth beyond=false ellipse: asked 48000 held 43450 bad 0
+truth beyond=false thin ellipse: asked 48000 held 42089 bad 0
+truth beyond=false spiric: asked 48000 held 10804 bad 0
+truth beyond=false periodic: asked 48000 held 11113 bad 0
+truth beyond=false spline: asked 48000 held 9339 bad 0
+truth beyond=false space spline: asked 48000 held 9446 bad 0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 596 filtered out; finished in 114.79s
+
+END 0
+== tb
+
+running 1 test
+test curves::one_foot::d8_probe::d8_truth_beyond ...   BAD #171 spline p5 spans5 shape3 t0 0e0 dt 1e0 boxed 14/22 | normal q [-278.2822623935025, 86.62073103344734, 0.0] (0.0, 0.0) t 3.582136206636415 width 47 (1.25e-1) falls -1.868114890607601e3..1.2667290878425995e11
+  BAD #365 spline p4 spans2 shape1 t0 -2.4096060615513486e0 dt 4.492571706247793e2 boxed 3/6 | on q [5.0, -0.5534079026023919, 0.0] (3.751745662938973e-9, 3.751745662938973e-9) t 735.4962998475254 width 43 (1e0) falls -1.4025116485681603e-2..1.0835348290727817e-1
+  BAD #491 spline p5 spans2 shape3 t0 1.095616661543823e2 dt 1e0 boxed 5/7 | generic q [0.367603514883998, 0.033771754614622264, 2.5965766238138063e-5] (0.0, 0.00018576685181319693) t 109.56238430634706 width 43 (1.25e-1) falls -1.5845985726345644e0..8.81228578113016e0
+truth beyond=true spline: asked 40000 held 8397 bad 31
+  BAD #69 spline p3 spans1 shape2 t0 0e0 dt 1e0 boxed 0/4 | centre~ q [26.298998455961346, 103.96854814128253, 0.0] (0.0006783856882190435, 0.0006783856882190435) t 0.22687881425608872 width 47 (3.125e-2) falls -1.3389697187800635e1..6.62249255907749e1
+  BAD #216 spline p4 spans3 shape3 t0 1.4266681433475745e5 dt 1.6978932961623894e1 boxed 12/13 | on q [5.958389240077614, 8.875600584068172, 0.0] (0.0, 0.0) t 142720.93986729003 width 36 (2e0) falls -7.076773236834477e-3..1.638912550844825e-1
+  BAD #380 spline p4 spans1 shape2 t0 7.919169205791813e4 dt 3.4262056958202265e1 boxed 4/5 | centre~ q [21.122973341807718, -49.11103418030878, 0.0] (5.760933826447309e-9, 5.760933826447309e-9) t 79234.07636863385 width 40 (1.6e1) falls -4.951569287945138e-3..7.019644273912141e-3
+truth beyond=true space spline: asked 40000 held 8595 bad 20
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 596 filtered out; finished in 42.16s
+
+END 0
+== cl
+
+running 1 test
+test curves::one_foot::d8_probe::d8_cluster ...   OTHER #5955 len 0.00015733063194595955 h 0.00875317016101139 c [0.0, 0.0, -0.04202076554438869, 1.4521156180118615, -0.13388226627543345, 0.020908417567252962, 4.576039987841785] q [-0.0009623127786099116, 0.013601835830372626, 0.0] t 0.00010737053873232718
+     Root(Enclosed { candidate: -0.0006017284437398282, bracket: (-0.000601728447377807, -0.0006017284401018494), reach: 7.2759582134411e-12, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -0.008050794028697527, bracket: (-0.008058423423228777, -0.008043164634166277), reach: 1.525879031923443e-5, posed: Proved, lever: NaN })
+  LOST #12886 len 0.0003333611395560236 h 0.008770873136151153 c [0.0, 0.0, -0.08071830070160127, -0.1324742763274056, -1.2676490099823725, 0.695807961803285, -0.11755531040072889] q [0.00019839735719173702, -0.01532625391421457, 0.0] t 0.0010895917664122568
+     Root(Enclosed { candidate: 0.0002893858957924145, bracket: (0.00028938589579219245, 0.00028938589579263654), reach: 4.441000313979045e-16, posed: Proved, lever: NaN })
+     Farthest { last: 0.0010895917664122568 }
+  OTHER #15072 len 0.00011090726794241014 h 0.006007797381599103 c [0.0, 0.0, -0.020610698663489163, 0.22093591983171904, -2.133208817837976, -1.4357334749047308] q [-0.005193756511665967, -0.0004929800672775008, 0.0] t 3.7258895177088287e-7
+     Root(Enclosed { candidate: -0.0038001659542067703, bracket: (-0.003800195756529158, -0.0038001361518843826), reach: 5.960465513572192e-8, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -0.009439155849158026, bracket: (-0.009439394267737128, -0.009438917430578925), reach: 4.768372410857753e-7, posed: Proved, lever: NaN })
+  LOST #19240 len 0.0003700350221887423 h 0.02027551652989034 c [0.0, 0.0, 0.052572566293283066, -1.1005087872754082, 0.031165205889494497, -0.04465832071740956, -2.9285082647407497] q [-0.0071925485741573415, -0.06210414075138314, 0.0] t 0.0002110930548138484
+     Root(Enclosed { candidate: -0.0027012397808349907, bracket: (-0.0027012407121575653, -0.002701238849512416), reach: 1.8626458026895028e-9, posed: Proved, lever: NaN })
+     Farthest { last: 0.0002110930548138484 }
+cluster: Tally { n: 120000, same: 119959, wider: 0, narrower: 0, worst: 0.0, other: 3, lost: 4, gained: 11, kind: 0, reads: [17192860, 12909586], rates: 235489, worst_reads: (1.0869565217391304, 138, 150), nanos: [221485531472, 176980507567], roots: 94926, esc: 0, moved: 23 }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 596 filtered out; finished in 398.79s
+
+END 0
+== pop
+
+running 1 test
+test curves::one_foot::d8_probe::d8_population ... pop circle/none: Tally { n: 10000, same: 9999, wider: 1, narrower: 0, worst: 4.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [700099, 370755], rates: 22973, worst_reads: (0.0, 0, 0), nanos: [892149500, 493466066], roots: 4317, esc: 0, moved: 0 }
+pop circle/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1065159, 463232], rates: 17876, worst_reads: (0.0, 0, 0), nanos: [1347333112, 602936032], roots: 3234, esc: 0, moved: 0 }
+pop circle/carrier: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1016776, 447363], rates: 18188, worst_reads: (0.0, 0, 0), nanos: [1286891233, 584559215], roots: 3200, esc: 0, moved: 0 }
+pop circle/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1057721, 456628], rates: 16713, worst_reads: (0.0, 0, 0), nanos: [1354788758, 600624374], roots: 3102, esc: 0, moved: 0 }
+pop ellipse/none: Tally { n: 10000, same: 9999, wider: 1, narrower: 0, worst: 2.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [681886, 361169], rates: 21411, worst_reads: (0.0, 0, 0), nanos: [979080325, 548277167], roots: 4002, esc: 0, moved: 0 }
+pop ellipse/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1058718, 457865], rates: 17640, worst_reads: (0.0, 0, 0), nanos: [1512462943, 682228961], roots: 3245, esc: 0, moved: 0 }
+pop ellipse/carrier: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1005106, 444508], rates: 17814, worst_reads: (0.0, 0, 0), nanos: [1468993379, 677059465], roots: 3192, esc: 0, moved: 0 }
+pop ellipse/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1052871, 472591], rates: 17707, worst_reads: (0.0, 0, 0), nanos: [1508429329, 701505683], roots: 3110, esc: 0, moved: 0 }
+pop thin ellipse/none: Tally { n: 10000, same: 9999, wider: 1, narrower: 0, worst: 4.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [691617, 407172], rates: 23400, worst_reads: (0.0, 0, 0), nanos: [953206286, 592043069], roots: 4102, esc: 0, moved: 0 }
+pop thin ellipse/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1044171, 500811], rates: 16395, worst_reads: (0.0, 0, 0), nanos: [1619358571, 804031206], roots: 3008, esc: 0, moved: 0 }
+pop thin ellipse/carrier: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1035551, 513086], rates: 15896, worst_reads: (0.0, 0, 0), nanos: [1464004914, 747882239], roots: 3000, esc: 0, moved: 0 }
+pop thin ellipse/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1072823, 526534], rates: 16166, worst_reads: (0.0, 0, 0), nanos: [1439488601, 731978310], roots: 2936, esc: 0, moved: 0 }
+pop spiric/none: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [693469, 540536], rates: 13672, worst_reads: (0.0, 0, 0), nanos: [1238526051, 988490340], roots: 4191, esc: 0, moved: 0 }
+pop spiric/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [927880, 656455], rates: 12678, worst_reads: (0.0, 0, 0), nanos: [1656242156, 1200382188], roots: 3462, esc: 0, moved: 0 }
+pop spiric/carrier: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [696070, 544122], rates: 13623, worst_reads: (0.0, 0, 0), nanos: [1231421515, 989425631], roots: 4196, esc: 0, moved: 0 }
+pop spiric/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [928320, 661493], rates: 12625, worst_reads: (0.0, 0, 0), nanos: [1659810532, 1209730129], roots: 3505, esc: 0, moved: 0 }
+pop periodic/none: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [787961, 618337], rates: 13189, worst_reads: (0.0, 0, 0), nanos: [8732851531, 12402441234], roots: 3994, esc: 0, moved: 0 }
+pop periodic/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1090499, 738613], rates: 11574, worst_reads: (0.0, 0, 0), nanos: [11513394322, 13827141160], roots: 3020, esc: 0, moved: 0 }
+  WIDER #272 periodic 9 | generic q [0.02321112031093086, 0.00026779034393218987, -0.0021455227132879356] w (0.007495166962900031, 0.0) t 1.802059148401681e-11 hold Some((-0.014972549271681804, 8.532530150321118e-6))
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.0011092851729390674, -0.0011092851729381792), reach: 2.744994235532601e-17, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.001109285172942176, -0.0011092851729350706), reach: 2.1959953884260807e-16, posed: Proved, lever: NaN })
+pop periodic/carrier: Tally { n: 10000, same: 9999, wider: 1, narrower: 0, worst: 8.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [786277, 615220], rates: 12739, worst_reads: (0.0, 0, 0), nanos: [8204780760, 11848751273], roots: 3859, esc: 0, moved: 0 }
+pop periodic/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [1081988, 740241], rates: 11552, worst_reads: (0.0, 0, 0), nanos: [11881549083, 14316068147], roots: 3013, esc: 0, moved: 0 }
+pop spline/none: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [714659, 545157], rates: 11684, worst_reads: (0.0, 0, 0), nanos: [9327822770, 10478771430], roots: 3116, esc: 0, moved: 0 }
+pop spline/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [933187, 620015], rates: 10301, worst_reads: (0.0, 0, 0), nanos: [11018723738, 10614862952], roots: 2368, esc: 0, moved: 0 }
+pop spline/carrier: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [845581, 587921], rates: 10757, worst_reads: (0.0, 0, 0), nanos: [9543097738, 9720856018], roots: 2643, esc: 0, moved: 0 }
+pop spline/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [945827, 632548], rates: 10296, worst_reads: (0.0, 0, 0), nanos: [11295641564, 10844577841], roots: 2379, esc: 0, moved: 0 }
+pop space spline/none: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [717369, 549338], rates: 11984, worst_reads: (0.0, 0, 0), nanos: [6752438554, 7549611916], roots: 3138, esc: 0, moved: 0 }
+pop space spline/point: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [934294, 614524], rates: 10324, worst_reads: (0.0, 0, 0), nanos: [10483985906, 9992416853], roots: 2430, esc: 0, moved: 0 }
+pop space spline/carrier: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [855243, 596703], rates: 11219, worst_reads: (0.0, 0, 0), nanos: [10349613583, 10525027212], roots: 2662, esc: 0, moved: 0 }
+pop space spline/both: Tally { n: 10000, same: 10000, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [948330, 620077], rates: 9860, worst_reads: (0.0, 0, 0), nanos: [10340764946, 9835169547], roots: 2391, esc: 0, moved: 0 }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 286.50s
+
+END 0
+== popm9
+
+running 1 test
+test curves::one_foot::d8_probe::d8_population ... pop circle/none: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 4.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [167629, 89619], rates: 5593, worst_reads: (0.0, 0, 0), nanos: [211213787, 119542332], roots: 1031, esc: 0, moved: 0 }
+pop circle/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [256615, 109176], rates: 4131, worst_reads: (0.0, 0, 0), nanos: [362806443, 159308278], roots: 784, esc: 0, moved: 0 }
+pop circle/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [246794, 108373], rates: 4429, worst_reads: (0.0, 0, 0), nanos: [324626084, 146939302], roots: 807, esc: 0, moved: 0 }
+pop circle/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [253384, 109376], rates: 3702, worst_reads: (0.0, 0, 0), nanos: [373835416, 165315719], roots: 768, esc: 0, moved: 0 }
+pop ellipse/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [164126, 87494], rates: 4997, worst_reads: (0.0, 0, 0), nanos: [230147398, 129200921], roots: 969, esc: 0, moved: 0 }
+pop ellipse/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [251840, 109480], rates: 4123, worst_reads: (0.0, 0, 0), nanos: [360498371, 162775345], roots: 758, esc: 0, moved: 0 }
+pop ellipse/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [240409, 103428], rates: 4236, worst_reads: (0.0, 0, 0), nanos: [338920510, 151442015], roots: 753, esc: 0, moved: 0 }
+pop ellipse/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [248573, 109973], rates: 4112, worst_reads: (0.0, 0, 0), nanos: [353689018, 162900347], roots: 698, esc: 0, moved: 0 }
+pop thin ellipse/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [168610, 100870], rates: 5851, worst_reads: (0.0, 0, 0), nanos: [263330543, 165971403], roots: 979, esc: 0, moved: 0 }
+pop thin ellipse/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [248830, 119186], rates: 3663, worst_reads: (0.0, 0, 0), nanos: [354957117, 176195875], roots: 720, esc: 0, moved: 0 }
+pop thin ellipse/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [247212, 122963], rates: 3779, worst_reads: (0.0, 0, 0), nanos: [347473153, 179458218], roots: 710, esc: 0, moved: 0 }
+pop thin ellipse/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [257515, 127301], rates: 3964, worst_reads: (0.0, 0, 0), nanos: [355589866, 181291510], roots: 705, esc: 0, moved: 0 }
+pop spiric/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [166931, 128592], rates: 3289, worst_reads: (0.0, 0, 0), nanos: [313621600, 246717863], roots: 990, esc: 0, moved: 0 }
+pop spiric/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [221522, 155198], rates: 3030, worst_reads: (0.0, 0, 0), nanos: [404617881, 288787035], roots: 838, esc: 0, moved: 0 }
+pop spiric/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [169516, 133434], rates: 3289, worst_reads: (0.0, 0, 0), nanos: [344825221, 279740467], roots: 1055, esc: 0, moved: 0 }
+pop spiric/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [233662, 167811], rates: 3107, worst_reads: (0.0, 0, 0), nanos: [519823440, 379693257], roots: 869, esc: 0, moved: 0 }
+pop periodic/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [186342, 145594], rates: 3173, worst_reads: (0.0, 0, 0), nanos: [2024273156, 2913155692], roots: 956, esc: 0, moved: 0 }
+pop periodic/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [263790, 177471], rates: 2799, worst_reads: (0.0, 0, 0), nanos: [2871493586, 3461817824], roots: 724, esc: 0, moved: 0 }
+  WIDER #272 periodic 9 | generic q [0.02321112031093086, 0.00026779034393218987, -0.0021455227132879356] w (0.007495166962900031, 0.0) t 1.802059148401681e-11 hold Some((-0.014972549271681804, 8.532530150321118e-6))
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.0011092851729390674, -0.0011092851729381792), reach: 2.744994235532601e-17, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.001109285172942176, -0.0011092851729350706), reach: 2.1959953884260807e-16, posed: Proved, lever: NaN })
+pop periodic/carrier: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 8.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [190521, 149575], rates: 3043, worst_reads: (0.0, 0, 0), nanos: [2182205769, 3120292127], roots: 890, esc: 0, moved: 0 }
+pop periodic/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [260072, 175047], rates: 2787, worst_reads: (0.0, 0, 0), nanos: [2950042661, 3481690242], roots: 746, esc: 0, moved: 0 }
+  WIDER #535 spline p4 spans4 shape1 t0 0e0 dt 1e0 boxed 3/14 | centre q [9.21824179446999, -1.1648768494948925, 0.0] w (0.0, 0.0) t 1.8611947001586184 hold Some((1.8147882474799033, 1.861194711000361))
+     Root(Enclosed { candidate: 1.8611890495941865, bracket: (1.861189049594186, 1.861189049594187), reach: 2.9746863095962185e-15, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: 1.8611890495941865, bracket: (1.8611870707640872, 1.861194711000361), reach: 2.5588671985094393e-5, posed: Proved, lever: NaN })
+pop spline/none: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 8602141309.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [173094, 130872], rates: 2943, worst_reads: (0.0, 0, 0), nanos: [1941764437, 2172665572], roots: 757, esc: 0, moved: 0 }
+pop spline/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [223255, 146593], rates: 2566, worst_reads: (12.125, 8, 97), nanos: [3090195204, 2972697486], roots: 591, esc: 0, moved: 0 }
+pop spline/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [205854, 143567], rates: 2478, worst_reads: (21.571428571428573, 7, 151), nanos: [2180261638, 2221330414], roots: 644, esc: 0, moved: 0 }
+pop spline/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [224486, 146229], rates: 2443, worst_reads: (10.1, 10, 101), nanos: [2310506213, 2188571677], roots: 560, esc: 0, moved: 0 }
+  LOST #109 spline p2 spans2 shape0 t0 0e0 dt 1.5895596735772604e-2 boxed 0/5 | generic q [0.7375251546346278, -1.0745759780349364, 1.9051687714321883] w (0.0, 0.0) t 0.02624121550117967 hold Some((0.0, 0.04048818494608683))
+     Root(Enclosed { candidate: 0.022812249601472122, bracket: (0.0228122496014719, 0.022812249601472344), reach: 8.644557498125209e-14, posed: Proved, lever: NaN })
+     Farthest { last: 0.02624121550117967 }
+pop space spline/none: Tally { n: 2400, same: 2399, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 1, gained: 0, kind: 0, reads: [172038, 133152], rates: 3100, worst_reads: (20.25, 8, 162), nanos: [1884756527, 2118087406], roots: 797, esc: 0, moved: 0 }
+  WIDER #48 spline p2 spans4 shape1 t0 -1.2708539987822782e0 dt 1.8590565122945284e-3 boxed 5/9 | centre q [1503.404672636579, 2324.5329219567857, 0.0] w (0.0, 2.8457426026929275e-5) t -1.2664661737881175 hold Some((-1.2708539987822782, -1.2639075963295132))
+     Root(Enclosed { candidate: -1.2667394719794665, bracket: (-1.266739471979467, -1.266739471979466), reach: 1.2542472909991411e-9, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -1.2667394719794665, bracket: (-1.2684192987881175, -1.2645130487881175), reach: 8713.232956901917, posed: Proved, lever: NaN })
+pop space spline/point: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 4398046511104.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [221397, 144450], rates: 2537, worst_reads: (0.0, 0, 0), nanos: [2358036771, 2264307210], roots: 555, esc: 0, moved: 0 }
+pop space spline/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [205806, 144124], rates: 2876, worst_reads: (12.6, 10, 126), nanos: [2304055561, 2348156515], roots: 647, esc: 0, moved: 0 }
+pop space spline/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [223843, 147977], rates: 2469, worst_reads: (2.255813953488372, 43, 97), nanos: [2679912946, 2624867465], roots: 546, esc: 0, moved: 0 }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 69.54s
+
+END 0
+== popm14
+
+running 1 test
+test curves::one_foot::d8_probe::d8_population ... pop circle/none: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 4.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [167629, 88115], rates: 5707, worst_reads: (0.0, 0, 0), nanos: [333353001, 185645448], roots: 1031, esc: 0, moved: 0 }
+pop circle/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [256615, 106454], rates: 4241, worst_reads: (0.0, 0, 0), nanos: [564900121, 246174643], roots: 784, esc: 0, moved: 0 }
+pop circle/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [246794, 106043], rates: 4533, worst_reads: (0.0, 0, 0), nanos: [538701999, 242261386], roots: 807, esc: 0, moved: 0 }
+pop circle/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [253384, 106766], rates: 3795, worst_reads: (0.0, 0, 0), nanos: [548186923, 242720731], roots: 768, esc: 0, moved: 0 }
+pop ellipse/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [164126, 85076], rates: 5156, worst_reads: (0.0, 0, 0), nanos: [408490440, 225300847], roots: 969, esc: 0, moved: 0 }
+pop ellipse/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [251840, 106558], rates: 4264, worst_reads: (0.0, 0, 0), nanos: [626438952, 280219279], roots: 758, esc: 0, moved: 0 }
+pop ellipse/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [240409, 100992], rates: 4378, worst_reads: (0.0, 0, 0), nanos: [607466969, 270926589], roots: 753, esc: 0, moved: 0 }
+pop ellipse/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [248573, 107371], rates: 4249, worst_reads: (0.0, 0, 0), nanos: [628614598, 286404282], roots: 698, esc: 0, moved: 0 }
+pop thin ellipse/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [168610, 96434], rates: 6204, worst_reads: (0.0, 0, 0), nanos: [419707952, 262171552], roots: 979, esc: 0, moved: 0 }
+pop thin ellipse/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [248830, 114968], rates: 3895, worst_reads: (0.0, 0, 0), nanos: [476063948, 229582598], roots: 720, esc: 0, moved: 0 }
+pop thin ellipse/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [247212, 117899], rates: 4006, worst_reads: (0.0, 0, 0), nanos: [354111046, 173190316], roots: 710, esc: 0, moved: 0 }
+pop thin ellipse/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [257515, 122845], rates: 4228, worst_reads: (0.0, 0, 0), nanos: [375801063, 187356150], roots: 705, esc: 0, moved: 0 }
+pop spiric/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [166931, 127478], rates: 3320, worst_reads: (0.0, 0, 0), nanos: [398547620, 313070047], roots: 990, esc: 0, moved: 0 }
+pop spiric/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [221522, 153918], rates: 3063, worst_reads: (0.0, 0, 0), nanos: [516070417, 365064678], roots: 838, esc: 0, moved: 0 }
+pop spiric/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [169516, 132456], rates: 3309, worst_reads: (0.0, 0, 0), nanos: [304236904, 245218759], roots: 1055, esc: 0, moved: 0 }
+pop spiric/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [233662, 165791], rates: 3161, worst_reads: (0.0, 0, 0), nanos: [412832169, 296726927], roots: 869, esc: 0, moved: 0 }
+pop periodic/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [186342, 144596], rates: 3200, worst_reads: (0.0, 0, 0), nanos: [2728919142, 3898403649], roots: 956, esc: 0, moved: 0 }
+pop periodic/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [263790, 175483], rates: 2828, worst_reads: (0.0, 0, 0), nanos: [2644076270, 3184307089], roots: 724, esc: 0, moved: 0 }
+  WIDER #272 periodic 9 | generic q [0.02321112031093086, 0.00026779034393218987, -0.0021455227132879356] w (0.007495166962900031, 0.0) t 1.802059148401681e-11 hold Some((-0.014972549271681804, 8.532530150321118e-6))
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.0011092851729390674, -0.0011092851729381792), reach: 2.744994235532601e-17, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.001109285172942176, -0.0011092851729350706), reach: 2.1959953884260807e-16, posed: Proved, lever: NaN })
+pop periodic/carrier: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 8.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [190521, 148855], rates: 3064, worst_reads: (0.0, 0, 0), nanos: [1883170751, 2704125910], roots: 890, esc: 0, moved: 0 }
+pop periodic/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [260072, 173225], rates: 2807, worst_reads: (0.0, 0, 0), nanos: [2681986578, 3165437471], roots: 746, esc: 0, moved: 0 }
+pop spline/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [173094, 130684], rates: 2863, worst_reads: (0.0, 0, 0), nanos: [2199009181, 2458407853], roots: 757, esc: 0, moved: 0 }
+pop spline/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [223255, 146907], rates: 2537, worst_reads: (0.0, 0, 0), nanos: [2799091444, 2689041818], roots: 591, esc: 0, moved: 0 }
+pop spline/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [205854, 143905], rates: 2445, worst_reads: (0.0, 0, 0), nanos: [2208343457, 2235435630], roots: 644, esc: 0, moved: 0 }
+pop spline/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [224486, 146045], rates: 2473, worst_reads: (0.0, 0, 0), nanos: [2326312056, 2201361332], roots: 560, esc: 0, moved: 0 }
+pop space spline/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [172038, 133294], rates: 3052, worst_reads: (0.0, 0, 0), nanos: [1934113249, 2145540483], roots: 797, esc: 0, moved: 0 }
+pop space spline/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [221397, 144666], rates: 2436, worst_reads: (0.0, 0, 0), nanos: [3027192693, 2896566486], roots: 555, esc: 0, moved: 0 }
+pop space spline/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [205806, 143994], rates: 2797, worst_reads: (0.0, 0, 0), nanos: [2389843566, 2427173713], roots: 647, esc: 0, moved: 0 }
+pop space spline/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [223843, 148023], rates: 2489, worst_reads: (0.0, 0, 0), nanos: [2904666694, 2802613381], roots: 546, esc: 0, moved: 0 }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 74.56s
+
+END 0
+== popm15
+
+running 1 test
+test curves::one_foot::d8_probe::d8_population ... pop circle/none: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 4.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [167629, 89619], rates: 5593, worst_reads: (0.0, 0, 0), nanos: [202821365, 113516991], roots: 1031, esc: 0, moved: 0 }
+pop circle/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [256615, 109176], rates: 4206, worst_reads: (0.0, 0, 0), nanos: [292718393, 127856706], roots: 784, esc: 0, moved: 0 }
+pop circle/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [246794, 108373], rates: 4665, worst_reads: (0.0, 0, 0), nanos: [255235646, 114619571], roots: 807, esc: 0, moved: 0 }
+pop circle/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [253384, 109316], rates: 3800, worst_reads: (0.0, 0, 0), nanos: [266416927, 117640299], roots: 768, esc: 0, moved: 0 }
+pop ellipse/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [164126, 87494], rates: 4997, worst_reads: (0.0, 0, 0), nanos: [187467942, 105819098], roots: 969, esc: 0, moved: 0 }
+pop ellipse/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [251840, 109120], rates: 4170, worst_reads: (0.0, 0, 0), nanos: [282605650, 126578643], roots: 758, esc: 0, moved: 0 }
+pop ellipse/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [240409, 103428], rates: 4455, worst_reads: (0.0, 0, 0), nanos: [270449649, 121166140], roots: 753, esc: 0, moved: 0 }
+pop ellipse/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [248573, 109885], rates: 4202, worst_reads: (0.0, 0, 0), nanos: [283592207, 130231355], roots: 698, esc: 0, moved: 0 }
+pop thin ellipse/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [168610, 100870], rates: 5865, worst_reads: (0.0, 0, 0), nanos: [184339721, 116325953], roots: 979, esc: 0, moved: 0 }
+pop thin ellipse/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [248830, 119186], rates: 3849, worst_reads: (0.0, 0, 0), nanos: [274848482, 135730385], roots: 720, esc: 0, moved: 0 }
+pop thin ellipse/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [247212, 122821], rates: 5096, worst_reads: (0.0, 0, 0), nanos: [274954114, 142621195], roots: 710, esc: 0, moved: 0 }
+pop thin ellipse/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [257515, 126707], rates: 4719, worst_reads: (0.0, 0, 0), nanos: [292787234, 149741420], roots: 705, esc: 0, moved: 0 }
+pop spiric/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [166931, 128592], rates: 3289, worst_reads: (0.0, 0, 0), nanos: [322800764, 255123729], roots: 990, esc: 0, moved: 0 }
+pop spiric/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [221522, 155198], rates: 3030, worst_reads: (0.0, 0, 0), nanos: [409369856, 292949742], roots: 838, esc: 0, moved: 0 }
+pop spiric/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [169516, 133434], rates: 3289, worst_reads: (0.0, 0, 0), nanos: [307780956, 248587977], roots: 1055, esc: 0, moved: 0 }
+pop spiric/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [233662, 167811], rates: 3107, worst_reads: (0.0, 0, 0), nanos: [418595178, 307303461], roots: 869, esc: 0, moved: 0 }
+pop periodic/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [186342, 145594], rates: 3173, worst_reads: (0.0, 0, 0), nanos: [2189179474, 3158548880], roots: 956, esc: 0, moved: 0 }
+pop periodic/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [263790, 177471], rates: 2799, worst_reads: (0.0, 0, 0), nanos: [2876672819, 3461660374], roots: 724, esc: 0, moved: 0 }
+  WIDER #272 periodic 9 | generic q [0.02321112031093086, 0.00026779034393218987, -0.0021455227132879356] w (0.007495166962900031, 0.0) t 1.802059148401681e-11 hold Some((-0.014972549271681804, 8.532530150321118e-6))
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.0011092851729390674, -0.0011092851729381792), reach: 2.744994235532601e-17, posed: Proved, lever: NaN })
+     Root(Enclosed { candidate: -0.0011092851729386233, bracket: (-0.001109285172942176, -0.0011092851729350706), reach: 2.1959953884260807e-16, posed: Proved, lever: NaN })
+pop periodic/carrier: Tally { n: 2400, same: 2399, wider: 1, narrower: 0, worst: 8.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [190521, 149575], rates: 3043, worst_reads: (0.0, 0, 0), nanos: [2214624583, 3193912375], roots: 890, esc: 0, moved: 0 }
+pop periodic/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [260072, 175047], rates: 2787, worst_reads: (0.0, 0, 0), nanos: [2945320289, 3498846589], roots: 746, esc: 0, moved: 0 }
+pop spline/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [173094, 131824], rates: 2793, worst_reads: (0.0, 0, 0), nanos: [2514617593, 2821133841], roots: 757, esc: 0, moved: 0 }
+pop spline/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [223255, 148079], rates: 2483, worst_reads: (0.0, 0, 0), nanos: [2340160861, 2267406524], roots: 591, esc: 0, moved: 0 }
+pop spline/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [205854, 144755], rates: 2400, worst_reads: (0.0, 0, 0), nanos: [2470374321, 2520952533], roots: 644, esc: 0, moved: 0 }
+pop spline/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [224486, 147903], rates: 2401, worst_reads: (0.0, 0, 0), nanos: [2580892928, 2458492833], roots: 560, esc: 0, moved: 0 }
+pop space spline/none: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [172038, 134424], rates: 2981, worst_reads: (0.0, 0, 0), nanos: [1923160021, 2165411497], roots: 797, esc: 0, moved: 0 }
+pop space spline/point: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [221397, 145938], rates: 2390, worst_reads: (0.0, 0, 0), nanos: [2321984401, 2249945067], roots: 555, esc: 0, moved: 0 }
+pop space spline/carrier: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [205806, 145826], rates: 2730, worst_reads: (0.0, 0, 0), nanos: [2263525455, 2331516669], roots: 647, esc: 0, moved: 0 }
+pop space spline/both: Tally { n: 2400, same: 2400, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [223843, 149183], rates: 2423, worst_reads: (0.0, 0, 0), nanos: [2394370645, 2351524259], roots: 546, esc: 0, moved: 0 }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 68.95s
+
+END 0
+== wider
+
+running 1 test
+test curves::one_foot::d8_probe::d8_wider ...   Some("wider") circle 1.3486277696032813e1 at 5.226336994979726e3 | on gap 5.329070518200751e-15 w (0.0, 0.0) reach 7.666061319487664e-13 3.0664245277950655e-12
+  Some("wider") circle 6.932628995652719e1 at 1.2376666712591473e3 | on gap 0e0 w (0.0, 0.0) reach 2.4629645862904404e-13 9.851858345161761e-13
+after circle: wider 2, door asks 38, answers that differ [0, 0, 0, 0, 0]
+  Some("wider") ellipse 7.900230628062164e-1 2.4918130357465207e-1 at 4.374242800156722e1 | centre gap 4.082564744138082e-1 w (0.0, 0.0) reach 3.1431030086932683e-12 1.2572412035024014e-11
+after ellipse: wider 3, door asks 57, answers that differ [0, 0, 0, 0, 0]
+after thin ellipse: wider 3, door asks 57, answers that differ [0, 0, 0, 0, 0]
+after spiric: wider 3, door asks 57, answers that differ [0, 0, 0, 0, 0]
+  Some("WIDER") periodic 11 | generic gap 4.312886754385448e-6 w (0.0, 0.0) reach 1.557094961697669e-15 1.2456759693581352e-14
+  Some("WIDER") periodic 7 | generic gap 2.257377545097968e-3 w (0.0, 0.0) reach 1.6443691935994884e-15 1.3154953548795907e-14
+after periodic: wider 5, door asks 95, answers that differ [0, 0, 0, 0, 0]
+after spline: wider 5, door asks 95, answers that differ [0, 0, 0, 0, 0]
+after space spline: wider 5, door asks 95, answers that differ [0, 0, 0, 0, 0]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 71.04s
+
+END 0
+== hunt
+
+running 1 test
+test curves::one_foot::d8_probe::d8_hunt ... hunt after 0: n 240000 wider 17 part 0 ratios [4.0, 4.0, 4.0, 4.0, 64.0, 4.0, 8.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 3.5126953125, 4.0, 2.0, 2.0] asks 629 differ [0, 0, 0, 0, 0]
+   DOOR2 ellipse 1.9663340860951106e0 8.137245372228895e-1 at 2.8006148266054204e1 on gap 0e0 reach 3.5155223153403106e-15 1.406208926136139e-14 zero 8.361368300707073e-15
+    main Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com }) true || [("geom::CarrierRead::On", Zero)] || 0
+    new  Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com }) false || [] || 1
+   DOOR3 ellipse 1.9663340860951106e0 8.137245372228895e-1 at 2.8006148266054204e1 on gap 0e0 reach 3.5155223153403106e-15 1.406208926136139e-14 zero 8.361368300707073e-15
+    main Some(("Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })", "Ok(On { t: Own(Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })), margin: MarginDiag(Enclosure { lo: 3.5155223153403106e-15, hi: 7.075168124983808e-15, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), reach: Some(Reach(3.5155223153403106e-15)) })")) || [("geom::CarrierRea
+    new  Some(("Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })", "Err(Escalated(Gap(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.7621735071004892e-14, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 8.361368300707073e-15, escalate: 8.361368300707073e-14 }, predicate: \"geom::CarrierRead::Gap\" })))")) || [] 
+   DOOR4 ellipse 1.9663340860951106e0 8.137245372228895e-1 at 2.8006148266054204e1 on gap 0e0 reach 3.5155223153403106e-15 1.406208926136139e-14 zero 8.361368300707073e-15
+    main Ok(On { t: Own(Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })), margin: MarginDiag(Enclosure { lo: 3.5155223153403106e-15, hi: 7.075168124983808e-15, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), reach: Some(Reach(3.5155223153403106e-15)) }) || [("geom::CarrierRead::On", Zero)] || 0
+    new  Err(Escalated(Gap(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.7621735071004892e-14, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 8.361368300707073e-15, escalate: 8.361368300707073e-14 }, predicate: "geom::CarrierRead::Gap" }))) || [] || 1
+   DOOR2 ellipse 1.9663340860951106e0 8.137245372228895e-1 at 2.8006148266054204e1 on gap 0e0 reach 3.5155223153403106e-15 1.406208926136139e-14 zero 9.943398674359064e-15
+    main Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com }) true || [("geom::CarrierRead::On", Zero)] || 0
+    new  Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com }) false || [] || 1
+   DOOR3 ellipse 1.9663340860951106e0 8.137245372228895e-1 at 2.8006148266054204e1 on gap 0e0 reach 3.5155223153403106e-15 1.406208926136139e-14 zero 9.943398674359064e-15
+    main Some(("Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })", "Ok(On { t: Own(Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })), margin: MarginDiag(Enclosure { lo: 3.5155223153403106e-15, hi: 7.075168124983808e-15, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), reach: Some(Reach(3.5155223153403106e-15)) })")) || [("geom::CarrierRea
+    new  Some(("Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })", "Err(Escalated(Gap(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.7621735071004892e-14, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 9.943398674359064e-15, escalate: 9.943398674359064e-14 }, predicate: \"geom::CarrierRead::Gap\" })))")) || [] 
+   DOOR4 ellipse 1.9663340860951106e0 8.137245372228895e-1 at 2.8006148266054204e1 on gap 0e0 reach 3.5155223153403106e-15 1.406208926136139e-14 zero 9.943398674359064e-15
+    main Ok(On { t: Own(Interval(DInterval { lo: 0.3199741941637547, hi: 0.3199741941637547, dec: Com })), margin: MarginDiag(Enclosure { lo: 3.5155223153403106e-15, hi: 7.075168124983808e-15, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), reach: Some(Reach(3.5155223153403106e-15)) }) || [("geom::CarrierRead::On", Zero)] || 0
+    new  Err(Escalated(Gap(Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.7621735071004892e-14, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 9.943398674359064e-15, escalate: 9.943398674359064e-14 }, predicate: "geom::CarrierRead::Gap" }))) || [] || 1
+hunt after 1: n 480000 wider 38 part 0 ratios [4.0, 4.0, 4.0, 4.0, 64.0, 4.0, 8.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 3.5126953125, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 4.0, 8.0, 4.0, 4.0, 2.0, 4.0, 4.0, 16.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 4.0, 2.0, 4.0] asks 1406 differ [0, 0, 51, 24, 51]
+END 143
+== sym
+
+running 1 test
+test curves::one_foot::d8_probe::d8_sym ... sym circle: micros [1967012, 667394] worst (1.3574029126213591, 1648, 2237, "circle 1.4300664973694293e0 at 0e0 | centre moves 2") doors 0 Tally { n: 120, same: 120, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [0, 0], rates: 0, worst_reads: (0.0, 0, 0), nanos: [0, 0], roots: 39, esc: 0, moved: 0 }
+sym ellipse: micros [1272077, 419528] worst (1.622139718139112, 13198, 21409, "ellipse 1.922609627471246e0 6.359908037078433e-1 at 0e0 | centre moves 1") doors 0 Tally { n: 120, same: 120, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [0, 0], rates: 0, worst_reads: (0.0, 0, 0), nanos: [0, 0], roots: 41, esc: 0, moved: 0 }
+sym thin ellipse: micros [1287298, 383335] worst (1.2070067849686847, 15328, 18501, "ellipse 1.0396111946695625e0 2.043429204980768e-1 at 4.1117210211075275e2 | centre moves 2") doors 0 Tally { n: 120, same: 120, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [0, 0], rates: 0, worst_reads: (0.0, 0, 0), nanos: [0, 0], roots: 39, esc: 0, moved: 0 }
+sym spiric: micros [0, 0] worst (0.0, 0, 0, "") doors 0 Tally { n: 0, same: 0, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [0, 0], rates: 0, worst_reads: (0.0, 0, 0), nanos: [0, 0], roots: 0, esc: 0, moved: 0 }
+sym periodic: micros [19449847, 20861525] worst (56.339438188343024, 8081, 455279, "periodic 11 | generic moves 0") doors 0 Tally { n: 120, same: 120, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [0, 0], rates: 0, worst_reads: (0.0, 0, 0), nanos: [0, 0], roots: 40, esc: 0, moved: 0 }
+sym spline: micros [30955458, 16660013] worst (17.705708661417322, 2032, 35978, "spline p4 spans1 shape3 t0 8.872023761303342e4 dt 4.025160173545227e0 boxed 0/5 | past moves 2") doors 0 Tally { n: 120, same: 120, wider: 0, narrower: 0, worst: 0.0, other: 0, lost: 0, gained: 0, kind: 0, reads: [0, 0], rates: 0, worst_reads: (0.0, 0, 0), nanos: [0, 0], roots: 26, esc: 0, moved: 0 }
+END 143
+== doors
+
+running 1 test
+test curves::one_foot::d8_probe::d8_doors ... doors circle: n 9000 found [3873, 3873, 8394, 4262, 8461] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors ellipse: n 9000 found [3892, 3892, 8269, 4033, 8327] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors thin ellipse: n 9000 found [4058, 4058, 8131, 4006, 8222] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors spiric: n 9000 found [5386, 5386, 8556, 4017, 8597] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors periodic: n 9000 found [4765, 4765, 8470, 4095, 8549] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+END 124
+== doors2
+
+running 1 test
+test curves::one_foot::d8_probe::d8_doors ... doors circle: n 2700 found [1148, 1148, 2518, 1258, 2543] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors ellipse: n 2700 found [1200, 1200, 2483, 1196, 2515] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors thin ellipse: n 2700 found [1210, 1210, 2440, 1130, 2462] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors spiric: n 2700 found [1588, 1588, 2580, 1283, 2589] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors periodic: n 2700 found [1361, 1361, 2515, 1262, 2538] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+doors spline: n 2700 found [1289, 1289, 2366, 2380, 2381] differ [0, 0, 0, 0, 0] at DualInterval [0, 0, 0, 0, 0]
+END 124
+== bands
+
+running 1 test
+test curves::one_foot::d8_probe::d8_bands ... band 1.37e-12: n 40000 main on 39893, lost by new 0, gained 0
+band 2e-12: n 40000 main on 39999, lost by new 0, gained 0
+band 4e-12: n 40000 main on 40000, lost by new 0, gained 0
+band 1e-11: n 40000 main on 40000, lost by new 0, gained 0
+band 1e-10: n 40000 main on 40000, lost by new 0, gained 0
+band 1e-9: n 40000 main on 40000, lost by new 0, gained 0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 602 filtered out; finished in 23.11s
+
+END 0
+== bands2
+
+running 1 test
+test curves::one_foot::d8_probe::d8_bands ... band 1.37e-12: n 150000 main on 149669, lost by new 0, gained 0
+band 2e-12: n 150000 main on 149998, lost by new 0, gained 0
+band 4e-12: n 150000 main on 150000, lost by new 0, gained 0
+band 1e-11: n 150000 main on 150000, lost by new 0, gained 0
+band 1e-10: n 150000 main on 150000, lost by new 0, gained 0
+band 1e-9: n 150000 main on 150000, lost by new 0, gained 0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 602 filtered out; finished in 90.89s
+
+END 0
+== lp
+
+running 1 test
+test curves::one_foot::d8_probe::d8_long_plain ... Interval p3 spans 4: main [1236, 932, 809, 633] new [1908, 761, 682, 506] us
+Interval p3 spans 64: main [840, 901, 982, 714] new [19264, 644, 651, 497] us
+Interval p5 spans 64: main [1434, 1502, 834, 932] new [30470, 732, 430, 524] us
+Interval p3 spans 400: main [590, 759, 892, 439] new [92756, 629, 599, 369] us
+DualInterval p3 spans 4: main [1138, 963, 793, 694] new [1677, 579, 550, 444] us
+DualInterval p3 spans 64: main [676, 728, 780, 584] new [14183, 506, 553, 389] us
+DualInterval p5 spans 64: main [1195, 1261, 701, 799] new [29931, 798, 475, 581] us
+DualInterval p3 spans 400: main [659, 725, 945, 485] new [87226, 641, 611, 398] us
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 599 filtered out; finished in 0.32s
+
+END 0
+== long
+
+running 1 test
+test curves::one_foot::d8_probe::d8_sym_long ... p3 spans 1 rational false moves 0 | w 0e0: (true, 8958, 100, 0) -> (true, 10614, 42, 2) | w 1e-9: (true, 21909, 138, 0) -> (true, 11967, 42, 2) | w 1e-3: (true, 67549, 214, 0) -> (true, 15213, 54, 2)
+p3 spans 1 rational false moves 1 | w 0e0: (true, 10052, 100, 0) -> (true, 13364, 42, 2) | w 1e-9: (true, 21943, 140, 0) -> (true, 19580, 42, 2) | w 1e-3: (true, 68847, 219, 0) -> (true, 24219, 55, 2)
+p3 spans 1 rational true moves 0 | w 0e0: (true, 28251, 102, 0) -> (true, 42031, 102, 2) | w 1e-9: (true, 145210, 138, 0) -> (true, 153118, 138, 2) | w 1e-3: (true, 545143, 214, 0) -> (true, 515416, 214, 2)
+p3 spans 1 rational true moves 1 | w 0e0: (true, 27207, 102, 0) -> (true, 40819, 102, 2) | w 1e-9: (true, 145892, 140, 0) -> (true, 161163, 140, 2) | w 1e-3: (true, 495825, 219, 0) -> (true, 505406, 219, 2)
+p3 spans 4 rational false moves 0 | w 0e0: (true, 12147, 100, 0) -> (true, 32809, 40, 2) | w 1e-9: (true, 29030, 134, 0) -> (true, 33951, 40, 2) | w 1e-3: (true, 85344, 213, 0) -> (true, 40372, 53, 2)
+p3 spans 4 rational false moves 1 | w 0e0: (true, 12205, 100, 0) -> (true, 32909, 40, 2) | w 1e-9: (true, 34685, 136, 0) -> (true, 44401, 40, 2) | w 1e-3: (true, 96007, 218, 0) -> (true, 51623, 54, 2)
+p3 spans 4 rational true moves 0 | w 0e0: (true, 38853, 100, 0) -> (true, 49263, 40, 2) | w 1e-9: (true, 170515, 134, 0) -> (true, 49121, 40, 2) | w 1e-3: (true, 644345, 213, 0) -> (true, 62351, 53, 2)
+p3 spans 4 rational true moves 1 | w 0e0: (true, 39135, 100, 0) -> (true, 50824, 40, 2) | w 1e-9: (true, 176940, 136, 0) -> (true, 65499, 40, 2) | w 1e-3: (true, 626085, 218, 0) -> (true, 75254, 54, 2)
+p3 spans 16 rational false moves 0 | w 0e0: (true, 12955, 98, 0) -> (true, 134188, 38, 2) | w 1e-9: (true, 31090, 130, 0) -> (true, 137155, 38, 2) | w 1e-3: (true, 87711, 207, 0) -> (true, 138039, 51, 2)
+p3 spans 16 rational false moves 1 | w 0e0: (true, 13756, 98, 0) -> (true, 136475, 38, 2) | w 1e-9: (true, 34187, 132, 0) -> (true, 153014, 38, 2) | w 1e-3: (true, 97692, 212, 0) -> (true, 151083, 52, 2)
+p3 spans 16 rational true moves 0 | w 0e0: (true, 25934, 98, 0) -> (true, 138607, 40, 2) | w 1e-9: (true, 79029, 130, 0) -> (true, 140351, 38, 2) | w 1e-3: (true, 275200, 212, 0) -> (true, 151363, 52, 2)
+p3 spans 16 rational true moves 1 | w 0e0: (true, 25323, 98, 0) -> (true, 143617, 40, 2) | w 1e-9: (true, 83528, 132, 0) -> (true, 152382, 38, 2) | w 1e-3: (true, 264638, 217, 0) -> (true, 168872, 53, 2)
+p3 spans 64 rational false moves 0 | w 0e0: (true, 12000, 90, 0) -> (true, 611965, 36, 2) | w 1e-9: (true, 29946, 120, 0) -> (true, 596619, 36, 2) | w 1e-3: (true, 85668, 197, 0) -> (true, 599797, 49, 2)
+p3 spans 64 rational false moves 1 | w 0e0: (true, 12372, 90, 0) -> (true, 576366, 36, 2) | w 1e-9: (true, 30947, 122, 0) -> (true, 600583, 36, 2) | w 1e-3: (true, 94555, 202, 0) -> (true, 625321, 50, 2)
+p3 spans 64 rational true moves 0 | w 0e0: (true, 26887, 92, 0) -> (true, 601487, 36, 2) | w 1e-9: (true, 74352, 120, 0) -> (true, 590292, 36, 2) | w 1e-3: (true, 272263, 202, 0) -> (true, 623099, 50, 2)
+p3 spans 64 rational true moves 1 | w 0e0: (true, 25195, 92, 0) -> (true, 614781, 36, 2) | w 1e-9: (true, 81180, 122, 0) -> (true, 628049, 36, 2) | w 1e-3: (true, 280560, 207, 0) -> (true, 571636, 51, 2)
+p5 spans 1 rational false moves 0 | w 0e0: (true, 17179, 102, 0) -> (true, 25386, 42, 2) | w 1e-9: (true, 39792, 136, 0) -> (true, 26999, 42, 2) | w 1e-3: (true, 121643, 209, 0) -> (true, 30681, 53, 2)
+p5 spans 1 rational false moves 1 | w 0e0: (true, 16676, 102, 0) -> (true, 24437, 42, 2) | w 1e-9: (true, 47811, 138, 0) -> (true, 46627, 42, 2) | w 1e-3: (true, 138094, 214, 0) -> (true, 49355, 54, 2)
+p5 spans 1 rational true moves 0 | w 0e0: (true, 27094, 102, 0) -> (true, 53231, 102, 2) | w 1e-9: (true, 79694, 136, 0) -> (true, 104278, 136, 2) | w 1e-3: (true, 329277, 209, 0) -> (true, 336863, 209, 2)
+p5 spans 1 rational true moves 1 | w 0e0: (true, 32461, 102, 0) -> (true, 62014, 102, 2) | w 1e-9: (true, 118850, 138, 0) -> (true, 160960, 138, 2) | w 1e-3: (true, 341053, 214, 0) -> (true, 491242, 214, 2)
+p5 spans 4 rational false moves 0 | w 0e0: (true, 26693, 102, 0) -> (true, 91860, 40, 2) | w 1e-9: (true, 63004, 134, 0) -> (true, 93548, 40, 2) | w 1e-3: (true, 187222, 213, 0) -> (true, 90926, 53, 2)
+p5 spans 4 rational false moves 1 | w 0e0: (true, 22909, 102, 0) -> (true, 81870, 40, 2) | w 1e-9: (true, 62105, 136, 0) -> (true, 109514, 40, 2) | w 1e-3: (true, 178001, 218, 0) -> (true, 111711, 54, 2)
+p5 spans 4 rational true moves 0 | w 0e0: (true, 37112, 102, 0) -> (true, 95521, 40, 2) | w 1e-9: (true, 100101, 134, 0) -> (true, 97099, 40, 2) | w 1e-3: (true, 334112, 213, 0) -> (true, 105421, 53, 2)
+p5 spans 4 rational true moves 1 | w 0e0: (true, 46113, 102, 0) -> (true, 150051, 40, 2) | w 1e-9: (true, 188858, 136, 0) -> (true, 136330, 40, 2) | w 1e-3: (true, 432723, 218, 0) -> (true, 145042, 54, 2)
+p5 spans 16 rational false moves 0 | w 0e0: (true, 25000, 98, 0) -> (true, 297799, 38, 2) | w 1e-9: (true, 60878, 130, 0) -> (true, 307101, 38, 2) | w 1e-3: (true, 181690, 207, 0) -> (true, 308212, 51, 2)
+p5 spans 16 rational false moves 1 | w 0e0: (true, 25400, 98, 0) -> (true, 298479, 38, 2) | w 1e-9: (true, 69947, 132, 0) -> (true, 337346, 38, 2) | w 1e-3: (true, 206327, 212, 0) -> (true, 344036, 52, 2)
+p5 spans 16 rational true moves 0 | w 0e0: (true, 44651, 98, 0) -> (true, 330858, 38, 2) | w 1e-9: (true, 119513, 128, 0) -> (true, 344041, 38, 2) | w 1e-3: (true, 389072, 207, 0) -> (true, 343814, 51, 2)
+p5 spans 16 rational true moves 1 | w 0e0: (true, 43061, 98, 0) -> (true, 321931, 38, 2) | w 1e-9: (true, 123911, 130, 0) -> (true, 342839, 38, 2) | w 1e-3: (true, 419842, 212, 0) -> (true, 380003, 52, 2)
+p5 spans 64 rational false moves 0 | w 0e0: (true, 23995, 92, 0) -> (true, 1523482, 36, 2) | w 1e-9: (true, 55387, 120, 0) -> (true, 1505490, 36, 2) | w 1e-3: (true, 180485, 202, 0) -> (true, 1509825, 50, 2)
+p5 spans 64 rational false moves 1 | w 0e0: (true, 25275, 92, 0) -> (true, 1472519, 36, 2) | w 1e-9: (true, 63336, 122, 0) -> (true, 1572616, 36, 2) | w 1e-3: (true, 192126, 207, 0) -> (true, 1426674, 51, 2)
+END 124
+== t3 (the one in-domain case, its bracket's end at a knot)
+
+running 1 test
+test curves::one_foot::d8_probe::d8_truth ... truth beyond=false circle: asked 6000 held 5314 bad 0
+truth beyond=false ellipse: asked 6000 held 5412 bad 0
+truth beyond=false thin ellipse: asked 6000 held 5263 bad 0
+truth beyond=false spiric: asked 6000 held 1332 bad 0
+truth beyond=false periodic: asked 6000 held 1403 bad 0
+truth beyond=false spline: asked 6000 held 1219 bad 0
+  BAD #1346 spline p2 spans5 shape3 t0 1.33475007590191e2 dt 1e0 boxed 2/8 | past q [0.975980319495419, 1.486066966006619, 0.0] (3.5139890894261976e-7, 0.0) t 134.52810733071485 width 1 (5.684341886080802e-14) falls -9.86138011626924e-1..3.6271638742497825e-1 ends 134.5281073307148 134.5281073307149 knots [133.475007590191, 134.5281073307149, 134.72225278969617, 135.335801066522, 136.22199269731044, 136.86535928252843]
+truth beyond=false space spline: asked 6000 held 1172 bad 1
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 602 filtered out; finished in 12.80s
+
+END 0

@@ -478,6 +478,9 @@ pub fn search<V: Decide<Value = V>>(
     geom_core::k_stats::unlogged_but_escalations(
         "F55",
         || match V::WITNESS {
+            #[cfg(test)]
+            geom_core::Witness::Exact if d8_probe::OLD.get() => d8_probe::old_proved(reads, q, t, hold),
+            geom_core::Witness::Exact if d8_old::asked() => d8_old::old_proved(reads, q, t, hold),
             geom_core::Witness::Exact => proved(reads, q, t, hold),
             geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
         },
@@ -547,6 +550,7 @@ fn proved<V: Decide<Value = V>>(
     // residual's sign open there: no width settles that one.
     let end_open = |t: f64| {
         let held = hold.is_some_and(|(lo, hi)| t == lo || t == hi);
+        if dm(4) { return held; }
         held && {
             let (r, record) = detached(|| prove(FootRead::Bracket, Margin::sign_of(residual(t))));
             splice_superseded(record);
@@ -570,14 +574,14 @@ fn proved<V: Decide<Value = V>>(
                 next += 1;
                 continue;
             };
-            if next == first {
+            if next == first && !dm(11) {
                 for proved in (0..first).rev().map_while(|w| bracket_at(t, w)) {
                     splice_superseded(core::mem::replace(&mut narrowest, proved).1);
                 }
             }
             return Some(narrowest);
         }
-        let mut left = (0..first).chain(next..BRACKET_TRIES);
+        let mut left = (0..if dm(12) { 0 } else { first }).chain(next..BRACKET_TRIES);
         left.find_map(|w| bracket_at(t, w))
     };
     let Some(((a, b), record, falls)) = bracket_about(t) else {
@@ -604,6 +608,15 @@ fn proved<V: Decide<Value = V>>(
     enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
+/// Review mutants (d8): `D8_M` names one at run time, in test builds.
+fn dm(n: u32) -> bool {
+    #[cfg(test)]
+    { static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+      return *M.get_or_init(|| std::env::var("D8_M").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == n; }
+    #[cfg(not(test))]
+    { let _ = n; false }
+}
+
 /// **Whether the residual has one root at most within `half` of `t`, at every member**:
 /// its slope is proved to keep one sign there ([`slope_bounds`]).
 fn one_root<V: Decide<Value = V>>(
@@ -613,6 +626,8 @@ fn one_root<V: Decide<Value = V>>(
     half: f64,
     t: f64,
 ) -> bool {
+    if dm(3) { return true; }
+    let half = if dm(14) { half * 0.25 } else { half };
     slope_bounds(reads, q, jet, half, t)
         .into_iter()
         .any(|bound| certified_lo(bound) > 0.0)
@@ -643,15 +658,23 @@ fn slope_bounds<V: Decide<Value = V>>(
         let (lo, hi) = ends.unwrap_or((f64::NAN, f64::NAN));
         Interval::from_bounds(lo, hi)
     };
-    let [v, a, j] = (reads.rates_hi)(t - half, t + half);
+    let [v, a, j] = (reads.rates_hi)(if dm(16) { t } else { t - half }, t + half);
     let (v, a, j) = (held(v), held(a), held(j));
-    let fall = held(foot_equation(q, jet).1);
+    let zero = Interval::zero();
+    let j = if dm(2) { zero } else { j };
+    let j = if dm(8) && !certified_lo(j).is_finite() { zero } else { j };
+    let a = if dm(9) && !certified_lo(a).is_finite() { v } else { a };
+    let fall = if dm(15) { Interval::from_f64(mid(foot_equation(q, jet).1)) } else { held(foot_equation(q, jet).1) };
     let (off, speed) = (held((q - jet.0).norm()), held(jet.1.norm()));
     // from_f64: concrete — a width the search chose, exact as it stands
     let half = Interval::from_f64(half);
-    let g = off + v * half;
-    let change = half * (Interval::from_f64(3.0) * v * a + j * g);
-    let slowest = (speed - a * half).max(Interval::zero());
+    let g = if dm(6) { off } else { off + v * half };
+    let three = if dm(7) { 1.0 } else { 3.0 };
+    let change = half * (Interval::from_f64(three) * v * a + j * g);
+    let slowest = (if dm(5) { speed } else { speed - a * half }).max(Interval::zero());
+    if dm(1) { return [fall + change, slowest.powi(2) - a * g, -fall - change]; }
+    if dm(10) { return [fall - change, slowest.powi(2) - a * g, -fall]; }
+    if dm(17) { return [fall - change, slowest.powi(2) + a * g, -fall - change]; }
     [fall - change, slowest.powi(2) - a * g, -fall - change]
 }
 
@@ -1308,6 +1331,13 @@ mod rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod exact_rows;
+
+#[allow(warnings, clippy::all, clippy::pedantic, clippy::disallowed_methods)]
+mod d8_old;
+
+#[cfg(test)]
+#[allow(warnings, clippy::all, clippy::pedantic, clippy::disallowed_methods)]
+mod d8_probe;
 
 /// The variable names a site of [`MUTANT_SITES`].
 #[test]
