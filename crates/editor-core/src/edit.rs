@@ -1712,7 +1712,7 @@ fn mint_pose2<P: crate::program::ProfilePayload>(
             .map_err(|fault| fault.at(doc, spoken(), ExprSite::Slot(slot)))?;
         if !lowering.keeps(var, VarKind::from(at.dimension())) {
             let reader = Expr::var(var, at.dimension());
-            check_reads(doc, &spoken(), ExprSite::Slot(slot), &reader)?;
+            check_reads(doc, spoken, ExprSite::Slot(slot), &reader)?;
         }
         Ok::<_, EditError>(var)
     })?;
@@ -2006,13 +2006,7 @@ fn mint_selection<P: crate::program::ProfilePayload>(
             SlotId::Operand(seat) => SlotId::Index { seat, k },
             other => other,
         };
-        at.push(lower_index(
-            doc,
-            &Lowering::none(),
-            &spoken(),
-            index,
-            formula,
-        )?);
+        at.push(lower_index(doc, &Lowering::none(), spoken, index, formula)?);
     }
     let body = crate::BodyRead { read, at };
     let shape = |fault| EditError::SelectionShape {
@@ -2150,13 +2144,7 @@ fn mint_source<P: crate::program::ProfilePayload>(
             SlotId::Operand(seat) => SlotId::Index { seat, k },
             other => other,
         };
-        at.push(lower_index(
-            doc,
-            &Lowering::none(),
-            &spoken(),
-            index,
-            formula,
-        )?);
+        at.push(lower_index(doc, &Lowering::none(), spoken, index, formula)?);
     }
     mint_anonymous(doc, WrittenDef::Source(crate::BodyRead { read, at }))
 }
@@ -2792,16 +2780,20 @@ fn lower_loops<P: crate::program::ProfilePayload>(
 /// document's table, in this door's vocabulary: every leaf must read a
 /// live variable at its kind. The rule is `Doc::var_read_faults`, which
 /// the load door reads too.
+///
+/// `node` is asked only for a fault: saying a node that an insert is
+/// minting copies the whole of it, and a program is asked this of each
+/// of its numbers.
 fn check_reads<P>(
     doc: &Doc<P>,
-    node: &SpokenNode,
+    node: &impl Fn() -> SpokenNode,
     site: ExprSite,
     expr: &Expr,
 ) -> Result<(), EditError> {
     let Some(fault) = doc.var_read_faults(expr).into_iter().next() else {
         return Ok(());
     };
-    Err(read_refusal(doc, node.clone(), site, fault))
+    Err(read_refusal(doc, node(), site, fault))
 }
 
 /// **A faulty read as this door refuses it**, at its address: the one
@@ -5129,7 +5121,8 @@ impl EditError {
                 tail.recourse(
                     f,
                     format_args!(
-                        "draw the two profiles on one frame, or write the point again there"
+                        "write the point again there, or, where both are profiles, draw them on \
+                         one frame"
                     ),
                 )
             }
@@ -5661,7 +5654,7 @@ impl EditError {
                     by.var(var),
                     ")"
                 )?;
-                tail.recourse(f, format_args!("write a point's coordinates as lengths"))
+                tail.recourse(f, format_args!("{}", crate::pose2::COORDINATE_RECOURSE))
             }
             Self::DefinitionUnresolvedVar { var, read } => {
                 say!(
@@ -8709,7 +8702,7 @@ fn check_node_slots<P: crate::program::ProfilePayload>(
         let reader = Expr::var(var, dim);
         check_reads(
             doc,
-            &written(before, id, node),
+            &|| written(before, id, node),
             ExprSite::Slot(slot),
             &reader,
         )?;
@@ -8717,7 +8710,12 @@ fn check_node_slots<P: crate::program::ProfilePayload>(
     // The variable the expression no slot addresses reads (E3/E10).
     if let Some((var, dim)) = node.payload_read(doc) {
         let reader = Expr::var(var, dim);
-        check_reads(doc, &written(before, id, node), ExprSite::Payload, &reader)?;
+        check_reads(
+            doc,
+            &|| written(before, id, node),
+            ExprSite::Payload,
+            &reader,
+        )?;
     }
     // An assertion's bound against the dimension of its value (E10):
     // `Node::assertion_bound_fault`, the one home the load door reads it
@@ -9110,7 +9108,7 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
     let indices = (indices.iter().enumerate())
         .map(|(k, index)| {
             let slot = SlotId::Index { seat: slot, k };
-            lower_index(new, &lowering, &spoken(), slot, index)
+            lower_index(new, &lowering, &spoken, slot, index)
         })
         .collect::<Result<Vec<_>, _>>()?;
     if let Some(body) = rewritten.body_read_mut(slot) {
@@ -11243,7 +11241,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         .rows(seats)
                         .into_iter()
                         .map(|(slot, formula)| {
-                            lower_index(new, &Lowering::none(), &spoken(), slot, formula)
+                            lower_index(new, &Lowering::none(), &spoken, slot, formula)
                         })
                         .collect::<Result<Vec<_>, _>>()?
                         .into_iter();
@@ -11378,9 +11376,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     node: doc.spoken(*node),
                 });
             };
-            // Every argument as written, in program order, at its
-            // address: its lowering and its reads, then its dimension
-            // (D6) — the first argument that does not hold refuses.
+            // Every argument as written, at its address. All of them lower
+            // first, in program order, a point with its two coordinates;
+            // then each number that the program holds itself is asked its
+            // dimension (D6). The first that does not hold refuses.
             let rows: Vec<(SlotId, &Formula)> = loops
                 .iter()
                 .enumerate()
@@ -12512,7 +12511,7 @@ fn check_witness_site<P>(doc: &Doc<P>, id: RecipeNodeId) -> Result<(), EditError
 fn lower_index<P>(
     new: &mut Doc<P>,
     lowering: &Lowering,
-    spoken: &SpokenNode,
+    spoken: &impl Fn() -> SpokenNode,
     slot: SlotId,
     formula: &Formula,
 ) -> Result<VarId, EditError> {
@@ -12522,7 +12521,7 @@ fn lower_index<P>(
     slot_admits(slot, profile::ReadAs::default(), formula)?;
     let var = lowering
         .slot(new, formula)
-        .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
+        .map_err(|fault| fault.at(new, spoken(), ExprSite::Slot(slot)))?;
     if !lowering.keeps(var, VarKind::from(slot.expr_dimension())) {
         check_reads(
             new,
@@ -12600,7 +12599,7 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
     let reader = Expr::var(var, dim);
-    check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
+    check_reads(new, &|| spoken.clone(), ExprSite::Slot(slot), &reader)?;
     // A number of a line or a point is held by the definition the node
     // reads, so writing it moves every reader of that.
     let held = new

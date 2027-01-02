@@ -426,7 +426,7 @@ fn a_carrier_form_takes_its_notation_at_step_zero() {
 /// One role of a pair takes the notation ALONE — the address is per
 /// role, not per step.
 ///
-/// `in_millimetres` writes BOTH `TargetX` and `TargetY` of the leg, so
+/// `in_millimetres` writes BOTH coordinates of the leg's target, so
 /// every row above it survives a lift that swapped the two roles on
 /// its way through. Writing one of the pair is what gives the role half
 /// of the address its own tension.
@@ -446,9 +446,9 @@ fn one_role_of_a_pair_takes_the_notation_alone() {
 /// An angle role and a length role on ONE program, neither of them a
 /// coordinate.
 ///
-/// Every other row addresses `PointX/Y`, `TargetX/Y`, `CenterX` and
-/// `Radius` — six of the twenty-nine roles [`StepArg`] declares, all
-/// reached through the point-shaped verbs. A `line`/`turn` square is
+/// Every other row addresses a coordinate of a point, or a `Radius`:
+/// few of the roles [`StepArg`] declares, all reached through the
+/// point-shaped verbs. A `line`/`turn` square is
 /// authored in the other half of the vocabulary: a scalar leg length
 /// and a scalar corner, so a lift that mapped one role to a neighbour
 /// of the same dimension has somewhere to be caught.

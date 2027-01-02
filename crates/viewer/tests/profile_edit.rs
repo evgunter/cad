@@ -21,7 +21,7 @@ use common::{session_insert, shape};
 use pncad::document::{Dimension, Doc, FreeVar, VarName};
 use pncad::document::{
     DocEdit, Formula, LoopEntry, LoopProgram, Node, PointArg, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SlotId, StepId, apply,
+    ProgramTarget, RecipeNodeId, SlotId, StepId, VarId, apply,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{ArcData, ArcMode, CoordinateAxis, Step, Target, TargetKind, Verb};
@@ -953,20 +953,24 @@ fn numbers_loaded_from_a_program_since_replaced_refuse_stale() {
     assert!(session.committed_doc().bit_eq(&between));
 }
 
-/// **Two circles about one named point open in the editor by its
-/// numbers, and an edit elsewhere in the step keeps them on it**: the
-/// bore's radius is changed, and both circles still read `c`.
-#[test]
-fn a_step_that_reads_a_named_point_keeps_it() {
-    use pncad::document::{Operand, OperandSlot, VarDecl};
-    let tol = Tol::witness();
-    let circle = |centre, radius| Step::Circle {
+/// Where a bored profile's one point is.
+const BORED_AT: [f64; 2] = [0.001, -0.002];
+
+fn circle(centre: [f64; 2], radius: f64) -> Step<f64> {
+    Step::Circle {
         centre: Point2::from_array(centre),
         radius,
-    };
-    let at = [0.001, -0.002];
+    }
+}
+
+/// A profile of two circles about one point named `c`, the bore the
+/// second: its session, the profile and the point, whose x is named
+/// `x` where `named_x` asks.
+fn bored(named_x: bool) -> (DocSession, RecipeNodeId, VarId) {
+    use pncad::document::{Operand, VarDecl};
+    let tol = Tol::witness();
     let written = templated(
-        &[vec![circle(at, 0.01)], vec![circle(at, 0.004)]],
+        &[vec![circle(BORED_AT, 0.01)], vec![circle(BORED_AT, 0.004)]],
         Notation::CANONICAL,
     );
     let LoopEntry::Drawn(LoopProgram::Circle { centre, .. }) = &written[0] else {
@@ -1008,29 +1012,109 @@ fn a_step_that_reads_a_named_point_keeps_it() {
     .expect("inserted");
     let profile = inserted.record.minted.expect("a profile");
     let c = inserted.doc.var_named("c").expect("declared");
-    let mut session = DocSession::inline(inserted.doc, tol);
-    let reads = |session: &DocSession| {
-        [0, 1].map(|loop_| {
-            let seat = OperandSlot::Point {
-                loop_,
-                step: 0,
-                arg: PointArg::Center,
-            };
-            let doc = session.committed_doc();
-            doc.slot(profile, SlotId::Operand(seat))
-        })
-    };
-    assert_eq!(reads(&session), [Some(c); 2]);
+    let mut doc = inserted.doc;
+    if named_x {
+        let edit = DocEdit::RenameVar {
+            var: doc.definition_reads(c)[0].into(),
+            name: Some(VarName::from_static("x")),
+        };
+        doc = apply(&doc, &edit, tol).expect("named").doc;
+    }
+    let session = DocSession::inline(doc, tol);
+    (session, profile, c)
+}
 
-    let mut steps = held(&session, profile);
-    let bore = |held: &[Vec<HeldStep>]| match viewed(held)[1].as_slice() {
+/// The variables that a bored profile's two circles read for centres.
+fn centres(session: &DocSession, profile: RecipeNodeId) -> [Option<VarId>; 2] {
+    [0, 1].map(|loop_| {
+        let seat = pncad::document::OperandSlot::Point {
+            loop_,
+            step: 0,
+            arg: PointArg::Center,
+        };
+        let doc = session.committed_doc();
+        doc.slot(profile, SlotId::Operand(seat))
+    })
+}
+
+/// A bored profile's second circle as the editor holds it.
+fn bore(session: &DocSession, profile: RecipeNodeId) -> ([f64; 2], f64) {
+    match viewed(&held(session, profile))[1].as_slice() {
         [Step::Circle { centre, radius }] => ([centre.x, centre.y], *radius),
         other => panic!("a circle: {other:?}"),
-    };
-    assert_eq!(bore(&steps), (at, 0.004));
-    set(&mut steps, (1, 0), circle(at, 0.005), Notation::CANONICAL);
-    let out = session.perform(edit_of(&session, profile, lowered(&steps)));
+    }
+}
+
+/// The bore drawn again in the path editor.
+fn redraw(session: &mut DocSession, profile: RecipeNodeId, to: Step<f64>) {
+    let mut steps = held(session, profile);
+    set(&mut steps, (1, 0), to, Notation::CANONICAL);
+    let out = session.perform(edit_of(session, profile, lowered(&steps)));
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
-    assert_eq!(bore(&held(&session, profile)), (at, 0.005));
-    assert_eq!(reads(&session), [Some(c); 2], "both still read the point");
+}
+
+/// **Two circles about one named point open in the editor by its
+/// numbers, and an edit elsewhere in the step keeps them on it**: the
+/// bore's radius is changed, and both circles still read `c`.
+#[test]
+fn a_step_that_reads_a_named_point_keeps_it() {
+    let (mut session, profile, c) = bored(false);
+    assert_eq!(centres(&session, profile), [Some(c); 2]);
+    assert_eq!(bore(&session, profile), (BORED_AT, 0.004));
+    redraw(&mut session, profile, circle(BORED_AT, 0.005));
+    assert_eq!(bore(&session, profile), (BORED_AT, 0.005));
+    let read = centres(&session, profile);
+    assert_eq!(read, [Some(c); 2], "both still read the point");
+}
+
+/// **A step moved off a named point takes a point of its own**, whichever
+/// of the two coordinates moved and however many steps read the point:
+/// the named one stays where it was, with its numbers, and the other
+/// reader with it.
+#[test]
+fn a_step_moved_off_a_named_point_leaves_it_where_it_was() {
+    let [x, y] = BORED_AT;
+    for to in [[0.003, y], [x, 0.003], [0.003, 0.003]] {
+        for readers in [2, 1] {
+            let (mut session, profile, c) = bored(false);
+            if readers == 1 {
+                // The other circle leaves the point first.
+                let mut steps = held(&session, profile);
+                set(
+                    &mut steps,
+                    (0, 0),
+                    circle([0.0, 0.0], 0.01),
+                    Notation::CANONICAL,
+                );
+                let out = session.perform(edit_of(&session, profile, lowered(&steps)));
+                assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            }
+            let was = session.committed_doc().definition_reads(c);
+            let [other, _] = centres(&session, profile);
+            assert_eq!(other == Some(c), readers == 2);
+
+            redraw(&mut session, profile, circle(to, 0.004));
+            assert_eq!(bore(&session, profile), (to, 0.004));
+            let [still, moved] = centres(&session, profile);
+            assert_eq!(still, other, "{to:?}: the other circle reads what it read");
+            assert_ne!(moved, Some(c), "{to:?}: the bore reads its own");
+            let doc = session.committed_doc();
+            assert_eq!(doc.var_named("c"), Some(c));
+            assert_eq!(doc.definition_reads(c), was, "{to:?}: c's own numbers");
+        }
+    }
+}
+
+/// **A coordinate that reads a named length keeps reading it** when the
+/// step leaves the point and moves the other coordinate alone.
+#[test]
+fn a_coordinate_keeps_the_name_it_reads_when_the_other_moves() {
+    let (mut session, profile, c) = bored(true);
+    let x = session.committed_doc().definition_reads(c)[0];
+    redraw(&mut session, profile, circle([BORED_AT[0], 0.003], 0.004));
+    let [_, moved] = centres(&session, profile);
+    let moved = moved.expect("a point");
+    assert_ne!(moved, c);
+    let doc = session.committed_doc();
+    assert_eq!(doc.definition_reads(moved)[0], x, "the named x");
 }

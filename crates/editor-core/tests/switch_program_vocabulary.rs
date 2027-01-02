@@ -1562,14 +1562,20 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
                 axis: profile::CoordinateAxis::X,
                 at,
             },
-            A::TargetX,
+            A::Coordinate {
+                point: P::Target,
+                along: SketchAxis::X,
+            },
         )
         | (
             S::LineToCoordinate {
                 axis: profile::CoordinateAxis::Y,
                 at,
             },
-            A::TargetY,
+            A::Coordinate {
+                point: P::Target,
+                along: SketchAxis::Y,
+            },
         ) => Some(*at),
         (
             S::EllipseTo { c, .. },

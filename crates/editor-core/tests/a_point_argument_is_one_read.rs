@@ -8,13 +8,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::fixture::resolver::PartStore;
 use crate::fixture::{self, insert, len, len2, step};
 use editor_core::test_support::as_written;
 use editor_core::{
     AuthoredNode, Dimension, DocEdit, DrawnOn, EditError, EvalOptions, Formula, FreeValue, FreeVar,
     LoopEntry, LoopProgram, Maintenance, Node, Operand, OperandSlot, PersistError, PointArg,
-    Pose2Def, ProfileDoc, ProfileProgram, ProgramRefusal, RecipeNodeId, SlotId, SlotValue,
-    SnapshotError, StraySeat, VarDecl, VarId, VarKind, VarName, load, save,
+    Pose2Def, ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId, SlotValue, SnapshotError, StraySeat, VarDecl, VarId,
+    VarKind, VarName, load, save,
 };
 use geom_core::Tol;
 
@@ -559,5 +561,371 @@ fn a_point_reading_an_index_is_shared_by_blocks_over_it_alone() {
             }
         ),
         other => panic!("{other:?}"),
+    }
+}
+
+/// The bore as its document's product, both its point's numbers
+/// toleranced and the first a named one, `x`.
+fn placed_bore() -> Bore {
+    let bore = bore();
+    let mut doc = bore.doc;
+    for arg in [PointArg::Center.x(), PointArg::Center.y()] {
+        let number = doc.slot(bore.profile, coordinate(0, arg)).unwrap();
+        let edit = DocEdit::SetVarDistribution {
+            var: number.into(),
+            distribution: Some(SPREAD),
+        };
+        doc = step(doc, edit).0;
+    }
+    let x = doc.slot(bore.profile, coordinate(0, PointArg::Center.x()));
+    let doc = named(doc, x.unwrap(), "x");
+    let (doc, _) = fixture::place(doc, bore.tube);
+    Bore { doc, ..bore }
+}
+
+const SPREAD: editor_core::Distribution = editor_core::Distribution::Normal { sigma: 0.001 };
+
+/// The one profile `doc` holds, and the tube extruded from it.
+fn carried(doc: &ProfileDoc) -> (RecipeNodeId, RecipeNodeId) {
+    let one = |of: fn(&Node<ProfileProgram>) -> bool| {
+        let held: Vec<_> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.node(id).is_some_and(of))
+            .collect();
+        let [one] = held[..] else {
+            panic!("one node: {held:?}")
+        };
+        one
+    };
+    (
+        one(|node| matches!(node, Node::Profile(_))),
+        one(|node| matches!(node, Node::Extrude { .. })),
+    )
+}
+
+/// The distributions of the two numbers of the carried profile's first
+/// centre.
+fn spreads(doc: &ProfileDoc) -> [Option<editor_core::Distribution>; 2] {
+    let (profile, _) = carried(doc);
+    [PointArg::Center.x(), PointArg::Center.y()].map(|arg| {
+        let number = doc.slot(profile, coordinate(0, arg)).unwrap();
+        doc.free(number).and_then(FreeVar::distribution).copied()
+    })
+}
+
+/// The carried bore's two circles read one point `c`, whose numbers are
+/// the ones they were, and moving it moves both.
+fn one_point_still(doc: &ProfileDoc, door: &str) {
+    let (profile, tube) = carried(doc);
+    let c = doc.var_named("c").expect("the point under its name");
+    let read = [0, 1].map(|l| point_at(doc, profile, centre(l)));
+    assert_eq!(read, [c, c], "{door}: both circles read the one point");
+    let points = doc
+        .var_ids()
+        .into_iter()
+        .filter(|&var| doc.var(var).unwrap().kind() == VarKind::Point2);
+    assert_eq!(points.count(), 1, "{door}: and there is no other");
+    assert_eq!(spreads(doc), [Some(SPREAD); 2], "{door}: its numbers");
+    let slot = coordinate(1, PointArg::Center.x());
+    assert_eq!(doc.slot(profile, slot), doc.var_named("x"), "{door}");
+    assert_eq!(walls(doc, tube), vec![(AT, 2.0), (AT, 1.0)], "{door}");
+    let (moved, _) = step(doc.clone(), set(profile, slot, len(3.0)));
+    let there = [3.0, AT[1]];
+    assert_eq!(walls(&moved, tube), vec![(there, 2.0), (there, 1.0)]);
+}
+
+fn cut_whole(doc: &ProfileDoc) -> editor_core::SplitOutcome {
+    let cut = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| id != RecipeNodeId::WORLD)
+        .collect();
+    let part = editor_core::DocumentId::derive("a_point_crosses_part");
+    let stop = editor_core::Stop::default();
+    editor_core::split(doc, &cut, part, Tol::witness(), None, &stop)
+        .unwrap_or_else(|e| panic!("the split is admitted: {e}"))
+}
+
+fn inlined(host: &ProfileDoc, instance: RecipeNodeId, store: PartStore) -> ProfileDoc {
+    let store: std::sync::Arc<dyn editor_core::PartResolver> = std::sync::Arc::new(store);
+    editor_core::inline(host, instance, &store, Tol::witness())
+        .unwrap_or_else(|e| panic!("the part inlines: {e}"))
+        .doc
+}
+
+/// **A shared point crosses a split as one point**: the part's two
+/// circles read it, and moving it moves both.
+#[test]
+fn a_shared_point_crosses_a_split_as_one_point() {
+    one_point_still(&cut_whole(&placed_bore().doc).part, "split");
+}
+
+/// **And an inline**, of a part that holds the bore.
+#[test]
+fn a_shared_point_crosses_an_inline_as_one_point() {
+    let mut store = PartStore::default();
+    let part = store.insert(placed_bore().doc, Tol::witness());
+    let host = ProfileDoc::empty_derived("a_point_crosses_host", Tol::witness());
+    let (host, instance) = insert(host, fixture::mated_instance(part));
+    one_point_still(&inlined(&host, instance, store), "inline");
+}
+
+/// An unnamed point crosses both doors with its numbers as they are:
+/// written again at its reader, each keeps its distribution.
+#[test]
+fn an_unnamed_points_numbers_cross_as_they_are() {
+    let Bore { doc, profile, .. } = placed_bore();
+    let circle = |doc: ProfileDoc| {
+        let edit = DocEdit::SetProgram {
+            node: profile,
+            loops: vec![circle(Operand::Name(name("c")), 2.0)],
+            ids: vec![vec![None]],
+            fresh: Vec::new(),
+        };
+        step(doc, edit).0
+    };
+    let (doc, _) = step(
+        circle(doc),
+        DocEdit::RenameVar {
+            var: name("c").into(),
+            name: None,
+        },
+    );
+    assert_eq!(spreads(&doc), [Some(SPREAD); 2], "the premise");
+    let out = cut_whole(&doc);
+    assert_eq!(spreads(&out.part), [Some(SPREAD); 2], "split");
+    let mut store = PartStore::default();
+    store.insert(out.part, Tol::witness());
+    let back = inlined(&out.remainder, out.instance, store);
+    assert_eq!(spreads(&back), [Some(SPREAD); 2], "inline");
+}
+
+/// The bore's program again, its second radius `radius`, over `c` and
+/// `w`.
+fn rebored(p: RecipeNodeId, c: Operand, radius: Formula) -> DocEdit<ProfileProgram> {
+    let second = LoopProgram::Circle {
+        centre: Operand::Name(name("d")),
+        radius,
+    };
+    DocEdit::SetProgram {
+        node: p,
+        loops: vec![circle(c, 2.0), second.into()],
+        ids: vec![vec![None]; 2],
+        fresh: Vec::new(),
+    }
+}
+
+/// **A program written again keeps the deleted variables it read, each
+/// at the kind it read**: the dead point where it was a point, and the
+/// dead length where it was a length, and neither in the other's place.
+#[test]
+fn a_program_keeps_a_deleted_read_at_its_own_kind_alone() {
+    let declare = |doc, text, def| {
+        let name = name(text);
+        step(doc, DocEdit::DeclareVar { name, def }).0
+    };
+    let doc = declare(empty(), "c", VarDecl::Point2(len2(AT)));
+    let doc = declare(doc, "d", VarDecl::Point2(len2(AT)));
+    let w = VarDecl::Free(FreeVar::continuous(Dimension::Length, 1.0));
+    let doc = declare(doc, "w", w);
+    let [c, w] = ["c", "w"].map(|text| doc.var_named(text).unwrap());
+    let number = |var| Formula::var(var, Dimension::Length);
+    let (doc, p) = insert(doc, profile(vec![circle(len2(AT), 2.0)], None));
+    let (mut doc, _) = step(doc, rebored(p, Operand::Var(c), number(w)));
+    for var in [c, w] {
+        doc = step(doc, DocEdit::DeleteVar { var: var.into() }).0;
+    }
+
+    let (kept, _) = step(doc.clone(), rebored(p, Operand::Var(c), number(w)));
+    assert_eq!(point_at(&kept, p, centre(0)), c);
+    for (edit, dead) in [
+        (rebored(p, Operand::Var(w), number(w)), w),
+        (rebored(p, Operand::Var(c), number(c)), c),
+    ] {
+        match refused(&doc, &edit) {
+            EditError::SlotUnresolvedVar { var, .. } => assert_eq!(var.id(), dead),
+            EditError::OperandUnresolved { read, .. } => {
+                assert_eq!(*read, Operand::Var(dead));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// **An edit's fresh table holds no point**: a fresh entry is a scalar a
+/// formula reads, so the refusal says to declare the point first.
+#[test]
+fn a_point_is_no_entry_of_a_fresh_table() {
+    let edit = DocEdit::InsertNode {
+        node: Box::new(profile(vec![circle(len2(AT), 2.0)], None)),
+        fresh: vec![VarDecl::Point2(len2(AT)).into()],
+    };
+    let error = refused(&empty(), &edit);
+    assert!(
+        matches!(
+            error,
+            EditError::FreshUnreadable {
+                kind: VarKind::Point2,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+/// **A point is defined by lengths the document holds**: not by the
+/// point itself, nor by a variable of another kind, nor by one deleted.
+#[test]
+fn a_points_definition_reads_lengths_that_the_document_holds() {
+    let Bore { doc, c, .. } = bore();
+    let free = |dim| VarDecl::Free(FreeVar::continuous(dim, 1.0));
+    let declare = |doc, text, dim| {
+        let (name, def) = (name(text), free(dim));
+        step(doc, DocEdit::DeclareVar { name, def }).0
+    };
+    let doc = declare(doc, "tilt", Dimension::Angle);
+    let doc = declare(doc, "gone", Dimension::Length);
+    let [tilt, gone] = ["tilt", "gone"].map(|text| doc.var_named(text).unwrap());
+    let (doc, _) = step(doc, DocEdit::DeleteVar { var: gone.into() });
+    let over = |x| DocEdit::DefineVar {
+        var: c.into(),
+        def: VarDecl::Point2([Formula::var(x, Dimension::Length), len(0.0)]),
+        fresh: Vec::new(),
+    };
+    for (x, kind) in [(c, VarKind::Point2), (tilt, VarKind::Angle)] {
+        match refused(&doc, &over(x)) {
+            EditError::DefinitionVarKind {
+                var,
+                read,
+                declared,
+                referenced,
+            } => {
+                assert_eq!((var.id(), read.id()), (c, x));
+                assert_eq!((declared, referenced), (kind, VarKind::Length));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    match refused(&doc, &over(gone)) {
+        EditError::DefinitionUnresolvedVar { var, read } => {
+            assert_eq!((var.id(), read.id()), (c, gone));
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// **Authored points compare by their bits**, as every written number
+/// does, and read points by their variables.
+#[test]
+fn authored_points_compare_by_their_bits_and_read_ones_by_variable() {
+    let (doc, p) = insert(
+        empty(),
+        profile(vec![circle(len2(AT), 2.0), circle(len2(AT), 1.0)], None),
+    );
+    let [a, b] = [0, 1].map(|loop_| Operand::Var(point_at(&doc, p, centre(loop_))));
+    let program = |centre: Operand| profile(vec![circle(centre, 1.0)], None);
+    let zero: Operand = len2([0.0, 1.0]).into();
+    let minus: Operand = len2([-0.0, 1.0]).into();
+    for (one, other) in [(&zero, &minus), (&a, &b), (&a, &zero)] {
+        assert!(program(one.clone()) == program(one.clone()));
+        assert!(
+            program(one.clone()) != program(other.clone()),
+            "{one:?} and {other:?}"
+        );
+    }
+}
+
+/// **A named point is written by its variable**, so a node written again
+/// reads the point that it read.
+#[test]
+fn a_named_point_is_written_as_a_read_of_it() {
+    let Bore {
+        doc, profile: p, c, ..
+    } = bore();
+    let Node::Profile(program) = as_written(&doc, doc.node(p).unwrap()) else {
+        panic!("a profile")
+    };
+    for held in &program.loops {
+        assert!(
+            matches!(held, LoopEntry::Drawn(LoopProgram::Circle { centre, .. })
+                if *centre == Operand::Var(c)),
+            "{held:?}"
+        );
+    }
+}
+
+/// **Each of a fused step's two specs has its own points**: a refusal of
+/// the arrival's is at the arrival's address.
+#[test]
+fn a_fused_steps_arrival_refuses_at_its_own_address() {
+    let nowhere = || [len(0.0), Formula::named(name("nowhere"), Dimension::Length)];
+    let spec = |c: [Formula; 2]| ProgramArcData::Center {
+        c: c.into(),
+        winding: geom_core::ArcSweep::Ccw,
+        target: ProgramTarget::Point(len2([1.0, 1.0]).into()),
+    };
+    let held = || len2([0.0, 0.0]);
+    for (spec, spec2, arg) in [
+        (spec(nowhere()), spec(held()), PointArg::Center),
+        (spec(held()), spec(nowhere()), PointArg::Center2),
+    ] {
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::Start(held().into()),
+            ProgramStep::ArcFilletArc {
+                spec,
+                radius: len(0.1),
+                spec2,
+            },
+        ]);
+        match refused(&empty(), &insertion(profile(vec![chain.into()], None))) {
+            EditError::SlotUnknownVarName { slot, .. } => {
+                let (loop_, step, arg) = (0, 1, arg.y());
+                assert_eq!(slot, SlotId::Profile { loop_, step, arg });
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// **A point that two profiles on one frame read crosses a split with
+/// them as one point**, and a split that leaves one of them behind is
+/// refused, as one is for any variable with a reader on each side.
+#[test]
+fn a_point_two_profiles_read_crosses_a_split_with_both() {
+    let (mut doc, _) = step(
+        empty(),
+        DocEdit::DeclareVar {
+            name: name("c"),
+            def: VarDecl::Point2(len2(AT)),
+        },
+    );
+    let c = doc.var_named("c").unwrap();
+    let mut made = Vec::new();
+    for radius in [2.0, 1.0] {
+        let pin = circle(Operand::Var(c), radius);
+        let (next, p) = insert(doc, profile(vec![pin], Some(VarId::WORLD)));
+        let (next, body) = insert(next, extrude(p));
+        let (next, placed) = fixture::place(next, body);
+        doc = next;
+        made.push([p, body, placed]);
+    }
+    let out = cut_whole(&doc);
+    let there = [made[0][0], made[1][0]].map(|p| point_at(&out.part, out.node_map[&p], centre(0)));
+    assert_eq!(there, [out.part.var_named("c").unwrap(); 2]);
+
+    let part = editor_core::DocumentId::derive("one_pin_part");
+    let stop = editor_core::Stop::default();
+    let cut = made[0].into_iter().collect();
+    match editor_core::split(&doc, &cut, part, Tol::witness(), None, &stop) {
+        Err(editor_core::SplitError::UncutVarReference {
+            var,
+            cut_node,
+            kept_node,
+        }) => {
+            assert_eq!(var.id(), c);
+            assert_eq!((cut_node.id(), kept_node.id()), (made[0][0], made[1][0]));
+        }
+        other => panic!("{:?}", other.map(|_| ())),
     }
 }

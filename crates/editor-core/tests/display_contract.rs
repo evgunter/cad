@@ -1120,7 +1120,7 @@ fn a_node_refusal_names_its_slot_by_its_label() {
         step: 2,
         arg: PointArg::Center.x(),
     };
-    let dumps = ["Profile", "CenterX", "loop_", "{", "}"];
+    let dumps = ["Profile", "Coordinate", "loop_", "{", "}"];
     assert_f6(
         &NodeErrorKind::Expr {
             slot,

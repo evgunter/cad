@@ -29185,7 +29185,7 @@ mod properties_pane_tests {
     #[test]
     fn until_y_does_not_drop_the_expression_of_until_x() {
         use pncad::document::{
-            Dimension, Formula, FreeVar, LoopProgram, ProgramStep, ProgramTarget, StepArg, VarName,
+            Dimension, Formula, FreeVar, LoopProgram, PointArg, ProgramStep, ProgramTarget, VarName,
         };
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
@@ -29213,7 +29213,7 @@ mod properties_pane_tests {
         let slot = SlotId::Profile {
             loop_: 0,
             step: 2,
-            arg: StepArg::TargetX,
+            arg: PointArg::Target.x(),
         };
         driven.perform(SessionOp::SetSlotExpression {
             node: profile,
@@ -29227,8 +29227,8 @@ mod properties_pane_tests {
         driven.click("until y");
         driven.quiet();
         let edit = driven.app.drafts.steps_edit.as_ref().expect("open");
-        let x = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetX);
-        let y = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetY);
+        let x = edit.held_row(driven.app.session.doc(), (0, 2), PointArg::Target.x());
+        let y = edit.held_row(driven.app.session.doc(), (0, 2), PointArg::Target.y());
         assert!(
             [&x, &y]
                 .into_iter()

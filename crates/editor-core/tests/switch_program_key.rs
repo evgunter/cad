@@ -138,8 +138,8 @@ fn loop_structure_never_aliases_data() {
 fn a_written_coordinate_keys_the_profile() {
     let one = 1.0_f64;
     for (target, arg) in [
-        (ProgramTarget::AtX(len(one)), StepArg::TargetX),
-        (ProgramTarget::AtY(len(one)), StepArg::TargetY),
+        (ProgramTarget::AtX(len(one)), PointArg::Target.x()),
+        (ProgramTarget::AtY(len(one)), PointArg::Target.y()),
     ] {
         let doc = doc_with(vec![
             LoopProgram::Chain(vec![

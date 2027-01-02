@@ -3883,73 +3883,12 @@ fn shared_leg(was: Verb, now: Verb, nth: usize) -> Option<usize> {
         .or_else(|| (from.len() == 1 && to.len() == 1).then_some(0))
 }
 
-/// **The other role of one coordinate of a leg's end**: a target that is a
-/// point writes both of the point's, and one that is stopped at a
-/// coordinate ([`ProgramTarget::AtX`]) writes that one alone.
-fn end_respelled(arg: StepArg) -> Option<StepArg> {
-    let roles = [
-        (StepArg::TargetX, PointArg::Target.x()),
-        (StepArg::TargetY, PointArg::Target.y()),
-        (StepArg::Target2X, PointArg::Target2.x()),
-        (StepArg::Target2Y, PointArg::Target2.y()),
-    ];
-    roles.into_iter().find_map(|(alone, of_point)| {
-        (arg == alone)
-            .then_some(of_point)
-            .or_else(|| (arg == of_point).then_some(alone))
-    })
-}
-
-/// Whether a step of the arguments `args` writes the number that `arg`
-/// is, by either role of a leg's end ([`end_respelled`]).
-fn writes(args: &[StepArg], arg: StepArg) -> bool {
-    args.contains(&arg) || end_respelled(arg).is_some_and(|arg| args.contains(&arg))
-}
-
-/// **The formula that the held step `node` writes at `arg`**, by either
-/// role of a leg's end ([`end_respelled`]).
+/// **The formula that the held step `node` writes at `arg`.**
 fn written_at(node: &Node<ProfileProgram<Formula>, Formula>, arg: StepArg) -> Option<&Formula> {
-    let at = |arg| {
-        node.expr(SlotId::Profile {
-            loop_: 0,
-            step: 0,
-            arg,
-        })
-    };
-    at(arg).or_else(|| at(end_respelled(arg)?))
-}
-
-/// **Whether an argument of a leg is written at the arrival's roles**
-/// ([`leg_places`]), and the role that is the same argument's at the
-/// other; `None` for an argument that no leg has at both.
-fn leg_role(arg: StepArg) -> Option<(bool, StepArg)> {
-    Some(match arg {
-        StepArg::TargetX => (false, StepArg::Target2X),
-        StepArg::TargetY => (false, StepArg::Target2Y),
-        StepArg::Coordinate { point, along } => {
-            let (arrival, twin) = match point {
-                // No leg's.
-                PointArg::Point => return None,
-                PointArg::Target => (false, PointArg::Target2),
-                PointArg::Via => (false, PointArg::Via2),
-                PointArg::Center => (false, PointArg::Center2),
-                PointArg::Target2 => (true, PointArg::Target),
-                PointArg::Via2 => (true, PointArg::Via),
-                PointArg::Center2 => (true, PointArg::Center),
-            };
-            (arrival, StepArg::Coordinate { point: twin, along })
-        }
-        StepArg::CarrierRadius => (false, StepArg::CarrierRadius2),
-        StepArg::SweepVal => (false, StepArg::SweepVal2),
-        StepArg::ArcLenVal => (false, StepArg::ArcLenVal2),
-        StepArg::Bulge => (false, StepArg::Bulge2),
-        StepArg::Target2X => (true, StepArg::TargetX),
-        StepArg::Target2Y => (true, StepArg::TargetY),
-        StepArg::CarrierRadius2 => (true, StepArg::CarrierRadius),
-        StepArg::SweepVal2 => (true, StepArg::SweepVal),
-        StepArg::ArcLenVal2 => (true, StepArg::ArcLenVal),
-        StepArg::Bulge2 => (true, StepArg::Bulge),
-        _ => return None,
+    node.expr(SlotId::Profile {
+        loop_: 0,
+        step: 0,
+        arg,
     })
 }
 
@@ -3970,7 +3909,7 @@ fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
         return None;
     }
     // No leg's.
-    let Some((arrival, twin)) = leg_role(arg) else {
+    let Some((arrival, twin)) = arg.other_spec() else {
         return Some(arg);
     };
     // A whole loop's centre is of no leg either.
@@ -4118,13 +4057,9 @@ enum Kept {
 
 impl Kept {
     fn of(arg: StepArg) -> Self {
-        match (arg, leg_role(arg)) {
+        match (arg, arg.other_spec()) {
             (
-                StepArg::TargetX
-                | StepArg::TargetY
-                | StepArg::Target2X
-                | StepArg::Target2Y
-                | StepArg::Coordinate {
+                StepArg::Coordinate {
                     point: PointArg::Target | PointArg::Target2,
                     ..
                 },
@@ -4219,12 +4154,12 @@ impl<'a> Shared<'a> {
     /// Whether `arg` is an expression's in the step whose place is taken.
     fn driven(&self, arg: StepArg) -> bool {
         shared_role(self.was.step.verb(), self.now, arg)
-            .is_some_and(|arg| writes(self.was.driven, arg))
+            .is_some_and(|arg| self.was.driven.contains(&arg))
     }
 
     /// Which leg of the step has `arg`.
     fn leg_of(&self, arg: StepArg) -> Option<usize> {
-        let (arrival, _) = leg_role(arg)?;
+        let (arrival, _) = arg.other_spec()?;
         (leg_places(self.now).iter()).position(|&(_, second)| second == arrival)
     }
 
@@ -4248,7 +4183,7 @@ impl<'a> Shared<'a> {
                 !self.driven(arg)
                     && !self.keeps(self.leg_of(arg), Kept::of(arg), every)
                     && shared_role(was.verb(), self.now, arg)
-                        .is_some_and(|arg| writes(&step_args(was), arg))
+                        .is_some_and(|arg| step_args(was).contains(&arg))
             })
             .map(Kept::of);
         // An end at the start is no argument of the step's, nor is where a

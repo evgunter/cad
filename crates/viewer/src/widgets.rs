@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are forty-four — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are forty-five — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -31,8 +31,7 @@
 //! [`number_text`] and [`number_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
-//! [`install_number_formatter`], which writes a style; `twin`, which
-//! picks a fused step's arrival role; [`value_gesture`] and
+//! [`install_number_formatter`], which writes a style; [`value_gesture`] and
 //! [`free_move_gesture`],
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
@@ -2839,13 +2838,6 @@ fn number_arg(
     args.field(ui, row, arg, name, value);
 }
 
-/// The incoming spec's role, or the arrival spec's twin of it — a
-/// fused step's second spec carries roles of its own
-/// ([`PointArg::Target2`]).
-fn twin(second: bool, incoming: StepArg, arrival: StepArg) -> StepArg {
-    if second { arrival } else { incoming }
-}
-
 /// **A path verb's target**: an authored point, the entry vertex
 /// (which CLOSES the loop), or the entry vertex with the seam's
 /// tangent joint declared.
@@ -2868,8 +2860,8 @@ pub(crate) fn target_fields(
 ) {
     let before = target.kind();
     let coordinates = [
-        twin(second, PointArg::Target.x(), PointArg::Target2.x()),
-        twin(second, PointArg::Target.y(), PointArg::Target2.y()),
+        PointArg::Target.of_spec(second).x(),
+        PointArg::Target.of_spec(second).y(),
     ];
     let holds = |option: TargetKind| match option {
         TargetKind::Point => coordinates.to_vec(),
@@ -3185,7 +3177,7 @@ pub(crate) fn arc_fields(
         *spec = fresh(mode);
     }
     let targets = targets.as_ref();
-    let carrier = twin(second, StepArg::CarrierRadius, StepArg::CarrierRadius2);
+    let carrier = StepArg::CarrierRadius.of_spec(second);
     match spec {
         ArcData::Radius { r, side } => {
             number_arg(ui, args, row, carrier, &radius, r);
@@ -3193,14 +3185,14 @@ pub(crate) fn arc_fields(
         }
         ArcData::Bulge { target, b } => {
             target_fields(ui, salt, (&mut *args, row, second), targets, target);
-            let bulge = twin(second, StepArg::Bulge, StepArg::Bulge2);
+            let bulge = StepArg::Bulge.of_spec(second);
             number_arg(ui, args, row, bulge, "bulge", b);
         }
         ArcData::Via { q, target } => {
             ui.label("via");
             let via = (
-                twin(second, PointArg::Via.x(), PointArg::Via2.x()),
-                twin(second, PointArg::Via.y(), PointArg::Via2.y()),
+                PointArg::Via.of_spec(second).x(),
+                PointArg::Via.of_spec(second).y(),
             );
             point_args(ui, args, row, via, q);
             target_fields(ui, salt, (args, row, second), targets, target);
@@ -3208,8 +3200,8 @@ pub(crate) fn arc_fields(
         ArcData::Center { c, winding, target } => {
             ui.label("centre");
             let centre = (
-                twin(second, PointArg::Center.x(), PointArg::Center2.x()),
-                twin(second, PointArg::Center.y(), PointArg::Center2.y()),
+                PointArg::Center.of_spec(second).x(),
+                PointArg::Center.of_spec(second).y(),
             );
             point_args(ui, args, row, centre, c);
             winding_picker(ui, salt, winding);
@@ -3218,13 +3210,13 @@ pub(crate) fn arc_fields(
         ArcData::Sweep { r, side, angle } => {
             number_arg(ui, args, row, carrier, &radius, r);
             side_picker(ui, salt, side);
-            let sweep = twin(second, StepArg::SweepVal, StepArg::SweepVal2);
+            let sweep = StepArg::SweepVal.of_spec(second);
             number_arg(ui, args, row, sweep, "sweep", angle);
         }
         ArcData::ArcLen { r, side, len } => {
             number_arg(ui, args, row, carrier, &radius, r);
             side_picker(ui, salt, side);
-            let len_arg = twin(second, StepArg::ArcLenVal, StepArg::ArcLenVal2);
+            let len_arg = StepArg::ArcLenVal.of_spec(second);
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
         ArcData::End { target } => {
@@ -3355,8 +3347,8 @@ pub(crate) fn path_step_fields(
             let before = *axis;
             // The coordinate of the leg's end that is written.
             let written = |axis| match axis {
-                CoordinateAxis::X => StepArg::TargetX,
-                CoordinateAxis::Y => StepArg::TargetY,
+                CoordinateAxis::X => PointArg::Target.x(),
+                CoordinateAxis::Y => PointArg::Target.y(),
             };
             arg_picker(
                 ui,
@@ -4118,7 +4110,6 @@ mod roster_tests {
             "number_field",
             "unit_choices",
             "install_number_formatter",
-            "twin",
             "value_gesture",
             "free_move_gesture",
             "drag_ops",

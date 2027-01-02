@@ -438,8 +438,10 @@ impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
                 }
                 let mut reached = self.of_read(var);
                 // A step's point in a block is one of the block's rows.
-                if let (crate::OperandSlot::Point { loop_, .. }, crate::Node::Profile(program)) =
-                    (seat, node)
+                if let (
+                    crate::OperandSlot::Point { loop_, .. },
+                    crate::Node::Profile(program) | crate::Node::Path(program),
+                ) = (seat, node)
                 {
                     for (_, index) in program.blocks().into_iter().filter(|(l, _)| *l == loop_) {
                         reached.remove(&index);

@@ -11,7 +11,9 @@
 //! ([`crate::OperandSlot::Point`]).
 //!
 //! Either is scoped to its coordinates: one profile's, which every
-//! profile drawn on the same frame shares and no other does. It is
+//! profile drawn on the same frame shares and no other does. A path
+//! shares its coordinates with nothing else, so a point that one of its
+//! steps reads is read by its own steps alone. Either is
 //! stored with no profile: a piece names its own by its step's id, and
 //! an axis or a written point is that of the profiles its readers are
 //! in. [`Doc::line_fault`] is the one check of a line against the section
@@ -409,7 +411,7 @@ impl Pose2Fault {
                     ..
                 },
                 _,
-            ) => "write a point's coordinates as lengths",
+            ) => COORDINATE_RECOURSE,
             (_, LineReader::ScrewAround) => {
                 "turn about the outline's own x or y axis, moved clear of it"
             }
@@ -487,10 +489,13 @@ impl core::fmt::Display for Pose2Fault {
     }
 }
 
+/// What to do about a point's coordinate that is not a length.
+pub(crate) const COORDINATE_RECOURSE: &str = "write a point's coordinates as lengths";
+
 /// **A point read in two sets of coordinates**
 /// ([`Doc::first_point_fault`]): a `Point2` is scoped to its coordinates,
-/// so its readers are steps of one profile, or of profiles drawn on one
-/// frame.
+/// so its readers are steps of one profile or path, or of profiles drawn
+/// on one frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PointElsewhere {
     /// The later reader, in document order.
@@ -645,8 +650,9 @@ impl<P: ProfilePayload> Doc<P> {
     }
 
     /// **Whether the profiles `a` and `b` are in one set of 2-D
-    /// coordinates**: one profile, or two drawn on one frame. A free
-    /// profile shares its coordinates with no other.
+    /// coordinates**: one profile or path, or two profiles drawn on one
+    /// frame. A free profile shares its coordinates with no other, and
+    /// neither does a path.
     pub(crate) fn share_coordinates(&self, a: RecipeNodeId, b: RecipeNodeId) -> bool {
         let frame = |id| {
             self.nodes

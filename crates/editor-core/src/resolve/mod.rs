@@ -3439,6 +3439,56 @@ mod tests {
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
+    /// **A point written again is a value moved, and a step that joins a
+    /// point, or a loop more, is not**: the program reads another
+    /// variable, and what it draws changes by the point's numbers alone.
+    #[test]
+    fn a_point_written_again_is_a_continuous_change() {
+        use crate::{DocEdit, Formula, LoopProgram};
+        let tol = geom_core::Tol::witness();
+        let length = |v| Formula::literal(v, crate::Dimension::Length).expect("finite");
+        let circle = |x: f64| LoopProgram::Circle {
+            centre: [x, 0.0].map(|v| length(v)).into(),
+            radius: length(1.0),
+        };
+        let doc = Doc::<ProfileProgram>::empty_derived("a_point_written_again", tol);
+        let written: crate::AuthoredNode = Node::Profile(ProfileProgram {
+            loops: vec![circle(0.0).into()],
+            ids: Vec::new(),
+            on: None,
+        });
+        let edit = DocEdit::InsertNode {
+            node: Box::new(written),
+            fresh: Vec::new(),
+        };
+        let made = crate::apply(&doc, &edit, tol).expect("inserted");
+        let node = made.record.minted.expect("a profile");
+        let was = made.doc.node(node).expect("held").clone();
+        let ids = match &was {
+            Node::Profile(program) => program.ids.clone(),
+            other => panic!("{other:?}"),
+        };
+        let kept: Vec<Vec<_>> = (ids.iter())
+            .map(|loop_| loop_.iter().copied().map(Some).collect())
+            .collect();
+        let again = |loops: Vec<LoopProgram<Formula>>, ids| {
+            let edit = DocEdit::SetProgram {
+                node,
+                loops: loops.into_iter().map(Into::into).collect(),
+                ids,
+                fresh: Vec::new(),
+            };
+            let made = crate::apply(&made.doc, &edit, tol).expect("written again");
+            made.doc.node(node).expect("held").clone()
+        };
+        let moved = again(vec![circle(3.0)], kept.clone());
+        assert!(moved != was, "it reads another point");
+        assert!(continuous_only_change(&was, &moved));
+        let more = [kept, vec![vec![None]]].concat();
+        let more = again(vec![circle(3.0), circle(9.0)], more);
+        assert!(!continuous_only_change(&was, &more));
+    }
+
     fn face(node: u64, seg: u32) -> StableName {
         StableName {
             kind: EntityKind::Face,

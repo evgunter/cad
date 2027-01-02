@@ -1759,8 +1759,10 @@ impl<P> Doc<P> {
     /// **The one slot reading `var`**: the node and the slot whose
     /// expression reads it, where nothing else of the document does.
     /// A number of a line or a point of a profile is a slot of the one
-    /// seat reading that ([`Self::slots`]). `None` where two seats read it, or its
-    /// one reader is an operand row, another definition or the product.
+    /// seat reading that ([`Self::slots`]), and has no one slot where two
+    /// seats read the line or the point. `None` where two seats read
+    /// `var`, or its one reader is an operand row, another definition or
+    /// the product.
     #[must_use]
     pub fn the_slot_reading(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
     where
@@ -3929,15 +3931,19 @@ impl<P> Doc<P> {
                 .operand_rows()
                 .into_iter()
                 .find_map(|(there, read)| (there == at).then_some(read)),
-            slot => match slot.definition_number() {
-                Some((seat, _)) => {
+            slot => {
+                let read = slot.definition_number().and_then(|(seat, _)| {
                     let mut rows = node.operand_rows().into_iter();
-                    let (_, read) = rows.find(|&(there, _)| there == seat)?;
-                    let mut numbers = self.numbers_at(seat, read);
-                    numbers.find_map(|(there, &var)| (there == slot).then_some(var))
-                }
-                None => node.expr(slot).copied(),
-            },
+                    rows.find(|&(there, _)| there == seat)
+                });
+                // A leg that writes one coordinate of its end alone holds
+                // that number, and reads no point.
+                let Some((seat, read)) = read else {
+                    return node.expr(slot).copied();
+                };
+                let mut numbers = self.numbers_at(seat, read);
+                numbers.find_map(|(there, &var)| (there == slot).then_some(var))
+            }
         }
     }
 

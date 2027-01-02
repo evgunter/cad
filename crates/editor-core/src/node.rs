@@ -345,14 +345,26 @@ impl PointArg {
         }
     }
 
-    /// The same point of a fused step's arrival spec.
+    /// [`StepArg::other_spec`], for a point argument.
     #[must_use]
-    pub(crate) fn arrival(self) -> Self {
-        match self {
-            Self::Point => Self::Point,
-            Self::Target | Self::Target2 => Self::Target2,
-            Self::Via | Self::Via2 => Self::Via2,
-            Self::Center | Self::Center2 => Self::Center2,
+    pub const fn other_spec(self) -> Option<(bool, Self)> {
+        Some(match self {
+            Self::Target => (false, Self::Target2),
+            Self::Via => (false, Self::Via2),
+            Self::Center => (false, Self::Center2),
+            Self::Target2 => (true, Self::Target),
+            Self::Via2 => (true, Self::Via),
+            Self::Center2 => (true, Self::Center),
+            Self::Point => return None,
+        })
+    }
+
+    /// [`StepArg::of_spec`], for a point argument.
+    #[must_use]
+    pub const fn of_spec(self, arrival: bool) -> Self {
+        match self.other_spec() {
+            Some((at, other)) if at != arrival => other,
+            _ => self,
         }
     }
 
@@ -402,20 +414,18 @@ impl PointArg {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// **One coordinate of a point argument**: a number of the point's
-    /// definition ([`crate::Pose2Def::Written`]), addressed at the step
-    /// reading the point. No program holds it, so what is there is what
-    /// the document's definition says ([`crate::OperandSlot::Point`]).
+    /// **One coordinate of a point argument**, in one of two places. Of a
+    /// step that reads the point it is a number of the point's definition
+    /// ([`crate::Pose2Def::Written`], read at [`crate::OperandSlot::Point`]).
+    /// Of a leg that writes one coordinate of its end alone
+    /// ([`crate::ProgramTarget::AtX`], [`crate::ProgramTarget::AtY`]) it
+    /// is the step's own number.
     Coordinate {
         /// Which of the step's points.
         point: PointArg,
         /// Which coordinate.
         along: crate::SketchAxis,
     },
-    /// The x a leg runs to ([`crate::ProgramTarget::AtX`]).
-    TargetX,
-    /// The y a leg runs to ([`crate::ProgramTarget::AtY`]).
-    TargetY,
     /// A `toward` director's x component (Scalar — ratio only), or
     /// another written direction's, the same: `ellipse_to`'s `along`,
     /// `ellipse`'s, or the one `arc_onto`'s target arrives along.
@@ -441,11 +451,6 @@ pub enum StepArg {
     SweepVal,
     /// **§2c** an `ArcLen` spec's arc length.
     ArcLenVal,
-    /// The arrival spec's x to run to: a fused step carries two specs, so
-    /// the arrival's roles are distinct.
-    Target2X,
-    /// The arrival spec's y to run to.
-    Target2Y,
     /// The arrival spec's carrier radius.
     CarrierRadius2,
     /// The arrival spec's swept central angle.
@@ -482,6 +487,49 @@ pub enum StepArg {
 }
 
 impl StepArg {
+    /// **This argument of a fused step's other arc spec**, and whether
+    /// this one is the arrival's: a fused step carries two specs, so each
+    /// argument that a spec can write has a role in either. `None` for an
+    /// argument that no spec writes.
+    ///
+    /// Every role that a spec has, has its other, including those whose
+    /// modes are not arrival modes (§2c: `family::ArrivalSpec` is
+    /// implemented for `Radius`, `Via` and `Center` alone, so no recording
+    /// surface can put a `Bulge`, `Sweep`, `ArcLen` or `End` in second
+    /// position). A hand-built step may carry one: without a role of its
+    /// own, such a spec's argument would share the incoming spec's, which
+    /// addresses the incoming argument twice and the arrival's not at all.
+    #[must_use]
+    pub const fn other_spec(self) -> Option<(bool, Self)> {
+        Some(match self {
+            Self::Coordinate { point, along } => {
+                let Some((arrival, point)) = point.other_spec() else {
+                    return None;
+                };
+                (arrival, Self::Coordinate { point, along })
+            }
+            Self::CarrierRadius => (false, Self::CarrierRadius2),
+            Self::Bulge => (false, Self::Bulge2),
+            Self::SweepVal => (false, Self::SweepVal2),
+            Self::ArcLenVal => (false, Self::ArcLenVal2),
+            Self::CarrierRadius2 => (true, Self::CarrierRadius),
+            Self::Bulge2 => (true, Self::Bulge),
+            Self::SweepVal2 => (true, Self::SweepVal),
+            Self::ArcLenVal2 => (true, Self::ArcLenVal),
+            _ => return None,
+        })
+    }
+
+    /// **This argument at the arrival spec's role, or at the incoming
+    /// spec's** ([`Self::other_spec`]); itself where no spec writes it.
+    #[must_use]
+    pub const fn of_spec(self, arrival: bool) -> Self {
+        match self.other_spec() {
+            Some((at, other)) if at != arrival => other,
+            _ => self,
+        }
+    }
+
     /// A prose label — the one spelling a user-facing rendering uses,
     /// so a step argument never reaches a reader as `Debug`.
     ///
@@ -494,8 +542,6 @@ impl StepArg {
     pub fn label(self) -> &'static str {
         match self {
             Self::Coordinate { point, along } => point.coordinate_label(along),
-            Self::TargetX => "target x",
-            Self::TargetY => "target y",
             Self::DirX => "direction x",
             Self::DirY => "direction y",
             Self::AngleVal => "angle",
@@ -507,8 +553,6 @@ impl StepArg {
             Self::CarrierRadius => "carrier radius",
             Self::SweepVal => "sweep",
             Self::ArcLenVal => "arc length",
-            Self::Target2X => "arrival target x",
-            Self::Target2Y => "arrival target y",
             Self::CarrierRadius2 => "arrival carrier radius",
             Self::SweepVal2 => "arrival sweep",
             Self::ArcLenVal2 => "arrival arc length",
@@ -528,14 +572,10 @@ impl StepArg {
     pub fn dimension(self) -> Dimension {
         match self {
             Self::Coordinate { .. }
-            | Self::TargetX
-            | Self::TargetY
             | Self::Length
             | Self::Radius
             | Self::CarrierRadius
             | Self::ArcLenVal
-            | Self::Target2X
-            | Self::Target2Y
             | Self::CarrierRadius2
             | Self::ArcLenVal2
             | Self::SemiAlong
@@ -571,8 +611,6 @@ impl StepArg {
         match self {
             Self::Radius | Self::CarrierRadius | Self::CarrierRadius2 => true,
             Self::Coordinate { .. }
-            | Self::TargetX
-            | Self::TargetY
             | Self::DirX
             | Self::DirY
             | Self::AngleVal
@@ -582,8 +620,6 @@ impl StepArg {
             | Self::Phase
             | Self::SweepVal
             | Self::ArcLenVal
-            | Self::Target2X
-            | Self::Target2Y
             | Self::SweepVal2
             | Self::ArcLenVal2
             | Self::Bulge2
@@ -1010,7 +1046,9 @@ impl SlotId {
     /// **The number of a 2-D definition this addresses**, as the seat
     /// reading the definition and which number: the inverse of
     /// [`crate::OperandSlot::number`]. `None` for a slot that holds its
-    /// own.
+    /// own. A leg that writes one coordinate of its end alone has the
+    /// address of a point's coordinate and reads no point, so whether the
+    /// seat is there is the node's to say ([`crate::Doc::slot`]).
     #[must_use]
     pub fn definition_number(self) -> Option<(crate::OperandSlot, crate::pose2::Pose2Number)> {
         use crate::pose2::Pose2Number;

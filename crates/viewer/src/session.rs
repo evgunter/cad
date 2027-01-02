@@ -421,12 +421,17 @@ fn carry_unmoved(
     // An argument written as it was keeps the variable it read, so its
     // identity and its distribution survive the reshaping
     // (`Node::authored`'s rule).
-    let keep = |held: &mut Formula, committed: VarId, dim: Dimension| {
+    //
+    // An unnamed variable has one reader, so an argument whose variable
+    // another reader keeps (`stays`) is written in place instead, with the
+    // distribution it held.
+    let keep = |held: &mut Formula, committed: VarId, dim: Dimension, stays: bool| {
         let reader = Formula::var(committed, dim);
         let written = Formula::from(doc.written(&pncad::document::Expr::var(committed, dim)));
         let kept = held.bit_eq(&reader) || sketch::written_as(held, &written);
         if kept {
-            *held = reader;
+            let shares = !stays || doc.var_name(committed).is_some();
+            *held = if shares { reader } else { written };
         }
         kept
     };
@@ -439,11 +444,12 @@ fn carry_unmoved(
             ArgRow::Number(arg, &committed) => {
                 let mut rows = new.rows_mut().into_iter();
                 if let Some((_, held)) = rows.find(|&(at, _)| at == (loop_, step, arg)) {
-                    keep(held, committed, arg.dimension());
+                    keep(held, committed, arg.dimension(), false);
                 }
             }
             // A point both of whose coordinates are written as they were is
-            // the point it was; else each coordinate keeps what it can.
+            // the point it was; else each coordinate keeps what it can. A
+            // named point stays with its name, and its coordinates with it.
             ArgRow::Point(arg, &point) => {
                 let seat = OperandSlot::Point { loop_, step, arg };
                 let mut reads = new.read_rows_mut().into_iter();
@@ -457,8 +463,9 @@ fn carry_unmoved(
                     continue;
                 };
                 if let Pose2Def::Written { at } = &mut **def {
-                    let [kept_x, kept_y] =
-                        [(0, x), (1, y)].map(|(k, was)| keep(&mut at[k], was, Dimension::Length));
+                    let stays = doc.var_name(point).is_some();
+                    let [kept_x, kept_y] = [(0, x), (1, y)]
+                        .map(|(k, was)| keep(&mut at[k], was, Dimension::Length, stays));
                     if kept_x && kept_y {
                         *held = Operand::Var(point);
                     }

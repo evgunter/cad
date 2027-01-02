@@ -1128,6 +1128,9 @@ pub struct ResolvedProgram<T: geom_core::Real> {
 // The payload trait (Node<P> genericity's seam)
 // ------------------------------------------------------------------
 
+/// One argument of a program ([`ArgRow`]), at its `(loop, step)`.
+pub type PlacedArg<'a, S, R> = ((u32, u32), ArgRow<&'a S, &'a R>);
+
 /// **A payload's slot table, in one slot form**: every slot value it
 /// holds, keyed by its `(loop, step, arg)` address, in that
 /// deterministic order. `Node::Profile` reads its slots, and answers
@@ -1149,7 +1152,7 @@ pub trait SlotPayload<S> {
     /// slot order: the numbers and the points interleaved as the steps
     /// hold them, so a reader that lists a point's coordinates where the
     /// point is asks this and not [`Self::rows`].
-    fn args(&self) -> Vec<((u32, u32), ArgRow<&S, &S::Read>)>
+    fn args(&self) -> Vec<PlacedArg<'_, S, S::Read>>
     where
         S: crate::expr::Slot,
     {
@@ -2178,28 +2181,12 @@ pub(crate) fn program_index(i: usize) -> u32 {
     narrowed
 }
 
-/// **An arc spec's role for one of its arguments**: `incoming` on a
-/// step's first (or only) spec, its `arrival` twin on a fused step's
-/// second spec.
-///
-/// EVERY spec role has a twin, including those whose modes are not
-/// arrival modes (§2c: `family::ArrivalSpec` is implemented for
-/// `Radius`, `Via` and `Center` alone, so no recording surface can put
-/// a `Bulge`, `Sweep`, `ArcLen` or `End` in second position). The role table
-/// is total over the data type, and a hand-built step may carry one:
-/// without its own twin such a spec's argument would share the
-/// incoming spec's role, which addresses the incoming argument twice
-/// and the arrival's not at all.
-fn twin<A>(second: bool, incoming: A, arrival: A) -> A {
-    if second { arrival } else { incoming }
-}
-
 /// The role of an arc spec's carrier radius — `CarrierRadius`, or its
 /// arrival twin. Named apart because two readers need the pairing: the
 /// role table's `Radius`, `Sweep` and `ArcLen` rows, and
 /// [`radius_arg_of`], which maps `profile`'s radius vocabulary onto it.
 fn carrier_radius_role(second: bool) -> StepArg {
-    twin(second, StepArg::CarrierRadius, StepArg::CarrierRadius2)
+    StepArg::CarrierRadius.of_spec(second)
 }
 
 /// The role of a fillet's own radius, on every fillet-bearing step —
@@ -2207,7 +2194,7 @@ fn carrier_radius_role(second: bool) -> StepArg {
 const FILLET_RADIUS_ROLE: StepArg = StepArg::Radius;
 
 /// **One argument of a step**, in the role table's terms
-/// ([`loop_roles`]): a number, or a point, which is one read.
+/// (`loop_roles!`): a number, or a point, which is one read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArgRow<N, R> {
     /// A number, at its role.
@@ -2222,21 +2209,21 @@ pub enum ArgRow<N, R> {
 /// Exhaustive on the target vocabulary rather than a test for one
 /// form: a target form that carries expressions and pairs no role is
 /// an expression no slot addresses, and resolution fails loudly on it
-/// ([`role_of`]).
+/// ([`Leaf`]).
 macro_rules! target_roles {
     ($target:expr, $second:expr, $out:expr) => {{
         let second: bool = $second;
         match $target {
             ProgramTarget::Point(p) => {
-                let at = twin(second, PointArg::Target, PointArg::Target2);
+                let at = PointArg::Target.of_spec(second);
                 $out.push(ArgRow::Point(at, p));
             }
             ProgramTarget::AtX(x) => {
-                let at = twin(second, StepArg::TargetX, StepArg::Target2X);
+                let at = PointArg::Target.of_spec(second).x();
                 $out.push(ArgRow::Number(at, x));
             }
             ProgramTarget::AtY(y) => {
-                let at = twin(second, StepArg::TargetY, StepArg::Target2Y);
+                let at = PointArg::Target.of_spec(second).y();
                 $out.push(ArgRow::Number(at, y));
             }
             ProgramTarget::Start | ProgramTarget::StartArriving | ProgramTarget::OnTrace { .. } => {
@@ -2260,7 +2247,7 @@ macro_rules! direction_roles {
 }
 
 /// The role-table rows of one arc spec; `second` selects the arrival
-/// twins ([`twin`]).
+/// twins ([`StepArg::other_spec`]).
 macro_rules! spec_roles {
     ($spec:expr, $second:expr, $out:expr) => {{
         use ProgramArcData as S;
@@ -2270,33 +2257,24 @@ macro_rules! spec_roles {
             S::Radius { r, .. } => $out.push(ArgRow::Number(carrier_radius_role(second), r)),
             S::Bulge { target, b } => {
                 target_roles!(target, second, $out);
-                $out.push(ArgRow::Number(twin(second, A::Bulge, A::Bulge2), b));
+                $out.push(ArgRow::Number(A::Bulge.of_spec(second), b));
             }
             S::Via { q, target } => {
-                $out.push(ArgRow::Point(
-                    twin(second, PointArg::Via, PointArg::Via2),
-                    q,
-                ));
+                $out.push(ArgRow::Point(PointArg::Via.of_spec(second), q));
                 target_roles!(target, second, $out);
             }
             S::Center { c, target, .. } => {
-                let at = twin(second, PointArg::Center, PointArg::Center2);
+                let at = PointArg::Center.of_spec(second);
                 $out.push(ArgRow::Point(at, c));
                 target_roles!(target, second, $out);
             }
             S::Sweep { r, angle, .. } => {
                 $out.push(ArgRow::Number(carrier_radius_role(second), r));
-                $out.push(ArgRow::Number(
-                    twin(second, A::SweepVal, A::SweepVal2),
-                    angle,
-                ));
+                $out.push(ArgRow::Number(A::SweepVal.of_spec(second), angle));
             }
             S::ArcLen { r, len, .. } => {
                 $out.push(ArgRow::Number(carrier_radius_role(second), r));
-                $out.push(ArgRow::Number(
-                    twin(second, A::ArcLenVal, A::ArcLenVal2),
-                    len,
-                ));
+                $out.push(ArgRow::Number(A::ArcLenVal.of_spec(second), len));
             }
             S::End { target } => target_roles!(target, second, $out),
         }
@@ -2436,7 +2414,7 @@ macro_rules! loop_roles {
 }
 
 /// **The role table of a profile's entry** ([`LoopEntry`]): a drawn
-/// loop's is its program's ([`loop_roles`]); a block's is its index's
+/// loop's is its program's (`loop_roles!`); a block's is its index's
 /// row, then its body's at its body's addresses.
 macro_rules! entry_roles {
     ($entry:expr, $reader:ident, $out:expr) => {{
@@ -2450,7 +2428,7 @@ macro_rules! entry_roles {
     }};
 }
 
-/// One chain step's rows of [`loop_roles`]: [`step_roles`] keyed by
+/// One chain step's rows of `loop_roles!`: `step_roles!` keyed by
 /// the step's authored index.
 macro_rules! chain_step_rows {
     ($s:expr, $step:expr, $out:expr) => {{
@@ -2464,7 +2442,7 @@ macro_rules! chain_step_rows {
 /// The arguments of one loop of a stored program, each with its step.
 type StoredArgs<'a> = Vec<(u32, ArgRow<&'a VarId, &'a VarId>)>;
 
-/// Authored step `step`'s rows of [`loop_roles`], shared — the rows
+/// Authored step `step`'s rows of `loop_roles!`, shared — the rows
 /// [`res_chain_step`] resolves a chain step through, built without the
 /// rest of its loop.
 fn step_rows(s: &ProgramStep, step: u32) -> StoredArgs<'_> {
@@ -2559,7 +2537,7 @@ fn number_rows_mut<'a, S: crate::expr::Slot>(
 
 impl<S: crate::expr::Slot> LoopProgram<S> {
     /// **This loop's arguments**, each with its step, in the role
-    /// table's order ([`loop_roles`]).
+    /// table's order (`loop_roles!`).
     pub(crate) fn args(&self) -> Vec<(u32, ArgRow<&S, &S::Read>)> {
         let mut out = Vec::new();
         loop_roles!(self, args, out);
@@ -2891,7 +2869,7 @@ pub(crate) fn res_chain_step<T: Decide>(
 }
 
 /// Resolves a target's expressions through `res`, which addresses a
-/// point target's coordinates at the roles [`loop_roles`] gives them —
+/// point target's coordinates at the roles `loop_roles!` gives them —
 /// the `Target2*` twins on a fused step's second spec.
 ///
 /// This is the target vocabulary's ONE construct hop: every target a
@@ -4860,7 +4838,7 @@ impl<S: crate::expr::Slot> SlotPayload<S> for ProfileProgram<S> {
         }
         out
     }
-    fn args(&self) -> Vec<((u32, u32), ArgRow<&S, &S::Read>)> {
+    fn args(&self) -> Vec<PlacedArg<'_, S, S::Read>> {
         let mut out = Vec::new();
         for (li, lp) in self.loops.iter().enumerate() {
             let loop_ = program_index(li);
@@ -5177,7 +5155,7 @@ impl<S: crate::expr::Slot> ProgramStep<S> {
             ProgramStep::Fillet(r) => ProgramStep::Fillet(f(r)?),
             ProgramStep::FilletArc { radius, spec } => ProgramStep::FilletArc {
                 radius: f(radius)?,
-                spec: spec.try_map_slots(f, &mut |arg, p| read(arg.arrival(), p))?,
+                spec: spec.try_map_slots(f, &mut |arg, p| read(arg.of_spec(true), p))?,
             },
             ProgramStep::ArcFillet { spec, radius } => ProgramStep::ArcFillet {
                 spec: spec.try_map_slots(f, read)?,
@@ -5190,7 +5168,7 @@ impl<S: crate::expr::Slot> ProgramStep<S> {
             } => ProgramStep::ArcFilletArc {
                 spec: spec.try_map_slots(f, read)?,
                 radius: f(radius)?,
-                spec2: spec2.try_map_slots(f, &mut |arg, p| read(arg.arrival(), p))?,
+                spec2: spec2.try_map_slots(f, &mut |arg, p| read(arg.of_spec(true), p))?,
             },
             ProgramStep::FarEndTo(p) => ProgramStep::FarEndTo(read(PointArg::Point, p)?),
             ProgramStep::CloseTo => ProgramStep::CloseTo,
