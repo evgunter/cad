@@ -27,7 +27,7 @@ The review built the `Interval` conic four ways (`map_scalar`; `Ellipse::anchore
 
 ## What is missing
 
-No type says "an enclosure frame holds a rotation". `RigidMotion<T>`'s columns are `UnitVec3::by_construction` at any scalar, and its debug assertion in `map_scalar` only names the poison arm. A mint written later that builds a `RigidMotion<Interval>` from columns not enclosing an orthonormal triple would type-check, and the readers above would meet readings of two different reals.
+No type says "an enclosure frame holds a rotation". `RigidMotion<T>`'s columns are stored as each mint makes them at any scalar, and its debug assertion in `map_scalar` only names the poison arm. A mint written later that builds a `RigidMotion<Interval>` from columns not enclosing an orthonormal triple would type-check, and the readers above would meet readings of two different reals.
 
 ## Done when
 
@@ -53,3 +53,12 @@ encloses a rotation exactly".
   on the list: `Axes::seamed`, `Axes::aimed` and `Axes::crossed`.
 Next: add this mint to the review's probe, with a point aim that is a rounded
 unit vector. A Gram matrix check at the readers would have to allow for it.
+
+## The aim door holds the premise now (2026-12-26)
+
+A direction at an enclosure is a box that holds its unit vector, so an aim
+is never a point box of a rounded one. The aim door keeps the aim as `w`,
+squares `u` and `v` against it, and the columns' products hold a rotation's
+over 2,000 drawn aims (`the_aim_door_keeps_its_aim_as_its_axis`).
+`about_at_an_enclosure` is gone. The other three mints named above were not
+probed.

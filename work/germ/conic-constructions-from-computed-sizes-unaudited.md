@@ -15,7 +15,7 @@ makes a negative or non-finite conic size unrepresentable:
 (`crates/geom/src/curves/conic.rs`, `stored_size`). A kernel site that
 computes a size and builds a conic from it now panics where it used to
 store a signed or NaN size. The hosted suite surfaced six such sites,
-fixed in that PR: `sweep::blend::battery::frustum_arm` (a chamfer's
+fixed in that PR: `sweep::blend::battery::chamfer_arm` (a chamfer's
 plane trim past the axis), `geom_brep::pcurve_cache::limb2_memo::rendered`
 (a memo key built conics at bracket ends), and four test fixtures.
 

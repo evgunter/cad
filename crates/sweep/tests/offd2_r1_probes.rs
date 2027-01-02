@@ -317,7 +317,7 @@ fn probe_opened_box_census() {
     let (w, d, h, t) = (2.0, 3.0, 4.0, 0.25);
     let body = block(w, d, h, Tol::witness());
     let top = plane_face_at(&body, h);
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top],
@@ -338,7 +338,7 @@ fn probe_opened_box_census() {
 
     // And the tube (two opposite rims): genus 1.
     let bottom = plane_face_at(&body, 0.0);
-    let tube = topo::shell_open(
+    let tube = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, bottom],
@@ -363,7 +363,7 @@ fn probe_adjacent_two_face_opening() {
     let body = block(w, d, h, Tol::witness());
     let top = plane_face_at(&body, h);
     let side = plane_face_x(&body, w);
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &[top, side],
@@ -450,7 +450,7 @@ fn probe_opened_vessel_cup() {
     // regression that turned the revolved cup into a typed refusal
     // would have read as a green probe. The verb builds this rim, so
     // anything else reds here.
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the operand", v.clone(), Tol::witness()),
         t,
         &top,
@@ -551,7 +551,7 @@ fn probe_stale_designation_refuses_typed() {
         .last()
         .expect("the prism has more faces than the box");
     assert!(body.get_face(foreign).is_none(), "the key must not resolve");
-    let e = topo::shell_open(
+    let e = crate::common::shell_flat(
         &finished("the operand", body.clone(), Tol::witness()),
         0.25,
         &[foreign],

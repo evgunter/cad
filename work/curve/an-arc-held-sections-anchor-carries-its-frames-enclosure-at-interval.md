@@ -98,9 +98,8 @@ turned pose:
 As built, where the axis is exact, `t₀` is `2.2e-14` wide and the
 residuals reach `±2.3e-14`; a hundred units out, `t₀` is `1.12e-13`
 wide and the residuals reach `±1.14e-13`, both far inside the band. At ε ≥ 1e-9 the same two
-poses certify the edge and refuse later, at `split_ring_path_turn`
-(`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`),
-so neither builds at `Interval` at any ε.
+poses certify the edge, and since PR 12090 they build
+(`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`).
 
 **Two narrowings measured (local, MEASUREMENT ONLY branches, never
 merged):**

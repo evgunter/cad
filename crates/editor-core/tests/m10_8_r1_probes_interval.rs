@@ -307,7 +307,7 @@ pub(crate) fn annulus(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, Recipe
         slide: editor_core::straight(),
     });
     // The bore joins the disc's space where it is drawn.
-    let bore = r.against(disc, bore, &editor_core::Frame::IDENTITY);
+    let bore = r.against(disc, bore, &geom_core::RigidMotion::identity());
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,

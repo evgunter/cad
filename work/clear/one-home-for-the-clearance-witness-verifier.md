@@ -55,8 +55,8 @@ caller, and the three test verifiers still decide by hand.
 ## The copies now differ (2026-12-11, EMBEDWALK, `embedwalk/loft-crosses`)
 
 The verdict door's verifier (`topo::clearance::embedded`) now passes
-over a station pair that one face read against its own whole patch
-joins within the band (`Enclosure::joins`), so two stations of one
+over a station pair of one face that is one place of its wall within the
+band (`Enclosure::one_place`; since PR 10576 of a trimmed face too), so two stations of one
 short ruling are not confirmed as a crossing
 (`work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
 Of the five places the Finding lists, `shell.rs` is no longer a copy:

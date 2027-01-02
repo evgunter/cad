@@ -41,8 +41,9 @@
 //! boundary, not from the stored plane.
 //!
 //! The chart lane additionally reads the surface's fields (an
-//! `Approx` face through its fit, which is the geometry the lane
-//! meshes), the face's `sense` (its polygon's orientation check,
+//! `Approx` face's fit, which is the geometry the lane meshes, and the
+//! screw that it describes, whose cells and chart size a wall's lattice),
+//! the face's `sense` (its polygon's orientation check,
 //! `trimmed::trim_orientation`, and its outward normal), each edge's
 //! chord PARAMETERS (it evaluates pcurves on that
 //! schedule), each half-edge's image where the face's domain places it
@@ -85,6 +86,7 @@
 
 use std::collections::HashMap;
 
+use geom::surfaces::screw::{Screw, SweptByScrew};
 use geom::{
     Curve3, CurveData, DatumValue, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface, SurfaceData,
 };
@@ -1187,13 +1189,14 @@ impl KeyWriter {
         self.u8(match s {
             Surface::Plane { .. } => 0,
             Surface::Cylinder { .. } => 1,
-            Surface::Cone { .. } => 2,
+            Surface::Cone(_) => 2,
             Surface::Sphere { .. } => 3,
             Surface::Torus { .. } => 4,
             Surface::Nurbs(_) => 5,
             Surface::Approx(_) => 6,
             Surface::Spindle { .. } => 7,
             Surface::Spheroid { .. } => 8,
+            Surface::EllipticCylinder { .. } => 9,
         });
     }
 
@@ -1204,15 +1207,45 @@ impl KeyWriter {
         self.surface_kind(s);
         match s.data() {
             SurfaceData::Nurbs(n) => self.nurbs_surface(n),
-            // The lane meshes the fit; the description, window and
-            // certificate it was fitted against are not read.
-            SurfaceData::Approx(a) => self.nurbs_surface(a.fit()),
+            // The lane meshes the fit, and reads a screw's description for
+            // the cells and the chart that it is laid by
+            // (`crate::nurbs_cert`). No other description is read, nor the
+            // window, nor the certificate, which the two of them determine.
+            SurfaceData::Approx(a) => {
+                self.nurbs_surface(a.fit());
+                match a.screw() {
+                    None => self.u8(0),
+                    Some(s) => {
+                        self.u8(1);
+                        self.screw(s);
+                    }
+                }
+            }
             SurfaceData::Analytic(data) => {
                 for (_, value) in data {
                     self.datum(value);
                 }
             }
         }
+    }
+
+    /// A wall's screw: every number of it, by a pattern that names each
+    /// field, so a new one is no silent gap in the key.
+    fn screw(&mut self, s: &SweptByScrew<f64>) {
+        let SweptByScrew {
+            screw: Screw { frame, climb },
+            curve,
+            span,
+            rise,
+        } = s;
+        self.p3(frame.origin());
+        self.v3(frame.axis());
+        self.v3(frame.u_ref());
+        self.f64(*climb);
+        self.curve3(curve);
+        self.f64(span.0);
+        self.f64(span.1);
+        self.f64(*rise);
     }
 
     fn curve3_kind(&mut self, c: &Curve3<f64>) {
@@ -1391,10 +1424,16 @@ impl KeyWriter {
                 match *image.chart() {
                     ProjectedChart::Plane => self.u8(0),
                     ProjectedChart::Cylinder => self.u8(1),
-                    ProjectedChart::Cone { sin, cos, nappe } => {
+                    ProjectedChart::Cone {
+                        sin,
+                        cos,
+                        radius,
+                        nappe,
+                    } => {
                         self.u8(2);
                         self.f64(sin);
                         self.f64(cos);
+                        self.f64(radius);
                         self.u8(match nappe {
                             geom_brep::Nappe::Opening => 0,
                             geom_brep::Nappe::Mirror => 1,
@@ -1404,6 +1443,10 @@ impl KeyWriter {
                     ProjectedChart::Torus { major } => {
                         self.u8(4);
                         self.f64(major);
+                    }
+                    ProjectedChart::Spheroid { unstretch } => {
+                        self.u8(5);
+                        self.f64(unstretch);
                     }
                 }
                 match image.carrier() {
@@ -1461,10 +1504,10 @@ impl KeyWriter {
                         self.f64(pole.at());
                     }
                 }
-                // The ends a net on a cone reads on the apex: its azimuth
-                // there is the end span's reduced radial's.
-                let apex = image.apex();
-                self.u8(u8::from(apex.start) | (u8::from(apex.end) << 1));
+                // The ends a net reads on a cone's apex or a sphere's pole:
+                // its azimuth there is the end span's reduced radial's.
+                let ends = image.net_singular_ends();
+                self.u8(u8::from(ends.start) | (u8::from(ends.end) << 1));
             }
         }
     }
@@ -1490,7 +1533,7 @@ mod tests {
             forward: true,
             carrier: Curve3::line(
                 p(seed),
-                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, seed)),
+                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, seed)),
             ),
             params: (0.0, 1.0),
             ids: ids.to_vec(),
@@ -1605,7 +1648,7 @@ mod tests {
         let kinds: [(&str, Curve3<f64>); 5] = [
             (
                 "line",
-                Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
+                Curve3::line(frame.0, geom_core::UnitVec3::along(frame.1)),
             ),
             (
                 "circle",
@@ -1683,10 +1726,8 @@ mod tests {
         (
             "an edge's carrier",
             |f| {
-                f.loops[0][1].carrier = Curve3::line(
-                    p(9.0),
-                    geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
-                )
+                f.loops[0][1].carrier =
+                    Curve3::line(p(9.0), geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 2.0)))
             },
             [true, true],
         ),
@@ -2020,17 +2061,17 @@ mod tests {
         .refine_knots(&[0.5])
         .unwrap();
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |end| {
             let ends = geom_brep::SingularEnds { start: true, end };
             geom_brep::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &cone, band).unwrap()
         };
         let (leaving, both) = (image(false), image(true));
-        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.apex());
+        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.net_singular_ends());
         assert_eq!(
             stated(&leaving),
             Some(geom_brep::SingularEnds {
@@ -2058,6 +2099,56 @@ mod tests {
             w.0
         };
         assert_ne!(key(&leaving), key(&both), "the key reads the apex ends");
+    }
+
+    /// **Two walls of one fit that describe different screws have two keys**,
+    /// since the lane lays a wall by its screw as well as by its fit: each
+    /// number of the description, a little off, is another wall. *Red where*
+    /// the key reads the fit alone, or leaves one of them out.
+    #[test]
+    fn the_surface_key_reads_the_screw_that_a_fit_describes() {
+        use geom::SurfaceDescription;
+        let key = |s: &Surface<f64>| {
+            let mut w = KeyWriter::default();
+            w.surface(s);
+            w.0
+        };
+        let (swept, surface) = crate::nurbs_cert::tests::straight_wall(1.0e-3);
+        let approx = surface.approx().unwrap();
+        let of = |swept: &SweptByScrew<f64>| {
+            Surface::Approx(std::sync::Arc::new(geom::ApproxSurface::new(
+                geom::SurfaceSpec {
+                    description: SurfaceDescription::Screw(swept.clone()),
+                    fit: approx.fit().clone(),
+                    window: approx.window(),
+                },
+            )))
+        };
+        let at_rest = key(&surface);
+        assert_eq!(key(&of(&swept)), at_rest, "one wall, one key");
+        let by = geom_core::Vec3::new(1.0e-9, 0.0, 0.0);
+        let frame = swept.screw.frame;
+        let other = |change: &dyn Fn(&mut SweptByScrew<f64>)| {
+            let mut swept = swept.clone();
+            change(&mut swept);
+            key(&of(&swept))
+        };
+        let moved = |s: &mut SweptByScrew<f64>| {
+            s.screw.frame = geom::Frame::new(frame.origin() + by, frame.axis(), frame.u_ref());
+        };
+        let turned = |s: &mut SweptByScrew<f64>| {
+            s.screw.frame = geom::Frame::new(frame.origin(), frame.axis(), -frame.u_ref());
+        };
+        for (what, key) in [
+            ("origin", other(&moved)),
+            ("turn", other(&turned)),
+            ("climb", other(&|s| s.screw.climb += 1.0e-9)),
+            ("start", other(&|s| s.span.0 += 1.0e-9)),
+            ("end", other(&|s| s.span.1 += 1.0e-9)),
+            ("rise", other(&|s| s.rise += 1.0e-9)),
+        ] {
+            assert_ne!(key, at_rest, "the key missed the {what}");
+        }
     }
 
     /// **The key reads every scalar the surface walk yields.** Each

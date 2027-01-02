@@ -220,8 +220,14 @@ fn by_values(
 
 /// The cap at `end` of the block `extrude`, read in `body`, a copy of it
 /// or itself.
-fn cap(body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
-    Operand::select(body, vec![fname(extrude, RoleSeg::Cap(end))])
+fn cap(doc: &ProfileDoc, body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
+    Operand::select(
+        body,
+        vec![fname(
+            extrude,
+            editor_core::test_support::cap_role(doc, extrude, end, geom_core::Tol::witness()),
+        )],
+    )
 }
 
 /// A copy of the block `body` resting by one mate on the top of `on`, a
@@ -235,8 +241,8 @@ fn resting(
     let source = editor_core::BodyRead::plain(fixture::body_read(&doc, body.into()));
     let (doc, placed) = insert(doc, fixture::stood(source));
     let mate = fixture::rest(
-        cap(body, body, CapEnd::Start),
-        cap(on, extrude, CapEnd::End),
+        cap(&doc, body, body, CapEnd::Start),
+        cap(&doc, on, extrude, CapEnd::End),
     );
     let values = [
         (Coord::slide(TargetAxis::X), len(x)),
@@ -629,7 +635,7 @@ fn a_part_is_compared_as_the_document_that_was_read() {
     let (doc, _) = insert(doc, fixture::mated_instance(part_ref));
     let (doc, upper) = insert(doc, fixture::mated_instance(part_ref));
     let opts = with_resolver(store);
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &opts);
     let doc = fixture::assemble_world_copies(doc);
     let rest = rows(&doc, &opts)
@@ -689,7 +695,7 @@ fn a_member_on_a_part_asks_again_the_rows_of_its_union() {
         doc.clone(),
         Node::instantiate_part(part_ref, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &opts);
     let doc = edited(
         &doc,
@@ -1298,7 +1304,7 @@ fn scene(part: DocRef) -> Scene {
     let (doc, lone) = block(doc, (0.25, 0.75), (0.25, 0.75), 0.5);
     let (doc, _) = insert(doc, fixture::mated_instance(part));
     let (doc, upper) = insert(doc, fixture::mated_instance(part));
-    let up = editor_core::Frame::translation([0.0, 0.0, 1.0]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 1.0]);
     let doc = fixture::pin(doc, upper, &up, &EvalOptions::default());
     let doc = fixture::assemble_world_copies(doc);
     // An instance in the first stack's space, for its union to take in.
@@ -1307,7 +1313,7 @@ fn scene(part: DocRef) -> Scene {
         doc,
         Node::instantiate_part(part, target, editor_core::stand().bundle()),
     );
-    let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
+    let far = editor_core::test_support::shift([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &EvalOptions::default());
     let profiles = doc
         .ids()
@@ -1528,7 +1534,15 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
                 own if own.at.is_empty() => own,
                 own => editor_core::BodyRead::indexed(own.read, place),
             };
-            let top = fname(posts.post, RoleSeg::Cap(CapEnd::End));
+            let top = fname(
+                posts.post,
+                editor_core::test_support::cap_role(
+                    doc,
+                    posts.post,
+                    CapEnd::End,
+                    geom_core::Tol::witness(),
+                ),
+            );
             let source = editor_core::BodyRead::plain(Operand::Node(posts.post));
             let Ok(placed) = doc.apply(
                 &DocEdit::InsertNode {
@@ -1541,7 +1555,7 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
             };
             let body = placed.record.minted.expect("a node was inserted");
             let mate = fixture::rest(
-                cap(posts.post, posts.post, CapEnd::Start),
+                cap(doc, posts.post, posts.post, CapEnd::Start),
                 Operand::select(on, vec![top]),
             );
             let zero = |dim| Formula::zero(dim);

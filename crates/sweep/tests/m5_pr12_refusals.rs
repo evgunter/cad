@@ -246,30 +246,31 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
     }
 }
 
-/// The canal-surface lane's front door: a plane–TORUS support pair is
-/// outside the analytic-arm table, so its blend needs the canal surface
-/// — the kernel's first approximating SURFACE, banked as its own
-/// reviewed unit. The refusal NAMES it.
+/// A torus and a plane that holds its axis share no axis of revolution,
+/// so their blend is a canal surface, and none is fitted on a torus. The
+/// refusal NAMES it.
 #[test]
 fn spine_unsupported_names_the_canal_surface_unit() {
-    let body = sweep::test_support::spool(sweep::Revolution::Full, tol());
+    let body = sweep::test_support::spool(sweep::Revolution::Partial(1.0), tol());
     let rim = body
         .edges()
         .find(|(_, e)| {
-            let kinds: Vec<bool> = [e.he_plus, e.he_minus]
+            let surfaces: Vec<_> = [e.he_plus, e.he_minus]
                 .iter()
                 .filter_map(|he| {
                     let h = body.get_half_edge(*he)?;
-                    Some(matches!(
-                        body.face_surface(body.get_loop(h.parent_loop)?.face).ok()?,
-                        geom::Surface::Torus { .. }
-                    ))
+                    body.face_surface(body.get_loop(h.parent_loop)?.face).ok()
                 })
                 .collect();
-            kinds.len() == 2 && kinds[0] != kinds[1]
+            // The part turns about `y`: an end's plane holds that axis.
+            let torus = |s: &&geom::Surface<f64>| matches!(s, geom::Surface::Torus { .. });
+            let end = |s: &&geom::Surface<f64>| {
+                matches!(s, geom::Surface::Plane { frame } if frame.axis().y.abs() < 1e-9)
+            };
+            surfaces.iter().any(torus) && surfaces.iter().any(end)
         })
         .map(|(k, _)| k)
-        .expect("a plane–torus rim edge");
+        .expect("the torus wall's edge on an end of the part");
     let req = BlendRequest {
         body: &body,
         records: &topo::ContactRecords::default(),
@@ -375,7 +376,7 @@ fn trio_hostless_annulus_ring_containment() {
     let escalated = refuse(0.9 - 0.16 + in_band());
     assert!(
         matches!(&escalated, BlendError::Escalated { source, .. }
-            if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())),
+            if source.predicate == sweep::blend::BlendDecision::RingClearance.erased()),
         "the in-band arm escalates under the ring predicate: {escalated_at}",
         escalated_at = escalated.render(geom_brep::recourse::Reading::Build)
     );
@@ -470,7 +471,7 @@ fn trio_chain_g1() {
             source,
         } => assert_eq!(
             source.predicate,
-            Some(sweep::blend::BlendDecision::ChainArm.erased())
+            sweep::blend::BlendDecision::ChainArm.erased()
         ),
         other => panic!("an arm decided zero must refuse as the arm gate, got {other:?}"),
     }
@@ -579,7 +580,10 @@ fn trio_convexity_sign() {
         wedge: UnsettledWedge::InBand(escalation),
     };
     let text = escalated.render(geom_brep::recourse::Reading::Build);
-    assert!(text.contains("meet at a definite angle"), "{text}");
+    assert!(
+        text.contains(sweep::blend::FILLET3_WEDGE_RECOURSE),
+        "{text}"
+    );
 }
 
 #[test]
@@ -632,7 +636,7 @@ fn trio_corner_independence() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CornerIndependence.erased())
+                sweep::blend::BlendDecision::CornerIndependence.erased()
             );
         }
         other => panic!("an in-band determinant must escalate, got {other:?}"),
@@ -800,7 +804,9 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
 
 /// The battery's verdict on the whole raised rim of [`tilted_rim`]'s
 /// body at one departure, for one verb.
-fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendError> {
+/// `Ok` is whether the rim has an arm: a closed run with none that grows
+/// into a fillet is in no chain of the verdict.
+fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<bool, BlendError> {
     let (body, arcs) = tilted_rim(departure);
     run_battery_for(
         &BlendRequest {
@@ -812,11 +818,11 @@ fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendEr
         band(),
         kind,
     )
-    .map(|_| ())
+    .map(|verdict| !verdict.chains.is_empty())
 }
 
 /// [`tilted_rim_verdict_for`] the fillet.
-fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
+fn tilted_rim_verdict(departure: f64) -> Result<bool, BlendError> {
     tilted_rim_verdict_for(departure, BlendKind::Fillet)
 }
 
@@ -844,19 +850,28 @@ fn assert_coaxiality_carried(miss: PairMiss, departure: f64, verb: &str) {
     );
 }
 
+/// **What [`trio_support_coaxiality`]'s definite leg builds**, on a rod
+/// really cut so: the trio's own cap is not its rim's plane, so its body is
+/// at rest under no tier.
+#[test]
+fn a_rim_off_its_axis_is_filleted_with_no_arm() {
+    crate::common::rolling::assert_a_cut_out_of_square_is_filleted(2, 1e-3);
+}
+
 #[test]
 fn trio_support_coaxiality() {
     // Exactly on: the cap's normal IS the rim circle's axis, the
     // hypothesis holds, and the whole rim BUILDS — the pair is not a
     // coaxiality question at all (the polarity a coincidence
     // predicate inverts, as `trio_chain_g1` records).
-    tilted_rim_verdict(0.0).expect("an exactly coaxial rim resolves");
-    // Definitely parted: a millimetre off the axis at the rim's lever.
-    let definite = tilted_rim_verdict(1e-3).unwrap_err();
-    let BlendError::SpineUnsupported { miss, .. } = definite else {
-        panic!("a definitely non-coaxial pair is refused, not escalated: {definite:?}")
-    };
-    assert_coaxiality_carried(miss, 1e-3, "fillet");
+    let armed = tilted_rim_verdict(0.0).expect("an exactly coaxial rim resolves");
+    assert!(armed, "a coaxial rim has its arm");
+    // Definitely parted: a millimetre off the axis at the rim's lever. No
+    // arm covers the pair, and the whole rim grows into a fillet, which a
+    // chamfer does not yet, so the chamfer's refusal carries the margin.
+    let armed = tilted_rim_verdict(1e-3).expect("a closed rim off the axis grows");
+    assert!(!armed, "a definitely non-coaxial pair has no arm");
+    // What it builds is `a_rim_off_its_axis_is_filleted_with_no_arm`'s.
     let chamfer = tilted_rim_verdict_for(1e-3, BlendKind::Chamfer).unwrap_err();
     let BlendError::ChamferArmUnsupported { miss, .. } = chamfer else {
         panic!("the chamfer refuses the same pair through its own table: {chamfer:?}")
@@ -876,11 +891,15 @@ fn trio_support_coaxiality() {
             source,
         } => assert_eq!(
             source.predicate,
-            Some(sweep::blend::BlendDecision::SupportCoaxiality.erased())
+            sweep::blend::BlendDecision::SupportCoaxiality.erased()
         ),
         other => panic!("an in-band departure must escalate at the chain, got {other:?}"),
     }
-    assert_same_recourse(&definite, &escalated, "canal-surface approximating blend");
+    let text = escalated.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        text.contains(sweep::blend::FILLET3_SPINE_KIND_RECOURSE),
+        "{text}"
+    );
 }
 
 /// **Every recourse sentence composes into a message.** A recourse is
