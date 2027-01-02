@@ -30,14 +30,28 @@ use geom_core::{Point3, Tol, Vec3};
 
 /// The classification with the cone as `F`, after checking that the
 /// cone as `G` gives the same one with its roles exchanged, and that the
-/// cone held at a circle near its apex or far up its axis gives it too,
-/// its points to a rounding of that circle's place.
+/// cone held at a circle near its apex or far up its axis gives it too.
+/// A witness read from a circle is on both carriers and beside the other:
+/// it may stand elsewhere on its curve, by what a rounding turns the
+/// meridian through a centre near the axis.
 fn both(cone: &Surface<f64>, partner: &Surface<f64>) -> Section<f64> {
     let s = classify(cone, partner);
     same(&s, &classify(partner, cone), true, 0.0);
     for up in [0.75, 40.0] {
         let held = geom_brep::curve_face::conic_oracle::held_up(cone, up);
-        same(&s, &classify(&held, partner), false, 1e-12);
+        let t = classify(&held, partner);
+        same(&s, &t, false, 1e-6);
+        let Section::Components { parts, .. } = &t else {
+            continue;
+        };
+        for w in parts.iter().filter_map(|part| part.witness) {
+            let off = [cone, partner].map(|s| geom_brep::implicit_residual(s, w).abs());
+            let size = 1.0 + (w - Point3::origin()).norm();
+            assert!(
+                off.iter().all(|off| *off <= 1e-12 * size),
+                "{w:?} is {off:?} off"
+            );
+        }
     }
     s
 }
