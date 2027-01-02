@@ -395,8 +395,8 @@ fn an_edge_per_wall_overlaps_where_the_thin_wedges_are_material() {
             assert!(
                 matches!(
                     cut,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: topo::WedgeFault::Overlap { .. },
                         ..
                     })
                 ),

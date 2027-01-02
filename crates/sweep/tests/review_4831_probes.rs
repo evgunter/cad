@@ -153,13 +153,13 @@ fn refuses_the_cusp(pose: &str, row: &str) {
     );
 }
 
-/// **A row refused `LineWedges` (`Overlap`)**: a material crescent whose
+/// **A row refused `CoincidentWedges` (`Overlap`)**: a material crescent whose
 /// line the join leaves each wall's own edge on, where the material owes
 /// two knife edges
 /// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 fn refuses_the_seams(pose: &str, row: &str) {
     assert!(
-        row.starts_with("REFUSED LineWedges") && row.contains("bound overlapping material"),
+        row.starts_with("REFUSED CoincidentWedges") && row.contains("bound overlapping material"),
         "{pose}: {row}"
     );
 }
@@ -578,7 +578,7 @@ fn p9_a_rod_seated_in_a_plates_bore() {
 /// clean, or refuses typed where [`sliver_refusal`] pins it, both
 /// operand orders; never `ClassificationInvariant`. `A ∖ B` keeps the
 /// thin wedges beside the ruling as material, where the join leaves each
-/// wall's own edge, and refuses `LineWedges` (`Overlap`) wherever the
+/// wall's own edge, and refuses `CoincidentWedges` (`Overlap`) wherever the
 /// other ops build.
 #[test]
 fn p10_the_sliver_family() {
@@ -609,7 +609,7 @@ fn p10_the_sliver_family() {
             let row = format!("p10 h={h:e} {name} eps {eps:e}");
             let pinned = match sliver_refusal(h) {
                 None if name == "A ∖ B" => {
-                    Some(Sliver::Refuses(topo::BooleanErrorKind::LineWedges))
+                    Some(Sliver::Refuses(topo::BooleanErrorKind::CoincidentWedges))
                 }
                 pinned => pinned,
             };

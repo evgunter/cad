@@ -122,7 +122,7 @@ Tier 3′'s side of the gap is filed as CENSUSREAD's `tier-3-prime-reads-two-coi
 
 Tier 3′ reads the two seams' half planes overlapping, one order down
 (`census::sheet_beside`), and the result's gate, which asks the same reading,
-refuses every op listed here as `BooleanError::LineWedges { fault:
+refuses every op listed here as `BooleanError::CoincidentWedges { fault:
 Overlap }`: `fat ∖ thin`, the aligned boss in common with the holed
 plate, and the disc in common with the bored plate. They build when
 `a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`

@@ -1303,8 +1303,8 @@ fn a_nested_aligned_touch_answers_every_op_but_its_crescent() {
     assert!(
         matches!(
             cut,
-            Err(topo::BooleanError::LineWedges {
-                fault: topo::LineWedgeFault::Overlap { .. },
+            Err(topo::BooleanError::CoincidentWedges {
+                fault: topo::WedgeFault::Overlap { .. },
                 ..
             })
         ),

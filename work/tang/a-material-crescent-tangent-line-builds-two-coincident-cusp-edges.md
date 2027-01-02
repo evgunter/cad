@@ -140,7 +140,7 @@ sheet of one edge along a bound of the other's, one order down
 (`census::sheet_beside`). So the two coincident knife edges pass tier 3′ on
 their edge–edge record, and the seam form (each wall its own edge on the
 line) is refused, at rest and at the Boolean's result gate: the poses of
-the 2026-12-07 section refuse `LineWedges { fault: Overlap }` where they
+the 2026-12-07 section refuse `CoincidentWedges { fault: Overlap }` where they
 built it. `sweep/tests/two_knife_edges_on_a_tangent_line.rs` builds the
 form by hand, for a line that ends inside the plane face at both ends:
 the wall's edge on the line doubled (`mef`), the face between the two
@@ -177,7 +177,7 @@ The plan, one parting and no second surgery:
    the void crescent.
 4. The record left is one edge–edge record citing the glue's decision; the
    face–face record goes.
-5. The seam poses, which refuse `LineWedges`, are re-paired across the
+5. The seam poses, which refuse `CoincidentWedges`, are re-paired across the
    line, in a PR of their own.
 6. A curved floor parts only where the parting divides it. A slit or a
    ring there, and a wall the carry finds divided (`CarryRefused`), stay

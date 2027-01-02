@@ -812,8 +812,8 @@ fn a_boss_over_a_hole_by_pose() {
             assert!(
                 matches!(
                     r,
-                    Err(BooleanError::LineWedges {
-                        fault: topo::LineWedgeFault::Overlap { .. },
+                    Err(BooleanError::CoincidentWedges {
+                        fault: topo::WedgeFault::Overlap { .. },
                         ..
                     })
                 ),
