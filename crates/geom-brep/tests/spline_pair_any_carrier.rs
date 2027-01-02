@@ -818,7 +818,10 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         );
         assert_records(
             edge.certificate(),
-            &[lane_alone.on_locus_max, lane_alone.hull_sup],
+            &[
+                lane_alone.on_locus.map_or(0.0, |l| l.max),
+                lane_alone.hull_sup,
+            ],
             name,
         );
     }

@@ -112,14 +112,14 @@ fn constructor_bit_movement_over_the_recorded_corpus() {
 }
 
 /// Where the `RevolvedPoint` start sample's residual 2.66e-15 actually
-/// comes from, decomposed against two counterfactual respellings of
+/// comes from, decomposed against three counterfactual respellings of
 /// `Mat3::rotation_about`.
 ///
 /// The question this answers is whether retiring `1 − cos θ` — the
 /// audit member on issue 1143 — would buy the residue back. It prints
 /// the diagonal entry widths and the resulting `R·p` widths for the
-/// shipped form, for `t` alone respelled to the half angle, and for `t`
-/// and `c` both.
+/// shipped form, for the Rodrigues diagonal `t·nᵢ² + c`, for that with `t`
+/// alone respelled to the half angle, and with `t` and `c` both.
 #[test]
 #[ignore = "the residue-decomposition instrument; run explicitly"]
 fn start_sample_residue_decomposition() {
@@ -128,8 +128,8 @@ fn start_sample_residue_decomposition() {
     let q = p - Point3::origin();
     let axis = Vec3::new(Interval::zero(), Interval::zero(), Interval::one());
 
-    // `rotation_about` verbatim, parameterized by how `t` and `c` are
-    // built — the only thing the counterfactuals change.
+    // The Rodrigues form, parameterized by how `t` and `c` are built — the
+    // only thing the counterfactuals change.
     let build = |angle: Interval, half_t: bool, half_c: bool| {
         let n = axis.normalize();
         let (hs, hc) = (angle * iv(0.5)).sin_cos();
@@ -165,12 +165,12 @@ fn start_sample_residue_decomposition() {
             width(t_half),
         );
         let mut baseline = 0.0f64;
-        for (tag, half_t, half_c) in [
-            ("shipped (1-cos)", false, false),
-            ("half-angle t only", true, false),
-            ("half-angle t and c", true, true),
+        for (tag, m) in [
+            ("shipped", Mat3::rotation_about(axis, angle)),
+            ("t n^2 + c", build(angle, false, false)),
+            ("half-angle t only", build(angle, true, false)),
+            ("half-angle t and c", build(angle, true, true)),
         ] {
-            let m = build(angle, half_t, half_c);
             let rq = m * q;
             let w = width(rq.x).max(width(rq.y)).max(width(rq.z));
             if tag.starts_with("shipped") {

@@ -3413,6 +3413,19 @@ impl<P> Doc<P> {
         })
     }
 
+    /// **How many indices a read of one body takes on `var`**: its
+    /// family's ([`Self::member_rank`]), and none where `var` is a source,
+    /// however far down, of one member already.
+    pub(crate) fn indices_to_one(&self, var: VarId) -> usize
+    where
+        P: crate::program::ProfilePayload,
+    {
+        if self.through_sources(var).is_indexed() {
+            return 0;
+        }
+        self.member_rank(var).unwrap_or(0)
+    }
+
     /// **The variable `node`'s first port defines** ([`Self::output`]
     /// at port `0`), if `node` is live and has a port.
     #[must_use]

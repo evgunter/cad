@@ -2,10 +2,11 @@
 id: a-bound-left-out-has-no-rate-in-a-duals-enclosure
 kind: issue
 title: A bound that a rule leaves out has no rate in a dual's enclosure
-status: open
+status: closed
 opened: 2027-01-02
 priority: P1
 cost: M
+closed: 2027-01-02
 ---
 
 `Real::left_out` holds a remainder that its caller has bounded and cannot
@@ -66,3 +67,13 @@ truth, by an amount that is not small on a thin spheroid.
 **True when done.** A rate's enclosure holds the truth where a remainder
 moves, by a door that takes the rate's bound beside the value's, or the type
 says at each place what it leaves out.
+
+## The cure
+
+`Real::left_out` takes what its remainder rests on (`RestsOn`): every number
+that moves it, each with the most that it moves by for it, or said to be
+unbounded. A dual over an enclosure reads its rate's enclosure off that. Every
+caller names its list. A spheroid's strip (`Stretch::strip_rests`), its joins
+and its mean stretch's tail are bounded, and a cone's ellipse arc is not
+(`work/nearpoint/a-cones-ellipse-arc-has-no-rate-in-a-duals-enclosure.md`),
+whose rate is the whole line until it is.

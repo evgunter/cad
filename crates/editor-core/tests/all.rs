@@ -1341,6 +1341,8 @@ mod a_corpus_variable_moved_alone_certifies_interval;
 mod a_document_holds_texts_and_fonts;
 #[path = "a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into.rs"]
 mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
+#[path = "a_refactor_carries_every_pick.rs"]
+mod a_refactor_carries_every_pick;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
 #[path = "a_webbed_bore_splits_on_a_slant.rs"]
