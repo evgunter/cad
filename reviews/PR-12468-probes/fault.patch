@@ -1,0 +1,77 @@
+diff --git a/crates/profile/src/path.rs b/crates/profile/src/path.rs
+index ff9dd6e78d..5f8593a301 100644
+--- a/crates/profile/src/path.rs
++++ b/crates/profile/src/path.rs
+@@ -7246,7 +7246,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
+             Err(source) => return Err(PathError::escalated(source)),
+         }
+         let stride = Stride::new(ang, len);
+-        let end = at.moved_by(stride.displacement());
++        let end = if pose::fault("line") { Place::from(stride.end_from(at.point())) } else { at.moved_by(stride.displacement()) };
+         let tip = emit_straight_leg(&mut self.core, end, ang, run, LineFrom::Pen(stride))?;
+         Ok(in_state(self.core, tip))
+     }
+@@ -7270,6 +7270,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
+         let (at, ang) = self.pose()?;
+         let run = self.ridden((at, ang));
+         let dir = ang.get();
++        let at = if pose::fault("gap") { Place::from(at.point()) } else { at };
+         let (gap, rate) = (at.to_coordinate(axis, to), axis.of([dir.x, dir.y]));
+         let len = run_to_coordinate((axis, to), gap, rate, tol)?;
+         let stride = Stride::new(ang, len);
+diff --git a/crates/profile/src/path/family.rs b/crates/profile/src/path/family.rs
+index 33908cc6de..04de0d3cbf 100644
+--- a/crates/profile/src/path/family.rs
++++ b/crates/profile/src/path/family.rs
+@@ -1586,7 +1586,14 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
+             },
+             tol,
+         )?;
+-        let end = at.moved_by(leg.span);
++        let end = if super::pose::fault("arc-resets") { super::Place::from(at.point()).moved_by(leg.span) } else { at.moved_by(leg.span) };
++        let end = if super::pose::fault("arc-main") {
++            let (c, v) = (leg.arc.centre, at.point() - leg.arc.centre);
++            let angle = match TangentIncoming::to_wire(&spec) { ArcData::Sweep { angle, .. } => angle, ArcData::ArcLen { r, len, .. } => len / r, _ => unreachable!() };
++            let signed = if leg.winding == crate::ArcSweep::Ccw { angle } else { -angle };
++            let (s, co) = signed.sin_cos();
++            super::Place::from(c + geom_core::Vec2::new(v.x * co - v.y * s, v.x * s + v.y * co))
++        } else { end };
+         // The centre is the start moved `σ·r` along the departure's left
+         // normal and the end is the start turned through the sweep, so
+         // each end's radial is its tangent turned
+diff --git a/crates/profile/src/path/pose.rs b/crates/profile/src/path/pose.rs
+index 143067c6a8..71084ad729 100644
+--- a/crates/profile/src/path/pose.rs
++++ b/crates/profile/src/path/pose.rs
+@@ -43,6 +43,11 @@ impl<T: Real> From<Point2<T>> for Place<T> {
+     }
+ }
+ 
++/// Planted-fault switch (review only).
++pub(crate) fn fault(n: &str) -> bool {
++    std::env::var("PLANT").is_ok_and(|v| v.split(',').any(|f| f == n))
++}
++
+ impl<T: Real> Place<T> {
+     /// The point, each coordinate's sum rounded once: where the chain
+     /// stores its vertex.
+@@ -67,6 +72,7 @@ impl<T: Real> Place<T> {
+     /// This place with its coordinate on `axis` written as `at`.
+     pub(super) fn written_at(self, axis: CoordinateAxis, at: T) -> Self {
+         let mut out = self;
++        if fault("round-other") { out = Self::from(self.point()); }
+         match axis {
+             CoordinateAxis::X => (out.written.x, out.moved[0]) = (at, None),
+             CoordinateAxis::Y => (out.written.y, out.moved[1]) = (at, None),
+diff --git a/crates/profile/src/path/verbs.rs b/crates/profile/src/path/verbs.rs
+index 88a7be9329..2061b6977c 100644
+--- a/crates/profile/src/path/verbs.rs
++++ b/crates/profile/src/path/verbs.rs
+@@ -594,6 +594,7 @@ pub(crate) fn tangent_arc_leg<T: Decide>(
+     let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
+     let chord = two * r * (angle / two).sin_cos().0;
+     let span = super::turned(dp.dir, signed / two).get() * chord;
++    let chord = if super::pose::fault("arm") { r * angle } else { chord };
+     let end_dir = super::turned(dp.dir, signed);
+     Ok(TangentArcLeg {
+         span,

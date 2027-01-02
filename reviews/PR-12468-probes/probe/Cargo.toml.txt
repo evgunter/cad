@@ -1,0 +1,11 @@
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+profile = { path = "../rev/crates/profile", features = ["test-support"] }
+geom-core = { path = "../rev/crates/geom-core" }
+test-utils = { path = "../rev/crates/test-utils" }
+[profile.release]
+opt-level = 1

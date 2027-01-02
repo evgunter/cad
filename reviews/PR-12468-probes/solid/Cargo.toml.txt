@@ -1,0 +1,13 @@
+[package]
+name = "solid"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+sweep = { path = "../rev/crates/sweep" }
+topo = { path = "../rev/crates/topo" }
+test-utils = { path = "../rev/crates/test-utils" }
+profile = { path = "../rev/crates/profile", features = ["test-support"] }
+geom-core = { path = "../rev/crates/geom-core" }
+[profile.release]
+opt-level = 1
