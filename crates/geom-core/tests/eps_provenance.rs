@@ -28,7 +28,7 @@ use geom_core::tolerance::{DEFAULT_EPS, ENV_EPS, EpsilonSource, Tolerance};
 
 /// Prints the run's provenance and ε in one greppable line.
 fn announce(tag: &str) {
-    let report = Tolerance::report();
+    let report = Tolerance::report().expect("the run has a tolerance");
     println!(
         "EPSPROV {tag} source={:?} eps={:e} line={report}",
         report.eps_source, report.tolerance.eps
@@ -51,7 +51,7 @@ fn probe_default() {
         "committed_report must not commit"
     );
     assert_eq!(Tol::witness().get().eps, DEFAULT_EPS);
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Default);
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Default));
     assert!(Tolerance::committed_report().is_some());
     announce("default");
 }
@@ -61,22 +61,24 @@ fn probe_default() {
 #[ignore]
 fn probe_env() {
     assert_eq!(Tol::witness().get().eps, 1e-6);
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Env);
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Env));
     announce("env");
 }
 
-/// `CAD_TOLERANCE_EPS` set but MALFORMED: the run decides at the
-/// compiled default, so the provenance must say `Default` — and the
-/// report must still carry the rejected value (issue #497's shape).
+/// `CAD_TOLERANCE_EPS` set but MALFORMED: every door that would commit
+/// the environment refuses, none commits anything, and an explicit ε is
+/// still taken after them.
 #[test]
 #[ignore]
-fn probe_env_rejected() {
-    assert_eq!(Tol::witness().get().eps, DEFAULT_EPS);
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Default);
-    let report = Tolerance::report();
-    assert_eq!(report.env_errors.len(), 1);
-    assert!(report.to_string().contains("REJECTED"));
-    announce("env_rejected");
+fn probe_env_refused() {
+    let refused = Tol::try_witness().expect_err("a malformed ε is refused");
+    assert_eq!((refused.var, refused.raw.as_str()), (ENV_EPS, "bogus"));
+    assert_eq!(Tolerance::report(), Err(refused.clone()));
+    assert_eq!(Tolerance::eps_source(), Err(refused));
+    assert_eq!(Tolerance::committed_report(), None);
+    println!("EPSPROV refused");
+    Tolerance::init(Tolerance::with_eps(4e-9)).expect("nothing is committed");
+    assert_eq!(Tol::witness().get().eps, 4e-9);
 }
 
 /// An explicit `Tolerance::init` — the env is set and must be ignored
@@ -86,8 +88,7 @@ fn probe_env_rejected() {
 fn probe_init() {
     Tolerance::init(Tolerance::with_eps(4e-9)).expect("first init");
     assert_eq!(Tol::witness().get().eps, 4e-9);
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Init);
-    assert!(Tolerance::report().env_errors.is_empty());
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Init));
     announce("init");
 }
 
@@ -97,7 +98,7 @@ fn probe_init() {
 fn probe_document() {
     Tolerance::init_document_eps(3e-9).expect("document commits");
     assert_eq!(Tol::witness().get().eps, 3e-9);
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Document);
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Document));
     announce("document");
 }
 
@@ -114,7 +115,7 @@ fn probe_document_over_env_bootstrap() {
         3e-9,
         "the document's ε outranks an unread {ENV_EPS}"
     );
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Document);
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Document));
     announce("document_over_env");
 }
 
@@ -130,12 +131,12 @@ fn probe_env_bootstrap_then_agreeing_document() {
         1e-6,
         "env bootstrap commits first"
     );
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Env);
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Env));
     // A matching document is a benign reload: `AlreadyInitialized`
     // carrying the equal value, which the persistence layer treats as
     // success. It supplied nothing, so it renames nothing.
     assert!(Tolerance::init_document_eps(1e-6).is_err());
-    assert_eq!(Tolerance::eps_source(), EpsilonSource::Env);
+    assert_eq!(Tolerance::eps_source(), Ok(EpsilonSource::Env));
     announce("env_then_agreeing_document");
 }
 
@@ -181,7 +182,7 @@ fn every_commitment_path_reports_its_own_provenance() {
     let rows = [
         ("probe_default", None, "source=Default"),
         ("probe_env", Some("1e-6"), "source=Env"),
-        ("probe_env_rejected", Some("bogus"), "source=Default"),
+        ("probe_env_refused", Some("bogus"), "refused"),
         ("probe_init", Some("1e-6"), "source=Init"),
         ("probe_document", None, "source=Document"),
         (
