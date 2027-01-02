@@ -221,7 +221,7 @@ fn a_plate_whose_two_bores_share_a_nominal_radius_certifies_whole() {
             radius,
         };
         let bore = extruded(&mut r, vec![circle.into()], 1.0);
-        let flush = editor_core::Frame::translation([0.0, 0.0, 0.0]);
+        let flush = editor_core::test_support::shift([0.0, 0.0, 0.0]);
         let bore = r.against(part, bore, &flush);
         part = r.insert(Node::Subtract {
             from: part.into(),
