@@ -3133,7 +3133,8 @@ fn a_boxed_corner_of_an_ellipse_arc_is_answered_by_its_spans() {
         };
         [half(left, right, down), chord.landing_within([0, 0])].map(|other| {
             let pair = InOnePlane::in_sketch(half(right, left, up), other).sharing(&ends, band());
-            let (met, record) = k_stats::detached(|| pair.meet(band()));
+            let met = pair.meet(band());
+            let (_, record) = k_stats::detached(|| pair.meet_by_route(band()));
             let by_carriers = pair.meet_by_carriers(band()).unwrap();
             let met = met.unwrap();
             assert_eq!(format!("{met:?}"), format!("{by_carriers:?}"));
