@@ -1,0 +1,108 @@
+diff --git a/crates/geom-brep/src/props/curved/spheroid.rs b/crates/geom-brep/src/props/curved/spheroid.rs
+index 21dec04b989..6cd166f7c5f 100644
+--- a/crates/geom-brep/src/props/curved/spheroid.rs
++++ b/crates/geom-brep/src/props/curved/spheroid.rs
+@@ -479,9 +479,9 @@ impl<T: Decide> Stretch<T> {
+         let length = long.sqrt();
+         let left = (rate * long).left_out(|| {
+             let (four, slope) = (T::from_f64(4.0), rate * length);
+-            RestsOn::at_most(four * slope, [along.x, along.y, along.z, r.x, r.y, r.z])
+-                .and(RestsOn::at_most(T::integer(8) * slope, [k.x, k.y, k.z]))
+-                .and(RestsOn::at_most(four * length, [ratio]))
++            RestsOn::at_most(carried::keep(13, four * slope), [along.x, along.y, along.z, r.x, r.y, r.z])
++                .and(RestsOn::at_most(carried::keep(18, T::integer(8) * slope), [k.x, k.y, k.z]))
++                .and(RestsOn::at_most(carried::keep(19, four * length), [ratio]))
+         });
+         (read + left, length)
+     }
+@@ -1033,7 +1033,7 @@ fn mean_of<T: Real>(ratio: T, [sq0, sq1]: [T; 2], rise: T, dot: T, chord: T) ->
+     // half `Σ xⁿ⁻¹`. It has no other number in it.
+     let left = left.left_out(|| {
+         let slope = small.abs().powi(i32::from(TERMS) - 1) / (two * (one - small.abs()));
+-        RestsOn::at_most(slope, [small])
++        RestsOn::at_most(carried::keep(14, slope), [small])
+     });
+     let b = at + by * (series + left);
+     (sq0 + sq1 + rest / two + two * ratio.powi(2) * x * b) / (two * (w0 + w1))
+diff --git a/crates/geom-brep/src/props/curved/spheroid/carried.rs b/crates/geom-brep/src/props/curved/spheroid/carried.rs
+index c9cf2bce102..bdf87b344c6 100644
+--- a/crates/geom-brep/src/props/curved/spheroid/carried.rs
++++ b/crates/geom-brep/src/props/curved/spheroid/carried.rs
+@@ -299,7 +299,7 @@ impl<T: Decide> Stretch<T> {
+         // and the radius is in the measures' size alone.
+         let each = core::cell::OnceCell::new();
+         let rests = |power: u16, most: T, of: fn(&Rests<T>) -> &RestsOn<T>| {
+-            let scale = RestsOn::at_most(T::integer(power) * most / a, [a]);
++            let scale = RestsOn::at_most(keep(9, T::integer(power) * most / a), [a]);
+             each.get_or_init(|| {
+                 edges
+                     .iter()
+@@ -389,7 +389,7 @@ impl<T: Decide> Stretch<T> {
+         let reach = (x.dot(k).powi(2) + y.dot(k).powi(2)).sqrt();
+         let bend = (one - ratio) * (one + ratio);
+         let step = turn / T::integer(PIECES);
+-        let past = reach * step.abs() * T::from_f64(0.5) + n(3) * grown * stray / ratio.min(one);
++        let past = T::from_f64(if cut(10) { 0.0 } else { 1.0 }) * reach * step.abs() * T::from_f64(0.5) + n(3) * grown * stray / ratio.min(one);
+         let bent = T::from_f64(1.5) * (round.radius.abs() + grown * stray) * step.abs();
+         let level = beside * step.abs();
+         let zero = T::zero();
+@@ -415,7 +415,7 @@ impl<T: Decide> Stretch<T> {
+         }
+         let off = grown * stray;
+         let small = one - n(16) * off * most;
+-        let over = a.powi(2) / small.max(zero);
++        let over = if cut(11) { a.powi(2) } else { a.powi(2) / small.max(zero) };
+         let arm = one + stray + anchor.norm();
+ 
+         // In the spheroid's own space, across the axis and along it there.
+@@ -429,18 +429,19 @@ impl<T: Decide> Stretch<T> {
+             each([up - image.c, x - image.p, y - image.q]),
+         );
+ 
+-        let around = turn.abs() + n(4);
++        let around = keep(15, turn.abs() + n(4));
+         let of = |over: T, field: T, by_offset: [T; 2], by_curve: [T; 2], by_ratio: T| {
+-            let [by_across, by_along] = by_offset.map(|by| by + two * field * off);
++            let [by_across, by_along] = by_offset.map(|by| by + keep(8, two * field * off));
++            let by_curve = [keep(16, by_curve[0]), keep(17, by_curve[1])];
+             let turned = two * (grown * by_curve[0] + by_curve[1] + off * by_across);
+             let at = |slope: T| over * slope;
+-            RestsOn::at_most(at(by_across), offset.0)
+-                .and(RestsOn::at_most(at(by_along), offset.1))
+-                .and(RestsOn::at_most(at(by_curve[0]), curve.0))
+-                .and(RestsOn::at_most(at(by_curve[1]), curve.1))
+-                .and(RestsOn::at_most(at(turned), [k.x, k.y, k.z]))
+-                .and(RestsOn::at_most(at(off * by_ratio), [ratio]))
+-                .and(RestsOn::at_most(at(field * off * speed), strip.span))
++            RestsOn::at_most(keep(6, at(by_across)), offset.0)
++                .and(RestsOn::at_most(keep(7, at(by_along)), offset.1))
++                .and(RestsOn::at_most(keep(1, at(by_curve[0])), curve.0))
++                .and(RestsOn::at_most(keep(1, at(by_curve[1])), curve.1))
++                .and(RestsOn::at_most(keep(2, at(turned)), [k.x, k.y, k.z]))
++                .and(RestsOn::at_most(keep(3, at(off * by_ratio)), [ratio]))
++                .and(RestsOn::at_most(keep(4, at(field * off * speed)), strip.span))
+         };
+         let (own, wide) = (grown * long, n(3) * off * grown * long);
+         let area = of(
+@@ -464,13 +465,20 @@ impl<T: Decide> Stretch<T> {
+             own,
+         )
+         .and(RestsOn::at_most(
+-            over * a * two * grown * off * own,
++            keep(5, over * a * two * grown * off * own),
+             [anchor.x, anchor.y, anchor.z],
+         ));
+         Rests { area, flux }
+     }
+ }
+ 
++/// Review mutants: whether number `n` is on (`S6_MUT`).
++pub(super) fn cut(n: u32) -> bool {
++    static ON: std::sync::OnceLock<Vec<u32>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("S6_MUT").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect()).contains(&n)
++}
++pub(super) fn keep<T: Real>(n: u32, x: T) -> T { if cut(n) { T::zero() } else { x } }
++
+ /// How many pieces an edge's turn is taken in where the spheroid's curvature
+ /// beside it is bounded ([`Stretch::strip_rests`]). A flat spheroid is
+ /// sharply curved by its equator alone, and a piece that is clear of it is

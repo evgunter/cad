@@ -1,0 +1,16 @@
+S6_MUT=[2] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 20.31s;
+S6_MUT=[3] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 21.68s;
+S6_MUT=[4] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 21.28s;
+S6_MUT=[5] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 20.36s;
+S6_MUT=[1,2,3,4,5] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 16.75s;
+S6_MUT=[6] test a_spheroid_face_carries_its_rates::a_raised_parallels_rate_is_its_feets ... FAILED;test a_spheroid_face_carries_its_rates::an_enclosure_holds_the_rate_of_an_edge_that_stands_off ... FAILED;test a_spheroid_face_carries_its_rates::an_enclosure_over_a_box_holds_each_members_rate ... FAILED;test result: FAILED. 14 passed; 3 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 4.55s;
+S6_MUT=[7] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 21.34s;
+S6_MUT=[8] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 18.78s;
+S6_MUT=[9] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 16.19s;
+S6_MUT=[10] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 15.38s;
+S6_MUT=[11] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 16.75s;
+S6_MUT=[13,18,19] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 16.64s;
+S6_MUT=[14] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 19.16s;
+S6_MUT=[15] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 16.01s;
+S6_MUT=[1,2,3,4,5,13,14,15,18,19] test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1738 filtered out; finished in 16.88s;
+finished

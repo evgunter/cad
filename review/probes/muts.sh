@@ -1,0 +1,3 @@
+. /tmp/claude-0/s/931986972901/scratchpad/s6/env.sh; cd $S; P=$W/review/probes/compare.py
+for m in 1 2 3 4 5 16 17 18,19 13 14 15 10 11 6 7 8 9 1,2,3,4 1,2,3,4,5; do for i in 11 12 3 4; do S6_MUT=$m ./mut.bin p$i.txt rates > m.rates; echo "mut $m p$i: $(python3 $P p$i.truth m.rates 1 | grep -v 'whole line, by' | tr '\n' ' ' | cut -c1-420)"; done; for c in c2 c5; do S6_MUT=$m ./mut.bin $c.txt rates > m.rates; cp $c.truth m.truth; echo "mut $m $c closed misses: $(python3 cn.py m | grep closed | awk '{s+=$(NF>0?0:0)} {for(i=1;i<=NF;i++) if($i=="of"){a+=$(i-1);b+=$(i+1)}} END{print a,"of",b}')"; done; done
+echo finished
