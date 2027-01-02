@@ -1,14 +1,16 @@
-//! **`Link::offset` and `Link::lowest_on` against closed-form oracles**:
+//! **`Link::offset` and `EdgeLink::lowest_on` against closed-form oracles**:
 //! the signed distance from five cones whose boundary is written down by
-//! hand (a block's corner, a hole's, a saddle, a ridge and a trough),
-//! over random points and segments, segments at contact, turned
-//! crossings, and the Interval and Dual lanes.
+//! hand (a block's corner, a hole's, a saddle, a ridge and a trough), over
+//! random points, and its least along random segments at the ridge and the
+//! trough; segments at contact, turned crossings, and the Interval and Dual
+//! lanes.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 // Gated to the reader it checks and the band it decides with.
 test_utils::gated_to![
     "crates/topo/src/link.rs",
+    "crates/topo/src/link/edge.rs",
     "crates/geom-core/src/predicate.rs",
     "crates/geom-core/src/tolerance.rs",
 ];
@@ -78,12 +80,12 @@ fn saddle<T: Decide>() -> Link<T> {
 
 /// The convex edge along `y` (material `x, z ≤ 0`), turned `deg` about
 /// `z`; `trough`: the concave one (material `x ≤ 0` or `z ≤ 0`).
-fn edge<T: Decide>(trough: bool, deg: f64) -> Link<T> {
+fn edge<T: Decide>(trough: bool, deg: f64) -> EdgeLink<T> {
     let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
     let r = |x: f64, y: f64, z: f64| pt(c * x - s * y, s * x + c * y, z);
     let (y, ny) = (r(0.0, 1.0, 0.0), r(0.0, -1.0, 0.0));
     let (top, side) = (vv(0.0, 0.0, 1.0), vv(c, s, 0.0));
-    if trough {
+    let link = if trough {
         fans(&[
             (top, vec![ny, r(1.0, 0.0, 0.0), y]),
             (side, vec![y, r(0.0, 0.0, 1.0), ny]),
@@ -93,7 +95,8 @@ fn edge<T: Decide>(trough: bool, deg: f64) -> Link<T> {
             (top, vec![y, r(-1.0, 0.0, 0.0), ny]),
             (side, vec![ny, r(0.0, 0.0, -1.0), y]),
         ])
-    }
+    };
+    EdgeLink::of(link, vv(-s, c, 0.0))
 }
 
 fn hyp(a: &[f64]) -> f64 {
@@ -131,18 +134,28 @@ fn sd_saddle(q: Point3<f64>) -> f64 {
 
 type Oracle = fn(Point3<f64>) -> f64;
 
-/// The five cones, each with its signed distance written down.
-fn cases() -> Vec<(&'static str, Link<f64>, Oracle)> {
+/// A trough's signed distance: the ridge's, its material and the rest
+/// exchanged.
+fn sd_trough(q: Point3<f64>) -> f64 {
+    -sd_ridge(Point3::new(-q.x, -q.y, -q.z))
+}
+
+/// The three corners, each with its signed distance written down.
+fn corners() -> Vec<(&'static str, Link<f64>, Oracle)> {
     vec![
         ("block", corner(false, 1.0), sd_block as Oracle),
         ("hole", corner(true, 1.0), |q| {
             -sd_block(Point3::new(-q.x, -q.y, -q.z))
         }),
         ("saddle", saddle(), sd_saddle),
+    ]
+}
+
+/// The two edges, each with its signed distance written down.
+fn edges() -> [(&'static str, EdgeLink<f64>, Oracle); 2] {
+    [
         ("ridge", edge(false, 0.0), sd_ridge),
-        ("trough", edge(true, 0.0), |q| {
-            -sd_ridge(Point3::new(-q.x, -q.y, -q.z))
-        }),
+        ("trough", edge(true, 0.0), sd_trough),
     ]
 }
 
@@ -151,9 +164,7 @@ fn cases() -> Vec<(&'static str, Link<f64>, Oracle)> {
 /// sample's own least. A signed distance is a max or min of several, so
 /// its least along a segment can sit at a kink where the samples either
 /// side read above an endpoint's value: refining about the best sample
-/// alone then finds the endpoint and misses the kink (the saddle at
-/// `CAD_FUZZ_SEED=0xd75256da3a450b2e`, whose kink reads `3.5e-5` below
-/// its far end).
+/// alone then finds the endpoint and misses the kink.
 fn least(sd: Oracle, a: Point3<f64>, c: Point3<f64>) -> f64 {
     let at = |t: f64| sd(a + (c - a) * t);
     let n = 2000;
@@ -188,11 +199,11 @@ fn least(sd: Oracle, a: Point3<f64>, c: Point3<f64>) -> f64 {
 }
 
 /// **`offset` is the signed distance from the cone, and `lowest_on` its
-/// least along a segment, at random**: points and segments in the cube
-/// `[−1, 1]³` about five cones, against their written-down signed
-/// distance and a dense sample of it refined by a ternary search. A
-/// candidate that is a value the segment takes never reads below the
-/// least; one the least is at reads it within `1e-9`. Within the band of
+/// least along a segment, at random**: points in the cube `[−1, 1]³` about
+/// five cones, and segments in it about the two that are edges, against
+/// their written-down signed distance and a dense sample of it refined by a
+/// ternary search. A candidate that is a value the segment takes never reads
+/// below the least; one the least is at reads it within `1e-9`. Within the band of
 /// the boundary the sign is the band's: a point's offset may read either
 /// sign of its distance there, and a segment's least within two
 /// escalations. Within the band of a sector's bound a point may read the
@@ -202,9 +213,7 @@ fn least(sd: Oracle, a: Point3<f64>, c: Point3<f64>) -> f64 {
 /// that, on the same side, and a segment's least no lower than that
 /// below its own. Red if a reading
 /// refuses, if a wedge's distance takes a plane it does not stand over,
-/// or if a candidate the least is at is missing (with the ties between
-/// two rays, or a ray and a plane, removed, the saddle and the ridge
-/// read high).
+/// or if a candidate the least is at is missing.
 #[test]
 fn offset_and_lowest_on_meet_the_written_down_distance() {
     let label = "link_oracle";
@@ -213,7 +222,11 @@ fn offset_and_lowest_on_meet_the_written_down_distance() {
     let draw =
         |r: &mut Rng| Point3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
     let mut bad = Vec::new();
-    for (name, link, sd) in cases() {
+    let (corners, edges) = (corners(), edges());
+    let links = corners.iter().map(|(name, link, sd)| (name, link, sd));
+    for (name, link, sd) in
+        links.chain(edges.iter().map(|(name, edge, sd)| (name, edge.link(), sd)))
+    {
         for _ in 0..test_utils::fuzz::scaled(400) {
             let q = draw(&mut r);
             // Within the band of the boundary the sign is the band's.
@@ -238,10 +251,12 @@ fn offset_and_lowest_on_meet_the_written_down_distance() {
                 )),
             }
         }
-        for _ in 0..test_utils::fuzz::scaled(60) {
+    }
+    for (name, edge, sd) in &edges {
+        for _ in 0..test_utils::fuzz::scaled(150) {
             let (a, c) = (draw(&mut r), draw(&mut r));
-            let want = least(sd, a, c);
-            match link.lowest_on((a, c), b) {
+            let want = least(*sd, a, c);
+            match edge.lowest_on((a, c), b) {
                 Ok(got)
                     if got
                         >= want
@@ -266,8 +281,8 @@ fn offset_and_lowest_on_meet_the_written_down_distance() {
 }
 
 /// **Segments at contact read zero**: through a ridge's line in a
-/// random direction outside its material, and resting on a block's top
-/// face in a random direction. Every candidate there is a contact or
+/// random direction outside its material, and resting on its top face in a
+/// random direction. Every candidate there is a contact or
 /// stands in a plane's band, which is where a reading refused. Red if
 /// one refuses or reads off zero.
 #[test]
@@ -275,7 +290,7 @@ fn segments_at_contact_read_zero() {
     let label = "link_contact";
     let mut r = test_utils::fuzz::start(label);
     let b = band();
-    let (ridge, block) = (edge::<f64>(false, 0.0), corner::<f64>(false, 1.0));
+    let ridge = edge::<f64>(false, 0.0);
     let mut bad = Vec::new();
     for _ in 0..test_utils::fuzz::scaled(300) {
         let at = Point3::new(0.0, r.range(-0.5, 0.5), 0.0);
@@ -285,11 +300,11 @@ fn segments_at_contact_read_zero() {
             Ok(g) if g.abs() <= 1e-9 => {}
             got => bad.push(format!("ridge {seg:?}: {got:?}")),
         }
-        let on = |r: &mut Rng| Point3::new(-r.range(0.1, 0.9), -r.range(0.1, 0.9), 0.0);
+        let on = |r: &mut Rng| Point3::new(-r.range(0.1, 0.9), r.range(-0.9, 0.9), 0.0);
         let seg = (on(&mut r), on(&mut r));
-        match block.lowest_on(seg, b) {
+        match ridge.lowest_on(seg, b) {
             Ok(g) if g.abs() <= 1e-9 => {}
-            got => bad.push(format!("block top {seg:?}: {got:?}")),
+            got => bad.push(format!("ridge's top {seg:?}: {got:?}")),
         }
     }
     assert!(
@@ -353,13 +368,14 @@ fn beside_a_short_ray_the_offset_is_the_distance_within_the_band() {
 /// **An Interval offset over a box encloses the offset at every point
 /// of it**: a block's corner read over `x` in a box at `(x, −0.5, 0)`,
 /// on the top face for `x ≤ 0` and beside the block for `x > 0`, and a
-/// segment over the same box. Taking a wedge's plane wherever a side
+/// segment over the same box at the ridge. Taking a wedge's plane wherever a side
 /// read in band read `[0, 0]` over `x ∈ [0, 0.1]`. Red if an enclosure
 /// misses a point's value, or a box reads no value at all.
 #[test]
 fn an_interval_offset_encloses_its_box() {
     let b = band();
     let (li, lf) = (corner::<Interval>(false, 1.0), corner::<f64>(false, 1.0));
+    let (ei, ef) = (edge::<Interval>(false, 0.0), edge::<f64>(false, 0.0));
     let samples = |lo: f64, hi: f64| (0..=20).map(move |i| lo + (hi - lo) * f64::from(i) / 20.0);
     for (lo, hi) in [
         (-0.1, 0.1),
@@ -388,11 +404,11 @@ fn an_interval_offset_encloses_its_box() {
             q,
             Point3::new(box_x, Interval::from_f64(-0.4), Interval::zero()),
         );
-        let got = li
+        let got = ei
             .lowest_on(seg, b)
             .unwrap_or_else(|why| panic!("[{lo}, {hi}] segment: {why:?}"));
         for x in samples(lo, hi) {
-            let want = lf
+            let want = ef
                 .lowest_on((Point3::new(x, -0.5, 0.0), Point3::new(x, -0.4, 0.0)), b)
                 .expect("a segment reads");
             assert!(
@@ -418,6 +434,7 @@ fn at_contact_the_derivative_is_a_faces() {
     let link = edge::<D>(false, 0.0);
     let h = D::variable(0.0);
     let vertex = link
+        .link()
         .offset(Point3::new(h, D::from_f64(0.3), D::zero()), b)
         .expect("a vertex on the ridge reads");
     let lift = Vec3::new(h, D::zero(), h);
@@ -431,6 +448,7 @@ fn at_contact_the_derivative_is_a_faces() {
         )
         .expect("a crossing reads");
     let on_face = link
+        .link()
         .offset(Point3::new(D::from_f64(-0.4), D::from_f64(0.3), h), b)
         .expect("a vertex on the top face reads");
     for (what, got) in [
@@ -450,10 +468,8 @@ fn at_contact_the_derivative_is_a_faces() {
 }
 
 /// **Through a tie the derivative is the total one**: segments through
-/// a ridge's, a block's and a turned ridge's material whose lowest
-/// offset is where two faces stand equally far, and through a saddle's
-/// where its top face and its strut do, each end moved along its own
-/// direction, at `Dual` against a central difference of the `f64`
+/// a ridge's and a turned ridge's material whose lowest offset is where
+/// its two faces stand equally far, each end moved along its own direction, at `Dual` against a central difference of the `f64`
 /// reading. A tie is a kink of the lower envelope, not a stationary
 /// point of either branch, so the tie's parameter moves with the ends.
 /// On the first two ridges the ruling's nearest point is the tie too.
@@ -466,7 +482,7 @@ fn through_a_tie_the_derivative_is_the_total_one() {
     type Seg = (Point3<f64>, Vec3<f64>, Point3<f64>, Vec3<f64>);
     // Each row: its name, the link at both scalars, the segment and a
     // derivative by hand.
-    type Row = (&'static str, Link<f64>, Link<D>, Seg, Option<f64>);
+    type Row = (&'static str, EdgeLink<f64>, EdgeLink<D>, Seg, Option<f64>);
     let rows: Vec<Row> = vec![
         (
             "ridge, two planes",
@@ -501,30 +517,6 @@ fn through_a_tie_the_derivative_is_the_total_one() {
                 vv(0.3, 0.6, 0.1),
                 pt(-0.1, -0.4, -1.1),
                 vv(-0.2, 0.4, 0.5),
-            ),
-            None,
-        ),
-        (
-            "block, two of three planes",
-            corner(false, 1.0),
-            corner(false, 1.0),
-            (
-                pt(-1.0, -0.9, -0.2),
-                vv(1.0, 0.0, 0.5),
-                pt(-0.2, -0.9, -1.0),
-                vv(0.0, 0.3, 0.0),
-            ),
-            None,
-        ),
-        (
-            "saddle, top face and strut",
-            saddle(),
-            saddle(),
-            (
-                pt(-0.1, -0.1, -0.8),
-                vv(0.1, -0.2, 0.3),
-                pt(-0.8, -0.6, -0.1),
-                vv(0.2, 0.1, -0.1),
             ),
             None,
         ),

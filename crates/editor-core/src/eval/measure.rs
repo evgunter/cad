@@ -51,7 +51,7 @@
 //! cone its faces bound at the point, convex, concave or a saddle alike.
 //! A point's offset from it is its signed distance from the cone's
 //! boundary, negative inside ([`topo::Link::offset`]), and an edge's its
-//! lowest along it ([`topo::Link::lowest_on`]). A sphere's or a
+//! lowest along it ([`topo::EdgeLink::lowest_on`]). A sphere's or a
 //! cylinder's material is its carrier's side ([`topo::Round`]), and the
 //! census reads the same carrier at a touch inside such a face. An edge
 //! or a vertex beside a curved face has no link yet and refuses, and so
@@ -101,7 +101,7 @@ use crate::say;
 use geom::{Curve3, Surface};
 use geom_brep::OutwardNormal;
 use geom_core::{Band, Decide, Point3, UnitVec3};
-use topo::{Body, Link, LinkRefusal, TouchUnread};
+use topo::{Body, EdgeLink, Link, LinkRefusal, TouchUnread};
 
 use super::Seat;
 
@@ -242,7 +242,7 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         /// The position.
         at: Point3<T>,
         /// The vertex, its link read when an arm asks.
-        cell: CellOf<'b, T>,
+        cell: CellOf<'b, T, topo::entity::VertexKey>,
     },
     /// A planar face's carrier: a point on it, its chart normal, and
     /// the face's OUTWARD normal with the S10 sense folded in.
@@ -305,7 +305,7 @@ pub(crate) enum Carrier<'b, T: geom_core::Real> {
         /// read.
         ends: Option<[Point3<T>; 2]>,
         /// The edge, its link read when an arm asks.
-        cell: CellOf<'b, T>,
+        cell: CellOf<'b, T, topo::entity::EdgeKey>,
     },
     /// **A pose a reference reads** (D10 `[assertions.quiet]`): a point,
     /// an axis or a plane, read off a cell or a split's tool, and the
@@ -402,48 +402,39 @@ impl<T: geom_core::Real> Carrier<'_, T> {
 /// in the body's own coordinates, and only when an arm of [`gap`] asks,
 /// so a `distance` or an `angle` never walks the cell's faces.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum CellOf<'b, T: geom_core::Real> {
-    /// Vertex `v` of the seat's body.
-    Vertex(Seat<'b, T>, topo::entity::VertexKey),
-    /// Line edge `e` of the seat's body.
-    Edge(Seat<'b, T>, topo::entity::EdgeKey),
+pub(crate) struct CellOf<'b, T: geom_core::Real, K> {
+    /// The seat the cell is read from.
+    seat: Seat<'b, T>,
+    /// The cell, of the seat's body.
+    key: K,
 }
 
-impl<T: Decide> CellOf<'_, T> {
-    /// The seat the cell is read from.
-    fn seat(&self) -> &Seat<'_, T> {
-        match self {
-            Self::Vertex(seat, _) | Self::Edge(seat, _) => seat,
-        }
+impl<T: geom_brep::ScalarLanes> CellOf<'_, T, topo::entity::VertexKey> {
+    /// The vertex's link, read in its body's own coordinates.
+    fn link(&self, band: Band) -> Result<Link<T>, TouchUnread> {
+        Link::at_point(self.seat.body(), self.key, band)
     }
+}
 
-    /// The cell's link, read in its body's own coordinates: at the
-    /// vertex, or at the edge's middle (`at`, where the reader is in the
-    /// body's own frame).
-    fn link(&self, at: Point3<T>, band: Band) -> Result<Link<T>, TouchUnread>
-    where
-        T: geom_brep::ScalarLanes,
-    {
-        match self {
-            Self::Vertex(seat, v) => Link::at_point(seat.body(), *v, band),
-            Self::Edge(seat, e) if seat.motion().is_none() => {
-                Link::on_edge(seat.body(), *e, at, band)
-            }
-            // Read in another frame, the middle is taken off the edge's own
-            // ends, a reading within its body, not mapped there and back.
-            Self::Edge(seat, e) => {
-                let body = seat.body();
-                let mid = body
-                    .get_edge(*e)
-                    .and_then(|edge| {
-                        body.half_edge_start_point(edge.he_plus)
-                            .zip(body.half_edge_start_point(edge.he_minus))
-                    })
-                    .map(|(start, end)| start.mid(end))
-                    .ok_or(TouchUnread::Corrupt)?;
-                Link::on_edge(body, *e, mid, band)
-            }
-        }
+impl<T: geom_brep::ScalarLanes> CellOf<'_, T, topo::entity::EdgeKey> {
+    /// The edge's link at its middle, read in its body's own coordinates
+    /// (`middle`, where the reader is in the body's own frame).
+    fn link(&self, middle: Point3<T>, band: Band) -> Result<EdgeLink<T>, TouchUnread> {
+        let body = self.seat.body();
+        // Read in another frame, the middle is taken off the edge's own
+        // ends, a reading within its body, not mapped there and back.
+        let middle = match self.seat.motion() {
+            None => middle,
+            Some(_) => body
+                .get_edge(self.key)
+                .and_then(|edge| {
+                    body.half_edge_start_point(edge.he_plus)
+                        .zip(body.half_edge_start_point(edge.he_minus))
+                })
+                .map(|(start, end)| start.mid(end))
+                .ok_or(TouchUnread::Corrupt)?,
+        };
+        Link::on_edge(body, self.key, middle, band)
     }
 }
 
@@ -493,7 +484,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
         EntityKey::Vertex(v) => match topo::readback::vertex_point(body, v) {
             Ok(at) => Carrier::Point {
                 at: seat.point(at),
-                cell: CellOf::Vertex(seat, v),
+                cell: CellOf { seat, key: v },
             },
             Err(_) => Carrier::Other("an unreadable vertex"),
         },
@@ -582,7 +573,7 @@ pub(crate) fn carrier_of<'b, T: geom_brep::ScalarLanes>(
                         .half_edge_start_point(edge.he_plus)
                         .zip(body.half_edge_start_point(edge.he_minus))
                         .map(|(start, end)| [seat.point(start), seat.point(end)]),
-                    cell: CellOf::Edge(seat, k),
+                    cell: CellOf { seat, key: k },
                 },
                 Some(Curve3::Circle(..)) => Carrier::Other("a circular edge"),
                 Some(Curve3::Ellipse(..)) => Carrier::Other("an elliptical edge"),
@@ -1236,10 +1227,7 @@ fn gap<T: geom_brep::ScalarLanes>(
         // either seat, and of two edges or two vertices the outer reads
         // the inner, through its link.
         _ => match (Cell::of(outer), Cell::of(inner)) {
-            (Some(vertex @ Cell::Vertex(..)), Some(edge @ Cell::Edge(..))) => {
-                link_reads(edge, vertex, band)
-            }
-            (Some(reading), Some(read)) => link_reads(reading, read, band),
+            (Some(outer), Some(inner)) => link_reads(outer, inner, band),
             _ => unsupported("gap", outer, inner),
         },
     }
@@ -1458,8 +1446,8 @@ fn round_of<T: Decide>(face: &Carrier<'_, T>) -> Option<topo::Round<T>> {
 /// [`gap`] reads it: where it is, and where its link is read.
 #[derive(Clone, Copy)]
 enum Cell<'c, 'b, T: geom_core::Real> {
-    Vertex(Point3<T>, &'c CellOf<'b, T>),
-    Edge([Point3<T>; 2], &'c CellOf<'b, T>),
+    Vertex(Point3<T>, &'c CellOf<'b, T, topo::entity::VertexKey>),
+    Edge([Point3<T>; 2], &'c CellOf<'b, T, topo::entity::EdgeKey>),
 }
 
 impl<'c, 'b, T: Decide> Cell<'c, 'b, T> {
@@ -1483,35 +1471,48 @@ impl<'c, 'b, T: Decide> Cell<'c, 'b, T> {
     }
 }
 
-/// **`reading`'s link reading `read`**: a vertex's link at the vertex,
-/// an edge's at its middle, reading a vertex by [`topo::Link::offset`]
-/// and an edge by [`topo::Link::lowest_on`]. A reading in band refuses
+/// **One cell's link reading the other**: an edge's, at its middle, reads
+/// a vertex in either seat; of two edges, and of two vertices, the outer's
+/// reads the inner. A vertex is read by [`topo::Link::offset`] and an edge
+/// by [`topo::EdgeLink::lowest_on`]. A reading in band refuses
 /// escalated, carrying the reading; a link that does not read refuses
 /// typed, naming why as the reading cell's class.
 fn link_reads<T: geom_brep::ScalarLanes>(
-    reading: Cell<'_, '_, T>,
-    read: Cell<'_, '_, T>,
+    outer: Cell<'_, '_, T>,
+    inner: Cell<'_, '_, T>,
     band: Band,
 ) -> Result<T, PrimitiveRefusal> {
     // The link is a reading within its own body; the other cell's
     // points, in the reader's frame, are asked of it in that body's
     // coordinates.
-    let (at, cell) = match reading {
-        Cell::Vertex(at, cell) => (at, cell),
-        Cell::Edge([start, end], cell) => (start.mid(end), cell),
+    let own = |seat: &Seat<'_, T>, p| seat.into_own(p).map_err(PrimitiveRefusal::Motion);
+    let (curved, read, got) = match (outer, inner) {
+        (Cell::Edge([start, end], edge), vertex @ Cell::Vertex(at, _))
+        | (vertex @ Cell::Vertex(at, _), Cell::Edge([start, end], edge)) => {
+            let at = own(&edge.seat, at)?;
+            let link = edge.link(start.mid(end), band).map_err(LinkRefusal::from);
+            let got = link.and_then(|link| link.link().offset(at, band));
+            (NO_WEDGE, vertex, got)
+        }
+        (Cell::Edge([start, end], edge), Cell::Edge([from, to], _)) => {
+            let on = (own(&edge.seat, from)?, own(&edge.seat, to)?);
+            let link = edge.link(start.mid(end), band).map_err(LinkRefusal::from);
+            (
+                NO_WEDGE,
+                inner,
+                link.and_then(|link| link.lowest_on(on, band)),
+            )
+        }
+        (Cell::Vertex(_, vertex), Cell::Vertex(at, _)) => {
+            let at = own(&vertex.seat, at)?;
+            let link = vertex.link(band).map_err(LinkRefusal::from);
+            (
+                NO_CORNER,
+                inner,
+                link.and_then(|link| link.offset(at, band)),
+            )
+        }
     };
-    let own = |p| cell.seat().into_own(p).map_err(PrimitiveRefusal::Motion);
-    let read = match read {
-        Cell::Vertex(at, cell) => Cell::Vertex(own(at)?, cell),
-        Cell::Edge([start, end], cell) => Cell::Edge([own(start)?, own(end)?], cell),
-    };
-    let got = cell
-        .link(at, band)
-        .map_err(LinkRefusal::from)
-        .and_then(|link| match read {
-            Cell::Vertex(at, _) => link.offset(at, band),
-            Cell::Edge(ends, _) => link.lowest_on((ends[0], ends[1]), band),
-        });
     got.or_else(|why| {
         let class = match why {
             LinkRefusal::Undecided(source) => {
@@ -1520,10 +1521,7 @@ fn link_reads<T: geom_brep::ScalarLanes>(
             // One control ([`TouchUnread::Curved`], what
             // [`TouchUnread::curved_unread`] reads): a curved
             // cell the planar reading does not reach, whichever cause.
-            LinkRefusal::Unread(TouchUnread::Curved(_)) => match reading {
-                Cell::Vertex(..) => NO_CORNER,
-                Cell::Edge(..) => NO_WEDGE,
-            },
+            LinkRefusal::Unread(TouchUnread::Curved(_)) => curved,
             LinkRefusal::Unread(TouchUnread::InBand | TouchUnread::PieceInBand) => {
                 "a cell whose material does not read at this tolerance"
             }
@@ -1844,14 +1842,20 @@ mod tests {
         Carrier::Line {
             dir: UnitVec3::chord(end - start).0,
             ends: Some([start, end]),
-            cell: CellOf::Edge(Seat::own(nobody()), topo::entity::EdgeKey::default()),
+            cell: CellOf {
+                seat: Seat::own(nobody()),
+                key: topo::entity::EdgeKey::default(),
+            },
         }
     }
 
     fn vertex(at: Point3<f64>) -> Carrier<'static, f64> {
         Carrier::Point {
             at,
-            cell: CellOf::Vertex(Seat::own(nobody()), topo::entity::VertexKey::default()),
+            cell: CellOf {
+                seat: Seat::own(nobody()),
+                key: topo::entity::VertexKey::default(),
+            },
         }
     }
 
@@ -2047,7 +2051,10 @@ mod tests {
         let bare = |dir| Carrier::<f64>::Line {
             dir,
             ends: None,
-            cell: CellOf::Edge(Seat::own(nobody()), topo::entity::EdgeKey::default()),
+            cell: CellOf {
+                seat: Seat::own(nobody()),
+                key: topo::entity::EdgeKey::default(),
+            },
         };
         let (x, y) = (UnitVec3::exact_x(), UnitVec3::exact_y());
         let got = angle(&bare(x), &bare(y)).unwrap_or_else(|e| panic!("the angle reads: {e:?}"));
